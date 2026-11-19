@@ -29,6 +29,7 @@ import { ArtifactStaleError, applyTextEdits, artifactPaths } from '@nexgile/shar
 import { validateArtifactContent } from '@nexgile/shared/artifacts/content-checks'
 import { artifactQuickstart } from '@nexgile/shared/artifacts/guides'
 import { assertNoSecretInData } from '@nexgile/shared/artifacts/secret-check'
+import { artifactChangeRefusal, credentialFormRefusal, untrustedReadReason, wrapUntrustedArtifactContent } from '@nexgile/shared/artifacts/trust'
 import type { ArtifactSessionFacts } from './provenance'
 import { getArtifactService, type ArtifactService, type ArtifactWorkspace } from './service'
 
@@ -51,8 +52,13 @@ export interface ArtifactToolDeps {
    * Asked before every create and update; until those settings land nothing is refused here.
    */
   policy?: (type: ArtifactType) => string | null | Promise<string | null>
+  /** ART-24: the title of the session or thread that owns an artifact, for a refusal that names it. */
+  ownerLabel?: (owner: ArtifactConfig['owner']) => string | undefined
   service?: ArtifactService
 }
+
+/** Types whose content is a page with forms (ART-24's credential form check). */
+const PAGE_TYPES: ReadonlySet<ArtifactType> = new Set(['html', 'design'])
 
 function summary(config: ArtifactConfig): ArtifactToolSummary {
   return {
@@ -136,8 +142,17 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
   }
 
   async function check(type: ArtifactType, content: string): Promise<void> {
+    // ART-24: a page never collects a password for an outside address
+    const form = PAGE_TYPES.has(type) ? credentialFormRefusal(content) : null
+    if (form) throw new Error(form)
     const result = await checkContent(type, content)
     if (!result.ok) throw new Error(`${result.message} Nothing was written.`)
+  }
+
+  /** ART-24: only the owner (or anyone, for the person's own artifact) changes an artifact. */
+  function assertMayChange(config: ArtifactConfig): void {
+    const refusal = artifactChangeRefusal(config, deps.facts(), deps.ownerLabel?.(config.owner))
+    if (refusal) throw new Error(refusal)
   }
 
   return {
@@ -166,6 +181,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       try {
         const current = await service.get(deps.workspace, input.id)
         if (current) {
+          assertMayChange(current)
           await allowed(current.type)
           if (input.content !== undefined) await check(current.type, input.content)
           else if (input.edits !== undefined && input.base === current.currentVersion) {
@@ -201,6 +217,8 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       if ('error' in result) {
         throw new Error(`Version ${result.version} of artifact "${id}" cannot be read; its current version is ${result.config.currentVersion}.`)
       }
+      // ART-24: another session's, an imported or a person-written version is handed over as data
+      const reason = untrustedReadReason(result.config, result.version, deps.facts())
       return {
         artifact: {
           ...summary(result.config),
@@ -215,7 +233,8 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
           ...(result.version.changeNote ? { changeNote: result.version.changeNote } : {}),
           sizeBytes: result.version.sizeBytes,
         },
-        content: result.content,
+        content: reason ? wrapUntrustedArtifactContent(result.content, result.config, result.version.n, reason) : result.content,
+        ...(reason ? { untrusted: reason } : {}),
       }
     },
 
@@ -255,6 +274,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       if (!DATA_TYPES.has(config.type)) {
         throw new Error(`write_artifact_data works on html and data artifacts; "${config.name}" is a ${config.type} artifact.`)
       }
+      assertMayChange(config)
       // ART-23: a data store is part of what a page shows and exports, so no credential goes in
       assertNoSecretInData(patch, id)
       const { applyDataPatchAt } = await import('@nexgile/shared/pages')

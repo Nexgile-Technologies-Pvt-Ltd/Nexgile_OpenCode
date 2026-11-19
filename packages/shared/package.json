@@ -122,6 +122,7 @@
     "./artifacts/guides": "./src/artifacts/guides.ts",
     "./artifacts/content-checks": "./src/artifacts/content-checks.ts",
     "./artifacts/secret-check": "./src/artifacts/secret-check.ts",
+    "./artifacts/trust": "./src/artifacts/trust.ts",
     "./artifacts/chart-spec": "./src/artifacts/chart-spec.ts",
     "./artifacts/data": "./src/artifacts/data.ts",
     "./artifacts/svg": "./src/artifacts/svg.ts",

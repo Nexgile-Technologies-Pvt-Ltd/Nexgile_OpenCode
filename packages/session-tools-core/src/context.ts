@@ -964,7 +964,10 @@ export interface ArtifactToolSummary {
 export interface ArtifactToolReadResult {
   artifact: ArtifactToolSummary & { language?: string; owner: unknown; createdAt: string };
   version: { n: number; createdAt: string; author: string; changeNote?: string; sizeBytes: number };
+  /** The content; inside `<untrusted_artifact_content>` when `untrusted` is set (ART-24). */
   content: string;
+  /** ART-24: why the content is handed over as data (another owner, imported, a person's version). */
+  untrusted?: 'another_owner' | 'imported' | 'person_edited';
 }
 
 export interface ArtifactDataToolPatch {

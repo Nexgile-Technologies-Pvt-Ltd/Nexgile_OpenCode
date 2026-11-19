@@ -1516,6 +1516,12 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         workspace: { id: managed.workspace.id, rootPath: managed.workspace.rootPath },
         facts: () => artifactSessionFacts(managed),
         workingDirectory: () => managed.workingDirectory,
+        // ART-24: a refusal names the owning chat or thread by its title
+        ownerLabel: (owner) => {
+          if (owner.kind === 'user') return undefined
+          const session = this.sessions.get(owner.sessionId)
+          return session?.name || undefined
+        },
         // Same rule as a question's: a thread, a background sub-task or a run nobody watches cannot confirm.
         isAttended: () => isAttendedSession(managed) && !isThreadSession(managed.id) && !isBackgroundSubtask(managed.id),
         confirm: async (question, yes, no) => {

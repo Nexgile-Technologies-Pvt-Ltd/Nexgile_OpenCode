@@ -141,7 +141,7 @@ export async function handleReadArtifact(ctx: SessionToolContext, args: ReadArti
   try {
     const read = await ctx.artifacts.read(args.id, args.version);
     return successResponse(
-      `${JSON.stringify({ artifact: read.artifact, version: read.version }, null, 2)}\n\n` +
+      `${JSON.stringify({ artifact: read.artifact, version: read.version, ...(read.untrusted ? { untrusted: read.untrusted } : {}) }, null, 2)}\n\n` +
       `To change it, call update_artifact with base ${read.version.n}${read.version.n !== read.artifact.currentVersion ? ` (note: the current version is ${read.artifact.currentVersion})` : ''}.\n\n` +
       `--- content of version ${read.version.n} ---\n${read.content}`,
     );
