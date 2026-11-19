@@ -33,7 +33,9 @@ import { assertNoSecretInData } from '@nexgile/shared/artifacts/secret-check'
 import { artifactChangeRefusal, credentialFormRefusal, untrustedReadReason, wrapUntrustedArtifactContent } from '@nexgile/shared/artifacts/trust'
 import { applySheetToolEdits, describeSheetForAgent, isSheetCellPath, parseSheetContent } from '@nexgile/shared/artifact-types/sheet'
 import { applyDesignToolEdits, isDesignFramePath, parseDesignContent } from '@nexgile/shared/artifact-types/design'
+import { checkSelectionGuard, selectionGuardRefusal } from '@nexgile/shared/artifacts/selection'
 import type { ArtifactSessionFacts } from './provenance'
+import { moveSelectionGuard, selectionGuardFor } from './selection-guards'
 import { getArtifactService, type ArtifactService, type ArtifactWorkspace } from './service'
 
 export interface ArtifactToolDeps {
@@ -187,6 +189,29 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
     if (refusal) throw new Error(refusal)
   }
 
+  /**
+   * ART-49: when the person asked this session to change only part of the artifact, the version
+   * `next` (built on `base`) may change only that part. Returns what to do once it is written (the
+   * guard moves on to the new version), or null when no part is held.
+   */
+  async function guardSelection(config: ArtifactConfig, base: number, next: string): Promise<((version: number) => void) | null> {
+    const sessionId = deps.facts().sessionId
+    const held = selectionGuardFor(sessionId, deps.workspace.rootPath, config.id)
+    if (!held) return null
+    // An older base is refused by the store as stale; its current content then comes back to build on
+    if (base < held.version) return null
+    if (base > held.version) {
+      throw new Error(
+        `The person asked to change only part of "${config.name}" (${held.where}) in version ${held.version}, and it has changed since (version ${base}). Nothing was written. Tell them, and ask them to select the part again.`,
+      )
+    }
+    const before = await service.getVersion(deps.workspace, config.id, held.version)
+    if ('error' in before) return null
+    const check = checkSelectionGuard(held.guard, before.content, next)
+    if (!check.ok) throw new Error(selectionGuardRefusal(config.name, held.where, check.detail))
+    return (version: number) => moveSelectionGuard(sessionId, held.id, version, check.guard)
+  }
+
   return {
     quickstart: (type: ArtifactToolType) => quickstart(type),
 
@@ -224,6 +249,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
               ? { what: 'frame', format: 'design', apply: designEdits }
               : null
         if (current && structured && input.edits) {
+          assertMayChange(current)
           await allowed(current.type)
           const base = await service.getVersion(deps.workspace, input.id, input.base)
           if ('error' in base) throw new Error(`Version ${input.base} of "${current.name}" cannot be read; its current version is ${current.currentVersion}.`)
@@ -236,24 +262,32 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
             )
           }
           await check(current.type, applied.content)
+          const guarded = await guardSelection(current, input.base, applied.content)
           const written = await service.update(
             deps.workspace,
             input.id,
             { base: input.base, content: applied.content, changeNote: input.changeNote },
             { kind: 'agent', facts: deps.facts() },
           )
+          guarded?.(written.version.n)
           return { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const }
         }
+        let guarded: ((version: number) => void) | null = null
         if (current) {
           assertMayChange(current)
           await allowed(current.type)
-          if (input.content !== undefined) await check(current.type, input.content)
-          else if (input.edits !== undefined && input.base === current.currentVersion) {
+          if (input.content !== undefined) {
+            await check(current.type, input.content)
+            guarded = await guardSelection(current, input.base, input.content)
+          } else if (input.edits !== undefined && input.base === current.currentVersion) {
             // The version the edits would write is checked too; edits that do not apply are left
             // for the store to refuse with its own message.
             const base = await service.getVersion(deps.workspace, input.id, input.base)
             const applied = 'content' in base ? applyTextEdits(base.content, input.edits) : null
-            if (applied?.ok) await check(current.type, applied.content)
+            if (applied?.ok) {
+              await check(current.type, applied.content)
+              guarded = await guardSelection(current, input.base, applied.content)
+            }
           }
         }
         const written = await service.update(
@@ -267,6 +301,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
           },
           { kind: 'agent', facts: deps.facts() },
         )
+        guarded?.(written.version.n)
         const result = { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const }
         if (written.config.type !== 'data') return result
         const saved = await service.getVersion(deps.workspace, written.config.id, written.version.n)

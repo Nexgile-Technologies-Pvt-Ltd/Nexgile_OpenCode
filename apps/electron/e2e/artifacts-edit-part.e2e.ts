@@ -1,0 +1,255 @@
+/**
+ * ART-49 (#282): select part of an artifact and have the agent change only that part, with a
+ * scripted model on the Pi backend, in the side panel beside the chat that made the artifact.
+ *
+ * - Selecting one heading and asking for new wording changes only that heading in v2 (the diff of
+ *   v1 and v2 is that heading); the request carried the part as data; the change is highlighted.
+ * - Undo restores v1's text as v3.
+ * - A scripted edit touching a paragraph outside the selection is refused, and nothing is written.
+ * - Selecting slide 2's title in a deck sends `slideId` and the change applies to slide 2 only.
+ *
+ * Set ART49_SHOTS to a folder to keep screenshots.
+ */
+import type { Page } from '@playwright/test'
+import { expect, test } from './support/fixtures'
+import { setUpFakeModel, transcriptMessage } from './support/chat'
+import { lastUserText, startFakeLlmServer, toolResultTexts, type FakeLlmServer, type FakeToolCall, type FakeTurn } from './support/fake-llm-server'
+import { scanAccessibility, formatViolations } from './support/axe'
+import type { ElectronAPI } from '../src/shared/types'
+
+const T = (name: string) => `mcp__session__${name}`
+const NOTES = '# Release notes\n\n## Introduction\n\nThis release brings faster sync and a new editor.\n\n## Setup\n\nInstall the app, then sign in.\n'
+const DECK = JSON.stringify({
+  title: 'Quarterly review',
+  slides: [
+    { id: 's1', layout: 'title', title: 'Quarterly review', subtitle: 'Q3' },
+    { id: 's2', layout: 'bullets', title: 'Roadmap', bullets: ['Ship sync', 'New editor'] },
+    { id: 's3', layout: 'bullets', title: 'Roadmap', bullets: ['Hire two engineers'] },
+  ],
+}, null, 2)
+
+let llm: FakeLlmServer
+let docId = ''
+let deckId = ''
+/** The selection notes the agent was sent, in order. */
+let notes: string[] = []
+
+function onUserMessage(text: string): FakeToolCall[] | undefined {
+  if (text.includes('MAKE_NOTES')) {
+    return [{ name: T('create_artifact'), arguments: { type: 'doc', name: 'Release notes', description: 'Notes for the 2.0 release.', icon: 'doc', content: NOTES } }]
+  }
+  if (text.includes('MAKE_DECK')) {
+    return [{ name: T('create_artifact'), arguments: { type: 'slides', name: 'Quarterly review', description: 'The Q3 review deck.', icon: 'slides', content: DECK } }]
+  }
+  if (!text.includes('<artifact_selection')) return undefined
+  notes.push(text)
+  const base = Number(/<artifact_selection id="[^"]+" version="(\d+)"/.exec(text)?.[1])
+  if (text.includes('Call it What is new')) {
+    return [{ name: T('update_artifact'), arguments: { id: docId, base, edits: [{ old: '## Introduction', new: '## What is new' }], changeNote: 'Reworded the heading' } }]
+  }
+  if (text.includes('Also fix setup')) {
+    // Touches the Setup paragraph, outside the selected one: refused
+    return [{ name: T('update_artifact'), arguments: { id: docId, base, edits: [{ old: 'faster sync', new: 'quicker sync' }, { old: 'Install the app', new: 'Download the app' }], changeNote: 'Two changes' } }]
+  }
+  if (text.includes('Say Q1 roadmap')) {
+    const spec = JSON.parse(DECK)
+    spec.slides[1].title = 'Q1 roadmap'
+    return [{ name: T('update_artifact'), arguments: { id: deckId, base, content: JSON.stringify(spec, null, 2), changeNote: 'Slide 2 title' } }]
+  }
+  return undefined
+}
+
+function responder(body: any): FakeTurn | undefined {
+  if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
+  const messages: any[] = Array.isArray(body?.messages) ? body.messages : []
+  const last = messages[messages.length - 1]
+  if (last?.role === 'tool') {
+    const result = toolResultTexts(body).at(-1) ?? ''
+    return { content: result.includes('Nothing was written') ? 'REFUSED_OUTSIDE: only the selected part may change.' : 'Done, only that part changed.' }
+  }
+  if (last?.role !== 'user') return undefined
+  const calls = onUserMessage(lastUserText(body))
+  return calls ? { toolCalls: calls } : undefined
+}
+
+test.beforeEach(async () => {
+  docId = ''
+  deckId = ''
+  notes = []
+  llm = await startFakeLlmServer({ reply: 'Noted.', respond: responder })
+})
+
+test.afterEach(async () => {
+  await llm.close()
+})
+
+async function shot(window: Page, name: string): Promise<void> {
+  const dir = process.env.ART49_SHOTS
+  if (dir) await window.screenshot({ path: `${dir}/${name}.png` })
+}
+
+const composer = (window: Page) => window.locator('[contenteditable="true"]').first()
+const panel = (window: Page) => window.getByTestId('artifact-side-panel')
+
+async function send(window: Page, prompt: string): Promise<void> {
+  await composer(window).click()
+  await window.keyboard.type(prompt)
+  await window.keyboard.press('Enter')
+  await expect(transcriptMessage(window, prompt)).toBeVisible()
+}
+
+async function versionText(window: Page, id: string, n: number): Promise<string> {
+  return window.evaluate(async ({ id, n }) => {
+    const electronAPI = (window as unknown as { electronAPI: ElectronAPI }).electronAPI
+    const ws = (await electronAPI.getWindowWorkspace()) as string
+    const result = await electronAPI.getArtifactVersion(ws, id, n)
+    return 'error' in result ? '' : result.content
+  }, { id, n })
+}
+
+async function askToChange(window: Page, instruction: string): Promise<void> {
+  const bar = panel(window).getByTestId('artifact-ask-bar')
+  await expect(bar).toBeVisible({ timeout: 10_000 })
+  await bar.getByTestId('artifact-ask-change').click()
+  await bar.getByTestId('artifact-ask-input').fill(instruction)
+  await bar.getByTestId('artifact-ask-send').click()
+  await expect(bar).toBeHidden()
+}
+
+test('ART-49: ask to change a heading, undo it, and a scripted edit outside the selection is refused', async ({ launch }) => {
+  test.setTimeout(360_000)
+  const running = await launch()
+  const { app, window } = running
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.setSize(1440, 900) })
+  await setUpFakeModel(window, llm)
+
+  await send(window, 'Write the release notes MAKE_NOTES')
+  await expect(panel(window)).toBeVisible({ timeout: 90_000 })
+  docId = (await panel(window).getAttribute('data-artifact-id'))!
+  const view = panel(window).getByTestId('artifact-view')
+  await expect(view.getByTestId('artifact-version-label')).toHaveText('v1 of 1')
+  await expect(transcriptMessage(window, 'Done, only that part changed.')).toBeVisible({ timeout: 30_000 })
+
+  // 1. Select the heading "Introduction" and ask for new wording
+  const heading = view.locator('.artifact-doc-body h2', { hasText: 'Introduction' })
+  await heading.dblclick({ position: { x: 24, y: 12 } })
+  const bar = panel(window).getByTestId('artifact-ask-bar')
+  await expect(bar).toBeVisible({ timeout: 10_000 })
+  await expect(bar).toHaveAttribute('data-selection-kind', 'text')
+  await shot(window, 'art49-bar')
+  const violations = await scanAccessibility(window, '[data-testid="artifact-ask-bar"]')
+  expect(violations, formatViolations(violations)).toEqual([])
+  await askToChange(window, 'Call it What is new')
+
+  // The chat shows the part quoted and the request; the agent got the part as data
+  await expect(transcriptMessage(window, 'Call it What is new').first()).toBeVisible({ timeout: 30_000 })
+  await expect.poll(() => notes.length, { timeout: 60_000 }).toBe(1)
+  expect(notes[0]).toContain(`<artifact_selection id="${docId}" version="1" type="doc" where="line 3 under &quot;Introduction&quot;">`)
+  expect(notes[0]).toContain('<selected_part>\n## Introduction\n</selected_part>')
+
+  // v2 changes only that heading
+  await expect(view.getByTestId('artifact-version-label')).toHaveText('v2 of 2', { timeout: 60_000 })
+  const v1 = (await versionText(window, docId, 1)).split('\n')
+  const v2 = (await versionText(window, docId, 2)).split('\n')
+  expect(v2.length).toBe(v1.length)
+  const changed = v1.flatMap((line, i) => (line === v2[i] ? [] : [[line, v2[i]]]))
+  expect(changed).toEqual([['## Introduction', '## What is new']])
+
+  // The change bar, and the changed heading highlighted
+  const changeBar = view.getByTestId('artifact-change-bar')
+  await expect(changeBar).toBeVisible({ timeout: 30_000 })
+  await expect(changeBar).toContainText('Changed line 3 under "Introduction" in v2')
+  await expect.poll(() => window.evaluate(() => {
+    const highlight = (CSS as unknown as { highlights: Map<string, Iterable<Range>> }).highlights.get('artifact-changed-part')
+    return highlight ? [...highlight].map(r => r.toString()).join('|') : ''
+  }), { timeout: 10_000 }).toBe('What is new')
+  await shot(window, 'art49-changed')
+
+  // Show change opens the compare of v1 and v2
+  await changeBar.getByTestId('artifact-change-show').click()
+  await expect(view.getByTestId('artifact-compare')).toBeVisible({ timeout: 10_000 })
+  await shot(window, 'art49-compare')
+  await view.getByRole('button', { name: 'History', exact: true }).click()
+
+  // 2. Undo restores v1's text as v3
+  await expect(changeBar).toBeVisible()
+  await changeBar.getByTestId('artifact-change-undo').click()
+  await expect(view.getByTestId('artifact-version-label')).toHaveText('v3 of 3', { timeout: 30_000 })
+  expect(await versionText(window, docId, 3)).toBe(await versionText(window, docId, 1))
+  await expect(changeBar).toBeHidden()
+
+  // 3. A scripted edit outside the selected paragraph is refused
+  const paragraph = view.locator('.artifact-doc-body p', { hasText: 'This release brings' })
+  await paragraph.click({ clickCount: 3, position: { x: 24, y: 8 } })
+  await askToChange(window, 'Make it shorter. Also fix setup')
+  await expect.poll(() => notes.length, { timeout: 60_000 }).toBe(2)
+  expect(notes[1]).toContain('version="3"')
+  await expect(transcriptMessage(window, 'REFUSED_OUTSIDE: only the selected part may change.')).toBeVisible({ timeout: 60_000 })
+  const refusal = llm.requests.map(r => toolResultTexts(r.body).at(-1) ?? '').find(text => text.includes('Nothing was written')) ?? ''
+  expect(refusal).toContain('The person asked to change only part of "Release notes" (line 5 under "Introduction")')
+  expect(refusal).toContain('it changes line 9, after the selected part')
+  await expect(view.getByTestId('artifact-version-label')).toHaveText('v3 of 3')
+  expect((await window.evaluate(async (id) => {
+    const electronAPI = (window as unknown as { electronAPI: ElectronAPI }).electronAPI
+    const ws = (await electronAPI.getWindowWorkspace()) as string
+    return (await electronAPI.getArtifact(ws, id))?.currentVersion
+  }, docId))).toBe(3)
+
+  // 4. Ask agent: the part quoted in this chat's message box, the artifact still beside it
+  await paragraph.click({ clickCount: 3, position: { x: 24, y: 8 } })
+  await panel(window).getByTestId('artifact-ask-bar').getByTestId('artifact-ask-agent').click()
+  await expect(composer(window)).toContainText('> This release brings faster sync and a new editor.')
+  await expect(composer(window)).toContainText('(from “Release notes”)')
+  await expect(composer(window)).toBeFocused()
+  await expect(window.getByTestId('artifact-looking-at-chip')).toHaveText('Looking at: Release notes v3')
+
+  // Dark: the bar reads in the dark theme too
+  await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'dark' })
+  await expect(window.locator('html')).toHaveClass(/dark/)
+  await view.locator('.artifact-doc-body h2', { hasText: 'Setup' }).dblclick({ position: { x: 24, y: 12 } })
+  await expect(panel(window).getByTestId('artifact-ask-bar')).toBeVisible()
+  await shot(window, 'art49-bar-dark')
+  await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'light' })
+
+  expect(running.pageErrors).toEqual([])
+})
+
+test("ART-49: selecting slide 2's title sends its slideId and changes slide 2 only", async ({ launch }) => {
+  test.setTimeout(300_000)
+  const running = await launch()
+  const { app, window } = running
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.setSize(1440, 900) })
+  await setUpFakeModel(window, llm)
+
+  await send(window, 'Make the review deck MAKE_DECK')
+  await expect(panel(window)).toBeVisible({ timeout: 90_000 })
+  deckId = (await panel(window).getAttribute('data-artifact-id'))!
+  const view = panel(window).getByTestId('artifact-view')
+  const deck = view.getByTestId('slides-viewer')
+  await expect(deck).toBeVisible({ timeout: 30_000 })
+  await expect(transcriptMessage(window, 'Done, only that part changed.')).toBeVisible({ timeout: 30_000 })
+
+  // Go to slide 2, pick its title
+  await deck.locator('[data-slide-id="s2"]').click()
+  await expect(deck).toHaveAttribute('data-current-slide-id', 's2')
+  const bar = panel(window).getByTestId('artifact-ask-bar')
+  await expect(bar).toBeVisible({ timeout: 10_000 })
+  await expect(bar).toHaveAttribute('data-selection-kind', 'slide')
+  await expect(bar.getByTestId('artifact-ask-part')).toHaveText('Slide 2')
+  await bar.getByTestId('artifact-ask-field').selectOption('title')
+  await shot(window, 'art49-slide-bar')
+  await askToChange(window, 'Say Q1 roadmap')
+
+  await expect.poll(() => notes.length, { timeout: 60_000 }).toBe(1)
+  expect(notes[0]).toContain(`<artifact_selection id="${deckId}" version="1" type="slides" where="slide 2 (id &quot;s2&quot;), its title">`)
+  expect(notes[0]).toContain('<highlighted>\nRoadmap\n</highlighted>')
+  expect(notes[0]).toContain('edits inside slide "s2"')
+
+  await expect(view.getByTestId('artifact-version-label')).toHaveText('v2 of 2', { timeout: 60_000 })
+  const saved = JSON.parse(await versionText(window, deckId, 2))
+  expect(saved.slides.map((s: { title: string }) => s.title)).toEqual(['Quarterly review', 'Q1 roadmap', 'Roadmap'])
+  await expect(view.getByTestId('artifact-change-bar')).toContainText('Changed slide 2 (id "s2"), its title in v2')
+  await shot(window, 'art49-slide-changed')
+
+  expect(running.pageErrors).toEqual([])
+})

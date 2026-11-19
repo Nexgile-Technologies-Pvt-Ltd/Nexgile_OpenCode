@@ -169,6 +169,14 @@ export type ThreadRunnerSessions = Pick<
 > & Partial<Pick<ISessionManager, 'lockSessionMode' | 'releaseSessionAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal'>>
 
 /** THR-06: the project's checks of a finishing thread (Project settings > General). */
+/** ART-49: what an Ask to change adds to the person's message to a thread. */
+export interface PersonMessageExtra {
+  /** Model-facing context for the message's turn (the selected part, as data). */
+  turnNote?: string
+  /** The selection guard the thread's edits are held to (`SendMessageOptions.artifactSelectionId`). */
+  artifactSelectionId?: string
+}
+
 export interface ThreadChecks {
   /** **Verify threads before review**. */
   verify: boolean
@@ -1865,7 +1873,13 @@ export class ThreadRunner {
    * task. New work clears what Verify threads and a second opinion found. A resolved thread takes
    * none (Reopen it first).
    */
-  async sendFromPerson(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string): Promise<'steered' | 'resumed' | 'added' | 'budget'> {
+  async sendFromPerson(
+    workspaceId: string,
+    projectIdOrSlug: string,
+    threadId: string,
+    text: string,
+    extra?: PersonMessageExtra,
+  ): Promise<'steered' | 'resumed' | 'added' | 'budget'> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
     const thread = readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)
@@ -1933,7 +1947,12 @@ export class ThreadRunner {
     // A new turn carries the rules for the person's words and the Done when list as it stands, so the
     // thread weighs the message against them (a running turn already has them close at hand). Their
     // bubble shows only their words: what waited for the thread goes in that note too.
-    const options = working ? { person: 'steer' as const } : { person: 'turn' as const, turnNote: personMessageTurnNote(thread.doneWhen ?? []) }
+    // ART-49: an Ask to change carries its selection note and the id its edits are held under; with
+    // them a message to a working thread waits for the turn's end instead of being steered in.
+    const selection = extra?.artifactSelectionId ? { artifactSelectionId: extra.artifactSelectionId } : {}
+    const options = working
+      ? { person: 'steer' as const, ...selection, ...(extra?.turnNote ? { turnNote: extra.turnNote } : {}) }
+      : { person: 'turn' as const, ...selection, turnNote: [personMessageTurnNote(thread.doneWhen ?? []), extra?.turnNote].filter(Boolean).join('\n\n') }
     void ready.then(() => this.sendToThread(root, config.slug, threadId, sessionId, words, options)).catch((error: unknown) => {
       if (working || !this.bySession.has(sessionId)) return
       this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
@@ -3275,7 +3294,7 @@ export class ThreadRunner {
    * a turn they start (`turn`) carries the waiting notes in its turn note, which the model reads and
    * the chat does not show; words that go into a running turn (`steer`) leave them waiting.
    */
-  private sendToThread(root: string, slug: string, threadId: string, sessionId: string, text: string, options?: Pick<SendMessageOptions, 'hidden' | 'sender' | 'turnNote'> & { person?: 'turn' | 'steer' }): Promise<void> {
+  private sendToThread(root: string, slug: string, threadId: string, sessionId: string, text: string, options?: Pick<SendMessageOptions, 'hidden' | 'sender' | 'turnNote' | 'artifactSelectionId'> & { person?: 'turn' | 'steer' }): Promise<void> {
     const { person, ...rest } = options ?? {}
     const sendOptions = Object.keys(rest).length > 0 ? rest : undefined
     const send = (message: string, opts = sendOptions) => opts ? this.host.sessions.sendMessage(sessionId, message, undefined, undefined, opts) : this.host.sessions.sendMessage(sessionId, message)

@@ -57,6 +57,7 @@ import { loadEffectiveSteeringFiles } from '@nexgile/shared/steering'
 import { sourcesOnForSession, sourceSlugsOnForSession, skillCheckForSession } from './project-tools'
 import { resolve } from 'path'
 import { openArtifactTurnNote } from '@nexgile/shared/artifacts/open-artifact'
+import { releaseSelectionGuardUnless } from '../../artifacts/selection-guards'
 import { expandPromptCommand, promptCommandWithoutFolder } from './prompt-commands'
 
 /** `/agent-id …` naming a user or workspace agent of the session's project, or null. */
@@ -86,6 +87,10 @@ export async function sendMessage(
     throw new Error(`Session ${sessionId} not found`)
   }
   this.setLastMessageClientId(sessionId, rpcContext?.callerClientId)
+  // ART-49: a message from the person other than an Ask to change ends the hold on a selected part
+  if (!options?.hidden && !options?.sender && !existingMessageId && !_isAuthRetry) {
+    releaseSelectionGuardUnless(sessionId, options?.artifactSelectionId)
+  }
   // File hooks (E7-3): watch the project this session works in
   this.fileHookWatchers?.watchProjectRoot(managed.workspace.id, managed.workspace.rootPath, managed.workingDirectory)
   // Project MCP files (MCP-03) of the folder this session works in

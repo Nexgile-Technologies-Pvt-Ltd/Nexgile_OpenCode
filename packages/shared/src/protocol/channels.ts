@@ -1210,6 +1210,8 @@ export const RPC_CHANNELS = {
     CREATE: 'artifacts:create',
     UPDATE: 'artifacts:update',
     RESTORE_VERSION: 'artifacts:restoreVersion',
+    // ART-49: Ask to change a selected part: sent to the owning chat or thread, edits held to the part
+    ASK_TO_CHANGE: 'artifacts:askToChange',
     RENAME: 'artifacts:rename',
     PIN: 'artifacts:pin',
     DUPLICATE: 'artifacts:duplicate',

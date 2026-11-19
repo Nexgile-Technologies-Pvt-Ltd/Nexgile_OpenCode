@@ -27,6 +27,19 @@ import { artifactPaths, readArtifactVersion } from '@nexgile/shared/artifacts/st
 import { isArtifactId } from '@nexgile/shared/artifacts/validation'
 import { join } from 'node:path'
 import { artifactHasThumbnail, readArtifactThumbnailImages, type ArtifactThumbnailImages } from '@nexgile/shared/artifacts/thumbnails'
+import {
+  locateSelection,
+  parseArtifactSelection,
+  parseSelectionInstruction,
+  selectionMessageText,
+  selectionTurnNote,
+  type ArtifactAskToChangeRequest,
+  type ArtifactAskToChangeResult,
+} from '@nexgile/shared/artifacts/selection'
+import { setSelectionGuard } from '../../artifacts/selection-guards'
+
+/** How long the project chat's coordinator is held to a selected part (it gets every message as a wake). */
+const COORDINATOR_GUARD_TTL_MS = 10 * 60 * 1000
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.LIST,
@@ -36,6 +49,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.CREATE,
   RPC_CHANNELS.artifacts.UPDATE,
   RPC_CHANNELS.artifacts.RESTORE_VERSION,
+  RPC_CHANNELS.artifacts.ASK_TO_CHANGE,
   RPC_CHANNELS.artifacts.RENAME,
   RPC_CHANNELS.artifacts.PIN,
   RPC_CHANNELS.artifacts.DUPLICATE,
@@ -134,6 +148,91 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
     RPC_CHANNELS.artifacts.RESTORE_VERSION,
     async (_ctx, workspaceId: string, id: string, n: number, base?: number): Promise<ArtifactConfig> => {
       return service.restoreVersion(workspaceOf(workspaceId), id, n, { kind: 'user' }, base ?? undefined)
+    },
+  )
+
+  // ART-49: Ask to change a selected part. The request goes to whoever may change the artifact
+  // (ART-24): the chat or thread that owns it, the project chat's coordinator, or, for the person's
+  // own artifact, the chat it is open beside (else a new chat). The selection is located in the
+  // version the person saw, here, and that session's update_artifact is held to its part.
+  server.handle(
+    RPC_CHANNELS.artifacts.ASK_TO_CHANGE,
+    async (ctx, workspaceId: string, request: ArtifactAskToChangeRequest): Promise<ArtifactAskToChangeResult> => {
+      const workspace = workspaceOf(workspaceId)
+      const selection = parseArtifactSelection(request?.selection)
+      if (!selection) throw new Error('Select part of the artifact first.')
+      const instruction = parseSelectionInstruction(request?.instruction)
+      if (!instruction) throw new Error('Say what to change, in at most 2,000 characters.')
+      if (typeof request.id !== 'string' || !isArtifactId(request.id)) throw new Error('There is no such artifact.')
+      const version = await service.getVersion(workspace, request.id, typeof request.version === 'number' ? request.version : undefined)
+      if ('error' in version) throw new Error(`Version ${version.version} of "${version.config.name}" cannot be read.`)
+      const { config } = version
+      if (version.version.n !== config.currentVersion) {
+        throw new Error(`You are looking at version ${version.version.n}; the latest is ${config.currentVersion}. Ask to change the latest version.`)
+      }
+      const located = locateSelection(config.type, version.content, selection)
+      if (!located.ok) throw new Error(located.error)
+      const n = version.version.n
+      const note = selectionTurnNote({ artifact: { id: config.id, name: config.name, type: config.type }, version: n, located: located.located })
+      const text = selectionMessageText(instruction, located.located, config.name)
+      const guardFor = (sessionId: string, extra: { holdsThroughMessages?: boolean; ttlMs?: number } = {}) =>
+        setSelectionGuard({
+          sessionId,
+          workspaceRootPath: workspace.rootPath,
+          artifactId: config.id,
+          version: n,
+          guard: located.located.guard,
+          where: located.located.where,
+          ...extra,
+        })
+      const where = located.located.where
+      const owner = config.owner
+
+      if (owner.kind === 'thread') {
+        const { getThreadsService } = await import('../../threads/service')
+        const threads = getThreadsService()
+        threads.refuseElsewhere(workspace.id, owner.projectId, ctx.clientId)
+        const artifactSelectionId = guardFor(owner.sessionId)
+        await threads.sendToThread(workspace.id, owner.projectId, owner.threadId, text, { turnNote: note, artifactSelectionId })
+        return { sentTo: { kind: 'thread', projectId: owner.projectId, threadId: owner.threadId, sessionId: owner.sessionId }, where }
+      }
+
+      if (owner.kind === 'coordinator') {
+        const { getThreadsService } = await import('../../threads/service')
+        const threads = getThreadsService()
+        threads.refuseElsewhere(workspace.id, owner.projectId, ctx.clientId)
+        guardFor(owner.sessionId, { holdsThroughMessages: true, ttlMs: COORDINATOR_GUARD_TTL_MS })
+        // The coordinator reads the person's messages inside its wake, quoted as their words; the
+        // selected part goes with them, the rule after it.
+        const words = [
+          text,
+          '',
+          `The selected part (${where}) of the artifact "${config.name}" (id ${config.id}), version ${n}, as it reads:`,
+          '```',
+          located.located.part.replace(/```/g, '`\u200b``'),
+          '```',
+          `Change only that part with update_artifact (base ${n}); a version that changes anything else is refused.`,
+        ].join('\n')
+        await threads.coordinator.postMessage(workspace.id, owner.projectId, words, [])
+        return { sentTo: { kind: 'coordinator', projectId: owner.projectId }, where }
+      }
+
+      // A chat: the owner, or for the person's own artifact the chat it is open beside (or a new one)
+      let sessionId: string | undefined
+      if (owner.kind === 'session') {
+        sessionId = owner.sessionId
+        if (!(await deps.sessionManager.getSession(sessionId))) {
+          throw new Error(`The chat that made "${config.name}" no longer exists, so no chat can change it. Edit it yourself, or duplicate it and ask about the copy.`)
+        }
+      } else {
+        const beside = typeof request.fromSessionId === 'string' ? request.fromSessionId : undefined
+        sessionId = beside && (await deps.sessionManager.getSession(beside)) ? beside : (await deps.sessionManager.createSession(workspace.id, {})).id
+      }
+      const artifactSelectionId = guardFor(sessionId)
+      void deps.sessionManager
+        .sendMessage(sessionId, text, [], [], { turnNote: note, artifactSelectionId })
+        .catch((error: unknown) => deps.platform.logger.warn(`[artifacts] Ask to change could not reach ${sessionId}:`, error))
+      return { sentTo: { kind: 'chat', sessionId }, where }
     },
   )
 

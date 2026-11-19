@@ -94,7 +94,7 @@ import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import { ProjectCoordinator, ThreadStartRefusal, type CoordinatorSessions } from './coordinator'
 import { projectThreadSettings } from '@nexgile/shared/threads/project-settings'
-import { ThreadRunner, type ThreadChecks, type ThreadRunnerSessions } from './runner'
+import { ThreadRunner, type PersonMessageExtra, type ThreadChecks, type ThreadRunnerSessions } from './runner'
 import { ThreadApps, type ThreadAppsDeps } from './apps'
 import type { DevServerHost } from '@nexgile/shared/dev-servers'
 import { threadAppCommand, type ThreadAppStatus } from '@nexgile/shared/threads/apps'
@@ -1069,9 +1069,15 @@ export class ThreadsService {
   }
 
   /** THR-07: the person's words from a thread's pane (see `ThreadRunner.sendFromPerson`). */
-  sendToThread(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string): Promise<'steered' | 'resumed' | 'added' | 'budget'> {
+  sendToThread(
+    workspaceId: string,
+    projectIdOrSlug: string,
+    threadId: string,
+    text: string,
+    extra?: PersonMessageExtra,
+  ): Promise<'steered' | 'resumed' | 'added' | 'budget'> {
     if (typeof text !== 'string') throw new Error('A message needs words.')
-    return this.runner.sendFromPerson(workspaceId, projectIdOrSlug, threadId, text)
+    return this.runner.sendFromPerson(workspaceId, projectIdOrSlug, threadId, text, extra)
   }
 
   /**

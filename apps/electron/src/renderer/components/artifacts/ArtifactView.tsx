@@ -63,6 +63,7 @@ import { artifactTypeIcon } from './artifact-icons'
 import { artifactExportersFor } from './artifact-exporters'
 import { useArtifactChecksPanel } from './artifact-slots'
 import { DeleteArtifactDialog } from './DeleteArtifactDialog'
+import { ArtifactAskToChange, ArtifactChangeBar } from './ArtifactAskToChange'
 
 export interface ArtifactViewProps {
   artifactId: string
@@ -77,6 +78,8 @@ export interface ArtifactViewProps {
   onClose?: () => void
   /** What the view shows now (name and version), for the composer's "Looking at" chip */
   onShown?: (shown: { name: string; version: number } | null) => void
+  /** The panel's chat (ART-49): Ask to change about the person's own artifact goes there, Ask agent quotes into it */
+  besideSessionId?: string
 }
 
 interface LoadedVersion {
@@ -96,7 +99,7 @@ interface LoadedVersion {
  * latest version the new one replaces the content in place (the scroll container stays mounted,
  * so its position is kept); when they chose an older one, a banner offers the newer version.
  */
-export function ArtifactView({ artifactId, version: routeVersion, surface = 'viewer', onClose, onShown }: ArtifactViewProps) {
+export function ArtifactView({ artifactId, version: routeVersion, surface = 'viewer', onClose, onShown, besideSessionId }: ArtifactViewProps) {
   const inPanel = surface === 'panel'
   const { activeWorkspaceId } = useAppShellContext()
   const { t } = useTranslation()
@@ -225,6 +228,14 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   const [compare, setCompare] = React.useState<{ from: number; to: number } | null>(null)
   React.useEffect(() => { setCompare(null) }, [artifactId])
   const ChecksPanel = useArtifactChecksPanel()
+  // Ask to change a part (ART-49): the bar is placed in the body, beside what the renderer drew
+  const bodyRef = React.useRef<HTMLDivElement>(null)
+  const contentRef = React.useRef<HTMLDivElement>(null)
+  const showChange = React.useCallback((from: number, to: number) => {
+    setChosen(null)
+    setCompare({ from, to })
+    setTab('history')
+  }, [])
 
   React.useEffect(() => {
     if (!fullscreen) return
@@ -437,6 +448,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   const Renderer = renderer?.component
   const body = (
     <div
+      ref={bodyRef}
       className={cn('relative min-h-0 flex-1', fullscreen ? 'p-0' : inPanel ? 'p-2 pt-0' : 'p-3')}
       data-artifact-theme={artifactTheme}
     >
@@ -481,7 +493,9 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
           <LoadingIndicator label={t('common.loading')} />
         </div>
       ) : state.kind === 'ready' && Renderer && shown && content !== null ? (
+        <>
         <div
+          ref={contentRef}
           className={cn(
             'artifact-paper h-full w-full overflow-auto bg-[var(--art-paper)] text-[var(--art-ink)]',
             fullscreen ? '' : 'rounded-lg shadow-elev-1',
@@ -503,6 +517,16 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
             onEdit={shown.version.n === current ? editArtifact : undefined}
           />
         </div>
+        <ArtifactAskToChange
+          workspaceId={activeWorkspaceId ?? ''}
+          artifact={config}
+          version={shown.version.n}
+          isLatest={shown.version.n === current}
+          contentRef={contentRef}
+          boundsRef={bodyRef}
+          besideSessionId={besideSessionId}
+        />
+        </>
       ) : (
         <ArtifactStateMessage state={state} typeLabel={config.type} onDownload={() => void download()} />
       )}
@@ -714,6 +738,15 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
           </Button>
         </div>
       )}
+
+      <ArtifactChangeBar
+        workspaceId={activeWorkspaceId ?? ''}
+        artifact={config}
+        shown={shown && content !== null ? { n: shown.version.n, content } : null}
+        versions={versionList}
+        contentRef={contentRef}
+        onShowChange={showChange}
+      />
 
       {fullscreen ? (
         <div

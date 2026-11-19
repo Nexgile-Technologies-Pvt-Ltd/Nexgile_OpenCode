@@ -736,6 +736,12 @@ export interface SendMessageOptions {
    * composer's "Looking at" chip: the turn's context names it (`openArtifactTurnNote`).
    */
   openArtifact?: { id: string; version: number; name: string }
+  /**
+   * ART-49: this message is an Ask to change of part of an artifact, whose edits are held to that
+   * part under this id (server-core `artifacts/selection-guards.ts`). Any other message from the
+   * person ends the hold.
+   */
+  artifactSelectionId?: string
 }
 
 // ---------------------------------------------------------------------------

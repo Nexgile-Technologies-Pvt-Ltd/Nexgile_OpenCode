@@ -26,10 +26,12 @@ interface ArtifactSidePanelProps {
   onShown: (shown: { name: string; version: number } | null) => void
   /** Called after Esc closed the panel, to give the keyboard back to the chat */
   onEscape?: () => void
+  /** The chat the panel is beside (ART-49: Ask to change and Ask agent use it) */
+  sessionId?: string
 }
 
 export const ArtifactSidePanel = React.forwardRef<HTMLElement, ArtifactSidePanelProps>(function ArtifactSidePanel(
-  { state, onClose, onShown, onEscape },
+  { state, onClose, onShown, onEscape, sessionId },
   ref,
 ) {
   const { t } = useTranslation()
@@ -79,6 +81,7 @@ export const ArtifactSidePanel = React.forwardRef<HTMLElement, ArtifactSidePanel
         surface="panel"
         onClose={onClose}
         onShown={onShown}
+        besideSessionId={sessionId}
       />
     </aside>
   )

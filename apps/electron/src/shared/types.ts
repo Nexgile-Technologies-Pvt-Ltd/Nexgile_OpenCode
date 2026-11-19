@@ -1687,6 +1687,8 @@ export interface ElectronAPI {
   /** The person's own edit: refused with stale_base when `base` is not the current version. */
   updateArtifact(workspaceId: string, id: string, input: import('@nexgile/core/types').ArtifactUpdateRequest): Promise<{ config: import('@nexgile/core/types').ArtifactConfig; version: import('@nexgile/core/types').ArtifactVersion }>
   restoreArtifactVersion(workspaceId: string, id: string, n: number, base?: number): Promise<import('@nexgile/core/types').ArtifactConfig>
+  /** ART-49: ask the artifact's owner to change only the selected part */
+  askToChangeArtifact(workspaceId: string, request: import('@nexgile/shared/artifacts/selection').ArtifactAskToChangeRequest): Promise<import('@nexgile/shared/artifacts/selection').ArtifactAskToChangeResult>
   renameArtifact(workspaceId: string, id: string, name: string): Promise<import('@nexgile/core/types').ArtifactConfig>
   pinArtifact(workspaceId: string, id: string, pinned: boolean): Promise<import('@nexgile/core/types').ArtifactConfig>
   duplicateArtifact(workspaceId: string, id: string): Promise<import('@nexgile/core/types').ArtifactConfig>
