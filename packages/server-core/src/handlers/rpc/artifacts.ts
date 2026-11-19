@@ -211,6 +211,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       return merged
     },
   )
+
   // The current version's thumbnail, when one is captured for it; null otherwise (the card shows its placeholder)
   server.handle(RPC_CHANNELS.artifacts.GET_THUMBNAIL, async (_ctx, workspaceId: string, id: string): Promise<ArtifactThumbnailImages | null> => {
     const workspace = workspaceOf(workspaceId)
@@ -243,6 +244,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       if (config && artifactHasThumbnail(config.type)) enqueueThumbnail({ workspaceId: workspace.id, workspaceRootPath: workspace.rootPath, id })
     }
     return images
+  })
 
   // A data artifact's data store, as write_artifact_data left it (ART-34): the open dashboard lays its series over the content's
   server.handle(RPC_CHANNELS.artifacts.GET_DATA, async (_ctx, workspaceId: string, id: string): Promise<Record<string, unknown> | null> => {
@@ -255,4 +257,5 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
     } catch {
       return null
     }
+  })
 }
