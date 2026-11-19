@@ -42,6 +42,7 @@ import {
   PreviewBlockHeader,
   PreviewBlockLoading,
 } from './PreviewBlockChrome'
+import { SaveBlockAsArtifactAction } from './save-as-artifact'
 import { usePlatform } from '../../context/PlatformContext'
 import {
   DropdownMenu,
@@ -675,6 +676,7 @@ export function MarkdownDatatableBlock({ code, className }: MarkdownDatatableBlo
         {/* Header: title · table controls · fullscreen */}
         <PreviewBlockHeader icon={<Table2 />} title={parsed.title || t('datatable.defaultTitle')}>
           {renderControlsDropdown()}
+          <SaveBlockAsArtifactAction kind="datatable" code={code} resolved={{ table: { columns: parsed.columns, rows: parsed.rows, ...(parsed.title ? { title: parsed.title } : {}) } }} />
           <PreviewBlockAction
             aria-label={t('common.viewFullscreen')}
             icon={<Maximize2 />}

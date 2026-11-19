@@ -959,6 +959,7 @@ export const CHANNEL_MAP = {
   mergeArtifactDraft: invoke(RPC_CHANNELS.artifacts.MERGE_DRAFT),
   exportArtifactXlsx: invoke(RPC_CHANNELS.artifacts.EXPORT_XLSX),
   importOfficeFileAsArtifact: invoke(RPC_CHANNELS.artifacts.IMPORT_OFFICE_FILE),
+  saveArtifactFromChat: invoke(RPC_CHANNELS.artifacts.SAVE_FROM_CHAT),
   onArtifactsChanged: listener(RPC_CHANNELS.artifacts.CHANGED),
   getArtifactThumbnail: invoke(RPC_CHANNELS.artifacts.GET_THUMBNAIL),
   getArtifactData: invoke(RPC_CHANNELS.artifacts.GET_DATA),

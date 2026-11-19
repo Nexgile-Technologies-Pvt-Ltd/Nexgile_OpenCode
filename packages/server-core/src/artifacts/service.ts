@@ -17,6 +17,9 @@ import type {
   ArtifactConfig,
   ArtifactCreateRequest,
   ArtifactListFilters,
+  ArtifactSavedFrom,
+  ArtifactSaveFromChatResult,
+  ArtifactType,
   ArtifactVersion,
   ArtifactVersionResult,
 } from '@nexgile/core/types';
@@ -41,6 +44,7 @@ import {
   type CreateArtifactInput,
 } from '@nexgile/shared/artifacts/store';
 import { isArtifactId } from '@nexgile/shared/artifacts/validation';
+import { findSavedArtifact, savedArtifactDescription, savedArtifactIcon } from '@nexgile/shared/artifacts/save-from-chat';
 import {
   ensurePagesMigrated,
   importPageArtifactSync,
@@ -260,7 +264,7 @@ export class ArtifactService {
   /** Makes an artifact. Provenance comes from `writer`, never from `input`. */
   async create(
     workspace: ArtifactWorkspace,
-    input: Omit<ArtifactCreateRequest, 'sessionId'>,
+    input: Omit<ArtifactCreateRequest, 'sessionId'> & { savedFrom?: ArtifactSavedFrom; changeNote?: string },
     writer: ArtifactWriter,
   ): Promise<ArtifactWriteResult> {
     const { provenance, owner } = writer.facts
@@ -277,11 +281,50 @@ export class ArtifactService {
       owner,
       origin: input.origin ?? 'local',
       ...(input.importedFrom ? { importedFrom: input.importedFrom } : {}),
+      ...(input.savedFrom ? { savedFrom: input.savedFrom } : {}),
+      ...(input.changeNote ? { changeNote: input.changeNote } : {}),
       author: writer.kind,
     };
     const written = await createArtifact(workspace.rootPath, storeInput);
     this.emit(workspace.id, written.config.id, written.version.n, 'created', written.config);
     return written;
+  }
+
+  /**
+   * Save as artifact (ART-31): the first save of an answer or block makes the artifact; saving the
+   * same one again writes its next version (and takes the new name when the person changed it).
+   */
+  async saveFromChat(
+    workspace: ArtifactWorkspace,
+    input: { savedFrom: ArtifactSavedFrom; type: ArtifactType; name: string; content: string },
+    writer: ArtifactWriter,
+  ): Promise<ArtifactSaveFromChatResult> {
+    const existing = findSavedArtifact(await listArtifactConfigs(workspace.rootPath), input.savedFrom);
+    if (existing) {
+      if (input.name.trim() && input.name.trim() !== existing.name) await this.rename(workspace, existing.id, input.name.trim());
+      const written = await this.update(
+        workspace,
+        existing.id,
+        { base: existing.currentVersion, content: input.content, changeNote: 'Saved again from the chat' },
+        writer,
+      );
+      return { config: written.config, version: written.version.n, created: false };
+    }
+    const fromBlock = !!input.savedFrom.block;
+    const written = await this.create(
+      workspace,
+      {
+        type: input.type,
+        name: input.name,
+        description: savedArtifactDescription(input.type, fromBlock),
+        icon: savedArtifactIcon(input.type),
+        content: input.content,
+        savedFrom: input.savedFrom,
+        changeNote: fromBlock ? 'Saved from a block in the chat' : 'Saved from an answer in the chat',
+      },
+      writer,
+    );
+    return { config: written.config, version: written.version.n, created: true };
   }
 
   /** Writes the next version: whole `content` or `edits` against `base`. Refused with `stale_base` when `base` is not current. */

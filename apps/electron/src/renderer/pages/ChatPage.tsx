@@ -46,6 +46,7 @@ import { resolveEffectiveConnectionSlug, isSessionConnectionUnavailable } from '
 import { TaskUpdateStatusBar } from '@/components/app-shell/update-status/TaskUpdateStatusBar'
 import { ArtifactSidePanel } from '@/components/artifacts/ArtifactSidePanel'
 import { ArtifactPanelContext } from '@/components/artifacts/artifact-open'
+import { SaveAsArtifactProvider } from '@/components/artifacts/SaveAsArtifact'
 import { useArtifactSidePanel } from '@/components/artifacts/useArtifactSidePanel'
 import { dispatchFocusInputEvent } from '@/components/app-shell/input/focus-input-events'
 
@@ -754,6 +755,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     <PlanPreviewDockContext.Provider value={planPreviewHost}>
     <OpenSpecPreviewContext.Provider value={specPreviewPath}>
     <ArtifactPanelContext.Provider value={artifactPanel.opener}>
+    <SaveAsArtifactProvider>
     <div ref={setPageEl} className="h-full flex flex-col @container/chatpage">
       {!topBesideBrowser && transcriptTop}
       {!hideHeader && (
@@ -910,6 +912,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
       )}
       </div>
     </div>
+    </SaveAsArtifactProvider>
     </ArtifactPanelContext.Provider>
     </OpenSpecPreviewContext.Provider>
     </PlanPreviewDockContext.Provider>

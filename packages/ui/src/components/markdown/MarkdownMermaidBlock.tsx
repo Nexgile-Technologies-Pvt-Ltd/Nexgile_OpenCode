@@ -7,6 +7,7 @@ import { MermaidPreviewOverlay } from '../overlay/MermaidPreviewOverlay'
 import { normalizeMermaidSource, withoutMermaidFontImports } from './mermaid-source'
 import { useScrollFade } from './useScrollFade'
 import { PreviewBlockAction, PreviewBlockFrame, PreviewBlockHeader } from './PreviewBlockChrome'
+import { SaveBlockAsArtifactAction } from './save-as-artifact'
 import { useTranslation } from 'react-i18next'
 
 // ============================================================================
@@ -191,6 +192,7 @@ export function MarkdownMermaidBlock({ code, className, showExpandButton = true,
       <PreviewBlockFrame className={className}>
         {/* The expand button is omitted when showExpandButton is false (editor node views) */}
         <PreviewBlockHeader icon={<Workflow />} title={t('overlay.mermaidDiagram')}>
+          <SaveBlockAsArtifactAction kind="mermaid" code={code} />
           {showExpandButton && (
             <PreviewBlockAction
               aria-label={t('common.viewFullscreen')}

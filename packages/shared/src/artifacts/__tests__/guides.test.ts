@@ -19,6 +19,7 @@ import {
   ARTIFACT_TEMPLATE_NAMES,
   artifactQuickstart,
   artifactTemplateFile,
+  artifactTokensGuideMarkdown,
   artifactTypeGuideFile,
   getArtifactTemplate,
   getArtifactTypeGuide,
@@ -26,6 +27,7 @@ import {
   withGeneratedGuideBlocks,
 } from '../guides.ts';
 import { designGuideMarkdown } from '../design-guide.ts';
+import { ARTIFACT_COLOR_TOKEN_NAMES, ARTIFACT_COLOR_TOKENS, ARTIFACT_STATIC_TOKENS, artifactThemeCss } from '../design-tokens.ts';
 import { ARTIFACT_KIT_FONTS, ARTIFACT_KIT_GUIDANCE, ARTIFACT_KIT_LIBRARIES } from '../kit-catalog.ts';
 import { DOC_REFS, loadBundledDocsFrom } from '../../docs/index.ts';
 
@@ -47,6 +49,23 @@ describe('the generated blocks of the guide', () => {
     const guide = read('artifacts.md');
     expect(guide).toContain(designGuideMarkdown().trimEnd());
     expect(guide).toContain(ARTIFACT_KIT_GUIDANCE);
+  });
+
+  it('name every --art-* token with its light and dark value, as kit:artifact-theme.css has them', () => {
+    const guide = read('artifacts.md');
+    const section = guide.slice(guide.indexOf('## Design tokens'), guide.indexOf('## Starter templates'));
+    expect(section).toContain(artifactTokensGuideMarkdown());
+    for (const name of ARTIFACT_COLOR_TOKEN_NAMES) {
+      if (name.startsWith('chart-') && name !== 'chart-1') continue;
+      expect(section).toContain(`--art-${name}`);
+      if (name.startsWith('shadow-')) continue;
+      expect(section).toContain(`\`${ARTIFACT_COLOR_TOKENS.light[name]}\``);
+      expect(section).toContain(`\`${ARTIFACT_COLOR_TOKENS.dark[name]}\``);
+    }
+    for (const name of Object.keys(ARTIFACT_STATIC_TOKENS)) expect(section).toContain(`--art-${name}`);
+    // And the stylesheet the guide points at declares each one
+    const css = artifactThemeCss();
+    for (const name of [...ARTIFACT_COLOR_TOKEN_NAMES, ...Object.keys(ARTIFACT_STATIC_TOKENS)]) expect(css).toContain(`--art-${name}:`);
   });
 
   it('refuses a guide that lost a block', () => {

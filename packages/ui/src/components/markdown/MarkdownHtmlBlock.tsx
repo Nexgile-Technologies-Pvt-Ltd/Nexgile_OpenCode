@@ -41,6 +41,7 @@ import {
   PreviewBlockLoading,
   PreviewItemNavigator,
 } from './PreviewBlockChrome'
+import { SaveBlockAsArtifactAction } from './save-as-artifact'
 import { usePlatform } from '../../context/PlatformContext'
 import { useTranslation } from 'react-i18next'
 
@@ -189,6 +190,10 @@ export function MarkdownHtmlBlock({ code, className }: MarkdownHtmlBlockProps) {
         {/* Header: title · item navigator · fullscreen */}
         <PreviewBlockHeader icon={<Globe />} title={spec.title || t('preview.htmlPreview')}>
           <PreviewItemNavigator items={items} activeIndex={activeIndex} onSelect={setActiveIndex} />
+          {/* The page on show, once it has loaded */}
+          {items[activeIndex] && contentCache[items[activeIndex]!.src] !== undefined && (
+            <SaveBlockAsArtifactAction kind="html-preview" code={code} resolved={{ html: contentCache[items[activeIndex]!.src] }} />
+          )}
           <PreviewBlockAction
             aria-label={t('common.viewFullscreen')}
             icon={<Maximize2 />}

@@ -34,6 +34,7 @@ import {
   SlidesOverlay,
 } from '../canvas/CanvasViews'
 import { frameLabel } from '../canvas/canvas-export'
+import { SaveBlockAsArtifactAction } from './save-as-artifact'
 import type { CanvasKind, CompiledCanvas } from '../canvas/canvas-spec'
 
 class CanvasErrorBoundary extends React.Component<{ children: React.ReactNode; fallback: React.ReactNode }, { hasError: boolean }> {
@@ -76,8 +77,8 @@ function CanvasBlock({ code, className, kind }: MarkdownCanvasBlockProps & { kin
   return (
     <CanvasErrorBoundary fallback={fallback}>
       {kind === 'slides'
-        ? <SlidesView canvas={doc.canvas} images={doc.images} className={className} />
-        : <DesignView canvas={doc.canvas} images={doc.images} className={className} />}
+        ? <SlidesView canvas={doc.canvas} images={doc.images} className={className} code={code} />
+        : <DesignView canvas={doc.canvas} images={doc.images} className={className} code={code} />}
     </CanvasErrorBoundary>
   )
 }
@@ -86,9 +87,11 @@ interface ViewProps {
   canvas: CompiledCanvas
   images: ReadonlyMap<string, string>
   className?: string
+  /** The fence's source, for Save as artifact */
+  code: string
 }
 
-function SlidesView({ canvas, images, className }: ViewProps) {
+function SlidesView({ canvas, images, className, code }: ViewProps) {
   const { t } = useTranslation()
   const [index, setIndex] = React.useState(0)
   const [fullscreen, setFullscreen] = React.useState(false)
@@ -105,6 +108,7 @@ function SlidesView({ canvas, images, className }: ViewProps) {
           <PreviewItemNavigator items={items} activeIndex={active} onSelect={setIndex} />
           <PreviewBlockAction aria-label={t('canvas.present')} icon={<Play />} onClick={() => setPresenting(true)} />
           <CanvasExportMenu canvas={canvas} images={images} frameIndex={active} />
+          <SaveBlockAsArtifactAction kind="slides" code={code} />
           <PreviewBlockAction aria-label={t('common.viewFullscreen')} icon={<Maximize2 />} onClick={() => setFullscreen(true)} />
         </PreviewBlockHeader>
         <div className="flex flex-col gap-2 p-3">
@@ -163,7 +167,7 @@ function SlidesView({ canvas, images, className }: ViewProps) {
 
 const DESIGN_PREVIEW_HEIGHT = 260
 
-function DesignView({ canvas, images, className }: ViewProps) {
+function DesignView({ canvas, images, className, code }: ViewProps) {
   const { t } = useTranslation()
   const [selected, setSelected] = React.useState(0)
   const [open, setOpen] = React.useState(false)
@@ -178,6 +182,7 @@ function DesignView({ canvas, images, className }: ViewProps) {
         <PreviewBlockHeader icon={<LayoutTemplate />} title={canvas.title}>
           <span className="px-1 text-label-sm text-tertiary tabular-nums">{t('canvas.frameCount', { count: frames.length })}</span>
           <CanvasExportMenu canvas={canvas} images={images} frameIndex={active} />
+          <SaveBlockAsArtifactAction kind="design" code={code} />
           <PreviewBlockAction aria-label={t('canvas.openCanvas')} icon={<Maximize2 />} onClick={() => setOpen(true)} />
         </PreviewBlockHeader>
         <div className="flex items-end gap-6 overflow-x-auto p-4" style={{ backgroundImage: 'radial-gradient(var(--color-border-subtle, rgba(127,127,127,.25)) 1px, transparent 1px)', backgroundSize: '16px 16px' }}>

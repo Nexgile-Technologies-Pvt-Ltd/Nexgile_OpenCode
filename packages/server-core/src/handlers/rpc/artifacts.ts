@@ -13,6 +13,9 @@ import type {
   ArtifactConfig,
   ArtifactCreateRequest,
   ArtifactListFilters,
+  ArtifactSaveFromChatRequest,
+  ArtifactSaveFromChatResult,
+  ArtifactType,
   ArtifactUpdateRequest,
   ArtifactVersion,
   ArtifactVersionResult,
@@ -27,6 +30,8 @@ import type { HandlerDeps } from '../handler-deps'
 import { getArtifactService, type ArtifactWorkspace, type ArtifactWriter } from '../../artifacts/service'
 import { artifactPaths, readArtifactVersion } from '@nexgile/shared/artifacts/store'
 import { isArtifactId } from '@nexgile/shared/artifacts/validation'
+import { turnIdForMessage } from '@nexgile/shared/artifacts/save-from-chat'
+import { isArtifactType } from '@nexgile/core/types'
 import { join } from 'node:path'
 import { artifactHasThumbnail, readArtifactThumbnailImages, type ArtifactThumbnailImages } from '@nexgile/shared/artifacts/thumbnails'
 
@@ -48,6 +53,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.MERGE_DRAFT,
   RPC_CHANNELS.artifacts.EXPORT_XLSX,
   RPC_CHANNELS.artifacts.IMPORT_OFFICE_FILE,
+  RPC_CHANNELS.artifacts.SAVE_FROM_CHAT,
   RPC_CHANNELS.artifacts.GET_THUMBNAIL,
   RPC_CHANNELS.artifacts.GET_DATA,
 ] as const
@@ -209,6 +215,33 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       // The merged text is the draft now, on top of the version it was merged with.
       await saveArtifactDraft(root, id, { base: merged.current, content: merged.text })
       return merged
+    },
+  )
+
+  // Save as artifact (ART-31). The answer's text and the turn come from the session, never from input.
+  server.handle(
+    RPC_CHANNELS.artifacts.SAVE_FROM_CHAT,
+    async (_ctx, workspaceId: string, input: ArtifactSaveFromChatRequest): Promise<ArtifactSaveFromChatResult> => {
+      const session = await deps.sessionManager.getSession(input.sessionId)
+      if (!session) throw new Error('That chat is not available.')
+      const message = session.messages.find(m => m.id === input.messageId)
+      if (!message || message.role !== 'assistant') throw new Error('That message is not an answer in this chat.')
+      let type: ArtifactType
+      let content: string
+      if (input.block) {
+        if (!input.type || !isArtifactType(input.type) || typeof input.content !== 'string') throw new Error('A block needs its type and content.')
+        type = input.type
+        content = input.content
+      } else {
+        type = 'doc'
+        content = message.content
+      }
+      if (!content.trim()) throw new Error('There is nothing to save in that message.')
+      const turnId = turnIdForMessage(session.messages, input.messageId)
+      const facts = deps.sessionManager.getArtifactSessionFacts(input.sessionId) ?? { sessionId: input.sessionId }
+      const writer: ArtifactWriter = { kind: 'user', facts: { ...facts, ...(turnId ? { turnId } : {}) } }
+      const savedFrom = { sessionId: input.sessionId, messageId: input.messageId, ...(input.block ? { block: input.block } : {}) }
+      return service.saveFromChat(workspaceOf(workspaceId), { savedFrom, type, name: input.name, content }, writer)
     },
   )
 

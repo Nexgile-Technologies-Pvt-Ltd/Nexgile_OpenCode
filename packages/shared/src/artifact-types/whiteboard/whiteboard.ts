@@ -46,6 +46,8 @@ export interface WhiteboardEdge {
 }
 
 export interface WhiteboardContent {
+  /** The board's own heading, when the agent gave one (kept, not drawn). */
+  title?: string
   nodes: WhiteboardNode[]
   edges: WhiteboardEdge[]
 }
@@ -80,11 +82,12 @@ const nodeSchema = z.object({
 const edgeSchema = z.object({ id, from: id, to: id, label: z.string().max(200).optional() })
 
 export const whiteboardContentSchema = z.object({
+  title: z.string().max(200).optional(),
   nodes: z.array(nodeSchema).max(WHITEBOARD_LIMITS.nodes),
   edges: z.array(edgeSchema).max(WHITEBOARD_LIMITS.edges).default([]),
 })
 
-export type WhiteboardParseResult = { ok: true; content: WhiteboardContent } | { ok: false; error: string }
+export type WhiteboardParseResult = { ok: true; content: WhiteboardContent; laidOut?: boolean } | { ok: false; error: string }
 
 function withSize(node: z.output<typeof nodeSchema>): WhiteboardNode {
   const fallback = WHITEBOARD_DEFAULT_SIZE[node.kind]
@@ -92,7 +95,65 @@ function withSize(node: z.output<typeof nodeSchema>): WhiteboardNode {
   return { ...rest, w: w ?? fallback.w, h: h ?? fallback.h }
 }
 
-/** Parses a board (JSON text or a value) and checks ids, edge ends and frame references. */
+/** A sticky colour for the guide's `tone` words (good, problem, idea …); unknown tones get none. */
+export const WHITEBOARD_TONES: Record<string, WhiteboardColor> = {
+  good: 'green',
+  positive: 'green',
+  bad: 'pink',
+  problem: 'pink',
+  negative: 'pink',
+  idea: 'yellow',
+  risk: 'orange',
+  warn: 'orange',
+  warning: 'orange',
+  question: 'blue',
+  info: 'blue',
+  note: 'blue',
+  action: 'purple',
+  neutral: 'gray',
+}
+
+/** `layout` words the guide uses, as a layout direction. */
+const LAYOUT_WORDS: Record<string, LayoutDirection> = { LR: 'LR', TB: 'TB', flow: 'LR', columns: 'LR', grid: 'LR', tree: 'TB' }
+
+type Json = Record<string, unknown>
+const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/**
+ * The guide's other way to write a board: `{ title, layout, items: [...] }` where frames,
+ * stickies, shapes and text are items with a `type`, connectors are items too, and `tone` names
+ * a colour. Returns the `{ nodes, edges }` form (unchanged when it already is one).
+ */
+function fromItems(data: Json): Json {
+  if (!Array.isArray(data.items) || data.nodes !== undefined) return data
+  const nodes: unknown[] = []
+  const edges: unknown[] = []
+  for (const item of data.items as unknown[]) {
+    if (!isObject(item)) {
+      nodes.push(item)
+      continue
+    }
+    const { type, label, tone, text, color, ...rest } = item
+    if (type === 'connector' || type === 'edge') {
+      edges.push({ id: item.id, from: item.from, to: item.to, ...(label !== undefined ? { label } : {}) })
+      continue
+    }
+    const fromTone = typeof tone === 'string' ? WHITEBOARD_TONES[tone.toLowerCase()] : undefined
+    nodes.push({
+      ...rest,
+      kind: type,
+      text: text ?? label ?? '',
+      ...(color !== undefined ? { color } : fromTone ? { color: fromTone } : {}),
+    })
+  }
+  return { ...data, nodes, edges }
+}
+
+/**
+ * Parses a board (JSON text or a value) and checks ids, edge ends and frame references. A board
+ * whose nodes have no position (the agent's, as the guide asks) is laid out (`autoLayout`, along
+ * its `layout`), so no two nodes overlap; `laidOut` says so.
+ */
 export function parseWhiteboardContent(input: unknown): WhiteboardParseResult {
   let data = input
   if (typeof input === 'string') {
@@ -102,14 +163,25 @@ export function parseWhiteboardContent(input: unknown): WhiteboardParseResult {
       return { ok: false, error: `not JSON: ${(e as Error).message}` }
     }
   }
-  const parsed = whiteboardContentSchema.safeParse(data)
+  if (!isObject(data)) return { ok: false, error: 'a board is a JSON object with "nodes" and "edges"' }
+  data = fromItems(data)
+  const raw = data as Json
+  const parsed = whiteboardContentSchema.safeParse(raw)
   if (!parsed.success) {
     const issue = parsed.error.issues[0]!
     return { ok: false, error: `${issue.path.join('.') || 'content'}: ${issue.message}` }
   }
-  const content: WhiteboardContent = { nodes: parsed.data.nodes.map(withSize), edges: parsed.data.edges }
+  let content: WhiteboardContent = { ...(parsed.data.title ? { title: parsed.data.title } : {}), nodes: parsed.data.nodes.map(withSize), edges: parsed.data.edges }
   const problem = checkWhiteboard(content)
-  return problem ? { ok: false, error: problem } : { ok: true, content }
+  if (problem) return { ok: false, error: problem }
+  const rawNodes = Array.isArray(raw.nodes) ? (raw.nodes as unknown[]) : []
+  const unplaced = rawNodes.some((n) => isObject(n) && (typeof n.x !== 'number' || typeof n.y !== 'number'))
+  if (unplaced && content.nodes.length > 0) {
+    const direction = typeof raw.layout === 'string' ? (LAYOUT_WORDS[raw.layout] ?? 'LR') : 'LR'
+    content = autoLayout(content, direction, { x: 0, y: 0 }, false)
+    return { ok: true, content, laidOut: true }
+  }
+  return { ok: true, content }
 }
 
 /** The first thing wrong with a board's references, or undefined. */
@@ -252,14 +324,17 @@ export type LayoutDirection = 'LR' | 'TB'
 
 export const LAYOUT_GAP = { node: 48, layer: 96, block: 120, framePad: 32, frameTitle: 40 } as const
 
-/** Which frame each node sits in: its `frame`, else the frame its centre falls inside. */
-export function frameMembers(content: WhiteboardContent): Map<string, WhiteboardNode[]> {
+/**
+ * Which frame each node sits in: its `frame`, else (with `byPosition`, the default) the frame its
+ * centre falls inside. A board with no positions yet has only its `frame` fields to go by.
+ */
+export function frameMembers(content: WhiteboardContent, byPosition = true): Map<string, WhiteboardNode[]> {
   const frames = content.nodes.filter((n) => n.kind === 'frame')
   const members = new Map<string, WhiteboardNode[]>(frames.map((f) => [f.id, []]))
   for (const node of content.nodes) {
     if (node.kind === 'frame') continue
     let frameId = node.frame
-    if (frameId === undefined) {
+    if (frameId === undefined && byPosition) {
       const cx = node.x + node.w / 2
       const cy = node.y + node.h / 2
       frameId = frames.find((f) => cx >= f.x && cx <= f.x + f.w && cy >= f.y && cy <= f.y + f.h)?.id
@@ -411,8 +486,8 @@ function groupLayout(nodes: readonly WhiteboardNode[], edges: readonly Whiteboar
  * side after the graph. No two nodes overlap afterwards (a frame and its own nodes excepted).
  * Node sizes, texts and ids are kept; only x and y change (and a frame's size).
  */
-export function autoLayout(content: WhiteboardContent, direction: LayoutDirection = 'LR', origin: Point = { x: 0, y: 0 }): WhiteboardContent {
-  const members = frameMembers(content)
+export function autoLayout(content: WhiteboardContent, direction: LayoutDirection = 'LR', origin: Point = { x: 0, y: 0 }, byPosition = true): WhiteboardContent {
+  const members = frameMembers(content, byPosition)
   const inFrame = new Set([...members.values()].flat().map((n) => n.id))
   const free = content.nodes.filter((n) => n.kind !== 'frame' && !inFrame.has(n.id))
   const frames = content.nodes.filter((n) => n.kind === 'frame')
@@ -447,6 +522,7 @@ export function autoLayout(content: WhiteboardContent, direction: LayoutDirectio
   }
 
   return {
+    ...content,
     nodes: content.nodes.map((n) => {
       const box = position.get(n.id)
       if (!box) return n
@@ -464,7 +540,18 @@ export function autoLayout(content: WhiteboardContent, direction: LayoutDirectio
 
 // ── Agent edits ──────────────────────────────────────────────────────────────
 
-const nodePatch = nodeSchema.partial().omit({ id: true })
+/** A node's fields to change: only those given (no defaults, or a colour change would reset the text and place). */
+const nodePatch = z.object({
+  kind: z.enum(WHITEBOARD_NODE_KINDS).optional(),
+  x: coord.optional(),
+  y: coord.optional(),
+  w: size.optional(),
+  h: size.optional(),
+  text: z.string().max(WHITEBOARD_LIMITS.text).optional(),
+  color: z.enum(WHITEBOARD_COLORS).optional(),
+  shape: z.enum(WHITEBOARD_SHAPES).optional(),
+  frame: id.optional(),
+})
 
 export const whiteboardEditSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('add_node'), node: nodeSchema }),
@@ -538,7 +625,7 @@ export function applyWhiteboardEdits(content: WhiteboardContent, edits: readonly
       }
     }
   }
-  const next = { nodes, edges }
+  const next = { ...content, nodes, edges }
   const problem = checkWhiteboard(next)
   return problem ? { ok: false, error: problem } : { ok: true, content: next, changed: [...changed] }
 }

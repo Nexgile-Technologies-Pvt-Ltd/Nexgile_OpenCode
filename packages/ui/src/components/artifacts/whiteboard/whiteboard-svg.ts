@@ -1,80 +1,21 @@
 /**
- * A whiteboard drawn as one standalone SVG: what PNG and SVG export write, and the gallery
- * thumbnail. Nodes, frames and edges from the same geometry the live board uses. Pure.
+ * A whiteboard drawn as one standalone SVG: what PNG, SVG and PDF export write. Nodes, frames and
+ * edges from the same geometry the live board uses, in the palette from shared (ART-12 tokens). Pure.
  */
 
 import {
   edgeRoute,
+  nodeFill,
   routeMidpoint,
   whiteboardBounds,
-  type WhiteboardColor,
+  WHITEBOARD_PALETTES,
   type WhiteboardContent,
   type WhiteboardNode,
+  type WhiteboardPalette,
 } from '@nexgile/shared/artifact-types/whiteboard'
 import { escapeXml } from '../../canvas/canvas-svg'
 
-export interface WhiteboardPalette {
-  background: string
-  text: string
-  muted: string
-  line: string
-  frameFill: string
-  frameStroke: string
-  shapeFill: string
-  shapeStroke: string
-  sticky: Record<WhiteboardColor, string>
-}
-
-/** Sticky and board colours in light and dark (ART-12 sticky palette values). */
-export const WHITEBOARD_PALETTES: Record<'light' | 'dark', WhiteboardPalette> = {
-  light: {
-    background: '#FAFAF9',
-    text: '#1C1917',
-    muted: '#57534E',
-    line: '#57534E',
-    frameFill: '#F5F5F4',
-    frameStroke: '#D6D3D1',
-    shapeFill: '#FFFFFF',
-    shapeStroke: '#78716C',
-    sticky: {
-      yellow: '#FEF08A',
-      orange: '#FED7AA',
-      pink: '#FBCFE8',
-      purple: '#E9D5FF',
-      blue: '#BFDBFE',
-      teal: '#99F6E4',
-      green: '#BBF7D0',
-      gray: '#E7E5E4',
-    },
-  },
-  dark: {
-    background: '#1C1917',
-    text: '#FAFAF9',
-    muted: '#A8A29E',
-    line: '#A8A29E',
-    frameFill: '#292524',
-    frameStroke: '#44403C',
-    shapeFill: '#292524',
-    shapeStroke: '#A8A29E',
-    sticky: {
-      yellow: '#854D0E',
-      orange: '#9A3412',
-      pink: '#9D174D',
-      purple: '#6B21A8',
-      blue: '#1E40AF',
-      teal: '#115E59',
-      green: '#166534',
-      gray: '#44403C',
-    },
-  },
-}
-
-export function nodeFill(node: WhiteboardNode, palette: WhiteboardPalette): string {
-  if (node.kind === 'sticky') return palette.sticky[node.color ?? 'yellow']
-  if (node.kind === 'frame') return node.color ? palette.sticky[node.color] : palette.frameFill
-  if (node.kind === 'shape') return node.color ? palette.sticky[node.color] : palette.shapeFill
-  return 'none'
-}
+export { nodeFill, WHITEBOARD_PALETTES, type WhiteboardPalette }
 
 function n(v: number): string {
   return String(Math.round(v * 100) / 100)
@@ -126,4 +67,16 @@ export function renderWhiteboardSvg(content: WhiteboardContent, palette: Whitebo
   }
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${n(b.w)}" height="${n(b.h)}" viewBox="${n(b.x)} ${n(b.y)} ${n(b.w)} ${n(b.h)}">${parts.join('')}</svg>`
   return { svg, width: b.w, height: b.h }
+}
+
+/** A file name stem for a board's exports. */
+export function whiteboardFileStem(title: string): string {
+  return title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'whiteboard'
+}
+
+/** One page the size of the board, holding its SVG: what print-to-PDF turns into the PDF. */
+export function whiteboardPrintHtml(svg: string, width: number, height: number, title: string): string {
+  const w = Math.ceil(width)
+  const h = Math.ceil(height)
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeXml(title)}</title><style>@page{size:${w}px ${h}px;margin:0}html,body{margin:0;padding:0}svg{display:block}</style></head><body>${svg}</body></html>`
 }

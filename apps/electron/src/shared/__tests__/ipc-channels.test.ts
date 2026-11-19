@@ -54,6 +54,7 @@ const EXPECTED_CHANNELS: string[] = [
   'artifacts:rename',
   'artifacts:restoreVersion',
   'artifacts:saveDraft',
+  'artifacts:saveFromChat',
   'artifacts:thumbnailChanged',
   'artifacts:update',
   'audit:export',

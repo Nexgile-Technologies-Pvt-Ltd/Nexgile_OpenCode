@@ -7,6 +7,13 @@ export { CodeBlock, InlineCode, type CodeBlockProps } from './CodeBlock'
 export { MermaidDiagramError, mermaidErrorLine, type MermaidDiagramErrorProps } from './MermaidDiagramError'
 export { default as remarkHeadingIds, headingSlug, createHeadingSlugger } from './remarkHeadingIds'
 export { RunCommandProvider, useRunCommand, type RunCommandHandler } from './RunCommandContext'
+export {
+  ChatSaveAsArtifactContext,
+  MarkdownBlockSaveContext,
+  SaveBlockAsArtifactAction,
+  type ChatSaveAsArtifact,
+  type SaveBlockRequest,
+} from './save-as-artifact'
 export { shellCommandFromBlock, consoleSnippetCommand } from './shell-command'
 export { preprocessLinks, detectLinks, hasLinks } from './linkify'
 export { CollapsibleSection } from './CollapsibleSection'

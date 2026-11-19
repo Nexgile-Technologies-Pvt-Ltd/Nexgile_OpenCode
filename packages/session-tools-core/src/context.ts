@@ -973,6 +973,8 @@ export interface ArtifactToolReadResult {
   content: string;
   /** A sheet's cells, one line each with its input and computed value (ART-43). */
   cells?: string;
+  /** A whiteboard's nodes by frame and its edges, with ids, places and texts (ART-50). */
+  board?: string;
 }
 
 export interface ArtifactDataToolPatch {

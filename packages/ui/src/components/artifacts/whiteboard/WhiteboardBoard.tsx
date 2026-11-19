@@ -33,7 +33,7 @@ import {
 import { cn } from '../../../lib/utils'
 import { TurnIconButton } from '../../chat/turn/TurnIconButton'
 import { downloadBytes, svgToPng } from '../../canvas/canvas-export'
-import { nodeFill, renderWhiteboardSvg, WHITEBOARD_PALETTES, type WhiteboardPalette } from './whiteboard-svg'
+import { nodeFill, renderWhiteboardSvg, whiteboardFileStem, WHITEBOARD_PALETTES, type WhiteboardPalette } from './whiteboard-svg'
 
 export const WHITEBOARD_SAVE_EVERY_MS = 10_000
 const MIN_SCALE = 0.1
@@ -50,7 +50,11 @@ export interface WhiteboardBoardProps {
   /** File name stem for exports */
   title?: string
   height?: number
+  /** Fill the parent's height instead (the artifact viewer and side panel) */
+  fill?: boolean
   theme?: 'light' | 'dark'
+  /** Saves the board as a PDF (the host's print-to-PDF); no PDF button without it */
+  onExportPdf?: (board: { svg: string; width: number; height: number; fileName: string }) => void
   className?: string
 }
 
@@ -76,7 +80,7 @@ function newId(prefix: string, content: WhiteboardContent): string {
   return id
 }
 
-export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title = 'whiteboard', height = 560, theme = 'light', className }: WhiteboardBoardProps) {
+export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title = 'whiteboard', height = 560, fill = false, theme = 'light', onExportPdf, className }: WhiteboardBoardProps) {
   const { t } = useTranslation()
   const readOnly = !onChange
   const palette: WhiteboardPalette = WHITEBOARD_PALETTES[theme]
@@ -149,13 +153,29 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
   const addNode = (kind: 'sticky' | 'shape') => {
     const { w, h } = WHITEBOARD_DEFAULT_SIZE[kind]
     const center = toBoard(areaRef.current!.getBoundingClientRect().left + size.w / 2, areaRef.current!.getBoundingClientRect().top + size.h / 2)
-    // Step new nodes so several adds never stack exactly.
-    const offset = (content.nodes.length % 5) * 24
+    // The middle of the view, or the nearest free place around it (frames may hold it).
+    const taken = content.nodes.filter((n) => n.kind !== 'frame')
+    const free = (x: number, y: number) => !taken.some((n) => x < n.x + n.w + 8 && n.x < x + w + 8 && y < n.y + n.h + 8 && n.y < y + h + 8)
+    let x = center.x - w / 2
+    let y = center.y - h / 2
+    search: for (let ring = 1; ring <= 12 && !free(x, y); ring++) {
+      for (let i = -ring; i <= ring; i++) {
+        for (const [dx, dy] of [[i, -ring], [i, ring], [-ring, i], [ring, i]] as const) {
+          const cx = center.x - w / 2 + dx * 48
+          const cy = center.y - h / 2 + dy * 48
+          if (free(cx, cy)) {
+            x = cx
+            y = cy
+            break search
+          }
+        }
+      }
+    }
     const node: WhiteboardNode = {
       id: newId(kind, content),
       kind,
-      x: Math.round(center.x - w / 2 + offset),
-      y: Math.round(center.y - h / 2 + offset),
+      x: Math.round(x),
+      y: Math.round(y),
       w,
       h,
       text: '',
@@ -169,6 +189,7 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
   const removeSelected = () => {
     if (selected.size === 0) return
     change({
+      ...content,
       nodes: content.nodes.filter((n) => !selected.has(n.id)).map((n) => (n.frame && selected.has(n.frame) ? { ...n, frame: undefined } : n)),
       edges: content.edges.filter((e) => !selected.has(e.id) && !selected.has(e.from) && !selected.has(e.to)),
     })
@@ -322,10 +343,11 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
 
   // ── Export ────────────────────────────────────────────────────────────────
 
-  const exportBoard = async (format: 'png' | 'svg') => {
+  const exportBoard = async (format: 'png' | 'svg' | 'pdf') => {
     const { svg, width, height: h } = renderWhiteboardSvg(content, palette)
-    const stem = title.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'whiteboard'
+    const stem = whiteboardFileStem(title)
     if (format === 'svg') downloadBytes(svg, `${stem}.svg`, 'image/svg+xml')
+    else if (format === 'pdf') onExportPdf?.({ svg, width, height: h, fileName: `${stem}.pdf` })
     else downloadBytes(await svgToPng(svg, width, h, 2), `${stem}.png`, 'image/png')
   }
 
@@ -337,6 +359,14 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
   const bounds = whiteboardBounds(content, 40)
   const miniScale = Math.min(MINIMAP_W / bounds.w, MINIMAP_H / bounds.h)
   const viewport = { x: -view.x / view.scale, y: -view.y / view.scale, w: size.w / view.scale, h: size.h / view.scale }
+  // The view's outline on the overview, kept inside it when the view shows more than the board.
+  const miniView = (() => {
+    const x0 = Math.max(0, (viewport.x - bounds.x) * miniScale)
+    const y0 = Math.max(0, (viewport.y - bounds.y) * miniScale)
+    const x1 = Math.min(MINIMAP_W - 1, (viewport.x + viewport.w - bounds.x) * miniScale)
+    const y1 = Math.min(MINIMAP_H - 1, (viewport.y + viewport.h - bounds.y) * miniScale)
+    return { x: x0 + 0.75, y: y0 + 0.75, w: Math.max(2, x1 - x0 - 1.5), h: Math.max(2, y1 - y0 - 1.5) }
+  })()
 
   const renderNode = (node: WhiteboardNode) => {
     const isSelected = selected.has(node.id)
@@ -447,12 +477,12 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
   return (
     <div
       ref={rootRef}
-      className={cn('flex flex-col overflow-hidden rounded-md border border-subtle', className)}
+      className={cn('flex flex-col overflow-hidden rounded-md border border-subtle', fill && 'h-full', className)}
       style={{ background: palette.background }}
       onBlur={onBlurWithin}
       data-whiteboard=""
     >
-      <div className="flex h-10 flex-wrap items-center gap-1 border-b border-subtle bg-background px-2">
+      <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-1 border-b border-subtle bg-background px-2">
         <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-medium text-accent" data-wb-beta="">
           {t('whiteboard.beta')}
         </span>
@@ -490,6 +520,11 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
         <button type="button" className="h-6 rounded-sm px-1.5 text-[11px] text-secondary hover:bg-fill-hover" onClick={() => void exportBoard('svg')}>
           {t('whiteboard.exportSvg')}
         </button>
+        {onExportPdf && (
+          <button type="button" className="h-6 rounded-sm px-1.5 text-[11px] text-secondary hover:bg-fill-hover" onClick={() => void exportBoard('pdf')}>
+            {t('whiteboard.exportPdf')}
+          </button>
+        )}
       </div>
 
       <div
@@ -497,8 +532,13 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
         role="application"
         aria-label={label}
         aria-roledescription={t('whiteboard.roleDescription')}
-        className="relative overflow-hidden"
-        style={{ height, cursor: drag?.kind === 'pan' ? 'grabbing' : 'default', touchAction: 'none' }}
+        className={cn('relative overflow-hidden', fill && 'min-h-0 flex-1')}
+        style={{ height: fill ? undefined : height, cursor: drag?.kind === 'pan' ? 'grabbing' : 'default', touchAction: 'none' }}
+        // The view is placed by pan and zoom; Tab to a node outside it must not scroll the area
+        onScroll={(e) => {
+          e.currentTarget.scrollTop = 0
+          e.currentTarget.scrollLeft = 0
+        }}
         onPointerDown={onBackgroundPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -564,14 +604,14 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
                 width={Math.max(1, n.w * miniScale)}
                 height={Math.max(1, n.h * miniScale)}
                 fill={n.kind === 'frame' ? 'none' : nodeFill(n, palette) === 'none' ? palette.muted : nodeFill(n, palette)}
-                stroke={n.kind === 'frame' ? palette.frameStroke : 'none'}
+                stroke={n.kind === 'frame' ? palette.frameStroke : n.kind === 'shape' ? palette.shapeStroke : 'none'}
               />
             ))}
             <rect
-              x={(viewport.x - bounds.x) * miniScale}
-              y={(viewport.y - bounds.y) * miniScale}
-              width={viewport.w * miniScale}
-              height={viewport.h * miniScale}
+              x={miniView.x}
+              y={miniView.y}
+              width={miniView.w}
+              height={miniView.h}
               fill="none"
               stroke="currentColor"
               className="text-accent"

@@ -36,6 +36,7 @@ import {
   PreviewBlockHeader,
   PreviewBlockLoading,
 } from './PreviewBlockChrome'
+import { SaveBlockAsArtifactAction } from './save-as-artifact'
 import { usePlatform } from '../../context/PlatformContext'
 import { useTranslation } from 'react-i18next'
 
@@ -285,6 +286,7 @@ export function MarkdownSpreadsheetBlock({ code, className }: MarkdownSpreadshee
       <PreviewBlockFrame className={className}>
         {/* Header: file — sheet · fullscreen */}
         <PreviewBlockHeader icon={<Sheet />} title={label}>
+          <SaveBlockAsArtifactAction kind="spreadsheet" code={code} resolved={{ table: { columns: parsed.columns, rows: parsed.rows } }} />
           <PreviewBlockAction
             aria-label={t('common.viewFullscreen')}
             icon={<Maximize2 />}

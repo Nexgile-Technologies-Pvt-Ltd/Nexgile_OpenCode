@@ -7,15 +7,19 @@
  * A type with no line here shows the viewer's "Can't show this type" state with Download.
  */
 
+import { registerArtifactRenderer } from '@nexgile/ui/artifacts/registry'
 import { registerDocAndCodeRenderers } from '@nexgile/ui/artifacts/renderers/doc-and-code'
 import { registerSlidesAndDataRenderers } from '@nexgile/ui/artifacts/renderers/slides-and-data'
 import { registerSvgAndMermaidRenderers } from '@nexgile/ui/artifacts/renderers/svg-and-mermaid'
 import { registerDesignRenderer } from '@nexgile/ui/artifacts/renderers/design'
 import { registerSheetRenderer } from '@nexgile/ui/artifacts/renderers/sheet'
 import { registerSheetExporters, saveSheetCsv, saveSheetXlsx } from './sheet-files'
+import { HtmlArtifactRenderer } from './HtmlArtifactRenderer'
 
 registerDocAndCodeRenderers()
 registerSvgAndMermaidRenderers()
+// html (ART-18): the app's own PageFrame, so it lives here rather than in @nexgile/ui
+registerArtifactRenderer('html', HtmlArtifactRenderer, { label: 'Page', extension: 'html' })
 registerSlidesAndDataRenderers()
 // Data dashboards follow write_artifact_data (ART-34): registered after the package's, so it wins
 import { registerLiveDataRenderer } from './data-live'
@@ -27,3 +31,9 @@ registerSheetRenderer({
 })
 registerSheetExporters()
 registerDesignRenderer()
+// Whiteboards (ART-50): the board's PDF button and the viewer's PNG / SVG / PDF exports
+import { registerWhiteboardRenderer } from '@nexgile/ui/artifacts/renderers/whiteboard'
+import { registerWhiteboardExporters, saveWhiteboardPdf } from './whiteboard-files'
+
+registerWhiteboardRenderer({ savePdf: (board) => saveWhiteboardPdf(board) })
+registerWhiteboardExporters()

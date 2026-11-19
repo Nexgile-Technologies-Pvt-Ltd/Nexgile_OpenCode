@@ -45,6 +45,7 @@ const RULES = `Rules:
 - First artifact of a type in this session: read its guide (\`create_artifact\` with only \`type\`).
 - To change one: \`read_artifact\` for its version, then \`update_artifact\` with it as \`base\`; prefer \`edits\` over a rewrite.
 - \`<open_artifact>\` with a message is the artifact the person has open: "this" and "it" mean that one.
+- The person keeps answers with Save as artifact: don't re-make one unasked.
 - Pages are html artifacts; the page tools are aliases kept for one release. Confirm before \`delete_artifact\`.
 
 Reference: \`${DOC_REFS.artifacts}\`, type guides in \`${DOC_REFS.artifactTypes}\``;

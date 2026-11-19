@@ -12,16 +12,19 @@ import {
   type WhiteboardContent,
 } from '../whiteboard.ts'
 
+const RELEASE_NODES = [
+  { id: 'plan', kind: 'shape', text: 'Plan the release' },
+  { id: 'branch', kind: 'shape', text: 'Cut the branch' },
+  { id: 'test', kind: 'shape', text: 'Run the tests' },
+  { id: 'notes', kind: 'sticky', text: 'Write release notes', color: 'yellow' },
+  { id: 'ship', kind: 'shape', text: 'Ship' },
+  { id: 'announce', kind: 'text', text: 'Announce' },
+]
+
+/** The release flow with every node at (0, 0), as a board written with positions would be before a layout. */
 const release = (): WhiteboardContent => {
   const r = parseWhiteboardContent({
-    nodes: [
-      { id: 'plan', kind: 'shape', text: 'Plan the release' },
-      { id: 'branch', kind: 'shape', text: 'Cut the branch' },
-      { id: 'test', kind: 'shape', text: 'Run the tests' },
-      { id: 'notes', kind: 'sticky', text: 'Write release notes', color: 'yellow' },
-      { id: 'ship', kind: 'shape', text: 'Ship' },
-      { id: 'announce', kind: 'text', text: 'Announce' },
-    ],
+    nodes: RELEASE_NODES.map((n) => ({ ...n, x: 0, y: 0 })),
     edges: [
       { id: 'e1', from: 'plan', to: 'branch' },
       { id: 'e2', from: 'branch', to: 'test' },
@@ -44,6 +47,46 @@ describe('content', () => {
     expect(parseWhiteboardContent({ nodes: [{ id: 'a', kind: 'sticky', frame: 'nope' }] }).ok).toBe(false)
     expect(parseWhiteboardContent({ nodes: [{ id: 'a b', kind: 'sticky' }] }).ok).toBe(false)
     expect(parseWhiteboardContent('{').ok).toBe(false)
+  })
+
+  it('lays out a board the agent wrote without positions, so nothing overlaps', () => {
+    const r = parseWhiteboardContent({ nodes: RELEASE_NODES, edges: release().edges })
+    expect(r.ok && r.laidOut).toBe(true)
+    if (!r.ok) return
+    expect(overlappingNodes(r.content)).toEqual([])
+    const x = (id: string) => r.content.nodes.find((n) => n.id === id)!.x
+    expect(x('plan')).toBeLessThan(x('ship'))
+    // A board with positions keeps them
+    const placed = parseWhiteboardContent(release())
+    expect(placed.ok && placed.laidOut).toBeFalsy()
+  })
+
+  it("reads the guide's items form: frames, stickies with a tone, connectors, a layout", () => {
+    const r = parseWhiteboardContent({
+      title: 'Checkout retro',
+      layout: 'columns',
+      items: [
+        { id: 'f1', type: 'frame', label: 'Went well' },
+        { id: 'f2', type: 'frame', label: 'To change' },
+        { id: 's1', type: 'sticky', frame: 'f1', text: 'Feature flags', tone: 'good' },
+        { id: 's2', type: 'sticky', frame: 'f2', text: 'Slow tests', tone: 'bad' },
+        { id: 'c1', type: 'connector', from: 's1', to: 's2', label: 'led to' },
+      ],
+    })
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.content.nodes.map((n) => [n.id, n.kind, n.text, n.color])).toEqual([
+      ['f1', 'frame', 'Went well', undefined],
+      ['f2', 'frame', 'To change', undefined],
+      ['s1', 'sticky', 'Feature flags', 'green'],
+      ['s2', 'sticky', 'Slow tests', 'pink'],
+    ])
+    expect(r.content.edges).toEqual([{ id: 'c1', from: 's1', to: 's2', label: 'led to' }])
+    // The title stays with the board, through edits and a layout
+    expect(r.content.title).toBe('Checkout retro')
+    const edited = applyWhiteboardEdits(r.content, [{ op: 'update_node', id: 's1', set: { text: 'Flags' } }, { op: 'layout', direction: 'TB' }])
+    expect(edited.ok && edited.content.title).toBe('Checkout retro')
+    expect(overlappingNodes(r.content)).toEqual([])
   })
 })
 

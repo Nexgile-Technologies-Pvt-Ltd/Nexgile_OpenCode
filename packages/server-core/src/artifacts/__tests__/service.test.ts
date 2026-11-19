@@ -183,3 +183,41 @@ describe('ArtifactService', () => {
     expect(list.map((c) => c.id)).toEqual(['b-1', 'a-1'])
   })
 })
+
+describe('save from chat (ART-31)', () => {
+  const answer = { sessionId: 'chat-1', messageId: 'reply-7' }
+  const user = { kind: 'user' as const, facts: { sessionId: 'chat-1', turnId: 'msg-6', thread: { projectId: 'p-1', threadId: 't-1' } } }
+
+  it('the first save makes the artifact with where it came from; a save again is its next version', async () => {
+    const first = await service.saveFromChat(workspace, { savedFrom: answer, type: 'doc', name: 'Market summary', content: '# Market summary\n\nText.' }, user)
+    expect(first.created).toBe(true)
+    expect(first.version).toBe(1)
+    expect(first.config.savedFrom).toEqual(answer)
+    expect(first.config.provenance).toMatchObject({ sessionId: 'chat-1', turnId: 'msg-6', place: 'thread', threadId: 't-1', createdBy: 'user' })
+    expect(first.config.owner).toEqual({ kind: 'thread', projectId: 'p-1', threadId: 't-1', sessionId: 'chat-1' })
+
+    const again = await service.saveFromChat(workspace, { savedFrom: answer, type: 'doc', name: 'Market summary', content: '# Market summary\n\nText.' }, user)
+    expect(again.created).toBe(false)
+    expect(again.config.id).toBe(first.config.id)
+    expect(again.version).toBe(2)
+    expect((await service.list(workspace)).length).toBe(1)
+    const versions = await service.listVersions(workspace, first.config.id)
+    expect(versions.map(v => [v.n, v.author, v.changeNote])).toEqual([
+      [1, 'user', 'Saved from an answer in the chat'],
+      [2, 'user', 'Saved again from the chat'],
+    ])
+  })
+
+  it('a block of the same answer is its own artifact; a new name on a save again renames it', async () => {
+    const deck = JSON.stringify({ title: 'Q3 review', slides: [{ layout: 'title', title: 'Q3' }] })
+    await service.saveFromChat(workspace, { savedFrom: answer, type: 'doc', name: 'Market summary', content: 'Text' }, user)
+    const block = await service.saveFromChat(workspace, { savedFrom: { ...answer, block: 'line:3-9' }, type: 'slides', name: 'Q3 review deck', content: deck }, user)
+    expect(block.created).toBe(true)
+    expect(block.config).toMatchObject({ type: 'slides', icon: 'presentation', savedFrom: { block: 'line:3-9' } })
+    const renamed = await service.saveFromChat(workspace, { savedFrom: { ...answer, block: 'line:3-9' }, type: 'slides', name: 'Third quarter deck', content: deck }, user)
+    expect(renamed.config.id).toBe(block.config.id)
+    expect(renamed.config.name).toBe('Third quarter deck')
+    expect(renamed.version).toBe(2)
+    expect((await service.list(workspace)).length).toBe(2)
+  })
+})

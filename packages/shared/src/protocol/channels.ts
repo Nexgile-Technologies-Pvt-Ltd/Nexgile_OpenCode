@@ -1224,6 +1224,8 @@ export const RPC_CHANNELS = {
     EXPORT_XLSX: 'artifacts:exportXlsx',
     /** Save as artifact on a .docx, .pptx or .xlsx file (ART-44): doc, slides or sheet, best effort */
     IMPORT_OFFICE_FILE: 'artifacts:importOfficeFile',
+    /** Save as artifact on a chat answer or inline block (ART-31): the first save makes it, a save again its next version */
+    SAVE_FROM_CHAT: 'artifacts:saveFromChat',
     /** Push to every window of the workspace: { id, version, change } after each write */
     CHANGED: 'artifacts:changed',
     /** The gallery thumbnail of the current version, light and dark (ART-28); null until captured */
