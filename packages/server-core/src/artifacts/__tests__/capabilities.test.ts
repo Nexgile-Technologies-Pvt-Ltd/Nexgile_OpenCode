@@ -81,6 +81,8 @@ describe('artifact.publish', () => {
     expect(v2.version.changeNote).toBe('Saved by the page')
     // The viewer's script never lands in the store
     expect(v2.content).toBe(PAGE_TICKED)
+    // The page contract lint's findings are kept on the version, as for the agent's writes
+    expect(v2.version.check?.lint).toBeDefined()
   })
 
   it('after Don\'t allow it is refused, and asked again only after a reset', async () => {
@@ -112,6 +114,10 @@ describe('artifact.publish', () => {
     expect(JSON.stringify(withKey)).not.toContain(key)
     const form = page('<form action="https://example.com/login"><input type="password" name="p"></form>')
     expect(codeOf(await call(id, 'artifact', 'publish', [form]))).toBe('refused')
+    // ART-19: a blocking page-contract finding (a dialog) refuses too
+    const dialog = await call(id, 'artifact', 'publish', [page('<li>Done</li><script>alert("saved")</script>')])
+    expect(codeOf(dialog)).toBe('refused')
+    expect(!dialog.ok && dialog.error.message).toContain('alert()')
     expect((await service.get(workspace, id))!.currentVersion).toBe(1)
   })
 

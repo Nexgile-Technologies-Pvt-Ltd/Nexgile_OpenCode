@@ -32,7 +32,16 @@ describe('system prompt guidance', () => {
   it('keeps the default static prompt below the budget', () => {
     const prompt = getSystemPrompt(undefined, undefined, '/tmp/workspace', '/tmp/workspace')
 
-    expect(prompt.length).toBeLessThan(22_000)
+    // ~950 more for the inline visuals section (ART-48)
+    expect(prompt.length).toBeLessThan(22_500)
+  })
+
+  it('includes the inline visuals section in both backends (ART-48)', () => {
+    for (const backend of [undefined, 'Craft Agents Backend']) {
+      const prompt = getSystemPrompt(undefined, undefined, '/tmp/workspace', '/tmp/workspace', undefined, backend)
+      expect(prompt).toContain('## Inline visuals')
+      expect(prompt).toContain('```chart')
+    }
   })
 
   it('limits subagents only where the Agent tool exists (Claude)', () => {
@@ -386,8 +395,9 @@ describe('coding agent profile', () => {
 
   it('stays within the coding budget (preferences are stubbed out here)', () => {
     // ~9.4k with every optional section on: subagents (Claude), browser, rtk note, developer feedback, co-author;
-    // ~180 more for the named-format rule (ART-44); ~800 more for ## Artifacts' table in place of ## Pages (ART-14)
-    expect(coding().length).toBeLessThan(11_700)
+    // ~180 more for the named-format rule (ART-44); ~800 more for ## Artifacts' table in place of ## Pages (ART-14);
+    // ~950 more for the inline visuals section (ART-48)
+    expect(coding().length).toBeLessThan(12_700)
   })
 
   it('keeps the coding essentials', () => {
@@ -406,7 +416,7 @@ describe('coding agent profile', () => {
   it('teaches the app features a coding session uses', () => {
     const prompt = coding()
     for (const text of [
-      '## Preview Blocks', 'html-preview', '## Structured Data', 'transform_data', '## Diagrams', 'mermaid_validate',
+      '## Preview Blocks', 'html-preview', '## Structured Data', 'transform_data', '## Inline visuals', '```timeline', '## Diagrams', 'mermaid_validate',
       '## Sessions', 'spawn_session', 'get_session_info', 'list_sessions', '## LLM Tool', 'call_llm',
       '## Artifacts', 'create_artifact', DOC_REFS.artifacts, '## Document Tools', 'markitdown', 'source_test',
       // Excel output with working formulas, formatting and charts (#70, CW-13)

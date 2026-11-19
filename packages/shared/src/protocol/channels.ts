@@ -1204,6 +1204,8 @@ export const RPC_CHANNELS = {
   // Artifacts (ART-08): typed, versioned artifacts of the workspace, one service for every surface
   artifacts: {
     LIST: 'artifacts:list',
+    /** A project's artifacts with the threads that made or changed each (ART-25) */
+    LIST_FOR_PROJECT: 'artifacts:listForProject',
     GET: 'artifacts:get',
     GET_VERSION: 'artifacts:getVersion',
     LIST_VERSIONS: 'artifacts:listVersions',

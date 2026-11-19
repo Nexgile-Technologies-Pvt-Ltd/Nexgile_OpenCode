@@ -221,3 +221,32 @@ describe('save from chat (ART-31)', () => {
     expect((await service.list(workspace)).length).toBe(2)
   })
 })
+
+describe('listForProject (ART-25)', () => {
+  it('lists what the project made and what its threads changed, with the threads; a coordinator artifact under no thread', async () => {
+    const { createProject } = await import('@nexgile/shared/projects')
+    const { writeThreadsIndex } = await import('@nexgile/shared/threads')
+    const project = createProject(workspace.rootPath, { name: 'Market study' })
+    const now = '2026-11-19T10:00:00.000Z'
+    const thread = (id: string, sessionId: string) => ({ id, title: `Thread ${id}`, task: 't', createdAt: now, sessionId, folder: '/tmp', isolation: 'folder' as const, waitsFor: [], doneWhen: [], labels: [] })
+    writeThreadsIndex(workspace.rootPath, project.slug, { version: 1, threads: [thread('thr_a', 'sess-a'), thread('thr_b', 'sess-b')] } as never)
+
+    const made = await service.create(workspace, { ...doc, name: 'Competitor table' }, { kind: 'agent', facts: { sessionId: 'sess-a', thread: { projectId: project.id, threadId: 'thr_a' } } })
+    const coordinator = await service.create(workspace, { ...doc, name: 'Project summary' }, { kind: 'agent', facts: { sessionId: 'coord', projectId: project.id, coordinatorOf: project.id } })
+    const elsewhere = await service.create(workspace, { ...doc, name: 'Old notes' }, { kind: 'agent', facts: chat })
+    await service.create(workspace, { ...doc, name: 'Unrelated note' }, { kind: 'agent', facts: { sessionId: 'other' } })
+    // Thread B changes a chat's artifact: it becomes the project's, under thread B
+    await service.update(workspace, elsewhere.config.id, { base: 1, content: '# Better' }, { kind: 'agent', facts: { sessionId: 'sess-b', thread: { projectId: project.id, threadId: 'thr_b' } } })
+
+    const entries = await service.listForProject(workspace, project.slug)
+    const byName = Object.fromEntries(entries.map(e => [e.artifact.name, e]))
+    expect(Object.keys(byName).sort()).toEqual(['Competitor table', 'Old notes', 'Project summary'])
+    expect(byName['Competitor table']).toMatchObject({ ownerThreadId: 'thr_a', threadIds: ['thr_a'] })
+    expect(byName['Project summary']!.threadIds).toEqual([])
+    expect(byName['Old notes']!.threadIds).toEqual(['thr_b'])
+    expect(entries[0]!.artifact.id).toBe(elsewhere.config.id)
+    // By id too; an unknown project lists nothing
+    expect((await service.listForProject(workspace, project.id)).map(e => e.artifact.id).sort()).toEqual([made.config.id, coordinator.config.id, elsewhere.config.id].sort())
+    expect(await service.listForProject(workspace, 'no-such-project')).toEqual([])
+  })
+})

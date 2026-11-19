@@ -13,6 +13,7 @@ export type ProjectPageTab =
   | 'sessions'
   | 'instructions'
   | 'context'
+  | 'artifacts'
   | 'schedules'
   | 'memory'
   | 'settings'
@@ -63,8 +64,10 @@ export const projectOpenThreadAtom = atom<Record<string, OpenThreadPane | undefi
  * Library, the scheduled tasks or the /btw side questions, by project slug (absent: closed). A
  * thread open in `projectOpenThreadAtom` shows in the same panel, over these.
  */
-export type ProjectPanel = 'threads' | 'library' | 'schedules' | 'side'
+export type ProjectPanel = 'threads' | 'library' | 'schedules' | 'side' | 'artifacts' | 'artifact'
 export const projectPanelAtom = atom<Record<string, ProjectPanel | undefined>>({})
+/** ART-25: the artifact the project's panel shows (panel `artifact`), per project slug. */
+export const projectArtifactAtom = atom<Record<string, { id: string; version?: number } | undefined>>({})
 
 /** The sections of a project's Settings pop-up. */
 export type ProjectSettingsSection = 'general' | 'memory' | 'environment' | 'tools' | 'approvals' | 'usage' | 'notifications' | 'advanced'

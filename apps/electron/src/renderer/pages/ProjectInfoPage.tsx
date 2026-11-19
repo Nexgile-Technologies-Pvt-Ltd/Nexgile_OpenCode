@@ -36,6 +36,7 @@ import { ProjectGeneralSettings } from '@/components/projects/ProjectGeneralSett
 import { ProjectLinksSection } from '@/components/projects/ProjectLinks'
 import { ProjectMemorySection } from '@/components/projects/ProjectMemory'
 import { ProjectLibrarySection } from '@/components/projects/ProjectLibrary'
+import { ProjectArtifactLinks, ProjectArtifactsGrid } from '@/components/projects/ProjectArtifacts'
 import { ProjectEnvironmentSection, ProjectRunBar } from '@/components/projects/ProjectEnvironment'
 import { ProjectInstructionsSection } from '@/components/projects/ProjectInstructions'
 import { ProjectToolsSection } from '@/components/projects/ProjectTools'
@@ -269,6 +270,10 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
             <TabButton active={tab === 'context'} onClick={() => setTab('context')}>
               {t('projectInfo.tabContext')}
             </TabButton>
+            {/* ART-25: what the project's chats made */}
+            <TabButton active={tab === 'artifacts'} onClick={() => setTab('artifacts')}>
+              {t('projectArtifacts.title')}
+            </TabButton>
             <TabButton active={tab === 'schedules'} onClick={() => setTab('schedules')}>
               {t('projectSchedules.tab')}
             </TabButton>
@@ -312,6 +317,15 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
                   ))}
                 </ul>
               )}
+            </Info_Section>
+          )}
+
+          {/* Artifacts tab (ART-25): the project's artifacts as gallery cards; a card opens the viewer */}
+          {tab === 'artifacts' && workspaceId && (
+            <Info_Section title={t('projectArtifacts.title')}>
+              <div className="p-3.5">
+                <ProjectArtifactsGrid workspaceId={workspaceId} project={project.config.id} threads={[]} />
+              </div>
             </Info_Section>
           )}
 
@@ -369,6 +383,9 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
             </Info_Section>
 
             <ProjectLibrarySection workspaceId={workspaceId} projectSlug={project.config.slug} threadsEnabled={threadsEnabled} />
+
+            {/* ART-25: the project's artifacts as links (never copies); a row opens the viewer */}
+            <div className="px-1"><ProjectArtifactLinks workspaceId={workspaceId} project={project.config.id} /></div>
 
             {/* Saved web pages, next to the files (issue #60, CW-58) */}
             <ProjectLinksSection workspaceId={workspaceId} project={project} onChanged={() => { void loadProject() }} />

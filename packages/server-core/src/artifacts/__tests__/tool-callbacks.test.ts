@@ -799,3 +799,65 @@ describe('chat card version references (ART-21)', () => {
     expect(await referenceArtifactCardVersion(workspace.rootPath, 'chat-1', 'tool-msg-4', { id: created.id, version: 0, action: 'deleted' })).toBe(false)
   })
 })
+
+describe('the page contract lint of an html artifact (ART-19)', () => {
+  const page = (style: string, body = '<h1>Status</h1>', head = '') =>
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Service status page</title>${head}<style>${style}</style></head><body>${body}</body></html>`
+  const TOKENS = ':root{--bg:#fff;--ink:#111}@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#111;--ink:#eee}}:root[data-theme="dark"]{--bg:#111;--ink:#eee}body{background:var(--bg);color:var(--ink)}'
+  const DARK_ONLY = `${TOKENS}@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--banner:#b3261e}}.banner{background:var(--banner)}`
+
+  it('a colour only in the dark block is a finding kept on v1; the fix makes v2 with none, and the fix pass is not asked to fix again', async () => {
+    const ctx = ctxFor(chat)
+    const created = await call(ctx, 'create_artifact', { type: 'html', name: 'Service status page', description: 'Status of the services.', icon: 'page', content: page(DARK_ONLY) })
+    expect(created.isError).toBe(false)
+    const v1 = JSON.parse(created.text)
+    expect(v1.check).toStartWith('Page contract check of version 1: 1 finding. Version 1 is saved as it is.')
+    expect(v1.check).toContain('--banner is defined only in a dark block')
+    expect(v1.check).toContain('light value is missing')
+    const stored = (await service.listVersions(workspace, v1.id))[0]!
+    expect(stored.check).toMatchObject({ ok: false, lint: [{ kind: 'darkOnly' }] })
+
+    // The scripted fix, in the same turn: v2 has no finding
+    const fixed = JSON.parse((await call(ctx, 'update_artifact', { id: v1.id, base: 1, edits: [{ old: '.banner{', new: ':root{--banner:#b3261e}.banner{' }], changeNote: 'Light value for the banner' })).text)
+    expect(fixed.check).toBe('Page contract check of version 2: no findings.')
+    expect((await service.listVersions(workspace, v1.id))[1]!.check).toMatchObject({ ok: true, lint: [] })
+
+    // A version that still has findings in the same turn is the fix pass: the findings stay
+    const again = JSON.parse((await call(ctx, 'update_artifact', { id: v1.id, base: 2, content: page(`${TOKENS}a{color:#333}`), changeNote: 'Link colour' })).text)
+    expect(again.check).toContain('This version is your one fix pass')
+    // A new turn asks for a fix again
+    const next = JSON.parse((await call(ctxFor({ ...chat, turnId: 'msg-2' }), 'update_artifact', { id: v1.id, base: 3, content: page(`${TOKENS}a{color:#444}`), changeNote: 'Link colour' })).text)
+    expect(next.check).toContain('Fix them in one update')
+  })
+
+  it('a script from the network is refused, and nothing is stored', async () => {
+    const result = await call(ctxFor(chat), 'create_artifact', {
+      type: 'html', name: 'Service status page', description: 'Status of the services.', icon: 'page',
+      content: page(TOKENS, '<h1>Status</h1>', '<script src="https://cdn.example.com/x.js"></script>'),
+    })
+    expect(result.isError).toBe(true)
+    expect(result.text).toContain('nothing was written')
+    expect(result.text).toContain('src="https://cdn.example.com/x.js" on <script>')
+    expect(await service.list(workspace)).toEqual([])
+  })
+
+  it("alert('hi') is refused naming its line, on create and on update", async () => {
+    const ctx = ctxFor(chat)
+    const withAlert = page(TOKENS, "<h1>Status</h1>\n<script>\nvar n = 1\nalert('hi')\n</script>")
+    const refused = await call(ctx, 'create_artifact', { type: 'html', name: 'Service status page', description: 'Status of the services.', icon: 'page', content: withAlert })
+    expect(refused.isError).toBe(true)
+    expect(refused.text).toContain('alert() on line 4')
+    expect(await service.list(workspace)).toEqual([])
+
+    const v1 = JSON.parse((await call(ctx, 'create_artifact', { type: 'html', name: 'Service status page', description: 'Status of the services.', icon: 'page', content: page(TOKENS) })).text)
+    expect(v1.check).toBe('Page contract check of version 1: no findings.')
+    const update = await call(ctx, 'update_artifact', { id: v1.id, base: 1, content: withAlert, changeNote: 'Alert' })
+    expect(update.isError).toBe(true)
+    expect((await service.get(workspace, v1.id))!.currentVersion).toBe(1)
+  })
+
+  it('other types are not linted', async () => {
+    const doc = JSON.parse((await call(ctxFor(chat), 'create_artifact', { type: 'doc', name: 'Short brief', description: 'A short brief.', icon: 'file', content: '<script>alert(1)</script>' })).text)
+    expect(doc.check).toBeUndefined()
+  })
+})

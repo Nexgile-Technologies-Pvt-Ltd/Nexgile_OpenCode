@@ -105,6 +105,7 @@ export type {
   ArtifactOwner,
   ArtifactVersion,
   ArtifactVersionCheck,
+  ArtifactLintFinding,
   ArtifactConfig,
   ArtifactVersionContent,
   ArtifactChangeKind,

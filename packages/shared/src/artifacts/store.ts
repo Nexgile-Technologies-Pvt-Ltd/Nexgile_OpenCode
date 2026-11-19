@@ -40,6 +40,7 @@ import {
   type ArtifactSavedFrom,
   type ArtifactType,
   type ArtifactVersion,
+  type ArtifactVersionCheck,
   type ArtifactVersionContent,
 } from '@nexgile/core/types';
 import {
@@ -426,6 +427,8 @@ export interface CreateArtifactInput {
   changeNote?: string;
   /** The chat answer or block it was saved from (Save as artifact, ART-31). */
   savedFrom?: ArtifactSavedFrom;
+  /** What the checks found for version 1 (the page contract lint, ART-19). */
+  check?: ArtifactVersionCheck;
 }
 
 export interface UpdateArtifactInput {
@@ -439,6 +442,8 @@ export interface UpdateArtifactInput {
   sessionId?: string;
   turnId?: string;
   changeNote?: string;
+  /** What the checks found for the new version (the page contract lint, ART-19). */
+  check?: ArtifactVersionCheck;
 }
 
 export interface ArtifactWriteResult {
@@ -504,6 +509,7 @@ function makeVersion(n: number, content: string, fields: Omit<ArtifactVersion, '
   if (fields.turnId) version.turnId = fields.turnId;
   if (fields.changeNote) version.changeNote = fields.changeNote;
   if (fields.restoredFrom !== undefined) version.restoredFrom = fields.restoredFrom;
+  if (fields.check) version.check = fields.check;
   return version;
 }
 
@@ -530,6 +536,7 @@ export async function createArtifact(
       sessionId: input.provenance.sessionId || undefined,
       turnId: input.provenance.turnId || undefined,
       changeNote: input.changeNote,
+      ...(input.check ? { check: input.check } : {}),
     });
     await writeVersionFolder(workspaceRootPath, id, version, input.content, options);
 
@@ -650,7 +657,7 @@ async function writeNextVersion(
   workspaceRootPath: string,
   config: ArtifactConfig,
   content: string,
-  fields: { author: ArtifactAuthor; sessionId?: string; turnId?: string; changeNote?: string; restoredFrom?: number },
+  fields: { author: ArtifactAuthor; sessionId?: string; turnId?: string; changeNote?: string; restoredFrom?: number; check?: ArtifactVersionCheck },
   options: StoreWriteOptions,
 ): Promise<ArtifactWriteResult> {
   const size = validateArtifactContentSize(content);
@@ -720,7 +727,7 @@ export async function updateArtifact(
       workspaceRootPath,
       config,
       content,
-      { author: update.author, sessionId: update.sessionId, turnId: update.turnId, changeNote: update.changeNote },
+      { author: update.author, sessionId: update.sessionId, turnId: update.turnId, changeNote: update.changeNote, ...(update.check ? { check: update.check } : {}) },
       options,
     );
   });

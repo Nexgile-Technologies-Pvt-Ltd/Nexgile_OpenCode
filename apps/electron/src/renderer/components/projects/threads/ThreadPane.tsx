@@ -23,6 +23,7 @@
  * window runs it) nothing typed here is sent.
  */
 
+import { ThreadArtifacts } from '@/components/projects/ProjectArtifacts'
 import { DeliveredFiles } from '@/components/deliverables/DeliveredFiles'
 import * as React from 'react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -227,6 +228,8 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threadsConnection
       {thread.movedToFolderAt && (
         <div className="text-label text-secondary" data-testid="thread-moved-to-folder">{t('threads.moveBack.paneNote')}</div>
       )}
+      {/* ART-25: every artifact it made or changed (kept when its worktree goes). */}
+      <ThreadArtifacts workspaceId={workspaceId} projectSlug={projectSlug} threadId={thread.id} reloadKey={thread.lastReport?.at} />
       {/* ART-01: what its latest report delivered, each with Open. */}
       {(thread.lastReport?.report.delivered?.length ?? 0) > 0 && (
         <DeliveredFiles report={thread.lastReport!.report} threadId={thread.id} workspaceId={workspaceId} projectSlug={projectSlug} />

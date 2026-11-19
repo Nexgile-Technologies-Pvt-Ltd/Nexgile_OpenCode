@@ -24,6 +24,7 @@ import type {
   ArtifactSaveFromChatResult,
   ArtifactType,
   ArtifactVersion,
+  ArtifactVersionCheck,
   ArtifactVersionResult,
 } from '@nexgile/core/types';
 import {
@@ -49,6 +50,9 @@ import {
 import { isArtifactId } from '@nexgile/shared/artifacts/validation';
 import { assertNoSecretInContent, assertNoSecretInEdits } from '@nexgile/shared/artifacts/secret-check';
 import { findSavedArtifact, savedArtifactDescription, savedArtifactIcon } from '@nexgile/shared/artifacts/save-from-chat';
+import { indexProjectArtifacts, type ProjectArtifactEntry } from '@nexgile/shared/artifacts/project-artifacts';
+import { loadProject, loadProjectById } from '@nexgile/shared/projects';
+import { readThreadsIndex } from '@nexgile/shared/threads';
 import {
   ensurePagesMigrated,
   importPageArtifactSync,
@@ -235,6 +239,34 @@ export class ArtifactService {
     return filterArtifacts(await listArtifactConfigs(workspace.rootPath), filters);
   }
 
+  /**
+   * ART-25: a project's artifacts (made in it, or changed or reported by its threads), each with
+   * the threads that made or changed it, newest change first. A project by id or slug; none when
+   * there is no such project.
+   */
+  async listForProject(workspace: ArtifactWorkspace, project: string): Promise<ProjectArtifactEntry[]> {
+    const loaded = loadProjectById(workspace.rootPath, project) ?? loadProject(workspace.rootPath, project);
+    if (!loaded) return [];
+    const configs = await this.list(workspace);
+    let threads: ReturnType<typeof readThreadsIndex>['threads'] = [];
+    try {
+      threads = readThreadsIndex(workspace.rootPath, loaded.config.slug).threads;
+    } catch {
+      threads = [];
+    }
+    // Which sessions wrote each artifact's versions: a thread that changed an artifact made elsewhere.
+    const threadSessions = new Set(threads.map((thread) => thread.sessionId).filter((id): id is string => !!id));
+    const versionSessions = new Map<string, Set<string>>();
+    if (threadSessions.size > 0) {
+      await Promise.all(configs.map(async (config) => {
+        const versions = await listArtifactVersions(workspace.rootPath, config.id).catch(() => []);
+        const sessions = new Set(versions.map((version) => version.sessionId).filter((id): id is string => !!id && threadSessions.has(id)));
+        if (sessions.size) versionSessions.set(config.id, sessions);
+      }));
+    }
+    return indexProjectArtifacts(configs, loaded.config.id, threads, versionSessions);
+  }
+
   async get(workspace: ArtifactWorkspace, id: string): Promise<ArtifactConfig | null> {
     assertArtifactId(id);
     ensurePagesMigrated(workspace.rootPath);
@@ -268,7 +300,7 @@ export class ArtifactService {
   /** Makes an artifact. Provenance comes from `writer`, never from `input`. */
   async create(
     workspace: ArtifactWorkspace,
-    input: Omit<ArtifactCreateRequest, 'sessionId'> & { savedFrom?: ArtifactSavedFrom; changeNote?: string },
+    input: Omit<ArtifactCreateRequest, 'sessionId'> & { savedFrom?: ArtifactSavedFrom; changeNote?: string; check?: ArtifactVersionCheck },
     writer: ArtifactWriter,
   ): Promise<ArtifactWriteResult> {
     // ART-23: nothing is stored while it holds a credential (any surface: agent or person)
@@ -289,6 +321,7 @@ export class ArtifactService {
       ...(input.importedFrom ? { importedFrom: input.importedFrom } : {}),
       ...(input.savedFrom ? { savedFrom: input.savedFrom } : {}),
       ...(input.changeNote ? { changeNote: input.changeNote } : {}),
+      ...(input.check ? { check: input.check } : {}),
       author: writer.kind,
     };
     const written = await createArtifact(workspace.rootPath, storeInput);
@@ -337,7 +370,7 @@ export class ArtifactService {
   async update(
     workspace: ArtifactWorkspace,
     id: string,
-    input: { base: number; content?: string; edits?: readonly ArtifactTextEdit[]; changeNote?: string },
+    input: { base: number; content?: string; edits?: readonly ArtifactTextEdit[]; changeNote?: string; check?: ArtifactVersionCheck },
     writer: ArtifactWriter,
   ): Promise<ArtifactWriteResult> {
     assertArtifactId(id);
@@ -352,6 +385,7 @@ export class ArtifactService {
       sessionId: writer.facts?.sessionId || undefined,
       turnId: writer.facts?.turnId || undefined,
       changeNote: input.changeNote,
+      ...(input.check ? { check: input.check } : {}),
     });
     this.emit(workspace.id, id, written.version.n, 'updated', written.config);
     await this.pageFollows(workspace, id);

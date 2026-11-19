@@ -14,8 +14,9 @@
  * 4. A rate per artifact (`ArtifactCapabilityRateLimiter`), and sizes (publish 5 MB, a file 50 MB).
  *
  * `artifact.publish` writes the next version with the person as author: the viewer's script is
- * taken out, a form that sends a password away is refused (ART-24), and the store's secret check
- * applies (ART-23). Only the viewer calls this: no agent tool, scheduled task or automation can,
+ * taken out, a form that sends a password away is refused (ART-24), the page contract lint runs
+ * (ART-19: blocking findings refuse, the rest are kept on the version), and the store's secret
+ * check applies (ART-23). Only the viewer calls this: no agent tool, scheduled task or automation can,
  * so nothing is granted without a person.
  */
 
@@ -36,6 +37,7 @@ import { ArtifactStoreError } from '@nexgile/shared/artifacts/store'
 import { isArtifactId } from '@nexgile/shared/artifacts/validation'
 import { credentialFormRefusal } from '@nexgile/shared/artifacts/trust'
 import type { ArtifactService, ArtifactWorkspace } from './service'
+import { contractRefusalText, isBlockingFinding, lintPageContract } from './contract-lint'
 
 export interface ArtifactCapabilityDeps {
   service: Pick<ArtifactService, 'get' | 'getVersion' | 'update'>
@@ -104,11 +106,20 @@ export async function callArtifactCapability(
     const html = stripCapabilityShim(checked.value.html)
     const form = credentialFormRefusal(html)
     if (form) return capabilityError('refused', form)
+    // ART-19: the page contract lint, as for the agent's writes: blocking findings refuse, the rest are kept on the version
+    const findings = lintPageContract(html)
+    const blocking = findings.filter(isBlockingFinding)
+    if (blocking.length > 0) return capabilityError('refused', contractRefusalText(blocking))
     try {
       const written = await deps.service.update(
         workspace,
         request.id,
-        { base: request.base, content: html, changeNote: 'Saved by the page' },
+        {
+          base: request.base,
+          content: html,
+          changeNote: 'Saved by the page',
+          check: { ok: findings.length === 0, checkedAt: new Date().toISOString(), lint: findings },
+        },
         { kind: 'user' },
       )
       return { ok: true, value: { version: written.version.n } }

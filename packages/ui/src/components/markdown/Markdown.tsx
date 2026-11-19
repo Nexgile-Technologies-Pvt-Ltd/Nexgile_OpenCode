@@ -12,6 +12,8 @@ import { CodeBlock, InlineCode } from './CodeBlock'
 import { MarkdownDiffBlock } from './MarkdownDiffBlock'
 import { MarkdownJsonBlock } from './MarkdownJsonBlock'
 import { MarkdownMermaidBlock } from './LazyMarkdownMermaidBlock'
+import { isInlineVisualKind } from '@nexgile/shared/artifact-types/inline-visual'
+import { MarkdownInlineVisualBlock } from './MarkdownInlineVisualBlock'
 import { MarkdownDatatableBlock } from './MarkdownDatatableBlock'
 import { MarkdownSpreadsheetBlock } from './MarkdownSpreadsheetBlock'
 import { MarkdownHtmlBlock } from './MarkdownHtmlBlock'
@@ -347,6 +349,10 @@ function createComponents(
           if (match?.[1] === 'design') {
             return wrapBlock('design', code, <MarkdownDesignBlock code={code} className="my-2" />, props.node?.position)
           }
+          // Inline visuals (ART-48): chart, table and timeline, one JSON object each
+          if (match && isInlineVisualKind(match[1])) {
+            return wrapBlock(match[1], code, <MarkdownInlineVisualBlock kind={match[1]} code={code} className="my-2" />, props.node?.position)
+          }
           // Dashboards (a data artifact's KPIs, charts and tables)
           if (match?.[1] === 'dashboard') {
             return wrapBlock('dashboard', code, <MarkdownDashboardBlock code={code} className="my-2" />, props.node?.position)
@@ -495,6 +501,10 @@ function createComponents(
         }
         if (match?.[1] === 'design') {
           return wrapBlock('design', code, <MarkdownDesignBlock code={code} className="my-2" />, props.node?.position)
+        }
+        // Inline visuals (ART-48): chart, table and timeline, one JSON object each
+        if (match && isInlineVisualKind(match[1])) {
+          return wrapBlock(match[1], code, <MarkdownInlineVisualBlock kind={match[1]} code={code} className="my-2" />, props.node?.position)
         }
         // Dashboards (a data artifact's KPIs, charts and tables)
         if (match?.[1] === 'dashboard') {

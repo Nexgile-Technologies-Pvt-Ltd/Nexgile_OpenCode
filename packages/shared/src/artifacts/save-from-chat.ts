@@ -3,7 +3,8 @@
  *
  * - The answer's Markdown becomes a `doc`; a `slides`, `design`, `mermaid`, `datatable` or
  *   `spreadsheet`, or `html-preview` block becomes a `slides`, `design`, `mermaid`, `sheet` or
- *   `html` artifact.
+ *   `html` artifact. An inline visual (ART-48): `chart` → `data`, `table` → `sheet`,
+ *   `timeline` → `doc` with the timeline embedded.
  * - The name comes from the first heading, else the first words, as 2 to 4 words (the person can
  *   change it before saving).
  * - `savedFromKey` names what was saved (the chat, the message and the block), so saving the same
@@ -15,9 +16,10 @@
 import type { ArtifactConfig, ArtifactSavedFrom, ArtifactType } from '@nexgile/core/types';
 import { cellKey } from '../artifact-types/sheet/refs.ts';
 import type { SheetCell, SheetContent } from '../artifact-types/sheet/sheet.ts';
+import { inlineChartToChartSpec, parseInlineVisual, type InlineTable, type InlineVisual } from '../artifact-types/inline-visual/inline-visual.ts';
 
 /** The inline blocks that have Save as artifact on their toolbar. */
-export const SAVABLE_BLOCK_KINDS = ['slides', 'design', 'mermaid', 'datatable', 'spreadsheet', 'html-preview'] as const;
+export const SAVABLE_BLOCK_KINDS = ['slides', 'design', 'mermaid', 'datatable', 'spreadsheet', 'html-preview', 'chart', 'table', 'timeline'] as const;
 export type SavableBlockKind = (typeof SAVABLE_BLOCK_KINDS)[number];
 
 export function isSavableBlockKind(value: unknown): value is SavableBlockKind {
@@ -35,9 +37,14 @@ export function artifactTypeForBlock(kind: SavableBlockKind): ArtifactType {
       return 'mermaid';
     case 'datatable':
     case 'spreadsheet':
+    case 'table':
       return 'sheet';
     case 'html-preview':
       return 'html';
+    case 'chart':
+      return 'data';
+    case 'timeline':
+      return 'doc';
   }
 }
 
@@ -229,6 +236,41 @@ export function blockToArtifactContent(
     case 'html-preview': {
       const html = resolved?.html?.trim();
       return html ? { type, content: html } : null;
+    }
+    case 'chart':
+    case 'table':
+    case 'timeline': {
+      const visual = parseInlineVisual(kind, code);
+      return visual ? { type, content: inlineVisualToArtifactContent(visual) } : null;
+    }
+  }
+}
+
+/** An inline table's columns and rows as a table block's (column keys by place). */
+export function inlineTableToTableData(table: InlineTable): TableBlockData {
+  const columns = table.columns.map((label, i) => ({ key: `c${i + 1}`, label }));
+  const rows = table.rows.map((row) => Object.fromEntries(columns.map((column, i) => [column.key, row[i] ?? null])));
+  return { columns, rows, ...(table.title ? { title: table.title } : {}) };
+}
+
+/**
+ * What an inline visual saves (ART-48): a chart becomes a dashboard holding that one chart (the
+ * same spec the reply drew, so the data artifact draws the same chart), a table a sheet with its
+ * columns in row 1, and a timeline a doc that embeds the same ```timeline block under its title.
+ */
+export function inlineVisualToArtifactContent(visual: InlineVisual): string {
+  switch (visual.kind) {
+    case 'chart': {
+      const spec = inlineChartToChartSpec(visual.chart);
+      const title = spec.title ?? 'Chart';
+      const tile = { kind: 'chart', chart: spec.kind, title, labels: spec.labels, series: spec.series };
+      return JSON.stringify({ title, tiles: [tile] }, null, 2);
+    }
+    case 'table':
+      return JSON.stringify(tableBlockToSheet(inlineTableToTableData(visual.table), visual.table.title ?? 'Sheet1'), null, 2);
+    case 'timeline': {
+      const { title, ...rest } = visual.timeline;
+      return `# ${title?.trim() || 'Timeline'}\n\n\`\`\`timeline\n${JSON.stringify(rest, null, 2)}\n\`\`\`\n`;
     }
   }
 }

@@ -28,6 +28,7 @@ An artifact is kept in the app, outside the person's project folder, and opens i
 20. [Save as artifact](#save-as-artifact)
 21. [Changing one part](#changing-one-part)
 22. [Pages that save themselves and offer files](#pages-that-save-themselves-and-offer-files)
+23. [Visuals inside a reply](#visuals-inside-a-reply)
 
 ## When to make one
 
@@ -97,6 +98,10 @@ The viewer holds every `html` artifact to this contract, and the app checks each
 - **Scripts.** A page without scripts renders as a static page, with no JavaScript at all. A page that needs JavaScript (a chart, a filter, a tracker) is interactive. Everything meant to be read must still show at rest (see [Make the page complete at rest](#fundamentals-for-every-page)).
 - **Browser storage.** The frame has an opaque origin: `localStorage`, `sessionStorage`, cookies and IndexedDB are not there or throw. Keep state in script variables; wrap any storage call in `try`/`catch`; never rely on it for what must be kept.
 - **Size.** At most **5 MB** for the file, `data:` URIs included. The viewer does not open a larger one.
+
+**How the app checks it.** Each `create_artifact` and `update_artifact` of an `html` artifact runs the contract lint, and the result says what it found ("Page contract check of version 2: 1 finding …").
+- Three findings refuse the write, so nothing is saved: a file over 5 MB; a script, stylesheet or font from the network (`<script src>`, `<link href>`, `@import`, `@font-face url(...)`); and `alert`, `confirm` or `prompt` (named by line). Fix them and save again.
+- Every other finding is kept on the version and shown on the viewer's **Checks** tab. Fix them all in one update. That update is your one fix pass: if it still has findings, it is saved as it is and you are not asked again in that turn.
 
 <!-- generated:design-look:start -->
 <!-- Written from @nexgile/shared/artifacts/design-guide (designGuideMarkdown), the same text UI Designer reads. Do not edit by hand: run `bun run scripts/sync-artifacts-guide.ts`. -->
@@ -334,7 +339,7 @@ Every change to an artifact is a new version; nothing is ever overwritten. Open 
 Keep an answer from the chat, or one of its decks, designs, diagrams or tables, as an artifact you can open, share and change later.
 
 - **An answer**: hover it, open its **…** menu (beside Copy) and choose **Save as artifact**. It becomes a document with the answer's text.
-- **A block** in an answer: **Save as artifact** on the block's toolbar. A `slides` block becomes slides, `design` a design, `mermaid` a diagram, a `datatable` or `spreadsheet` a sheet (column names in row 1), and an `html-preview` the page it shows.
+- **A block** in an answer: **Save as artifact** on the block's toolbar. A `slides` block becomes slides, `design` a design, `mermaid` a diagram, a `datatable` or `spreadsheet` a sheet (column names in row 1), an `html-preview` the page it shows, and an inline visual ([below](#visuals-inside-a-reply)): `chart` a data dashboard with that chart, `table` a sheet, `timeline` a document with the timeline in it.
 - The name starts from the first heading (or the block's title) and you can change it before saving: 2 to 4 words.
 - A card then shows under the answer, and the artifact is listed in Artifacts (and under the project for a project chat or a thread).
 - Saving the same answer or block again makes its next version ("Save version 2"), never a second artifact.
@@ -361,10 +366,20 @@ The request comes with `<artifact_selection id version type where>` holding the 
 A page can keep what people enter in it (ticked items, a filled form, text edited in place) and offer files to download. It declares what it uses in `<meta name="nexgile-capabilities" content="artifact downloads">`, and calls `window.nexgile` (see the `html` type guide).
 
 - **Nothing is asked when a page opens.** The first time the page saves itself or offers a file, a bar above it names the page and what it wants: **Allow** or **Don't allow**.
-- **Allow** for saving: each save writes the next version, written by you, and the view shows it. The usual checks apply (nothing that looks like a credential, no form that sends a password away, at most 5 MB).
+- **Allow** for saving: each save writes the next version, written by you, and the view shows it. The usual checks apply (the page contract, nothing that looks like a credential, no form that sends a password away, at most 5 MB).
 - **Allow** for files: each file still opens a Save dialog. Nothing is written unless you pick a place; Cancel writes nothing. A file is at most 50 MB.
 - **Don't allow**: the page keeps working, read-only, and is not asked again.
 - **Permissions** (a tab in the viewer, the shield in the side panel) lists what the page declared and your answer for each: Allowed, Not allowed, or Asks the first time. **Allow**, **Don't allow** or **Reset** (asks again at the next use) change it.
 - Answers belong to the artifact. A copy (Duplicate) or an imported artifact starts with none. A page that calls something it did not declare gets an error and nothing is asked.
 - Only the viewer can grant them: a scheduled task or an automation never can, and an agent tool cannot call them.
 - Settings can turn them off for every page (`artifacts.capabilities: false` in `config.json`); every call is then refused.
+
+## Visuals inside a reply
+
+Not every chart needs an artifact. For a quick, one-off look at a few numbers, rows or dated events, draw it in the reply with a fenced block whose language is `chart`, `table` or `timeline` and whose body is one JSON object (the system prompt's **Inline visuals** section has the exact form):
+
+- `chart`: `type` (`bar`, `line`, `pie`, `doughnut`), `title`, `labels` and `datasets` (`label`, `data`, one number per label). Drawn by the same chart renderer as dashboards: values on hover and with the arrow keys, **View data**, in the app's light or dark.
+- `table`: `title`, `columns` and `rows`; numbers are aligned right.
+- `timeline`: `title` and `items` (`time`, `title`, `text`, `tone`: `good`, `warn`, `bad`, `info`).
+
+A block that is not valid JSON in its form shows the error over its source. The person keeps a visual with **Save as artifact** on its toolbar; saving it again makes the next version. Finished work someone will keep (a report, a dashboard, a plan) is an artifact from the start.

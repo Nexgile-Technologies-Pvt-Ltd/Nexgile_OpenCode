@@ -946,6 +946,7 @@ export const CHANNEL_MAP = {
   getArtifact: invoke(RPC_CHANNELS.artifacts.GET),
   getArtifactVersion: invoke(RPC_CHANNELS.artifacts.GET_VERSION),
   listArtifactVersions: invoke(RPC_CHANNELS.artifacts.LIST_VERSIONS),
+  listProjectArtifacts: invoke(RPC_CHANNELS.artifacts.LIST_FOR_PROJECT),
   createArtifact: invoke(RPC_CHANNELS.artifacts.CREATE),
   updateArtifact: invoke(RPC_CHANNELS.artifacts.UPDATE),
   restoreArtifactVersion: invoke(RPC_CHANNELS.artifacts.RESTORE_VERSION),

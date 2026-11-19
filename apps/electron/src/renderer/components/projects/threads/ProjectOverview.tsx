@@ -3,7 +3,8 @@
  * as the Coding Agent's "The Overview" and "Pin, snooze, color, rename and export", laid out as
  * Claude's project Threads panel.
  *
- * - **Files**: what the project's sessions and threads delivered, newest first (its Library).
+ * - **Files**: what the project's sessions and threads delivered, newest first (its Library), with
+ *   the project's artifacts first (ART-25).
  * - **Waiting on you**: threads that wait on the person (Needs you, Blocked, Failed, Stopped by them),
  *   with what they ask and the buttons to answer; an empty box says what shows there.
  * - Then **Pinned**, **Working**, **Queued**, **Idle** (finished, or stopped by the coordinator),
@@ -17,6 +18,9 @@
  */
 
 import * as React from 'react'
+import { useProjectArtifacts } from '@/components/projects/ProjectArtifacts'
+import { ArtifactPanelContext, openArtifact } from '@/components/artifacts/artifact-open'
+import { artifactTypeIcon, artifactTypeTint } from '@/components/artifacts/artifact-icons'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -440,6 +444,10 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
 function DeliveredFiles({ workspaceId, projectSlug, reloadKey, folded, onToggle }: { workspaceId: string; projectSlug: string; reloadKey: string; folded: boolean; onToggle: () => void }) {
   const { t } = useTranslation()
   const { onOpenFile } = useAppShellContext()
+  // ART-25: the project's artifacts come first, newest change first; a card opens the viewer
+  const artifactEntries = useProjectArtifacts(workspaceId, projectSlug, reloadKey)
+  const artifacts = useMemo(() => (artifactEntries ?? []).slice(0, 20).map(entry => entry.artifact), [artifactEntries])
+  const artifactPanel = React.useContext(ArtifactPanelContext)
   const ago = useAgo()
   const [entries, setEntries] = useState<ProjectLibraryEntry[]>([])
   const scroller = useRef<HTMLDivElement>(null)
@@ -454,7 +462,7 @@ function DeliveredFiles({ workspaceId, projectSlug, reloadKey, folded, onToggle 
     () => entries.filter(entry => entry.origin === 'produced' && entry.kind === 'file').sort((a, b) => b.copiedAt - a.copiedAt).slice(0, 20),
     [entries],
   )
-  if (delivered.length === 0) return null
+  if (delivered.length === 0 && artifacts.length === 0) return null
   const now = Date.now()
   return (
     <section aria-label={t('projectLibrary.title')} data-testid="threads-panel-files">
@@ -469,6 +477,26 @@ function DeliveredFiles({ workspaceId, projectSlug, reloadKey, folded, onToggle 
       </button>
       {!folded && (
         <div ref={scroller} className="mt-1.5 flex gap-2 overflow-x-auto px-1 pb-1">
+          {artifacts.map(artifact => {
+            const Icon = artifactTypeIcon(artifact.type)
+            return (
+              <button
+                key={`artifact:${artifact.id}`}
+                type="button"
+                onClick={() => openArtifact({ id: artifact.id }, artifactPanel)}
+                title={artifact.name}
+                aria-label={t('projectArtifacts.openNamed', { name: artifact.name })}
+                className="flex w-36 shrink-0 flex-col gap-2 rounded-lg bg-fill-hover p-2.5 text-left transition-colors duration-micro hover:bg-fill-pressed"
+                data-overview-artifact={artifact.id}
+              >
+                <span className="flex h-14 items-center justify-center rounded-md bg-background shadow-elev-0">
+                  <Icon className="size-5" style={{ color: artifactTypeTint(artifact.type) }} aria-hidden="true" />
+                </span>
+                <span className="line-clamp-2 min-h-8 text-label-sm text-foreground [overflow-wrap:anywhere]">{artifact.name}</span>
+                <span className="text-label-sm text-tertiary">{ago(artifact.updatedAt, now)}</span>
+              </button>
+            )
+          })}
           {delivered.map(entry => {
             const ext = entry.name.includes('.') ? entry.name.split('.').pop()!.toUpperCase().slice(0, 5) : ''
             return (

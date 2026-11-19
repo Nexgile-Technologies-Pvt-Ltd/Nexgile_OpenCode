@@ -12,6 +12,7 @@ import {
 } from '../save-from-chat'
 import { parseSheetContent } from '../../artifact-types/sheet/sheet'
 import { validateArtifactName } from '../validation'
+import { compileDataArtifact } from '../data'
 
 describe('deriveSavedArtifactName', () => {
   it('takes the first heading, as 2 to 4 words', () => {
@@ -51,6 +52,9 @@ describe('blocks', () => {
       datatable: 'sheet',
       spreadsheet: 'sheet',
       'html-preview': 'html',
+      chart: 'data',
+      table: 'sheet',
+      timeline: 'doc',
     })
   })
 
@@ -135,5 +139,47 @@ describe('the same answer or block', () => {
     expect(turnIdForMessage(messages, 'a2')).toBe('u2')
     expect(turnIdForMessage(messages, 'a1')).toBe('u1')
     expect(turnIdForMessage(messages, 'missing')).toBeUndefined()
+  })
+})
+
+describe('inline visuals (ART-48)', () => {
+  const chart = JSON.stringify({ type: 'bar', title: 'Plan prices', labels: ['Basic', 'Team', 'Business'], datasets: [{ label: 'USD a month', data: [8, 20, 45] }] })
+
+  it('a chart saves as a dashboard that draws the same chart', () => {
+    const made = blockToArtifactContent('chart', chart)!
+    expect(made.type).toBe('data')
+    const compiled = compileDataArtifact(JSON.parse(made.content))
+    expect(compiled.title).toBe('Plan prices')
+    const tile = compiled.tiles[0] as { kind: string; spec: { kind: string; labels: string[]; series: Array<{ name: string; values: number[] }> } }
+    expect(tile.kind).toBe('chart')
+    expect(tile.spec).toMatchObject({ kind: 'bar', labels: ['Basic', 'Team', 'Business'], series: [{ name: 'USD a month', values: [8, 20, 45] }] })
+    // A doughnut is the renderer's donut
+    const donut = blockToArtifactContent('chart', JSON.stringify({ type: 'doughnut', labels: ['a', 'b'], datasets: [{ data: [1, 2] }] }))!
+    expect(JSON.parse(donut.content).tiles[0].chart).toBe('donut')
+    expect(blockTitle('chart', chart)).toBe('Plan prices')
+  })
+
+  it('a table saves as a sheet with its columns in row 1', () => {
+    const made = blockToArtifactContent('table', JSON.stringify({ title: 'Failing tests', columns: ['File', 'Failures'], rows: [['api.spec.ts', 2], ['ui.spec.ts', null]] }))!
+    expect(made.type).toBe('sheet')
+    const sheet = parseSheetContent(made.content)
+    expect(sheet.ok).toBe(true)
+    const cells = JSON.parse(made.content).sheets[0]
+    expect(cells.name).toBe('Failing tests')
+    expect(cells.cells).toMatchObject({ A1: { v: 'File' }, B1: { v: 'Failures' }, A2: { v: 'api.spec.ts' }, B2: { v: 2 }, A3: { v: 'ui.spec.ts' } })
+    expect(cells.cells.B3).toBeUndefined()
+  })
+
+  it('a timeline saves as a doc that embeds the timeline', () => {
+    const made = blockToArtifactContent('timeline', JSON.stringify({ title: 'Release week', items: [{ time: 'Mon', title: 'Branch cut', tone: 'good' }] }))!
+    expect(made.type).toBe('doc')
+    expect(made.content).toStartWith('# Release week\n\n```timeline\n')
+    const embedded = /```timeline\n([\s\S]*?)\n```/.exec(made.content)![1]!
+    expect(JSON.parse(embedded)).toEqual({ items: [{ time: 'Mon', title: 'Branch cut', tone: 'good' }] })
+  })
+
+  it('a visual that does not parse saves nothing', () => {
+    expect(blockToArtifactContent('chart', '{"labels":')).toBeNull()
+    expect(blockToArtifactContent('table', '{"columns":[]}')).toBeNull()
   })
 })

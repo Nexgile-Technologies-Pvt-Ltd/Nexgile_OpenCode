@@ -64,6 +64,7 @@ import {
 import { artifactTypeIcon } from './artifact-icons'
 import { artifactExportersFor } from './artifact-exporters'
 import { useArtifactChecksPanel } from './artifact-slots'
+import { ArtifactChecks } from './ArtifactChecks'
 import { DeleteArtifactDialog } from './DeleteArtifactDialog'
 import { ArtifactPermissions } from './ArtifactPermissions'
 import { declaredCapabilities } from '@nexgile/shared/artifacts/capabilities'
@@ -501,6 +502,8 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         <div className="mx-auto max-w-2xl pt-8" data-testid="artifact-checks">
           {ChecksPanel && shown ? (
             <ChecksPanel workspaceId={activeWorkspaceId ?? ''} artifact={config} version={shown.version} />
+          ) : shown ? (
+            <ArtifactChecks version={shown.version} />
           ) : (
             <div className="flex flex-col items-center gap-1 text-center">
               <ScanLine className="size-6 text-tertiary" aria-hidden />

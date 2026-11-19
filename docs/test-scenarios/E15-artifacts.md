@@ -572,21 +572,25 @@ Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #2
 - `packages/shared/src/artifacts/__tests__/design-guide.test.ts`
 - `packages/shared/src/artifacts/__tests__/guides.test.ts`
 
-## #252 [ART-19] The page contract, linted on every create and update
+## #252 ART-19: The page contract, linted on every create and update
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** done. e2e `apps/electron/e2e/artifacts-contract.e2e.ts`; unit `packages/server-core/src/artifacts/__tests__/contract-lint.test.ts` (the CodingAgent spec, ported), `packages/server-core/src/artifacts/__tests__/tool-callbacks.test.ts` ("the page contract lint of an html artifact (ART-19)"). The lint is `packages/server-core/src/artifacts/contract-lint.ts`.
 
-| ID | Acceptance criterion | Test |
+| ID | Acceptance criterion / corner case | Test |
 |---|---|---|
-| 252.1 | A page with a colour set only in its dark block gets the "light value missing" finding; the scripted fix makes v2 with no finding. | ⏳ Open |
-| 252.2 | A page loading `https://cdn.example.com/x.js` is refused; nothing is stored. | ⏳ Open |
-| 252.3 | A page with `alert('hi')` is refused naming the line. | ⏳ Open |
-| 252.4 | A clean starter template from ART-15 has zero findings. | ⏳ Open |
-| 252.5 | Unit tests port the CodingAgent spec cases (including different letter case for the same value not reported). | ⏳ Open |
+| 252.1 | A page with a colour set only in its dark block gets the "light value missing" finding; the scripted fix makes v2 with no finding. | ✅ e2e step 1: the create result says "1 finding. Version 1 is saved as it is." and names `--banner`; the agent's edit makes v2 "no findings"; v1's `check.lint` is `[darkOnly]` |
+| 252.2 | A page loading `https://cdn.example.com/x.js` is refused; nothing is stored. | ✅ e2e step 3 and unit: "nothing was written", still one artifact at v2 |
+| 252.3 | A page with `alert('hi')` is refused naming the line. | ✅ e2e step 3 ("alert() on line …") and unit (line 4, on create and on update; the update leaves the current version) |
+| 252.4 | A clean starter template from ART-15 has zero findings. | ✅ unit contract-lint.test.ts › the five starter templates |
+| 252.5 | Unit tests port the CodingAgent spec cases (including different letter case for the same value not reported). | ✅ unit contract-lint.test.ts (51 cases) |
+| 252.6 | Which findings block | Size over 5 MB, a script, stylesheet or font from the network (`<script src>`, `<link href>`, `@import`, `@font-face url`) and `alert`/`confirm`/`prompt` refuse the write; every other finding is kept on the version | ✅ unit › blocking split |
+| 252.7 | One fix pass | A later version in the same turn that still has findings is saved with them, and the agent is told not to fix again; a new turn asks again | ✅ unit tool-callbacks |
+| 252.8 | The viewer's Checks tab | Shows "Page contract, version N" with each finding (area, then text) or "No findings", for the version on show; History counts findings as problems | ✅ e2e step 2 (v2 none, v1 one `darkOnly`); axe light and dark |
+| 252.9 | Other types | `doc`, `code` and the rest are not linted | ✅ unit |
+| 252.10 | Corner: a page without the viewport meta | Finding `viewport` | ✅ unit |
+| 252.11 | Corner: a click on a created link inside an event handler | Not a self-started download; only a `.click()` at the top level of a script is | ✅ unit |
 
-**Tests that name this issue**
-
-- `packages/shared/src/artifacts/__tests__/guides.test.ts`
+Screenshots: `art19-checks-v2-light.png`, `art19-checks-v1-light.png`, `art19-checks-v1-dark.png`.
 
 ## #253 [ART-20] One look before replying: the render check at phone and desktop width, light and dark
 
@@ -631,16 +635,23 @@ Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #2
 
 ## #258 [ART-25] Artifacts in projects and threads: thread reports, project Artifacts tab, coordinator and Library
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** done on Linux. E2E `apps/electron/e2e/artifacts-projects-threads.e2e.ts` (fake model: the coordinator starts one worktree thread, the thread calls `create_artifact` then `report_to_project` with `artifacts: [id]`); units `packages/shared/src/artifacts/__tests__/project-artifacts.test.ts` and `packages/server-core/src/artifacts/__tests__/service.test.ts` (`listForProject`).
+
+The coordinator's system prompt is pinned per session (both backends; Pi warns when the pinned project context drifts), so the project's artifacts ride each coordinator wake as `<project_artifacts>` (after `<recent_chat>`), and the coordinator's prompt says what that part is. Every other project session gets them only through `list_artifacts`.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 258.1 | A thread scripted to create a doc and report it with `artifacts: [id]` shows the artifact card on its report card in the project chat; click opens the side panel. | ⏳ Open |
-| 258.2 | The project's Artifacts tab lists it; filtering by the thread shows only its artifacts. | ⏳ Open |
-| 258.3 | The coordinator's next recorded system prompt names the artifact with its id. | ⏳ Open |
-| 258.4 | Removing the thread's worktree and resolving the thread keeps the artifact openable. | ⏳ Open |
-| 258.5 | Rewinding the thread before the update keeps v2 in history and the earlier card still opens v1. | ⏳ Open |
-| 258.6 | The Library lists the artifact as a link; opening it opens the viewer. | ⏳ Open |
+| 258.1 | A thread scripted to create a doc and report it with `artifacts: [id]` shows the artifact card on its report card in the project chat; click opens the side panel. | ✅ e2e: compact card in `thread-report-artifacts` (v1, "Created"); Open shows it in the project's `artifact-side-panel` |
+| 258.2 | The project's Artifacts tab lists it; filtering by the thread shows only its artifacts. | ✅ e2e: Artifacts panel (header button) lists 2 cards (thread's and a project chat's); filter "Competitor table" keeps 1, "Project chat and chats" keeps the other; axe clean |
+| 258.3 | The coordinator's next recorded system prompt names the artifact with its id. | ✅ e2e: the coordinator request woken by the report carries `<project_artifacts count="2">` with `"Competitor table" (doc, id …, version 1, made by thread "Competitor table")`; its system prompt describes the part. Unit: cap 30, newest first, "… and N older" |
+| 258.4 | Removing the thread's worktree and resolving the thread keeps the artifact openable. | ✅ e2e: resolve removes the worktree (`worktreeRemovedAt`, folder gone); the report card still opens it and the Artifacts panel still lists it |
+| 258.5 | Rewinding the thread before the update keeps v2 in history and the earlier card still opens v1. | ✅ e2e: "Make it shorter" makes v2; Rewind to that message (files and conversation); versions on disk stay [1, 2], current 2; the first report's card reads "v1 · newer v2 available" and opens "v1 of 2" |
+| 258.6 | The Library lists the artifact as a link; opening it opens the viewer. | ✅ e2e: `library-artifact-link` rows (no Library copy is made); a click opens the side panel |
+| 258.7 | A thread's pane lists what it made or changed. | ✅ e2e: `thread-artifacts` shows the artifact, at v2 after the update. Unit: a thread whose session wrote a version of another chat's artifact counts as having changed it |
+| 258.8 | An artifact made in the project chat (coordinator) is listed under the project, not under a thread. | ✅ unit: `indexProjectArtifacts` / `listForProject` give it no thread |
+| 258.9 | A report pins the version it names, so pruning never removes the version its card opens. | ✅ code: runner `reportedArtifacts` sets a `thread-report:<thread>:<time>` reference |
+| 258.10 | Light and dark. | ✅ e2e baselines `art25-report-artifact-card-{light,dark}-linux.png` |
+| 258.11 | Projects without Threads have an Artifacts tab and Library links. | ✅ code: ProjectInfoPage Artifacts tab and Context tab links (same components) |
 
 ## #259 [ART-26] UI Designer previews become html artifacts, and the designer looks once at its own design
 
@@ -995,15 +1006,25 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 
 ## #281 [ART-48] Visuals inside a reply (chart, table, timeline), kept with Save as artifact
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** closed. Rows are the issue's acceptance criteria; the lane that landed it maps each row to its test and adds corner cases.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 281.1 | A reply with a `chart` fence draws it; hover shows values; dark mode legible. | ⏳ Open |
-| 281.2 | Save as artifact creates a `data` artifact with the same chart; saving again makes v2. | ⏳ Open |
-| 281.3 | A `timeline` with 8 events renders without overlap at 480 px wide. | ⏳ Open |
-| 281.4 | Invalid JSON shows the error and source. | ⏳ Open |
-| 281.5 | The recorded prompt includes the inline visuals section. | ⏳ Open |
+| 281.1 | A reply with a `chart` fence draws it; hover shows values; dark mode legible. | ✅ `artifacts-inline-visuals.e2e.ts` › inline visuals (ART-48) (bar chart by the shared renderer; hover tooltip "Business, USD a month: 45"; `data-art-theme="dark"` and the tooltip in dark); `packages/ui/src/components/markdown/__tests__/inline-visuals.test.tsx` |
+| 281.2 | Save as artifact creates a `data` artifact with the same chart; saving again makes v2. | ✅ `artifacts-inline-visuals.e2e.ts` › inline visuals (ART-48) (dashboard with one chart tile of the same labels and series; second save "Save version 2", one data artifact; the viewer draws the bar chart); `save-from-chat.test.ts` › inline visuals (ART-48) |
+| 281.3 | A `timeline` with 8 events renders without overlap at 480 px wide. | ✅ `artifacts-inline-visuals.e2e.ts` › inline visuals (ART-48) (8 list items stacked, none wider than the block); `inline-visuals.test.tsx` |
+| 281.4 | Invalid JSON shows the error and source. | ✅ `artifacts-inline-visuals.e2e.ts` › inline visuals (ART-48) ("This chart block could not be drawn: not JSON …" over the source, no Save); `inline-visual.test.ts` › parseInlineVisualResult |
+| 281.5 | The recorded prompt includes the inline visuals section. | ✅ `artifacts-inline-visuals.e2e.ts` › inline visuals (ART-48) (the fake model's request carries "## Inline visuals"); `system.test.ts` › includes the inline visuals section in both backends (ART-48) |
+| 281.6 | Corner: a `table` saves as a sheet (columns in row 1), a `timeline` as a doc embedding the same timeline; a visual that does not parse saves nothing. | ✅ `save-from-chat.test.ts` › inline visuals (ART-48) |
+| 281.7 | Corner: every example in the prompt section parses; limits (labels, datasets, rows, items, source size) refuse with a reason. | ✅ `packages/shared/src/artifact-types/inline-visual/__tests__/inline-visual.test.ts` |
+
+**Tests that name this issue**
+
+- `apps/electron/e2e/artifacts-inline-visuals.e2e.ts`
+- `packages/shared/src/artifact-types/inline-visual/__tests__/inline-visual.test.ts`
+- `packages/shared/src/artifacts/__tests__/save-from-chat.test.ts`
+- `packages/shared/src/prompts/__tests__/system.test.ts`
+- `packages/ui/src/components/markdown/__tests__/inline-visuals.test.tsx`
 
 ## #282 [ART-49] Select part of an artifact and have the agent change only that part
 
