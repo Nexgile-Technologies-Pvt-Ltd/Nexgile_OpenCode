@@ -85,6 +85,7 @@ import {
   updatePage,
 } from '@nexgile/shared/pages';
 import { resolveArtifactProvenance, userArtifactProvenance, type ArtifactSessionFacts } from './provenance';
+import { hiddenStatusBoardId } from '../threads/status-board-id';
 
 /** The workspace an artifact call works in. */
 export interface ArtifactWorkspace {
@@ -353,7 +354,10 @@ export class ArtifactService {
         if (sessions.size) versionSessions.set(config.id, sessions);
       }));
     }
-    return indexProjectArtifacts(configs, loaded.config.id, threads, versionSessions);
+    // ART-47: a status board turned off in the project's settings is left out of the project.
+    const hidden = hiddenStatusBoardId(workspace.rootPath, loaded.config);
+    const entries = indexProjectArtifacts(configs, loaded.config.id, threads, versionSessions);
+    return hidden ? entries.filter((entry) => entry.artifact.id !== hidden) : entries;
   }
 
   /**

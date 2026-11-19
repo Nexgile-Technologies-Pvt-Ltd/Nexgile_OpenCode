@@ -159,6 +159,11 @@ test('a thread\'s artifacts show on its report, in the project\'s Artifacts and 
     return { id: projects[0].config.id as string, slug: projects[0].config.slug as string }
   })
 
+  // The status board (ART-47, its own test) is turned off, so the counts here are the thread's and the chat's
+  await window.evaluate(async ({ ws, slug }) => {
+    await (window as unknown as { electronAPI: any }).electronAPI.threads.updateProjectSettings(ws, slug, { statusBoard: false })
+  }, { ws: ws.id, slug: project.slug })
+
   // An artifact a plain chat of the project made: the project's, under no thread
   const fromChat = await seedArtifact(window, ws, 'doc', { place: 'project', projectId: project.id, name: 'Pricing notes' })
 

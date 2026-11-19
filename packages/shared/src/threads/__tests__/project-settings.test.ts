@@ -30,6 +30,8 @@ describe('projectThreadSettings (THR-21)', () => {
       offerInsights: false,
       keepAwake: true,
       autoResolve: true,
+      // ART-47: the coordinator's status board, on unless turned off
+      statusBoard: true,
       landing: 'pr',
       landingPrompt: '',
       coordinator: { effort: 'low' },

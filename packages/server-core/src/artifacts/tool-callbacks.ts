@@ -32,6 +32,7 @@ import { ArtifactStaleError, applyTextEdits, artifactPaths, setArtifactVersionRe
 import { validateArtifactContent } from '@nexgile/shared/artifacts/content-checks'
 import { artifactQuickstart } from '@nexgile/shared/artifacts/guides'
 import { assertNoSecretInData } from '@nexgile/shared/artifacts/secret-check'
+import { isProjectStatusBoard } from '../threads/status-board-id'
 import { artifactChangeRefusal, artifactRowsRefusal, credentialFormRefusal, untrustedReadReason, wrapUntrustedArtifactContent, wrapUntrustedArtifactRows } from '@nexgile/shared/artifacts/trust'
 import type { ArtifactRowWrite } from '@nexgile/shared/artifacts/rows'
 import { applySheetToolEdits, describeSheetForAgent, isSheetCellPath, parseSheetContent } from '@nexgile/shared/artifact-types/sheet'
@@ -43,6 +44,17 @@ import { moveSelectionGuard, selectionGuardFor } from './selection-guards'
 import { commentReference } from '@nexgile/shared/artifacts/comments'
 import { contractCheckText, contractRefusalText, isBlockingFinding, lintPageContract } from './contract-lint'
 import { getArtifactService, type ArtifactService, type ArtifactWorkspace } from './service'
+
+/** ART-47: an update of a project's status board page, refused. */
+const STATUS_BOARD_PAGE_REFUSAL = (name: string) =>
+  `"${name}" is the project's status board: its page stays as the app made it, and only its rows change. Write a thread's row with write_rows (collection "threads", the thread's id) instead. Nothing was written.`
+
+/** ART-47: a write of a status board's rows by anyone but the project's coordinator, refused. */
+function statusBoardRowsRefusal(name: string, fromThread: boolean): string {
+  return fromThread
+    ? `Only the project's coordinator writes the rows of "${name}", the project's status board; the app keeps your row's state as you work. To change what your row says, tell the coordinator with message_project or in your report. Nothing was written.`
+    : `Only the project's coordinator writes the rows of "${name}", the project's status board. Nothing was written.`
+}
 
 export interface ArtifactToolDeps {
   workspace: ArtifactWorkspace
@@ -227,6 +239,8 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
   function assertMayChange(config: ArtifactConfig): void {
     const refusal = artifactChangeRefusal(config, deps.facts(), deps.ownerLabel?.(config.owner))
     if (refusal) throw new Error(refusal)
+    // ART-47: a project's status board keeps the page the app made; only its rows change.
+    if (isProjectStatusBoard(deps.workspace.rootPath, config)) throw new Error(STATUS_BOARD_PAGE_REFUSAL(config.name))
   }
 
   /**
@@ -519,6 +533,10 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       // ART-46: the owner, or any session of the artifact's project (rows shared with the project)
       const refusal = artifactRowsRefusal(config, deps.facts(), deps.ownerLabel?.(config.owner))
       if (refusal) throw new Error(refusal)
+      // ART-47: only the project's coordinator writes its status board's rows (the app keeps the rest).
+      if (!deps.facts().coordinatorOf && isProjectStatusBoard(deps.workspace.rootPath, config)) {
+        throw new Error(statusBoardRowsRefusal(config.name, !!deps.facts().thread))
+      }
       return service.writeRows(deps.workspace, id, rowWritesOf(ops), 'agent')
     },
   }

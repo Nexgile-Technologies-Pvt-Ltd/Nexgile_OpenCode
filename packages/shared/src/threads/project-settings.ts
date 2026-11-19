@@ -153,6 +153,12 @@ export const projectThreadSettingsSchema = z.object({
    * in Claude.
    */
   autoResolve: z.boolean().optional(),
+  /**
+   * ART-47: **Status board** (`threads/status-board.ts`): the coordinator's "Project status" page,
+   * a row per thread, made when the first thread starts and kept live. Default on; off, nothing
+   * makes or keeps it, and the project leaves it out.
+   */
+  statusBoard: z.boolean().optional(),
   /** **How threads land their work** (THR-15). Absent: `threadLanding`. */
   landing: z.enum(THREAD_LANDINGS).optional(),
   /** The person's own landing prompt, used while `landing` is `custom`; kept when another is chosen. */
@@ -187,6 +193,7 @@ export interface ProjectThreadSettings {
   offerInsights: boolean
   keepAwake: boolean
   autoResolve: boolean
+  statusBoard: boolean
   landing: ThreadLanding
   landingPrompt: string
   coordinator: ProjectModelChoice
@@ -255,6 +262,7 @@ export function projectThreadSettings(config: SettingsSource): ProjectThreadSett
     offerInsights: stored.offerInsights ?? false,
     keepAwake: stored.keepAwake ?? true,
     autoResolve: stored.autoResolve ?? true,
+    statusBoard: stored.statusBoard ?? true,
     landing: threadLanding(config),
     landingPrompt: stored.landingPrompt ?? '',
     coordinator: { effort: DEFAULT_COORDINATOR_EFFORT, ...stored.coordinator },

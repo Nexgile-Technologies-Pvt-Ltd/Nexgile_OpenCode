@@ -133,15 +133,19 @@ import { findGitRoot } from '../services/project-folder-check'
 import { threadModeSlug } from './runner'
 
 /** ART-25: the project's artifacts for the wake (newest 30 and the count); none when the store cannot be read. */
-function projectArtifactsForWake(root: string, projectId: string, slug: string): { lines: ReturnType<typeof listProjectArtifactsForPrompt>['artifacts']; total: number } | undefined {
+function projectArtifactsForWake(root: string, projectId: string, slug: string, board: string | null = null): { lines: ReturnType<typeof listProjectArtifactsForPrompt>['artifacts']; total: number } | undefined {
   try {
-    const { artifacts, total } = listProjectArtifactsForPrompt(root, projectId, getProjectPath(root, slug))
+    const listed = listProjectArtifactsForPrompt(root, projectId, getProjectPath(root, slug))
+    // ART-47: the status board is left out: the wake names it on its own line when shown, and not at all when off.
+    const artifacts = board ? listed.artifacts.filter(a => a.id !== board) : listed.artifacts
+    const total = listed.total - (listed.artifacts.length - artifacts.length)
     return artifacts.length ? { lines: artifacts, total } : undefined
   } catch {
     return undefined
   }
 }
 import { runScheduleTool } from './schedule-tool'
+import { hiddenStatusBoardId, shownStatusBoard } from './status-board-id'
 
 /** THR-20: a thread the Daily cap refused to start: a scheduled run is skipped with the reason, not failed. */
 export class ThreadStartRefusal extends Error {}
@@ -748,6 +752,8 @@ export class ProjectCoordinator {
           landing: projectLanding(config).landing,
           maxAtOnce: projectThreadsAtOnce(config, settings.maxAtOnce),
           startPolicy: projectThreadSettings(config).startPolicy,
+          // ART-47: its status board, whose rows it writes when a thread reports
+          statusBoard: shownStatusBoard(root, config) ?? undefined,
         },
         instructions: config.details ?? '',
         memory: loadProjectMemory(root, config.slug, 1500) ?? '',
@@ -755,7 +761,7 @@ export class ProjectCoordinator {
         chat: readProjectChat(root, config.slug),
         events,
         // ART-25: the project's artifacts as they are now, so it can point to them
-        artifacts: projectArtifactsForWake(root, config.id, config.slug),
+        artifacts: projectArtifactsForWake(root, config.id, config.slug, hiddenStatusBoardId(root, config) ?? shownStatusBoard(root, config)?.id ?? null),
       })
       // THR-09: while its request is retried, the chat says so ("Retrying: …, attempt N").
       const onRetry = (line: string | undefined) => {

@@ -650,6 +650,11 @@ export const threadsIndexSchema = z.object({
   paused: z.object({ at: isoTime }).optional(),
   /** THR-24: the chat this project continues (Continue This Chat as a Project). */
   continuedFrom: z.object({ sessionId: nonEmpty, title: z.string(), at: isoTime }).optional(),
+  /**
+   * ART-47: the artifact id of the project's status board, made once when its first thread
+   * started; a board the person deleted is not made again.
+   */
+  statusBoardId: nonEmpty.optional(),
 })
 export type ThreadsIndex = z.infer<typeof threadsIndexSchema>
 

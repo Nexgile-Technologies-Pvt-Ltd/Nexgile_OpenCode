@@ -175,6 +175,8 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     // THR-23: a project's notifications (the desktop app's native ones), and where the person is.
     notify: (notification) => sessionRuntimeHooks.notifyThreads?.(notification),
     focus: () => sessionRuntimeHooks.threadsFocus?.() ?? { focused: false, clientId: null },
+    // ART-47: each project's status board.
+    statusBoards: true,
     // THR-20: a GitHub event a project's scheduled task's trigger matched runs the task.
     runScheduledTask: async (input) => {
       if (!deps.sessionManager.runScheduledTask) throw new Error('This server runs no scheduled tasks')
@@ -555,6 +557,10 @@ export function registerThreadsProjectSettingsHandlers(server: RpcServer): void 
     const threadSettings = applyProjectThreadSettingsPatch(project.config.threadSettings, patch)
     const updated = updateProject(workspace.rootPath, project.config.slug, { threadSettings })
     pushTyped(server, RPC_CHANNELS.projects.CHANGED, { to: 'workspace', workspaceId: workspace.id }, workspace.id, loadWorkspaceProjects(workspace.rootPath))
+    // ART-47: the status board turned on again is brought up to date; turned off, the page shows the project without it.
+    if (patch && typeof patch === 'object' && 'statusBoard' in patch && threadsServiceStarted()) {
+      getThreadsService().changed(workspace.id, updated.id)
+    }
     // Threads at once may have grown: Queued threads start if they now have a place.
     if (patch && typeof patch === 'object' && 'threadsAtOnce' in patch) {
       try {

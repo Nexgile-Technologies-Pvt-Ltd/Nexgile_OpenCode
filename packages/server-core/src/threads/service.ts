@@ -104,6 +104,7 @@ import type { ThreadWorktrees } from './worktrees'
 import { ThreadGitHub } from './github'
 import { ThreadPrWatcher, type PrWatcherTimers } from './pr-watcher'
 import { ThreadNotifier, type NotifierTimers, type ThreadNotification } from './notifier'
+import { StatusBoardKeeper } from './status-board'
 import { appClosedNoteText, RUNNING_ELSEWHERE_REFUSAL } from '@nexgile/shared/threads/lifecycle'
 import { createProjectWithContext } from '@nexgile/shared/projects'
 import {
@@ -166,6 +167,11 @@ export interface ThreadsServiceHost {
   focus?: () => { focused: boolean; clientId: string | null }
   /** THR-23: the notifier's timers (tests). */
   notifierTimers?: NotifierTimers
+  /**
+   * ART-47: keep each project's status board (its "Project status" page, a row per thread).
+   * Absent or false: none is made (tests that are not about it).
+   */
+  statusBoards?: boolean
   /**
    * THR-20: one run of a scheduled task for a GitHub event its trigger matched (the session
    * manager's `runScheduledTask`). Absent: no GitHub event starts a run here.
@@ -248,6 +254,7 @@ export class ThreadsService {
   /** THR-23: the project page each window shows (`workspace/project`). */
   private readonly viewing = new Map<string, string>()
   private notifierInstance: ThreadNotifier | null = null
+  private statusBoardInstance: StatusBoardKeeper | null = null
   private githubEventsInstance: GitHubEventWatcher | null = null
   /** The hourly look at the open projects' idle threads (resolved after 7 days). */
   private idleSweep: ReturnType<typeof setInterval> | null = null
@@ -441,6 +448,8 @@ export class ThreadsService {
     if (this.host.runScheduledTask) this.githubEvents.start()
     // THR-23: what the project's notifications compare with from now on.
     this.notifier?.baseline(workspaceId, projectId)
+    // ART-47: its status board, as the threads are now (a board made before, or the first one).
+    this.statusBoards?.changed(workspaceId, projectId)
     // Threads idle for 7 days are resolved by themselves: now, and every hour while the app runs.
     this.resolveIdleThreads(workspaceId, projectId)
     this.startIdleSweep()
@@ -498,6 +507,16 @@ export class ThreadsService {
       log: this.host.log,
     })
     return this.notifierInstance
+  }
+
+  /** ART-47: keeps the projects' status boards; null where the host keeps none. */
+  get statusBoards(): StatusBoardKeeper | null {
+    if (!this.host.statusBoards) return null
+    this.statusBoardInstance ??= new StatusBoardKeeper({
+      resolve: (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),
+      log: this.host.log,
+    })
+    return this.statusBoardInstance
   }
 
   /** Whether the app is in front, and whether this project's page is on screen in the window that has the focus. */
@@ -1565,6 +1584,7 @@ export class ThreadsService {
   changed(workspaceId: string, projectId: string): void {
     this.host.onChanged({ workspaceId, projectId })
     this.notifier?.changed(workspaceId, projectId)
+    this.statusBoards?.changed(workspaceId, projectId)
   }
 }
 

@@ -1029,15 +1029,26 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 
 ## #280 [ART-47] The coordinator's status board: a live page with one row per thread
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** closed. Rows are the issue's acceptance criteria; the lane that landed it maps each row to its test and adds corner cases.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 280.1 | Two scripted threads, one finished and one waiting on the person, show the right states and needs on the board. | ⏳ Open |
-| 280.2 | A thread stopped before it reports shows "stopped" without a coordinator turn. | ⏳ Open |
-| 280.3 | A removed thread's row disappears. | ⏳ Open |
-| 280.4 | The board renders with no contract or render-check finding in light and dark. | ⏳ Open |
-| 280.5 | Turning it off in project settings stops updates and hides it. | ⏳ Open |
+| 280.1 | Two scripted threads, one finished and one waiting on the person, show the right states and needs on the board. | ✅ `artifacts-status-board.e2e.ts` › ART-47 (three threads started by the scripted coordinator: rows read Finished, Needs you with "Answer its question: …" and Working; the coordinator's summaries from its write_rows calls; tiles 1/1/1/3; the board is the Artifacts panel's first card, Pinned); `packages/shared/src/threads/__tests__/status-board.test.ts` › a finished thread and one waiting on the person |
+| 280.2 | A thread stopped before it reports shows "stopped" without a coordinator turn. | ✅ `artifacts-status-board.e2e.ts` › ART-47 (Stop on the Docs card: the row reads Stopped and no write_rows call names it); `packages/server-core/src/threads/status-board.test.ts` › follows a stopped thread without a coordinator turn |
+| 280.3 | A removed thread's row disappears. | ✅ `artifacts-status-board.e2e.ts` › ART-47 (Docs taken out of threads.json: its row goes); `packages/server-core/src/threads/status-board.test.ts` › drops a thread that is gone; `packages/shared/src/threads/__tests__/status-board.test.ts` › a resolved thread is done; a thread no longer in the project loses its row |
+| 280.4 | The board renders with no contract or render-check finding in light and dark. | ✅ `artifacts-status-board.e2e.ts` › ART-47 (render check light, dark and 390 px: no finding, no kit miss; screenshots `art47-page-light.png`, `art47-page-dark.png`); `packages/server-core/src/threads/status-board.test.ts` › its page passes the page contract with no finding |
+| 280.5 | Turning it off in project settings stops updates and hides it. | ✅ `artifacts-status-board.e2e.ts` › ART-47 (the Status board switch off, then Audit resolved: the project's artifacts no longer list "Project status" and its row still reads Finished); `packages/server-core/src/threads/status-board.test.ts` › the setting off keeps and shows nothing |
+| 280.6 | Corner: the board is made once, only after the first thread, for the coordinator (owner and provenance project chat); a board the person deleted is not made again. | ✅ `packages/server-core/src/threads/status-board.test.ts` › makes nothing before the first thread; makes the board once …; a board the person deleted is not made again |
+| 280.7 | Corner: the app writes only what changed, never the coordinator's summary, and takes its own "needs" away once the thread waits on nothing while keeping words the coordinator wrote there. | ✅ `packages/shared/src/threads/__tests__/status-board.test.ts` › writes only what changed …; takes away its own needs … |
+| 280.8 | Corner: no session may replace the board's page; only the coordinator writes its rows (a thread is refused). | ✅ `packages/server-core/src/threads/status-board.test.ts` › refuses an update of the board page and a thread writing its rows |
+| 280.9 | Corner: the coordinator's wake names the board once (its own line, not in `<project_artifacts>`), its prompt tells it to add each report's summary, and the setting is on by default. | ✅ `artifacts-status-board.e2e.ts` › ART-47 (the wake that carries the board's line lists it nowhere else); `packages/shared/src/threads/__tests__/status-board.test.ts` › the wake names the board in the project part; on by default in project settings |
+| 280.10 | Corner: the page's words are the app's English word for word; rows are drawn as text, nothing loaded from the network. | ✅ `packages/shared/src/threads/__tests__/status-board.test.ts` › its English is the app's en.json; the page declares db, draws rows from it as text |
+
+**Tests that name this issue**
+
+- `apps/electron/e2e/artifacts-status-board.e2e.ts`
+- `packages/shared/src/threads/__tests__/status-board.test.ts`
+- `packages/server-core/src/threads/status-board.test.ts`
 
 ## #281 [ART-48] Visuals inside a reply (chart, table, timeline), kept with Save as artifact
 

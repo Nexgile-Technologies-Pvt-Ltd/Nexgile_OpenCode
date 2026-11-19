@@ -493,6 +493,13 @@ export function ProjectThreadGeneralSettings({ workspaceId, project }: { workspa
           onChange={(autoResolve) => { void save({ autoResolve }) }}
           testId="project-settings-auto-resolve"
         />
+        <SwitchRow
+          label={t('projectSettings.statusBoard.label')}
+          hint={t('projectSettings.statusBoard.hint')}
+          checked={settings.statusBoard}
+          onChange={(statusBoard) => { void save({ statusBoard }) }}
+          testId="project-settings-status-board"
+        />
         <ThreadsAtOnceSetting value={settings.threadsAtOnce} onSave={(threadsAtOnce) => save({ threadsAtOnce })} />
         <PrPollSetting value={settings.prPollMinutes} onSave={(prPollMinutes) => save({ prPollMinutes })} />
         <CoordinatorSettings

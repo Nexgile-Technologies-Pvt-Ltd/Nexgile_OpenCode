@@ -25,6 +25,7 @@ import { usd } from './waits.ts'
 import { threadLineMet } from './verify.ts'
 import { goalConditionOf } from '../slash-commands/goal.ts'
 import type { ProjectArtifactPromptLine } from '../artifacts/project-artifacts.ts'
+import { statusBoardWakeLine } from './status-board.ts'
 
 /** How much of each part a wake carries at most (characters). */
 export const WAKE_LIMITS = {
@@ -55,6 +56,8 @@ export interface CoordinatorWakeProject {
   maxAtOnce: number
   /** THR-08: Start threads (Project settings): without asking, or propose first. */
   startPolicy?: 'start' | 'propose'
+  /** ART-47: the project's status board, when it has one (and its setting is on). */
+  statusBoard?: { id: string; name: string }
 }
 
 /** What woke the coordinator. */
@@ -128,6 +131,7 @@ function projectSection(p: CoordinatorWakeProject): string {
   lines.push(p.startPolicy === 'propose' ? 'Start policy: propose first' : 'Start policy: start without asking')
   lines.push(`Threads at once: ${p.maxAtOnce}`)
   lines.push(landingLine(p.landing ?? (p.openPullRequests ? 'pr' : 'pr_when_asked')))
+  if (p.statusBoard) lines.push(escapeWakeTags(statusBoardWakeLine(p.statusBoard)))
   return section(T.project, lines.join('\n'))
 }
 

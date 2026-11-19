@@ -410,6 +410,13 @@ A page can keep what people enter in it (ticked items, a filled form, text edite
 - **Project files** (`files`): a page reads the project's folder, read-only, after asking once. Files that may hold secrets (`.env*`, keys and certificates, anything under `keys/` or `private/`) answer as missing and are not listed, also behind a link.
 - An export of the page shows its rows as they were, read-only.
 
+### The project's status board
+
+A project whose threads run gets one pinned page, **Project status**, made by the app the first time a thread starts (Project settings > **Status board** turns it off). It has one row per thread in collection `threads`, each row's id the thread's id.
+
+- The app keeps each row's title, state, pull request and what the thread needs from the person, as the thread works or stops; no turn of yours is needed for that.
+- As the coordinator, add what each report says: one `write_rows` `update` with `summary` (and `needs` when the thread now waits on the person for something the app cannot see). Never replace the page, never make a second board and never delete it: an update of its page is refused, and only the coordinator writes its rows.
+
 ## Visuals inside a reply
 
 Not every chart needs an artifact. For a quick, one-off look at a few numbers, rows or dated events, draw it in the reply with a fenced block whose language is `chart`, `table` or `timeline` and whose body is one JSON object (the system prompt's **Inline visuals** section has the exact form):

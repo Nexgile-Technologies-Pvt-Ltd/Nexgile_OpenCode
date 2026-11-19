@@ -106,6 +106,7 @@
     "./threads/coordinator-actions": "./src/threads/coordinator-actions.ts",
     "./threads/auto-resolve": "./src/threads/auto-resolve.ts",
     "./threads/setup": "./src/threads/setup.ts",
+    "./threads/status-board": "./src/threads/status-board.ts",
     "./memory": "./src/memory/index.ts",
     "./artifacts/design-guide": "./src/artifacts/design-guide.ts",
     "./artifacts/design-tokens": "./src/artifacts/design-tokens.ts",

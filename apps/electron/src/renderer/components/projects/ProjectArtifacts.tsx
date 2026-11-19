@@ -87,6 +87,11 @@ export function ThreadArtifacts({ workspaceId, projectSlug, threadId, reloadKey 
   )
 }
 
+/** The entries with the pinned ones first, each group in its own order. */
+export function pinnedFirst(entries: readonly ProjectArtifactEntry[]): ProjectArtifactEntry[] {
+  return [...entries.filter(entry => entry.artifact.pinned), ...entries.filter(entry => !entry.artifact.pinned)]
+}
+
 /** "All", "Project chat" (no thread) or a thread id. */
 export type ProjectArtifactsFilter = 'all' | 'project' | string
 
@@ -118,7 +123,8 @@ export function ProjectArtifactsGrid({ workspaceId, project, threads, reloadKey,
   React.useEffect(() => {
     if (filter !== 'all' && filter !== 'project' && entries && !threadOptions.some(thread => thread.id === filter)) setFilter('all')
   }, [filter, entries, threadOptions])
-  const shown = React.useMemo(() => filterProjectArtifacts(entries ?? [], filter), [entries, filter])
+  // Pinned ones first (the project's status board, ART-47, is pinned when it is made)
+  const shown = React.useMemo(() => pinnedFirst(filterProjectArtifacts(entries ?? [], filter)), [entries, filter])
   const open = React.useCallback((artifact: ArtifactConfig) => openArtifact({ id: artifact.id }, panel), [panel])
   // "Make something new" (ART-29): Start opens the chat in this project
   const makeNew = useMakeNew({ workspaceId, projectId: project, onOpenArtifact: open })
