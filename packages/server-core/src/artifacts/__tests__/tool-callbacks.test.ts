@@ -52,7 +52,8 @@ const SAMPLE: Record<ArtifactType, string> = {
   slides: '# Title slide\n\n---\n\n# Second slide',
   design: '<!doctype html><html><body><main>Design</main></body></html>',
   sheet: 'name,value\nalpha,1\n',
-  data: '{"rows":[]}',
+  // ART-34: a data artifact is a dashboard JSON the tools check
+  data: JSON.stringify({ title: 'Signups', tiles: [{ kind: 'table', title: 'Monthly', table: 'monthly' }], data: { tables: { monthly: { columns: ['month', 'signups'], rows: [['Jan', 120]] } } } }),
   whiteboard: '{"elements":[]}',
 }
 
