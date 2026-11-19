@@ -28,6 +28,8 @@ const DANGEROUS_SCHEMES: ReadonlyMap<string, string> = new Map([
     'file:',
     'file: URLs are blocked because shell.openExternal can launch local executables on Windows (Electron RCE class). Use an in-app preview block (html-preview, pdf-preview, image-preview, markdown-preview) or open the file from your OS file manager.',
   ],
+  // ART-05: a link inside a previewed page resolves against its folder grant; it must never navigate the app window.
+  ['nexgile-preview:', 'This link is inside a preview of a page. Open the page in your browser to follow its links.'],
 ])
 
 const INTERNAL_DEEPLINK_SCHEME = 'nexgilecode:'

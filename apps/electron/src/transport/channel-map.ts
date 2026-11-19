@@ -94,6 +94,7 @@ export const CHANNEL_MAP = {
   storeAttachment: invoke(RPC_CHANNELS.file.STORE_ATTACHMENT),
   generateThumbnail: invoke(RPC_CHANNELS.file.GENERATE_THUMBNAIL),
   previewOfficeFile: invoke(RPC_CHANNELS.file.OFFICE_PREVIEW),
+  grantHtmlPreviewFolder: invoke(RPC_CHANNELS.file.GRANT_HTML_PREVIEW_FOLDER),
 
   // Theme
   getSystemTheme: invoke(RPC_CHANNELS.theme.GET_SYSTEM_PREFERENCE),
@@ -959,6 +960,9 @@ export const CHANNEL_MAP = {
   exportArtifactXlsx: invoke(RPC_CHANNELS.artifacts.EXPORT_XLSX),
   importOfficeFileAsArtifact: invoke(RPC_CHANNELS.artifacts.IMPORT_OFFICE_FILE),
   onArtifactsChanged: listener(RPC_CHANNELS.artifacts.CHANGED),
+  getArtifactThumbnail: invoke(RPC_CHANNELS.artifacts.GET_THUMBNAIL),
+  getArtifactData: invoke(RPC_CHANNELS.artifacts.GET_DATA),
+  onArtifactThumbnailChanged: listener(RPC_CHANNELS.artifacts.THUMBNAIL_CHANGED),
 
   // Automations
   getAutomations: invoke(RPC_CHANNELS.automations.GET),

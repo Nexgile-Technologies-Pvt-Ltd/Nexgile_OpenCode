@@ -58,7 +58,7 @@ function baseName(path: string): string {
 }
 
 /** The file a read / edit / write works on (its full path, to tell files apart) */
-function filePathOf(activity: ActivityItem): string | undefined {
+export function filePathOf(activity: Pick<ActivityItem, 'toolInput'>): string | undefined {
   const input = activity.toolInput
   if (!input) return undefined
   const path = text(input.file_path) ?? text(input.notebook_path) ?? text(input.path)
@@ -265,8 +265,8 @@ function textReplacements(input: Record<string, unknown> | undefined): Array<{ f
   return null
 }
 
-/** `content` after a step's edits, or null when one of them does not match it exactly */
-function replayEdit(content: string, input: Record<string, unknown> | undefined): string | null {
+/** `content` after a step's edits, or null when one of them does not match it exactly (also ART-05's previews) */
+export function replayEdit(content: string, input: Record<string, unknown> | undefined): string | null {
   const pairs = textReplacements(input)
   if (!pairs) return null
   let next = content

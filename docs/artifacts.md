@@ -12,6 +12,15 @@ A file that can't be previewed (damaged, or larger than 30 MB) says so and offer
 
 File links in a chat still open the way a developer reads them: an `.html` link opens as code.
 
+## Documents, code, pictures and diagrams
+
+An artifact opens in its own view, with Copy, Download, the version, and a light/dark switch that is the artifact's own, separate from the app's.
+
+- **Documents** open as a page: the title, the date and who wrote it, then the text in a reading column, with tables, formulas and diagrams drawn in place. A **Contents** list of the headings sits beside the page on a wide window (a **Contents** menu on a narrow one) and takes you to each heading. Copy gives the Markdown; Download saves a `.md` file. A diagram with a mistake in it shows the mistake and its text instead of a blank space. Printing gives a clean document.
+- **Code** opens with line numbers, highlighting, its language and a **Wrap lines** switch. Long files stay smooth to scroll. Download saves the file with its language's extension: a bash script as `.sh`, Python as `.py`.
+- **Pictures (SVG)** are shown on a plain well, fitted to the view or at 100%. Anything in the file that could run or load from the internet (scripts, event handlers, outside links) is taken out first, and the view says so when it did.
+- **Diagrams (Mermaid)** are drawn in the artifact's colours, with a **Source** switch to read the text behind them. The agent checks a diagram before saving it, so a broken one is fixed rather than stored.
+
 ## How the agent designs a page
 
 When you ask for a page, a report, a dashboard or a diagram, the agent first reads the artifacts guide that ships with the app (`~/.nexgile/docs/artifacts.md`, refreshed at every start). It tells the agent to:

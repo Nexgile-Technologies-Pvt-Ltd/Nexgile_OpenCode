@@ -79,6 +79,19 @@ function budget() {
 
 const cell = (window: Page, key: string) => window.locator(`[data-sheet-grid] [data-cell="${key}"]`).first()
 
+/** Clicks a cell where it is drawn, as a person would (a locator click scrolls the grid to it first). */
+async function clickCell(window: Page, key: string, modifiers: Array<'Shift'> = []): Promise<void> {
+  const box = await cell(window, key).boundingBox()
+  if (!box) throw new Error(`cell ${key} is not drawn`)
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 2
+  // Nothing on top of it (the app's start-up splash fades out over the window)
+  await expect.poll(() => window.evaluate(([x, y]) => (document.elementFromPoint(x, y) as HTMLElement | null)?.closest('[data-cell]')?.getAttribute('data-cell') ?? null, [x, y])).toBe(key)
+  for (const modifier of modifiers) await window.keyboard.down(modifier)
+  await window.mouse.click(x, y)
+  for (const modifier of modifiers) await window.keyboard.up(modifier)
+}
+
 /** Opens a workbook with openpyxl and returns what the test reads from it. */
 function readWorkbook(path: string): { formula: string; sheets: string[]; b2: number } {
   const script = [
@@ -106,12 +119,15 @@ test('ART-43: formulas, an edit saved as a version on blur, paste, fill down, ci
   await expect(window.getByTestId('sheet-artifact')).toHaveAttribute('data-sheet-editable', 'true')
   // =SUM(B2:B10) shows its value
   await expect(cell(window, 'B11')).toHaveText('$2,180.00')
-  await cell(window, 'B11').click()
+  await clickCell(window, 'B11')
   await expect(window.locator('[data-sheet-formula-bar]')).toHaveValue('=SUM(B2:B10)')
+  // Selecting a cell already in view does not scroll the grid
+  expect(await window.evaluate(() => (document.querySelector('[data-sheet-grid] [role="grid"]')?.parentElement as HTMLElement).scrollTop)).toBe(0)
+  await expect(cell(window, 'B2')).toBeInViewport()
   await shoot(window, 'sheet-light.png')
 
   // Edit B3: the total changes at once, before anything is saved
-  await cell(window, 'B3').click()
+  await clickCell(window, 'B3')
   await window.keyboard.type('500')
   await window.keyboard.press('Enter')
   await expect(cell(window, 'B3')).toHaveText('$500.00')
@@ -119,7 +135,7 @@ test('ART-43: formulas, an edit saved as a version on blur, paste, fill down, ci
   await expect(window.getByTestId('artifact-version-label')).toHaveText('v1 of 1')
 
   // Paste of a 3×3 TSV range at D2
-  await cell(window, 'D2').click()
+  await clickCell(window, 'D2')
   await app.evaluate(({ clipboard }) => clipboard.writeText('1\t2\t3\n4\t5\t6\n7\t8\t=D3+F3'))
   await window.keyboard.press(process.platform === 'darwin' ? 'Meta+V' : 'Control+V')
   await expect(cell(window, 'D2')).toHaveText('1')
@@ -128,10 +144,10 @@ test('ART-43: formulas, an edit saved as a version on blur, paste, fill down, ci
   await expect(window.locator('[data-sheet-active-cell]')).toHaveText('D2:F4')
 
   // Fill down: F4's formula into F5 with its references moved a row
-  await cell(window, 'F4').click()
-  await cell(window, 'F5').click({ modifiers: ['Shift'] })
+  await clickCell(window, 'F4')
+  await clickCell(window, 'F5', ['Shift'])
   await window.keyboard.press(process.platform === 'darwin' ? 'Meta+D' : 'Control+D')
-  await cell(window, 'F5').click()
+  await clickCell(window, 'F5')
   await expect(window.locator('[data-sheet-formula-bar]')).toHaveValue('=D4+F4')
 
   // Leaving the grid saves the edits as one version by the person
@@ -195,7 +211,7 @@ test('ART-43: formulas, an edit saved as a version on blur, paste, fill down, ci
   await expect(cell(window, 'A1')).toHaveText('#CIRC!')
   await expect(cell(window, 'B1')).toHaveText('#CIRC!')
   await expect(cell(window, 'B2')).toHaveText('10')
-  await cell(window, 'A2').click()
+  await clickCell(window, 'A2')
   await window.keyboard.type('7')
   await window.keyboard.press('Enter')
   await expect(cell(window, 'B2')).toHaveText('14')

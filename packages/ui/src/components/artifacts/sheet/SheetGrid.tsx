@@ -49,12 +49,15 @@ export const SHEET_ROW_HEIGHT = 26
 const HEADER_HEIGHT = 26
 const ROW_HEADER_WIDTH = 52
 const DEFAULT_COL_WIDTH = 104
-const OVERSCAN = 8
+const OVERSCAN = 4
 /** Empty rows and columns shown past the used area, so there is room to type. */
 const EXTRA_ROWS = 20
 const EXTRA_COLS = 4
 const MIN_COLS = 8
 const COMMIT_DEBOUNCE_MS = 400
+
+/** Every cell's classes; the rest are appended as plain strings (thousands of cells per frame). */
+const CELL_CLASS = 'absolute top-0 h-full truncate border-b border-r border-subtle px-1.5 text-[13px] leading-[25px]'
 
 interface SheetRowProps {
   row: number
@@ -117,13 +120,13 @@ const SheetRow = React.memo(function SheetRow({
         data-cell={key}
         data-row={row}
         data-col={col}
-        className={cn(
-          'absolute top-0 h-full truncate border-b border-r border-subtle px-1.5 text-[13px] leading-[25px]',
-          typeof value === 'number' && 'text-right tabular-nums',
-          isSheetError(value) && 'text-destructive',
-          frozen && 'bg-sunken font-medium',
-          selected && !isFocus && 'bg-accent/10',
-        )}
+        className={
+          CELL_CLASS +
+          (typeof value === 'number' ? ' text-right tabular-nums' : '') +
+          (isSheetError(value) ? ' text-destructive' : '') +
+          (frozen ? ' bg-sunken font-medium' : '') +
+          (selected && !isFocus ? ' bg-accent/10' : '')
+        }
         style={{ left: colLefts[col], width: colLefts[col + 1]! - colLefts[col]! }}
         title={cell?.f !== undefined ? `=${cell.f}` : undefined}
       >
@@ -290,12 +293,12 @@ export function SheetGrid({
     if (editing.text !== cellInputText(previous)) change(setCell(content, activeIndex, key, cellFromInput(editing.text, previous)))
     setEditing(null)
     if (move) select({ row: focus.row + move.dRow, col: focus.col + move.dCol })
-    gridRef.current?.focus()
+    gridRef.current?.focus({ preventScroll: true })
   }
 
   const cancelEdit = () => {
     setEditing(null)
-    gridRef.current?.focus()
+    gridRef.current?.focus({ preventScroll: true })
   }
 
   // Keep the focused cell in view (below the header and frozen rows).
@@ -421,7 +424,7 @@ export function SheetGrid({
     if (!at || e.button !== 0) return
     if (editing) commitEdit()
     e.preventDefault()
-    gridRef.current?.focus()
+    gridRef.current?.focus({ preventScroll: true })
     select(at, e.shiftKey)
     dragging.current = true
   }
@@ -440,7 +443,7 @@ export function SheetGrid({
     if (editing) commitEdit()
     setAnchor({ row: frozenRows, col })
     setFocus({ row: Math.max(extent.rows - 1, frozenRows), col })
-    gridRef.current?.focus()
+    gridRef.current?.focus({ preventScroll: true })
   }
 
   // ── Toolbar actions ───────────────────────────────────────────────────────

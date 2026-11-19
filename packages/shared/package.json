@@ -129,6 +129,8 @@
     "./artifacts/chart-spec": "./src/artifacts/chart-spec.ts",
     "./artifacts/data": "./src/artifacts/data.ts",
     "./artifacts/svg": "./src/artifacts/svg.ts",
+    "./artifacts/thumbnails": "./src/artifacts/thumbnails.ts",
+    "./artifacts/open-artifact": "./src/artifacts/open-artifact.ts",
     "./sources": "./src/sources/index.ts",
     "./mcp-config": "./src/mcp-config/index.ts",
     "./mcp-config/types": "./src/mcp-config/types.ts",

@@ -7,11 +7,19 @@
  * A type with no line here shows the viewer's "Can't show this type" state with Download.
  */
 
+import { registerDocAndCodeRenderers } from '@nexgile/ui/artifacts/renderers/doc-and-code'
 import { registerSlidesAndDataRenderers } from '@nexgile/ui/artifacts/renderers/slides-and-data'
+import { registerSvgAndMermaidRenderers } from '@nexgile/ui/artifacts/renderers/svg-and-mermaid'
 import { registerSheetRenderer } from '@nexgile/ui/artifacts/renderers/sheet'
 import { registerSheetExporters, saveSheetCsv, saveSheetXlsx } from './sheet-files'
 
+registerDocAndCodeRenderers()
+registerSvgAndMermaidRenderers()
 registerSlidesAndDataRenderers()
+// Data dashboards follow write_artifact_data (ART-34): registered after the package's, so it wins
+import { registerLiveDataRenderer } from './data-live'
+
+registerLiveDataRenderer()
 registerSheetRenderer({
   saveCsv: ({ fileName, text }) => saveSheetCsv(fileName, text),
   exportXlsx: ({ workspaceId, artifactId, version, content }) => saveSheetXlsx(workspaceId, artifactId, version, content),

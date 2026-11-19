@@ -731,6 +731,11 @@ export interface SendMessageOptions {
    * person's words in its pane (threads/person-words.ts `personMessageTurnNote`).
    */
   turnNote?: string
+  /**
+   * The artifact open in the side panel beside the chat (ART-22), unless the person removed the
+   * composer's "Looking at" chip: the turn's context names it (`openArtifactTurnNote`).
+   */
+  openArtifact?: { id: string; version: number; name: string }
 }
 
 // ---------------------------------------------------------------------------

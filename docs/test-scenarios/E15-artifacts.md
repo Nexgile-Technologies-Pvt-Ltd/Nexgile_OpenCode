@@ -111,6 +111,47 @@ Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #2
 - `packages/shared/src/projects/__tests__/deliverables.test.ts` (ART-03)
 - `packages/session-tools-core/src/handlers/project-library.test.ts`
 
+## #238 [ART-05] A rendered Preview for any HTML file the agent writes
+
+**Acceptance criteria**
+
+- A scripted turn that writes `site/index.html` (with `site/style.css`) in a coding session shows Preview; it renders with the stylesheet applied.
+- An image referenced as `../secret.png` (outside the file's folder) does not load.
+- A `fetch('https://example.com')` in the page fails and the request log has no such request.
+- A turn that writes 7 HTML files shows 5 buttons and "+2 more".
+- UI Designer previews (ART-04) still get exactly one Preview button, not two.
+
+**Scenarios and corner cases**
+
+| ID | Scenario | Expected result | Test |
+|---|---|---|---|
+| 238.1 | A turn writes `site/index.html` and `site/style.css` | One button "Preview index.html" (CSS is no page); axe finds nothing on the buttons | e2e outputs-preview |
+| 238.2 | Preview | Sandboxed frame (`allow-scripts`, no `allow-same-origin`); the stylesheet applies; `logo.png` next to the page loads through `nexgile-preview://<grant>/` | e2e outputs-preview |
+| 238.3 | The page shows `../secret.png` | Fails to load: the grant reaches nothing above the page's folder | e2e outputs-preview; unit html-preview-request.test.ts |
+| 238.4 | The page calls `fetch('https://example.com/')` | Fails ("blocked"); no request to example.com in the window's request log | e2e outputs-preview |
+| 238.5 | View source / Open in browser | The source shows; the header button reads "Open in browser" and opens the file with the system's default app | e2e outputs-preview |
+| 238.6 | The file changed after the turn | The preview shows the turn's text with "This page changed after this turn…"; **Show current** shows the file now | e2e outputs-preview |
+| 238.7 | A turn writes 7 pages | 5 buttons and "+2 more" listing the other two; each opens its page | e2e outputs-preview |
+| 238.8 | UI Designer writes `agent_generated/ui-preview/login-screen.html` | Exactly one Preview button (`data-ui-preview`), opening as before | e2e specialist-modes; unit ui-preview-files.test.ts |
+| 238.9 | Corner: the same page as `C:\work\site\index.html` and `C:/work/site/index.html` | One button | unit ui-preview-files.test.ts |
+| 238.10 | Corner: the turn only edited a page it did not write, or an edit did not match | The preview shows the file as it is now, with no "changed" note (the turn's text is not known) | unit ui-preview-files.test.ts |
+| 238.11 | Corner: encoded `..`, `%5c`, an absolute path, a link leading out of the folder, `.env`, an unknown grant, POST | Refused (404/405) | unit html-preview-request.test.ts |
+| 238.12 | A link inside the page (`about.html`) is clicked | It does not navigate the app window (url-safety blocks `nexgile-preview:`) | unit url-safety.test.ts |
+| 238.13 | Regression: ART-02 Library HTML preview | Still sandboxed with no network; its folder's files load too | e2e artifacts-library-open, artifacts-delivered-row |
+| 238.14 | A real model (DeepSeek) in a coding session: "make a one-page HTML site in site/" | Preview renders the page with `style.css` applied (stylesheet from `nexgile-preview://`); light and dark | manual, Linux, 2026-11-19 |
+
+**End-to-end tests (real app)**
+
+- Preview for pages a turn writes (`e2e/outputs-preview.e2e.ts`)
+- UI Designer preview still one button (`e2e/specialist-modes.e2e.ts`)
+
+**Unit and integration tests**
+
+- `packages/ui/src/components/chat/__tests__/ui-preview-files.test.ts`
+- `packages/ui/src/components/overlay/__tests__/html-preview-frame.test.ts`
+- `apps/electron/src/main/__tests__/html-preview-request.test.ts`
+- `packages/shared/src/utils/__tests__/url-safety.test.ts`
+
 ## #249 [ART-16] The artifact viewer: full page view with header, theme switch, zoom, fullscreen and renderer registry
 
 **Acceptance criteria**
@@ -151,7 +192,7 @@ Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #2
 
 **Acceptance criteria**
 
-- After a scripted `create_artifact`, the card appears under the reply with name, type and preview; Open opens it (the side panel once ART-22 lands, the full page view until then).
+- After a scripted `create_artifact`, the card appears under the reply with name, type and preview; Open opens it in the side panel (ART-22).
 - After a scripted `update_artifact`, a second card shows "Version 2"; the first still opens v1.
 - Reload and app restart keep both cards.
 - A turn that creates two artifacts shows two cards.
@@ -186,3 +227,118 @@ Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #2
 - `packages/ui/src/components/chat/__tests__/turn-artifact-cards.test.ts`
 - `packages/shared/src/sessions/__tests__/markdown-export-artifacts.test.ts`
 - `packages/server-core/src/artifacts/__tests__/tool-callbacks.test.ts` (chat card version references)
+
+## #250 [ART-17] Doc and code artifacts: document renderer with contents, and code renderer
+
+**Acceptance criteria**
+
+- A 3,000-word doc with 30 headings, two tables, a Mermaid block and a formula renders in under 1 s after open; the contents list jumps to each heading.
+- Copy places the raw Markdown on the clipboard; Download saves `<name>.md`.
+- A 2,000-line `code` artifact scrolls smoothly (no long task over 50 ms in the trace) and downloads with its extension.
+- Both render correctly in light and dark (baselines) and pass axe.
+- Invalid Mermaid inside a doc shows its error and source, not a blank block.
+
+**Scenarios and corner cases**
+
+| ID | Scenario | Expected result | Test |
+|---|---|---|---|
+| 250.1 | A scripted agent calls `create_artifact` for a doc and a `bash` code artifact | Both are stored with their type, name and language | e2e artifacts-doc-code |
+| 250.2 | Open the 3,000-word doc | Title, byline (date, author, version), summary; drawn to its last heading in under 1 s; two tables, the formula and the diagram show | e2e artifacts-doc-code |
+| 250.3 | Click **Section 17** in the contents list | The heading is at the top of the view, has focus and is marked current (`aria-current="location"`) | e2e artifacts-doc-code |
+| 250.4 | A link written in the doc, `[the risks](#risks)` | Scrolls to that heading in the doc, not the app's URL | unit doc-contents.test.tsx |
+| 250.5 | Narrow view (390 px) | The contents list folds into a **Contents** menu at the top of the page | harness screenshot doc-light-390 |
+| 250.6 | **Copy** and **Download** on the doc | The clipboard and the saved `<name>.md` hold the raw Markdown | e2e artifacts-doc-code |
+| 250.7 | Open the 2,000-line script and scroll it to the end | Language badge "bash", "2000 lines", line numbers; no long task over 50 ms; the last line is drawn | e2e artifacts-doc-code |
+| 250.8 | **Copy** and **Download** on the script | The clipboard holds the source; the file is saved as `.sh` | e2e artifacts-doc-code |
+| 250.9 | **Wrap lines** | Long lines wrap; off again, the view scrolls sideways | harness |
+| 250.10 | Theme colours that fall under 4.5:1 on the artifact's paper (github-light red, github-dark comments) | Nudged toward black or white until they read, keeping their hue | unit code-tokens.test.ts |
+| 250.11 | Language names and aliases (`bash`, `py`, `.ts`, `Dockerfile`, unknown) | `.sh`, `.py`, `.ts`, `Dockerfile`, `.txt` | unit code-extensions.test.ts, renderer-registry.test.ts |
+| 250.12 | Source text with `<`, `&` and quotes | Shown as written, never as HTML | unit code-tokens.test.ts › codeChunkHtml |
+| 250.13 | A doc whose Mermaid block does not parse | "This diagram has an error and could not be drawn", the parser's line and the source; the text after it still shows | e2e artifacts-doc-code |
+| 250.14 | Light and dark, with the viewer's theme switch | Paper, ink, tables, code and diagrams follow the artifact's theme, not the app's; axe finds nothing; baselines match | e2e artifacts-doc-code |
+| 250.15 | The live update keeps the scroll position (ART-16) | Passes now that `doc` is registered | e2e artifacts-viewer |
+
+**End-to-end tests (real app)**
+
+- `e2e/artifacts-doc-code.e2e.ts`
+
+**Unit and integration tests**
+
+- `packages/ui/src/components/artifacts/renderers/__tests__/` (`doc-contents`, `code-extensions`, `code-tokens`)
+- `packages/ui/src/components/artifacts/__tests__/renderer-registry.test.ts`
+
+## #251 [ART-18] HTML, SVG and Mermaid artifacts in one sandboxed viewer
+
+**Acceptance criteria**
+
+- An SVG containing `<script>` and `onload` renders with both removed; no dialog, no console error (unit test on the sanitiser + e2e).
+- An `html` artifact cannot read `window.parent`, `localStorage` of the app, or `window.electronAPI` (e2e probes each). *Waits for ART-10 #243.*
+- An `html` artifact with a live data store updates after `write_artifact_data` while open. *Waits for ART-10 #243.*
+- Invalid Mermaid in `create_artifact` returns the validation error and stores nothing; invalid Mermaid in an old version shows the error and source.
+- Mermaid and SVG follow the theme switch.
+
+**Scenarios and corner cases**
+
+| ID | Scenario | Expected result | Test |
+|---|---|---|---|
+| 251.1 | An SVG with `<script>`, `onload` and `onclick` | Drawn without them in a frame with `sandbox=""` and a no-network CSP; a note says what was removed; no dialog, no console error, nothing fetched | e2e artifacts-visual, unit svg.test.ts |
+| 251.2 | Outside links, `javascript:`, `<foreignObject>`, `@import`, CSS `url()`, `xml:base`, entities and DOCTYPEs | Removed or kept inert | unit svg.test.ts |
+| 251.3 | An SVG that does not parse | The designed invalid state with the parser's message and the source | unit svg.test.ts |
+| 251.4 | **Fit** and **100%** | Fit fills the well's width; 100% draws it at its own size | e2e artifacts-visual |
+| 251.5 | A scripted agent calls `create_artifact` with Mermaid that does not parse | The tool returns "The Mermaid diagram does not parse … Check it with mermaid_validate"; nothing is stored; the valid retry is stored | e2e artifacts-visual |
+| 251.6 | A stored Mermaid version that does not parse | The error and its source, never a blank block | e2e artifacts-visual |
+| 251.7 | **Source** and **Diagram** | The source with highlighting; back to the picture | e2e artifacts-visual |
+| 251.8 | The viewer's theme switch | The SVG's frame and ink and the diagram's colours change with it; axe finds nothing; baselines match | e2e artifacts-visual |
+| 251.9 | The diagram renderer's Google Fonts `@import` | Taken out, in chats too: an artifact loads nothing from the network | unit mermaid-font-imports.test.ts, e2e artifacts-visual |
+| 251.10 | Export hooks for ART-36 | `mermaidExportSvg` (colours written in, cleaned) and `svgToPng` | unit mermaid-export.test.ts, svg-frame.test.ts |
+| 251.11 | `html` artifacts (pages as artifacts) | Not built yet: waits for ART-10 #243 | |
+
+**End-to-end tests (real app)**
+
+- `e2e/artifacts-visual.e2e.ts`
+
+**Unit and integration tests**
+
+- `packages/shared/src/artifacts/__tests__/svg.test.ts`
+- `packages/ui/src/components/artifacts/renderers/__tests__/` (`svg-frame`, `mermaid-export`)
+- `packages/ui/src/components/markdown/__tests__/mermaid-font-imports.test.ts`
+
+## #255 ART-22: The artifact side panel beside the chat, with the open artifact sent to the agent
+
+**Acceptance criteria**
+
+- Clicking a card opens the panel with the same content as the full page.
+- With the panel on "Launch plan v3", the request the fake server receives includes its id and version; removing the chip removes it.
+- Resizing persists across reload; `Ctrl/Cmd+\` toggles; Esc closes.
+- At 800 px wide the panel opens as an overlay sheet.
+- A scripted update while open shows v4 in place.
+- The composer keeps focus when an artifact opens automatically.
+
+**Scenarios and corner cases**
+
+| ID | Scenario | Expected result | Test |
+|---|---|---|---|
+| 255.1 | The agent creates a doc (setting "Open new artifacts in the side panel" on, the default) | The panel opens beside the chat at v1; the composer keeps the keyboard | e2e artifacts-side-panel |
+| 255.2 | The panel's header | Name, "v1 of 1" arrows, Copy, Download, Open full page, Close artifact; no toolbar | e2e artifacts-side-panel |
+| 255.3 | Send a message with the panel open | The turn's message has `<open_artifact id version name />`; the chip reads "Looking at: Launch plan v1" | e2e artifacts-side-panel; unit open-artifact.test.ts |
+| 255.4 | The agent updates the artifact while it is open | "v2 of 2" in place; the chip follows to v2 | e2e artifacts-side-panel |
+| 255.5 | Remove the chip, send again | No `open_artifact` in that turn's message; reopening the same artifact keeps it removed, another artifact brings it back | e2e artifacts-side-panel; unit artifact-panel.test.ts |
+| 255.6 | Ctrl/Cmd+\ twice | Hides, then shows the panel (Split Editor Right wins while the editor has a tab) | e2e artifacts-side-panel |
+| 255.7 | Esc with the focus in the panel | The panel closes and the composer gets the keyboard; a menu or the rename field takes Esc first | e2e artifacts-side-panel |
+| 255.8 | Open an older card | The panel at that version with "Version 2 is newer"; the panel gets the keyboard | e2e artifacts-side-panel |
+| 255.9 | Open full page from the panel | The full page view at the same version with the same content | e2e artifacts-side-panel |
+| 255.10 | Drag the edge 100 px left, reload, open again | 620 px (default 520), kept in `nexgile.artifactPanel.width` | e2e artifacts-side-panel |
+| 255.11 | Window 800 px wide | The panel is a sheet over the transcript (absolute, right edge) | e2e artifacts-side-panel |
+| 255.12 | axe on the panel | No violations | e2e artifacts-side-panel |
+| 255.13 | Corner: a name with quotes or `</system-reminder>` | Escaped in the note; malformed ids or versions send nothing | unit open-artifact.test.ts |
+| 255.14 | Corner: the artifact is deleted while open | "This artifact was deleted" with Close; no chip | ArtifactView gone state |
+
+**End-to-end tests (real app)**
+
+- `e2e/artifacts-side-panel.e2e.ts`
+- `e2e/artifacts-chat-card.e2e.ts` (Enter on a card opens the panel)
+
+**Unit and integration tests**
+
+- `packages/shared/src/artifacts/__tests__/open-artifact.test.ts`
+- `apps/electron/src/renderer/atoms/__tests__/artifact-panel.test.ts`

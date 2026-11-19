@@ -2,8 +2,9 @@ import * as React from 'react'
 import { renderMermaidSVG } from 'beautiful-mermaid'
 import { Maximize2, Workflow } from 'lucide-react'
 import { CodeBlock } from './CodeBlock'
+import { MermaidDiagramError } from './MermaidDiagramError'
 import { MermaidPreviewOverlay } from '../overlay/MermaidPreviewOverlay'
-import { normalizeMermaidSource } from './mermaid-source'
+import { normalizeMermaidSource, withoutMermaidFontImports } from './mermaid-source'
 import { useScrollFade } from './useScrollFade'
 import { PreviewBlockAction, PreviewBlockFrame, PreviewBlockHeader } from './PreviewBlockChrome'
 import { useTranslation } from 'react-i18next'
@@ -56,9 +57,11 @@ export interface MarkdownMermaidBlockProps {
   tapToOpen?: boolean
   /** Optional minimum block height to reserve space before responsive sizing settles. */
   minHeight?: number
+  /** When the source does not parse, say why above the source (doc artifacts, ART-17). */
+  showError?: boolean
 }
 
-export function MarkdownMermaidBlock({ code, className, showExpandButton = true, tapToOpen = true, minHeight }: MarkdownMermaidBlockProps) {
+export function MarkdownMermaidBlock({ code, className, showExpandButton = true, tapToOpen = true, minHeight, showError = false }: MarkdownMermaidBlockProps) {
   const { t } = useTranslation()
   // Render synchronously — no flash between CodeBlock and SVG.
   // Colors are CSS variable references so the SVG inherits from the app's theme
@@ -66,7 +69,7 @@ export function MarkdownMermaidBlock({ code, className, showExpandButton = true,
   const { svg, error } = React.useMemo(() => {
     try {
       return {
-        svg: renderMermaidSVG(normalizeMermaidSource(code), {
+        svg: withoutMermaidFontImports(renderMermaidSVG(normalizeMermaidSource(code), {
           bg: 'var(--background)',
           fg: 'var(--foreground)',
           accent: 'var(--accent)',
@@ -76,7 +79,7 @@ export function MarkdownMermaidBlock({ code, className, showExpandButton = true,
           border: 'var(--foreground-20)',
           transparent: true,
           interactive: true,
-        }),
+        })),
         error: null,
       }
     } catch (err) {
@@ -166,6 +169,7 @@ export function MarkdownMermaidBlock({ code, className, showExpandButton = true,
 
   // On error, fall back to a plain code block showing the mermaid source
   if (error) {
+    if (showError) return <MermaidDiagramError message={error.message} code={code} className={className} />
     return <CodeBlock code={code} language="mermaid" mode="full" className={className} />
   }
 

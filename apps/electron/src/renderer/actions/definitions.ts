@@ -397,6 +397,15 @@ export const actions = {
     defaultHotkey: 'mod+\\',
     category: 'Editor',
   },
+  // The same keys as Split Editor Right: that one wins while the editor has a tab to split, this
+  // one beside a chat (ART-22)
+  'view.toggleArtifactPanel': {
+    id: 'view.toggleArtifactPanel',
+    label: 'Toggle Artifact Panel',
+    description: 'Show or hide the artifact beside the chat',
+    defaultHotkey: 'mod+\\',
+    category: 'View',
+  },
 
   // ═══════════════════════════════════════════
   // Debug (Run and Debug in the editor)
