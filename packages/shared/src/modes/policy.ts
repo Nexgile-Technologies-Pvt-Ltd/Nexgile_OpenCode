@@ -7,7 +7,8 @@
  * PreToolUse pipeline, so the Claude and Pi backends enforce it the same way.
  */
 
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import * as nativePath from 'node:path';
+import { win32 } from 'node:path';
 import { isPlanningModeSlug, resolveSessionMode } from './builtin.ts';
 import { currentGitBranch, protectedPushReason } from './git-push-guard.ts';
 import { docsExtractorWriteProblem } from './docs-extractor-write-check.ts';
@@ -43,6 +44,11 @@ export interface ModeToolCheckContext {
   /** The session's plans folder: planning modes may write their plans there too. */
   plansFolderPath?: string;
   /**
+   * The session's own folder (`<workspace>/sessions/<id>`): a mode whose edit group says
+   * `folder: 'session'` (UI Designer) writes only there, never in the person's folder.
+   */
+  sessionFolderPath?: string;
+  /**
    * The project root (where `.nexgile/` lives), when it differs from the working
    * directory: patterns such as Spec's `^\.nexgile/specs/…` match against it too.
    */
@@ -75,16 +81,43 @@ const SHELL_TOOL_NAMES = new Set(['bash', 'powershell']);
 const EDIT_PATH_FIELDS = ['file_path', 'path', 'notebook_path'] as const;
 
 function toPosix(path: string): string {
-  return path.split(sep).join('/').replace(/\\/g, '/');
+  return path.split(nativePath.sep).join('/').replace(/\\/g, '/');
+}
+
+/** A Windows path (`C:\…`, `C:/…` or `\\server\share`), whatever the platform the check runs on. */
+const WINDOWS_PATH = /^(?:[A-Za-z]:[\\/]|\\\\)/;
+
+/** The path functions for `base`: Windows rules for a Windows path, so `C:\…` compares on any platform. */
+function pathFor(base: string | undefined): typeof nativePath.posix {
+  return base && WINDOWS_PATH.test(base) ? win32 : nativePath;
 }
 
 /** `filePath` relative to `base`, or undefined when it resolves outside it. */
 function relativeInside(filePath: string, base: string | undefined): string | undefined {
-  if (!base) return isAbsolute(filePath) ? undefined : toPosix(filePath);
-  const absolute = isAbsolute(filePath) ? filePath : resolve(base, filePath);
-  const rel = relative(base, absolute);
-  if (!rel || rel.startsWith('..') || isAbsolute(rel)) return undefined;
+  const path = pathFor(base);
+  if (!base) return path.isAbsolute(filePath) ? undefined : toPosix(filePath);
+  const absolute = path.isAbsolute(filePath) ? filePath : path.resolve(base, filePath);
+  const rel = path.relative(base, absolute);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return undefined;
   return toPosix(rel);
+}
+
+/**
+ * `filePath` relative to the session's folder, or undefined when it is not inside it. A relative
+ * path is where the tool writes it, the working directory, so it never counts as the session's.
+ */
+function relativeInsideSessionFolder(filePath: string, ctx: ModeToolCheckContext): string | undefined {
+  if (!ctx.sessionFolderPath) return undefined;
+  const path = pathFor(ctx.sessionFolderPath);
+  const absolute = path.isAbsolute(filePath)
+    ? filePath
+    : ctx.workingDirectory ? pathFor(ctx.workingDirectory).resolve(ctx.workingDirectory, filePath) : undefined;
+  return absolute ? relativeInside(absolute, ctx.sessionFolderPath) : undefined;
+}
+
+/** The session's folder as the refusal names it (forward slashes, one trailing slash). */
+function sessionFolderText(folder: string): string {
+  return `${folder.replace(/\\/g, '/').replace(/\/+$/, '')}/`;
 }
 
 function matches(pattern: string, path: string): boolean {
@@ -213,6 +246,17 @@ export function evaluateModeToolUse(
   for (const field of EDIT_PATH_FIELDS) {
     const value = input[field];
     if (typeof value !== 'string' || !value) continue;
+    if (options.folder === 'session') {
+      const inSession = relativeInsideSessionFolder(value, ctx);
+      if (inSession !== undefined && matches(options.fileRegex, inSession)) continue;
+      const where = ctx.sessionFolderPath
+        ? `this mode writes only in this session's own folder, ${sessionFolderText(ctx.sessionFolderPath)}, never in the person's folder: write the full path there`
+        : "this mode writes only in this session's own folder, which this session does not have";
+      return {
+        type: 'block',
+        reason: fileRestrictionMessage(mode.name, options.fileRegex, options.description, value, toolName, where),
+      };
+    }
     const inWorkspace = relativeInside(value, ctx.workingDirectory);
     const inProject = ctx.projectRoot && ctx.projectRoot !== ctx.workingDirectory ? relativeInside(value, ctx.projectRoot) : undefined;
     const inPlans = planning && ctx.plansFolderPath ? relativeInside(value, ctx.plansFolderPath) : undefined;

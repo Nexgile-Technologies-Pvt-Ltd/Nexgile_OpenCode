@@ -482,7 +482,7 @@ export abstract class BaseAgent implements AgentBackend {
     this.promptBuilder.setCustomAgentContextProvider(() => this.getCustomAgentContext());
     this.promptBuilder.setCurrentModeProvider(() => {
       const mode = this.getMode();
-      return { slug: mode.slug, name: mode.name, model: this._model };
+      return { slug: mode.slug, name: mode.name, model: this._model, groups: mode.groups };
     });
     this.resolveCustomAgent();
     setSessionMode(this._sessionId, this.getMode());

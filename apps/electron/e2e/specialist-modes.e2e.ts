@@ -2,13 +2,15 @@
  * The Coding Agent's 21 specialist modes (MSH-03), end to end:
  *
  * - The `/` menu's Modes list them after the core modes, with the Coding Agent's names.
- * - UI Designer writes agent_generated/ui-preview/login-screen.html and is refused src/App.tsx;
- *   the turn then shows a Preview button that opens the preview rendered.
+ * - UI Designer writes its preview in the session's own folder (ART-04), is refused the old place in
+ *   the project (agent_generated/ui-preview/) and src/App.tsx, leaves `git status` in the project
+ *   empty, and the turn shows a Preview button that opens the preview rendered.
  * - Translate's instructions reach the model.
  *
  * The app runs the Pi backend against the fake model; what the agent was offered and told is read
  * from the requests the fake model recorded.
  */
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
@@ -20,6 +22,7 @@ import {
   toolCallsOnPrompt,
   toolResultTexts,
   type FakeLlmServer,
+  type FakeResponder,
   type RecordedRequest,
 } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, composer, sendPrompt } from './support/setup'
@@ -73,6 +76,31 @@ async function toolResults(from: number, count = 1): Promise<string[]> {
   return found
 }
 
+/** The session folder the turn's `<session_folder>` block names (ART-04), without the trailing slash. */
+function sessionFolderOf(text: string): string | undefined {
+  return /<session_folder>\n([^\n]+?)\/?\n/.exec(text)?.[1]
+}
+
+/**
+ * UI Designer's turn: the preview at the full path in the session's folder, then the old place in
+ * the project and a project file, both refused.
+ */
+const designLogin: FakeResponder = (body) => {
+  if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
+  const messages: any[] = Array.isArray(body?.messages) ? body.messages : []
+  if (messages[messages.length - 1]?.role === 'tool') return toolCallsOnPrompt({})(body)
+  const text = lastUserText(body)
+  if (!text.includes('DESIGN_LOGIN')) return undefined
+  const folder = sessionFolderOf(text) ?? 'NO_SESSION_FOLDER'
+  return {
+    toolCalls: [
+      { name: 'write', arguments: { path: `${folder}/ui-preview/login-screen.html`, content: PREVIEW_HTML } },
+      { name: 'write', arguments: { path: 'agent_generated/ui-preview/login-screen.html', content: PREVIEW_HTML } },
+      { name: 'write', arguments: { path: 'src/App.tsx', content: 'export const App = () => null\n' } },
+    ],
+  }
+}
+
 function offeredTools(request: RecordedRequest): string[] {
   return (request.body.tools as any[]).map(t => t?.function?.name ?? t?.name)
 }
@@ -81,16 +109,15 @@ test('specialist modes: listed after the core modes, UI Designer previews, Trans
   test.setTimeout(300_000)
   const project = join(profile.home, 'project')
   mkdirSync(join(project, 'src'), { recursive: true })
+  // A git project with everything committed, so `git status` shows anything the turn leaves
+  writeFileSync(join(project, 'src', 'main.ts'), 'export {}\n')
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: project, encoding: 'utf8' })
+  git('init', '-q')
+  git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'add', '-A')
+  git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-q', '-m', 'start')
+  expect(git('status', '--porcelain')).toBe('')
 
-  llm = await startFakeLlmServer({
-    reply: 'Design ready.',
-    respond: toolCallsOnPrompt({
-      DESIGN_LOGIN: [
-        { name: 'write', arguments: { path: 'agent_generated/ui-preview/login-screen.html', content: PREVIEW_HTML } },
-        { name: 'write', arguments: { path: 'src/App.tsx', content: 'export const App = () => null\n' } },
-      ],
-    }),
-  })
+  llm = await startFakeLlmServer({ reply: 'Design ready.', respond: designLogin })
 
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
@@ -120,20 +147,33 @@ test('specialist modes: listed after the core modes, UI Designer previews, Trans
   await window.keyboard.press('Backspace')
   await expect(composer(window)).toHaveText('')
 
-  // UI Designer: the preview is written, src/App.tsx is refused
+  // UI Designer: the preview is written in the session's own folder; the old place in the project
+  // and src/App.tsx are refused, and the project's `git status` stays empty (ART-04)
   await pickMode(window, 'ui-designer')
   let from = llm.requests.length
   await sendPrompt(window, 'design the login screen DESIGN_LOGIN')
   const designTurn = await agentRequest('DESIGN_LOGIN', from)
   expect(systemPromptText(designTurn.body)).toContain('<mode slug="ui-designer" name="UI Designer">')
   expect(systemPromptText(designTurn.body)).toContain('In Nexgile\n  Code the app puts a Preview button')
+  expect(systemPromptText(designTurn.body)).toContain("File edits are limited to this session's own folder")
+  const sessionFolder = sessionFolderOf(lastUserText(designTurn.body))
+  expect(sessionFolder).toBeTruthy()
+  expect(sessionFolder!.startsWith(workspacesDir.replace(/\\/g, '/'))).toBe(true)
+  expect(sessionFolder!.startsWith(project)).toBe(false)
   expect(offeredTools(designTurn)).toContain('write')
   expect(offeredTools(designTurn)).not.toContain('bash')
-  const [preview, source] = await toolResults(from, 2)
+  const [preview, oldPlace, source] = await toolResults(from, 3)
   expect(preview).not.toContain('can only edit files')
-  expect(source).toContain('UI preview HTML files under agent_generated/ui-preview/')
-  await expect.poll(() => existsSync(join(project, 'agent_generated', 'ui-preview', 'login-screen.html'))).toBe(true)
+  for (const refused of [oldPlace, source]) {
+    expect(refused).toContain("UI preview HTML files in this session's folder, ui-preview/<name>.html")
+    expect(refused).toContain(`only in this session's own folder, ${sessionFolder}/`)
+  }
+  const previewPath = join(sessionFolder!, 'ui-preview', 'login-screen.html')
+  await expect.poll(() => existsSync(previewPath)).toBe(true)
+  expect(readFileSync(previewPath, 'utf8')).toBe(PREVIEW_HTML)
+  expect(existsSync(join(project, 'agent_generated'))).toBe(false)
   expect(existsSync(join(project, 'src', 'App.tsx'))).toBe(false)
+  expect(git('status', '--porcelain')).toBe('')
 
   // The turn shows a Preview button for the file, which opens it rendered
   const previewButton = window.locator('[data-ui-preview]')

@@ -36,6 +36,13 @@ function isValidRegex(pattern: string | undefined): boolean {
 export const groupOptionsSchema = z.object({
   fileRegex: z.string().optional().refine(isValidRegex, { message: 'Invalid regular expression pattern' }),
   description: z.string().optional(),
+  /**
+   * Where `fileRegex` paths are taken from. Unset: the working directory (and the project root,
+   * and a planning mode's plans folder). `session`: the session's own folder in the app's
+   * workspace data (`sessions/<id>/`), outside the person's folder, and nowhere else: UI
+   * Designer writes its previews there, so they never show up in the person's `git status`.
+   */
+  folder: z.enum(['session']).optional(),
 });
 
 export type GroupOptions = z.infer<typeof groupOptionsSchema>;
@@ -139,4 +146,14 @@ export function getGroupOptions(group: GroupEntry): GroupOptions | undefined {
 /** True when the mode's groups include `name`. */
 export function modeHasGroup(mode: Pick<ModeConfig, 'groups'>, name: ToolGroup): boolean {
   return mode.groups.some(group => getGroupName(group) === name);
+}
+
+/**
+ * The edit group's options when the mode writes only in the session's own folder
+ * (`folder: 'session'`), else undefined.
+ */
+export function sessionFolderEditOptions(mode: Pick<ModeConfig, 'groups'>): GroupOptions | undefined {
+  const edit = mode.groups.find(group => getGroupName(group) === 'edit');
+  const options = edit ? getGroupOptions(edit) : undefined;
+  return options?.folder === 'session' ? options : undefined;
 }

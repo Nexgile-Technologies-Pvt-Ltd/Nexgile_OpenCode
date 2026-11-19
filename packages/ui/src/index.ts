@@ -61,6 +61,9 @@ export {
   describeActivityNow,
   summarizeWorkLog,
   turnFileChanges,
+  // UI Designer's previews (ART-04: in the session's folder, Save to folder copies one)
+  isUiPreviewFile,
+  isSessionUiPreview,
   type TurnFileChange,
   type WorkLogSummary,
   type SessionViewerProps,

@@ -18,6 +18,7 @@ import { formatSessionState } from '../mode-manager.ts';
 import { formatSpecWorkflowSection } from '../../modes/spec-workflow-setting.ts';
 import { TESTER_MODE_SLUG, testAccountsSection } from '../../modes/test-accounts-section.ts';
 import { MERGE_RESOLVER_TURN_CONTEXT } from '../../modes/merge-resolver-context.ts';
+import { sessionFolderEditOptions, type GroupEntry } from '../../modes/types.ts';
 import { DOCS_EXTRACTOR_TURN_CONTEXT } from '../../modes/docs-extractor-context.ts';
 import { ISSUE_INVESTIGATOR_TURN_CONTEXT } from '../../modes/issue-investigator-context.ts';
 import { resolveNexgileProjectRoot } from '../../nexgile-project/paths.ts';
@@ -61,7 +62,7 @@ export class PromptBuilder {
   private stableDeveloperContextCache: { workingDirectory: string | undefined; value: string | null } | null = null;
   /** The selected custom agent's context block (E9-7), provided by the agent. */
   private customAgentContextProvider: (() => string | null) | null = null;
-  private currentModeProvider: (() => { slug: string; name: string; model?: string } | null) | null = null;
+  private currentModeProvider: (() => CurrentModeInfo | null) | null = null;
 
   constructor(config: PromptBuilderConfig) {
     this.config = config;
@@ -146,6 +147,10 @@ export class PromptBuilder {
     // The mode this turn runs in, and its model (the Coding Agent's per-turn "# Current Mode")
     const currentMode = this.currentModeProvider?.();
     if (currentMode) parts.push(formatCurrentMode(currentMode));
+    // A mode that writes only in the session's own folder (UI Designer) is told where that is
+    if (currentMode?.groups && sessionFolderEditOptions({ groups: currentMode.groups })) {
+      parts.push(formatSessionFolder(getSessionPath(this.workspaceRootPath, sessionId)));
+    }
     if (currentMode?.slug === 'merge-resolver') parts.push(MERGE_RESOLVER_TURN_CONTEXT);
     if (currentMode?.slug === 'docs-extractor') parts.push(DOCS_EXTRACTOR_TURN_CONTEXT);
     if (currentMode?.slug === 'issue-investigator') parts.push(ISSUE_INVESTIGATOR_TURN_CONTEXT);
@@ -219,7 +224,7 @@ export class PromptBuilder {
 
   /** Set the provider of the selected custom agent's context block. */
   /** The session's mode and model, for the per-turn Current Mode block (MSH-01). */
-  setCurrentModeProvider(provider: (() => { slug: string; name: string; model?: string } | null) | null): void {
+  setCurrentModeProvider(provider: (() => CurrentModeInfo | null) | null): void {
     this.currentModeProvider = provider;
   }
 
@@ -427,6 +432,32 @@ const CURRENT_MODE_TAGS = ['current_mode', 'slug', 'name', 'model'] as const;
  * `# Current Mode` with `<slug>`, `<name>` and `<model>`), so the model always knows which mode's
  * role, tools and instructions apply, also after a switch.
  */
+/** What the prompt builder knows of the turn's mode. */
+export interface CurrentModeInfo {
+  slug: string;
+  name: string;
+  model?: string;
+  /** The mode's tool groups, for a mode whose edits go in the session's own folder. */
+  groups?: GroupEntry[];
+}
+
+/**
+ * The per-turn `<session_folder>` block of a mode that writes only in the session's own folder
+ * (`folder: 'session'`): its absolute path, with forward slashes, so the agent writes full paths
+ * there and never in the person's folder.
+ */
+export function formatSessionFolder(sessionFolderPath: string): string {
+  const folder = sessionFolderPath.replace(/\\/g, '/').replace(/\/+$/, '');
+  return [
+    '<session_folder>',
+    `${sanitizePromptLine(folder, SESSION_FOLDER_TAGS)}/`,
+    "This session's own folder, in the app's data and outside the person's folder. This mode writes files only here, always as full paths starting with this folder (relative paths land in the person's folder and are refused).",
+    '</session_folder>',
+  ].join('\n');
+}
+
+const SESSION_FOLDER_TAGS = ['session_folder'] as const;
+
 export function formatCurrentMode(mode: { slug: string; name: string; model?: string }): string {
   const lines = [
     '<current_mode>',

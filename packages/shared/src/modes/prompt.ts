@@ -61,7 +61,10 @@ function modeBody(mode: ModeConfig, extras?: ModePromptExtras): string {
   const lines = [mode.roleDefinition.trim(), '', toolGroupsLine(mode)];
   const editGroup = mode.groups.find(group => Array.isArray(group) && group[0] === 'edit');
   if (Array.isArray(editGroup) && editGroup[1]?.fileRegex) {
-    lines.push(`File edits are limited to: ${editGroup[1].description ?? editGroup[1].fileRegex} (pattern ${editGroup[1].fileRegex}).`);
+    const { description, fileRegex, folder } = editGroup[1];
+    lines.push(folder === 'session'
+      ? `File edits are limited to this session's own folder (given each turn in <session_folder>), never the person's folder: ${description ?? fileRegex} (pattern ${fileRegex}, relative to that folder).`
+      : `File edits are limited to: ${description ?? fileRegex} (pattern ${fileRegex}).`);
   }
   if (extras?.globalInstructions?.trim()) {
     lines.push('', `Global Instructions:\n${extras.globalInstructions.trim()}`);

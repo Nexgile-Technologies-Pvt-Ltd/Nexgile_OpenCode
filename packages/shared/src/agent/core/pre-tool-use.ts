@@ -97,6 +97,7 @@ import { threadApprovalRules, threadAutoModeRefusal, threadBackgroundRefusal } f
 import { threadFolderRefusal } from '../../threads/folders.ts';
 import { mcpServerNamesOf } from '../../sources/server-names.ts';
 import { resolveNexgileProjectRoot } from '../../nexgile-project/paths.ts';
+import { getSessionPath } from '../../sessions/storage.ts';
 import { skillSwitchKey } from '../../projects/tools.ts';
 
 // ============================================================
@@ -1011,6 +1012,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   const modeDecision = evaluateSessionModeToolUse(sessionId, toolName, expandToolPaths(toolName, input).input, {
     workingDirectory: workingDirectory ?? workspaceRootPath,
     plansFolderPath,
+    sessionFolderPath: getSessionPath(workspaceRootPath, sessionId),
     projectRoot: resolveNexgileProjectRoot({ workspaceRootPath, workingDirectory }),
     mcpServerNames: (slug) => mcpServerNamesOf(workspaceRootPath, slug),
     devServerStart: ctx.devServerStart,

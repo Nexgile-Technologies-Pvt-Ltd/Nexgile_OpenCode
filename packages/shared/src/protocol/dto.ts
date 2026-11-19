@@ -785,6 +785,12 @@ export type SessionCommand =
   | { type: 'setKanbanColumn'; column: string | null }
   | { type: 'showInFinder' }
   | { type: 'copyPath' }
+  /**
+   * Save to folder (ART-04): copy one of UI Designer's previews from the session's own folder
+   * (`<session>/ui-preview/<name>.html`) to `agent_generated/ui-preview/<name>.html` in the session's
+   * working directory. Returns `{ success: true, savedPath }` or `{ success: false, error }`.
+   */
+  | { type: 'saveUiPreviewToProject'; path: string }
   /** The chat as Markdown (issue #86). Returns `{ success, markdown, fileName }` or `{ success: false, error }`. */
   | { type: 'exportMarkdown'; includeToolCalls?: boolean }
   | { type: 'exportHtml'; includeToolCalls?: boolean }
