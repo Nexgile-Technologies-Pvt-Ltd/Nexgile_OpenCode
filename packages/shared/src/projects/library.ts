@@ -37,6 +37,7 @@ import {
   readSync,
   renameSync,
   rmSync,
+  writeFileSync,
   type Dirent,
 } from 'fs';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'path';
@@ -89,12 +90,23 @@ export interface LibraryItem {
   /** THR-19: a file a thread delivered in its report: the thread, and its title then. */
   threadId?: string;
   threadTitle?: string;
+  /** ART-36: an artifact export: the artifact, its version and the format it was exported to. */
+  artifact?: LibraryArtifactSource;
   copiedAt: number;
   /**
    * ART-03: a produced file's versions, oldest first; the last is the copy in assets/. Absent on
    * an item written before versions (it is version 1).
    */
   versions?: LibraryVersion[];
+}
+
+/** ART-36: the artifact a Library copy was exported from. */
+export interface LibraryArtifactSource {
+  id: string;
+  /** The artifact's name when it was exported. */
+  name: string;
+  version: number;
+  format: string;
 }
 
 /** ART-03: one version of a Library file. */
@@ -108,6 +120,8 @@ export interface LibraryVersion {
   threadId?: string;
   /** Made by Restore from this version. */
   restoredFrom?: number;
+  /** ART-36: the artifact version it was exported from. */
+  artifactVersion?: number;
 }
 
 /** ART-03: the most versions an item keeps; beyond it the oldest goes, never the first or the current. */
@@ -335,6 +349,8 @@ interface NewVersion {
   sessionId?: string;
   threadId?: string;
   restoredFrom?: number;
+  /** ART-36: the artifact version this Library version was exported from. */
+  artifactVersion?: number;
 }
 
 /**
@@ -382,6 +398,7 @@ function addVersion(
     ...(meta.sessionId ? { sessionId: meta.sessionId } : {}),
     ...(meta.threadId ? { threadId: meta.threadId } : {}),
     ...(meta.restoredFrom !== undefined ? { restoredFrom: meta.restoredFrom } : {}),
+    ...(meta.artifactVersion !== undefined ? { artifactVersion: meta.artifactVersion } : {}),
   };
   versions.push(next);
   while (versions.length > LIBRARY_VERSIONS_KEPT) {
@@ -918,6 +935,61 @@ export function saveSessionOutputToLibrary(
   writeLibrary(workspaceRootPath, projectSlug, library);
   const entry = listProjectLibrary(workspaceRootPath, projectSlug).find((e) => e.id === item.id)!;
   return { entry, replaced: !!earlier, version: currentVersion(item), unchanged: !added };
+}
+
+export interface ArtifactExportToLibraryInput {
+  /** The file's name (`Q3 review.pdf`). */
+  fileName: string;
+  bytes: Uint8Array;
+  artifact: LibraryArtifactSource;
+  /** The session that exported it (the agent's `export_artifact`), if any. */
+  sessionId?: string;
+  sessionName?: string;
+}
+
+/**
+ * ART-36: an artifact export added to the project's Library: a copy that names its artifact
+ * and version. The same artifact exported again to the same format and file name adds a version
+ * of that copy (ART-03; the same bytes again add none), whichever version of the artifact it is.
+ */
+export function saveArtifactExportToLibrary(
+  workspaceRootPath: string,
+  projectSlug: string,
+  input: ArtifactExportToLibraryInput,
+): { entry: ProjectLibraryEntry; replaced: boolean; version: number; unchanged: boolean } {
+  if (input.bytes.byteLength > LIBRARY_FILE_LIMITS.fileBytes) throw fileTooBig(input.fileName);
+  const { dir, library } = settled(workspaceRootPath, projectSlug);
+  const name = copyName(input.fileName);
+  const earlier = library.items.find(
+    (item) => item.kind === 'file' && item.artifact?.id === input.artifact.id && item.artifact.format === input.artifact.format
+      && basename(item.source ?? '') === name,
+  );
+  const staging = join(dir, `.export-${randomUUID()}`);
+  writeFileSync(staging, input.bytes);
+  try {
+    const item: LibraryItem = earlier ?? {
+      id: newId(),
+      name: freeName(dir, name),
+      kind: 'file',
+      origin: 'produced',
+      // Not a path anyone reads: the artifact is the original. Kept so a re-export finds its copy by name.
+      source: `artifact:${input.artifact.id}/${name}`,
+      ...(input.sessionId ? { sessionId: input.sessionId, sessionName: input.sessionName ?? '' } : {}),
+      artifact: input.artifact,
+      copiedAt: Date.now(),
+    };
+    item.artifact = input.artifact;
+    const { added } = addVersion(workspaceRootPath, projectSlug, dir, item, staging, {
+      ...(input.sessionId ? { sessionId: input.sessionId } : {}),
+      artifactVersion: input.artifact.version,
+    });
+    if (!earlier) library.items.push(item);
+    writeLibrary(workspaceRootPath, projectSlug, library);
+    const entry = listProjectLibrary(workspaceRootPath, projectSlug).find((e) => e.id === item.id)!;
+    return { entry, replaced: !!earlier, version: currentVersion(item), unchanged: !added };
+  } finally {
+    rmSync(staging, { force: true });
+  }
 }
 
 export interface ThreadDeliveriesInput {

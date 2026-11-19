@@ -127,6 +127,9 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
     'artifacts.gallery.column.project', 'artifacts.gallery.filterProject', 'artifacts.gallery.madeIn.project',
     // ART-49: a change asked of a project chat's artifact goes to that project chat
     'artifacts.ask.sentToCoordinator',
+    // ART-36: an export into the OpenCode Project's Library
+    'artifacts.export.toLibrary', 'artifacts.export.addedToLibrary_one', 'artifacts.export.addedToLibrary_few',
+    'artifacts.export.addedToLibrary_many', 'artifacts.export.addedToLibrary_other',
   ]);
 
   it('no other screen calls something a project', () => {

@@ -96,7 +96,7 @@ import { SessionManager, setSessionPlatform, setSessionRuntimeHooks } from '@nex
 import { PageThumbnailer } from './page-thumbnailer'
 import { ArtifactThumbnailer } from './artifact-thumbnailer'
 import { ThumbnailQueue } from './thumbnail-capture'
-import { notifyArtifactThumbnail, setArtifactThumbnailer } from '@nexgile/server-core/handlers/rpc/artifacts'
+import { notifyArtifactThumbnail, setArtifactThumbnailer, setArtifactVisualExporter } from '@nexgile/server-core/handlers/rpc/artifacts'
 import { registerAllRpcHandlers } from './handlers/index'
 import { closeAllTerminals, withTerminalCleanup } from './terminal'
 import { cleanupRpcClientResources } from '@nexgile/server-core/handlers/rpc'
@@ -786,6 +786,8 @@ app.whenReady().then(async () => {
             onCaptured: ({ workspaceId, id }, version) => notifyArtifactThumbnail(workspaceId, id, version),
           })
           setArtifactThumbnailer((req) => artifactThumbnailer.enqueue(req))
+          // Drawn exports (ART-36): PDF, PNG, SVG and PPTX from the viewer's own renderers
+          setArtifactVisualExporter(async (req) => (await import('./artifact-export-host')).exportArtifactVisual(req))
           return sm
         },
         bindRpcServer: (sm, server) => sm.setRpcServer(server),

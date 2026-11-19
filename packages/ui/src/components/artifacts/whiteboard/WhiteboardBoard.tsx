@@ -15,6 +15,7 @@
  * person's version (ART-39 rules for conflicts).
  */
 
+import { useArtifactExportGate } from '../export-gate'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Download, Maximize, Minus, Plus, Shapes, StickyNote, Trash2, Workflow } from 'lucide-react'
@@ -85,6 +86,8 @@ function newId(prefix: string, content: WhiteboardContent): string {
 export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title = 'whiteboard', height = 560, fill = false, theme = 'light', onExportPdf, exportFormats, className }: WhiteboardBoardProps) {
   const offers = (format: string) => !exportFormats || exportFormats.includes(format)
   const { t } = useTranslation()
+  const exportGate = useArtifactExportGate()
+  const [exportError, setExportError] = React.useState<string | null>(null)
   const readOnly = !onChange
   const palette: WhiteboardPalette = WHITEBOARD_PALETTES[theme]
   const areaRef = React.useRef<HTMLDivElement>(null)
@@ -347,6 +350,14 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
   // ── Export ────────────────────────────────────────────────────────────────
 
   const exportBoard = async (format: 'png' | 'svg' | 'pdf') => {
+    // ART-36: inside an artifact, its secret check runs first; a refusal is shown, nothing saved
+    try {
+      await exportGate()
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : String(err))
+      return
+    }
+    setExportError(null)
     const { svg, width, height: h } = renderWhiteboardSvg(content, palette)
     const stem = whiteboardFileStem(title)
     if (format === 'svg') downloadBytes(svg, `${stem}.svg`, 'image/svg+xml')
@@ -529,6 +540,11 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
           <button type="button" className="h-6 rounded-sm px-1.5 text-[11px] text-secondary hover:bg-fill-hover" onClick={() => void exportBoard('pdf')}>
             {t('whiteboard.exportPdf')}
           </button>
+        )}
+        {exportError && (
+          <span role="alert" className="max-w-64 truncate text-[11px] text-destructive" title={exportError} data-testid="whiteboard-export-error">
+            {exportError}
+          </span>
         )}
       </div>
 

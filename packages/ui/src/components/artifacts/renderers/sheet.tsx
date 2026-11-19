@@ -14,6 +14,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { csvFileName, parseSheetContent, sheetToCsv, type SheetContent } from '@nexgile/shared/artifact-types/sheet'
 import { ArtifactState } from '../ArtifactState'
+import { useArtifactExportGate } from '../export-gate'
 import { SheetGrid } from '../sheet/SheetGrid'
 import { registerArtifactRenderer, type ArtifactRendererProps } from '../renderer-registry'
 
@@ -22,12 +23,15 @@ export interface SheetRendererHost {
   saveCsv?: (request: { workspaceId: string; fileName: string; text: string }) => Promise<void>
   /** Exports the sheet as shown (unsaved edits included) as an .xlsx workbook, saved where the person picks. */
   exportXlsx?: (request: { workspaceId: string; artifactId: string; version: number; content: string }) => Promise<void>
+  /** ART-36: the artifact's secret check refused an export; shown by the app (a toast). */
+  onExportRefused?: (message: string) => void
 }
 
 let host: SheetRendererHost = {}
 
 export function SheetViewerRenderer({ workspaceId, artifact, version, content, theme, surface, isLatest, onEdit }: ArtifactRendererProps) {
   const { t } = useTranslation()
+  const gate = useArtifactExportGate()
   const parsed = React.useMemo(() => parseSheetContent(content), [content])
   const editable = Boolean(onEdit) && isLatest && surface !== 'card'
 
@@ -59,6 +63,8 @@ export function SheetViewerRenderer({ workspaceId, artifact, version, content, t
   const shown = draft ?? parsed.content
   const saveCsv = host.saveCsv
   const exportXlsx = host.exportXlsx
+  // ART-36: the version's secret check runs before a file is saved; a refusal goes to the host's notice
+  const onGateRefused = (err: unknown) => host.onExportRefused?.(err instanceof Error ? err.message : String(err))
   return (
     <div className="h-full p-2" data-testid="sheet-artifact" data-sheet-editable={editable ? 'true' : 'false'}>
       <SheetGrid
@@ -73,11 +79,11 @@ export function SheetViewerRenderer({ workspaceId, artifact, version, content, t
             ? (sheetIndex) => {
                 const sheet = shown.sheets[sheetIndex]
                 if (!sheet) return
-                void saveCsv({ workspaceId, fileName: csvFileName(artifact.name, sheet.name), text: sheetToCsv(shown, sheetIndex) })
+                void gate().then(() => saveCsv({ workspaceId, fileName: csvFileName(artifact.name, sheet.name), text: sheetToCsv(shown, sheetIndex) })).catch(onGateRefused)
               }
             : undefined
         }
-        onExportXlsx={exportXlsx && surface !== 'card' ? () => void exportXlsx({ workspaceId, artifactId: artifact.id, version: version.n, content: JSON.stringify(shown) }) : undefined}
+        onExportXlsx={exportXlsx && surface !== 'card' ? () => void gate().then(() => exportXlsx({ workspaceId, artifactId: artifact.id, version: version.n, content: JSON.stringify(shown) })).catch(onGateRefused) : undefined}
       />
     </div>
   )

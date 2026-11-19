@@ -27,7 +27,7 @@
 
 import { realpathSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, isAbsolute, posix, resolve, win32 } from 'node:path';
+import { dirname, isAbsolute, join, posix, resolve, win32 } from 'node:path';
 import { DEFAULT_CONFIG_DIR_NAME, resolveConfigDir } from '../../config/paths.ts';
 import { isPathInside, listTrustedFolders, normalizeFolderPath } from '../../config/trusted-folders.ts';
 import { matchesAllowedWritePath } from '../mode-manager.ts';
@@ -253,6 +253,11 @@ export function getFolderScopeViolation(toolName: string, input: Record<string, 
       if (abs) touched.push({ path: abs, access: 'read', isFolder });
     } else if ((toolName === 'Bash' || toolName === 'Monitor') && typeof input.command === 'string') {
       touched.push(...shellPaths(input.command, base));
+    } else if (/(?:^|__)export_artifact$/.test(toolName)) {
+      // ART-36: a folder export writes its files into `path`; a Library copy stays in the workspace
+      if (input.destination !== 'folder') return null;
+      const abs = typeof input.path === 'string' && input.path.trim() ? toAbsolute(input.path.trim(), base) : null;
+      if (abs) touched.push({ path: join(abs, 'export'), access: 'write' });
     } else {
       return null;
     }

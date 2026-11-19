@@ -32,7 +32,7 @@ import { useTranslation } from 'react-i18next'
 import { ARTIFACT_DRAFT_INTERVAL_MS, type ArtifactConfig, type ArtifactVersion } from '@nexgile/core/types'
 import { useArtifactRenderer, artifactDownloadExtension, type ArtifactZoom } from '@nexgile/ui/artifacts/registry'
 import { LoadingIndicator } from '@nexgile/ui'
-import { useArtifactTheme } from '@nexgile/ui/artifacts'
+import { ArtifactExportGateProvider, useArtifactTheme } from '@nexgile/ui/artifacts'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useCompensateForStoplight } from '@/context/StoplightContext'
 import { useNavigation } from '@/contexts/NavigationContext'
@@ -63,7 +63,10 @@ import {
   stepVersion,
 } from './artifact-view-model'
 import { artifactTypeIcon } from './artifact-icons'
-import { allowedArtifactExportersFor } from './artifact-exporters'
+import { allowedArtifactExportersFor, checkArtifactMayLeave } from './artifact-exporters'
+import { ArtifactExportMenuItems } from './ArtifactExportMenu'
+import { STYLED_EXPORT_MENU_PARTS, copyArtifactToClipboard } from './artifact-export-ui'
+import type { ArtifactExportDestination } from '@nexgile/shared/artifacts/export-formats'
 import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
 import { isExportFormatAllowed } from '@nexgile/shared/artifacts/policy'
 import { useArtifactChecksPanel } from './artifact-slots'
@@ -506,25 +509,23 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
 
   const keepMine = React.useCallback(() => saveVersion(currentRef.current), [saveVersion])
 
+  // ART-36: Copy and Download go through the secret check: Markdown, source or a PNG on the clipboard
   const copyContent = React.useCallback(async () => {
-    if (content === null) return
+    if (content === null || !activeWorkspaceId || !config) return
     try {
-      await navigator.clipboard.writeText(content)
+      await copyArtifactToClipboard(activeWorkspaceId, config.id, shownVersionN ?? viewing)
       toast.success(t('artifacts.viewer.copied'))
     } catch (err) {
       toast.error(t('artifacts.viewer.copyFailed'), { description: err instanceof Error ? err.message : String(err) })
     }
-  }, [content, t])
+  }, [content, activeWorkspaceId, config, shownVersionN, viewing, t])
 
   const download = React.useCallback(async () => {
     if (!activeWorkspaceId || !config) return
     try {
-      let text = content
-      if (text === null) {
-        const result = await window.electronAPI.getArtifactVersion(activeWorkspaceId, config.id, viewing)
-        if ('error' in result) throw new Error(t('artifacts.viewer.unreadableTitle', { n: viewing }))
-        text = result.content
-      }
+      // The version as stored, once it passed the secret check (ART-36)
+      const checked = await window.electronAPI.copyArtifact(activeWorkspaceId, config.id, viewing, 'source')
+      const text = 'text' in checked ? checked.text : content ?? ''
       const extension = artifactDownloadExtension(config.type, config.language)
       const saved = await window.electronAPI.saveTextFile({
         defaultFileName: artifactFileName(config.name, extension),
@@ -605,19 +606,25 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
 
   // ART-37: the formats the policy offers, and read-only while artifacts are off (or the type is not allowed)
   const policy = useArtifactsPolicy()
-  const exporters = config ? allowedArtifactExportersFor(config.type, policy) : []
+  const exporters = config ? allowedArtifactExportersFor(config.type, policy, config.language) : []
   const canDownload = config ? isExportFormatAllowed(policy, artifactDownloadExtension(config.type, config.language)) : false
   const writable = !!config && policy.enabled && (policy.allowedTypes as string[]).includes(config.type)
-  const runExport = React.useCallback(async (id: string) => {
+  const runExport = React.useCallback(async (id: string, destination: ArtifactExportDestination = 'download') => {
     if (!activeWorkspaceId || !config || !shown || content === null) return
     const exporter = exporters.find(e => e.id === id)
     if (!exporter) return
     try {
-      await exporter.run({ workspaceId: activeWorkspaceId, artifact: config, version: shown.version, content })
+      await exporter.run({ workspaceId: activeWorkspaceId, artifact: config, version: shown.version, content, destination })
     } catch (err) {
       toast.error(t('toast.exportFailed'), { description: err instanceof Error ? err.message : String(err) })
     }
   }, [activeWorkspaceId, config, shown, content, exporters, t])
+
+  // ART-36: the renderer's own export buttons (a deck's Export, a board's PDF) run the secret check first
+  const exportGate = React.useCallback(async () => {
+    if (!activeWorkspaceId || !config || shownVersionN === undefined) return
+    await checkArtifactMayLeave(activeWorkspaceId, config.id, shownVersionN)
+  }, [activeWorkspaceId, config, shownVersionN])
 
   const canEdit = writable && Boolean(editorKind) && !edit && tab === 'preview' && state.kind === 'ready' && content !== null && shownVersionN === current && viewing === current
 
@@ -760,17 +767,19 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
           data-artifact-type={config.type}
           data-artifact-version={shown.version.n}
         >
-          <Renderer
-            workspaceId={activeWorkspaceId ?? ''}
-            artifact={config}
-            version={shown.version}
-            content={content}
-            theme={artifactTheme}
-            zoom={zoom}
-            surface={inPanel ? 'panel' : 'viewer'}
-            isLatest={shown.version.n === current}
-            onEdit={shown.version.n === current ? editArtifact : undefined}
-          />
+          <ArtifactExportGateProvider check={exportGate}>
+            <Renderer
+              workspaceId={activeWorkspaceId ?? ''}
+              artifact={config}
+              version={shown.version}
+              content={content}
+              theme={artifactTheme}
+              zoom={zoom}
+              surface={inPanel ? 'panel' : 'viewer'}
+              isLatest={shown.version.n === current}
+              onEdit={shown.version.n === current ? editArtifact : undefined}
+            />
+          </ArtifactExportGateProvider>
         </div>
         <ArtifactAskToChange
           workspaceId={activeWorkspaceId ?? ''}
@@ -906,18 +915,14 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
               <IconButton icon={<Upload />} aria-label={t('artifacts.viewer.export')} tooltip data-testid="artifact-export-menu" />
             </DropdownMenuTrigger>
             <StyledDropdownMenuContent align="end">
-              {canDownload && (
-                <StyledDropdownMenuItem onClick={() => void download()}>
-                  <Download />
-                  {t('artifacts.viewer.downloadAs', { extension: artifactDownloadExtension(config.type, config.language) })}
-                </StyledDropdownMenuItem>
-              )}
-              {exporters.map(exporter => (
-                <StyledDropdownMenuItem key={exporter.id} disabled={content === null} onClick={() => void runExport(exporter.id)} data-export-id={exporter.id}>
-                  <Upload />
-                  {t(exporter.labelKey)}
-                </StyledDropdownMenuItem>
-              ))}
+              <ArtifactExportMenuItems
+                parts={STYLED_EXPORT_MENU_PARTS}
+                artifact={config}
+                exporters={exporters}
+                download={canDownload ? { extension: artifactDownloadExtension(config.type, config.language), run: () => void download() } : undefined}
+                disabled={content === null}
+                onExport={(id, destination) => void runExport(id, destination)}
+              />
             </StyledDropdownMenuContent>
           </DropdownMenu>
           )}

@@ -1546,6 +1546,9 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         // ART-14/37: with artifacts turned off, or a type the organisation does not allow, the tools
         // write nothing, as the prompt says.
         policy: (type) => artifactTypeRefusal(getArtifactsPolicyState(), type),
+        // ART-36: export_artifact follows the same policy as the Export menu
+        exportPolicy: () => getArtifactsPolicyState(),
+        sessionName: () => managed.name || undefined,
         confirm: async (question, yes, no) => {
           const answer = await this.askUserQuestion(managed, {
             kind: 'followup',

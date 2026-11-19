@@ -3,6 +3,7 @@
  * the fullscreen slide viewer (with speaker notes) and the pan/zoom design canvas.
  */
 
+import { useArtifactExportGate } from '../artifacts/export-gate'
 import * as React from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { useTranslation } from 'react-i18next'
@@ -77,11 +78,14 @@ export function CanvasExportMenu({ canvas, images, frameIndex, variant = 'block'
   const [error, setError] = React.useState<string | null>(null)
   const slides = canvas.kind === 'slides'
   const { onSavePdf } = usePlatform()
+  // ART-36: inside an artifact, its secret check runs before any file is saved
+  const gate = useArtifactExportGate()
 
   const run = React.useCallback(async (task: () => Promise<void> | void) => {
     setBusy(true)
     setError(null)
     try {
+      await gate()
       await task()
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
@@ -90,7 +94,7 @@ export function CanvasExportMenu({ canvas, images, frameIndex, variant = 'block'
     } finally {
       setBusy(false)
     }
-  }, [t])
+  }, [t, gate])
 
   const label = error ?? (busy ? t('canvas.exporting') : t('canvas.export'))
   return (

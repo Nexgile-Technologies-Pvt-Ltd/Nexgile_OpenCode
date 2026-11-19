@@ -349,6 +349,7 @@ export const ARTIFACT_TOOL_NAMES = [
   'read_artifact',
   'list_artifacts',
   'delete_artifact',
+  'export_artifact',
   'write_artifact_data',
   'read_rows',
   'write_rows',

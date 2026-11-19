@@ -18,6 +18,7 @@ import {
   removeProjectLibraryItem,
   replaceProjectLibraryItem,
   restoreProjectLibraryVersion,
+  saveArtifactExportToLibrary,
   saveSessionOutputToLibrary,
   saveThreadDeliveriesToLibrary,
 } from '../library.ts';
@@ -439,3 +440,44 @@ describe('ART-03: versions', () => {
   });
 });
 
+
+describe('ART-36: an artifact export', () => {
+  const bytes = (text: string) => new TextEncoder().encode(text);
+
+  it('is a copy that names its artifact and version; exporting again adds a version', () => {
+    const { slug } = createProject(workspaceRoot, { name: 'Acme' });
+    const first = saveArtifactExportToLibrary(workspaceRoot, slug, {
+      fileName: 'Q3 review.pdf',
+      bytes: bytes('%PDF-1 one'),
+      artifact: { id: 'art_1', name: 'Q3 review', version: 2, format: 'pdf' },
+    });
+    expect(first.replaced).toBe(false);
+    expect(first.entry.name).toBe('Q3 review.pdf');
+    expect(first.entry.origin).toBe('produced');
+    expect(first.entry.artifact).toEqual({ id: 'art_1', name: 'Q3 review', version: 2, format: 'pdf' });
+    expect(readFileSync(join(getProjectAssetsPath(workspaceRoot, slug), 'Q3 review.pdf'), 'utf8')).toBe('%PDF-1 one');
+
+    // The same bytes again add nothing; a new artifact version adds a Library version
+    expect(saveArtifactExportToLibrary(workspaceRoot, slug, {
+      fileName: 'Q3 review.pdf', bytes: bytes('%PDF-1 one'), artifact: { id: 'art_1', name: 'Q3 review', version: 2, format: 'pdf' },
+    }).unchanged).toBe(true);
+    const second = saveArtifactExportToLibrary(workspaceRoot, slug, {
+      fileName: 'Q3 review.pdf', bytes: bytes('%PDF-1 two'), artifact: { id: 'art_1', name: 'Q3 review', version: 3, format: 'pdf' },
+    });
+    expect(second.replaced).toBe(true);
+    expect(second.version).toBe(2);
+    expect(second.entry.artifact?.version).toBe(3);
+    expect(second.entry.versionList?.map((v) => v.n)).toEqual([1, 2]);
+    expect(listProjectLibrary(workspaceRoot, slug)).toHaveLength(1);
+
+    // Another format is its own copy, and a file of the same name is not overwritten
+    write(join(getProjectAssetsPath(workspaceRoot, slug), 'Q3 review.md'), 'mine');
+    const md = saveArtifactExportToLibrary(workspaceRoot, slug, {
+      fileName: 'Q3 review.md', bytes: bytes('# Q3'), artifact: { id: 'art_1', name: 'Q3 review', version: 3, format: 'md' },
+    });
+    expect(md.entry.name).toBe('Q3 review (2).md');
+    expect(readFileSync(join(getProjectAssetsPath(workspaceRoot, slug), 'Q3 review.md'), 'utf8')).toBe('mine');
+    // No staging file is left behind
+    expect(listProjectLibrary(workspaceRoot, slug).map((e) => e.name).sort()).toEqual(['Q3 review (2).md', 'Q3 review.md', 'Q3 review.pdf']);
+  });
+});

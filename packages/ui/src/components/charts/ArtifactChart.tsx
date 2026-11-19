@@ -10,6 +10,7 @@
  * The SVG is shown as an image, so nothing in it runs; the hover reads the renderer's targets.
  */
 
+import { useArtifactExportGate } from '../artifacts/export-gate'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Download, Table2 } from 'lucide-react'
@@ -120,11 +121,14 @@ export function ArtifactChart({ spec, scheme = 'light', palette, paper, height =
     e.preventDefault()
   }
 
+  // ART-36: inside an artifact, its secret check runs before any file is saved
+  const gate = useArtifactExportGate()
   const stem = fileStem(spec.title ?? 'chart', 'chart')
   const exportSvg = () => chartSvgDocument(spec, Math.max(640, Math.round(width)), Math.max(360, height + 80), { ...style, background: ground }, { hidden })
   const run = async (task: () => Promise<void> | void) => {
     setError(null)
     try {
+      await gate()
       await task()
     } catch (err) {
       setError(t('canvas.exportFailed', { message: err instanceof Error ? err.message : String(err) }))

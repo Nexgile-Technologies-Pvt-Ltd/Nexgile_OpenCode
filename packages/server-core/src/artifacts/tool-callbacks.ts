@@ -26,8 +26,10 @@ import type {
   ArtifactToolSummary,
   ArtifactToolType,
   CreateArtifactToolInput,
+  ExportArtifactToolInput,
   UpdateArtifactToolInput,
 } from '@nexgile/session-tools-core'
+import type { ArtifactsPolicyState } from '@nexgile/shared/artifacts/policy'
 import { ArtifactStaleError, applyTextEdits, artifactPaths, setArtifactVersionReference } from '@nexgile/shared/artifacts/store'
 import { validateArtifactContent } from '@nexgile/shared/artifacts/content-checks'
 import { artifactQuickstart } from '@nexgile/shared/artifacts/guides'
@@ -42,6 +44,7 @@ import type { ArtifactSessionFacts } from './provenance'
 import { moveSelectionGuard, selectionGuardFor } from './selection-guards'
 import { contractCheckText, contractRefusalText, isBlockingFinding, lintPageContract } from './contract-lint'
 import { getArtifactService, type ArtifactService, type ArtifactWorkspace } from './service'
+import { exportArtifact } from './export'
 
 export interface ArtifactToolDeps {
   workspace: ArtifactWorkspace
@@ -66,6 +69,13 @@ export interface ArtifactToolDeps {
   ownerLabel?: (owner: ArtifactConfig['owner']) => string | undefined
   /** After write_artifact_data wrote a page's data (ART-10): poke the watcher so pages:changed goes out. */
   onPageDataWritten?: (slug: string) => void
+  /**
+   * ART-36: the organisation's artifact policy, read at each export (formats allowed, exports on).
+   * Without it export_artifact is not offered.
+   */
+  exportPolicy?: () => ArtifactsPolicyState
+  /** ART-36: the session's title, recorded on a Library copy. */
+  sessionName?: () => string | undefined
   service?: ArtifactService
 }
 
@@ -445,6 +455,36 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       await service.delete(deps.workspace, id)
       return { deleted: true, message: `Deleted "${config.name}" (${id}) and its versions.` }
     },
+
+    // ART-36: the agent's export. The approval (a folder export asks like a file write, a Library
+    // copy asks too) is the permission check's, before this runs; the format list, the secret
+    // check and "never overwrite" are export's own, the same as for the person's Export menu.
+    ...(deps.exportPolicy
+      ? {
+          async export(input: ExportArtifactToolInput) {
+            const facts = deps.facts()
+            const result = await exportArtifact(
+              {
+                id: input.id,
+                format: input.format as Parameters<typeof exportArtifact>[0]['format'],
+                destination: input.destination,
+                ...(typeof input.version === 'number' ? { version: input.version } : {}),
+                ...(input.destination === 'folder' ? { folder: input.path } : {}),
+                session: { id: facts.sessionId, name: deps.sessionName?.() || facts.sessionId },
+              },
+              { workspace: deps.workspace, service, policy: deps.exportPolicy!() },
+            )
+            return {
+              id: result.id,
+              name: result.name,
+              version: result.version,
+              format: result.format,
+              destination: input.destination,
+              files: result.files.map((file) => ({ name: file.name, ...(file.path ? { path: file.path } : {}), sizeBytes: file.sizeBytes })),
+            }
+          },
+        }
+      : {}),
 
     async writeData(id: string, patch: ArtifactDataToolPatch) {
       const config = await service.get(deps.workspace, id)

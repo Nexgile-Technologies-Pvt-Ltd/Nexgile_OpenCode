@@ -996,11 +996,37 @@ export interface ArtifactsToolCallbacks {
   list(filters: { projectId?: string; threadId?: string; type?: ArtifactToolType; query?: string }): Promise<ArtifactToolSummary[]>;
   /** Asks the person first; refused where no one can answer (scheduled runs, automations). */
   delete(id: string): Promise<{ deleted: boolean; message: string }>;
+  /**
+   * ART-36: export a version to a format, into the project's Library or a folder. The approval is
+   * the permission check before the call (a file write); a run no one watches is refused unless its
+   * rules allow writes there.
+   */
+  export?(input: ExportArtifactToolInput): Promise<ExportArtifactToolResult>;
   writeData(id: string, patch: ArtifactDataToolPatch): Promise<{ kvCount: number; seriesCount: number; generatedAt: number }>;
   /** ART-46: the rows a page keeps (one collection, or all); handed over as data (ART-24). */
   readRows(id: string, collection?: string): Promise<ArtifactRowsToolReadResult>;
   /** ART-46: a batch of row writes, all or none; makes no version. */
   writeRows(id: string, ops: ArtifactRowToolOp[]): Promise<{ rev: number; added: string[]; collections: string[] }>;
+}
+
+/** What `export_artifact` is asked (ART-36). */
+export interface ExportArtifactToolInput {
+  id: string;
+  format: string;
+  destination: 'library' | 'folder';
+  /** `folder`: the absolute path of an existing folder. */
+  path?: string;
+  /** The version; the current one when left out. */
+  version?: number;
+}
+
+export interface ExportArtifactToolResult {
+  id: string;
+  name: string;
+  version: number;
+  format: string;
+  destination: 'library' | 'folder';
+  files: Array<{ name: string; path?: string; sizeBytes: number }>;
 }
 
 /** One write of `write_rows` (ART-46). */

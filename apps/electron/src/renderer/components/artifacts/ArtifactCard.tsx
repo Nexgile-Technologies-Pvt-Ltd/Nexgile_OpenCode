@@ -45,6 +45,9 @@ import {
 } from '@/components/ui/styled-dropdown'
 import { artifactTypeIcon, artifactTypeTint } from './artifact-icons'
 import { allowedArtifactExportersFor } from './artifact-exporters'
+import { ArtifactExportMenuItems } from './ArtifactExportMenu'
+import { STYLED_EXPORT_MENU_PARTS, copyArtifactToClipboard } from './artifact-export-ui'
+import type { ArtifactExportDestination } from '@nexgile/shared/artifacts/export-formats'
 import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
 import { isExportFormatAllowed } from '@nexgile/shared/artifacts/policy'
 import { artifactFileName } from './artifact-view-model'
@@ -200,23 +203,25 @@ function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, 
     openArtifactPage({ id: card.id, version: card.version })
   }, [gone, card.id, card.version])
 
+  // ART-36: Copy and Download go through the secret check (Copy: Markdown, source or a PNG)
   const copy = React.useCallback(async () => {
-    if (content === null) return
+    if (content === null || !activeWorkspaceId) return
     try {
-      await navigator.clipboard.writeText(content)
+      await copyArtifactToClipboard(activeWorkspaceId, card.id, card.version)
       toast.success(t('artifacts.viewer.copied'))
     } catch (err) {
       toast.error(t('artifacts.viewer.copyFailed'), { description: err instanceof Error ? err.message : String(err) })
     }
-  }, [content, t])
+  }, [content, activeWorkspaceId, card.id, card.version, t])
 
   const extension = artifactDownloadExtension(type, config?.language)
   const download = React.useCallback(async () => {
-    if (content === null) return
+    if (content === null || !activeWorkspaceId) return
     try {
+      const checked = await window.electronAPI.copyArtifact(activeWorkspaceId, card.id, card.version, 'source')
       const saved = await window.electronAPI.saveTextFile({
         defaultFileName: artifactFileName(name, extension),
-        content,
+        content: 'text' in checked ? checked.text : content,
         title: t('artifacts.viewer.download'),
         filters: [{ name: extension.toUpperCase(), extensions: [extension] }],
       })
@@ -228,15 +233,15 @@ function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, 
 
   // ART-37: the formats the policy offers; read-only while artifacts are off
   const policy = useArtifactsPolicy()
-  const exporters = allowedArtifactExportersFor(type, policy)
+  const exporters = allowedArtifactExportersFor(type, policy, config?.language)
   const canDownload = isExportFormatAllowed(policy, extension)
   const writable = policy.enabled && (policy.allowedTypes as string[]).includes(type)
-  const runExport = React.useCallback(async (exporterId: string) => {
+  const runExport = React.useCallback(async (exporterId: string, destination: ArtifactExportDestination = 'download') => {
     if (!activeWorkspaceId || !config || shown.status !== 'ready') return
     const exporter = exporters.find(e => e.id === exporterId)
     if (!exporter) return
     try {
-      await exporter.run({ workspaceId: activeWorkspaceId, artifact: config, version: shown.version, content: shown.content })
+      await exporter.run({ workspaceId: activeWorkspaceId, artifact: config, version: shown.version, content: shown.content, destination })
     } catch (err) {
       toast.error(t('toast.exportFailed'), { description: err instanceof Error ? err.message : String(err) })
     }
@@ -322,18 +327,16 @@ function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, 
                   <Copy />
                   {t('artifacts.viewer.copy')}
                 </StyledDropdownMenuItem>
-                {canDownload && (
-                  <StyledDropdownMenuItem disabled={content === null} onClick={() => void download()}>
-                    <Upload />
-                    {t('artifacts.viewer.downloadAs', { extension })}
-                  </StyledDropdownMenuItem>
+                {config && (
+                  <ArtifactExportMenuItems
+                    parts={STYLED_EXPORT_MENU_PARTS}
+                    artifact={config}
+                    exporters={exporters}
+                    download={canDownload ? { extension, run: () => void download() } : undefined}
+                    disabled={content === null}
+                    onExport={(id, destination) => void runExport(id, destination)}
+                  />
                 )}
-                {exporters.map(exporter => (
-                  <StyledDropdownMenuItem key={exporter.id} disabled={content === null} onClick={() => void runExport(exporter.id)} data-export-id={exporter.id}>
-                    <Upload />
-                    {t(exporter.labelKey)}
-                  </StyledDropdownMenuItem>
-                ))}
                 <StyledDropdownMenuSeparator />
                 <StyledDropdownMenuItem onClick={() => navigate(routes.view.artifacts())}>
                   <FolderOpen />

@@ -32,14 +32,55 @@ def write_output(text: str, output_path: str | None) -> None:
 def markdown_to_docx(md_text: str, doc: Document) -> None:
     """Convert simple markdown text to docx paragraphs.
 
-    Supports: # headings (h1-h6), **bold**, *italic*, - bullet lists,
-    1. numbered lists, blank lines as paragraph breaks, and --- as page breaks.
+    Supports: # headings (h1-h6, as Word's Heading styles), **bold**, *italic*, `code`,
+    [links](url), - bullet lists, 1. numbered lists, > quotes, ``` fenced code blocks,
+    | pipe | tables |, blank lines as paragraph breaks, and --- as page breaks.
     """
     lines = md_text.split("\n")
     i = 0
     while i < len(lines):
         line = lines[i]
         stripped = line.strip()
+
+        # Fenced code block: its lines as they are, in a monospace font
+        fence = re.match(r"^(```|~~~)", stripped)
+        if fence:
+            marker = fence.group(1)
+            i += 1
+            code: list[str] = []
+            while i < len(lines) and not lines[i].strip().startswith(marker):
+                code.append(lines[i])
+                i += 1
+            i += 1  # the closing fence
+            p = doc.add_paragraph()
+            run = p.add_run("\n".join(code))
+            run.font.name = "Consolas"
+            run.font.size = Pt(9.5)
+            continue
+
+        # Pipe table: a header row, a |---| separator, then rows
+        if stripped.startswith("|") and i + 1 < len(lines) and re.match(r"^\|?\s*:?-{2,}", lines[i + 1].strip()):
+            def cells(row: str) -> list[str]:
+                return [c.strip() for c in row.strip().strip("|").split("|")]
+            header = cells(stripped)
+            rows: list[list[str]] = []
+            i += 2
+            while i < len(lines) and lines[i].strip().startswith("|"):
+                rows.append(cells(lines[i]))
+                i += 1
+            table = doc.add_table(rows=1 + len(rows), cols=len(header))
+            try:
+                table.style = "Table Grid"
+            except Exception:
+                pass
+            for r, values in enumerate([header] + rows):
+                for c in range(len(header)):
+                    cell_paragraph = table.rows[r].cells[c].paragraphs[0]
+                    _apply_inline_formatting(cell_paragraph, values[c] if c < len(values) else "")
+                    if r == 0:
+                        for run in cell_paragraph.runs:
+                            run.bold = True
+            continue
 
         # Page break
         if stripped in ("---", "***", "___"):
@@ -53,6 +94,14 @@ def markdown_to_docx(md_text: str, doc: Document) -> None:
             level = len(heading_match.group(1))
             text = heading_match.group(2)
             doc.add_heading(text, level=level)
+            i += 1
+            continue
+
+        # Quote
+        quote_match = re.match(r"^>\s?(.*)$", stripped)
+        if quote_match:
+            p = doc.add_paragraph(style="Quote")
+            _apply_inline_formatting(p, quote_match.group(1))
             i += 1
             continue
 
@@ -89,6 +138,12 @@ def _apply_inline_formatting(paragraph, text: str) -> None:
     """Apply bold and italic inline formatting to a paragraph."""
     # Clear any default runs
     paragraph.clear()
+    # Links read as "text (url)"; inline code and escapes lose their marks
+    text = re.sub(r"!?\[([^\]]*)\]\(([^)\s]+)[^)]*\)", lambda m: m.group(1) if m.group(0).startswith("!") or m.group(1) == m.group(2) else f"{m.group(1)} ({m.group(2)})", text)
+    text = re.sub(r"`([^`]+)`", r"\1", text)
+    text = re.sub(r"\\([\\`*_{}\[\]()#+\-.!|])", r"\1", text)
+    if not text:
+        return
 
     # Pattern to match **bold**, *italic*, ***bold italic***
     pattern = r"(\*\*\*(.+?)\*\*\*|\*\*(.+?)\*\*|\*(.+?)\*|([^*]+|\*(?!\*)))"

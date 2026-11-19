@@ -208,6 +208,39 @@ export async function handleDeleteArtifact(ctx: SessionToolContext, args: Delete
 }
 
 // ============================================================
+// export_artifact (ART-36)
+// ============================================================
+
+export interface ExportArtifactArgs {
+  id: string;
+  format: string;
+  destination: 'library' | 'folder';
+  path?: string;
+  version?: number;
+}
+
+export async function handleExportArtifact(ctx: SessionToolContext, args: ExportArtifactArgs): Promise<ToolResult> {
+  if (!ctx.artifacts?.export) return errorResponse(ARTIFACTS_UNAVAILABLE);
+  if (!args.id?.trim()) return errorResponse('id is required.');
+  if (args.destination !== 'library' && args.destination !== 'folder') return errorResponse('destination is "library" or "folder".');
+  if (args.destination === 'folder' && !args.path?.trim()) return errorResponse('path is required for the folder destination: an absolute path of an existing folder.');
+  try {
+    const result = await ctx.artifacts.export({
+      id: args.id,
+      format: args.format,
+      destination: args.destination,
+      ...(args.path ? { path: args.path } : {}),
+      ...(typeof args.version === 'number' ? { version: args.version } : {}),
+    });
+    const where = result.destination === 'library' ? "the project's Library" : 'the folder';
+    const lines = result.files.map((file) => `- ${file.name}${file.path ? ` (${file.path})` : ''}, ${file.sizeBytes} bytes`);
+    return successResponse(`Exported "${result.name}" version ${result.version} as ${result.format} into ${where}:\n${lines.join('\n')}`);
+  } catch (error) {
+    return errorResponse(`export_artifact failed: ${toError(error)}`);
+  }
+}
+
+// ============================================================
 // write_artifact_data
 // ============================================================
 

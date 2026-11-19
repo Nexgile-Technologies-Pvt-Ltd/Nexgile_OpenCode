@@ -1239,6 +1239,10 @@ export const RPC_CHANNELS = {
     MERGE_DRAFT: 'artifacts:mergeDraft',
     /** A sheet artifact's version as an Excel workbook, built by the bundled xlsx tool (ART-43) */
     EXPORT_XLSX: 'artifacts:exportXlsx',
+    /** ART-36: export to a format, handed back or into the project's Library or a folder */
+    EXPORT: 'artifacts:export',
+    /** ART-36: what Copy puts on the clipboard, after the secret check */
+    COPY: 'artifacts:copy',
     /** Save as artifact on a .docx, .pptx or .xlsx file (ART-44): doc, slides or sheet, best effort */
     IMPORT_OFFICE_FILE: 'artifacts:importOfficeFile',
     /** Save as artifact on a chat answer or inline block (ART-31): the first save makes it, a save again its next version */
