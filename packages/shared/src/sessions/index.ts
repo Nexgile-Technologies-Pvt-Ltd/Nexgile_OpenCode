@@ -137,7 +137,10 @@ export {
 export {
   sessionToMarkdown,
   markdownExportFileName,
+  artifactExportKey,
+  renderArtifactCard,
   type MarkdownExport,
+  type MarkdownExportArtifact,
   type MarkdownExportMessage,
   type MarkdownExportOptions,
   type MarkdownExportSession,

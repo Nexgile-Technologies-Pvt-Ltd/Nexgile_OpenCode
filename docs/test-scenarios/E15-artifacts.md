@@ -106,3 +106,43 @@ Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #2
 - `packages/ui/src/components/artifacts/__tests__/renderer-registry.test.ts`
 - `apps/electron/src/renderer/components/artifacts/__tests__/artifact-view-model.test.ts`
 - `apps/electron/src/shared/__tests__/route-parser-artifacts.test.ts`
+
+## #254 ART-21: An artifact card in the chat for every artifact a turn makes or changes
+
+**Acceptance criteria**
+
+- After a scripted `create_artifact`, the card appears under the reply with name, type and preview; Open opens it (the side panel once ART-22 lands, the full page view until then).
+- After a scripted `update_artifact`, a second card shows "Version 2"; the first still opens v1.
+- Reload and app restart keep both cards.
+- A turn that creates two artifacts shows two cards.
+- Deleting the artifact turns both cards into "Deleted".
+- Session export to Markdown includes the card titles and the doc's text.
+- Works on the Pi backend (scripted run with Pi).
+
+**Scenarios and corner cases**
+
+| ID | Scenario | Expected result | Test |
+|---|---|---|---|
+| 254.1 | The agent creates a doc | One card: "Launch plan", "Document · Created", description, first lines as preview | e2e artifacts-chat-card |
+| 254.2 | Tab to the card, Enter | Opens the artifact at the card's version | e2e artifacts-chat-card |
+| 254.3 | The agent updates it | Second card "Document · Version 2"; first card "v1 · newer v2 available" and still opens v1 | e2e artifacts-chat-card |
+| 254.4 | One turn creates two artifacts | Two cards under that reply, in call order | e2e artifacts-chat-card |
+| 254.5 | Reload; restart the app and open the chat | All four cards, same states | e2e artifacts-chat-card |
+| 254.6 | Delete the artifact | Both of its cards "Deleted", no actions; other cards unchanged | e2e artifacts-chat-card |
+| 254.7 | Export the chat as Markdown | "**Artifact: [Launch plan](nexgilecode://artifacts/<id>/v/1)** · Document, created" plus the doc's text, the code as a code block, a note for visual types | e2e artifacts-chat-card; unit markdown-export-artifacts.test.ts |
+| 254.8 | The card's menu | Copy, Download as, exporters, Show in Artifacts, Rename; arrow keys move | e2e artifacts-chat-card |
+| 254.9 | axe on the cards | No violations | e2e artifacts-chat-card |
+| 254.10 | Corner: a create then two updates of one artifact in one turn | One card, the last version, still "created" | unit turn-artifact-cards.test.ts |
+| 254.11 | Corner: the call still running | "Writing…" card with the name from its input; a type-only guide call and failed calls show no card | unit turn-artifact-cards.test.ts |
+| 254.12 | Corner: pruning old versions | Versions a card shows are kept (referenced as `chat:<session>:<message>`) | unit tool-callbacks.test.ts › chat card version references |
+| 254.13 | Corner: the card's version file is gone | "This version cannot be read." | ArtifactCard unreadable state |
+
+**End-to-end tests (real app)**
+
+- `e2e/artifacts-chat-card.e2e.ts`
+
+**Unit and integration tests**
+
+- `packages/ui/src/components/chat/__tests__/turn-artifact-cards.test.ts`
+- `packages/shared/src/sessions/__tests__/markdown-export-artifacts.test.ts`
+- `packages/server-core/src/artifacts/__tests__/tool-callbacks.test.ts` (chat card version references)

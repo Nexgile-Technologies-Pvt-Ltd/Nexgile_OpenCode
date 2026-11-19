@@ -123,7 +123,7 @@ export function parseDeepLink(url: string): DeepLinkTarget | null {
 
     // Compound route prefixes
     const COMPOUND_ROUTE_PREFIXES = [
-      'allSessions', 'flagged', 'state', 'sources', 'settings', 'skills'
+      'allSessions', 'flagged', 'state', 'sources', 'settings', 'skills', 'artifacts'
     ]
 
     // nexgilecode://allSessions/..., nexgilecode://settings/..., etc. (compound routes)

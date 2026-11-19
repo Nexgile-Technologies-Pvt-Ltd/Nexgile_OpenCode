@@ -44,6 +44,7 @@ import type { ThinkingLevel } from "@nexgile/shared/agent/thinking-levels"
 import {
   TurnCard,
   groupMessagesByTurn,
+  turnArtifactCards,
   formatTurnAsMarkdown,
   formatActivityAsMarkdown,
   getAssistantTurnUiKey,
@@ -59,6 +60,7 @@ import {
   type AuthRequestTurn,
 } from "@nexgile/ui"
 import { MemoizedAuthRequestCard } from "@/components/chat/AuthRequestCard"
+import { ArtifactCards } from "@/components/artifacts/ArtifactCard"
 import { ChatInputZone, type StructuredInputState, type StructuredResponse, type PermissionResponse, type AdminApprovalResponse } from "./input"
 import { pendingElicitationsAtom, removePendingElicitationAtom } from "@/atoms/mcp-elicitation"
 import { pendingUserQuestionsAtom, removePendingUserQuestionAtom } from "@/atoms/user-questions"
@@ -2052,6 +2054,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                           <RevertTurnAction sessionId={session.id} checkpoint={latestCheckpoint!} variant="button" />
                         ) : undefined}
                       />
+                      {/* ART-21: a card for each artifact the turn made or changed */}
+                      <ArtifactCards cards={turnArtifactCards(turn.activities)} />
                       {/* Files changed without an edit the turn shows (a command): no changes card to hold Undo */}
                       {canRevertTurn && turnFileChanges(turn.activities).length === 0 && (
                         <RevertTurnAction sessionId={session.id} checkpoint={latestCheckpoint!} />

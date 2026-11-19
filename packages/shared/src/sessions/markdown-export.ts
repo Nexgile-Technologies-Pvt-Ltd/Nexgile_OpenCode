@@ -26,7 +26,15 @@ export interface MarkdownExportMessage {
   errorTitle?: string;
   authSourceName?: string;
   attachments?: Array<{ name?: string; path?: string }>;
+  /** ART-13: the artifact a create/update_artifact call wrote; the export writes its card (ART-21) */
+  artifact?: { id: string; version: number; action: 'created' | 'updated' | 'deleted'; type?: string; name?: string };
 }
+
+/** What the export writes for an artifact card: the version the card shows, read by the host. */
+export type MarkdownExportArtifact =
+  | { name: string; type: string; language?: string; content: string }
+  | { name: string; type: string; unreadable: true }
+  | { deleted: true };
 
 /** The session fields the export reads. */
 export interface MarkdownExportSession {
@@ -48,6 +56,57 @@ export interface MarkdownExportOptions {
   exportedAt?: Date;
   /** App name for assistant headings (default "Nexgile Code"). */
   assistantName?: string;
+  /** Artifact cards' versions by `artifactExportKey(id, version)` (ART-21); a card with none is written as its title only. */
+  artifacts?: Record<string, MarkdownExportArtifact>;
+}
+
+/** The key `MarkdownExportOptions.artifacts` holds a card's version under. */
+export function artifactExportKey(id: string, version: number): string {
+  return `${id}@${version}`;
+}
+
+const ARTIFACT_TYPE_WORDS: Record<string, string> = {
+  doc: 'Document',
+  code: 'Code',
+  html: 'Web page',
+  svg: 'Image',
+  mermaid: 'Diagram',
+  slides: 'Slides',
+  design: 'Design',
+  sheet: 'Sheet',
+  data: 'Dashboard',
+  whiteboard: 'Whiteboard',
+};
+
+/**
+ * An artifact card as Markdown (ART-21): its name as a link that opens it in the app, its type and
+ * version, then the content: a doc's Markdown, code or a diagram as a code block, a note for the
+ * visual types, which only the app can show.
+ */
+export function renderArtifactCard(
+  ref: NonNullable<MarkdownExportMessage['artifact']>,
+  artifact: MarkdownExportArtifact | undefined,
+): string {
+  const link = `nexgilecode://artifacts/${encodeURIComponent(ref.id)}/v/${ref.version}`;
+  if (artifact && 'deleted' in artifact) {
+    return `**Artifact: ${escapeMarkdownText(ref.name ?? ref.id)}** (deleted)\n\n_This artifact was deleted._`;
+  }
+  const name = artifact?.name ?? ref.name ?? ref.id;
+  const type = artifact?.type ?? ref.type ?? '';
+  const typeWord = ARTIFACT_TYPE_WORDS[type] ?? 'Artifact';
+  const versionWord = ref.action === 'created' && ref.version === 1 ? 'created' : `version ${ref.version}`;
+  const title = `**Artifact: [${escapeMarkdownText(name)}](${link})** · ${typeWord}, ${versionWord}`;
+  if (!artifact) return title;
+  if ('unreadable' in artifact) return `${title}\n\n_This version cannot be read._`;
+  const content = artifact.content.replace(/\s+$/, '');
+  if (type === 'doc') return `${title}\n\n${content}`;
+  if (type === 'code') return `${title}\n\n${codeBlock(content, artifact.language ?? '')}`;
+  if (type === 'mermaid') return `${title}\n\n${codeBlock(content, 'mermaid')}`;
+  return `${title}\n\n_${typeWord === 'Artifact' ? 'This artifact' : `A ${typeWord.toLowerCase()}`} made in Nexgile Code: open it in the app to see it._`;
+}
+
+function escapeMarkdownText(text: string): string {
+  return text.replace(/([\\`*_\[\]])/g, '\\$1');
 }
 
 export interface MarkdownExport {
@@ -160,6 +219,10 @@ export function sessionToMarkdown(session: MarkdownExportSession, options: Markd
         break;
       case 'tool':
         if (includeTools) speak('assistant', renderToolCall(message, maxResultChars));
+        // ART-21: the artifact card the chat shows under the reply, with or without tool calls
+        if (message.artifact && message.artifact.action !== 'deleted' && !message.isError) {
+          speak('assistant', renderArtifactCard(message.artifact, options.artifacts?.[artifactExportKey(message.artifact.id, message.artifact.version)]));
+        }
         break;
       case 'plan':
         if (content) speak('assistant', `**Plan**\n\n${content}`);
