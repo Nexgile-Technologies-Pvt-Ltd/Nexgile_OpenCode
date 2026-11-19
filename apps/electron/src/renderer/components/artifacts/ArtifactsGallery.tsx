@@ -76,6 +76,7 @@ import { artifactFileName, artifactTime } from './artifact-view-model'
 import { LiveArtifactGalleryCard } from './LiveArtifactGalleryCard'
 import { RenameArtifactDialog } from './ArtifactCard'
 import { DeleteArtifactDialog } from './DeleteArtifactDialog'
+import { MakeSomethingNewRow, makeNewTypesShown, useMakeNew, type MakeNewType } from './MakeSomethingNew'
 import {
   DEFAULT_GALLERY_STATE,
   GALLERY_DATE_RANGES,
@@ -99,8 +100,6 @@ import {
   type GalleryState,
 } from './artifact-gallery-model'
 
-/** The types the + menu starts, in the order of the "Make something new" row (ART-29). */
-const NEW_ARTIFACT_TYPES: readonly ArtifactType[] = ['doc', 'slides', 'sheet', 'design', 'data', 'whiteboard']
 
 const storageKey = (workspaceId: string) => `nexgile-artifacts-gallery:${workspaceId}`
 
@@ -208,10 +207,11 @@ export function ArtifactsGallery() {
   const threadTitles = useThreadTitles(activeWorkspaceId, shown, state.view === 'list')
 
   const open = React.useCallback((artifact: ArtifactConfig) => navigate(routes.view.artifacts(artifact.id)), [navigate])
-  const startNew = React.useCallback(
-    (type: ArtifactType) => navigate(routes.action.newSession({ input: t('artifacts.gallery.newPrompt', { type: typeLabel(type) }) })),
-    [navigate, t, typeLabel],
-  )
+  // "Make something new" (ART-29): Start opens the chat in the project when the gallery shows one
+  // ART-37: only the types the organisation allows
+  const makeNewTypes = React.useMemo(() => makeNewTypesShown(new Set(policy.allowedTypes)), [policy.allowedTypes])
+  const makeNew = useMakeNew({ workspaceId: activeWorkspaceId, projectId: state.projectIds.length === 1 ? state.projectIds[0] : undefined, onOpenArtifact: open })
+  const startNew = makeNew.open
 
   const [renaming, setRenaming] = React.useState<ArtifactConfig | null>(null)
   const [deleting, setDeleting] = React.useState<ArtifactConfig | null>(null)
@@ -295,7 +295,7 @@ export function ArtifactsGallery() {
               data-testid="artifacts-gallery-view-list"
             />
           </div>
-          {policy.enabled && <NewArtifactMenu onStart={startNew} />}
+          {policy.enabled && <NewArtifactMenu types={makeNewTypes} onStart={startNew} />}
         </div>
       </div>
     </div>
@@ -311,7 +311,7 @@ export function ArtifactsGallery() {
   } else if (artifacts.length === 0) {
     body = (
       <EntityListEmptyScreen icon={<Layers />} title={t('artifacts.gallery.emptyTitle')} description={t('artifacts.home.empty')}>
-        {policy.enabled && <NewArtifactMenu onStart={startNew} label={t('artifacts.gallery.newArtifact')} />}
+        {policy.enabled && <NewArtifactMenu types={makeNewTypes} onStart={startNew} label={t('artifacts.gallery.newArtifact')} />}
       </EntityListEmptyScreen>
     )
   } else if (items.length === 0) {
@@ -391,7 +391,8 @@ export function ArtifactsGallery() {
   }
 
   return (
-    <div className="flex h-full flex-col" data-testid="artifacts-gallery" data-view={state.view}>
+    // Tab walks the gallery's controls one by one (data-tab-scope="local"), not the app's zones
+    <div className="flex h-full flex-col" data-testid="artifacts-gallery" data-view={state.view} data-tab-scope="local">
       <div
         data-panel-header=""
         className="flex h-12 shrink-0 items-center gap-2 px-gutter"
@@ -405,6 +406,7 @@ export function ArtifactsGallery() {
           {t(policy.managed.includes('enabled') ? 'artifacts.gallery.offByOrganisation' : 'artifacts.gallery.offInSettings')}
         </div>
       )}
+      {loaded && policy.enabled && <MakeSomethingNewRow types={makeNewTypes} onPick={startNew} className="shrink-0 px-gutter pb-3" />}
       {loaded && artifacts.length > 0 && header}
       {/* `contain: strict`: a new page of cards lays out inside the list, not the whole window */}
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden" style={{ contain: 'strict' }} data-testid="artifacts-gallery-scroll">
@@ -415,6 +417,7 @@ export function ArtifactsGallery() {
         <RenameArtifactDialog workspaceId={activeWorkspaceId} artifact={renaming} onClose={() => setRenaming(null)} />
       )}
       <DeleteArtifactDialog artifactName={deleting?.name ?? null} onConfirm={() => void confirmDelete()} onCancel={() => setDeleting(null)} />
+      {makeNew.dialog}
     </div>
   )
 }
@@ -604,11 +607,8 @@ function SortMenu({ sort, onChange }: { sort: GallerySort; onChange: (sort: Gall
   )
 }
 
-function NewArtifactMenu({ onStart, label }: { onStart: (type: ArtifactType) => void; label?: string }) {
+function NewArtifactMenu({ types, onStart, label }: { types: readonly MakeNewType[]; onStart: (type: MakeNewType) => void; label?: string }) {
   const { t } = useTranslation()
-  // ART-37: only the types the organisation allows
-  const allowedTypes: readonly string[] = useArtifactsPolicy().allowedTypes
-  const typeLabel = useArtifactTypeLabel()
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -624,12 +624,12 @@ function NewArtifactMenu({ onStart, label }: { onStart: (type: ArtifactType) => 
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuLabel>{t('artifacts.gallery.newArtifact')}</DropdownMenuLabel>
-        {NEW_ARTIFACT_TYPES.filter(type => allowedTypes.includes(type)).map(type => {
+        {types.map(type => {
           const Icon = artifactTypeIcon(type)
           return (
-            <DropdownMenuItem key={type} onSelect={() => onStart(type)}>
+            <DropdownMenuItem key={type} onSelect={() => onStart(type)} data-testid={`artifacts-gallery-new-${type}`}>
               <Icon aria-hidden />
-              {typeLabel(type)}
+              {t(`artifacts.makeNew.tile.${type}`)}
               {type === 'whiteboard' && <span className="ml-auto text-[11px] text-tertiary">{t('artifacts.gallery.beta')}</span>}
             </DropdownMenuItem>
           )

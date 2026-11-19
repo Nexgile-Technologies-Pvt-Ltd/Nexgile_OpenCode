@@ -669,7 +669,7 @@ The coordinator's system prompt is pinned per session (both backends; Pi warns w
 
 **Status:** done on Linux. E2E `apps/electron/e2e/artifacts-gallery.e2e.ts`; unit `apps/electron/src/renderer/components/artifacts/__tests__/artifact-gallery-model.test.ts` (tabs, search, filters, sort, stored state; ported from Nexgile-CodingAgent's `artifactGallery.spec.ts`).
 
-The sidebar row Artifacts sits where Pages was; the Pages home (`PagesHome`) is gone. A bare `pages` route (an old link or a saved place) lands on Artifacts; a page's own route (`pages/page/<slug>`) still opens the page view, whose Back now returns to Artifacts. Tests that opened a page from the Pages list use `openPageByName` from the harness. The + menu starts a chat with "Make a … artifact about" for six types until ART-29 (#262) adds its sheet; tab, search, filters, sort and view are kept per window and workspace in `sessionStorage`.
+The sidebar row Artifacts sits where Pages was; the Pages home (`PagesHome`) is gone. A bare `pages` route (an old link or a saved place) lands on Artifacts; a page's own route (`pages/page/<slug>`) still opens the page view, whose Back now returns to Artifacts. Tests that opened a page from the Pages list use `openPageByName` from the harness. The + menu opens ART-29's (#262) sheet for six types; tab, search, filters, sort and view are kept per window and workspace in `sessionStorage`.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
@@ -706,15 +706,18 @@ The sidebar row Artifacts sits where Pages was; the Pages home (`PagesHome`) is 
 
 ## #262 [ART-29] "Make something new": Docs, Slides, Sheets, Design, Data and Whiteboard tiles that start an artifact
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** done on Linux except 262.4, which waits on ART-35 (#268), whose Types allowed setting turns a type off (#268 itself waits on ART-20 #253 and ART-37 #270). E2E `apps/electron/e2e/artifacts-make-new.e2e.ts`; unit `packages/shared/src/artifacts/__tests__/blank.test.ts` (every Blank passes `create_artifact`'s content checks and field rules; the quickstart note).
+
+The row sits at the top of the gallery and of a project's Artifacts panel or tab (`MakeSomethingNew.tsx`). It folds, and stays folded (`localStorage`). A tile, or an item of the + menu, opens a sheet with "What should it be about?", three examples for the type, **Blank** and **Start**. Start opens a new chat that sends the words with `SendMessageOptions.artifactType`; the server adds a `<system-reminder>` with `<artifact_quickstart type="…" />` to that turn only (`packages/shared/src/artifacts/quickstart-note.ts`), which asks for `create_artifact { type }` (the guide) first. Blank (`packages/shared/src/artifacts/blank.ts`) makes an empty doc, sheet or board, or a starter deck (a title slide), design (one desktop frame) or dashboard (an empty table). A doc opens in edit mode (`artifactEditOnOpenAtom`). The gallery and the row are `data-tab-scope="local"`, so Tab walks their controls instead of jumping between the app's zones. The harness's sheet fixture is now in the sheet format (ART-30), so a scripted `create_artifact` with it passes the checks.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 262.1 | Each tile's Start opens a chat with the typed prompt; the recorded first tool call is `create_artifact` with that type. | ⏳ Open |
-| 262.2 | Blank Doc creates an empty doc and opens it in edit mode (after ART-39; until then opens the viewer). | ⏳ Open |
-| 262.3 | From a project's Artifacts tab, Start creates the chat in that project. | ⏳ Open |
-| 262.4 | With Whiteboard turned off, its tile is hidden. | ⏳ Open |
-| 262.5 | Tiles are buttons with accessible names and keyboard order matching the visual order. | ⏳ Open |
+| 262.1 | Each tile's Start opens a chat with the typed prompt; the recorded first tool call is `create_artifact` with that type. | ✅ e2e, all six types: the chat shows the words; the first request carries the note; the calls were `create_artifact {type}` only (its result is the guide, not an id), then `create_artifact` of that type; the card shows; one artifact per Start |
+| 262.2 | Blank Doc creates an empty doc and opens it in edit mode (after ART-39; until then opens the viewer). | ✅ e2e: "Untitled doc" with empty content opens in the viewer with the edit bar; typed text saves as version 2. The other five open in the viewer, drawn, not in edit mode |
+| 262.3 | From a project's Artifacts tab, Start creates the chat in that project. | ✅ e2e: from the project's Artifacts panel, the chat and its artifact belong to the project; the gallery filtered to that one project does the same |
+| 262.4 | With Whiteboard turned off, its tile is hidden. | ⏳ Waits on ART-35 (#268): the row shows only the types it is given (`makeNewTypesShown`) |
+| 262.5 | Tiles are buttons with accessible names and keyboard order matching the visual order. | ✅ e2e: six buttons named Docs, Slides, Sheets, Design, Data, "Whiteboard Beta"; Tab walks them in that order; axe clean on the sheet; baselines `art29-make-new-row-{light,dark}` |
+| 262.6 | The row folds and stays folded after a reload; the + menu offers the same list. | ✅ e2e |
 
 ## #263 [ART-30] Find artifacts fast: search palette, Ctrl+] reopens the latest, pins, Open in chat
 

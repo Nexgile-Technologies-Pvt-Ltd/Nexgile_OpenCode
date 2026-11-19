@@ -58,6 +58,7 @@ import { sourcesOnForSession, sourceSlugsOnForSession, skillCheckForSession } fr
 import { resolve } from 'path'
 import { openArtifactTurnNote } from '@nexgile/shared/artifacts/open-artifact'
 import { releaseSelectionGuardUnless } from '../../artifacts/selection-guards'
+import { artifactQuickstartTurnNote } from '@nexgile/shared/artifacts/quickstart-note'
 import { expandPromptCommand, promptCommandWithoutFolder } from './prompt-commands'
 
 /** `/agent-id …` naming a user or workspace agent of the session's project, or null. */
@@ -765,6 +766,9 @@ export async function sendMessage(
     // The artifact open beside the chat (ART-22): "make this shorter" applies to it
     const openArtifactNote = isCompactCommand ? null : openArtifactTurnNote(options?.openArtifact)
     if (openArtifactNote) turnContext.push(openArtifactNote)
+    // A "Make something new" tile's Start (ART-29): read the type's guide, then make one
+    const quickstartNote = isCompactCommand ? null : artifactQuickstartTurnNote(options?.artifactType)
+    if (quickstartNote) turnContext.push(quickstartNote)
     if (modelRoute) this.applyTurnModelRoute(managed, agent, userMessage, modelRoute, options?.optimisticMessageId)
     if (pluginPlan) turnContext.push(...pluginPlan.buildContext(managed.enabledSourceSlugs ?? []))
     // A /compact turn takes no context: text around it would become compaction instructions (a

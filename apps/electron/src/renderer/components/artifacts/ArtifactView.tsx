@@ -26,7 +26,7 @@ import {
   X,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { useAtomValue, useSetAtom } from 'jotai'
+import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { chatScrollTargetAtom } from '@/atoms/artifact-panel'
 import { useTranslation } from 'react-i18next'
 import { ARTIFACT_DRAFT_INTERVAL_MS, type ArtifactConfig, type ArtifactVersion } from '@nexgile/core/types'
@@ -38,7 +38,7 @@ import { useCompensateForStoplight } from '@/context/StoplightContext'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
 import { useTheme } from '@/hooks/useTheme'
-import { artifactsAtom } from '@/atoms/artifacts'
+import { artifactEditOnOpenAtom, artifactsAtom } from '@/atoms/artifacts'
 import { Button, IconButton } from '@/components/ui/button'
 import { ArtifactHistory } from './ArtifactHistory'
 import { ArtifactCompare } from './ArtifactCompare'
@@ -622,6 +622,14 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   }, [activeWorkspaceId, config, shown, content, exporters, t])
 
   const canEdit = writable && Boolean(editorKind) && !edit && tab === 'preview' && state.kind === 'ready' && content !== null && shownVersionN === current && viewing === current
+
+  // Blank Doc (ART-29) opens straight into editing, once
+  const [editOnOpen, setEditOnOpen] = useAtom(artifactEditOnOpenAtom)
+  React.useEffect(() => {
+    if (editOnOpen !== artifactId || !canEdit) return
+    setEditOnOpen(null)
+    startEditing()
+  }, [editOnOpen, artifactId, canEdit, setEditOnOpen, startEditing])
 
   // ------------------------------------------------------------------
   // Render

@@ -21,6 +21,7 @@ export const KEYS = {
   viewFilters: 'view-filters', // Per-view filter map: { [viewKey]: { statuses, labels } }
   expandedFolders: 'expanded-folders',
   collapsedSidebarItems: 'collapsed-sidebar-items',
+  artifactsMakeNewCollapsed: 'artifacts-make-new-collapsed', // Artifacts gallery: "Make something new" row folded (ART-29)
   historyView: 'history-view', // Sidebar history: { groupBy, sortBy, show } (workspace-scoped via suffix)
   chatGroupingMode: 'chat-grouping-mode', // How to group chats: 'date' | 'status'
   collapsedSessionGroups: 'collapsed-session-groups', // Collapsed group keys in session list
