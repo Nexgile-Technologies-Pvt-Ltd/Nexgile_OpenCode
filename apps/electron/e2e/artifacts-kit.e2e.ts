@@ -124,6 +124,7 @@ test('artifact kit: charts, maths, diagrams, code and fonts offline; licences li
   test.setTimeout(180_000)
   const { app, window, pageErrors } = await launch()
   await blockNetwork(app)
+  await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'light' })
   await enterWithoutConnection(window)
   await window.setViewportSize({ width: 1280, height: 860 }).catch(() => {})
 
@@ -161,10 +162,13 @@ test('artifact kit: charts, maths, diagrams, code and fonts offline; licences li
 
   await window.waitForTimeout(400)
   await window.screenshot({ path: test.info().outputPath('kit-page-light.png') })
-  await window.emulateMedia({ colorScheme: 'dark' })
+  // The app goes dark: the page follows it (ART-12 sets the frame's prefers-color-scheme from the app)
+  await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'dark' })
+  await expect(window.locator('iframe[title="Bakery week"]')).toHaveAttribute('data-theme', 'dark')
+  await expect.poll(() => frame.locator('body').evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(27, 25, 21)')
   await window.waitForTimeout(400)
   await window.screenshot({ path: test.info().outputPath('kit-page-dark.png') })
-  await window.emulateMedia({ colorScheme: 'light' })
+  await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'light' })
 
   // Settings → About → Licences: every manifest entry
   await openSettingsPage(window, 'App')

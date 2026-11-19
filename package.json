@@ -42,6 +42,7 @@
     "lint:electron": "cd apps/electron && bun run lint",
     "lint:shared": "cd packages/shared && npx eslint .",
     "lint:ui": "cd packages/ui && npx eslint .",
+    "artifacts:theme": "bun run scripts/build-artifact-theme.ts",
     "lint:i18n:parity": "bun run scripts/check-i18n-parity.ts",
     "lint:i18n:coverage": "bun run scripts/check-i18n-coverage.ts",
     "sort-locales": "bun scripts/sort-locales.ts",

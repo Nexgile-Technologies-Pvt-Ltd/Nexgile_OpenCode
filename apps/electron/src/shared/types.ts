@@ -545,6 +545,8 @@ export interface ElectronAPI {
 
   // Theme
   getSystemTheme(): Promise<boolean>
+  /** Light or dark for this window's artifact frames (sandboxed pages), or null to follow the system (ART-12). */
+  setArtifactFrameTheme(theme: 'light' | 'dark' | null): Promise<boolean>
   onSystemThemeChange(callback: (isDark: boolean) => void): () => void
 
   // System

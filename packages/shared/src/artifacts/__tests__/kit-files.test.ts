@@ -90,8 +90,8 @@ describe('what the guidance names', () => {
   const named = [...ARTIFACT_KIT_GUIDANCE.matchAll(/kit:([\w./-]+\.(?:js|css|woff2))\b/g)].map(match => match[1]!)
 
   it('is in the kit, every file of it', () => {
-    // Eight library files and the twelve font stylesheets
-    expect(new Set(named).size).toBe(20)
+    // Nine library files and the twelve font stylesheets
+    expect(new Set(named).size).toBe(21)
     for (const file of named) expect(byFile.has(file), file).toBe(true)
   })
 
@@ -102,7 +102,7 @@ describe('what the guidance names', () => {
         expect(entry.version, file).toBe(entry.source.startsWith('npm:') ? library.version : '1.0.0')
         expect(named, file).toContain(file)
       }
-      if (library.name !== 'Nexgile kit stylesheet') expect(ARTIFACT_KIT_GUIDANCE).toContain(`${library.name} ${library.version}`)
+      if (library.license !== 'Apache-2.0') expect(ARTIFACT_KIT_GUIDANCE).toContain(`${library.name} ${library.version}`)
     }
   })
 

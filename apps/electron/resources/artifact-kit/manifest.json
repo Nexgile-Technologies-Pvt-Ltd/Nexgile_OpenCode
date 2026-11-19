@@ -588,6 +588,14 @@
 			"sha256": "0858617aa7838ea8c989b4c532e970b147e5ef9ef50804658cda6c224ffd498c"
 		},
 		{
+			"file": "artifact-theme.css",
+			"name": "Nexgile artifact theme (design tokens and base classes)",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (generated from packages/shared/src/artifacts/design-tokens.ts)",
+			"sha256": "cca931efca5676fb50802cbf16d52897476e19e12def60500a3ad51abe733bfb"
+		},
+		{
 			"file": "mermaid.js",
 			"name": "Mermaid",
 			"version": "11.10.0",

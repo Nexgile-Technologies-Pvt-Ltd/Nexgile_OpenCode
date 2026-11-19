@@ -326,3 +326,6 @@ export {
   Icon_Inbox,
   type IconProps,
 } from './components/icons'
+
+// Artifacts: document chrome, designed states, the scoped artifact theme (ART-12)
+export * from './components/artifacts'

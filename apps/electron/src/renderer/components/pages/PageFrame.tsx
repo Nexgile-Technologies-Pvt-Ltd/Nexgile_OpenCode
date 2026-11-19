@@ -29,6 +29,7 @@ import {
   type PageGrantRequestEntry,
   type PageGrantSummary,
 } from '../../../shared/page-bridge'
+import type { ArtifactTheme } from '@nexgile/shared/artifacts/design-tokens'
 import { PageGrantRequestDialog } from './PageGrantRequestDialog'
 
 /**
@@ -68,6 +69,14 @@ interface PageFrameProps {
    * replacement snapshots via `data` messages when this prop changes.
    */
   snapshot: PageDataSnapshot | null
+  /**
+   * The theme the page shows in (ART-12): the app's, or the view's own choice. The frame runs in a process
+   * of its own, so PageView has the main process set what it answers to `prefers-color-scheme`
+   * (`setArtifactFrameTheme`): a page written to the contract (light on :root, dark under
+   * prefers-color-scheme) switches without a reload. The iframe also carries the theme as `data-theme`,
+   * `color-scheme` and its paper background. A page that sets its own colours and no dark ones keeps them.
+   */
+  theme: ArtifactTheme
   className?: string
 }
 
@@ -76,12 +85,12 @@ function sandboxForKind(kind: PageKind): string {
 }
 
 /**
- * The page's own canvas, not app chrome: authored pages (see the starter template in
- * resources/docs/pages.md) set dark text on an unset background, so the frame keeps a
- * white canvas in every theme and mode. The chrome around it (PageView) uses roles.
+ * The frame's own background is the artifact paper of its theme (`data-art-theme` on the iframe takes the
+ * scoped `--art-*` tokens). A page whose scheme is not the frame's (one that sets dark text on an unset
+ * background and declares no dark colours) gets the browser's opaque canvas of its own scheme instead, so
+ * older pages still show on white in dark mode.
  */
-// eslint-disable-next-line craft-styles/no-raw-palette-colors -- page canvas, see above
-const PAGE_CANVAS_CLASS = 'h-full w-full border-0 bg-white'
+const PAGE_CANVAS_CLASS = 'h-full w-full border-0'
 
 /** Transient user activation, propagated from clicks inside the frame. */
 function hasUserActivation(): boolean {
@@ -96,7 +105,7 @@ function descriptorSignature(d: PageActionDescriptor): string {
   return `api:${d.sourceSlug}:${d.method}:${d.pathPattern}`
 }
 
-export function PageFrame({ workspaceId, page, lease, content, snapshot, className }: PageFrameProps) {
+export function PageFrame({ workspaceId, page, lease, content, snapshot, theme, className }: PageFrameProps) {
   const { t } = useTranslation()
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const snapshotRef = useRef(snapshot)
@@ -332,6 +341,9 @@ export function PageFrame({ workspaceId, page, lease, content, snapshot, classNa
         srcDoc={content}
         onLoad={postInit}
         className={className ?? PAGE_CANVAS_CLASS}
+        data-theme={theme}
+        data-art-theme={theme}
+        style={{ colorScheme: theme, background: 'var(--art-paper)' }}
       />
       <PageGrantRequestDialog
         pageName={page.config.name}
