@@ -14,6 +14,7 @@ export { MarkdownSpreadsheetBlock, type MarkdownSpreadsheetBlockProps } from './
 export { MarkdownImageBlock, type MarkdownImageBlockProps } from './MarkdownImageBlock'
 export { MarkdownDocBlock, type MarkdownDocBlockProps } from './MarkdownDocBlock'
 export { MarkdownSlidesBlock, MarkdownDesignBlock, type MarkdownCanvasBlockProps } from './MarkdownCanvasBlock'
+export { MarkdownDashboardBlock, type MarkdownDashboardBlockProps } from './MarkdownDashboardBlock'
 export {
   parseMarkdownPreviewSpec,
   normalizePreviewItems,

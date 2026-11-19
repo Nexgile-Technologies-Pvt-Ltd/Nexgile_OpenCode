@@ -41,8 +41,11 @@ export const ARTIFACTS_GUIDE_FILE = 'artifacts.md';
 export const artifactTypeGuideFile = (type: ArtifactGuideType): string => `artifact-types/${type}.md`;
 export const artifactTemplateFile = (name: ArtifactTemplateName): string => `artifact-templates/${name}.html`;
 
-/** Types whose quickstart carries the whole artifacts guide too: they are pages (the contract applies in full). */
-const PAGE_TYPES: ReadonlySet<ArtifactGuideType> = new Set(['html', 'data']);
+/**
+ * Types whose quickstart carries the whole artifacts guide too: they are pages (the contract applies in full).
+ * A `data` artifact is JSON the app draws (ART-34), not a page.
+ */
+const PAGE_TYPES: ReadonlySet<ArtifactGuideType> = new Set(['html']);
 
 export const isArtifactGuideType = isArtifactType;
 

@@ -84,7 +84,7 @@ describe('type guides and quickstart', () => {
   it('gives a page type the whole artifacts guide after its own', () => {
     const guide = getArtifactsGuide(options);
     expect(artifactQuickstart('html', options)).toContain(guide);
-    expect(artifactQuickstart('data', options)).toContain(guide);
+    expect(artifactQuickstart('data', options)).not.toContain(guide);
     expect(artifactQuickstart('doc', options)).not.toContain(guide);
     expect(artifactQuickstart('doc', options)).toContain('~/.nexgile/docs/artifacts.md');
   });

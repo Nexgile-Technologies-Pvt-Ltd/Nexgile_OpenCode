@@ -848,7 +848,8 @@ For slide decks and presentations, write a \`slides\` fenced block; for posters,
 
 - Slides: \`{ "title", "theme", "slides": [{ "layout", "title", "bullets", "chart", "notes", "elements" }] }\`. Layouts: title, section, bullets, two-column, image, chart, quote, stats, blank.
 - Designs: \`{ "title", "frames": [{ "name", "preset" or "width"/"height", "elements": [...] }] }\`. Elements: text, shape, image, chart, table, positioned in px.
-- Read \`${DOC_REFS.slidesAndDesigns}\` before the first one in a session.`;
+- Read \`${DOC_REFS.slidesAndDesigns}\` before the first one in a session.
+- Dashboards of numbers (KPIs, charts, tables): a \`dashboard\` fenced block holding the \`data\` artifact's JSON, \`{ "title", "tiles": [{ "kind": "kpi" | "chart" | "table", … }], "data": { "tables" } }\`; read \`${DOC_REFS.artifactTypes}data.md\` first.`;
 
 /** `## LLM Tool` (both base prompts): when `call_llm` fits and when it doesn't. */
 const LLM_TOOL_SECTION = `## LLM Tool (\`call_llm\`)

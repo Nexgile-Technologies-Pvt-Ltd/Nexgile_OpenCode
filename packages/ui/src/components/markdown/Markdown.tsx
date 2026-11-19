@@ -20,6 +20,7 @@ import { MarkdownLatexBlock } from './MarkdownLatexBlock'
 import { MarkdownPdfBlock } from './LazyMarkdownPdfBlock'
 import { MarkdownDocBlock } from './MarkdownDocBlock'
 import { MarkdownDesignBlock, MarkdownSlidesBlock } from './MarkdownCanvasBlock'
+import { MarkdownDashboardBlock } from './MarkdownDashboardBlock'
 import { preprocessLinks } from './linkify'
 import { resolveMarkdownLinkTarget } from './link-target'
 import remarkCollapsibleSections from './remarkCollapsibleSections'
@@ -333,6 +334,10 @@ function createComponents(
           if (match?.[1] === 'design') {
             return wrapBlock('design', code, <MarkdownDesignBlock code={code} className="my-2" />, props.node?.position)
           }
+          // Dashboards (a data artifact's KPIs, charts and tables)
+          if (match?.[1] === 'dashboard') {
+            return wrapBlock('dashboard', code, <MarkdownDashboardBlock code={code} className="my-2" />, props.node?.position)
+          }
           // HTML preview blocks → sandboxed iframe
           if (match?.[1] === 'html-preview' && isPreviewEnabled('html-preview')) {
             return wrapBlock('html-preview', code, <MarkdownHtmlBlock code={code} className="my-2" />, props.node?.position)
@@ -477,6 +482,10 @@ function createComponents(
         }
         if (match?.[1] === 'design') {
           return wrapBlock('design', code, <MarkdownDesignBlock code={code} className="my-2" />, props.node?.position)
+        }
+        // Dashboards (a data artifact's KPIs, charts and tables)
+        if (match?.[1] === 'dashboard') {
+          return wrapBlock('dashboard', code, <MarkdownDashboardBlock code={code} className="my-2" />, props.node?.position)
         }
         // HTML preview blocks → sandboxed iframe
         if (match?.[1] === 'html-preview' && isPreviewEnabled('html-preview')) {

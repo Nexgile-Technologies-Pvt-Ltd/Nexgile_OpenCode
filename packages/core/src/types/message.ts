@@ -150,7 +150,8 @@ export type AnnotationBlockType =
   | 'pdf-preview'
   | 'html-preview'
   | 'slides'
-  | 'design';
+  | 'design'
+  | 'dashboard';
 
 /**
  * Selector union used to anchor an annotation target.

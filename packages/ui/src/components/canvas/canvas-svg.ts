@@ -18,6 +18,8 @@ import type {
   TableElement,
   TextElement,
 } from './canvas-spec'
+import { renderChartSvg } from '../charts/chart-svg'
+import type { ChartSpec } from '../charts/chart-spec'
 
 /** Resolved image data: element `src` (a local path) → data:image URL. */
 export type ImageDataMap = ReadonlyMap<string, string>
@@ -151,189 +153,34 @@ function renderImage(el: ImageElement, opts: RenderOptions, defs: string[]): str
 
 // ── Charts ───────────────────────────────────────────────────────────────────
 
-function niceStep(range: number, targetTicks: number): number {
-  const raw = range / Math.max(1, targetTicks)
-  const power = Math.pow(10, Math.floor(Math.log10(raw)))
-  const fraction = raw / power
-  const nice = fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 2.5 ? 2.5 : fraction <= 5 ? 5 : 10
-  return nice * power
-}
-
-/** Axis ticks that include zero and cover [min, max]. */
-export function axisTicks(min: number, max: number, target = 5): number[] {
-  const lo = Math.min(0, min)
-  const hi = Math.max(0, max)
-  if (hi === lo) return [0, 1]
-  const step = niceStep(hi - lo, target)
-  const start = Math.floor(lo / step) * step
-  const ticks: number[] = []
-  for (let v = start; v <= hi + step * 0.5 && ticks.length < 50; v += step) ticks.push(Math.round(v / step) * step)
-  if (ticks[ticks.length - 1]! < hi) ticks.push(ticks[ticks.length - 1]! + step)
-  return ticks
-}
-
-/** 1234 → "1.2K", 2500000 → "2.5M". */
-export function compactNumber(value: number): string {
-  const abs = Math.abs(value)
-  const fmt = (v: number, suffix: string) => `${Number(v.toFixed(Math.abs(v) < 10 ? 1 : 0))}${suffix}`
-  if (abs >= 1e12) return fmt(value / 1e12, 'T')
-  if (abs >= 1e9) return fmt(value / 1e9, 'B')
-  if (abs >= 1e6) return fmt(value / 1e6, 'M')
-  if (abs >= 1e4) return fmt(value / 1e3, 'K')
-  return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(2)))
-}
-
-function svgText(x: number, y: number, text: string, el: ChartElement, font: string, extra = ''): string {
-  return `<text x="${n(x)}" y="${n(y)}" font-family="${escapeXml(fontCss(font))}" font-size="${n(el.fontSize)}" fill="${el.textColor}"${extra}>${escapeXml(text)}</text>`
-}
-
-function truncate(text: string, maxChars: number): string {
-  return text.length > maxChars ? text.slice(0, Math.max(1, maxChars - 1)) + '…' : text
-}
-
-function renderLegend(el: ChartElement, font: string, items: Array<{ name: string; color: string }>, x: number, y: number, width: number): string {
-  const fs = el.fontSize * 0.85
-  const parts: string[] = []
-  let cx = x
-  let cy = y
-  for (const item of items) {
-    const label = truncate(item.name, 28)
-    const itemW = fs * 1.4 + label.length * fs * 0.55 + fs * 1.2
-    if (cx + itemW > x + width && cx > x) {
-      cx = x
-      cy += fs * 1.6
-    }
-    parts.push(`<rect x="${n(cx)}" y="${n(cy - fs * 0.8)}" width="${n(fs * 0.9)}" height="${n(fs * 0.9)}" rx="2" fill="${item.color}"/>`)
-    parts.push(`<text x="${n(cx + fs * 1.3)}" y="${n(cy)}" font-family="${escapeXml(fontCss(font))}" font-size="${n(fs)}" fill="${el.textColor}">${escapeXml(label)}</text>`)
-    cx += itemW
-  }
-  return parts.join('')
-}
-
-function legendHeight(el: ChartElement, count: number, width: number): number {
-  if (!el.showLegend) return 0
-  const fs = el.fontSize * 0.85
-  const perRow = Math.max(1, Math.floor(width / (fs * 14)))
-  return Math.ceil(count / perRow) * fs * 1.6 + fs * 0.6
-}
-
-function renderCartesian(el: ChartElement, font: string, x0: number, y0: number, w: number, h: number): string {
-  const parts: string[] = []
-  const values = el.series.flatMap(s => s.values)
-  const ticks = axisTicks(Math.min(...values, 0), Math.max(...values, 0))
-  const lo = ticks[0]!
-  const hi = ticks[ticks.length - 1]!
-  const axisW = Math.max(...ticks.map(t => compactNumber(t).length)) * el.fontSize * 0.6 + 10
-  const labelH = el.fontSize * 1.8
-  const plotX = x0 + axisW
-  const plotW = Math.max(10, w - axisW)
-  const plotH = Math.max(10, h - labelH)
-  const yOf = (v: number) => y0 + plotH - ((v - lo) / (hi - lo)) * plotH
-
-  for (const t of ticks) {
-    const y = yOf(t)
-    parts.push(`<line x1="${n(plotX)}" y1="${n(y)}" x2="${n(plotX + plotW)}" y2="${n(y)}" stroke="${el.gridColor}" stroke-width="1"/>`)
-    parts.push(svgText(plotX - 8, y, compactNumber(t), el, font, ' text-anchor="end" dominant-baseline="middle"'))
-  }
-
-  const count = el.labels.length
-  const slot = plotW / Math.max(1, count)
-  const maxLabelChars = Math.max(3, Math.floor(slot / (el.fontSize * 0.55)))
-  el.labels.forEach((label, i) => {
-    parts.push(svgText(plotX + slot * (i + 0.5), y0 + plotH + el.fontSize * 1.3, truncate(label, maxLabelChars), el, font, ' text-anchor="middle"'))
-  })
-
-  if (el.chart === 'bar') {
-    const groupW = slot * 0.72
-    const barW = groupW / el.series.length
-    el.series.forEach((s, si) => {
-      s.values.forEach((v, i) => {
-        const x = plotX + slot * i + (slot - groupW) / 2 + si * barW
-        const y = Math.min(yOf(v), yOf(0))
-        const bh = Math.abs(yOf(v) - yOf(0))
-        parts.push(`<rect x="${n(x + barW * 0.06)}" y="${n(y)}" width="${n(barW * 0.88)}" height="${n(Math.max(bh, 0.5))}" rx="${n(Math.min(4, barW * 0.15))}" fill="${s.color}"/>`)
-        if (el.showValues) parts.push(svgText(x + barW / 2, v >= 0 ? y - 6 : y + bh + el.fontSize, compactNumber(v), el, font, ' text-anchor="middle"'))
-      })
-    })
-  } else {
-    el.series.forEach(s => {
-      const pts = s.values.map((v, i) => `${n(plotX + slot * (i + 0.5))},${n(yOf(v))}`)
-      parts.push(`<polyline points="${pts.join(' ')}" fill="none" stroke="${s.color}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`)
-      s.values.forEach((v, i) => {
-        const cx = plotX + slot * (i + 0.5)
-        parts.push(`<circle cx="${n(cx)}" cy="${n(yOf(v))}" r="4" fill="${s.color}"/>`)
-        if (el.showValues) parts.push(svgText(cx, yOf(v) - 10, compactNumber(v), el, font, ' text-anchor="middle"'))
-      })
-    })
-  }
-  parts.push(`<line x1="${n(plotX)}" y1="${n(yOf(0))}" x2="${n(plotX + plotW)}" y2="${n(yOf(0))}" stroke="${el.textColor}" stroke-opacity="0.4" stroke-width="1.5"/>`)
-  return parts.join('')
-}
-
-function arcPath(cx: number, cy: number, r: number, inner: number, a0: number, a1: number): string {
-  const large = a1 - a0 > Math.PI ? 1 : 0
-  const p = (radius: number, a: number) => `${n(cx + radius * Math.sin(a))},${n(cy - radius * Math.cos(a))}`
-  if (a1 - a0 >= Math.PI * 2 - 1e-6) {
-    // Full circle: two half arcs (a single arc with equal endpoints draws nothing).
-    const outer = `M${p(r, 0)} A${n(r)},${n(r)} 0 1 1 ${p(r, Math.PI)} A${n(r)},${n(r)} 0 1 1 ${p(r, 0)}`
-    return inner > 0 ? `${outer} M${p(inner, 0)} A${n(inner)},${n(inner)} 0 1 0 ${p(inner, Math.PI)} A${n(inner)},${n(inner)} 0 1 0 ${p(inner, 0)} Z` : `${outer} Z`
-  }
-  if (inner <= 0) return `M${n(cx)},${n(cy)} L${p(r, a0)} A${n(r)},${n(r)} 0 ${large} 1 ${p(r, a1)} Z`
-  return `M${p(r, a0)} A${n(r)},${n(r)} 0 ${large} 1 ${p(r, a1)} L${p(inner, a1)} A${n(inner)},${n(inner)} 0 ${large} 0 ${p(inner, a0)} Z`
-}
-
-function renderPie(el: ChartElement, font: string, x0: number, y0: number, w: number, h: number, palette: string[]): string {
-  const values = (el.series[0]?.values ?? []).map(v => Math.max(0, v))
-  const total = values.reduce((a, b) => a + b, 0)
-  const r = Math.max(4, Math.min(w, h) / 2 - 4)
-  const cx = x0 + w / 2
-  const cy = y0 + h / 2
-  const inner = el.chart === 'donut' ? r * 0.58 : 0
-  if (total <= 0) return `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="${el.gridColor}"/>`
-  const parts: string[] = []
-  let a = 0
-  values.forEach((v, i) => {
-    if (v <= 0) return
-    const sweep = (v / total) * Math.PI * 2
-    parts.push(`<path d="${arcPath(cx, cy, r, inner, a, a + sweep)}" fill="${palette[i % palette.length]}" fill-rule="evenodd" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1.5"/>`)
-    if (el.showValues && sweep > 0.25) {
-      const mid = a + sweep / 2
-      const lr = inner > 0 ? (r + inner) / 2 : r * 0.62
-      parts.push(svgText(cx + lr * Math.sin(mid), cy - lr * Math.cos(mid), `${Math.round((v / total) * 100)}%`, { ...el, textColor: '#FFFFFF' }, font, ' text-anchor="middle" dominant-baseline="middle" font-weight="700"'))
-    }
-    a += sweep
-  })
-  return parts.join('')
-}
-
-/** Colors for the slices of a pie/donut: the series' own color first, then the series palette order. */
-function pieColors(el: ChartElement): string[] {
-  return el.labels.map((_, i) => el.series[i]?.color ?? DEFAULT_SLICE_COLORS[i % DEFAULT_SLICE_COLORS.length]!)
-}
+// One chart drawing for the app (ART-34): the canvas chart element is drawn by the dashboards' renderer.
+export { axisTicks, compactNumber } from '../charts/chart-svg'
 
 const DEFAULT_SLICE_COLORS = ['#4F46E5', '#0EA5E9', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#14B8A6']
 
+/** The chart spec a canvas chart element draws. */
+export function chartSpecOfElement(el: ChartElement): ChartSpec {
+  return {
+    kind: el.chart,
+    ...(el.title && { title: el.title }),
+    labels: el.labels,
+    series: el.series.map(s => ({ name: s.name, values: s.values, color: s.color })),
+    showValues: el.showValues,
+    showLegend: el.showLegend,
+    ...(el.xLabel && { xLabel: el.xLabel }),
+    ...(el.yLabel && { yLabel: el.yLabel }),
+    ...(el.unit && { unit: el.unit }),
+  }
+}
+
 /** Draws a chart with its top-left corner at (x, y) of the given size. */
 export function renderChartBody(el: ChartElement, font: string, palette?: string[]): string {
-  const parts: string[] = []
-  const pad = 8
-  let top = el.y + pad
-  if (el.title) {
-    parts.push(svgText(el.x + el.w / 2, top + el.fontSize * 1.05, el.title, el, font, ' text-anchor="middle" font-weight="700"'))
-    top += el.fontSize * 1.9
-  }
-  const innerW = el.w - pad * 2
-  const isPie = el.chart === 'pie' || el.chart === 'donut'
-  const colors = isPie ? (palette && palette.length > 0 ? palette : pieColors(el)) : []
-  const legendItems = isPie
-    ? el.labels.map((name, i) => ({ name, color: colors[i % colors.length]! }))
-    : el.series.map(s => ({ name: s.name, color: s.color }))
-  const lh = legendHeight(el, legendItems.length, innerW)
-  const bodyH = el.y + el.h - pad - lh - top
-  if (isPie) parts.push(renderPie(el, font, el.x + pad, top, innerW, bodyH, colors))
-  else parts.push(renderCartesian(el, font, el.x + pad, top, innerW, bodyH))
-  if (lh > 0) parts.push(renderLegend(el, font, legendItems, el.x + pad, el.y + el.h - pad - lh + el.fontSize * 0.95, innerW))
-  return parts.join('')
+  const fromPalette = !!palette && palette.length > 0
+  return renderChartSvg(
+    chartSpecOfElement(el),
+    { x: el.x, y: el.y, w: el.w, h: el.h },
+    { fontFamily: font, fontSize: el.fontSize, textColor: el.textColor, gridColor: el.gridColor, palette: fromPalette ? palette : DEFAULT_SLICE_COLORS, slicesFromPalette: fromPalette },
+  ).svg
 }
 
 function renderChart(el: ChartElement, opts: RenderOptions): string {
