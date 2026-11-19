@@ -7,8 +7,10 @@
  * - The project chat fills the page (`ProjectChatColumn`). Its own `/` commands run here
  *   (`runCommand`, `project-chat-commands.ts`): each opens a part of the project or the app.
  * - A panel at its right shows the threads list (`ProjectThreadsPanel`, with the project's plain
- *   chats), a thread (`ThreadPane`: "Threads › title"), the Library (files and links), the
- *   scheduled tasks, the `/btw` side questions, or Compare side by side. It can fill the page
+ *   chats), a thread (`ThreadPane`: "Threads › title"), the Library (artifacts, files and links), the
+ *   project's Artifacts (ART-25: the gallery's cards with a thread filter), one artifact (its side
+ *   panel: an artifact card anywhere on the page opens there), the scheduled tasks, the `/btw` side
+ *   questions, or Compare side by side. It can fill the page
  *   (Expand) and closes with ✕; a thread's card or link in the chat opens the thread in it.
  * - Settings open as a pop-up (`ProjectSettingsDialog`).
  * - A thread's browser opens at the right of the thread's chat, and the panel widens for both: most
@@ -29,6 +31,7 @@ import {
   ArchiveRestore,
   CalendarClock,
   ChevronDown,
+  Layers,
   Library,
   ListTodo,
   Loader2,
@@ -68,6 +71,7 @@ import {
   projectChatPickerRequestAtom,
   projectOpenThreadAtom,
   projectPageTabRequestAtom,
+  projectArtifactAtom,
   projectPanelAtom,
   projectRenameRequestAtom,
   projectSettingsOpenAtom,
@@ -83,6 +87,9 @@ import { useProjectActions } from '@/components/projects/ProjectActions'
 import { canDeleteProject, isProjectArchived } from '@/components/projects/project-archive'
 import { ProjectRunBar } from '@/components/projects/ProjectEnvironment'
 import { ProjectLibrarySection } from '@/components/projects/ProjectLibrary'
+import { ProjectArtifactLinks, ProjectArtifactsGrid } from '@/components/projects/ProjectArtifacts'
+import { ArtifactView } from '@/components/artifacts/ArtifactView'
+import { ArtifactPanelContext, type ArtifactPanelOpener } from '@/components/artifacts/artifact-open'
 import { ProjectLinksSection } from '@/components/projects/ProjectLinks'
 import { ProjectSchedulesSection } from '@/components/projects/ProjectSchedules'
 import { LoadError, ProjectChatColumn, stopThread, useProjectThreads } from '@/components/projects/threads/ProjectThreadsTabs'
@@ -115,6 +122,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   const [panes, setPanes] = useAtom(projectOpenThreadAtom)
   const [panels, setPanels] = useAtom(projectPanelAtom)
   const [settings, setSettings] = useAtom(projectSettingsOpenAtom)
+  const [artifactTargets, setArtifactTargets] = useAtom(projectArtifactAtom)
   const [tabRequest, setTabRequest] = useAtom(projectPageTabRequestAtom)
   const [expanded, setExpanded] = useState(false)
   // THR-17: threads side by side, filling the page (also from a thread's menu in the threads list).
@@ -175,6 +183,17 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     setCompared(null)
     setPanel(next)
   }, [panel, pane, compared, closePanel, setPane, setPanel])
+  // ART-25: an artifact card anywhere on the page (a report, a thread's pane, the Artifacts panel,
+  // the Library) opens the artifact in the project's panel, as a chat's cards open its side panel.
+  const artifactTarget = artifactTargets[slug]
+  const artifactOpener = useMemo<ArtifactPanelOpener>(() => ({
+    open(target) {
+      setArtifactTargets(prev => ({ ...prev, [slug]: target }))
+      setPane(undefined)
+      setCompared(null)
+      setPanel('artifact')
+    },
+  }), [setArtifactTargets, slug, setPane, setPanel, setCompared])
   const backToList = useCallback(() => {
     setPane(undefined)
     setCompared(null)
@@ -190,6 +209,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     if (tabRequest.tab === 'threads' || tabRequest.tab === 'overview') showPanel('threads', false)
     else if (tabRequest.tab === 'schedules') showPanel('schedules', false)
     else if (tabRequest.tab === 'context') showPanel('library', false)
+    else if (tabRequest.tab === 'artifacts') showPanel('artifacts', false)
     else if (tabRequest.tab === 'settings') openSettings()
     setTabRequest(null)
   }, [tabRequest, slug, showPanel, openSettings, setTabRequest])
@@ -416,9 +436,32 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
         onClose={closePanel}
       />
     )
+  } else if (panel === 'artifact' && artifactTarget) {
+    // ART-25: the artifact a card opened, as a chat's side panel shows it
+    panelContent = (
+      <div className="flex h-full min-h-0 flex-col" data-testid="artifact-side-panel" data-artifact-id={artifactTarget.id}>
+        <ArtifactView
+          key={`${artifactTarget.id}@${artifactTarget.version ?? 'latest'}`}
+          artifactId={artifactTarget.id}
+          version={artifactTarget.version}
+          surface="panel"
+          onClose={closePanel}
+        />
+      </div>
+    )
+  } else if (panel === 'artifacts') {
+    panelContent = frame(t('projectArtifacts.title'), 'artifacts-panel', (
+      <ProjectArtifactsGrid
+        workspaceId={workspaceId}
+        project={project.config.id}
+        threads={state?.threads ?? []}
+        reloadKey={(state?.threads ?? []).map(th => th.lastReport?.at ?? '').join('|')}
+      />
+    ))
   } else if (panel === 'library') {
     panelContent = frame(t('projectWorkspace.library'), 'library-panel', (
       <>
+        <ProjectArtifactLinks workspaceId={workspaceId} project={project.config.id} />
         <ProjectLibrarySection workspaceId={workspaceId} projectSlug={slug} threadsEnabled reloadKey={(state?.threads ?? []).map(th => th.lastReport?.at ?? '').join('|')} />
         <ProjectLinksSection workspaceId={workspaceId} project={project} />
       </>
@@ -526,6 +569,16 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
       <IconButton
         tooltipSide="bottom"
         size="md"
+        aria-label={t('projectArtifacts.title')}
+        tooltip
+        aria-pressed={panel === 'artifacts' && !paneThread && !compared}
+        icon={<Layers className="size-4" />}
+        onClick={() => showPanel('artifacts')}
+        data-testid="project-artifacts-button"
+      />
+      <IconButton
+        tooltipSide="bottom"
+        size="md"
         aria-label={t('projectWorkspace.library')}
         tooltip
         aria-pressed={panel === 'library' && !paneThread && !compared}
@@ -562,6 +615,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   )
 
   return (
+    <ArtifactPanelContext.Provider value={artifactOpener}>
     <div className="flex h-full min-h-0 flex-col" data-testid="project-workspace" data-project-slug={slug}>
       {/* A hairline under the title row, as the session view's when content scrolls under it. */}
       <PanelHeader titleRow={headerTitle} actions={headerActions} className="border-b border-subtle" />
@@ -653,5 +707,6 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
         placeholder={t('projectsList.createDialogNamePlaceholder')}
       />
     </div>
+    </ArtifactPanelContext.Provider>
   )
 }

@@ -132,6 +132,7 @@
     "./artifacts/open-artifact": "./src/artifacts/open-artifact.ts",
     "./artifacts/save-from-chat": "./src/artifacts/save-from-chat.ts",
     "./artifacts/version-diff": "./src/artifacts/version-diff.ts",
+    "./artifacts/project-artifacts": "./src/artifacts/project-artifacts.ts",
     "./sources": "./src/sources/index.ts",
     "./mcp-config": "./src/mcp-config/index.ts",
     "./mcp-config/types": "./src/mcp-config/types.ts",

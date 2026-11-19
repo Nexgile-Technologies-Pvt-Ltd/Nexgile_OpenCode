@@ -635,16 +635,23 @@ Screenshots: `art19-checks-v2-light.png`, `art19-checks-v1-light.png`, `art19-ch
 
 ## #258 [ART-25] Artifacts in projects and threads: thread reports, project Artifacts tab, coordinator and Library
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** done on Linux. E2E `apps/electron/e2e/artifacts-projects-threads.e2e.ts` (fake model: the coordinator starts one worktree thread, the thread calls `create_artifact` then `report_to_project` with `artifacts: [id]`); units `packages/shared/src/artifacts/__tests__/project-artifacts.test.ts` and `packages/server-core/src/artifacts/__tests__/service.test.ts` (`listForProject`).
+
+The coordinator's system prompt is pinned per session (both backends; Pi warns when the pinned project context drifts), so the project's artifacts ride each coordinator wake as `<project_artifacts>` (after `<recent_chat>`), and the coordinator's prompt says what that part is. Every other project session gets them only through `list_artifacts`.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 258.1 | A thread scripted to create a doc and report it with `artifacts: [id]` shows the artifact card on its report card in the project chat; click opens the side panel. | ⏳ Open |
-| 258.2 | The project's Artifacts tab lists it; filtering by the thread shows only its artifacts. | ⏳ Open |
-| 258.3 | The coordinator's next recorded system prompt names the artifact with its id. | ⏳ Open |
-| 258.4 | Removing the thread's worktree and resolving the thread keeps the artifact openable. | ⏳ Open |
-| 258.5 | Rewinding the thread before the update keeps v2 in history and the earlier card still opens v1. | ⏳ Open |
-| 258.6 | The Library lists the artifact as a link; opening it opens the viewer. | ⏳ Open |
+| 258.1 | A thread scripted to create a doc and report it with `artifacts: [id]` shows the artifact card on its report card in the project chat; click opens the side panel. | ✅ e2e: compact card in `thread-report-artifacts` (v1, "Created"); Open shows it in the project's `artifact-side-panel` |
+| 258.2 | The project's Artifacts tab lists it; filtering by the thread shows only its artifacts. | ✅ e2e: Artifacts panel (header button) lists 2 cards (thread's and a project chat's); filter "Competitor table" keeps 1, "Project chat and chats" keeps the other; axe clean |
+| 258.3 | The coordinator's next recorded system prompt names the artifact with its id. | ✅ e2e: the coordinator request woken by the report carries `<project_artifacts count="2">` with `"Competitor table" (doc, id …, version 1, made by thread "Competitor table")`; its system prompt describes the part. Unit: cap 30, newest first, "… and N older" |
+| 258.4 | Removing the thread's worktree and resolving the thread keeps the artifact openable. | ✅ e2e: resolve removes the worktree (`worktreeRemovedAt`, folder gone); the report card still opens it and the Artifacts panel still lists it |
+| 258.5 | Rewinding the thread before the update keeps v2 in history and the earlier card still opens v1. | ✅ e2e: "Make it shorter" makes v2; Rewind to that message (files and conversation); versions on disk stay [1, 2], current 2; the first report's card reads "v1 · newer v2 available" and opens "v1 of 2" |
+| 258.6 | The Library lists the artifact as a link; opening it opens the viewer. | ✅ e2e: `library-artifact-link` rows (no Library copy is made); a click opens the side panel |
+| 258.7 | A thread's pane lists what it made or changed. | ✅ e2e: `thread-artifacts` shows the artifact, at v2 after the update. Unit: a thread whose session wrote a version of another chat's artifact counts as having changed it |
+| 258.8 | An artifact made in the project chat (coordinator) is listed under the project, not under a thread. | ✅ unit: `indexProjectArtifacts` / `listForProject` give it no thread |
+| 258.9 | A report pins the version it names, so pruning never removes the version its card opens. | ✅ code: runner `reportedArtifacts` sets a `thread-report:<thread>:<time>` reference |
+| 258.10 | Light and dark. | ✅ e2e baselines `art25-report-artifact-card-{light,dark}-linux.png` |
+| 258.11 | Projects without Threads have an Artifacts tab and Library links. | ✅ code: ProjectInfoPage Artifacts tab and Context tab links (same components) |
 
 ## #259 [ART-26] UI Designer previews become html artifacts, and the designer looks once at its own design
 

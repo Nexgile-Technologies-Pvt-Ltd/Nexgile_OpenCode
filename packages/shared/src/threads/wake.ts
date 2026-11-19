@@ -24,6 +24,7 @@ import type { ThreadLanding } from './project-settings.ts'
 import { usd } from './waits.ts'
 import { threadLineMet } from './verify.ts'
 import { goalConditionOf } from '../slash-commands/goal.ts'
+import type { ProjectArtifactPromptLine } from '../artifacts/project-artifacts.ts'
 
 /** How much of each part a wake carries at most (characters). */
 export const WAKE_LIMITS = {
@@ -70,6 +71,23 @@ export interface CoordinatorWakeInput {
   threads: readonly ThreadRecord[]
   chat: readonly ProjectChatEntry[]
   events: readonly CoordinatorWakeEvent[]
+  /**
+   * ART-25: the project's artifacts, newest change first (at most `PROJECT_ARTIFACTS_PROMPT_LIMIT`),
+   * and how many it has in all. Absent or empty: the wake has no artifacts part.
+   */
+  artifacts?: { lines: readonly ProjectArtifactPromptLine[]; total: number }
+}
+
+/** ART-25: `<project_artifacts>`, one line per artifact; nothing when the project has none. */
+function artifactsSection(artifacts: CoordinatorWakeInput['artifacts']): string {
+  if (!artifacts || artifacts.lines.length === 0) return ''
+  const lines = artifacts.lines.map(a => {
+    const owner = a.ownerThread ? `, made by thread "${oneLine(a.ownerThread)}"` : ''
+    return `- "${oneLine(a.name)}" (${oneLine(a.type)}, id ${oneLine(a.id)}, version ${a.version}${owner})`
+  })
+  const more = artifacts.total - artifacts.lines.length
+  if (more > 0) lines.push(`- … and ${more} older (list_artifacts with this project's id lists them)`)
+  return `<${T.artifacts} count="${artifacts.total}">\n${lines.join('\n')}\n</${T.artifacts}>\n`
 }
 
 const TAG_NAMES = [...new Set(Object.values(T))]
@@ -284,6 +302,7 @@ export function buildCoordinatorWake(input: CoordinatorWakeInput): string {
     section(T.memory, escapeWakeTags(cutText(input.memory.trim(), WAKE_LIMITS.memory)) || '(no memories yet)'),
     threadTable(input.threads),
     section(T.chat, chat.join('\n') || '(nothing yet)'),
+    artifactsSection(input.artifacts),
     `<${T.events}>\n`,
     ...input.events.map(eventSection),
     `</${T.events}>\n`,

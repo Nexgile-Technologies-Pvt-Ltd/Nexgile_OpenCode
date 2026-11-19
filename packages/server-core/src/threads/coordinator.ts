@@ -22,7 +22,8 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from '
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { expandPath } from '@nexgile/shared/utils'
-import { loadProjectMemory, updateProject } from '@nexgile/shared/projects'
+import { getProjectPath, loadProjectMemory, updateProject } from '@nexgile/shared/projects'
+import { listProjectArtifactsForPrompt } from '@nexgile/shared/artifacts/project-artifacts'
 import { buildCommandFileMessage, discoverCommandFiles, findCommandFile } from '@nexgile/shared/slash-commands/commands'
 import { goalConditionOf, goalConditionTooLong, goalThreadTitle } from '@nexgile/shared/slash-commands/goal'
 import { PROJECT_INSTRUCTIONS_MAX } from '@nexgile/shared/projects/instructions'
@@ -130,6 +131,16 @@ import { personWordsFromThread, threadTookWorkNote } from '@nexgile/shared/threa
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import { findGitRoot } from '../services/project-folder-check'
 import { threadModeSlug } from './runner'
+
+/** ART-25: the project's artifacts for the wake (newest 30 and the count); none when the store cannot be read. */
+function projectArtifactsForWake(root: string, projectId: string, slug: string): { lines: ReturnType<typeof listProjectArtifactsForPrompt>['artifacts']; total: number } | undefined {
+  try {
+    const { artifacts, total } = listProjectArtifactsForPrompt(root, projectId, getProjectPath(root, slug))
+    return artifacts.length ? { lines: artifacts, total } : undefined
+  } catch {
+    return undefined
+  }
+}
 import { runScheduleTool } from './schedule-tool'
 
 /** THR-20: a thread the Daily cap refused to start: a scheduled run is skipped with the reason, not failed. */
@@ -743,6 +754,8 @@ export class ProjectCoordinator {
         threads: readThreadsIndex(root, config.slug).threads,
         chat: readProjectChat(root, config.slug),
         events,
+        // ART-25: the project's artifacts as they are now, so it can point to them
+        artifacts: projectArtifactsForWake(root, config.id, config.slug),
       })
       // THR-09: while its request is retried, the chat says so ("Retrying: …, attempt N").
       const onRetry = (line: string | undefined) => {

@@ -42,7 +42,7 @@
  * (**Move to a thread**) is taken up as a thread here; **Move back to my folder** lets one go.
  */
 
-import { loadArtifactConfig } from '@nexgile/shared/artifacts/store'
+import { loadArtifactConfig, setArtifactVersionReference } from '@nexgile/shared/artifacts/store'
 import { isArtifactId } from '@nexgile/shared/artifacts/validation'
 import { existsSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
@@ -892,7 +892,7 @@ export class ThreadRunner {
   }
 
   /** ART-14: the artifacts a report names, each with its current version and name. */
-  private async reportedArtifacts(live: ThreadSession, ids: unknown): Promise<{ found: Array<{ id: string; version: number; name: string }>; unknown: string[] }> {
+  private async reportedArtifacts(live: ThreadSession, ids: unknown): Promise<{ found: Array<{ id: string; version: number; name: string; type: string }>; unknown: string[] }> {
     const wanted = [...new Set((Array.isArray(ids) ? ids : []).filter((id): id is string => typeof id === 'string' && !!id.trim()).map(id => id.trim()))].slice(0, 50)
     if (!wanted.length) return { found: [], unknown: [] }
     let root: string
@@ -901,12 +901,16 @@ export class ThreadRunner {
     } catch {
       return { found: [], unknown: [] }
     }
-    const found: Array<{ id: string; version: number; name: string }> = []
+    const found: Array<{ id: string; version: number; name: string; type: string }> = []
     const unknown: string[] = []
+    // ART-25: each report keeps the version it names from pruning, so its card still opens it.
+    const referrer = `thread-report:${live.threadId}:${Date.now().toString(36)}`
     for (const id of wanted) {
       const config = isArtifactId(id) ? await loadArtifactConfig(root, id).catch(() => null) : null
-      if (config) found.push({ id: config.id, version: config.currentVersion, name: config.name })
-      else unknown.push(id)
+      if (config) {
+        found.push({ id: config.id, version: config.currentVersion, name: config.name, type: config.type })
+        await setArtifactVersionReference(root, config.id, referrer, config.currentVersion).catch(() => undefined)
+      } else unknown.push(id)
     }
     return { found, unknown }
   }

@@ -372,6 +372,6 @@ test('the project tabs move with the arrow keys, Home and End (THR-01-19)', asyn
   expect(await focused()).toBe('Sessions')
   await window.keyboard.press('Space')
   await expect(tab(window, 'Sessions')).toHaveAttribute('aria-pressed', 'true')
-  await expect(tabs.getByRole('button')).toHaveText(['Sessions', 'Instructions', 'Context', 'Scheduled tasks', 'Memory', 'Settings'])
+  await expect(tabs.getByRole('button')).toHaveText(['Sessions', 'Instructions', 'Context', 'Artifacts', 'Scheduled tasks', 'Memory', 'Settings'])
   expect(pageErrors).toEqual([])
 })

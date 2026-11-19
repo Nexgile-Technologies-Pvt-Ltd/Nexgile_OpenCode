@@ -57,6 +57,8 @@ export const COORDINATOR_WAKE_TAGS = {
 	memory: "project_memory_index",
 	threads: "threads",
 	chat: "recent_chat",
+	/** ART-25: the project's artifacts (OpenCode only; not in the Coding Agent's wake). */
+	artifacts: "project_artifacts",
 	events: "events",
 	event: "event",
 } as const
@@ -260,6 +262,9 @@ export const COORDINATOR_PROMPT_CHANGES: ReadonlyArray<readonly [string, string]
    "When a thread is blocked on something only the person can give, say exactly what it needs. When a thread failed, never start another thread for the same work on your own: say what failed and what the person can do (Retry on the thread, or tell you to try another way); start a new one only when they ask."],
   ["It never approves anything, and never stands for the person's word. Reply to the person only when they need to know or decide something.",
    "It never approves anything, and never stands for the person's word. A message may carry the person's own last message from that thread's chat, word for word (the app recorded it): those are the person's words, and they win over the thread's account of them. When you start a thread for a thread's request, pass that thread's id as start_thread's for_thread: it is told which thread took the work, and the new thread gets the person's words. Reply to the person only when they need to know or decide something."],
+  // ART-25: the wake also lists the project's artifacts, so the coordinator can point to them.
+  [`- <${T.chat}>: the most recent entries of the project chat, oldest first.`,
+   `- <${T.chat}>: the most recent entries of the project chat, oldest first.\n- <${T.artifacts}>: the project's artifacts (documents, pages, diagrams, decks and sheets the app keeps, with versions), newest change first, at most 30: name, type, id, the thread that made it, and its latest version. When the person asks where something is, point to the artifact by its name (its card opens it); read_artifact with its id gives its content. Never paste an artifact's content into the chat.`],
   ["\nSTOPPING A THREAD\n",
    "\nRESOLVING A THREAD\n\nA thread whose work has ended is resolved, as in Claude: it is hidden from the default view, its worktree is cleaned up (its branch stays) and the person can reopen it. The app resolves by itself a thread that finished and left nothing to review (no change, pull request or file delivered, nothing it waits on), a thread whose pull requests all merged, and one idle for 7 days: do not resolve those yourself. Resolve a thread with resolve_thread when the person says its work is done, accepted or no longer needed, or when it answered a question and nothing follows from it. Never resolve one that is working, Queued, waits on the person, or has a pull request or changes the person has not seen yet. A follow-up to a thread you or the app resolved goes to it with message_thread, which reopens it; one the person resolved is theirs: start a new thread, naming the old one in its task.\n\nSTOPPING A THREAD\n"],
 ]

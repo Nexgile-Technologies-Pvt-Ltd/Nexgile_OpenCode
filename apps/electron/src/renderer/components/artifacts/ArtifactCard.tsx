@@ -103,11 +103,16 @@ function useCardArtifact(workspaceId: string | null | undefined, id: string): Ar
 
 export interface ArtifactCardProps {
   card: TurnArtifactCard
+  /**
+   * ART-25: the compact card of a report or a thread's pane: the icon, name, type and version with
+   * the same actions, without the description and the preview.
+   */
+  compact?: boolean
 }
 
-export function ArtifactCard({ card }: ArtifactCardProps) {
+export function ArtifactCard({ card, compact }: ArtifactCardProps) {
   if (card.kind === 'writing') return <WritingArtifactCard card={card} />
-  return <SavedArtifactCard card={card} />
+  return <SavedArtifactCard card={card} compact={compact} />
 }
 
 function TypeWell({ type, dimmed }: { type: string; dimmed?: boolean }) {
@@ -154,7 +159,7 @@ function WritingArtifactCard({ card }: { card: Extract<TurnArtifactCard, { kind:
   )
 }
 
-function SavedArtifactCard({ card }: { card: Extract<TurnArtifactCard, { kind: 'ref' }> }) {
+function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, { kind: 'ref' }>; compact?: boolean }) {
   const { t } = useTranslation()
   useArtifactTheme()
   const { activeWorkspaceId } = useAppShellContext()
@@ -245,17 +250,19 @@ function SavedArtifactCard({ card }: { card: Extract<TurnArtifactCard, { kind: '
     <article
       tabIndex={0}
       className={cn(
-        'group/artifact-card my-1.5 overflow-hidden rounded-lg bg-raised shadow-elev-1 outline-none',
+        'group/artifact-card overflow-hidden rounded-lg bg-raised shadow-elev-1 outline-none',
+        compact ? 'my-0' : 'my-1.5',
         'focus-visible:ring-2 focus-visible:ring-accent',
       )}
       data-testid="artifact-card"
       data-artifact-id={card.id}
       data-artifact-version={card.version}
       data-state={status}
+      data-compact={compact || undefined}
       aria-label={t('artifacts.card.label', { name, type: typeLabel, status: versionText })}
       onKeyDown={onKeyDown}
     >
-      <div className="flex items-start gap-3 p-3">
+      <div className={cn('flex gap-3', compact ? 'items-center p-2' : 'items-start p-3')}>
         <TypeWell type={type} dimmed={gone} />
         <div className="min-w-0 flex-1">
           <div
@@ -270,7 +277,7 @@ function SavedArtifactCard({ card }: { card: Extract<TurnArtifactCard, { kind: '
             {' · '}
             <span data-testid="artifact-card-version">{versionText}</span>
           </div>
-          {!gone && config?.description && (
+          {!compact && !gone && config?.description && (
             <div className="mt-0.5 truncate text-label-sm text-secondary" title={config.description} data-testid="artifact-card-description">
               {config.description}
             </div>
@@ -322,7 +329,7 @@ function SavedArtifactCard({ card }: { card: Extract<TurnArtifactCard, { kind: '
           </div>
         )}
       </div>
-      {!gone && (
+      {!gone && !compact && (
         unreadable ? (
           <p className="mx-3 mb-3 text-label-sm text-tertiary" data-testid="artifact-card-unreadable">
             {t('artifacts.card.unreadable')}

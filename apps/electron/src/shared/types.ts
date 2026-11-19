@@ -1678,6 +1678,8 @@ export interface ElectronAPI {
 
   // Artifacts (ART-08): typed, versioned artifacts of the workspace
   listArtifacts(workspaceId: string, filters?: import('@nexgile/core/types').ArtifactListFilters): Promise<import('@nexgile/core/types').ArtifactConfig[]>
+  /** A project's artifacts (by id or slug), each with the threads that made or changed it, newest first (ART-25). */
+  listProjectArtifacts(workspaceId: string, project: string): Promise<import('@nexgile/shared/artifacts/project-artifacts').ProjectArtifactEntry[]>
   getArtifact(workspaceId: string, id: string): Promise<import('@nexgile/core/types').ArtifactConfig | null>
   /** The version (current when `n` is left out) with its content, or `{ error: 'unreadable' }` when its files are gone. */
   getArtifactVersion(workspaceId: string, id: string, n?: number): Promise<import('@nexgile/core/types').ArtifactVersionResult>

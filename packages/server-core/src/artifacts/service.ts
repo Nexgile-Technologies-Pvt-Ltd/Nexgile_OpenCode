@@ -46,6 +46,9 @@ import {
 } from '@nexgile/shared/artifacts/store';
 import { isArtifactId } from '@nexgile/shared/artifacts/validation';
 import { findSavedArtifact, savedArtifactDescription, savedArtifactIcon } from '@nexgile/shared/artifacts/save-from-chat';
+import { indexProjectArtifacts, type ProjectArtifactEntry } from '@nexgile/shared/artifacts/project-artifacts';
+import { loadProject, loadProjectById } from '@nexgile/shared/projects';
+import { readThreadsIndex } from '@nexgile/shared/threads';
 import {
   ensurePagesMigrated,
   importPageArtifactSync,
@@ -230,6 +233,34 @@ export class ArtifactService {
   async list(workspace: ArtifactWorkspace, filters: ArtifactListFilters = {}): Promise<ArtifactConfig[]> {
     await this.syncPages(workspace);
     return filterArtifacts(await listArtifactConfigs(workspace.rootPath), filters);
+  }
+
+  /**
+   * ART-25: a project's artifacts (made in it, or changed or reported by its threads), each with
+   * the threads that made or changed it, newest change first. A project by id or slug; none when
+   * there is no such project.
+   */
+  async listForProject(workspace: ArtifactWorkspace, project: string): Promise<ProjectArtifactEntry[]> {
+    const loaded = loadProjectById(workspace.rootPath, project) ?? loadProject(workspace.rootPath, project);
+    if (!loaded) return [];
+    const configs = await this.list(workspace);
+    let threads: ReturnType<typeof readThreadsIndex>['threads'] = [];
+    try {
+      threads = readThreadsIndex(workspace.rootPath, loaded.config.slug).threads;
+    } catch {
+      threads = [];
+    }
+    // Which sessions wrote each artifact's versions: a thread that changed an artifact made elsewhere.
+    const threadSessions = new Set(threads.map((thread) => thread.sessionId).filter((id): id is string => !!id));
+    const versionSessions = new Map<string, Set<string>>();
+    if (threadSessions.size > 0) {
+      await Promise.all(configs.map(async (config) => {
+        const versions = await listArtifactVersions(workspace.rootPath, config.id).catch(() => []);
+        const sessions = new Set(versions.map((version) => version.sessionId).filter((id): id is string => !!id && threadSessions.has(id)));
+        if (sessions.size) versionSessions.set(config.id, sessions);
+      }));
+    }
+    return indexProjectArtifacts(configs, loaded.config.id, threads, versionSessions);
   }
 
   async get(workspace: ArtifactWorkspace, id: string): Promise<ArtifactConfig | null> {

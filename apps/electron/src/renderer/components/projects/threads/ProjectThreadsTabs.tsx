@@ -43,6 +43,7 @@ import { ThreadAsks, ThreadQuestion } from './ThreadAsks'
 import { ThreadRewoundLine } from './ThreadRewind'
 import { OVERVIEW_ASKS_SHOWN } from '@nexgile/shared/threads/approvals'
 import { ReportPictures, ThreadAppLine, ThreadAppsProvider } from './ThreadApp'
+import { ReportArtifacts } from '@/components/projects/ProjectArtifacts'
 import { DeliveredFiles } from '@/components/deliverables/DeliveredFiles'
 import { CoordinatorModelPicker, ProjectFolderChip } from './ComposerSelect'
 import { useSetAtom } from 'jotai'
@@ -749,6 +750,8 @@ function ThreadReportItem({ entry, workspaceId, projectSlug }: {
           </ReportSection>
         )}
         {report.waitsOn && <div className="text-secondary">{t('threads.report.waitsOn', { what: report.waitsOn })}</div>}
+        {/* ART-25: the artifacts it named, as compact cards (the version it reported), before its files. */}
+        <ReportArtifacts report={report} />
         {/* ART-01: each file it delivered, with Open (inside the app). */}
         <DeliveredFiles report={report} threadId={entry.threadId} workspaceId={workspaceId} projectSlug={projectSlug} />
         {open

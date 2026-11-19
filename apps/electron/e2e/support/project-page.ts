@@ -1,17 +1,18 @@
 /**
  * The project page while Threads is on (`ProjectWorkspace`, Claude's project view): the project chat
- * fills the page; the header's Threads, Library and ··· (Scheduled tasks, Settings) open a panel at
+ * fills the page; the header's Threads, Artifacts, Library and ··· (Scheduled tasks, Settings) open a panel at
  * its right, and Settings open as a pop-up with a menu of sections.
  */
 import { expect, type Page } from '@playwright/test'
 
-export type ProjectPanel = 'threads' | 'library' | 'schedules'
+export type ProjectPanel = 'threads' | 'library' | 'schedules' | 'artifacts'
 export type ProjectSettingsSection = 'general' | 'memory' | 'environment' | 'tools' | 'approvals' | 'usage' | 'notifications' | 'advanced'
 
 const PANEL_TEST_ID: Record<ProjectPanel, string> = {
   threads: 'threads-panel',
   library: 'library-panel',
   schedules: 'schedules-panel',
+  artifacts: 'artifacts-panel',
 }
 
 /** The open project's page (its chat, header and panel). */
@@ -23,6 +24,7 @@ export async function openProjectPanel(window: Page, panel: ProjectPanel): Promi
   if (await shown.isVisible()) return
   if (panel === 'threads') await window.getByTestId('project-threads-button').click()
   else if (panel === 'library') await window.getByTestId('project-library-button').click()
+  else if (panel === 'artifacts') await window.getByTestId('project-artifacts-button').click()
   else {
     await window.getByTestId('project-more-menu').click()
     await window.getByTestId('project-menu-schedules').click()
@@ -35,6 +37,7 @@ export async function closeProjectPanel(window: Page): Promise<void> {
   const panel = window.getByTestId('project-panel')
   if (!(await panel.isVisible())) return
   const close = panel.getByTestId('project-panel-close').or(panel.getByTestId('threads-panel-close')).or(panel.getByTestId('thread-pane-close'))
+    .or(panel.getByTestId('artifact-side-panel').getByRole('button', { name: 'Close artifact' }))
   await close.first().click()
   await expect(panel).toBeHidden()
 }

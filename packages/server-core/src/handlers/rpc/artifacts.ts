@@ -30,11 +30,13 @@ import { artifactPaths, readArtifactVersion } from '@nexgile/shared/artifacts/st
 import { isArtifactId } from '@nexgile/shared/artifacts/validation'
 import { turnIdForMessage } from '@nexgile/shared/artifacts/save-from-chat'
 import { isArtifactType } from '@nexgile/core/types'
+import type { ProjectArtifactEntry } from '@nexgile/shared/artifacts/project-artifacts'
 import { join } from 'node:path'
 import { artifactHasThumbnail, readArtifactThumbnailImages, type ArtifactThumbnailImages } from '@nexgile/shared/artifacts/thumbnails'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.LIST,
+  RPC_CHANNELS.artifacts.LIST_FOR_PROJECT,
   RPC_CHANNELS.artifacts.GET,
   RPC_CHANNELS.artifacts.GET_VERSION,
   RPC_CHANNELS.artifacts.LIST_VERSIONS,
@@ -109,6 +111,10 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
 
   server.handle(RPC_CHANNELS.artifacts.LIST, async (_ctx, workspaceId: string, filters?: ArtifactListFilters): Promise<ArtifactConfig[]> => {
     return service.list(workspaceOf(workspaceId), filters ?? {})
+  })
+
+  server.handle(RPC_CHANNELS.artifacts.LIST_FOR_PROJECT, async (_ctx, workspaceId: string, project: string): Promise<ProjectArtifactEntry[]> => {
+    return service.listForProject(workspaceOf(workspaceId), project)
   })
 
   server.handle(RPC_CHANNELS.artifacts.GET, async (_ctx, workspaceId: string, id: string): Promise<ArtifactConfig | null> => {
