@@ -48,3 +48,9 @@ export function openInPanel(
     ...(same && previous?.chipRemoved ? { chipRemoved: true } : {}),
   }
 }
+
+/**
+ * The answer a chat should bring into view once it shows (ART-31): an artifact's Open in chat
+ * returns to the message it was saved from. The chat clears it when it has scrolled there.
+ */
+export const chatScrollTargetAtom = atom<{ sessionId: string; messageId: string } | null>(null)

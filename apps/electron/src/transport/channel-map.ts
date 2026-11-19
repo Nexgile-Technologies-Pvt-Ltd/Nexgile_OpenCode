@@ -955,6 +955,7 @@ export const CHANNEL_MAP = {
   deleteArtifact: invoke(RPC_CHANNELS.artifacts.DELETE),
   exportArtifactXlsx: invoke(RPC_CHANNELS.artifacts.EXPORT_XLSX),
   importOfficeFileAsArtifact: invoke(RPC_CHANNELS.artifacts.IMPORT_OFFICE_FILE),
+  saveArtifactFromChat: invoke(RPC_CHANNELS.artifacts.SAVE_FROM_CHAT),
   onArtifactsChanged: listener(RPC_CHANNELS.artifacts.CHANGED),
   getArtifactThumbnail: invoke(RPC_CHANNELS.artifacts.GET_THUMBNAIL),
   getArtifactData: invoke(RPC_CHANNELS.artifacts.GET_DATA),

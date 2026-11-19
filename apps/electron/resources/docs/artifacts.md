@@ -23,6 +23,7 @@ An artifact is kept in the app, outside the person's project folder, and opens i
 15. [Artifact cards in the chat](#artifact-cards-in-the-chat)
 16. [The artifact beside the chat](#the-artifact-beside-the-chat)
 17. [Version history](#version-history)
+18. [Save as artifact](#save-as-artifact)
 
 ## Which type
 
@@ -292,3 +293,17 @@ Every change to an artifact is a new version; nothing is ever overwritten. Open 
 - **Compare** shows that version against the latest; pick any two in **From** and **To**. Documents, code, HTML, SVG and diagrams show the changed lines **Side by side** or **Inline**. Slides are listed slide by slide (same, changed, added, removed). A sheet lists its changed cells, a dashboard its changed tiles and data rows, a whiteboard the notes added, moved, edited or removed.
 - **Restore** writes a new version equal to the one you chose, by you ("Restored from v1"). The versions in between stay as they were.
 - A version whose file is gone is listed as **Cannot be read** and cannot be restored.
+
+## Save as artifact
+
+Keep an answer from the chat, or one of its decks, designs, diagrams or tables, as an artifact you can open, share and change later.
+
+- **An answer**: hover it, open its **…** menu (beside Copy) and choose **Save as artifact**. It becomes a document with the answer's text.
+- **A block** in an answer: **Save as artifact** on the block's toolbar. A `slides` block becomes slides, `design` a design, `mermaid` a diagram, a `datatable` or `spreadsheet` a sheet (column names in row 1), and an `html-preview` the page it shows.
+- The name starts from the first heading (or the block's title) and you can change it before saving: 2 to 4 words.
+- A card then shows under the answer, and the artifact is listed in Artifacts (and under the project for a project chat or a thread).
+- Saving the same answer or block again makes its next version ("Save version 2"), never a second artifact.
+- **Open in chat** on an artifact saved this way brings that answer back into view.
+- It works on any chat, including ones from before artifacts.
+
+The agent knows you can do this, so it does not re-create an answer as an artifact unless you ask.

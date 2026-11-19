@@ -138,6 +138,20 @@ export interface ArtifactConfig {
   references?: Record<string, number>;
   /** Comments on the artifact (ART-40). Shape owned by that issue. */
   comments?: unknown[];
+  /**
+   * The chat answer or inline block the person saved it from (Save as artifact, ART-31). Saving
+   * the same one again writes a new version of this artifact, never a second one.
+   */
+  savedFrom?: ArtifactSavedFrom;
+}
+
+/** A chat answer, or one inline block of it, saved as an artifact (ART-31). */
+export interface ArtifactSavedFrom {
+  sessionId: string;
+  /** The assistant message. */
+  messageId: string;
+  /** The block within the message (its line range, e.g. `line:3-20`); absent for the whole answer. */
+  block?: string;
 }
 
 /** An artifact version read with its content. */
@@ -197,6 +211,29 @@ export interface ArtifactCreateRequest {
   sessionId?: string;
   origin?: 'imported' | 'local';
   importedFrom?: string;
+}
+
+/**
+ * Input of `artifacts:saveFromChat` (ART-31): Save as artifact on an answer or a block. The answer's
+ * text is read from the session on the server; a block sends its content (`type` and `content`).
+ */
+export interface ArtifactSaveFromChatRequest {
+  sessionId: string;
+  messageId: string;
+  /** The block's line range in the message; absent to save the whole answer as a doc. */
+  block?: string;
+  /** A block's artifact type and content. */
+  type?: ArtifactType;
+  content?: string;
+  /** The name the person chose (2 to 4 words); on a save again, renames when it differs. */
+  name: string;
+}
+
+/** Result of `artifacts:saveFromChat`: the artifact and whether this save made it or a new version. */
+export interface ArtifactSaveFromChatResult {
+  config: ArtifactConfig;
+  version: number;
+  created: boolean;
 }
 
 /** Input of `artifacts:update` from the app (the person's own edit). */

@@ -24,7 +24,8 @@ import {
   X,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { useAtomValue } from 'jotai'
+import { useAtomValue, useSetAtom } from 'jotai'
+import { chatScrollTargetAtom } from '@/atoms/artifact-panel'
 import { useTranslation } from 'react-i18next'
 import type { ArtifactConfig, ArtifactVersion } from '@nexgile/core/types'
 import { useArtifactRenderer, artifactDownloadExtension, type ArtifactZoom } from '@nexgile/ui/artifacts/registry'
@@ -375,10 +376,15 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     }
   }, [activeWorkspaceId, config, t])
 
-  const sessionId = config?.provenance?.sessionId
+  const sessionId = config?.savedFrom?.sessionId || config?.provenance?.sessionId
+  const savedFromMessage = config?.savedFrom?.messageId
+  const setChatScrollTarget = useSetAtom(chatScrollTargetAtom)
   const openInChat = React.useCallback(() => {
-    if (sessionId) navigate(routes.view.allSessions(sessionId))
-  }, [sessionId, navigate])
+    if (!sessionId) return
+    // Saved from an answer (ART-31): the chat brings that answer into view
+    if (savedFromMessage) setChatScrollTarget({ sessionId, messageId: savedFromMessage })
+    navigate(routes.view.allSessions(sessionId))
+  }, [sessionId, savedFromMessage, setChatScrollTarget, navigate])
 
   const goToGallery = React.useCallback(() => navigate(routes.view.artifacts()), [navigate])
 

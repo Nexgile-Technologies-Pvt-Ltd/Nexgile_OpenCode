@@ -128,6 +128,7 @@
     "./artifacts/svg": "./src/artifacts/svg.ts",
     "./artifacts/thumbnails": "./src/artifacts/thumbnails.ts",
     "./artifacts/open-artifact": "./src/artifacts/open-artifact.ts",
+    "./artifacts/save-from-chat": "./src/artifacts/save-from-chat.ts",
     "./artifacts/version-diff": "./src/artifacts/version-diff.ts",
     "./sources": "./src/sources/index.ts",
     "./mcp-config": "./src/mcp-config/index.ts",

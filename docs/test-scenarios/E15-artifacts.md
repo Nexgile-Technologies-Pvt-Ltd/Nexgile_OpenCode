@@ -712,16 +712,27 @@ Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #2
 | 263.4 | Pinning moves the card to the front; it survives restart. | ⏳ Open |
 | 263.5 | Open in chat on a thread's artifact opens the thread pane at the right turn. | ⏳ Open |
 
-## #264 [ART-31] Save a long answer as an artifact, and open earlier inline output as one
+## #264 ART-31: Save a long answer as an artifact, and open earlier inline output as one
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** done. e2e `apps/electron/e2e/artifacts-save-from-chat.e2e.ts`; unit `packages/shared/src/artifacts/__tests__/save-from-chat.test.ts`, `apps/electron/src/renderer/components/artifacts/__tests__/save-as-artifact-model.test.ts`, `packages/server-core/src/artifacts/__tests__/service.test.ts` ("save from chat").
 
-| ID | Acceptance criterion | Test |
+| ID | Acceptance criterion / corner case | Test |
 |---|---|---|
-| 264.1 | Save as artifact on a 40-line Markdown answer creates a doc with the same text and a card under the message. | ⏳ Open |
-| 264.2 | Save on a `slides` block creates a `slides` artifact with the same canvas JSON; saving again makes v2. | ⏳ Open |
-| 264.3 | The artifact's Open in chat (ART-30) returns to that message. | ⏳ Open |
-| 264.4 | Works on a chat restored from before this release. | ⏳ Open |
+| 264.1 | Save as artifact on a 40-line Markdown answer creates a doc with the same text and a card under the message. | ✅ e2e step 1: answer's … menu → Save as artifact; v1 content equals the answer; card under that answer |
+| 264.2 | Save on a `slides` block creates a `slides` artifact with the same canvas JSON; saving again makes v2. | ✅ e2e step 2: block toolbar; JSON equal; second save shows "Save version 2", same id, one slides artifact |
+| 264.3 | The artifact's Open in chat returns to that message. | ✅ e2e step 3: viewer → Open in chat; the answer's turn is in view and ringed |
+| 264.4 | Works on a chat restored from before this release. | ✅ e2e step 4: app restart, the chat is read from disk, Save again on the old answer writes v2 (nothing is stored on the answer) |
+| 264.5 | Name: first heading, else first words; one word gets a type noun; always 2 to 4 words; the dialog refuses other lengths. | ✅ unit (deriveSavedArtifactName); e2e (Save disabled for "Summary") |
+| 264.6 | Block to type: slides→slides, design→design, mermaid→mermaid, datatable/spreadsheet→sheet, html-preview→html. | ✅ unit |
+| 264.7 | A table becomes sheet content (labels in row 1, currency/percent formats, frozen header) that the sheet type reads; a table read from a file saves the rows the block shows. | ✅ unit |
+| 264.8 | An html preview saves its page, never its file path; a block with nothing loaded saves nothing. | ✅ unit |
+| 264.9 | A block and its answer are separate artifacts; a new name on a save again renames. | ✅ unit (service) |
+| 264.10 | Provenance: the chat, the turn that wrote the answer, and the thread or project (owner thread for a thread). | ✅ unit (service) |
+| 264.11 | Save as artifact is not offered while the answer streams, nor on blocks outside a chat answer. | ✅ by design (context bound only for a settled answer) |
+| 264.12 | The prompt's Artifacts section tells the agent the person can save answers. | ✅ unit (artifacts-section snapshot) |
+| 264.13 | axe on the dialog, light and dark. | ✅ e2e |
+
+Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.png`, `art31-dialog-dark.png`.
 
 ## #265 [ART-32] Design systems: the project's tokens first, then the person's and the machine's default
 

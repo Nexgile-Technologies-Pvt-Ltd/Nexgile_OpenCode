@@ -114,5 +114,8 @@ export type {
   ArtifactUpdateRequest,
   ArtifactVersionResult,
   ArtifactToolRef,
+  ArtifactSavedFrom,
+  ArtifactSaveFromChatRequest,
+  ArtifactSaveFromChatResult,
 } from './artifact.ts';
 export { ARTIFACT_TYPES, ARTIFACT_LIMITS, ARTIFACT_TOOL_NAMES, isArtifactType } from './artifact.ts';
