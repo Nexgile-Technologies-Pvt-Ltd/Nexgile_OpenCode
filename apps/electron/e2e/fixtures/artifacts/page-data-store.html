@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign-up counter</title>
+<style>
+:root { --bg: #f6f7f9; --ink: #1d2230; --muted: #5b6475; --accent: #2457c5; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { color-scheme: dark; --bg: #141821; --ink: #e9ecf2; --muted: #a3abbb; --accent: #8fb0ff; }
+}
+:root[data-theme="dark"] { color-scheme: dark; --bg: #141821; --ink: #e9ecf2; --muted: #a3abbb; --accent: #8fb0ff; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 32px; }
+.count { font-size: 48px; font-weight: 700; color: var(--accent); }
+.note { color: var(--muted); }
+</style>
+</head>
+<body>
+<h1>Sign-ups today</h1>
+<div class="count" id="count">0</div>
+<p class="note" id="state">Waiting for data.</p>
+<script>
+  function render(snapshot) {
+    var kv = (snapshot && snapshot.kv) || {};
+    document.getElementById('count').textContent = String(kv.signups ?? 0);
+    document.getElementById('state').textContent = snapshot ? 'From the data store.' : 'No data yet.';
+  }
+  window.addEventListener('message', function (event) {
+    var msg = event.data;
+    if (!msg || msg.protocol !== 'craft-pages/v1') return;
+    if (msg.type === 'init' || msg.type === 'data') render(msg.payload && msg.payload.snapshot);
+  });
+  window.parent.postMessage({ protocol: 'craft-pages/v1', type: 'ready' }, '*');
+</script>
+</body>
+</html>
