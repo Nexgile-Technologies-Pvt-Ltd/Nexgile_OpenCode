@@ -52,6 +52,8 @@ interface ElementBase {
   rotate: number
   /** 0..1 */
   opacity: number
+  /** The name the spec gave the element (`"name": "headline"`), for edits and design-rule findings */
+  name?: string
 }
 
 export interface TextElement extends ElementBase {
@@ -382,6 +384,7 @@ function parseBox(raw: Json, ctx: ElementContext) {
     h: num(raw.h ?? raw.height, H / 4, 0, H * 4),
     rotate: num(raw.rotate, 0, -360, 360),
     opacity: num(raw.opacity, 1, 0, 1),
+    ...(typeof raw.name === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(raw.name) ? { name: raw.name } : {}),
   }
 }
 

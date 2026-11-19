@@ -361,7 +361,14 @@ async function keptVersionNumbers(workspaceRootPath: string, config: ArtifactCon
 
 async function versionsOf(workspaceRootPath: string, config: ArtifactConfig): Promise<ArtifactVersion[]> {
   const numbers = await keptVersionNumbers(workspaceRootPath, config);
-  const metas = await Promise.all(numbers.map((n) => readVersionMeta(workspaceRootPath, config.id, n)));
+  const metas = await Promise.all(numbers.map(async (n): Promise<ArtifactVersion | null> => {
+    const meta = await readVersionMeta(workspaceRootPath, config.id, n);
+    if (!meta) return null;
+    const { unreadable: _stored, ...version } = meta;
+    // A version whose content is gone is still listed, marked (ART-38): it cannot be opened or restored
+    const readable = await fs.stat(artifactPaths(workspaceRootPath, config.id).version(n).content).then((st) => st.isFile(), () => false);
+    return readable ? version : { ...version, unreadable: true };
+  }));
   return metas.filter((meta): meta is ArtifactVersion => meta !== null);
 }
 

@@ -12,6 +12,7 @@ import { getSessionToolRegistry, type SessionToolContext } from '@nexgile/sessio
 import { ArtifactService, type ArtifactWorkspace } from '../service'
 import { artifactRefFromDelete, artifactRefFromToolResult, buildArtifactToolCallbacks, defaultArtifactQuickstart, type ArtifactToolDeps } from '../tool-callbacks'
 import type { ArtifactSessionFacts } from '../provenance'
+import { changedDesignFrames } from '@nexgile/shared/artifact-types/design'
 
 let workspace: ArtifactWorkspace
 let service: ArtifactService
@@ -50,7 +51,7 @@ const SAMPLE: Record<ArtifactType, string> = {
   svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>',
   mermaid: 'flowchart LR\n  A --> B',
   slides: '# Title slide\n\n---\n\n# Second slide',
-  design: '<!doctype html><html><body><main>Design</main></body></html>',
+  design: '{"title":"Sample","frames":[{"id":"a","preset":"social-square","elements":[]}]}',
   sheet: '{"sheets":[{"name":"Sheet1","cells":{"A1":{"v":"name"},"B1":{"v":"value"},"A2":{"v":"alpha"},"B2":{"v":1}}}]}',
   data: JSON.stringify({ title: 'Signups', tiles: [{ kind: 'kpi', label: 'Paid conversion', value: '4.2%' }] }),
   whiteboard: '{"elements":[]}',
@@ -341,6 +342,78 @@ describe('sheet artifacts (ART-43)', () => {
     const badFormula = await call(ctx, 'update_artifact', { id, base: 2, edits: [{ old: 'cells.B4', new: '=SUM(' }], changeNote: 'x' })
     expect(badFormula.isError).toBe(true)
     expect((await service.get(workspace, id))?.currentVersion).toBe(2)
+  })
+})
+
+describe('design artifacts (ART-42)', () => {
+  const frame = (id: string, text: string) => ({
+    id, name: id, preset: 'social-square',
+    elements: [{ type: 'text', name: 'headline', x: 80, y: 80, w: 920, text, fontSize: 72 }],
+  })
+  const DESIGN = JSON.stringify({ title: 'Launch posts', frames: [frame('post-1', 'One'), frame('post-2', 'Two'), frame('post-3', 'Three')] })
+
+  async function seedDesign(ctx: SessionToolContext): Promise<string> {
+    const result = await call(ctx, 'create_artifact', { type: 'design', name: 'Launch posts', description: 'Three posts.', icon: 'palette', content: DESIGN })
+    expect(result.isError).toBe(false)
+    return JSON.parse(result.text).id
+  }
+
+  async function contentOf(id: string, n?: number): Promise<Record<string, unknown>> {
+    const read = await service.getVersion(workspace, id, n)
+    return JSON.parse('content' in read ? read.content : '{}')
+  }
+
+  it('HTML, or frames with the same id, are refused as design content', async () => {
+    const ctx = ctxFor(chat)
+    const html = await call(ctx, 'create_artifact', { type: 'design', name: 'Html', description: 'x', icon: 'palette', content: '<!doctype html><p>x</p>' })
+    expect(html.isError).toBe(true)
+    expect(html.text).toContain('not in the design format')
+    const twice = await call(ctx, 'create_artifact', {
+      type: 'design', name: 'Twice', description: 'x', icon: 'palette',
+      content: JSON.stringify({ frames: [frame('a', '1'), frame('a', '2')] }),
+    })
+    expect(twice.isError).toBe(true)
+    expect(twice.text).toContain('two frames have the id "a"')
+    expect((await service.list(workspace)).length).toBe(0)
+  })
+
+  it('a frame edit makes a version that changes only that frame', async () => {
+    const ctx = ctxFor(chat)
+    const id = await seedDesign(ctx)
+    const result = await call(ctx, 'update_artifact', {
+      id, base: 1, changeNote: 'Bigger headline on post 2',
+      edits: [{ old: 'frames.post-2.elements[name=headline].fontSize', new: '96' }],
+    })
+    expect(result.isError).toBe(false)
+    expect(JSON.parse(result.text)).toMatchObject({ id, version: 2, action: 'updated' })
+    const v1 = await contentOf(id, 1)
+    const v2 = await contentOf(id, 2)
+    expect(changedDesignFrames(v1, v2)).toEqual(['post-2'])
+    expect((v2.frames as { elements: { fontSize: number }[] }[])[1]!.elements[0]!.fontSize).toBe(96)
+
+    // Add one frame and remove another in one version
+    const more = await call(ctx, 'update_artifact', {
+      id, base: 2, changeNote: 'Swap post 3 for post 4',
+      edits: [{ old: 'frames.post-3', new: '' }, { old: 'frames.post-4', new: JSON.stringify(frame('ignored', 'Four')) }],
+    })
+    expect(more.isError).toBe(false)
+    const v3 = await contentOf(id, 3)
+    expect((v3.frames as { id: string }[]).map((f) => f.id)).toEqual(['post-1', 'post-2', 'post-4'])
+    // read_artifact tells the agent how to edit by frame
+    expect((await call(ctx, 'read_artifact', { id })).text).toContain('Edit a design by frame id')
+  })
+
+  it('mixed, unknown-frame and bad-path edits write nothing', async () => {
+    const ctx = ctxFor(chat)
+    const id = await seedDesign(ctx)
+    const mixed = await call(ctx, 'update_artifact', { id, base: 1, edits: [{ old: 'frames.post-1.name', new: 'x' }, { old: '"Two"', new: '"2"' }], changeNote: 'x' })
+    expect(mixed.isError).toBe(true)
+    expect(mixed.text).toContain('mix of frame edits')
+    const unknown = await call(ctx, 'update_artifact', { id, base: 1, edits: [{ old: 'frames.post-9.name', new: 'x' }], changeNote: 'x' })
+    expect(unknown.isError).toBe(true)
+    const badPath = await call(ctx, 'update_artifact', { id, base: 1, edits: [{ old: 'frames.post-1.elements[name=nope].fontSize', new: '9' }], changeNote: 'x' })
+    expect(badPath.isError).toBe(true)
+    expect((await service.get(workspace, id))?.currentVersion).toBe(1)
   })
 })
 

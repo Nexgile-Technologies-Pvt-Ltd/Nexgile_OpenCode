@@ -809,17 +809,43 @@ Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #2
 | 270.4 | Deleting a project asks about its artifacts; choosing keep leaves them in the gallery with "project deleted". | ⏳ Open |
 | 270.5 | Settings shows managed values locked with "Set by your organisation". | ⏳ Open |
 
-## #271 [ART-38] Version history: list, compare and restore
+## #271 ART-38: Version history: list, compare and restore
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Acceptance criteria**
 
-| ID | Acceptance criterion | Test |
-|---|---|---|
-| 271.1 | Three agent versions and one user edit show four entries with the right authors. | ⏳ Open |
-| 271.2 | Restore v1 makes v5 equal to v1; v2-v4 unchanged. | ⏳ Open |
-| 271.3 | Compare v1 and v2 of a doc highlights the changed paragraph; of a deck marks the changed slide. | ⏳ Open |
-| 271.4 | Keyboard: history list navigable with arrows, Enter opens. | ⏳ Open |
-| 271.5 | Light and dark baselines of the compare view. | ⏳ Open |
+- Three agent versions and one user edit show four entries with the right authors.
+- Restore v1 makes v5 equal to v1; v2-v4 unchanged.
+- Compare v1 and v2 of a doc highlights the changed paragraph; of a deck marks the changed slide.
+- Keyboard: history list navigable with arrows, Enter opens.
+- Light and dark baselines of the compare view.
+
+**Scenarios and corner cases**
+
+| ID | Scenario | Expected result | Test |
+|---|---|---|---|
+| 271.1 | Three scripted agent versions, then an edit of yours; History | Four rows, newest first: v4 You (Latest), v3/v2/v1 Agent, change notes, the chat's name with Open the chat | e2e artifacts-versions |
+| 271.2 | ↓, ↑, End, Enter on the list | Focus moves row to row; Enter opens that version ("Viewing v2 of 4") | e2e artifacts-versions |
+| 271.3 | Compare on v1, then To = v2 | Side by side: one changed row (Friday → Monday), the rest same; Inline: the removed and the added line | e2e artifacts-versions; unit version-diff.test.ts |
+| 271.4 | Swap, Back to history | From and To change places; the list is back | e2e artifacts-versions |
+| 271.5 | Restore v1 | v5 "Restored from v1" by You, content equal to v1; v2 to v4 digests unchanged; the view follows v5 | e2e artifacts-versions |
+| 271.6 | Restore on the latest | Disabled | e2e artifacts-versions |
+| 271.7 | Compare a deck after one slide changed | Slide 2 Changed, slides 1 and 3 Same | e2e artifacts-versions; unit version-diff.test.ts |
+| 271.8 | Compare a sheet, a dashboard, a whiteboard | Changed cells; changed tiles and data rows; nodes added, moved, edited, removed and edges | unit version-diff.test.ts |
+| 271.9 | Corner: a version's content file is gone | Listed "Cannot be read", Compare and Restore disabled; restore through the API refused | unit store.test.ts (version list marks unreadable versions) |
+| 271.10 | Corner: a large file with one changed line in the middle | Only that line marked | unit version-diff.test.ts |
+| 271.11 | Corner: JSON that is not the type's shape | Line diff of the pretty-printed JSON | unit version-diff.test.ts |
+| 271.12 | axe on the list and the compare view, light and dark | No violations | e2e artifacts-versions |
+| 271.13 | History in the side panel | The clock button in the panel header shows the same list | ArtifactView panel header |
+
+**End-to-end tests (real app)**
+
+- `e2e/artifacts-versions.e2e.ts`
+
+**Unit and integration tests**
+
+- `packages/shared/src/artifacts/__tests__/version-diff.test.ts`
+- `packages/shared/src/artifacts/__tests__/store.test.ts` (unreadable versions)
+- `apps/electron/src/renderer/components/artifacts/__tests__/artifact-history-model.test.ts`
 
 ## #272 [ART-39] The person edits an artifact directly, and an agent update never loses their edits
 
@@ -858,14 +884,23 @@ Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #2
 
 ## #275 [ART-42] Design artifacts: frames on a pan and zoom canvas, design rules, PNG, SVG and PPTX
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** closed. Rows are the issue's acceptance criteria; the lane that landed it maps each row to its test and adds corner cases.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 275.1 | A scripted design with three frames shows them side by side; zoom to fit fits all; selecting one shows it alone. | ⏳ Open |
-| 275.2 | Text at 9 px on a 1080×1080 frame gets the design-rule finding. | ⏳ Open |
-| 275.3 | PNG export of each frame has the frame's pixel size; PPTX has three slides. | ⏳ Open |
-| 275.4 | "Make the second frame's headline bigger" scripted as an edit changes only that frame in v2. | ⏳ Open |
+| 275.1 | A scripted design with three frames shows them side by side; zoom to fit fits all; selecting one shows it alone. | ✅ `artifacts-design.e2e.ts` › design artifacts (ART-42) (frames in one row inside the canvas after Zoom to Fit, after zooming in; View … alone) |
+| 275.2 | Text at 9 px on a 1080×1080 frame gets the design-rule finding. | ✅ `artifacts-design.e2e.ts` › design artifacts (ART-42); `packages/ui/src/components/canvas/__tests__/design-artifact.test.ts` |
+| 275.3 | PNG export of each frame has the frame's pixel size; PPTX has three slides. | ✅ `artifacts-design.e2e.ts` › design artifacts (ART-42) (PNG IHDR 1080×1080, 1080×1080, 1080×1920; 3 slide parts) |
+| 275.4 | "Make the second frame's headline bigger" scripted as an edit changes only that frame in v2. | ✅ `artifacts-design.e2e.ts` › design artifacts (ART-42) (scripted update_artifact, changedDesignFrames = post-2); `tool-callbacks.test.ts` › design artifacts (ART-42) |
+| 275.5 | Corner: HTML or two frames with one id are refused; mixed, unknown-frame and bad-path edits write nothing. | ✅ `tool-callbacks.test.ts` › design artifacts (ART-42); `packages/shared/src/artifact-types/design/__tests__/tool-edits.test.ts` |
+| 275.6 | Corner: focusing a frame partly outside the view (Tab) does not scroll the canvas; zoom to fit stays right. | ✅ `artifacts-design.e2e.ts` › design artifacts (ART-42) (dark pass after each frame was viewed alone) |
+
+**Tests that name this issue**
+
+- `apps/electron/e2e/artifacts-design.e2e.ts`
+- `packages/server-core/src/artifacts/__tests__/tool-callbacks.test.ts`
+- `packages/shared/src/artifact-types/design/__tests__/tool-edits.test.ts`
+- `packages/ui/src/components/canvas/__tests__/design-artifact.test.ts`
 
 ## #276 [ART-43] Sheet artifacts: an editable grid with formulas, XLSX and CSV
 
