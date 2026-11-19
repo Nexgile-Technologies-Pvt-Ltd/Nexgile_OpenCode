@@ -117,6 +117,7 @@
     "./pages/claude-artifact": "./src/pages/claude-artifact.ts",
     "./artifacts/store": "./src/artifacts/store.ts",
     "./artifacts/drafts": "./src/artifacts/drafts.ts",
+    "./artifacts/form-state": "./src/artifacts/form-state.ts",
     "./artifacts/merge3": "./src/artifacts/merge3.ts",
     "./artifacts/validation": "./src/artifacts/validation.ts",
     "./sources": "./src/sources/index.ts",
