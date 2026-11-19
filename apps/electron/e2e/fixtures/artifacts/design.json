@@ -1,0 +1,14 @@
+{
+  "title": "Sign-in screen",
+  "frames": [
+    {
+      "name": "Sign in",
+      "preset": "mobile",
+      "elements": [
+        { "type": "text", "x": 32, "y": 120, "w": 326, "h": 60, "text": "Welcome back", "fontSize": 32, "bold": true },
+        { "type": "text", "x": 32, "y": 190, "w": 326, "h": 48, "text": "Sign in to see your projects.", "fontSize": 18 },
+        { "type": "shape", "shape": "roundRect", "x": 32, "y": 700, "w": 326, "h": 56, "radius": 12, "text": "Sign in", "fontSize": 18, "bold": true }
+      ]
+    }
+  ]
+}

@@ -47,6 +47,8 @@ import { createTaskFromSpec, resolveCreateTaskProjectId } from '../../tasks'
 import { buildPagesToolCallbacks } from '../../pages/tool-callbacks'
 import { buildArtifactToolCallbacks } from '../../artifacts/tool-callbacks'
 import { artifactSessionFacts } from '../../artifacts/session-facts'
+import { resolveArtifactProvenance } from '../../artifacts/provenance'
+import { getArtifactsPolicy } from '@nexgile/shared/config/storage'
 import { isThreadSession } from '@nexgile/shared/agent'
 import { buildPrWatchToolCallbacks } from '../../pr-watch/tool-callbacks'
 import { getPrAutoFixMonitor, getPrWatchRegistry } from '../../handlers/rpc/pr-watch'
@@ -396,6 +398,12 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       agentProfile: managed.codingMode ? 'coding' : undefined,
       agentId: managed.agentId,
       modeSlug: managed.modeSlug,
+      // ## Artifacts (ART-14): the app's policy and where the session runs (chat, project chat,
+      // thread, scheduled or automation run), read when the system prompt is first built.
+      artifactsPrompt: () => ({
+        policy: getArtifactsPolicy(),
+        place: resolveArtifactProvenance(artifactSessionFacts(managed)).provenance.place,
+      }),
       // Project tools (PRJ-08): skills switched off for the session's project, read live
       isSkillAllowed: skillCheckForSession(managed),
       // Mode availability (SKL-09): a skill limited to other modes says so when refused
@@ -1529,6 +1537,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         onPageDataWritten: (slug) => {
           this.notifyConfigFileChange(managed.workspace.rootPath, `artifacts/${slug}/page.json`)
         },
+        // ART-14: with artifacts turned off the tools write nothing, as the prompt says.
+        policy: () => (getArtifactsPolicy() === 'off' ? 'Artifacts are turned off in Settings → Artifacts.' : null),
         confirm: async (question, yes, no) => {
           const answer = await this.askUserQuestion(managed, {
             kind: 'followup',

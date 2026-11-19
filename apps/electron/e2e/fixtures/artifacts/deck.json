@@ -1,0 +1,10 @@
+{
+  "title": "Beta launch",
+  "theme": "light",
+  "aspectRatio": "16:9",
+  "slides": [
+    { "layout": "title", "title": "Beta launch", "subtitle": "What ships on Friday and why", "notes": "Open with the date." },
+    { "layout": "bullets", "title": "What ships", "bullets": ["Projects and threads", "Artifacts beside the chat", "Offline exports"] },
+    { "layout": "quote", "quote": "Ship small, ship often.", "author": "The team" }
+  ]
+}

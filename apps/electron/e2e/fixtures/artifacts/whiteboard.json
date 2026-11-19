@@ -1,0 +1,11 @@
+{
+  "title": "Checkout retro",
+  "layout": "columns",
+  "items": [
+    { "id": "f1", "type": "frame", "label": "Went well" },
+    { "id": "f2", "type": "frame", "label": "To change" },
+    { "id": "s1", "type": "sticky", "frame": "f1", "text": "Feature flags let us roll back in 2 minutes", "tone": "good" },
+    { "id": "s2", "type": "sticky", "frame": "f2", "text": "The payment test suite takes 20 minutes", "tone": "bad" },
+    { "id": "c1", "type": "connector", "from": "s1", "to": "s2", "label": "led to" }
+  ]
+}

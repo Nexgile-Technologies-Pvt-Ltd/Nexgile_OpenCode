@@ -1,0 +1,14 @@
+{
+  "title": "Build health",
+  "description": "The last three runs of the main pipeline.",
+  "tiles": [
+    { "kind": "kpi", "label": "Median build", "table": "runs", "column": "minutes", "agg": "avg", "unit": "min", "source": "ci-export.json" },
+    { "kind": "chart", "id": "trend", "chart": "line", "title": "Build time per run", "takeaway": "Builds got 3 minutes faster after the cache change.", "table": "runs", "x": "run", "y": ["minutes"], "xLabel": "Run", "yLabel": "Minutes", "unit": "min", "source": "ci-export.json" },
+    { "kind": "table", "title": "Runs", "table": "runs", "source": "ci-export.json" }
+  ],
+  "data": {
+    "tables": {
+      "runs": { "columns": ["run", "minutes", "failed"], "rows": [["#101", 14.2, 0], ["#102", 13.8, 1], ["#103", 11.1, 0]] }
+    }
+  }
+}

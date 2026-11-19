@@ -64,6 +64,7 @@
     "./mcp/elicitation": "./src/mcp/elicitation.ts",
     "./sandbox": "./src/sandbox/index.ts",
     "./prompts": "./src/prompts/index.ts",
+    "./prompts/artifacts-section": "./src/prompts/artifacts-section.ts",
     "./sessions": "./src/sessions/index.ts",
     "./export": "./src/export/index.ts",
     "./checkpoints": "./src/checkpoints/index.ts",

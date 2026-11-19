@@ -1,0 +1,20 @@
+<html>
+<head>
+<title>Broken page</title>
+<link rel="stylesheet" href="https://fonts.example.com/css?family=Display">
+<style>
+body { color: #333333; }
+.wide { width: 1200px; background: #ffeeee; }
+</style>
+</head>
+<body>
+<div class="wide">This page breaks the page contract on purpose: no doctype, no viewport, a remote stylesheet,
+colours written in place, a 1200px box, an alert and a fetch to the network.</div>
+<img src="https://images.example.com/hero.png" alt="Hero">
+<script>
+  alert('Hello');
+  fetch('https://api.example.com/data').then(function (r) { return r.json() });
+  localStorage.setItem('seen', '1');
+</script>
+</body>
+</html>
