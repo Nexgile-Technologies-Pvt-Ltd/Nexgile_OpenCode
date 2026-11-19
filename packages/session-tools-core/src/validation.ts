@@ -255,6 +255,24 @@ export function validateSkillContent(markdownContent: string, slug: string): Val
   };
 }
 
+/** Strict rules for newly authored skills; legacy validation stays compatible. */
+export function validateCreatedSkillContent(content: string, slug: string): ValidationResult {
+  const result = validateSkillContent(content, slug);
+  const add = (path: string, message: string) => result.errors.push({ path, message });
+  if (slug.length > 64 || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) {
+    add('slug', 'Use at most 64 lowercase letters or digits, separated by single hyphens.');
+  }
+  try {
+    const { data } = matter(content);
+    if (data.name !== slug) add('name', 'The name must exactly match the skill folder name.');
+    if (typeof data.description === 'string' && (!data.description.trim() || data.description.length > 1024)) {
+      add('description', 'Use a non-empty description of at most 1024 characters.');
+    }
+  } catch { /* The basic validator already reports malformed YAML. */ }
+  result.valid = result.errors.length === 0;
+  return result;
+}
+
 // ============================================================
 // Mermaid Validation (Basic Syntax Check)
 // ============================================================

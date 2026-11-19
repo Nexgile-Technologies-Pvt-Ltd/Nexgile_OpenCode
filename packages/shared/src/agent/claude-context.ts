@@ -229,6 +229,10 @@ export function createClaudeContext(options: ClaudeContextOptions): SessionToolC
     callbacks,
     fs,
     validators,
+    checkSkillCreation: async (request) => {
+      const { checkSkillCreation } = await import('../skills/creation-check.ts');
+      return checkSkillCreation({ ...request, workspaceRoot: workspacePath });
+    },
     credentialManager,
     updatePreferences: (updates: Record<string, unknown>) => {
       updatePreferencesImpl(updates as any);

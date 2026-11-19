@@ -3,6 +3,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync
 import { join, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { handleSkillValidate, skillMdCandidates } from './skill-validate.ts';
+import { validateCreatedSkillContent, validateSkillContent } from '../validation.ts';
+import type { SessionToolContext } from '../context.ts';
 
 /**
  * /create-skill writes a project skill to `.nexgile/skills/<name>/SKILL.md` (a global one to the
@@ -33,7 +35,7 @@ function createCtx(workspacePath: string, workingDirectory: string) {
     },
     validators: undefined,
     loadSourceConfig: () => null,
-  } as never;
+  } as unknown as SessionToolContext;
 }
 
 function writeSkill(dir: string, name: string): void {
@@ -96,6 +98,53 @@ describe('skill_validate finds skills where the skill loader looks', () => {
     for (const candidate of skillMdCandidates('missing', { workingDirectory: project, workspacePath: workspace, configDir })) {
       expect(text).toContain(candidate.path);
     }
+  });
+
+  it('validates the exact global copy instead of a project copy with the same name', async () => {
+    writeSkill(join(project, '.nexgile', 'skills'), 'same-name');
+    writeSkill(join(configDir, 'skills'), 'same-name');
+    const target = join(configDir, 'skills', 'same-name', 'SKILL.md');
+    writeFileSync(target, 'invalid skill');
+    let checked = false;
+    const ctx = { ...createCtx(workspace, project), checkSkillCreation: async () => { checked = true; return []; } };
+    const result = await handleSkillValidate(ctx as never, { skillSlug: 'same-name', skillPath: target });
+    expect(result.isError).toBe(true);
+    expect(checked).toBe(false);
+  });
+
+  it('preflights without writing, then checks the saved file through the host loader', async () => {
+    const target = join(project, '.nexgile', 'skills', 'new-skill', 'SKILL.md');
+    const requests: unknown[] = [];
+    const ctx = { ...createCtx(workspace, project), checkSkillCreation: async (request: unknown) => { requests.push(request); return []; } };
+    expect((await handleSkillValidate(ctx as never, { skillSlug: 'new-skill', skillPath: target, content: SKILL('new-skill') })).isError).toBeFalsy();
+    expect(existsSync(target)).toBe(false);
+    writeSkill(join(project, '.nexgile', 'skills'), 'new-skill');
+    expect((await handleSkillValidate(ctx as never, { skillSlug: 'new-skill', skillPath: target })).isError).toBeFalsy();
+    expect(requests).toEqual([
+      { skillSlug: 'new-skill', skillPath: target, workingDirectory: project, saved: false },
+      { skillSlug: 'new-skill', skillPath: target, workingDirectory: project, saved: true },
+    ]);
+  });
+
+  it('does not claim success when availability fails or cannot be checked', async () => {
+    const args = { skillSlug: 'new-skill', skillPath: join(project, '.nexgile', 'skills', 'new-skill', 'SKILL.md'), content: SKILL('new-skill') };
+    const ctx = createCtx(workspace, project);
+    expect((await handleSkillValidate(ctx, args)).isError).toBe(true);
+    const blocked = await handleSkillValidate({ ...ctx, checkSkillCreation: async () => ['Blocked by policy'] } as never, args);
+    expect(blocked.isError).toBe(true);
+    expect(blocked.content[0]?.text).toContain('Blocked by policy');
+    expect((await handleSkillValidate(ctx, { ...args, skillPath: join(root, 'elsewhere', 'SKILL.md') })).isError).toBe(true);
+    expect((await handleSkillValidate(ctx, { skillSlug: args.skillSlug, content: args.content })).isError).toBe(true);
+  });
+});
+
+describe('new skill format rules without changing legacy validation', () => {
+  it('rejects long names, repeated hyphens, mismatched names and long descriptions', () => {
+    for (const slug of ['a'.repeat(65), 'two--hyphens']) expect(validateCreatedSkillContent(SKILL(slug), slug).valid).toBe(false);
+    expect(validateCreatedSkillContent(SKILL('different'), 'folder-name').valid).toBe(false);
+    expect(validateCreatedSkillContent(SKILL('valid').replace('Runs the tests and reports which ones fail', 'x'.repeat(1025)), 'valid').valid).toBe(false);
+    expect(validateCreatedSkillContent(SKILL('valid'), 'valid').valid).toBe(true);
+    expect(validateSkillContent(SKILL('Human readable title'), 'old-skill').valid).toBe(true);
   });
 });
 

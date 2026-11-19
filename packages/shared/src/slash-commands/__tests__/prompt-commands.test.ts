@@ -130,6 +130,9 @@ describe('the Coding Agent prompts, verbatim', () => {
     expect(message).toContain('/home/me/.agents/skills');
     expect(message).toContain('Write nothing until they say yes');
     expect(message).toContain('skill_validate');
+    expect(message).toContain('skillPath');
+    expect(message).toContain('omitting content');
+    expect(message).toContain('Do not report success until the saved-file check passes');
     expect(buildPromptCommandMessage('create-skill', 'x', { ...paths, projectSkillsDir: null })).toContain('this chat has no project folder');
   });
 });

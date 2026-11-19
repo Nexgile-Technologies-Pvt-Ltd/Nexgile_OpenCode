@@ -189,6 +189,9 @@ export interface SessionToolContext {
 
   validators?: ValidatorInterface;
 
+  /** Creation-only check using the host's actual skill loader and command precedence. */
+  checkSkillCreation?(request: { skillSlug: string; skillPath: string; workingDirectory?: string; saved: boolean }): Promise<string[]>;
+
   // ============================================================
   // Optional Capabilities
   // ============================================================

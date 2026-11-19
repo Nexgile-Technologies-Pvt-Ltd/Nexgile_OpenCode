@@ -11,7 +11,7 @@
  */
 
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import type { SessionToolContext } from '../context.ts';
 import type { ToolResult } from '../types.ts';
 import { errorResponse } from '../response.ts';
@@ -19,11 +19,14 @@ import { resolveSessionWorkingDirectory } from '../source-helpers.ts';
 import {
   validateSlug,
   validateSkillContent,
+  validateCreatedSkillContent,
   formatValidationResult,
 } from '../validation.ts';
 
 export interface SkillValidateArgs {
   skillSlug: string;
+  skillPath?: string;
+  content?: string;
 }
 
 /**
@@ -94,6 +97,28 @@ export async function handleSkillValidate(
   // Resolve workingDirectory: ctx first (if factories ever populate it), then session header
   const workingDirectory = ctx.workingDirectory
     ?? resolveSessionWorkingDirectory(ctx.workspacePath, ctx.sessionId);
+
+  // Creation must check the exact target, never a different copy with the same slug.
+  if (args.content !== undefined && !args.skillPath) return errorResponse('content requires an absolute skillPath.');
+  if (args.skillPath !== undefined) {
+    if (!isAbsolute(args.skillPath)) return errorResponse('skillPath must be an absolute SKILL.md path.');
+    const target = skillMdCandidates(skillSlug, { workingDirectory, workspacePath: ctx.workspacePath })
+      .find(candidate => resolve(candidate.path) === resolve(args.skillPath!));
+    if (!target) return errorResponse('skillPath must be this skill\'s SKILL.md in the current project, workspace, or global skills folder.');
+    let content: string;
+    try { content = args.content ?? ctx.fs.readFile(target.path); }
+    catch (error) { return errorResponse(`Cannot read the saved skill: ${error instanceof Error ? error.message : String(error)}`); }
+    const result = validateCreatedSkillContent(content, skillSlug);
+    if (!result.valid) return errorResponse(formatValidationResult(result));
+    if (!ctx.checkSkillCreation) return errorResponse('The file format is valid, but this host cannot verify skill availability. Creation is not yet verified.');
+    try {
+      const errors = await ctx.checkSkillCreation({ skillSlug, skillPath: target.path, workingDirectory, saved: args.content === undefined });
+      if (errors.length) return errorResponse(errors.join('\n'));
+    } catch (error) { return errorResponse(`Cannot verify skill availability: ${error instanceof Error ? error.message : String(error)}`); }
+    return { content: [{ type: 'text', text: args.content === undefined
+      ? `Saved skill validated and available as /${skillSlug}: ${target.path}`
+      : `Skill draft and target validated: ${target.path}. Nothing was written. Show the draft and path and obtain approval before writing.` }] };
+  }
 
   // Resolve SKILL.md where the skill loader looks
   const resolved = resolveSkillMdPath(ctx, skillSlug, workingDirectory);

@@ -123,7 +123,8 @@ export function promptCommandHostNotes(command: PromptCommandId, paths: PromptCo
         ...COMMON_NOTES,
         `Skill folders here: this project's skills are in ${project}, written where the prompt says \`.nexgile/skills/<name>/SKILL.md\`; global ones are in ${paths.globalSkillsDir}, written where it says \`~/.nexgile/skills/<name>/SKILL.md\`. Use these absolute paths.`,
         'A write here shows an approval card only at some permission levels, so before the write_to_file (Write) call in step 3, show the user the whole SKILL.md and the path it goes to, and ask whether to write it. Write nothing until they say yes.',
-        'Step 4\'s `skill` tool is skill_validate here: call it with the new skill\'s name (its slug) to check that the skill loads, and fix the file until it does.',
+        'Before asking to save, call skill_validate with skillSlug, the exact absolute skillPath, and content containing the complete proposed SKILL.md. This checks the draft, reserved command names, command conflicts, folder trust, policy, disabled skills, and higher-priority skills without writing. Fix errors before proposing the write. Never change permissions, policy, trust, or skill enablement yourself to make validation pass.',
+        'Step 4\'s `skill` tool is skill_validate here: after the approved write, call it with skillSlug and the same exact absolute skillPath, omitting content. This checks the saved file and confirms that this exact skill is available. A format-only check with just the slug does not verify creation. Do not report success until the saved-file check passes. If blocked, explain why; do not create another copy in a different folder.',
         '`${NEXGILE_SKILL_DIR}` in a skill body is the skill\'s own folder here too.',
       ];
     }

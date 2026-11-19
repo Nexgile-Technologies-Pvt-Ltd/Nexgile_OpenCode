@@ -878,7 +878,7 @@ function CreateSkillDialog({ open, onOpenChange, hasFolder, onCreated }: {
     const text = `/create-skill ${purpose.trim()}`.trim()
     onOpenChange(false)
     closeSettings()
-    navigate(routes.action.newSession({ input: text }))
+    navigate(routes.action.newSession({ input: text, workdir: activeSessionWorkingDirectory || 'none' }))
   }
 
   return (

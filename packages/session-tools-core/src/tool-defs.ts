@@ -295,6 +295,8 @@ export const ConfigValidateSchema = z.object({
 
 export const SkillValidateSchema = z.object({
   skillSlug: z.string().describe('The slug of the skill to validate'),
+  skillPath: z.string().optional().describe('For skill creation: exact absolute SKILL.md path. Enables strict creation and availability checks.'),
+  content: z.string().optional().describe('For skill creation: proposed SKILL.md text to check before writing (requires skillPath). Omit after saving to verify the actual file.'),
 });
 
 export const PluginValidateSchema = z.object({
@@ -1057,6 +1059,8 @@ Returns structured validation results with errors, warnings, and suggestions.
 - \`all\`: Validates all configuration files`,
 
   skill_validate: `Validate a skill's SKILL.md file.
+
+For /create-skill, pass skillPath and content before writing to check the draft and target without saving anything. After the approved write, pass the same skillPath without content to verify the saved file and its availability. Fix errors before reporting success. Without skillPath, existing skills receive the usual format check.
 
 Checks:
 - Slug format (lowercase alphanumeric with hyphens)
