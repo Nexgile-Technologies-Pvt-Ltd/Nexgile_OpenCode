@@ -129,6 +129,14 @@ describe('design styles', () => {
     expect(css.match(/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?)\(/gi)).toBeNull()
   })
 
+  it('the html guide names every component class kit:ui.css has', () => {
+    const css = readFileSync(join(SOURCE_KIT, 'ui.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const guide = readFileSync(join(SOURCE_KIT, '..', 'docs', 'artifact-types', 'html.md'), 'utf8')
+    const classes = [...new Set([...css.matchAll(/\.(ui-[a-z0-9-]+)/g)].map(m => m[1]!))]
+    const missing = classes.filter(name => !guide.includes(`\`${name}\``) && !guide.includes(`\`--${name.split('--')[1]}\``))
+    expect(missing).toEqual([])
+  })
+
   it('the catalog names every style', () => {
     const table = designStylesCatalogMarkdown()
     for (const style of DESIGN_STYLES) expect(table).toContain(`\`${style.id}\``)

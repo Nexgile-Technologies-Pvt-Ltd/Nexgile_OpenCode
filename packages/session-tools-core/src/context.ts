@@ -999,8 +999,11 @@ export interface ArtifactDataToolPatch {
 }
 
 export interface ArtifactsToolCallbacks {
-  /** The type's guide (create_artifact with only a type): writes nothing. */
-  quickstart(type: ArtifactToolType): Promise<string>;
+  /**
+   * The type's guide (create_artifact with only a type): writes nothing. With `template` (html) the
+   * designed template's source, with `style` a design style's card (ART-54); an unknown one throws.
+   */
+  quickstart(type: ArtifactToolType, request?: { template?: string; style?: string }): Promise<string>;
   create(input: CreateArtifactToolInput): Promise<ArtifactToolWriteResult>;
   update(input: UpdateArtifactToolInput): Promise<ArtifactToolWriteResult | ArtifactToolStaleResult>;
   read(id: string, version?: number): Promise<ArtifactToolReadResult>;

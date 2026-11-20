@@ -2,6 +2,8 @@
 
 A `data` artifact is a dashboard of numbers to watch: build times, costs, test results, sales. It shows KPIs, charts and tables drawn from data, and can stay live: its numbers update when its data store is written by a schedule or by the agent.
 
+Choose `data` when the numbers will change: a source the dashboard is refreshed from, a file the person keeps, or data the agent keeps writing. A dashboard or KPI cards from figures given once (in the message, a pasted table) look better as an `html` page on a designed template (`create_artifact { type: "html", template: "dashboard-analytics" }`, or `dashboard-executive`, `dashboard-operations`, `kpi-cards`).
+
 ## Content format
 
 Dashboard JSON. The app draws it: KPI tiles, charts with values on hover, legend toggles, a **View data** table per chart and PNG, SVG and CSV downloads. Every chart in the app (dashboards, slide and design chart elements) uses the same renderer and palette, so you write no HTML, CSS or chart code. In a chat reply, the same JSON in a `dashboard` fenced block draws the dashboard inline.

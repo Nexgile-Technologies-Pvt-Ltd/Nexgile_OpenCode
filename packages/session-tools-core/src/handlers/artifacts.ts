@@ -45,6 +45,10 @@ export interface CreateArtifactArgs {
   content?: string;
   src?: string;
   language?: string;
+  /** html only, without content: a designed template's source comes back (ART-54). */
+  template?: string;
+  /** html only, without content: a design style's card comes back (ART-54). */
+  style?: string;
 }
 
 export async function handleCreateArtifact(ctx: SessionToolContext, args: CreateArtifactArgs): Promise<ToolResult> {
@@ -56,12 +60,17 @@ export async function handleCreateArtifact(ctx: SessionToolContext, args: Create
   // With only a type (no content and no src): nothing is made; the type's guide comes back.
   if (args.content === undefined && args.src === undefined) {
     try {
-      const guide = await ctx.artifacts.quickstart(args.type);
+      const request = {
+        ...(args.template !== undefined ? { template: args.template } : {}),
+        ...(args.style !== undefined ? { style: args.style } : {}),
+      };
+      const guide = await ctx.artifacts.quickstart(args.type, request);
       const given = (['name', 'description', 'icon'] as const).filter((field) => args[field] !== undefined);
       // The guide itself says nothing was made and how to call again.
       const note = given.length > 0 ? `Nothing was made: give content (or src) to make the artifact.\n\n` : '';
       return successResponse(note + guide);
     } catch (error) {
+      if (args.template !== undefined || args.style !== undefined) return errorResponse(toError(error));
       return errorResponse(`Failed to read the ${args.type} guide: ${toError(error)}`);
     }
   }

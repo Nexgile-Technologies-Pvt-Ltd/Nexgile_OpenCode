@@ -850,6 +850,8 @@ export const CreateArtifactSchema = z.object({
   content: z.string().optional().describe('The whole content of version 1 (Markdown for doc, source for code, a full HTML document for html, …). At most 5 MB.'),
   src: z.string().optional().describe('Instead of content: a file you wrote (absolute, or relative to the working folder) whose text becomes version 1.'),
   language: z.string().optional().describe('For code: the language ("typescript").'),
+  template: z.string().optional().describe('html only, without content: the designed template to start from ("dashboard-analytics", "landing-product", "kpi-cards", …; the html guide lists them). Its source comes back and nothing is made.'),
+  style: z.string().optional().describe('html only, without content: a design style ("studio", "midnight", "editorial", …). Its fonts, colours and use come back and nothing is made.'),
 });
 
 export const UpdateArtifactSchema = z.object({
@@ -1535,9 +1537,9 @@ Create a task only when the person asked for scheduled or recurring work. Write 
 
 action "list" shows each task's id, schedule, state, next run and instructions. update, pause, resume and delete need task_id from it. update changes only what it is given; to change the schedule give schedule and its fields again.`,
 
-  create_artifact: `Make an artifact: a typed, versioned document the person sees as a card in the chat and in the Artifacts gallery, kept outside their project folder. Types: doc (Markdown), code, html (a full self-contained page), svg, mermaid, slides, design, sheet, data, whiteboard.
+  create_artifact: `Make an artifact: a typed, versioned document the person sees as a card in the chat and in the Artifacts gallery, kept outside their project folder. Types: doc (Markdown), code, html (a full self-contained page: also dashboards, KPI cards, headers and landing pages from numbers or content you have, built on a designed template), svg, mermaid, slides, design (fixed-size frames: posters, social images), sheet, data (a dashboard that refreshes from a source or data you keep writing), whiteboard.
 
-With only a type, nothing is made and that type's guide comes back: read it before making a type you have not made in this chat. To make one, give type, name (2 to 4 words), description (one sentence), icon (one generic word) and content (or src, a file you wrote). Returns { id, version: 1, type, name }; the app shows the card from this result, so do not paste the content into your reply.
+With only a type, nothing is made and that type's guide comes back: read it before making a type you have not made in this chat. For an html page, add template (a designed template's id) to get that template's source to start from, or style to get a design style's card; nothing is made by either. To make one, give type, name (2 to 4 words), description (one sentence), icon (one generic word) and content (or src, a file you wrote). Returns { id, version: 1, type, name }; the app shows the card from this result, so do not paste the content into your reply.
 
 Make an artifact when the person asks for a document, page, deck, sheet or diagram to keep, or the answer is long, standalone content they will reuse. Answer in chat for short answers.
 

@@ -26,7 +26,7 @@ import { ARTIFACT_TYPES, isArtifactType, type ArtifactType } from '@nexgile/core
 import { getBundledAssetsDir } from '../utils/paths.ts';
 import { designGuideMarkdown } from './design-guide.ts';
 import { ARTIFACT_KIT_GUIDANCE } from './kit-catalog.ts';
-import { designStylesCatalogMarkdown } from './design-styles.ts';
+import { DESIGN_STYLE_IDS, designStylesCatalogMarkdown, getDesignStyle, type DesignStyle } from './design-styles.ts';
 import { DESIGN_TEMPLATES, designTemplatesCatalogMarkdown, getDesignTemplate } from './design-templates.ts';
 import {
   ARTIFACT_CHART_PALETTE_SIZE,
@@ -67,6 +67,12 @@ export function isArtifactTemplateName(value: unknown): value is ArtifactTemplat
 export interface ArtifactGuideOptions {
   /** The bundled docs folder. Defaults to the app's `resources/docs`. */
   docsDir?: string;
+}
+
+/** What `create_artifact` was asked for besides the type (ART-54): a template's source, or a style's card. */
+export interface ArtifactQuickstartRequest {
+  template?: string;
+  style?: string;
 }
 
 function docsDirOf(options: ArtifactGuideOptions): string {
@@ -202,18 +208,84 @@ export function withGeneratedGuideBlocks(text: string): string {
  * type's guide, and for a page type the whole artifacts guide after it.
  * Nothing is made.
  */
-export function artifactQuickstart(type: ArtifactGuideType, options: ArtifactGuideOptions = {}): string {
+export function artifactQuickstart(type: ArtifactGuideType, options: ArtifactGuideOptions & ArtifactQuickstartRequest = {}): string {
+  if (options.template !== undefined) return artifactTemplateQuickstart(type, options.template, options);
+  if (options.style !== undefined) return artifactStyleQuickstart(options.style);
   const typeGuide = getArtifactTypeGuide(type, options);
   const header = [
     `GUIDE FOR A ${type.toUpperCase()} ARTIFACT (type "${type}")`,
     `Nothing is made yet. Write the ${type} by this guide, then call create_artifact again with type "${type}", a name of 2 to 4 words, a one-sentence description, a one-word icon and the content.`,
   ].join('\n');
   if (PAGE_TYPES.has(type)) {
-    return [header, typeGuide, getArtifactsGuide(options)].join('\n\n');
+    return [header, artifactDesignBrief(), typeGuide, getArtifactsGuide(options)].join('\n\n');
   }
   return [
     header,
     typeGuide,
     'The artifacts guide (~/.nexgile/docs/artifacts.md) holds the rules every type shares: name, description and icon, the design guide, diagrams and accessibility.',
   ].join('\n\n');
+}
+
+/**
+ * The design brief (ART-54, #291): what a page artifact's quickstart says first, short enough to read
+ * whole. It sets the bar and points at the styles and templates, which carry the design.
+ */
+export function artifactDesignBrief(): string {
+  return `DESIGN BRIEF: read this first
+The bar: the page should look like a finished product from a design team, as good as the best artifacts any assistant makes. That comes from a design style, a template's structure, the request's real content, a clear hierarchy (eyebrow, display headline, lead), generous sections, and data shown as components (KPI cards, charts, tables, timelines), never as paragraphs of numbers.
+
+Steps:
+1. Pick the template closest to the request (table below) and get its source: create_artifact { type: "html", template: "<template>" }. Nothing is made by that call.
+2. Keep its style, or swap the first link (kit:styles/<style>.css) for the style that suits the subject and the reader better (table below). create_artifact { type: "html", style: "<style>" } describes one.
+3. Replace every word and number with the request's own. Keep the components and the rhythm, drop sections the request has nothing for, add the ones it needs. Charts: keep the script and change only the JSON.
+4. Make it: create_artifact with type "html", a name of 2 to 4 words, a one-sentence description, an icon and the content. Look at the render check once.
+
+Choosing:
+- A dashboard, KPI cards, a header or hero, a landing page, a report page or any other page to look at: html on a template, even when the numbers were given in the message. A data artifact is only for numbers that refresh from a source or a file the person keeps.
+- Several design options (headers, heroes, cards, layouts): one page, each option in its own framed panel labelled A, B, C, each with a different layout and treatment (headers-showcase does this).
+- Variety: two requests in a chat get different templates or styles unless the person asked for the same look.
+- Never: plain paragraphs and bullet lists for something meant to be designed, every section the same card grid, a colour written in place, a font or script from the network.
+
+Styles (kit:styles/<style>.css, then kit:ui.css, <body class="ui">):
+${designStylesCatalogMarkdown()}
+
+Templates (~/.nexgile/docs/artifact-templates/<template>.html):
+${designTemplatesCatalogMarkdown()}`;
+}
+
+/** \`create_artifact { type: "html", template }\`: the template's source with what to do with it. */
+export function artifactTemplateQuickstart(type: ArtifactGuideType, name: string, options: ArtifactGuideOptions = {}): string {
+  const template = getDesignTemplate(name);
+  if (!template) throw new Error(`Unknown template "${name}". Templates: ${ARTIFACT_TEMPLATE_NAMES.join(', ')}.`);
+  if (type !== 'html') throw new Error(`Templates are html pages: call create_artifact with type "html" and template "${template.id}".`);
+  return [
+    `TEMPLATE ${template.id} (${template.name}, style ${template.style}). Nothing is made yet.`,
+    `Use it for: ${template.useFor}. Layout: ${template.layout}.`,
+    'Make the page from it: keep the structure, components and the chart script; replace every word, number and name with the request\'s own (never ship this example content); remove sections the request has nothing for and add what it needs; keep the style link or swap it for one that suits the subject (any of the twelve works with this markup). Keep the contract: <title> of 2 to 4 words, the description meta, `body { background: var(--paper); }`, no colour written in place. Then call create_artifact with type "html", a name, a description, an icon and the content.',
+    '',
+    getArtifactTemplate(template.id, options),
+  ].join('\n');
+}
+
+function styleCard(style: DesignStyle): string {
+  const colours = (theme: 'light' | 'dark') => {
+    const c = style[theme];
+    return `paper ${c.paper}, surface ${c.surface}, ink ${c.ink}, accent ${c.accent}, accent-2 ${c.accent2}`;
+  };
+  return [
+    `STYLE ${style.id} (${style.name}): kit:styles/${style.id}.css`,
+    `Feel: ${style.mood}`,
+    `Use it for: ${style.useFor}.`,
+    `Type: ${style.fonts.display} for display (weight ${style.fonts.displayWeight}), ${style.fonts.text} for text, ${style.fonts.mono} for figures and code; the style loads them itself.`,
+    `Shape: radii ${style.radius.sm}/${style.radius.md}/${style.radius.lg} px, ${style.shadow} shadows, ${style.density} spacing, ${style.motif} motif.`,
+    `Colours, light: ${colours('light')}. Dark: ${colours('dark')}. Use them through the tokens (var(--accent) …), never as values.`,
+    'Link it first, then kit:ui.css, and set <body class="ui">. Templates on it: ' + (DESIGN_TEMPLATES.filter(t => t.style === style.id).map(t => t.id).join(', ') || 'none, but every template works on it') + '.',
+  ].join('\n');
+}
+
+/** \`create_artifact { type: "html", style }\`: one style's card. */
+export function artifactStyleQuickstart(name: string): string {
+  const style = getDesignStyle(name);
+  if (!style) throw new Error(`Unknown style "${name}". Styles: ${DESIGN_STYLE_IDS.join(', ')}.`);
+  return `${styleCard(style)}\n\nNothing is made yet.`;
 }

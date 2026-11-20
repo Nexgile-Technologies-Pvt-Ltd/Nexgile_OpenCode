@@ -17,6 +17,7 @@ import { join } from 'path';
 import {
   ARTIFACT_GUIDE_TYPES,
   ARTIFACT_TEMPLATE_NAMES,
+  artifactDesignBrief,
   artifactQuickstart,
   artifactTemplateFile,
   artifactTokensGuideMarkdown,
@@ -109,6 +110,31 @@ describe('type guides and quickstart', () => {
     expect(artifactQuickstart('data', options)).not.toContain(guide);
     expect(artifactQuickstart('doc', options)).not.toContain(guide);
     expect(artifactQuickstart('doc', options)).toContain('~/.nexgile/docs/artifacts.md');
+  });
+
+  it('leads a page quickstart with the design brief, which lists every style and template', () => {
+    const guide = artifactQuickstart('html', options);
+    expect(guide.indexOf('DESIGN BRIEF')).toBeLessThan(guide.indexOf('# HTML artifacts'));
+    for (const name of ARTIFACT_TEMPLATE_NAMES) expect(artifactDesignBrief()).toContain(`\`${name}\``);
+    for (const id of DESIGN_STYLE_IDS) expect(artifactDesignBrief()).toContain(`\`${id}\``);
+    expect(artifactDesignBrief().length).toBeLessThan(16_000);
+  });
+
+  it('returns a template\'s source for type html and template, and nothing else', () => {
+    const out = artifactQuickstart('html', { ...options, template: 'kpi-cards' });
+    expect(out.startsWith('TEMPLATE kpi-cards (KPI cards, style executive). Nothing is made yet.')).toBe(true);
+    expect(out).toContain(getArtifactTemplate('kpi-cards', options));
+    expect(out).not.toContain('DESIGN BRIEF');
+    expect(artifactQuickstart('html', { ...options, template: 'dashboard' })).toContain('TEMPLATE dashboard-analytics');
+    expect(() => artifactQuickstart('html', { ...options, template: 'poster' })).toThrow('Unknown template "poster"');
+    expect(() => artifactQuickstart('slides', { ...options, template: 'kpi-cards' })).toThrow('Templates are html pages');
+  });
+
+  it('describes a style for type html and style', () => {
+    const out = artifactQuickstart('html', { ...options, style: 'Midnight' });
+    expect(out).toContain('STYLE midnight (Midnight): kit:styles/midnight.css');
+    expect(out).toContain('dashboard-executive, pricing-tiers');
+    expect(() => artifactQuickstart('html', { ...options, style: 'neon' })).toThrow('Unknown style "neon"');
   });
 
   it('refuses a type or template it does not know', () => {

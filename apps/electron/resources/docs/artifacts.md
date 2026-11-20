@@ -60,16 +60,16 @@ Make an artifact when the person asks for one, and without being asked when this
 | --- | --- | --- |
 | `doc` | Writing people keep editing or pass on as text: a plan, a spec, a memo, a report written as prose, notes | GitHub-flavoured Markdown |
 | `code` | A script, a config file or a module handed over as a deliverable | Source text plus its `language` |
-| `html` | Anything to look at or use: a report page, a comparison, an explainer, a small tool, a tracker | One standalone HTML document |
+| `html` | Anything to look at or use: a dashboard or KPI cards from numbers you have, a landing page, header and hero options, a report page, a comparison, an explainer, a small tool, a tracker. Start from a designed template | One standalone HTML document |
 | `svg` | A logo concept, an icon, an illustration, a precise diagram | One SVG document |
 | `mermaid` | A flow, a sequence, a state machine, an entity diagram | Mermaid source |
 | `slides` | A deck, also one that will be emailed or presented | Deck JSON |
-| `design` | A visual design of screens, a poster, a social image | Design JSON |
+| `design` | Fixed-size frames: a poster, a social image, a banner, app screens laid out on a canvas | Design JSON |
 | `sheet` | A table people sort, filter and calculate with | Sheet JSON |
-| `data` | A dashboard of numbers: KPIs, charts and tables from data | Dashboard JSON plus its data |
+| `data` | A dashboard that refreshes: KPIs, charts and tables bound to a source, a file or data the agent keeps writing | Dashboard JSON plus its data |
 | `whiteboard` | Stickies, shapes and connectors to think on (Beta) | Whiteboard JSON |
 
-A doc is Markdown. Everything else that is designed is HTML or one of the typed formats. A Markdown document the person shares and asks to make into a page becomes a designed HTML page, never the Markdown copied into one.
+A doc is Markdown. Everything else that is designed is HTML or one of the typed formats. A dashboard from numbers in the request, KPI cards, a header or a web page is an html page on a designed template (see Design styles and templates): it looks finished and is laid out for its content. Use `data` when the numbers will refresh. A Markdown document the person shares and asks to make into a page becomes a designed HTML page, never the Markdown copied into one.
 
 ## Name, description and icon
 

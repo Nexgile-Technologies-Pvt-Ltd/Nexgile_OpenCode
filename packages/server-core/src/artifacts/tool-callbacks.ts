@@ -32,7 +32,7 @@ import type {
 import type { ArtifactsPolicyState } from '@nexgile/shared/artifacts/policy'
 import { ArtifactStaleError, applyTextEdits, artifactPaths, setArtifactVersionReference } from '@nexgile/shared/artifacts/store'
 import { validateArtifactContent } from '@nexgile/shared/artifacts/content-checks'
-import { artifactQuickstart } from '@nexgile/shared/artifacts/guides'
+import { artifactQuickstart, type ArtifactQuickstartRequest } from '@nexgile/shared/artifacts/guides'
 import { assertNoSecretInData } from '@nexgile/shared/artifacts/secret-check'
 import { isProjectStatusBoard } from '../threads/status-board-id'
 import { artifactChangeRefusal, artifactRowsRefusal, credentialFormRefusal, untrustedReadReason, wrapUntrustedArtifactContent, wrapUntrustedArtifactRows } from '@nexgile/shared/artifacts/trust'
@@ -71,7 +71,7 @@ export interface ArtifactToolDeps {
   /** Asks the person to confirm; resolves true only on an explicit yes. */
   confirm: (question: string, yes: string, no: string) => Promise<boolean>
   /** The type's guide (create_artifact with only a type). */
-  quickstart?: (type: ArtifactType) => Promise<string>
+  quickstart?: (type: ArtifactType, request?: ArtifactQuickstartRequest) => Promise<string>
   /** A content check run before anything is written (mermaid parses, svg has one root…). */
   checkContent?: (type: ArtifactType, content: string) => Promise<{ ok: true } | { ok: false; message: string }>
   /**
@@ -135,7 +135,11 @@ const DATA_TYPES: ReadonlySet<string> = new Set(['html', 'data'])
  * The guide `create_artifact { type }` returns: the ART-15 artifacts guide for that type, or a
  * short note when the app's bundled docs cannot be read, so the tool always answers.
  */
-export async function defaultArtifactQuickstart(type: ArtifactType, docsDir?: string): Promise<string> {
+export async function defaultArtifactQuickstart(type: ArtifactType, docsDir?: string, request: ArtifactQuickstartRequest = {}): Promise<string> {
+  // A template or a style asked for by name: an unknown one is the agent's mistake to hear about.
+  if (request.template !== undefined || request.style !== undefined) {
+    return artifactQuickstart(type, { ...(docsDir ? { docsDir } : {}), ...request })
+  }
   try {
     return artifactQuickstart(type, docsDir ? { docsDir } : {})
   } catch {
@@ -242,7 +246,7 @@ function sheetCells(type: string, content: string): { cells?: string } {
 
 export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToolCallbacks {
   const service = deps.service ?? getArtifactService()
-  const quickstart = deps.quickstart ?? ((type: ArtifactType) => defaultArtifactQuickstart(type))
+  const quickstart = deps.quickstart ?? ((type: ArtifactType, request?: ArtifactQuickstartRequest) => defaultArtifactQuickstart(type, undefined, request))
   const checkContent = deps.checkContent ?? defaultArtifactContentCheck
 
   async function allowed(type: ArtifactType): Promise<void> {
@@ -372,7 +376,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
   }
 
   return {
-    quickstart: (type: ArtifactToolType) => quickstart(type),
+    quickstart: (type: ArtifactToolType, request?: ArtifactQuickstartRequest) => quickstart(type, request),
 
     async create(input: CreateArtifactToolInput) {
       await allowed(input.type)
