@@ -39,7 +39,8 @@ const DARK_CONTRAST = page('<h1>Release notes</h1>\n<p class="muted">Small print
 
 /** Every other type the app draws: each is drawn through the page the gallery draws it with. */
 const OTHER_TYPES: Record<string, string> = {
-  mermaid: 'flowchart LR\n  Plan --> Build --> Ship',
+  // Tall: twelve steps top to bottom, drawn at its own size (not capped as a thumbnail is)
+  mermaid: `flowchart TD\n${Array.from({ length: 11 }, (_, i) => `  S${i}[Step ${i + 1}] --> S${i + 1}[Step ${i + 2}]`).join('\n')}`,
   slides: JSON.stringify({ title: 'Release plan', slides: [{ layout: 'title', title: 'Release plan', subtitle: 'What ships on Friday' }, { title: 'Steps', bullets: ['Build', 'Test', 'Ship'] }] }),
   design: JSON.stringify({ title: 'Launch post', frames: [{ id: 'a', preset: 'social-square', elements: [{ id: 't', type: 'text', x: 40, y: 40, w: 600, h: 120, text: 'We ship on Friday' }] }] }),
   sheet: JSON.stringify({ sheets: [{ name: 'Plan', cells: { A1: { v: 'Step' }, B1: { v: 'Days' }, A2: { v: 'Build' }, B2: { v: 3 } } }] }),
@@ -139,7 +140,7 @@ async function go(window: Page, route: string): Promise<void> {
 const viewer = (window: Page) => window.locator('[data-testid="artifact-view"][data-surface="viewer"]')
 
 interface Listed { id: string; name: string; currentVersion: number }
-interface RenderRecord { status: string; findings: Array<{ kind: string; text: string }>; pictures: Array<{ width: number; theme: string; file: string }>; fixPass?: boolean }
+interface RenderRecord { status: string; findings: Array<{ kind: string; text: string }>; pictures: Array<{ width: number; theme: string; file: string; height: number; pageHeight: number }>; fixPass?: boolean }
 
 async function ask(window: Page, marker: string, prompt: string): Promise<string[]> {
   const before = toolResults.length
@@ -207,6 +208,8 @@ test('ART-20: each visual artifact is drawn at 390 and 1280 px in light and dark
     expect(checked?.status, `${type}: ${(checked as { detail?: string } | undefined)?.detail}`).toBe('checked')
     expect(checked?.pictures, type).toHaveLength(4)
     expect(checked?.findings.filter(f => f.kind === 'empty' || f.kind === 'console' || f.kind === 'blocked'), `${type}: ${JSON.stringify(checked?.findings)}`).toEqual([])
+    // A tall diagram keeps its size: the desktop picture is taller than the thumbnail's 577 px cap
+    if (type === 'mermaid') expect(checked!.pictures.find(p => p.width === 1280 && p.theme === 'light')!.pageHeight).toBeGreaterThan(900)
   }
 
   // 5. With the check off in Settings: saved, "not checked"

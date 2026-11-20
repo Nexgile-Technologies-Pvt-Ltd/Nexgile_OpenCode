@@ -5,16 +5,18 @@
  */
 
 import * as React from 'react'
-import { SlidesArtifactRenderer } from '../../canvas/SlidesArtifactRenderer'
+import { SlidesArtifactRenderer, SlidesCardStrip } from '../../canvas/SlidesArtifactRenderer'
 import { DataArtifactRenderer } from '../../charts/DataArtifactRenderer'
 import { registerArtifactRenderer, type ArtifactRendererProps } from '../renderer-registry'
 
 export function SlidesViewerRenderer({ artifact, content, surface }: ArtifactRendererProps) {
+  // A chat card shows the first slides, not the viewer's toolbar
+  if (surface === 'card') return <SlidesCardStrip content={content} title={artifact.name} />
   return (
     <SlidesArtifactRenderer
       content={content}
       title={artifact.name}
-      keyboard={surface === 'card' ? 'none' : 'focus'}
+      keyboard="focus"
       notesOpen={surface === 'viewer'}
     />
   )

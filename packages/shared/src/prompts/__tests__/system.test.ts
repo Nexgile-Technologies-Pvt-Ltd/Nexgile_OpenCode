@@ -32,8 +32,8 @@ describe('system prompt guidance', () => {
   it('keeps the default static prompt below the budget', () => {
     const prompt = getSystemPrompt(undefined, undefined, '/tmp/workspace', '/tmp/workspace')
 
-    // ~950 more for the inline visuals section (ART-48)
-    expect(prompt.length).toBeLessThan(22_500)
+    // ~950 more for the inline visuals section (ART-48); ~25 more for "no page asked for" in the verdict row
+    expect(prompt.length).toBeLessThan(22_550)
   })
 
   it('includes the inline visuals section in both backends (ART-48)', () => {
@@ -396,8 +396,9 @@ describe('coding agent profile', () => {
   it('stays within the coding budget (preferences are stubbed out here)', () => {
     // ~9.4k with every optional section on: subagents (Claude), browser, rtk note, developer feedback, co-author;
     // ~180 more for the named-format rule (ART-44); ~800 more for ## Artifacts' table in place of ## Pages (ART-14);
-    // ~950 more for the inline visuals section (ART-48); ~50 more for the person editing artifacts (ART-39)
-    expect(coding().length).toBeLessThan(12_750)
+    // ~950 more for the inline visuals section (ART-48); ~50 more for the person editing artifacts (ART-39);
+    // ~25 more for "no page asked for" in the verdict row (a request "as a page" was answered in chat)
+    expect(coding().length).toBeLessThan(12_800)
   })
 
   it('keeps the coding essentials', () => {

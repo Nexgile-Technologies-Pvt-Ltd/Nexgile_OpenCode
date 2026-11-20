@@ -55,7 +55,7 @@ export function StyleSwatches({ value, onChange, autoLabel }: { value: StyleChoi
               key={option}
               className={cn(
                 'group relative flex cursor-pointer flex-col gap-1 rounded-md border border-default p-1 text-label-sm text-secondary hover:bg-fill-hover',
-                'has-[:checked]:border-accent has-[:checked]:text-foreground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent',
+                'has-[:checked]:border-accent has-[:checked]:bg-accent/10 has-[:checked]:font-medium has-[:checked]:text-foreground has-[:checked]:shadow-[inset_0_0_0_1px_var(--accent)] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent',
               )}
               title={style ? `${style.name}: ${style.mood}` : autoLabel ?? t('artifacts.makeNew.styleAutoHint')}
               data-testid={`artifacts-style-${option}`}
@@ -202,7 +202,7 @@ function TemplateStartDialog({ template, projectId, onClose }: { template: Desig
             start()
           }}
         >
-          {thumb && <img src={thumb} alt="" className="block aspect-[16/10] w-full rounded-md border border-default object-cover object-top" />}
+          {thumb && <img src={thumb} alt="" className="block h-40 w-full rounded-md border border-default object-cover object-top" />}
           <label className="flex flex-col gap-1.5">
             <span className="text-label font-medium">{t('artifacts.makeNew.aboutLabel')}</span>
             <Textarea

@@ -607,7 +607,7 @@
   "artifacts.templates.category.report": "Reports",
   "artifacts.templates.category.story": "Case studies",
   "artifacts.templates.category.tool": "Tools",
-  "artifacts.templates.dialogDescription": "For {{useFor}}. Say what it is about: the page keeps this layout with your content.",
+  "artifacts.templates.dialogDescription": "{{useFor}}. Say what it is about, and the page keeps this layout with your content.",
   "artifacts.templates.open": "{{name}}: {{useFor}}",
   "artifacts.templates.placeholder": "For example: our Q3 numbers for the board, against plan",
   "artifacts.templates.styleAutoHint": "Keeps {{style}} unless another style suits the subject better",
