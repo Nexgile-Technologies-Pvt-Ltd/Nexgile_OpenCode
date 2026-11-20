@@ -98,7 +98,7 @@ export interface UpdateArtifactArgs {
   id: string;
   base: number;
   content?: string;
-  edits?: Array<{ old: string; new: string }>;
+  edits?: Array<{ old: string; new: string; slide?: string }>;
   changeNote: string;
   unanswered?: string[];
 }
@@ -161,6 +161,9 @@ export async function handleReadArtifact(ctx: SessionToolContext, args: ReadArti
       (read.board !== undefined
         ? `\n\n--- the board of version ${read.version.n} ---\n${read.board}\n\n` +
           'Edit a whiteboard by id: edits [{"old": "nodes.s3.text", "new": "Ship on Friday"}] sets one field; {"old": "nodes.s7", "new": "<node JSON>"} replaces or adds a node (no x/y: placed where it overlaps nothing); "" removes it with its edges; "edges.e2" the same for an edge; {"old": "layout", "new": "LR"} lays it out again. Keep the person\'s positions otherwise.'
+        : '') +
+      (read.artifact.type === 'slides'
+        ? '\n\nEdit one slide by its id: edits [{"slide": "slide-2", "old": "Highlights", "new": "What we shipped"}] (a slide\'s own "id", else slide-<n> counting from 1); old is matched only inside that slide.'
         : '') +
       (read.artifact.type === 'design'
         ? '\n\nEdit a design by frame id: edits [{"old": "frames.post-2.elements[name=headline].fontSize", "new": "96"}] sets one value; {"old": "frames.post-2", "new": "<frame JSON>"} replaces or adds a frame; "" removes it. Only the frames you name change.'

@@ -785,19 +785,22 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 
 ## #266 [ART-33] Slides artifacts: filmstrip, presenter, speaker notes, deck rules, PPTX and PDF
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** done (Linux). Rows are the issue's acceptance criteria, then corner cases.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 266.1 | The deck from `canvas-outputs.e2e.ts` created through `create_artifact` shows 3 slides in the filmstrip, presents fullscreen, exports a PPTX with 3 slides (unzipped and counted) and a 3-page PDF. | ⏳ Open |
-| 266.2 | "Change slide 2's title" scripted as `update_artifact` gives v2 and the filmstrip updates without reload. | ⏳ Open |
-| 266.3 | A deck with 6 font faces gets the deck-rule finding. | ⏳ Open |
-| 266.4 | Present mode is keyboard operable and announces slide numbers to screen readers. | ⏳ Open |
-| 266.5 | Light and dark baselines of the viewer. | ⏳ Open |
+| 266.1 | The deck from `canvas-outputs.e2e.ts` created through `create_artifact` shows 3 slides in the filmstrip, presents fullscreen, exports a PPTX with 3 slides (unzipped and counted) and a 3-page PDF. | ✅ `artifacts-slides.e2e.ts` ("a slides artifact from create_artifact") |
+| 266.2 | "Change slide 2's title" scripted as `update_artifact` gives v2 and the filmstrip updates without reload. | ✅ `artifacts-slides.e2e.ts` (slide edit `{slide: "slide-2"}` while the viewer is open; "v2 of 2"), `slides-tools.test.ts` |
+| 266.3 | A deck with 6 font faces gets the deck-rule finding. | ✅ `slides-artifact.test.ts`, `slides-tools.test.ts` (in the `create_artifact` result) |
+| 266.4 | Present mode is keyboard operable and announces slide numbers to screen readers. | ✅ `artifacts-slides.e2e.ts` |
+| 266.5 | Light and dark baselines of the viewer. | ✅ `artifacts-slides.e2e.ts` (screenshots) |
+| 266.6 | Every create and update of a canvas-JSON deck (slide edit, text edit, rewrite) returns its deck check; a Markdown deck gets none. | ✅ `slides-tools.test.ts` |
+| 266.7 | A slide edit matches only inside its slide; an unknown slide id or a miss writes nothing and says why; a stale base comes back as `stale_base`. | ✅ `slides-tools.test.ts` |
 
 **Tests that name this issue**
 
 - `apps/electron/e2e/artifacts-slides.e2e.ts`
+- `packages/server-core/src/artifacts/__tests__/slides-tools.test.ts`
 - `packages/ui/src/components/artifacts/__tests__/no-raw-colours.test.ts`
 - `packages/ui/src/components/canvas/__tests__/slides-artifact.test.ts`
 

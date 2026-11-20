@@ -929,7 +929,8 @@ export interface UpdateArtifactToolInput {
   id: string;
   base: number;
   content?: string;
-  edits?: Array<{ old: string; new: string }>;
+  /** `slide` (slides only, ART-33): the id of the slide the edit is matched in. */
+  edits?: Array<{ old: string; new: string; slide?: string }>;
   changeNote: string;
   /** ART-40: references of the person's comments this version does not do ("comment 4d4dc4c9"): they stay open. */
   unanswered?: string[];
@@ -942,7 +943,10 @@ export interface ArtifactToolWriteResult {
   type: string;
   name: string;
   action: 'created' | 'updated';
-  /** For a data artifact: the dashboard check of the version just saved (advice only; ART-34). */
+  /**
+   * The checks of the version just saved: an html page's contract lint (ART-19), a data
+   * artifact's dashboard check (ART-34), a slides deck's deck check (ART-33). Advice only.
+   */
   check?: string;
   /**
    * ART-20: the render check of the version written ("Render check of version N …"): what the
