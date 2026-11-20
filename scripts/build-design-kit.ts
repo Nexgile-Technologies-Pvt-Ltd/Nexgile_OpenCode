@@ -4,6 +4,8 @@
  *
  * - apps/electron/resources/artifact-kit/styles/<id>.css (kit:styles/<id>.css), one per style
  * - the sha256 of each, and of the hand-written ui.css, in manifest.json
+ * - the template catalog (ART-53, #290) as apps/electron/resources/docs/artifact-templates/catalog.json,
+ *   from packages/shared/src/artifacts/design-templates.ts
  *
  *   bun run artifacts:design-kit          # write
  *   bun run artifacts:design-kit --check  # exit 1 when a file is out of date
@@ -12,10 +14,13 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DESIGN_STYLES, designStyleCss, designStyleFile } from '../packages/shared/src/artifacts/design-styles.ts'
+import { DESIGN_TEMPLATES_CATALOG_FILE, designTemplatesCatalogJson } from '../packages/shared/src/artifacts/design-templates.ts'
 
 const ROOT = join(import.meta.dir, '..')
 const KIT_DIR = join(ROOT, 'apps', 'electron', 'resources', 'artifact-kit')
 const MANIFEST = join(KIT_DIR, 'manifest.json')
+const CATALOG = join(ROOT, 'apps', 'electron', 'resources', 'docs', ...DESIGN_TEMPLATES_CATALOG_FILE.split('/'))
+const catalogText = designTemplatesCatalogJson()
 const check = process.argv.includes('--check')
 
 const read = (file: string) => {
@@ -53,6 +58,7 @@ const nextManifest = `${JSON.stringify(manifest, null, '\t')}\n`
 const stale = [
   ...files.filter(({ file, text }) => file !== 'ui.css' && read(join(KIT_DIR, file)) !== text).map(({ file }) => file),
   ...(manifestText !== nextManifest ? ['manifest.json'] : []),
+  ...(read(CATALOG) !== catalogText ? [DESIGN_TEMPLATES_CATALOG_FILE] : []),
 ]
 
 if (check) {
@@ -65,5 +71,6 @@ if (check) {
   mkdirSync(join(KIT_DIR, 'styles'), { recursive: true })
   for (const { file, text } of files) if (file !== 'ui.css') writeFileSync(join(KIT_DIR, file), text)
   writeFileSync(MANIFEST, nextManifest)
+  writeFileSync(CATALOG, catalogText)
   console.log(`✓ design kit written (${stale.length} file(s) changed)`)
 }
