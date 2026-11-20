@@ -46,6 +46,8 @@ Values are copied exactly as written. Two files that write the same value in ano
 - **Fonts** are named first, as written. A page loads a face only from the bundled kit; a family the kit does not have falls back to the kit family of its kind (Literata for serif, IBM Plex Sans for sans, IBM Plex Mono for mono).
 - **Radius** sets the corner radius of cards, slides and tiles.
 - The render check reports colours an artifact writes that the design system does not have (white, black and greys are always allowed).
+- The design system is looked up in the chat's folder (a project's folder, a thread's worktree, a scheduled run's folder) each time the agent makes or changes an artifact. The guide the agent reads before making a page, a deck, a design or a dashboard names it, with a starter: the CSS variables for a page, the deck or design `"theme"`, the series colours for a dashboard.
+- A deck written without a `"theme"` gets the design system's theme as its first key, so it looks like the project in the viewer and in PowerPoint and PDF exports.
 
 ## Settings → Artifacts → Design system
 

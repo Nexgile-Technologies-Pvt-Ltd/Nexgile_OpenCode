@@ -19,6 +19,7 @@ import {
   renderCheckSkippedText,
   renderCheckText,
   type RenderCheckResult,
+  type RenderFinding,
   type RenderCheckSkip,
 } from '@nexgile/shared/artifacts/render-check'
 import { recordArtifactRenderCheck } from '@nexgile/shared/artifacts/store'
@@ -70,6 +71,11 @@ export interface VersionRenderCheckInput {
   fixPass?: boolean
   /** For tests; else the installed checker. */
   checker?: ArtifactRenderChecker | null
+  /**
+   * Findings read from the content rather than the drawing, added to what the drawing finds
+   * (ART-32: colours outside the design system in force). Reported only when the version is drawn.
+   */
+  extraFindings?: readonly RenderFinding[]
 }
 
 export interface VersionRenderCheckOutcome {
@@ -107,6 +113,7 @@ export async function runVersionRenderCheck(input: VersionRenderCheckInput): Pro
   } catch (error) {
     return skipped('failed', error instanceof Error ? error.message.split('\n')[0] : String(error))
   }
+  if (input.extraFindings?.length) result = { ...result, findings: [...result.findings, ...input.extraFindings] }
 
   const record: ArtifactRenderCheck = {
     status: 'checked',
