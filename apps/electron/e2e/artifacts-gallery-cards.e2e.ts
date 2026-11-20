@@ -8,6 +8,9 @@
  * - `doc` and `code` get no thumbnail: their cards draw the content live.
  * - The playground's gallery sheet draws the cards with those real thumbnails: names, the doc's own
  *   title in the serif face, badges, axe, and visual baselines in light and dark.
+ * - 100 visual artifacts with no thumbnail yet, in the Artifacts gallery (#260's grid): the cards
+ *   drawn ask for their thumbnails, the captures run one at a time (never two capture windows at
+ *   once), every card gets one, and scrolling through them has no long task over 50 ms.
  *
  * Baselines live in artifacts-gallery-cards.e2e.ts-snapshots/ per platform. A platform without its
  * baselines yet writes them on its first run and says so in the test's annotations.
@@ -20,6 +23,9 @@ import { expect, test } from './support/fixtures'
 import { enterWithoutConnection } from './support/setup'
 import { FAILING_IMPACTS, formatViolations, scanAccessibility } from './support/axe'
 import type { ElectronAPI } from '../src/shared/types'
+import type { ArtifactType } from '@nexgile/core/types'
+import { createArtifact as writeArtifactRecord } from '@nexgile/shared/artifacts/store'
+import { readdirSync } from 'node:fs'
 
 const HERE = fileURLToPath(new URL('.', import.meta.url))
 const PLAYGROUND = pathToFileURL(join(HERE, '..', 'dist', 'renderer', 'playground.html')).toString()
@@ -255,5 +261,90 @@ test('ART-28: thumbnails are captured per version, light and dark, and the galle
   expect(await card.evaluate(el => getComputedStyle(el).translate)).toMatch(/-2px/)
   await window.getByTestId('artifact-gallery-light').screenshot({ path: testInfo.outputPath('gallery-cards-hover-light.png') })
 
+  expect(pageErrors).toEqual([])
+})
+
+test('ART-28: 100 cards in the gallery queue their captures one at a time and scroll smoothly', async ({ launch }, testInfo) => {
+  test.setTimeout(420_000)
+  const { app, window, pageErrors } = await launch()
+  await enterWithoutConnection(window)
+  const ws = await window.evaluate(async () => {
+    const api = (globalThis as unknown as { electronAPI: Api }).electronAPI
+    const [workspace] = await api.getWorkspaces()
+    return { id: workspace!.id as string, rootPath: workspace!.rootPath as string }
+  })
+
+  // 100 drawings written straight to the store: none has a thumbnail yet
+  const base = Date.parse('2026-11-19T08:00:00.000Z')
+  for (let i = 0; i < 100; i++) {
+    const hue = (i * 37) % 360
+    await writeArtifactRecord(ws.rootPath, {
+      type: 'svg' as ArtifactType,
+      name: `Badge ${String(i).padStart(3, '0')}`,
+      description: 'A round badge.',
+      icon: 'image',
+      content: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100"><rect width="160" height="100" fill="hsl(${hue} 60% 92%)"/><circle cx="80" cy="50" r="34" fill="hsl(${hue} 55% 38%)"/><text x="80" y="57" font-size="20" text-anchor="middle" fill="#fff">${i}</text></svg>`,
+      provenance: { sessionId: '', turnId: '', place: 'chat', createdBy: 'user' },
+      owner: { kind: 'user' },
+    }, { now: () => new Date(base + i * 60_000).toISOString() })
+  }
+  const thumbnailsWritten = () => readdirSync(join(ws.rootPath, 'artifacts'), { withFileTypes: true })
+    .filter(entry => entry.isDirectory() && existsSync(join(ws.rootPath, 'artifacts', entry.name, 'thumbnail.json'))).length
+  expect(thumbnailsWritten()).toBe(0)
+
+  // Every capture is an offscreen window: count how many are open at once
+  await app.evaluate(({ app, BrowserWindow }) => {
+    const g = globalThis as unknown as { __captures: { open: number; most: number; made: number } }
+    g.__captures = { open: 0, most: 0, made: 0 }
+    const shown = new Set(BrowserWindow.getAllWindows().map(w => w.id))
+    app.on('browser-window-created', (_event, win) => {
+      if (shown.has(win.id) || win.isVisible()) return
+      g.__captures.made++
+      g.__captures.open++
+      g.__captures.most = Math.max(g.__captures.most, g.__captures.open)
+      win.once('closed', () => { g.__captures.open-- })
+    })
+  })
+
+  await window.reload()
+  await window.getByRole('button', { name: 'Artifacts', exact: true }).first().click()
+  await expect(window.getByTestId('artifacts-gallery-count')).toHaveText('100')
+  const items = window.getByTestId('artifacts-gallery').getByTestId('artifacts-gallery-item')
+  await expect(items.first()).toBeVisible()
+
+  // Scroll through all 100 while the captures run: no long task over 50 ms
+  await window.evaluate(() => {
+    const w = window as unknown as { __longTasks: number[] }
+    w.__longTasks = []
+    new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) w.__longTasks.push(entry.duration)
+    }).observe({ type: 'longtask', buffered: false })
+  })
+  const scroller = window.getByTestId('artifacts-gallery-scroll')
+  for (let step = 0; step < 200; step++) {
+    const done = await scroller.evaluate(el => {
+      el.scrollBy(0, 300)
+      return el.scrollTop + el.clientHeight >= el.scrollHeight - 2 && !document.querySelector('[data-testid="artifacts-gallery-more"]')
+    })
+    if (done) break
+    await window.waitForTimeout(16)
+  }
+  await expect(items).toHaveCount(100)
+  await window.waitForTimeout(500)
+  const longTasks = await window.evaluate(() => (window as unknown as { __longTasks: number[] }).__longTasks)
+  console.log(`ART-28 100 cards: long tasks while scrolling: ${JSON.stringify(longTasks.map(d => Math.round(d)))}`)
+  expect(longTasks.filter(d => d > 50)).toEqual([])
+
+  // Every card asked once and got its thumbnail, captured one at a time
+  await expect.poll(thumbnailsWritten, { timeout: 300_000, intervals: [2_000] }).toBe(100)
+  const captures = await app.evaluate(() => (globalThis as unknown as { __captures: { open: number; most: number; made: number } }).__captures)
+  console.log(`ART-28 100 cards: ${captures.made} capture windows, at most ${captures.most} open at once`)
+  expect(captures.made).toBeGreaterThanOrEqual(100)
+  expect(captures.most).toBe(1)
+  // The cards show the captures they were told about
+  await scroller.evaluate(el => el.scrollTo(0, 0))
+  await expect(items.first().locator('[data-preview="thumbnail"]')).toHaveCount(1, { timeout: 30_000 })
+  await window.waitForTimeout(500)
+  await window.screenshot({ path: testInfo.outputPath('gallery-100-cards.png') })
   expect(pageErrors).toEqual([])
 })
