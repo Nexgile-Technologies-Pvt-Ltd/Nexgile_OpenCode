@@ -7,7 +7,7 @@ import type { SessionMemoryPolicy } from '@nexgile/session-tools-core';
 import { formatMemoryPolicyForPrompt } from '../memory/prompt.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { getAgentBrowser, getArtifactsPolicy, getBrowserToolEnabled, getRtkEnabled, isBrowserToolAvailable } from '../config/storage.ts';
-import { getArtifactsPromptSection, type ArtifactsPromptContext } from './artifacts-section.ts';
+import { artifactsSectionMakesArtifacts, getArtifactsPromptSection, type ArtifactsPromptContext } from './artifacts-section.ts';
 import { isComputerUseOffered } from '../computer-use/settings.ts';
 import { getRtkPath } from '../agent/core/rtk-detector.ts';
 import { debug } from '../utils/debug.ts';
@@ -835,15 +835,26 @@ Guidelines:
 
 Reference: \`${DOC_REFS.mermaid}\``;
 
-/** `## Slides and Designs` (default prompt): the `slides` / `design` canvas fences. */
-const SLIDES_AND_DESIGNS_SECTION = `## Slides and Designs
+/**
+ * `## Slides and Designs` (default prompt): the `slides` / `design` canvas fences. While the agent
+ * can make artifacts, a deck, design or dashboard the person asks for is an artifact (the
+ * Artifacts section's table) and a fence is only an illustration inside an answer: a real model
+ * (DeepSeek, 2026-11-20) asked for an Instagram post wrote a `design` fence, as this section
+ * used to say, instead of the design artifact.
+ */
+function slidesAndDesignsSection(artifactsOn: boolean): string {
+  const lead = artifactsOn
+    ? `A deck, design or dashboard asked for is an artifact (see Artifacts). Use these fences only to illustrate inside an answer; Save as artifact keeps one. They hold the artifacts' JSON:`
+    : `For slide decks and presentations, write a \`slides\` fenced block; for posters, social images, banners and mockups, write a \`design\` block. Both hold JSON the app draws in the chat, with a presenter and PowerPoint/PNG/SVG download.`;
+  return `## Slides and Designs
 
-For slide decks and presentations, write a \`slides\` fenced block; for posters, social images, banners and mockups, write a \`design\` block. Both hold JSON the app draws in the chat, with a presenter and PowerPoint/PNG/SVG download.
+${lead}
 
 - Slides: \`{ "title", "theme", "slides": [{ "layout", "title", "bullets", "chart", "notes", "elements" }] }\`. Layouts: title, section, bullets, two-column, image, chart, quote, stats, blank.
 - Designs: \`{ "title", "frames": [{ "name", "preset" or "width"/"height", "elements": [...] }] }\`. Elements: text, shape, image, chart, table, positioned in px.
 - Read \`${DOC_REFS.slidesAndDesigns}\` before the first one in a session.
 - Dashboards of numbers (KPIs, charts, tables): a \`dashboard\` fenced block holding the \`data\` artifact's JSON, \`{ "title", "tiles": [{ "kind": "kpi" | "chart" | "table", … }], "data": { "tables" } }\`; read \`${DOC_REFS.artifactTypes}data.md\` first.`;
+}
 
 /** `## LLM Tool` (both base prompts): when `call_llm` fits and when it doesn't. */
 const LLM_TOOL_SECTION = `## LLM Tool (\`call_llm\`)
@@ -1203,7 +1214,7 @@ ${artifactsSection}
 
 ${DIAGRAMS_SECTION}
 
-${SLIDES_AND_DESIGNS_SECTION}
+${slidesAndDesignsSection(artifactsSectionMakesArtifacts(artifactsSection))}
 
 ${PREVIEW_BLOCKS_SECTION}
 
