@@ -23,7 +23,7 @@ describe('the Artifacts section', () => {
   it('auto-create on has the table; off keeps only "make one when asked"; artifacts off has neither', () => {
     const auto = getArtifactsPromptSection({ policy: 'auto', place: 'chat' })
     expect(auto).toContain('| A page would be clearer than text, or people would use it')
-    expect(auto).toContain('| Only a verdict, or advice on the code in front of the person | Answer in chat, no artifact |')
+    expect(auto).toContain('| Only a verdict or advice on the code in front of the person, and no page asked for | Answer in chat, no artifact |')
     expect(auto).toContain('| A follow-up on an artifact ("make it shorter") | Update the same artifact, never a second one |')
     expect(auto).toContain('reply in one line naming it')
     expect(auto).toContain('One artifact per deliverable.')
