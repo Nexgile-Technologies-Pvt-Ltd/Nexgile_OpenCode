@@ -64,7 +64,7 @@ export function MarkdownDashboardBlock({ code, className }: MarkdownDashboardBlo
         ? <PreviewBlockError>{t('charts.invalid', { message: parsed.message })}</PreviewBlockError>
         : (
           <DashboardErrorBoundary fallback={fallback}>
-            <DataArtifactRenderer content={code} findings={parsed.findings} className="p-3" />
+            <DataArtifactRenderer content={code} findings={parsed.findings} className="p-3 sm:p-3" />
           </DashboardErrorBoundary>
         )}
     </PreviewBlockFrame>

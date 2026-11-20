@@ -6,7 +6,7 @@
  */
 
 import { query } from '@anthropic-ai/claude-agent-sdk'
-import { estimateTokensDensityAware, guardLargeResult, tokenLimitFor } from '../../utils/large-response.ts'
+import { estimateTokensDensityAware, guardLargeResult, resultTokenLimit } from '../../utils/large-response.ts'
 import type { RedirectMetadata } from '../backend/types.ts'
 import type { SdkAutomationInput } from '../../automations/index.ts'
 import { blockWithReason } from '../mode-manager.ts'
@@ -135,8 +135,9 @@ export async function guardLargeMcpToolOutput(this: ClaudeAgent, input: SdkAutom
   const isText = (block: { type?: unknown; text?: unknown }) => block?.type === 'text' && typeof block.text === 'string';
   const text = typeof response === 'string' ? response : blocks ? blocks.filter(isText).map(block => block.text as string).join('\n') : '';
   const contextWindow = this.usageTracker.getContextWindow();
-  if (!text || estimateTokensDensityAware(text) <= tokenLimitFor(contextWindow)) return { continue: true };
   const toolInput = (input.tool_input ?? {}) as Record<string, unknown>;
+  // The app's own guides get a larger cap: a summary of one drops the rules it was read for.
+  if (!text || estimateTokensDensityAware(text) <= resultTokenLimit(contextWindow, input.tool_name, toolInput)) return { continue: true };
   const guarded = await guardLargeResult(text, {
     sessionPath: getSessionPath(this.workspaceRootPath, sessionId),
     toolName: input.tool_name,

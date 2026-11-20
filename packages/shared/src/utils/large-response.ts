@@ -137,6 +137,52 @@ export function tokenLimitFor(contextWindow: number | undefined): number {
   );
 }
 
+/**
+ * The app's own guides are read whole: the artifacts guide, a type's guide (`create_artifact` with
+ * only a type) and the other bundled docs (`~/.nexgile/docs/…`). They are instructions, so a
+ * summary of one drops the rules the model was sent to read (the design guide is ~13k tokens, over
+ * the 12k cap). They get a larger cap, still bounded by the model's window.
+ */
+export const GUIDE_TOKEN_LIMIT = 40_000;
+
+/** Fraction of the window a guide may take; the larger of this and the usual cap wins. */
+const GUIDE_CONTEXT_FRACTION = 0.25;
+
+/** The bundled docs folder, as a path inside it reads (any separator). */
+const DOCS_PATH = /(^|[\\/])\.nexgile[\\/]docs[\\/]/;
+
+function isBundledDocPath(path: string): boolean {
+  if (DOCS_PATH.test(path)) return true;
+  const configDir = typeof process !== 'undefined' ? process.env?.NEXGILE_CONFIG_DIR : undefined;
+  if (!configDir) return false;
+  const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '');
+  return norm(path).startsWith(`${norm(configDir)}/docs/`);
+}
+
+/** Whether a tool call reads one of the app's guides (see {@link GUIDE_TOKEN_LIMIT}). */
+export function isGuideRead(toolName: string | undefined, input: Record<string, unknown> | undefined): boolean {
+  if (!toolName) return false;
+  const name = toolName.split('__').pop() ?? toolName;
+  // create_artifact with only a type returns that type's guide, and nothing is made
+  if (name === 'create_artifact') return typeof input?.type === 'string' && input.content === undefined && input.src === undefined;
+  if (name === 'read' || name === 'Read' || name === 'read_file') {
+    const path = input?.path ?? input?.file_path;
+    return typeof path === 'string' && isBundledDocPath(path);
+  }
+  return false;
+}
+
+/**
+ * The summarization threshold for one tool result: {@link tokenLimitFor}, raised to the guide cap
+ * when the call reads one of the app's guides.
+ */
+export function resultTokenLimit(contextWindow: number | undefined, toolName?: string, input?: Record<string, unknown>): number {
+  const usual = tokenLimitFor(contextWindow);
+  if (!isGuideRead(toolName, input)) return usual;
+  const guide = contextWindow && contextWindow > 0 ? Math.min(GUIDE_TOKEN_LIMIT, Math.floor(contextWindow * GUIDE_CONTEXT_FRACTION)) : GUIDE_TOKEN_LIMIT;
+  return Math.max(usual, guide);
+}
+
 // ============================================================
 // Save to Disk
 // ============================================================
