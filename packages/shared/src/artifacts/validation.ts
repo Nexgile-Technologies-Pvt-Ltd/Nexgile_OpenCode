@@ -69,6 +69,23 @@ export function countSentences(text: string): number {
  * spaces ("週次レポート", "Q3 計画") may hold several words, so it fits when it is 2 to 16
  * characters long.
  */
+/** The named entities a model writes into a plain-text field out of HTML habit. */
+const PLAIN_ENTITIES: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“' };
+
+/**
+ * A name or description as plain text: HTML entities a model escaped out of habit
+ * ("Ember &amp; Oak") are decoded, since these fields are never HTML. Unknown entities stay.
+ */
+export function plainTextField(value: string): string {
+  return value.replace(/&(#x[0-9a-f]{1,6}|#[0-9]{1,7}|[a-z]{2,8});/gi, (whole, code: string) => {
+    if (code[0] === '#') {
+      const point = code[1] === 'x' || code[1] === 'X' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
+      return point > 0 && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff) ? String.fromCodePoint(point) : whole;
+    }
+    return PLAIN_ENTITIES[code.toLowerCase()] ?? whole;
+  });
+}
+
 export function nameWordsFit(name: string): true | string {
   const parts = words(name);
   const count = parts.length;

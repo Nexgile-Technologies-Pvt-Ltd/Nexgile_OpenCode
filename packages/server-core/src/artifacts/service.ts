@@ -51,7 +51,7 @@ import {
   type StoreWriteOptions,
   type CreateArtifactInput,
 } from '@nexgile/shared/artifacts/store';
-import { isArtifactId } from '@nexgile/shared/artifacts/validation';
+import { isArtifactId, plainTextField } from '@nexgile/shared/artifacts/validation';
 import { assertNoNewSecretAfterEdits, assertNoSecretInContent, assertNoSecretInData, assertNoSecretInEdits, assertNoSecretInMeta, describeSecretFindings, findSecretsInContent } from '@nexgile/shared/artifacts/secret-check';
 import {
   COMMENTS_PER_ARTIFACT_MAX,
@@ -428,6 +428,12 @@ export class ArtifactService {
     input: Omit<ArtifactCreateRequest, 'sessionId'> & { savedFrom?: ArtifactSavedFrom; changeNote?: string; check?: ArtifactVersionCheck },
     writer: ArtifactWriter,
   ): Promise<ArtifactWriteResult> {
+    // The name and description are plain text: "Ember &amp; Oak" written out of HTML habit is "Ember & Oak"
+    input = {
+      ...input,
+      ...(typeof input.name === 'string' ? { name: plainTextField(input.name) } : {}),
+      ...(typeof input.description === 'string' ? { description: plainTextField(input.description) } : {}),
+    };
     // ART-23: nothing is stored while it holds a credential (any surface: agent or person),
     // the name and description included: lists, cards and shares show them
     assertNoSecretInMeta(input, 'create');
@@ -549,6 +555,7 @@ export class ArtifactService {
 
   async rename(workspace: ArtifactWorkspace, id: string, name: string): Promise<ArtifactConfig> {
     assertArtifactId(id);
+    if (typeof name === 'string') name = plainTextField(name);
     assertNoSecretInMeta({ name }, 'rename', id);
     const config = await patchArtifactConfig(workspace.rootPath, id, { name });
     this.emit(workspace.id, id, config.currentVersion, 'renamed', config);

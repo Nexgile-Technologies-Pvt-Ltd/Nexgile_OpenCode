@@ -409,3 +409,24 @@ describe('the secret check at the edges (ART-23)', () => {
     expect(await service.list(workspace)).toHaveLength(0)
   })
 })
+
+describe('names and descriptions are plain text (live-model run, 20 Nov)', () => {
+  it('"Ember &amp; Oak" written out of HTML habit is saved as "Ember & Oak", in the id too', async () => {
+    const { plainTextField } = await import('@nexgile/shared/artifacts/validation')
+    expect(plainTextField('Ember &amp; Oak Roastery')).toBe('Ember & Oak Roastery')
+    expect(plainTextField('Q&amp;A &#8212; &#x2192; &quot;now&quot; &lt;b&gt;')).toBe('Q&A — → "now" <b>')
+    expect(plainTextField('R&D & Ops &unknown; &#0; &#xD800;')).toBe('R&D & Ops &unknown; &#0; &#xD800;')
+    const ctx = ctxFor()
+    const result = await call(ctx, 'create_artifact', { type: 'doc', name: 'Ember &amp; Oak Roastery', description: 'A page for Ember &amp; Oak.', icon: 'file', content: '# Ember & Oak\n' })
+    expect(result.isError, result.text).toBe(false)
+    const { id } = JSON.parse(result.text) as { id: string }
+    expect(id).not.toContain('amp')
+    const config = (await service.list(workspace)).find(a => a.id === id)!
+    expect(config.name).toBe('Ember & Oak Roastery')
+    expect(config.description).toBe('A page for Ember & Oak.')
+    // The content is the content: an entity in a doc stays as written
+    expect(contentOf((await call(ctx, 'read_artifact', { id })).text)).toBe('# Ember & Oak\n')
+    // A rename is plain text too
+    expect((await service.rename(workspace, id, 'Ember &amp; Oak Cafe')).name).toBe('Ember & Oak Cafe')
+  })
+})

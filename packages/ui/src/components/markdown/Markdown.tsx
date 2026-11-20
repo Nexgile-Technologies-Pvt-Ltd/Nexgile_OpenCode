@@ -141,6 +141,23 @@ interface CollapsibleContext {
  * @param hideFirstMermaidExpand - Whether to hide the expand button on the first
  *   mermaid block when the message starts with a mermaid fence. Defaults to true.
  */
+
+/** A hast node's text, all of it. */
+function hastText(node: unknown): string {
+  if (!node || typeof node !== 'object') return ''
+  const n = node as { type?: string; value?: unknown; children?: unknown[] }
+  if (n.type === 'text' && typeof n.value === 'string') return n.value
+  return Array.isArray(n.children) ? n.children.map(hastText).join('') : ''
+}
+
+/**
+ * A GFM table must have a header row, so a key/value table is written with an empty one
+ * (`| | |`). That row says nothing and draws as an empty grey bar, so it is left out.
+ */
+export function isEmptyTableHead(node: unknown): boolean {
+  return !!node && hastText(node).trim() === ''
+}
+
 /**
  * Inline code in a table cell breaks only where it has to. Inline code wraps anywhere so a long
  * token never widens a paragraph, but in a table that lets the column shrink to a letter or two:
@@ -444,7 +461,7 @@ function createComponents(
           <table className={cn('min-w-full text-label-lg', TABLE_INLINE_CODE)}>{children}</table>
         </div>
       ),
-      thead: ({ children }) => <thead className="border-b">{children}</thead>,
+      thead: ({ children, node }) => (isEmptyTableHead(node) ? null : <thead className="border-b">{children}</thead>),
       th: ({ children }) => (
         <th className="text-left py-2 px-3 font-semibold text-secondary">{children}</th>
       ),
@@ -579,7 +596,7 @@ function createComponents(
         <table className={cn('min-w-full divide-y divide-border', TABLE_INLINE_CODE)}>{children}</table>
       </div>
     ),
-    thead: ({ children }) => <thead className="bg-fill-hover">{children}</thead>,
+    thead: ({ children, node }) => (isEmptyTableHead(node) ? null : <thead className="bg-fill-hover">{children}</thead>),
     tbody: ({ children }) => <tbody className="divide-y divide-border">{children}</tbody>,
     th: ({ children }) => (
       <th className="text-left py-3 px-4 font-semibold text-label-lg">{children}</th>
