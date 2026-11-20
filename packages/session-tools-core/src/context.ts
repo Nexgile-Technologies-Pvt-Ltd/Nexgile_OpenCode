@@ -1352,7 +1352,7 @@ export interface ThreadJourneyRun {
 
 export interface ThreadReportToolCallbacks {
   /** ART-08: the project and thread this session runs, so the artifacts it writes record them (never taken from tool input). */
-  place?: { projectId: string; threadId: string };
+  place?: { projectId: string; threadId: string; scheduledTaskId?: string };
   /** Records the thread's report; it shows under the thread's card when the turn ends. */
   report(input: ReportToProjectToolInput): Promise<{ message: string }>;
   /** THR-10: `message_project`: a message to the coordinator or a thread it waits for (or that waits for it). */

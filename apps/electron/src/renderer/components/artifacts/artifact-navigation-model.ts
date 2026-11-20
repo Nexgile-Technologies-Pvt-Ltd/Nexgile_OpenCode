@@ -62,7 +62,8 @@ export function artifactChatTarget(config: ArtifactConfig, version?: Pick<Artifa
   }
   // The place is known for the session that made the artifact
   if (provenance && provenance.sessionId === sessionId && provenance.projectId) {
-    if (provenance.place === 'thread' && provenance.threadId) {
+    // A thread, or a scheduled run that ran in one
+    if ((provenance.place === 'thread' || provenance.place === 'scheduled') && provenance.threadId) {
       return { ...base, place: 'thread', projectId: provenance.projectId, threadId: provenance.threadId }
     }
     if (provenance.place === 'project-chat') return { ...base, place: 'project-chat', projectId: provenance.projectId }

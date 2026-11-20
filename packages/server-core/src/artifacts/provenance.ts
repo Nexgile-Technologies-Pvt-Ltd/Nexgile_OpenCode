@@ -19,7 +19,7 @@ export interface ArtifactSessionFacts {
   /** The session's mode slug. */
   modeSlug?: string;
   /** Set when the session runs one of a project's threads. */
-  thread?: { projectId: string; threadId: string };
+  thread?: { projectId: string; threadId: string; scheduledTaskId?: string };
   /** Set when the session is a project's coordinator (its project chat). */
   coordinatorOf?: string;
   /** Set when an automation or a scheduled task started the session. */
@@ -47,7 +47,10 @@ export function resolveArtifactProvenance(
 
   if (facts.thread) {
     return {
-      provenance: { ...base, projectId: facts.thread.projectId, threadId: facts.thread.threadId, place: 'thread' },
+      // A thread a scheduled task started: a scheduled run, still owned by (and opened in) its thread.
+      provenance: facts.thread.scheduledTaskId
+        ? { ...base, projectId: facts.thread.projectId, threadId: facts.thread.threadId, place: 'scheduled', runId: facts.thread.scheduledTaskId }
+        : { ...base, projectId: facts.thread.projectId, threadId: facts.thread.threadId, place: 'thread' },
       owner: { kind: 'thread', projectId: facts.thread.projectId, threadId: facts.thread.threadId, sessionId: facts.sessionId },
     };
   }
@@ -77,6 +80,14 @@ export function resolveArtifactProvenance(
     provenance: { ...base, ...project, place: 'chat' },
     owner: createdBy === 'user' && !facts.sessionId ? { kind: 'user' } : { kind: 'session', sessionId: facts.sessionId },
   };
+}
+
+/**
+ * Where the session runs, for its `## Artifacts` prompt section. A thread is a thread there even
+ * when a scheduled task started it: it still names its artifacts in `report_to_project`.
+ */
+export function artifactPromptPlace(facts: ArtifactSessionFacts): ArtifactProvenance['place'] {
+  return facts.thread ? 'thread' : resolveArtifactProvenance(facts).provenance.place;
 }
 
 /** Provenance of an artifact the person made in the UI with no chat behind it. */

@@ -765,6 +765,8 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     text: z.string(),
     /** The person's message it answers. */
     replyTo: nonEmpty.optional(),
+    /** The artifacts the coordinator made or changed in the turn, each at the last version it wrote (cards under the reply). */
+    artifacts: z.array(z.object({ id: nonEmpty, version: z.number().int().positive(), name: nonEmpty, type: z.string().optional() })).max(50).optional().catch(undefined),
   }),
   /** A started thread, under the person's message. Title and state are read live. */
   entry('thread_card', {

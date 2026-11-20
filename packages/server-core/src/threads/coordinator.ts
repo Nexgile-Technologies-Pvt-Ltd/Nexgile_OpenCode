@@ -146,6 +146,7 @@ function projectArtifactsForWake(root: string, projectId: string, slug: string, 
 }
 import { runScheduleTool } from './schedule-tool'
 import { hiddenStatusBoardId, shownStatusBoard } from './status-board-id'
+import { coordinatorTurnArtifacts } from './coordinator-artifacts'
 
 /** THR-20: a thread the Daily cap refused to start: a scheduled run is skipped with the reason, not failed. */
 export class ThreadStartRefusal extends Error {}
@@ -769,17 +770,21 @@ export class ProjectCoordinator {
         turn.retrying = line
         this.host.changed(workspaceId, config.id)
       }
+      const turnStartedAt = new Date().toISOString()
       const reply = (await this.waitForReply(sessionId, () => this.host.sessions.sendMessage(sessionId, wake), onRetry)).trim()
       if (turn.restarted) throw new Error('restarted')
       if (reply && reply !== COORDINATOR_NO_REPLY) {
         // A message the person deleted meanwhile takes no reply under it.
         const answers = persons.filter(e => !turn.deleted.has(e.entry.id)).at(-1)?.entry.id
+        // What it made or changed this turn shows as cards under its reply, as in any chat.
+        const artifacts = await coordinatorTurnArtifacts(root, sessionId, turnStartedAt)
         appendProjectChatEntry(root, config.slug, {
           id: newThreadsId('msg'),
           at: new Date().toISOString(),
           kind: 'coordinator_message',
           text: reply,
           ...(answers ? { replyTo: answers } : {}),
+          ...(artifacts.length ? { artifacts } : {}),
         })
       }
     } catch (error) {

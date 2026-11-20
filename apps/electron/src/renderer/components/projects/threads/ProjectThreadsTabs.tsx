@@ -447,6 +447,8 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
       return (
         <li className="px-1 py-1 text-label" data-chat-kind="coordinator" data-reply-to={entry.replyTo} aria-label={t('threads.chat.coordinator')}>
           <Markdown mode="minimal">{entry.text}</Markdown>
+          {/* The artifacts it made or changed in that turn, as a chat shows them */}
+          <ReportArtifacts report={entry} className="mt-2" />
         </li>
       )
     case 'thread_card':

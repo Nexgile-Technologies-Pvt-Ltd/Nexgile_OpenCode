@@ -926,7 +926,8 @@ export class ThreadRunner {
   /** A thread's session tools: its report (THR-04) and its messages (THR-10). */
   private setCallbacks(sessionId: string, live: ThreadSession, thread: ThreadRecord): void {
     setThreadReportCallbacks(sessionId, {
-      place: { projectId: live.projectId, threadId: live.threadId },
+      // A run of a scheduled task: its artifacts are made in a scheduled run as well as in this thread.
+      place: { projectId: live.projectId, threadId: live.threadId, ...(thread.scheduled ? { scheduledTaskId: thread.scheduled.taskId } : {}) },
       report: async (input) => {
         const report = reportFromTool(thread, input)
         // ART-14: the artifacts it names, as they are now; an id no artifact has is left out.

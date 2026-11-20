@@ -11,7 +11,7 @@ import type { ArtifactChangedEvent } from '@nexgile/core/types'
 import { ArtifactStaleError } from '@nexgile/shared/artifacts/store'
 import { setThreadReportCallbacks } from '@nexgile/shared/agent'
 import { ArtifactService, duplicateName, filterArtifacts, type ArtifactWorkspace } from '../service'
-import { resolveArtifactProvenance, type ArtifactSessionFacts } from '../provenance'
+import { artifactPromptPlace, resolveArtifactProvenance, type ArtifactSessionFacts } from '../provenance'
 import { artifactSessionFacts, currentTurnId } from '../session-facts'
 
 let workspace: ArtifactWorkspace
@@ -54,6 +54,16 @@ describe('provenance', () => {
     const { provenance, owner } = resolveArtifactProvenance({ sessionId: 'th', projectId: 'other', thread: { projectId: 'p1', threadId: 't9' } })
     expect(provenance).toMatchObject({ place: 'thread', projectId: 'p1', threadId: 't9' })
     expect(owner).toEqual({ kind: 'thread', projectId: 'p1', threadId: 't9', sessionId: 'th' })
+  })
+
+  it("a thread a project's scheduled task started is a scheduled run, still owned by its thread", () => {
+    const facts: ArtifactSessionFacts = { sessionId: 'th', thread: { projectId: 'p1', threadId: 't9', scheduledTaskId: 'weekly' } }
+    const { provenance, owner } = resolveArtifactProvenance(facts)
+    expect(provenance).toMatchObject({ place: 'scheduled', runId: 'weekly', projectId: 'p1', threadId: 't9' })
+    expect(owner).toEqual({ kind: 'thread', projectId: 'p1', threadId: 't9', sessionId: 'th' })
+    // Its prompt is still a thread's: it names its artifacts in its report
+    expect(artifactPromptPlace(facts)).toBe('thread')
+    expect(artifactPromptPlace({ sessionId: 'r', triggeredBy: { automationId: 'daily', event: 'SchedulerTick' } })).toBe('scheduled')
   })
 
   it('a scheduled run and an automation record their place and run', () => {

@@ -60,6 +60,15 @@ describe('artifactChatTarget', () => {
     })
   })
 
+  it("a scheduled run's artifact opens the thread the run ran in", () => {
+    const config = artifact('plan', {
+      provenance: { sessionId: 's-run', turnId: 'u-1', place: 'scheduled', runId: 'weekly', projectId: 'p1', threadId: 'th-2', createdBy: 'agent' },
+    })
+    expect(artifactChatTarget(config, { n: 1, sessionId: 's-run', turnId: 'u-1' })).toEqual({
+      sessionId: 's-run', turnId: 'u-1', version: 1, place: 'thread', projectId: 'p1', threadId: 'th-2',
+    })
+  })
+
   it('a project chat artifact opens the project chat', () => {
     const config = artifact('plan', {
       provenance: { sessionId: 's-coord', turnId: 'u-1', place: 'project-chat', projectId: 'p1', createdBy: 'agent' },

@@ -47,7 +47,7 @@ import { createTaskFromSpec, resolveCreateTaskProjectId } from '../../tasks'
 import { buildPagesToolCallbacks } from '../../pages/tool-callbacks'
 import { buildArtifactToolCallbacks } from '../../artifacts/tool-callbacks'
 import { artifactSessionFacts } from '../../artifacts/session-facts'
-import { resolveArtifactProvenance } from '../../artifacts/provenance'
+import { artifactPromptPlace } from '../../artifacts/provenance'
 import { getArtifactsPolicy, getArtifactsPolicyState } from '@nexgile/shared/config/storage'
 import { artifactTypeRefusal } from '@nexgile/shared/artifacts/policy'
 import { isThreadSession } from '@nexgile/shared/agent'
@@ -411,7 +411,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
           // ART-35: a project's override of Create artifacts automatically (never over the organisation's)
           policy: getArtifactsPolicy(projectArtifactsAutoCreate),
           ...(projectArtifactsAutoCreate !== undefined ? { projectAutoCreate: projectArtifactsAutoCreate } : {}),
-          place: resolveArtifactProvenance(artifactSessionFacts(managed)).provenance.place,
+          place: artifactPromptPlace(artifactSessionFacts(managed)),
           // ART-37: the organisation's types, when it limits them; ART-35: the person's Types allowed
           ...(typesNarrowed
             ? { allowedTypes: state.allowedTypes, allowedTypesBy: state.managed.includes('allowedTypes') ? 'organisation' as const : 'settings' as const }
