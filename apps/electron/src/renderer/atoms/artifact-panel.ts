@@ -27,6 +27,15 @@ export const artifactPanelBySessionAtom = atom<Record<string, ArtifactPanelState
  */
 export const openNewArtifactsInPanelAtom = atomWithStorage<boolean>('nexgile.artifacts.openNewInPanel', true, undefined, { getOnInit: true })
 
+/** ART-35's "Default theme for artifacts": the paper follows the app, or is always light or dark. */
+export type ArtifactDefaultTheme = 'system' | 'light' | 'dark'
+export const artifactDefaultThemeAtom = atomWithStorage<ArtifactDefaultTheme>('nexgile.artifacts.defaultTheme', 'system', undefined, { getOnInit: true })
+
+/** The paper's theme for a default and the app's look. */
+export function artifactPaperTheme(choice: ArtifactDefaultTheme, appIsDark: boolean): 'light' | 'dark' {
+  return choice === 'system' ? (appIsDark ? 'dark' : 'light') : choice
+}
+
 /** The open artifact the next message of a chat carries (`SendMessageOptions.openArtifact`), or null. */
 export function lookingAtArtifact(state: ArtifactPanelState | undefined): { id: string; version: number; name: string } | null {
   if (!state?.open || state.chipRemoved || !state.shown) return null

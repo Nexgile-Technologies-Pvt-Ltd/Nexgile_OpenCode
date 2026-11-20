@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'bun:test'
-import { handleDeepLink, rendererListensForDeepLinks, resetDeepLinkDelivery } from '../deep-link'
+import { OPEN_SHARED_ARTIFACT_ACTION, handleDeepLink, isSharedArtifactPath, openSharedArtifactFile, parseDeepLink, rendererListensForDeepLinks, resetDeepLinkDelivery } from '../deep-link'
 import { RPC_CHANNELS } from '../../shared/types'
 import type { EventSink } from '@nexgile/server-core/transport'
 import type { WindowManager } from '../window-manager'
@@ -156,5 +156,41 @@ describe('handleDeepLink before the window listens (cold launch)', () => {
     targetWindow.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true })
     await handleDeepLink('nexgilecode://allSessions', windowManager, sink, () => 'client-53')
     expect(sent).toHaveLength(1)
+  })
+})
+
+describe('ART-41: a shared artifact file the system opened the app with', () => {
+  it('goes to the focused window as the open-shared-artifact action, with its path', () => {
+    const window = createMockWindow(41)
+    const windowManager = {
+      getFocusedWindow: () => window,
+      getLastActiveWindow: () => window,
+    } as unknown as WindowManager
+    const sent: Array<{ channel: string; target: unknown; args: unknown[] }> = []
+    const sink: EventSink = (channel, target, ...args) => { sent.push({ channel, target, args }) }
+    expect(openSharedArtifactFile('/home/asha/Launch plan.nexgile-artifact', windowManager, sink, () => 'client-41')).toBe(true)
+    expect(sent).toEqual([{
+      channel: RPC_CHANNELS.deeplink.NAVIGATE,
+      target: { to: 'client', clientId: 'client-41' },
+      args: [{ action: OPEN_SHARED_ARTIFACT_ACTION, actionParams: { path: '/home/asha/Launch plan.nexgile-artifact' } }],
+    }])
+  })
+
+  it('waits when there is no window', () => {
+    const windowManager = { getFocusedWindow: () => null, getLastActiveWindow: () => null } as unknown as WindowManager
+    expect(openSharedArtifactFile('/tmp/a.nexgile-artifact', windowManager)).toBe(false)
+  })
+
+  it('a link naming the action is refused, so a web page cannot make the app open a file', async () => {
+    expect(parseDeepLink('nexgilecode://action/open-shared-artifact?path=/tmp/a.nexgile-artifact')).toBeNull()
+    expect(parseDeepLink('nexgilecode://workspace/ws1/action/open-shared-artifact?path=/tmp/a.nexgile-artifact')).toBeNull()
+    expect(parseDeepLink('nexgilecode://action/new-chat')).not.toBeNull()
+  })
+
+  it('knows a shared artifact file on the command line', () => {
+    expect(isSharedArtifactPath('C:\\Users\\asha\\Launch plan.nexgile-artifact')).toBe(true)
+    expect(isSharedArtifactPath('/home/asha/plan.NEXGILE-ARTIFACT')).toBe(true)
+    expect(isSharedArtifactPath('nexgilecode://x.nexgile-artifact')).toBe(false)
+    expect(isSharedArtifactPath('--inspect')).toBe(false)
   })
 })

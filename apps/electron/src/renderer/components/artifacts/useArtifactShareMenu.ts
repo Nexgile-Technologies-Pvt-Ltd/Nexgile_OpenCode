@@ -1,0 +1,36 @@
+/**
+ * The Export menus' Send a copy… and Publish to Claude entries (ART-41, #274), the same for the
+ * viewer, the chat card and the gallery.
+ */
+
+import * as React from 'react'
+import type { ArtifactConfig } from '@nexgile/core/types'
+import { isClaudeAccountConnection } from '@config/llm-connections'
+import { useOptionalAppShellContext } from '@/context/AppShellContext'
+import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
+import { ARTIFACT_BUNDLE_EXTENSION } from '@nexgile/shared/artifacts/bundle'
+import { isExportFormatAllowed } from '@nexgile/shared/artifacts/policy'
+import type { ArtifactExportMenuItemsProps } from './ArtifactExportMenu'
+import { claudePublishState, publishToClaude, requestSendCopy } from './artifact-share'
+
+export function useArtifactShareMenu(
+  workspaceId: string | null | undefined,
+  artifact: Pick<ArtifactConfig, 'id' | 'name' | 'type' | 'comments' | 'claudeArtifact'> | null | undefined,
+  /** The version the surface shows; the current one when absent. */
+  version: number | null | undefined,
+): Pick<ArtifactExportMenuItemsProps, 'share' | 'publish'> {
+  const policy = useArtifactsPolicy()
+  const shell = useOptionalAppShellContext()
+  const hasClaudeAccount = React.useMemo(() => (shell?.llmConnections ?? []).some(isClaudeAccountConnection), [shell?.llmConnections])
+  return React.useMemo(() => {
+    if (!workspaceId || !artifact || !version) return {}
+    const state = claudePublishState(artifact, policy, hasClaudeAccount)
+    return {
+      // A copy leaves the app, as an export does: offered only when that format is allowed
+      ...(isExportFormatAllowed(policy, ARTIFACT_BUNDLE_EXTENSION) ? { share: () => requestSendCopy({ workspaceId, artifact, version }) } : {}),
+      ...(state.offered
+        ? { publish: { ...(state.reason ? { reason: state.reason } : {}), published: Boolean(artifact.claudeArtifact), run: () => void publishToClaude(workspaceId, artifact, version) } }
+        : {}),
+    }
+  }, [workspaceId, artifact, version, policy, hasClaudeAccount])
+}

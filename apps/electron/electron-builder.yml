@@ -13,6 +13,17 @@ protocols:
     schemes:
       - nexgilecode
 
+# ART-41: a shared artifact (.nexgile-artifact) opens in the app: double-click, or Open With.
+# macOS gets the document type in Info.plist, Windows (NSIS) the file type in the registry,
+# Linux the MIME type in the .desktop entry. The app opens it from `open-file` (macOS) or its
+# command line (src/main/index.ts).
+fileAssociations:
+  - ext: nexgile-artifact
+    name: Nexgile Artifact
+    description: A shared artifact
+    mimeType: application/x-nexgile-artifact
+    role: Viewer
+
 electronVersion: "39.2.7"
 
 # Hook to compile macOS 26+ Liquid Glass icon after packaging

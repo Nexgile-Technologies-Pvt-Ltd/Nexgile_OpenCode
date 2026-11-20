@@ -228,7 +228,7 @@ export interface ClaudeArtifactRunOptions {
   query?: ClaudeArtifactQueryFn;
 }
 
-interface ArtifactPublishOutput {
+export interface ArtifactPublishOutput {
   url: string;
   artifactId?: string;
   title?: string;
@@ -413,20 +413,15 @@ export async function publishPageAsClaudeArtifact(options: PublishPageAsClaudeAr
     );
   }
 
-  const dir = mkdtempSync(join(tmpdir(), 'craft-claude-artifact-'));
-  try {
-    // The basename is the artifact's last-resort title.
-    const filePath = join(dir, `${config.slug}.html`);
-    writeFileSync(filePath, html, 'utf-8');
-    const result = await runClaudeArtifactPublish(
-      {
-        filePath,
-        title: config.name,
-        ...(config.description ? { description: config.description } : {}),
-        ...(config.claudeArtifact ? { existingUrl: config.claudeArtifact.url } : {}),
-      },
-      { ...options, cwd: dir },
-    );
+  const result = await publishHtmlAsClaudeArtifact({
+    ...options,
+    html,
+    fileStem: config.slug,
+    title: config.name,
+    ...(config.description ? { description: config.description } : {}),
+    ...(config.claudeArtifact ? { existingUrl: config.claudeArtifact.url } : {}),
+  });
+  {
     const now = Date.now();
     const pointer: PageClaudeArtifactInfo = {
       url: result.url,
@@ -438,6 +433,45 @@ export async function publishPageAsClaudeArtifact(options: PublishPageAsClaudeAr
       updatedAt: now,
     };
     return setPageClaudeArtifactState(workspaceRootPath, pageSlug, pointer);
+  }
+}
+
+export interface PublishHtmlAsClaudeArtifactOptions extends Omit<ClaudeArtifactRunOptions, 'cwd'> {
+  /** The standalone page to publish, as it is. */
+  html: string;
+  /** The file's name without `.html` (the artifact's last-resort title). */
+  fileStem: string;
+  title: string;
+  description?: string;
+  /** The artifact to update in place. */
+  existingUrl?: string;
+}
+
+/**
+ * Publishes a standalone HTML page (ART-41: any artifact type drawn to one page first) as a
+ * claude.ai artifact, from a temp folder holding only that file. Refuses one over the size limit.
+ */
+export async function publishHtmlAsClaudeArtifact(options: PublishHtmlAsClaudeArtifactOptions): Promise<ArtifactPublishOutput> {
+  const bytes = Buffer.byteLength(options.html, 'utf-8');
+  if (bytes > CLAUDE_ARTIFACT_MAX_HTML_BYTES) {
+    throw new ClaudeArtifactError(
+      'ARTIFACT_TOO_LARGE',
+      `The page is too large to publish (${Math.round(bytes / 1024 / 1024)} MB, limit 5 MB).`,
+    );
+  }
+  const dir = mkdtempSync(join(tmpdir(), 'craft-claude-artifact-'));
+  try {
+    const filePath = join(dir, `${options.fileStem.replace(/[^A-Za-z0-9._-]+/g, '-') || 'artifact'}.html`);
+    writeFileSync(filePath, options.html, 'utf-8');
+    return await runClaudeArtifactPublish(
+      {
+        filePath,
+        title: options.title,
+        ...(options.description ? { description: options.description } : {}),
+        ...(options.existingUrl ? { existingUrl: options.existingUrl } : {}),
+      },
+      { ...options, cwd: dir },
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -8,7 +8,8 @@
  *
  * Above it (ART-37, #270): the person's switches (artifacts on, made unasked, page capabilities),
  * each locked with "Set by your organisation" when a managed setting decides it, and the list of
- * what the organisation set.
+ * what the organisation set. ART-35 (#268): how artifacts open and look, the types allowed and
+ * what is kept (`components/settings/ArtifactsPreferencesSections.tsx`).
  */
 
 import { useCallback, useEffect, useState } from 'react'
@@ -26,6 +27,7 @@ import { SettingsPage, SettingsSection, SettingsCard, SettingsRow, SettingsToggl
 import { setArtifactsSettings, useArtifactsPolicyView } from '@/hooks/useArtifactsPolicy'
 import type { ArtifactsUserSettings } from '@nexgile/shared/artifacts/policy'
 import { toast } from 'sonner'
+import { ArtifactsDisplaySection, ArtifactsTypesSection, ArtifactsVersionsSection } from '@/components/settings/ArtifactsPreferencesSections'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -238,6 +240,10 @@ export default function ArtifactsSettingsPage() {
       actions={<HeaderMenu route={routes.view.settings('artifacts')} />}
     >
       <ArtifactsPolicySection />
+      {/* ART-35: how they open and look, the types allowed, what is kept */}
+      <ArtifactsDisplaySection />
+      <ArtifactsTypesSection />
+      <ArtifactsVersionsSection />
 
       <SettingsSection title={t('settings.artifacts.designSystem.title')} description={t('settings.artifacts.designSystem.description')}>
         <SettingsCard>

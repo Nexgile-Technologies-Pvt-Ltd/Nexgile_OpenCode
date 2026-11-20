@@ -711,7 +711,7 @@ The sidebar row Artifacts sits where Pages was; the Pages home (`PagesHome`) is 
 
 ## #262 [ART-29] "Make something new": Docs, Slides, Sheets, Design, Data and Whiteboard tiles that start an artifact
 
-**Status:** done on Linux except 262.4, which waits on ART-35 (#268), whose Types allowed setting turns a type off (#268 itself waits on ART-20 #253 and ART-37 #270). E2E `apps/electron/e2e/artifacts-make-new.e2e.ts`; unit `packages/shared/src/artifacts/__tests__/blank.test.ts` (every Blank passes `create_artifact`'s content checks and field rules; the quickstart note).
+**Status:** done on Linux (262.4 after ART-35, #268, added Types allowed). E2E `apps/electron/e2e/artifacts-make-new.e2e.ts`; unit `packages/shared/src/artifacts/__tests__/blank.test.ts` (every Blank passes `create_artifact`'s content checks and field rules; the quickstart note).
 
 The row sits at the top of the gallery and of a project's Artifacts panel or tab (`MakeSomethingNew.tsx`). It folds, and stays folded (`localStorage`). A tile, or an item of the + menu, opens a sheet with "What should it be about?", three examples for the type, **Blank** and **Start**. Start opens a new chat that sends the words with `SendMessageOptions.artifactType`; the server adds a `<system-reminder>` with `<artifact_quickstart type="…" />` to that turn only (`packages/shared/src/artifacts/quickstart-note.ts`), which asks for `create_artifact { type }` (the guide) first. Blank (`packages/shared/src/artifacts/blank.ts`) makes an empty doc, sheet or board, or a starter deck (a title slide), design (one desktop frame) or dashboard (an empty table). A doc opens in edit mode (`artifactEditOnOpenAtom`). The gallery and the row are `data-tab-scope="local"`, so Tab walks their controls instead of jumping between the app's zones. The harness's sheet fixture is now in the sheet format (ART-30), so a scripted `create_artifact` with it passes the checks.
 
@@ -720,7 +720,7 @@ The row sits at the top of the gallery and of a project's Artifacts panel or tab
 | 262.1 | Each tile's Start opens a chat with the typed prompt; the recorded first tool call is `create_artifact` with that type. | ✅ e2e, all six types: the chat shows the words; the first request carries the note; the calls were `create_artifact {type}` only (its result is the guide, not an id), then `create_artifact` of that type; the card shows; one artifact per Start |
 | 262.2 | Blank Doc creates an empty doc and opens it in edit mode (after ART-39; until then opens the viewer). | ✅ e2e: "Untitled doc" with empty content opens in the viewer with the edit bar; typed text saves as version 2. The other five open in the viewer, drawn, not in edit mode |
 | 262.3 | From a project's Artifacts tab, Start creates the chat in that project. | ✅ e2e: from the project's Artifacts panel, the chat and its artifact belong to the project; the gallery filtered to that one project does the same |
-| 262.4 | With Whiteboard turned off, its tile is hidden. | ⏳ Waits on ART-35 (#268): the row shows only the types it is given (`makeNewTypesShown`) |
+| 262.4 | With Whiteboard turned off, its tile is hidden. | ✅ e2e: Settings → Artifacts → Types allowed → Whiteboard off leaves five tiles and five + menu entries (no Whiteboard); on again, its tile is back |
 | 262.5 | Tiles are buttons with accessible names and keyboard order matching the visual order. | ✅ e2e: six buttons named Docs, Slides, Sheets, Design, Data, "Whiteboard Beta"; Tab walks them in that order; axe clean on the sheet; baselines `art29-make-new-row-{light,dark}` |
 | 262.6 | The row folds and stays folded after a reload; the + menu offers the same list. | ✅ e2e |
 
@@ -819,15 +819,16 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 
 ## #268 [ART-35] Settings → Artifacts, and a per-project override
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** done on Linux. E2E `apps/electron/e2e/artifacts-settings.e2e.ts`; unit `packages/shared/src/artifacts/__tests__/settings-art35.test.ts`.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 268.1 | Turning auto-create off changes the next recorded system prompt; it survives restart. | ⏳ Open |
-| 268.2 | A project override "off" changes the coordinator's and threads' prompts only for that project. | ⏳ Open |
-| 268.3 | Turning off Sheets makes `create_artifact { type: 'sheet' }` refuse naming the setting, and hides the Sheets tile. | ⏳ Open |
-| 268.4 | Turning the check off makes results say "not checked". | ⏳ Open |
-| 268.5 | Every control has a label and is reachable by keyboard; Settings search finds "artifacts". | ⏳ Open |
+| 268.1 | Turning auto-create off changes the next recorded system prompt; it survives restart. | ✅ e2e: switched off by keyboard (Space); config.json has `autoCreate: false`; after a restart the switch is still off and the next chat's recorded prompt has the on-request rules and no table |
+| 268.2 | A project override "off" changes the coordinator's and threads' prompts only for that project. | ✅ e2e: project Quiet set to Off in Project Settings → General; its chat gets the on-request rules and its coordinator the "brief a thread … only when asked" note; project Loud's chat keeps the table and its coordinator has no note. Back to Same as Settings removes the key. Unit: `artifactsPromptPolicy`, the coordinator note, the project config round trip |
+| 268.3 | Turning off Sheets makes `create_artifact { type: 'sheet' }` refuse naming the setting, and hides the Sheets tile. | ✅ e2e: the tool result says "Settings → Artifacts → Types allowed", nothing is made, the prompt lists the types still on without `sheet`, and Make something new has no Sheet tile. Unit: refusal text; the person narrows the organisation's list, never widens it |
+| 268.4 | Turning the check off makes results say "not checked". | ✅ e2e: an html artifact made with Look at each artifact before replying off returns "not checked" |
+| 268.5 | Every control has a label and is reachable by keyboard; Settings search finds "artifacts". | ✅ e2e: search "artifacts" shows the page; every switch and menu is named (menus by setting and choice); axe finds nothing serious in light and dark |
+| 268.6 | Corner: Keep versions, Thumbnails and Default theme | ✅ e2e: Last 20 and Thumbnails off persist across a restart; Default theme Dark draws a page on dark paper in a light app. Unit: with Last 20, 30 saves keep 20 versions including v1 and a version a chat card shows |
 
 ## #269 [ART-36] Export every type to its formats, with approval for agent exports and the secret check
 
@@ -941,15 +942,16 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 
 ## #274 [ART-41] Share: send a copy as a .nexgile-artifact file, "Shared with you", and Publish to Claude for every type
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** done on Linux. E2E `apps/electron/e2e/artifacts-share.e2e.ts` (two profiles); unit `packages/shared/src/artifacts/__tests__/bundle-art41.test.ts`, `packages/server-core/src/artifacts/__tests__/share.test.ts`, `apps/electron/src/main/__tests__/deep-link-routing.test.ts` › ART-41.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 274.1 | A bundle exported in profile A and imported in profile B shows under Shared with you, renders the same (screenshot compare), and carries no grants or session ids (zip inspected). | ⏳ Open |
-| 274.2 | Re-importing a newer copy adds a version. | ⏳ Open |
-| 274.3 | A bundle holding a key is refused at export. | ⏳ Open |
-| 274.4 | A malformed or oversized bundle is refused with a clear message; a zip with `../` paths is refused (zip-slip test). | ⏳ Open |
-| 274.5 | Publish without a Claude account shows the item disabled with the reason. | ⏳ Open |
+| 274.1 | A bundle exported in profile A and imported in profile B shows under Shared with you, renders the same (screenshot compare), and carries no grants or session ids (zip inspected). | ✅ e2e: Send a copy… from the viewer in profile A (name and comments chosen); the zip holds only manifest.json, artifact.json and content, without the session id, provenance, owner, capabilityGrants, sentTo or references; profile B opens it (Open shared…), toast "From Asha Rao. It is under Shared with you.", Shared with you lists 1 with the Shared badge, and the drawn document differs from A's by under 0.5% of pixels. A page with an approved capability is sent without its grant and opens with none. Unit: `share.test.ts` › Send a copy; a record carrying grants, owner or session ids reads only known fields |
+| 274.2 | Re-importing a newer copy adds a version. | ✅ e2e: A edits to v2 and sends again; opening it in B (Open shared…) says "Added version 2 of Launch plan" and the viewer shows v2 of 2; the same copy again says "You already have this copy" and adds nothing. Unit: `share.test.ts` › opening a copy |
+| 274.3 | A bundle holding a key is refused at export. | ✅ e2e: a version holding an AWS key is refused naming "line 3", never the key, and no file is written. Unit: `share.test.ts` (also refused when the organisation turned exports off) |
+| 274.4 | A malformed or oversized bundle is refused with a clear message; a zip with `../` paths is refused (zip-slip test). | ✅ e2e: a `../` zip is refused "outside its folder", a damaged one "damaged", a file of another kind "Only .nexgile-artifact files open here" (all dropped on the gallery); nothing is added. Unit: `bundle-art41.test.ts` › refusing (`../`, absolute, drive letter, backslash; over the file limit before reading; content over a version's limit; not a zip; truncated; malformed record; newer format) |
+| 274.5 | Publish without a Claude account shows the item disabled with the reason. | ✅ e2e: the viewer's Export menu shows Publish to Claude disabled with "Connect a Claude account in Settings → AI". Unit: `share.test.ts` › Publish to Claude: one standalone page per type (html, doc, svg, mermaid, slides, data; others refused). Publishing itself needs a Claude account and was not run here |
+| 274.6 | Corner: opening from the system | ✅ e2e: the app's `open-file` event (double-click, Open With) opens the page in B as imported, without its grant. Unit: a file the system opens the app with goes to the focused window as the open-shared-artifact action; a `nexgilecode://` link naming that action is refused, so a web page cannot make the app open a file |
 
 ## #275 [ART-42] Design artifacts: frames on a pan and zoom canvas, design rules, PNG, SVG and PPTX
 

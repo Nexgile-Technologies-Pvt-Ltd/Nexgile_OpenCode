@@ -142,6 +142,12 @@ export async function rebuildMenu(): Promise<void> {
           }
         },
         { type: 'separator' as const },
+        // ART-41: a .nexgile-artifact file someone sent
+        {
+          label: i18n.t("menu.openSharedArtifact"),
+          click: () => sendToRenderer(RPC_CHANNELS.menu.OPEN_SHARED_ARTIFACT)
+        },
+        { type: 'separator' as const },
         isMac ? { role: 'close' as const } : { role: 'quit' as const }
       ]
     },

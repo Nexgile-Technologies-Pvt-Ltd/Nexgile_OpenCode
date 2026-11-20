@@ -41,6 +41,7 @@ import { ProjectEnvironmentSection, ProjectRunBar } from '@/components/projects/
 import { ProjectInstructionsSection } from '@/components/projects/ProjectInstructions'
 import { ProjectToolsSection } from '@/components/projects/ProjectTools'
 import { ProjectSessionDefaultsSetting } from '@/components/projects/ProjectSessionDefaults'
+import { ProjectArtifactsAutoCreateSetting } from '@/components/projects/ProjectArtifactsSetting'
 import {
   ProjectFoldersSection,
   ProjectNotificationsSection,
@@ -413,6 +414,8 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
               {workspaceId && <ProjectGeneralSettings workspaceId={workspaceId} project={project} />}
               {/* PRJ-09: what "New session in {project}" starts with */}
               {workspaceId && !archived && <ProjectSessionDefaultsSetting workspaceId={workspaceId} project={project} />}
+              {/* ART-35: the project's own Create artifacts automatically */}
+              {workspaceId && !archived && <ProjectArtifactsAutoCreateSetting workspaceId={workspaceId} project={project} />}
               {/* THR-21: profiles and efforts, review, landing, keep awake, Threads at once, the coordinator */}
               {threadsEnabled && workspaceId && <ProjectThreadGeneralSettings workspaceId={workspaceId} project={project} />}
               {/* Archive or delete (PRJ-04) */}

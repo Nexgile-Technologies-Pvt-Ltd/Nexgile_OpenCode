@@ -38,6 +38,7 @@ import { useCompensateForStoplight } from '@/context/StoplightContext'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
 import { useTheme } from '@/hooks/useTheme'
+import { useArtifactPaperTheme } from '@/hooks/useArtifactPaperTheme'
 import { artifactEditOnOpenAtom, artifactsAtom } from '@/atoms/artifacts'
 import { Button, IconButton } from '@/components/ui/button'
 import { ArtifactHistory } from './ArtifactHistory'
@@ -65,6 +66,7 @@ import {
 import { artifactTypeIcon } from './artifact-icons'
 import { allowedArtifactExportersFor, checkArtifactMayLeave } from './artifact-exporters'
 import { ArtifactExportMenuItems } from './ArtifactExportMenu'
+import { useArtifactShareMenu } from './useArtifactShareMenu'
 import { STYLED_EXPORT_MENU_PARTS, copyArtifactToClipboard } from './artifact-export-ui'
 import type { ArtifactExportDestination } from '@nexgile/shared/artifacts/export-formats'
 import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
@@ -233,7 +235,9 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   // View controls: theme, zoom, fullscreen, tab.
   // ------------------------------------------------------------------
   const [themeOverride, setThemeOverride] = React.useState<'light' | 'dark' | null>(null)
-  const artifactTheme: 'light' | 'dark' = themeOverride ?? (isDark ? 'dark' : 'light')
+  // ART-35: Settings → Artifacts → Default theme for artifacts, until the person flips this one
+  const paperTheme = useArtifactPaperTheme()
+  const artifactTheme: 'light' | 'dark' = themeOverride ?? paperTheme
   // The scoped --art-* tokens (ART-12) the paper and the renderers draw with
   useArtifactTheme()
   const [zoom, setZoom] = React.useState<ArtifactZoom>('fit')
@@ -647,6 +651,8 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     await checkArtifactMayLeave(activeWorkspaceId, config.id, shownVersionN)
   }, [activeWorkspaceId, config, shownVersionN])
 
+  // ART-41: Send a copy… and Publish to Claude, of the version shown
+  const shareMenu = useArtifactShareMenu(activeWorkspaceId, config, shownVersionN ?? viewing)
   const canEdit = writable && Boolean(editorKind) && !edit && tab === 'preview' && state.kind === 'ready' && content !== null && shownVersionN === current && viewing === current
 
   // Blank Doc (ART-29) opens straight into editing, once
@@ -985,6 +991,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
                 download={canDownload ? { extension: artifactDownloadExtension(config.type, config.language), run: () => void download() } : undefined}
                 disabled={content === null}
                 onExport={(id, destination) => void runExport(id, destination)}
+                {...shareMenu}
               />
             </StyledDropdownMenuContent>
           </DropdownMenu>

@@ -145,6 +145,11 @@ export interface ProjectConfig {
    * defaults. Written only by RPC `threads:updateProjectSettings`.
    */
   threadSettings?: import('../threads/project-settings.ts').StoredProjectThreadSettings;
+  /**
+   * ART-35: the project's own "Create artifacts automatically" for its chats, coordinator and
+   * threads. Absent = inherit Settings → Artifacts; never over the organisation's managed value.
+   */
+  artifactsAutoCreate?: boolean;
 }
 
 /**
@@ -152,7 +157,7 @@ export interface ProjectConfig {
  * `workingDirectory` take null to clear them (an undefined field does not survive the JSON
  * round-trip of an update).
  */
-export type ProjectConfigPatch = Partial<Omit<ProjectConfig, 'id' | 'slug' | 'createdAt' | 'icon' | 'color' | 'description' | 'goal' | 'workingDirectory' | 'sessionDefaults'>> & {
+export type ProjectConfigPatch = Partial<Omit<ProjectConfig, 'id' | 'slug' | 'createdAt' | 'icon' | 'color' | 'description' | 'goal' | 'workingDirectory' | 'sessionDefaults' | 'artifactsAutoCreate'>> & {
   icon?: string | null;
   color?: string | null;
   description?: string | null;
@@ -160,6 +165,8 @@ export type ProjectConfigPatch = Partial<Omit<ProjectConfig, 'id' | 'slug' | 'cr
   workingDirectory?: string | null;
   /** PRJ-09: replaces the project's defaults for new sessions; null or {} removes them. */
   sessionDefaults?: import('./session-defaults.ts').ProjectSessionDefaults | null;
+  /** ART-35: on or off for this project; null inherits Settings → Artifacts. */
+  artifactsAutoCreate?: boolean | null;
 };
 
 /** A plain (non-secret) environment variable of a project. */

@@ -193,6 +193,8 @@ export interface StoreWriteOptions {
   now?: () => string;
   /** The id's random part; a test gives its own. */
   random?: () => string;
+  /** The most versions kept (ART-35 Keep versions), at most the store's limit; unset: the limit. */
+  maxVersions?: number;
 }
 
 const tempSuffix = () => `.tmp-${process.pid}-${randomBytes(4).toString('hex')}`;
@@ -672,7 +674,7 @@ async function writeNextVersion(
 
   const next: ArtifactConfig = { ...config, currentVersion: n, updatedAt: now };
   await writeConfig(workspaceRootPath, next, options);
-  await pruneVersions(workspaceRootPath, next);
+  await pruneVersions(workspaceRootPath, next, Math.min(options.maxVersions ?? ARTIFACT_LIMITS.maxVersions, ARTIFACT_LIMITS.maxVersions));
   return { config: next, version };
 }
 

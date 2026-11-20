@@ -24,6 +24,7 @@ import { expect, test } from './support/fixtures'
 import { sendPrompt, setUpFakeModel, transcriptMessage } from './support/chat'
 import { enterWithoutConnection } from './support/setup'
 import { openProjectPanel } from './support/project-page'
+import { closeSettings, openSettingsPage } from './support/settings-dialog'
 import { DEEPSEEK_MODEL, startRealModelProxy } from './support/real-model-proxy'
 import { formatViolations, scanAccessibility } from './support/axe'
 import {
@@ -213,6 +214,39 @@ test('ART-29: the row\'s tiles, Start for every type (quickstart first), the + m
   await expect(dialog(window)).toHaveAttribute('data-type', 'sheet')
   await window.keyboard.press('Escape')
 
+  expect(pageErrors).toEqual([])
+})
+
+test('ART-29: with Whiteboard turned off in Settings → Artifacts, its tile and its + menu entry are gone', async ({ launch }) => {
+  test.setTimeout(120_000)
+  const { app, window, pageErrors } = await launch()
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.setSize(1280, 860) })
+  await enterWithoutConnection(window)
+
+  // Types allowed → Whiteboard off (ART-35)
+  await openSettingsPage(window, 'Artifacts')
+  await window.getByRole('dialog').getByRole('switch', { name: /^Whiteboard/ }).click()
+  await expect(window.getByTestId('artifacts-type-whiteboard')).toHaveAttribute('data-checked', 'false')
+  await closeSettings(window)
+
+  const home = await openArtifactsHome(window)
+  const tiles = row(window).getByTestId('artifacts-make-new-tiles').getByRole('button')
+  await expect(tiles).toHaveCount(5)
+  await expect(home.getByTestId('artifacts-make-new-whiteboard')).toHaveCount(0)
+  await home.getByTestId('artifacts-gallery-new').click()
+  const items = window.getByRole('menuitem')
+  await expect(items).toHaveCount(5)
+  expect((await items.allTextContents()).map(text => text.trim())).toEqual(['Docs', 'Slides', 'Sheets', 'Design', 'Data'])
+  await window.keyboard.press('Escape')
+  await shot(window, 'art29-whiteboard-off')
+
+  // On again: the tile is back
+  await openSettingsPage(window, 'Artifacts')
+  await window.getByRole('dialog').getByRole('switch', { name: /^Whiteboard/ }).click()
+  await expect(window.getByTestId('artifacts-type-whiteboard')).toHaveAttribute('data-checked', 'true')
+  await closeSettings(window)
+  await openArtifactsHome(window)
+  await expect(row(window).getByTestId('artifacts-make-new-whiteboard')).toBeVisible()
   expect(pageErrors).toEqual([])
 })
 

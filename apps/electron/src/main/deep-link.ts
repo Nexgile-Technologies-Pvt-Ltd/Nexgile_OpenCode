@@ -48,6 +48,18 @@ import type { EventSink } from '@nexgile/server-core/transport'
 /** Deep link action of nexgilecode://mcp/install links (the renderer opens the install dialog). */
 export const MCP_INSTALL_ACTION = 'install-mcp'
 
+/**
+ * ART-41: a shared artifact file the system opened with the app (`open-file`, or a path on the
+ * command line). Only the main process sends it: a link naming it is refused, so a web page cannot
+ * make the app open a file.
+ */
+export const OPEN_SHARED_ARTIFACT_ACTION = 'open-shared-artifact'
+
+/** Whether a command-line argument or opened path is a shared artifact file. */
+export function isSharedArtifactPath(value: string): boolean {
+  return /\.nexgile-artifact$/i.test(value) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(value)
+}
+
 export interface DeepLinkTarget {
   /** Workspace ID - undefined means use active window */
   workspaceId?: string
@@ -101,6 +113,12 @@ function parseRightSidebar(parsed: URL): string | undefined {
  * Parse a deep link URL into structured target
  */
 export function parseDeepLink(url: string): DeepLinkTarget | null {
+  const target = parseDeepLinkTarget(url)
+  // ART-41: only the main process opens a shared artifact file, never a link
+  return target?.action === OPEN_SHARED_ARTIFACT_ACTION ? null : target
+}
+
+function parseDeepLinkTarget(url: string): DeepLinkTarget | null {
   try {
     const parsed = new URL(url)
 
@@ -283,6 +301,29 @@ export function deliverDeepLinkNavigation(webContents: DeepLinkWebContents, navi
   }
   mainLog.info('[DeepLink] Window not listening yet; link waits for it')
   queuedNavigations.set(webContents.id, [...(queuedNavigations.get(webContents.id) ?? []), navigation])
+}
+
+/**
+ * ART-41: a shared artifact file the system opened with the app goes to the focused (else the
+ * last active) window, which opens it into its workspace; it waits for a window that is not
+ * listening yet. Returns false when there is no window.
+ */
+export function openSharedArtifactFile(
+  path: string,
+  windowManager: WindowManager,
+  sink?: EventSink,
+  resolveClientId?: (webContentsId: number) => string | undefined,
+): boolean {
+  const window = windowManager.getFocusedWindow() ?? windowManager.getLastActiveWindow()
+  if (!window || window.isDestroyed()) return false
+  if (window.isMinimized()) window.restore()
+  window.focus()
+  const navigation: DeepLinkNavigation = { action: OPEN_SHARED_ARTIFACT_ACTION, actionParams: { path } }
+  deliverDeepLinkNavigation(window.webContents, navigation, () => {
+    const clientId = resolveClientId?.(window.webContents.id)
+    if (sink && clientId) sink(RPC_CHANNELS.deeplink.NAVIGATE, { to: 'client', clientId }, navigation)
+  })
+  return true
 }
 
 /** Test helper: forget every renderer's state. */

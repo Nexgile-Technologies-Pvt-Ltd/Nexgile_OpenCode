@@ -15,7 +15,8 @@ import {
 } from '../../decisions/settings.ts';
 import { loadConfigDefaults, loadStoredConfig, saveConfig, type OfficeAddinsSettings } from './config-file.ts';
 import { getManagedSettings } from '../../managed-settings/loader.ts';
-import { artifactsPromptPolicy, resolveArtifactsPolicy, type ArtifactsPolicyState } from '../../artifacts/policy.ts';
+import { artifactsPromptPolicy, normalizeKeepVersions, resolveArtifactsPolicy, type ArtifactsPolicyState } from '../../artifacts/policy.ts';
+import { ARTIFACT_TYPES } from '@nexgile/core/types';
 import {
   NOTIFICATION_KINDS,
   resolveNotificationTypeSettings,
@@ -800,6 +801,12 @@ export interface ArtifactsSettings {
   capabilities: boolean;
   /** ART-20: the agent's one look at each visual artifact it makes. */
   renderCheck: boolean;
+  /** ART-35: types turned off in Types allowed. */
+  typesOff: import('@nexgile/core/types').ArtifactType[];
+  /** ART-35: Keep versions, 50 or 20; null keeps all the store keeps. */
+  keepVersions: number | null;
+  /** ART-35: gallery thumbnails are drawn. */
+  thumbnails: boolean;
 }
 
 /** config.json `artifacts`; unset reads as on, on and on. */
@@ -810,6 +817,9 @@ export function getArtifactsSettings(): ArtifactsSettings {
     autoCreate: stored?.autoCreate !== false,
     capabilities: stored?.capabilities !== false,
     renderCheck: stored?.renderCheck !== false,
+    typesOff: Array.isArray(stored?.typesOff) ? ARTIFACT_TYPES.filter((type) => stored!.typesOff!.includes(type)) : [],
+    keepVersions: normalizeKeepVersions(stored?.keepVersions),
+    thumbnails: stored?.thumbnails !== false,
   };
 }
 
@@ -835,6 +845,9 @@ export function setArtifactsSettings(patch: Partial<ArtifactsSettings>): Artifac
     ...(patch.autoCreate !== undefined ? { autoCreate: !!patch.autoCreate } : {}),
     ...(patch.capabilities !== undefined ? { capabilities: !!patch.capabilities } : {}),
     ...(patch.renderCheck !== undefined ? { renderCheck: !!patch.renderCheck } : {}),
+    ...(patch.typesOff !== undefined ? { typesOff: ARTIFACT_TYPES.filter((type) => (patch.typesOff ?? []).includes(type)) } : {}),
+    ...(patch.keepVersions !== undefined ? { keepVersions: normalizeKeepVersions(patch.keepVersions) } : {}),
+    ...(patch.thumbnails !== undefined ? { thumbnails: !!patch.thumbnails } : {}),
   };
   saveConfig(config);
   return getArtifactsSettings();

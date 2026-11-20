@@ -24,6 +24,7 @@ import { artifactDownloadExtension, useArtifactRenderer } from '@nexgile/ui/arti
 import { useArtifactTheme } from '@nexgile/ui/artifacts'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useTheme } from '@/hooks/useTheme'
+import { useArtifactPaperTheme } from '@/hooks/useArtifactPaperTheme'
 import { artifactsAtom, artifactsLoadedAtom } from '@/atoms/artifacts'
 import { navigate, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
@@ -46,6 +47,7 @@ import {
 import { artifactTypeIcon, artifactTypeTint } from './artifact-icons'
 import { allowedArtifactExportersFor } from './artifact-exporters'
 import { ArtifactExportMenuItems } from './ArtifactExportMenu'
+import { useArtifactShareMenu } from './useArtifactShareMenu'
 import { STYLED_EXPORT_MENU_PARTS, copyArtifactToClipboard } from './artifact-export-ui'
 import type { ArtifactExportDestination } from '@nexgile/shared/artifacts/export-formats'
 import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
@@ -236,6 +238,8 @@ function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, 
   const exporters = allowedArtifactExportersFor(type, policy, config?.language)
   const canDownload = isExportFormatAllowed(policy, extension)
   const writable = policy.enabled && (policy.allowedTypes as string[]).includes(type)
+  // ART-41: Send a copy… and Publish to Claude, of the version the card shows
+  const shareMenu = useArtifactShareMenu(activeWorkspaceId, config, card.version)
   const runExport = React.useCallback(async (exporterId: string, destination: ArtifactExportDestination = 'download') => {
     if (!activeWorkspaceId || !config || shown.status !== 'ready') return
     const exporter = exporters.find(e => e.id === exporterId)
@@ -335,6 +339,7 @@ function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, 
                     download={canDownload ? { extension, run: () => void download() } : undefined}
                     disabled={content === null}
                     onExport={(id, destination) => void runExport(id, destination)}
+                    {...shareMenu}
                   />
                 )}
                 <StyledDropdownMenuSeparator />
@@ -402,13 +407,13 @@ function CardPreview({
   shown: CardContent
   onOpen: () => void
 }) {
-  const { isDark } = useTheme()
+  // ART-35: the paper's theme follows Settings → Artifacts → Default theme for artifacts
+  const theme = useArtifactPaperTheme()
   const registration = useArtifactRenderer(fallbackType)
   if (shown.status === 'loading') {
     return <div className="mx-3 mb-3 h-16 rounded-md bg-foreground/5" data-testid="artifact-card-preview" data-preview="loading" />
   }
   if (shown.status !== 'ready') return null
-  const theme = isDark ? 'dark' : 'light'
   const Renderer = registration?.component
   const textType = fallbackType === 'doc' || fallbackType === 'code' || fallbackType === 'mermaid'
   if (!Renderer && !textType) return null

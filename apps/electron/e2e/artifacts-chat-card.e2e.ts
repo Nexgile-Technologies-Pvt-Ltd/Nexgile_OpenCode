@@ -147,7 +147,7 @@ test('ART-21: cards for created and updated artifacts, kept across reload and re
 
   // The card's menu: arrow keys move through Copy, Download as, Show in Artifacts, Rename
   await cardFor(window, planId, 2).getByRole('button', { name: 'More for Launch plan' }).click()
-  await expect(window.getByRole('menuitem', { name: 'Copy' })).toBeVisible()
+  await expect(window.getByRole('menuitem', { name: 'Copy', exact: true })).toBeVisible()
   await window.keyboard.press('ArrowDown')
   await window.keyboard.press('ArrowDown')
   await expect(window.getByRole('menuitem').filter({ hasText: /^(Download as \.md|Show in Artifacts)$/ }).first()).toBeVisible()

@@ -189,6 +189,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.menu.COPY,
   RPC_CHANNELS.menu.PASTE,
   RPC_CHANNELS.menu.SELECT_ALL,
+  RPC_CHANNELS.menu.OPEN_SHARED_ARTIFACT,
 
   // deeplink — local deep link handling
   RPC_CHANNELS.deeplink.NAVIGATE,
@@ -981,9 +982,14 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.artifacts.EXPORT,
   RPC_CHANNELS.artifacts.COPY,
   RPC_CHANNELS.artifacts.IMPORT_OFFICE_FILE,
+  RPC_CHANNELS.artifacts.SHARE,
+  RPC_CHANNELS.artifacts.IMPORT_SHARED,
+  RPC_CHANNELS.artifacts.OPEN_SHARED_FILE,
+  RPC_CHANNELS.artifacts.PUBLISH_CLAUDE,
   RPC_CHANNELS.artifacts.SAVE_FROM_CHAT,
   RPC_CHANNELS.artifacts.CHANGED,
   RPC_CHANNELS.artifacts.GET_THUMBNAIL,
+  RPC_CHANNELS.artifacts.CHECK_PICTURE,
   RPC_CHANNELS.artifacts.GET_DATA,
   RPC_CHANNELS.artifacts.THUMBNAIL_CHANGED,
 

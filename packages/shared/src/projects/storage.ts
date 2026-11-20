@@ -507,6 +507,8 @@ export function updateProject(
   // A removed cost limit leaves no key behind.
   if (updated.costLimitUsd === null || updated.costLimitUsd === undefined) delete updated.costLimitUsd;
   if (!updated.sessionDefaults) delete updated.sessionDefaults;
+  // ART-35: only on or off is kept; null (inherit) or anything else removes it
+  if (typeof updated.artifactsAutoCreate !== 'boolean') delete (updated as { artifactsAutoCreate?: unknown }).artifactsAutoCreate;
 
   saveProjectConfig(workspaceRootPath, updated);
   return updated;
