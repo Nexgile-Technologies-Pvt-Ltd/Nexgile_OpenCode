@@ -458,7 +458,8 @@ const MOTIF_IMAGE: Record<DesignStyleMotif, string> = {
 
 const SPACING: Record<DesignStyle['density'], number> = { compact: 0.85, regular: 1, airy: 1.18 }
 
-function shadows(s: DesignStyle, theme: 'light' | 'dark'): { sm: string; md: string; lg: string } {
+/** The style's three shadows in one theme, as CSS `box-shadow` values. */
+export function designStyleShadows(s: DesignStyle, theme: 'light' | 'dark'): { sm: string; md: string; lg: string } {
   const c = theme === 'light' ? s.light : s.dark
   const ink = theme === 'light' ? '16 24 40' : '0 0 0'
   const hex = c.accent.replace('#', '')
@@ -496,7 +497,7 @@ function hexToRgb(hex: string): string {
 /** The colour custom properties of one theme. */
 function colorTokens(s: DesignStyle, theme: 'light' | 'dark'): string[] {
   const c = theme === 'light' ? s.light : s.dark
-  const sh = shadows(s, theme)
+  const sh = designStyleShadows(s, theme)
   const soft = (hex: string, pct: number) => `color-mix(in srgb, ${hex} ${pct}%, ${c.surface})`
   const lines = [
     `color-scheme: ${theme};`,
