@@ -30,7 +30,7 @@ import {
 } from '../guides.ts';
 import { designGuideMarkdown } from '../design-guide.ts';
 import { DESIGN_STYLE_IDS } from '../design-styles.ts';
-import { DESIGN_TEMPLATES } from '../design-templates.ts';
+import { DESIGN_TEMPLATE_CATEGORIES, DESIGN_TEMPLATES, DESIGN_TEMPLATES_CATALOG_FILE, designTemplatesCatalogJson } from '../design-templates.ts';
 import { ARTIFACT_COLOR_TOKEN_NAMES, ARTIFACT_COLOR_TOKENS, ARTIFACT_STATIC_TOKENS, artifactThemeCss } from '../design-tokens.ts';
 import { ARTIFACT_KIT_FONTS, ARTIFACT_KIT_GUIDANCE, ARTIFACT_KIT_LIBRARIES } from '../kit-catalog.ts';
 import { DOC_REFS, loadBundledDocsFrom } from '../../docs/index.ts';
@@ -318,8 +318,31 @@ function contractFindings(html: string): string[] {
 describe('the designed templates keep the page contract', () => {
   it('ships exactly the catalog\'s templates', () => {
     expect(ARTIFACT_TEMPLATE_NAMES.length).toBe(18);
-    const files = readdirSync(join(DOCS_DIR, 'artifact-templates')).sort();
+    const files = readdirSync(join(DOCS_DIR, 'artifact-templates')).filter(file => file !== 'catalog.json').sort();
     expect(files).toEqual([...ARTIFACT_TEMPLATE_NAMES].map(n => `${n}.html`).sort());
+  });
+
+  it('has at least 18 templates in at least 9 categories on at least 6 styles (ART-53)', () => {
+    expect(DESIGN_TEMPLATES.length).toBeGreaterThanOrEqual(18);
+    expect(new Set(DESIGN_TEMPLATES.map(t => t.category)).size).toBeGreaterThanOrEqual(9);
+    expect(new Set(DESIGN_TEMPLATES.map(t => t.style)).size).toBeGreaterThanOrEqual(6);
+    for (const category of new Set(DESIGN_TEMPLATES.map(t => t.category))) {
+      expect(DESIGN_TEMPLATE_CATEGORIES.some(c => c.id === category), category).toBe(true);
+    }
+  });
+
+  it('catalog.json says for each template its category, style, use and file, as design-templates.ts has them (run bun run artifacts:design-kit when this fails)', () => {
+    const text = read(DESIGN_TEMPLATES_CATALOG_FILE);
+    expect(text).toBe(designTemplatesCatalogJson());
+    const catalog = JSON.parse(text) as { templates: Array<{ id: string; category: string; style: string; useFor: string; file: string }>; aliases: Record<string, string> };
+    expect(catalog.templates.map(t => t.id)).toEqual([...ARTIFACT_TEMPLATE_NAMES]);
+    for (const entry of catalog.templates) {
+      expect(entry.category && entry.style && entry.useFor, entry.id).toBeTruthy();
+      expect(read(entry.file)).toBe(getArtifactTemplate(entry.id, options));
+    }
+    // The five starter names of ART-15 stay addressable
+    expect(Object.keys(catalog.aliases).sort()).toEqual(['comparison', 'dashboard', 'one-pager', 'report', 'tracker']);
+    for (const [old, id] of Object.entries(catalog.aliases)) expect(getArtifactTemplate(old, options)).toBe(getArtifactTemplate(id, options));
   });
 
   for (const name of ARTIFACT_TEMPLATE_NAMES) {

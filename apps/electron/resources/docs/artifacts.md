@@ -1,6 +1,6 @@
 # Artifacts guide
 
-Read this before you make or change an artifact: a page, a doc, code, a diagram, a deck, a design, a sheet, a dashboard or a whiteboard. The rules here are why an artifact looks finished instead of generated. Each type has its own short guide (see [Types](#types)) and there are five starter pages to build from (see [Starter templates](#starter-templates)).
+Read this before you make or change an artifact: a page, a doc, code, a diagram, a deck, a design, a sheet, a dashboard or a whiteboard. The rules here are why an artifact looks finished instead of generated. Each type has its own short guide (see [Types](#types)) and pages start from twelve design styles and eighteen designed templates (see [Design styles and templates](#design-styles-and-templates); the catalog is also `~/.nexgile/docs/artifact-templates/catalog.json`).
 
 An artifact is kept in the app, outside the person's project folder, and opens in the app's viewer. It is private to this computer until the person exports it.
 
@@ -232,7 +232,7 @@ When a design system is in force (the folder's `.nexgile/design-system/`, its co
 Otherwise a page takes one of two routes:
 
 - **The Nexgile look**, when the page should sit beside the app's own documents (a report that accompanies a doc, a page the person asked to match the app): link `kit:artifact-theme.css` and its three font files (see [The bundled kit](#the-bundled-kit)) and use the `--art-*` names below as they are. They already have dark values for both the system preference and `data-theme`, so the page keeps the contract without defining colours of its own; add a token only for a role the list lacks, with its dark value.
-- **A look of its own**, chosen for the subject: the page defines its own tokens in its own `:root` (the contract), named by role as these are (`--paper`, `--ink`, `--ink-muted`, `--rule`, `--accent`, `--chart-1` …), on the 8 px grid and the 32 / 22 / 17 / 15 / 13 scale. The [starter templates](#starter-templates) are built this way.
+- **A look of its own**, chosen for the subject: the page defines its own tokens in its own `:root` (the contract), named by role as these are (`--paper`, `--ink`, `--ink-muted`, `--rule`, `--accent`, `--chart-1` …), on the 8 px grid and the 32 / 22 / 17 / 15 / 13 scale. A [design style](#design-styles-and-templates) is this route done for you: every token named by role, in light and dark.
 
 <!-- generated:tokens:start -->
 <!-- Written from @nexgile/shared/artifacts/design-tokens (ARTIFACT_COLOR_TOKENS, ARTIFACT_STATIC_TOKENS), the tokens kit:artifact-theme.css and the app's renderers use. Do not edit by hand: run `bun run scripts/sync-artifacts-guide.ts`. -->

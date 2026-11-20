@@ -104,3 +104,33 @@ export function designTemplatesCatalogMarkdown(): string {
   )
   return ['| Category | Template | Use it for | Style | Layout |', '| --- | --- | --- | --- | --- |', ...rows].join('\n')
 }
+
+/** Where the catalog file lives beside the templates (`~/.nexgile/docs/artifact-templates/catalog.json`). */
+export const DESIGN_TEMPLATES_CATALOG_FILE = 'artifact-templates/catalog.json'
+
+/**
+ * The catalog as a file (ART-53): for each template its category, style, what it is for, its layout and
+ * its file, plus the categories in gallery order and the earlier names. `bun run artifacts:design-kit`
+ * writes it to `apps/electron/resources/docs/artifact-templates/catalog.json`; a unit test fails when the
+ * file is behind this list.
+ */
+export function designTemplatesCatalogJson(): string {
+  const label = (id: DesignTemplateCategory) => DESIGN_TEMPLATE_CATEGORIES.find(c => c.id === id)!.label
+  const catalog = {
+    $comment: 'Written from packages/shared/src/artifacts/design-templates.ts by bun run artifacts:design-kit. Do not edit by hand.',
+    categories: DESIGN_TEMPLATE_CATEGORIES.map(c => ({ id: c.id, label: c.label })),
+    templates: DESIGN_TEMPLATES.map(t => ({
+      id: t.id,
+      name: t.name,
+      category: t.category,
+      categoryLabel: label(t.category),
+      style: t.style,
+      useFor: t.useFor,
+      layout: t.layout,
+      interactive: t.interactive === true,
+      file: designTemplateFile(t.id),
+    })),
+    aliases: DESIGN_TEMPLATE_ALIASES,
+  }
+  return `${JSON.stringify(catalog, null, 2)}\n`
+}

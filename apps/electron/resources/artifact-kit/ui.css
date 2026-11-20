@@ -716,8 +716,10 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+	/* Movement only: a colour that eased would still be half-way through a theme change when the
+	   render check measures the page in dark, reading the button's text against its light fill. */
 	.ui-btn {
-		transition: transform 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+		transition: transform 150ms ease, box-shadow 150ms ease;
 	}
 
 	.ui-btn:hover {
