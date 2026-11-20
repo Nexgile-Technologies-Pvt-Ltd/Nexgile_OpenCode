@@ -1380,6 +1380,11 @@
 	min-width: 0;
 }
 
+/* Reading text in a callout keeps a measure, however wide the callout */
+.ui-callout > p {
+	max-width: 75ch;
+}
+
 .ui-callout[data-tone="good"] {
 	background: var(--good-soft);
 	border-color: color-mix(in srgb, var(--good) 30%, transparent);

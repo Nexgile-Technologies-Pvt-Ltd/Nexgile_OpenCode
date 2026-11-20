@@ -476,11 +476,72 @@ function emptyFindings(renders: readonly RenderOfOne[]): string[] {
 	]
 }
 
+/** The ratio of the largest text to the body text below which a page has no type hierarchy. */
+export const DESIGN_MIN_SCALE = 1.6
+/** Characters a line past which reading text is too wide, at desktop width. */
+export const DESIGN_MAX_LINE = 90
+/** A page with less text than this (a badge, a drawing, a stub) is not judged on its design. */
+export const DESIGN_MIN_TEXT = 200
+
+/**
+ * Design findings (ART-57, #294): what makes a page look plain or unfinished, from the desktop
+ * render in light (the widest one there is). Each says how to fix it with the design styles and
+ * templates. Never more than one of each, and none on a page with little text.
+ */
+function designFindings(renders: readonly RenderOfOne[]): string[] {
+	const widest = [...renders].filter(({ measure }) => measure.design).sort((a, b) => b.width - a.width || (a.theme === "light" ? -1 : 1))[0]
+	const design = widest?.measure.design
+
+	if (!widest || !design || widest.measure.painted === 0 || design.textChars < DESIGN_MIN_TEXT) {
+		return []
+	}
+
+	const out: string[] = []
+
+	if (!design.fontChosen) {
+		out.push(
+			`Plain type: the page sets no font, so its text is in the browser's default face (${design.font.split(",")[0]?.replace(/["']/g, "").trim() || "Times New Roman"}). Link a design style (\`kit:styles/<style>.css\` then \`kit:ui.css\`, \`<body class="ui">\`), or start from a template (\`create_artifact\` with \`template\`).`,
+		)
+	}
+
+	if (design.largest > 0 && design.largest < design.bodySize * DESIGN_MIN_SCALE) {
+		out.push(
+			`Flat type: the largest text is ${Math.round(design.largest)} px against ${Math.round(design.bodySize)} px body text (under ${DESIGN_MIN_SCALE}×), so nothing leads. Give the title a display size (2 to 3× the body) and headings the steps between: the kit's .ui-display, .ui-h1 to .ui-h4.`,
+		)
+	}
+
+	if (design.surfaces === 0 && design.sections > 1) {
+		out.push(
+			`Flat page: ${design.sections} sections on one ground, with no card, panel, border or shadow anywhere. Group related content on surfaces (.ui-card, .ui-kpi, a tinted section on var(--well)) so the page has structure.`,
+		)
+	}
+
+	if (!design.accent) {
+		out.push(
+			"Monotone: no accent colour anywhere, only greys. Use the style's var(--accent) for the key figure, links, a highlight or the first chart series (the mono style keeps var(--accent-2) for this).",
+		)
+	}
+
+	if (widest.width >= 1000 && design.longest && design.longest.chars > DESIGN_MAX_LINE) {
+		out.push(
+			`Long lines: ${design.longest.label} runs about ${design.longest.chars} characters a line at ${widest.width} px (60 to 80 reads best). Hold reading text to a measure: max-width: 68ch, or .ui-prose in .ui-container--narrow.`,
+		)
+	}
+
+	if (design.cramped.length > 0) {
+		out.push(
+			`Cramped: ${design.cramped.slice(0, 3).join("; ")} touch with no gap. Space cards apart (gap: var(--space-4)), with .ui-grid or .ui-stack.`,
+		)
+	}
+
+	return out
+}
+
 /**
  * The lint list: overflow, cut-off text, color (outside the tokens, blind to
  * the theme), contrast, console errors, blocked loads, missing kit files and
- * an empty render, in that order. For an artifact the app draws, only console
- * errors, blocked loads, kit files and an empty render.
+ * an empty render, then design findings (ART-57), in that order. For an artifact
+ * the app draws, only console errors, blocked loads, kit files and an empty render.
  */
 export function lintRenders(
 	renders: readonly RenderOfOne[],
@@ -498,6 +559,7 @@ export function lintRenders(
 		["blocked", blockedFindings(events)],
 		["kit", kitFindings(events)],
 		["empty", emptyFindings(renders)],
+		["design", page ? designFindings(renders) : []],
 	]
 
 	return kinds.flatMap(([kind, texts]) => texts.map((text) => ({ kind, text: line(text) })))

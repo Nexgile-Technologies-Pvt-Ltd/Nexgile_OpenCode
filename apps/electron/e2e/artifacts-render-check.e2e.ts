@@ -9,6 +9,8 @@
  * - A text-only model gets the lint list and no pictures; one that sees images gets the four.
  * - With the check off in Settings, the result says "not checked" and the version is saved.
  * - The viewer's Checks tab shows the four pictures and the findings (screenshots, light and dark).
+ * - ART-57 (#294): a plain page (the browser's font, one size, no surface, all grey) gets the design
+ *   findings; its fix pass, the same text on a design style, gets none.
  *
  * Set ART20_SHOTS to a folder to keep screenshots.
  */
@@ -28,6 +30,11 @@ const TOKENS = ':root{--bg:#fff;--ink:#111;--muted:#555}@media (prefers-color-sc
 const page = (body: string, title = 'Release plan page') =>
   `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${title}</title>\n<style>${TOKENS}</style>\n</head>\n<body>\n${body}\n</body>\n</html>\n`
 const WIDE = page('<h1>Release plan</h1>\n<div class="wide" style="width:600px">The plan for the next release, step by step.</div>')
+const PROSE = 'Every region grew this quarter, led by the enterprise segment and two large renewals that closed in August. '
+/** A page with no font, one type size, no surface and no colour: what the design check is for. */
+const PLAIN = `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Quarter summary page</title>\n</head>\n<body>\n<h3>Quarter summary</h3>\n<section><h2 style="font-size:1em">Revenue</h2><p>${PROSE.repeat(5)}</p></section>\n<section><h2 style="font-size:1em">Costs</h2><p>${PROSE.repeat(5)}</p></section>\n</body>\n</html>\n`
+/** The fix pass: the same words on the studio style and the kit's components. */
+const DESIGNED = `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Quarter summary page</title>\n<link rel="stylesheet" href="kit:styles/studio.css">\n<link rel="stylesheet" href="kit:ui.css">\n<style>body { background: var(--paper); }</style>\n</head>\n<body class="ui">\n<main class="ui-container ui-container--narrow ui-stack" style="--gap: var(--space-5); padding-block: var(--space-7)">\n<span class="ui-eyebrow">Q3 review</span>\n<h1 class="ui-display">Quarter summary</h1>\n<section class="ui-card"><h2 class="ui-h3">Revenue</h2><p>${PROSE.repeat(3)}</p></section>\n<section class="ui-card"><h2 class="ui-h3">Costs</h2><p>${PROSE.repeat(3)}</p></section>\n</main>\n</body>\n</html>\n`
 const DARK_CONTRAST = page('<h1>Release notes</h1>\n<p class="muted">Small print about the release.</p>', 'Release notes page')
 
 /** Every other type the app draws: each is drawn through the page the gallery draws it with. */
@@ -70,6 +77,11 @@ function responder(body: any): FakeTurn | undefined {
     toolResults.push(text)
     withPictures.push(messages.slice(lastTool).reduce((n: number, m: any) => n + imagesIn(m), 0))
     // The scripted fix pass: the overflow comes back, the agent lets the box fit the phone
+    // The design fix pass: the plain page comes back with design findings, the agent puts it on a style
+    if (text.includes('Render check of version 1') && text.includes('Plain type:')) {
+      const id = /"id":\s*"([^"]+)"/.exec(text)![1]
+      return { toolCalls: [{ name: T('update_artifact'), arguments: { id, base: 1, content: DESIGNED, changeNote: 'Put the page on the studio style' } }] }
+    }
     if (text.includes('Render check of version 1') && text.includes('Overflow at 390 px')) {
       const id = /"id":\s*"([^"]+)"/.exec(text)![1]
       return { toolCalls: [{ name: T('update_artifact'), arguments: { id, base: 1, edits: [{ old: 'style="width:600px"', new: 'style="max-width:100%"' }], changeNote: 'Fit the phone width' } }] }
@@ -79,6 +91,7 @@ function responder(body: any): FakeTurn | undefined {
   if (lastPrompt !== messages.length - 1) return undefined
   if (marker === 'RC_WIDE') return create('Release plan page', 'html', WIDE)
   if (marker === 'RC_DARK') return create('Release notes page', 'html', DARK_CONTRAST)
+  if (marker === 'RC_PLAIN') return create('Quarter summary page', 'html', PLAIN)
   if (marker === 'RC_NET') return create('Pixel test page', 'html', page(`<h1>Pixel</h1>\n<img src="${pixelUrl}" alt="A pixel" width="10" height="10">`, 'Pixel test page'))
   if (marker === 'RC_SEE') return create('Seen release page', 'html', page('<h1>Seen</h1>\n<p>Everything fits.</p>', 'Seen release page'))
   if (marker === 'RC_OFF') return create('Unchecked release page', 'html', page('<h1>Unchecked</h1>', 'Unchecked release page'))
@@ -248,4 +261,25 @@ test('ART-20: each visual artifact is drawn at 390 and 1280 px in light and dark
   await shot(window, 'art20-checks-off')
   expect(pixelHits).toBe(0)
   expect(running.pageErrors).toEqual([])
+})
+
+test('ART-57: a plain page gets the design findings, and its fix pass on a design style gets none', async ({ launch }) => {
+  test.setTimeout(300_000)
+  const { window } = await launch()
+  await setUpFakeModel(window, llm)
+  const [workspace] = await call<Array<{ id: string }>>(window, 'getWorkspaces')
+  const ws = workspace!.id
+  const record = async (id: string, n: number) =>
+    (await call<{ version: { check?: { render?: RenderRecord } } }>(window, 'getArtifactVersion', ws, id, n)).version.check?.render
+
+  const results = await ask(window, 'RC_PLAIN', 'Make a quarter summary page')
+  expect(results).toHaveLength(2)
+  for (const finding of ['Plain type:', 'Flat type:', 'Flat page:', 'Monotone:', 'Long lines:']) expect(results[0]).toContain(finding)
+  expect(results[0]).toContain('kit:styles/<style>.css')
+  expect(results[1]).toContain('Render check of version 2')
+  expect(results[1]).not.toMatch(/Plain type:|Flat type:|Flat page:|Monotone:|Long lines:|Cramped:/)
+
+  const made = (await call<Listed[]>(window, 'listArtifacts', ws)).find(a => a.name === 'Quarter summary page')!
+  expect((await record(made.id, 1))?.findings.filter(f => f.kind === 'design').length).toBe(5)
+  expect((await record(made.id, 2))?.findings.filter(f => f.kind === 'design')).toEqual([])
 })

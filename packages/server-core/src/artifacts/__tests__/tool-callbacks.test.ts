@@ -922,7 +922,7 @@ describe('the render check of a visual artifact (ART-20)', () => {
 
     const v2 = await raw(ctx, 'update_artifact', { id: v1.json.id, base: 1, content: fitted, changeNote: 'Fit the phone width' })
     expect(v2.json.renderCheck).toBe(
-      'Render check of version 2 (drawn at 390 and 1280 px, light and dark): no findings.\nThe pictures are attached after this text, in this order: 1. 390 px, light; 2. 390 px, dark; 3. 1280 px, light; 4. 1280 px, dark.\nLint list: no findings (overflow, cut-off text, colors outside the tokens or blind to the theme, contrast below WCAG AA, console errors, blocked loads, kit files, an empty render).',
+      'Render check of version 2 (drawn at 390 and 1280 px, light and dark): no findings.\nThe pictures are attached after this text, in this order: 1. 390 px, light; 2. 390 px, dark; 3. 1280 px, light; 4. 1280 px, dark.\nLint list: no findings (overflow, cut-off text, colors outside the tokens or blind to the theme, contrast below WCAG AA, console errors, blocked loads, kit files, an empty render, a plain or unfinished design).',
     )
 
     // A third write in the same turn that still finds something is the fix pass: reported, not sent back.

@@ -4,6 +4,7 @@ import { AA_LARGE_TEXT, AA_TEXT, contrastRatio, lintRenders } from "../lint"
 import { renderCheckReport, renderCheckSkippedText, renderCheckText } from "../report"
 import {
 	RENDER_FINDING_KINDS,
+	type DesignMeasure,
 	type MeasuredText,
 	type RenderEvents,
 	type RenderMeasure,
@@ -79,6 +80,34 @@ const FOUR = (overrides: (width: number, theme: RenderTheme) => Partial<RenderMe
 
 const noEvents = (): RenderEvents => ({ console: [], pageErrors: [], blocked: [] })
 
+/** What a bare HTML page measures: no font set, every text one size, nothing on a surface, all grey. */
+const PLAIN: DesignMeasure = {
+	textChars: 900,
+	fontChosen: false,
+	font: '"Times New Roman"',
+	bodySize: 16,
+	largest: 20,
+	surfaces: 0,
+	sections: 3,
+	accent: false,
+	longest: { chars: 142, label: "p" },
+	cramped: [],
+}
+
+/** What a page on a design style measures. */
+const DESIGNED: DesignMeasure = {
+	textChars: 2400,
+	fontChosen: true,
+	font: '"Public Sans", sans-serif',
+	bodySize: 16,
+	largest: 56,
+	surfaces: 14,
+	sections: 4,
+	accent: true,
+	longest: { chars: 68, label: "p" },
+	cramped: [],
+}
+
 describe("contrastRatio", () => {
 	it("is WCAG's ratio: 21:1 black on white, 1:1 for one color, the same either way round", () => {
 		expect(contrastRatio([0, 0, 0], WHITE)).toBeCloseTo(21, 5)
@@ -95,7 +124,7 @@ describe("lintRenders", () => {
 	it("finds nothing on a page that fits, follows the theme and reports nothing", () => {
 		expect(lintRenders(FOUR(), noEvents())).toEqual([])
 		expect(renderCheckReport({ pictures: [], findings: [], ms: 1 }, { seesImages: true }).text).toBe(
-			"Lint list: no findings (overflow, cut-off text, colors outside the tokens or blind to the theme, contrast below WCAG AA, console errors, blocked loads, kit files, an empty render).",
+			"Lint list: no findings (overflow, cut-off text, colors outside the tokens or blind to the theme, contrast below WCAG AA, console errors, blocked loads, kit files, an empty render, a plain or unfinished design).",
 		)
 	})
 
@@ -335,6 +364,7 @@ describe("lintRenders", () => {
 				...(width === 390 ? { content: 900 } : {}),
 				cut: [{ label: "span.name", text: "A long name" }],
 				literals: [{ where: "td", property: "color", value: "#222" }],
+				design: PLAIN,
 				texts: [
 					text(1, { label: "td", color: [34, 34, 34, 1], background: theme === "light" ? WHITE : DARK }),
 					text(2, {
@@ -475,5 +505,31 @@ describe("renderCheckText", () => {
 		)
 		expect(renderCheckSkippedText(1, "unavailable")).toContain("not checked, because the render check runs in the desktop app")
 		expect(renderCheckSkippedText(1, "failed", "the window closed")).toContain("not checked, because the check could not draw it (the window closed)")
+	})
+})
+
+describe("design findings (ART-57)", () => {
+	const designOf = (findings: ReturnType<typeof lintRenders>) => findings.filter(({ kind }) => kind === "design").map(({ text }) => text)
+
+	it("names each way a bare page looks unfinished, once, from the desktop render", () => {
+		const findings = designOf(lintRenders(FOUR(() => ({ design: { ...PLAIN, cramped: ["div.card and div.card"] } })), noEvents()))
+		expect(findings.map((text) => text.split(":")[0])).toEqual(["Plain type", "Flat type", "Flat page", "Monotone", "Long lines", "Cramped"])
+		expect(findings[0]).toContain("default face (Times New Roman)")
+		expect(findings[0]).toContain("kit:styles/<style>.css")
+		expect(findings[1]).toContain("the largest text is 20 px against 16 px body text")
+		expect(findings[4]).toContain("p runs about 142 characters a line at 1280 px")
+	})
+
+	it("finds nothing on a designed page, nor on what the app draws, nor without a design measure", () => {
+		expect(designOf(lintRenders(FOUR(() => ({ design: DESIGNED })), noEvents()))).toEqual([])
+		expect(designOf(lintRenders(FOUR(() => ({ design: PLAIN })), noEvents(), { drawnByApp: true }))).toEqual([])
+		expect(designOf(lintRenders(FOUR(), noEvents()))).toEqual([])
+		expect(designOf(lintRenders(FOUR(() => ({ design: { ...PLAIN, textChars: 120 } })), noEvents()))).toEqual([])
+	})
+
+	it("reads long lines only at desktop width, and a single-section page as allowed to be flat", () => {
+		const phoneOnly = [themed(390, "light", { design: { ...DESIGNED, longest: { chars: 120, label: "p" } } })]
+		expect(designOf(lintRenders(phoneOnly, noEvents()))).toEqual([])
+		expect(designOf(lintRenders(FOUR(() => ({ design: { ...DESIGNED, surfaces: 0, sections: 1 } })), noEvents()))).toEqual([])
 	})
 })
