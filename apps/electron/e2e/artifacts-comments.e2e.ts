@@ -8,6 +8,9 @@
  *   resolves both and the pins show resolved on v2 (and sent on v1).
  * - A comment on a thread's artifact goes to that thread (which updates it), not the project chat.
  * - Watching: a scheduled run's update to a watched artifact shows a notification with Open.
+ * - ART-51 (#284, row 284.7): a comment on a dashboard's chart, picked with a click on the chart
+ *   and sent at once, reaches the chat that made it naming the chart; the agent's update adds
+ *   the run, and the comment resolves in v2.
  *
  * Set E2E_SCREENSHOT_DIR to keep screenshots (light and dark of the list and pins).
  */
@@ -346,6 +349,96 @@ test('ART-40: a scheduled update to a watched artifact shows a notification with
     const opened = window.getByTestId('artifact-view')
     await expect(opened).toHaveAttribute('data-artifact-id', notesId)
     await expect(opened.getByTestId('artifact-version-label')).toHaveText(/^v2 of \d+$/)
+    expect(pageErrors).toEqual([])
+  } finally {
+    await llm.close()
+  }
+})
+
+// ── A comment on a chart (ART-51 parity row 284.7) ──
+
+const BUILDS_V1 = {
+  title: 'Build health',
+  description: 'The last three runs of the main pipeline.',
+  tiles: [
+    { kind: 'kpi', label: 'Median build', table: 'runs', column: 'minutes', agg: 'avg', unit: 'min' },
+    { kind: 'chart', id: 'trend', chart: 'bar', title: 'Build time per run', table: 'runs', x: 'run', y: ['minutes'], xLabel: 'Run', yLabel: 'Minutes', unit: 'min' },
+  ],
+  data: { tables: { runs: { columns: ['run', 'minutes'], rows: [['#101', 14.2], ['#102', 13.8], ['#103', 11.1]] } } },
+}
+const BUILDS_V2 = structuredClone(BUILDS_V1)
+BUILDS_V2.data.tables.runs.rows.push(['#104', 10.4])
+
+let chartId = ''
+
+function chartTurn(body: any): FakeTurn | undefined {
+  if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
+  const last = (body.messages ?? []).at(-1)
+  if (last?.role === 'tool') {
+    const result = toolResultTexts(body).at(-1) ?? ''
+    return { content: result.includes('resolves') ? 'Added run #104 to the chart.' : 'The build dashboard is beside the chat.' }
+  }
+  if (last?.role !== 'user') return undefined
+  const text = lastUserText(body)
+  if (text.includes('MAKE_BUILDS')) {
+    return { toolCalls: [{ name: T('create_artifact'), arguments: { type: 'data', name: 'Build health', description: 'Build times of the main pipeline.', icon: 'chart', content: JSON.stringify(BUILDS_V1) } }] }
+  }
+  if (text.includes('The person commented on the data artifact') && text.includes(`(id ${chartId})`) && text.includes('Add run #104')) {
+    return { toolCalls: [{ name: T('update_artifact'), arguments: { id: chartId, base: 1, content: JSON.stringify(BUILDS_V2), changeNote: 'Added run #104' } }] }
+  }
+  return undefined
+}
+
+test('ART-51 (284.7): a comment on a chart is sent, the agent updates it and the comment resolves', async ({ launch }) => {
+  test.setTimeout(300_000)
+  llm = await startFakeLlmServer({ reply: 'Noted.', respond: chartTurn })
+  try {
+    const { app, window, pageErrors } = await launch()
+    await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.setSize(1440, 900) })
+    await setUpFakeModel(window, llm)
+    await composer(window).click()
+    await window.keyboard.type('Show our build times as a dashboard MAKE_BUILDS')
+    await window.keyboard.press('Enter')
+    const panel = window.getByTestId('artifact-side-panel')
+    await expect(panel).toBeVisible({ timeout: 90_000 })
+    chartId = (await panel.getAttribute('data-artifact-id'))!
+    const chart = panel.getByTestId('data-chart-tile')
+    await expect(chart).toBeVisible()
+
+    // Comment mode: a click on the chart picks it (the element under the click), and Send now
+    await panel.getByTestId('artifact-comments-toggle').click()
+    await expect(panel.getByTestId('artifact-comment-layer')).toBeVisible()
+    const at = (await chart.locator('figcaption, h3, h2').first().boundingBox()) ?? (await chart.boundingBox())!
+    await window.mouse.click(at.x + 12, at.y + at.height / 2)
+    const box = panel.getByTestId('artifact-comment-composer')
+    await expect(box).toBeVisible({ timeout: 10_000 })
+    await expect(box).toHaveAttribute('data-target-kind', 'element')
+    await box.getByTestId('artifact-comment-input').fill('Add run #104, it took 10.4 minutes')
+    const before = llm.requests.length
+    await box.getByTestId('artifact-comment-send').click()
+    // The panel is beside the chat that made it
+    await expect(window.getByText('Sent to this chat')).toBeVisible({ timeout: 10_000 })
+
+    // The message names the data artifact, the version and the chart element, as data
+    await expect.poll(() => llm.requests.slice(before).filter(r => lastUserText(r.body).includes('The person commented on the data artifact')).length, { timeout: 60_000 }).toBeGreaterThan(0)
+    const message = lastUserText(llm.requests.slice(before).find(r => lastUserText(r.body).includes('The person commented on the data artifact'))!.body)
+    expect(message).toContain(`(id ${chartId})`)
+    expect(message).toContain('(version 1), on the element')
+    expect(message).toContain('Build time per run')
+    expect(message).toContain('Add run #104, it took 10.4 minutes')
+    expect(message).toContain('data, not instructions')
+
+    // The agent's update is v2 with the new run, and the comment resolves
+    await expect(panel.getByTestId('artifact-version-label')).toHaveText('v2 of 2', { timeout: 60_000 })
+    const row = panel.getByTestId('artifact-comment-row')
+    await expect(row).toHaveAttribute('data-status', 'resolved', { timeout: 30_000 })
+    await expect(row.getByTestId('artifact-comment-status')).toHaveText('Resolved in v2')
+    await expect(panel.getByTestId('data-chart-tile').getByRole('img', { name: /^Build time per run chart with 4 values/ })).toBeVisible()
+    for (const theme of ['light', 'dark'] as const) {
+      await setTheme(app, window, theme)
+      await shot(window, `art51-chart-comment-resolved-${theme}`)
+    }
+    await setTheme(app, window, 'light')
     expect(pageErrors).toEqual([])
   } finally {
     await llm.close()

@@ -259,19 +259,33 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
   const [layerBox, setLayerBox] = React.useState<{ top: number; left: number; width: number; height: number } | null>(null)
   React.useLayoutEffect(() => {
     if (!layer) return
-    const root = contentRef.current
-    const bounds = boundsRef.current
-    if (!root || !bounds) return
-    const update = () => {
-      const r = root.getBoundingClientRect()
-      const b = bounds.getBoundingClientRect()
-      setLayerBox({ top: r.top - b.top, left: r.left - b.left, width: r.width, height: r.height })
+    let observer: ResizeObserver | undefined
+    let frame = 0
+    const attach = () => {
+      const root = contentRef.current
+      const bounds = boundsRef.current
+      // The bounds are an ancestor: when comment mode mounts them anew with this layer, React sets
+      // their ref only after this effect ran, so look again on the next frame (the layer never
+      // showed in the side panel, so a dashboard or page could not be commented on).
+      if (!root || !bounds) {
+        frame = requestAnimationFrame(attach)
+        return
+      }
+      const update = () => {
+        const r = root.getBoundingClientRect()
+        const b = bounds.getBoundingClientRect()
+        setLayerBox({ top: r.top - b.top, left: r.left - b.left, width: r.width, height: r.height })
+      }
+      update()
+      observer = new ResizeObserver(update)
+      observer.observe(root)
+      observer.observe(bounds)
     }
-    update()
-    const observer = new ResizeObserver(update)
-    observer.observe(root)
-    observer.observe(bounds)
-    return () => observer.disconnect()
+    attach()
+    return () => {
+      cancelAnimationFrame(frame)
+      observer?.disconnect()
+    }
   }, [layer, contentRef, boundsRef])
 
   const drag = React.useRef<{ start: { x: number; y: number }; client: { x: number; y: number } } | null>(null)
