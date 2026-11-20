@@ -1171,6 +1171,9 @@ export class ThreadsService {
     const { workspaceRootPath: root, config } = project
     const change = thread.insights?.instructions
     if (!change) throw new Error('What went wrong? suggested no change to the instructions.')
+    // Used already (a second click, or another window): applied again, an "add at the end" change
+    // would be in the instructions twice
+    if (thread.insights?.usedAt) throw new Error('This change is in the instructions already.')
     const next = applyInstructionsChange(config.details ?? '', change)
     if (next === undefined) throw new Error("The project's instructions changed since: the text this change replaces is no longer there once.")
     updateProject(root, config.slug, { details: next })
@@ -1180,6 +1183,27 @@ export class ThreadsService {
       const th = threads.find(t => t.id === threadId)
       if (!th?.insights) return
       th.insights.usedAt = new Date().toISOString()
+      changed = th
+    })
+    this.changed(workspaceId, config.id)
+    return changed ?? thread
+  }
+
+  /**
+   * THR-07: **Remember this**: What went wrong?'s fact goes to the project chat as the person's
+   * message, once; `rememberedAt` keeps the button from coming back (a new What went wrong? is new).
+   */
+  rememberInsights(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string): ThreadRecord {
+    const { project, thread } = this.thread(workspaceId, projectIdOrSlug, threadId)
+    const { workspaceRootPath: root, config } = project
+    if (!thread.insights?.memory) throw new Error('What went wrong? found nothing to remember.')
+    if (thread.insights.rememberedAt) throw new Error('This was sent to the project chat already.')
+    this.coordinator.postMessage(workspaceId, config.id, text)
+    let changed: ThreadRecord | undefined
+    updateThreads(root, config.slug, threads => {
+      const th = threads.find(t => t.id === threadId)
+      if (!th?.insights) return
+      th.insights.rememberedAt = new Date().toISOString()
       changed = th
     })
     this.changed(workspaceId, config.id)

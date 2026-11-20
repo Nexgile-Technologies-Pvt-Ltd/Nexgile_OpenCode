@@ -321,6 +321,8 @@ export const threadInsightsSchema = z.object({
   memory: nonEmpty.optional(),
   /** When the person used its instructions change. */
   usedAt: isoTime.optional(),
+  /** When the person sent its fact to the project chat (Remember this). */
+  rememberedAt: isoTime.optional(),
 })
 export type ThreadInsights = z.infer<typeof threadInsightsSchema>
 

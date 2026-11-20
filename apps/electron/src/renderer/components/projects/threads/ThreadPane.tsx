@@ -611,12 +611,11 @@ function ThreadInsightsPanel({ workspaceId, projectSlug, thread, runNow }: { wor
   const { t } = useTranslation()
   const [running, setRunning] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [remembered, setRemembered] = useState(false)
+  const [remembering, setRemembering] = useState(false)
   const insights = thread.insights
   const run = useCallback(async () => {
     setRunning(true)
     setError(null)
-    setRemembered(false)
     try {
       await window.electronAPI.threads.runInsights(workspaceId, projectSlug, thread.id)
     } catch (err) {
@@ -632,20 +631,27 @@ function ThreadInsightsPanel({ workspaceId, projectSlug, thread, runNow }: { wor
     void run()
   }, [runNow, run])
 
+  const [applying, setApplying] = useState(false)
   const applyChange = async () => {
+    setApplying(true)
     try {
       await window.electronAPI.threads.useInsightsChange(workspaceId, projectSlug, thread.id)
     } catch (err) {
       toast.error(t('threads.insights.useFailed'), { description: errorText(err) })
+    } finally {
+      setApplying(false)
     }
   }
+  // Sent once: the thread keeps when (rememberedAt), so Remember this does not come back
   const remember = async () => {
     if (!insights?.memory) return
+    setRemembering(true)
     try {
-      await window.electronAPI.threads.sendMessage(workspaceId, projectSlug, t('threads.insights.rememberMessage', { title: thread.title, text: insights.memory }))
-      setRemembered(true)
+      await window.electronAPI.threads.rememberInsights(workspaceId, projectSlug, thread.id, t('threads.insights.rememberMessage', { title: thread.title, text: insights.memory }))
     } catch (err) {
       toast.error(t('threads.chat.sendFailed'), { description: errorText(err) })
+    } finally {
+      setRemembering(false)
     }
   }
   const change = insights?.instructions
@@ -702,7 +708,7 @@ function ThreadInsightsPanel({ workspaceId, projectSlug, thread, runNow }: { wor
               {insights.usedAt ? (
                 <div className="text-success" role="status" data-testid="thread-insights-used">{t('threads.insights.used')}</div>
               ) : (
-                <Button size="sm" onClick={() => void applyChange()} title={t('threads.insights.useChangeHint')} data-testid="thread-insights-use">
+                <Button size="sm" onClick={() => void applyChange()} disabled={applying} title={t('threads.insights.useChangeHint')} data-testid="thread-insights-use">
                   {t('threads.insights.useChange')}
                 </Button>
               )}
@@ -712,10 +718,10 @@ function ThreadInsightsPanel({ workspaceId, projectSlug, thread, runNow }: { wor
             <div className="space-y-1" data-testid="thread-insights-memory">
               <h4 className="text-label-sm font-medium text-secondary">{t('threads.insights.memory')}</h4>
               <div>{insights.memory}</div>
-              {remembered ? (
-                <div className="text-label-sm text-tertiary" role="status">{t('threads.insights.remembered')}</div>
+              {insights.rememberedAt ? (
+                <div className="text-label-sm text-tertiary" role="status" data-testid="thread-insights-remembered">{t('threads.insights.remembered')}</div>
               ) : (
-                <Button size="sm" variant="secondary" onClick={() => void remember()} title={t('threads.insights.rememberHint')}>{t('threads.insights.remember')}</Button>
+                <Button size="sm" variant="secondary" onClick={() => void remember()} disabled={remembering} title={t('threads.insights.rememberHint')} data-testid="thread-insights-remember">{t('threads.insights.remember')}</Button>
               )}
             </div>
           )}

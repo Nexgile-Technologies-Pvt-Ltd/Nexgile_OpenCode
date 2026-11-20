@@ -42,6 +42,8 @@ export interface MessageBubbleProps {
   compactMode?: boolean
   /** Callback to resend the user message that preceded an error */
   onRetry?: () => void
+  /** The person wrote after this error: its Retry would re-send an old message, so it has none */
+  followedUp?: boolean
   /** A user message with a checkpoint: Edit and Restore beside Copy under the bubble */
   restore?: { sessionId: string; messageId: string; disabled?: boolean }
 }
@@ -63,6 +65,7 @@ export function MessageBubble({
   onPopOut,
   compactMode,
   onRetry,
+  followedUp,
   restore,
 }: MessageBubbleProps) {
   const { t } = useTranslation()
@@ -142,7 +145,7 @@ export function MessageBubble({
 
   // === ERROR MESSAGE: inline error marker with collapsible technical details ===
   if (message.role === 'error') {
-    return <ErrorMessage message={message} onOpenUrl={onOpenUrl} sessionId={sessionId} onRetry={onRetry} />
+    return <ErrorMessage message={message} onOpenUrl={onOpenUrl} sessionId={sessionId} onRetry={onRetry} followedUp={followedUp} />
   }
 
   // === STATUS MESSAGE: matches the live line (ProcessingIndicator) ===
@@ -245,7 +248,7 @@ function TurnModelRouteNote({ route }: { route: NonNullable<Message['modelRoute'
  * This wrapper skips re-renders for messages that haven't changed,
  * significantly improving performance for long conversations.
  */
-type MemoProps = Pick<MessageBubbleProps, 'message' | 'sessionId' | 'compactMode' | 'restore'>
+type MemoProps = Pick<MessageBubbleProps, 'message' | 'sessionId' | 'compactMode' | 'restore' | 'followedUp'>
 
 export function messageBubblePropsEqual(prev: MemoProps, next: MemoProps): boolean {
   // Always re-render streaming messages (content is changing)
@@ -264,6 +267,8 @@ export function messageBubblePropsEqual(prev: MemoProps, next: MemoProps): boole
     prev.message.isPending === next.message.isPending &&
     prev.sessionId === next.sessionId &&
     prev.compactMode === next.compactMode &&
+    // An error's Retry goes once the person writes after it
+    !!prev.followedUp === !!next.followedUp &&
     // Edit and Restore appear once the message is in, and wait only for the server to take it
     prev.restore?.sessionId === next.restore?.sessionId &&
     prev.restore?.messageId === next.restore?.messageId &&

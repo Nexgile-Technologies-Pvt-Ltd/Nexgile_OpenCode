@@ -12,7 +12,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createProject } from '@nexgile/shared/projects'
-import { newThreadsId, readThreadsIndex, updateThreads, updateThreadsIndex, type ThreadRecord } from '@nexgile/shared/threads'
+import { newThreadsId, readProjectChat, readThreadsIndex, updateThreads, updateThreadsIndex, type ThreadRecord } from '@nexgile/shared/threads'
 import { isSnoozed } from '@nexgile/shared/threads/overview'
 import { ThreadsService, threadChecksOf } from './service'
 
@@ -216,9 +216,25 @@ describe('the thread pane and What went wrong? (THR-07)', () => {
     withModel().useInsightsChange('ws', project.id, thread.id)
     expect(JSON.parse(readFileSync(join(root, 'projects', project.slug, 'config.json'), 'utf-8')).details).toBe('# Shop\n\nRun the tests with pnpm test.')
     expect(readThreadsIndex(root, project.slug).threads[0]!.insights?.usedAt).toBeDefined()
+    // A second click (or another window) does not add it twice
+    expect(() => withModel().useInsightsChange('ws', project.id, thread.id)).toThrow('in the instructions already')
+    expect(JSON.parse(readFileSync(join(root, 'projects', project.slug, 'config.json'), 'utf-8')).details).toBe('# Shop\n\nRun the tests with pnpm test.')
 
     answer = 'I could not decide.'
     await expect(withModel().runInsights('ws', project.id, thread.id)).rejects.toThrow('not in the form asked for')
+  })
+
+  it('sends What went wrong?\'s fact to the project chat only once (Remember this)', () => {
+    const project = createProject(root, { name: 'Shop' })
+    const thread = addThread(project.slug)
+    expect(() => withModel().rememberInsights('ws', project.id, thread.id, 'Please save it')).toThrow('nothing to remember')
+    const at = new Date().toISOString()
+    updateThreads(root, project.slug, threads => {
+      threads.find(t => t.id === thread.id)!.insights = { at, points: [], memory: 'The tests run with pnpm.', rememberedAt: at }
+    })
+    // Sent already (the pane opened again, or another window): refused, nothing posted
+    expect(() => withModel().rememberInsights('ws', project.id, thread.id, 'Please save it')).toThrow('sent to the project chat already')
+    expect(readProjectChat(root, project.slug)).toEqual([])
   })
 
   it('sets a thread\'s own profile before it starts, and only its effort once it has', () => {

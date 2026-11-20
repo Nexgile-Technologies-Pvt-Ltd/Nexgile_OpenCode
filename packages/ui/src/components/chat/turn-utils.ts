@@ -507,6 +507,10 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
     const existing = plansByPath.get(message.planPath)
     plansByPath.set(message.planPath, { firstId: existing?.firstId ?? message.id, latest: message })
   }
+  // The person wrote after the latest plan (Accept Plan sends "Plan approved, please execute.", or
+  // they answered it in words): it waits on nothing any more, so it offers Accept Plan no longer.
+  const latestPlanIndex = latestPlanId ? sortedMessages.findIndex(m => m.id === latestPlanId) : -1
+  const latestPlanAnswered = latestPlanIndex >= 0 && sortedMessages.slice(latestPlanIndex + 1).some(m => m.role === 'user')
 
   const turns: Turn[] = []
   let currentTurn: AssistantTurn | null = null
@@ -789,6 +793,7 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
         messageId: plan.id,
         annotations: plan.annotations,
         isLatestPlan: plan.id === latestPlanId,
+        ...(plan.id === latestPlanId && latestPlanAnswered ? { planAnswered: true } : {}),
         displayName: 'Plan',
         ...(plan.planExit ? { planExit: true, planDecision: plan.planDecision, ...(plan.planReview ? { planReview: plan.planReview } : {}) } : {}),
         timestamp: message.timestamp,

@@ -14,6 +14,8 @@ interface ErrorMessageProps {
   onOpenUrl?: (url: string) => void
   sessionId?: string
   onRetry?: () => void
+  /** The person wrote after this error: Retry would re-send an old message, so it is not offered */
+  followedUp?: boolean
 }
 
 /**
@@ -22,12 +24,13 @@ interface ErrorMessageProps {
  * into the corners like a bracket. Icon + title in the destructive role (600), body in the foreground
  * role, the recovery actions as buttons (the first one primary), raw details under a disclosure.
  */
-export function ErrorMessage({ message, onOpenUrl, sessionId, onRetry }: ErrorMessageProps) {
+export function ErrorMessage({ message, onOpenUrl, sessionId, onRetry, followedUp }: ErrorMessageProps) {
   const { t } = useTranslation()
   const hasDetails = (message.errorDetails && message.errorDetails.length > 0) || message.errorOriginal
   const [detailsOpen, setDetailsOpen] = React.useState(false)
   const actions = message.errorActions?.filter(a => {
     if (a.action === 'open_url') return !!a.url && !!onOpenUrl
+    if (a.action === 'retry') return !followedUp
     return true
   })
   const title = message.errorTitle || t('common.error')

@@ -25,4 +25,12 @@ describe('messageBubblePropsEqual', () => {
     expect(messageBubblePropsEqual({ message: message(), restore }, { message: message(), restore: { ...restore, disabled: true } })).toBe(false)
     expect(messageBubblePropsEqual({ message: message(), restore }, { message: message(), restore: { ...restore } })).toBe(true)
   })
+
+  // An error's Retry re-sends the message before it: once the person writes after the error it
+  // goes, and the memoized bubble must re-render for that.
+  it('re-renders when the person writes after an error', () => {
+    const error = message({ role: 'error', content: 'The provider failed' })
+    expect(messageBubblePropsEqual({ message: error }, { message: error, followedUp: true })).toBe(false)
+    expect(messageBubblePropsEqual({ message: error, followedUp: true }, { message: error, followedUp: true })).toBe(true)
+  })
 })

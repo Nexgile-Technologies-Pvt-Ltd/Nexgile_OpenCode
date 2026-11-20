@@ -27,7 +27,8 @@ function coordinator(body: any, startThread: string): FakeTurn | undefined {
   const text = lastUserText(body)
   const at = text.lastIndexOf('<event source="person"')
   if (at < 0) return { content: 'NO_REPLY' }
-  if (text.slice(at).includes('Fix the build')) {
+  // The person's own words (Remember this's message names the thread "Fix the build" too)
+  if (text.slice(at).includes('Fix the build, please')) {
     return { toolCalls: [{ name: startThread, arguments: { title: 'Fix the build', task: 'Make the build pass.' } }] }
   }
   return { content: 'NO_REPLY' }
@@ -50,7 +51,7 @@ test.beforeEach(async () => {
           content: JSON.stringify({
             points: [{ text: 'It ran npm test, but the project runs its tests with pnpm.', evidence: 'Its report: npm test has no test script.' }],
             instructions: { find: '', replace: RULE, why: 'npm has no test script here' },
-            memory: null,
+            memory: 'The tests run with pnpm, not npm.',
           }),
         }
       }
@@ -170,6 +171,21 @@ test('clicking a card opens the pane with its steps; after a failed thread What 
   await insights.getByRole('button', { name: 'Use this change' }).click()
   await expect(insights.getByTestId('thread-insights-used')).toHaveText("Saved to the project's instructions.")
   await expect.poll(() => JSON.parse(readFileSync(configPath, 'utf-8')).details).toContain(RULE)
+
+  // Remember this: the fact goes to the project chat as the person's message, once. The thread
+  // keeps that, so neither button comes back when the pane is opened again.
+  await insights.getByTestId('thread-insights-remember').click()
+  await expect(insights.getByTestId('thread-insights-remembered')).toBeVisible()
+  await expect(window.getByTestId('project-chat')).toContainText("Please save this to the project's memory")
+  await closeProjectPanel(window)
+  await card(window, 'Fix the build').locator('[data-thread-state]').click()
+  await pane.getByTestId('thread-pane-more').click()
+  await window.getByTestId('thread-pane-insights').click()
+  await expect(insights.getByTestId('thread-insights-remembered')).toBeVisible()
+  await expect(insights.getByTestId('thread-insights-remember')).toHaveCount(0)
+  await expect(insights.getByTestId('thread-insights-used')).toBeVisible()
+  await expect(insights.getByTestId('thread-insights-use')).toHaveCount(0)
+  await screenshot(window, 'thr07-2b-remembered-stays')
 
   // The pane's chat and its message box: the failed thread carries on with the person's words.
   await pane.getByTestId('thread-pane-back-to-chat').click()

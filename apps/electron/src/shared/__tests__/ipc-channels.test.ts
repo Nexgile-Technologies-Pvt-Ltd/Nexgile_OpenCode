@@ -768,6 +768,7 @@ const EXPECTED_CHANNELS: string[] = [
   'threads:openTrace',
   'threads:prAction',
   'threads:recordingPreview',
+  'threads:rememberInsights',
   'threads:reopenThread',
   'threads:resolveThread',
   'threads:restartCoordinator',
