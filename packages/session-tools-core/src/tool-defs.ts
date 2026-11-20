@@ -860,6 +860,7 @@ export const UpdateArtifactSchema = z.object({
   edits: z.array(z.object({
     old: z.string().describe('Exact text in the base version; must appear exactly once.'),
     new: z.string().describe('Its replacement.'),
+    slide: z.string().optional().describe('slides only: the id of the slide this edit is in (its "id", else slide-<n> from 1); old is then matched inside that slide alone.'),
   })).optional().describe('Small changes as exact old/new pairs, applied in order. Prefer these over content.'),
   content: z.string().optional().describe('The whole new content, for a rewrite. Give edits or content, not both.'),
   changeNote: z.string().describe('One line on what changed ("Shorter intro").'),
@@ -1555,6 +1556,7 @@ Content rules, whatever the reason given:
 
 On a sheet, edits address cells: {old: "cells.B3", new: "=SUM(B2:B10)"} (new is what a person types; "" clears it; "Budget!cells.B3" for another sheet).
 On a whiteboard, edits address nodes and edges by id: {old: "nodes.s3.text", new: "Ship"} sets a field; {old: "nodes.s7", new: "<node JSON>"} replaces or adds a node; new "" removes it; "edges.<id>" the same; {old: "layout", new: "LR"} lays the board out.
+On a slides deck, an edit can target one slide by its id: {slide: "slide-2", old: "Highlights", new: "What we shipped"} (a slide's own "id", else slide-<n> counting from 1); old is matched only inside that slide. The result has the deck check of the new version.
 On a design, edits address one frame by id: {old: "frames.post-2.elements[name=headline].fontSize", new: "96"} sets a value; {old: "frames.post-2", new: "<frame JSON>"} replaces or adds a frame; new "" removes it. Only those frames change.
 If a newer version was written since your base (the person edited it, or another chat did), nothing is written: the result says stale_base and gives the current content. Apply your change to it and call again with the current version as base. Returns { id, version }.
 

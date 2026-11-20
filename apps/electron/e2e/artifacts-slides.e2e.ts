@@ -1,21 +1,25 @@
 /**
  * Slides (ART-33, #266), end to end, on the deck of canvas-outputs.e2e.ts.
  *
- * Until the artifact tools (ART-13) and the artifact viewer (ART-16) are on main, the deck reaches
- * the slides viewer from a ```slides block (View Fullscreen); the viewer is the one a `slides`
- * artifact opens in. The test checks:
+ * The first test opens the deck from a ```slides block (View Fullscreen), the same viewer a `slides`
+ * artifact opens in. It checks:
  * - the filmstrip lists the 3 slides, with each slide's id;
  * - Present is fullscreen and keyboard operable (arrows, Esc), and its live status names the slide;
  * - the speaker-notes toggle;
  * - PowerPoint export has 3 slides (unzipped and counted), PDF export has 3 pages;
  * - light and dark screenshots of the viewer.
+ *
+ * The second test makes the deck with `create_artifact` (a scripted model) and opens it in the
+ * artifact viewer: 3 slides, Present, PowerPoint and PDF exports, the deck check in the result;
+ * then "Change slide 2's title" as a scripted `update_artifact` slide edit gives v2, and the open
+ * filmstrip shows the new title without a reload.
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { unzipSync } from 'fflate'
 import type { ElectronApplication } from '@playwright/test'
 import { expect, test } from './support/fixtures'
-import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
+import { lastUserText, startFakeLlmServer, toolResultTexts, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, sendPrompt } from './support/setup'
 
 const DECK = {
@@ -30,13 +34,25 @@ const DECK = {
 }
 
 const DECK_PROMPT = 'Make me a launch deck SLIDES_E2E'
+const T = (name: string) => `mcp__session__${name}`
 
 let llm: FakeLlmServer
+/** The deck the scripted create_artifact made (the scripted update names it). */
+let deckId = ''
 
 test.beforeEach(async () => {
   llm = await startFakeLlmServer({
     reply: 'Done.',
-    respond: body => {
+    respond: (body: any) => {
+      const messages: any[] = Array.isArray(body?.messages) ? body.messages : []
+      const tools = Array.isArray(body?.tools) && body.tools.length > 0
+      if (tools && messages.at(-1)?.role === 'tool') return { content: 'Done with the deck.' }
+      if (tools && lastUserText(body).includes('SLIDES_CREATE')) {
+        return { toolCalls: [{ name: T('create_artifact'), arguments: { type: 'slides', name: 'Launch plan deck', description: 'The launch plan in three slides.', icon: 'slides', content: JSON.stringify(DECK, null, 2) } }] }
+      }
+      if (tools && lastUserText(body).includes('SLIDES_RETITLE')) {
+        return { toolCalls: [{ name: T('update_artifact'), arguments: { id: deckId, base: 1, edits: [{ slide: 'slide-2', old: 'Highlights', new: 'What we shipped' }], changeNote: "Slide 2's title" } }] }
+      }
       if (lastUserText(body).includes(DECK_PROMPT)) return { content: `Here is the deck.\n\n\`\`\`slides\n${JSON.stringify(DECK, null, 2)}\n\`\`\`\n` }
       return undefined
     },
@@ -147,6 +163,99 @@ test('slides viewer: filmstrip, Present, notes, PowerPoint with 3 slides and a 3
   await window.keyboard.press('Escape')
   await expect(presenter).toBeHidden()
   await expect(deck.getByText('Slide 1 of 3')).toBeVisible()
+
+  expect(running.pageErrors).toEqual([])
+})
+
+type Api = Record<string, (...args: any[]) => any>
+
+test('a slides artifact from create_artifact: viewer, Present, exports, and a slide edit as v2 without a reload (ART-33)', async ({ launch, profile }, testInfo) => {
+  test.setTimeout(300_000)
+  deckId = ''
+  const running = await launch()
+  const { window, app } = running
+  const downloads = join(profile.home, 'Downloads-artifact')
+  await saveDownloadsTo(app, downloads)
+  await completeOnboardingWithFakeLlm(window, llm)
+
+  /**
+   * Sends `prompt` in the deck's chat, made on the first call (the viewer stays where it is: only
+   * the chat that made an artifact changes it), and returns the tool result that matches.
+   */
+  let chatId = ''
+  async function agent(prompt: string, expected: RegExp): Promise<string> {
+    chatId = await window.evaluate(async ({ prompt, chatId }) => {
+      const api = (window as unknown as { electronAPI: Api }).electronAPI
+      const [workspace] = await api.getWorkspaces()
+      const id = chatId || (await api.createSession(workspace.id)).id
+      void api.sendMessage(id, prompt)
+      return id as string
+    }, { prompt, chatId })
+    let found = ''
+    await expect.poll(() => {
+      found = llm.requests.flatMap(r => toolResultTexts(r.body)).find(text => expected.test(text)) ?? ''
+      return found
+    }, { timeout: 90_000 }).not.toBe('')
+    return found
+  }
+
+  // create_artifact makes v1; its result carries the deck check
+  const created = JSON.parse(await agent('Make the launch deck as an artifact SLIDES_CREATE', /"name": "Launch plan deck"/))
+  deckId = created.id
+  expect(created.version).toBe(1)
+  expect(created.check).toMatch(/^Deck check of version 1: 3 slides, no findings/)
+
+  // The artifact viewer: 3 slides in the filmstrip, with their ids
+  await window.evaluate(id => globalThis.dispatchEvent(new CustomEvent('craft-agent-navigate', { detail: { route: `artifacts/${id}` }, bubbles: true })), deckId)
+  const view = window.getByTestId('artifact-view')
+  await expect(view).toHaveAttribute('data-artifact-id', deckId, { timeout: 30_000 })
+  const viewer = view.getByTestId('slides-viewer')
+  await expect(viewer).toHaveAttribute('data-slide-count', '3')
+  const filmstrip = viewer.getByTestId('slides-filmstrip')
+  expect(await filmstrip.getByRole('button').evaluateAll(buttons => buttons.map(b => b.getAttribute('data-slide-id')))).toEqual(['intro', 'slide-2', 'slide-3'])
+  await window.screenshot({ path: testInfo.outputPath('slides-artifact-light.png') })
+
+  // Present: fullscreen, keyboard, Esc
+  await viewer.getByRole('button', { name: 'Present' }).click()
+  const presenter = window.getByTestId('slide-presenter')
+  await expect(presenter).toBeVisible()
+  await expect(presenter.getByTestId('presenter-position')).toHaveText('Slide 1 of 3: Launch plan')
+  await window.keyboard.press('ArrowRight')
+  await expect(presenter.getByTestId('presenter-position')).toHaveText('Slide 2 of 3: Highlights')
+  await window.keyboard.press('Escape')
+  await expect(presenter).toBeHidden()
+
+  // PowerPoint with 3 slides and a 3-page PDF from the artifact
+  await viewer.getByRole('button', { name: 'Export' }).click()
+  await window.getByRole('menuitem', { name: 'Download PowerPoint (.pptx)' }).click()
+  const pptx = unzipSync(new Uint8Array(readFileSync(await waitForFile(downloads, '.pptx'))))
+  expect(Object.keys(pptx).filter(name => /^ppt\/slides\/slide\d+\.xml$/.test(name))).toHaveLength(3)
+  const pdfPath = join(downloads, 'Launch-plan-deck.pdf')
+  await app.evaluate(({ dialog }, target) => {
+    dialog.showSaveDialog = (async () => ({ canceled: false, filePath: target })) as typeof dialog.showSaveDialog
+  }, pdfPath)
+  await viewer.getByRole('button', { name: 'Export' }).click()
+  await window.getByRole('menuitem', { name: 'Download PDF' }).click()
+  const pdf = readFileSync(await waitForFile(downloads, '.pdf')).toString('latin1')
+  expect(pdf.match(/\/Type\s*\/Page(?!s)/g)).toHaveLength(3)
+
+  // "Change slide 2's title": a scripted update_artifact slide edit, while the viewer stays open
+  const updated = JSON.parse(await agent("Change slide 2's title SLIDES_RETITLE", /"version": 2/))
+  expect(updated.check).toMatch(/^Deck check of version 2: 3 slides/)
+  await expect(filmstrip.getByRole('button', { name: 'Slide 2: What we shipped' })).toBeVisible({ timeout: 10_000 })
+  await expect(view.getByTestId('artifact-version-label')).toHaveText('v2 of 2')
+  const v2 = await window.evaluate(async id => {
+    const api = (window as unknown as { electronAPI: Api }).electronAPI
+    const [workspace] = await api.getWorkspaces()
+    return api.getArtifactVersion(workspace.id, id, 2)
+  }, deckId)
+  const v2Deck = JSON.parse(v2.content)
+  expect(v2Deck.slides[1].title).toBe('What we shipped')
+  expect(v2Deck.slides[0]).toEqual(DECK.slides[0])
+  await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'dark' })
+  await window.waitForTimeout(400)
+  await window.screenshot({ path: testInfo.outputPath('slides-artifact-v2-dark.png') })
+  await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'system' })
 
   expect(running.pageErrors).toEqual([])
 })

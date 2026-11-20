@@ -691,15 +691,15 @@ The sidebar row Artifacts sits where Pages was; the Pages home (`PagesHome`) is 
 
 ## #261 [ART-28] Gallery cards with paper previews, and thumbnails for every artifact type
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** done (Linux). Rows are the issue's acceptance criteria.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 261.1 | Visual baseline of a 6-card grid (one per main type) in light and dark matches the screenshot's structure (well, offset paper, serif title, date, name and date below). | ⏳ Open |
-| 261.2 | A doc card shows its real title and first lines; renaming changes the caption, not the doc title. | ⏳ Open |
-| 261.3 | Updating a page produces a new thumbnail within 5 s; an unchanged update does not recapture. | ⏳ Open |
-| 261.4 | 100 cards in view queue captures one at a time; scrolling stays smooth. | ⏳ Open |
-| 261.5 | Every card has an accessible name ("Launch plan, Doc, updated 2 days ago"). | ⏳ Open |
+| 261.1 | Visual baseline of a 6-card grid (one per main type) in light and dark matches the screenshot's structure (well, offset paper, serif title, date, name and date below). | ✅ `artifacts-gallery-cards.e2e.ts` (baselines `gallery-cards-{light,dark}-linux.png`) |
+| 261.2 | A doc card shows its real title and first lines; renaming changes the caption, not the doc title. | ✅ `gallery-card.test.ts`, `artifacts-gallery-cards.e2e.ts` |
+| 261.3 | Updating a page produces a new thumbnail within 5 s; an unchanged update does not recapture. | ✅ `artifacts-gallery-cards.e2e.ts`, `thumbnails.test.ts` |
+| 261.4 | 100 cards in view queue captures one at a time; scrolling stays smooth. | ✅ `artifacts-gallery-cards.e2e.ts` (100 cards: 200 captures, at most one capture window open at a time, no long task over 50 ms while scrolling), `artifact-thumbnailer.test.ts` |
+| 261.5 | Every card has an accessible name ("Launch plan, Doc, updated 2 days ago"). | ✅ `artifacts-gallery-cards.e2e.ts` |
 
 **Tests that name this issue**
 
@@ -785,33 +785,37 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 
 ## #266 [ART-33] Slides artifacts: filmstrip, presenter, speaker notes, deck rules, PPTX and PDF
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** done (Linux). Rows are the issue's acceptance criteria, then corner cases.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 266.1 | The deck from `canvas-outputs.e2e.ts` created through `create_artifact` shows 3 slides in the filmstrip, presents fullscreen, exports a PPTX with 3 slides (unzipped and counted) and a 3-page PDF. | ⏳ Open |
-| 266.2 | "Change slide 2's title" scripted as `update_artifact` gives v2 and the filmstrip updates without reload. | ⏳ Open |
-| 266.3 | A deck with 6 font faces gets the deck-rule finding. | ⏳ Open |
-| 266.4 | Present mode is keyboard operable and announces slide numbers to screen readers. | ⏳ Open |
-| 266.5 | Light and dark baselines of the viewer. | ⏳ Open |
+| 266.1 | The deck from `canvas-outputs.e2e.ts` created through `create_artifact` shows 3 slides in the filmstrip, presents fullscreen, exports a PPTX with 3 slides (unzipped and counted) and a 3-page PDF. | ✅ `artifacts-slides.e2e.ts` ("a slides artifact from create_artifact") |
+| 266.2 | "Change slide 2's title" scripted as `update_artifact` gives v2 and the filmstrip updates without reload. | ✅ `artifacts-slides.e2e.ts` (slide edit `{slide: "slide-2"}` while the viewer is open; "v2 of 2"), `slides-tools.test.ts` |
+| 266.3 | A deck with 6 font faces gets the deck-rule finding. | ✅ `slides-artifact.test.ts`, `slides-tools.test.ts` (in the `create_artifact` result) |
+| 266.4 | Present mode is keyboard operable and announces slide numbers to screen readers. | ✅ `artifacts-slides.e2e.ts` |
+| 266.5 | Light and dark baselines of the viewer. | ✅ `artifacts-slides.e2e.ts` (screenshots) |
+| 266.6 | Every create and update of a canvas-JSON deck (slide edit, text edit, rewrite) returns its deck check; a Markdown deck gets none. | ✅ `slides-tools.test.ts` |
+| 266.7 | A slide edit matches only inside its slide; an unknown slide id or a miss writes nothing and says why; a stale base comes back as `stale_base`. | ✅ `slides-tools.test.ts` |
 
 **Tests that name this issue**
 
 - `apps/electron/e2e/artifacts-slides.e2e.ts`
+- `packages/server-core/src/artifacts/__tests__/slides-tools.test.ts`
 - `packages/ui/src/components/artifacts/__tests__/no-raw-colours.test.ts`
 - `packages/ui/src/components/canvas/__tests__/slides-artifact.test.ts`
 
 ## #267 [ART-34] Data and dashboard artifacts: KPIs, charts and tables from data, live, with dashboard rules
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** done (Linux). Rows are the issue's acceptance criteria, then corner cases.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 267.1 | A scripted dashboard with 3 KPIs, a line chart and a bar chart renders; hovering a point shows its value; View data shows the table. | ⏳ Open |
-| 267.2 | `write_artifact_data` appending a point updates the open line chart within 1 s. | ⏳ Open |
-| 267.3 | A chart with 10 series gets the dashboard-rule finding. | ⏳ Open |
-| 267.4 | Palette passes 3:1 against paper in light and dark (unit check). | ⏳ Open |
-| 267.5 | The canvas chart element in a slide uses the same renderer (snapshot comparison). | ⏳ Open |
+| 267.1 | A scripted dashboard with 3 KPIs, a line chart and a bar chart renders; hovering a point shows its value; View data shows the table. | ✅ `artifacts-data.e2e.ts` (the ```dashboard block, and the same dashboard made with `create_artifact` in the artifact viewer) |
+| 267.2 | `write_artifact_data` appending a point updates the open line chart within 1 s. | ✅ `artifacts-data.e2e.ts` (live data) |
+| 267.3 | A chart with 10 series gets the dashboard-rule finding. | ✅ `artifacts-data.e2e.ts` (under the chat block, and in the `create_artifact` result), `charts.test.ts`, `tool-callbacks.test.ts` |
+| 267.4 | Palette passes 3:1 against paper in light and dark (unit check). | ✅ `charts.test.ts` |
+| 267.5 | The canvas chart element in a slide uses the same renderer (snapshot comparison). | ✅ `charts.test.ts` |
+| 267.6 | A `data` artifact made with `create_artifact` opens in the artifact viewer with its KPIs, charts, keyboard values and View data. | ✅ `artifacts-data.e2e.ts` |
 
 **Tests that name this issue**
 

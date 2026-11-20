@@ -48,6 +48,7 @@ import { contractCheckText, contractRefusalText, isBlockingFinding, lintPageCont
 import { getArtifactService, type ArtifactService, type ArtifactWorkspace } from './service'
 import { exportArtifact } from './export'
 import { RENDER_CHECKED_TYPES, runVersionRenderCheck, type ArtifactRenderChecker } from './render-check'
+import { applyCanvasEdits, CanvasEditError, checkDeck, compileCanvasSpec, deckCheckText } from '@nexgile/ui/canvas/deck-tools'
 import { deckThemeNote, designSystemGuide, lookUpArtifactDesignSystem, offSystemRenderFinding, withDesignSystemDeckTheme } from './design-system'
 import type { DesignSystemLookup } from '@nexgile/shared/design-system'
 
@@ -213,6 +214,35 @@ function designEdits(content: string, edits: readonly { old: string; new: string
   const applied = applyDesignToolEdits(parsed.spec, edits)
   if (!applied?.ok) return { ok: false, error: applied ? applied.error : 'no frame edits' }
   return { ok: true, content: JSON.stringify(applied.spec, null, 2) }
+}
+
+/** Edits on a deck's content (ART-33): those with `slide` are matched inside that slide alone. */
+function slideEdits(content: string, edits: readonly { old: string; new: string; slide?: string }[]): StructuredEditResult {
+  try {
+    JSON.parse(content)
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'not JSON', unreadable: true }
+  }
+  try {
+    return { ok: true, content: applyCanvasEdits(content, edits) }
+  } catch (error) {
+    if (error instanceof CanvasEditError) return { ok: false, error: error.message }
+    throw error
+  }
+}
+
+/**
+ * The deck check (ART-33) of a `slides` version: the deck rules' findings as the result's `check`,
+ * or null for a deck that is not canvas JSON (a Markdown deck) or does not compile.
+ */
+export function deckCheck(type: string, version: number, content: string): string | null {
+  if (type !== 'slides') return null
+  try {
+    const spec = JSON.parse(content)
+    return deckCheckText(version, checkDeck(spec, compileCanvasSpec(spec, 'slides')))
+  } catch {
+    return null
+  }
 }
 
 /** Node and edge edits on a whiteboard's content, by id (ART-50). */
@@ -431,7 +461,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
         action: 'created' as const,
         ...(deck.note ? { designSystem: deck.note } : {}),
       }
-      const advice = dashboardCheck(written.config.type, written.config.name, written.version.n, content)
+      const advice = dashboardCheck(written.config.type, written.config.name, written.version.n, content) ?? deckCheck(written.config.type, written.version.n, content)
       const seen = await look(written.config, written.version.n, content, false)
       return advice ? { ...result, check: advice, ...seen } : { ...result, ...lintText(written.version.n, versionCheck), ...seen }
     },
@@ -449,7 +479,9 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
               ? { what: 'frame', format: 'design', apply: designEdits }
               : current?.type === 'whiteboard' && input.edits?.some((edit) => isWhiteboardPath(edit.old))
                 ? { what: 'board', format: 'whiteboard', apply: whiteboardEdits }
-                : null
+                : current?.type === 'slides' && input.edits?.some((edit) => !!edit.slide)
+                  ? { what: 'slide', format: 'canvas JSON', apply: slideEdits }
+                  : null
         if (current && structured && input.edits) {
           assertMayChange(current)
           await allowed(current.type)
@@ -475,7 +507,17 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
           guarded?.(written.version.n)
           const answered = await answerComments(written.config.id, written.version.n, input.unanswered)
           const structuredSeen = await look(written.config, written.version.n, applied.content, structuredFixPass)
-          return { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const, ...answered, ...structuredSeen }
+          const structuredCheck = deckCheck(written.config.type, written.version.n, applied.content)
+          return {
+            id: written.config.id,
+            version: written.version.n,
+            type: written.config.type,
+            name: written.config.name,
+            action: 'updated' as const,
+            ...answered,
+            ...(structuredCheck ? { check: structuredCheck } : {}),
+            ...structuredSeen,
+          }
         }
         let guarded: ((version: number) => void) | null = null
         let versionCheck: ArtifactVersionCheck | undefined
@@ -534,9 +576,12 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
         }
         const seen = await look(written.config, written.version.n, undefined, fixPass)
         if (written.config.type === 'html') return { ...result, ...lintText(written.version.n, versionCheck, fixPass), ...seen }
-        if (written.config.type !== 'data') return { ...result, ...seen }
+        if (written.config.type !== 'data' && written.config.type !== 'slides') return { ...result, ...seen }
         const saved = await service.getVersion(deps.workspace, written.config.id, written.version.n)
-        const advice = 'content' in saved ? dashboardCheck('data', written.config.name, written.version.n, saved.content) : null
+        const advice =
+          'content' in saved
+            ? dashboardCheck(written.config.type, written.config.name, written.version.n, saved.content) ?? deckCheck(written.config.type, written.version.n, saved.content)
+            : null
         return advice ? { ...result, check: advice, ...seen } : { ...result, ...seen }
       } catch (error) {
         if (error instanceof ArtifactStaleError) {
