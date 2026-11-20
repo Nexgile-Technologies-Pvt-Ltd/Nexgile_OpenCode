@@ -8,6 +8,7 @@
  * Electron main only.
  */
 
+import { HIDDEN_PAGE_WEB_PREFERENCES } from './hidden-window-guards'
 import { BrowserWindow, session } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -57,6 +58,7 @@ function hiddenWindow(): BrowserWindow {
       nodeIntegration: false,
       javascript: true,
       spellcheck: false,
+      ...HIDDEN_PAGE_WEB_PREFERENCES,
     },
   })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))

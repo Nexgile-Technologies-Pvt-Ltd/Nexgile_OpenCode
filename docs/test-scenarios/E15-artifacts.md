@@ -1145,3 +1145,39 @@ On that build the 86 `artifacts-*` e2e tests ran together and 83 passed. The 3 f
 | 284.22 | Performance: gallery with 500 artifacts; a 3,000-word doc opens under 1 s; sheet with 5,000 rows scrolls smoothly. | ✅ e2e `artifacts-gallery.e2e.ts` (500 artifacts, no long task over 50 ms; one 56 ms run filed as #288), `artifacts-sheet.e2e.ts` (5,000 rows × 20 columns), `artifacts-doc-code.e2e.ts` (the doc opens fast) |
 
 Screenshots: `art51-plan-beside-chat.png`, and `art51-<type>-light.png` / `art51-<type>-dark.png` for slides, data, sheet, design, mermaid, whiteboard and html; the network log `art51-network-log.txt`.
+
+## Edge-case review of Lane A (ART-04, -07, -08, -10, -13, -14, -19, -20, -23, -24, -26, -31, -36, -37, -45, -46, -49)
+
+**Status:** done on Linux. Inputs a model or a page can really send, beyond each issue's own rows. Units `packages/server-core/src/artifacts/__tests__/edge-cases.test.ts`, `trust.test.ts` and `contract-lint.test.ts`; e2e `apps/electron/e2e/artifacts-render-check-hostile.e2e.ts`. Each row marked **fixed** failed before this review.
+
+| ID | Edge case | Expected | Test |
+|---|---|---|---|
+| A.1 | An `id` sent as a number, `null` or an object, to every artifact tool | An error naming the field, never a thrown `TypeError` | ✅ unit (**fixed**: `args.id?.trim is not a function`) |
+| A.2 | `edits` as a string, an object, pairs with a number or no `old`, `[]`, an empty `old` | Refused, v1 stays | ✅ unit |
+| A.3 | Content that is a number, an object, a list or `null` | Refused on create and update, nothing written | ✅ unit |
+| A.4 | A type in another case, with a space, or unknown | Refused with the list of types | ✅ unit |
+| A.5 | `read_artifact` version 0, -1, 1.5, 99 | Refused, never another version | ✅ unit |
+| A.6 | `update_artifact` with a base past the current version | Refused | ✅ unit |
+| A.7 | Two updates on one base at once; ten creates at once | One v2 and one stale; ten distinct ids | ✅ unit |
+| A.8 | Update, read or delete after a delete | "not found", never a throw | ✅ unit |
+| A.9 | Names in Chinese, Japanese or Thai, written without spaces | A run of 2 to 16 characters is a name (create, rename, page `<title>`) | ✅ unit (**fixed**: always "1 word", so such a person could not name an artifact) |
+| A.10 | A name with a line break or tab | Refused: one line | ✅ unit (**fixed**: stored with the line break) |
+| A.11 | BOM, CRLF and a NUL byte in a doc; `$&` and `$1` in an edit's new text | Round-trip byte for byte; put in literally | ✅ unit |
+| A.12 | 5 MB + 1 byte, and multi-byte characters over 5 MB | Refused naming the limit | ✅ unit |
+| A.13 | `src` that is a folder, missing, a link out of the workspace, `../../etc/passwd`, or a binary file | Refused, nothing written | ✅ unit (**fixed**: a binary file became a doc of replacement characters) |
+| A.14 | Export to a relative path, a file, a missing folder, `~`; twice to one folder; a format the type lacks | Refused; " (2)"; refused naming the formats | ✅ unit |
+| A.15 | Row collections `..`, `../x`, `a/b`, `a b`, `.hidden`; unknown ops; rows that are not objects; rows on a doc | Refused, nothing written | ✅ unit |
+| A.16 | A key put together by two edits, neither holding it; an edit finishing a key the base started | Refused, v1 stays, the key not echoed | ✅ unit (**fixed**: stored, since only each edit's new text was checked) |
+| A.17 | An older artifact that already holds a key gets an unrelated edit | Allowed | ✅ unit |
+| A.18 | A key in the description or a rename's name | Refused | ✅ unit (**fixed**: stored in `artifact.json`, shown on cards and shares) |
+| A.19 | A password form whose outside address is in a button's `formaction`, written with `&#58;`, `&colon;`, backslashes or a line break | Refused | ✅ unit (**fixed**: all passed) |
+| A.20 | The wrapper's closing tag inside content or rows, in any case or spacing | Escaped: one closing tag | ✅ unit |
+| A.21 | The render check of a page that loops forever after load | Back in about 22 s, the version saved, "did not finish drawing" | ✅ e2e |
+| A.22 | A page calling `window['al' + 'ert']()` and `confirm` (the lint cannot see them) | No message box on the person's screen | ✅ e2e (**fixed**: four message boxes from the hidden check windows) |
+| A.23 | A page calling `print()` on load | Drawn in about 1 s, 4 pictures | ✅ e2e (**fixed**: the check window hung for 21 s and drew nothing; a desktop would show the print dialog) |
+| A.24 | A page that navigates away, opens popups, holds `beforeunload`, or has 30,000 elements | Drawn, no window left, nothing sent outside, under 15 s | ✅ e2e |
+| A.25 | The PDF export of a page that loops forever | Refused in 5 s with "did not finish drawing", window closed | ✅ e2e (**fixed**: the export hung past the 30 s RPC limit and left its window open) |
+| A.26 | Any PDF export after that one (chat exports too) | Prints | ✅ e2e (**fixed**: every later PDF failed with "Printing failed" until a restart) |
+| A.27 | Thumbnails and PDFs of the dialog, print, navigating, popup, unload and large pages | Made, no dialog, no window left | ✅ e2e |
+
+Observed, not changed: an `update_artifact` whose content equals the current version still makes a new version (History shows a version with no change).

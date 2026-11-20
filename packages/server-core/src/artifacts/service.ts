@@ -31,6 +31,7 @@ import type {
 } from '@nexgile/core/types';
 import {
   ArtifactStoreError,
+  applyTextEdits,
   changeArtifactConfig,
   createArtifact,
   deleteArtifact,
@@ -50,7 +51,7 @@ import {
   type CreateArtifactInput,
 } from '@nexgile/shared/artifacts/store';
 import { isArtifactId } from '@nexgile/shared/artifacts/validation';
-import { assertNoSecretInContent, assertNoSecretInData, assertNoSecretInEdits, describeSecretFindings, findSecretsInContent } from '@nexgile/shared/artifacts/secret-check';
+import { assertNoNewSecretAfterEdits, assertNoSecretInContent, assertNoSecretInData, assertNoSecretInEdits, assertNoSecretInMeta, describeSecretFindings, findSecretsInContent } from '@nexgile/shared/artifacts/secret-check';
 import {
   COMMENTS_PER_ARTIFACT_MAX,
   answerArtifactComments,
@@ -413,7 +414,9 @@ export class ArtifactService {
     input: Omit<ArtifactCreateRequest, 'sessionId'> & { savedFrom?: ArtifactSavedFrom; changeNote?: string; check?: ArtifactVersionCheck },
     writer: ArtifactWriter,
   ): Promise<ArtifactWriteResult> {
-    // ART-23: nothing is stored while it holds a credential (any surface: agent or person)
+    // ART-23: nothing is stored while it holds a credential (any surface: agent or person),
+    // the name and description included: lists, cards and shares show them
+    assertNoSecretInMeta(input, 'create');
     assertNoSecretInContent(input.content, 'create');
     const { provenance, owner } = writer.facts
       ? resolveArtifactProvenance(writer.facts, writer.kind)
@@ -486,7 +489,13 @@ export class ArtifactService {
     assertArtifactId(id);
     // ART-23: the whole new version, or each edit's new text, before the store is touched
     if (input.content !== undefined) assertNoSecretInContent(input.content, 'update', id);
-    if (input.edits !== undefined) assertNoSecretInEdits(input.edits, id);
+    if (input.edits !== undefined) {
+      assertNoSecretInEdits(input.edits, id);
+      // Two edits, or an edit and the base, can put a key together that no one edit holds
+      const base = await readArtifactVersion(workspace.rootPath, id, input.base).catch(() => null);
+      const applied = base && Array.isArray(input.edits) ? applyTextEdits(base.content, input.edits) : null;
+      if (base && applied?.ok) assertNoNewSecretAfterEdits(base.content, applied.content, id);
+    }
     const written = await updateArtifact(workspace.rootPath, id, {
       base: input.base,
       ...(input.content !== undefined ? { content: input.content } : {}),
@@ -526,6 +535,7 @@ export class ArtifactService {
 
   async rename(workspace: ArtifactWorkspace, id: string, name: string): Promise<ArtifactConfig> {
     assertArtifactId(id);
+    assertNoSecretInMeta({ name }, 'rename', id);
     const config = await patchArtifactConfig(workspace.rootPath, id, { name });
     this.emit(workspace.id, id, config.currentVersion, 'renamed', config);
     if (loadPageConfig(workspace.rootPath, id)) {

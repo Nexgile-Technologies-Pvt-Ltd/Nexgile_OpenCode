@@ -190,6 +190,13 @@ describe("lintPageContract", () => {
 			).toEqual([])
 		})
 
+		it("in a script written without spaces, one run of 2 to 16 characters is a name", () => {
+			for (const title of ["週次レポート", "Q3 計画", "แผนการเปิดตัว"]) {
+				expect(kinds(broken("<title>Failing Tests Report</title>", `<title>${title}</title>`)), title).toEqual([])
+			}
+			expect(kinds(broken("<title>Failing Tests Report</title>", "<title>計</title>"))).toEqual(["name"])
+		})
+
 		it("is empty, or comes after the first 8 KB, behind a long style", () => {
 			expect(textOf(broken("<title>Failing Tests Report</title>", "<title> </title>"), "name")).toContain(
 				"an empty <title>",

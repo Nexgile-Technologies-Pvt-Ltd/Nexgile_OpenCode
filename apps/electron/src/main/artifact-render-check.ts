@@ -23,6 +23,7 @@
  * Checks run one at a time. Electron main only.
  */
 
+import { HIDDEN_PAGE_WEB_PREFERENCES, NO_DIALOGS_SCRIPT } from './hidden-window-guards'
 import { BrowserWindow, session } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { rmSync, writeFileSync } from 'node:fs'
@@ -113,7 +114,7 @@ function errorText(error: unknown): string {
 
 /** The page with the check's policy and refusal listener first in its head. */
 export function sealPage(html: string): string {
-  const first = `<meta http-equiv="Content-Security-Policy" content="${CHECK_CSP}"><script>${pageScript(WATCH_REFUSALS, REFUSALS_KEY)}</script>`
+  const first = `<meta http-equiv="Content-Security-Policy" content="${CHECK_CSP}"><script>${NO_DIALOGS_SCRIPT}</script><script>${pageScript(WATCH_REFUSALS, REFUSALS_KEY)}</script>`
   const head = /<head\b[^>]*>/i.exec(html)
   if (head) return html.slice(0, head.index + head[0].length) + first + html.slice(head.index + head[0].length)
   const root = /<html\b[^>]*>/i.exec(html)
@@ -236,6 +237,7 @@ async function renderWidth(
       spellcheck: false,
       zoomFactor: 1,
       backgroundThrottling: false,
+      ...HIDDEN_PAGE_WEB_PREFERENCES,
     },
   })
   const contents = win.webContents

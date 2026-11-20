@@ -44,6 +44,17 @@ function words(text: string): string[] {
 }
 
 /**
+ * Scripts written without spaces between words (Chinese, Japanese, Thai, Lao, Khmer, Myanmar).
+ * A name in them is one run of characters, so its words cannot be counted by spaces.
+ */
+const UNSPACED_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+/** The longest run of such characters that still reads as a short name (about four words). */
+const MAX_UNSPACED_NAME_CHARS = 16;
+
+/** Line breaks, tabs and other control characters: a name is one line. */
+const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+
+/**
  * Sentences in `text`: runs ending in `.`, `!` or `?` followed by a space or
  * the end. A trailing run without a stop counts as one more sentence.
  */
@@ -53,16 +64,36 @@ export function countSentences(text: string): number {
   return trimmed.split(/(?<=[.!?])\s+(?=\S)/).filter((part) => part.trim().length > 0).length;
 }
 
+/**
+ * Whether `name` is 2 to 4 words: true, or why not. A part in a script written without
+ * spaces ("週次レポート", "Q3 計画") may hold several words, so it fits when it is 2 to 16
+ * characters long.
+ */
+export function nameWordsFit(name: string): true | string {
+  const parts = words(name);
+  const count = parts.length;
+  if (parts.some((part) => UNSPACED_SCRIPT.test(part)) && count <= ARTIFACT_LIMITS.maxNameWords) {
+    const longest = Math.max(...parts.map((part) => [...part].length));
+    if (count === 1 && longest < 2) return `name must be 2 to 4 words; "${name.trim()}" is one character.`;
+    if (longest > MAX_UNSPACED_NAME_CHARS) return `name must be short, 2 to 4 words; "${name.trim()}" is ${longest} characters without a space.`;
+    return true;
+  }
+  if (count < ARTIFACT_LIMITS.minNameWords || count > ARTIFACT_LIMITS.maxNameWords) {
+    return `name must be ${ARTIFACT_LIMITS.minNameWords} to ${ARTIFACT_LIMITS.maxNameWords} words; "${name.trim()}" is ${count} word${count === 1 ? '' : 's'}.`;
+  }
+  return true;
+}
+
 export function validateArtifactName(name: unknown): ArtifactFieldProblem | null {
   if (typeof name !== 'string' || !name.trim()) {
     return { field: 'name', message: 'name is required: 2 to 4 words, such as "Launch plan".' };
   }
-  const count = words(name).length;
-  if (count < ARTIFACT_LIMITS.minNameWords || count > ARTIFACT_LIMITS.maxNameWords) {
-    return {
-      field: 'name',
-      message: `name must be ${ARTIFACT_LIMITS.minNameWords} to ${ARTIFACT_LIMITS.maxNameWords} words; "${name.trim()}" is ${count} word${count === 1 ? '' : 's'}.`,
-    };
+  if (CONTROL_CHARACTER.test(name.trim())) {
+    return { field: 'name', message: 'name must be one line, with no line breaks or tabs.' };
+  }
+  const fit = nameWordsFit(name);
+  if (fit !== true) {
+    return { field: 'name', message: fit };
   }
   if (name.trim().length > MAX_NAME_LENGTH) {
     return { field: 'name', message: `name must be at most ${MAX_NAME_LENGTH} characters.` };

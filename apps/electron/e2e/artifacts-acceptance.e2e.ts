@@ -132,6 +132,17 @@ async function shot(window: Page, name: string): Promise<void> {
   if (dir) await window.screenshot({ path: join(dir, `${name}.png`) })
 }
 
+/**
+ * The app's theme. Playwright's evaluate in the main process now and then fails with "Resulting
+ * promise was garbage collected" when the process is busy (seen once in 7 runs); the call is
+ * idempotent, so it is tried again.
+ */
+async function setTheme(app: ElectronApplication, theme: 'light' | 'dark'): Promise<void> {
+  await expect(async () => {
+    await app.evaluate(({ nativeTheme }, theme) => { nativeTheme.themeSource = theme }, theme)
+  }).toPass({ timeout: 15_000 })
+}
+
 async function go(window: Page, route: string): Promise<void> {
   await window.evaluate((route) => {
     globalThis.dispatchEvent(new CustomEvent('craft-agent-navigate', { detail: { route }, bubbles: true }))
@@ -305,10 +316,10 @@ test('ART-51: the parity script in one chat: a plan, shorter, a question, seven 
     await expect(content.locator('[data-art-state="invalid"], [data-art-state="empty"], [data-art-state="too-large"]')).toHaveCount(0)
     await window.waitForTimeout(400)
     await shot(window, `art51-${kind.type}-light`)
-    await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'dark' })
+    await setTheme(app, 'dark')
     await window.waitForTimeout(400)
     await shot(window, `art51-${kind.type}-dark`)
-    await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'light' })
+    await setTheme(app, 'light')
   }
 
   // The limits: only the model was asked, and the folder is as it was

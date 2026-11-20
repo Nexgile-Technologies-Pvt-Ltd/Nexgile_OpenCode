@@ -181,7 +181,17 @@ async function readSource(src: string, workingDirectory: string | undefined, wor
   if (info.size > ARTIFACT_LIMITS.maxVersionBytes) {
     throw new Error(`src "${src}" is ${info.size} bytes; the limit is 5 MB (${ARTIFACT_LIMITS.maxVersionBytes} bytes) per version.`)
   }
-  return readFile(real, 'utf8')
+  const bytes = await readFile(real)
+  let text: string
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    text = '\u0000'
+  }
+  if (text.includes('\u0000')) {
+    throw new Error(`src "${src}" is not a text file (UTF-8). Give a text file, or the content itself.`)
+  }
+  return text
 }
 
 type StructuredEditResult = { ok: true; content: string } | { ok: false; error: string; unreadable?: boolean }

@@ -20,6 +20,11 @@ import { successResponse, errorResponse } from '../response.ts';
 
 const ARTIFACTS_UNAVAILABLE = 'Artifact tools are not available in this context.';
 
+/** A model may send an id as a number or an object; only non-empty text is one. */
+function hasText(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
 function toError(error: unknown): string {
   return error instanceof Error ? error.message : 'Unknown error';
 }
@@ -105,7 +110,7 @@ export interface UpdateArtifactArgs {
 
 export async function handleUpdateArtifact(ctx: SessionToolContext, args: UpdateArtifactArgs): Promise<ToolResult> {
   if (!ctx.artifacts) return errorResponse(ARTIFACTS_UNAVAILABLE);
-  if (!args.id?.trim()) return errorResponse('id is required.');
+  if (!hasText(args.id)) return errorResponse('id is required: the artifact\'s id as text, as create_artifact or list_artifacts returned it.');
   if (!Number.isInteger(args.base) || args.base < 1) return errorResponse('base is required: the version you read (read_artifact returns it).');
   if ((args.content === undefined) === (args.edits === undefined)) {
     return errorResponse('Give either content (the whole new version) or edits ({old, new} pairs), not both or neither. Prefer edits for small changes.');
@@ -147,7 +152,7 @@ export interface ReadArtifactArgs {
 
 export async function handleReadArtifact(ctx: SessionToolContext, args: ReadArtifactArgs): Promise<ToolResult> {
   if (!ctx.artifacts) return errorResponse(ARTIFACTS_UNAVAILABLE);
-  if (!args.id?.trim()) return errorResponse('id is required.');
+  if (!hasText(args.id)) return errorResponse('id is required: the artifact\'s id as text, as create_artifact or list_artifacts returned it.');
   try {
     const read = await ctx.artifacts.read(args.id, args.version);
     return successResponse(
@@ -207,7 +212,7 @@ export interface DeleteArtifactArgs {
 
 export async function handleDeleteArtifact(ctx: SessionToolContext, args: DeleteArtifactArgs): Promise<ToolResult> {
   if (!ctx.artifacts) return errorResponse(ARTIFACTS_UNAVAILABLE);
-  if (!args.id?.trim()) return errorResponse('id is required.');
+  if (!hasText(args.id)) return errorResponse('id is required: the artifact\'s id as text, as create_artifact or list_artifacts returned it.');
   try {
     const result = await ctx.artifacts.delete(args.id);
     return result.deleted ? successResponse(result.message) : errorResponse(result.message);
@@ -230,9 +235,9 @@ export interface ExportArtifactArgs {
 
 export async function handleExportArtifact(ctx: SessionToolContext, args: ExportArtifactArgs): Promise<ToolResult> {
   if (!ctx.artifacts?.export) return errorResponse(ARTIFACTS_UNAVAILABLE);
-  if (!args.id?.trim()) return errorResponse('id is required.');
+  if (!hasText(args.id)) return errorResponse('id is required: the artifact\'s id as text, as create_artifact or list_artifacts returned it.');
   if (args.destination !== 'library' && args.destination !== 'folder') return errorResponse('destination is "library" or "folder".');
-  if (args.destination === 'folder' && !args.path?.trim()) return errorResponse('path is required for the folder destination: an absolute path of an existing folder.');
+  if (args.destination === 'folder' && !hasText(args.path)) return errorResponse('path is required for the folder destination: an absolute path of an existing folder.');
   try {
     const result = await ctx.artifacts.export({
       id: args.id,
@@ -259,7 +264,7 @@ export interface WriteArtifactDataArgs extends ArtifactDataToolPatch {
 
 export async function handleWriteArtifactData(ctx: SessionToolContext, args: WriteArtifactDataArgs): Promise<ToolResult> {
   if (!ctx.artifacts) return errorResponse(ARTIFACTS_UNAVAILABLE);
-  if (!args.id?.trim()) return errorResponse('id is required.');
+  if (!hasText(args.id)) return errorResponse('id is required: the artifact\'s id as text, as create_artifact or list_artifacts returned it.');
   const { id, ...patch } = args;
   if (!patch.set && !patch.delete && !patch.appendSeries && !patch.pruneSeries) {
     return errorResponse('Give at least one of set, delete, appendSeries or pruneSeries.');
@@ -283,9 +288,9 @@ export interface ReadRowsArgs {
 
 export async function handleReadRows(ctx: SessionToolContext, args: ReadRowsArgs): Promise<ToolResult> {
   if (!ctx.artifacts) return errorResponse(ARTIFACTS_UNAVAILABLE);
-  if (!args.id?.trim()) return errorResponse('id is required.');
+  if (!hasText(args.id)) return errorResponse('id is required: the artifact\'s id as text, as create_artifact or list_artifacts returned it.');
   try {
-    return json(await ctx.artifacts.readRows(args.id, args.collection?.trim() || undefined));
+    return json(await ctx.artifacts.readRows(args.id, (hasText(args.collection) ? args.collection.trim() : undefined)));
   } catch (error) {
     return errorResponse(`read_rows failed: ${toError(error)}`);
   }
@@ -298,7 +303,7 @@ export interface WriteRowsArgs {
 
 export async function handleWriteRows(ctx: SessionToolContext, args: WriteRowsArgs): Promise<ToolResult> {
   if (!ctx.artifacts) return errorResponse(ARTIFACTS_UNAVAILABLE);
-  if (!args.id?.trim()) return errorResponse('id is required.');
+  if (!hasText(args.id)) return errorResponse('id is required: the artifact\'s id as text, as create_artifact or list_artifacts returned it.');
   if (!Array.isArray(args.ops) || args.ops.length === 0) return errorResponse('Give at least one op in ops.');
   try {
     const written = await ctx.artifacts.writeRows(args.id, args.ops);
