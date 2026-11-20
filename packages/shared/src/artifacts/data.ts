@@ -24,7 +24,7 @@
  */
 
 import { CHART_MAX_SERIES, ChartSpecError, chartKindOf, chartTable, isRadial, parseChartSpec, type ChartSpec } from './chart-spec.ts'
-import { DESIGN_STYLE_IDS, getDesignStyle, type DesignStyleId } from './design-styles.ts'
+import { DESIGN_KIT_FONT_FILES, DESIGN_STYLE_IDS, getDesignStyle, type DesignStyleId } from './design-styles.ts'
 
 export interface DataTable {
   columns: string[]
@@ -90,11 +90,41 @@ export interface DashboardHeader {
   asOf?: string
 }
 
+/** The colours a design system gives one theme of a dashboard, by role (any of them may be absent). */
+export interface DashboardBrandColours {
+  accent?: string
+  paper?: string
+  ink?: string
+  muted?: string
+  rule?: string
+}
+
+/**
+ * The design system in force as a dashboard's brand (ART-56, #293): the app adds it to a `data`
+ * dashboard saved while a design system is in force (server-core `withDesignSystemDashboardBrand`),
+ * and the renderer draws it over the style, so the design system wins. Colours the renderer cannot
+ * read well enough on the cards are moved toward the ink until they do.
+ */
+export interface DashboardBrand {
+  name?: string
+  light: DashboardBrandColours
+  /** Only what the dark theme sets; the light accent is used in dark when it has none */
+  dark: DashboardBrandColours
+  /** Further brand colours, first in the chart palette after the accent */
+  colors: string[]
+  /** Kit families (ART-09) for titles and text */
+  fonts: { display?: string; text?: string }
+  /** Card corner radius in px */
+  radius?: number
+}
+
 export interface CompiledDataArtifact {
   title: string
   description?: string
   /** The design style it is drawn in (ART-56); absent: the app's artifact look */
   style?: DesignStyleId
+  /** The design system in force when it was saved; drawn over the style */
+  brand?: DashboardBrand
   /** A `style` that names no design style: drawn in the app's look, and reported by the check */
   unknownStyle?: string
   header?: DashboardHeader
@@ -407,16 +437,64 @@ export function compileDataArtifact(raw: unknown, titleOverride?: string, store?
   const styleName = str(raw.style ?? raw.theme, 60)
   const style = styleName ? getDesignStyle(styleName)?.id : undefined
   const header = headerOf(raw)
+  const brand = brandOf(raw.brand)
   return {
     title: titleOverride || str(raw.title) || 'Dashboard',
     ...(description && { description }),
     ...(style && { style }),
+    ...(brand && { brand }),
     ...(styleName && !style && { unknownStyle: styleName }),
     ...(header && { header }),
     tiles,
     tables,
     series,
   }
+}
+
+const BRAND_ROLES = ['accent', 'paper', 'ink', 'muted', 'rule'] as const
+/** A colour the renderer can read: hex, rgb() or hsl() (what a design system's tokens hold). */
+const BRAND_COLOUR = /^(#[0-9a-f]{3,4}|#[0-9a-f]{6}|#[0-9a-f]{8}|(rgb|hsl)a?\([^()]{1,60}\))$/i
+
+function brandColour(value: unknown): string | undefined {
+  return typeof value === 'string' && BRAND_COLOUR.test(value.trim()) ? value.trim() : undefined
+}
+
+function brandColours(raw: unknown): DashboardBrandColours {
+  const out: DashboardBrandColours = {}
+  if (!isObject(raw)) return out
+  for (const role of BRAND_ROLES) {
+    const colour = brandColour(raw[role])
+    if (colour) out[role] = colour
+  }
+  return out
+}
+
+/** A radius in px from a number, `"8px"` or `"0.5rem"` (16 px a rem), 0 to 48. */
+function brandRadius(value: unknown): number | undefined {
+  const text = typeof value === 'number' ? `${value}px` : typeof value === 'string' ? value.trim() : ''
+  const m = /^(\d+(?:\.\d+)?)(px|rem)?$/.exec(text)
+  if (!m) return undefined
+  const px = Number(m[1]) * (m[2] === 'rem' ? 16 : 1)
+  return px <= 48 ? Math.round(px * 10) / 10 : undefined
+}
+
+/** The `brand` the app added (or the agent copied); nothing when it holds nothing usable. */
+export function brandOf(raw: unknown): DashboardBrand | undefined {
+  if (!isObject(raw)) return undefined
+  const light = brandColours(raw.light)
+  const dark = brandColours(raw.dark)
+  const colors = (Array.isArray(raw.colors) ? raw.colors : []).map(brandColour).filter((c): c is string => !!c).slice(0, 8)
+  const fonts: DashboardBrand['fonts'] = {}
+  if (isObject(raw.fonts)) {
+    for (const role of ['display', 'text'] as const) {
+      const family = raw.fonts[role]
+      if (typeof family === 'string' && DESIGN_KIT_FONT_FILES[family]) fonts[role] = family
+    }
+  }
+  const radius = brandRadius(raw.radius)
+  const name = str(raw.name, 80)
+  if (Object.keys(light).length + Object.keys(dark).length + colors.length + Object.keys(fonts).length === 0 && radius === undefined) return undefined
+  return { ...(name && { name }), light, dark, colors, fonts, ...(radius !== undefined && { radius }) }
 }
 
 /** The header band's fields, at the top level or under `"header"`; nothing when none is given. */

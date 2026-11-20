@@ -49,7 +49,7 @@ import { getArtifactService, type ArtifactService, type ArtifactWorkspace } from
 import { exportArtifact } from './export'
 import { RENDER_CHECKED_TYPES, runVersionRenderCheck, type ArtifactRenderChecker } from './render-check'
 import { applyCanvasEdits, CanvasEditError, checkDeck, compileCanvasSpec, deckCheckText } from '@nexgile/ui/canvas/deck-tools'
-import { deckThemeNote, designSystemGuide, lookUpArtifactDesignSystem, offSystemRenderFinding, withDesignSystemDeckTheme } from './design-system'
+import { dashboardBrandNote, deckThemeNote, designSystemGuide, lookUpArtifactDesignSystem, offSystemRenderFinding, withDesignSystemDashboardBrand, withDesignSystemDeckTheme } from './design-system'
 import type { DesignSystemLookup } from '@nexgile/shared/design-system'
 
 /** ART-47: an update of a project's status board page, refused. */
@@ -297,8 +297,15 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
   const checkContent = deps.checkContent ?? defaultArtifactContentCheck
   const designSystem = deps.designSystem ?? (() => lookUpArtifactDesignSystem(deps.workingDirectory()))
 
-  /** ART-32: a deck written without a "theme" gets the design system's; the result says so. */
+  /**
+   * ART-32: a deck written without a "theme" gets the design system's; ART-56: a dashboard
+   * written without a "brand" gets the design system as its brand. The result says so.
+   */
   function themedDeck(type: ArtifactType, content: string): { content: string; note?: string } {
+    if (type === 'data') {
+      const branded = withDesignSystemDashboardBrand(content, designSystem())
+      return branded ? { content: branded.content, note: dashboardBrandNote(branded.name) } : { content }
+    }
     if (type !== 'slides') return { content }
     const themed = withDesignSystemDeckTheme(content, designSystem())
     return themed ? { content: themed.content, note: deckThemeNote(themed.name) } : { content }

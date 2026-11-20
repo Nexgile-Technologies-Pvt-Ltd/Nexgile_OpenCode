@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { DESIGN_STYLES } from '@nexgile/shared/artifacts/design-styles'
+import { DESIGN_STYLES, getDesignStyle } from '@nexgile/shared/artifacts/design-styles'
 import { checkDashboard, compileDataArtifact, kpiUnitParts, withKpiUnit, type KpiTile } from '../data-artifact'
 import { chipGround, dashboardLook, hexContrast } from '../dashboard-style'
 import { CHART_MIN_CONTRAST } from '../chart-palette'
@@ -164,5 +164,76 @@ describe('the renderer', () => {
     expect(html).not.toContain('data-testid="data-header"')
     expect(html).not.toContain('data-style=')
     expect(html).toContain('data-testid="data-description"')
+  })
+})
+
+describe('the design system in force wins (brand)', () => {
+  const ACME = { name: 'Acme', light: { accent: '#0f766e', paper: '#fffdf8', ink: '#1c1917' }, dark: {}, colors: ['#b45309'], fonts: { display: 'Instrument Serif', text: 'Work Sans' }, radius: '0.25rem' }
+
+  it('reads the brand: roles, kit fonts, radius; leaves out what it cannot use', () => {
+    const data = compileDataArtifact({
+      brand: { ...ACME, light: { ...ACME.light, muted: 'var(--x)', rule: 'url(x)' }, colors: ['#b45309', 'red; x'], fonts: { display: 'Comic Sans', text: 'Work Sans' } },
+      tiles: [{ kind: 'kpi', label: 'A', value: 1 }],
+    })
+    expect(data.brand).toEqual({ name: 'Acme', light: { accent: '#0f766e', paper: '#fffdf8', ink: '#1c1917' }, dark: {}, colors: ['#b45309'], fonts: { text: 'Work Sans' }, radius: 4 })
+    expect(compileDataArtifact({ brand: { light: { accent: 'nope' } }, tiles: [{ kind: 'kpi', label: 'A', value: 1 }] }).brand).toBeUndefined()
+  })
+
+  it("draws the brand's colours, fonts and corners over the style", () => {
+    const data = compileDataArtifact({ style: 'midnight', brand: ACME, tiles: [{ kind: 'kpi', label: 'A', value: 1 }] })
+    const look = dashboardLook('midnight', 'light', [], data.brand)!
+    const vars = look.vars as Record<string, string>
+    expect(look.paper).toBe('#FFFDF8')
+    expect(vars['--art-paper']).toBe('#FFFDF8')
+    expect(vars['--art-accent']).toBe('#0F766E')
+    expect(vars['--art-ink']).toBe('#1C1917')
+    expect(vars['--dash-title-font']).toContain('"Instrument Serif"')
+    expect(vars.fontFamily).toContain('"Work Sans"')
+    expect(vars['--dash-radius']).toBe('4px')
+    // The system's further colour leads the charts, then its accent
+    expect(look.palette.slice(0, 2)).toEqual(['#B45309', '#0F766E'])
+    expect(look.families).toEqual(expect.arrayContaining(['Instrument Serif', 'Work Sans']))
+    expect(look.brand).toBe('Acme')
+  })
+
+  it('a brand alone draws over the app look; dark keeps the dark ground and takes the light accent', () => {
+    const light = dashboardLook(undefined, 'light', [], { light: { accent: '#7c3aed' }, dark: {}, colors: [], fonts: {} })!
+    expect((light.vars as Record<string, string>)['--art-accent']).toBe('#7C3AED')
+    expect(light.style).toBeUndefined()
+    const dark = dashboardLook('studio', 'dark', [], { light: { accent: '#7c3aed', paper: '#ffffff', ink: '#111111' }, dark: {}, colors: [], fonts: {} })!
+    expect(dark.paper).toBe(getDesignStyle('studio')!.dark.surface)
+    expect(hexContrast((dark.vars as Record<string, string>)['--art-accent']!, dark.paper)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  // Brands a design system may well have: a light blue, a yellow, a dark paper, a pale paper with grey text
+  const BRANDS = [
+    { light: { accent: '#3b82f6' }, dark: {}, colors: ['#22d3ee', '#facc15'], fonts: {} },
+    { light: { accent: '#facc15', paper: '#ffffff', ink: '#444444', muted: '#bbbbbb' }, dark: { accent: '#facc15', paper: '#0b0b0b' }, colors: [], fonts: {} },
+    { light: { accent: 'hsl(330 80% 60%)', paper: '#f4efe6', rule: '#e0d6c4' }, dark: { accent: '#f472b6', paper: '#1d1a17', ink: '#f5f0e8', muted: '#6b6259' }, colors: ['#0e7490'], fonts: {} },
+  ]
+  for (const style of [undefined, ...DESIGN_STYLES.map(s => s.id)]) {
+    for (const scheme of ['light', 'dark'] as const) {
+      it(`${style ?? 'app look'} ${scheme}: every brand still reads (text 4.5:1, charts 3:1)`, () => {
+        for (const brand of BRANDS) {
+          const look = dashboardLook(style, scheme, [], brand)!
+          const c = look.colors
+          for (const ground of [c.surface, c.paper]) {
+            for (const text of [c.ink, c.muted, c.accent]) expect(hexContrast(text, ground)).toBeGreaterThanOrEqual(4.5)
+          }
+          expect(hexContrast(c.accentInk, c.accent)).toBeGreaterThanOrEqual(4.5)
+          expect(hexContrast(c.accent, c.accentSoft)).toBeGreaterThanOrEqual(4.5)
+          for (const colour of [c.good, c.bad]) expect(hexContrast(colour, chipGround(colour, c.surface))).toBeGreaterThanOrEqual(4.5)
+          expect(look.palette.length).toBeGreaterThanOrEqual(5)
+          for (const colour of look.palette) expect(hexContrast(colour, look.paper)).toBeGreaterThanOrEqual(CHART_MIN_CONTRAST)
+        }
+      })
+    }
+  }
+
+  it('the renderer marks the brand and opens with the band', () => {
+    const html = renderToStaticMarkup(<DataArtifactRenderer content={JSON.stringify({ title: 'Revenue', brand: ACME, tiles: [{ kind: 'kpi', label: 'A', value: 1 }] })} scheme="light" />)
+    expect(html).toContain('data-brand="Acme"')
+    expect(html).toContain('data-testid="data-header"')
+    expect(html).toContain('--art-accent:#0F766E')
   })
 })

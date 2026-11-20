@@ -11,6 +11,8 @@
  *    starter: the token CSS for a page, the canvas theme for a deck or a design;
  *  - a `slides` deck written without a `"theme"` gets the design system's theme, so it looks like
  *    the project in the viewer, the exports and the deck check (the deck docs promise this);
+ *  - a `data` dashboard written without a `"brand"` gets the design system as its brand, drawn
+ *    over its design style (ART-56);
  *  - the render check (ART-20) reports colours the version writes that the system does not have.
  *
  * Nothing here throws: an unreadable folder means no design system.
@@ -30,6 +32,7 @@ import {
   type DesignSystemLookup,
 } from '@nexgile/shared/design-system'
 import type { RenderFinding } from '@nexgile/shared/artifacts/render-check'
+import { brandOf, type DashboardBrand } from '@nexgile/shared/artifacts/data'
 import { canvasThemeFromArtifactTheme, type CanvasTheme } from '@nexgile/ui/canvas/deck-tools'
 import type { ArtifactType } from '@nexgile/core/types'
 
@@ -103,6 +106,7 @@ export function designSystemGuide(type: ArtifactType, lookup: DesignSystemLookup
     else if (type === 'data') {
       const colours = [theme.light.accent, ...theme.extra].filter((colour): colour is string => !!colour).slice(0, 8)
       if (colours.length > 0) parts.push(`Starter for this dashboard: give the series these colours, in order, with "colors": ${colours.join(', ')}.`)
+      parts.push('Leave "brand" out: the app adds the design system in force as the dashboard\'s "brand", and draws its colours, fonts and corners over any "style".')
     }
   }
   return parts.join('\n\n')
@@ -131,6 +135,53 @@ export function withDesignSystemDeckTheme(content: string, lookup: DesignSystemL
   const next = Object.keys(spec).length === 0 ? `${content.slice(0, open)}{"theme": ${value}${rest}` : `${content.slice(0, open)}{"theme": ${value},${rest}`
   const name = artifactThemeFor(lookup!)?.name
   return { content: next, ...(name ? { name } : {}) }
+}
+
+/**
+ * ART-56 (#293): the design system in force as a dashboard's `"brand"` (its colours by role, light
+ * and dark, further colours for the charts, kit fonts and corner radius), or undefined with none in
+ * force. The renderer draws it over the dashboard's `style`, so the design system still wins.
+ */
+export function dashboardBrandFor(lookup: DesignSystemLookup | undefined): DashboardBrand | undefined {
+  const theme = lookup ? artifactThemeFor(lookup) : undefined
+  if (!theme) return undefined
+  return brandOf({
+    ...(theme.name ? { name: theme.name } : {}),
+    light: theme.light,
+    dark: theme.dark,
+    colors: theme.extra,
+    fonts: { display: theme.fonts.display?.kitFamily, text: theme.fonts.text?.kitFamily },
+    ...(theme.radius ? { radius: theme.radius } : {}),
+  })
+}
+
+/**
+ * A `data` dashboard without a `"brand"`, with the design system's added as its first key (written
+ * into the text, as a deck's theme is, so the agent's JSON keeps its form and its edits still
+ * apply). Undefined when nothing changes: no system in force, a dashboard with a brand, or not a
+ * dashboard object.
+ */
+export function withDesignSystemDashboardBrand(content: string, lookup: DesignSystemLookup | undefined): { content: string; name?: string } | undefined {
+  const brand = dashboardBrandFor(lookup)
+  if (!brand) return undefined
+  let spec: unknown
+  try {
+    spec = JSON.parse(content)
+  } catch {
+    return undefined
+  }
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec) || 'brand' in spec) return undefined
+  const open = content.indexOf('{')
+  if (open < 0) return undefined
+  const value = JSON.stringify(brand)
+  const rest = content.slice(open + 1)
+  const next = Object.keys(spec).length === 0 ? `${content.slice(0, open)}{"brand": ${value}${rest}` : `${content.slice(0, open)}{"brand": ${value},${rest}`
+  return { content: next, ...(brand.name ? { name: brand.name } : {}) }
+}
+
+/** The result's words for a dashboard that got the design system's brand. */
+export function dashboardBrandNote(name: string | undefined): string {
+  return `The dashboard has no "brand", so the design system in force${name ? ` (${name})` : ''} was added as its "brand": its colours, fonts and corners are drawn over any "style". Leave it in later versions.`
 }
 
 /** The result's words for a deck that got the design system's theme. */

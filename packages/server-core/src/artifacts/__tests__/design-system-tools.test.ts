@@ -12,7 +12,8 @@ import { lookUpDesignSystem } from '@nexgile/shared/design-system'
 import { compileCanvasSpec } from '@nexgile/ui/canvas/deck-tools'
 import { ArtifactService, type ArtifactWorkspace } from '../service'
 import { buildArtifactToolCallbacks, defaultArtifactQuickstart, type ArtifactToolDeps } from '../tool-callbacks'
-import { designSystemGuide, offSystemRenderFinding, withDesignSystemDeckTheme } from '../design-system'
+import { dashboardBrandFor, designSystemGuide, offSystemRenderFinding, withDesignSystemDashboardBrand, withDesignSystemDeckTheme } from '../design-system'
+import { compileDataArtifact } from '@nexgile/shared/artifacts/data'
 
 const registry = getSessionToolRegistry()
 const DOCS_DIR = join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'resources', 'docs')
@@ -164,5 +165,60 @@ describe('the render check reports colours outside the design system (ART-32)', 
     const themed = withDesignSystemDeckTheme('{"slides":[{"title":"A"}]}', lookupIn(project)())!.content
     expect(offSystemRenderFinding('slides', themed, lookupIn(project)())).toBeUndefined()
     expect(offSystemRenderFinding('doc', page('#e11d48'), lookupIn(project)())).toBeUndefined()
+  })
+})
+
+describe('a dashboard without a brand (ART-56, #293)', () => {
+  const dashboard = '{\n  "title": "Revenue",\n  "style": "midnight",\n  "tiles": [\n    { "kind": "kpi", "label": "Revenue", "value": "$4.2M" }\n  ]\n}'
+
+  it('gets the design system as its brand, drawn over its style, and the result says so', async () => {
+    const ctx = ctxFor(project)
+    const result = JSON.parse(await call(ctx, 'create_artifact', { type: 'data', name: 'Revenue this quarter', description: 'Revenue this quarter.', icon: 'chart', content: dashboard }))
+    expect(result.designSystem).toContain('was added as its "brand"')
+    const saved = await service.getVersion(workspace, result.id, 1)
+    if ('error' in saved) throw new Error('unreadable')
+    // The agent's own text is kept after the brand
+    expect(saved.content).toContain('"title": "Revenue",\n  "style": "midnight",')
+    const compiled = compileDataArtifact(JSON.parse(saved.content))
+    expect(compiled.style).toBe('midnight')
+    expect(compiled.brand?.light).toEqual({ accent: '#0f766e', paper: '#fffdf8', ink: '#1c1917' })
+    // An edit written against the agent's own text still applies, and the brand stays
+    const v2 = JSON.parse(await call(ctx, 'update_artifact', { id: result.id, base: 1, edits: [{ old: '"$4.2M"', new: '"$4.4M"' }], changeNote: 'New figure.' }))
+    expect(v2.version).toBe(2)
+    const second = await service.getVersion(workspace, result.id, 2)
+    if ('error' in second) throw new Error('unreadable')
+    expect(compileDataArtifact(JSON.parse(second.content)).brand?.light.accent).toBe('#0f766e')
+  })
+
+  it('a whole new version without a brand gets it again', async () => {
+    const ctx = ctxFor(project)
+    const result = JSON.parse(await call(ctx, 'create_artifact', { type: 'data', name: 'Revenue this quarter', description: 'Revenue this quarter.', icon: 'chart', content: dashboard }))
+    const v2 = JSON.parse(await call(ctx, 'update_artifact', { id: result.id, base: 1, content: dashboard.replace('$4.2M', '$4.5M'), changeNote: 'New figure.' }))
+    expect(v2.designSystem).toContain('"brand"')
+    const second = await service.getVersion(workspace, result.id, 2)
+    if ('error' in second) throw new Error('unreadable')
+    expect(compileDataArtifact(JSON.parse(second.content)).brand?.light.accent).toBe('#0f766e')
+  })
+
+  it("the person's default carries its name and fonts; a dashboard with a brand, or no system, is kept as written", () => {
+    saveDefault('#7c3aed')
+    writeFileSync(join(config, 'design-system', 'design-system.json'), JSON.stringify({ name: 'Acme default', version: 1 }))
+    const brand = dashboardBrandFor(lookupIn(plain)())!
+    expect(brand.name).toBe('Acme default')
+    expect(brand.light.accent).toBe('#7c3aed')
+    const own = '{"brand":{"light":{"accent":"#000000"}},"tiles":[{"kind":"kpi","label":"A","value":1}]}'
+    expect(withDesignSystemDashboardBrand(own, lookupIn(project)())).toBeUndefined()
+    rmSync(join(config, 'design-system'), { recursive: true, force: true })
+    expect(withDesignSystemDashboardBrand(dashboard, lookupIn(plain)())).toBeUndefined()
+    expect(withDesignSystemDashboardBrand('not json', lookupIn(project)())).toBeUndefined()
+  })
+
+  it("the brand's colours are the system's, so the render check finds nothing off-system", () => {
+    const branded = withDesignSystemDashboardBrand(dashboard, lookupIn(project)())!.content
+    expect(offSystemRenderFinding('data', branded, lookupIn(project)())).toBeUndefined()
+  })
+
+  it('the data guide says the brand is added', () => {
+    expect(designSystemGuide('data', lookupIn(project)())).toContain('Leave "brand" out')
   })
 })

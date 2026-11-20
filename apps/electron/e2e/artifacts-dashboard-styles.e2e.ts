@@ -8,9 +8,12 @@
  * finding, colour contrast included) in light and in dark, with a screenshot of each. A fourth block
  * names a style that does not exist: it is drawn in the app's look with the check's finding under it.
  */
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
-import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
+import { lastUserText, startFakeLlmServer, toolResultTexts, type FakeLlmServer } from './support/fake-llm-server'
+import { openArtifactPage } from './support/artifacts'
 import { completeOnboardingWithFakeLlm, sendPrompt } from './support/setup'
 import { FAILING_IMPACTS, formatViolations, scanAccessibility } from './support/axe'
 
@@ -126,4 +129,81 @@ test('dashboards in three design styles: band, KPI variants, kit faces, axe in l
     }
   }
   await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'system' })
+})
+
+/**
+ * The design system in force still wins (ART-56): in a folder whose Tailwind config defines
+ * `primary: '#0f766e'`, a `data` dashboard saved in Midnight gets the system as its "brand", and the
+ * viewer draws the brand's accent over Midnight's, in light and dark, with axe finding nothing.
+ */
+const T = (name: string) => `mcp__session__${name}`
+const TAILWIND = `module.exports = { theme: { extend: { colors: { primary: '#0f766e' }, fontFamily: { heading: ['Fraunces', 'serif'] } } } }\n`
+
+test('a dashboard saved where a design system is in force draws the system over its style (ART-56)', async ({ launch, profile }, testInfo) => {
+  test.setTimeout(240_000)
+  const project = join(profile.home, 'brand-app')
+  mkdirSync(project, { recursive: true })
+  writeFileSync(join(project, 'tailwind.config.js'), TAILWIND)
+  await llm.close()
+  llm = await startFakeLlmServer({
+    reply: 'Done.',
+    respond: body => {
+      if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
+      const messages: any[] = Array.isArray(body?.messages) ? body.messages : []
+      const last = messages[messages.length - 1]
+      if (last?.role === 'tool') return { content: 'Done with the dashboard.' }
+      if (last?.role !== 'user' || !lastUserText(body).includes('BRAND_DASHBOARD')) return undefined
+      return { toolCalls: [{ name: T('create_artifact'), arguments: { type: 'data', name: 'Quarterly revenue review', description: 'Revenue, churn and deals for Q3.', icon: 'chart', content: JSON.stringify(dashboard('midnight'), null, 2) } }] }
+    },
+  })
+  const { app, window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  const workspacesDir = join(profile.configDir, 'workspaces')
+  const [workspaceSlug] = readdirSync(workspacesDir)
+  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, '.nexgile', 'config.json')
+  const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
+  workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
+  writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
+  await window.locator('[data-tutorial="new-chat-button"]').click()
+  await window.getByRole('button', { name: 'Trust folder' }).click()
+  await expect(window.getByRole('button', { name: 'Trust folder' })).toHaveCount(0)
+
+  const before = llm.requests.length
+  await sendPrompt(window, 'Make the revenue dashboard BRAND_DASHBOARD')
+  const resultText = () => llm.requests.slice(before).map(r => toolResultTexts(r.body).join('\n')).find(t => t.includes('"name": "Quarterly revenue review"')) ?? ''
+  await expect.poll(resultText, { timeout: 90_000 }).toContain('"designSystem"')
+  const result = JSON.parse(resultText())
+  expect(result.designSystem).toContain('was added as its "brand"')
+
+  // Saved with the brand first and the agent's own JSON after it
+  const [workspace] = await window.evaluate(() => (window as any).electronAPI.getWorkspaces())
+  const v1 = await window.evaluate(({ ws, id }) => (window as any).electronAPI.getArtifactVersion(ws, id, 1), { ws: workspace.id, id: result.id })
+  const saved = JSON.parse(v1.content)
+  expect(Object.keys(saved)[0]).toBe('brand')
+  expect(saved.brand.light.accent).toBe('#0f766e')
+  expect(saved.style).toBe('midnight')
+
+  const view = await openArtifactPage(window, result.id)
+  const dash = view.locator('[data-testid="data-artifact"][data-style="midnight"]')
+  await expect(dash).toHaveAttribute('data-brand', /.*/)
+  // The viewer titles it by the artifact's name
+  await expect(dash.getByTestId('data-header')).toContainText('Quarterly revenue review')
+  await expect(dash.getByTestId('data-kpi')).toHaveCount(4)
+  const midnight = { light: '', dark: '' }
+  for (const theme of ['light', 'dark'] as const) {
+    await setTheme(app, window, theme)
+    await expect(view.locator('[data-artifact-theme]').first()).toHaveAttribute('data-artifact-theme', theme)
+    const accent = await dash.evaluate(el => getComputedStyle(el).getPropertyValue('--art-accent').trim())
+    midnight[theme] = accent
+    // The brand's teal (moved toward the ink only as far as the cards need), never Midnight's own accent
+    const accentCard = dash.locator('[data-testid="data-kpi"][data-variant="accent"]')
+    const fill = await accentCard.evaluate(el => getComputedStyle(el).backgroundColor)
+    expect(fill, `${theme} accent card`).not.toBe('rgba(0, 0, 0, 0)')
+    await dash.screenshot({ path: testInfo.outputPath(`dashboard-brand-midnight-${theme}.png`) })
+    const violations = (await scanAccessibility(window, '[data-testid="data-artifact"]')).filter(v => v.impact && FAILING_IMPACTS.includes(v.impact))
+    expect(violations, `brand ${theme}:\n${formatViolations(violations)}`).toEqual([])
+  }
+  expect(midnight.light.toUpperCase()).toBe('#0F766E')
+  await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'system' })
+  expect(pageErrors).toEqual([])
 })

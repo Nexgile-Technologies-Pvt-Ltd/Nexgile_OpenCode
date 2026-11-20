@@ -320,8 +320,8 @@ export function DataArtifactRenderer({ content, title, scheme: fixedScheme, bran
   const scheme = fixedScheme ?? documentScheme
   const { data, error } = useCompiled(content, title, store)
   useArtifactTheme()
-  const look = React.useMemo(() => dashboardLook(data?.style, scheme, brandColors ?? []), [data?.style, scheme, brandColors])
-  React.useEffect(() => ensureDashboardFonts(look?.style), [look?.style])
+  const look = React.useMemo(() => dashboardLook(data?.style, scheme, brandColors ?? [], data?.brand), [data?.style, data?.brand, scheme, brandColors])
+  React.useEffect(() => ensureDashboardFonts(look), [look])
   const palette = React.useMemo(() => look?.palette ?? chartPalette(scheme, brandColors ?? []), [look, scheme, brandColors])
 
   if (!data) {
@@ -333,14 +333,15 @@ export function DataArtifactRenderer({ content, title, scheme: fixedScheme, bran
   }
 
   const shared = sharedProvenance(data.tiles)
-  // A style or a header field gives the dashboard its band; otherwise the viewer's title is enough
-  const band = Boolean(data.style || data.header)
+  // A style, a brand or a header field gives the dashboard its band; otherwise the viewer's title is enough
+  const band = Boolean(data.style || data.brand || data.header)
   return (
     <div
       className={cn('flex flex-col gap-4 bg-[var(--art-well)] p-4 text-[var(--art-ink)] sm:p-5', className)}
       style={look?.vars}
       data-art-theme={scheme}
       data-style={data.style}
+      data-brand={look?.brand ?? (data.brand ? '' : undefined)}
       data-testid="data-artifact"
       aria-label={data.title}
       role="region"
@@ -358,7 +359,7 @@ export function DataArtifactRenderer({ content, title, scheme: fixedScheme, bran
                 {first.spec.title && <span className={cn('text-label-lg font-semibold text-[var(--art-ink)]', TITLE_FONT)}>{first.spec.title}</span>}
                 {first.spec.takeaway && <span className="text-label text-[var(--art-ink-muted)]">{first.spec.takeaway}</span>}
               </figcaption>
-              <ArtifactChart spec={first.spec} scheme={scheme} palette={palette} paper={look?.paper ?? CHART_PAPER[scheme]} ink={look?.ink} {...(look && { fontFamily: look.chartFont })} />
+              <ArtifactChart spec={first.spec} scheme={scheme} palette={palette} paper={look?.paper ?? CHART_PAPER[scheme]} ink={look?.ink} {...(look?.chartFont && { fontFamily: look.chartFont })} />
               {!shared && <SourceLine tiles={[first]} />}
             </figure>
           )
