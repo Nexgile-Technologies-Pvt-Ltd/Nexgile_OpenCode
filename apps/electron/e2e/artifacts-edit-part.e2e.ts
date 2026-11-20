@@ -229,8 +229,9 @@ test("ART-49: selecting slide 2's title sends its slideId and changes slide 2 on
   await expect(deck).toBeVisible({ timeout: 30_000 })
   await expect(transcriptMessage(window, 'Done, only that part changed.')).toBeVisible({ timeout: 30_000 })
 
-  // Go to slide 2, pick its title
-  await deck.locator('[data-slide-id="s2"]').click()
+  // Go to slide 2, pick its title. In the side panel (under 640 px) the filmstrip gives way to
+  // the row of slides under the stage, so click whichever of the two is showing.
+  await deck.getByRole('button', { name: 'Slide 2: Roadmap' }).filter({ visible: true }).click()
   await expect(deck).toHaveAttribute('data-current-slide-id', 's2')
   const bar = panel(window).getByTestId('artifact-ask-bar')
   await expect(bar).toBeVisible({ timeout: 10_000 })

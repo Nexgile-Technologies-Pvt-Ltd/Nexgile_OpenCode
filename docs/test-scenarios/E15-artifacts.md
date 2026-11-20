@@ -1123,9 +1123,11 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 
 ## #284 [ART-51] End-to-end acceptance: artifacts work as in Claude, every acceptance criterion together on one build
 
-**Status:** Linux run done again on main after #296 (2026-11-20, see the second Linux run below); macOS, Windows, the installers and the hand walks are still to do (rows 284.13, 284.20 and 284.21's keyboard run). E2E `apps/electron/e2e/artifacts-acceptance.e2e.ts` runs the parity script in one chat (fake model on the Pi backend; `ART51_SHOTS` keeps screenshots and the network log); every other row points to its own suite.
+**Status:** closed 2026-11-20 at the owner's request with the Linux run done; macOS, Windows, the installers and the hand walks were not run (rows 284.13, 284.20 and 284.21's keyboard run) and are left as hand checks. E2E `apps/electron/e2e/artifacts-acceptance.e2e.ts` runs the parity script in one chat (fake model on the Pi backend; `ART51_SHOTS` keeps screenshots and the network log); every other row points to its own suite.
 
 On that build the 86 `artifacts-*` e2e tests ran together and 83 passed. The 3 failures were the ART-11 harness doc screenshot (1 px larger since later viewer changes, same picture; baseline updated), a lost checkbox click in `artifacts-capabilities` (#287, 1 in 11 runs) and a 56 ms long task in the 500-artifact gallery (#288). The extended project and output suites (canvas-outputs, keybindings, outputs-preview, pages-navigation, project-*, specialist-modes, ui-preview-session-folder, export) passed 21 of 21.
+
+Second Linux run, on main 213b62a after #296, #299 and #300: all 54 `artifacts-*` e2e files plus `canvas-outputs` and `accessibility` ran together, 160 tests in 1.1 h, 156 passed (DeepSeek cases included). The 4 failures, each re-run alone on main 00bd7a9: the doc-opens-fast check in `artifacts-doc-code` (a 71 ms long task under load) passed alone; the ART-49 slide test clicked the filmstrip, which a deck in the side panel replaces with the row of slides since 1e7c77b, so the test now clicks whichever is showing and passes; the ART-11 harness doc screenshot was again 1 px smaller with the same picture, baselines updated; the DeepSeek tracker template case kept its names in the page's rows, which the test counts since 00bd7a9, and passes.
 
 ✅ covered by a passing test · 🟡 partly covered · ⛔ not possible here
 
