@@ -108,7 +108,7 @@ export const TEMPLATE_CHOICE_CASES: ChoiceCase[] = [
     id: 'status',
     fits: ['report-status', 'report-findings'],
     prompt: 'Make a status report page for the Harbour app rewrite, sprint 9 of 12. 47 of 60 screens rebuilt, crash-free sessions 99.4%, spent €610K of an €800K budget. Next milestone: beta to 500 testers on 9 January. Risks: the payments SDK upgrade, and the designer leaving in December. Owners: Ana (mobile), Tom (backend).',
-    facts: ['47', '€610K', '9 January'],
+    facts: ['47', '€610K', '9 Jan'],
   },
   {
     id: 'proposal',
