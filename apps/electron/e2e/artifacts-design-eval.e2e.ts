@@ -7,15 +7,21 @@
  * each artifact's saved content. DESIGN_EVAL_ONLY=<id,id> runs only those cases.
  *
  * What it asserts is only what a real model must always get right: one artifact of the expected
- * type per request, saved, drawn by the viewer with no page error, and an html page with no
- * overflow at 390 px. How good it looks is judged from the screenshots.
+ * type per request, saved, drawn by the viewer with no page error, checked by the render check
+ * (ART-20) with no finding left on the version it ends on (after the one fix pass), so a page has
+ * no overflow at 390 px. These are soft checks: every case still runs and is screenshot, and the
+ * test fails at the end. How good it looks is judged from the screenshots: the app's viewer in
+ * light and dark, plus the render check's own four pictures (390 and 1280 px, light and dark).
+ *
+ * To compare before and after a change, run it on both commits with E2E_SCREENSHOT_DIR set.
  */
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { sendPrompt, setUpFakeModel, startNewSession } from './support/chat'
 import { DEEPSEEK_MODEL, startRealModelProxy } from './support/real-model-proxy'
+import { CANVAS_THEMES, compileCanvasSpec, measureDesignCanvas } from '@nexgile/ui/canvas/deck-tools'
 import {
   currentWorkspace,
   listArtifactsViaRpc,
@@ -67,6 +73,27 @@ export const DESIGN_EVAL_CASES: EvalCase[] = [
 
 const SHOTS = process.env.E2E_SCREENSHOT_DIR
 
+/**
+ * A design's own rules (ART-42: safe area, text size, contrast, fonts, alt text), as the viewer
+ * lists them under the canvas. Recorded, not asserted: the agent gets them with one fix pass, and
+ * what is left after it is the model's call, reported to the person.
+ */
+function designRuleFindings(content: string): string[] {
+  try {
+    const spec = JSON.parse(content)
+    const texts = new Set<string>()
+    for (const theme of [CANVAS_THEMES.light!, CANVAS_THEMES.dark!]) {
+      for (const finding of measureDesignCanvas(compileCanvasSpec(spec, 'design', undefined, { defaultTheme: theme }))) texts.add(finding.text)
+    }
+    return [...texts]
+  } catch {
+    return ['the design does not compile']
+  }
+}
+
+/** The types the render check draws (server-core RENDER_CHECKED_TYPES): every type here but doc. */
+const RENDER_CHECKED = new Set(['html', 'svg', 'mermaid', 'slides', 'design', 'data', 'sheet', 'whiteboard'])
+
 async function waitForNewArtifact(window: Page, ws: WorkspaceRef, before: Set<string>, timeout: number) {
   let found: Awaited<ReturnType<typeof listArtifactsViaRpc>>[number] | undefined
   await expect.poll(async () => {
@@ -101,17 +128,46 @@ test('design eval: a real model makes every category, screenshot in light and da
       const before = new Set((await listArtifactsViaRpc(window, ws)).map(a => a.id))
       const callsBefore = proxy.toolCalls().length
       await sendPrompt(window, item.prompt)
-      const artifact = await waitForNewArtifact(window, ws, before, 480_000)
+      const artifact = await waitForNewArtifact(window, ws, before, 480_000).catch(() => undefined)
+      if (!artifact) {
+        // Recorded and the next case runs: one case that makes nothing should not hide the others
+        expect.soft(artifact, `${item.id}: no artifact within 8 minutes`).toBeTruthy()
+        summary.push({ id: item.id, artifactsMade: 0 })
+        await waitForTurnEnd(window, 120_000)
+        continue
+      }
       await waitForTurnEnd(window, 300_000)
       const latest = (await listArtifactsViaRpc(window, ws)).find(a => a.id === artifact.id)!
       const version = readVersionFromDisk(ws, artifact.id)
       const calls = proxy.toolCalls().slice(callsBefore).map(c => `${c.name.replace(/^mcp__session__/, '')}(${Object.keys(c.arguments ?? {}).join(',')})`)
-      summary.push({ id: item.id, type: latest.type, name: latest.name, versions: latest.currentVersion, calls })
-      console.log(`[design-eval] ${item.id}: ${latest.type} "${latest.name}" calls=${calls.join(' → ')}`)
-      expect(item.types, `${item.id} made a ${latest.type}`).toContain(latest.type)
+      const made = (await listArtifactsViaRpc(window, ws)).filter(a => !before.has(a.id))
+      const render = version.meta.check?.render
+      const findings = render?.findings ?? []
+      summary.push({
+        id: item.id,
+        type: latest.type,
+        name: latest.name,
+        versions: latest.currentVersion,
+        artifactsMade: made.length,
+        render: render ? { status: render.status, fixPass: render.fixPass ?? false, findings } : null,
+        ...(latest.type === 'design' ? { designRules: designRuleFindings(version.content) } : {}),
+        calls,
+      })
+      console.log(`[design-eval] ${item.id}: ${latest.type} "${latest.name}" v${latest.currentVersion} render=${render?.status ?? 'none'} findings=${JSON.stringify(findings.map(f => f.text))} calls=${calls.join(' → ')}`)
+      expect.soft(item.types, `${item.id} made a ${latest.type}`).toContain(latest.type)
+      expect.soft(made.map(a => a.name), `${item.id}: one artifact per request`).toHaveLength(1)
+      if (RENDER_CHECKED.has(latest.type)) {
+        expect.soft(render?.status, `${item.id}: render check of v${latest.currentVersion}`).toBe('checked')
+        expect.soft(findings.filter(f => f.kind === 'overflow').map(f => f.text), `${item.id}: overflow at 390 px`).toEqual([])
+        expect.soft(findings.map(f => f.text), `${item.id}: render check findings left on v${latest.currentVersion}`).toEqual([])
+      }
       if (out) {
         const ext = latest.type === 'html' ? 'html' : latest.type === 'doc' ? 'md' : 'json'
         writeFileSync(join(out, `${item.id}.${ext}`), version.content)
+        for (const picture of render?.pictures ?? []) {
+          const file = join(version.dir, 'check', picture.file)
+          if (existsSync(file)) copyFileSync(file, join(out, `${item.id}-check-${picture.width}-${picture.theme}.jpg`))
+        }
       }
       const view = await openArtifactPage(window, artifact.id)
       await window.waitForTimeout(2500)
@@ -123,7 +179,7 @@ test('design eval: a real model makes every category, screenshot in light and da
       await setAppTheme(app, window, 'light')
     }
     if (out) writeFileSync(join(out, 'summary.json'), JSON.stringify(summary, null, 2))
-    expect(pageErrors).toEqual([])
+    expect.soft(pageErrors, 'page errors').toEqual([])
   } finally {
     await proxy.close()
   }

@@ -1156,6 +1156,19 @@ On that build the 86 `artifacts-*` e2e tests ran together and 83 passed. The 3 f
 
 Screenshots: `art51-plan-beside-chat.png`, and `art51-<type>-light.png` / `art51-<type>-dark.png` for slides, data, sheet, design, mermaid, whiteboard and html; the network log `art51-network-log.txt`.
 
+## #296 [ART-59] Design eval with a real model: every category, before and after, in light and dark
+
+**Status:** done on Linux. E2E `apps/electron/e2e/artifacts-design-eval.e2e.ts`, with `DEEPSEEK_API_KEY` (skipped without it); `E2E_SCREENSHOT_DIR` keeps, per case, the viewer in light and dark, the render check's four pictures (390 and 1280 px, light and dark), the saved content and `summary.json`; `DESIGN_EVAL_ONLY=<id,id>` picks cases.
+
+| ID | Acceptance criterion | Test |
+|---|---|---|
+| 296.1 | A real model makes a SaaS dashboard, a landing page, KPI cards, a pitch deck, a status report and three header options from plain requests; each is opened in the full page viewer and screenshot in light and dark; its content is kept | ✅ e2e, both runs below, 6 of 6 cases |
+| 296.2 | It asserts what must always hold: one artifact of a fitting type, no page error, no overflow at 390 px, no render check finding left after the fix pass | ✅ soft checks per case (every case still runs and is screenshot): the type is in the case's list, one new artifact, the latest version's render check is `checked` with no finding (so no "Overflow at 390 px"), no page error. A design's own rules (ART-42) are recorded in `summary.json` (`designRules`), not asserted |
+| 296.3 | Runs on the commit before ART-52 (baseline) and on the branch; both sets of screenshots kept | ✅ c2f72e4 (main just before ART-52) with this file copied in: 6 of 6 passed (5.5 min). `main` 00b9170 plus this change: 6 of 6 passed (4.5 min). Screenshots in the project's `final-acceptance/before-c2f72e4/` and `final-acceptance/after-main/` |
+| 296.4 | Skips cleanly without the key | ✅ run with `DEEPSEEK_API_KEY` unset: 1 skipped |
+
+What the runs showed: on main the deck is a designed split title slide where the baseline drew a plain centred title, and the SaaS dashboard gets a header band and a trend line in its MRR tile; on both, every case ended with no render check finding. The header case made a `design` on both commits, whose viewer listed 7 (before) and 8 (after) rule findings the model had never been told about: that is #299, fixed; re-run on the fix with a design-only request, the model got 7 findings on v1 and left 3 (safe area) after its one fix pass. One re-run of the header case alone made an html page that kept a cut-off text finding after its fix pass (the model's call, reported by the eval as a failure, as it should be). DeepSeek still loops on slide-scoped deck edits (18 `update_artifact` calls for the deck on main), as Track 3 noted.
+
 ## Edge-case review of Lane A (ART-04, -07, -08, -10, -13, -14, -19, -20, -23, -24, -26, -31, -36, -37, -45, -46, -49)
 
 **Status:** done on Linux. Inputs a model or a page can really send, beyond each issue's own rows. Units `packages/server-core/src/artifacts/__tests__/edge-cases.test.ts`, `trust.test.ts` and `contract-lint.test.ts`; e2e `apps/electron/e2e/artifacts-render-check-hostile.e2e.ts`. Each row marked **fixed** failed before this review.
