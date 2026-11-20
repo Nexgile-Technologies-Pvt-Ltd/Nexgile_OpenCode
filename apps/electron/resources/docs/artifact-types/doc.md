@@ -1,6 +1,6 @@
 # Doc artifacts (`doc`)
 
-A doc is writing people will read, keep editing and pass on as text: a plan, a spec, a project brief, a design doc, meeting notes, a report written as prose. It opens as a clean paper page with its title, date and author, a contents list from its headings, and Copy and Download.
+A doc is writing people will read, keep editing and pass on as text: a plan, a spec, a project brief, a design doc, meeting notes, an essay-style report that is mostly prose. A report built on figures and findings (research, an audit, a post-mortem, a status) is an html page on its report template instead. It opens as a clean paper page with its title, date and author, a contents list from its headings, and Copy and Download.
 
 A Word document asked for by name ("a Word document", "a .docx") is that file, made with `docx-tool` at an absolute path, not a doc: the app shows it under your answer and previews it. Offer Save as artifact afterwards in one line at most.
 

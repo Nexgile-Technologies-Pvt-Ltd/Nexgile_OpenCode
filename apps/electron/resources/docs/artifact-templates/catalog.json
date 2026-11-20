@@ -178,7 +178,7 @@
       "category": "story",
       "categoryLabel": "Case studies",
       "style": "bold",
-      "useFor": "A customer story or a project write-up with results",
+      "useFor": "A customer story or case study (also one about our own product, never a landing page), or a project write-up with results",
       "layout": "loud title band with three results, problem, approach and a before/after table, quote, closing line",
       "interactive": false,
       "file": "artifact-templates/case-study.html"

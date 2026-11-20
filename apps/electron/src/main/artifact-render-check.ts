@@ -125,7 +125,10 @@ export function sealPage(html: string): string {
 /** The `kit:` files a page still names after inlining: the kit has none of that name. */
 export function missingKitFiles(html: string): string[] {
   const found = new Set<string>()
-  for (const match of html.matchAll(/(?:src|href)\s*=\s*["']\s*kit:([^"'\s]+)["']|url\(\s*["']?kit:([^"')\s]+)["']?\s*\)|@import\s+["']kit:([^"']+)["']/gi)) {
+  // The kit's sheets show how to link them in their header comments: once inlined, those examples are
+  // not loads, and reporting them sent the model hunting the disk for a kit that was there.
+  const code = html.replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '')
+  for (const match of code.matchAll(/(?:src|href)\s*=\s*["']\s*kit:([^"'\s]+)["']|url\(\s*["']?kit:([^"')\s]+)["']?\s*\)|@import\s+["']kit:([^"']+)["']/gi)) {
     found.add((match[1] ?? match[2] ?? match[3])!)
   }
   return [...found]

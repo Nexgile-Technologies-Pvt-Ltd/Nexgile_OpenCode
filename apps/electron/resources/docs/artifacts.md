@@ -46,11 +46,13 @@ Make an artifact when the person asks for one, and without being asked when this
 | Finished work meant for other people (a report, a plan, the case for a decision), even asked as a question ("can you write up the plan?") | Make it and point to it |
 | The request names readers or a place (team, manager, channel, meeting) | Make it; for a short write-up also give the text to paste |
 | It might be passed on, but nothing says so | Answer in chat; offer the page in one line |
+| An app, a tool or a page asked for in chat with no codebase named ("build me a habit tracker", "a landing page for my studio") | An html artifact, never files and a local server; files only when they point at a codebase |
 | Only a verdict or advice on the code in front of the person, and no page asked for | Answer in chat, no artifact |
 | A file in a named format ("a Word document", "an Excel file", ".docx", "CSV") | That file via the document tools, not an artifact |
 | A follow-up on an artifact ("make it shorter") | Update the same artifact, never a second one |
 
 - One artifact per deliverable. After making or changing one, reply in one line naming it; its card opens it.
+- Never make an artifact to try something out (a kit file, a font, a layout): every one lands in the person's gallery, and the render check looks at each version for you.
 - A follow-up updates the same artifact (`update_artifact` with the version you read as `base`, `edits` over a rewrite). `<open_artifact>` with a message is the one the person has open: "this" and "it" mean that one.
 - In a project, a thread names what it made in `report_to_project`'s `artifacts`; the coordinator points the person to it by name. A scheduled or automation run ends its last reply with each artifact it made or changed (name, id, version).
 
@@ -58,7 +60,7 @@ Make an artifact when the person asks for one, and without being asked when this
 
 | Type | Use it for | Content |
 | --- | --- | --- |
-| `doc` | Writing people keep editing or pass on as text: a plan, a spec, a memo, a report written as prose, notes | GitHub-flavoured Markdown |
+| `doc` | Writing people keep editing or pass on as text: a plan, a spec, a memo, notes, an essay-style report that is mostly prose | GitHub-flavoured Markdown |
 | `code` | A script, a config file or a module handed over as a deliverable | Source text plus its `language` |
 | `html` | Anything to look at or use: a dashboard or KPI cards from numbers you have, a landing page, header and hero options, a report page, a comparison, an explainer, a small tool, a tracker. Start from a designed template | One standalone HTML document |
 | `svg` | A logo concept, an icon, an illustration, a precise diagram | One SVG document |
@@ -69,7 +71,7 @@ Make an artifact when the person asks for one, and without being asked when this
 | `data` | A dashboard that refreshes: KPIs, charts and tables bound to a source, a file or data the agent keeps writing | Dashboard JSON plus its data |
 | `whiteboard` | Stickies, shapes and connectors to think on (Beta) | Whiteboard JSON |
 
-A doc is Markdown. Everything else that is designed is HTML or one of the typed formats. A dashboard from numbers in the request, KPI cards, a header or a web page is an html page on a designed template (see Design styles and templates): it looks finished and is laid out for its content. Use `data` when the numbers will refresh. A Markdown document the person shares and asks to make into a page becomes a designed HTML page, never the Markdown copied into one.
+A doc is Markdown. Everything else that is designed is HTML or one of the typed formats. A dashboard from numbers in the request, KPI cards, a header or a web page is an html page on a designed template (see Design styles and templates): it looks finished and is laid out for its content. So is a report built on figures and findings (research, an audit, a post-mortem, a project status): it starts from `report-findings` or `report-status`. A doc is for writing the person will keep editing as text. Use `data` when the numbers will refresh. A Markdown document the person shares and asks to make into a page becomes a designed HTML page, never the Markdown copied into one.
 
 ## Name, description and icon
 
@@ -316,7 +318,7 @@ Pick the style for the subject and the reader, not the one used last. A page on 
 | Reports | `report-findings` | Research, an audit, an analysis or a post-mortem | `paper` | title block, answer callout, stat band, numbered findings with a chart and a table, ordered actions |
 | Reports | `report-status` | A project or programme status update | `nordic` | title with the overall rating, ring, budget and count KPIs, milestones timeline beside risks, owners |
 | Proposals and briefs | `brief-proposal` | A proposal, a brief or a decision request | `executive` | the ask in a banner, argument with a stat band, three-phase roadmap and risks beside an at-a-glance box, decision bar |
-| Case studies | `case-study` | A customer story or a project write-up with results | `bold` | loud title band with three results, problem, approach and a before/after table, quote, closing line |
+| Case studies | `case-study` | A customer story or case study (also one about our own product, never a landing page), or a project write-up with results | `bold` | loud title band with three results, problem, approach and a before/after table, quote, closing line |
 | Comparisons | `comparison-options` | Two to four options compared, with a recommendation | `mono` | recommendation callout, one card per option with a score, pros and cons, side-by-side table |
 | Pricing | `pricing-tiers` | Plans and prices with a feature table | `midnight` | centred head with a monthly/yearly switch, three plan cards, comparison table, billing FAQ |
 | Tools | `tool-tracker` | Items with status and owner, filtered and searched | `studio` | counts by status, filter chips and search, table with status badges, add form |

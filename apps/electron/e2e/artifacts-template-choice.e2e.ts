@@ -1,0 +1,283 @@
+/**
+ * The agent picks the template from the request (ART-54 and ART-58), with a real model (DeepSeek).
+ *
+ * The person never picks a template: a plain request ("a pricing page for…") is enough. Each case
+ * below is a plain request for one of the eighteen designed templates. Its subjects and figures
+ * differ from the templates' own example content. For each request the test checks four things:
+ *
+ * - The model read a template before writing (`create_artifact { type: "html", template }`, or the
+ *   template's file under docs/artifact-templates/, which the guide also allows), and it
+ *   was one that fits the request. The first template listed is the best fit; the others listed
+ *   are also reasonable. For a dashboard or KPI request, a `data` dashboard in a named design
+ *   style (ART-56) fits too.
+ * - One artifact was made, an html page (or that styled dashboard).
+ * - The request's own facts are on the page: each listed figure or name appears.
+ * - None of the template's example sentences is left on the page. A sentence of 28 characters or
+ *   more from the template's text that turns up verbatim counts as leaked example content.
+ *
+ * Needs DEEPSEEK_API_KEY (skipped otherwise). TEMPLATE_CHOICE_ONLY=<id,id> runs only those cases.
+ * Each case is its own test, so `--workers=3` runs three at once. E2E_SCREENSHOT_DIR keeps a
+ * screenshot, the saved page and a summary line per case.
+ */
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import type { Page } from '@playwright/test'
+import { expect, test } from './support/fixtures'
+import { sendPrompt, setUpFakeModel } from './support/chat'
+import { DEEPSEEK_MODEL, startRealModelProxy } from './support/real-model-proxy'
+import { DESIGN_STYLE_IDS } from '@nexgile/shared/artifacts/design-styles'
+import { getDesignTemplate } from '@nexgile/shared/artifacts/design-templates'
+import { currentWorkspace, listArtifactsViaRpc, openArtifactPage, readVersionFromDisk } from './support/artifacts'
+
+const HERE = fileURLToPath(new URL('.', import.meta.url))
+const TEMPLATES = join(HERE, '..', 'resources', 'docs', 'artifact-templates')
+const SHOTS = process.env.E2E_SCREENSHOT_DIR
+
+interface ChoiceCase {
+  id: string
+  /** Templates that fit, best first. */
+  fits: string[]
+  prompt: string
+  /** Figures and names from the request that must be on the page. */
+  facts: string[]
+  /** A styled dashboard (`data` with a design style) also fits: a dashboard or KPI request. */
+  dataOk?: boolean
+}
+
+export const TEMPLATE_CHOICE_CASES: ChoiceCase[] = [
+  {
+    id: 'analytics',
+    dataOk: true,
+    fits: ['dashboard-analytics', 'kpi-cards'],
+    prompt: 'Make a dashboard artifact of our mobile app usage for October 2026: 84,300 monthly active users (up 9%), 21,700 daily active users, average session 6.4 minutes, 30-day retention 41%. Weekly active users for the last 6 weeks in thousands: 52, 55, 54, 58, 61, 63. Users by platform: iOS 46%, Android 49%, web 5%.',
+    facts: ['84,300', '41%', '6.4'],
+  },
+  {
+    id: 'executive',
+    dataOk: true,
+    fits: ['dashboard-executive', 'kpi-cards', 'dashboard-analytics'],
+    prompt: 'Make a one-page artifact summarising the half year for our board: revenue $18.6M against a plan of $17.9M, gross margin 64% (plan 62%), cash $9.1M, headcount 212. Revenue by region against plan in $M: EMEA 7.2 vs 6.8, Americas 8.9 vs 8.6, APAC 2.5 vs 2.5. Three decisions for the board: approve the Singapore office, the price rise in March, and the new CFO hire.',
+    facts: ['18.6', '17.9', 'Singapore'],
+  },
+  {
+    id: 'operations',
+    dataOk: true,
+    fits: ['dashboard-operations'],
+    prompt: 'Make an on-call service health page for our platform this week: 7 services, 6 healthy, the search service degraded. Availability 99.92% against an SLO of 99.9%. Two incidents: INC-481 search latency (ongoing, owner Dana), INC-477 login errors (resolved Tuesday, owner Omar). p95 latency per day in ms: 210, 230, 260, 480, 390.',
+    facts: ['99.92', 'INC-481', 'Dana'],
+  },
+  {
+    id: 'kpis',
+    dataOk: true,
+    fits: ['kpi-cards', 'dashboard-analytics'],
+    prompt: 'Make an artifact of KPI cards for our charity\'s spring appeal: raised £412,000 (+22% on last spring), 6,850 donors, average gift £60, 1,140 new monthly givers, cost per £1 raised 18p. Daily totals for the last week in £K: 31, 38, 44, 52, 47, 58, 63.',
+    facts: ['412', '6,850', '1,140'],
+  },
+  {
+    id: 'product-landing',
+    fits: ['landing-product'],
+    prompt: 'Make a landing page artifact for Ledgerly, an app that does bookkeeping for freelancers by reading their bank feed. Features: automatic categories, quarterly tax estimates, invoice reminders. Plans: Solo $9 a month, Studio $24 a month. Include a hero, features, how it works, pricing, a customer quote and FAQs.',
+    facts: ['Ledgerly', '$9', '$24'],
+  },
+  {
+    id: 'event-landing',
+    fits: ['landing-event'],
+    prompt: 'Make a web page artifact for Fieldwork 2027, a two-day conference for UX researchers in Copenhagen on 14 and 15 May 2027. 24 talks, 8 workshops, 600 attendees. Tickets: Early bird DKK 2,400, Standard DKK 3,100. Include the programme for both days, speakers and tickets.',
+    facts: ['Fieldwork', 'Copenhagen', '2,400'],
+  },
+  {
+    id: 'service-landing',
+    fits: ['landing-service'],
+    prompt: 'Make a website page artifact for Hartley & Sons, a family plumbing business in Leeds since 1987. Services: boiler servicing (£85), emergency call-outs 24/7, bathroom fitting. Gas Safe registered. Include services, how a visit works, two customer reviews, prices and a way to book.',
+    facts: ['Hartley', 'Leeds', '£85'],
+  },
+  {
+    id: 'headers',
+    fits: ['headers-showcase'],
+    prompt: 'Make an artifact showing four different header and hero options for the website of Tallow, a candle maker in Edinburgh that sells online and runs candle-making workshops. Each option a different layout.',
+    facts: ['Tallow', 'Edinburgh'],
+  },
+  {
+    id: 'findings',
+    fits: ['report-findings'],
+    prompt: 'Make a report artifact of our user research on why trial users do not upgrade. We interviewed 18 trial users and analysed 4,200 trials: only 7.5% upgrade. Findings: the import step fails for CSV files over 10 MB (31% of trials try it), pricing is not visible until day 13, and teams of 1 never invite anyone. Recommend actions with owners.',
+    facts: ['7.5%', '4,200', '18'],
+  },
+  {
+    id: 'status',
+    fits: ['report-status', 'report-findings'],
+    prompt: 'Make a status report page for the Harbour app rewrite, sprint 9 of 12. 47 of 60 screens rebuilt, crash-free sessions 99.4%, spent €610K of an €800K budget. Next milestone: beta to 500 testers on 9 January. Risks: the payments SDK upgrade, and the designer leaving in December. Owners: Ana (mobile), Tom (backend).',
+    facts: ['47', '€610K', '9 January'],
+  },
+  {
+    id: 'proposal',
+    fits: ['brief-proposal'],
+    prompt: 'Make a proposal page asking our COO to approve moving customer support to a follow-the-sun rota across Manila and Lisbon from April. Cost $340K a year, saves $510K in overtime, cuts first response time from 9 hours to 1. Phases: hire in January, train in February and March, switch over in April. Risks: hiring speed, and keeping quality the same.',
+    facts: ['$340K', 'Manila', 'Lisbon'],
+  },
+  {
+    id: 'case-study',
+    fits: ['case-study'],
+    prompt: 'Make a customer case study page: Brightway, a 40-store pharmacy chain, used our stock forecasting to cut expired stock by 37% and out-of-stocks by 22% in six months. Before they ordered by hand every Monday. Their head of operations, Ruth Okafor, said the forecasts paid for themselves in the first quarter.',
+    facts: ['Brightway', '37%', 'Ruth Okafor'],
+  },
+  {
+    id: 'comparison',
+    fits: ['comparison-options'],
+    prompt: 'Make an artifact comparing three CRMs for our 20-person sales team and recommend one: HubSpot ($90 per seat a month, best email tools), Pipedrive ($49 per seat, simplest pipeline), Salesforce ($165 per seat, most custom). We need Gmail sync and a mobile app.',
+    facts: ['HubSpot', 'Pipedrive', 'Salesforce'],
+  },
+  {
+    id: 'pricing',
+    fits: ['pricing-tiers'],
+    prompt: 'Make a pricing page artifact for Snapform, a form builder. Plans: Free (3 forms, 100 responses a month), Pro $19 a month (unlimited forms, 5,000 responses, file uploads), Business $59 a month (everything in Pro, SSO, 50,000 responses). Yearly billing saves 20%. Include a feature table and a billing FAQ.',
+    facts: ['Snapform', '$19', '$59'],
+  },
+  {
+    id: 'tracker',
+    fits: ['tool-tracker'],
+    prompt: 'Make a page we can use to track the candidates in our hiring pipeline: name, role, stage (applied, screen, interview, offer, hired), owner and next step. Start with these: Priya Nair (backend engineer, interview, owner Sam), Jonas Berg (designer, screen, owner Mia), Leila Haddad (data analyst, offer, owner Sam). We need to filter by stage and add new candidates.',
+    facts: ['Priya Nair', 'Jonas Berg', 'Leila Haddad'],
+  },
+  {
+    id: 'calculator',
+    fits: ['tool-calculator'],
+    prompt: 'Make an interactive page that works out the monthly repayment on a car loan: the person enters the price, the deposit, the interest rate and the term in months, and sees the monthly payment, the total interest and the total cost. Start with a price of $32,000, a $4,000 deposit, 6.9% interest over 60 months.',
+    facts: ['32,000', '6.9'],
+  },
+  {
+    id: 'roadmap',
+    fits: ['plan-roadmap'],
+    prompt: 'Make a roadmap page for our data platform in 2027: Q1 move the warehouse to Iceberg, Q2 self-serve dashboards for every team, Q3 real-time events for product analytics, Q4 retire the old Hadoop cluster. Show what ships when, who owns each theme (Kenji, Sara, Luis) and what we are not doing this year.',
+    facts: ['Iceberg', 'Hadoop', 'Kenji'],
+  },
+  // Asked as an app or a page in a plain chat: an artifact, not files and a local server
+  {
+    id: 'habit-app',
+    fits: ['tool-tracker', 'tool-calculator'],
+    prompt: 'Build me a habit tracker app where I can add habits and tick them off each day of the week. Start with: Read 20 pages, Walk 8,000 steps, No phone after 22:00.',
+    facts: ['Read 20 pages', 'No phone after 22:00'],
+  },
+  {
+    id: 'studio-page',
+    fits: ['landing-service', 'landing-product', 'landing-event'],
+    prompt: 'Make a landing page for my yoga studio, Still Water Yoga, with classes, prices and how to book. Classes: Morning flow (Mon, Wed, Fri 7:00), Yin (Tue 19:30), Beginners (Sat 10:00). Drop-in £14, 10-class pass £120, unlimited monthly £85.',
+    facts: ['Still Water', '£14', '£120'],
+  },
+  {
+    id: 'explainer',
+    fits: ['article-explainer'],
+    prompt: 'Make an explainer page for new hires on how our deploy pipeline gets a change from a pull request to production: review, CI tests (about 14 minutes), a staging deploy, a 10% canary for 30 minutes, then everyone. Explain why each step exists and what happens when one fails.',
+    facts: ['14', '10%', 'canary'],
+  },
+]
+
+/** The template's own sentences: text of 28 characters or more, which must not be left on a page made from it. */
+function exampleSentences(template: string): string[] {
+  const html = readFileSync(join(TEMPLATES, `${template}.html`), 'utf8')
+  const text = html
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, '\n')
+    .replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/&#39;|&rsquo;/g, "'")
+  return [...new Set(text.split('\n').map(s => s.replace(/\s+/g, ' ').trim()).filter(s => s.length >= 28))]
+}
+
+/** The page's text, for the facts and the leak check. */
+function pageText(html: string): string {
+  // A form's starting values are on the page too
+  const values = [...html.matchAll(/\bvalue="([^"]*)"/g)].map(m => m[1]).join(' ')
+  return `${html} ${values}`
+    .replace(/<script[\s\S]*?<\/script>/gi, m => ` ${m.replace(/<[^>]+>/g, ' ')} `)
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/&#39;|&rsquo;/g, "'")
+    .replace(/\s+/g, ' ')
+}
+
+/** Clicks Allow on a permission prompt while the turn runs (a scratch file outside the project asks). */
+async function allowPrompts(window: Page, until: () => boolean): Promise<number> {
+  let allowed = 0
+  while (!until()) {
+    const allow = window.getByRole('button', { name: 'Allow', exact: true })
+    if (await allow.isVisible().catch(() => false)) {
+      await allow.click().catch(() => {})
+      allowed++
+    }
+    await window.waitForTimeout(2000)
+  }
+  return allowed
+}
+
+const only = process.env.TEMPLATE_CHOICE_ONLY?.split(',').map(s => s.trim()).filter(Boolean)
+
+for (const item of TEMPLATE_CHOICE_CASES.filter(c => !only || only.includes(c.id))) {
+  test(`template choice: ${item.id} → ${item.fits[0]}`, async ({ launch }) => {
+    const apiKey = process.env.DEEPSEEK_API_KEY
+    test.skip(!apiKey, 'needs DEEPSEEK_API_KEY')
+    test.setTimeout(720_000)
+    const proxy = await startRealModelProxy({ apiKey: apiKey! })
+    let done = false
+    try {
+      const { window, pageErrors } = await launch()
+      await window.setViewportSize({ width: 1440, height: 960 }).catch(() => {})
+      await setUpFakeModel(window, proxy, DEEPSEEK_MODEL)
+      const ws = await currentWorkspace(window)
+      await sendPrompt(window, item.prompt)
+      const allowing = allowPrompts(window, () => done)
+
+      // One artifact, and the turn ends
+      await expect.poll(async () => (await listArtifactsViaRpc(window, ws)).length, { timeout: 600_000, intervals: [3000] }).toBeGreaterThan(0)
+      await expect(window.getByRole('button', { name: /^Stop/ })).toHaveCount(0, { timeout: 300_000 }).catch(() => {})
+      done = true
+      const allowed = await allowing
+      const artifacts = await listArtifactsViaRpc(window, ws)
+      const calls = proxy.toolCalls().map(c => ({ name: c.name.replace(/^mcp__session__/, ''), args: c.arguments ?? {} }))
+      // A template is read with create_artifact { template } (an earlier name such as "report" counts as its
+      // template), or as its file under docs/artifact-templates/ with a file read or a shell command, as the guide allows
+      const read = calls.flatMap(c => {
+        if (c.name === 'create_artifact' && typeof c.args.template === 'string') return [getDesignTemplate(c.args.template)?.id ?? (c.args.template as string)]
+        if (c.name === 'create_artifact' || c.name === 'write' || c.name === 'edit') return []
+        return [...JSON.stringify(c.args).matchAll(/artifact-templates[\\/]+([a-z-]+)\.html/g)].map(m => m[1]!).filter(t => getDesignTemplate(t))
+      })
+      const artifact = artifacts[0]!
+      const version = readVersionFromDisk(ws, artifact.id)
+      const text = pageText(version.content)
+      // The page follows the last template read before it was written
+      const chosen = read.at(-1)
+      const leaked = [...new Set(read)].filter(t => getDesignTemplate(t)).flatMap(t => exampleSentences(t)).filter(s => text.includes(s))
+      // A figure may be written 84300, or stored as a number with its unit apart (a dashboard's "value": 41, "unit": "%")
+      const plain = text.replace(/(\d),(\d)/g, '$1$2')
+      const bare = (f: string) => f.replace(/(\d),(\d)/g, '$1$2').replace(/^[$£€]|%$/g, '')
+      const missing = item.facts.filter(f => !text.includes(f) && !plain.includes(bare(f)))
+      const dataStyle = artifact.type === 'data' ? (() => { try { return JSON.parse(version.content).style as string | undefined } catch { return undefined } })() : undefined
+      const line = { id: item.id, best: item.fits[0], read, type: artifact.type, dataStyle, count: artifacts.length, missing, leaked, allowed, versions: artifact.currentVersion, calls: calls.map(c => c.name) }
+      console.log(`[template-choice] ${JSON.stringify(line)}`)
+      if (SHOTS) {
+        const out = join(SHOTS, 'template-choice')
+        mkdirSync(out, { recursive: true })
+        writeFileSync(join(out, `${item.id}.html`), version.content)
+        appendFileSync(join(out, 'summary.jsonl'), `${JSON.stringify(line)}\n`)
+        const view = await openArtifactPage(window, artifact.id)
+        await window.waitForTimeout(2500)
+        await view.screenshot({ path: join(out, `${item.id}.png`) })
+      }
+
+      expect(artifacts, `${item.id}: one artifact`).toHaveLength(1)
+      if (artifact.type === 'data' && item.dataOk) {
+        expect(DESIGN_STYLE_IDS as readonly string[], `${item.id}: a dashboard in a design style`).toContain(dataStyle)
+      } else {
+        expect(artifact.type, `${item.id}: an html page`).toBe('html')
+        expect(read, `${item.id}: the model read no template before writing`).not.toHaveLength(0)
+        expect(item.fits, `${item.id}: read ${read.join(', ')}`).toContain(chosen)
+      }
+      expect(missing, `${item.id}: facts from the request missing on the page`).toEqual([])
+      expect(leaked, `${item.id}: the template's example text left on the page`).toEqual([])
+      expect(pageErrors).toEqual([])
+    } finally {
+      done = true
+      await proxy.close()
+    }
+  })
+}
