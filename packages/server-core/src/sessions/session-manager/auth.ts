@@ -41,6 +41,11 @@ import { isSourceOnForSession } from './project-tools'
  */
 export async function reinitializeAuth(this: SessionManager, connectionSlug?: string): Promise<void> {
   try {
+    // A slug means its credentials changed (SETUP: a new key or sign-in). Running agents on it
+    // keep what their postInit resolved, and a Claude agent's CLIs start with that: resolve it
+    // again. Before process.env below, which has to end on this connection.
+    if (connectionSlug) await reresolveAgentCredentials.call(this, connectionSlug)
+
     const manager = getCredentialManager()
 
     // Get the connection to use (explicit parameter or default)
@@ -80,6 +85,20 @@ export async function reinitializeAuth(this: SessionManager, connectionSlug?: st
     sessionLog.error('Failed to reinitialize auth:', error)
     throw error
   }
+}
+
+/**
+ * Run postInit again for the running agents on a connection, so their next title, completion or
+ * turn uses its new credentials. A keep-alive session's live CLI keeps the ones it started with
+ * until it restarts (a revoked credential ends in the auth retry, which recreates the agent).
+ */
+async function reresolveAgentCredentials(this: SessionManager, connectionSlug: string): Promise<void> {
+  const agents = [...this.sessions.values()]
+    .filter(managed => managed.llmConnection === connectionSlug && managed.agent)
+    .map(managed => managed.agent!)
+  await Promise.all(agents.map(agent => agent.postInit().catch(error => {
+    sessionLog.warn(`Re-resolving credentials for ${connectionSlug} failed:`, error)
+  })))
 }
 
 // ============================================

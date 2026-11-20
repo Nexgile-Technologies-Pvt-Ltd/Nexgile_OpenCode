@@ -10,6 +10,7 @@ import * as React from 'react'
 import { createContext, useContext, useCallback } from 'react'
 import { useAtomValue } from 'jotai'
 import type { ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
+import type { FileOpenHandler } from '@nexgile/ui'
 import type {
   Session,
   Workspace,
@@ -116,7 +117,7 @@ export interface AppShellContextType {
   ) => void
 
   // File/URL handlers - these can open in tabs or external apps
-  onOpenFile: (path: string) => void
+  onOpenFile: FileOpenHandler
   /**
    * Open a file someone delivered (a Library item, a thread report's Delivered row) the way the
    * person reads it: a page rendered, an Office file previewed in the app (ART-02 #235).

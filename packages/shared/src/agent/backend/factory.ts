@@ -775,7 +775,9 @@ export async function testBackendConnection(args: {
         session: { id: `test-${now}`, workspaceRootPath: cwd, createdAt: 0, lastUsedAt: 0 },
         isHeadless: true,
         miniModel: testModel,
-        envOverrides: args.provider === 'anthropic'
+        // Only the key under test: an endpoint or token another session left in process.env
+        // would decide the result otherwise.
+        connectionEnv: args.provider === 'anthropic'
           ? {
             ...(anthropicOptions?.useAuthToken
               ? { ANTHROPIC_AUTH_TOKEN: trimmedKey, ANTHROPIC_API_KEY: '' }

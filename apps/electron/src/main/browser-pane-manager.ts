@@ -65,6 +65,7 @@ import * as capabilities from './browser-pane-manager/capabilities'
 import * as agentControlModule from './browser-pane-manager/agent-control'
 import * as theme from './browser-pane-manager/theme'
 import * as popupsModule from './browser-pane-manager/popups'
+import { excludeFromWindowsMenu } from './browser-pane-manager/popups'
 import * as sessionObservers from './browser-pane-manager/session-observers'
 import * as windowListeners from './browser-pane-manager/window-listeners'
 import * as sitePolicy from './browser-pane-manager/site-policy'
@@ -258,6 +259,7 @@ export class BrowserPaneManager implements IBrowserPaneManager {
         sandbox: true,
       },
     })
+    excludeFromWindowsMenu(window)
 
     const toolbarView = new BrowserView({
       webPreferences: {

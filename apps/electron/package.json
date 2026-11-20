@@ -1,6 +1,6 @@
 {
   "name": "@nexgile/electron",
-  "version": "0.15.9",
+  "version": "0.15.11",
   "description": "Electron desktop app for Nexgile Code",
   "main": "dist/main.cjs",
   "private": true,

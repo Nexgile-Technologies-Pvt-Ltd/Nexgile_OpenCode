@@ -1,6 +1,7 @@
 import { RPC_CHANNELS, SETUP_CONNECTION_TEST_TIMEOUT_MS, type LlmConnectionSetup, type ListProviderModelsParams, type ListProviderModelsResult } from '@nexgile/shared/protocol'
 import { getLlmConnections, getLlmConnection, addLlmConnection, updateLlmConnection, deleteLlmProfile, duplicateLlmConnection, detachLlmProfileCredentials, validateProfileName, ProfileError, PROFILE_ERROR_MESSAGES, type ProfileErrorCode, getDefaultLlmConnection, setDefaultLlmConnection, touchLlmConnection, isCompatProvider, isAnthropicProvider, getDefaultModelsForConnection, getDefaultModelForConnection, type LlmConnection, type LlmConnectionWithStatus, toBedrockNativeId, fromBedrockNativeId, bedrockInferencePrefix, bedrockAuthTypeFor, normalizeProviderOptions, validateBedrockArn, isHttpUrl } from '@nexgile/shared/config'
 import { getCredentialManager } from '@nexgile/shared/credentials'
+import { usesLegacyClaudeOAuthSlot } from '@nexgile/shared/auth'
 import { rememberLastSessionChoice, setSetupDeferred } from '@nexgile/shared/config/storage'
 import {
   resolveSetupTestConnectionHint,
@@ -8,7 +9,7 @@ import {
   validateStoredBackendConnection,
 } from '@nexgile/shared/agent/backend'
 import { getModelRefreshService } from '@nexgile/server-core/model-fetchers'
-import { parseTestConnectionError, createBuiltInConnection, validateModelList, piAuthProviderDisplayName, validateSetupTestInput, setupTestRequiresApiKey, resolveCustomEndpointSetup, resolveSetupTestApiKey, maskApiKey, isMaskedApiKey, resolveCatalogProviderSetup, catalogStaticPickerModels, editionSetupError, connectionForEdition, getConnectionUsage } from '@nexgile/server-core/domain'
+import { parseTestConnectionError, createBuiltInConnection, validateModelList, piAuthProviderDisplayName, validateSetupTestInput, setupTestRequiresApiKey, resolveCustomEndpointSetup, resolveSetupTestApiKey, maskApiKey, isMaskedApiKey, resolveCatalogProviderSetup, catalogStaticPickerModels, editionSetupError, connectionForEdition, getConnectionUsage, storeSetupOAuthToken, deleteConnectionCredentials, releaseLegacyClaudeSlot } from '@nexgile/server-core/domain'
 import { homedir } from 'node:os'
 import { fetchCatalogProviderModels, getCatalogProvider } from '@nexgile/shared/config/provider-catalog'
 import { qwenCodeBaseUrl, readQwenCodeCredentials, validateVertexCredentialsJson } from '@nexgile/shared/config/provider-credentials'
@@ -380,8 +381,9 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       if (setup.credential && !isMasked) {
         const authType = pendingConnection.authType
         if (authType === 'oauth') {
-          await manager.setLlmOAuth(setup.slug, { accessToken: setup.credential })
-          deps.platform.logger?.info('Saved OAuth access token to LLM connection')
+          if (await storeSetupOAuthToken(manager, setup.slug, setup.credential)) {
+            deps.platform.logger?.info('Saved OAuth access token to LLM connection')
+          }
         } else {
           await manager.setLlmApiKey(setup.slug, setup.credential)
           deps.platform.logger?.info('Saved API key to LLM connection')
@@ -710,6 +712,8 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       if (!connection) {
         return { success: false, error: 'Connection not found', code: 'profileNotFound' }
       }
+      // Read before the delete, which can move the default to another profile
+      const wasDefault = getDefaultLlmConnection() === slug
       // deleteLlmProfile refuses the only profile and hands a shared sign-in to the profiles using it
       const result = await deleteLlmProfile(slug)
       if (!result.success) {
@@ -720,8 +724,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         // Stop any periodic model refresh timer for this connection
         getModelRefreshService().stopConnection(slug)
         // Also delete associated credentials
-        const credentialManager = getCredentialManager()
-        await credentialManager.deleteLlmCredentials(slug)
+        await deleteConnectionCredentials(getCredentialManager(), connection, wasDefault)
         deps.platform.logger?.info(`LLM connection deleted: ${slug}`)
       }
       return { success }
@@ -779,8 +782,13 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       const target = getLlmConnection(slug)
       const editionError = target ? editionSetupError(target) : null
       if (editionError) return { success: false, error: editionError }
+      const manager = getCredentialManager()
+      const previousSlug = getDefaultLlmConnection()
+      const previous = previousSlug ? getLlmConnection(previousSlug) : null
+      const previousUsedSlot = previous ? await usesLegacyClaudeOAuthSlot(manager, previous.slug) : false
       const success = setDefaultLlmConnection(slug)
       if (success) {
+        await releaseLegacyClaudeSlot(manager, previous, previousUsedSlot, slug)
         deps.platform.logger?.info(`Global default LLM connection set to: ${slug}`)
         // Choosing a default is a choice too (COW-04): the next new chat starts on it, with its own
         // model and effort, rather than on the connection a chat used last

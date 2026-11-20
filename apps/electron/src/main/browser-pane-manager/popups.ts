@@ -11,7 +11,16 @@ import { originOf, isSignInPopupUrl } from './sign-in-popups'
 import type { BrowserInstance } from './types'
 import type { BrowserPaneManager } from '../browser-pane-manager'
 
+/**
+ * Keep a browser window or popup out of the macOS Window menu, which lists the app windows
+ * (`menu.ts`). These windows carry no title of their own, so they would show as the app's name.
+ */
+export function excludeFromWindowsMenu(window: BrowserWindow): void {
+  if (process.platform === 'darwin') window.excludedFromShownWindowsMenu = true
+}
+
 export function registerPopupWindow(this: BrowserPaneManager, parentInstance: BrowserInstance, popupWindow: BrowserWindow, sourceUrl?: string): void {
+  excludeFromWindowsMenu(popupWindow)
   const popupWcId = popupWindow.webContents.id
   this.popupWebContentsIdByWindow.set(popupWindow, popupWcId)
   const existingParent = this.popupParentByWebContentsId.get(popupWcId)

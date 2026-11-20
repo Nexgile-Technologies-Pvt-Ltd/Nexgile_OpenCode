@@ -31,6 +31,7 @@ import { taskEditorComponents } from './task-editor'
 import { primitivesComponents } from './primitives'
 import { chatStartersComponents } from './chat-starters'
 import { artifactComponents } from './artifacts'
+import { fileLinkOpenMenuComponents } from './file-link-open-menu'
 
 export * from './types'
 
@@ -52,6 +53,7 @@ export const componentRegistry: ComponentEntry[] = [
   ...toastsComponents,
   ...slashCommandComponents,
   ...markdownComponents,
+  ...fileLinkOpenMenuComponents,
   ...iconComponents,
   ...oauthComponents,
   ...sessionListComponents,

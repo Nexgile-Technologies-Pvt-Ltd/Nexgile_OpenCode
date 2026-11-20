@@ -1,7 +1,7 @@
 import * as React from "react"
 import { useTranslation } from "react-i18next"
 import { CheckCircle2, CircleAlert, ExternalLink, Info, Sparkles, TriangleAlert } from "lucide-react"
-import { Spinner, Tooltip, TooltipContent, TooltipTrigger, UserMessageBubble } from "@nexgile/ui"
+import { Spinner, Tooltip, TooltipContent, TooltipTrigger, UserMessageBubble, type FileOpenHandler } from "@nexgile/ui"
 import { getModelById } from "@config/models"
 import { stripPiPrefixForDisplay } from "../input/model-picker-helpers"
 import { cn } from "@/lib/utils"
@@ -26,7 +26,7 @@ import { RestoreCheckpointAction, useCheckpointEdit } from "./Checkpoints"
  */
 export interface MessageBubbleProps {
   message: Message
-  onOpenFile: (path: string) => void
+  onOpenFile: FileOpenHandler
   onOpenUrl: (url: string) => void
   sessionId?: string
   /**

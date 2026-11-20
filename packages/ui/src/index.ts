@@ -120,6 +120,9 @@ export {
   MarkdownBlockSaveContext,
   type ChatSaveAsArtifact,
   type SaveBlockRequest,
+  describeFileLinkClick,
+  type FileLinkClick,
+  type FileOpenHandler,
 } from './components/markdown'
 
 // UI primitives

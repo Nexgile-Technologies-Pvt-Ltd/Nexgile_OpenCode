@@ -16,6 +16,7 @@ import type { FileAttachment } from '../utils/files.ts'
 import type { LLMQueryOptions, LLMQueryRequest, LLMQueryResult } from './llm-tool.ts'
 import { debug } from '../utils/debug.ts'
 import { PendingSteers } from './backend/claude/pending-steers.ts'
+import type { ClaudeAuthFailure } from './backend/claude/auth-failure.ts'
 import type { RedirectMetadata, PendingSteer } from './backend/types.ts'
 import { resolveKeepBackgroundTasksAlive, type PushableInputStream } from './backend/claude/persistent-input.ts'
 import type { LiveMcpServers } from './backend/claude/live-mcp-servers.ts'
@@ -193,6 +194,10 @@ export class ClaudeAgent extends BaseAgent {
 
   /** Accepted text steers, owned by the foreground turn. */
   pendingSteers = new PendingSteers();
+  /** Why the last postInit() could not resolve this connection's credentials; null once it could (lifecycle.ts). */
+  authFailure: ClaudeAuthFailure | null = null;
+  /** This connection's credentials and endpoint for its CLI processes: the last successful postInit()'s, else config.connectionEnv. */
+  connectionEnv: Record<string, string> | null = null;
   /** Isolated execution for the SDK's Bash tool (issue #11): network policy proxy and path rules. */
   private sessionSandbox: SessionSandbox | null = null;
 
@@ -408,6 +413,7 @@ export class ClaudeAgent extends BaseAgent {
 
     this.isHeadless = config.isHeadless ?? false;
     this.automationSystem = config.automationSystem;
+    this.connectionEnv = config.connectionEnv ?? null;
 
     // Initialize event adapter for SDK message → AgentEvent conversion
     this.eventAdapter = new ClaudeEventAdapter({
@@ -472,6 +478,11 @@ export class ClaudeAgent extends BaseAgent {
 
   override postInit(): Promise<PostInitResult> {
     return lifecycle.postInit.call(this)
+  }
+
+  /** Fail closed: see lifecycle.recheckAuthFailure. Returns what still fails, or null. */
+  recheckAuthFailure(): Promise<ClaudeAuthFailure | null> {
+    return lifecycle.recheckAuthFailure.call(this)
   }
 
   // Config watcher methods (startConfigWatcher, stopConfigWatcher) are now inherited from BaseAgent

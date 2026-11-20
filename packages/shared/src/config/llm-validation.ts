@@ -30,9 +30,6 @@ export interface LlmValidationConfig {
   routeEnv?: Record<string, string>;
 }
 
-/** Selection vars of the Claude Agent SDK's cloud routes; one route's test must never take another's. */
-const CLAUDE_ROUTE_SELECTION_ENV_KEYS = ['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY'] as const;
-
 export interface LlmValidationResult {
   success: boolean;
   error?: string;
@@ -53,44 +50,33 @@ export async function validateAnthropicConnection(
 ): Promise<LlmValidationResult> {
   debug('[llm-validation] Validating connection', { model: config.model, hasApiKey: !!config.apiKey, hasOAuth: !!config.oauthToken, baseUrl: config.baseUrl, routeEnvKeys: config.routeEnv ? Object.keys(config.routeEnv) : undefined });
 
-  // Build env overrides for credentials — avoids mutating process.env
-  const envOverrides: Record<string, string> = {};
-
-  if (config.apiKey && config.useAuthToken) {
-    // The key as `Authorization: Bearer` instead of x-api-key (PRV-02)
-    envOverrides.ANTHROPIC_AUTH_TOKEN = config.apiKey;
-    envOverrides.ANTHROPIC_API_KEY = '';
-    envOverrides.CLAUDE_CODE_OAUTH_TOKEN = '';
-  } else if (config.apiKey) {
-    envOverrides.ANTHROPIC_API_KEY = config.apiKey;
-    // Clear OAuth to avoid conflicts
-    envOverrides.CLAUDE_CODE_OAUTH_TOKEN = '';
-    envOverrides.ANTHROPIC_AUTH_TOKEN = '';
-  } else if (config.oauthToken) {
-    envOverrides.CLAUDE_CODE_OAUTH_TOKEN = config.oauthToken;
-    // Clear API key to avoid conflicts
-    envOverrides.ANTHROPIC_API_KEY = '';
-    envOverrides.ANTHROPIC_AUTH_TOKEN = '';
+  // Without credentials the CLI would sign in with the user's own Claude Code login.
+  if (!config.apiKey && !config.oauthToken && !config.routeEnv) {
+    return { success: false, error: 'No API key or OAuth token to validate' };
   }
 
-  if (config.baseUrl) {
-    envOverrides.ANTHROPIC_BASE_URL = config.baseUrl;
-  }
-
+  // Only the credentials under test, without mutating process.env: the CLI starts without any
+  // Claude auth variable from it (CLAUDE_AUTH_ENV_KEYS), such as another session's endpoint or
+  // token, or another route's selection.
+  let connectionEnv: Record<string, string>;
   if (config.routeEnv) {
-    envOverrides.ANTHROPIC_API_KEY = '';
-    envOverrides.ANTHROPIC_AUTH_TOKEN = '';
-    envOverrides.CLAUDE_CODE_OAUTH_TOKEN = '';
-    envOverrides.ANTHROPIC_BASE_URL = '';
-    for (const key of CLAUDE_ROUTE_SELECTION_ENV_KEYS) envOverrides[key] = '';
-    Object.assign(envOverrides, config.routeEnv);
+    // A cloud route (Microsoft Foundry, Vertex AI) brings its whole routing env instead of a key
+    connectionEnv = { ...config.routeEnv };
+  } else {
+    connectionEnv = config.apiKey
+      // The key as `Authorization: Bearer` instead of x-api-key (PRV-02)
+      ? (config.useAuthToken ? { ANTHROPIC_AUTH_TOKEN: config.apiKey } : { ANTHROPIC_API_KEY: config.apiKey })
+      : { CLAUDE_CODE_OAUTH_TOKEN: config.oauthToken! };
+    if (config.baseUrl) {
+      connectionEnv.ANTHROPIC_BASE_URL = config.baseUrl;
+    }
   }
 
   const abortController = new AbortController();
 
   try {
     const options = {
-      ...getTextCompletionOptions(envOverrides),
+      ...getTextCompletionOptions(undefined, connectionEnv),
       model: config.model,
       maxTurns: 1,
       abortController,

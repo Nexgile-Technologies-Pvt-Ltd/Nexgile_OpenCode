@@ -44,10 +44,12 @@ export async function runMiniCompletion(this: ClaudeAgent, prompt: string): Prom
   if (!this.config.miniModel) {
     throw new Error('ClaudeAgent.runMiniCompletion: config.miniModel is required');
   }
+  const authFailure = await this.recheckAuthFailure();
+  if (authFailure) throw new Error(authFailure.warning);
   const model = this.config.miniModel;
 
   const options = {
-    ...getTextCompletionOptions(this.config.envOverrides),
+    ...getTextCompletionOptions(this.config.envOverrides, this.connectionEnv ?? undefined),
     model,
     maxTurns: 1,
     systemPrompt: 'Reply with ONLY the requested text. No explanation.', // Minimal - no Claude Code preset
@@ -145,6 +147,8 @@ export async function generateBranchFallbackContext(this: ClaudeAgent): Promise<
 // ============================================================
 
 export async function queryLlm(this: ClaudeAgent, request: LLMQueryRequest, queryOptions?: LLMQueryOptions): Promise<LLMQueryResult> {
+  const authFailure = await this.recheckAuthFailure();
+  if (authFailure) throw new Error(authFailure.warning);
   const model = request.model ?? this.config.miniModel ?? getDefaultSummarizationModel();
   const signal = queryOptions?.signal;
   if (signal?.aborted) throw llmQueryAbortError();
@@ -154,7 +158,7 @@ export async function queryLlm(this: ClaudeAgent, request: LLMQueryRequest, quer
   signal?.addEventListener('abort', onAbort, { once: true });
 
   const options = {
-    ...getTextCompletionOptions(this.config.envOverrides),
+    ...getTextCompletionOptions(this.config.envOverrides, this.connectionEnv ?? undefined),
     model,
     // Reasoning-model outputs (Opus extended thinking) can span multiple SDK-counted
     // turns even with no tools exposed. Tool surface here is empty (only the SDK's own

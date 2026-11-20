@@ -94,12 +94,14 @@ import {
   JSONPreviewOverlay,
   type ImageContextAction,
   type ImageContextSource,
+  type FileLinkClick,
 } from '@nexgile/ui'
 import { DeliverablePreviewOverlay } from '@/components/deliverables/DeliverablePreviewOverlay'
 import { useLinkInterceptor, type FilePreviewState } from '@/hooks/useLinkInterceptor'
 import { useTransportConnectionState } from '@/hooks/useTransportConnectionState'
 import { useStaleSessionRecovery } from '@/hooks/useStaleSessionRecovery'
 import { TransportConnectionBanner, shouldShowTransportConnectionBanner } from '@/components/app-shell/TransportConnectionBanner'
+import { FileLinkActionMenu } from '@/components/app-shell/FileLinkActionMenu'
 import {
   markBackgroundTaskSignal,
   markLiveBackgroundTasksOrphaned,
@@ -1879,6 +1881,8 @@ export default function App() {
     readFile: (path) => window.electronAPI.readFile(path),
     readFileDataUrl: (path) => window.electronAPI.readFileDataUrl(path),
     readFileBinary: (path) => window.electronAPI.readFileBinary(path),
+    // Desktop only (the Web UI was removed): a file link offers the open menu.
+    fileLinkMenu: true,
   })
 
   const connectionState = useTransportConnectionState()
@@ -1921,12 +1925,13 @@ export default function App() {
     : undefined, [windowWorkspaceId, focusedSessionId, artifactsEnabled])
 
   const openFilePreview = linkInterceptor.handleOpenFile
-  const handleOpenFile = useCallback((path: string) => {
+  // `click` is set for a file-link click: the link interceptor offers the open menu there
+  const handleOpenFile = useCallback((path: string, click?: FileLinkClick) => {
     if (focusedSessionId && isMarkdownReviewPath(path)) {
       const event = new CustomEvent(OPEN_SPEC_PREVIEW, { cancelable: true, detail: { sessionId: focusedSessionId, filePath: path } })
       if (!window.dispatchEvent(event)) return Promise.resolve()
     }
-    return openFilePreview(path)
+    return openFilePreview(path, click)
   }, [focusedSessionId, openFilePreview])
 
   // Nexgile docs links and Help > Documentation open the bundled page in the preview overlay
@@ -1941,9 +1946,10 @@ export default function App() {
   const handleOpenUrl = linkInterceptor.handleOpenUrl
 
   // Library items and delivered files open rendered or previewed in the app (ART-02 #235)
+  const previewFile = linkInterceptor.previewFile
   const handleOpenDeliverable = useCallback((path: string) => {
-    void openFilePreview(path, { intent: 'deliverable' })
-  }, [openFilePreview])
+    void previewFile(path, { intent: 'deliverable' })
+  }, [previewFile])
 
   const handleOpenSettings = useCallback(() => {
     navigate(routes.view.settings())
@@ -2411,6 +2417,15 @@ export default function App() {
             />
             </AppShellProvider>
           )}
+
+          {/* File-link menu — opened by the link interceptor when a local file link is clicked */}
+          <FileLinkActionMenu
+            menu={linkInterceptor.fileLinkMenu}
+            onClose={linkInterceptor.closeFileLinkMenu}
+            onOpenExternal={linkInterceptor.openFileExternal}
+            onPreview={linkInterceptor.previewFile}
+            onReveal={linkInterceptor.showInFolder}
+          />
         </NavigationProvider>
         </TooltipProvider>
         </ModalProvider>
