@@ -699,7 +699,12 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   const TypeIcon = artifactTypeIcon(config.type)
   const updated = artifactTime(config.updatedAt)
   const byline = [
-    config.provenance?.createdBy === 'user' ? t('artifacts.viewer.byYou') : t('artifacts.viewer.byAgent'),
+    // An artifact opened from someone's copy (ART-41) was not made by the person or their agent
+    config.shared
+      ? (config.shared.from ? t('artifacts.viewer.sharedBy', { name: config.shared.from }) : t('artifacts.viewer.sharedWithYou'))
+      : config.origin === 'imported'
+        ? t('artifacts.viewer.imported')
+        : config.provenance?.createdBy === 'user' ? t('artifacts.viewer.byYou') : t('artifacts.viewer.byAgent'),
     updated ? t('artifacts.viewer.updatedAgo', { age: formatShortAge(updated) }) : null,
   ].filter(Boolean).join(' · ')
 
