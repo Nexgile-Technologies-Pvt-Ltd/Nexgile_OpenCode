@@ -95,11 +95,32 @@ export function inTab(artifact: ArtifactConfig, tab: GalleryTab): boolean {
 
 const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
-/** Every word of `query` is in the name or the description. An empty query matches everything. */
-export function matchesQuery(artifact: ArtifactConfig, query: string): boolean {
+/**
+ * The words a person searches a type by, as well as its name: "deck" found no slide deck when the
+ * search read only names and descriptions.
+ */
+export const TYPE_SEARCH_WORDS: Partial<Record<string, string>> = {
+  doc: 'doc document',
+  code: 'code',
+  html: 'html page web app',
+  svg: 'svg image picture',
+  mermaid: 'mermaid diagram flowchart chart',
+  slides: 'slides slide deck presentation',
+  design: 'design mockup',
+  sheet: 'sheet spreadsheet table',
+  data: 'data dashboard chart',
+  whiteboard: 'whiteboard',
+}
+
+/**
+ * Every word of `query` is in the name, the description or the type (its id, its label as the app
+ * shows it, and `TYPE_SEARCH_WORDS`). An empty query matches everything.
+ */
+export function matchesQuery(artifact: ArtifactConfig, query: string, typeLabel?: string): boolean {
   const words = fold(query).split(/\s+/).filter(Boolean)
   if (words.length === 0) return true
-  const haystack = fold(`${artifact.name ?? ''}\n${artifact.description ?? ''}`)
+  const type = `${artifact.type ?? ''} ${TYPE_SEARCH_WORDS[artifact.type] ?? ''} ${typeLabel ?? ''}`
+  const haystack = fold(`${artifact.name ?? ''}\n${artifact.description ?? ''}\n${type}`)
   return words.every(word => haystack.includes(word))
 }
 
@@ -114,7 +135,7 @@ export function inDateRange(artifact: ArtifactConfig, range: GalleryDateRange, n
 }
 
 /** What the tab, the search and the filters keep, in the list's order. */
-export function filterGallery(list: readonly ArtifactConfig[], state: GalleryState, now: number = Date.now()): ArtifactConfig[] {
+export function filterGallery(list: readonly ArtifactConfig[], state: GalleryState, now: number = Date.now(), typeLabelOf?: (type: string) => string): ArtifactConfig[] {
   const types = new Set(state.types)
   const projects = new Set(state.projectIds)
   const madeIn = new Set(state.madeIn)
@@ -127,7 +148,7 @@ export function filterGallery(list: readonly ArtifactConfig[], state: GallerySta
     }
     if (madeIn.size && !madeIn.has(madeInOf(artifact))) return false
     if (!inDateRange(artifact, state.dateRange, now)) return false
-    return matchesQuery(artifact, state.query)
+    return matchesQuery(artifact, state.query, typeLabelOf?.(artifact.type))
   })
 }
 
@@ -146,8 +167,8 @@ export function sortGallery(list: readonly ArtifactConfig[], sort: GallerySort):
 }
 
 /** The gallery's items: filtered, then sorted. */
-export function galleryItems(list: readonly ArtifactConfig[], state: GalleryState, now: number = Date.now()): ArtifactConfig[] {
-  return sortGallery(filterGallery(list, state, now), state.sort)
+export function galleryItems(list: readonly ArtifactConfig[], state: GalleryState, now: number = Date.now(), typeLabelOf?: (type: string) => string): ArtifactConfig[] {
+  return sortGallery(filterGallery(list, state, now, typeLabelOf), state.sort)
 }
 
 /** How many each tab holds. */

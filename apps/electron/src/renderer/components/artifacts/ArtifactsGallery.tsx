@@ -225,7 +225,7 @@ export function ArtifactsGallery() {
   const scrollRef = React.useRef<HTMLDivElement | null>(null)
 
   const counts = React.useMemo(() => tabCounts(artifacts), [artifacts])
-  const items = React.useMemo(() => galleryItems(artifacts, state), [artifacts, state])
+  const items = React.useMemo(() => galleryItems(artifacts, state, Date.now(), type => typeLabel(type as ArtifactType)), [artifacts, state, typeLabel])
   const filterKey = `${state.tab}|${state.query}|${state.types}|${state.projectIds}|${state.madeIn}|${state.dateRange}|${state.sort}|${state.view}`
   const { count, sentinelRef } = useLazyCount(items.length, filterKey, scrollRef)
   const shown = items.slice(0, count)

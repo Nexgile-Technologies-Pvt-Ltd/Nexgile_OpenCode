@@ -75,6 +75,13 @@ describe('search', () => {
     expect(filterGallery(list, state({ query: 'LAUNCH beta' }), NOW).map(a => a.id)).toEqual(['l'])
     expect(matchesQuery(cafe, 'cafe')).toBe(true)
     expect(matchesQuery(other, '   ')).toBe(true)
+    // The type counts too: its id, the words people use for it, and its label as shown
+    const deck = { ...cafe, type: 'slides', name: 'Introducing Artifacts', description: 'A team briefing.' } as typeof cafe
+    expect(matchesQuery(deck, 'deck')).toBe(true)
+    expect(matchesQuery(deck, 'slides artifacts')).toBe(true)
+    expect(matchesQuery(deck, 'dashboard')).toBe(false)
+    expect(matchesQuery({ ...deck, type: 'data' } as typeof cafe, 'dashboard')).toBe(true)
+    expect(matchesQuery({ ...deck, type: 'mermaid' } as typeof cafe, 'Diagramm', 'Diagramm')).toBe(true)
     expect(filterGallery(list, state({ query: 'zebra' }), NOW)).toEqual([])
   })
 })
