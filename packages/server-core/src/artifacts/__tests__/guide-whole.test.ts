@@ -19,8 +19,8 @@ import { buildArtifactToolCallbacks, defaultArtifactQuickstart } from '../tool-c
 const registry = getSessionToolRegistry()
 const DOCS_DIR = join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'resources', 'docs')
 const TOOL = 'mcp__session__create_artifact'
-/** 200k: Claude; 128k: GPT-4o-class and DeepSeek on most gateways */
-const WINDOWS = [200_000, 128_000]
+/** 200k: Claude; 128k: GPT-4o-class and DeepSeek on most gateways; 64k: smaller local and gateway models */
+const WINDOWS = [200_000, 128_000, 64_000]
 
 let root: string
 
