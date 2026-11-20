@@ -72,7 +72,7 @@ test('memory settings returns to the same empty chat without deleting it', async
   await expect(composer(window)).toBeVisible()
   const chatUrl = window.url()
   const emptyChatId = await window.evaluate(async () => {
-    const sessions = await window.electronAPI.getSessions()
+    const sessions = await (globalThis as unknown as { electronAPI: { getSessions(): Promise<Array<{ id: string }>> } }).electronAPI.getSessions()
     return sessions.find(session => decodeURIComponent(location.href).includes(session.id))?.id
   })
   expect(emptyChatId).toBeTruthy()
@@ -100,7 +100,7 @@ test('memory settings returns to the same empty chat without deleting it', async
 
   // Actually leaving an empty chat still removes it from Recents.
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await expect.poll(() => window.evaluate(async id => (await window.electronAPI.getSessions()).some(session => session.id === id), emptyChatId)).toBe(false)
+  await expect.poll(() => window.evaluate(async id => (await (globalThis as unknown as { electronAPI: { getSessions(): Promise<Array<{ id: string }>> } }).electronAPI.getSessions()).some(session => session.id === id), emptyChatId)).toBe(false)
   await window.locator('[data-tutorial="new-chat-button"]').first().click()
   await runCommand(window, 'MEMORY_SETTINGS_RETURN_TEST')
   await expect(transcriptMessage(window, REPLY)).toBeVisible({ timeout: 60_000 })
