@@ -19,7 +19,7 @@ GitHub-flavoured Markdown, nothing else: no HTML, no front matter.
 - **Sections with headings.** Every section starts with a `##` heading that names its content ("Rollout plan", not "Section 3").
 - **No wall of bullets.** Argue in sentences; use a list only for items that are parallel. A section that is only nested bullets reads as notes, not a document.
 - **One idea per paragraph**, about 3 to 5 sentences.
-- **A diagram only when it shows a mechanism** (see the artifacts guide, Diagrams), and validate Mermaid with `mermaid_validate` before you save.
+- **A diagram only when it shows a mechanism** (see the artifacts guide, Diagrams), and validate Mermaid with `mermaid_validate` before you save. The app draws `flowchart`, `sequenceDiagram`, `stateDiagram-v2`, `classDiagram`, `erDiagram` and `xychart-beta`; a `gantt`, `timeline`, `journey`, `pie` or `mindmap` block shows as an error in the doc, so put a schedule in a table instead.
 - **Real content.** No "TBD" sections in a finished doc and no lorem ipsum.
 - Make the doc first and fill it in place when it is long: write the title, summary and section headings, then fill a section or two per update, so the person watches it fill.
 - Your reply is one line that names the doc. Do not repeat the doc in the chat.
