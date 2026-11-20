@@ -48,7 +48,7 @@ import { ArtifactSidePanel } from '@/components/artifacts/ArtifactSidePanel'
 import { ArtifactPanelContext } from '@/components/artifacts/artifact-open'
 import { SaveAsArtifactProvider } from '@/components/artifacts/SaveAsArtifact'
 import { useArtifactSidePanel } from '@/components/artifacts/useArtifactSidePanel'
-import { sidePaneToClose, type SidePaneTurnsState } from '@/components/artifacts/side-pane-turns'
+import { artifactToBringBack, nextDisplacedArtifact, sidePaneToClose, type DisplacedArtifact, type SidePaneTurnsState } from '@/components/artifacts/side-pane-turns'
 import { dispatchFocusInputEvent } from '@/components/app-shell/input/focus-input-events'
 
 // The terminal (xterm) loads on first use, not at startup
@@ -273,13 +273,29 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   // The artifact panel and the browser take turns beside the chat: the one opened last stays
   const closeArtifactPanel = artifactPanel.close
   const sidePanesBefore = React.useRef<SidePaneTurnsState>({ artifactId: artifactPanelId ?? null, browserOpen: browserDockOpen })
+  // An artifact the agent's browser pushed aside mid-turn comes back when the turn ends
+  const turnProcessing = !!session?.isProcessing
+  const displacedArtifact = React.useRef<DisplacedArtifact | null>(null)
+  const turnProcessingBefore = React.useRef(turnProcessing)
   React.useEffect(() => {
+    const before = sidePanesBefore.current
     const now: SidePaneTurnsState = { artifactId: artifactPanelId ?? null, browserOpen: browserDockOpen }
-    const close = sidePaneToClose(sidePanesBefore.current, now)
+    const close = sidePaneToClose(before, now)
     sidePanesBefore.current = now
+    displacedArtifact.current = nextDisplacedArtifact(displacedArtifact.current, before, now, close, turnProcessing)
     if (close === 'browser') closeBrowserDock()
     else if (close === 'artifact') closeArtifactPanel()
-  }, [artifactPanelId, browserDockOpen, closeBrowserDock, closeArtifactPanel])
+  }, [artifactPanelId, browserDockOpen, closeBrowserDock, closeArtifactPanel, turnProcessing])
+  const panelOpener = artifactPanel.opener
+  React.useEffect(() => {
+    const wasProcessing = turnProcessingBefore.current
+    turnProcessingBefore.current = turnProcessing
+    const bringBack = artifactToBringBack(displacedArtifact.current, sidePanesBefore.current, wasProcessing, turnProcessing)
+    if (!bringBack || !panelOpener) return
+    displacedArtifact.current = null
+    closeBrowserDock()
+    panelOpener.open({ id: bringBack }, { focus: false })
+  }, [turnProcessing, panelOpener, closeBrowserDock])
 
   // The session details panel (as in Claude Code): one choice for every chat, open by default;
   // it gives way to the browser, side question and Source Control panes

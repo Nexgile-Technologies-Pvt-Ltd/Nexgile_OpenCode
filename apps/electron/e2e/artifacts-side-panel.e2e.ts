@@ -30,6 +30,9 @@ function chatTurn(text: string): FakeToolCall[] | undefined {
   if (text.includes('PANEL_PLAN')) {
     return [{ name: T('create_artifact'), arguments: { type: 'doc', name: 'Launch plan', description: 'The one-page launch plan for the beta.', icon: 'list', content: PLAN_V1 } }]
   }
+  if (text.includes('PANEL_BROWSE')) {
+    return [{ name: T('browser_tool'), arguments: { command: ['navigate', 'about:blank'] } }]
+  }
   if (text.includes('PANEL_RISKS')) {
     return [{ name: T('update_artifact'), arguments: { id: planId, base: 1, content: PLAN_V2, changeNote: 'Added risks' } }]
   }
@@ -40,7 +43,8 @@ function responder(body: any): FakeTurn | undefined {
   if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
   const messages: any[] = Array.isArray(body?.messages) ? body.messages : []
   const last = messages[messages.length - 1]
-  if (last?.role === 'tool') return { content: 'Done. The artifact is beside the chat.' }
+  // The browser check's turn lasts a few seconds, so the test sees the browser while the agent works
+  if (last?.role === 'tool') return { content: 'Done. The artifact is beside the chat.', ...(JSON.stringify(messages).includes('PANEL_BROWSE') ? { delayMs: 4000 } : {}) }
   if (last?.role !== 'user') return undefined
   const calls = chatTurn(lastUserText(body))
   return calls ? { toolCalls: calls } : undefined
@@ -173,6 +177,22 @@ test('ART-22: the artifact panel beside the chat', async ({ launch }) => {
   await expect(panel(window)).toHaveCount(0)
   await window.getByRole('button', { name: 'Browser', exact: true }).click()
   await expect(browser).toHaveCount(0)
+  // The agent's browser, opened mid-turn over the artifact, gives the artifact back when the turn ends
+  await card.getByRole('button', { name: 'Open Launch plan' }).click()
+  await expect(panel(window)).toBeVisible()
+  await sendWithEnter(window, 'Check the plan in the browser PANEL_BROWSE')
+  const allow = window.getByRole('button', { name: 'Allow', exact: true })
+  await expect(browser.or(allow).first()).toBeVisible({ timeout: 60_000 })
+  if (await allow.isVisible()) await allow.click()
+  await expect(browser).toBeVisible({ timeout: 30_000 })
+  await expect(panel(window)).toHaveCount(0)
+  await expect(transcriptMessage(window, 'Done. The artifact is beside the chat.').last()).toBeVisible({ timeout: 30_000 })
+  await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible({ timeout: 30_000 })
+  await expect(panel(window)).toBeVisible()
+  await expect(panel(window)).toHaveAttribute('data-artifact-id', planId)
+  await expect(browser).toHaveCount(0)
+  await panel(window).locator('[data-panel-header]').getByRole('button', { name: 'Close artifact', exact: true }).click()
+  await expect(panel(window)).toHaveCount(0)
 
   // 4. A card opens the panel (keyboard in the panel); a resize is kept across a reload
   await card.getByRole('button', { name: 'Open Launch plan' }).click()
