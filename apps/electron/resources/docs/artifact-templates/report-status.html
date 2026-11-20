@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlas Migration Status</title>
+<meta name="description" content="Weekly status of the Atlas data-centre migration with progress, budget, the next milestones, risks and owners.">
+<!-- Template: report-status · style: nordic. Swap the style by changing the first link (kit:styles/<style>.css). -->
+<link rel="stylesheet" href="kit:styles/nordic.css">
+<link rel="stylesheet" href="kit:ui.css">
+<style>
+  /* layout: status header with the overall rating, three figure cards, milestones beside risks, then owners */
+  body { background: var(--paper); }
+  .head { display: grid; gap: var(--space-5); grid-template-columns: minmax(0, 1fr) auto; align-items: end; padding-block: var(--space-7) var(--space-6); }
+  .rating { display: grid; gap: var(--space-1); justify-items: end; text-align: right; }
+  .pair { display: grid; gap: var(--space-5); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-top: var(--space-5); }
+  .risk { display: grid; gap: var(--space-1); padding-block: var(--space-3); border-bottom: 1px solid var(--rule); }
+  .risk:last-child { border-bottom: 0; }
+  .owner { display: flex; flex-direction: row; gap: var(--space-3); align-items: center; }
+  @media (max-width: 820px) { .head, .pair { grid-template-columns: minmax(0, 1fr); } .rating { justify-items: start; text-align: left; } }
+</style>
+</head>
+<body class="ui">
+<main class="ui-container">
+  <header class="head">
+    <div class="ui-stack" style="--gap: var(--space-2)">
+      <span class="ui-eyebrow">Atlas data-centre migration · week 14 of 20</span>
+      <h1 class="ui-h1">On track for the payments cut-over on 12 December</h1>
+      <p class="ui-muted">Status for the steering group, Friday 20 November 2026.</p>
+    </div>
+    <div class="rating"><span class="ui-kpi-label">Overall</span><span class="ui-badge ui-badge--dot" data-tone="warn">Amber: two risks to watch</span></div>
+  </header>
+
+  <section class="ui-kpis" aria-label="Progress">
+    <article class="ui-kpi ui-kpi--ring"><div class="ui-ring" style="--value: 69">69%</div><div class="ui-stack" style="--gap: 4px"><span class="ui-kpi-label">Services migrated</span><span class="ui-kpi-value" style="font-size: 26px">62 of 90</span><span class="ui-kpi-foot">plan for week 14: 60</span></div></article>
+    <article class="ui-kpi">
+      <span class="ui-kpi-label">Budget spent</span>
+      <span class="ui-kpi-value">$2.4M <small>of $3.1M</small></span>
+      <div class="ui-progress" data-tone="warn" style="--value: 77" role="img" aria-label="77% of budget spent at 70% of the timeline"></div>
+      <span class="ui-kpi-foot">77% spent at 70% of the timeline</span>
+    </article>
+    <article class="ui-kpi">
+      <span class="ui-kpi-label">Rollbacks this month</span>
+      <span class="ui-kpi-value">3</span>
+      <span class="ui-kpi-foot"><span class="ui-delta" data-trend="down" data-tone="good">2</span> fewer than October</span>
+    </article>
+  </section>
+
+  <div class="pair">
+    <section class="ui-card" aria-labelledby="ms-title">
+      <h2 class="ui-card-title" id="ms-title">Milestones</h2>
+      <ol class="ui-timeline">
+        <li data-state="done"><span class="ui-timeline-when">30 Oct · done</span><strong>Storage tier moved</strong></li>
+        <li data-state="done"><span class="ui-timeline-when">13 Nov · done</span><strong>Customer API moved, one rollback</strong></li>
+        <li><span class="ui-timeline-when">12 Dec · next</span><strong>Payments cut-over</strong><p class="ui-muted ui-small">Dry run on 5 Dec. Owner: Marco.</p></li>
+        <li data-state="todo"><span class="ui-timeline-when">22 Jan</span><strong>Old data centre switched off</strong></li>
+      </ol>
+    </section>
+    <section class="ui-card" aria-labelledby="risk-title">
+      <h2 class="ui-card-title" id="risk-title">Risks</h2>
+      <div class="risk"><span class="ui-badge" data-tone="bad">High</span><strong>The legacy Oracle licence ends 31 December</strong><span class="ui-muted ui-small">If payments slip past 24 Dec we need a one-month extension ($140K). Decision by 1 Dec.</span></div>
+      <div class="risk"><span class="ui-badge" data-tone="warn">Medium</span><strong>Two engineers on leave in December</strong><span class="ui-muted ui-small">Cover agreed with the platform team for 14–31 Dec.</span></div>
+      <div class="risk"><span class="ui-badge" data-tone="neutral">Low</span><strong>Budget runs 7 points ahead of time</strong><span class="ui-muted ui-small">Front-loaded hardware; forecast still lands at $3.0M.</span></div>
+    </section>
+  </div>
+
+  <section class="ui-section--tight" aria-labelledby="own-title" style="padding-block: var(--space-6) var(--space-8)">
+    <h2 class="ui-h4" id="own-title" style="margin-bottom: var(--space-4)">Owners</h2>
+    <div class="ui-grid-auto" style="--min: 220px">
+      <div class="ui-card ui-card--flat owner"><span class="ui-avatar">PR</span><div><strong>Priya</strong><p class="ui-muted ui-small">Infrastructure</p></div></div>
+      <div class="ui-card ui-card--flat owner"><span class="ui-avatar">MA</span><div><strong>Marco</strong><p class="ui-muted ui-small">Payments</p></div></div>
+      <div class="ui-card ui-card--flat owner"><span class="ui-avatar">LE</span><div><strong>Lena</strong><p class="ui-muted ui-small">Data</p></div></div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

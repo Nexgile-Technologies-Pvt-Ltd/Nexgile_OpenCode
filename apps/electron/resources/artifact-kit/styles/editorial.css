@@ -1,0 +1,208 @@
+/*
+ * Nexgile design style "Editorial" (kit:styles/editorial.css, ART-52). Magazine feature: a confident serif, wide margins, oxblood accent, quiet rules.
+ * Use it for: Articles, explainers, essays, case studies, reports people read end to end.
+ * Link it with kit:ui.css. Written from packages/shared/src/artifacts/design-styles.ts by
+ * scripts/build-design-kit.ts: do not edit by hand.
+ */
+
+@font-face {
+	font-family: "Fraunces";
+	font-style: normal;
+	font-weight: 100 900;
+	font-display: swap;
+	src: url(../fonts/fraunces-latin-wght-normal.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "Fraunces";
+	font-style: italic;
+	font-weight: 100 900;
+	font-display: swap;
+	src: url(../fonts/fraunces-latin-wght-italic.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "Source Serif 4";
+	font-style: normal;
+	font-weight: 200 900;
+	font-display: swap;
+	src: url(../fonts/source-serif-4-latin-wght-normal.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "Source Serif 4";
+	font-style: italic;
+	font-weight: 200 900;
+	font-display: swap;
+	src: url(../fonts/source-serif-4-latin-wght-italic.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "IBM Plex Mono";
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url(../fonts/ibm-plex-mono-latin-400-normal.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "IBM Plex Mono";
+	font-style: normal;
+	font-weight: 500;
+	font-display: swap;
+	src: url(../fonts/ibm-plex-mono-latin-500-normal.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "IBM Plex Mono";
+	font-style: normal;
+	font-weight: 700;
+	font-display: swap;
+	src: url(../fonts/ibm-plex-mono-latin-700-normal.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "IBM Plex Mono";
+	font-style: italic;
+	font-weight: 400;
+	font-display: swap;
+	src: url(../fonts/ibm-plex-mono-latin-400-italic.woff2) format("woff2");
+}
+
+:root {
+	--style: "editorial";
+	--font-display: "Fraunces", Georgia, "Times New Roman", serif;
+	--font-text: "Source Serif 4", Georgia, "Times New Roman", serif;
+	--font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+	--display-weight: 600;
+	--display-tracking: -0.015em;
+	--radius-sm: 2px;
+	--radius-md: 4px;
+	--radius-lg: 6px;
+	--radius-pill: 999px;
+	--space-1: 5px;
+	--space-2: 9px;
+	--space-3: 14px;
+	--space-4: 19px;
+	--space-5: 28px;
+	--space-6: 38px;
+	--space-7: 57px;
+	--space-8: 76px;
+	--space-9: 113px;
+	--border-width: 1px;
+	--motif: none;
+	--motif-size: auto;
+	color-scheme: light;
+	--paper: #FBFAF7;
+	--surface: #FFFFFF;
+	--well: #F2EFE8;
+	--ink: #1C1915;
+	--ink-muted: #5D564C;
+	--rule: #E2DCD0;
+	--accent: #8E1F2F;
+	--accent-ink: #FFFFFF;
+	--accent-soft: #F6E6E6;
+	--accent-2: #1F5C70;
+	--good: #2E6B36;
+	--good-soft: color-mix(in srgb, #2E6B36 12%, #FFFFFF);
+	--warn: #8A5A00;
+	--warn-soft: color-mix(in srgb, #8A5A00 14%, #FFFFFF);
+	--bad: #A12622;
+	--bad-soft: color-mix(in srgb, #A12622 12%, #FFFFFF);
+	--focus: #8E1F2F;
+	--chart-1: #8E1F2F;
+	--chart-2: #1F5C70;
+	--chart-3: #B07A1F;
+	--chart-4: #4E6B2E;
+	--chart-5: #6B4C8A;
+	--chart-6: #C2522D;
+	--chart-7: #3B7F8F;
+	--chart-8: #6E675E;
+	--hero-from: #F3E7DF;
+	--hero-to: #E5EDF0;
+	--hero: linear-gradient(135deg, #F3E7DF 0%, #E5EDF0 100%);
+	--mesh: radial-gradient(60% 80% at 10% 0%, rgb(243 231 223 / 0.9) 0%, transparent 70%), radial-gradient(50% 70% at 95% 10%, rgb(229 237 240 / 0.9) 0%, transparent 70%), radial-gradient(40% 60% at 60% 100%, rgb(246 230 230 / 0.9) 0%, transparent 70%);
+	--glow: radial-gradient(50% 60% at 20% 0%, rgb(142 31 47 / 0.14) 0%, transparent 70%), radial-gradient(40% 50% at 90% 20%, rgb(31 92 112 / 0.1) 0%, transparent 70%);
+	--glass: rgb(255 255 255 / 0.72);
+	--shadow-sm: none;
+	--shadow-md: none;
+	--shadow-lg: none;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) {
+		color-scheme: dark;
+		--paper: #14120F;
+		--surface: #1B1814;
+		--well: #221F1A;
+		--ink: #EFE9DF;
+		--ink-muted: #B3AA9C;
+		--rule: #353029;
+		--accent: #F08A8F;
+		--accent-ink: #1A0A0C;
+		--accent-soft: #3A1D21;
+		--accent-2: #79C2D6;
+		--good: #8FD19E;
+		--good-soft: color-mix(in srgb, #8FD19E 18%, #1B1814);
+		--warn: #F2C46D;
+		--warn-soft: color-mix(in srgb, #F2C46D 18%, #1B1814);
+		--bad: #FF8F86;
+		--bad-soft: color-mix(in srgb, #FF8F86 18%, #1B1814);
+		--focus: #F08A8F;
+		--chart-1: #F08A8F;
+		--chart-2: #79C2D6;
+		--chart-3: #E7B85C;
+		--chart-4: #A8C97F;
+		--chart-5: #C3A6E6;
+		--chart-6: #F59A72;
+		--chart-7: #7FD0C8;
+		--chart-8: #B8B0A4;
+		--hero-from: #2A1A1A;
+		--hero-to: #152429;
+		--hero: linear-gradient(135deg, #2A1A1A 0%, #152429 100%);
+		--mesh: radial-gradient(60% 80% at 10% 0%, rgb(42 26 26 / 0.75) 0%, transparent 70%), radial-gradient(50% 70% at 95% 10%, rgb(21 36 41 / 0.7) 0%, transparent 70%), radial-gradient(40% 60% at 60% 100%, rgb(58 29 33 / 0.9) 0%, transparent 70%);
+		--glow: radial-gradient(50% 60% at 20% 0%, rgb(240 138 143 / 0.22) 0%, transparent 70%), radial-gradient(40% 50% at 90% 20%, rgb(121 194 214 / 0.2) 0%, transparent 70%);
+		--glass: rgb(27 24 20 / 0.6);
+		--shadow-sm: none;
+		--shadow-md: none;
+		--shadow-lg: none;
+	}
+}
+
+:root[data-theme="dark"] {
+	color-scheme: dark;
+	--paper: #14120F;
+	--surface: #1B1814;
+	--well: #221F1A;
+	--ink: #EFE9DF;
+	--ink-muted: #B3AA9C;
+	--rule: #353029;
+	--accent: #F08A8F;
+	--accent-ink: #1A0A0C;
+	--accent-soft: #3A1D21;
+	--accent-2: #79C2D6;
+	--good: #8FD19E;
+	--good-soft: color-mix(in srgb, #8FD19E 18%, #1B1814);
+	--warn: #F2C46D;
+	--warn-soft: color-mix(in srgb, #F2C46D 18%, #1B1814);
+	--bad: #FF8F86;
+	--bad-soft: color-mix(in srgb, #FF8F86 18%, #1B1814);
+	--focus: #F08A8F;
+	--chart-1: #F08A8F;
+	--chart-2: #79C2D6;
+	--chart-3: #E7B85C;
+	--chart-4: #A8C97F;
+	--chart-5: #C3A6E6;
+	--chart-6: #F59A72;
+	--chart-7: #7FD0C8;
+	--chart-8: #B8B0A4;
+	--hero-from: #2A1A1A;
+	--hero-to: #152429;
+	--hero: linear-gradient(135deg, #2A1A1A 0%, #152429 100%);
+	--mesh: radial-gradient(60% 80% at 10% 0%, rgb(42 26 26 / 0.75) 0%, transparent 70%), radial-gradient(50% 70% at 95% 10%, rgb(21 36 41 / 0.7) 0%, transparent 70%), radial-gradient(40% 60% at 60% 100%, rgb(58 29 33 / 0.9) 0%, transparent 70%);
+	--glow: radial-gradient(50% 60% at 20% 0%, rgb(240 138 143 / 0.22) 0%, transparent 70%), radial-gradient(40% 50% at 90% 20%, rgb(121 194 214 / 0.2) 0%, transparent 70%);
+	--glass: rgb(27 24 20 / 0.6);
+	--shadow-sm: none;
+	--shadow-md: none;
+	--shadow-lg: none;
+}

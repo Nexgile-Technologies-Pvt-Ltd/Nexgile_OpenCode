@@ -18,8 +18,9 @@ import { renderArtifactPage, type ArtifactTheme } from './support/artifact-rende
 import { enterWithoutConnection } from './support/setup'
 import type { ElectronAPI } from '../src/shared/types'
 import { openPageByName } from './support/artifacts'
+import { DESIGN_TEMPLATES } from '@nexgile/shared/artifacts/design-templates'
 
-const TEMPLATES = ['report', 'one-pager', 'dashboard', 'comparison', 'tracker'] as const
+const TEMPLATES = DESIGN_TEMPLATES.map(template => template.id)
 const WIDTHS = [390, 1280] as const
 const THEMES: ArtifactTheme[] = ['light', 'dark']
 const templateHtml = (name: string) =>

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout Drop-off Study</title>
+<meta name="description" content="Findings from a study of why shoppers leave checkout, with the evidence behind each finding and what to change first.">
+<!-- Template: report-findings · style: paper. Swap the style by changing the first link (kit:styles/<style>.css). -->
+<link rel="stylesheet" href="kit:styles/paper.css">
+<link rel="stylesheet" href="kit:ui.css">
+<style>
+  /* layout: a reading column with a title block, the answer first, key numbers, numbered findings with a chart and a table, then what to do */
+  body { background: var(--paper); }
+  .title { padding-block: var(--space-8) var(--space-6); border-bottom: 1px solid var(--rule); }
+  .finding { display: grid; gap: var(--space-4); padding-block: var(--space-6); border-bottom: 1px solid var(--rule); }
+  .finding-num { font-family: var(--font-mono); font-size: 13px; color: var(--accent); letter-spacing: 0.08em; }
+  .byline { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); font-size: 14px; color: var(--ink-muted); }
+</style>
+</head>
+<body class="ui">
+<main class="ui-container ui-container--narrow">
+  <header class="title ui-stack" style="--gap: var(--space-4)">
+    <span class="ui-eyebrow">Research report · November 2026</span>
+    <h1 class="ui-display" style="font-size: clamp(36px, 6vw, 56px)">Why one in three shoppers leaves at checkout</h1>
+    <p class="ui-lead">Surprise delivery costs and a forced account cause most of the drop-off. Both are fixable this quarter.</p>
+    <div class="byline"><span>Research team: A. Moreau, J. Kim</span><span>18 interviews, 4,200 sessions, survey of 1,105</span></div>
+  </header>
+
+  <section class="ui-section--tight" aria-label="Summary">
+    <div class="ui-callout">
+      <span class="ui-callout-title">The answer in one paragraph</span>
+      <p>34% of shoppers who reach checkout leave before paying. Delivery cost shown only on the last step explains about half of that; the required account explains another fifth. Showing delivery on the product page and allowing guest checkout should bring drop-off below 25%.</p>
+    </div>
+    <div class="ui-stat-band ui-mt-6">
+      <div><span class="ui-kpi-label">Leave at checkout</span><div class="ui-kpi-value" style="font-size: 30px">34%</div></div>
+      <div><span class="ui-kpi-label">Cite delivery cost</span><div class="ui-kpi-value" style="font-size: 30px">48%</div></div>
+      <div><span class="ui-kpi-label">Cite the account</span><div class="ui-kpi-value" style="font-size: 30px">21%</div></div>
+    </div>
+  </section>
+
+  <article class="finding">
+    <span class="finding-num">FINDING 01</span>
+    <h2 class="ui-h2">Delivery cost is a surprise, and surprises lose the sale</h2>
+    <div class="ui-prose"><p>Shoppers see the delivery charge for the first time on step three. In interviews, 14 of 18 people said they would have paid it had they known earlier; it was the surprise, not the amount, that made them leave.</p></div>
+    <figure class="ui-figure">
+      <div class="ui-chart" data-chart style="--chart-height: 240px">
+        <script type="application/json">{"type":"bar","label":"Share of shoppers leaving at each checkout step, in percent","labels":["Basket","Details","Delivery","Payment"],"series":[{"name":"Leave here","values":[6,7,16,5],"highlight":[2]}],"suffix":"%"}</script>
+      </div>
+      <figcaption class="ui-muted ui-small">Shoppers who leave at each step, % of those who start checkout. The delivery step, where the charge appears, loses the most.</figcaption>
+    </figure>
+  </article>
+
+  <article class="finding">
+    <span class="finding-num">FINDING 02</span>
+    <h2 class="ui-h2">A required account stops first-time buyers</h2>
+    <div class="ui-prose"><p>Returning customers barely notice the sign-in. First-time buyers leave at three times their rate on the details step.</p></div>
+    <div class="ui-table-wrap"><table class="ui-table">
+      <thead><tr><th scope="col">Shopper</th><th scope="col" class="num">Reach details</th><th scope="col" class="num">Leave there</th><th scope="col" class="num">Rate</th></tr></thead>
+      <tbody>
+        <tr><td>First-time</td><td class="num">1,840</td><td class="num">221</td><td class="num"><strong>12.0%</strong></td></tr>
+        <tr><td>Returning</td><td class="num">2,360</td><td class="num">94</td><td class="num">4.0%</td></tr>
+      </tbody>
+    </table></div>
+  </article>
+
+  <section class="ui-section--tight" aria-labelledby="do-title" style="padding-block: var(--space-7) var(--space-8)">
+    <h2 class="ui-h2" id="do-title">What to change, in order</h2>
+    <ol class="ui-steps ui-mt-6" style="grid-template-columns: minmax(0, 1fr)">
+      <li><h3 class="ui-h4">Show delivery cost on the product page</h3><p>Expected to cut drop-off at the delivery step by half. Two weeks of work.</p></li>
+      <li><h3 class="ui-h4">Allow guest checkout</h3><p>Offer the account after payment, with the order already filled in. Three weeks.</p></li>
+      <li><h3 class="ui-h4">Measure again in February</h3><p>Same funnel, same survey, so the numbers compare.</p></li>
+    </ol>
+  </section>
+</main>
+<script>
+/* Charts drawn from data, in the page's tokens (they follow light and dark). Change only the data. */
+function drawCharts() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs, parent) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); parent && parent.appendChild(n); return n; };
+  const nice = max => { const p = Math.pow(10, Math.floor(Math.log10(max || 1))); const s = [1, 2, 2.5, 5, 10].find(m => m * p * 4 >= max) * p; return { step: s, top: Math.ceil(max / s) * s }; };
+  for (const box of document.querySelectorAll('[data-chart]')) {
+    const spec = JSON.parse(box.querySelector('script[type="application/json"]').textContent);
+    box.querySelector('svg') && box.querySelector('svg').remove();
+    const W = Math.max(box.clientWidth, 260), H = box.clientHeight || 260;
+    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': spec.label || '' }, box);
+    const text = (x, y, t, a) => { const n = el('text', Object.assign({ x, y, 'font-size': 12, style: 'fill:var(--ink-muted);font-family:var(--font-text)' }, a), svg); n.textContent = t; return n; };
+    if (spec.type === 'donut') {
+      const total = spec.values.reduce((a, b) => a + b, 0), r = Math.min(W, H) / 2 - 8, cx = W / 2, cy = H / 2, sw = r * 0.28;
+      let a0 = -Math.PI / 2;
+      spec.values.forEach((v, i) => {
+        const a1 = a0 + (v / total) * Math.PI * 2, rr = r - sw / 2, large = a1 - a0 > Math.PI ? 1 : 0;
+        el('path', { d: `M${cx + rr * Math.cos(a0)} ${cy + rr * Math.sin(a0)} A${rr} ${rr} 0 ${large} 1 ${cx + rr * Math.cos(a1 - 0.012)} ${cy + rr * Math.sin(a1 - 0.012)}`, fill: 'none', 'stroke-width': sw, style: `stroke:var(--chart-${i + 1})` }, svg);
+        a0 = a1;
+      });
+      const c = text(cx, cy + 2, spec.center || '', { 'text-anchor': 'middle', 'font-size': Math.round(r * 0.32), 'font-weight': 700, style: 'fill:var(--ink);font-family:var(--font-display)' });
+      if (spec.caption) text(cx, cy + r * 0.3, spec.caption, { 'text-anchor': 'middle' });
+      continue;
+    }
+    const all = spec.series.flatMap(s => s.values), { step, top } = nice(Math.max(...all));
+    const tick = v => (spec.prefix || '') + v.toLocaleString() + (spec.suffix || '');
+    const pad = { l: 14 + 7 * tick(top).length, r: 12, t: 12, b: 28 }, iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
+    for (let v = 0; v <= top + 1e-9; v += step) {
+      const y = pad.t + ih - (v / top) * ih;
+      el('line', { x1: pad.l, x2: W - pad.r, y1: y, y2: y, style: 'stroke:var(--rule)', 'stroke-dasharray': v ? '3 4' : '' }, svg);
+      text(pad.l - 8, y + 4, tick(v), { 'text-anchor': 'end' });
+    }
+    const n = spec.labels.length, band = iw / n;
+    spec.labels.forEach((l, i) => { if (n <= 12 || i % Math.ceil(n / 8) === 0) text(pad.l + band * i + band / 2, H - 8, l, { 'text-anchor': 'middle' }); });
+    spec.series.forEach((s, si) => {
+      const colour = `var(--chart-${si + 1})`;
+      if (spec.type === 'bar') {
+        const k = spec.series.length, bw = Math.min(40, (band * 0.7) / k);
+        s.values.forEach((v, i) => {
+          const h = (v / top) * ih, x = pad.l + band * i + (band - bw * k) / 2 + bw * si;
+          el('rect', { x, y: pad.t + ih - h, width: bw - 2, height: h, rx: Math.min(4, bw / 4), style: `fill:${(s.highlight || []).includes(i) ? 'var(--accent-2)' : colour}` }, svg);
+        });
+      } else {
+        const pts = s.values.map((v, i) => [pad.l + band * i + band / 2, pad.t + ih - (v / top) * ih]);
+        const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+        if (spec.type === 'area') el('path', { d: `${d} L${pts[pts.length - 1][0]} ${pad.t + ih} L${pts[0][0]} ${pad.t + ih} Z`, style: `fill:${colour};opacity:.14` }, svg);
+        el('path', { d, fill: 'none', 'stroke-dasharray': s.dashed ? '6 5' : '', 'stroke-width': s.dashed ? 2 : 2.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', style: `stroke:${colour}` }, svg);
+        if (!s.dashed && n <= 16) pts.forEach(p => el('circle', { cx: p[0], cy: p[1], r: 3.5, style: `fill:var(--surface);stroke:${colour};stroke-width:2` }, svg));
+      }
+    });
+  }
+}
+let chartWidth = 0;
+new ResizeObserver(() => { if (document.body.clientWidth !== chartWidth) { chartWidth = document.body.clientWidth; drawCharts(); } }).observe(document.body);
+</script>
+</body>
+</html>

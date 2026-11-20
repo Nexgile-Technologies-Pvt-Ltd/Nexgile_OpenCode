@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Board Performance Summary</title>
+<meta name="description" content="Company performance against plan for the board, with revenue, regions, margin and the three decisions needed.">
+<!-- Template: dashboard-executive · style: midnight. Swap the style by changing the first link (kit:styles/<style>.css). -->
+<link rel="stylesheet" href="kit:styles/midnight.css">
+<link rel="stylesheet" href="kit:ui.css">
+<style>
+  /* layout: a hero band with the one headline and four figures, revenue against plan beside the regions, then decisions */
+  body { background: var(--paper); }
+  .band { padding-block: var(--space-7) var(--space-6); }
+  .band h1 { max-width: 22ch; }
+  .figures { margin-top: var(--space-6); }
+  .figures strong { display: block; font-family: var(--font-display); font-size: clamp(28px, 4vw, 40px); line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .figures span { color: var(--ink-muted); font-size: 14px; }
+  .pair { display: grid; gap: var(--space-5); grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+  .decision { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+  .decision b { font-family: var(--font-mono); color: var(--accent); font-size: 14px; padding-top: 3px; }
+  @media (max-width: 900px) { .pair { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body class="ui">
+<header class="ui-motif ui-motif-glow">
+  <div class="ui-container band">
+    <div class="ui-row ui-row--between">
+      <span class="ui-eyebrow">Board pack · November 2026</span>
+      <span class="ui-badge ui-badge--dot" data-tone="good">Ahead of plan</span>
+    </div>
+    <h1 class="ui-display ui-mt-4">Revenue is <span class="ui-gradient-text">6% ahead of plan</span> with margin holding at 71%</h1>
+    <p class="ui-lead ui-mt-4">October closed at $5.9M, the third month in a row above plan. Europe carried the beat; Asia Pacific is behind and needs a decision on hiring.</p>
+    <div class="ui-stat-band figures" aria-label="Headline figures">
+      <div><strong>$52.4M</strong><span>Revenue, year to date (plan $49.5M)</span></div>
+      <div><strong>71.2%</strong><span>Gross margin (plan 70%)</span></div>
+      <div><strong>118%</strong><span>Net revenue retention</span></div>
+      <div><strong>14 mo</strong><span>Cash runway at current burn</span></div>
+    </div>
+  </div>
+</header>
+
+<main class="ui-container ui-section--tight">
+  <div class="pair">
+    <section class="ui-card" aria-labelledby="rev-title">
+      <div class="ui-card-head">
+        <div class="ui-stack" style="--gap: 2px">
+          <h2 class="ui-card-title" id="rev-title">Monthly revenue against plan</h2>
+          <p class="ui-muted ui-small">$M, January to October 2026.</p>
+        </div>
+        <ul class="ui-legend"><li style="--swatch: var(--chart-1)">Actual</li><li style="--swatch: var(--chart-2)">Plan</li></ul>
+      </div>
+      <div class="ui-chart" data-chart>
+        <script type="application/json">{"type":"bar","label":"Monthly revenue against plan, January to October 2026, in millions of dollars","labels":["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct"],"series":[{"name":"Actual","values":[4.6,4.7,5.0,5.0,5.2,5.3,5.5,5.6,5.6,5.9]},{"name":"Plan","values":[4.5,4.6,4.8,4.9,5.0,5.0,5.1,5.2,5.3,5.4]}],"prefix":"$","suffix":"M"}</script>
+      </div>
+    </section>
+
+    <section class="ui-card" aria-labelledby="region-title">
+      <h2 class="ui-card-title" id="region-title">Regions against plan, year to date</h2>
+      <ul class="ui-bars">
+        <li><span>Europe</span><div class="ui-progress" data-tone="good" style="--value: 100" role="img" aria-label="112% of plan"></div><strong class="ui-num">112%</strong></li>
+        <li><span>North America</span><div class="ui-progress" data-tone="good" style="--value: 100" role="img" aria-label="104% of plan"></div><strong class="ui-num">104%</strong></li>
+        <li><span>Latin America</span><div class="ui-progress" style="--value: 97" role="img" aria-label="97% of plan"></div><strong class="ui-num">97%</strong></li>
+        <li><span>Asia Pacific</span><div class="ui-progress" data-tone="warn" style="--value: 81" role="img" aria-label="81% of plan"></div><strong class="ui-num">81%</strong></li>
+      </ul>
+      <div class="ui-callout" data-tone="warn">
+        <span class="ui-callout-title">Asia Pacific is $1.1M behind</span>
+        <p>Two of five sales roles in Singapore are still open after four months.</p>
+      </div>
+    </section>
+  </div>
+
+  <section class="ui-section--tight" aria-labelledby="dec-title">
+    <div class="ui-section-head">
+      <span class="ui-eyebrow">For the board</span>
+      <h2 class="ui-h2" id="dec-title">Three decisions</h2>
+    </div>
+    <div class="ui-grid ui-mt-6">
+      <article class="ui-card ui-card--raised decision"><b>01</b><div class="ui-stack" style="--gap: var(--space-2)"><h3 class="ui-h4">Hire through an agency in Singapore</h3><p class="ui-muted">$180K in fees to fill both roles by February.</p></div></article>
+      <article class="ui-card ui-card--raised decision"><b>02</b><div class="ui-stack" style="--gap: var(--space-2)"><h3 class="ui-h4">Raise the Team plan price 8%</h3><p class="ui-muted">Modelled churn cost 0.3 points; adds $1.6M a year.</p></div></article>
+      <article class="ui-card ui-card--raised decision"><b>03</b><div class="ui-stack" style="--gap: var(--space-2)"><h3 class="ui-h4">Keep the 2027 hiring plan at 40</h3><p class="ui-muted">Runway stays above 12 months in the low case.</p></div></article>
+    </div>
+  </section>
+</main>
+<footer class="ui-footer"><div class="ui-container">Finance close, 4 Nov 2026 · figures in USD, unaudited</div></footer>
+<script>
+/* Charts drawn from data, in the page's tokens (they follow light and dark). Change only the data. */
+function drawCharts() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs, parent) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); parent && parent.appendChild(n); return n; };
+  const nice = max => { const p = Math.pow(10, Math.floor(Math.log10(max || 1))); const s = [1, 2, 2.5, 5, 10].find(m => m * p * 4 >= max) * p; return { step: s, top: Math.ceil(max / s) * s }; };
+  for (const box of document.querySelectorAll('[data-chart]')) {
+    const spec = JSON.parse(box.querySelector('script[type="application/json"]').textContent);
+    box.querySelector('svg') && box.querySelector('svg').remove();
+    const W = Math.max(box.clientWidth, 260), H = box.clientHeight || 260;
+    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': spec.label || '' }, box);
+    const text = (x, y, t, a) => { const n = el('text', Object.assign({ x, y, 'font-size': 12, style: 'fill:var(--ink-muted);font-family:var(--font-text)' }, a), svg); n.textContent = t; return n; };
+    if (spec.type === 'donut') {
+      const total = spec.values.reduce((a, b) => a + b, 0), r = Math.min(W, H) / 2 - 8, cx = W / 2, cy = H / 2, sw = r * 0.28;
+      let a0 = -Math.PI / 2;
+      spec.values.forEach((v, i) => {
+        const a1 = a0 + (v / total) * Math.PI * 2, rr = r - sw / 2, large = a1 - a0 > Math.PI ? 1 : 0;
+        el('path', { d: `M${cx + rr * Math.cos(a0)} ${cy + rr * Math.sin(a0)} A${rr} ${rr} 0 ${large} 1 ${cx + rr * Math.cos(a1 - 0.012)} ${cy + rr * Math.sin(a1 - 0.012)}`, fill: 'none', 'stroke-width': sw, style: `stroke:var(--chart-${i + 1})` }, svg);
+        a0 = a1;
+      });
+      const c = text(cx, cy + 2, spec.center || '', { 'text-anchor': 'middle', 'font-size': Math.round(r * 0.32), 'font-weight': 700, style: 'fill:var(--ink);font-family:var(--font-display)' });
+      if (spec.caption) text(cx, cy + r * 0.3, spec.caption, { 'text-anchor': 'middle' });
+      continue;
+    }
+    const all = spec.series.flatMap(s => s.values), { step, top } = nice(Math.max(...all));
+    const tick = v => (spec.prefix || '') + v.toLocaleString() + (spec.suffix || '');
+    const pad = { l: 14 + 7 * tick(top).length, r: 12, t: 12, b: 28 }, iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
+    for (let v = 0; v <= top + 1e-9; v += step) {
+      const y = pad.t + ih - (v / top) * ih;
+      el('line', { x1: pad.l, x2: W - pad.r, y1: y, y2: y, style: 'stroke:var(--rule)', 'stroke-dasharray': v ? '3 4' : '' }, svg);
+      text(pad.l - 8, y + 4, tick(v), { 'text-anchor': 'end' });
+    }
+    const n = spec.labels.length, band = iw / n;
+    spec.labels.forEach((l, i) => { if (n <= 12 || i % Math.ceil(n / 8) === 0) text(pad.l + band * i + band / 2, H - 8, l, { 'text-anchor': 'middle' }); });
+    spec.series.forEach((s, si) => {
+      const colour = `var(--chart-${si + 1})`;
+      if (spec.type === 'bar') {
+        const k = spec.series.length, bw = Math.min(40, (band * 0.7) / k);
+        s.values.forEach((v, i) => {
+          const h = (v / top) * ih, x = pad.l + band * i + (band - bw * k) / 2 + bw * si;
+          el('rect', { x, y: pad.t + ih - h, width: bw - 2, height: h, rx: Math.min(4, bw / 4), style: `fill:${(s.highlight || []).includes(i) ? 'var(--accent-2)' : colour}` }, svg);
+        });
+      } else {
+        const pts = s.values.map((v, i) => [pad.l + band * i + band / 2, pad.t + ih - (v / top) * ih]);
+        const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+        if (spec.type === 'area') el('path', { d: `${d} L${pts[pts.length - 1][0]} ${pad.t + ih} L${pts[0][0]} ${pad.t + ih} Z`, style: `fill:${colour};opacity:.14` }, svg);
+        el('path', { d, fill: 'none', 'stroke-dasharray': s.dashed ? '6 5' : '', 'stroke-width': s.dashed ? 2 : 2.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', style: `stroke:${colour}` }, svg);
+        if (!s.dashed && n <= 16) pts.forEach(p => el('circle', { cx: p[0], cy: p[1], r: 3.5, style: `fill:var(--surface);stroke:${colour};stroke-width:2` }, svg));
+      }
+    });
+  }
+}
+let chartWidth = 0;
+new ResizeObserver(() => { if (document.body.clientWidth !== chartWidth) { chartWidth = document.body.clientWidth; drawCharts(); } }).observe(document.body);
+</script>
+</body>
+</html>

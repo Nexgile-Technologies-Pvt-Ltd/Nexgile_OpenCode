@@ -14,6 +14,8 @@
  * ART-15) carries it, and a test checks every `kit:` file it names is in the manifest. Browser-safe.
  */
 
+import { DESIGN_STYLE_IDS, designStyleFile } from './design-styles.ts'
+
 /** What a page writes before a kit file's path. */
 export const ARTIFACT_KIT_SCHEME = 'kit:'
 
@@ -112,6 +114,12 @@ export const ARTIFACT_KIT_LIBRARIES = {
   mermaid: { name: 'Mermaid', version: '11.10.0', files: ['mermaid.js'], license: 'MIT' },
   katex: { name: 'KaTeX', version: '0.16.33', files: ['katex.css', 'katex.js', 'katex-auto-render.js'], license: 'MIT' },
   highlight: { name: 'highlight.js', version: '11.12.0', files: ['highlight.css', 'highlight.js'], license: 'BSD-3-Clause' },
+  design: {
+    name: 'Nexgile design styles and UI kit',
+    version: '1.0.0',
+    files: ['ui.css', ...DESIGN_STYLE_IDS.map(designStyleFile)],
+    license: 'Apache-2.0',
+  },
 } as const satisfies Record<string, ArtifactKitLibrary>
 
 export type ArtifactKitFontRole = 'display' | 'body' | 'data'
@@ -154,11 +162,12 @@ function fontLine(role: ArtifactKitFontRole, label: string): string {
   return `  ${label}: ${fonts.join('. ')}.`
 }
 
-const { stylesheet, theme, chart, mermaid, katex, highlight } = ARTIFACT_KIT_LIBRARIES
+const { stylesheet, theme, chart, mermaid, katex, highlight, design } = ARTIFACT_KIT_LIBRARIES
 
 /** The model-facing description of the kit: what is in it, by name, and how a page loads it. */
 export const ARTIFACT_KIT_GUIDANCE = `THE BUNDLED KIT (libraries and fonts, offline):
 Nothing loads from the network: a CDN script, Google Fonts or any http(s) address is blocked, and the page shows without it. What a page needs beyond its own inline \`<style>\` and \`<script>\` comes from the kit that ships with Nexgile Code, named with \`kit:\` exactly as written here: the app serves the file by that name, and an export puts it into the page. Each library is pinned to the version shown, so write code for that version. Load a library only when it does real work: most pages need none.
+- Design styles and components (the way to a finished page): \`<link rel="stylesheet" href="kit:styles/<style>.css">\` then \`<link rel="stylesheet" href="kit:${design.files[0]}">\` and \`<body class="ui">\`. The styles: ${design.files.slice(1).map(file => `kit:${file}`).join(', ')}. Each sets the fonts (its own @font-face), every colour token for light and dark, radii, shadows and spacing; ui.css holds the components. See "Design styles and templates" in the artifacts guide.
 - Tokens and components: \`<link rel="stylesheet" href="kit:${stylesheet.files[0]}">\`. Colour tokens (--kit-bg, --kit-surface, --kit-text, --kit-muted, --kit-border, --kit-accent, --kit-good, --kit-warn, --kit-bad, --kit-info) for light and dark, keyed to prefers-color-scheme and data-theme, and components: .kit-table inside .kit-table-wrap (td.num for figures), .kit-tiles of .kit-tile (.kit-tile-label, .kit-tile-value, .kit-tile-note) for metric tiles, .kit-pill for a status, ol.kit-timeline, .kit-callout (.kit-callout-title), and .kit-tabs with role="tablist", "tab" and "tabpanel" (your script sets aria-selected and hidden). data-tone="good", "warn", "bad" or "info" picks a semantic colour. Set the --kit-* tokens on your own :root to give them the page's design.
 - The Nexgile artifact look: \`<link rel="stylesheet" href="kit:${theme.files[0]}">\` with the three faces it names (kit:fonts/fraunces.css, kit:fonts/ibm-plex-sans.css, kit:fonts/ibm-plex-mono.css), then \`<body class="art-document">\` and \`<main class="art-measure">\`. Tokens --art-paper, --art-well, --art-ink, --art-ink-muted, --art-rule, --art-accent, --art-accent-ink, --art-accent-soft, --art-danger, --art-chart-1 to --art-chart-8, spacing --art-space-1 to --art-space-8 (8 px steps) and sizes --art-size-1 to --art-size-5 (32, 22, 17, 15, 13 px), light and dark the same way as kit.css; classes .art-table (td.num for figures) and .art-slide. Use it when the page has no look of its own to follow.
 - Charts: \`<script src="kit:${chart.files[0]}"></script>\`, ${chart.name} ${chart.version} (global Chart): new Chart(canvas, { type, data, options }), the canvas inside a box with a set height; take the chart's colours from the page's tokens (getComputedStyle).

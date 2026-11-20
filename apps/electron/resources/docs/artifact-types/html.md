@@ -11,7 +11,7 @@ A page that needs data that changes (a live dashboard, a tracker fed by a schedu
 ## Rules
 
 - Keep the page contract: tokens in light and dark, an explicit body background, a 16 px side gutter, nothing wider than 390 px except in its own scrolling box, nothing from the network, no dialogs, no printing.
-- Start from the closest starter template (report, one-pager, dashboard, comparison, tracker) and re-design it for the subject: its own palette, its own type pairing, its own real content.
+- Start from the closest designed template (`create_artifact { type: "html", template: "<template>" }` returns it; the list is in the artifacts guide under "Design styles and templates") on the design style that suits the subject, and replace every word and number with the request's own.
 - Write the design plan as the `:root` block first, then build everything from it.
 - Complete at rest: everything meant to be read shows once loaded, without a click, a hover or a scroll.
 - A page without scripts is static. Add JavaScript only when the reader does something with the page (filters, inputs, a chart drawn by a kit library).
@@ -60,11 +60,11 @@ Declare `files` to read the project's folder (the folder of the chat, project ch
 
 ### 1. A comparison that recommends
 
-"Compare three CI providers for a 40-person team" → the comparison template: a one-sentence recommendation at the top, one column per provider with price per month at the team's real usage, build minutes, macOS runners and self-hosted support, a "Why we picked it" note under the winner, and a table of the raw figures with the date the prices were read.
+"Compare three CI providers for a 40-person team" → the `comparison-options` template: a one-sentence recommendation at the top, one column per provider with price per month at the team's real usage, build minutes, macOS runners and self-hosted support, a "Why we picked it" note under the winner, and a table of the raw figures with the date the prices were read.
 
 ### 2. A post-mortem report
 
-"Write up yesterday's checkout outage for the team" → the report template: a summary band (duration 47 minutes, 3,120 failed orders, root cause in one line), a timeline as an ordered list with real times, a diagram of the request path with the failing hop marked, and actions with owners in a table.
+"Write up yesterday's checkout outage for the team" → the `report-findings` template: a summary band (duration 47 minutes, 3,120 failed orders, root cause in one line), a timeline as an ordered list with real times, a diagram of the request path with the failing hop marked, and actions with owners in a table.
 
 ### 3. A small tool
 

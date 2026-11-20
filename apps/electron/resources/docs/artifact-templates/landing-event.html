@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harbour Design Festival</title>
+<meta name="description" content="Event page for a two-day design festival in Lisbon with the programme, speakers, tickets and how to get there.">
+<!-- Template: landing-event · style: sunset. Swap the style by changing the first link (kit:styles/<style>.css). -->
+<link rel="stylesheet" href="kit:styles/sunset.css">
+<link rel="stylesheet" href="kit:ui.css">
+<style>
+  /* layout: bar nav, a split hero with a date card, figures, the programme as two day columns, speakers, tickets, a closing banner */
+  body { background: var(--paper); }
+  .date-card { display: grid; gap: var(--space-4); padding: var(--space-6); background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
+  .date-big { font-family: var(--font-display); font-weight: var(--display-weight, 700); font-size: clamp(56px, 9vw, 96px); line-height: 0.9; letter-spacing: var(--display-tracking); color: var(--accent); }
+  .days { display: grid; gap: var(--space-6); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .speaker { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-4); align-items: center; }
+  .speaker .ui-avatar { width: 56px; height: 56px; font-size: 18px; }
+  @media (max-width: 760px) { .days { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body class="ui">
+<div class="ui-motif ui-motif-glow">
+  <div class="ui-container">
+    <nav class="ui-nav ui-nav--bar" aria-label="Main">
+      <a class="ui-brand" href="#top"><span class="ui-brand-mark">H</span>Harbour Design Festival</a>
+      <ul class="ui-nav-links"><li><a href="#programme">Programme</a></li><li><a href="#speakers">Speakers</a></li><li><a href="#tickets">Tickets</a></li></ul>
+    </nav>
+  </div>
+  <header class="ui-hero" id="top">
+    <div class="ui-container ui-split">
+      <div class="ui-hero-copy">
+        <span class="ui-eyebrow">Lisbon · 13–14 March 2027</span>
+        <h1 class="ui-display">Two days on the river about <span class="ui-highlight">making things people keep</span></h1>
+        <p class="ui-lead">Talks, workshops and long lunches with 600 designers, in an old ferry terminal at Cais do Sodré.</p>
+        <div class="ui-hero-actions"><a class="ui-btn ui-btn--primary" href="#tickets">Get a ticket</a><a class="ui-btn ui-btn--ghost" href="#programme">See the programme</a></div>
+        <div class="ui-hero-stats"><div><strong>24</strong><span>speakers</span></div><div><strong>12</strong><span>workshops</span></div><div><strong>600</strong><span>seats</span></div></div>
+      </div>
+      <aside class="date-card" aria-label="When and where">
+        <span class="ui-badge" data-tone="warn">Early tickets end 31 Dec</span>
+        <div class="date-big">13–14<br>Mar</div>
+        <p><strong>Terminal Fluvial, Cais do Sodré</strong><br><span class="ui-muted">Doors 08:30 · ends 18:00 · party on the 13th</span></p>
+      </aside>
+    </div>
+  </header>
+</div>
+
+<section class="ui-section ui-section--alt" id="programme">
+  <div class="ui-container">
+    <div class="ui-section-head"><span class="ui-eyebrow">Programme</span><h2 class="ui-h2">What happens when</h2></div>
+    <div class="days ui-mt-6">
+      <div class="ui-card"><h3 class="ui-h4">Saturday 13 March</h3>
+        <ol class="ui-timeline">
+          <li><span class="ui-timeline-when">09:30</span><strong>Opening: design that lasts</strong><p class="ui-muted ui-small">Inês Duarte</p></li>
+          <li><span class="ui-timeline-when">11:00</span><strong>Workshops, round one</strong><p class="ui-muted ui-small">Six rooms, 25 people each</p></li>
+          <li><span class="ui-timeline-when">13:00</span><strong>Long lunch on the terrace</strong></li>
+          <li><span class="ui-timeline-when">20:00</span><strong>Party on the river</strong></li>
+        </ol>
+      </div>
+      <div class="ui-card"><h3 class="ui-h4">Sunday 14 March</h3>
+        <ol class="ui-timeline">
+          <li><span class="ui-timeline-when">10:00</span><strong>Repairable products, a case study</strong><p class="ui-muted ui-small">Marcus Oyelaran</p></li>
+          <li><span class="ui-timeline-when">11:30</span><strong>Workshops, round two</strong></li>
+          <li><span class="ui-timeline-when">14:30</span><strong>Panel: who pays for good design?</strong></li>
+          <li><span class="ui-timeline-when">17:00</span><strong>Closing and awards</strong></li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="ui-section" id="speakers">
+  <div class="ui-container">
+    <div class="ui-section-head"><span class="ui-eyebrow">Speakers</span><h2 class="ui-h2">Who you will hear</h2></div>
+    <div class="ui-grid-auto ui-mt-6" style="--min: 240px">
+      <div class="speaker"><span class="ui-avatar">ID</span><div><strong>Inês Duarte</strong><p class="ui-muted ui-small">Design director, Lisbon Metro</p></div></div>
+      <div class="speaker"><span class="ui-avatar">MO</span><div><strong>Marcus Oyelaran</strong><p class="ui-muted ui-small">Founder, Fixwell</p></div></div>
+      <div class="speaker"><span class="ui-avatar">HS</span><div><strong>Hana Sato</strong><p class="ui-muted ui-small">Type designer</p></div></div>
+      <div class="speaker"><span class="ui-avatar">RB</span><div><strong>Rui Barros</strong><p class="ui-muted ui-small">Architect, Atelier Tejo</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="ui-section ui-section--alt" id="tickets">
+  <div class="ui-container">
+    <div class="ui-section-head ui-section-head--center"><span class="ui-eyebrow">Tickets</span><h2 class="ui-h2">Pick your two days</h2></div>
+    <div class="ui-pricing ui-mt-8">
+      <article class="ui-price-card"><h3 class="ui-h4">Student</h3><div class="ui-price">€90</div><ul class="ui-checklist"><li>Both days of talks</li><li>Lunch both days</li></ul><a class="ui-btn" href="#top">Book student</a></article>
+      <article class="ui-price-card is-featured"><div class="ui-row ui-row--between"><h3 class="ui-h4">Festival</h3><span class="ui-badge" data-tone="warn">Early price</span></div><div class="ui-price">€240</div><ul class="ui-checklist"><li>Talks and two workshops</li><li>Lunch and the river party</li></ul><a class="ui-btn ui-btn--primary" href="#top">Book festival</a></article>
+      <article class="ui-price-card"><h3 class="ui-h4">Team of five</h3><div class="ui-price">€1,000</div><ul class="ui-checklist"><li>Five festival tickets</li><li>A reserved table at lunch</li></ul><a class="ui-btn" href="#top">Book a team</a></article>
+    </div>
+  </div>
+</section>
+
+<section class="ui-section">
+  <div class="ui-container">
+    <div class="ui-hero--banner ui-stack ui-center" style="--gap: var(--space-4)">
+      <h2 class="ui-h1">See you by the river</h2>
+      <p class="ui-lead" style="margin-inline: auto">Ten minutes on foot from Cais do Sodré station, or the ferry from Cacilhas.</p>
+      <div class="ui-hero-actions" style="justify-content: center"><a class="ui-btn ui-btn--primary" href="#tickets">Get a ticket</a></div>
+    </div>
+  </div>
+</section>
+<footer class="ui-footer"><div class="ui-container">Harbour Design Festival · hello at the festival desk · Lisbon 2027</div></footer>
+</body>
+</html>

@@ -8,8 +8,9 @@
  *   process, diagrams, accessibility, the kit and the tokens.
  * - `resources/docs/artifact-types/<type>.md`: one guide per artifact type,
  *   each with its content format, its rules and three good examples.
- * - `resources/docs/artifact-templates/<name>.html`: five starter pages that
- *   keep the contract in light and dark at 390 and 1280 px.
+ * - `resources/docs/artifact-templates/<name>.html`: the eighteen designed
+ *   templates (ART-53, `design-templates.ts`), each on a design style and
+ *   `kit:ui.css`, keeping the contract in light and dark at 390 and 1280 px.
  *
  * `artifactQuickstart(type)` is what `create_artifact { type }` returns when it
  * is called with only a type (ART-13, #246): that type's guide, and nothing is
@@ -25,6 +26,8 @@ import { ARTIFACT_TYPES, isArtifactType, type ArtifactType } from '@nexgile/core
 import { getBundledAssetsDir } from '../utils/paths.ts';
 import { designGuideMarkdown } from './design-guide.ts';
 import { ARTIFACT_KIT_GUIDANCE } from './kit-catalog.ts';
+import { designStylesCatalogMarkdown } from './design-styles.ts';
+import { DESIGN_TEMPLATES, designTemplatesCatalogMarkdown, getDesignTemplate } from './design-templates.ts';
 import {
   ARTIFACT_CHART_PALETTE_SIZE,
   ARTIFACT_COLOR_TOKEN_NAMES,
@@ -38,10 +41,10 @@ export const ARTIFACT_GUIDE_TYPES = ARTIFACT_TYPES;
 
 export type ArtifactGuideType = ArtifactType;
 
-/** The five starter pages, by file name without `.html`. */
-export const ARTIFACT_TEMPLATE_NAMES = ['report', 'one-pager', 'dashboard', 'comparison', 'tracker'] as const;
+/** The designed templates, by file name without `.html` (ART-53). */
+export const ARTIFACT_TEMPLATE_NAMES: readonly string[] = DESIGN_TEMPLATES.map(t => t.id);
 
-export type ArtifactTemplateName = (typeof ARTIFACT_TEMPLATE_NAMES)[number];
+export type ArtifactTemplateName = string;
 
 /** Paths inside the docs folder (POSIX separators, as `getBundledDocs` keys them). */
 export const ARTIFACTS_GUIDE_FILE = 'artifacts.md';
@@ -56,8 +59,9 @@ const PAGE_TYPES: ReadonlySet<ArtifactGuideType> = new Set(['html']);
 
 export const isArtifactGuideType = isArtifactType;
 
+/** A template's id, an earlier starter name (`report`, `one-pager`, …) or its gallery name. */
 export function isArtifactTemplateName(value: unknown): value is ArtifactTemplateName {
-  return typeof value === 'string' && (ARTIFACT_TEMPLATE_NAMES as readonly string[]).includes(value);
+  return typeof value === 'string' && !!getDesignTemplate(value);
 }
 
 export interface ArtifactGuideOptions {
@@ -88,10 +92,11 @@ export function getArtifactTypeGuide(type: ArtifactGuideType, options: ArtifactG
   return readDoc(artifactTypeGuideFile(type), options);
 }
 
-/** One starter template's HTML, exactly as its file has it. */
+/** One template's HTML, exactly as its file has it. Earlier starter names read the template that replaced them. */
 export function getArtifactTemplate(name: ArtifactTemplateName, options: ArtifactGuideOptions = {}): string {
-  if (!isArtifactTemplateName(name)) throw new Error(`Unknown starter template "${String(name)}".`);
-  return readDoc(artifactTemplateFile(name), options);
+  const template = typeof name === 'string' ? getDesignTemplate(name) : undefined;
+  if (!template) throw new Error(`Unknown template "${String(name)}". Templates: ${ARTIFACT_TEMPLATE_NAMES.join(', ')}.`);
+  return readDoc(artifactTemplateFile(template.id), options);
 }
 
 /**
@@ -166,6 +171,8 @@ export const ARTIFACTS_GUIDE_GENERATED_BLOCKS: Record<string, { source: string; 
   'design-look': { source: '@nexgile/shared/artifacts/design-guide (designGuideMarkdown), the same text UI Designer reads', text: () => designGuideMarkdown().trimEnd() },
   kit: { source: '@nexgile/shared/artifacts/kit-catalog (ARTIFACT_KIT_GUIDANCE), the list the kit is checked against', text: () => ARTIFACT_KIT_GUIDANCE.trimEnd() },
   tokens: { source: '@nexgile/shared/artifacts/design-tokens (ARTIFACT_COLOR_TOKENS, ARTIFACT_STATIC_TOKENS), the tokens kit:artifact-theme.css and the app\'s renderers use', text: artifactTokensGuideMarkdown },
+  styles: { source: '@nexgile/shared/artifacts/design-styles (DESIGN_STYLES), the styles the kit ships as kit:styles/<id>.css', text: designStylesCatalogMarkdown },
+  templates: { source: '@nexgile/shared/artifacts/design-templates (DESIGN_TEMPLATES), the files in ~/.nexgile/docs/artifact-templates/', text: designTemplatesCatalogMarkdown },
 };
 
 /** `text` with every generated block rewritten from its source. Throws when a block's markers are missing. */

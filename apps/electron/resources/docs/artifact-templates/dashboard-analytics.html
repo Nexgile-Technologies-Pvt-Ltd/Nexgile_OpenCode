@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Q3 Revenue Dashboard</title>
+<meta name="description" content="Recurring revenue, customers, churn and plan mix for the third quarter of 2026.">
+<!-- Template: dashboard-analytics · style: studio. Swap the style by changing the first link (kit:styles/<style>.css). -->
+<link rel="stylesheet" href="kit:styles/studio.css">
+<link rel="stylesheet" href="kit:ui.css">
+<style>
+  /* layout: header band, a row of four KPI cards, a wide trend chart beside a plan mix, then the table behind it */
+  body { background: var(--paper); }
+  .head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-4); padding-block: var(--space-7) var(--space-5); }
+  .main-grid { display: grid; gap: var(--space-5); grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); margin-top: var(--space-5); }
+  .mix { display: grid; gap: var(--space-4); }
+  .ui-chart--donut { --chart-height: 200px; }
+  @media (max-width: 900px) { .main-grid { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body class="ui">
+<main class="ui-motif">
+  <div class="ui-container">
+    <header class="head">
+      <div class="ui-stack" style="--gap: var(--space-2)">
+        <span class="ui-eyebrow">Revenue · Q3 2026</span>
+        <h1 class="ui-h1">MRR grew 12% to $482K</h1>
+        <p class="ui-muted">Billing export, read 1 Oct 2026 09:00 · all figures in USD</p>
+      </div>
+      <div class="ui-row">
+        <span class="ui-badge ui-badge--dot" data-tone="good">On plan</span>
+        <span class="ui-chip">Jan – Sep</span>
+      </div>
+    </header>
+
+    <section class="ui-kpis" aria-label="Key figures">
+      <article class="ui-kpi">
+        <span class="ui-kpi-label">Monthly recurring revenue</span>
+        <span class="ui-kpi-value">$482<small>K</small></span>
+        <span class="ui-kpi-foot"><span class="ui-delta" data-trend="up" data-tone="good">12%</span> vs Q2</span>
+        <svg class="ui-spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path class="ui-spark-area" d="M0 30 L0 26 L12.5 23 L25 20.5 L37.5 18 L50 14.5 L62.5 11 L75 7.5 L87.5 4.5 L100 1 L100 30Z"/><path class="ui-spark-line" d="M0 26 L12.5 23 L25 20.5 L37.5 18 L50 14.5 L62.5 11 L75 7.5 L87.5 4.5 L100 1"/></svg>
+      </article>
+      <article class="ui-kpi">
+        <span class="ui-kpi-label">Paying customers</span>
+        <span class="ui-kpi-value">1,240</span>
+        <span class="ui-kpi-foot"><span class="ui-delta" data-trend="up" data-tone="good">96</span> net new this quarter</span>
+        <div class="ui-progress" style="--value: 83" role="img" aria-label="83% of the 1,500 target"></div>
+        <span class="ui-kpi-foot">83% of the 1,500 target</span>
+      </article>
+      <article class="ui-kpi">
+        <span class="ui-kpi-label">Monthly churn</span>
+        <span class="ui-kpi-value">2.1%</span>
+        <span class="ui-kpi-foot"><span class="ui-delta" data-trend="down" data-tone="good">0.4 pts</span> lower is better</span>
+      </article>
+      <article class="ui-kpi ui-kpi--accent">
+        <span class="ui-kpi-label">Net promoter score</span>
+        <span class="ui-kpi-value">54</span>
+        <span class="ui-kpi-foot"><span class="ui-delta" data-trend="up">6</span> since the June survey</span>
+      </article>
+    </section>
+
+    <div class="main-grid">
+      <section class="ui-card" aria-labelledby="trend-title">
+        <div class="ui-card-head">
+          <div class="ui-stack" style="--gap: 2px">
+            <h2 class="ui-card-title" id="trend-title">MRR by month</h2>
+            <p class="ui-muted ui-small">Growth sped up after the Team plan price change in May.</p>
+          </div>
+          <ul class="ui-legend"><li style="--swatch: var(--chart-1)">MRR, $K</li></ul>
+        </div>
+        <div class="ui-chart" data-chart>
+          <script type="application/json">{"type":"area","label":"MRR by month, January to September 2026, in thousands of dollars","labels":["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep"],"series":[{"name":"MRR","values":[310,328,345,360,382,401,425,451,482]}],"prefix":"$","suffix":"K"}</script>
+        </div>
+      </section>
+
+      <section class="ui-card" aria-labelledby="mix-title">
+        <h2 class="ui-card-title" id="mix-title">MRR by plan</h2>
+        <div class="ui-chart ui-chart--donut" data-chart>
+          <script type="application/json">{"type":"donut","label":"Share of MRR by plan","values":[38,172,168,104],"center":"$482K","caption":"September MRR"}</script>
+        </div>
+        <ul class="ui-legend">
+          <li style="--swatch: var(--chart-1)">Starter 8%</li>
+          <li style="--swatch: var(--chart-2)">Team 36%</li>
+          <li style="--swatch: var(--chart-3)">Business 35%</li>
+          <li style="--swatch: var(--chart-4)">Enterprise 22%</li>
+        </ul>
+      </section>
+    </div>
+
+    <section class="ui-section--tight" aria-labelledby="plans-title" style="padding-block: var(--space-6) var(--space-8)">
+      <div class="ui-row ui-row--between" style="margin-bottom: var(--space-4)">
+        <h2 class="ui-h3" id="plans-title">Plans</h2>
+        <span class="ui-muted ui-small">Source: billing export, 30 Sep 2026</span>
+      </div>
+      <div class="ui-table-wrap">
+        <table class="ui-table">
+          <thead><tr><th scope="col">Plan</th><th scope="col" class="num">Customers</th><th scope="col" class="num">MRR</th><th scope="col" class="num">Per customer</th><th scope="col">Trend</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Starter</strong></td><td class="num">640</td><td class="num">$38K</td><td class="num">$59</td><td><span class="ui-badge" data-tone="neutral">Flat</span></td></tr>
+            <tr><td><strong>Team</strong></td><td class="num">430</td><td class="num">$172K</td><td class="num">$400</td><td><span class="ui-badge" data-tone="good">Growing</span></td></tr>
+            <tr><td><strong>Business</strong></td><td class="num">150</td><td class="num">$168K</td><td class="num">$1,120</td><td><span class="ui-badge" data-tone="good">Growing</span></td></tr>
+            <tr><td><strong>Enterprise</strong></td><td class="num">20</td><td class="num">$104K</td><td class="num">$5,200</td><td><span class="ui-badge" data-tone="warn">2 renewals due</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</main>
+<script>
+/* Charts drawn from data, in the page's tokens (they follow light and dark). Change only the data. */
+function drawCharts() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs, parent) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); parent && parent.appendChild(n); return n; };
+  const nice = max => { const p = Math.pow(10, Math.floor(Math.log10(max || 1))); const s = [1, 2, 2.5, 5, 10].find(m => m * p * 4 >= max) * p; return { step: s, top: Math.ceil(max / s) * s }; };
+  for (const box of document.querySelectorAll('[data-chart]')) {
+    const spec = JSON.parse(box.querySelector('script[type="application/json"]').textContent);
+    box.querySelector('svg') && box.querySelector('svg').remove();
+    const W = Math.max(box.clientWidth, 260), H = box.clientHeight || 260;
+    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': spec.label || '' }, box);
+    const text = (x, y, t, a) => { const n = el('text', Object.assign({ x, y, 'font-size': 12, style: 'fill:var(--ink-muted);font-family:var(--font-text)' }, a), svg); n.textContent = t; return n; };
+    if (spec.type === 'donut') {
+      const total = spec.values.reduce((a, b) => a + b, 0), r = Math.min(W, H) / 2 - 8, cx = W / 2, cy = H / 2, sw = r * 0.28;
+      let a0 = -Math.PI / 2;
+      spec.values.forEach((v, i) => {
+        const a1 = a0 + (v / total) * Math.PI * 2, rr = r - sw / 2, large = a1 - a0 > Math.PI ? 1 : 0;
+        el('path', { d: `M${cx + rr * Math.cos(a0)} ${cy + rr * Math.sin(a0)} A${rr} ${rr} 0 ${large} 1 ${cx + rr * Math.cos(a1 - 0.012)} ${cy + rr * Math.sin(a1 - 0.012)}`, fill: 'none', 'stroke-width': sw, style: `stroke:var(--chart-${i + 1})` }, svg);
+        a0 = a1;
+      });
+      const c = text(cx, cy + 2, spec.center || '', { 'text-anchor': 'middle', 'font-size': Math.round(r * 0.32), 'font-weight': 700, style: 'fill:var(--ink);font-family:var(--font-display)' });
+      if (spec.caption) text(cx, cy + r * 0.3, spec.caption, { 'text-anchor': 'middle' });
+      continue;
+    }
+    const all = spec.series.flatMap(s => s.values), { step, top } = nice(Math.max(...all));
+    const tick = v => (spec.prefix || '') + v.toLocaleString() + (spec.suffix || '');
+    const pad = { l: 14 + 7 * tick(top).length, r: 12, t: 12, b: 28 }, iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
+    for (let v = 0; v <= top + 1e-9; v += step) {
+      const y = pad.t + ih - (v / top) * ih;
+      el('line', { x1: pad.l, x2: W - pad.r, y1: y, y2: y, style: 'stroke:var(--rule)', 'stroke-dasharray': v ? '3 4' : '' }, svg);
+      text(pad.l - 8, y + 4, tick(v), { 'text-anchor': 'end' });
+    }
+    const n = spec.labels.length, band = iw / n;
+    spec.labels.forEach((l, i) => { if (n <= 12 || i % Math.ceil(n / 8) === 0) text(pad.l + band * i + band / 2, H - 8, l, { 'text-anchor': 'middle' }); });
+    spec.series.forEach((s, si) => {
+      const colour = `var(--chart-${si + 1})`;
+      if (spec.type === 'bar') {
+        const k = spec.series.length, bw = Math.min(40, (band * 0.7) / k);
+        s.values.forEach((v, i) => {
+          const h = (v / top) * ih, x = pad.l + band * i + (band - bw * k) / 2 + bw * si;
+          el('rect', { x, y: pad.t + ih - h, width: bw - 2, height: h, rx: Math.min(4, bw / 4), style: `fill:${(s.highlight || []).includes(i) ? 'var(--accent-2)' : colour}` }, svg);
+        });
+      } else {
+        const pts = s.values.map((v, i) => [pad.l + band * i + band / 2, pad.t + ih - (v / top) * ih]);
+        const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+        if (spec.type === 'area') el('path', { d: `${d} L${pts[pts.length - 1][0]} ${pad.t + ih} L${pts[0][0]} ${pad.t + ih} Z`, style: `fill:${colour};opacity:.14` }, svg);
+        el('path', { d, fill: 'none', 'stroke-dasharray': s.dashed ? '6 5' : '', 'stroke-width': s.dashed ? 2 : 2.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', style: `stroke:${colour}` }, svg);
+        if (!s.dashed && n <= 16) pts.forEach(p => el('circle', { cx: p[0], cy: p[1], r: 3.5, style: `fill:var(--surface);stroke:${colour};stroke-width:2` }, svg));
+      }
+    });
+  }
+}
+let chartWidth = 0;
+new ResizeObserver(() => { if (document.body.clientWidth !== chartWidth) { chartWidth = document.body.clientWidth; drawCharts(); } }).observe(document.body);
+</script>
+</body>
+</html>

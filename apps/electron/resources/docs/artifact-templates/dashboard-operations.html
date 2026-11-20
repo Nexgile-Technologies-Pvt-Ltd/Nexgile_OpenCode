@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Platform Health Board</title>
+<meta name="description" content="Service health, latency, error budgets and open incidents for the platform team's weekly review.">
+<!-- Template: dashboard-operations · style: terminal. Swap the style by changing the first link (kit:styles/<style>.css). -->
+<link rel="stylesheet" href="kit:styles/terminal.css">
+<link rel="stylesheet" href="kit:ui.css">
+<style>
+  /* layout: a status strip, four error-budget rings, latency over the week beside the incident log, then every service */
+  body { background: var(--paper); }
+  .top { padding-block: var(--space-6) var(--space-5); border-bottom: 1px solid var(--rule); }
+  .rings { margin-top: var(--space-5); }
+  .rings .ui-kpi-value { font-size: 22px; }
+  .pair { display: grid; gap: var(--space-5); grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); margin-top: var(--space-5); }
+  .log { display: grid; gap: var(--space-4); }
+  .svc { font-family: var(--font-mono); font-size: 14px; }
+  @media (max-width: 900px) { .pair { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body class="ui">
+<main class="ui-motif ui-motif-grid">
+  <div class="ui-container">
+    <header class="top ui-row ui-row--between">
+      <div class="ui-stack" style="--gap: var(--space-2)">
+        <span class="ui-eyebrow">platform / week 47</span>
+        <h1 class="ui-h1">11 of 12 services healthy</h1>
+        <p class="ui-muted ui-small">Read from the metrics store at 09:00 UTC, Monday 17 Nov 2026 · last 7 days</p>
+      </div>
+      <div class="ui-row">
+        <span class="ui-badge ui-badge--dot" data-tone="good">11 healthy</span>
+        <span class="ui-badge ui-badge--dot" data-tone="warn">1 degraded</span>
+        <span class="ui-badge ui-badge--outline">0 down</span>
+      </div>
+    </header>
+
+    <section class="ui-kpis rings" aria-label="Error budget left this month">
+      <article class="ui-kpi ui-kpi--ring"><div class="ui-ring" style="--value: 92">92%</div><div class="ui-stack" style="--gap: 4px"><span class="ui-kpi-label">API gateway</span><span class="ui-kpi-value">99.98%</span><span class="ui-kpi-foot">budget left, SLO 99.9%</span></div></article>
+      <article class="ui-kpi ui-kpi--ring"><div class="ui-ring" style="--value: 78">78%</div><div class="ui-stack" style="--gap: 4px"><span class="ui-kpi-label">Checkout</span><span class="ui-kpi-value">99.95%</span><span class="ui-kpi-foot">budget left, SLO 99.9%</span></div></article>
+      <article class="ui-kpi ui-kpi--ring" style="--kpi-color: var(--warn)"><div class="ui-ring" style="--value: 31">31%</div><div class="ui-stack" style="--gap: 4px"><span class="ui-kpi-label">Search</span><span class="ui-kpi-value">99.71%</span><span class="ui-kpi-foot">budget left, SLO 99.5%</span></div></article>
+      <article class="ui-kpi ui-kpi--ring"><div class="ui-ring" style="--value: 88">88%</div><div class="ui-stack" style="--gap: 4px"><span class="ui-kpi-label">Auth</span><span class="ui-kpi-value">99.99%</span><span class="ui-kpi-foot">budget left, SLO 99.95%</span></div></article>
+    </section>
+
+    <div class="pair">
+      <section class="ui-card" aria-labelledby="lat-title">
+        <div class="ui-card-head">
+          <div class="ui-stack" style="--gap: 2px">
+            <h2 class="ui-card-title" id="lat-title">p95 latency, ms</h2>
+            <p class="ui-muted ui-small">Search rose on Thursday after the index rebuild; the dashed line is the 400 ms target.</p>
+          </div>
+          <ul class="ui-legend"><li style="--swatch: var(--chart-1)">Checkout</li><li style="--swatch: var(--chart-2)">Search</li><li style="--swatch: var(--chart-3)">Target</li></ul>
+        </div>
+        <div class="ui-chart" data-chart>
+          <script type="application/json">{"type":"line","label":"p95 latency in milliseconds for checkout and search, Monday to Sunday, against a 400 millisecond target","labels":["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],"series":[{"name":"Checkout","values":[212,220,208,231,226,198,204]},{"name":"Search","values":[288,295,301,462,431,377,352]},{"name":"Target","values":[400,400,400,400,400,400,400],"dashed":true}],"suffix":" ms"}</script>
+        </div>
+      </section>
+
+      <section class="ui-card" aria-labelledby="inc-title">
+        <h2 class="ui-card-title" id="inc-title">Incidents this week</h2>
+        <ol class="ui-timeline">
+          <li><span class="ui-timeline-when">Thu 14:20 · open</span><strong>Search p95 above 400 ms</strong><p class="ui-muted ui-small">Index rebuild doubled shard size. Owner: Kenji.</p></li>
+          <li data-state="done"><span class="ui-timeline-when">Tue 03:05 · 22 min</span><strong>Checkout 502s from one region</strong><p class="ui-muted ui-small">Load balancer drained a healthy pool. Fixed.</p></li>
+          <li data-state="done"><span class="ui-timeline-when">Mon 11:40 · 6 min</span><strong>Auth token refresh errors</strong><p class="ui-muted ui-small">Expired signing key, rotated by hand.</p></li>
+        </ol>
+      </section>
+    </div>
+
+    <section class="ui-section--tight" aria-labelledby="svc-title" style="padding-block: var(--space-6) var(--space-8)">
+      <h2 class="ui-h3" id="svc-title" style="margin-bottom: var(--space-4)">Services</h2>
+      <div class="ui-table-wrap">
+        <table class="ui-table">
+          <thead><tr><th scope="col">Service</th><th scope="col">Status</th><th scope="col" class="num">Uptime, 7 d</th><th scope="col" class="num">p95</th><th scope="col" class="num">Error rate</th><th scope="col">Owner</th></tr></thead>
+          <tbody>
+            <tr><td class="svc">search</td><td><span class="ui-badge ui-badge--dot" data-tone="warn">Degraded</span></td><td class="num">99.71%</td><td class="num">352 ms</td><td class="num">0.41%</td><td>Kenji</td></tr>
+            <tr><td class="svc">checkout</td><td><span class="ui-badge ui-badge--dot" data-tone="good">Healthy</span></td><td class="num">99.95%</td><td class="num">204 ms</td><td class="num">0.08%</td><td>Amara</td></tr>
+            <tr><td class="svc">api-gateway</td><td><span class="ui-badge ui-badge--dot" data-tone="good">Healthy</span></td><td class="num">99.98%</td><td class="num">96 ms</td><td class="num">0.02%</td><td>Luis</td></tr>
+            <tr><td class="svc">auth</td><td><span class="ui-badge ui-badge--dot" data-tone="good">Healthy</span></td><td class="num">99.99%</td><td class="num">71 ms</td><td class="num">0.01%</td><td>Sofia</td></tr>
+            <tr><td class="svc">notifications</td><td><span class="ui-badge ui-badge--dot" data-tone="good">Healthy</span></td><td class="num">99.97%</td><td class="num">143 ms</td><td class="num">0.05%</td><td>Amara</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</main>
+<script>
+/* Charts drawn from data, in the page's tokens (they follow light and dark). Change only the data. */
+function drawCharts() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs, parent) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); parent && parent.appendChild(n); return n; };
+  const nice = max => { const p = Math.pow(10, Math.floor(Math.log10(max || 1))); const s = [1, 2, 2.5, 5, 10].find(m => m * p * 4 >= max) * p; return { step: s, top: Math.ceil(max / s) * s }; };
+  for (const box of document.querySelectorAll('[data-chart]')) {
+    const spec = JSON.parse(box.querySelector('script[type="application/json"]').textContent);
+    box.querySelector('svg') && box.querySelector('svg').remove();
+    const W = Math.max(box.clientWidth, 260), H = box.clientHeight || 260;
+    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': spec.label || '' }, box);
+    const text = (x, y, t, a) => { const n = el('text', Object.assign({ x, y, 'font-size': 12, style: 'fill:var(--ink-muted);font-family:var(--font-text)' }, a), svg); n.textContent = t; return n; };
+    if (spec.type === 'donut') {
+      const total = spec.values.reduce((a, b) => a + b, 0), r = Math.min(W, H) / 2 - 8, cx = W / 2, cy = H / 2, sw = r * 0.28;
+      let a0 = -Math.PI / 2;
+      spec.values.forEach((v, i) => {
+        const a1 = a0 + (v / total) * Math.PI * 2, rr = r - sw / 2, large = a1 - a0 > Math.PI ? 1 : 0;
+        el('path', { d: `M${cx + rr * Math.cos(a0)} ${cy + rr * Math.sin(a0)} A${rr} ${rr} 0 ${large} 1 ${cx + rr * Math.cos(a1 - 0.012)} ${cy + rr * Math.sin(a1 - 0.012)}`, fill: 'none', 'stroke-width': sw, style: `stroke:var(--chart-${i + 1})` }, svg);
+        a0 = a1;
+      });
+      const c = text(cx, cy + 2, spec.center || '', { 'text-anchor': 'middle', 'font-size': Math.round(r * 0.32), 'font-weight': 700, style: 'fill:var(--ink);font-family:var(--font-display)' });
+      if (spec.caption) text(cx, cy + r * 0.3, spec.caption, { 'text-anchor': 'middle' });
+      continue;
+    }
+    const all = spec.series.flatMap(s => s.values), { step, top } = nice(Math.max(...all));
+    const tick = v => (spec.prefix || '') + v.toLocaleString() + (spec.suffix || '');
+    const pad = { l: 14 + 7 * tick(top).length, r: 12, t: 12, b: 28 }, iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
+    for (let v = 0; v <= top + 1e-9; v += step) {
+      const y = pad.t + ih - (v / top) * ih;
+      el('line', { x1: pad.l, x2: W - pad.r, y1: y, y2: y, style: 'stroke:var(--rule)', 'stroke-dasharray': v ? '3 4' : '' }, svg);
+      text(pad.l - 8, y + 4, tick(v), { 'text-anchor': 'end' });
+    }
+    const n = spec.labels.length, band = iw / n;
+    spec.labels.forEach((l, i) => { if (n <= 12 || i % Math.ceil(n / 8) === 0) text(pad.l + band * i + band / 2, H - 8, l, { 'text-anchor': 'middle' }); });
+    spec.series.forEach((s, si) => {
+      const colour = `var(--chart-${si + 1})`;
+      if (spec.type === 'bar') {
+        const k = spec.series.length, bw = Math.min(40, (band * 0.7) / k);
+        s.values.forEach((v, i) => {
+          const h = (v / top) * ih, x = pad.l + band * i + (band - bw * k) / 2 + bw * si;
+          el('rect', { x, y: pad.t + ih - h, width: bw - 2, height: h, rx: Math.min(4, bw / 4), style: `fill:${(s.highlight || []).includes(i) ? 'var(--accent-2)' : colour}` }, svg);
+        });
+      } else {
+        const pts = s.values.map((v, i) => [pad.l + band * i + band / 2, pad.t + ih - (v / top) * ih]);
+        const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+        if (spec.type === 'area') el('path', { d: `${d} L${pts[pts.length - 1][0]} ${pad.t + ih} L${pts[0][0]} ${pad.t + ih} Z`, style: `fill:${colour};opacity:.14` }, svg);
+        el('path', { d, fill: 'none', 'stroke-dasharray': s.dashed ? '6 5' : '', 'stroke-width': s.dashed ? 2 : 2.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', style: `stroke:${colour}` }, svg);
+        if (!s.dashed && n <= 16) pts.forEach(p => el('circle', { cx: p[0], cy: p[1], r: 3.5, style: `fill:var(--surface);stroke:${colour};stroke-width:2` }, svg));
+      }
+    });
+  }
+}
+let chartWidth = 0;
+new ResizeObserver(() => { if (document.body.clientWidth !== chartWidth) { chartWidth = document.body.clientWidth; drawCharts(); } }).observe(document.body);
+</script>
+</body>
+</html>

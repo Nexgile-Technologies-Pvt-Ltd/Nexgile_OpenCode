@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Heat Pumps Work</title>
+<meta name="description" content="An explainer on how a heat pump moves heat into a home, what it costs to run and when it is worth it.">
+<!-- Template: article-explainer · style: editorial. A long read: standfirst, drop cap, a diagram, a pull quote, a chart and a key-facts box. Swap the style by changing the first link (kit:styles/<style>.css). -->
+<link rel="stylesheet" href="kit:styles/editorial.css">
+<link rel="stylesheet" href="kit:ui.css">
+<style>
+  /* layout: a centred reading column; figures and the key-facts box break a little wider */
+  body { background: var(--paper); }
+  .masthead { padding-block: var(--space-8) var(--space-6); text-align: center; display: grid; gap: var(--space-4); justify-items: center; }
+  .masthead .ui-display { font-size: clamp(40px, 7vw, 76px); max-width: 16ch; }
+  .masthead .ui-lead { max-width: 52ch; }
+  .rule { width: 72px; height: 3px; background: var(--accent); border: 0; margin: 0; }
+  .article { display: grid; gap: var(--space-5); padding-bottom: var(--space-8); }
+  .article .ui-prose > p:first-child::first-letter { float: left; font-family: var(--font-display); font-size: 4.2em; line-height: 0.85; padding: 6px 10px 0 0; color: var(--accent); }
+  .wide { margin-inline: calc(-1 * var(--space-6)); }
+  .flow rect { fill: var(--surface); stroke: var(--rule); stroke-width: 1.5; }
+  .flow .hot { fill: var(--accent-soft); stroke: var(--accent); }
+  .flow text { fill: var(--ink); font-family: var(--font-text); font-size: 13px; }
+  .flow .sub { fill: var(--ink-muted); font-size: 12px; }
+  .flow path { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+  .flow .head { fill: var(--accent); stroke: none; }
+  @media (max-width: 860px) { .wide { margin-inline: 0; } }
+</style>
+</head>
+<body class="ui">
+<main class="ui-container ui-container--narrow">
+  <header class="masthead">
+    <span class="ui-eyebrow">Explainer · Energy at home</span>
+    <h1 class="ui-display">How a heat pump warms a house from cold air</h1>
+    <p class="ui-lead">It does not make heat; it moves it. That is why one unit of electricity can bring three units of warmth indoors.</p>
+    <hr class="rule">
+    <p class="ui-muted ui-small">By Clara Mendes · 9 minute read · 18 November 2026</p>
+  </header>
+
+  <article class="article">
+    <div class="ui-prose">
+      <p>Even air at minus five degrees holds heat. A heat pump collects some of it outside, squeezes it to a higher temperature, and releases it into your radiators or floor. The same idea keeps your fridge cold, run the other way round.</p>
+      <h2>The four steps</h2>
+      <p>A refrigerant boils at a very low temperature. Outside, it takes in heat from the air and turns to gas. A compressor squeezes the gas, which makes it hot. Indoors, the hot gas gives its heat to the water in your heating and turns back to liquid, ready to go round again.</p>
+    </div>
+
+    <figure class="ui-figure wide">
+      <svg class="flow" viewBox="0 0 720 200" role="img" aria-label="Heat moves from outdoor air through the compressor into the home's heating water">
+        <rect x="10" y="50" width="180" height="90" rx="12"/><text x="100" y="92" text-anchor="middle">Outdoor air</text><text class="sub" x="100" y="114" text-anchor="middle">−5 °C, still holds heat</text>
+        <rect class="hot" x="270" y="50" width="180" height="90" rx="12"/><text x="360" y="92" text-anchor="middle">Compressor</text><text class="sub" x="360" y="114" text-anchor="middle">uses 1 kWh of power</text>
+        <rect x="530" y="50" width="180" height="90" rx="12"/><text x="620" y="92" text-anchor="middle">Your heating</text><text class="sub" x="620" y="114" text-anchor="middle">gets 3 kWh of heat</text>
+        <path d="M190 95 H262"/><path class="head" d="M262 87 L274 95 L262 103 Z"/>
+        <path d="M450 95 H522"/><path class="head" d="M522 87 L534 95 L522 103 Z"/>
+      </svg>
+      <figcaption class="ui-muted ui-small">For each unit of electricity the compressor uses, about three units of heat reach the home on an average winter day.</figcaption>
+    </figure>
+
+    <div class="ui-prose">
+      <h2>What it costs to run</h2>
+      <p>The ratio of heat out to power in is the "coefficient of performance". It falls as the outside air gets colder, which is why a well-sized pump matters more than a powerful one.</p>
+    </div>
+
+    <figure class="ui-quote wide"><blockquote>"The question is not whether it works in a cold snap. It is whether the radiators are big enough to use lower water temperatures."</blockquote><figcaption><strong>Dr Ana Ruiz</strong> · building physicist</figcaption></figure>
+
+    <figure class="ui-figure wide">
+      <div class="ui-chart" data-chart style="--chart-height: 240px">
+        <script type="application/json">{"type":"line","label":"Coefficient of performance by outdoor temperature, from minus 10 to 15 degrees","labels":["−10 °C","−5 °C","0 °C","5 °C","10 °C","15 °C"],"series":[{"name":"COP","values":[2.1,2.6,3.0,3.5,4.0,4.4]}]}</script>
+      </div>
+      <figcaption class="ui-muted ui-small">Heat out per unit of power in, by outdoor temperature, for a typical 8 kW air-source pump.</figcaption>
+    </figure>
+
+    <aside class="ui-card ui-card--tinted" aria-labelledby="facts-title">
+      <h2 class="ui-h4" id="facts-title">Key facts</h2>
+      <ul class="ui-checklist ui-mt-4">
+        <li>Typical efficiency over a winter: 3 units of heat per unit of power</li>
+        <li>Installed cost for a three-bed house: £8,000 to £14,000 before grants</li>
+        <li>Works best with larger radiators or underfloor heating</li>
+      </ul>
+    </aside>
+  </article>
+</main>
+<script>
+/* Charts drawn from data, in the page's tokens (they follow light and dark). Change only the data. */
+function drawCharts() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs, parent) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); parent && parent.appendChild(n); return n; };
+  const nice = max => { const p = Math.pow(10, Math.floor(Math.log10(max || 1))); const s = [1, 2, 2.5, 5, 10].find(m => m * p * 4 >= max) * p; return { step: s, top: Math.ceil(max / s) * s }; };
+  for (const box of document.querySelectorAll('[data-chart]')) {
+    const spec = JSON.parse(box.querySelector('script[type="application/json"]').textContent);
+    box.querySelector('svg') && box.querySelector('svg').remove();
+    const W = Math.max(box.clientWidth, 260), H = box.clientHeight || 260;
+    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': spec.label || '' }, box);
+    const text = (x, y, t, a) => { const n = el('text', Object.assign({ x, y, 'font-size': 12, style: 'fill:var(--ink-muted);font-family:var(--font-text)' }, a), svg); n.textContent = t; return n; };
+    if (spec.type === 'donut') {
+      const total = spec.values.reduce((a, b) => a + b, 0), r = Math.min(W, H) / 2 - 8, cx = W / 2, cy = H / 2, sw = r * 0.28;
+      let a0 = -Math.PI / 2;
+      spec.values.forEach((v, i) => {
+        const a1 = a0 + (v / total) * Math.PI * 2, rr = r - sw / 2, large = a1 - a0 > Math.PI ? 1 : 0;
+        el('path', { d: `M${cx + rr * Math.cos(a0)} ${cy + rr * Math.sin(a0)} A${rr} ${rr} 0 ${large} 1 ${cx + rr * Math.cos(a1 - 0.012)} ${cy + rr * Math.sin(a1 - 0.012)}`, fill: 'none', 'stroke-width': sw, style: `stroke:var(--chart-${i + 1})` }, svg);
+        a0 = a1;
+      });
+      const c = text(cx, cy + 2, spec.center || '', { 'text-anchor': 'middle', 'font-size': Math.round(r * 0.32), 'font-weight': 700, style: 'fill:var(--ink);font-family:var(--font-display)' });
+      if (spec.caption) text(cx, cy + r * 0.3, spec.caption, { 'text-anchor': 'middle' });
+      continue;
+    }
+    const all = spec.series.flatMap(s => s.values), { step, top } = nice(Math.max(...all));
+    const tick = v => (spec.prefix || '') + v.toLocaleString() + (spec.suffix || '');
+    const pad = { l: 14 + 7 * tick(top).length, r: 12, t: 12, b: 28 }, iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
+    for (let v = 0; v <= top + 1e-9; v += step) {
+      const y = pad.t + ih - (v / top) * ih;
+      el('line', { x1: pad.l, x2: W - pad.r, y1: y, y2: y, style: 'stroke:var(--rule)', 'stroke-dasharray': v ? '3 4' : '' }, svg);
+      text(pad.l - 8, y + 4, tick(v), { 'text-anchor': 'end' });
+    }
+    const n = spec.labels.length, band = iw / n;
+    spec.labels.forEach((l, i) => { if (n <= 12 || i % Math.ceil(n / 8) === 0) text(pad.l + band * i + band / 2, H - 8, l, { 'text-anchor': 'middle' }); });
+    spec.series.forEach((s, si) => {
+      const colour = `var(--chart-${si + 1})`;
+      if (spec.type === 'bar') {
+        const k = spec.series.length, bw = Math.min(40, (band * 0.7) / k);
+        s.values.forEach((v, i) => {
+          const h = (v / top) * ih, x = pad.l + band * i + (band - bw * k) / 2 + bw * si;
+          el('rect', { x, y: pad.t + ih - h, width: bw - 2, height: h, rx: Math.min(4, bw / 4), style: `fill:${(s.highlight || []).includes(i) ? 'var(--accent-2)' : colour}` }, svg);
+        });
+      } else {
+        const pts = s.values.map((v, i) => [pad.l + band * i + band / 2, pad.t + ih - (v / top) * ih]);
+        const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+        if (spec.type === 'area') el('path', { d: `${d} L${pts[pts.length - 1][0]} ${pad.t + ih} L${pts[0][0]} ${pad.t + ih} Z`, style: `fill:${colour};opacity:.14` }, svg);
+        el('path', { d, fill: 'none', 'stroke-dasharray': s.dashed ? '6 5' : '', 'stroke-width': s.dashed ? 2 : 2.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', style: `stroke:${colour}` }, svg);
+        if (!s.dashed && n <= 16) pts.forEach(p => el('circle', { cx: p[0], cy: p[1], r: 3.5, style: `fill:var(--surface);stroke:${colour};stroke-width:2` }, svg));
+      }
+    });
+  }
+}
+let chartWidth = 0;
+new ResizeObserver(() => { if (document.body.clientWidth !== chartWidth) { chartWidth = document.body.clientWidth; drawCharts(); } }).observe(document.body);
+</script>
+</body>
+</html>

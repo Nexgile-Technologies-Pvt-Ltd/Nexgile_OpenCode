@@ -1,0 +1,184 @@
+/*
+ * Nexgile design style "Midnight" (kit:styles/midnight.css, ART-52). Night mode first: deep blue-black, glass panels, electric cyan with a magenta glow.
+ * Use it for: Launches, developer tools, AI and tech products, live ops dashboards, event pages.
+ * Link it with kit:ui.css. Written from packages/shared/src/artifacts/design-styles.ts by
+ * scripts/build-design-kit.ts: do not edit by hand.
+ */
+
+@font-face {
+	font-family: "Bricolage Grotesque";
+	font-style: normal;
+	font-weight: 200 800;
+	font-display: swap;
+	src: url(../fonts/bricolage-grotesque-latin-wght-normal.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "IBM Plex Sans";
+	font-style: normal;
+	font-weight: 100 700;
+	font-display: swap;
+	src: url(../fonts/ibm-plex-sans-latin-wght-normal.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "IBM Plex Sans";
+	font-style: italic;
+	font-weight: 100 700;
+	font-display: swap;
+	src: url(../fonts/ibm-plex-sans-latin-wght-italic.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "JetBrains Mono";
+	font-style: normal;
+	font-weight: 100 800;
+	font-display: swap;
+	src: url(../fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "JetBrains Mono";
+	font-style: italic;
+	font-weight: 100 800;
+	font-display: swap;
+	src: url(../fonts/jetbrains-mono-latin-wght-italic.woff2) format("woff2");
+}
+
+:root {
+	--style: "midnight";
+	--font-display: "Bricolage Grotesque", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+	--font-text: "IBM Plex Sans", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+	--font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+	--display-weight: 700;
+	--display-tracking: -0.025em;
+	--radius-sm: 8px;
+	--radius-md: 16px;
+	--radius-lg: 24px;
+	--radius-pill: 999px;
+	--space-1: 4px;
+	--space-2: 8px;
+	--space-3: 12px;
+	--space-4: 16px;
+	--space-5: 24px;
+	--space-6: 32px;
+	--space-7: 48px;
+	--space-8: 64px;
+	--space-9: 96px;
+	--border-width: 1px;
+	--motif: var(--glow);
+	--motif-size: auto;
+	color-scheme: light;
+	--paper: #F2F5FA;
+	--surface: #FFFFFF;
+	--well: #E6ECF5;
+	--ink: #0A1222;
+	--ink-muted: #4B5870;
+	--rule: #D3DCE9;
+	--accent: #006C9C;
+	--accent-ink: #FFFFFF;
+	--accent-soft: #DDF0F8;
+	--accent-2: #B4237F;
+	--good: #11734B;
+	--good-soft: color-mix(in srgb, #11734B 12%, #FFFFFF);
+	--warn: #8A5A00;
+	--warn-soft: color-mix(in srgb, #8A5A00 14%, #FFFFFF);
+	--bad: #B42318;
+	--bad-soft: color-mix(in srgb, #B42318 12%, #FFFFFF);
+	--focus: #006C9C;
+	--chart-1: #006C9C;
+	--chart-2: #B4237F;
+	--chart-3: #0E8A74;
+	--chart-4: #C2560F;
+	--chart-5: #5A4FCF;
+	--chart-6: #8A7300;
+	--chart-7: #2F7EA8;
+	--chart-8: #5C6B7E;
+	--hero-from: #CDEBF8;
+	--hero-to: #F5D7EC;
+	--hero: linear-gradient(135deg, #CDEBF8 0%, #F5D7EC 100%);
+	--mesh: radial-gradient(60% 80% at 10% 0%, rgb(205 235 248 / 0.9) 0%, transparent 70%), radial-gradient(50% 70% at 95% 10%, rgb(245 215 236 / 0.9) 0%, transparent 70%), radial-gradient(40% 60% at 60% 100%, rgb(221 240 248 / 0.9) 0%, transparent 70%);
+	--glow: radial-gradient(50% 60% at 20% 0%, rgb(0 108 156 / 0.14) 0%, transparent 70%), radial-gradient(40% 50% at 90% 20%, rgb(180 35 127 / 0.1) 0%, transparent 70%);
+	--glass: rgb(255 255 255 / 0.72);
+	--shadow-sm: 0 1px 2px rgb(16 24 40 / 0.08);
+	--shadow-md: 0 0 0 1px rgb(0 108 156 / 0.08), 0 8px 24px rgb(16 24 40 / 0.08);
+	--shadow-lg: 0 0 0 1px rgb(0 108 156 / 0.1), 0 16px 48px rgb(0 108 156 / 0.14);
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) {
+		color-scheme: dark;
+		--paper: #060A13;
+		--surface: #0E1524;
+		--well: #131C2F;
+		--ink: #E6EDF8;
+		--ink-muted: #97A4BC;
+		--rule: #1F2B42;
+		--accent: #3DD6F5;
+		--accent-ink: #03131A;
+		--accent-soft: #0C2A38;
+		--accent-2: #F062C0;
+		--good: #4ADE9A;
+		--good-soft: color-mix(in srgb, #4ADE9A 18%, #0E1524);
+		--warn: #F5B547;
+		--warn-soft: color-mix(in srgb, #F5B547 18%, #0E1524);
+		--bad: #FF7B8A;
+		--bad-soft: color-mix(in srgb, #FF7B8A 18%, #0E1524);
+		--focus: #3DD6F5;
+		--chart-1: #3DD6F5;
+		--chart-2: #F062C0;
+		--chart-3: #58E6B5;
+		--chart-4: #FFB35C;
+		--chart-5: #9D8CFF;
+		--chart-6: #F5E35C;
+		--chart-7: #6FB7FF;
+		--chart-8: #A4AFC2;
+		--hero-from: #0B2B4A;
+		--hero-to: #3A0F3D;
+		--hero: linear-gradient(135deg, #0B2B4A 0%, #3A0F3D 100%);
+		--mesh: radial-gradient(60% 80% at 10% 0%, rgb(11 43 74 / 0.75) 0%, transparent 70%), radial-gradient(50% 70% at 95% 10%, rgb(58 15 61 / 0.7) 0%, transparent 70%), radial-gradient(40% 60% at 60% 100%, rgb(12 42 56 / 0.9) 0%, transparent 70%);
+		--glow: radial-gradient(50% 60% at 20% 0%, rgb(61 214 245 / 0.22) 0%, transparent 70%), radial-gradient(40% 50% at 90% 20%, rgb(240 98 192 / 0.2) 0%, transparent 70%);
+		--glass: rgb(14 21 36 / 0.6);
+		--shadow-sm: 0 1px 2px rgb(0 0 0 / 0.17600000000000002);
+		--shadow-md: 0 0 0 1px rgb(61 214 245 / 0.16), 0 8px 24px rgb(0 0 0 / 0.17600000000000002);
+		--shadow-lg: 0 0 0 1px rgb(61 214 245 / 0.2), 0 16px 48px rgb(61 214 245 / 0.22);
+	}
+}
+
+:root[data-theme="dark"] {
+	color-scheme: dark;
+	--paper: #060A13;
+	--surface: #0E1524;
+	--well: #131C2F;
+	--ink: #E6EDF8;
+	--ink-muted: #97A4BC;
+	--rule: #1F2B42;
+	--accent: #3DD6F5;
+	--accent-ink: #03131A;
+	--accent-soft: #0C2A38;
+	--accent-2: #F062C0;
+	--good: #4ADE9A;
+	--good-soft: color-mix(in srgb, #4ADE9A 18%, #0E1524);
+	--warn: #F5B547;
+	--warn-soft: color-mix(in srgb, #F5B547 18%, #0E1524);
+	--bad: #FF7B8A;
+	--bad-soft: color-mix(in srgb, #FF7B8A 18%, #0E1524);
+	--focus: #3DD6F5;
+	--chart-1: #3DD6F5;
+	--chart-2: #F062C0;
+	--chart-3: #58E6B5;
+	--chart-4: #FFB35C;
+	--chart-5: #9D8CFF;
+	--chart-6: #F5E35C;
+	--chart-7: #6FB7FF;
+	--chart-8: #A4AFC2;
+	--hero-from: #0B2B4A;
+	--hero-to: #3A0F3D;
+	--hero: linear-gradient(135deg, #0B2B4A 0%, #3A0F3D 100%);
+	--mesh: radial-gradient(60% 80% at 10% 0%, rgb(11 43 74 / 0.75) 0%, transparent 70%), radial-gradient(50% 70% at 95% 10%, rgb(58 15 61 / 0.7) 0%, transparent 70%), radial-gradient(40% 60% at 60% 100%, rgb(12 42 56 / 0.9) 0%, transparent 70%);
+	--glow: radial-gradient(50% 60% at 20% 0%, rgb(61 214 245 / 0.22) 0%, transparent 70%), radial-gradient(40% 50% at 90% 20%, rgb(240 98 192 / 0.2) 0%, transparent 70%);
+	--glass: rgb(14 21 36 / 0.6);
+	--shadow-sm: 0 1px 2px rgb(0 0 0 / 0.17600000000000002);
+	--shadow-md: 0 0 0 1px rgb(61 214 245 / 0.16), 0 8px 24px rgb(0 0 0 / 0.17600000000000002);
+	--shadow-lg: 0 0 0 1px rgb(61 214 245 / 0.2), 0 16px 48px rgb(61 214 245 / 0.22);
+}

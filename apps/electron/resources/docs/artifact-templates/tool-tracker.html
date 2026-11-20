@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Launch Task Tracker</title>
+<meta name="description" content="Tracker for a product launch's tasks with counts by status, filters, search and a form to add a task.">
+<!-- Template: tool-tracker · style: studio. Interactive: filters, search and adding a row work in the page (nothing is saved). Swap the style by changing the first link (kit:styles/<style>.css). -->
+<link rel="stylesheet" href="kit:styles/studio.css">
+<link rel="stylesheet" href="kit:ui.css">
+<style>
+  /* layout: title and counts, a toolbar (filters, search), the table, then a form to add a task */
+  body { background: var(--paper); }
+  .head { padding-block: var(--space-7) var(--space-5); }
+  .toolbar { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; justify-content: space-between; margin-block: var(--space-6) var(--space-4); }
+  .filters { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .filters button { font: inherit; font-size: 14px; font-weight: 600; padding: 6px 14px; border-radius: var(--radius-pill); border: 1px solid var(--rule); background: var(--surface); color: var(--ink-muted); cursor: pointer; }
+  .filters button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  input, select { font: inherit; font-size: 15px; padding: 9px 12px; border: 1px solid var(--rule); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); min-width: 0; }
+  .search { width: min(100%, 280px); }
+  .add { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; }
+  .add label { display: grid; gap: 4px; font-size: 13px; color: var(--ink-muted); }
+  .empty { padding: var(--space-6); text-align: center; color: var(--ink-muted); }
+  @media (max-width: 760px) { .add { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body class="ui">
+<main class="ui-container">
+  <header class="head ui-stack" style="--gap: var(--space-2)">
+    <span class="ui-eyebrow">Spring launch · 14 April</span>
+    <h1 class="ui-h1">Launch tasks</h1>
+    <p class="ui-muted">Updated by the launch team each Monday.</p>
+  </header>
+
+  <section class="ui-kpis" aria-label="Counts by status">
+    <article class="ui-kpi"><span class="ui-kpi-label">Done</span><span class="ui-kpi-value" data-count="Done">0</span></article>
+    <article class="ui-kpi"><span class="ui-kpi-label">In progress</span><span class="ui-kpi-value" data-count="In progress">0</span></article>
+    <article class="ui-kpi ui-kpi--bar" style="--kpi-color: var(--bad)"><span class="ui-kpi-label">Blocked</span><span class="ui-kpi-value" data-count="Blocked">0</span></article>
+    <article class="ui-kpi"><span class="ui-kpi-label">Not started</span><span class="ui-kpi-value" data-count="Not started">0</span></article>
+  </section>
+
+  <div class="toolbar">
+    <div class="filters" role="group" aria-label="Filter by status">
+      <button type="button" aria-pressed="true" data-filter="All">All</button><button type="button" aria-pressed="false" data-filter="In progress">In progress</button><button type="button" aria-pressed="false" data-filter="Blocked">Blocked</button><button type="button" aria-pressed="false" data-filter="Done">Done</button>
+    </div>
+    <input class="search" type="search" placeholder="Search tasks or owners" aria-label="Search tasks or owners">
+  </div>
+
+  <div class="ui-table-wrap">
+    <table class="ui-table">
+      <thead><tr><th scope="col">Task</th><th scope="col">Owner</th><th scope="col">Due</th><th scope="col">Status</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p class="empty" id="empty" hidden>No task matches.</p>
+  </div>
+
+  <form class="ui-card add ui-mt-6" id="add" style="margin-bottom: var(--space-8)">
+    <label>Task<input name="task" required placeholder="What needs doing"></label>
+    <label>Owner<input name="owner" required placeholder="Who"></label>
+    <label>Status<select name="status"><option>Not started</option><option>In progress</option><option>Blocked</option><option>Done</option></select></label>
+    <button class="ui-btn ui-btn--primary" type="submit">Add task</button>
+  </form>
+</main>
+<script>
+  const TONE = { Done: 'good', 'In progress': 'neutral', Blocked: 'bad', 'Not started': 'warn' };
+  const tasks = [
+    { task: 'Final pricing approved', owner: 'Rosa', due: '24 Mar', status: 'Done' },
+    { task: 'Launch blog post', owner: 'Ade', due: '7 Apr', status: 'In progress' },
+    { task: 'Press briefing pack', owner: 'Ade', due: '2 Apr', status: 'In progress' },
+    { task: 'Billing for annual plans', owner: 'Chen', due: '31 Mar', status: 'Blocked' },
+    { task: 'Help centre articles', owner: 'Maya', due: '10 Apr', status: 'Not started' },
+    { task: 'Sales demo script', owner: 'Rosa', due: '4 Apr', status: 'Done' },
+  ];
+  let filter = 'All';
+  const rows = document.getElementById('rows');
+  function draw() {
+    const q = document.querySelector('.search').value.trim().toLowerCase();
+    const shown = tasks.filter(t => (filter === 'All' || t.status === filter) && (!q || (t.task + ' ' + t.owner).toLowerCase().includes(q)));
+    rows.replaceChildren(...shown.map(t => {
+      const tr = document.createElement('tr');
+      for (const value of [t.task, t.owner, t.due]) { const td = document.createElement('td'); td.textContent = value; tr.appendChild(td); }
+      const td = document.createElement('td'), badge = document.createElement('span');
+      badge.className = 'ui-badge ui-badge--dot'; badge.dataset.tone = TONE[t.status]; badge.textContent = t.status;
+      td.appendChild(badge); tr.appendChild(td);
+      return tr;
+    }));
+    document.getElementById('empty').hidden = shown.length > 0;
+    for (const el of document.querySelectorAll('[data-count]')) el.textContent = tasks.filter(t => t.status === el.dataset.count).length;
+  }
+  for (const b of document.querySelectorAll('.filters button')) b.addEventListener('click', () => {
+    filter = b.dataset.filter;
+    for (const o of document.querySelectorAll('.filters button')) o.setAttribute('aria-pressed', String(o === b));
+    draw();
+  });
+  document.querySelector('.search').addEventListener('input', draw);
+  document.getElementById('add').addEventListener('submit', event => {
+    event.preventDefault();
+    const data = new FormData(event.target);
+    tasks.unshift({ task: data.get('task'), owner: data.get('owner'), due: 'Not set', status: data.get('status') });
+    event.target.reset();
+    draw();
+  });
+  draw();
+</script>
+</body>
+</html>

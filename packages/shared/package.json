@@ -111,6 +111,8 @@
     "./artifacts/design-guide": "./src/artifacts/design-guide.ts",
     "./artifacts/design-tokens": "./src/artifacts/design-tokens.ts",
     "./artifacts/design-samples": "./src/artifacts/design-samples.ts",
+    "./artifacts/design-styles": "./src/artifacts/design-styles.ts",
+    "./artifacts/design-templates": "./src/artifacts/design-templates.ts",
     "./artifacts/kit": "./src/artifacts/kit.ts",
     "./artifacts/render-check": "./src/artifacts/render-check/index.ts",
     "./artifacts/kit-catalog": "./src/artifacts/kit-catalog.ts",

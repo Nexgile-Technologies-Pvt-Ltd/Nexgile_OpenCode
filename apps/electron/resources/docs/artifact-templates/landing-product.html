@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumen Product Page</title>
+<meta name="description" content="Landing page for Lumen, a meeting-notes app, with its features, how it works, pricing, a customer quote and answers to common questions.">
+<!-- Template: landing-product · style: aurora. Swap the style by changing the first link (kit:styles/<style>.css). -->
+<link rel="stylesheet" href="kit:styles/aurora.css">
+<link rel="stylesheet" href="kit:ui.css">
+<style>
+  /* layout: floating nav, centred hero with a product shot, proof strip, features, three steps, pricing, quote, questions, closing banner */
+  body { background: var(--paper); }
+  .shot { margin-top: var(--space-7); padding: var(--space-3); background: var(--glass); border: 1px solid var(--rule); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
+  .shot-inner { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: var(--space-4); padding: var(--space-5); background: var(--surface); border-radius: var(--radius-md); text-align: left; }
+  .shot-side { display: grid; gap: var(--space-2); align-content: start; font-size: 14px; color: var(--ink-muted); }
+  .shot-side b { color: var(--ink); }
+  .line { height: 10px; border-radius: var(--radius-pill); background: var(--well); }
+  .proof { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3) var(--space-7); font-family: var(--font-display); font-weight: 700; font-size: 20px; color: var(--ink-muted); }
+  @media (max-width: 720px) { .shot-inner { grid-template-columns: minmax(0, 1fr); } .shot-side { display: none; } }
+</style>
+</head>
+<body class="ui">
+<div class="ui-motif ui-motif-mesh">
+  <div class="ui-container">
+    <nav class="ui-nav ui-nav--floating" aria-label="Main">
+      <a class="ui-brand" href="#top"><span class="ui-brand-mark">L</span>Lumen</a>
+      <ul class="ui-nav-links"><li><a href="#features">Features</a></li><li><a href="#pricing">Pricing</a></li><li><a href="#faq">Questions</a></li></ul>
+      <a class="ui-btn ui-btn--primary ui-btn--sm" href="#pricing">Start free</a>
+    </nav>
+  </div>
+  <header class="ui-hero ui-hero--center" id="top">
+    <div class="ui-container">
+      <div class="ui-hero-copy">
+        <span class="ui-chip">New · Action items sync to Linear and Jira</span>
+        <h1 class="ui-display">Meetings that <span class="ui-gradient-text">write their own notes</span></h1>
+        <p class="ui-lead">Lumen listens, writes a summary everyone can skim in a minute, and turns what was agreed into tasks with an owner and a date.</p>
+        <div class="ui-hero-actions"><a class="ui-btn ui-btn--primary" href="#pricing">Try it free for 14 days</a><a class="ui-btn" href="#how">See how it works</a></div>
+      </div>
+      <div class="shot" role="img" aria-label="Lumen's summary view: decisions, action items and the transcript">
+        <div class="shot-inner">
+          <div class="shot-side"><b>Weekly product sync</b><span>Today · 32 min · 6 people</span><span>Decisions 3</span><span>Action items 5</span><span>Transcript</span></div>
+          <div class="ui-stack" style="--gap: var(--space-3)">
+            <span class="ui-badge" data-tone="good">Summary ready</span>
+            <strong>We ship offline mode on 4 December, behind a flag for the first week.</strong>
+            <div class="line" style="width: 92%"></div><div class="line" style="width: 78%"></div><div class="line" style="width: 85%"></div>
+            <div class="ui-row"><span class="ui-chip">Priya · write the rollout note · Fri</span><span class="ui-chip">Tom · flag dashboard · Wed</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+</div>
+
+<section class="ui-section--tight" aria-label="Customers">
+  <div class="ui-container ui-stack ui-center" style="--gap: var(--space-4)">
+    <p class="ui-muted ui-small">Used every week by 4,000 teams, including</p>
+    <div class="proof"><span>Northwind</span><span>Halcyon</span><span>Brightline</span><span>Oakfield</span><span>Parcel</span></div>
+  </div>
+</section>
+
+<section class="ui-section ui-section--alt" id="features">
+  <div class="ui-container">
+    <div class="ui-section-head ui-section-head--center"><span class="ui-eyebrow">Features</span><h2 class="ui-h2">Everything after the meeting, done</h2><p class="ui-lead">No bot to invite and nothing to set up per meeting.</p></div>
+    <div class="ui-grid ui-mt-8">
+      <article class="ui-card ui-feature"><span class="ui-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"/></svg></span><h3 class="ui-h4">Summaries in one minute</h3><p>Decisions first, then open questions, then the detail. Written in your team's own words.</p></article>
+      <article class="ui-card ui-feature"><span class="ui-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12l4 4 10-10"/></svg></span><h3 class="ui-h4">Tasks with owners</h3><p>Every "I'll do that" becomes a task in Linear or Jira with the person and the date said.</p></article>
+      <article class="ui-card ui-feature"><span class="ui-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></span><h3 class="ui-h4">Search every meeting</h3><p>Ask "when did we decide on offline mode?" and get the moment, with the clip.</p></article>
+    </div>
+  </div>
+</section>
+
+<section class="ui-section" id="how">
+  <div class="ui-container">
+    <div class="ui-section-head"><span class="ui-eyebrow">How it works</span><h2 class="ui-h2">Three steps, once</h2></div>
+    <ol class="ui-steps ui-mt-6">
+      <li><h3 class="ui-h4">Connect your calendar</h3><p>Lumen joins the meetings you choose, never the rest.</p></li>
+      <li><h3 class="ui-h4">Talk as usual</h3><p>It works in 30 languages and tells people when it is listening.</p></li>
+      <li><h3 class="ui-h4">Read the summary</h3><p>In your inbox and in Slack two minutes after you hang up.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section class="ui-section ui-section--alt" id="pricing">
+  <div class="ui-container">
+    <div class="ui-section-head ui-section-head--center"><span class="ui-eyebrow">Pricing</span><h2 class="ui-h2">Simple, per person</h2></div>
+    <div class="ui-pricing ui-mt-8">
+      <article class="ui-price-card"><h3 class="ui-h4">Free</h3><div class="ui-price">$0<small> / month</small></div><p class="ui-muted">For trying it on your own meetings.</p><ul class="ui-checklist"><li>10 meetings a month</li><li>Summaries and search</li></ul><a class="ui-btn" href="#top">Start free</a></article>
+      <article class="ui-price-card is-featured"><div class="ui-row ui-row--between"><h3 class="ui-h4">Team</h3><span class="ui-badge" data-tone="good">Most teams</span></div><div class="ui-price">$12<small> / person / month</small></div><p class="ui-muted">For teams that meet every day.</p><ul class="ui-checklist"><li>Unlimited meetings</li><li>Tasks to Linear and Jira</li><li>Shared team library</li></ul><a class="ui-btn ui-btn--primary" href="#top">Try Team free</a></article>
+      <article class="ui-price-card"><h3 class="ui-h4">Enterprise</h3><div class="ui-price">Talk to us</div><p class="ui-muted">For security reviews and single sign-on.</p><ul class="ui-checklist"><li>SSO and SCIM</li><li>Data kept in your region</li></ul><a class="ui-btn" href="#top">Contact sales</a></article>
+    </div>
+  </div>
+</section>
+
+<section class="ui-section">
+  <div class="ui-container ui-container--narrow">
+    <figure class="ui-quote"><blockquote>"We stopped writing notes in March. Nobody has asked for them back, and our follow-ups actually happen now."</blockquote><figcaption><strong>Dana Whitfield</strong> · Head of Product, Halcyon</figcaption></figure>
+  </div>
+</section>
+
+<section class="ui-section ui-section--alt" id="faq">
+  <div class="ui-container ui-container--narrow">
+    <div class="ui-section-head"><span class="ui-eyebrow">Questions</span><h2 class="ui-h2">Before you start</h2></div>
+    <dl class="ui-faq ui-mt-6">
+      <div><dt>Does everyone in the meeting need an account?</dt><dd>No. Only the person who connects a calendar does; everyone can read the summary from a link.</dd></div>
+      <div><dt>Where are recordings kept?</dt><dd>In your region (US, EU or UK), encrypted, and deleted after 30 days unless you keep them.</dd></div>
+      <div><dt>Can I cancel at any time?</dt><dd>Yes. Monthly plans stop at the end of the month and you keep your summaries.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="ui-section">
+  <div class="ui-container">
+    <div class="ui-hero--banner ui-center ui-stack" style="--gap: var(--space-5)">
+      <h2 class="ui-h1">Your next meeting could be your last note-taking one</h2>
+      <div class="ui-hero-actions" style="justify-content: center"><a class="ui-btn ui-btn--primary" href="#pricing">Start free</a><a class="ui-btn" href="#faq">Read the questions</a></div>
+    </div>
+  </div>
+</section>
+<footer class="ui-footer"><div class="ui-container ui-row ui-row--between"><span>© 2026 Lumen Labs</span><span>Privacy · Security · Status</span></div></footer>
+</body>
+</html>

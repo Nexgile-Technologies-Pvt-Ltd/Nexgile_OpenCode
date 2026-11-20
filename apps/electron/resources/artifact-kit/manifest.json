@@ -604,6 +604,110 @@
 			"source": "npm:mermaid@11.10.0/dist/mermaid.min.js",
 			"copiedFrom": "mermaid/dist/mermaid.min.js",
 			"sha256": "0755e39315802b1f9644afbc95ef1eccd4015a47399deae280bf1c1fd33835c2"
+		},
+		{
+			"file": "ui.css",
+			"name": "Nexgile UI kit (components driven by a design style)",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (written for this kit)",
+			"sha256": "5f14d8bedba35de57644c9aa2abb1b03abdf6531db77e1bc945130920afe9dd8"
+		},
+		{
+			"file": "styles/studio.css",
+			"name": "Nexgile design style Studio",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (generated from packages/shared/src/artifacts/design-styles.ts)",
+			"sha256": "0df71054589d9fe00129351c0a2468c9fd8e09848a4d921e917e26028328af2f"
+		},
+		{
+			"file": "styles/editorial.css",
+			"name": "Nexgile design style Editorial",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (generated from packages/shared/src/artifacts/design-styles.ts)",
+			"sha256": "118faa8ff0ab407cf7ad74b34f8f960bf8be9a49af3cde38a98ddc45081cf69f"
+		},
+		{
+			"file": "styles/executive.css",
+			"name": "Nexgile design style Executive",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (generated from packages/shared/src/artifacts/design-styles.ts)",
+			"sha256": "be9d50f065d31b8f589a2bcdbb993deead148604de7103ec8b635a54b98dec61"
+		},
+		{
+			"file": "styles/midnight.css",
+			"name": "Nexgile design style Midnight",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (generated from packages/shared/src/artifacts/design-styles.ts)",
+			"sha256": "e6b42a694c1eb911df19d9e7a57548782b1e5d1468b3dd07a8706f5afd43ae44"
+		},
+		{
+			"file": "styles/aurora.css",
+			"name": "Nexgile design style Aurora",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (generated from packages/shared/src/artifacts/design-styles.ts)",
+			"sha256": "6c652a907caffd9fc43f15dd5e848722fd435d281ac0526c93ea0fcbf210a29c"
+		},
+		{
+			"file": "styles/bold.css",
+			"name": "Nexgile design style Bold",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (generated from packages/shared/src/artifacts/design-styles.ts)",
+			"sha256": "3657c950d44c2e18ce6c13c01d3f3b293c0580b05a82340b05712946d8e73d97"
+		},
+		{
+			"file": "styles/paper.css",
+			"name": "Nexgile design style Paper",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (generated from packages/shared/src/artifacts/design-styles.ts)",
+			"sha256": "a41b322bc6a88d623c1d7917a47fdd89698c235569ec0d143d5921a7c6275c20"
+		},
+		{
+			"file": "styles/terminal.css",
+			"name": "Nexgile design style Terminal",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (generated from packages/shared/src/artifacts/design-styles.ts)",
+			"sha256": "c0a1095e98d872dcfa8d91520f021544a1a24bf4d4cf3b6f24523739948a5a60"
+		},
+		{
+			"file": "styles/botanical.css",
+			"name": "Nexgile design style Botanical",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (generated from packages/shared/src/artifacts/design-styles.ts)",
+			"sha256": "b153d95ba3206a3612c4e156c9b29d3a8bd6b526449e9393f939efe9cb5eb3ca"
+		},
+		{
+			"file": "styles/sunset.css",
+			"name": "Nexgile design style Sunset",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (generated from packages/shared/src/artifacts/design-styles.ts)",
+			"sha256": "dc42cfb963e341d912b55f344e1c547a91746ffb11d4f963cc5a7896150d3804"
+		},
+		{
+			"file": "styles/nordic.css",
+			"name": "Nexgile design style Nordic",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (generated from packages/shared/src/artifacts/design-styles.ts)",
+			"sha256": "a6bee952db7a8780a99e0f08192138d6cf59d779b75102fc96aa3816c22912f8"
+		},
+		{
+			"file": "styles/mono.css",
+			"name": "Nexgile design style Mono",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (generated from packages/shared/src/artifacts/design-styles.ts)",
+			"sha256": "c5aa6f13a65c048cfb1b16e92bda68935640d9ae0d57a730b67e41e9de269b63"
 		}
 	]
 }
