@@ -30,6 +30,8 @@ const EVERY_LAYOUT = [
   { layout: 'title', composition: 'split', kicker: 'Board update', title: 'A year of enterprise', subtitle: 'What changed and what is next', meta: 'November 2026' },
   { layout: 'title', composition: 'full-bleed', kicker: 'Launch', title: 'Northwind 3.0', subtitle: 'Faster, safer, cheaper to run', meta: 'Product · 2027' },
   { layout: 'title', composition: 'center', title: 'Centred title', subtitle: 'For a short talk' },
+  { layout: 'image', title: 'The new console', image: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', caption: 'Live since October' },
+  { layout: 'blank', title: 'Free layout', elements: [{ type: 'text', x: 80, y: 200, w: 600, h: 60, text: 'A line of our own' }] },
   { layout: 'closing', subtitle: 'Questions', meta: 'finance@example.com' },
 ]
 
@@ -100,6 +102,8 @@ describe('the new layouts', () => {
     expect(inferSlideLayout({ table: {} })).toBe('table')
     expect(inferSlideLayout({ value: '24%', text: 'detail' })).toBe('big-number')
     expect(SLIDE_LAYOUTS).toContain('closing')
+    // The fixture deck uses every layout there is
+    expect(new Set(EVERY_LAYOUT.map(slide => inferSlideLayout(slide)))).toEqual(new Set(SLIDE_LAYOUTS))
   })
 
   it('keeps every deck rule in every theme, every layout included', () => {
