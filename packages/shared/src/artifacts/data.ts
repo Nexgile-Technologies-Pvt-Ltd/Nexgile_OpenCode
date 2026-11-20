@@ -181,6 +181,28 @@ function formatKpi(value: number): string {
   return Number.isInteger(value) ? value.toLocaleString('en-US') : value.toLocaleString('en-US', { maximumFractionDigits: 2 })
 }
 
+/**
+ * How a KPI's unit sits around its value: a currency sign leads ("$" makes "$86", "$K" makes
+ * "$420K"), a magnitude or a percent sign is joined to the number ("1.84M", "4.6%"), and anything
+ * else is a word after it ("1,695 USD/mo").
+ */
+export function kpiUnitParts(unit: string | undefined): { prefix: string; suffix: string; word: string } {
+  const text = (unit ?? '').trim()
+  const currency = /^([$€£¥₹])\s*(.*)$/.exec(text)
+  const prefix = currency ? currency[1]! : ''
+  const rest = currency ? currency[2]! : text
+  if (!rest) return { prefix, suffix: '', word: '' }
+  if (/^(?:[KkMB]|bn|%|x|×)$/.test(rest)) return { prefix, suffix: rest, word: '' }
+  return { prefix, suffix: '', word: rest }
+}
+
+/** A number written with its unit, as a KPI shows it ("$420K", "50 deals"). */
+export function withKpiUnit(value: string, unit: string | undefined): string {
+  const { prefix, suffix, word } = kpiUnitParts(unit)
+  if (value === '—') return value
+  return `${prefix}${value}${suffix}${word ? ` ${word}` : ''}`
+}
+
 function toneOf(delta: string | undefined): 'up' | 'down' | 'flat' | undefined {
   if (!delta) return undefined
   const t = delta.trim()
@@ -258,7 +280,7 @@ function compileTile(raw: unknown, index: number, tables: Record<string, DataTab
     }
     trend = trend?.slice(-60)
     const progress = variant === 'progress' && target && number !== undefined ? Math.max(0, Math.min(1, number / target)) : undefined
-    const targetLabel = target !== undefined ? str(raw.targetLabel, 60) ?? `${formatKpi(target)}${unit ? ` ${unit}` : ''}` : undefined
+    const targetLabel = target !== undefined ? str(raw.targetLabel, 60) ?? withKpiUnit(formatKpi(target), unit) : undefined
     return {
       kind: 'kpi', id, label, value, variant,
       ...(number !== undefined && { number }), ...(unit && { unit }), ...(delta && { delta }), ...(tone && { tone }),

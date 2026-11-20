@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { DESIGN_STYLES } from '@nexgile/shared/artifacts/design-styles'
-import { checkDashboard, compileDataArtifact, type KpiTile } from '../data-artifact'
+import { checkDashboard, compileDataArtifact, kpiUnitParts, withKpiUnit, type KpiTile } from '../data-artifact'
 import { chipGround, dashboardLook, hexContrast } from '../dashboard-style'
 import { CHART_MIN_CONTRAST } from '../chart-palette'
 import { DataArtifactRenderer } from '../DataArtifactRenderer'
@@ -42,7 +42,20 @@ describe('KPI variants', () => {
     const [over] = kpis({ value: 120, target: 100, unit: 'deals', targetLabel: '100 deals by Q4' })
     expect(over!.progress).toBe(1)
     expect(over!.targetLabel).toBe('100 deals by Q4')
-    expect(kpis({ value: 3, target: 4, unit: 'k' })[0]!.targetLabel).toBe('4 k')
+    expect(kpis({ value: 3, target: 4, unit: 'k' })[0]!.targetLabel).toBe('4k')
+    expect(kpis({ value: 30, target: 50, unit: '$K' })[0]!.targetLabel).toBe('$50K')
+  })
+
+  it('puts a currency sign before the number and a magnitude after it', () => {
+    expect(kpiUnitParts('$')).toEqual({ prefix: '$', suffix: '', word: '' })
+    expect(kpiUnitParts('$K')).toEqual({ prefix: '$', suffix: 'K', word: '' })
+    expect(kpiUnitParts('M')).toEqual({ prefix: '', suffix: 'M', word: '' })
+    expect(kpiUnitParts('%')).toEqual({ prefix: '', suffix: '%', word: '' })
+    expect(kpiUnitParts('USD/mo')).toEqual({ prefix: '', suffix: '', word: 'USD/mo' })
+    expect(kpiUnitParts('€ per seat')).toEqual({ prefix: '€', suffix: '', word: 'per seat' })
+    expect(kpiUnitParts(undefined)).toEqual({ prefix: '', suffix: '', word: '' })
+    expect(withKpiUnit('86', '$')).toBe('$86')
+    expect(withKpiUnit('—', '$')).toBe('—')
   })
 
   it('colours a delta by whether it is good news', () => {
@@ -140,6 +153,8 @@ describe('the renderer', () => {
     expect(html).toContain('aria-valuenow="84"')
     expect(html).toContain('data-sentiment="good"')
     expect(html.match(/data-sentiment="good"/g)).toHaveLength(2)
+    // "$M" puts the sign before the MRR and the magnitude after it
+    expect(html).toMatch(/>\$(?:<!-- -->)?[\d.,]+(?:<!-- -->)?M</)
   })
 
   it('keeps the plain look and no band without a style or header', () => {

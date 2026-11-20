@@ -17,7 +17,7 @@ import { cn } from '../../lib/utils'
 import { downloadBytes } from '../canvas/canvas-export'
 import { fileStem } from '../canvas/canvas-spec'
 import { numericColumns, toCsv } from './chart-spec'
-import { compileDataArtifact, dashboardRows, type CompiledDataArtifact, type DashboardFinding, type DataStoreSeries, type DataTable, type KpiTile, type TileSource } from './data-artifact'
+import { compileDataArtifact, dashboardRows, kpiUnitParts, type CompiledDataArtifact, type DashboardFinding, type DataStoreSeries, type DataTable, type KpiTile, type TileSource } from './data-artifact'
 import { ArtifactChart } from './ArtifactChart'
 import { kpiColumns, sharedProvenance } from './dashboard-layout'
 import { useArtifactTheme } from '../artifacts/artifact-theme'
@@ -152,6 +152,7 @@ function KpiCard({ tile, span }: { tile: KpiTile; span?: number }) {
   const { t } = useTranslation()
   const accent = tile.variant === 'accent'
   const muted = accent ? 'text-[var(--art-accent-ink)]' : 'text-[var(--art-ink-muted)]'
+  const unit = tile.value === '—' ? { prefix: '', suffix: '', word: '' } : kpiUnitParts(tile.unit)
   return (
     <div
       role="listitem"
@@ -167,8 +168,8 @@ function KpiCard({ tile, span }: { tile: KpiTile; span?: number }) {
     >
       <span className={cn('truncate text-label-sm font-medium', muted)} title={tile.label}>{tile.label}</span>
       <span className={cn('flex min-w-0 flex-wrap items-baseline gap-x-1.5 tabular-nums', accent ? 'text-[var(--art-accent-ink)]' : 'text-[var(--art-ink)]')}>
-        <span className={cn('text-[28px] font-semibold leading-[34px] tracking-[-0.01em]', TITLE_FONT)}>{tile.value}</span>
-        {tile.unit && <span className={cn('text-label font-medium', muted)}>{tile.unit}</span>}
+        <span className={cn('text-[28px] font-semibold leading-[34px] tracking-[-0.01em]', TITLE_FONT)}>{unit.prefix}{tile.value}{unit.suffix}</span>
+        {unit.word && <span className={cn('text-label font-medium', muted)}>{unit.word}</span>}
       </span>
       {tile.variant === 'sparkline' && tile.trend && (
         <Sparkline
