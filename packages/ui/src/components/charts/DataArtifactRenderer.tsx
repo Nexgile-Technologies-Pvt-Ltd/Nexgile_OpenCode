@@ -12,8 +12,9 @@ import { cn } from '../../lib/utils'
 import { downloadBytes } from '../canvas/canvas-export'
 import { fileStem } from '../canvas/canvas-spec'
 import { numericColumns, toCsv } from './chart-spec'
-import { compileDataArtifact, dashboardRows, type CompiledDataArtifact, type DashboardFinding, type DataStoreSeries, type DataTable, type TileSource } from './data-artifact'
+import { compileDataArtifact, dashboardRows, type CompiledDataArtifact, type CompiledTile, type DashboardFinding, type DataStoreSeries, type DataTable, type TileSource } from './data-artifact'
 import { ArtifactChart } from './ArtifactChart'
+import { kpiColumns, sharedProvenance } from './dashboard-layout'
 import { useArtifactTheme } from '../artifacts/artifact-theme'
 import { CHART_PAPER, chartPalette, type ChartScheme } from './chart-palette'
 
@@ -92,13 +93,83 @@ function SourceLine({ tiles }: { tiles: readonly TileSource[] }) {
   )
 }
 
+/** The element's width, followed as it changes (0 before the first measure, or with no ResizeObserver). */
+function useWidth<T extends HTMLElement>(): [React.RefObject<T>, number] {
+  const ref = React.useRef<T>(null)
+  const [width, setWidth] = React.useState(0)
+  React.useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    setWidth(el.getBoundingClientRect().width)
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(entries => {
+      const next = entries[0]?.contentRect.width
+      if (next !== undefined) setWidth(next)
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  return [ref, width]
+}
+
+type KpiTile = Extract<CompiledTile, { kind: 'kpi' }>
+
+function KpiRow({ tiles, showSource }: { tiles: readonly KpiTile[]; showSource: boolean }) {
+  const { t } = useTranslation()
+  const [ref, width] = useWidth<HTMLDivElement>()
+  // Before the first measure (and in tests), as many as the count allows up to four
+  const columns = width > 0 ? kpiColumns(tiles.length, width) : Math.min(4, tiles.length)
+  const spare = tiles.length % columns
+  return (
+    <div className="flex flex-col gap-2">
+      <div
+        ref={ref}
+        className="grid gap-3"
+        style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+        data-columns={columns}
+        role="list"
+        aria-label={t('charts.kpis')}
+      >
+        {tiles.map((tile, i) => (
+          <div
+            key={tile.id}
+            role="listitem"
+            className="flex min-w-0 flex-col gap-1.5 rounded-lg border border-[var(--art-rule)] bg-[var(--art-paper)] px-4 py-3.5 shadow-[var(--art-shadow-sm)]"
+            // The last card of an uneven row takes what is left of it
+            style={spare && i === tiles.length - 1 ? { gridColumn: `span ${columns - spare + 1}` } : undefined}
+            data-testid="data-kpi"
+            data-tile-id={tile.id}
+          >
+            <span className="truncate text-label-sm font-medium text-[var(--art-ink-muted)]" title={tile.label}>{tile.label}</span>
+            <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 tabular-nums text-[var(--art-ink)]">
+              <span className="text-[28px] font-semibold leading-[34px] tracking-[-0.01em]">{tile.value}</span>
+              {tile.unit && <span className="text-label font-medium text-[var(--art-ink-muted)]">{tile.unit}</span>}
+            </span>
+            {(tile.delta || tile.note) && (
+              <span className="text-label-sm text-[var(--art-ink-muted)]">
+                {tile.delta && (
+                  <span className={cn('mr-1.5 inline-flex items-center rounded-sm px-1.5 py-px font-medium tabular-nums', tile.tone === 'up' ? 'bg-[color-mix(in_srgb,var(--art-chart-6)_14%,transparent)] text-[var(--art-chart-6)]' : tile.tone === 'down' ? 'bg-[var(--art-danger-soft)] text-[var(--art-danger)]' : 'bg-[var(--art-well)] text-[var(--art-ink)]')}>
+                    {tile.delta}
+                  </span>
+                )}
+                {tile.note}
+              </span>
+            )}
+          </div>
+        ))}
+      </div>
+      {showSource && <SourceLine tiles={tiles} />}
+    </div>
+  )
+}
+
 function TableCard({ title, table, provenance }: { title?: string; table: DataTable; provenance?: TileSource }) {
   const { t } = useTranslation()
   const numeric = React.useMemo(() => numericColumns(table), [table])
   return (
-    <section className="flex flex-col gap-2 rounded-lg border border-[var(--art-rule)] bg-[var(--art-paper)] p-4" aria-label={title ?? t('charts.table')} data-testid="data-table-tile">
+    <section className="flex min-w-0 flex-col gap-2 rounded-lg border border-[var(--art-rule)] bg-[var(--art-paper)] p-4 shadow-[var(--art-shadow-sm)]" aria-label={title ?? t('charts.table')} data-testid="data-table-tile">
       <div className="flex items-center justify-between gap-2">
-        {title && <h3 className="m-0 text-label font-medium text-[var(--art-ink)]">{title}</h3>}
+        {title && <h3 className="m-0 text-label-lg font-semibold text-[var(--art-ink)]">{title}</h3>}
         <button
           type="button"
           onClick={() => downloadBytes(toCsv(table), `${fileStem(title ?? 'table', 'table')}.csv`, 'text/csv')}
@@ -113,7 +184,7 @@ function TableCard({ title, table, provenance }: { title?: string; table: DataTa
           <thead className="sticky top-0 bg-[var(--art-paper)]">
             <tr>
               {table.columns.map((c, i) => (
-                <th key={i} scope="col" className={cn('border-b border-[var(--art-rule)] px-2 py-1 font-medium text-[var(--art-ink-muted)]', numeric[i] ? 'text-right' : 'text-left')}>
+                <th key={i} scope="col" className={cn('border-b border-[var(--art-rule)] px-2 py-1.5 font-medium text-[var(--art-ink-muted)]', numeric[i] ? 'text-right' : 'text-left')}>
                   {c}
                 </th>
               ))}
@@ -123,7 +194,7 @@ function TableCard({ title, table, provenance }: { title?: string; table: DataTa
             {table.rows.map((row, r) => (
               <tr key={r}>
                 {row.map((v, c) => (
-                  <td key={c} className={cn('border-b border-[var(--art-rule)] px-2 py-1 text-[var(--art-ink)]', typeof v === 'number' && 'text-right tabular-nums')}>
+                  <td key={c} className={cn('border-b border-[var(--art-rule)] px-2 py-1.5 text-[var(--art-ink)]', typeof v === 'number' && 'text-right tabular-nums')}>
                     {typeof v === 'number' ? v.toLocaleString('en-US') : v}
                   </td>
                 ))}
@@ -147,75 +218,42 @@ export function DataArtifactRenderer({ content, title, scheme: fixedScheme, bran
 
   if (!data) {
     return (
-      <div role="alert" data-art-theme={scheme} className={cn('rounded-md border border-[var(--art-danger)] bg-[var(--art-danger-soft)] p-3 text-body text-[var(--art-danger)]', className)}>
+      <div role="alert" data-art-theme={scheme} className={cn('rounded-md border border-[var(--art-danger)] bg-[var(--art-danger-soft)] p-3 text-copy text-[var(--art-danger)]', className)}>
         {t('charts.invalid', { message: error })}
       </div>
     )
   }
 
+  const shared = sharedProvenance(data.tiles)
   return (
-    <div className={cn('flex flex-col gap-4 bg-[var(--art-well)] text-[var(--art-ink)]', className)} data-art-theme={scheme} data-testid="data-artifact" aria-label={data.title} role="region">
-      {data.description && <p className="text-body text-[var(--art-ink-muted)]">{data.description}</p>}
+    <div className={cn('flex flex-col gap-4 bg-[var(--art-well)] p-4 text-[var(--art-ink)] sm:p-5', className)} data-art-theme={scheme} data-testid="data-artifact" aria-label={data.title} role="region">
+      {data.description && <p className="m-0 max-w-[68ch] text-copy text-[var(--art-ink-muted)]" data-testid="data-description">{data.description}</p>}
       {dashboardRows(data.tiles).map((row, r) => {
         const first = row[0]!
         if (first.kind === 'kpi') {
-          return (
-            <div key={r} className="flex flex-col gap-1.5">
-              <div
-                className="grid gap-3"
-                // Up to four a row, fewer when the card is narrow
-                style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(9rem, 1fr))' }}
-                role="list"
-                aria-label={t('charts.kpis')}
-              >
-                {row.map(
-                  tile =>
-                    tile.kind === 'kpi' && (
-                      <div
-                        key={tile.id}
-                        role="listitem"
-                        className="flex flex-col gap-1 rounded-lg border border-[var(--art-rule)] bg-[var(--art-paper)] p-4"
-                        data-testid="data-kpi"
-                        data-tile-id={tile.id}
-                      >
-                        <span className="text-label-sm text-[var(--art-ink-muted)]">{tile.label}</span>
-                        <span className="text-[28px] font-semibold leading-tight tabular-nums text-[var(--art-ink)]">
-                          {tile.value}
-                          {tile.unit && <span className="ml-1 text-label text-[var(--art-ink-muted)]">{tile.unit}</span>}
-                        </span>
-                        {(tile.delta || tile.note) && (
-                          <span className={cn('text-label-sm', tile.tone === 'up' ? 'text-[var(--art-chart-6)]' : tile.tone === 'down' ? 'text-[var(--art-danger)]' : 'text-[var(--art-ink-muted)]')}>
-                            {[tile.delta, tile.note].filter(Boolean).join(' · ')}
-                          </span>
-                        )}
-                      </div>
-                    ),
-                )}
-              </div>
-              <SourceLine tiles={row} />
-            </div>
-          )
+          return <KpiRow key={r} tiles={row as KpiTile[]} showSource={!shared} />
         }
         if (first.kind === 'chart') {
           return (
-            <figure key={r} className="m-0 flex flex-col gap-2 rounded-lg border border-[var(--art-rule)] bg-[var(--art-paper)] p-4" data-testid="data-chart-tile" data-tile-id={first.id}>
+            <figure key={r} className="m-0 flex min-w-0 flex-col gap-3 rounded-lg border border-[var(--art-rule)] bg-[var(--art-paper)] p-4 shadow-[var(--art-shadow-sm)]" data-testid="data-chart-tile" data-tile-id={first.id}>
               <figcaption className="flex flex-col gap-0.5">
-                {first.spec.title && <span className="text-label font-medium text-[var(--art-ink)]">{first.spec.title}</span>}
-                {first.spec.takeaway && <span className="text-label-sm text-[var(--art-ink-muted)]">{first.spec.takeaway}</span>}
+                {first.spec.title && <span className="text-label-lg font-semibold text-[var(--art-ink)]">{first.spec.title}</span>}
+                {first.spec.takeaway && <span className="text-label text-[var(--art-ink-muted)]">{first.spec.takeaway}</span>}
               </figcaption>
               <ArtifactChart spec={first.spec} scheme={scheme} palette={palette} paper={CHART_PAPER[scheme]} />
-              <SourceLine tiles={[first]} />
+              {!shared && <SourceLine tiles={[first]} />}
             </figure>
           )
         }
         return (
-          <TableCard key={r} title={first.kind === 'table' ? first.title : undefined} table={first.kind === 'table' ? first.table : { columns: [], rows: [] }} provenance={first} />
+          <TableCard key={r} title={first.kind === 'table' ? first.title : undefined} table={first.kind === 'table' ? first.table : { columns: [], rows: [] }} provenance={shared ? undefined : first} />
         )
       })}
+      {shared && <SourceLine tiles={[shared]} />}
       {findings && findings.length > 0 && (
         <section aria-label={t('charts.dashboardCheck')} className="rounded-md border border-[var(--art-rule)] bg-[var(--art-paper)] p-3" data-testid="dashboard-findings">
           <h3 className="mb-1 text-label-sm text-[var(--art-ink-muted)]">{t('charts.dashboardCheck')}</h3>
-          <ul className="flex flex-col gap-1 text-body text-[var(--art-ink-muted)]">
+          <ul className="flex flex-col gap-1 text-copy text-[var(--art-ink-muted)]">
             {findings.map((f, i) => (
               <li key={i} data-rule={f.rule}>
                 {f.message}
