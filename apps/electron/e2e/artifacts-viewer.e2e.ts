@@ -186,6 +186,234 @@ test('ART-16: rename persists; delete confirms and leaves the deleted state with
   expect(pageErrors).toEqual([])
 })
 
+test('artifact fullscreen hides native window controls and restores the window on exit', async ({ launch }, testInfo) => {
+  const { app, window, pageErrors } = await launch()
+  await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'light' })
+  await enterWithoutConnection(window)
+  const ws = await workspaceId(window)
+  const id = await seed(window, ws, { type: 'doc', name: 'Fullscreen test plan', content: '# Test plan\n\nKeep this document visible.' })
+  await openArtifact(window, id)
+  await expect(window.getByTestId('artifact-name')).toHaveText('Fullscreen test plan')
+
+  for (const theme of ['dark', 'light'] as const) {
+    await app.evaluate(({ BrowserWindow }, width) => { BrowserWindow.getAllWindows()[0]!.setSize(width, 800) }, theme === 'dark' ? 1280 : 900)
+    const toggle = window.getByRole('button', { name: theme === 'dark' ? 'Show in dark' : 'Show in light', exact: true })
+    if (await toggle.isVisible()) await toggle.click()
+    const previousBounds = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getBounds())
+    await window.getByRole('button', { name: 'Full screen', exact: true }).click()
+    const fullscreen = window.getByTestId('artifact-fullscreen')
+    await expect(fullscreen).toBeVisible()
+    await expect(fullscreen.getByRole('heading', { name: 'Test plan', exact: true })).toBeVisible()
+    const exit = fullscreen.getByRole('button', { name: 'Exit full screen', exact: true })
+    await expect(exit).toBeVisible()
+    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFullScreen())).toBe(true)
+    await expect.poll(() => window.evaluate(() => document.fullscreenElement === document.documentElement)).toBe(true)
+    const coverage = await fullscreen.evaluate(el => {
+      const box = el.getBoundingClientRect()
+      const style = getComputedStyle(el)
+      const exit = el.querySelector('button[aria-label="Exit full screen"]')!
+      const button = exit.getBoundingClientRect()
+      return {
+        coversWindow: box.x === 0 && box.y === 0 && box.width === innerWidth && box.height === innerHeight,
+        coversSidebar: el.contains(document.elementFromPoint(30, 200)),
+        background: style.backgroundColor,
+        exitUncovered: exit.contains(document.elementFromPoint(button.x + button.width / 2, button.y + button.height / 2)),
+        rightGap: innerWidth - button.right,
+      }
+    })
+    expect(coverage.coversWindow).toBe(true)
+    expect(coverage.coversSidebar).toBe(true)
+    expect(coverage.background).toBe(theme === 'dark' ? 'rgb(18, 23, 22)' : 'rgb(251, 252, 251)')
+    expect(coverage.exitUncovered).toBe(true)
+    expect(coverage.rightGap).toBeGreaterThanOrEqual(0)
+    expect(coverage.rightGap).toBeLessThanOrEqual(16)
+    await window.screenshot({ path: testInfo.outputPath(`fullscreen-${theme}.png`) })
+    const fullscreenThemeToggle = fullscreen.getByRole('button', { name: theme === 'dark' ? 'Show in light' : 'Show in dark', exact: true })
+    const iconColor = await fullscreen.evaluate(el => getComputedStyle(el).color)
+    await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.focus() })
+    await fullscreenThemeToggle.hover()
+    await expect.poll(() => fullscreenThemeToggle.evaluate(el => el.matches(':hover'))).toBe(true)
+    await window.waitForTimeout(200) // Let the shared button's hover transition settle before checking contrast.
+    await expect(fullscreenThemeToggle).toHaveCSS('color', iconColor)
+    await fullscreenThemeToggle.focus()
+    await expect(fullscreenThemeToggle).toHaveCSS('color', iconColor)
+    await fullscreenThemeToggle.click()
+    await expect(fullscreen).toHaveAttribute('data-art-theme', theme === 'dark' ? 'light' : 'dark')
+    await expect(fullscreen).toHaveCSS('background-color', theme === 'dark' ? 'rgb(251, 252, 251)' : 'rgb(18, 23, 22)')
+    await expect(fullscreen.locator('[data-artifact-doc]')).toHaveCSS('background-color', theme === 'dark' ? 'rgb(251, 252, 251)' : 'rgb(18, 23, 22)')
+    await expect(fullscreen.getByRole('button', { name: theme === 'dark' ? 'Show in dark' : 'Show in light', exact: true })).toBeVisible()
+    if (theme === 'dark') await exit.click()
+    else await window.keyboard.press('Escape')
+    await expect(fullscreen).toHaveCount(0)
+    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFullScreen())).toBe(false)
+    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getBounds())).toEqual(previousBounds)
+    await expect(window.getByRole('button', { name: 'Full screen', exact: true })).toBeVisible()
+    await expect(window.getByRole('button', { name: theme === 'dark' ? 'Show in dark' : 'Show in light', exact: true })).toBeVisible()
+    await expect(window.getByTestId('artifact-version-label')).toHaveText('v1 of 1')
+  }
+  await window.getByRole('button', { name: 'Full screen', exact: true }).click()
+  await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFullScreen())).toBe(true)
+  await window.evaluate(() => {
+    globalThis.dispatchEvent(new CustomEvent('craft-agent-navigate', { detail: { route: 'allSessions' }, bubbles: true }))
+  })
+  await expect(window.getByTestId('artifact-fullscreen')).toHaveCount(0)
+  await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFullScreen())).toBe(false)
+  await openArtifact(window, id)
+  await expect(window.getByTestId('artifact-name')).toHaveText('Fullscreen test plan')
+  await window.evaluate(() => {
+    document.documentElement.requestFullscreen = () => Promise.reject(new Error('Fullscreen unavailable'))
+  })
+  await window.getByRole('button', { name: 'Full screen', exact: true }).click()
+  await expect(window.getByText('Fullscreen unavailable', { exact: true })).toBeVisible()
+  await expect(window.getByTestId('artifact-fullscreen')).toHaveCount(0)
+  expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFullScreen())).toBe(false)
+  expect(pageErrors).toEqual([])
+})
+
+test('document artifacts use the available width in normal and fullscreen previews across versions', async ({ launch }, testInfo) => {
+  const { app, window, pageErrors } = await launch()
+  await enterWithoutConnection(window)
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.setSize(1600, 900) })
+  const ws = await workspaceId(window)
+  const content = '# Wide test plan\n\nA plan that uses the available space.\n\n## Overview\n\nThe testing overview.\n\n## Test cases\n\n| ID | Expected result |\n| --- | --- |\n| TC-01 | Task appears |\n\n## Results\n\nNot run yet.'
+  const id = await seed(window, ws, { type: 'doc', name: 'Wide test plan', content })
+  await update(window, ws, id, 1, `${content}\n\nUpdated results.`)
+
+  const expectAvailableWidth = async () => {
+    const doc = window.locator('[data-artifact-doc]').last()
+    await expect(doc).toBeVisible()
+    const layout = await doc.evaluate(el => {
+      const root = el.getBoundingClientRect()
+      const paper = el.querySelector('.artifact-doc-paper')!.getBoundingClientRect()
+      const contents = el.querySelector('.artifact-doc-contents')
+      const end = !contents || getComputedStyle(contents).display === 'none' ? paper.right : contents.getBoundingClientRect().right
+      return { left: paper.left - root.left, right: root.right - end, paperWidth: paper.width, rootWidth: root.width, overflow: el.scrollWidth - el.clientWidth }
+    })
+    expect(layout.left).toBeGreaterThanOrEqual(layout.rootWidth >= 800 ? 39 : 23)
+    expect(layout.right).toBeGreaterThanOrEqual(layout.rootWidth >= 800 ? 39 : 23)
+    expect(layout.left).toBeLessThanOrEqual(81)
+    expect(layout.right).toBeLessThanOrEqual(81)
+    if (layout.rootWidth > 1100) expect(layout.paperWidth).toBeGreaterThan(720)
+    expect(layout.overflow).toBeLessThanOrEqual(1)
+  }
+
+  for (const version of [1, 2]) {
+    await openArtifact(window, id, version)
+    await expect(window.getByTestId('artifact-version-label')).toHaveText(`v${version} of 2`)
+    await expectAvailableWidth()
+    await window.getByRole('button', { name: 'Full screen', exact: true }).click()
+    await expect(window.getByTestId('artifact-fullscreen')).toBeVisible()
+    await expectAvailableWidth()
+    if (version === 2) await window.screenshot({ path: testInfo.outputPath('wide-document-fullscreen.png') })
+    await window.getByRole('button', { name: 'Exit full screen', exact: true }).click()
+    await expect(window.getByTestId('artifact-fullscreen')).toHaveCount(0)
+    await expectAvailableWidth()
+  }
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.setSize(900, 800) })
+  await expectAvailableWidth()
+  await window.screenshot({ path: testInfo.outputPath('wide-document-normal.png') })
+  const simpleId = await seed(window, ws, { type: 'doc', name: 'Simple wide notes', content: '# Notes\n\nA document without a Contents column.' })
+  await openArtifact(window, simpleId)
+  await expect(window.getByTestId('artifact-name')).toHaveText('Simple wide notes')
+  await expectAvailableWidth()
+  expect(pageErrors).toEqual([])
+})
+
+test('document Contents scrolls independently without a scrollbar in normal and fullscreen views', async ({ launch }, testInfo) => {
+  const { app, window, pageErrors } = await launch()
+  await enterWithoutConnection(window)
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.setSize(1600, 900) })
+  const ws = await workspaceId(window)
+  const content = '# Long test plan\n\n' + Array.from({ length: 60 }, (_, i) => `## Section ${i + 1}\n\n${'Test instructions. '.repeat(50)}`).join('\n\n')
+  const id = await seed(window, ws, { type: 'doc', name: 'Independent Contents', content })
+  await openArtifact(window, id)
+  const themeToggle = window.getByRole('button', { name: /^Show in (dark|light)$/ })
+  await expect(themeToggle).toBeVisible()
+  if (await themeToggle.getAttribute('aria-label') === 'Show in light') await themeToggle.click()
+
+  for (const fullscreen of [false, true]) {
+    if (fullscreen) {
+      await window.getByRole('button', { name: 'Show in dark', exact: true }).click()
+      await window.getByRole('button', { name: 'Full screen', exact: true }).click()
+    }
+    const preview = window.getByTestId('artifact-content')
+    const contents = preview.locator('.artifact-doc-contents')
+    await expect(contents).toBeVisible()
+    const dimensions = await contents.evaluate(el => {
+      const preview = el.closest('[data-testid="artifact-content"]')!
+      return {
+        scrollable: el.scrollHeight > el.clientHeight,
+        bottom: el.getBoundingClientRect().bottom,
+        previewBottom: preview.getBoundingClientRect().bottom,
+        scrollbar: getComputedStyle(el).scrollbarWidth,
+      }
+    })
+    expect(dimensions.scrollable).toBe(true)
+    expect(dimensions.bottom).toBeLessThanOrEqual(dimensions.previewBottom)
+    expect(dimensions.scrollbar).toBe('none')
+    const documentScroll = await preview.evaluate(el => { el.scrollTop = 150; return el.scrollTop })
+    expect(Math.abs(documentScroll - 150)).toBeLessThan(1)
+    await contents.hover()
+    await window.mouse.wheel(0, 400)
+    await expect.poll(() => contents.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+    expect(await preview.evaluate(el => el.scrollTop)).toBe(documentScroll)
+
+    for (const bottom of [true, false]) {
+      await contents.evaluate((el, bottom) => { el.scrollTop = bottom ? el.scrollHeight : 0 }, bottom)
+      await window.mouse.wheel(0, bottom ? 600 : -600)
+      // Allow wheel events to settle: neither boundary should chain into the document.
+      await window.waitForTimeout(350)
+      expect(await preview.evaluate(el => el.scrollTop)).toBe(documentScroll)
+    }
+    await contents.getByRole('link', { name: 'Section 60', exact: true }).focus()
+    await expect.poll(() => contents.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+    await window.keyboard.press('Enter')
+    await expect(preview.getByRole('heading', { name: 'Section 60', exact: true })).toBeFocused()
+    await expect.poll(() => preview.evaluate(el => el.scrollTop)).toBeGreaterThan(150)
+    await window.screenshot({ path: testInfo.outputPath(`contents-${fullscreen ? 'fullscreen' : 'normal'}.png`) })
+    if (fullscreen) await window.getByRole('button', { name: 'Exit full screen', exact: true }).click()
+  }
+  expect(pageErrors).toEqual([])
+})
+
+test('Contents highlights a short final section at the document bottom and updates when scrolling back', async ({ launch }) => {
+  const { app, window, pageErrors } = await launch()
+  await enterWithoutConnection(window)
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.setSize(1600, 900) })
+  const ws = await workspaceId(window)
+  const content = '# Test report\n\n## 1. Overview\n\n' + 'Overview details. '.repeat(400)
+    + '\n\n## 7. Defect logging\n\n' + 'Defect details. '.repeat(400)
+    + '\n\n## 8. Exit criteria\n\n- All checks completed.\n- Results reviewed.'
+  const id = await seed(window, ws, { type: 'doc', name: 'Final section highlight', content })
+  await openArtifact(window, id)
+
+  for (const fullscreen of [false, true]) {
+    if (fullscreen) await window.getByRole('button', { name: 'Full screen', exact: true }).click()
+    const preview = window.getByTestId('artifact-content')
+    const contents = preview.locator('.artifact-doc-contents')
+    const current = contents.locator('[aria-current="location"]')
+    await expect(current).toHaveText('1. Overview')
+    await preview.evaluate(el => { el.scrollTop = el.scrollHeight })
+    await expect(current).toHaveText('8. Exit criteria')
+    const finalHeadingOffset = await preview.evaluate(el => {
+      const heading = el.querySelector('#doc-8-exit-criteria')!
+      return (heading.getBoundingClientRect().top - el.getBoundingClientRect().top) / el.clientHeight
+    })
+    expect(finalHeadingOffset).toBeGreaterThan(0.2)
+    await preview.evaluate(el => {
+      const heading = el.querySelector('#doc-7-defect-logging')!
+      el.scrollTop += heading.getBoundingClientRect().top - el.getBoundingClientRect().top
+    })
+    await expect(current).toHaveText('7. Defect logging')
+    await preview.evaluate(el => { el.scrollTop = 0 })
+    await expect(current).toHaveText('1. Overview')
+    await contents.getByRole('link', { name: '8. Exit criteria', exact: true }).click()
+    await expect(current).toHaveText('8. Exit criteria')
+    if (fullscreen) await window.getByRole('button', { name: 'Exit full screen', exact: true }).click()
+  }
+  expect(pageErrors).toEqual([])
+})
+
 test('ART-16: header controls are named and keyboard reachable; fullscreen leaves with Esc; axe passes light and dark', async ({ launch }) => {
   const { window, pageErrors } = await launch()
   await enterWithoutConnection(window)

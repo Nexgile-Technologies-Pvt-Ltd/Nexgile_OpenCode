@@ -94,6 +94,10 @@
 
 /* ---------- Doc ---------- */
 
+.artifact-paper[data-artifact-type="doc"] {
+  container: artifact-doc-viewport / size;
+}
+
 .artifact-doc {
   container: artifact-doc / inline-size;
   background: var(--doc-paper);
@@ -104,11 +108,11 @@
 
 .artifact-doc-layout {
   display: block;
-  padding: 40px max(16px, 5cqi) 64px;
+  padding: 40px clamp(24px, 5cqi, 80px) 64px;
 }
 
 .artifact-doc-paper {
-  max-width: var(--doc-measure);
+  max-width: none;
   min-width: 0;
   margin-inline: auto;
 }
@@ -169,11 +173,14 @@
   display: none;
   position: sticky;
   top: 24px;
-  max-height: calc(100vh - 48px);
+  max-height: calc(100cqh - 64px);
   overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
   font-size: var(--doc-size-5);
   padding-top: 8px;
 }
+.artifact-doc-contents::-webkit-scrollbar { display: none; }
 .artifact-doc-contents-label {
   margin: 0 0 8px;
   font-size: var(--doc-size-5);
@@ -221,9 +228,9 @@
 @container artifact-doc (min-width: 1000px) {
   .artifact-doc-layout.has-contents {
     display: grid;
-    grid-template-columns: minmax(0, var(--doc-measure)) 220px;
+    grid-template-columns: minmax(0, 1fr) 220px;
     justify-content: center;
-    column-gap: 56px;
+    column-gap: 32px;
     align-items: start;
   }
   .artifact-doc-layout.has-contents .artifact-doc-paper { margin-inline: 0; }
