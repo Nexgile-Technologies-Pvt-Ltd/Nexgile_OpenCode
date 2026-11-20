@@ -146,6 +146,10 @@ export function createArtifactExportHost(): VisualExportHost & { dispose(): Prom
       const { printHtmlToPdf } = await import('./export-pdf')
       return new Uint8Array(await withTimeout(printHtmlToPdf(html, { cssPageSize: options.cssPageSize }), 'Printing a PDF'))
     },
+    async readKitFile(file) {
+      const found = await kitReaderOf(bundledArtifactKitStore())(file)
+      return found ? new Uint8Array(found.bytes) : undefined
+    },
     async renderMermaid(source) {
       const win = await mermaidWindow()
       return withTimeout(win.webContents.executeJavaScript(mermaidScript(source), true) as Promise<{ svg: string; width: number; height: number }>, 'Drawing the diagram')

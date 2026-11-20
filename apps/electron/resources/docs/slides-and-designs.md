@@ -39,7 +39,7 @@ For a .pptx file on disk (no preview), `pptx-tool create` still works. For a dec
 | Field | Meaning |
 |-------|---------|
 | `title` | Deck title (header, file names) |
-| `theme` | `light`, `dark`, `ocean`, `sunset`, `forest`, `mono`, or a custom theme object (below). Leave it out in a `slides` artifact to use the design system in force (the project's, its code's, or the person's default), else `light` |
+| `theme` | A design style: `studio`, `editorial`, `executive`, `midnight`, `aurora`, `bold`, `paper`, `terminal`, `botanical`, `sunset`, `nordic`, `mono`, each also dark (`studio-dark`, …): its colours, its two bundled fonts, its corners and shadows (see Themes). Also the plain `light`, `dark`, `ocean`, `forest`, or a custom theme object. Leave it out in a `slides` artifact to use the design system in force (the project's, its code's, or the person's default), else `light` |
 | `aspectRatio` | `16:9` (1280×720, default) or `4:3` (1024×768) |
 | `footer` | Small text at the bottom left of content slides |
 | `slideNumbers` | `false` to hide slide numbers (default `true`) |
@@ -51,15 +51,24 @@ Set `layout`, or leave it out and the app picks one from the fields you give.
 
 | Layout | Fields |
 |--------|--------|
-| `title` | `title`, `subtitle` |
-| `section` | `title`, `subtitle` (accent-colored divider slide) |
+| `title` | `title`, `subtitle`, `kicker` (a short line above the title), `meta` (who and when, at the bottom), `align: "center"`. The style's gradient with soft shapes beside the title |
+| `section` | `title`, `subtitle`, `number` (`"02"`; counted for you, `false` hides it). Accent-coloured divider slide |
 | `bullets` | `title`, `bullets` (strings, or `{ "text", "level" }` for nested points) or `body` (a paragraph) |
-| `two-column` | `title`, `leftTitle`, `left`, `rightTitle`, `right` (each side: bullets array or a paragraph) |
+| `two-column` | `title`, `leftTitle`, `left`, `rightTitle`, `right` (each side: bullets array or a paragraph), drawn as two cards |
 | `image` | `title`, `image` (absolute path or data:image URL), `caption`, optional `bullets` (image moves right), `fit` (`contain`/`cover`) |
-| `chart` | `title`, `chart` (see Charts), optional `bullets` beside it |
-| `quote` | `quote`, `author` |
-| `stats` | `title`, `stats`: up to 4 `{ "value", "label", "color"? }` cards |
+| `chart` | `title`, `chart` (see Charts), optional `bullets` beside it; the chart sits on a card |
+| `quote` | `quote`, `author`, `role` |
+| `stats` | `title`, `stats`: up to 4 `{ "value", "label", "note"?, "color"? }` cards (`note`: "+24% on Q2") |
+| `big-number` | `value` (one figure, "24%"), `label` under it, and beside it `kicker`, `title` (what the figure means), `detail` |
+| `agenda` | `items`: up to 8 strings or `{ "title", "detail" }`, numbered; `title` defaults to "Agenda" |
+| `cards` | `cards`: 2 to 6 `{ "title", "text", "icon"? }` (features, pillars, reasons); `icon` is a 1–3 character mark, else the card's number |
+| `timeline` | `steps`: up to 6 `{ "label" (the date), "title", "detail", "state"? }`, `state` `done`, `now` or `next` draws progress |
+| `comparison` | `options`: 2 to 4 `{ "title", "subtitle"? (a price, a summary), "points": [...], "recommended"?: true, "badge"? }` |
+| `table` | `table`: `{ "columns": [...], "rows": [[...]] }` (up to about 8 rows), lines between rows |
+| `closing` | `title` (default "Thank you"), `subtitle`, `meta` (contact). Centred, on the style's gradient |
 | `blank` | Only `elements` (and an optional `title`) |
+
+Every content slide can have a `kicker`: a short capitalised line above its title naming the part of the deck ("Results", "Customers").
 
 Every slide can also have an `id` (a short name such as `"roadmap"`; a slide without one is `slide-<n>`, counting from 1), which a change to one slide names (`update_artifact` edits with `"slide": "<id>"` match only inside that slide), `notes` (speaker notes, shown in the fullscreen view and exported to PowerPoint), `background` (hex color) and `elements` (positioned elements drawn on top of the layout, see below).
 
@@ -114,11 +123,11 @@ All elements take `x`, `y`, `w`, `h` (pixels), and optionally `rotate` (degrees)
 
 | Type | Fields |
 |------|--------|
-| `text` | `text` (use `\n` for line breaks) or `bullets`; `fontSize` (px), `color`, `bold`, `italic`, `align` (`left`/`center`/`right`), `valign` (`top`/`middle`/`bottom`), `lineHeight`, `fill`, `radius`, `padding`, `fontFamily` (a font stack of its own; the theme's otherwise) |
-| `shape` | `shape`: `rect`, `roundRect`, `ellipse`, `line`, `arrow`; `fill`, `stroke`, `strokeWidth`, `radius`, and `text`, `textColor`, `fontSize`, `bold`, `fontFamily` for a label. Lines and arrows run from (`x`, `y`) to (`x + w`, `y + h`). |
+| `text` | `text` (use `\n` for line breaks) or `bullets`; `fontSize` (px), `color`, `bold`, `weight` (100–900), `italic`, `caps`, `tracking` (letter-spacing in em), `bulletColor`, `align` (`left`/`center`/`right`), `valign` (`top`/`middle`/`bottom`), `lineHeight`, `fill`, `radius`, `padding`, `fontFamily` (a font stack of its own; the theme's otherwise) |
+| `shape` | `shape`: `rect`, `roundRect`, `ellipse`, `line`, `arrow`; `fill`, `gradient` (`{ "from", "to", "angle" }`, angle clockwise from left-to-right), `shadow` (`soft` or `lifted`), `stroke`, `strokeWidth`, `radius`, and `text`, `textColor`, `fontSize`, `bold`, `fontFamily` for a label. Lines and arrows run from (`x`, `y`) to (`x + w`, `y + h`). |
 | `image` | `src` (absolute local path or `data:image/...;base64,` URL), `fit` (`cover`/`contain`), `radius`, `alt`. Remote URLs are not loaded: download the image first. |
 | `chart` | See Charts |
-| `table` | `columns` (header strings), `rows` (arrays of cells), `fontSize`, `headerFill`, `headerColor`, `color`, `borderColor` |
+| `table` | `columns` (header strings), `rows` (arrays of cells), `fontSize`, `headerFill`, `headerColor`, `color`, `borderColor`, `lines` (`grid` or `rows`), `stripe` (fill of every other row) |
 
 ## Charts
 
@@ -132,17 +141,19 @@ All elements take `x`, `y`, `w`, `h` (pixels), and optionally `rotate` (degrees)
 - Pie and donut charts use the first series; `labels` name the slices
 - `showLegend` (default on for several series and for pies), `showValues`, `fontSize`
 
-In a slide use `"chart": { ... }`; on a canvas use `{ "type": "chart", "x", "y", "w", "h", ... }`.
+In a slide use `"chart": { ... }` (there `"type": "line"` also names the kind); on a canvas use `{ "type": "chart", "x", "y", "w", "h", ... }`.
 
 ## Themes
+
+The design styles are the themes to reach for: the same twelve looks pages use (`kit:styles/<style>.css`), so a deck and a page about one subject can match. Each sets the colours, a display face for titles and big figures and a text face from the bundled kit (drawn in the app, the PDF and the images exactly; the PowerPoint download names them, and a computer without them falls back), card corners and shadows, and the title slide's gradient. Pick by the subject: `studio` (product, SaaS), `editorial` (a story, an explainer), `executive` (a board, finance), `midnight` (a launch, dark), `aurora` (a product keynote), `bold` (a pitch), `paper` (research), `terminal` (engineering, dark), `botanical` (wellbeing, food, nature), `sunset` (an event), `nordic` (a calm plan), `mono` (minimal). Add `-dark` for the dark version.
 
 A custom theme starts from a built-in one and overrides colors:
 
 ```json
-"theme": { "base": "light", "accent": "#E11D48", "background": "#FFF1F2", "foreground": "#1F2937", "muted": "#6B7280", "surface": "#FFE4E6", "onAccent": "#FFFFFF", "fontFamily": "Georgia, serif", "palette": ["#E11D48", "#0EA5E9", "#22C55E"] }
+"theme": { "base": "studio", "accent": "#E11D48", "background": "#FFF1F2", "foreground": "#1F2937", "muted": "#6B7280", "surface": "#FFE4E6", "onAccent": "#FFFFFF", "palette": ["#E11D48", "#0EA5E9", "#22C55E"] }
 ```
 
-Use widely installed fonts (Arial, Helvetica, Georgia, Verdana, Times New Roman, Courier New) so the PowerPoint download looks the same on other computers.
+It can also set `fontFamily` (the text face; titles use it too unless `displayFont` is given), `displayFont`, `displayWeight`, `accent2`, `card`, `rule`, `heroFrom`, `heroTo`, `radius` and `shadow`. Outside the kit, use widely installed fonts (Arial, Helvetica, Georgia, Verdana) so the PowerPoint download looks the same on other computers.
 
 ## Large decks
 

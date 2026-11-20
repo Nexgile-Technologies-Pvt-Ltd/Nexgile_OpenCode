@@ -80,6 +80,8 @@ export function canvasThemeFromArtifactTheme(theme: ArtifactTheme, scheme: 'ligh
     onAccent,
     fontFamily: fontStack(theme.fonts.text ?? theme.fonts.display) ?? base.fontFamily,
     palette: palette.filter((colour, i) => palette.indexOf(colour) === i),
+    // Titles in the design system's display face when it has one (ART-55)
+    ...(fontStack(theme.fonts.display) && { displayFont: fontStack(theme.fonts.display) }),
   }
 }
 

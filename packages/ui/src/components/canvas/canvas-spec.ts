@@ -10,6 +10,7 @@
  * Pure and browser-safe: no DOM, no Node APIs.
  */
 
+import { DESIGN_STYLES, designFontStack, type DesignStyle } from '@nexgile/shared/artifacts/design-styles'
 import { chartKindOf, type ChartKind } from '../charts/chart-spec'
 
 // ── Public types ─────────────────────────────────────────────────────────────
@@ -30,6 +31,29 @@ export interface CanvasTheme {
   fontFamily: string
   /** Series colors for charts */
   palette: string[]
+  // The look of a design style (ART-55, #292). Optional: a theme without them gets values derived
+  // from its colours (`themeLook`).
+  /** Font stack for titles and big figures (else `fontFamily`) */
+  displayFont?: string
+  /** Weight of titles (else 700) */
+  displayWeight?: number
+  /** Letter-spacing of titles, in em */
+  displayTracking?: number
+  /** The second accent: decoration and highlights only, never text (3:1 on the background) */
+  accent2?: string
+  /** Fill of cards and panels (else `surface`) */
+  card?: string
+  /** Borders and dividers */
+  rule?: string
+  /** The two ends of the title slide's gradient; text on them keeps 4.5:1 */
+  heroFrom?: string
+  heroTo?: string
+  /** Corner radius of cards */
+  radius?: number
+  /** Cards cast a soft shadow (else a hairline border) */
+  shadow?: boolean
+  /** The design style the theme was made from */
+  style?: string
 }
 
 export type TextAlign = 'left' | 'center' | 'right'
@@ -64,6 +88,14 @@ export interface TextElement extends ElementBase {
   fontSize: number
   color: string
   bold: boolean
+  /** A numeric weight (100..900) in place of bold's 700 */
+  weight?: number
+  /** Letter-spacing in em */
+  tracking?: number
+  /** Drawn in capitals */
+  caps?: boolean
+  /** Colour of the bullet marks (else the text's) */
+  bulletColor?: string
   italic: boolean
   align: TextAlign
   valign: VerticalAlign
@@ -77,10 +109,21 @@ export interface TextElement extends ElementBase {
 
 export type ShapeKind = 'rect' | 'roundRect' | 'ellipse' | 'line' | 'arrow'
 
+export interface ShapeGradient {
+  from: string
+  to: string
+  /** Direction in degrees, clockwise from left-to-right (45 = top left to bottom right) */
+  angle: number
+}
+
 export interface ShapeElement extends ElementBase {
   type: 'shape'
   shape: ShapeKind
+  /** Solid fill; with a gradient, its first colour (what the deck check reads as the ground) */
   fill?: string
+  gradient?: ShapeGradient
+  /** A drop shadow under the shape */
+  shadow?: 'soft' | 'lifted'
   stroke?: string
   strokeWidth: number
   radius: number
@@ -135,6 +178,10 @@ export interface TableElement extends ElementBase {
   headerColor: string
   color: string
   borderColor: string
+  /** `grid` (every cell boxed, the default) or `rows` (lines between rows only) */
+  lines?: 'grid' | 'rows'
+  /** Fill of every other body row */
+  stripe?: string
 }
 
 export type CanvasElement = TextElement | ShapeElement | ImageElement | ChartElement | TableElement
@@ -253,6 +300,105 @@ export const CANVAS_THEMES: Record<string, CanvasTheme> = {
   },
 }
 
+/** A canvas theme from a design style (ART-55): its colours, its kit fonts, its corners and shadow. */
+export function canvasThemeFromStyle(style: DesignStyle, dark = false): CanvasTheme {
+  const c = dark ? style.dark : style.light
+  return {
+    name: dark ? `${style.id}-dark` : style.id,
+    background: c.paper,
+    foreground: c.ink,
+    muted: c.muted,
+    accent: c.accent,
+    surface: c.well,
+    onAccent: c.accentInk,
+    fontFamily: designFontStack(style.fonts.text),
+    palette: [...c.chart],
+    displayFont: designFontStack(style.fonts.display),
+    displayWeight: style.fonts.displayWeight,
+    displayTracking: style.fonts.displayTracking,
+    accent2: c.accent2,
+    card: c.surface,
+    rule: c.rule,
+    heroFrom: c.heroFrom,
+    heroTo: c.heroTo,
+    radius: style.radius.md,
+    shadow: style.shadow !== 'none' && !dark,
+    style: style.id,
+  }
+}
+
+// The twelve design styles are deck themes too, light (`studio`) and dark (`studio-dark`). The
+// style versions of "sunset" and "mono" replace the older themes of those names.
+for (const style of DESIGN_STYLES) {
+  CANVAS_THEMES[style.id] = canvasThemeFromStyle(style)
+  CANVAS_THEMES[`${style.id}-dark`] = canvasThemeFromStyle(style, true)
+}
+
+// ── Colour arithmetic (layouts pick readable colours) ───────────────────────
+
+function rgbOf(hex: string): [number, number, number] {
+  const v = hex.replace('#', '')
+  return [parseInt(v.slice(0, 2), 16), parseInt(v.slice(2, 4), 16), parseInt(v.slice(4, 6), 16)]
+}
+
+/** `a` blended toward `b` by `amount` (0..1), as `#RRGGBB`. */
+export function mixColor(a: string, b: string, amount: number): string {
+  const ca = rgbOf(a)
+  const cb = rgbOf(b)
+  return '#' + ca.map((v, i) => Math.round(v * (1 - amount) + cb[i]! * amount).toString(16).padStart(2, '0')).join('').toUpperCase()
+}
+
+function luminance(hex: string): number {
+  const [r, g, b] = rgbOf(hex).map(v => {
+    const c = v / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  }) as [number, number, number]
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/** WCAG contrast of two opaque `#RRGGBB` colours. */
+export function colorContrast(a: string, b: string): number {
+  const la = luminance(a)
+  const lb = luminance(b)
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)
+}
+
+/** `color` when it reads (4.5:1) on every ground, else `fallback`. */
+function readable(color: string, grounds: string[], fallback: string): string {
+  return grounds.every(ground => colorContrast(color, ground) >= 4.5) ? color : fallback
+}
+
+/** A theme's look with every optional value filled in from its colours. */
+export interface ThemeLook {
+  displayFont: string
+  displayWeight: number
+  displayTracking: number
+  accent2: string
+  card: string
+  rule: string
+  heroFrom: string
+  heroTo: string
+  radius: number
+  shadow: boolean
+}
+
+export function themeLook(theme: CanvasTheme): ThemeLook {
+  const bg = theme.background.slice(0, 7)
+  const accent2 = theme.accent2 ?? theme.palette[1] ?? theme.accent
+  return {
+    displayFont: theme.displayFont ?? theme.fontFamily,
+    displayWeight: theme.displayWeight ?? 700,
+    displayTracking: theme.displayTracking ?? -0.01,
+    accent2,
+    card: theme.card ?? theme.surface,
+    rule: theme.rule ?? mixColor(bg, theme.foreground.slice(0, 7), 0.14),
+    heroFrom: theme.heroFrom ?? mixColor(bg, theme.accent.slice(0, 7), 0.1),
+    heroTo: theme.heroTo ?? mixColor(bg, accent2.slice(0, 7), 0.1),
+    radius: theme.radius ?? 16,
+    shadow: theme.shadow ?? false,
+  }
+}
+
 // ── Small validators ─────────────────────────────────────────────────────────
 
 type Json = Record<string, unknown>
@@ -331,7 +477,28 @@ export function resolveTheme(value: unknown, fallback: CanvasTheme = CANVAS_THEM
     // Font names reach CSS and XML: keep letters, digits, spaces, commas, quotes and dashes only.
     fontFamily: font ?? base.fontFamily,
     palette: palette.length > 0 ? palette : base.palette,
+    ...lookOf(value, base, font),
   }
+}
+
+/** The look fields of a custom theme: its own, else its base's. A text font of its own with no display font is used for titles too. */
+function lookOf(value: Json, base: CanvasTheme, font: string | undefined): Partial<CanvasTheme> {
+  const display = fontStack(value.displayFont ?? value.headingFont) ?? font ?? base.displayFont
+  const out: Partial<CanvasTheme> = { ...(display && { displayFont: display }) }
+  const pick = <K extends 'accent2' | 'card' | 'rule' | 'heroFrom' | 'heroTo'>(key: K) => {
+    const v = color(value[key], base[key])
+    if (v) out[key] = v
+  }
+  pick('accent2'); pick('card'); pick('rule'); pick('heroFrom'); pick('heroTo')
+  const weight = value.displayWeight ?? base.displayWeight
+  if (weight !== undefined) out.displayWeight = num(weight, 700, 100, 900)
+  if (base.displayTracking !== undefined) out.displayTracking = base.displayTracking
+  const radius = value.radius ?? base.radius
+  if (radius !== undefined) out.radius = num(radius, 16, 0, 64)
+  const shadow = typeof value.shadow === 'boolean' ? value.shadow : base.shadow
+  if (shadow !== undefined) out.shadow = shadow
+  if (base.style) out.style = base.style
+  return out
 }
 
 /** The first font name of a CSS font-family list, unquoted (used for PowerPoint's typeface). */
@@ -435,6 +602,7 @@ export function parseElement(raw: unknown, ctx: ElementContext): CanvasElement {
         radius: num(raw.radius, 0, 0, 1000),
         padding: num(raw.padding, raw.fill ? 16 : 0, 0, 400),
         ...withFont(raw),
+        ...textStyle(raw),
       }
     }
     case 'shape': {
@@ -456,6 +624,8 @@ export function parseElement(raw: unknown, ctx: ElementContext): CanvasElement {
         fontSize: num(raw.fontSize, 20, 6, 400),
         bold: bool(raw.bold, false),
         ...withFont(raw),
+        ...(!isLine && shapeGradient(raw.gradient)),
+        ...(!isLine && (raw.shadow === true || raw.shadow === 'soft' || raw.shadow === 'lifted') && { shadow: raw.shadow === 'lifted' ? 'lifted' as const : 'soft' as const }),
       }
     }
     case 'image': {
@@ -510,6 +680,8 @@ export function parseElement(raw: unknown, ctx: ElementContext): CanvasElement {
         headerColor: color(raw.headerColor, theme.onAccent),
         color: color(raw.color, theme.foreground),
         borderColor: color(raw.borderColor, theme.muted + '55'),
+        ...(raw.lines === 'rows' && { lines: 'rows' as const }),
+        ...(normalizeColor(raw.stripe) && { stripe: normalizeColor(raw.stripe) }),
       }
     }
     default:
@@ -518,6 +690,26 @@ export function parseElement(raw: unknown, ctx: ElementContext): CanvasElement {
         ctx.path,
       )
   }
+}
+
+/** Weight, letter-spacing, capitals and bullet colour of a text element, when the spec sets them. */
+function textStyle(raw: Json): Pick<TextElement, 'weight' | 'tracking' | 'caps' | 'bulletColor'> {
+  const out: Pick<TextElement, 'weight' | 'tracking' | 'caps' | 'bulletColor'> = {}
+  if (raw.weight !== undefined || raw.fontWeight !== undefined) out.weight = Math.round(num(raw.weight ?? raw.fontWeight, 400, 100, 900) / 100) * 100
+  if (raw.tracking !== undefined || raw.letterSpacing !== undefined) out.tracking = num(raw.tracking ?? raw.letterSpacing, 0, -0.1, 0.5)
+  if (raw.caps === true || raw.uppercase === true) out.caps = true
+  const bullet = normalizeColor(raw.bulletColor)
+  if (bullet) out.bulletColor = bullet
+  return out
+}
+
+/** `"gradient": { "from", "to", "angle" }` (or `[from, to]`) on a shape. */
+function shapeGradient(value: unknown): { gradient?: ShapeGradient; fill?: string } {
+  const g: Json | undefined = Array.isArray(value) ? { from: value[0], to: value[1] } : isObject(value) ? value : undefined
+  const from = g && normalizeColor(g.from)
+  const to = g && normalizeColor(g.to)
+  if (!from || !to) return {}
+  return { gradient: { from, to, angle: num(g!.angle, 45, -360, 360) }, fill: from }
 }
 
 function withFont(raw: Json): { fontFamily?: string } {
@@ -550,7 +742,10 @@ function parseElements(raw: unknown, frame: { width: number; height: number; ind
 
 // ── Slide layouts ────────────────────────────────────────────────────────────
 
-export const SLIDE_LAYOUTS = ['title', 'section', 'bullets', 'two-column', 'image', 'chart', 'quote', 'stats', 'blank'] as const
+export const SLIDE_LAYOUTS = [
+  'title', 'section', 'bullets', 'two-column', 'image', 'chart', 'quote', 'stats',
+  'agenda', 'cards', 'timeline', 'comparison', 'big-number', 'table', 'closing', 'blank',
+] as const
 export type SlideLayout = (typeof SLIDE_LAYOUTS)[number]
 
 const SLIDE_SIZES = { '16:9': { width: 1280, height: 720 }, '4:3': { width: 1024, height: 768 } } as const
@@ -559,9 +754,19 @@ interface LayoutContext {
   W: number
   H: number
   theme: CanvasTheme
+  look: ThemeLook
   index: number
   path: string
+  /** This slide's number among the deck's section slides (1-based, counting this one) */
+  section: number
   next: () => string
+}
+
+interface Box {
+  x: number
+  y: number
+  w: number
+  h: number
 }
 
 function textEl(ctx: LayoutContext, props: Partial<TextElement> & Pick<TextElement, 'x' | 'y' | 'w' | 'h'> & { text?: string; items?: TextRun[] }): TextElement {
@@ -586,6 +791,59 @@ function textEl(ctx: LayoutContext, props: Partial<TextElement> & Pick<TextEleme
   }
 }
 
+function shapeEl(ctx: LayoutContext, props: Partial<ShapeElement> & Pick<ShapeElement, 'x' | 'y' | 'w' | 'h'>): ShapeElement {
+  return {
+    id: ctx.next(),
+    type: 'shape',
+    shape: 'rect',
+    rotate: 0,
+    opacity: 1,
+    strokeWidth: 0,
+    radius: 0,
+    textColor: ctx.theme.foreground,
+    fontSize: 20,
+    bold: false,
+    ...props,
+  }
+}
+
+/** Text in the theme's display face, weight and tracking: titles and big figures. */
+function displayText(ctx: LayoutContext, props: Parameters<typeof textEl>[1]): TextElement {
+  const { look, theme } = ctx
+  return textEl(ctx, {
+    bold: true,
+    weight: look.displayWeight,
+    tracking: look.displayTracking,
+    lineHeight: 1.1,
+    ...(look.displayFont !== theme.fontFamily && { fontFamily: look.displayFont }),
+    ...props,
+  })
+}
+
+/** A small capitalised line above a title ("Q3 review", "Customers"). */
+function kickerText(ctx: LayoutContext, text: string, box: Box, color: string, align: TextAlign = 'left'): TextElement {
+  return textEl(ctx, { ...box, text, fontSize: 18, bold: true, weight: 700, caps: true, tracking: 0.12, color, align, lineHeight: 1.2 })
+}
+
+/** A card: the theme's card fill and corners, a soft shadow where the style has one, else a hairline. */
+function cardEl(ctx: LayoutContext, box: Box, extra: Partial<ShapeElement> = {}): ShapeElement {
+  const { look } = ctx
+  return shapeEl(ctx, {
+    ...box,
+    shape: look.radius > 0 ? 'roundRect' : 'rect',
+    radius: look.radius,
+    fill: look.card,
+    ...(look.shadow ? { shadow: 'soft' as const } : { stroke: look.rule, strokeWidth: 1.5 }),
+    ...extra,
+  })
+}
+
+/** About how many lines `text` takes at `size` px in `width` px (a little generous, so boxes do not cut text). */
+function lineCount(text: string, size: number, width: number): number {
+  const perLine = Math.max(4, Math.floor(width / (size * 0.56)))
+  return text.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / perLine)), 0)
+}
+
 /** Font size for a bullet list so it fits the body area. */
 function bulletFontSize(items: TextRun[], height: number, width: number, max = 30): number {
   const chars = items.reduce((sum, item) => sum + Math.max(item.text.length, 20), 0)
@@ -598,52 +856,95 @@ function bulletFontSize(items: TextRun[], height: number, width: number, max = 3
   return 14
 }
 
-function slideTitle(ctx: LayoutContext, title: string | undefined, margin: number): CanvasElement[] {
-  if (!title) return []
-  return [
-    textEl(ctx, {
-      x: margin,
-      y: margin * 0.7,
-      w: ctx.W - margin * 2,
-      h: 90,
-      text: title,
-      fontSize: title.length > 48 ? 34 : 42,
-      bold: true,
-      valign: 'bottom',
-    }),
-    {
-      id: ctx.next(), type: 'shape', shape: 'rect', x: margin, y: margin * 0.7 + 100, w: 72, h: 6,
-      rotate: 0, opacity: 1, fill: ctx.theme.accent, strokeWidth: 0, radius: 0, textColor: ctx.theme.foreground, fontSize: 20, bold: false,
-    },
-  ]
+/** The kicker (or a short accent bar) and the title of a content slide; `top` is where the body starts. */
+function slideHeader(ctx: LayoutContext, raw: Json, margin: number): { els: CanvasElement[]; top: number } {
+  const { W, theme } = ctx
+  const title = str(raw.title, 500)
+  const kicker = str(raw.kicker ?? raw.eyebrow, 120)
+  const w = W - margin * 2
+  const els: CanvasElement[] = []
+  let y = Math.round(margin * 0.7)
+  if (kicker) {
+    els.push(kickerText(ctx, kicker, { x: margin, y, w, h: 26 }, readable(theme.accent, [theme.background.slice(0, 7)], theme.foreground)))
+    y += 36
+  } else if (title) {
+    els.push(shapeEl(ctx, { x: margin, y: y + 6, w: 40, h: 5, radius: 2.5, fill: theme.accent }))
+    y += 28
+  }
+  if (title) {
+    let size = title.length > 48 ? 36 : 44
+    let lines = lineCount(title, size, w)
+    if (lines > 2) {
+      size = 34
+      lines = Math.min(3, lineCount(title, size, w))
+    }
+    const h = Math.ceil(lines * size * 1.15) + 8
+    els.push(displayText(ctx, { x: margin, y, w, h, text: title, fontSize: size }))
+    y += h + 28
+  }
+  return { els, top: title || kicker ? y : margin }
 }
 
-function columnContent(ctx: LayoutContext, raw: unknown, box: { x: number; y: number; w: number; h: number }, path: string, heading?: string): TextElement[] {
+interface ColumnOptions {
+  heading?: string
+  headingColor?: string
+  /** Largest font size for the points */
+  max?: number
+}
+
+function columnContent(ctx: LayoutContext, raw: unknown, box: Box, path: string, options: ColumnOptions = {}): TextElement[] {
   const out: TextElement[] = []
   let { y, h } = box
-  if (heading) {
-    out.push(textEl(ctx, { x: box.x, y, w: box.w, h: 44, text: heading, fontSize: 26, bold: true, color: ctx.theme.accent }))
-    y += 56
-    h -= 56
+  if (options.heading) {
+    out.push(displayText(ctx, { x: box.x, y, w: box.w, h: 40, text: options.heading, fontSize: 26, color: options.headingColor ?? ctx.theme.accent, tracking: 0 }))
+    y += 54
+    h -= 54
   }
   if (Array.isArray(raw)) {
     const items = parseBulletItems(raw, path)
-    out.push(textEl(ctx, { x: box.x, y, w: box.w, h, items, fontSize: bulletFontSize(items, h, box.w, box.w > 800 ? 32 : 26) }))
+    out.push(textEl(ctx, { x: box.x, y, w: box.w, h, items, fontSize: bulletFontSize(items, h, box.w, options.max ?? (box.w > 800 ? 30 : 26)), bulletColor: ctx.theme.accent, lineHeight: 1.3 }))
   } else if (str(raw)) {
-    out.push(textEl(ctx, { x: box.x, y, w: box.w, h, text: str(raw)!, fontSize: 24, lineHeight: 1.4 }))
+    const size = Math.min(options.max ?? 26, 26)
+    out.push(textEl(ctx, { x: box.x, y, w: box.w, h, text: str(raw)!, fontSize: size, lineHeight: 1.45 }))
   }
   return out
 }
 
-function chartFromSpec(ctx: LayoutContext, raw: unknown, box: { x: number; y: number; w: number; h: number }, path: string): ChartElement {
+/** About how tall `columnContent` draws `raw` in `width` px. */
+function columnHeight(raw: unknown, width: number, max: number, heading: boolean): number {
+  let h = heading ? 54 : 0
+  if (Array.isArray(raw)) {
+    const items = raw.map(item => (typeof item === 'string' || typeof item === 'number' ? String(item) : isObject(item) ? str(item.text) ?? '' : ''))
+    h += items.reduce((sum, text) => sum + lineCount(text, max, width - max) * max * 1.3 + max * 0.45, 0)
+  } else if (str(raw)) {
+    h += lineCount(str(raw)!, Math.min(max, 26), width) * Math.min(max, 26) * 1.45
+  }
+  return h
+}
+
+function chartFromSpec(ctx: LayoutContext, raw: unknown, box: Box, path: string): ChartElement {
   if (!isObject(raw)) throw new CanvasSpecError('"chart" must be an object with labels and series', path)
-  const el = parseElement({ ...raw, type: 'chart', ...box }, { theme: ctx.theme, frameWidth: ctx.W, frameHeight: ctx.H, id: ctx.next(), path })
+  // A chart object's own "type" ("line", "bar") names its kind: the element's type is "chart"
+  const kind = raw.chart ?? raw.chartType ?? raw.kind ?? (raw.type !== 'chart' ? raw.type : undefined)
+  const el = parseElement({ ...raw, type: 'chart', chart: kind, ...box }, { theme: ctx.theme, frameWidth: ctx.W, frameHeight: ctx.H, id: ctx.next(), path })
   return el as ChartElement
+}
+
+/** Objects from a list of strings or objects (`{ "title": … }`); a string becomes `{ [key]: it }`. */
+function objectsOf(value: unknown, key: string, max: number): Json[] {
+  if (!Array.isArray(value)) return []
+  return value.slice(0, max).map(item => (isObject(item) ? item : { [key]: item }))
 }
 
 /** The layout a slide uses when it names none. */
 export function inferSlideLayout(raw: Json): SlideLayout {
   if (typeof raw.layout === 'string' && (SLIDE_LAYOUTS as readonly string[]).includes(raw.layout)) return raw.layout as SlideLayout
+  if (raw.cards !== undefined || raw.features !== undefined) return 'cards'
+  if (raw.steps !== undefined || raw.milestones !== undefined || raw.timeline !== undefined) return 'timeline'
+  if (raw.options !== undefined) return 'comparison'
+  if (raw.agenda !== undefined || raw.items !== undefined) return 'agenda'
+  if (raw.table !== undefined || (raw.columns !== undefined && raw.rows !== undefined)) return 'table'
+  if (raw.value !== undefined) return 'big-number'
   if (raw.bullets !== undefined && raw.chart !== undefined) return 'chart'
   if (raw.bullets !== undefined && raw.image !== undefined) return 'image'
   if (raw.bullets !== undefined || raw.body !== undefined || raw.text !== undefined) return 'bullets'
@@ -656,92 +957,347 @@ export function inferSlideLayout(raw: Json): SlideLayout {
   return 'blank'
 }
 
+/** The title and closing slides: the style's gradient, two soft circles clear of the text, the title in the display face. */
+function heroSlide(ctx: LayoutContext, raw: Json, margin: number, closing: boolean): CanvasElement[] {
+  const { W, H, theme, look } = ctx
+  const els: CanvasElement[] = []
+  const grounds = [look.heroFrom.slice(0, 7), look.heroTo.slice(0, 7)]
+  els.push(shapeEl(ctx, { x: 0, y: 0, w: W, h: H, fill: look.heroFrom, gradient: { from: look.heroFrom, to: look.heroTo, angle: 35 } }))
+  const center = closing || raw.align === 'center'
+  if (center) {
+    els.push(shapeEl(ctx, { shape: 'ellipse', x: -H * 0.35, y: -H * 0.45, w: H * 0.9, h: H * 0.9, fill: theme.accent, opacity: 0.1 }))
+    els.push(shapeEl(ctx, { shape: 'ellipse', x: W - H * 0.45, y: H * 0.62, w: H * 0.7, h: H * 0.7, fill: look.accent2, opacity: 0.14 }))
+  } else {
+    els.push(shapeEl(ctx, { shape: 'ellipse', x: W * 0.66, y: -H * 0.28, w: H, h: H, fill: theme.accent, opacity: 0.1 }))
+    els.push(shapeEl(ctx, { shape: 'ellipse', x: W * 0.8, y: H * 0.56, w: H * 0.56, h: H * 0.56, fill: look.accent2, opacity: 0.14 }))
+    els.push(shapeEl(ctx, { shape: 'ellipse', x: W * 0.645, y: H * 0.47, w: H * 0.2, h: H * 0.2, stroke: theme.accent, strokeWidth: 2, opacity: 0.4 }))
+  }
+  const align: TextAlign = center ? 'center' : 'left'
+  const textW = center ? W - margin * 2 : Math.round(W * 0.58)
+  const title = str(raw.title, 500) ?? (closing ? 'Thank you' : '')
+  const kicker = str(raw.kicker ?? raw.eyebrow, 120)
+  const subtitle = str(raw.subtitle, 1000)
+  const meta = str(raw.meta ?? raw.byline ?? raw.date, 200)
+  const accentText = readable(theme.accent.slice(0, 7), grounds, theme.foreground)
+  const mutedText = readable(theme.muted.slice(0, 7), grounds, theme.foreground)
+  const size = title.length <= 22 ? 80 : title.length <= 44 ? 64 : 52
+  const titleH = Math.ceil(Math.min(3, lineCount(title, size, textW)) * size * 1.08) + 8
+  const subH = subtitle ? Math.ceil(Math.min(3, lineCount(subtitle, 26, textW)) * 26 * 1.35) + 8 : 0
+  const block = (kicker ? 40 : 0) + titleH + 34 + subH
+  let y = Math.max(margin * 0.8, (H - block) / 2 - 10)
+  if (kicker) {
+    els.push(kickerText(ctx, kicker, { x: margin, y, w: textW, h: 28 }, accentText, align))
+    y += 40
+  }
+  els.push(displayText(ctx, { x: margin, y, w: textW, h: titleH, text: title, fontSize: size, align, lineHeight: 1.05 }))
+  y += titleH + 10
+  els.push(shapeEl(ctx, { x: center ? W / 2 - 32 : margin, y, w: 64, h: 6, radius: 3, fill: theme.accent }))
+  y += 24
+  if (subtitle) els.push(textEl(ctx, { x: margin, y, w: textW, h: subH, text: subtitle, fontSize: 26, lineHeight: 1.35, color: mutedText, align }))
+  if (meta) els.push(textEl(ctx, { x: margin, y: H - margin - 28, w: textW, h: 30, text: meta, fontSize: 18, weight: 600, color: mutedText, align }))
+  return els
+}
+
 function compileSlide(raw: Json, layout: SlideLayout, ctx: LayoutContext): CanvasElement[] {
-  const { W, H, theme } = ctx
+  const { W, H, theme, look } = ctx
   const margin = Math.round(W / 16)
   const title = str(raw.title, 500)
   const subtitle = str(raw.subtitle, 1000)
-  const bodyTop = title ? margin * 0.7 + 140 : margin
-  const bodyH = H - bodyTop - margin
   const bodyW = W - margin * 2
   const els: CanvasElement[] = []
+  const bg = theme.background.slice(0, 7)
+  const card = look.card.slice(0, 7)
+  /** The header, and the body area under it */
+  const header = () => {
+    const { els: head, top } = slideHeader(ctx, raw, margin)
+    els.push(...head)
+    return { top, h: H - top - margin }
+  }
 
   switch (layout) {
-    case 'title': {
-      els.push(textEl(ctx, { x: margin, y: H * 0.26, w: bodyW, h: H * 0.24, text: title ?? '', fontSize: (title?.length ?? 0) > 40 ? 52 : 64, bold: true, align: 'center', valign: 'bottom' }))
-      els.push({ id: ctx.next(), type: 'shape', shape: 'rect', x: W / 2 - 48, y: H * 0.54, w: 96, h: 6, rotate: 0, opacity: 1, fill: theme.accent, strokeWidth: 0, radius: 3, textColor: theme.foreground, fontSize: 20, bold: false })
-      if (subtitle) els.push(textEl(ctx, { x: margin, y: H * 0.59, w: bodyW, h: H * 0.2, text: subtitle, fontSize: 28, color: theme.muted, align: 'center' }))
+    case 'title':
+    case 'closing':
+      els.push(...heroSlide(ctx, raw, margin, layout === 'closing'))
       break
-    }
     case 'section': {
-      els.push({ id: ctx.next(), type: 'shape', shape: 'rect', x: 0, y: 0, w: W, h: H, rotate: 0, opacity: 1, fill: theme.accent, strokeWidth: 0, radius: 0, textColor: theme.onAccent, fontSize: 20, bold: false })
-      els.push(textEl(ctx, { x: margin, y: H * 0.3, w: bodyW, h: H * 0.25, text: title ?? '', fontSize: 56, bold: true, color: theme.onAccent, valign: 'bottom' }))
-      if (subtitle) els.push(textEl(ctx, { x: margin, y: H * 0.58, w: bodyW, h: H * 0.2, text: subtitle, fontSize: 26, color: theme.onAccent }))
+      els.push(shapeEl(ctx, { x: 0, y: 0, w: W, h: H, fill: theme.accent, textColor: theme.onAccent }))
+      els.push(shapeEl(ctx, { shape: 'ellipse', x: W * 0.6, y: -H * 0.3, w: H * 1.2, h: H * 1.2, fill: theme.onAccent, opacity: 0.07 }))
+      els.push(shapeEl(ctx, { shape: 'ellipse', x: W * 0.74, y: H * 0.5, w: H * 0.62, h: H * 0.62, stroke: theme.onAccent, strokeWidth: 2, opacity: 0.3 }))
+      const number = raw.number === false ? undefined : (str(raw.number, 6) ?? String(ctx.section).padStart(2, '0'))
+      let y = number ? H * 0.2 : H * 0.32
+      if (number) {
+        els.push(displayText(ctx, { x: margin, y, w: W * 0.4, h: 116, text: number, fontSize: 104, color: theme.onAccent, lineHeight: 1 }))
+        y += 132
+      }
+      els.push(shapeEl(ctx, { x: margin, y, w: 56, h: 5, radius: 2.5, fill: theme.onAccent }))
+      y += 24
+      const text = title ?? ''
+      const titleH = Math.ceil(Math.min(3, lineCount(text, 56, W * 0.6)) * 56 * 1.1) + 8
+      els.push(displayText(ctx, { x: margin, y, w: W * 0.6, h: titleH, text, fontSize: 56, color: theme.onAccent }))
+      y += titleH + 12
+      if (subtitle) els.push(textEl(ctx, { x: margin, y, w: W * 0.6, h: Math.max(40, H - margin - y), text: subtitle, fontSize: 24, lineHeight: 1.35, color: theme.onAccent }))
       break
     }
     case 'bullets': {
-      els.push(...slideTitle(ctx, title, margin))
-      const body = raw.bullets ?? raw.body ?? raw.text
-      els.push(...columnContent(ctx, body, { x: margin, y: bodyTop, w: bodyW, h: bodyH }, `${ctx.path}.bullets`))
+      const body = header()
+      els.push(...columnContent(ctx, raw.bullets ?? raw.body ?? raw.text, { x: margin, y: body.top, w: Math.min(bodyW, 1000), h: body.h }, `${ctx.path}.bullets`))
       break
     }
     case 'two-column': {
-      els.push(...slideTitle(ctx, title, margin))
-      const gap = margin * 0.6
+      const body = header()
+      const gap = 32
       const colW = (bodyW - gap) / 2
-      els.push(...columnContent(ctx, raw.left, { x: margin, y: bodyTop, w: colW, h: bodyH }, `${ctx.path}.left`, str(raw.leftTitle, 200)))
-      els.push(...columnContent(ctx, raw.right, { x: margin + colW + gap, y: bodyTop, w: colW, h: bodyH }, `${ctx.path}.right`, str(raw.rightTitle, 200)))
+      const pad = 36
+      const headingColor = readable(theme.accent.slice(0, 7), [card], theme.foreground)
+      const columns = [[raw.left, raw.leftTitle, 'left'], [raw.right, raw.rightTitle, 'right']] as const
+      // Cards as tall as the taller column needs (at least 60% of the body), not the whole body
+      const need = Math.max(...columns.map(([content, heading]) => columnHeight(content, colW - pad * 2, 26, !!str(heading, 200))))
+      const cardH = Math.min(body.h, Math.max(body.h * 0.6, need + pad * 2 + 24))
+      columns.forEach(([content, heading, side], i) => {
+        const x = margin + i * (colW + gap)
+        els.push(cardEl(ctx, { x, y: body.top, w: colW, h: cardH }))
+        els.push(...columnContent(ctx, content, { x: x + pad, y: body.top + pad, w: colW - pad * 2, h: cardH - pad * 2 }, `${ctx.path}.${side}`, { heading: str(heading, 200), headingColor, max: 26 }))
+      })
       break
     }
     case 'image': {
-      els.push(...slideTitle(ctx, title, margin))
+      const body = header()
       const src = str(raw.image, 10_000_000)
       if (!src) throw new CanvasSpecError('the image layout needs "image" (an absolute path or a data:image URL)', ctx.path)
       const caption = str(raw.caption, 500)
       const side = raw.bullets !== undefined
       const imgBox = side
-        ? { x: margin + bodyW * 0.48, y: bodyTop, w: bodyW * 0.52, h: bodyH }
-        : { x: margin, y: bodyTop, w: bodyW, h: bodyH - (caption ? 50 : 0) }
-      if (side) els.push(...columnContent(ctx, raw.bullets, { x: margin, y: bodyTop, w: bodyW * 0.44, h: bodyH }, `${ctx.path}.bullets`))
-      els.push({ id: ctx.next(), type: 'image', ...imgBox, rotate: 0, opacity: 1, src, fit: oneOf(raw.fit, ['cover', 'contain'] as const, 'contain'), radius: 12, alt: caption ?? title })
-      if (caption && !side) els.push(textEl(ctx, { x: margin, y: bodyTop + imgBox.h + 10, w: bodyW, h: 36, text: caption, fontSize: 18, color: theme.muted, align: 'center' }))
+        ? { x: margin + bodyW * 0.48, y: body.top, w: bodyW * 0.52, h: body.h }
+        : { x: margin, y: body.top, w: bodyW, h: body.h - (caption ? 50 : 0) }
+      if (side) els.push(...columnContent(ctx, raw.bullets, { x: margin, y: body.top, w: bodyW * 0.44, h: body.h }, `${ctx.path}.bullets`))
+      els.push({ id: ctx.next(), type: 'image', ...imgBox, rotate: 0, opacity: 1, src, fit: oneOf(raw.fit, ['cover', 'contain'] as const, side ? 'cover' : 'contain'), radius: look.radius, alt: caption ?? title })
+      if (caption && !side) els.push(textEl(ctx, { x: margin, y: body.top + imgBox.h + 12, w: bodyW, h: 36, text: caption, fontSize: 18, color: theme.muted, align: 'center' }))
       break
     }
     case 'chart': {
-      els.push(...slideTitle(ctx, title, margin))
+      const body = header()
       const side = raw.bullets !== undefined
-      if (side) els.push(...columnContent(ctx, raw.bullets, { x: margin, y: bodyTop, w: bodyW * 0.36, h: bodyH }, `${ctx.path}.bullets`))
-      const box = side ? { x: margin + bodyW * 0.4, y: bodyTop, w: bodyW * 0.6, h: bodyH } : { x: margin, y: bodyTop, w: bodyW, h: bodyH }
-      els.push(chartFromSpec(ctx, raw.chart, box, `${ctx.path}.chart`))
+      if (side) els.push(...columnContent(ctx, raw.bullets, { x: margin, y: body.top, w: bodyW * 0.36, h: body.h }, `${ctx.path}.bullets`, { max: 26 }))
+      const box = side ? { x: margin + bodyW * 0.4, y: body.top, w: bodyW * 0.6, h: body.h } : { x: margin, y: body.top, w: bodyW, h: body.h }
+      els.push(cardEl(ctx, box))
+      const pad = 24
+      els.push(chartFromSpec(ctx, raw.chart, { x: box.x + pad, y: box.y + pad, w: box.w - pad * 2, h: box.h - pad * 2 }, `${ctx.path}.chart`))
       break
     }
     case 'quote': {
       const quote = str(raw.quote ?? raw.text) ?? title ?? ''
-      els.push(textEl(ctx, { x: margin, y: H * 0.12, w: bodyW, h: 120, text: '“', fontSize: 160, color: theme.accent, align: 'center', bold: true }))
-      els.push(textEl(ctx, { x: margin * 1.5, y: H * 0.3, w: W - margin * 3, h: H * 0.38, text: quote, fontSize: quote.length > 160 ? 30 : 38, italic: true, align: 'center', valign: 'middle', lineHeight: 1.35 }))
+      const accentText = readable(theme.accent.slice(0, 7), [bg], theme.foreground)
+      els.push(displayText(ctx, { x: margin - 6, y: H * 0.08, w: 220, h: 200, text: '“', fontSize: 220, color: accentText, lineHeight: 1, tracking: 0 }))
+      const size = quote.length > 200 ? 30 : quote.length > 120 ? 36 : 44
+      els.push(displayText(ctx, { x: margin, y: H * 0.3, w: bodyW - W * 0.06, h: H * 0.38, text: quote, fontSize: size, bold: false, weight: look.displayWeight >= 600 ? 500 : 400, lineHeight: 1.25, valign: 'middle' }))
       const author = str(raw.author ?? raw.attribution, 300)
-      if (author) els.push(textEl(ctx, { x: margin, y: H * 0.72, w: bodyW, h: 50, text: `— ${author}`, fontSize: 24, color: theme.muted, align: 'center' }))
+      const role = str(raw.role, 200)
+      if (author) {
+        const y = H * 0.73
+        els.push(shapeEl(ctx, { x: margin, y: y + 14, w: 48, h: 4, radius: 2, fill: theme.accent }))
+        els.push(textEl(ctx, { x: margin + 68, y, w: bodyW - 68, h: 32, text: author, fontSize: 22, bold: true }))
+        if (role) els.push(textEl(ctx, { x: margin + 68, y: y + 34, w: bodyW - 68, h: 30, text: role, fontSize: 20, color: theme.muted }))
+      }
       break
     }
     case 'stats': {
-      els.push(...slideTitle(ctx, title, margin))
-      const stats = Array.isArray(raw.stats) ? raw.stats.slice(0, 4) : []
+      const body = header()
+      const stats = objectsOf(raw.stats, 'value', 4)
       if (stats.length === 0) throw new CanvasSpecError('the stats layout needs "stats": [{ "value", "label" }]', ctx.path)
-      const gap = 32
+      const gap = 24
+      const pad = 32
       const cardW = (bodyW - gap * (stats.length - 1)) / stats.length
-      const cardH = Math.min(bodyH, 300)
-      const cardY = bodyTop + (bodyH - cardH) / 2
-      stats.forEach((stat, i) => {
-        const s: Json = isObject(stat) ? stat : { value: stat }
+      const cardH = Math.min(body.h, 270)
+      const cardY = body.top + (body.h - cardH) * 0.3
+      stats.forEach((s, i) => {
         const x = margin + i * (cardW + gap)
-        els.push({ id: ctx.next(), type: 'shape', shape: 'roundRect', x, y: cardY, w: cardW, h: cardH, rotate: 0, opacity: 1, fill: theme.surface, strokeWidth: 0, radius: 20, textColor: theme.foreground, fontSize: 20, bold: false })
-        els.push(textEl(ctx, { x: x + 20, y: cardY + 40, w: cardW - 40, h: cardH * 0.4, text: str(s.value, 40) ?? '', fontSize: stats.length > 3 ? 54 : 64, bold: true, color: color(s.color, theme.accent), align: 'center', valign: 'bottom' }))
-        els.push(textEl(ctx, { x: x + 20, y: cardY + 40 + cardH * 0.42, w: cardW - 40, h: cardH * 0.4, text: str(s.label, 200) ?? '', fontSize: 22, color: theme.muted, align: 'center' }))
+        const value = str(s.value, 40) ?? ''
+        const innerW = cardW - pad * 2
+        const size = Math.max(36, Math.min(stats.length > 3 ? 52 : 64, Math.floor(innerW / Math.max(1, value.length * 0.6))))
+        els.push(cardEl(ctx, { x, y: cardY, w: cardW, h: cardH }))
+        els.push(shapeEl(ctx, { x: x + pad, y: cardY + pad, w: 32, h: 5, radius: 2.5, fill: color(s.color, theme.accent) }))
+        els.push(displayText(ctx, { x: x + pad, y: cardY + pad + 22, w: innerW, h: size * 1.2, text: value, fontSize: size, color: readable(color(s.color, theme.accent).slice(0, 7), [card], theme.foreground), lineHeight: 1 }))
+        let y = cardY + pad + 22 + size * 1.2 + 10
+        els.push(textEl(ctx, { x: x + pad, y, w: innerW, h: 56, text: str(s.label, 200) ?? '', fontSize: 20, weight: 600, bold: true, lineHeight: 1.3 }))
+        y += 60
+        const note = str(s.note ?? s.detail ?? s.delta, 200)
+        if (note) els.push(textEl(ctx, { x: x + pad, y, w: innerW, h: Math.max(28, cardY + cardH - pad - y), text: note, fontSize: 18, color: theme.muted, lineHeight: 1.35 }))
       })
       break
     }
+    case 'agenda': {
+      if (!title) raw = { ...raw, title: 'Agenda' }
+      const body = header()
+      const items = objectsOf(raw.items ?? raw.agenda, 'title', 8)
+      if (items.length === 0) throw new CanvasSpecError('the agenda layout needs "items": ["…", …] or [{ "title", "detail" }]', ctx.path)
+      const cols = items.length > 4 ? 2 : 1
+      const perCol = Math.ceil(items.length / cols)
+      const gap = 56
+      const colW = (bodyW - gap * (cols - 1)) / cols
+      const rowH = Math.min(104, body.h / perCol)
+      const numberColor = readable(theme.accent.slice(0, 7), [bg], theme.foreground)
+      items.forEach((item, i) => {
+        const x = margin + Math.floor(i / perCol) * (colW + gap)
+        const y = body.top + (i % perCol) * rowH
+        const detail = str(item.detail ?? item.text, 300)
+        els.push(displayText(ctx, { x, y: y + 6, w: 70, h: 40, text: str(item.number, 4) ?? String(i + 1).padStart(2, '0'), fontSize: 30, color: numberColor, tracking: 0 }))
+        els.push(textEl(ctx, { x: x + 84, y: y + 8, w: colW - 84, h: 34, text: str(item.title, 200) ?? '', fontSize: 26, bold: true, weight: 600, lineHeight: 1.2 }))
+        if (detail && rowH >= 80) els.push(textEl(ctx, { x: x + 84, y: y + 46, w: colW - 84, h: rowH - 54, text: detail, fontSize: 18, color: theme.muted, lineHeight: 1.3 }))
+        if (i % perCol !== perCol - 1 && i !== items.length - 1) els.push(shapeEl(ctx, { shape: 'line', x, y: y + rowH - 4, w: colW, h: 0, stroke: look.rule, strokeWidth: 1.5 }))
+      })
+      break
+    }
+    case 'cards': {
+      const body = header()
+      const cards = objectsOf(raw.cards ?? raw.features, 'title', 6)
+      if (cards.length === 0) throw new CanvasSpecError('the cards layout needs "cards": [{ "title", "text" }]', ctx.path)
+      const cols = cards.length <= 4 ? cards.length : 3
+      const rows = Math.ceil(cards.length / cols)
+      const gap = 24
+      const pad = 30
+      const cardW = (bodyW - gap * (cols - 1)) / cols
+      const innerW = cardW - pad * 2
+      const estimate = Math.max(...cards.map(c => {
+        const t = str(c.text ?? c.detail ?? c.body, 400) ?? ''
+        return pad * 2 + 48 + 22 + lineCount(str(c.title, 200) ?? '', 26, innerW) * 32 + 12 + (t ? lineCount(t, 20, innerW) * 28 : 0)
+      }))
+      const cardH = rows === 1 ? Math.max(Math.min(body.h, 240), Math.min(body.h, estimate)) : (body.h - gap) / 2
+      const top = rows === 1 ? body.top + (body.h - cardH) * 0.35 : body.top
+      cards.forEach((c, i) => {
+        const x = margin + (i % cols) * (cardW + gap)
+        const y = top + Math.floor(i / cols) * (cardH + gap)
+        els.push(cardEl(ctx, { x, y, w: cardW, h: cardH }))
+        const tile = mixColor(card, theme.accent.slice(0, 7), 0.14)
+        const mark = str(c.icon ?? c.number, 3) ?? String(i + 1)
+        els.push(shapeEl(ctx, {
+          shape: 'roundRect', x: x + pad, y: y + pad, w: 48, h: 48, radius: Math.min(12, look.radius), fill: tile,
+          text: mark, textColor: readable(theme.accent.slice(0, 7), [tile], theme.foreground), fontSize: 20, bold: true,
+          ...(look.displayFont !== theme.fontFamily && { fontFamily: look.displayFont }),
+        }))
+        let ty = y + pad + 48 + 22
+        const cardTitle = str(c.title, 200) ?? ''
+        const titleH = lineCount(cardTitle, 26, innerW) * 32 + 4
+        els.push(displayText(ctx, { x: x + pad, y: ty, w: innerW, h: titleH, text: cardTitle, fontSize: 26, tracking: 0, lineHeight: 1.2 }))
+        ty += titleH + 10
+        const text = str(c.text ?? c.detail ?? c.body, 400)
+        if (text) els.push(textEl(ctx, { x: x + pad, y: ty, w: innerW, h: Math.max(28, y + cardH - pad - ty), text, fontSize: 20, color: theme.muted, lineHeight: 1.4 }))
+      })
+      break
+    }
+    case 'timeline': {
+      const body = header()
+      const steps = objectsOf(raw.steps ?? raw.milestones ?? raw.timeline, 'title', 6)
+      if (steps.length === 0) throw new CanvasSpecError('the timeline layout needs "steps": [{ "label", "title", "detail" }]', ctx.path)
+      const colW = bodyW / steps.length
+      const lineY = body.top + Math.max(72, body.h * 0.36)
+      const states = steps.map(s => oneOf(s.state ?? s.status, ['done', 'now', 'next'] as const, 'done'))
+      const tracked = steps.some(s => s.state !== undefined || s.status !== undefined)
+      const labelColor = readable(theme.accent.slice(0, 7), [bg], theme.foreground)
+      els.push(shapeEl(ctx, { shape: 'line', x: margin, y: lineY, w: bodyW, h: 0, stroke: look.rule, strokeWidth: 3 }))
+      const reached = tracked ? states.map(s => s !== 'next').lastIndexOf(true) : -1
+      if (reached >= 0) els.push(shapeEl(ctx, { shape: 'line', x: margin, y: lineY, w: reached * colW + 12, h: 0, stroke: theme.accent, strokeWidth: 3 }))
+      steps.forEach((s, i) => {
+        const x = margin + i * colW
+        const state = states[i]!
+        const label = str(s.label ?? s.date ?? s.when, 60)
+        if (label) els.push(textEl(ctx, { x, y: lineY - 58, w: colW - 20, h: 28, text: label, fontSize: 18, bold: true, weight: 700, caps: true, tracking: 0.08, color: labelColor }))
+        if (state === 'now') els.push(shapeEl(ctx, { shape: 'ellipse', x: x - 8, y: lineY - 20, w: 40, h: 40, stroke: theme.accent, strokeWidth: 2 }))
+        els.push(shapeEl(ctx, state === 'next'
+          ? { shape: 'ellipse', x, y: lineY - 12, w: 24, h: 24, fill: look.card, stroke: look.rule, strokeWidth: 3 }
+          : { shape: 'ellipse', x, y: lineY - 12, w: 24, h: 24, fill: theme.accent }))
+        const stepTitle = str(s.title ?? s.text, 200) ?? ''
+        const titleH = lineCount(stepTitle, 22, colW - 28) * 28 + 4
+        els.push(textEl(ctx, { x, y: lineY + 34, w: colW - 28, h: titleH, text: stepTitle, fontSize: 22, bold: true, weight: 700, lineHeight: 1.25 }))
+        const detail = str(s.detail ?? s.body, 300)
+        const dy = lineY + 34 + titleH + 8
+        if (detail) els.push(textEl(ctx, { x, y: dy, w: colW - 28, h: Math.max(28, H - margin - dy), text: detail, fontSize: 18, color: theme.muted, lineHeight: 1.35 }))
+      })
+      break
+    }
+    case 'comparison': {
+      const body = header()
+      const options = objectsOf(raw.options, 'title', 4)
+      if (options.length < 2) throw new CanvasSpecError('the comparison layout needs "options": two to four { "title", "points" }', ctx.path)
+      const gap = 24
+      const pad = 32
+      const colW = (bodyW - gap * (options.length - 1)) / options.length
+      const need = Math.max(...options.map(o =>
+        (o.recommended === true || o.highlight === true ? 48 : 0) + lineCount(str(o.title ?? o.name, 200) ?? '', 28, colW - pad * 2) * 34 + 10
+        + (str(o.subtitle ?? o.price ?? o.summary, 200) ? 36 : 0) + 26 + columnHeight(o.points ?? o.bullets ?? o.text, colW - pad * 2, 22, false)))
+      const cardH = Math.min(body.h, Math.max(body.h * 0.62, need + pad * 2 + 16))
+      options.forEach((o, i) => {
+        const x = margin + i * (colW + gap)
+        const picked = o.recommended === true || o.highlight === true
+        els.push(cardEl(ctx, { x, y: body.top, w: colW, h: cardH }, picked ? { stroke: theme.accent, strokeWidth: 3, shadow: look.shadow ? 'lifted' : undefined } : {}))
+        let y = body.top + pad
+        if (picked) {
+          const badge = str(o.badge, 30) ?? 'Recommended'
+          els.push(shapeEl(ctx, { shape: 'roundRect', x: x + pad, y, w: Math.min(colW - pad * 2, badge.length * 12 + 52), h: 34, radius: 17, fill: theme.accent, text: badge, textColor: theme.onAccent, fontSize: 17, bold: true }))
+          y += 48
+        }
+        const optionTitle = str(o.title ?? o.name, 200) ?? ''
+        const titleH = lineCount(optionTitle, 28, colW - pad * 2) * 34 + 4
+        els.push(displayText(ctx, { x: x + pad, y, w: colW - pad * 2, h: titleH, text: optionTitle, fontSize: 28, tracking: 0, lineHeight: 1.2 }))
+        y += titleH + 6
+        const sub = str(o.subtitle ?? o.price ?? o.summary, 200)
+        if (sub) {
+          els.push(textEl(ctx, { x: x + pad, y, w: colW - pad * 2, h: 30, text: sub, fontSize: 20, color: theme.muted }))
+          y += 36
+        }
+        els.push(shapeEl(ctx, { shape: 'line', x: x + pad, y: y + 8, w: colW - pad * 2, h: 0, stroke: look.rule, strokeWidth: 1.5 }))
+        y += 26
+        els.push(...columnContent(ctx, o.points ?? o.bullets ?? o.text, { x: x + pad, y, w: colW - pad * 2, h: body.top + cardH - pad - y }, `${ctx.path}.options[${i}].points`, { max: 22 }))
+      })
+      break
+    }
+    case 'big-number': {
+      const value = str(raw.value ?? raw.stat, 16)
+      if (!value) throw new CanvasSpecError('the big-number layout needs "value" (the figure, e.g. "24%")', ctx.path)
+      const leftW = W * 0.5 - margin - 40
+      const size = Math.max(96, Math.min(220, Math.floor(leftW / Math.max(1, value.length * 0.6))))
+      const valueY = H * 0.2
+      els.push(displayText(ctx, { x: margin, y: valueY, w: leftW, h: H * 0.42, text: value, fontSize: size, color: readable(theme.accent.slice(0, 7), [bg], theme.foreground), lineHeight: 1, valign: 'bottom' }))
+      const label = str(raw.label ?? raw.caption, 200)
+      if (label) els.push(textEl(ctx, { x: margin, y: valueY + H * 0.42 + 16, w: leftW, h: 64, text: label, fontSize: 22, color: theme.muted, lineHeight: 1.3 }))
+      els.push(shapeEl(ctx, { shape: 'line', x: W * 0.5, y: H * 0.2, w: 0, h: H * 0.6, stroke: look.rule, strokeWidth: 2 }))
+      const rx = W * 0.5 + 48
+      const rw = W - rx - margin
+      let y = H * 0.24
+      const kicker = str(raw.kicker ?? raw.eyebrow, 120)
+      if (kicker) {
+        els.push(kickerText(ctx, kicker, { x: rx, y, w: rw, h: 26 }, readable(theme.accent.slice(0, 7), [bg], theme.foreground)))
+        y += 40
+      }
+      if (title) {
+        const titleH = Math.ceil(Math.min(4, lineCount(title, 40, rw)) * 40 * 1.15) + 8
+        els.push(displayText(ctx, { x: rx, y, w: rw, h: titleH, text: title, fontSize: 40 }))
+        y += titleH + 20
+      }
+      const detail = str(raw.detail ?? raw.text ?? raw.body, 600)
+      if (detail) els.push(textEl(ctx, { x: rx, y, w: rw, h: Math.max(40, H * 0.82 - y), text: detail, fontSize: 22, color: theme.muted, lineHeight: 1.45 }))
+      break
+    }
+    case 'table': {
+      const body = header()
+      const spec: Json = isObject(raw.table) ? raw.table : { columns: raw.columns, rows: raw.rows }
+      if (!Array.isArray(spec.rows)) throw new CanvasSpecError('the table layout needs "table": { "columns": [...], "rows": [[...]] }', ctx.path)
+      const rowCount = spec.rows.length + (Array.isArray(spec.columns) ? 1 : 0)
+      const fontSize = num(spec.fontSize, rowCount > 7 ? 18 : 20, 12, 40)
+      const h = Math.min(body.h, rowCount * fontSize * 2.6)
+      els.push(parseElement({
+        ...spec,
+        type: 'table',
+        x: margin, y: body.top, w: bodyW, h,
+        fontSize,
+        headerFill: spec.headerFill ?? theme.surface,
+        headerColor: spec.headerColor ?? theme.foreground,
+        borderColor: spec.borderColor ?? look.rule,
+        lines: spec.lines ?? 'rows',
+      }, { theme, frameWidth: W, frameHeight: H, id: ctx.next(), path: `${ctx.path}.table` }))
+      break
+    }
     case 'blank':
-      els.push(...slideTitle(ctx, title, margin))
+      els.push(...slideHeader(ctx, raw, margin).els)
       break
   }
   return els
@@ -764,16 +1320,19 @@ function compileSlides(spec: Json, theme: CanvasTheme): CanvasFrame[] {
   const { width: W, height: H } = SLIDE_SIZES[oneOf(spec.aspectRatio, ['16:9', '4:3'] as const, '16:9')]
   const slideNumbers = bool(spec.slideNumbers, true)
   const footer = str(spec.footer, 200)
+  const look = themeLook(theme)
+  let section = 0
 
   return slides.map((raw, index) => {
     const path = `slides[${index}]`
     if (!isObject(raw)) throw new CanvasSpecError('each slide must be an object', path)
     let n = 0
-    const ctx: LayoutContext = { W, H, theme, index, path, next: () => `f${index}-l${n++}` }
     const layout = inferSlideLayout(raw)
+    if (layout === 'section') section += 1
+    const ctx: LayoutContext = { W, H, theme, look, index, path, section, next: () => `f${index}-l${n++}` }
     const elements = compileSlide(raw, layout, ctx)
     elements.push(...parseElements(raw.elements, { width: W, height: H, index, path }, theme))
-    const decorated = layout !== 'title' && layout !== 'section'
+    const decorated = layout !== 'title' && layout !== 'section' && layout !== 'closing'
     if (decorated && (slideNumbers || footer)) {
       const margin = Math.round(W / 16)
       if (footer) elements.push(textEl(ctx, { x: margin, y: H - 60, w: W / 2, h: 28, text: footer, fontSize: 14, color: theme.muted }))

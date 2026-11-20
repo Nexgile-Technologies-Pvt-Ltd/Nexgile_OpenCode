@@ -16,6 +16,7 @@
 import type { ArtifactType } from '@nexgile/core/types'
 import { compileCanvasSpec } from '../../canvas/canvas-spec'
 import { renderFrameSvg } from '../../canvas/canvas-svg'
+import { canvasFontCss } from '../../canvas/canvas-fonts'
 import { renderChartSvg } from '../../charts/chart-svg'
 import { ARTIFACT_COLOR_TOKENS, ARTIFACT_STATIC_TOKENS } from '@nexgile/shared/artifacts/design-tokens'
 import { CHART_INK, CHART_PAPER, chartPalette } from '../../charts/chart-palette'
@@ -61,7 +62,8 @@ function canvasPage(content: string, kind: 'slides' | 'design', scheme: Thumbnai
   const canvas = compileCanvasSpec(JSON.parse(content), kind)
   const frame = canvas.frames[0]
   if (!frame) throw new Error('no frames')
-  const svg = renderFrameSvg(frame, { fontFamily: canvas.theme.fontFamily, palette: canvas.theme.palette })
+  const fontFaceCss = canvasFontCss(canvas)
+  const svg = renderFrameSvg(frame, { fontFamily: canvas.theme.fontFamily, palette: canvas.theme.palette, ...(fontFaceCss && { fontFaceCss }) })
   // The frame fills the width: a slide shows whole, a tall design frame shows its top
   return page(`<img src="${svgDataUrl(svg)}" alt="" style="display:block;width:100%;height:auto">`, scheme, { css: `body { background: ${frame.background ?? canvas.theme.background}; }` })
 }
