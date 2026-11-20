@@ -763,19 +763,23 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 
 ## #265 [ART-32] Design systems: the project's tokens first, then the person's and the machine's default
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** done (Linux). Rows are the issue's acceptance criteria, then corner cases.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 265.1 | In a folder with a Tailwind config defining `primary: '#0f766e'`, a new page's accent is that colour. | ⏳ Open |
-| 265.2 | Two files writing the same value in different letter case are not reported as disagreeing (ported spec). | ⏳ Open |
-| 265.3 | Saving as default and opening a folder without tokens uses the saved default. | ⏳ Open |
-| 265.4 | Windows path form for the person's default is covered by a unit test. | ⏳ Open |
-| 265.5 | Settings view lists the source file for each token. | ⏳ Open |
+| 265.1 | In a folder with a Tailwind config defining `primary: '#0f766e'`, a new page's accent is that colour. | ✅ `artifacts-design-system.e2e.ts` (UI Designer prompt; the html guide's `--accent: #0f766e;`; a deck without a theme draws in `#0F766E`), `design-system-tools.test.ts`, `artifact-theme.test.ts` |
+| 265.2 | Two files writing the same value in different letter case are not reported as disagreeing (ported spec). | ✅ `extract.test.ts` ("another letter case"); `#0F766E` in a page is not off-system against `#0f766e` (`design-system-tools.test.ts`) |
+| 265.3 | Saving as default and opening a folder without tokens uses the saved default. | ✅ `artifacts-design-system.e2e.ts` (Settings), `design-system-tools.test.ts` (the html guide in a plain folder) |
+| 265.4 | Windows path form for the person's default is covered by a unit test. | ✅ `lookup.test.ts` (`%USERPROFILE%\.nexgile\design-system`) |
+| 265.5 | Settings view lists the source file for each token. | ✅ `artifacts-design-system.e2e.ts`, `artifact-theme.test.ts` |
+| 265.6 | The `create_artifact` guide of html, slides, design and data names the design system with a starter; doc, code and the rest get none. | ✅ `design-system-tools.test.ts`, e2e |
+| 265.7 | A deck with its own `"theme"`, a Markdown deck, or a folder without a system is kept as written; the added theme keeps the rest of the agent's text so its edits still apply. | ✅ `design-system-tools.test.ts` |
+| 265.8 | The render check names a colour the page uses that the system lacks; none when no system is in force; the theme the app gives a deck counts as the system. | ✅ `design-system-tools.test.ts`, e2e (`#e11d48`) |
 
 **Tests that name this issue**
 
 - `apps/electron/e2e/artifacts-design-system.e2e.ts`
+- `packages/server-core/src/artifacts/__tests__/design-system-tools.test.ts`
 - `packages/shared/src/design-system/__tests__/artifact-theme.test.ts`
 - `packages/shared/src/design-system/__tests__/mode-section.test.ts`
 

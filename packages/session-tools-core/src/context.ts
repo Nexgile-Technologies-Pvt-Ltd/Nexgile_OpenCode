@@ -953,6 +953,8 @@ export interface ArtifactToolWriteResult {
   images?: Array<{ data: string; mimeType: string }>;
   /** ART-40: the person's comments this version resolves, or leaves open. */
   comments?: string;
+  /** ART-32: a deck written without a "theme" was given the design system's; says so. */
+  designSystem?: string;
 }
 
 /** An update built on an old version: nothing written; the current version comes back to merge. */
