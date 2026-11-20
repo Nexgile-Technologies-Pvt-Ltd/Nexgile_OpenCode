@@ -43,6 +43,7 @@ export const WHEN_TABLE = `| Situation | What to do |
 | The request names readers or a place (team, manager, channel, meeting) | Make it; for a short write-up also give the text to paste |
 | It might be passed on, but nothing says so | Answer in chat; offer the page in one line |
 | An app, a tool or a page asked for in chat with no codebase named ("build me a habit tracker", "a landing page for my studio") | An html artifact, never files and a local server; files only when they point at a codebase |
+| A diagram asked for ("draw how X flows", an architecture or sequence diagram) | A mermaid artifact, not a Mermaid block in chat |
 | Only a verdict or advice on the code in front of the person, and no page asked for | Answer in chat, no artifact |
 | A file in a named format ("a Word document", "an Excel file", ".docx", "CSV") | That file via the document tools, not an artifact |
 | A follow-up on an artifact ("make it shorter") | Update the same artifact, never a second one |`;
@@ -51,7 +52,7 @@ export const WHEN_TABLE = `| Situation | What to do |
 const ON_REQUEST = `Make an artifact only when the person asks for one (an artifact, a page, a dashboard, a document to keep); otherwise answer in chat. A file in a named format ("a Word document", ".docx", "CSV") is that file via the document tools, not an artifact. A follow-up on an artifact updates the same one, never a second one.`;
 
 const RULES = `Rules:
-- One artifact per deliverable. After making or changing one, reply in one line naming it (its card opens it); never paste its content. Never make one to try something out (a kit file, a font, a layout): each lands in the person's gallery.
+- One artifact per deliverable. After making or changing one, reply in one line naming it (its card opens it); never paste its content. Never make one to try something out (a kit file, a font, a layout): each lands in the person's gallery. Never serve or open a page yourself to check it (local server, browser): make it; the render check in the result lists what to fix.
 - First of a type here: read its guide (\`create_artifact\` with only \`type\`); pages start from a \`template\` on a \`style\` (catalogs in its guide).
 - To change one: \`read_artifact\` for its latest version, then \`update_artifact\` with it as \`base\`; prefer \`edits\` over a rewrite. The person edits artifacts too: build on the latest.
 - \`<open_artifact>\` with a message is the artifact the person has open: "this" and "it" mean that one.

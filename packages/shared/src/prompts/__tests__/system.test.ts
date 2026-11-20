@@ -33,8 +33,9 @@ describe('system prompt guidance', () => {
     const prompt = getSystemPrompt(undefined, undefined, '/tmp/workspace', '/tmp/workspace')
 
     // ~950 more for the inline visuals section (ART-48); ~25 more for "no page asked for" in the verdict row;
-    // ~200 more for the app-or-page row and the no-probe rule (a real model wrote files and made a probe artifact)
-    expect(prompt.length).toBeLessThan(22_750)
+    // ~200 more for the app-or-page row and the no-probe rule (a real model wrote files and made a probe artifact);
+    // ~210 more for the diagram row and "never serve a page yourself" (a model answered a diagram in chat, and served its page to check it)
+    expect(prompt.length).toBeLessThan(23_050)
   })
 
   it('includes the inline visuals section in both backends (ART-48)', () => {
@@ -399,8 +400,9 @@ describe('coding agent profile', () => {
     // ~180 more for the named-format rule (ART-44); ~800 more for ## Artifacts' table in place of ## Pages (ART-14);
     // ~950 more for the inline visuals section (ART-48); ~50 more for the person editing artifacts (ART-39);
     // ~25 more for "no page asked for" in the verdict row (a request "as a page" was answered in chat);
-    // ~300 more for the app-or-page row and the no-probe rule (a real model wrote files and made a probe artifact)
-    expect(coding().length).toBeLessThan(13_150)
+    // ~300 more for the app-or-page row and the no-probe rule (a real model wrote files and made a probe artifact);
+    // ~240 more for the diagram row and "never serve a page yourself" (a model answered a diagram in chat, and served its page to check it)
+    expect(coding().length).toBeLessThan(13_450)
   })
 
   it('keeps the coding essentials', () => {

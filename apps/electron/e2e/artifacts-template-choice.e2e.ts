@@ -210,6 +210,9 @@ async function allowPrompts(window: Page, until: () => boolean): Promise<number>
   return allowed
 }
 
+/** Tools a model used to serve and look at its own page before making the artifact. */
+const SELF_CHECK_TOOLS = /^(?:mcp__\w+__)?(?:dev_server|browser_tool)$/
+
 const only = process.env.TEMPLATE_CHOICE_ONLY?.split(',').map(s => s.trim()).filter(Boolean)
 
 for (const item of TEMPLATE_CHOICE_CASES.filter(c => !only || only.includes(c.id))) {
@@ -273,6 +276,8 @@ for (const item of TEMPLATE_CHOICE_CASES.filter(c => !only || only.includes(c.id
         expect(item.fits, `${item.id}: read ${read.join(', ')}`).toContain(chosen)
       }
       expect(missing, `${item.id}: facts from the request missing on the page`).toEqual([])
+      // The render check looks at the page: the model never serves or opens it itself
+      expect(calls.map(c => c.name).filter(n => SELF_CHECK_TOOLS.test(n)), `${item.id}: served or opened its own page`).toEqual([])
       expect(leaked, `${item.id}: the template's example text left on the page`).toEqual([])
       expect(pageErrors).toEqual([])
     } finally {
@@ -281,3 +286,40 @@ for (const item of TEMPLATE_CHOICE_CASES.filter(c => !only || only.includes(c.id
     }
   })
 }
+
+/** A diagram asked for in chat is a diagram artifact, not a Mermaid block in the reply. */
+test('a diagram request makes a diagram artifact', async ({ launch }) => {
+  const apiKey = process.env.DEEPSEEK_API_KEY
+  test.skip(!apiKey, 'needs DEEPSEEK_API_KEY')
+  test.skip(!!only && !only.includes('diagram'), 'not in TEMPLATE_CHOICE_ONLY')
+  test.setTimeout(600_000)
+  const proxy = await startRealModelProxy({ apiKey: apiKey! })
+  let done = false
+  try {
+    const { window, pageErrors } = await launch()
+    await setUpFakeModel(window, proxy, DEEPSEEK_MODEL)
+    const ws = await currentWorkspace(window)
+    await sendPrompt(window, 'Draw how a chat message flows through our app: the composer sends it to the main process, the session manager queues it, the agent calls the model, tool calls go through the permission check, and the reply streams back to the chat view.')
+    const allowing = allowPrompts(window, () => done)
+    await expect(window.getByRole('button', { name: /^Stop/ })).toHaveCount(0, { timeout: 540_000 })
+    done = true
+    await allowing
+    const artifacts = await listArtifactsViaRpc(window, ws)
+    const calls = proxy.toolCalls().map(c => c.name.replace(/^mcp__session__/, ''))
+    console.log(`[template-choice] ${JSON.stringify({ id: 'diagram', types: artifacts.map(a => a.type), calls })}`)
+    expect(artifacts.map(a => a.type), 'one diagram artifact').toEqual([expect.stringMatching(/^(?:mermaid|svg)$/)])
+    const content = readVersionFromDisk(ws, artifacts[0]!.id).content.toLowerCase()
+    for (const part of ['composer', 'session manager', 'permission']) expect(content, `the diagram names the ${part}`).toContain(part)
+    if (SHOTS) {
+      const out = join(SHOTS, 'template-choice')
+      mkdirSync(out, { recursive: true })
+      const view = await openArtifactPage(window, artifacts[0]!.id)
+      await window.waitForTimeout(2500)
+      await view.screenshot({ path: join(out, 'diagram.png') })
+    }
+    expect(pageErrors).toEqual([])
+  } finally {
+    done = true
+    await proxy.close()
+  }
+})
