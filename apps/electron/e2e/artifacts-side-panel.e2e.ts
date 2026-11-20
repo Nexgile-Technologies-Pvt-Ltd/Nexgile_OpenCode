@@ -160,8 +160,21 @@ test('ART-22: the artifact panel beside the chat', async ({ launch }) => {
   await expect(panel(window)).toHaveCount(0)
   await expect(composer(window)).toBeFocused()
 
-  // 4. A card opens the panel (keyboard in the panel); a resize is kept across a reload
+  // The artifact panel and the browser take turns beside the chat (together they left it a sliver)
   const card = window.locator(`[data-testid="artifact-card"][data-artifact-id="${planId}"][data-artifact-version="1"]`)
+  const browser = window.locator('[data-browser-tab-row]')
+  await window.getByRole('button', { name: 'Browser', exact: true }).click()
+  await expect(browser).toBeVisible({ timeout: 30_000 })
+  await card.getByRole('button', { name: 'Open Launch plan' }).click()
+  await expect(panel(window)).toBeVisible()
+  await expect(browser).toHaveCount(0)
+  await window.getByRole('button', { name: 'Browser', exact: true }).click()
+  await expect(browser).toBeVisible({ timeout: 30_000 })
+  await expect(panel(window)).toHaveCount(0)
+  await window.getByRole('button', { name: 'Browser', exact: true }).click()
+  await expect(browser).toHaveCount(0)
+
+  // 4. A card opens the panel (keyboard in the panel); a resize is kept across a reload
   await card.getByRole('button', { name: 'Open Launch plan' }).click()
   await expect(panel(window)).toBeVisible()
   await expect(panel(window).getByTestId('artifact-version-label')).toHaveText('v1 of 2')
@@ -195,8 +208,9 @@ test('ART-22: the artifact panel beside the chat', async ({ launch }) => {
   await expect(card).toBeVisible({ timeout: 30_000 })
   if (!(await panel(window).isVisible())) await card.getByRole('button', { name: 'Open Launch plan' }).click()
 
-  // 5. In a window 800px wide the panel is a sheet over the transcript
-  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.setSize(800, 800) })
+  // 5. In a window 800px wide the panel is a sheet over the transcript (the app's window: the
+  // browser opened above made a window of its own)
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows().find(w => w.isVisible())!.setSize(800, 800) })
   await expect.poll(() => panel(window).evaluate(el => getComputedStyle(el).position)).toBe('absolute')
   const sheet = await panel(window).evaluate((el) => {
     const row = el.parentElement!.getBoundingClientRect()

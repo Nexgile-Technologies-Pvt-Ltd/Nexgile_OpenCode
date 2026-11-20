@@ -48,6 +48,7 @@ import { ArtifactSidePanel } from '@/components/artifacts/ArtifactSidePanel'
 import { ArtifactPanelContext } from '@/components/artifacts/artifact-open'
 import { SaveAsArtifactProvider } from '@/components/artifacts/SaveAsArtifact'
 import { useArtifactSidePanel } from '@/components/artifacts/useArtifactSidePanel'
+import { sidePaneToClose, type SidePaneTurnsState } from '@/components/artifacts/side-pane-turns'
 import { dispatchFocusInputEvent } from '@/components/app-shell/input/focus-input-events'
 
 // The terminal (xterm) loads on first use, not at startup
@@ -269,6 +270,16 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     [setArtifactShown, artifactPanelId],
   )
   const focusComposer = React.useCallback(() => dispatchFocusInputEvent({ sessionId }), [sessionId])
+  // The artifact panel and the browser take turns beside the chat: the one opened last stays
+  const closeArtifactPanel = artifactPanel.close
+  const sidePanesBefore = React.useRef<SidePaneTurnsState>({ artifactId: artifactPanelId ?? null, browserOpen: browserDockOpen })
+  React.useEffect(() => {
+    const now: SidePaneTurnsState = { artifactId: artifactPanelId ?? null, browserOpen: browserDockOpen }
+    const close = sidePaneToClose(sidePanesBefore.current, now)
+    sidePanesBefore.current = now
+    if (close === 'browser') closeBrowserDock()
+    else if (close === 'artifact') closeArtifactPanel()
+  }, [artifactPanelId, browserDockOpen, closeBrowserDock, closeArtifactPanel])
 
   // The session details panel (as in Claude Code): one choice for every chat, open by default;
   // it gives way to the browser, side question and Source Control panes

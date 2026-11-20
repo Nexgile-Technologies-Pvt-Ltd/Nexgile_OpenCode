@@ -8,7 +8,7 @@
  * - Settings → About → Licences lists every manifest entry.
  * - With a tampered kit file (sha256 mismatch), the file is not served and the frame's console says why.
  */
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -192,21 +192,26 @@ test('artifact kit: a tampered file is not served and the frame says why', async
   cpSync(DIST_KIT, kit, { recursive: true })
   writeFileSync(join(kit, 'chart.js'), readFileSync(join(kit, 'chart.js'), 'utf8') + '\nwindow.__tampered = true;\n')
 
-  const { app, window } = await launch({ env: { NEXGILE_ARTIFACT_KIT_DIR: kit } })
-  await recordConsole(app)
-  await enterWithoutConnection(window)
+  // The copy goes when the test ends: one left in the temp folder was found and used by a later live run
+  try {
+    const { app, window } = await launch({ env: { NEXGILE_ARTIFACT_KIT_DIR: kit } })
+    await recordConsole(app)
+    await enterWithoutConnection(window)
 
-  await window.evaluate(async content => {
-    const api = (globalThis as unknown as { electronAPI: ElectronAPI }).electronAPI
-    const [workspace] = await api.getWorkspaces()
-    await api.createPage(workspace.id, { name: 'Tampered kit', kind: 'interactive', content })
-  }, '<!doctype html><html><head><meta charset="utf-8"><title>Tampered</title><script src="kit:chart.js"></script></head><body><p id="state">waiting</p><script>document.getElementById("state").textContent = typeof Chart === "undefined" ? (window.__tampered ? "tampered code ran" : "no chart library") : "chart library loaded"</script></body></html>')
-  await openPageByName(window, 'Tampered kit')
+    await window.evaluate(async content => {
+      const api = (globalThis as unknown as { electronAPI: ElectronAPI }).electronAPI
+      const [workspace] = await api.getWorkspaces()
+      await api.createPage(workspace.id, { name: 'Tampered kit', kind: 'interactive', content })
+    }, '<!doctype html><html><head><meta charset="utf-8"><title>Tampered</title><script src="kit:chart.js"></script></head><body><p id="state">waiting</p><script>document.getElementById("state").textContent = typeof Chart === "undefined" ? (window.__tampered ? "tampered code ran" : "no chart library") : "chart library loaded"</script></body></html>')
+    await openPageByName(window, 'Tampered kit')
 
-  const frame = window.frameLocator('iframe[title="Tampered kit"]')
-  await expect(frame.locator('#state')).toHaveText('no chart library', { timeout: 30_000 })
-  // The frame's own console names the file and why it was not loaded
-  await expect.poll(async () => (await consoleLog(app)).find(text => text.startsWith('Nexgile artifact kit:')) ?? '', { timeout: 15_000 })
-    .toContain('Nexgile artifact kit: kit:chart.js failed its integrity check')
-  await window.screenshot({ path: test.info().outputPath('kit-tampered.png') })
+    const frame = window.frameLocator('iframe[title="Tampered kit"]')
+    await expect(frame.locator('#state')).toHaveText('no chart library', { timeout: 30_000 })
+    // The frame's own console names the file and why it was not loaded
+    await expect.poll(async () => (await consoleLog(app)).find(text => text.startsWith('Nexgile artifact kit:')) ?? '', { timeout: 15_000 })
+      .toContain('Nexgile artifact kit: kit:chart.js failed its integrity check')
+    await window.screenshot({ path: test.info().outputPath('kit-tampered.png') })
+  } finally {
+    rmSync(kit, { recursive: true, force: true })
+  }
 })
