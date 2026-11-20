@@ -747,6 +747,10 @@ export interface SendMessageOptions {
    * the agent to read that type's guide and make one (`artifactQuickstartTurnNote`).
    */
   artifactType?: string
+  /** The template a Templates card's Start chose (ART-58): the agent reads it first. */
+  artifactTemplate?: string
+  /** The design style the Start dialog's Style row chose (ART-58). */
+  artifactStyle?: string
 }
 
 // ---------------------------------------------------------------------------

@@ -767,7 +767,7 @@ export async function sendMessage(
     const openArtifactNote = isCompactCommand ? null : openArtifactTurnNote(options?.openArtifact)
     if (openArtifactNote) turnContext.push(openArtifactNote)
     // A "Make something new" tile's Start (ART-29): read the type's guide, then make one
-    const quickstartNote = isCompactCommand ? null : artifactQuickstartTurnNote(options?.artifactType)
+    const quickstartNote = isCompactCommand ? null : artifactQuickstartTurnNote(options?.artifactType, { template: options?.artifactTemplate, style: options?.artifactStyle })
     if (quickstartNote) turnContext.push(quickstartNote)
     if (modelRoute) this.applyTurnModelRoute(managed, agent, userMessage, modelRoute, options?.optimisticMessageId)
     if (pluginPlan) turnContext.push(...pluginPlan.buildContext(managed.enabledSourceSlugs ?? []))

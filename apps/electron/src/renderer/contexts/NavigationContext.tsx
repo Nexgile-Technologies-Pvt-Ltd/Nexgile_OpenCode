@@ -790,13 +790,19 @@ export function NavigationProvider({
             if (shouldSend) {
               setTimeout(() => {
                 // A "Make something new" tile's Start carries its type (ART-29)
-                const artifactType = parsed.params.artifactType
+                // and, from the gallery's Templates or the Style row, a template and a style (ART-58)
+                const { artifactType, artifactTemplate, artifactStyle } = parsed.params
+                const start = {
+                  ...(artifactType ? { artifactType } : {}),
+                  ...(artifactTemplate ? { artifactTemplate } : {}),
+                  ...(artifactStyle ? { artifactStyle } : {}),
+                }
                 window.electronAPI.sendMessage(
                   session.id,
                   parsed.params.input!,
                   undefined,
                   undefined,
-                  badges || artifactType ? { ...(badges ? { badges } : {}), ...(artifactType ? { artifactType } : {}) } : undefined
+                  badges || Object.keys(start).length > 0 ? { ...(badges ? { badges } : {}), ...start } : undefined
                 )
               }, 100)
             } else if (onInputChange) {

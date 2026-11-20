@@ -11,6 +11,8 @@
  *     first (`create_artifact { type }`, the quickstart) and then make the artifact.
  *   - **Blank** creates an empty doc, sheet or board, or a starter deck, design or dashboard
  *     (`@nexgile/shared/artifacts/blank`), and opens it; a doc opens in edit mode.
+ *   - Slides, designs and dashboards get a **Style** row (ART-58): Auto, or a design style that Start
+ *     names (`artifactStyle`).
  * - Tiles show only the types the caller allows (settings and policy turn types off).
  */
 
@@ -31,6 +33,10 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { artifactTypeIcon, artifactTypeTint } from './artifact-icons'
+import { StyleSwatches, styleParam, type StyleChoice } from './ArtifactTemplates'
+
+/** The types the Style row shows for (the ones a design style draws). */
+const STYLED: ReadonlySet<MakeNewType> = new Set(['slides', 'design', 'data'])
 
 export { MAKE_NEW_TYPES, type MakeNewType }
 
@@ -140,6 +146,7 @@ function MakeNewDialog({ type, workspaceId, projectId, onOpenArtifact, onClose }
   const setEditOnOpen = useSetAtom(artifactEditOnOpenAtom)
   const { isDark } = useTheme()
   const [prompt, setPrompt] = React.useState('')
+  const [style, setStyle] = React.useState<StyleChoice>('auto')
   const [creating, setCreating] = React.useState(false)
   const textRef = React.useRef<HTMLTextAreaElement | null>(null)
   const Icon = artifactTypeIcon(type)
@@ -149,7 +156,8 @@ function MakeNewDialog({ type, workspaceId, projectId, onOpenArtifact, onClose }
     const input = prompt.trim()
     if (!input) return
     onClose()
-    navigate(routes.action.newSession({ input, send: true, artifactType: type, ...(projectId ? { project: projectId } : {}) }))
+    const chosen = STYLED.has(type) ? styleParam(style) : undefined
+    navigate(routes.action.newSession({ input, send: true, artifactType: type, ...(chosen ? { artifactStyle: chosen } : {}), ...(projectId ? { project: projectId } : {}) }))
   }
 
   const blank = async () => {
@@ -222,6 +230,7 @@ function MakeNewDialog({ type, workspaceId, projectId, onOpenArtifact, onClose }
               ))}
             </div>
           </div>
+          {STYLED.has(type) && <StyleSwatches value={style} onChange={setStyle} />}
           <DialogFooter className="mt-1 sm:justify-between">
             <Button type="button" variant="secondary" disabled={creating} onClick={() => void blank()} data-testid="artifacts-make-new-blank">
               {t('artifacts.makeNew.blank')}
