@@ -164,29 +164,48 @@ function useThreadTitles(workspaceId: string | null | undefined, artifacts: read
   return titles
 }
 
-/** Items drawn so far: a page at first, the next page each time the sentinel nears the view. */
+/**
+ * Cards added to the page per frame while a new page is drawn (#288). A page of 24 drawn in one
+ * frame restyles ~500 elements (10 to 18 ms) on top of layout and paint, which on a busy machine
+ * made a frame of over 50 ms; a third of a page a frame keeps each one short.
+ */
+const GALLERY_REVEAL_STEP = 8
+
+/**
+ * Items drawn so far: a page at first, the next page each time the sentinel nears the view. A new
+ * page is drawn a few cards a frame; the next one is asked for only once it is all on screen, so
+ * at rest the count is a whole number of pages.
+ */
 function useLazyCount(total: number, resetKey: unknown, root: React.RefObject<HTMLElement | null>) {
-  const [count, setCount] = React.useState(GALLERY_PAGE_SIZE)
+  const [target, setTarget] = React.useState(GALLERY_PAGE_SIZE)
+  const [revealed, setRevealed] = React.useState(GALLERY_PAGE_SIZE)
   const [keyed, setKeyed] = React.useState(resetKey)
   if (keyed !== resetKey) {
     setKeyed(resetKey)
-    setCount(GALLERY_PAGE_SIZE)
+    setTarget(GALLERY_PAGE_SIZE)
+    setRevealed(GALLERY_PAGE_SIZE)
   }
+  const goal = Math.min(target, total)
+  const caughtUp = revealed >= goal
+  React.useEffect(() => {
+    if (caughtUp) return
+    const frame = requestAnimationFrame(() => setRevealed(n => Math.min(goal, n + GALLERY_REVEAL_STEP)))
+    return () => cancelAnimationFrame(frame)
+  }, [caughtUp, goal, revealed])
   const sentinelRef = React.useRef<HTMLDivElement | null>(null)
   React.useEffect(() => {
     const sentinel = sentinelRef.current
-    if (!sentinel || count >= total) return
+    if (!sentinel || !caughtUp || target >= total) return
     const observer = new IntersectionObserver(
       entries => {
-        // A transition: React draws the next page in slices, between frames, never as one long task
-        if (entries.some(entry => entry.isIntersecting)) React.startTransition(() => setCount(n => Math.min(total, n + GALLERY_PAGE_SIZE)))
+        if (entries.some(entry => entry.isIntersecting)) setTarget(n => Math.min(total, n + GALLERY_PAGE_SIZE))
       },
       { root: root.current, rootMargin: '800px 0px' },
     )
     observer.observe(sentinel)
     return () => observer.disconnect()
-  }, [count, total, root])
-  return { count: Math.min(count, total), sentinelRef }
+  }, [caughtUp, target, total, root])
+  return { count: Math.min(revealed, total), sentinelRef }
 }
 
 export function ArtifactsGallery() {
