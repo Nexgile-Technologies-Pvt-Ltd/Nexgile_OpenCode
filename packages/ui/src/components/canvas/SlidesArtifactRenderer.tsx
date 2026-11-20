@@ -16,10 +16,9 @@ import { useTranslation } from 'react-i18next'
 import { NotebookText, Play } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { CanvasSpecError, compileCanvasSpec, type CanvasTheme, type CompiledCanvas } from './canvas-spec'
+import { useCanvasImages } from './useCanvasImages'
 import { CanvasExportMenu, CanvasFrameImage, SlidePresenter, useSlideKeys } from './CanvasViews'
 import type { DeckFinding } from './deck-rules'
-
-const EMPTY_IMAGES: ReadonlyMap<string, string> = new Map()
 
 export interface SlidesArtifactRendererProps {
   /** The deck's canvas JSON (a `slides` artifact's content) */
@@ -67,7 +66,7 @@ export function SlidesArtifactRenderer({
   canvas: compiled,
   title,
   defaultTheme,
-  images = EMPTY_IMAGES,
+  images: givenImages,
   index: controlledIndex,
   onIndexChange,
   onPresent,
@@ -79,6 +78,9 @@ export function SlidesArtifactRenderer({
 }: SlidesArtifactRendererProps) {
   const { t } = useTranslation()
   const { canvas, error } = useCompiledDeck(content, compiled, title, defaultTheme)
+  // A ```slides block hands its images in; an artifact's local images are read here
+  const loadedImages = useCanvasImages(givenImages ? undefined : canvas)
+  const images = givenImages ?? loadedImages
   const [ownIndex, setOwnIndex] = React.useState(0)
   const [showNotes, setShowNotes] = React.useState(notesOpen)
   const [presenting, setPresenting] = React.useState(false)
@@ -252,11 +254,12 @@ export function SlidesArtifactRenderer({
  */
 export function SlidesCardStrip({ content, title }: { content: string; title?: string }) {
   const { canvas } = useCompiledDeck(content, undefined, title, undefined)
+  const images = useCanvasImages(canvas)
   if (!canvas) return null
   return (
     <div className="grid grid-cols-4 gap-3 p-4" data-testid="slides-card-strip">
       {canvas.frames.slice(0, 4).map(frame => (
-        <CanvasFrameImage key={frame.id} canvas={canvas} images={EMPTY_IMAGES} frame={frame} className="w-full rounded-md shadow-minimal" alt="" />
+        <CanvasFrameImage key={frame.id} canvas={canvas} images={images} frame={frame} className="w-full rounded-md shadow-minimal" alt="" />
       ))}
     </div>
   )

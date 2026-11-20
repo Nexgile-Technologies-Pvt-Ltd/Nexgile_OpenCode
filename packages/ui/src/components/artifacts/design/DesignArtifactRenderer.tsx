@@ -19,10 +19,12 @@ import { measureDesignCanvas, type DesignRuleFinding } from '../../canvas/design
 import { ZoomControls } from '../../overlay/ZoomControls'
 import { RICH_BLOCK_DEFAULTS } from '../../overlay/rich-block-interaction-spec'
 import { useRichBlockInteractions } from '../../overlay/useRichBlockInteractions'
+import { useCanvasImages } from '../../canvas/useCanvasImages'
 
 const FRAME_GAP = 96
 const LABEL_SPACE = 40
-const NO_IMAGES: ReadonlyMap<string, string> = new Map()
+/** Lower than the default 25% so a design of three or four desktop frames fits the viewer whole. */
+const DESIGN_MIN_SCALE = 0.1
 
 export interface DesignArtifactRendererProps {
   /** The design's JSON (`{ title, theme, frames: [...] }`), as text or parsed */
@@ -50,14 +52,17 @@ export function compileDesignContent(content: unknown, defaultTheme?: CanvasThem
   }
 }
 
-export function DesignArtifactRenderer({ content, images = NO_IMAGES, height = 560, fill = false, defaultTheme, className }: DesignArtifactRendererProps) {
+export function DesignArtifactRenderer({ content, images: givenImages, height = 560, fill = false, defaultTheme, className }: DesignArtifactRendererProps) {
   const { t } = useTranslation()
   const compiled = React.useMemo(() => compileDesignContent(content, defaultTheme), [content, defaultTheme])
+  // The design's local images, read through the platform unless the host hands them in
+  const loadedImages = useCanvasImages(givenImages || !compiled.ok ? undefined : compiled.canvas)
+  const images = givenImages ?? loadedImages
   const [selected, setSelected] = React.useState(0)
   const [alone, setAlone] = React.useState(false)
   const containerRef = React.useRef<HTMLDivElement>(null)
   const { scale, translate, isDragging, isAnimating, setIsAnimating, zoomByStep, zoomToPreset, zoomToFit, reset, onMouseDown, onDoubleClick } =
-    useRichBlockInteractions({ isOpen: true, containerRef, keyboardShortcuts: false })
+    useRichBlockInteractions({ isOpen: true, containerRef, keyboardShortcuts: false, minScale: DESIGN_MIN_SCALE })
 
   const frames = compiled.ok ? compiled.canvas.frames : []
   const shown = alone ? frames.slice(selected, selected + 1) : frames
@@ -135,7 +140,7 @@ export function DesignArtifactRenderer({ content, images = NO_IMAGES, height = 5
         <span className="flex-1" />
         <ZoomControls
           scale={scale}
-          minScale={RICH_BLOCK_DEFAULTS.minScale}
+          minScale={DESIGN_MIN_SCALE}
           maxScale={RICH_BLOCK_DEFAULTS.maxScale}
           zoomPresets={RICH_BLOCK_DEFAULTS.zoomPresets}
           onZoomIn={() => zoomByStep('in')}
