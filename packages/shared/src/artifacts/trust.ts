@@ -165,6 +165,22 @@ export const ARTIFACT_CONTENT_RULES: readonly string[] = [
 /** A form whose action is an outside address (not `#…`, a relative path, or the kit protocol). */
 const FORM_TAG = /<form\b[^>]*>/gi;
 const ACTION_ATTR = /\baction\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i;
+/** A button or input that sends its form somewhere else with `formaction`. */
+const FORMACTION_ATTR = /<(?:button|input)\b[^>]*?\bformaction\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
+
+/** An attribute value as the browser reads it: character references decoded, `\` read as `/`. */
+function attributeTarget(value: string): string {
+  return value
+    .replace(/&#x([0-9a-f]+);?/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#([0-9]+);?/g, (_, dec: string) => String.fromCodePoint(parseInt(dec, 10)))
+    .replace(/&colon;/gi, ':')
+    .replace(/&sol;/gi, '/')
+    .replace(/&amp;/gi, '&')
+    // Tabs and line breaks inside a URL are dropped by the browser
+    .replace(/[\t\n\r]/g, '')
+    .trim()
+    .replace(/\\/g, '/');
+}
 const PASSWORD_INPUT = /<input\b[^>]*\btype\s*=\s*(?:"password"|'password'|password\b)/i;
 
 /**
@@ -173,10 +189,15 @@ const PASSWORD_INPUT = /<input\b[^>]*\btype\s*=\s*(?:"password"|'password'|passw
  */
 export function credentialFormRefusal(content: string): string | null {
   if (!PASSWORD_INPUT.test(content)) return null;
-  for (const match of content.matchAll(FORM_TAG)) {
-    const action = ACTION_ATTR.exec(match[0]);
-    const target = (action?.[1] ?? action?.[2] ?? action?.[3] ?? '').trim();
-    if (/^(?:https?:)?\/\//i.test(target) || /^(?:mailto|ftp|data|javascript):/i.test(target)) {
+  const targets = [
+    ...[...content.matchAll(FORM_TAG)].map((match) => {
+      const action = ACTION_ATTR.exec(match[0]);
+      return action?.[1] ?? action?.[2] ?? action?.[3] ?? '';
+    }),
+    ...[...content.matchAll(FORMACTION_ATTR)].map((match) => match[1] ?? match[2] ?? match[3] ?? ''),
+  ].map(attributeTarget);
+  for (const target of targets) {
+    if (/^(?:https?:)?\/\//i.test(target) || /^(?:mailto|ftp|data|javascript|vbscript):/i.test(target)) {
       return `The page has a password field in a form that sends to ${/^(?:https?:)?\/\//i.test(target) ? 'an outside address' : 'another scheme'}. Artifacts never collect credentials for somewhere else (the content rules). Nothing was written. Remove the form's action, or the password field, and show the sign-in as a picture of the design instead.`;
     }
   }

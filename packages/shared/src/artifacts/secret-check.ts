@@ -5,8 +5,9 @@
  * shared, exported and published. So nothing is stored in an artifact, or leaves the app from
  * one, while it holds what looks like a credential:
  *
- * - every create and update (the content, or each edit pair's `new` text), from any surface,
- *   is checked in `ArtifactService` before the store is touched;
+ * - every create and update (the content, or each edit pair's `new` text and the version the
+ *   edits make), from any surface, is checked in `ArtifactService` before the store is touched,
+ *   and so are the name and description (create, rename);
  * - `write_artifact_data` payloads are checked before the data store is written;
  * - an export or copy (ART-36, ART-41) calls `checkArtifactVersionSecrets` first.
  *
@@ -78,7 +79,9 @@ export type ArtifactSecretPlace =
   /** What a `data:` URI in the content holds, decoded. */
   | { in: 'embedded' }
   /** A `write_artifact_data` value, by its key path (`set.config.token`, `appendSeries.visits`). */
-  | { in: 'data'; key: string };
+  | { in: 'data'; key: string }
+  /** The artifact's name or description, which lists, cards and shares show. */
+  | { in: 'field'; field: 'name' | 'description' };
 
 export interface ArtifactSecretFinding {
   /** The rule's id, for logs. */
@@ -194,6 +197,7 @@ export function describeSecretPlace(finding: ArtifactSecretFinding): string {
     case 'edit': return `edit ${place.edit} (its new text),${line}`;
     case 'embedded': return 'an embedded data: URI';
     case 'data': return `data key ${place.key}`;
+    case 'field': return `the ${place.field}`;
   }
 }
 
@@ -230,6 +234,48 @@ export function assertNoSecretInContent(content: string, action: 'create' | 'upd
   if (findings.length === 0) return;
   logRefusal(action, id, findings);
   throw new ArtifactSecretError(findings, action === 'create' ? 'the new artifact' : 'the new version');
+}
+
+/** Throws `ArtifactSecretError` when the name or description holds a secret. */
+export function assertNoSecretInMeta(meta: { name?: unknown; description?: unknown }, action: 'create' | 'rename', id?: string): void {
+  const findings = (['name', 'description'] as const).flatMap(field =>
+    typeof meta[field] === 'string' ? findIn(meta[field] as string, { in: 'field', field }, false) : [],
+  );
+  if (findings.length === 0) return;
+  logRefusal(action, id, findings);
+  throw new ArtifactSecretError(findings, action === 'create' ? 'the new artifact' : 'the new name');
+}
+
+/** How often each rule matches `text`, `data:` URIs decoded too. */
+function ruleCounts(text: string): Map<string, number> {
+  const counts = new Map<string, number>();
+  const add = (rule: string, n: number) => { if (n > 0) counts.set(rule, (counts.get(rule) ?? 0) + n); };
+  for (const source of [text, ...embeddedTexts(text)]) {
+    for (const rule of ARTIFACT_SECRET_RULES) {
+      const flags = rule.pattern.flags.includes('g') ? rule.pattern.flags : `${rule.pattern.flags}g`;
+      add(rule.id, [...source.matchAll(new RegExp(rule.pattern.source, flags))].length);
+    }
+    add(URL_CREDENTIAL.id, [...source.matchAll(URL_USERINFO)].filter(match => !PLACEHOLDER_PASSWORD.test(match[1] ?? '')).length);
+  }
+  return counts;
+}
+
+/**
+ * Throws `ArtifactSecretError` when edits leave a secret in the version that the base did not
+ * hold: a key put together by two edits, or an edit that finishes one the base started, holds
+ * no secret in any one edit's new text, so `assertNoSecretInEdits` alone lets it through.
+ */
+export function assertNoNewSecretAfterEdits(before: string, after: string, id: string): void {
+  const had = ruleCounts(before);
+  const has = ruleCounts(after);
+  const added = [...has].filter(([rule, n]) => n > (had.get(rule) ?? 0)).map(([rule]) => rule);
+  if (added.length === 0) return;
+  const findings = findSecretsInContent(after).filter(finding => added.includes(finding.rule.replace(/^embedded:/, '')));
+  const reported = findings.length > 0
+    ? findings
+    : added.map(rule => ({ rule, label: ARTIFACT_SECRET_RULES.find(r => r.id === rule)?.label ?? URL_CREDENTIAL.label, place: { in: 'content' } as const }));
+  logRefusal('update', id, reported);
+  throw new ArtifactSecretError(reported, 'the version these edits make');
 }
 
 /** Throws `ArtifactSecretError` when an edit pair's new text holds a secret. */

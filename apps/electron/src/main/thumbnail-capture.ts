@@ -11,6 +11,7 @@
  * Electron main only.
  */
 
+import { guardHiddenWindow, HIDDEN_PAGE_WEB_PREFERENCES, withNoDialogs } from './hidden-window-guards'
 import { BrowserWindow, session } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { rmSync, writeFileSync } from 'node:fs'
@@ -154,10 +155,12 @@ export async function captureHtmlToJpeg(html: string, options: CaptureOptions = 
       nodeIntegration: false,
       // Keep the render deterministic regardless of the user's display.
       zoomFactor: 1,
+      ...HIDDEN_PAGE_WEB_PREFERENCES,
     },
   })
+  guardHiddenWindow(win)
   try {
-    return await withTimeout(renderAndCapture(win, html, options), CAPTURE_TIMEOUT_MS)
+    return await withTimeout(renderAndCapture(win, withNoDialogs(html), options), CAPTURE_TIMEOUT_MS)
   } finally {
     if (!win.isDestroyed()) win.destroy()
   }

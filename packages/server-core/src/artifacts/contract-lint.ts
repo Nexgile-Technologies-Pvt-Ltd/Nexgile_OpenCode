@@ -33,6 +33,7 @@
 
 import { parse, type HTMLElement } from 'node-html-parser'
 import { ARTIFACT_LIMITS } from '@nexgile/core/types'
+import { nameWordsFit } from '@nexgile/shared/artifacts/validation'
 
 export type ContractFindingKind =
   | 'name'
@@ -550,10 +551,10 @@ export function lintPageContract(html: string): ContractFinding[] {
       kind: 'name',
       text: `Name: the page has ${name === undefined ? 'no <title>' : 'an empty <title>'}. Start the page with <title> holding its name, ${PAGE_NAME_WORDS.min} to ${PAGE_NAME_WORDS.max} words.`,
     })
-  } else if (late || words < PAGE_NAME_WORDS.min || words > PAGE_NAME_WORDS.max) {
+  } else if (late || nameWordsFit(name) !== true) {
     const problems = [
       ...(late ? [`comes after the first ${PAGE_TITLE_WITHIN_BYTES / 1024} KB of the page; put it first`] : []),
-      ...(words < PAGE_NAME_WORDS.min || words > PAGE_NAME_WORDS.max
+      ...(nameWordsFit(name) !== true
         ? [
             `is ${words} word${words === 1 ? '' : 's'}; a name is ${PAGE_NAME_WORDS.min} to ${PAGE_NAME_WORDS.max} words that pick this page out of a list, never a category alone or "Name: explanation", and the explanation goes in the description`,
           ]

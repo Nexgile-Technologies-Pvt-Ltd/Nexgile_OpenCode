@@ -43,3 +43,29 @@ export function canRunInitialRestore({
 }: InitialRestoreGateInput): boolean {
   return isReady && isSessionsReady && !!workspaceId && !initialRouteRestored
 }
+
+/**
+ * Whether the initial restore opens the default view (All sessions). Only when the URL names no
+ * route and nobody went anywhere yet: a navigation made while the sessions were still loading
+ * (a click in the first second, an "open this artifact" from another window) is where the person
+ * is, and the default must not take them away from it.
+ */
+export function shouldOpenDefaultRoute({
+  hasUrlRoute,
+  navigatedBeforeRestore,
+}: {
+  hasUrlRoute: boolean
+  navigatedBeforeRestore: boolean
+}): boolean {
+  return !hasUrlRoute && !navigatedBeforeRestore
+}
+
+/**
+ * Whether a session that has just been made takes over the focused panel. Making one takes a
+ * moment (longer on a busy machine); if the panel moved in that time, the person chose somewhere
+ * newer and stays there. The session is still made and listed. (#287: the empty history view's
+ * automatic "New chat" landed after a page had been opened and took the person away from it.)
+ */
+export function shouldFollowNewSession(routeBefore: string | null | undefined, routeNow: string | null | undefined): boolean {
+  return (routeBefore ?? null) === (routeNow ?? null)
+}
