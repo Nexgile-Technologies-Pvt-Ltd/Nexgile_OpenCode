@@ -46,10 +46,41 @@ import {
 } from '@nexgile/shared/artifacts/render-check'
 import { MEASURE_RENDER, pageScript, SETTLE_PAGE, WATCH_REFUSALS } from '@nexgile/ui/artifacts/render-check-measure'
 import { artifactThumbnailPage } from '@nexgile/ui/artifacts/thumbnail-source'
+import { capabilitiesInContent } from '@nexgile/shared/artifacts/capabilities'
 
 const PARTITION = 'nexgile-render-check'
 /** Where the page keeps the loads its policy refused. */
 const REFUSALS_KEY = '__nexgileRenderCheckRefused'
+/** Where a page that keeps rows counts the writes it made without anyone touching it. */
+const ROW_WRITES_KEY = '__nexgileRenderCheckRowWrites'
+
+/**
+ * The rows a page keeps (`db`), as the viewer gives them before the person answers anything: no
+ * rows yet, reads answered, each write counted. Nobody touches the page in the check, so any write
+ * is one it makes as it loads, and in the viewer that write asks the person to allow saving
+ * before they have seen the page (a model's tracker opened on that question, its table empty).
+ */
+export const ROWS_AT_REST_SCRIPT = `(function () {
+  if (window.nexgile) return;
+  var writes = window[${JSON.stringify(ROW_WRITES_KEY)}] = [];
+  function write(method) {
+    return function (collection) { writes.push(method + ' ' + String(collection)); return Promise.resolve({ id: 'check-' + writes.length }); };
+  }
+  var db = Object.freeze({
+    list: function () { return Promise.resolve([]); },
+    get: function () { return Promise.resolve(null); },
+    watch: function (collection, draw) { setTimeout(function () { try { draw([]); } catch (e) { setTimeout(function () { throw e; }); } }, 0); return Promise.resolve(function () {}); },
+    add: write('add'), set: write('set'), update: write('update'), delete: write('delete'),
+  });
+  window.nexgile = Object.freeze({ db: db });
+})();`
+
+/** What the check says about writes a page made as it loaded. */
+export function rowWritesNote(writes: readonly string[]): string | undefined {
+  if (!writes.length) return undefined
+  const kinds = [...new Set(writes)].slice(0, 3).join(', ')
+  return `The page writes rows as it loads (${writes.length} write${writes.length === 1 ? '' : 's'}: ${kinds}). The first write asks the person to allow saving, so the page opens on that question with its list empty. Put the starting rows in with write_rows after create_artifact, and write only when the person acts.`
+}
 /** The window's height at each width: a phone's, else a laptop's. */
 const PHONE_HEIGHT = 844
 const DESKTOP_HEIGHT = 800
@@ -113,8 +144,9 @@ function errorText(error: unknown): string {
 }
 
 /** The page with the check's policy and refusal listener first in its head. */
-export function sealPage(html: string): string {
-  const first = `<meta http-equiv="Content-Security-Policy" content="${CHECK_CSP}"><script>${NO_DIALOGS_SCRIPT}</script><script>${pageScript(WATCH_REFUSALS, REFUSALS_KEY)}</script>`
+export function sealPage(html: string, rowsAtRest = false): string {
+  const rows = rowsAtRest ? `<script>${ROWS_AT_REST_SCRIPT}</script>` : ''
+  const first = `<meta http-equiv="Content-Security-Policy" content="${CHECK_CSP}"><script>${NO_DIALOGS_SCRIPT}</script><script>${pageScript(WATCH_REFUSALS, REFUSALS_KEY)}</script>${rows}`
   const head = /<head\b[^>]*>/i.exec(html)
   if (head) return html.slice(0, head.index + head[0].length) + first + html.slice(head.index + head[0].length)
   const root = /<html\b[^>]*>/i.exec(html)
@@ -144,7 +176,7 @@ const drawnByApp = (type: ArtifactType) => type !== 'html'
 async function pagesFor(request: RenderCheckRequest): Promise<Record<RenderTheme, string>> {
   const kit = kitReaderOf(bundledArtifactKitStore())
   if (request.type === 'html') {
-    const page = sealPage(await inlineArtifactKit(request.content, kit))
+    const page = sealPage(await inlineArtifactKit(request.content, kit), capabilitiesInContent(request.content).includes('db'))
     return { light: page, dark: page }
   }
   // A diagram at its own size: the thumbnail's cap (577 px tall) drew a tall flowchart as an unreadable sliver
@@ -270,6 +302,9 @@ async function renderWidth(
       renders.push({ width, theme, measure })
       pictures.push({ width, theme, data: picture.toString('base64'), mimeType: 'image/jpeg', height, pageHeight: Math.ceil(measure.height) })
     }
+    const writes = await withTimeout(contents.executeJavaScript(`window[${JSON.stringify(ROW_WRITES_KEY)}] || []`, true), ms, 'Reading the artifact').catch(() => [])
+    const note = rowWritesNote(Array.isArray(writes) ? writes.map(String) : [])
+    if (note && events && !events.notes?.includes(note)) (events.notes ??= []).push(note)
     const refused = await withTimeout(contents.executeJavaScript(`window[${JSON.stringify(REFUSALS_KEY)}] || []`, true), ms, 'Reading the artifact').catch(() => [])
     for (const entry of Array.isArray(refused) ? (refused as Array<{ url?: unknown; directive?: unknown }>) : []) {
       if (typeof entry?.url === 'string') events?.blocked.push({ url: entry.url, directive: String(entry.directive ?? '') })

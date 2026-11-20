@@ -19,7 +19,7 @@
  * Each case is its own test, so `--workers=3` runs three at once. E2E_SCREENSHOT_DIR keeps a
  * screenshot, the saved page and a summary line per case.
  */
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Page } from '@playwright/test'
@@ -43,6 +43,8 @@ interface ChoiceCase {
   facts: string[]
   /** A styled dashboard (`data` with a design style) also fits: a dashboard or KPI request. */
   dataOk?: boolean
+  /** A tool people use: the test adds an entry through its form and checks it is still there when the page opens again. */
+  use?: boolean
 }
 
 export const TEMPLATE_CHOICE_CASES: ChoiceCase[] = [
@@ -136,6 +138,7 @@ export const TEMPLATE_CHOICE_CASES: ChoiceCase[] = [
   },
   {
     id: 'tracker',
+    use: true,
     fits: ['tool-tracker'],
     prompt: 'Make a page we can use to track the candidates in our hiring pipeline: name, role, stage (applied, screen, interview, offer, hired), owner and next step. Start with these: Priya Nair (backend engineer, interview, owner Sam), Jonas Berg (designer, screen, owner Mia), Leila Haddad (data analyst, offer, owner Sam). We need to filter by stage and add new candidates.',
     facts: ['Priya Nair', 'Jonas Berg', 'Leila Haddad'],
@@ -155,6 +158,7 @@ export const TEMPLATE_CHOICE_CASES: ChoiceCase[] = [
   // Asked as an app or a page in a plain chat: an artifact, not files and a local server
   {
     id: 'habit-app',
+    use: true,
     fits: ['tool-tracker', 'tool-calculator'],
     prompt: 'Build me a habit tracker app where I can add habits and tick them off each day of the week. Start with: Read 20 pages, Walk 8,000 steps, No phone after 22:00.',
     facts: ['Read 20 pages', 'No phone after 22:00'],
@@ -197,9 +201,18 @@ function pageText(html: string): string {
 }
 
 /** Clicks Allow on a permission prompt while the turn runs (a scratch file outside the project asks). */
+/** Times a page asked to save rows while nobody had touched it: a page that writes as it loads. */
+let askedToSave = 0
+
 async function allowPrompts(window: Page, until: () => boolean): Promise<number> {
   let allowed = 0
+  askedToSave = 0
   while (!until()) {
+    const save = window.getByTestId('artifact-capability-question')
+    if (await save.isVisible().catch(() => false)) {
+      askedToSave++
+      await save.getByTestId('artifact-capability-allow').click().catch(() => {})
+    }
     const allow = window.getByRole('button', { name: 'Allow', exact: true })
     if (await allow.isVisible().catch(() => false)) {
       await allow.click().catch(() => {})
@@ -208,6 +221,38 @@ async function allowPrompts(window: Page, until: () => boolean): Promise<number>
     await window.waitForTimeout(2000)
   }
   return allowed
+}
+
+/**
+ * Uses a tool as a person would: fills its add form, adds the entry (allowing the page to save
+ * when it asks, now that the person acted) and checks the entry is still there after the page
+ * is opened again, so it was saved, not only drawn.
+ */
+async function useTool(window: Page, id: string): Promise<void> {
+  const MARK = 'Zed Quinn'
+  const frame = () => window.frameLocator('[data-testid="artifact-view"] [data-artifact-html] iframe')
+  await openArtifactPage(window, id)
+  const add = frame().getByRole('button', { name: /^\+?\s*add\b/i }).first()
+  await expect(add).toBeVisible({ timeout: 20_000 })
+  const form = frame().locator('form').filter({ has: add })
+  const scope = (await form.count()) ? form.first() : frame().locator('body')
+  const fields = scope.locator('input[type=text]:visible, input:not([type]):visible')
+  const count = await fields.count()
+  for (let i = 0; i < count; i++) await fields.nth(i).fill(i === 0 ? MARK : `E2E ${i}`)
+  await add.click()
+  const question = window.getByTestId('artifact-capability-question')
+  // The first save asks once (isVisible does not wait, and the question comes a moment after the click)
+  if (await question.waitFor({ state: 'visible', timeout: 8000 }).then(() => true, () => false)) await question.getByTestId('artifact-capability-allow').click()
+  await expect(question).toHaveCount(0)
+  await expect(frame().locator('body'), 'the added entry shows').toContainText(MARK, { timeout: 15_000 })
+  await navigateAway(window)
+  await openArtifactPage(window, id)
+  await expect(frame().locator('body'), 'the added entry is still there when the page opens again').toContainText(MARK, { timeout: 20_000 })
+}
+
+async function navigateAway(window: Page): Promise<void> {
+  await window.evaluate(() => globalThis.dispatchEvent(new CustomEvent('craft-agent-navigate', { detail: { route: 'artifacts' }, bubbles: true })))
+  await window.waitForTimeout(1000)
 }
 
 /** Tools a model used to serve and look at its own page before making the artifact. */
@@ -246,7 +291,10 @@ for (const item of TEMPLATE_CHOICE_CASES.filter(c => !only || only.includes(c.id
       })
       const artifact = artifacts[0]!
       const version = readVersionFromDisk(ws, artifact.id)
-      const text = pageText(version.content)
+      // A tool's starting rows are the page's too: the guide has them written with write_rows, not in the HTML
+      const rowsFile = join(ws.rootPath, 'artifacts', artifact.id, 'db.json')
+      const rows = existsSync(rowsFile) ? readFileSync(rowsFile, 'utf8') : ''
+      const text = pageText(version.content) + ' ' + rows
       // The page follows the last template read before it was written
       const chosen = read.at(-1)
       const leaked = [...new Set(read)].filter(t => getDesignTemplate(t)).flatMap(t => exampleSentences(t)).filter(s => text.includes(s))
@@ -255,7 +303,7 @@ for (const item of TEMPLATE_CHOICE_CASES.filter(c => !only || only.includes(c.id
       const bare = (f: string) => f.replace(/(\d),(\d)/g, '$1$2').replace(/^[$£€]|%$/g, '')
       const missing = item.facts.filter(f => !text.includes(f) && !plain.includes(bare(f)))
       const dataStyle = artifact.type === 'data' ? (() => { try { return JSON.parse(version.content).style as string | undefined } catch { return undefined } })() : undefined
-      const line = { id: item.id, best: item.fits[0], read, type: artifact.type, dataStyle, count: artifacts.length, missing, leaked, allowed, versions: artifact.currentVersion, calls: calls.map(c => c.name) }
+      const line = { id: item.id, best: item.fits[0], read, type: artifact.type, dataStyle, count: artifacts.length, missing, leaked, allowed, askedToSave, versions: artifact.currentVersion, calls: calls.map(c => c.name) }
       console.log(`[template-choice] ${JSON.stringify(line)}`)
       if (SHOTS) {
         const out = join(SHOTS, 'template-choice')
@@ -267,6 +315,7 @@ for (const item of TEMPLATE_CHOICE_CASES.filter(c => !only || only.includes(c.id
         await view.screenshot({ path: join(out, `${item.id}.png`) })
       }
 
+      if (item.use) await useTool(window, artifact.id)
       expect(artifacts, `${item.id}: one artifact`).toHaveLength(1)
       if (artifact.type === 'data' && item.dataOk) {
         expect(DESIGN_STYLE_IDS as readonly string[], `${item.id}: a dashboard in a design style`).toContain(dataStyle)
@@ -276,6 +325,7 @@ for (const item of TEMPLATE_CHOICE_CASES.filter(c => !only || only.includes(c.id
         expect(item.fits, `${item.id}: read ${read.join(', ')}`).toContain(chosen)
       }
       expect(missing, `${item.id}: facts from the request missing on the page`).toEqual([])
+      expect(askedToSave, `${item.id}: the page asked to save rows before anyone used it`).toBe(0)
       // The render check looks at the page: the model never serves or opens it itself
       expect(calls.map(c => c.name).filter(n => SELF_CHECK_TOOLS.test(n)), `${item.id}: served or opened its own page`).toEqual([])
       expect(leaked, `${item.id}: the template's example text left on the page`).toEqual([])

@@ -656,3 +656,20 @@ describe("the designed templates (ART-15, ART-53)", () => {
 		expect(lintPageContract(await Bun.file(path).text())).toEqual([])
 	})
 })
+
+describe("rows a page keeps", () => {
+	const kinds = (html: string) => lintPageContract(html).map((finding) => finding.kind)
+	const tracker = (script: string) =>
+		`${CLEAN.replace("</style>", '</style><meta name="nexgile-capabilities" content="db">')}<form id="add"><input name="name"><button>Add</button></form><script>${script}</script>`
+
+	it("finds a page with a form that reads its rows but never writes one", () => {
+		// A real model's tracker: new candidates went into an in-page list only
+		const readsOnly = tracker("async function load() { const rows = await nexgile.db.list('candidates'); draw(rows) } document.getElementById('add').addEventListener('submit', e => { list.unshift(e); draw() })")
+		expect(kinds(readsOnly)).toContain("rows")
+	})
+
+	it("finds nothing once the page saves what the person adds, or keeps no rows", () => {
+		expect(kinds(tracker("nexgile.db.watch('c', draw); form.addEventListener('submit', () => window.nexgile.db.add('c', { name }))"))).not.toContain("rows")
+		expect(kinds(`${CLEAN}<form><input></form>`)).not.toContain("rows")
+	})
+})

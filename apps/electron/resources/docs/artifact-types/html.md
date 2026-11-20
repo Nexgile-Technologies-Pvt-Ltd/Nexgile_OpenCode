@@ -61,7 +61,7 @@ A tracker, a log or a sign-up sheet keeps its records as rows beside the page, n
 - `const stop = await nexgile.db.watch(collection, rows => draw(rows))` calls `draw` with the rows now and again after every change, from this page, another open view or the agent. Draw from it, not from your own copy.
 - `await nexgile.db.add(collection, data)` gives `{ id }`; `set(collection, id, data)`, `update(collection, id, fields)` (merges top-level fields) and `delete(collection, id)`. The person is asked once, at the first write. A row change makes no version.
 - Limits: JSON values only, a row at most 64 KB, all rows at most 4 MB, at most 64 collections; names are 1 to 64 letters, digits, `_`, `-` or `.` (not first). Over a limit the call rejects with `too_large`; a missing row to update with `not_found`; nothing that looks like a credential is kept (`refused`).
-- You read and change the same rows with `read_rows` and `write_rows` (all ops or none). Add the first rows with `write_rows` after `create_artifact`, not in the HTML.
+- You read and change the same rows with `read_rows` and `write_rows` (all ops or none). Add the first rows with `write_rows` after `create_artifact`, not in the HTML. Never write rows as the page loads (no "if the list is empty, add the examples"): the first write asks the person to allow saving, so the page would open on that question with its list empty. The render check reports a page that does.
 - An export shows the rows as they were, read-only: writes reject with `read_only`.
 
 ### Project files (`files`)

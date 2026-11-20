@@ -28,3 +28,24 @@ describe('missingKitFiles', () => {
     expect(missingKitFiles('<!-- <link href="kit:ui.css"> --><p>x</p>')).toEqual([])
   })
 })
+
+describe('rows at rest', () => {
+  it('stubs the rows only for a page that keeps them, first in its head', async () => {
+    const { sealPage, ROWS_AT_REST_SCRIPT } = await import('../artifact-render-check')
+    expect(sealPage('<html><head></head><body></body></html>', true)).toContain(ROWS_AT_REST_SCRIPT)
+    expect(sealPage('<html><head></head><body></body></html>')).not.toContain(ROWS_AT_REST_SCRIPT)
+  })
+
+  it('counts writes a page makes as it loads, and names them', async () => {
+    const { ROWS_AT_REST_SCRIPT, rowWritesNote } = await import('../artifact-render-check')
+    const window: Record<string, any> = {}
+    new Function('window', ROWS_AT_REST_SCRIPT)(window)
+    // A model's tracker: an empty list gets its example rows written at load
+    const all = await window.nexgile.db.list('candidates')
+    if (!all.length) for (const name of ['Priya', 'Jonas', 'Leila']) await window.nexgile.db.add('candidates', { name })
+    const writes = window.__nexgileRenderCheckRowWrites as string[]
+    expect(writes).toEqual(['add candidates', 'add candidates', 'add candidates'])
+    expect(rowWritesNote(writes)).toContain('writes rows as it loads (3 writes: add candidates)')
+    expect(rowWritesNote([])).toBeUndefined()
+  })
+})

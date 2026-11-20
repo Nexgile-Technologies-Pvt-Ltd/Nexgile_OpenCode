@@ -23,7 +23,10 @@
  *  - `remoteScript`, `remote`: an address the page loads from the network;
  *  - `size`: a file over the size limit;
  *  - `hash`: a link or a script that puts more than a plain `#name` in the URL's hash;
- *  - `diagram`: an inline SVG drawing that breaks the guide's SVG rules.
+ *  - `diagram`: an inline SVG drawing that breaks the guide's SVG rules;
+ *  - `rows`: a page that keeps rows (`db`) and has a form, but never writes one, so what the
+ *    person adds is gone when the page opens again (a model's tracker read its rows and kept
+ *    new candidates only in memory).
  *
  * Ported from the Coding Agent (AR-3, #1094, branch feat/artifacts:
  * `src/services/artifacts/pageContractLint.ts`; cheerio there, node-html-parser here), with the
@@ -34,6 +37,7 @@
 import { parse, type HTMLElement } from 'node-html-parser'
 import { ARTIFACT_LIMITS } from '@nexgile/core/types'
 import { nameWordsFit } from '@nexgile/shared/artifacts/validation'
+import { capabilitiesInContent } from '@nexgile/shared/artifacts/capabilities'
 
 export type ContractFindingKind =
   | 'name'
@@ -51,6 +55,7 @@ export type ContractFindingKind =
   | 'size'
   | 'hash'
   | 'diagram'
+  | 'rows'
 
 export interface ContractFinding {
   kind: ContractFindingKind
@@ -854,6 +859,17 @@ export function lintPageContract(html: string): ContractFinding[] {
       kind: 'diagram',
       text: `Diagrams: an inline SVG breaks the page guide's rules: ${examples(diagramProblems)}. Size it by viewBox; text ${DIAGRAM_TEXT_PX.min} to ${DIAGRAM_TEXT_PX.max} px; strokes and text in currentColor, and one hue only, from a token, for the element that carries the meaning; no script, style or foreignObject inside it (style it from the page's own stylesheet); role="img" with an aria-label that says what it shows; one <figure> with a <figcaption> around it.`,
     })
+  }
+
+  // Rows: a page with a form that keeps rows but never writes one loses what the person adds
+  if (capabilitiesInContent(html).includes('db') && page.all('form').length > 0) {
+    const writes = scripts.some((script) => /\.\s*(?:add|set|update|delete)\s*\(/.test(script.text) && /\bdb\b/.test(script.text))
+    if (!writes) {
+      findings.push({
+        kind: 'rows',
+        text: 'Rows: the page declares `db` and has a form, but its scripts never write a row (no db.add, set, update or delete), so what the person adds is gone when the page opens again. Save each change with nexgile.db (add, update, delete) and draw the list from db.watch.',
+      })
+    }
   }
 
   // Size: the viewer opens no page over the limit, so the person never sees it.
