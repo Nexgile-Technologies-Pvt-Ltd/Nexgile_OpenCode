@@ -52,7 +52,7 @@ const ON_REQUEST = `Make an artifact only when the person asks for one (an artif
 
 const RULES = `Rules:
 - One artifact per deliverable. After making or changing one, reply in one line naming it (its card opens it); never paste its content. Never make one to try something out (a kit file, a font, a layout): each lands in the person's gallery.
-- First of a type here: read its guide (\`create_artifact\` with only \`type\`); pages start from a \`template\`.
+- First of a type here: read its guide (\`create_artifact\` with only \`type\`); pages start from a \`template\` on a \`style\` (catalogs in its guide).
 - To change one: \`read_artifact\` for its latest version, then \`update_artifact\` with it as \`base\`; prefer \`edits\` over a rewrite. The person edits artifacts too: build on the latest.
 - \`<open_artifact>\` with a message is the artifact the person has open: "this" and "it" mean that one.
 - The person keeps answers with Save as artifact: don't re-make one unasked.

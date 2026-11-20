@@ -19,6 +19,7 @@ import {
   ARTIFACT_TEMPLATE_NAMES,
   artifactDesignBrief,
   artifactQuickstart,
+  artifactsGuideSection,
   artifactTemplateFile,
   artifactTokensGuideMarkdown,
   artifactTypeGuideFile,
@@ -26,6 +27,7 @@ import {
   getArtifactTypeGuide,
   getArtifactsGuide,
   isArtifactTemplateName,
+  PAGE_QUICKSTART_MAX_BYTES,
   withGeneratedGuideBlocks,
 } from '../guides.ts';
 import { designGuideMarkdown } from '../design-guide.ts';
@@ -104,12 +106,29 @@ describe('type guides and quickstart', () => {
     });
   }
 
-  it('gives a page type the whole artifacts guide after its own', () => {
+  it('gives a page type its guide, the design brief and the page contract under 25 KB, the rest of the artifacts guide as reference (ART-54)', () => {
     const guide = getArtifactsGuide(options);
-    expect(artifactQuickstart('html', options)).toContain(guide);
-    expect(artifactQuickstart('data', options)).not.toContain(guide);
-    expect(artifactQuickstart('doc', options)).not.toContain(guide);
-    expect(artifactQuickstart('doc', options)).toContain('~/.nexgile/docs/artifacts.md');
+    const html = artifactQuickstart('html', options);
+    expect(Buffer.byteLength(html, 'utf8')).toBeLessThan(PAGE_QUICKSTART_MAX_BYTES);
+    expect(PAGE_QUICKSTART_MAX_BYTES).toBe(25 * 1024);
+    expect(html).not.toContain(guide);
+    expect(html).toContain(getArtifactTypeGuide('html', options));
+    expect(html).toContain(artifactDesignBrief());
+    // The contract, word for word, without the render check's paragraph (the tool result explains that)
+    const contract = artifactsGuideSection(guide, 'The page contract', '**How the app looks at it');
+    expect(contract.startsWith('## The page contract')).toBe(true);
+    expect(contract).toContain('**Size.**');
+    expect(contract).toContain('**How the app checks it.**');
+    expect(contract).not.toContain('render check');
+    expect(html).toContain(contract);
+    expect(html).toContain('~/.nexgile/docs/artifacts.md');
+    // Order: what to do first, then the type, then the contract
+    expect(html.indexOf('DESIGN BRIEF')).toBeLessThan(html.indexOf('# HTML artifacts'));
+    expect(html.indexOf('# HTML artifacts')).toBeLessThan(html.indexOf('## The page contract'));
+    for (const type of ['data', 'doc', 'slides', 'design'] as const) {
+      expect(artifactQuickstart(type, options)).not.toContain('## The page contract');
+      expect(artifactQuickstart(type, options)).toContain('~/.nexgile/docs/artifacts.md');
+    }
   });
 
   it('leads a page quickstart with the design brief, which lists every style and template', () => {
@@ -124,6 +143,11 @@ describe('type guides and quickstart', () => {
     const out = artifactQuickstart('html', { ...options, template: 'kpi-cards' });
     expect(out.startsWith('TEMPLATE kpi-cards (KPI cards, style executive). Nothing is made yet.')).toBe(true);
     expect(out).toContain(getArtifactTemplate('kpi-cards', options));
+    // The source comes back exactly as the file has it, at the end of the answer
+    for (const name of ARTIFACT_TEMPLATE_NAMES) {
+      const file = read(`artifact-templates/${name}.html`);
+      expect(artifactQuickstart('html', { ...options, template: name }).endsWith(`\n\n${file}`), name).toBe(true);
+    }
     expect(out).not.toContain('DESIGN BRIEF');
     expect(artifactQuickstart('html', { ...options, template: 'dashboard' })).toContain('TEMPLATE dashboard-analytics');
     expect(() => artifactQuickstart('html', { ...options, template: 'poster' })).toThrow('Unknown template "poster"');

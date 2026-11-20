@@ -1,6 +1,6 @@
 # HTML artifacts (`html`)
 
-An `html` artifact is a page: a report, a comparison, an explainer, a small tool, a tracker, a dashboard drawn by hand. It runs in a sandboxed frame with no network, follows the reader's light or dark theme, and must work at phone width. It is the richest type and the one the artifacts guide is mostly about: read the guide's page contract, design guide, process and kit sections before every new page.
+An `html` artifact is a page: a report, a comparison, an explainer, a small tool, a tracker, a dashboard drawn by hand. It runs in a sandboxed frame with no network, follows the reader's light or dark theme, and must work at phone width. It is the richest type: its quickstart carries the design brief, this guide and the page contract; the artifacts guide (`~/.nexgile/docs/artifacts.md`) has the rest, such as the design guide, the process and the kit.
 
 ## Content format
 

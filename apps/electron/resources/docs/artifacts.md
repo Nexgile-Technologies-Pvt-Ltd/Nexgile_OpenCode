@@ -126,7 +126,7 @@ The viewer holds every `html` artifact to this contract, and the app checks each
 ### Treatment
 
 Choose the treatment from the request before anything else:
-- Utilitarian, for tools, settings, forms, reports, plans, memos and dashboards: polished, a real type hierarchy, considered spacing, a proper palette, no gigantic hero, few flourishes.
+- Utilitarian, for tools, settings, forms, reports, plans, memos and dashboards: polished, a real type hierarchy, considered spacing, a proper palette, surfaces with some depth, no gigantic hero; the finish comes from the style, not from ornament.
 - Editorial, for a landing page, a launch, a game or a page people keep or share: a distinctive point of view and one real aesthetic risk, with the boldness in one place and the rest quiet.
 - When unsure, utilitarian: a well-composed page is always acceptable; an over-designed visual identity sometimes isn't.
 
@@ -135,7 +135,7 @@ Choose the treatment from the request before anything else:
 Who decides the look: the person's own words first, then the project's own tokens, then your own choices for this subject.
 - Project tokens first: a Tailwind config (`theme.colors` or `theme.extend.colors`, an `@theme` block in Tailwind v4), CSS variables in a global stylesheet, or a theme or tokens file. Where the project has them, use their names and values exactly and add only what is missing.
 - Otherwise choose the palette from the subject: its world, its audience and its job (a bakery's flour, crust and oven; a clinic's calm; a trading desk's density). Name the choice in one line of your reply, in plain words and without hex values, for example "Palette: warm flour neutrals with a crust-brown accent, from the bakery itself."
-- There is no default palette: never fall back to slate with an indigo or violet accent. Neutrals are chosen too: a grey with a slight bias toward the accent's hue; pure white or near-black only on purpose.
+- For a page, the quickest good palette is a design style (`kit:styles/<style>.css`): pick the one whose world fits the subject, not the one used last. No style is the default, and there is no default palette: never fall back to slate with an indigo or violet accent. Neutrals are chosen too: a grey with a slight bias toward the accent's hue; pure white or near-black only on purpose.
 
 ### Typography
 
@@ -153,6 +153,8 @@ Before you write the page, check your plan against this list and change anything
 - [ ] Not everything centred
 - [ ] Not large rounded corners on everything
 - [ ] Not an accent rail on rounded cards (a coloured left border on a rounded box, callouts and notes included)
+
+These are clichés, not a ban on finish. Depth, gradients, rounded surfaces and colour are right when they come from the chosen style (a Midnight glow, an Aurora mesh, Studio's rounded cards). A bare page is a miss too: system font, white ground, thin grey borders and nothing but text and bullets.
 
 <!-- generated:design-look:end -->
 

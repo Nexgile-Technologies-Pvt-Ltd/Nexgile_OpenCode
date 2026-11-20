@@ -204,9 +204,32 @@ export function withGeneratedGuideBlocks(text: string): string {
 }
 
 /**
+ * The most a page quickstart may be (ART-54, #291): read whole, under the session's large-response
+ * limit (12,000 tokens), so the model never gets a summary of it instead (#297).
+ */
+export const PAGE_QUICKSTART_MAX_BYTES = 25 * 1024;
+
+/**
+ * One `## ` section of the artifacts guide, from its heading up to the next section or generated block.
+ * `until` cuts it earlier, at the first line starting with that text.
+ */
+export function artifactsGuideSection(guide: string, heading: string, until?: string): string {
+  const start = guide.indexOf(`\n## ${heading}\n`);
+  if (start < 0) throw new Error(`The artifacts guide has no section "${heading}".`);
+  const rest = guide.slice(start + 1);
+  const ends = [rest.indexOf('\n## ', 3), rest.indexOf('\n<!-- generated:'), until ? rest.indexOf(`\n${until}`) : -1].filter(at => at > 0);
+  return (ends.length ? rest.slice(0, Math.min(...ends)) : rest).trimEnd();
+}
+
+/** Where the rest of the artifacts guide is, for a page quickstart: it is reference, not pasted (ART-54). */
+const ARTIFACTS_GUIDE_REFERENCE = `The rest of the artifacts guide is reference: read ~/.nexgile/docs/artifacts.md when you need one of its sections: Fundamentals for every page (complete at rest, real content, numbers), The process (plan, build, look once), Diagrams, Accessibility, The bundled kit (charts, maths, diagrams, code highlighting and fonts with their kit: addresses), Design tokens (the --art-* set), Design styles and templates, the viewer, export, versions, editing, comments, page capabilities and policy. The templates' own files are in ~/.nexgile/docs/artifact-templates/ (catalog.json lists them).`;
+
+/**
  * What `create_artifact` returns when it is called with only a type: the
- * type's guide, and for a page type the whole artifacts guide after it.
- * Nothing is made.
+ * type's guide. A page type (html) leads with the design brief and keeps the
+ * page contract from the artifacts guide; the rest of that guide is named as
+ * reference, not pasted (ART-54), so the whole answer stays under
+ * `PAGE_QUICKSTART_MAX_BYTES`. Nothing is made.
  */
 export function artifactQuickstart(type: ArtifactGuideType, options: ArtifactGuideOptions & ArtifactQuickstartRequest = {}): string {
   if (options.template !== undefined) return artifactTemplateQuickstart(type, options.template, options);
@@ -217,7 +240,8 @@ export function artifactQuickstart(type: ArtifactGuideType, options: ArtifactGui
     `Nothing is made yet. Write the ${type} by this guide, then call create_artifact again with type "${type}", a name of 2 to 4 words, a one-sentence description, a one-word icon and the content.`,
   ].join('\n');
   if (PAGE_TYPES.has(type)) {
-    return [header, artifactDesignBrief(), typeGuide, getArtifactsGuide(options)].join('\n\n');
+    const contract = artifactsGuideSection(getArtifactsGuide(options), 'The page contract', '**How the app looks at it');
+    return [header, artifactDesignBrief(), typeGuide, `FROM THE ARTIFACTS GUIDE\n${contract}`, ARTIFACTS_GUIDE_REFERENCE].join('\n\n');
   }
   return [
     header,
@@ -232,11 +256,18 @@ export function artifactQuickstart(type: ArtifactGuideType, options: ArtifactGui
  */
 export function artifactDesignBrief(): string {
   return `DESIGN BRIEF: read this first
-The bar: the page should look like a finished product from a design team, as good as the best artifacts any assistant makes. That comes from a design style, a template's structure, the request's real content, a clear hierarchy (eyebrow, display headline, lead), generous sections, and data shown as components (KPI cards, charts, tables, timelines), never as paragraphs of numbers.
+The bar: the page should look like a finished product from a design team, as good as the best artifacts any assistant makes. It starts from a design style and a template's structure, filled with the request's real content, and it gets each of these right:
+- Hierarchy: eyebrow, display headline, lead, then sections; one thing per section is the loudest.
+- Spacing: the style's scale (--space-1 to --space-9), generous sections, never an ad-hoc gap.
+- Surfaces and depth: cards, panels and wells on the paper with the style's radii and shadows; alternate section grounds (ui-section--alt, --accent).
+- Colour: the accent for the one action and the key figure, chart colours for data, soft tints for highlights, always through tokens.
+- Imagery: inline SVG illustrations, diagrams and sparklines, and the style's gradients (--hero, --mesh, --glow); nothing from the network.
+- Icons: inline SVG in currentColor (ui-icon), one family, never emoji.
+- Data as components (KPI cards, charts, tables, timelines), never paragraphs of numbers.
 
 Steps:
 1. Pick the template closest to the request (table below) and get its source: create_artifact { type: "html", template: "<template>" }. Nothing is made by that call.
-2. Keep its style, or swap the first link (kit:styles/<style>.css) for the style that suits the subject and the reader better (table below). create_artifact { type: "html", style: "<style>" } describes one.
+2. Keep its style, or swap the first link (kit:styles/<style>.css) for the style that suits the subject and the reader better (table below). create_artifact { type: "html", style: "<style>" } describes one; the html guide below lists every kit:ui.css component. The kit's files are served to the page, not kept in any folder: never search the disk for them.
 3. Replace every word and number with the request's own. Keep the components and the rhythm, drop sections the request has nothing for, add the ones it needs. Charts: keep the script and change only the JSON.
 4. Make it: create_artifact with type "html", a name of 2 to 4 words, a one-sentence description, an icon and the content. Look at the render check once.
 

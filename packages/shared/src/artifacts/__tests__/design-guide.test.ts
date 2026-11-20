@@ -42,6 +42,16 @@ describe('design guide constant (ART-06)', () => {
     expect(DESIGN_LOOK_RULES).not.toContain('indigo/violet accent')
   })
 
+  it('keeps the clichés out without steering toward bare pages (ART-54)', () => {
+    for (const look of ['purple-to-blue gradient hero on white', 'emoji as section markers', 'everything centred']) expect(AVOID_CHECKLIST).toContain(look)
+    expect(AVOID_CHECKLIST).toContain('not a ban on finish')
+    expect(AVOID_CHECKLIST).toContain('Depth, gradients, rounded surfaces and colour are right when they come from the chosen style')
+    expect(AVOID_CHECKLIST).toContain('A bare page is a miss too')
+    expect(DESIGN_TREATMENTS).not.toContain('few flourishes')
+    expect(PALETTE_RULE).toContain('kit:styles/<style>.css')
+    expect(PALETTE_RULE).toContain('No style is the default')
+  })
+
   it('carries the treatment choice and the typography rule', () => {
     expect(DESIGN_TREATMENTS).toContain('Utilitarian')
     expect(DESIGN_TREATMENTS).toContain('Editorial')
