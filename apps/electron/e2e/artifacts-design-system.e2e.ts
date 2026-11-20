@@ -182,14 +182,14 @@ test('design system in the artifact tools: the html guide, a deck without a them
   expect(deckGuide).toContain('primary #0f766e')
   expect(deckGuide).toContain('"accent": "#0F766E"')
 
-  // The html guide: the primary is the page's --accent. The page guide is long, so the app keeps
-  // the whole result in the session's long_responses file and the model reads it there.
-  const guide = await ask('What does a page look like here? DS_GUIDE', /GUIDE FOR A HTML ARTIFACT|Full data saved to: /)
-  const saved = /Full data saved to: (\S+\.txt)/.exec(guide)?.[1]
-  const whole = saved ? readFileSync(saved, 'utf-8') : guide
-  expect(whole).toContain('GUIDE FOR A HTML ARTIFACT')
-  expect(whole).toContain('primary #0f766e')
-  expect(whole).toContain('--accent: #0f766e;')
+  // The html guide: the primary is the page's --accent. The model gets the guide whole, never a
+  // summary with the full text left in a file (#297).
+  const guide = await ask('What does a page look like here? DS_GUIDE', /GUIDE FOR A HTML ARTIFACT|Large response/)
+  expect(guide).not.toContain('Full data saved to:')
+  expect(guide).not.toContain('Large response')
+  expect(guide).toContain('GUIDE FOR A HTML ARTIFACT')
+  expect(guide).toContain('primary #0f766e')
+  expect(guide).toContain('--accent: #0f766e;')
 
   // A deck without a "theme" gets the design system's, and draws in it
   const deck = JSON.parse(await ask('Make the launch deck DS_DECK', /"name": "Launch deck"/))
