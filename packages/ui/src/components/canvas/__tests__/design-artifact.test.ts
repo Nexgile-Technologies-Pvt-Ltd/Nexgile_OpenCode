@@ -70,6 +70,28 @@ describe('design rules', () => {
     expect(minTextSize({ width: 390, height: 844 })).toBe(12)
   })
 
+  it('a text box too short for its lines is a text-fit finding; a tight box whose last line shows is not', () => {
+    const canvas = compileCanvasSpec(
+      {
+        frames: [
+          post('post-1', 'Hi', {
+            elements: [
+              // A real model's footnote: 80 characters at 28 px wrap to two lines in 920 px; 44 px holds one
+              { type: 'text', name: 'footnote', text: 'Doors open 7am. Fresh sourdough, cardamom buns, and the first loaves still warm.', x: 80, y: 900, w: 920, h: 44, fontSize: 28, color: '#FFFFFF' },
+              // Three lines of 106 px in 300 px: the last line's glyphs show
+              { type: 'text', name: 'headline', text: 'A second\nmarket stall\nof our own.', x: 80, y: 168, w: 700, h: 300, fontSize: 104, weight: 800, lineHeight: 1.02, color: '#FFFFFF' },
+            ],
+          }),
+        ],
+      },
+      'design',
+    )
+    const findings = measureDesignCanvas(canvas)
+    expect(findings.map((f) => f.kind)).toEqual(['text-fit'])
+    expect(findings[0]!.text).toContain('"footnote" needs about 2 lines, its 44 px box holds 1')
+    expect(findings[0]!.text).not.toContain('headline')
+  })
+
   it('finds text in the margin, low contrast, too many fonts and images with no alt', () => {
     const canvas = compileCanvasSpec(
       {

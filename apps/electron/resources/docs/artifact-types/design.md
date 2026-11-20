@@ -23,7 +23,7 @@ Paths are dot segments with `[n]` (an index) or `[name=x]` (the element named x)
 
 ## Design checks
 
-The viewer lists what the design rules find in each frame: text outside the safe area, text too small for the frame's size (under 20 px on a frame whose short side is 1000 px or more, 14 px from 600 px, 12 px below), text below 4.5:1 contrast, more than three font faces, and images with no `alt`. Fix them before you finish.
+The viewer lists what the design rules find in each frame: text outside the safe area, text too small for the frame's size (under 20 px on a frame whose short side is 1000 px or more, 14 px from 600 px, 12 px below), a text box too short for its lines (they are cut off: size `h` for every line, `fontSize × lineHeight` each, plus `padding` twice), text below 4.5:1 contrast, more than three font faces, and images with no `alt`. Fix them before you finish.
 
 ## Rules
 

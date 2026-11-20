@@ -6,6 +6,9 @@
  *    platforms crop and covers sit.
  *  - `text-size`: text under the smallest size the frame's size reads at (a 1080×1080 post is
  *    seen on a phone at a third of its size, so its text is at least 20 px).
+ *  - `text-fit`: a text box too short for its words, so whole lines are cut off (the box hides
+ *    what does not fit). The lines are estimated from the box's width and a narrow average
+ *    glyph, and a line counts as shown when three quarters of it is, so a finding means a line is surely hidden.
  *  - `contrast`: text on its ground under WCAG AA (4.5:1, 3:1 for large text).
  *  - `fonts`: more than three font faces in the design.
  *  - `alt`: an image with no alt text.
@@ -18,7 +21,7 @@
 import type { CanvasElement, CanvasFrame, CompiledCanvas, ShapeElement, TextElement } from './canvas-spec'
 import { primaryFontName } from './canvas-spec'
 
-export type DesignRuleKind = 'safe-area' | 'text-size' | 'contrast' | 'fonts' | 'alt'
+export type DesignRuleKind = 'safe-area' | 'text-size' | 'text-fit' | 'contrast' | 'fonts' | 'alt'
 
 export interface DesignRuleFinding {
   kind: DesignRuleKind
@@ -146,6 +149,45 @@ function groundOf(frame: CanvasFrame, box: TextBox): { color: string; overImage:
   return { color: frame.background, overImage: false }
 }
 
+/**
+ * The narrowest average glyph advance, in em, the estimate allows: lower-case text in a sans face
+ * runs about 0.5 em a character, so 0.46 counts fewer lines than are drawn, never more.
+ */
+const NARROW_GLYPH = 0.46
+
+/**
+ * How many lines a text box's words take and how many its height holds. Words wrap greedily at
+ * the box's inner width; a word longer than a line breaks (`overflow-wrap: break-word`).
+ */
+export function textFit(el: TextElement): { lines: number; room: number } {
+  const glyph = el.fontSize * ((el.caps ? 0.6 : (el.weight ?? (el.bold ? 700 : 400)) >= 600 ? 0.5 : NARROW_GLYPH) + (el.tracking ?? 0))
+  const width = Math.max(1, el.w - 2 * el.padding - (el.bullets ? el.fontSize * 1.2 : 0))
+  const perLine = Math.max(1, Math.floor(width / glyph))
+  let lines = 0
+  for (const paragraph of el.paragraphs) {
+    for (const part of paragraph.text.split('\n')) {
+      let used = 0
+      let count = 1
+      for (const word of part.split(/\s+/).filter(Boolean)) {
+        if (word.length > perLine) {
+          count += used > 0 ? 1 : 0
+          count += Math.ceil(word.length / perLine) - 1
+          used = word.length % perLine || perLine
+          continue
+        }
+        const next = used === 0 ? word.length : used + 1 + word.length
+        if (next > perLine) {
+          count++
+          used = word.length
+        } else used = next
+      }
+      lines += count
+    }
+  }
+  const room = Math.floor((el.h - 2 * el.padding) / (el.fontSize * el.lineHeight) + 0.25)
+  return { lines, room: Math.max(room, 0) }
+}
+
 /** `canvas`, a design as compiled from the agent's JSON, measured against the Design type's rules. */
 export function measureDesignCanvas(canvas: CompiledCanvas): DesignRuleFinding[] {
   const findings: DesignRuleFinding[] = []
@@ -158,10 +200,15 @@ export function measureDesignCanvas(canvas: CompiledCanvas): DesignRuleFinding[]
     const outside: string[] = []
     const small: string[] = []
     const low: string[] = []
+    const cut: string[] = []
 
     for (const box of textBoxes(frame)) {
       const el = box.el
       if (el.fontFamily) fonts.add(primaryFontName(el.fontFamily))
+      if (el.type === 'text') {
+        const fit = textFit(el)
+        if (fit.lines > fit.room) cut.push(`${label(el)} needs about ${fit.lines} lines, its ${Math.round(el.h)} px box holds ${fit.room}`)
+      }
       if (el.x < margin || el.y < margin || el.x + el.w > frame.width - margin || el.y + el.h > frame.height - margin) {
         outside.push(label(el))
       }
@@ -187,6 +234,13 @@ export function measureDesignCanvas(canvas: CompiledCanvas): DesignRuleFinding[]
         kind: 'text-size',
         frameId: frame.id,
         text: `Text size: under ${minSize} px on ${where}: ${examples(small)}. A frame this size is read smaller than it is drawn; set every text at least ${minSize} px.`,
+      })
+    }
+    if (cut.length > 0) {
+      findings.push({
+        kind: 'text-fit',
+        frameId: frame.id,
+        text: `Text fit: lines cut off on ${where}: ${examples(cut)}. Make the box taller (and move what sits under it), shorten the text, or set it smaller.`,
       })
     }
     if (low.length > 0) {

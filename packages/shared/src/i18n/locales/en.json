@@ -1862,6 +1862,7 @@
   "designArtifact.rule.contrast": "{{frame}}: text is hard to read on its background",
   "designArtifact.rule.fonts": "More than three fonts in this design",
   "designArtifact.rule.safe-area": "{{frame}}: text is too close to the edge",
+  "designArtifact.rule.text-fit": "{{frame}}: text does not fit its box and is cut off",
   "designArtifact.rule.text-size": "{{frame}}: text is too small for this size",
   "designArtifact.viewFrame": "View {{name}} alone",
   "dialog.deleteAutomation.description": "Are you sure you want to delete <strong>{{name}}</strong>? This will remove the automation from your automations.json configuration.",
