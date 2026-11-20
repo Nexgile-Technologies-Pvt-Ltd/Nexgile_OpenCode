@@ -22,6 +22,7 @@ import {
   type CanvasElement,
   type CanvasFrame,
   type CompiledCanvas,
+  type SlideLayout,
 } from './canvas-spec'
 
 /** The most font faces one deck uses (reference `SLIDE_MAX_FACES`). */
@@ -41,7 +42,32 @@ export const DECK_MAX_NOTES = 4000
 /** Text at least this size and bold is a heading. */
 const HEADING_MIN_SIZE = 34
 
-export type DeckRule = 'faces' | 'title-slide' | 'one-idea' | 'words' | 'contrast' | 'safe-area' | 'elements' | 'notes'
+export type DeckRule = 'faces' | 'title-slide' | 'one-idea' | 'words' | 'contrast' | 'safe-area' | 'elements' | 'notes' | 'unused'
+
+/** The content fields a slide can hold, each with the layouts that draw it. A field on any other layout is never drawn. */
+const CONTENT_FIELDS: Record<string, readonly SlideLayout[]> = {
+  bullets: ['bullets', 'image', 'chart'],
+  points: ['bullets'],
+  body: ['bullets', 'big-number'],
+  text: ['bullets', 'big-number', 'quote'],
+  left: ['two-column'],
+  right: ['two-column'],
+  chart: ['chart'],
+  image: ['image', 'title', 'closing'],
+  stats: ['stats'],
+  items: ['agenda'],
+  agenda: ['agenda'],
+  cards: ['cards'],
+  features: ['cards'],
+  steps: ['timeline'],
+  milestones: ['timeline'],
+  options: ['comparison'],
+  table: ['table'],
+  value: ['big-number'],
+  quote: ['quote'],
+  caption: ['image', 'big-number'],
+  detail: ['big-number'],
+}
 
 export interface DeckFinding {
   rule: DeckRule
@@ -169,19 +195,23 @@ function textsOf(frame: CanvasFrame): SlideText[] {
   return out
 }
 
-/** The ground behind a box: the topmost filled shape (or filled text box) under its centre drawn before it, else the slide's background. */
-function groundBehind(frame: CanvasFrame, box: SlideText['box'], own?: string): string {
-  if (own && parseColour(own)?.[3] !== 0) return own
+/**
+ * The grounds behind a box: the topmost filled shape (or filled text box) under its centre drawn
+ * before it, else the slide's background. A gradient gives both its stops, so contrast is measured
+ * against the stop that reads worse (the darker stop under light text, the lighter under dark).
+ */
+function groundsBehind(frame: CanvasFrame, box: SlideText['box'], own?: string): string[] {
+  if (own && parseColour(own)?.[3] !== 0) return [own]
   const cx = box.x + box.w / 2
   const cy = box.y + box.h / 2
-  let ground = frame.background
+  let ground = [frame.background]
   for (const el of frame.elements as CanvasElement[]) {
     const fill = el.type === 'shape' || el.type === 'text' ? el.fill : undefined
     if (!fill || parseColour(fill)?.[3] === 0) continue
     if (el.type === 'shape' && (el.shape === 'line' || el.shape === 'arrow')) continue
     if (cx >= el.x && cx <= el.x + el.w && cy >= el.y && cy <= el.y + el.h) {
       if (el.x === box.x && el.y === box.y && el.w === box.w && el.h === box.h && el.type === 'text') continue
-      ground = fill
+      ground = el.type === 'shape' && el.gradient ? [el.gradient.from, el.gradient.to] : [fill]
     }
   }
   return ground
@@ -259,16 +289,26 @@ export function checkDeck(spec: unknown, compiled: CompiledCanvas = compileCanva
     // Contrast of every text on what is behind it
     for (const text of texts) {
       const fg = parseColour(text.color)
-      const bg = parseColour(groundBehind(frame, text.box, text.fill))
-      if (!fg || !bg) continue
-      const ratio = contrastRatio([fg[0], fg[1], fg[2], fg[3] * text.opacity], [bg[0], bg[1], bg[2], 1])
+      if (!fg) continue
+      let ratio: number | undefined
+      let worst = ''
+      for (const ground of groundsBehind(frame, text.box, text.fill)) {
+        const bg = parseColour(ground)
+        if (!bg) continue
+        const r = contrastRatio([fg[0], fg[1], fg[2], fg[3] * text.opacity], [bg[0], bg[1], bg[2], 1])
+        if (ratio === undefined || r < ratio) {
+          ratio = r
+          worst = ground
+        }
+      }
+      if (ratio === undefined) continue
       lowest = lowest === undefined ? ratio : Math.min(lowest, ratio)
       if (ratio < DECK_MIN_CONTRAST) {
         findings.push({
           rule: 'contrast',
           slide: n,
           slideId,
-          message: `Slide ${n}: "${text.text.slice(0, 40)}" is ${text.color} on ${groundBehind(frame, text.box, text.fill)}, a contrast of ${Math.floor(ratio * 10) / 10}:1 (at least ${DECK_MIN_CONTRAST}:1).`,
+          message: `Slide ${n}: "${text.text.slice(0, 40)}" is ${text.color} on ${worst}, a contrast of ${Math.floor(ratio * 10) / 10}:1 (at least ${DECK_MIN_CONTRAST}:1).`,
         })
       }
     }
@@ -288,6 +328,30 @@ export function checkDeck(spec: unknown, compiled: CompiledCanvas = compileCanva
         slideId,
         message: `Slide ${n}'s notes are ${frame.notes!.length} characters; a slide's notes are at most 4,000. Shorten them.`,
       })
+    }
+
+    // Content the layout does not draw: say so, or it is lost without a word
+    const raw = rawSlides[index]
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      const fields = raw as Record<string, unknown>
+      const layout = inferSlideLayout(fields)
+      if ((layout === 'title' || layout === 'closing') && fields.image !== undefined && !/^(split|full[-\s_]?bleed|full)$/i.test(String(fields.composition ?? fields.variant ?? '').trim())) {
+        findings.push({
+          rule: 'unused',
+          slide: n,
+          slideId,
+          message: `Slide ${n}: a ${layout} slide draws its "image" only with "composition": "split" or "full-bleed"; set one, or drop the image.`,
+        })
+      }
+      for (const [field, layouts] of Object.entries(CONTENT_FIELDS)) {
+        if (fields[field] === undefined || layouts.includes(layout)) continue
+        findings.push({
+          rule: 'unused',
+          slide: n,
+          slideId,
+          message: `Slide ${n}: the ${layout} layout does not draw "${field}", so it is not on the slide. Move it to a layout that draws it (${layouts.join(', ')}) or to the slide's notes.`,
+        })
+      }
     }
 
     // Safe area: no text box closer to an edge than the margin

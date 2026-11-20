@@ -51,9 +51,9 @@ Set `layout`, or leave it out and the app picks one from the fields you give.
 
 | Layout | Fields |
 |--------|--------|
-| `title` | `title`, `subtitle`, `kicker` (a short line above the title), `meta` (who and when, at the bottom), `align: "center"`. The style's gradient with soft shapes beside the title |
+| `title` | `title`, `subtitle`, `kicker` (a short line above the title), `meta` (who and when, at the bottom), `composition`: `editorial` (default: left-aligned on the style's gradient, its motif beside the title), `split` (the title on the paper, a colour panel on the right; with `image`, the picture fills the panel), `full-bleed` (the accent edge to edge, the title large in white or the accent's ink; with `image`, the picture under a dark scrim) or `center` (also `align: "center"`) |
 | `section` | `title`, `subtitle`, `number` (`"02"`; counted for you, `false` hides it). Accent-coloured divider slide |
-| `bullets` | `title`, `bullets` (strings, or `{ "text", "level" }` for nested points) or `body` (a paragraph) |
+| `bullets` | `title`, `bullets` (strings, or `{ "text", "level" }` for nested points) or `body` (a paragraph). `"style": "cards"` (or `"numbered": true`) draws 2 to 6 points as numbered cards, a level-2 point as the detail of the card above it |
 | `two-column` | `title`, `leftTitle`, `left`, `rightTitle`, `right` (each side: bullets array or a paragraph), drawn as two cards |
 | `image` | `title`, `image` (absolute path or data:image URL), `caption`, optional `bullets` (image moves right), `fit` (`contain`/`cover`) |
 | `chart` | `title`, `chart` (see Charts), optional `bullets` beside it; the chart sits on a card |
@@ -65,7 +65,7 @@ Set `layout`, or leave it out and the app picks one from the fields you give.
 | `timeline` | `steps`: up to 6 `{ "label" (the date), "title", "detail", "state"? }`, `state` `done`, `now` or `next` draws progress |
 | `comparison` | `options`: 2 to 4 `{ "title", "subtitle"? (a price, a summary), "points": [...], "recommended"?: true, "badge"? }` |
 | `table` | `table`: `{ "columns": [...], "rows": [[...]] }` (up to about 8 rows), lines between rows |
-| `closing` | `title` (default "Thank you"), `subtitle`, `meta` (contact). Centred, on the style's gradient |
+| `closing` | `title` (default "Thank you"), `subtitle`, `meta` (contact). Centred, on the style's gradient; takes `composition` like `title` |
 | `blank` | Only `elements` (and an optional `title`) |
 
 Every content slide can have a `kicker`: a short capitalised line above its title naming the part of the deck ("Results", "Customers").

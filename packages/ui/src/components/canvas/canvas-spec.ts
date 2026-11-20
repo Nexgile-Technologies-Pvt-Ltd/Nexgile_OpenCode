@@ -10,7 +10,7 @@
  * Pure and browser-safe: no DOM, no Node APIs.
  */
 
-import { DESIGN_STYLES, designFontStack, type DesignStyle } from '@nexgile/shared/artifacts/design-styles'
+import { DESIGN_STYLES, designFontStack, type DesignStyle, type DesignStyleMotif } from '@nexgile/shared/artifacts/design-styles'
 import { chartKindOf, type ChartKind } from '../charts/chart-spec'
 
 // ── Public types ─────────────────────────────────────────────────────────────
@@ -54,6 +54,8 @@ export interface CanvasTheme {
   shadow?: boolean
   /** The design style the theme was made from */
   style?: string
+  /** The style's decoration on title, closing and section slides (else soft shapes, `mesh`) */
+  motif?: DesignStyleMotif
 }
 
 export type TextAlign = 'left' | 'center' | 'right'
@@ -324,6 +326,7 @@ export function canvasThemeFromStyle(style: DesignStyle, dark = false): CanvasTh
     radius: style.radius.md,
     shadow: style.shadow !== 'none' && !dark,
     style: style.id,
+    motif: style.motif,
   }
 }
 
@@ -380,6 +383,7 @@ export interface ThemeLook {
   heroTo: string
   radius: number
   shadow: boolean
+  motif: DesignStyleMotif
 }
 
 export function themeLook(theme: CanvasTheme): ThemeLook {
@@ -396,6 +400,7 @@ export function themeLook(theme: CanvasTheme): ThemeLook {
     heroTo: theme.heroTo ?? mixColor(bg, accent2.slice(0, 7), 0.1),
     radius: theme.radius ?? 16,
     shadow: theme.shadow ?? false,
+    motif: theme.motif ?? 'mesh',
   }
 }
 
@@ -498,6 +503,8 @@ function lookOf(value: Json, base: CanvasTheme, font: string | undefined): Parti
   const shadow = typeof value.shadow === 'boolean' ? value.shadow : base.shadow
   if (shadow !== undefined) out.shadow = shadow
   if (base.style) out.style = base.style
+  const motif = oneOf(value.motif, DECK_MOTIFS, base.motif ?? 'mesh')
+  if (motif !== 'mesh' || base.motif) out.motif = motif
   return out
 }
 
@@ -742,6 +749,13 @@ function parseElements(raw: unknown, frame: { width: number; height: number; ind
 
 // ── Slide layouts ────────────────────────────────────────────────────────────
 
+/** The decorations a theme can draw (a design style's motif). */
+export const DECK_MOTIFS = ['mesh', 'grid', 'rule', 'glow', 'band', 'dots', 'none'] as const satisfies readonly DesignStyleMotif[]
+
+/** How a title or closing slide is composed (`"composition"`). */
+export const TITLE_COMPOSITIONS = ['editorial', 'split', 'full-bleed', 'center'] as const
+export type TitleComposition = (typeof TITLE_COMPOSITIONS)[number]
+
 export const SLIDE_LAYOUTS = [
   'title', 'section', 'bullets', 'two-column', 'image', 'chart', 'quote', 'stats',
   'agenda', 'cards', 'timeline', 'comparison', 'big-number', 'table', 'closing', 'blank',
@@ -957,45 +971,220 @@ export function inferSlideLayout(raw: Json): SlideLayout {
   return 'blank'
 }
 
-/** The title and closing slides: the style's gradient, two soft circles clear of the text, the title in the display face. */
+/**
+ * The theme's motif (its design style's decoration) drawn inside `area` in `ink`, with `ink2` for
+ * a second mark. Decoration only: callers keep `area` clear of text, so the deck check never reads
+ * a decoration as the ground behind a line of text.
+ */
+function motifShapes(ctx: LayoutContext, area: Box, ink: string, ink2: string, motif: DesignStyleMotif = ctx.look.motif): ShapeElement[] {
+  const { x, y, w, h } = area
+  const out: ShapeElement[] = []
+  const s = Math.min(w, h)
+  switch (motif) {
+    // Soft overlapping circles, every one inside the area
+    case 'mesh':
+      out.push(shapeEl(ctx, { shape: 'ellipse', x: x + w - s * 0.9, y: y + h * 0.02, w: s * 0.9, h: s * 0.9, fill: ink, opacity: 0.1 }))
+      out.push(shapeEl(ctx, { shape: 'ellipse', x: x + w - s * 0.58, y: y + h - s * 0.6, w: s * 0.55, h: s * 0.55, fill: ink2, opacity: 0.14 }))
+      out.push(shapeEl(ctx, { shape: 'ellipse', x: x + w * 0.08, y: y + h * 0.55, w: s * 0.22, h: s * 0.22, stroke: ink, strokeWidth: 2, opacity: 0.4 }))
+      break
+    case 'glow':
+      out.push(shapeEl(ctx, { shape: 'ellipse', x: x + w * 0.5 - s * 0.48, y: y + h * 0.5 - s * 0.48, w: s * 0.96, h: s * 0.96, fill: ink2, opacity: 0.12 }))
+      out.push(shapeEl(ctx, { shape: 'ellipse', x: x + w * 0.5 - s * 0.3, y: y + h * 0.5 - s * 0.3, w: s * 0.6, h: s * 0.6, fill: ink, opacity: 0.14 }))
+      out.push(shapeEl(ctx, { shape: 'ellipse', x: x + w * 0.5 - s * 0.12, y: y + h * 0.5 - s * 0.12, w: s * 0.24, h: s * 0.24, fill: ink, opacity: 0.22 }))
+      break
+    case 'grid': {
+      const step = Math.max(40, Math.round(s / 6))
+      for (let gx = x + step / 2; gx < x + w; gx += step) out.push(shapeEl(ctx, { shape: 'line', x: gx, y, w: 0, h, stroke: ink, strokeWidth: 1, opacity: 0.16 }))
+      for (let gy = y + step / 2; gy < y + h; gy += step) out.push(shapeEl(ctx, { shape: 'line', x, y: gy, w, h: 0, stroke: ink, strokeWidth: 1, opacity: 0.16 }))
+      const cols = Math.max(1, Math.floor((w - step / 2) / step))
+      const cx = x + step / 2 + Math.floor(cols * 0.6) * step
+      const cy = y + step / 2 + Math.max(1, Math.floor((h / step) * 0.3)) * step
+      out.push(shapeEl(ctx, { x: cx, y: cy, w: step, h: step, fill: ink2, opacity: 0.5 }))
+      out.push(shapeEl(ctx, { x: cx - step, y: cy + step, w: step, h: step, stroke: ink, strokeWidth: 2, opacity: 0.45 }))
+      break
+    }
+    case 'rule': {
+      const left = x + w * 0.16
+      const lines = [0.3, 0.38, 0.46, 0.54, 0.62]
+      lines.forEach((f, i) => out.push(shapeEl(ctx, { shape: 'line', x: left, y: y + h * f, w: (x + w - left) * (i % 2 === 0 ? 1 : 0.7), h: 0, stroke: ink, strokeWidth: i === 2 ? 3 : 1.5, opacity: i === 2 ? 0.5 : 0.28 })))
+      out.push(shapeEl(ctx, { x: left, y: y + h * 0.7, w: Math.min(120, w * 0.3), h: 10, fill: ink2, opacity: 0.8 }))
+      break
+    }
+    case 'band': {
+      const band = Math.max(24, Math.round(s * 0.06))
+      out.push(shapeEl(ctx, { x: x + w - band, y, w: band, h, fill: ink, opacity: 0.85 }))
+      out.push(shapeEl(ctx, { x: x + w - band * 2.2, y, w: band * 0.6, h, fill: ink2, opacity: 0.75 }))
+      out.push(shapeEl(ctx, { x: x + w * 0.45, y, w: w * 0.55 - band * 2.4, h: band * 0.5, fill: ink2, opacity: 0.5 }))
+      break
+    }
+    case 'dots': {
+      const step = Math.max(28, Math.round(s / 9))
+      const d = Math.max(6, Math.round(step * 0.22))
+      for (let row = 0; row < 5; row++) {
+        for (let col = 0; col < 6; col++) {
+          const dx = x + w - step * (col + 1)
+          const dy = y + h * 0.18 + row * step
+          if (dx < x || dy + d > y + h) continue
+          out.push(shapeEl(ctx, { shape: 'ellipse', x: dx, y: dy, w: d, h: d, fill: row === 2 && col === 2 ? ink2 : ink, opacity: row === 2 && col === 2 ? 0.8 : 0.3 }))
+        }
+      }
+      break
+    }
+    case 'none':
+      break
+  }
+  return out
+}
+
+/** The composition a title or closing slide asks for (`composition`, or `align: "center"`). */
+function titleComposition(raw: Json, closing: boolean): TitleComposition {
+  const named = raw.composition ?? raw.variant
+  if (typeof named === 'string') {
+    const key = named.trim().toLowerCase().replace(/[\s_]+/g, '-')
+    if (key === 'fullbleed' || key === 'full') return 'full-bleed'
+    if (key === 'left') return 'editorial'
+    if ((TITLE_COMPOSITIONS as readonly string[]).includes(key)) return key as TitleComposition
+  }
+  return raw.align === 'center' || closing ? 'center' : 'editorial'
+}
+
+/** `color` pushed away from `from` (darker when `from` is light, lighter when it is dark), so text in `from` reads better on it. */
+function deepen(color: string, from: string, amount: number): string {
+  return mixColor(color, luminance(from) > 0.4 ? '#000000' : '#FFFFFF', amount)
+}
+
+/**
+ * The title and closing slides, in one of four compositions:
+ * - `editorial` (the default): the style's hero gradient, the title left-aligned, the motif on the right.
+ * - `split`: the title on the paper, a colour panel (or the slide's `image`) on the right.
+ * - `full-bleed`: the accent edge to edge (or the slide's `image` under a dark scrim), the title large in the accent's ink.
+ * - `center` (`align: "center"`, the closing default): the gradient, the title centred, the motif in two corners.
+ */
 function heroSlide(ctx: LayoutContext, raw: Json, margin: number, closing: boolean): CanvasElement[] {
   const { W, H, theme, look } = ctx
   const els: CanvasElement[] = []
-  const grounds = [look.heroFrom.slice(0, 7), look.heroTo.slice(0, 7)]
-  els.push(shapeEl(ctx, { x: 0, y: 0, w: W, h: H, fill: look.heroFrom, gradient: { from: look.heroFrom, to: look.heroTo, angle: 35 } }))
-  const center = closing || raw.align === 'center'
-  if (center) {
-    els.push(shapeEl(ctx, { shape: 'ellipse', x: -H * 0.35, y: -H * 0.45, w: H * 0.9, h: H * 0.9, fill: theme.accent, opacity: 0.1 }))
-    els.push(shapeEl(ctx, { shape: 'ellipse', x: W - H * 0.45, y: H * 0.62, w: H * 0.7, h: H * 0.7, fill: look.accent2, opacity: 0.14 }))
-  } else {
-    els.push(shapeEl(ctx, { shape: 'ellipse', x: W * 0.66, y: -H * 0.28, w: H, h: H, fill: theme.accent, opacity: 0.1 }))
-    els.push(shapeEl(ctx, { shape: 'ellipse', x: W * 0.8, y: H * 0.56, w: H * 0.56, h: H * 0.56, fill: look.accent2, opacity: 0.14 }))
-    els.push(shapeEl(ctx, { shape: 'ellipse', x: W * 0.645, y: H * 0.47, w: H * 0.2, h: H * 0.2, stroke: theme.accent, strokeWidth: 2, opacity: 0.4 }))
+  const composition = titleComposition(raw, closing)
+  const image = str(raw.image, 10_000_000)
+  const bg = theme.background.slice(0, 7)
+  const accent = theme.accent.slice(0, 7)
+  let grounds: string[]
+  let ink = theme.foreground
+  let textW: number
+  let titleMax = 80
+  switch (composition) {
+    case 'split': {
+      const panelX = Math.round(W * 0.6)
+      grounds = [bg]
+      if (image) {
+        els.push({ id: ctx.next(), type: 'image', x: panelX, y: 0, w: W - panelX, h: H, rotate: 0, opacity: 1, src: image, fit: 'cover', radius: 0, alt: str(raw.title, 500) })
+      } else {
+        const to = deepen(accent, theme.onAccent.slice(0, 7), 0.3)
+        els.push(shapeEl(ctx, { x: panelX, y: 0, w: W - panelX, h: H, fill: theme.accent, gradient: { from: theme.accent, to, angle: 60 } }))
+        els.push(...motifShapes(ctx, { x: panelX, y: 0, w: W - panelX, h: H }, theme.onAccent, theme.onAccent))
+      }
+      textW = panelX - margin - 56
+      titleMax = 64
+      break
+    }
+    case 'full-bleed': {
+      if (image) {
+        els.push({ id: ctx.next(), type: 'image', x: 0, y: 0, w: W, h: H, rotate: 0, opacity: 1, src: image, fit: 'cover', radius: 0, alt: str(raw.title, 500) })
+        els.push(shapeEl(ctx, { x: 0, y: 0, w: W, h: H, fill: '#0B0B0F', opacity: 0.6 }))
+        ink = '#FFFFFF'
+        grounds = ['#0B0B0F']
+      } else {
+        const to = deepen(accent, theme.onAccent.slice(0, 7), 0.35)
+        els.push(shapeEl(ctx, { x: 0, y: 0, w: W, h: H, fill: theme.accent, gradient: { from: theme.accent, to, angle: 35 } }))
+        els.push(...motifShapes(ctx, { x: W * 0.66, y: 0, w: W * 0.34, h: H }, theme.onAccent, theme.onAccent))
+        ink = theme.onAccent
+        grounds = [accent, to]
+      }
+      textW = Math.round(W * 0.62)
+      titleMax = 96
+      break
+    }
+    case 'center':
+      grounds = [look.heroFrom.slice(0, 7), look.heroTo.slice(0, 7)]
+      els.push(shapeEl(ctx, { x: 0, y: 0, w: W, h: H, fill: look.heroFrom, gradient: { from: look.heroFrom, to: look.heroTo, angle: 35 } }))
+      // The motif in two corners, mostly off the slide: what shows stays above and below the centred text
+      els.push(...motifShapes(ctx, { x: -W * 0.12, y: -H * 0.2, w: W * 0.3, h: H * 0.5 }, theme.accent, look.accent2))
+      els.push(...motifShapes(ctx, { x: W * 0.82, y: H * 0.7, w: W * 0.3, h: H * 0.5 }, theme.accent, look.accent2))
+      textW = W - margin * 2
+      break
+    default:
+      grounds = [look.heroFrom.slice(0, 7), look.heroTo.slice(0, 7)]
+      els.push(shapeEl(ctx, { x: 0, y: 0, w: W, h: H, fill: look.heroFrom, gradient: { from: look.heroFrom, to: look.heroTo, angle: 35 } }))
+      els.push(...motifShapes(ctx, { x: W * 0.64, y: 0, w: W * 0.36, h: H }, theme.accent, look.accent2))
+      textW = Math.round(W * 0.58)
   }
-  const align: TextAlign = center ? 'center' : 'left'
-  const textW = center ? W - margin * 2 : Math.round(W * 0.58)
+  const align: TextAlign = composition === 'center' ? 'center' : 'left'
+  const onImage = composition === 'full-bleed' && !!image
+  const onAccent = composition === 'full-bleed'
   const title = str(raw.title, 500) ?? (closing ? 'Thank you' : '')
   const kicker = str(raw.kicker ?? raw.eyebrow, 120)
   const subtitle = str(raw.subtitle, 1000)
   const meta = str(raw.meta ?? raw.byline ?? raw.date, 200)
-  const accentText = readable(theme.accent.slice(0, 7), grounds, theme.foreground)
-  const mutedText = readable(theme.muted.slice(0, 7), grounds, theme.foreground)
-  const size = title.length <= 22 ? 80 : title.length <= 44 ? 64 : 52
+  const accentText = onAccent ? ink : readable(accent, grounds, theme.foreground)
+  const mutedText = onAccent ? ink : readable(theme.muted.slice(0, 7), grounds, theme.foreground)
+  const size = title.length <= 22 ? titleMax : title.length <= 44 ? Math.round(titleMax * 0.8) : Math.round(titleMax * 0.65)
   const titleH = Math.ceil(Math.min(3, lineCount(title, size, textW)) * size * 1.08) + 8
   const subH = subtitle ? Math.ceil(Math.min(3, lineCount(subtitle, 26, textW)) * 26 * 1.35) + 8 : 0
   const block = (kicker ? 40 : 0) + titleH + 34 + subH
   let y = Math.max(margin * 0.8, (H - block) / 2 - 10)
+  if (composition === 'full-bleed') y = Math.max(margin * 0.8, Math.min(y + H * 0.08, H - margin - 48 - block))
   if (kicker) {
     els.push(kickerText(ctx, kicker, { x: margin, y, w: textW, h: 28 }, accentText, align))
     y += 40
   }
-  els.push(displayText(ctx, { x: margin, y, w: textW, h: titleH, text: title, fontSize: size, align, lineHeight: 1.05 }))
+  els.push(displayText(ctx, { x: margin, y, w: textW, h: titleH, text: title, fontSize: size, align, lineHeight: 1.05, color: ink }))
   y += titleH + 10
-  els.push(shapeEl(ctx, { x: center ? W / 2 - 32 : margin, y, w: 64, h: 6, radius: 3, fill: theme.accent }))
+  els.push(shapeEl(ctx, { x: align === 'center' ? W / 2 - 32 : margin, y, w: 64, h: 6, radius: 3, fill: onAccent ? ink : theme.accent }))
   y += 24
-  if (subtitle) els.push(textEl(ctx, { x: margin, y, w: textW, h: subH, text: subtitle, fontSize: 26, lineHeight: 1.35, color: mutedText, align }))
-  if (meta) els.push(textEl(ctx, { x: margin, y: H - margin - 28, w: textW, h: 30, text: meta, fontSize: 18, weight: 600, color: mutedText, align }))
+  if (subtitle) els.push(textEl(ctx, { x: margin, y, w: textW, h: subH, text: subtitle, fontSize: 26, lineHeight: 1.35, color: onImage ? ink : mutedText, align }))
+  if (meta) {
+    // A long line wraps to two, growing upwards from the bottom margin
+    const metaH = Math.min(2, lineCount(meta, 20, textW)) * 24 + 6 // 20: semibold runs wider than the 18 px regular the estimate assumes
+    els.push(textEl(ctx, { x: margin, y: H - margin + 2 - metaH, w: textW, h: metaH, text: meta, fontSize: 18, weight: 600, color: onImage ? ink : mutedText, align, lineHeight: 1.3 }))
+  }
   return els
+}
+
+/** A bullets slide as numbered cards (`"style": "cards"` or `"numbered": true`): one card a point, its number in the display face. */
+function numberedCards(ctx: LayoutContext, raw: unknown, box: Box, path: string): CanvasElement[] {
+  const { theme, look } = ctx
+  if (!Array.isArray(raw)) throw new CanvasSpecError('numbered cards need "bullets": ["…", …]', path)
+  const runs = parseBulletItems(raw, path)
+  const points: { text: string; detail: string[] }[] = []
+  for (const run of runs) {
+    if (run.level <= 1 || points.length === 0) points.push({ text: run.text, detail: [] })
+    else points[points.length - 1]!.detail.push(run.text)
+  }
+  if (points.length < 2 || points.length > 6) throw new CanvasSpecError('numbered cards take two to six points', path)
+  const cols = points.length <= 3 ? points.length : points.length === 4 ? 2 : 3
+  const rows = Math.ceil(points.length / cols)
+  const gap = 24
+  const pad = 28
+  const cardW = (box.w - gap * (cols - 1)) / cols
+  const innerW = cardW - pad * 2
+  const fontSize = rows > 1 ? 22 : 24
+  const need = Math.max(...points.map(p => pad * 2 + 56 + 12 + lineCount(p.text, fontSize, innerW) * fontSize * 1.3 + (p.detail.length ? 8 + p.detail.reduce((sum, d) => sum + lineCount(d, 18, innerW) * 24, 0) : 0)))
+  const cardH = rows === 1 ? Math.min(box.h, Math.max(box.h * 0.6, need)) : (box.h - gap) / 2
+  const card = look.card.slice(0, 7)
+  const numberColor = readable(theme.accent.slice(0, 7), [card], theme.foreground)
+  const out: CanvasElement[] = []
+  points.forEach((p, i) => {
+    const x = box.x + (i % cols) * (cardW + gap)
+    const y = box.y + Math.floor(i / cols) * (cardH + gap)
+    out.push(cardEl(ctx, { x, y, w: cardW, h: cardH }))
+    out.push(shapeEl(ctx, { x, y: y + pad, w: 5, h: 44, fill: theme.accent }))
+    out.push(displayText(ctx, { x: x + pad, y: y + pad, w: innerW, h: 52, text: String(i + 1).padStart(2, '0'), fontSize: 40, color: numberColor, tracking: 0, lineHeight: 1.1 }))
+    let ty = y + pad + 56 + 12
+    const textH = lineCount(p.text, fontSize, innerW) * fontSize * 1.3 + 4
+    out.push(textEl(ctx, { x: x + pad, y: ty, w: innerW, h: Math.min(textH, y + cardH - pad - ty), text: p.text, fontSize, bold: true, weight: 600, lineHeight: 1.3 }))
+    ty += textH + 8
+    if (p.detail.length && ty < y + cardH - pad - 20) out.push(textEl(ctx, { x: x + pad, y: ty, w: innerW, h: y + cardH - pad - ty, text: p.detail.join('\n'), fontSize: 18, color: theme.muted, lineHeight: 1.35 }))
+  })
+  return out
 }
 
 function compileSlide(raw: Json, layout: SlideLayout, ctx: LayoutContext): CanvasElement[] {
@@ -1021,8 +1210,7 @@ function compileSlide(raw: Json, layout: SlideLayout, ctx: LayoutContext): Canva
       break
     case 'section': {
       els.push(shapeEl(ctx, { x: 0, y: 0, w: W, h: H, fill: theme.accent, textColor: theme.onAccent }))
-      els.push(shapeEl(ctx, { shape: 'ellipse', x: W * 0.6, y: -H * 0.3, w: H * 1.2, h: H * 1.2, fill: theme.onAccent, opacity: 0.07 }))
-      els.push(shapeEl(ctx, { shape: 'ellipse', x: W * 0.74, y: H * 0.5, w: H * 0.62, h: H * 0.62, stroke: theme.onAccent, strokeWidth: 2, opacity: 0.3 }))
+      els.push(...motifShapes(ctx, { x: W * 0.68, y: 0, w: W * 0.32, h: H }, theme.onAccent, theme.onAccent))
       const number = raw.number === false ? undefined : (str(raw.number, 6) ?? String(ctx.section).padStart(2, '0'))
       let y = number ? H * 0.2 : H * 0.32
       if (number) {
@@ -1040,6 +1228,10 @@ function compileSlide(raw: Json, layout: SlideLayout, ctx: LayoutContext): Canva
     }
     case 'bullets': {
       const body = header()
+      if (raw.style === 'cards' || raw.numbered === true) {
+        els.push(...numberedCards(ctx, raw.bullets ?? raw.points, { x: margin, y: body.top, w: bodyW, h: body.h }, `${ctx.path}.bullets`))
+        break
+      }
       els.push(...columnContent(ctx, raw.bullets ?? raw.body ?? raw.text, { x: margin, y: body.top, w: Math.min(bodyW, 1000), h: body.h }, `${ctx.path}.bullets`))
       break
     }
@@ -1049,7 +1241,11 @@ function compileSlide(raw: Json, layout: SlideLayout, ctx: LayoutContext): Canva
       const colW = (bodyW - gap) / 2
       const pad = 36
       const headingColor = readable(theme.accent.slice(0, 7), [card], theme.foreground)
-      const columns = [[raw.left, raw.leftTitle, 'left'], [raw.right, raw.rightTitle, 'right']] as const
+      // A side is its points or a paragraph, or an object of them: { "title", "bullets" | "text" }
+      const side = (value: unknown, heading: unknown): [unknown, unknown] => isObject(value)
+        ? [value.bullets ?? value.points ?? value.items ?? value.text ?? value.body, heading ?? value.title ?? value.heading]
+        : [value, heading]
+      const columns = [[...side(raw.left, raw.leftTitle), 'left'], [...side(raw.right, raw.rightTitle), 'right']] as const
       // Cards as tall as the taller column needs (at least 60% of the body), not the whole body
       const need = Math.max(...columns.map(([content, heading]) => columnHeight(content, colW - pad * 2, 26, !!str(heading, 200))))
       const cardH = Math.min(body.h, Math.max(body.h * 0.6, need + pad * 2 + 24))
@@ -1195,6 +1391,8 @@ function compileSlide(raw: Json, layout: SlideLayout, ctx: LayoutContext): Canva
       const labelColor = readable(theme.accent.slice(0, 7), [bg], theme.foreground)
       els.push(shapeEl(ctx, { shape: 'line', x: margin, y: lineY, w: bodyW, h: 0, stroke: look.rule, strokeWidth: 3 }))
       const reached = tracked ? states.map(s => s !== 'next').lastIndexOf(true) : -1
+      // One row for the titles: every detail starts under the tallest title
+      const titleRow = Math.max(...steps.map(s => lineCount(str(s.title ?? s.text, 200) ?? '', 22, colW - 28) * 28 + 4))
       if (reached >= 0) els.push(shapeEl(ctx, { shape: 'line', x: margin, y: lineY, w: reached * colW + 12, h: 0, stroke: theme.accent, strokeWidth: 3 }))
       steps.forEach((s, i) => {
         const x = margin + i * colW
@@ -1206,10 +1404,9 @@ function compileSlide(raw: Json, layout: SlideLayout, ctx: LayoutContext): Canva
           ? { shape: 'ellipse', x, y: lineY - 12, w: 24, h: 24, fill: look.card, stroke: look.rule, strokeWidth: 3 }
           : { shape: 'ellipse', x, y: lineY - 12, w: 24, h: 24, fill: theme.accent }))
         const stepTitle = str(s.title ?? s.text, 200) ?? ''
-        const titleH = lineCount(stepTitle, 22, colW - 28) * 28 + 4
-        els.push(textEl(ctx, { x, y: lineY + 34, w: colW - 28, h: titleH, text: stepTitle, fontSize: 22, bold: true, weight: 700, lineHeight: 1.25 }))
+        els.push(textEl(ctx, { x, y: lineY + 34, w: colW - 28, h: titleRow, text: stepTitle, fontSize: 22, bold: true, weight: 700, lineHeight: 1.25 }))
         const detail = str(s.detail ?? s.body, 300)
-        const dy = lineY + 34 + titleH + 8
+        const dy = lineY + 34 + titleRow + 8
         if (detail) els.push(textEl(ctx, { x, y: dy, w: colW - 28, h: Math.max(28, H - margin - dy), text: detail, fontSize: 18, color: theme.muted, lineHeight: 1.35 }))
       })
       break

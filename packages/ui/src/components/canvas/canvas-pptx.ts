@@ -94,10 +94,21 @@ interface ShapeCtx {
   imageRel: (elementId: string) => string | undefined
 }
 
+/**
+ * `typeface` plus the font's class for a stack ("\"Fraunces\", Georgia, serif"): PowerPoint draws
+ * the named face where it is installed and otherwise substitutes one of the same class (serif, sans
+ * or monospace) by `pitchFamily`, so a kit face falls back to a like face, not to Calibri.
+ */
+export function pptxTypeface(stack: string): string {
+  const generic = stack.toLowerCase()
+  const pitch = /\bmonospace\b/.test(generic) ? 49 : /(^|[\s,])serif\b/.test(generic) ? 18 : /\bsans-serif\b/.test(generic) ? 34 : undefined
+  return `typeface="${esc(primaryFontName(stack))}"${pitch !== undefined ? ` pitchFamily="${pitch}" charset="0"` : ''}`
+}
+
 function runProps(props: { size: number; color: string; bold?: boolean; italic?: boolean; font: string; opacity?: number; caps?: boolean; tracking?: number }): string {
   // Letter-spacing in hundredths of a point: em × the size in points × 100
   const spc = props.tracking ? ` spc="${Math.round(props.tracking * props.size * 0.75 * 100)}"` : ''
-  return `<a:rPr lang="en-US" sz="${fontSz(props.size)}"${props.bold ? ' b="1"' : ''}${props.italic ? ' i="1"' : ''}${props.caps ? ' cap="all"' : ''}${spc} dirty="0">${solidFill(props.color, props.opacity)}<a:latin typeface="${esc(props.font)}"/><a:cs typeface="${esc(props.font)}"/></a:rPr>`
+  return `<a:rPr lang="en-US" sz="${fontSz(props.size)}"${props.bold ? ' b="1"' : ''}${props.italic ? ' i="1"' : ''}${props.caps ? ' cap="all"' : ''}${spc} dirty="0">${solidFill(props.color, props.opacity)}<a:latin ${pptxTypeface(props.font)}/><a:cs ${pptxTypeface(props.font)}/></a:rPr>`
 }
 
 /** PowerPoint draws bold or not: a weight of 600 and more is bold. */
@@ -124,7 +135,7 @@ function textBody(el: TextElement, ctx: ShapeCtx, autofit = true): string {
     } else {
       pPr = `<a:pPr algn="${ALGN[el.align]}">${spacing}<a:buNone/></a:pPr>`
     }
-    const rPr = runProps({ size, color: el.color, bold: isBold(el), italic: el.italic, font: el.fontFamily ? primaryFontName(el.fontFamily) : ctx.font, opacity: el.opacity, caps: el.caps, tracking: el.tracking })
+    const rPr = runProps({ size, color: el.color, bold: isBold(el), italic: el.italic, font: el.fontFamily ?? ctx.font, opacity: el.opacity, caps: el.caps, tracking: el.tracking })
     const run = p.text ? `<a:r>${rPr}<a:t>${esc(p.text)}</a:t></a:r>` : ''
     return `<a:p>${pPr}${run}<a:endParaRPr lang="en-US" sz="${fontSz(size)}" dirty="0"/></a:p>`
   })
@@ -224,10 +235,10 @@ function themeXml(canvas: CompiledCanvas, name: string): string {
   const hex = (c: string) => c.replace('#', '').slice(0, 6)
   const accents = [t.accent, ...t.palette.filter(c => c !== t.accent)].slice(0, 6)
   while (accents.length < 6) accents.push(t.accent)
-  const font = esc(primaryFontName(t.fontFamily))
-  const major = esc(primaryFontName(t.displayFont ?? t.fontFamily))
+  const font = pptxTypeface(t.fontFamily)
+  const major = pptxTypeface(t.displayFont ?? t.fontFamily)
   const solid = (v: string) => `<a:solidFill><a:schemeClr val="${v}"/></a:solidFill>`
-  return `${XML_HEAD}<a:theme xmlns:a="${NS_A}" name="${esc(name)}"><a:themeElements><a:clrScheme name="Canvas"><a:dk1><a:srgbClr val="${hex(t.foreground)}"/></a:dk1><a:lt1><a:srgbClr val="${hex(t.background)}"/></a:lt1><a:dk2><a:srgbClr val="${hex(t.muted)}"/></a:dk2><a:lt2><a:srgbClr val="${hex(t.surface)}"/></a:lt2>${accents.map((c, i) => `<a:accent${i + 1}><a:srgbClr val="${hex(c)}"/></a:accent${i + 1}>`).join('')}<a:hlink><a:srgbClr val="${hex(t.accent)}"/></a:hlink><a:folHlink><a:srgbClr val="${hex(t.muted)}"/></a:folHlink></a:clrScheme><a:fontScheme name="Canvas"><a:majorFont><a:latin typeface="${major}"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="${font}"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="Canvas"><a:fillStyleLst>${solid('phClr')}${solid('phClr')}${solid('phClr')}</a:fillStyleLst><a:lnStyleLst><a:ln w="6350">${solid('phClr')}</a:ln><a:ln w="12700">${solid('phClr')}</a:ln><a:ln w="19050">${solid('phClr')}</a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst>${solid('phClr')}${solid('phClr')}${solid('phClr')}</a:bgFillStyleLst></a:fmtScheme></a:themeElements><a:objectDefaults/><a:extraClrSchemeLst/></a:theme>`
+  return `${XML_HEAD}<a:theme xmlns:a="${NS_A}" name="${esc(name)}"><a:themeElements><a:clrScheme name="Canvas"><a:dk1><a:srgbClr val="${hex(t.foreground)}"/></a:dk1><a:lt1><a:srgbClr val="${hex(t.background)}"/></a:lt1><a:dk2><a:srgbClr val="${hex(t.muted)}"/></a:dk2><a:lt2><a:srgbClr val="${hex(t.surface)}"/></a:lt2>${accents.map((c, i) => `<a:accent${i + 1}><a:srgbClr val="${hex(c)}"/></a:accent${i + 1}>`).join('')}<a:hlink><a:srgbClr val="${hex(t.accent)}"/></a:hlink><a:folHlink><a:srgbClr val="${hex(t.muted)}"/></a:folHlink></a:clrScheme><a:fontScheme name="Canvas"><a:majorFont><a:latin ${major}/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin ${font}/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="Canvas"><a:fillStyleLst>${solid('phClr')}${solid('phClr')}${solid('phClr')}</a:fillStyleLst><a:lnStyleLst><a:ln w="6350">${solid('phClr')}</a:ln><a:ln w="12700">${solid('phClr')}</a:ln><a:ln w="19050">${solid('phClr')}</a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst>${solid('phClr')}${solid('phClr')}${solid('phClr')}</a:bgFillStyleLst></a:fmtScheme></a:themeElements><a:objectDefaults/><a:extraClrSchemeLst/></a:theme>`
 }
 
 function slideMasterXml(): string {
@@ -264,7 +275,7 @@ export function buildPptx(canvas: CompiledCanvas, options: PptxOptions = {}): Ui
   const clampPx = (v: number) => Math.min(MAX_SLIDE_EMU, Math.max(MIN_SLIDE_EMU, emu(v))) / EMU_PER_PX
   const slideW = clampPx(first.width)
   const slideH = clampPx(first.height)
-  const font = primaryFontName(canvas.theme.fontFamily)
+  const font = canvas.theme.fontFamily
   const files: Record<string, Uint8Array> = {}
   const put = (path: string, xml: string) => { files[path] = strToU8(xml) }
   const contentOverrides: string[] = []
