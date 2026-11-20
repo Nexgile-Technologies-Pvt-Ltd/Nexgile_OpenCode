@@ -347,7 +347,7 @@ async function writeNew(dir: string, name: string, bytes: Uint8Array): Promise<s
 }
 
 /** The offline document of an html artifact: its page with read-only rows (ART-46), the kit inlined (ART-09). */
-async function offlineHtmlDocument(deps: ExportArtifactDeps, config: ArtifactConfig, version: number): Promise<string> {
+export async function offlineHtmlDocument(deps: Pick<ExportArtifactDeps, 'workspace' | 'service'>, config: ArtifactConfig, version: number): Promise<string> {
   const { pageHtmlForExport } = await import('./capabilities')
   const html = await pageHtmlForExport(deps.workspace, config.id, version, deps.service)
   const { bundledArtifactKitStore, inlineArtifactKit, kitReaderOf } = await import('@nexgile/shared/artifacts/kit')
@@ -364,7 +364,7 @@ async function offlineHtmlDocument(deps: ExportArtifactDeps, config: ArtifactCon
   }).html
 }
 
-async function dataStore(rootPath: string, id: string): Promise<{ series: Record<string, unknown> } | undefined> {
+export async function dataStore(rootPath: string, id: string): Promise<{ series: Record<string, unknown> } | undefined> {
   const { artifactPaths } = await import('@nexgile/shared/artifacts/store')
   try {
     const snapshot = JSON.parse(await readFile(join(artifactPaths(rootPath, id).data, 'snapshot.json'), 'utf8')) as { series?: unknown }

@@ -218,6 +218,8 @@ test('export.formats=["pdf"], retention of 30 days, and deleting a project keeps
   await expect(window.getByRole('menuitem', { name: 'PDF' })).toBeVisible()
   await expect(window.getByTestId('artifact-export-to-folder')).toBeVisible()
   await expect(window.getByTestId('artifact-export-to-library')).toHaveCount(0)
+  // A copy is a format of its own (ART-41): not listed, so not offered
+  await expect(window.getByTestId('artifact-send-copy')).toHaveCount(0)
   await expect(window.getByRole('menuitem')).toHaveCount(2)
   await shot(window, 'art37-export-pdf-only')
   await window.keyboard.press('Escape')

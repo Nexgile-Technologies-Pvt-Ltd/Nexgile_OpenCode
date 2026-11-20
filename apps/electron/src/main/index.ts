@@ -123,7 +123,7 @@ import { ensureToolIcons, ensurePresetThemes } from '@nexgile/shared/config'
 import { setBundledAssetsRoot } from '@nexgile/shared/utils'
 import { initializeBackendHostRuntime } from '@nexgile/shared/agent/backend'
 import { setPowerShellValidatorRoot } from '@nexgile/shared/agent'
-import { handleDeepLink } from './deep-link'
+import { handleDeepLink, isSharedArtifactPath, openSharedArtifactFile } from './deep-link'
 import { initBackgroundMode, onBackgroundSettingsChanged, setBackgroundSettings, shouldKeepRunningInBackground, wasLaunchedAtLogin } from './background'
 import { createAppTray, destroyAppTray, refreshAppTray } from './tray'
 import { getSchedulesPaused } from '@nexgile/shared/config/storage'
@@ -298,6 +298,23 @@ void applyConfiguredProxySettings()
 // Must happen before app.whenReady() — Electron requires early scheme registration.
 registerThumbnailScheme()
 
+// ART-41: shared artifact files the system opened the app with (double-click, Open With). On Windows
+// and Linux a cold start has the path in argv; macOS delivers it through open-file instead.
+const pendingSharedArtifactFiles: string[] = process.platform === 'darwin' ? [] : process.argv.slice(1).filter(isSharedArtifactPath)
+
+function openSharedArtifact(path: string): void {
+  if (!windowManager || !openSharedArtifactFile(path, windowManager, moduleSink ?? undefined, moduleClientResolver ?? undefined)) {
+    pendingSharedArtifactFiles.push(path)
+  }
+}
+
+app.on('open-file', (event, path) => {
+  if (!isSharedArtifactPath(path)) return
+  event.preventDefault()
+  mainLog.info('Opening shared artifact file:', path)
+  openSharedArtifact(path)
+})
+
 // Handle deeplink on macOS (when app is already running)
 app.on('open-url', (event, url) => {
   event.preventDefault()
@@ -322,7 +339,10 @@ if (!gotTheLock) {
     // Someone tried to run a second instance, we should focus our window.
     // On Windows/Linux, the deeplink is in commandLine
     const url = commandLine.find(arg => arg.startsWith(`${DEEPLINK_SCHEME}://`))
-    if (url && windowManager) {
+    const sharedFiles = commandLine.slice(1).filter(isSharedArtifactPath)
+    if (sharedFiles.length > 0 && windowManager) {
+      sharedFiles.forEach(openSharedArtifact)
+    } else if (url && windowManager) {
       mainLog.info('Received deeplink from second instance:', url)
       handleDeepLink(url, windowManager, moduleSink ?? undefined, moduleClientResolver ?? undefined).catch(err => {
         mainLog.error('Failed to handle deep link:', err)
@@ -1035,6 +1055,9 @@ app.whenReady().then(async () => {
     } else {
       mainLog.info('[auto-update] Skipping auto-update in dev mode')
     }
+
+    // Shared artifact files the app was opened with
+    for (const path of pendingSharedArtifactFiles.splice(0)) openSharedArtifact(path)
 
     // Process pending deep link from cold start
     if (pendingDeepLink) {

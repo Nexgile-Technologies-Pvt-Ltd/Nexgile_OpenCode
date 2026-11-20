@@ -22,6 +22,7 @@ import {
   ArrowUpDown,
   Copy,
   ExternalLink,
+  FolderInput,
   LayoutGrid,
   Layers,
   List,
@@ -70,6 +71,9 @@ import {
 import { artifactTypeIcon } from './artifact-icons'
 import { allowedArtifactExportersFor } from './artifact-exporters'
 import { ArtifactExportMenuItems } from './ArtifactExportMenu'
+import { useArtifactShareMenu } from './useArtifactShareMenu'
+import { useSharedArtifactDrop } from './ArtifactShare'
+import { openSharedArtifactsFromDialog } from './artifact-share'
 import { PLAIN_EXPORT_MENU_PARTS } from './artifact-export-ui'
 import type { ArtifactExportDestination } from '@nexgile/shared/artifacts/export-formats'
 import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
@@ -197,6 +201,8 @@ export function ArtifactsGallery() {
   const [state, setState] = useGalleryState(activeWorkspaceId)
   // ART-37: with artifacts off the gallery shows what exists, read-only, under a banner
   const policy = useArtifactsPolicy()
+  // ART-41: shared artifact files dropped on the gallery open under Shared with you
+  const sharedDrop = useSharedArtifactDrop(policy.enabled ? activeWorkspaceId : null)
   const scrollRef = React.useRef<HTMLDivElement | null>(null)
 
   const counts = React.useMemo(() => tabCounts(artifacts), [artifacts])
@@ -394,7 +400,7 @@ export function ArtifactsGallery() {
 
   return (
     // Tab walks the gallery's controls one by one (data-tab-scope="local"), not the app's zones
-    <div className="flex h-full flex-col" data-testid="artifacts-gallery" data-view={state.view} data-tab-scope="local">
+    <div className="relative flex h-full flex-col" data-testid="artifacts-gallery" data-view={state.view} data-tab-scope="local" {...sharedDrop.handlers}>
       <div
         data-panel-header=""
         className="flex h-12 shrink-0 items-center gap-2 px-gutter"
@@ -402,7 +408,21 @@ export function ArtifactsGallery() {
       >
         <h1 className="truncate text-label-lg font-semibold">{t('sidebar.artifacts')}</h1>
         <span className="text-label-sm tabular-nums text-tertiary" data-testid="artifacts-gallery-count">{items.length}</span>
+        {/* ART-41: a .nexgile-artifact file someone sent (it can also be dropped here) */}
+        {activeWorkspaceId && policy.enabled && (
+          <Button
+            type="button"
+            variant="ghost"
+            className="ml-auto h-7 gap-1.5 px-2 text-label-sm text-secondary"
+            onClick={() => void openSharedArtifactsFromDialog(activeWorkspaceId)}
+            data-testid="artifacts-open-shared"
+          >
+            <FolderInput className="size-3.5" aria-hidden />
+            {t('artifacts.share.openShared')}
+          </Button>
+        )}
       </div>
+      {sharedDrop.overlay}
       {!policy.enabled && (
         <div role="status" className="mx-gutter mb-2 rounded-md border border-default bg-sunken px-3 py-2 text-label text-secondary" data-testid="artifacts-gallery-off">
           {t(policy.managed.includes('enabled') ? 'artifacts.gallery.offByOrganisation' : 'artifacts.gallery.offInSettings')}
@@ -650,6 +670,8 @@ function GalleryItemMenu({ artifact, workspaceId, onOpen, onRename, onDelete, cl
   const exporters = allowedArtifactExportersFor(artifact.type, policy, artifact.language)
   const extension = artifactDownloadExtension(artifact.type, artifact.language)
   const canDownload = isExportFormatAllowed(policy, extension)
+  // ART-41: Send a copy… and Publish to Claude, of the current version
+  const shareMenu = useArtifactShareMenu(workspaceId, artifact, artifact.currentVersion)
   // ART-37: read-only while artifacts are off (or its type is not allowed): no rename or duplicate
   const writable = policy.enabled && (policy.allowedTypes as string[]).includes(artifact.type)
   const fail = (key: string) => (err: unknown) =>
@@ -735,6 +757,7 @@ function GalleryItemMenu({ artifact, workspaceId, onOpen, onRename, onDelete, cl
               exporters={exporters}
               download={canDownload ? { extension, run: () => void download() } : undefined}
               onExport={(id, destination) => void runExport(id, destination)}
+              {...shareMenu}
             />
           </DropdownMenuSubContent>
         </DropdownMenuSub>

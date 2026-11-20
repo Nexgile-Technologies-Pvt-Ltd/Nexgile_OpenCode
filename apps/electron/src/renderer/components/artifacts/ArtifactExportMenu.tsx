@@ -9,7 +9,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Download, FolderInput, Library, Upload } from 'lucide-react'
+import { Download, FolderInput, Globe, Library, Send, Upload } from 'lucide-react'
 import type { ArtifactConfig } from '@nexgile/core/types'
 import { artifactProjectId } from '@nexgile/shared/artifacts/retention'
 import type { ArtifactExportDestination } from '@nexgile/shared/artifacts/export-formats'
@@ -34,9 +34,13 @@ export interface ArtifactExportMenuItemsProps {
   download?: { extension: string; run: () => void }
   disabled?: boolean
   onExport: (exporterId: string, destination: ArtifactExportDestination) => void
+  /** ART-41: Send a copy… (a .nexgile-artifact file), when the policy lets copies leave */
+  share?: () => void
+  /** ART-41: Publish to Claude, for a type that draws as a page; `reason` says why it is unavailable */
+  publish?: { reason?: string; published?: boolean; run: () => void }
 }
 
-export function ArtifactExportMenuItems({ parts, artifact, exporters, download, disabled, onExport }: ArtifactExportMenuItemsProps) {
+export function ArtifactExportMenuItems({ parts, artifact, exporters, download, disabled, onExport, share, publish }: ArtifactExportMenuItemsProps) {
   const { t } = useTranslation()
   const { Item, Separator, Sub, SubTrigger, SubContent } = parts
   const label = (exporter: ArtifactExporter) => t(exporter.labelKey, exporter.labelValues?.(artifact) ?? {})
@@ -89,6 +93,27 @@ export function ArtifactExportMenuItems({ parts, artifact, exporters, download, 
             ))}
           </SubContent>
         </Sub>
+      )}
+      {(share || publish) && <Separator />}
+      {share && (
+        <Item disabled={disabled} onSelect={() => share()} data-testid="artifact-send-copy">
+          <Send />
+          {t('artifacts.share.sendCopyMenu')}
+        </Item>
+      )}
+      {publish && (
+        <Item
+          disabled={disabled || Boolean(publish.reason)}
+          onSelect={() => publish.run()}
+          data-testid="artifact-publish-claude"
+          data-unavailable={publish.reason ? 'true' : undefined}
+        >
+          <Globe />
+          <span className="flex min-w-0 flex-col">
+            <span>{publish.published ? t('artifacts.share.republish') : t('artifacts.share.publish')}</span>
+            {publish.reason && <span className="text-label-sm text-tertiary" data-testid="artifact-publish-claude-reason">{publish.reason}</span>}
+          </span>
+        </Item>
       )}
     </>
   )

@@ -47,6 +47,7 @@ import {
 import { artifactTypeIcon, artifactTypeTint } from './artifact-icons'
 import { allowedArtifactExportersFor } from './artifact-exporters'
 import { ArtifactExportMenuItems } from './ArtifactExportMenu'
+import { useArtifactShareMenu } from './useArtifactShareMenu'
 import { STYLED_EXPORT_MENU_PARTS, copyArtifactToClipboard } from './artifact-export-ui'
 import type { ArtifactExportDestination } from '@nexgile/shared/artifacts/export-formats'
 import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
@@ -237,6 +238,8 @@ function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, 
   const exporters = allowedArtifactExportersFor(type, policy, config?.language)
   const canDownload = isExportFormatAllowed(policy, extension)
   const writable = policy.enabled && (policy.allowedTypes as string[]).includes(type)
+  // ART-41: Send a copy… and Publish to Claude, of the version the card shows
+  const shareMenu = useArtifactShareMenu(activeWorkspaceId, config, card.version)
   const runExport = React.useCallback(async (exporterId: string, destination: ArtifactExportDestination = 'download') => {
     if (!activeWorkspaceId || !config || shown.status !== 'ready') return
     const exporter = exporters.find(e => e.id === exporterId)
@@ -336,6 +339,7 @@ function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, 
                     download={canDownload ? { extension, run: () => void download() } : undefined}
                     disabled={content === null}
                     onExport={(id, destination) => void runExport(id, destination)}
+                    {...shareMenu}
                   />
                 )}
                 <StyledDropdownMenuSeparator />

@@ -131,6 +131,7 @@
     "./artifacts/retention": "./src/artifacts/retention.ts",
     "./artifacts/code-extensions": "./src/artifacts/code-extensions.ts",
     "./artifacts/export-formats": "./src/artifacts/export-formats.ts",
+    "./artifacts/bundle": "./src/artifacts/bundle.ts",
     "./artifacts/rows": "./src/artifacts/rows.ts",
     "./artifacts/project-files": "./src/artifacts/project-files.ts",
     "./artifacts/validation": "./src/artifacts/validation.ts",

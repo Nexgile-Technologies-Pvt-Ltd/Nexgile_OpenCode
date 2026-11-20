@@ -19,6 +19,9 @@ import type {
   ArtifactUpdateRequest,
   ArtifactVersion,
   ArtifactVersionResult,
+  ArtifactImportResult,
+  ArtifactShareRequest,
+  ArtifactShareResult,
 } from '@nexgile/core/types'
 import type { ArtifactDraft, ArtifactDraftMerge, ArtifactDraftState } from '@nexgile/core/types'
 import { artifactDraftState, discardArtifactDraft, mergeArtifactDraft, readArtifactDraft, saveArtifactDraft } from '@nexgile/shared/artifacts/drafts'
@@ -31,6 +34,11 @@ export { setArtifactVisualExporter } from '../../artifacts/export'
 export { setArtifactRenderChecker } from '../../artifacts/render-check'
 import { ARTIFACT_EXPORT_DESTINATIONS, type ArtifactCopyResult, type ArtifactExportRequest, type ArtifactExportResult } from '@nexgile/shared/artifacts/export-formats'
 import { officeFileToArtifactInput } from '../../artifacts/office-import'
+import { ArtifactShareError, importArtifactBundle, shareArtifact } from '../../artifacts/share'
+import { artifactStandaloneHtml } from '../../artifacts/publish-claude'
+import { ARTIFACT_BUNDLE_EXTENSION, ARTIFACT_BUNDLE_LIMITS, isClaudePublishableType } from '@nexgile/shared/artifacts/bundle'
+import { requestClientOpenFileDialog } from '@nexgile/server-core/transport'
+import { readFile as readFileAsync, stat as statAsync } from 'node:fs/promises'
 import { validateFilePath } from '@nexgile/server-core/handlers'
 import { getWorkbenchAllowedDirs } from './workbench'
 import type { HandlerDeps } from '../handler-deps'
@@ -111,6 +119,10 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.EXPORT,
   RPC_CHANNELS.artifacts.COPY,
   RPC_CHANNELS.artifacts.IMPORT_OFFICE_FILE,
+  RPC_CHANNELS.artifacts.SHARE,
+  RPC_CHANNELS.artifacts.IMPORT_SHARED,
+  RPC_CHANNELS.artifacts.OPEN_SHARED_FILE,
+  RPC_CHANNELS.artifacts.PUBLISH_CLAUDE,
   RPC_CHANNELS.artifacts.SAVE_FROM_CHAT,
   RPC_CHANNELS.artifacts.GET_THUMBNAIL,
   RPC_CHANNELS.artifacts.GET_DATA,
@@ -588,6 +600,132 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       return { config: written.config, dropped }
     },
   )
+
+  // ART-41: Send a copy (a .nexgile-artifact file the renderer saves where the person picks)
+  server.handle(RPC_CHANNELS.artifacts.SHARE, async (_ctx, workspaceId: string, request: ArtifactShareRequest): Promise<ArtifactShareResult> => {
+    if (!request || typeof request.id !== 'string' || !isArtifactId(request.id)) throw new Error('Name the artifact to send.')
+    const { loadPreferences } = await import('@nexgile/shared/config/preferences')
+    return shareArtifact(
+      {
+        id: request.id,
+        ...(typeof request.version === 'number' ? { version: request.version } : {}),
+        includeName: request.includeName === true,
+        includeComments: request.includeComments === true,
+      },
+      { workspace: workspaceOf(workspaceId), service, policy: getArtifactsPolicyState(), senderName: () => loadPreferences().name },
+    )
+  })
+
+  /** Opens one shared artifact file's bytes into the workspace (in a project when one is named). */
+  async function openShared(workspaceId: string, bytes: Uint8Array, fileName: string, project?: string): Promise<ArtifactImportResult> {
+    // A project named by id or slug: its id goes on the artifact
+    let projectId: string | undefined
+    if (project) {
+      const { loadProject, loadProjectById } = await import('@nexgile/shared/projects')
+      const root = workspaceOf(workspaceId).rootPath
+      projectId = (loadProjectById(root, project) ?? loadProject(root, project))?.config.id
+      if (!projectId) throw new Error(`There is no project "${project}".`)
+    }
+    const writer: ArtifactWriter = projectId ? { kind: 'user', facts: { sessionId: '', projectId } } : { kind: 'user' }
+    return importArtifactBundle(bytes, fileName, { workspace: workspaceOf(workspaceId), service, policy: getArtifactsPolicyState(), writer })
+  }
+
+  /** A shared artifact file on disk: only a `.nexgile-artifact` file, at most the bundle's size. */
+  async function readSharedFile(path: string): Promise<Uint8Array> {
+    if (typeof path !== 'string' || !isAbsolute(path) || !path.toLowerCase().endsWith(`.${ARTIFACT_BUNDLE_EXTENSION}`)) {
+      throw new ArtifactShareError('unreadable', `Only a .${ARTIFACT_BUNDLE_EXTENSION} file can be opened as a shared artifact.`)
+    }
+    const info = await statAsync(path).catch(() => null)
+    if (!info?.isFile()) throw new ArtifactShareError('unreadable', `There is no file ${path}.`)
+    if (info.size > ARTIFACT_BUNDLE_LIMITS.maxFileBytes) {
+      throw new ArtifactShareError('unreadable', `This shared artifact is too large to open (${Math.ceil(info.size / 1024 / 1024)} MB; the limit is ${ARTIFACT_BUNDLE_LIMITS.maxFileBytes / 1024 / 1024} MB).`)
+    }
+    return new Uint8Array(await readFileAsync(path))
+  }
+
+  // ART-41: a shared artifact file opened (File → Open, the file opened from the system, or dropped on the gallery)
+  server.handle(
+    RPC_CHANNELS.artifacts.IMPORT_SHARED,
+    async (_ctx, workspaceId: string, source: { path?: string; base64?: string; fileName?: string }, options?: { projectId?: string }): Promise<ArtifactImportResult> => {
+      const projectId = typeof options?.projectId === 'string' && options.projectId ? options.projectId : undefined
+      if (source && typeof source.path === 'string') {
+        return openShared(workspaceId, await readSharedFile(source.path), source.path, projectId)
+      }
+      if (!source || typeof source.base64 !== 'string' || typeof source.fileName !== 'string') throw new Error('Name the shared artifact file to open.')
+      // base64 is 4/3 of the bytes: refuse before decoding what could not be a bundle
+      if (source.base64.length > Math.ceil(ARTIFACT_BUNDLE_LIMITS.maxFileBytes / 3) * 4 + 4) {
+        throw new ArtifactShareError('unreadable', `This shared artifact is too large to open (the limit is ${ARTIFACT_BUNDLE_LIMITS.maxFileBytes / 1024 / 1024} MB).`)
+      }
+      return openShared(workspaceId, new Uint8Array(Buffer.from(source.base64, 'base64')), source.fileName, projectId)
+    },
+  )
+
+  // ART-41: File → Open Shared Artifact…: the person picks the files here, then each is opened
+  server.handle(
+    RPC_CHANNELS.artifacts.OPEN_SHARED_FILE,
+    async (ctx, workspaceId: string): Promise<Array<{ file: string; result?: ArtifactImportResult; error?: string }>> => {
+      const picked = await requestClientOpenFileDialog(server, ctx.clientId, {
+        properties: ['openFile', 'multiSelections'],
+        filters: [{ name: 'Shared artifact', extensions: [ARTIFACT_BUNDLE_EXTENSION] }],
+      })
+      if (picked.canceled) return []
+      const opened: Array<{ file: string; result?: ArtifactImportResult; error?: string }> = []
+      for (const path of picked.filePaths) {
+        try {
+          opened.push({ file: path, result: await openShared(workspaceId, await readSharedFile(path), path) })
+        } catch (error) {
+          opened.push({ file: path, error: error instanceof Error ? error.message : String(error) })
+        }
+      }
+      return opened
+    },
+  )
+
+  // ART-41: Publish to Claude for every type that draws as a page
+  server.handle(RPC_CHANNELS.artifacts.PUBLISH_CLAUDE, async (_ctx, workspaceId: string, id: string, n?: number): Promise<ArtifactConfig> => {
+    const workspace = workspaceOf(workspaceId)
+    const { ClaudeArtifactError, CLAUDE_ARTIFACT_AUTH_REQUIRED_MESSAGE, publishHtmlAsClaudeArtifact } = await import('@nexgile/shared/pages/claude-artifact')
+    const policy = getArtifactsPolicyState()
+    if (!policy.enabled) throw new ClaudeArtifactError('ARTIFACT_UNAVAILABLE', 'Artifacts are turned off, so nothing can be published to claude.ai.')
+    if (!policy.publishToClaude) throw new ClaudeArtifactError('ARTIFACT_UNAVAILABLE', 'Your organisation does not allow publishing to claude.ai.')
+    const read = await service.getVersion(workspace, id, typeof n === 'number' ? n : undefined)
+    if ('error' in read) throw new Error(`Version ${read.version} of "${read.config.name}" cannot be read.`)
+    const { config, content } = read
+    if (!isClaudePublishableType(config.type)) throw new ClaudeArtifactError('ARTIFACT_UNAVAILABLE', `A ${config.type} artifact cannot be published to Claude.`)
+    const secrets = await checkArtifactVersionSecrets(workspace.rootPath, config.id, read.version.n)
+    if (secrets.message) throw new Error(secrets.message.replace('then export again', 'then publish again'))
+
+    const { getLlmConnections, getDefaultLlmConnection, getMiniModel, getDefaultSummarizationModel, findClaudeArtifactConnection, resolveAuthEnvVars } =
+      await import('@nexgile/shared/config')
+    const connection = findClaudeArtifactConnection(getLlmConnections(), getDefaultLlmConnection())
+    if (!connection) throw new ClaudeArtifactError('ARTIFACT_UNAVAILABLE', 'Connect a Claude account in Settings → AI to publish artifacts.')
+    const { getCredentialManager } = await import('@nexgile/shared/credentials')
+    const { getValidClaudeOAuthToken } = await import('@nexgile/shared/auth')
+    const auth = await resolveAuthEnvVars(connection, connection.slug, getCredentialManager(), getValidClaudeOAuthToken)
+    if (!auth.success) throw new ClaudeArtifactError('ARTIFACT_AUTH_REQUIRED', CLAUDE_ARTIFACT_AUTH_REQUIRED_MESSAGE)
+
+    const html = await artifactStandaloneHtml({ workspace, service }, config, read.version.n, content)
+    const published = await publishHtmlAsClaudeArtifact({
+      html,
+      fileStem: config.id,
+      title: config.name,
+      ...(config.description ? { description: config.description } : {}),
+      ...(config.claudeArtifact ? { existingUrl: config.claudeArtifact.url } : {}),
+      model: getMiniModel(connection) ?? getDefaultSummarizationModel(),
+      authEnv: auth.envVars,
+    })
+    const now = new Date().toISOString()
+    return service.changeRecord(workspace, config.id, (current) => ({
+      ...current,
+      claudeArtifact: {
+        url: published.url,
+        ...(published.artifactId ?? current.claudeArtifact?.artifactId ? { artifactId: published.artifactId ?? current.claudeArtifact?.artifactId } : {}),
+        version: read.version.n,
+        publishedAt: current.claudeArtifact?.publishedAt ?? now,
+        updatedAt: now,
+      },
+    }))
+  })
 
   // Drafts (ART-39): the person's unsaved edits, written by the editor every few seconds.
   server.handle(RPC_CHANNELS.artifacts.GET_DRAFT, async (_ctx, workspaceId: string, id: string): Promise<ArtifactDraftState | null> => {

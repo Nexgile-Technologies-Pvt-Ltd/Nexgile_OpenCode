@@ -82,6 +82,7 @@ import {
 import { sessionMetaMapAtom, updateSessionMetaAtom, type SessionMeta } from '@/atoms/sessions'
 import { sourcesAtom } from '@/atoms/sources'
 import { MCP_INSTALL_ACTION, requestMcpInstall } from '@/lib/mcp-install-request'
+import { OPEN_SHARED_ARTIFACT_ACTION, requestOpenSharedArtifact } from '@/components/artifacts/artifact-share'
 import { skillsAtom } from '@/atoms/skills'
 import {
   panelStackAtom,
@@ -1138,6 +1139,11 @@ export function NavigationProvider({
       // nexgilecode://mcp/install (#69): ask before installing, never navigate
       if (nav.action === MCP_INSTALL_ACTION) {
         requestMcpInstall({ name: nav.actionParams?.name, config: nav.actionParams?.config })
+        return
+      }
+      // ART-41: a shared artifact file the system opened the app with (sent only by the main process)
+      if (nav.action === OPEN_SHARED_ARTIFACT_ACTION) {
+        if (nav.actionParams?.path) requestOpenSharedArtifact(nav.actionParams.path)
         return
       }
 

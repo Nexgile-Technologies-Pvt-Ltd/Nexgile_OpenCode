@@ -212,6 +212,65 @@ export interface ArtifactConfig {
    * says "Project deleted". Its name then, and when.
    */
   projectDeleted?: { name: string; at: string };
+  /**
+   * ART-41: set the first time the person sends a copy (Send a copy). Every copy of this artifact
+   * carries it, so the receiver adds a newer copy as a version rather than a second artifact.
+   */
+  shareId?: string;
+  /** ART-41: an artifact opened from a `.nexgile-artifact` file: which share, and the sender's version it holds. */
+  shared?: ArtifactSharedFrom;
+  /** ART-41: where it was published on claude.ai (Publish to Claude), and which version. */
+  claudeArtifact?: ArtifactClaudePublication;
+}
+
+/** ART-41: what an artifact opened from a shared file remembers of it. */
+export interface ArtifactSharedFrom {
+  shareId: string;
+  /** The sender's version number this artifact's latest import holds. */
+  version: number;
+  /** The sender's name, when they included it. */
+  from?: string;
+  /** The file it was opened from (its name only). */
+  file: string;
+  /** When it was opened (ISO). */
+  at: string;
+}
+
+/** ART-41: an artifact published to claude.ai. */
+export interface ArtifactClaudePublication {
+  url: string;
+  artifactId?: string;
+  /** The version published last. */
+  version: number;
+  publishedAt: string;
+  updatedAt: string;
+}
+
+/** ART-41: the result of opening a shared artifact file. */
+export interface ArtifactImportResult {
+  config: ArtifactConfig;
+  /** `created`: a new artifact; `updated`: a newer copy added a version; `unchanged`: this copy was opened before. */
+  status: 'created' | 'updated' | 'unchanged';
+  /** The local version that holds the copy. */
+  version: number;
+}
+
+/** ART-41: Send a copy's choices. */
+export interface ArtifactShareRequest {
+  id: string;
+  /** The version to send (the current one when absent). */
+  version?: number;
+  /** Put the sender's name (Settings → Preferences) in the file. */
+  includeName?: boolean;
+  includeComments?: boolean;
+}
+
+/** ART-41: the file Send a copy made, for the renderer to save where the person picks. */
+export interface ArtifactShareResult {
+  fileName: string;
+  base64: string;
+  version: number;
+  sizeBytes: number;
 }
 
 /**

@@ -199,6 +199,8 @@ export const RPC_CHANNELS = {
     COPY: 'menu:copy',
     PASTE: 'menu:paste',
     SELECT_ALL: 'menu:selectAll',
+    /** ART-41: File → Open Shared Artifact… */
+    OPEN_SHARED_ARTIFACT: 'menu:openSharedArtifact',
   },
   deeplink: {
     NAVIGATE: 'deeplink:navigate',
@@ -1252,6 +1254,14 @@ export const RPC_CHANNELS = {
     COPY: 'artifacts:copy',
     /** Save as artifact on a .docx, .pptx or .xlsx file (ART-44): doc, slides or sheet, best effort */
     IMPORT_OFFICE_FILE: 'artifacts:importOfficeFile',
+    /** ART-41: Send a copy, a `.nexgile-artifact` file of one version for the renderer to save */
+    SHARE: 'artifacts:share',
+    /** ART-41: open a shared artifact file (a path, or a dropped file's bytes): Shared with you, or a newer version */
+    IMPORT_SHARED: 'artifacts:importShared',
+    /** ART-41: File → Open Shared Artifact…: the open dialog, then each chosen file opened */
+    OPEN_SHARED_FILE: 'artifacts:openSharedFile',
+    /** ART-41: Publish to Claude for html, doc, svg, mermaid, slides and data */
+    PUBLISH_CLAUDE: 'artifacts:publishClaude',
     /** Save as artifact on a chat answer or inline block (ART-31): the first save makes it, a save again its next version */
     SAVE_FROM_CHAT: 'artifacts:saveFromChat',
     /** Push to every window of the workspace: { id, version, change } after each write */

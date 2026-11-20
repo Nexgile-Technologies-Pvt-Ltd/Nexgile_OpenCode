@@ -620,6 +620,8 @@ export interface ElectronAPI {
 
   // Menu event listeners
   onMenuNewChat(callback: () => void): () => void
+  /** ART-41: File → Open Shared Artifact… */
+  onMenuOpenSharedArtifact(callback: () => void): () => void
   onMenuOpenSettings(callback: () => void): () => void
   onMenuKeyboardShortcuts(callback: () => void): () => void
   onMenuOpenOutput(callback: () => void): () => void
@@ -1734,6 +1736,14 @@ export interface ElectronAPI {
   /** Save as artifact on a chat answer or inline block (ART-31): makes the artifact, or its next version on a save again */
   saveArtifactFromChat(workspaceId: string, input: import('@nexgile/core/types').ArtifactSaveFromChatRequest): Promise<import('@nexgile/core/types').ArtifactSaveFromChatResult>
   importOfficeFileAsArtifact(workspaceId: string, path: string, sessionId?: string): Promise<{ config: import('@nexgile/core/types').ArtifactConfig; dropped: string[] }>
+  /** ART-41: Send a copy: the .nexgile-artifact file of one version, to save where the person picks */
+  shareArtifact(workspaceId: string, request: import('@nexgile/core/types').ArtifactShareRequest): Promise<import('@nexgile/core/types').ArtifactShareResult>
+  /** ART-41: open a shared artifact file (its path, or a dropped file's bytes), in a project when one is named */
+  importSharedArtifact(workspaceId: string, source: { path: string } | { base64: string; fileName: string }, options?: { projectId?: string }): Promise<import('@nexgile/core/types').ArtifactImportResult>
+  /** ART-41: File → Open Shared Artifact…: the open dialog, then each chosen file */
+  openSharedArtifactFiles(workspaceId: string): Promise<Array<{ file: string; result?: import('@nexgile/core/types').ArtifactImportResult; error?: string }>>
+  /** ART-41: Publish to Claude (html, doc, svg, mermaid, slides, data) */
+  publishArtifactToClaude(workspaceId: string, id: string, n?: number): Promise<import('@nexgile/core/types').ArtifactConfig>
   onArtifactsChanged(callback: (workspaceId: string, event: import('@nexgile/core/types').ArtifactChangedEvent) => void): () => void
   /** The gallery thumbnail of the current version (ART-28): data URLs per scheme, or null until one is captured. */
   getArtifactThumbnail(workspaceId: string, id: string): Promise<{ version: number; digest: string; light?: string; dark?: string } | null>

@@ -140,6 +140,7 @@ export const CHANNEL_MAP = {
 
   // Menu event listeners
   onMenuNewChat: listener(RPC_CHANNELS.menu.NEW_CHAT),
+  onMenuOpenSharedArtifact: listener(RPC_CHANNELS.menu.OPEN_SHARED_ARTIFACT),
   onMenuOpenSettings: listener(RPC_CHANNELS.menu.OPEN_SETTINGS),
   onMenuKeyboardShortcuts: listener(RPC_CHANNELS.menu.KEYBOARD_SHORTCUTS),
   onMenuOpenOutput: listener(RPC_CHANNELS.menu.OPEN_OUTPUT),
@@ -975,6 +976,10 @@ export const CHANNEL_MAP = {
   exportArtifact: invoke(RPC_CHANNELS.artifacts.EXPORT),
   copyArtifact: invoke(RPC_CHANNELS.artifacts.COPY),
   importOfficeFileAsArtifact: invoke(RPC_CHANNELS.artifacts.IMPORT_OFFICE_FILE),
+  shareArtifact: invoke(RPC_CHANNELS.artifacts.SHARE),
+  importSharedArtifact: invoke(RPC_CHANNELS.artifacts.IMPORT_SHARED),
+  openSharedArtifactFiles: invoke(RPC_CHANNELS.artifacts.OPEN_SHARED_FILE),
+  publishArtifactToClaude: invoke(RPC_CHANNELS.artifacts.PUBLISH_CLAUDE),
   saveArtifactFromChat: invoke(RPC_CHANNELS.artifacts.SAVE_FROM_CHAT),
   onArtifactsChanged: listener(RPC_CHANNELS.artifacts.CHANGED),
   getArtifactThumbnail: invoke(RPC_CHANNELS.artifacts.GET_THUMBNAIL),

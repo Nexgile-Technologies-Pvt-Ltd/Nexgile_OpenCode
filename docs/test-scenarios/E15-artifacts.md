@@ -942,15 +942,16 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 
 ## #274 [ART-41] Share: send a copy as a .nexgile-artifact file, "Shared with you", and Publish to Claude for every type
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** done on Linux. E2E `apps/electron/e2e/artifacts-share.e2e.ts` (two profiles); unit `packages/shared/src/artifacts/__tests__/bundle-art41.test.ts`, `packages/server-core/src/artifacts/__tests__/share.test.ts`, `apps/electron/src/main/__tests__/deep-link-routing.test.ts` › ART-41.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 274.1 | A bundle exported in profile A and imported in profile B shows under Shared with you, renders the same (screenshot compare), and carries no grants or session ids (zip inspected). | ⏳ Open |
-| 274.2 | Re-importing a newer copy adds a version. | ⏳ Open |
-| 274.3 | A bundle holding a key is refused at export. | ⏳ Open |
-| 274.4 | A malformed or oversized bundle is refused with a clear message; a zip with `../` paths is refused (zip-slip test). | ⏳ Open |
-| 274.5 | Publish without a Claude account shows the item disabled with the reason. | ⏳ Open |
+| 274.1 | A bundle exported in profile A and imported in profile B shows under Shared with you, renders the same (screenshot compare), and carries no grants or session ids (zip inspected). | ✅ e2e: Send a copy… from the viewer in profile A (name and comments chosen); the zip holds only manifest.json, artifact.json and content, without the session id, provenance, owner, capabilityGrants, sentTo or references; profile B opens it (Open shared…), toast "From Asha Rao. It is under Shared with you.", Shared with you lists 1 with the Shared badge, and the drawn document differs from A's by under 0.5% of pixels. A page with an approved capability is sent without its grant and opens with none. Unit: `share.test.ts` › Send a copy; a record carrying grants, owner or session ids reads only known fields |
+| 274.2 | Re-importing a newer copy adds a version. | ✅ e2e: A edits to v2 and sends again; opening it in B (Open shared…) says "Added version 2 of Launch plan" and the viewer shows v2 of 2; the same copy again says "You already have this copy" and adds nothing. Unit: `share.test.ts` › opening a copy |
+| 274.3 | A bundle holding a key is refused at export. | ✅ e2e: a version holding an AWS key is refused naming "line 3", never the key, and no file is written. Unit: `share.test.ts` (also refused when the organisation turned exports off) |
+| 274.4 | A malformed or oversized bundle is refused with a clear message; a zip with `../` paths is refused (zip-slip test). | ✅ e2e: a `../` zip is refused "outside its folder", a damaged one "damaged", a file of another kind "Only .nexgile-artifact files open here" (all dropped on the gallery); nothing is added. Unit: `bundle-art41.test.ts` › refusing (`../`, absolute, drive letter, backslash; over the file limit before reading; content over a version's limit; not a zip; truncated; malformed record; newer format) |
+| 274.5 | Publish without a Claude account shows the item disabled with the reason. | ✅ e2e: the viewer's Export menu shows Publish to Claude disabled with "Connect a Claude account in Settings → AI". Unit: `share.test.ts` › Publish to Claude: one standalone page per type (html, doc, svg, mermaid, slides, data; others refused). Publishing itself needs a Claude account and was not run here |
+| 274.6 | Corner: opening from the system | ✅ e2e: the app's `open-file` event (double-click, Open With) opens the page in B as imported, without its grant. Unit: a file the system opens the app with goes to the focused window as the open-shared-artifact action; a `nexgilecode://` link naming that action is refused, so a web page cannot make the app open a file |
 
 ## #275 [ART-42] Design artifacts: frames on a pan and zoom canvas, design rules, PNG, SVG and PPTX
 

@@ -88,6 +88,7 @@ import { PanelStackContainer } from "./PanelStackContainer"
 import { WorkbenchPane, getWorkbenchPaneWidth } from "@/components/workbench/WorkbenchPane"
 import { workbenchOpenAtom, workbenchStateAtom, toggleWorkbench, openFileInWorkbench } from "@/atoms/workbench"
 import { McpInstallHost } from "@/components/mcp/McpInstallHost"
+import { SendCopyDialogHost, SharedArtifactOpeningHost } from "@/components/artifacts/ArtifactShare"
 import { ProjectMcpReviewHost } from "@/components/mcp/ProjectMcpReviewHost"
 import { SkillMcpReviewHost } from "@/components/mcp/SkillMcpServers"
 import { CompactSessionListFilter } from "./CompactSessionListFilter"
@@ -3422,6 +3423,10 @@ function AppShellContent({
       <McpInstallHost workspaceId={activeWorkspaceId} />
       <ProjectMcpReviewHost workspaceId={activeWorkspaceId} />
       <SkillMcpReviewHost workspaceId={activeWorkspaceId} />
+
+      {/* ART-41: Send a copy, and shared artifact files opened from the menu or the system */}
+      <SendCopyDialogHost />
+      <SharedArtifactOpeningHost workspaceId={activeWorkspaceId} />
 
       {/* Session Folders (multi-root sessions): loads on demand */}
       <SessionFoldersDialogHost />

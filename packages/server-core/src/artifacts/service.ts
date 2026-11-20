@@ -690,6 +690,22 @@ export class ArtifactService {
   }
 
   /** The person watches the artifact, or stops (ART-40). */
+  /**
+   * Changes the record (no version) and tells open views: Send a copy's share id, an import's
+   * share details, a claude.ai publication (ART-41). `change` gets the record as it is now.
+   */
+  async changeRecord(
+    workspace: ArtifactWorkspace,
+    id: string,
+    change: (config: ArtifactConfig) => ArtifactConfig,
+    kind: ArtifactChangeKind = 'renamed',
+  ): Promise<ArtifactConfig> {
+    assertArtifactId(id);
+    const config = await changeArtifactConfig(workspace.rootPath, id, change);
+    this.emit(workspace.id, id, config.currentVersion, kind, config);
+    return config;
+  }
+
   async setWatched(workspace: ArtifactWorkspace, id: string, watched: boolean): Promise<ArtifactConfig> {
     assertArtifactId(id);
     const config = await changeArtifactConfig(workspace.rootPath, id, (current) => {
