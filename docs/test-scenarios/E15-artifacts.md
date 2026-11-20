@@ -819,15 +819,16 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 
 ## #268 [ART-35] Settings → Artifacts, and a per-project override
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** done on Linux. E2E `apps/electron/e2e/artifacts-settings.e2e.ts`; unit `packages/shared/src/artifacts/__tests__/settings-art35.test.ts`.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 268.1 | Turning auto-create off changes the next recorded system prompt; it survives restart. | ⏳ Open |
-| 268.2 | A project override "off" changes the coordinator's and threads' prompts only for that project. | ⏳ Open |
-| 268.3 | Turning off Sheets makes `create_artifact { type: 'sheet' }` refuse naming the setting, and hides the Sheets tile. | ⏳ Open |
-| 268.4 | Turning the check off makes results say "not checked". | ⏳ Open |
-| 268.5 | Every control has a label and is reachable by keyboard; Settings search finds "artifacts". | ⏳ Open |
+| 268.1 | Turning auto-create off changes the next recorded system prompt; it survives restart. | ✅ e2e: switched off by keyboard (Space); config.json has `autoCreate: false`; after a restart the switch is still off and the next chat's recorded prompt has the on-request rules and no table |
+| 268.2 | A project override "off" changes the coordinator's and threads' prompts only for that project. | ✅ e2e: project Quiet set to Off in Project Settings → General; its chat gets the on-request rules and its coordinator the "brief a thread … only when asked" note; project Loud's chat keeps the table and its coordinator has no note. Back to Same as Settings removes the key. Unit: `artifactsPromptPolicy`, the coordinator note, the project config round trip |
+| 268.3 | Turning off Sheets makes `create_artifact { type: 'sheet' }` refuse naming the setting, and hides the Sheets tile. | ✅ e2e: the tool result says "Settings → Artifacts → Types allowed", nothing is made, the prompt lists the types still on without `sheet`, and Make something new has no Sheet tile. Unit: refusal text; the person narrows the organisation's list, never widens it |
+| 268.4 | Turning the check off makes results say "not checked". | ✅ e2e: an html artifact made with Look at each artifact before replying off returns "not checked" |
+| 268.5 | Every control has a label and is reachable by keyboard; Settings search finds "artifacts". | ✅ e2e: search "artifacts" shows the page; every switch and menu is named (menus by setting and choice); axe finds nothing serious in light and dark |
+| 268.6 | Corner: Keep versions, Thumbnails and Default theme | ✅ e2e: Last 20 and Thumbnails off persist across a restart; Default theme Dark draws a page on dark paper in a light app. Unit: with Last 20, 30 saves keep 20 versions including v1 and a version a chat card shows |
 
 ## #269 [ART-36] Export every type to its formats, with approval for agent exports and the secret check
 

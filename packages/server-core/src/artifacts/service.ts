@@ -47,6 +47,7 @@ import {
   updateArtifact,
   type ArtifactTextEdit,
   type ArtifactWriteResult,
+  type StoreWriteOptions,
   type CreateArtifactInput,
 } from '@nexgile/shared/artifacts/store';
 import { isArtifactId } from '@nexgile/shared/artifacts/validation';
@@ -182,6 +183,19 @@ export class ArtifactService {
     this.retentionSweptAt.clear();
   }
 
+  /** The most versions kept per artifact (ART-35 Keep versions); null: the store's own limit. */
+  private keepVersions: () => number | null = () => null;
+
+  /** Sets where Keep versions comes from (the server reads Settings → Artifacts). */
+  setKeepVersionsSource(source: () => number | null): void {
+    this.keepVersions = source;
+  }
+
+  private storeOptions(): StoreWriteOptions {
+    const max = this.keepVersions();
+    return max ? { maxVersions: max } : {};
+  }
+
   /** Adds a listener for page files the service changed (ART-10). Returns a function that removes it. */
   onPageChanged(sink: ArtifactPageChangeSink): () => void {
     this.pageSinks.add(sink);
@@ -243,7 +257,7 @@ export class ArtifactService {
           sessionId: writer.facts?.sessionId || undefined,
           turnId: writer.facts?.turnId || undefined,
           changeNote: 'Page content changed',
-        });
+        }, this.storeOptions());
         config = written.config;
         this.emit(workspace.id, slug, written.version.n, 'updated', config);
       }
@@ -496,7 +510,7 @@ export class ArtifactService {
       turnId: writer.facts?.turnId || undefined,
       changeNote: input.changeNote,
       ...(input.check ? { check: input.check } : {}),
-    });
+    }, this.storeOptions());
     this.emit(workspace.id, id, written.version.n, 'updated', written.config);
     await this.pageFollows(workspace, id);
     return written;
@@ -516,7 +530,7 @@ export class ArtifactService {
       sessionId: writer.facts?.sessionId || undefined,
       turnId: writer.facts?.turnId || undefined,
       ...(base !== undefined ? { base } : {}),
-    });
+    }, this.storeOptions());
     if (written.restored) {
       this.emit(workspace.id, id, written.version.n, 'updated', written.config);
       await this.pageFollows(workspace, id);

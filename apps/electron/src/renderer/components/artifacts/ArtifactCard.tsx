@@ -24,6 +24,7 @@ import { artifactDownloadExtension, useArtifactRenderer } from '@nexgile/ui/arti
 import { useArtifactTheme } from '@nexgile/ui/artifacts'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useTheme } from '@/hooks/useTheme'
+import { useArtifactPaperTheme } from '@/hooks/useArtifactPaperTheme'
 import { artifactsAtom, artifactsLoadedAtom } from '@/atoms/artifacts'
 import { navigate, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
@@ -402,13 +403,13 @@ function CardPreview({
   shown: CardContent
   onOpen: () => void
 }) {
-  const { isDark } = useTheme()
+  // ART-35: the paper's theme follows Settings → Artifacts → Default theme for artifacts
+  const theme = useArtifactPaperTheme()
   const registration = useArtifactRenderer(fallbackType)
   if (shown.status === 'loading') {
     return <div className="mx-3 mb-3 h-16 rounded-md bg-foreground/5" data-testid="artifact-card-preview" data-preview="loading" />
   }
   if (shown.status !== 'ready') return null
-  const theme = isDark ? 'dark' : 'light'
   const Renderer = registration?.component
   const textType = fallbackType === 'doc' || fallbackType === 'code' || fallbackType === 'mermaid'
   if (!Renderer && !textType) return null

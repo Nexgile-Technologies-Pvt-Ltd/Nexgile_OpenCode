@@ -8,6 +8,8 @@
 import * as React from 'react'
 import type { ArtifactConfig } from '@nexgile/core/types'
 import { ArtifactGalleryCard, galleryPreviewKind, type ArtifactGalleryThumbnail } from '@nexgile/ui/artifacts'
+import { useArtifactPaperTheme } from '@/hooks/useArtifactPaperTheme'
+import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
 
 export function LiveArtifactGalleryCard({ workspaceId, artifact, onOpen, className }: {
   workspaceId: string
@@ -19,6 +21,9 @@ export function LiveArtifactGalleryCard({ workspaceId, artifact, onOpen, classNa
   const [content, setContent] = React.useState<string | undefined>(undefined)
   const [thumbnail, setThumbnail] = React.useState<ArtifactGalleryThumbnail | undefined>(undefined)
   const [thumbnailKey, setThumbnailKey] = React.useState(0)
+  // ART-35: Default theme for artifacts, and Thumbnails (off: the placeholder; on again: asked again)
+  const theme = useArtifactPaperTheme()
+  const thumbnailsOn = useArtifactsPolicy().thumbnails
 
   React.useEffect(() => {
     if (kind === 'thumbnail') return
@@ -36,7 +41,7 @@ export function LiveArtifactGalleryCard({ workspaceId, artifact, onOpen, classNa
       .then(found => { if (!stale) setThumbnail(found ? { light: found.light, dark: found.dark } : undefined) })
       .catch(() => {})
     return () => { stale = true }
-  }, [workspaceId, artifact.id, artifact.currentVersion, kind, thumbnailKey])
+  }, [workspaceId, artifact.id, artifact.currentVersion, kind, thumbnailKey, thumbnailsOn])
 
   React.useEffect(() => {
     if (kind !== 'thumbnail') return
@@ -45,5 +50,5 @@ export function LiveArtifactGalleryCard({ workspaceId, artifact, onOpen, classNa
     })
   }, [workspaceId, artifact.id, kind])
 
-  return <ArtifactGalleryCard artifact={artifact} content={content} thumbnail={thumbnail} onOpen={onOpen} className={className} />
+  return <ArtifactGalleryCard artifact={artifact} content={content} thumbnail={thumbnail} theme={theme} onOpen={onOpen} className={className} />
 }

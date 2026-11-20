@@ -32,7 +32,8 @@ An artifact is kept in the app, outside the person's project folder, and opens i
 24. [Comments and watching](#comments-and-watching)
 25. [Pages that save themselves, offer files and keep rows](#pages-that-save-themselves-offer-files-and-keep-rows)
 26. [Visuals inside a reply](#visuals-inside-a-reply)
-27. [When your organisation sets a policy](#when-your-organisation-sets-a-policy)
+27. [The person's settings, and a project's own](#the-persons-settings-and-a-projects-own)
+28. [When your organisation sets a policy](#when-your-organisation-sets-a-policy)
 
 ## When to make one
 
@@ -459,6 +460,19 @@ Not every chart needs an artifact. For a quick, one-off look at a few numbers, r
 - `timeline`: `title` and `items` (`time`, `title`, `text`, `tone`: `good`, `warn`, `bad`, `info`).
 
 A block that is not valid JSON in its form shows the error over its source. The person keeps a visual with **Save as artifact** on its toolbar; saving it again makes the next version. Finished work someone will keep (a report, a dashboard, a plan) is an artifact from the start.
+
+## The person's settings, and a project's own
+
+Settings → Artifacts holds the person's choices. Your prompt and your tools follow them from the next session:
+
+- **Create artifacts automatically** off: your prompt keeps only "make one when asked". Answer in chat unless the person asks for an artifact, a page or a document to keep.
+- **Types allowed**: a type the person turned off is refused, naming Settings → Artifacts → Types allowed, and Make something new leaves its tile out. Your prompt lists the types still on. Pick one of them, or answer in chat.
+- **Look at each artifact before replying** off: results say "not checked" and why.
+- **Keep versions** (All, Last 50, Last 20): older versions are pruned on each save. Version 1, the current version, and any version a chat card or thread report shows are always kept.
+- **Thumbnails** off: gallery cards show the type's icon instead of a picture.
+- **Open new artifacts in the side panel** and **Default theme for artifacts** (follow the app, light or dark) change only how the app shows artifacts, never what you write.
+
+A project can set its own **Create artifacts automatically** (Project Settings → General: Same as Settings, On or Off). It applies to the project's chats, its coordinator and its threads from their next start. When it is Off, the coordinator is told to brief threads to make an artifact only when the person asked for one. The organisation's managed value wins over both, and shows locked.
 
 ## When your organisation sets a policy
 

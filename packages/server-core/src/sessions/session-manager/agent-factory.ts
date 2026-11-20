@@ -211,10 +211,13 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     // can't be set by a project, so the app's own entries below always win. Values are
     // never logged.
     let projectEnv: Record<string, string> = {}
+    // ART-35: the project's own "Create artifacts automatically" (undefined inherits the app's)
+    let projectArtifactsAutoCreate: boolean | undefined
     if (managed.projectId) {
       try {
         const { loadProjectById, loadProjectEnv } = await import('@nexgile/shared/projects')
         const project = loadProjectById(managed.workspace.rootPath, managed.projectId)
+        if (typeof project?.config.artifactsAutoCreate === 'boolean') projectArtifactsAutoCreate = project.config.artifactsAutoCreate
         if (project?.config.environment) {
           const { getCredentialManager } = await import('@nexgile/shared/credentials')
           projectEnv = await loadProjectEnv(getCredentialManager(), managed.workspace.id, project.config)
@@ -403,11 +406,16 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // thread, scheduled or automation run), read when the system prompt is first built.
       artifactsPrompt: () => {
         const state = getArtifactsPolicyState()
+        const typesNarrowed = state.managed.includes('allowedTypes') || state.typesOff.length > 0
         return {
-          policy: getArtifactsPolicy(),
+          // ART-35: a project's override of Create artifacts automatically (never over the organisation's)
+          policy: getArtifactsPolicy(projectArtifactsAutoCreate),
+          ...(projectArtifactsAutoCreate !== undefined ? { projectAutoCreate: projectArtifactsAutoCreate } : {}),
           place: resolveArtifactProvenance(artifactSessionFacts(managed)).provenance.place,
-          // ART-37: the organisation's types, when it limits them
-          ...(state.managed.includes('allowedTypes') ? { allowedTypes: state.allowedTypes } : {}),
+          // ART-37: the organisation's types, when it limits them; ART-35: the person's Types allowed
+          ...(typesNarrowed
+            ? { allowedTypes: state.allowedTypes, allowedTypesBy: state.managed.includes('allowedTypes') ? 'organisation' as const : 'settings' as const }
+            : {}),
         }
       },
       // Project tools (PRJ-08): skills switched off for the session's project, read live

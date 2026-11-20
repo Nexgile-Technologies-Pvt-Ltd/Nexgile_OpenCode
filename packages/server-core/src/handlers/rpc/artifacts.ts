@@ -68,6 +68,7 @@ import { getArtifactCapabilitiesEnabled, getArtifactsPolicyState, getArtifactsSe
 import { getManagedSettings } from '@nexgile/shared/managed-settings'
 import {
   artifactsSettingsRefusal,
+  normalizeKeepVersions,
   artifactTypeRefusal,
   isCapabilityAllowed,
   managedArtifactsEntries,
@@ -160,7 +161,8 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   service.onChanged((workspaceId, event) => {
     pushTyped(server, RPC_CHANNELS.artifacts.CHANGED, { to: 'workspace', workspaceId }, workspaceId, event)
     // A new version of a visual type gets a thumbnail; an unchanged one is skipped by the capturer
-    if ((event.change === 'created' || event.change === 'updated') && event.artifact && artifactHasThumbnail(event.artifact.type) && enqueueThumbnail) {
+    // ART-35: none while Settings → Artifacts → Thumbnails is off
+    if ((event.change === 'created' || event.change === 'updated') && event.artifact && artifactHasThumbnail(event.artifact.type) && enqueueThumbnail && getArtifactsPolicyState().thumbnails) {
       const workspace = getWorkspaceByNameOrId(workspaceId)
       if (workspace) enqueueThumbnail({ workspaceId: workspace.id, workspaceRootPath: workspace.rootPath, id: event.id })
     }
@@ -195,14 +197,19 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
 
   // Retention (ART-37): an organisation's age limit, applied when the workspace's artifacts are listed
   service.setRetentionSource(() => getArtifactsPolicyState().retentionDays)
+  // ART-35: Settings → Artifacts → Keep versions, read at each write
+  service.setKeepVersionsSource(() => getArtifactsPolicyState().keepVersions)
 
   server.handle(RPC_CHANNELS.artifacts.GET_POLICY, async (): Promise<ArtifactsPolicyView> => policyView())
 
   server.handle(RPC_CHANNELS.artifacts.SET_SETTINGS, async (_ctx, patch: Partial<ArtifactsUserSettings>): Promise<ArtifactsPolicyView> => {
     const clean: Partial<ArtifactsUserSettings> = {}
-    for (const key of ['enabled', 'autoCreate', 'capabilities', 'renderCheck'] as const) {
+    for (const key of ['enabled', 'autoCreate', 'capabilities', 'renderCheck', 'thumbnails'] as const) {
       if (typeof patch?.[key] === 'boolean') clean[key] = patch[key]
     }
+    // ART-35: Types allowed (known types only) and Keep versions (all, 50 or 20)
+    if (Array.isArray(patch?.typesOff)) clean.typesOff = patch.typesOff.filter(isArtifactType)
+    if (patch && 'keepVersions' in patch) clean.keepVersions = normalizeKeepVersions(patch.keepVersions)
     const refusal = artifactsSettingsRefusal(getArtifactsPolicyState(), clean)
     if (refusal) throw new Error(refusal)
     setArtifactsSettings(clean)
@@ -644,6 +651,8 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   // The current version's thumbnail, when one is captured for it; null otherwise (the card shows its placeholder)
   server.handle(RPC_CHANNELS.artifacts.GET_THUMBNAIL, async (_ctx, workspaceId: string, id: string): Promise<ArtifactThumbnailImages | null> => {
     const workspace = workspaceOf(workspaceId)
+    // ART-35: Thumbnails off: cards keep their placeholder and nothing is drawn
+    if (!getArtifactsPolicyState().thumbnails) return null
     let current: { n: number; digest: string }
     try {
       current = (await readArtifactVersion(workspace.rootPath, id)).version

@@ -24,7 +24,14 @@ export interface ArtifactsPromptContext {
   place: ArtifactPlace;
   /** ART-37: the only types the organisation allows (absent: every type). */
   allowedTypes?: readonly string[];
+  /** ART-35: who narrowed them: the organisation (default) or the person's Settings → Artifacts → Types allowed. */
+  allowedTypesBy?: 'organisation' | 'settings';
+  /** ART-35: the project's own Create artifacts automatically, when it set one (absent: it inherits). */
+  projectAutoCreate?: boolean;
 }
+
+/** What the coordinator is told when its project turned Create artifacts automatically off (ART-35). */
+export const COORDINATOR_PROJECT_ON_REQUEST_NOTE = "This project's settings turn off Create artifacts automatically, for its threads too: brief a thread to make an artifact only when the person asked for one.";
 
 const TOOLS = 'Tools: `create_artifact`, `update_artifact`, `read_artifact`, `list_artifacts`, `write_artifact_data`, `read_rows`, `write_rows`, `delete_artifact`, `export_artifact`.';
 
@@ -78,10 +85,16 @@ Artifacts are turned off in this app: you cannot make, change or list them, so n
   const policy = context.place === 'project-chat' ? 'on_request' : context.policy;
   const intro = 'Artifacts are documents, pages, diagrams, decks, sheets and dashboards the app keeps, with versions.';
   const when = policy === 'auto' ? `${intro} When to make one:\n\n${WHEN_TABLE}` : `${intro}\n\n${ON_REQUEST}`;
-  const note = placeNote(context.place);
-  const types = context.allowedTypes
-    ? `\n\nYour organisation allows only these artifact types: ${context.allowedTypes.map((type) => `\`${type}\``).join(', ') || 'none'}. For anything else, answer in chat or write a file.`
+  const projectNote = context.place === 'project-chat' && context.projectAutoCreate === false && context.policy === 'on_request'
+    ? COORDINATOR_PROJECT_ON_REQUEST_NOTE
     : '';
+  const note = [placeNote(context.place), projectNote].filter(Boolean).join(' ');
+  const typeList = context.allowedTypes?.map((type) => `\`${type}\``).join(', ') || 'none';
+  const types = !context.allowedTypes
+    ? ''
+    : context.allowedTypesBy === 'settings'
+      ? `\n\nOnly these artifact types are turned on in Settings → Artifacts → Types allowed: ${typeList}. For anything else, answer in chat or write a file.`
+      : `\n\nYour organisation allows only these artifact types: ${typeList}. For anything else, answer in chat or write a file.`;
   return `## Artifacts
 
 ${when}${types}

@@ -62,7 +62,24 @@ export interface ArtifactsUserSettings {
   capabilities: boolean;
   /** ART-20: the agent's one look at each visual artifact it makes (absent: on). */
   renderCheck?: boolean;
+  /** ART-35: the types the person turned off in Types allowed (absent: none). */
+  typesOff?: ArtifactType[];
+  /** ART-35: Keep versions, the most kept per artifact (20 or 50); absent or null: all the store keeps. */
+  keepVersions?: number | null;
+  /** ART-35: gallery thumbnails are drawn (absent: on). */
+  thumbnails?: boolean;
 }
+
+/** Keep versions (ART-35): all (the store's own limit), the last 50, or the last 20. */
+export const ARTIFACT_KEEP_VERSIONS_CHOICES = [null, 50, 20] as const;
+
+/** A Keep versions value as stored: one of the choices, else all. */
+export function normalizeKeepVersions(value: unknown): number | null {
+  return value === 50 || value === 20 ? value : null;
+}
+
+/** The types the person may switch in Types allowed, with Whiteboard marked Beta. */
+export const ARTIFACT_BETA_TYPES: readonly ArtifactType[] = ['whiteboard'];
 
 /** The policy in force. */
 export interface ArtifactsPolicyState {
@@ -78,6 +95,12 @@ export interface ArtifactsPolicyState {
   capabilities: ArtifactCapability[];
   /** null: kept until deleted. */
   retentionDays: number | null;
+  /** The types the person turned off (ART-35), as against those the organisation does not allow. */
+  typesOff: ArtifactType[];
+  /** The most versions kept per artifact (ART-35); null: the store's own limit. */
+  keepVersions: number | null;
+  /** Gallery thumbnails are drawn (ART-35). */
+  thumbnails: boolean;
   /** Keys the organisation set: shown locked, "Set by your organisation". */
   managed: ArtifactsPolicyKey[];
 }
@@ -96,6 +119,9 @@ export const DEFAULT_ARTIFACTS_POLICY: ArtifactsPolicyState = {
   renderCheck: true,
   capabilities: [...ARTIFACT_CAPABILITIES],
   retentionDays: null,
+  typesOff: [],
+  keepVersions: null,
+  thumbnails: true,
   managed: [],
 };
 
@@ -117,16 +143,22 @@ export function resolveArtifactsPolicy(user: ArtifactsUserSettings, managed?: Ma
   const renderCheck = pick('renderCheck', m.renderCheck, user.renderCheck !== false);
   const allowedCapabilities = pick('capabilities', m.capabilities, [...ARTIFACT_CAPABILITIES]);
   const retentionDays = pick<number | null>('retentionDays', m.retentionDays, null);
+  // ART-35: the person's Types allowed narrow what the organisation allows, never widen it
+  // (a type the organisation does not allow is its refusal, not the person's)
+  const typesOff = ARTIFACT_TYPES.filter((type) => (user.typesOff ?? []).includes(type) && allowedTypes.includes(type));
   return {
     enabled,
     autoCreate,
-    allowedTypes: ARTIFACT_TYPES.filter((type) => allowedTypes.includes(type)),
+    allowedTypes: ARTIFACT_TYPES.filter((type) => allowedTypes.includes(type) && !typesOff.includes(type)),
     exportEnabled: enabled && exportEnabled,
     exportFormats: exportFormats ? [...exportFormats] : null,
     publishToClaude: enabled && publishToClaude,
     renderCheck,
     capabilities: enabled && user.capabilities ? ARTIFACT_CAPABILITIES.filter((c) => allowedCapabilities.includes(c)) : [],
     retentionDays,
+    typesOff,
+    keepVersions: normalizeKeepVersions(user.keepVersions),
+    thumbnails: user.thumbnails !== false,
     managed: locked,
   };
 }
@@ -148,6 +180,9 @@ export function artifactTypeRefusal(policy: ArtifactsPolicyState, type: string):
     return policy.managed.includes('enabled')
       ? 'Artifacts are turned off by your organisation.'
       : 'Artifacts are turned off in Settings → Artifacts.';
+  }
+  if ((policy.typesOff as string[]).includes(type)) {
+    return `${type} artifacts are turned off in Settings → Artifacts → Types allowed. Answer in chat or write a file instead, or ask the person to turn ${type} back on there.`;
   }
   if (!(policy.allowedTypes as string[]).includes(type)) {
     return `Your organisation does not allow ${type} artifacts here; the types allowed are ${policy.allowedTypes.join(', ') || 'none'}.`;

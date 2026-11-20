@@ -90,6 +90,9 @@ export interface StoredConfig {
     autoCreate?: boolean;  // Create artifacts automatically: the agent makes one unasked when a page beats text. Default: true (unset)
     capabilities?: boolean;  // ART-45: pages may ask to save themselves and offer files (window.nexgile). Off refuses every call. Default: true (unset)
     renderCheck?: boolean;  // ART-20: the agent's one look at each visual artifact it makes (390 and 1280 px, light and dark). Off: the result says "not checked". Default: true (unset)
+    typesOff?: string[];  // ART-35: Settings → Artifacts → Types allowed: the types turned off; create_artifact refuses them naming the setting. Default: none
+    keepVersions?: number | null;  // ART-35: Keep versions: 50 or 20 per artifact; unset/null keeps all the store keeps (200). Default: unset
+    thumbnails?: boolean;  // ART-35: gallery thumbnails are drawn. Default: true (unset)
   };
   skillShellEnabled?: boolean;  // Settings → Skills → Run commands in skills and commands (SKL-07): `!`cmd`` lines run before the agent reads them. Default: true (unset)
   skillSuggestionsEnabled?: boolean;  // Settings → Skills → Suggest skills from my work (SKL-08): after a task, a suggested skill to review. Default: true (unset)

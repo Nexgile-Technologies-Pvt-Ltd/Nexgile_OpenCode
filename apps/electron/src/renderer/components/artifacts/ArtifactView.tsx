@@ -38,6 +38,7 @@ import { useCompensateForStoplight } from '@/context/StoplightContext'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
 import { useTheme } from '@/hooks/useTheme'
+import { useArtifactPaperTheme } from '@/hooks/useArtifactPaperTheme'
 import { artifactEditOnOpenAtom, artifactsAtom } from '@/atoms/artifacts'
 import { Button, IconButton } from '@/components/ui/button'
 import { ArtifactHistory } from './ArtifactHistory'
@@ -233,7 +234,9 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   // View controls: theme, zoom, fullscreen, tab.
   // ------------------------------------------------------------------
   const [themeOverride, setThemeOverride] = React.useState<'light' | 'dark' | null>(null)
-  const artifactTheme: 'light' | 'dark' = themeOverride ?? (isDark ? 'dark' : 'light')
+  // ART-35: Settings → Artifacts → Default theme for artifacts, until the person flips this one
+  const paperTheme = useArtifactPaperTheme()
+  const artifactTheme: 'light' | 'dark' = themeOverride ?? paperTheme
   // The scoped --art-* tokens (ART-12) the paper and the renderers draw with
   useArtifactTheme()
   const [zoom, setZoom] = React.useState<ArtifactZoom>('fit')
