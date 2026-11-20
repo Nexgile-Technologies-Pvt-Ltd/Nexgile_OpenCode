@@ -53,7 +53,7 @@ import { routes, type Route, type ViewRoute } from '../../shared/routes'
 import { parsePermissionMode } from '@nexgile/shared/agent/mode-types'
 import { NAVIGATE_EVENT, type NavigateOptions } from '../lib/navigate'
 import { normalizePanelRouteForReconcile } from './navigation-reconcile'
-import { buildSemanticHistoryKey, canRunInitialRestore } from './navigation-history'
+import { buildSemanticHistoryKey, canRunInitialRestore, shouldFollowNewSession, shouldOpenDefaultRoute } from './navigation-history'
 import * as storage from '@/lib/local-storage'
 import type {
   DeepLinkNavigation,
@@ -238,6 +238,8 @@ export function NavigationProvider({
 
   // Track whether initial route restoration has been attempted
   const initialRouteRestoredRef = useRef(false)
+  // A view navigation made before the initial restore ran: the restore keeps it (no default route)
+  const navigatedBeforeRestoreRef = useRef(false)
 
   // Semantic key for the last history entry we intentionally pushed/reconciled.
   // Excludes layout-only values (like panel proportions) so resize does not create history entries.
@@ -729,6 +731,9 @@ export function NavigationProvider({
           if (parsed.params.project) {
             createOptions.projectId = parsed.params.project
           }
+          // Where the focused panel is now: if the person goes elsewhere while the session is being
+          // made (a slow start, a click on Artifacts), that newer choice wins over this one (#287)
+          const routeBefore = store.get(focusedPanelRouteAtom)
           const session = await onCreateSession(workspaceId, createOptions)
 
           if (parsed.params.name) {
@@ -770,7 +775,9 @@ export function NavigationProvider({
               details: { type: 'session', sessionId: session.id },
             }
             const route = buildRouteFromNavigationState(newState) as ViewRoute
-            store.set(updateFocusedPanelRouteAtom, route)
+            if (shouldFollowNewSession(routeBefore, store.get(focusedPanelRouteAtom))) {
+              store.set(updateFocusedPanelRouteAtom, route)
+            }
             // Session selection sync handled by effect
           }
 
@@ -890,6 +897,7 @@ export function NavigationProvider({
 
       if (!isReady) {
         pendingNavigationRef.current = parsed
+        if (parsed.type !== 'action') navigatedBeforeRestoreRef.current = true
         return
       }
 
@@ -926,6 +934,7 @@ export function NavigationProvider({
       }
 
       if (newNavState) {
+        if (!initialRouteRestoredRef.current) navigatedBeforeRestoreRef.current = true
         // Resolve auto-selection (pure — no side effects)
         const resolvedState = resolveAutoSelection(newNavState, options)
         const finalRoute = buildRouteFromNavigationState(resolvedState) as ViewRoute
@@ -1088,8 +1097,11 @@ export function NavigationProvider({
     reconcileFromUrlParamsRef.current(params)
     lastSemanticHistoryKeyRef.current = getSemanticHistoryKey()
 
-    // If nothing was in the URL, navigate to default
-    if (!params.get('route') && !params.get('panels')) {
+    // If nothing was in the URL and nobody went anywhere yet, navigate to default
+    if (shouldOpenDefaultRoute({
+      hasUrlRoute: !!(params.get('route') || params.get('panels')),
+      navigatedBeforeRestore: navigatedBeforeRestoreRef.current,
+    })) {
       navigate(routes.view.allSessions())
     }
 
