@@ -122,10 +122,18 @@ describe('slides through create_artifact and update_artifact (ART-33)', () => {
     expect(v3.check).toStartWith('Deck check of version 3: 3 slides, no findings')
   })
 
-  it('a Markdown deck gets no deck check', async () => {
+  it('a deck the viewer cannot draw is refused, and nothing is stored', async () => {
     expect(deckCheck('slides', 1, '# Title slide\n\n---\n\n# Second')).toBeNull()
     expect(deckCheck('data', 1, DECK)).toBeNull()
-    const md = await create('# Title slide\n\n---\n\n# Second slide')
-    expect(md.check).toBeUndefined()
+    for (const [content, reason] of [
+      ['# Title slide\n\n---\n\n# Second slide', 'The deck is not deck JSON'],
+      [JSON.stringify({ title: 'Empty', slides: [] }), 'The deck does not compile'],
+      ['   ', 'The slides artifact is empty'],
+    ] as const) {
+      const result = await call('create_artifact', { type: 'slides', name: 'Bad deck', description: 'A deck.', icon: 'slides', content })
+      expect(result.isError).toBe(true)
+      expect(result.text).toContain(reason)
+      expect(result.text).toContain('Nothing was written.')
+    }
   })
 })

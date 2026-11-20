@@ -51,7 +51,7 @@ const SAMPLE: Record<ArtifactType, string> = {
   html: '<!doctype html><html><head><title>Board</title></head><body><h1>Board</h1></body></html>',
   svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>',
   mermaid: 'flowchart LR\n  A --> B',
-  slides: '# Title slide\n\n---\n\n# Second slide',
+  slides: JSON.stringify({ title: 'Sample', slides: [{ layout: 'title', title: 'Title slide' }, { title: 'Second slide', bullets: ['One point'] }] }),
   design: '{"title":"Sample","frames":[{"id":"a","preset":"social-square","elements":[]}]}',
   sheet: '{"sheets":[{"name":"Sheet1","cells":{"A1":{"v":"name"},"B1":{"v":"value"},"A2":{"v":"alpha"},"B2":{"v":1}}}]}',
   data: JSON.stringify({ title: 'Signups', tiles: [{ kind: 'kpi', label: 'Paid conversion', value: '4.2%' }] }),
