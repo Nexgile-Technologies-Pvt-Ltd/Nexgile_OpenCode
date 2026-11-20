@@ -48,7 +48,7 @@ import { contractCheckText, contractRefusalText, isBlockingFinding, lintPageCont
 import { getArtifactService, type ArtifactService, type ArtifactWorkspace } from './service'
 import { exportArtifact } from './export'
 import { RENDER_CHECKED_TYPES, runVersionRenderCheck, type ArtifactRenderChecker } from './render-check'
-import { applyCanvasEdits, CanvasEditError, checkDeck, compileCanvasSpec, deckCheckText } from '@nexgile/ui/canvas/deck-tools'
+import { applyCanvasEdits, CANVAS_THEMES, CanvasEditError, checkDeck, compileCanvasSpec, deckCheckText, designCheckText, measureDesignCanvas } from '@nexgile/ui/canvas/deck-tools'
 import { dashboardBrandNote, deckThemeNote, designSystemGuide, lookUpArtifactDesignSystem, offSystemRenderFinding, withDesignSystemDashboardBrand, withDesignSystemDeckTheme } from './design-system'
 import type { DesignSystemLookup } from '@nexgile/shared/design-system'
 
@@ -250,6 +250,27 @@ export function deckCheck(type: string, version: number, content: string): strin
   try {
     const spec = JSON.parse(content)
     return deckCheckText(version, checkDeck(spec, compileCanvasSpec(spec, 'slides')))
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The design check (ART-42) of a `design` version: the design rules' findings (safe area, text
+ * size, contrast, fonts, alt text) as the result's `check`, the same rules the viewer lists under
+ * the canvas, or null for content that does not compile. A design with no theme of its own is
+ * drawn on the app's light or dark canvas, so it is measured on both and each finding named once.
+ * On the one fix pass (`fixPass`) the findings are only reported.
+ */
+export function designCheck(type: string, version: number, content: string, fixPass = false): string | null {
+  if (type !== 'design') return null
+  try {
+    const spec = JSON.parse(content)
+    const light = compileCanvasSpec(spec, 'design', undefined, { defaultTheme: CANVAS_THEMES.light! })
+    const dark = compileCanvasSpec(spec, 'design', undefined, { defaultTheme: CANVAS_THEMES.dark! })
+    const seen = new Set<string>()
+    const findings = [...measureDesignCanvas(light), ...measureDesignCanvas(dark)].filter((finding) => !seen.has(finding.text) && !!seen.add(finding.text))
+    return designCheckText(version, light, findings, { fixPass })
   } catch {
     return null
   }
@@ -478,7 +499,10 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
         action: 'created' as const,
         ...(deck.note ? { designSystem: deck.note } : {}),
       }
-      const advice = dashboardCheck(written.config.type, written.config.name, written.version.n, content) ?? deckCheck(written.config.type, written.version.n, content)
+      const advice =
+        dashboardCheck(written.config.type, written.config.name, written.version.n, content) ??
+        deckCheck(written.config.type, written.version.n, content) ??
+        designCheck(written.config.type, written.version.n, content)
       const seen = await look(written.config, written.version.n, content, false)
       return advice ? { ...result, check: advice, ...seen } : { ...result, ...lintText(written.version.n, versionCheck), ...seen }
     },
@@ -524,7 +548,9 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
           guarded?.(written.version.n)
           const answered = await answerComments(written.config.id, written.version.n, input.unanswered)
           const structuredSeen = await look(written.config, written.version.n, applied.content, structuredFixPass)
-          const structuredCheck = deckCheck(written.config.type, written.version.n, applied.content)
+          const structuredCheck =
+            deckCheck(written.config.type, written.version.n, applied.content) ??
+            designCheck(written.config.type, written.version.n, applied.content, structuredFixPass)
           return {
             id: written.config.id,
             version: written.version.n,
@@ -593,11 +619,13 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
         }
         const seen = await look(written.config, written.version.n, undefined, fixPass)
         if (written.config.type === 'html') return { ...result, ...lintText(written.version.n, versionCheck, fixPass), ...seen }
-        if (written.config.type !== 'data' && written.config.type !== 'slides') return { ...result, ...seen }
+        if (written.config.type !== 'data' && written.config.type !== 'slides' && written.config.type !== 'design') return { ...result, ...seen }
         const saved = await service.getVersion(deps.workspace, written.config.id, written.version.n)
         const advice =
           'content' in saved
-            ? dashboardCheck(written.config.type, written.config.name, written.version.n, saved.content) ?? deckCheck(written.config.type, written.version.n, saved.content)
+            ? (dashboardCheck(written.config.type, written.config.name, written.version.n, saved.content) ??
+              deckCheck(written.config.type, written.version.n, saved.content) ??
+              designCheck(written.config.type, written.version.n, saved.content, fixPass))
             : null
         return advice ? { ...result, check: advice, ...seen } : { ...result, ...seen }
       } catch (error) {
