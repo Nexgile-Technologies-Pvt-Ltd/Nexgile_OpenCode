@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { createFindToolDefinition } from '@earendil-works/pi-coding-agent';
 import { createFindTool, fdArgs, locateFd } from './windows-find';
 
@@ -32,11 +32,16 @@ describe("fd's arguments for the find tool", () => {
 
 describe('where fd is', () => {
   it("prefers Pi's own copy, then PATH, else none", () => {
-    const own = join('C:\\agent', 'bin', 'fd.exe');
-    const onPath = join('C:\\tools', 'fd.exe');
-    expect(locateFd(path => path === own || path === onPath, { PATH: 'C:\\tools' }, 'C:\\agent')).toBe(own);
-    expect(locateFd(path => path === onPath, { PATH: `C:\\x;C:\\tools` }, 'C:\\agent')).toBe(onPath);
-    expect(locateFd(() => false, { PATH: 'C:\\tools' }, 'C:\\agent')).toBeNull();
+    // PATH is split with this platform's delimiter (';' on Windows, ':' elsewhere), so the folders
+    // must not contain a drive colon when the test runs off Windows.
+    const root = process.platform === 'win32' ? 'C:\\' : '/';
+    const agent = join(root, 'agent');
+    const tools = join(root, 'tools');
+    const own = join(agent, 'bin', 'fd.exe');
+    const onPath = join(tools, 'fd.exe');
+    expect(locateFd(path => path === own || path === onPath, { PATH: tools }, agent)).toBe(own);
+    expect(locateFd(path => path === onPath, { PATH: [join(root, 'x'), tools].join(delimiter) }, agent)).toBe(onPath);
+    expect(locateFd(() => false, { PATH: tools }, agent)).toBeNull();
   });
 });
 

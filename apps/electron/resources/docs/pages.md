@@ -239,7 +239,7 @@ Pages are not published online. Users export a page from its **Export** button, 
 
 ## Starter template
 
-Start from one of the five starter pages in `~/.nexgile/docs/artifact-templates/` (`report.html`, `one-pager.html`, `dashboard.html`, `comparison.html`, `tracker.html`). They keep the page contract in light and dark at phone and desktop width; re-design the one closest to the request for its subject, as the artifacts guide says. To feed a page from its data store, add the bridge snippet above and render from the snapshot.
+Start from the closest of the eighteen designed templates in `~/.nexgile/docs/artifact-templates/` (dashboards: `dashboard-analytics.html`, `dashboard-executive.html`, `dashboard-operations.html`; `kpi-cards.html`; the rest are listed in the artifacts guide under "Design styles and templates"). Each is built on a design style and `kit:ui.css` and keeps the page contract in light and dark at phone and desktop width; replace its content with the request's, as the artifacts guide says. To feed a page from its data store, add the bridge snippet above and render from the snapshot.
 
 ## Recipes
 

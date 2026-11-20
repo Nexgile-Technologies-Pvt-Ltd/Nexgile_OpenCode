@@ -1,0 +1,208 @@
+/*
+ * Nexgile design style "Nordic" (kit:styles/nordic.css, ART-52). Cool and minimal: fjord blue, pale stone, a light display serif, lots of air.
+ * Use it for: Architecture, design studios, premium products, portfolios, calm reports.
+ * Link it with kit:ui.css. Written from packages/shared/src/artifacts/design-styles.ts by
+ * scripts/build-design-kit.ts: do not edit by hand.
+ */
+
+@font-face {
+	font-family: "Instrument Serif";
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url(../fonts/instrument-serif-latin-400-normal.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "Instrument Serif";
+	font-style: italic;
+	font-weight: 400;
+	font-display: swap;
+	src: url(../fonts/instrument-serif-latin-400-italic.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "Public Sans";
+	font-style: normal;
+	font-weight: 100 900;
+	font-display: swap;
+	src: url(../fonts/public-sans-latin-wght-normal.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "Public Sans";
+	font-style: italic;
+	font-weight: 100 900;
+	font-display: swap;
+	src: url(../fonts/public-sans-latin-wght-italic.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "IBM Plex Mono";
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url(../fonts/ibm-plex-mono-latin-400-normal.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "IBM Plex Mono";
+	font-style: normal;
+	font-weight: 500;
+	font-display: swap;
+	src: url(../fonts/ibm-plex-mono-latin-500-normal.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "IBM Plex Mono";
+	font-style: normal;
+	font-weight: 700;
+	font-display: swap;
+	src: url(../fonts/ibm-plex-mono-latin-700-normal.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "IBM Plex Mono";
+	font-style: italic;
+	font-weight: 400;
+	font-display: swap;
+	src: url(../fonts/ibm-plex-mono-latin-400-italic.woff2) format("woff2");
+}
+
+:root {
+	--style: "nordic";
+	--font-display: "Instrument Serif", Georgia, "Times New Roman", serif;
+	--font-text: "Public Sans", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+	--font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+	--display-weight: 400;
+	--display-tracking: -0.01em;
+	--radius-sm: 2px;
+	--radius-md: 6px;
+	--radius-lg: 10px;
+	--radius-pill: 999px;
+	--space-1: 5px;
+	--space-2: 9px;
+	--space-3: 14px;
+	--space-4: 19px;
+	--space-5: 28px;
+	--space-6: 38px;
+	--space-7: 57px;
+	--space-8: 76px;
+	--space-9: 113px;
+	--border-width: 1px;
+	--motif: none;
+	--motif-size: auto;
+	color-scheme: light;
+	--paper: #F6F7F6;
+	--surface: #FFFFFF;
+	--well: #ECEFEE;
+	--ink: #1A2224;
+	--ink-muted: #525E61;
+	--rule: #DCE1E0;
+	--accent: #245E6E;
+	--accent-ink: #FFFFFF;
+	--accent-soft: #E0ECEF;
+	--accent-2: #8A5A3C;
+	--good: #2E6B36;
+	--good-soft: color-mix(in srgb, #2E6B36 12%, #FFFFFF);
+	--warn: #8A5A00;
+	--warn-soft: color-mix(in srgb, #8A5A00 14%, #FFFFFF);
+	--bad: #A12622;
+	--bad-soft: color-mix(in srgb, #A12622 12%, #FFFFFF);
+	--focus: #245E6E;
+	--chart-1: #245E6E;
+	--chart-2: #8A5A3C;
+	--chart-3: #5B7A8A;
+	--chart-4: #6E7F3A;
+	--chart-5: #7A5A8A;
+	--chart-6: #3A7A6E;
+	--chart-7: #A8743A;
+	--chart-8: #6B7577;
+	--hero-from: #E3EBEC;
+	--hero-to: #EEE8E1;
+	--hero: linear-gradient(135deg, #E3EBEC 0%, #EEE8E1 100%);
+	--mesh: radial-gradient(60% 80% at 10% 0%, rgb(227 235 236 / 0.9) 0%, transparent 70%), radial-gradient(50% 70% at 95% 10%, rgb(238 232 225 / 0.9) 0%, transparent 70%), radial-gradient(40% 60% at 60% 100%, rgb(224 236 239 / 0.9) 0%, transparent 70%);
+	--glow: radial-gradient(50% 60% at 20% 0%, rgb(36 94 110 / 0.14) 0%, transparent 70%), radial-gradient(40% 50% at 90% 20%, rgb(138 90 60 / 0.1) 0%, transparent 70%);
+	--glass: rgb(255 255 255 / 0.72);
+	--shadow-sm: none;
+	--shadow-md: none;
+	--shadow-lg: none;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) {
+		color-scheme: dark;
+		--paper: #0F1415;
+		--surface: #151B1C;
+		--well: #1A2224;
+		--ink: #E6ECEC;
+		--ink-muted: #A1AEAF;
+		--rule: #283234;
+		--accent: #86C5D5;
+		--accent-ink: #071417;
+		--accent-soft: #183036;
+		--accent-2: #DDAA85;
+		--good: #8FD19E;
+		--good-soft: color-mix(in srgb, #8FD19E 18%, #151B1C);
+		--warn: #F2C46D;
+		--warn-soft: color-mix(in srgb, #F2C46D 18%, #151B1C);
+		--bad: #FF8F86;
+		--bad-soft: color-mix(in srgb, #FF8F86 18%, #151B1C);
+		--focus: #86C5D5;
+		--chart-1: #86C5D5;
+		--chart-2: #DDAA85;
+		--chart-3: #A6C0CE;
+		--chart-4: #BFD18A;
+		--chart-5: #C6A8DA;
+		--chart-6: #86D0BF;
+		--chart-7: #E8BE85;
+		--chart-8: #AAB5B6;
+		--hero-from: #16272B;
+		--hero-to: #2A221C;
+		--hero: linear-gradient(135deg, #16272B 0%, #2A221C 100%);
+		--mesh: radial-gradient(60% 80% at 10% 0%, rgb(22 39 43 / 0.75) 0%, transparent 70%), radial-gradient(50% 70% at 95% 10%, rgb(42 34 28 / 0.7) 0%, transparent 70%), radial-gradient(40% 60% at 60% 100%, rgb(24 48 54 / 0.9) 0%, transparent 70%);
+		--glow: radial-gradient(50% 60% at 20% 0%, rgb(134 197 213 / 0.22) 0%, transparent 70%), radial-gradient(40% 50% at 90% 20%, rgb(221 170 133 / 0.2) 0%, transparent 70%);
+		--glass: rgb(21 27 28 / 0.6);
+		--shadow-sm: none;
+		--shadow-md: none;
+		--shadow-lg: none;
+	}
+}
+
+:root[data-theme="dark"] {
+	color-scheme: dark;
+	--paper: #0F1415;
+	--surface: #151B1C;
+	--well: #1A2224;
+	--ink: #E6ECEC;
+	--ink-muted: #A1AEAF;
+	--rule: #283234;
+	--accent: #86C5D5;
+	--accent-ink: #071417;
+	--accent-soft: #183036;
+	--accent-2: #DDAA85;
+	--good: #8FD19E;
+	--good-soft: color-mix(in srgb, #8FD19E 18%, #151B1C);
+	--warn: #F2C46D;
+	--warn-soft: color-mix(in srgb, #F2C46D 18%, #151B1C);
+	--bad: #FF8F86;
+	--bad-soft: color-mix(in srgb, #FF8F86 18%, #151B1C);
+	--focus: #86C5D5;
+	--chart-1: #86C5D5;
+	--chart-2: #DDAA85;
+	--chart-3: #A6C0CE;
+	--chart-4: #BFD18A;
+	--chart-5: #C6A8DA;
+	--chart-6: #86D0BF;
+	--chart-7: #E8BE85;
+	--chart-8: #AAB5B6;
+	--hero-from: #16272B;
+	--hero-to: #2A221C;
+	--hero: linear-gradient(135deg, #16272B 0%, #2A221C 100%);
+	--mesh: radial-gradient(60% 80% at 10% 0%, rgb(22 39 43 / 0.75) 0%, transparent 70%), radial-gradient(50% 70% at 95% 10%, rgb(42 34 28 / 0.7) 0%, transparent 70%), radial-gradient(40% 60% at 60% 100%, rgb(24 48 54 / 0.9) 0%, transparent 70%);
+	--glow: radial-gradient(50% 60% at 20% 0%, rgb(134 197 213 / 0.22) 0%, transparent 70%), radial-gradient(40% 50% at 90% 20%, rgb(221 170 133 / 0.2) 0%, transparent 70%);
+	--glass: rgb(21 27 28 / 0.6);
+	--shadow-sm: none;
+	--shadow-md: none;
+	--shadow-lg: none;
+}

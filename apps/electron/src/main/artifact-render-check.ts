@@ -144,7 +144,9 @@ async function pagesFor(request: RenderCheckRequest): Promise<Record<RenderTheme
     const page = sealPage(await inlineArtifactKit(request.content, kit))
     return { light: page, dark: page }
   }
-  const fit = '<style>html, body { width: auto !important; height: auto !important; min-height: 100% !important; overflow: visible !important; }</style>'
+  // A diagram at its own size: the thumbnail's cap (577 px tall) drew a tall flowchart as an unreadable sliver
+  const natural = request.type === 'mermaid' ? ' .mermaid svg { max-height: none !important; }' : ''
+  const fit = `<style>html, body { width: auto !important; height: auto !important; min-height: 100% !important; overflow: visible !important; }${natural}</style>`
   const out = {} as Record<RenderTheme, string>
   for (const theme of RENDER_CHECK_THEMES) {
     const page = artifactThumbnailPage(request.type as Parameters<typeof artifactThumbnailPage>[0], request.content, theme)

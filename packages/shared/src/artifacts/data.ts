@@ -24,6 +24,7 @@
  */
 
 import { CHART_MAX_SERIES, ChartSpecError, chartKindOf, chartTable, isRadial, parseChartSpec, type ChartSpec } from './chart-spec.ts'
+import { DESIGN_STYLE_IDS, getDesignStyle, type DesignStyleId } from './design-styles.ts'
 
 export interface DataTable {
   columns: string[]
@@ -38,8 +39,38 @@ export interface DataSeriesPoint {
 
 export type KpiAggregate = 'last' | 'first' | 'sum' | 'avg' | 'min' | 'max' | 'count'
 
+/** How a KPI card is drawn (ART-56): the figure alone, on the accent, over its trend, or against a target. */
+export type KpiVariant = 'plain' | 'accent' | 'sparkline' | 'progress'
+export const KPI_VARIANTS: readonly KpiVariant[] = ['plain', 'accent', 'sparkline', 'progress']
+
+/** Whether a delta reads as good news: an increase is good unless `goodWhen` is "down" (costs, churn, latency). */
+export type KpiSentiment = 'good' | 'bad' | 'neutral'
+
+export interface KpiTile extends TileSource {
+  kind: 'kpi'
+  id: string
+  label: string
+  value: string
+  number?: number
+  unit?: string
+  delta?: string
+  tone?: 'up' | 'down' | 'flat'
+  note?: string
+  variant: KpiVariant
+  /** Which way is good for this figure (default up) */
+  goodWhen?: 'up' | 'down'
+  /** The delta's meaning, from its direction and `goodWhen` */
+  sentiment?: KpiSentiment
+  /** A sparkline's points, oldest first */
+  trend?: number[]
+  /** A progress card's target, and the share of it reached (0 to 1, capped) */
+  target?: number
+  targetLabel?: string
+  progress?: number
+}
+
 export type CompiledTile =
-  | ({ kind: 'kpi'; id: string; label: string; value: string; number?: number; unit?: string; delta?: string; tone?: 'up' | 'down' | 'flat'; note?: string } & TileSource)
+  | KpiTile
   | ({ kind: 'chart'; id: string; spec: ChartSpec; table: DataTable; /** The table or series the chart is bound to */ binding?: string } & TileSource)
   | ({ kind: 'table'; id: string; title?: string; table: DataTable } & TileSource)
 
@@ -51,9 +82,22 @@ export interface TileSource {
   asOf?: string
 }
 
+/** The band at the top of a styled dashboard (ART-56): a kicker over the title, the period it covers and when it was read. */
+export interface DashboardHeader {
+  kicker?: string
+  period?: string
+  /** ISO 8601 */
+  asOf?: string
+}
+
 export interface CompiledDataArtifact {
   title: string
   description?: string
+  /** The design style it is drawn in (ART-56); absent: the app's artifact look */
+  style?: DesignStyleId
+  /** A `style` that names no design style: drawn in the app's look, and reported by the check */
+  unknownStyle?: string
+  header?: DashboardHeader
   tiles: CompiledTile[]
   tables: Record<string, DataTable>
   series: Record<string, DataSeriesPoint[]>
@@ -137,6 +181,28 @@ function formatKpi(value: number): string {
   return Number.isInteger(value) ? value.toLocaleString('en-US') : value.toLocaleString('en-US', { maximumFractionDigits: 2 })
 }
 
+/**
+ * How a KPI's unit sits around its value: a currency sign leads ("$" makes "$86", "$K" makes
+ * "$420K"), a magnitude or a percent sign is joined to the number ("1.84M", "4.6%"), and anything
+ * else is a word after it ("1,695 USD/mo").
+ */
+export function kpiUnitParts(unit: string | undefined): { prefix: string; suffix: string; word: string } {
+  const text = (unit ?? '').trim()
+  const currency = /^([$€£¥₹])\s*(.*)$/.exec(text)
+  const prefix = currency ? currency[1]! : ''
+  const rest = currency ? currency[2]! : text
+  if (!rest) return { prefix, suffix: '', word: '' }
+  if (/^(?:[KkMB]|bn|%|x|×)$/.test(rest)) return { prefix, suffix: rest, word: '' }
+  return { prefix, suffix: '', word: rest }
+}
+
+/** A number written with its unit, as a KPI shows it ("$420K", "50 deals"). */
+export function withKpiUnit(value: string, unit: string | undefined): string {
+  const { prefix, suffix, word } = kpiUnitParts(unit)
+  if (value === '—') return value
+  return `${prefix}${value}${suffix}${word ? ` ${word}` : ''}`
+}
+
 function toneOf(delta: string | undefined): 'up' | 'down' | 'flat' | undefined {
   if (!delta) return undefined
   const t = delta.trim()
@@ -167,20 +233,62 @@ function compileTile(raw: unknown, index: number, tables: Record<string, DataTab
     const note = str(raw.note ?? raw.caption, 200)
     let number: number | undefined
     let value: string
+    let columnValues: number[] | undefined
     if (raw.table !== undefined) {
       const [name, table] = tableOf(raw.table)
       const c = columnIndex(table, raw.column, `${path}.column`, name)
       const agg = (['last', 'first', 'sum', 'avg', 'min', 'max', 'count'] as const).find(a => a === raw.agg) ?? 'last'
       number = aggregate(table.rows.map(r => r[c]!), agg)
       value = number === undefined ? '—' : formatKpi(number)
+      columnValues = table.rows.map(r => toNumber(r[c]!)).filter((v): v is number => v !== undefined)
     } else if (typeof raw.value === 'number' && Number.isFinite(raw.value)) {
       number = raw.value
       value = formatKpi(raw.value)
     } else {
       value = str(raw.value, 40) ?? '—'
+      if (number === undefined && typeof raw.value === 'string') number = toNumber(raw.value)
     }
     const tone = toneOf(delta)
-    return { kind: 'kpi', id, label, value, ...(number !== undefined && { number }), ...(unit && { unit }), ...(delta && { delta }), ...(tone && { tone }), ...(note && { note }), ...provenance }
+    const goodWhen = raw.goodWhen === 'down' || raw.goodWhen === 'lower' ? 'down' : raw.goodWhen === 'up' || raw.goodWhen === 'higher' ? 'up' : undefined
+    if (raw.goodWhen !== undefined && !goodWhen) throw new DataArtifactError('"goodWhen" is "up" or "down" (which way is good news for this figure)', `${path}.goodWhen`)
+    const sentiment: KpiSentiment | undefined = !tone ? undefined : tone === 'flat' ? 'neutral' : (tone === 'up') === (goodWhen !== 'down') ? 'good' : 'bad'
+
+    // The trend: its own numbers, else a trend column of the KPI's table, else the KPI's own column
+    let trend: number[] | undefined
+    if (Array.isArray(raw.trend)) {
+      trend = raw.trend.map(v => (typeof v === 'number' ? v : typeof v === 'string' ? toNumber(v) : undefined)).filter((v): v is number => v !== undefined && Number.isFinite(v))
+    } else if (raw.trendColumn !== undefined) {
+      const [name, table] = tableOf(raw.table)
+      const c = columnIndex(table, raw.trendColumn, `${path}.trendColumn`, name)
+      trend = table.rows.map(r => toNumber(r[c]!)).filter((v): v is number => v !== undefined)
+    }
+    const target = typeof raw.target === 'number' && Number.isFinite(raw.target) ? raw.target : typeof raw.target === 'string' ? toNumber(raw.target) : undefined
+    if (raw.target !== undefined && target === undefined) throw new DataArtifactError('"target" must be a number', `${path}.target`)
+
+    const named = raw.variant ?? raw.style
+    if (named !== undefined && !KPI_VARIANTS.includes(named as KpiVariant)) {
+      throw new DataArtifactError(`unknown KPI variant ${JSON.stringify(named)} (use ${KPI_VARIANTS.join(', ')})`, `${path}.variant`)
+    }
+    const variant: KpiVariant = (named as KpiVariant | undefined) ?? (trend ? 'sparkline' : target !== undefined ? 'progress' : 'plain')
+    if (variant === 'sparkline') {
+      trend ??= columnValues
+      if (!trend || trend.length < 2) throw new DataArtifactError('a sparkline KPI needs "trend" (two numbers or more, oldest first), or a "table" and "column" with two rows or more', path)
+    }
+    if (variant === 'progress') {
+      if (target === undefined || target === 0) throw new DataArtifactError('a progress KPI needs a non-zero "target"', path)
+      if (number === undefined) throw new DataArtifactError('a progress KPI needs a number as "value" (or a "table" and "column")', path)
+    }
+    trend = trend?.slice(-60)
+    const progress = variant === 'progress' && target && number !== undefined ? Math.max(0, Math.min(1, number / target)) : undefined
+    const targetLabel = target !== undefined ? str(raw.targetLabel, 60) ?? withKpiUnit(formatKpi(target), unit) : undefined
+    return {
+      kind: 'kpi', id, label, value, variant,
+      ...(number !== undefined && { number }), ...(unit && { unit }), ...(delta && { delta }), ...(tone && { tone }),
+      ...(goodWhen && { goodWhen }), ...(sentiment && { sentiment }), ...(note && { note }),
+      ...(trend && variant === 'sparkline' && { trend }),
+      ...(target !== undefined && { target, targetLabel }), ...(progress !== undefined && { progress }),
+      ...provenance,
+    }
   }
 
   if (kind === 'table') {
@@ -296,7 +404,29 @@ export function compileDataArtifact(raw: unknown, titleOverride?: string, store?
   if (raw.tiles.length > DATA_LIMITS.maxTiles) throw new DataArtifactError(`at most ${DATA_LIMITS.maxTiles} tiles`, 'tiles')
   const tiles = raw.tiles.map((tile, i) => compileTile(tile, i, tables, series))
   const description = str(raw.description, 500)
-  return { title: titleOverride || str(raw.title) || 'Dashboard', ...(description && { description }), tiles, tables, series }
+  const styleName = str(raw.style ?? raw.theme, 60)
+  const style = styleName ? getDesignStyle(styleName)?.id : undefined
+  const header = headerOf(raw)
+  return {
+    title: titleOverride || str(raw.title) || 'Dashboard',
+    ...(description && { description }),
+    ...(style && { style }),
+    ...(styleName && !style && { unknownStyle: styleName }),
+    ...(header && { header }),
+    tiles,
+    tables,
+    series,
+  }
+}
+
+/** The header band's fields, at the top level or under `"header"`; nothing when none is given. */
+function headerOf(raw: Json): DashboardHeader | undefined {
+  const from = isObject(raw.header) ? { ...raw, ...raw.header } : raw
+  const kicker = str(from.kicker ?? from.eyebrow, 60)
+  const period = str(from.period, 60)
+  const asOf = typeof from.asOf === 'string' && !Number.isNaN(Date.parse(from.asOf)) ? from.asOf : typeof from.updated === 'string' && !Number.isNaN(Date.parse(from.updated)) ? from.updated : undefined
+  if (!kicker && !period && !asOf) return undefined
+  return { ...(kicker && { kicker }), ...(period && { period }), ...(asOf && { asOf }) }
 }
 
 /** Tiles as the dashboard lays them out: consecutive KPIs share a row, every other tile its own place. */
@@ -312,7 +442,7 @@ export function dashboardRows(tiles: readonly CompiledTile[]): CompiledTile[][] 
 
 // ── Dashboard rules ──────────────────────────────────────────────────────────
 
-export type DashboardRule = 'kpis' | 'chart-title' | 'takeaway' | 'series' | 'axes'
+export type DashboardRule = 'kpis' | 'chart-title' | 'takeaway' | 'series' | 'axes' | 'style'
 
 export interface DashboardFinding {
   rule: DashboardRule
@@ -323,6 +453,9 @@ export interface DashboardFinding {
 
 export function checkDashboard(compiled: CompiledDataArtifact): DashboardFinding[] {
   const findings: DashboardFinding[] = []
+  if (compiled.unknownStyle) {
+    findings.push({ rule: 'style', message: `No design style is called ${JSON.stringify(compiled.unknownStyle)}, so the dashboard is drawn in the app's own look: use one of ${DESIGN_STYLE_IDS.join(', ')}.` })
+  }
   for (const row of dashboardRows(compiled.tiles)) {
     if (row[0]!.kind === 'kpi' && row.length > DASHBOARD_MAX_KPIS_IN_ROW) {
       findings.push({

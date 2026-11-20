@@ -22,6 +22,7 @@ import { compileCanvasSpec, type CanvasFrame, type CompiledCanvas } from '../../
 import { renderElementSvg, renderFrameSvg } from '../../canvas/canvas-svg'
 import { buildPptx, rasterTargets } from '../../canvas/canvas-pptx'
 import { buildCanvasPrintHtml, renderOptions } from '../../canvas/canvas-export'
+import { loadCanvasFonts } from '../../canvas/canvas-fonts'
 import { chartSvgDocument } from '../../charts/chart-svg'
 import { CHART_INK, CHART_PAPER, chartPalette } from '../../charts/chart-palette'
 import { compileDataArtifact, type DataStoreSeries } from '../../charts/data-artifact'
@@ -51,6 +52,8 @@ export interface VisualExportHost {
   printPdf(html: string, options: { cssPageSize: boolean }): Promise<Uint8Array>
   /** A Mermaid diagram drawn by the kit's Mermaid, as an SVG document and its size. */
   renderMermaid(source: string): Promise<{ svg: string; width: number; height: number }>
+  /** The bytes of a kit file (`fonts/x.woff2`), for the fonts a deck carries; without it they come from `kit:` by fetch. */
+  readKitFile?(file: string): Promise<Uint8Array | undefined>
 }
 
 /** The scale a PNG is drawn at: twice the CSS size, as the viewer's own PNG export. */
@@ -106,6 +109,12 @@ export function svgDocumentSize(svg: string): { width: number; height: number } 
 
 async function canvasExport(request: VisualExportRequest, host: VisualExportHost): Promise<VisualExportFile[]> {
   const canvas = canvasOf(request)
+  const readKitFile = host.readKitFile?.bind(host)
+  await loadCanvasFonts(canvas, readKitFile && (async file => {
+    const bytes = await readKitFile(`fonts/${file}`)
+    if (!bytes) throw new Error(`kit:fonts/${file} is not in the kit`)
+    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
+  }))
   const opts = renderOptions(canvas)
   switch (request.format) {
     case 'pptx': {

@@ -94,8 +94,26 @@ interface ShapeCtx {
   imageRel: (elementId: string) => string | undefined
 }
 
-function runProps(props: { size: number; color: string; bold?: boolean; italic?: boolean; font: string; opacity?: number }): string {
-  return `<a:rPr lang="en-US" sz="${fontSz(props.size)}"${props.bold ? ' b="1"' : ''}${props.italic ? ' i="1"' : ''} dirty="0">${solidFill(props.color, props.opacity)}<a:latin typeface="${esc(props.font)}"/><a:cs typeface="${esc(props.font)}"/></a:rPr>`
+/**
+ * `typeface` plus the font's class for a stack ("\"Fraunces\", Georgia, serif"): PowerPoint draws
+ * the named face where it is installed and otherwise substitutes one of the same class (serif, sans
+ * or monospace) by `pitchFamily`, so a kit face falls back to a like face, not to Calibri.
+ */
+export function pptxTypeface(stack: string): string {
+  const generic = stack.toLowerCase()
+  const pitch = /\bmonospace\b/.test(generic) ? 49 : /(^|[\s,])serif\b/.test(generic) ? 18 : /\bsans-serif\b/.test(generic) ? 34 : undefined
+  return `typeface="${esc(primaryFontName(stack))}"${pitch !== undefined ? ` pitchFamily="${pitch}" charset="0"` : ''}`
+}
+
+function runProps(props: { size: number; color: string; bold?: boolean; italic?: boolean; font: string; opacity?: number; caps?: boolean; tracking?: number }): string {
+  // Letter-spacing in hundredths of a point: em × the size in points × 100
+  const spc = props.tracking ? ` spc="${Math.round(props.tracking * props.size * 0.75 * 100)}"` : ''
+  return `<a:rPr lang="en-US" sz="${fontSz(props.size)}"${props.bold ? ' b="1"' : ''}${props.italic ? ' i="1"' : ''}${props.caps ? ' cap="all"' : ''}${spc} dirty="0">${solidFill(props.color, props.opacity)}<a:latin ${pptxTypeface(props.font)}/><a:cs ${pptxTypeface(props.font)}/></a:rPr>`
+}
+
+/** PowerPoint draws bold or not: a weight of 600 and more is bold. */
+function isBold(el: TextElement): boolean {
+  return el.weight !== undefined ? el.weight >= 600 : el.bold
 }
 
 const ALGN = { left: 'l', center: 'ctr', right: 'r' } as const
@@ -112,11 +130,12 @@ function textBody(el: TextElement, ctx: ShapeCtx, autofit = true): string {
       const indent = emu(size * 1.1)
       const marL = indent * p.level
       const after = `<a:spcAft><a:spcPts val="${Math.round(size * 0.45 * 0.75 * 100)}"/></a:spcAft>`
-      pPr = `<a:pPr marL="${marL}" indent="${-indent}" algn="l">${spacing}${after}<a:buFont typeface="Arial"/><a:buChar char="${p.level > 1 ? '–' : '•'}"/></a:pPr>`
+      const buClr = el.bulletColor ? `<a:buClr>${srgb(el.bulletColor)}</a:buClr>` : ''
+      pPr = `<a:pPr marL="${marL}" indent="${-indent}" algn="l">${spacing}${after}${buClr}<a:buFont typeface="Arial"/><a:buChar char="${p.level > 1 ? '–' : '•'}"/></a:pPr>`
     } else {
       pPr = `<a:pPr algn="${ALGN[el.align]}">${spacing}<a:buNone/></a:pPr>`
     }
-    const rPr = runProps({ size, color: el.color, bold: el.bold, italic: el.italic, font: el.fontFamily ? primaryFontName(el.fontFamily) : ctx.font, opacity: el.opacity })
+    const rPr = runProps({ size, color: el.color, bold: isBold(el), italic: el.italic, font: el.fontFamily ?? ctx.font, opacity: el.opacity, caps: el.caps, tracking: el.tracking })
     const run = p.text ? `<a:r>${rPr}<a:t>${esc(p.text)}</a:t></a:r>` : ''
     return `<a:p>${pPr}${run}<a:endParaRPr lang="en-US" sz="${fontSz(size)}" dirty="0"/></a:p>`
   })
@@ -155,11 +174,17 @@ function spXml(el: CanvasElement, ctx: ShapeCtx): string {
       const line = el.stroke && el.strokeWidth > 0
         ? `<a:ln w="${emu(el.strokeWidth * fit.scale)}">${solidFill(el.stroke, el.opacity)}</a:ln>`
         : '<a:ln><a:noFill/></a:ln>'
+      const fill = el.gradient
+        ? `<a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0">${srgb(el.gradient.from, el.opacity)}</a:gs><a:gs pos="100000">${srgb(el.gradient.to, el.opacity)}</a:gs></a:gsLst><a:lin ang="${Math.round((((el.gradient.angle % 360) + 360) % 360) * 60000)}" scaled="0"/></a:gradFill>`
+        : solidFill(el.fill, el.opacity)
+      const shadow = el.shadow
+        ? `<a:effectLst><a:outerShdw blurRad="${emu((el.shadow === 'lifted' ? 28 : 16) * fit.scale)}" dist="${emu((el.shadow === 'lifted' ? 10 : 4) * fit.scale)}" dir="5400000" algn="t" rotWithShape="0"><a:srgbClr val="0F1724"><a:alpha val="${el.shadow === 'lifted' ? 14000 : 9000}"/></a:srgbClr></a:outerShdw></a:effectLst>`
+        : ''
       const label: TextElement | undefined = el.text
         ? { id: el.id, type: 'text', x: el.x, y: el.y, w: el.w, h: el.h, rotate: 0, opacity: el.opacity, paragraphs: el.text.split('\n').map(text => ({ text, level: 0 })), bullets: false, fontSize: el.fontSize, color: el.textColor, bold: el.bold, italic: false, align: 'center', valign: 'middle', lineHeight: 1.2, radius: 0, padding: Math.min(16, el.w / 8), ...(el.fontFamily && { fontFamily: el.fontFamily }) }
         : undefined
       const body = label ? textBody(label, ctx, false) : '<p:txBody><a:bodyPr rtlCol="0" anchor="ctr"/><a:lstStyle/><a:p><a:endParaRPr lang="en-US" dirty="0"/></a:p></p:txBody>'
-      return `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${esc(name)}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(el, fit)}${geom}${solidFill(el.fill, el.opacity)}${line}</p:spPr>${body}</p:sp>`
+      return `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${esc(name)}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(el, fit)}${geom}${fill}${line}${shadow}</p:spPr>${body}</p:sp>`
     }
     case 'image':
     case 'chart': {
@@ -176,12 +201,17 @@ function spXml(el: CanvasElement, ctx: ShapeCtx): string {
       const rowH = (el.h * s) / Math.max(1, allRows.length)
       const colW = emu((el.w * s) / cols)
       const border = (side: string) => `<a:${side} w="${emu(1)}">${solidFill(el.borderColor)}</a:${side}>`
-      const borders = `${border('lnL')}${border('lnR')}${border('lnT')}${border('lnB')}`
+      const none = (side: string) => `<a:${side} w="0"><a:noFill/></a:${side}>`
+      const borders = el.lines === 'rows'
+        ? `${none('lnL')}${none('lnR')}${none('lnT')}${border('lnB')}`
+        : `${border('lnL')}${border('lnR')}${border('lnT')}${border('lnB')}`
       const pad = emu(el.fontSize * 0.45 * s)
       const rows = allRows.map((row, ri) => {
         const header = el.columns.length > 0 && ri === 0
+        const bodyIndex = el.columns.length > 0 ? ri - 1 : ri
+        const cellFill = header ? solidFill(el.headerFill) : el.stripe && bodyIndex % 2 === 1 ? solidFill(el.stripe) : '<a:noFill/>'
         const cells = row.map(text =>
-          `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r>${runProps({ size: el.fontSize * s, color: header ? el.headerColor : el.color, bold: header, font: ctx.font })}<a:t>${esc(text)}</a:t></a:r></a:p></a:txBody><a:tcPr marL="${pad}" marR="${pad}" marT="${pad}" marB="${pad}">${borders}${header ? solidFill(el.headerFill) : '<a:noFill/>'}</a:tcPr></a:tc>`,
+          `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r>${runProps({ size: el.fontSize * s, color: header ? el.headerColor : el.color, bold: header, font: ctx.font })}<a:t>${esc(text)}</a:t></a:r></a:p></a:txBody><a:tcPr marL="${pad}" marR="${pad}" marT="${pad}" marB="${pad}"${el.lines === 'rows' ? ' anchor="ctr"' : ''}>${borders}${cellFill}</a:tcPr></a:tc>`,
         )
         return `<a:tr h="${emu(rowH)}">${cells.join('')}</a:tr>`
       })
@@ -205,9 +235,10 @@ function themeXml(canvas: CompiledCanvas, name: string): string {
   const hex = (c: string) => c.replace('#', '').slice(0, 6)
   const accents = [t.accent, ...t.palette.filter(c => c !== t.accent)].slice(0, 6)
   while (accents.length < 6) accents.push(t.accent)
-  const font = esc(primaryFontName(t.fontFamily))
+  const font = pptxTypeface(t.fontFamily)
+  const major = pptxTypeface(t.displayFont ?? t.fontFamily)
   const solid = (v: string) => `<a:solidFill><a:schemeClr val="${v}"/></a:solidFill>`
-  return `${XML_HEAD}<a:theme xmlns:a="${NS_A}" name="${esc(name)}"><a:themeElements><a:clrScheme name="Canvas"><a:dk1><a:srgbClr val="${hex(t.foreground)}"/></a:dk1><a:lt1><a:srgbClr val="${hex(t.background)}"/></a:lt1><a:dk2><a:srgbClr val="${hex(t.muted)}"/></a:dk2><a:lt2><a:srgbClr val="${hex(t.surface)}"/></a:lt2>${accents.map((c, i) => `<a:accent${i + 1}><a:srgbClr val="${hex(c)}"/></a:accent${i + 1}>`).join('')}<a:hlink><a:srgbClr val="${hex(t.accent)}"/></a:hlink><a:folHlink><a:srgbClr val="${hex(t.muted)}"/></a:folHlink></a:clrScheme><a:fontScheme name="Canvas"><a:majorFont><a:latin typeface="${font}"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="${font}"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="Canvas"><a:fillStyleLst>${solid('phClr')}${solid('phClr')}${solid('phClr')}</a:fillStyleLst><a:lnStyleLst><a:ln w="6350">${solid('phClr')}</a:ln><a:ln w="12700">${solid('phClr')}</a:ln><a:ln w="19050">${solid('phClr')}</a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst>${solid('phClr')}${solid('phClr')}${solid('phClr')}</a:bgFillStyleLst></a:fmtScheme></a:themeElements><a:objectDefaults/><a:extraClrSchemeLst/></a:theme>`
+  return `${XML_HEAD}<a:theme xmlns:a="${NS_A}" name="${esc(name)}"><a:themeElements><a:clrScheme name="Canvas"><a:dk1><a:srgbClr val="${hex(t.foreground)}"/></a:dk1><a:lt1><a:srgbClr val="${hex(t.background)}"/></a:lt1><a:dk2><a:srgbClr val="${hex(t.muted)}"/></a:dk2><a:lt2><a:srgbClr val="${hex(t.surface)}"/></a:lt2>${accents.map((c, i) => `<a:accent${i + 1}><a:srgbClr val="${hex(c)}"/></a:accent${i + 1}>`).join('')}<a:hlink><a:srgbClr val="${hex(t.accent)}"/></a:hlink><a:folHlink><a:srgbClr val="${hex(t.muted)}"/></a:folHlink></a:clrScheme><a:fontScheme name="Canvas"><a:majorFont><a:latin ${major}/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin ${font}/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="Canvas"><a:fillStyleLst>${solid('phClr')}${solid('phClr')}${solid('phClr')}</a:fillStyleLst><a:lnStyleLst><a:ln w="6350">${solid('phClr')}</a:ln><a:ln w="12700">${solid('phClr')}</a:ln><a:ln w="19050">${solid('phClr')}</a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst>${solid('phClr')}${solid('phClr')}${solid('phClr')}</a:bgFillStyleLst></a:fmtScheme></a:themeElements><a:objectDefaults/><a:extraClrSchemeLst/></a:theme>`
 }
 
 function slideMasterXml(): string {
@@ -244,7 +275,7 @@ export function buildPptx(canvas: CompiledCanvas, options: PptxOptions = {}): Ui
   const clampPx = (v: number) => Math.min(MAX_SLIDE_EMU, Math.max(MIN_SLIDE_EMU, emu(v))) / EMU_PER_PX
   const slideW = clampPx(first.width)
   const slideH = clampPx(first.height)
-  const font = primaryFontName(canvas.theme.fontFamily)
+  const font = canvas.theme.fontFamily
   const files: Record<string, Uint8Array> = {}
   const put = (path: string, xml: string) => { files[path] = strToU8(xml) }
   const contentOverrides: string[] = []

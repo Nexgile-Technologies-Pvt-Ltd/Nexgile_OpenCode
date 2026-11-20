@@ -850,6 +850,8 @@ export const CreateArtifactSchema = z.object({
   content: z.string().optional().describe('The whole content of version 1 (Markdown for doc, source for code, a full HTML document for html, …). At most 5 MB.'),
   src: z.string().optional().describe('Instead of content: a file you wrote (absolute, or relative to the working folder) whose text becomes version 1.'),
   language: z.string().optional().describe('For code: the language ("typescript").'),
+  template: z.string().optional().describe('html only, without content: the designed template to start from ("dashboard-analytics", "landing-product", "kpi-cards", …; the html guide lists them). Its source comes back and nothing is made.'),
+  style: z.string().optional().describe('html only, without content: a design style ("studio", "midnight", "editorial", …). Its fonts, colours and use come back and nothing is made.'),
 });
 
 export const UpdateArtifactSchema = z.object({
@@ -858,6 +860,7 @@ export const UpdateArtifactSchema = z.object({
   edits: z.array(z.object({
     old: z.string().describe('Exact text in the base version; must appear exactly once.'),
     new: z.string().describe('Its replacement.'),
+    slide: z.string().optional().describe('slides only: the id of the slide this edit is in (its "id", else slide-<n> from 1); old is then matched inside that slide alone.'),
   })).optional().describe('Small changes as exact old/new pairs, applied in order. Prefer these over content.'),
   content: z.string().optional().describe('The whole new content, for a rewrite. Give edits or content, not both.'),
   changeNote: z.string().describe('One line on what changed ("Shorter intro").'),
@@ -1535,9 +1538,9 @@ Create a task only when the person asked for scheduled or recurring work. Write 
 
 action "list" shows each task's id, schedule, state, next run and instructions. update, pause, resume and delete need task_id from it. update changes only what it is given; to change the schedule give schedule and its fields again.`,
 
-  create_artifact: `Make an artifact: a typed, versioned document the person sees as a card in the chat and in the Artifacts gallery, kept outside their project folder. Types: doc (Markdown), code, html (a full self-contained page), svg, mermaid, slides, design, sheet, data, whiteboard.
+  create_artifact: `Make an artifact: a typed, versioned document the person sees as a card in the chat and in the Artifacts gallery, kept outside their project folder. Types: doc (Markdown), code, html (a full self-contained page: also dashboards, KPI cards, headers and landing pages from numbers or content you have, built on a designed template), svg, mermaid, slides, design (fixed-size frames: posters, social images), sheet, data (a dashboard that refreshes from a source or data you keep writing), whiteboard.
 
-With only a type, nothing is made and that type's guide comes back: read it before making a type you have not made in this chat. To make one, give type, name (2 to 4 words), description (one sentence), icon (one generic word) and content (or src, a file you wrote). Returns { id, version: 1, type, name }; the app shows the card from this result, so do not paste the content into your reply.
+With only a type, nothing is made and that type's guide comes back: read it before making a type you have not made in this chat. For an html page, add template (a designed template's id) to get that template's source to start from, or style to get a design style's card; nothing is made by either. To make one, give type, name (2 to 4 words), description (one sentence), icon (one generic word) and content (or src, a file you wrote). Returns { id, version: 1, type, name }; the app shows the card from this result, so do not paste the content into your reply.
 
 Make an artifact when the person asks for a document, page, deck, sheet or diagram to keep, or the answer is long, standalone content they will reuse. Answer in chat for short answers.
 
@@ -1553,6 +1556,7 @@ Content rules, whatever the reason given:
 
 On a sheet, edits address cells: {old: "cells.B3", new: "=SUM(B2:B10)"} (new is what a person types; "" clears it; "Budget!cells.B3" for another sheet).
 On a whiteboard, edits address nodes and edges by id: {old: "nodes.s3.text", new: "Ship"} sets a field; {old: "nodes.s7", new: "<node JSON>"} replaces or adds a node; new "" removes it; "edges.<id>" the same; {old: "layout", new: "LR"} lays the board out.
+On a slides deck, an edit can target one slide by its id: {slide: "slide-2", old: "Highlights", new: "What we shipped"} (a slide's own "id", else slide-<n> counting from 1); old is matched only inside that slide. The result has the deck check of the new version.
 On a design, edits address one frame by id: {old: "frames.post-2.elements[name=headline].fontSize", new: "96"} sets a value; {old: "frames.post-2", new: "<frame JSON>"} replaces or adds a frame; new "" removes it. Only those frames change.
 If a newer version was written since your base (the person edited it, or another chat did), nothing is written: the result says stale_base and gives the current content. Apply your change to it and call again with the current version as base. Returns { id, version }.
 

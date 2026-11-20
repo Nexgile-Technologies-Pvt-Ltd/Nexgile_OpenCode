@@ -46,7 +46,7 @@ export function renderCheckReport(result: RenderCheckResult, options: { seesImag
 
 	if (findings.length === 0) {
 		lines.push(
-			"Lint list: no findings (overflow, cut-off text, colors outside the tokens or blind to the theme, contrast below WCAG AA, console errors, blocked loads, kit files, an empty render).",
+			"Lint list: no findings (overflow, cut-off text, colors outside the tokens or blind to the theme, contrast below WCAG AA, console errors, blocked loads, kit files, an empty render, a plain or unfinished design).",
 		)
 	} else {
 		lines.push(

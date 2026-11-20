@@ -16,10 +16,9 @@ import { useTranslation } from 'react-i18next'
 import { NotebookText, Play } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { CanvasSpecError, compileCanvasSpec, type CanvasTheme, type CompiledCanvas } from './canvas-spec'
+import { useCanvasImages } from './useCanvasImages'
 import { CanvasExportMenu, CanvasFrameImage, SlidePresenter, useSlideKeys } from './CanvasViews'
 import type { DeckFinding } from './deck-rules'
-
-const EMPTY_IMAGES: ReadonlyMap<string, string> = new Map()
 
 export interface SlidesArtifactRendererProps {
   /** The deck's canvas JSON (a `slides` artifact's content) */
@@ -67,7 +66,7 @@ export function SlidesArtifactRenderer({
   canvas: compiled,
   title,
   defaultTheme,
-  images = EMPTY_IMAGES,
+  images: givenImages,
   index: controlledIndex,
   onIndexChange,
   onPresent,
@@ -79,6 +78,9 @@ export function SlidesArtifactRenderer({
 }: SlidesArtifactRendererProps) {
   const { t } = useTranslation()
   const { canvas, error } = useCompiledDeck(content, compiled, title, defaultTheme)
+  // A ```slides block hands its images in; an artifact's local images are read here
+  const loadedImages = useCanvasImages(givenImages ? undefined : canvas)
+  const images = givenImages ?? loadedImages
   const [ownIndex, setOwnIndex] = React.useState(0)
   const [showNotes, setShowNotes] = React.useState(notesOpen)
   const [presenting, setPresenting] = React.useState(false)
@@ -137,14 +139,14 @@ export function SlidesArtifactRenderer({
       data-testid="slides-viewer"
       data-slide-count={count}
       data-current-slide-id={frame.id}
-      className={cn('flex flex-col gap-3 outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg', className)}
+      className={cn('@container/slides flex min-w-0 flex-col gap-3 outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg', className)}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-label text-secondary tabular-nums" role="status" aria-live="polite" aria-atomic="true" data-testid="slides-position">
           {t('canvas.slidePosition', { current: index + 1, total: count })}
           <span className="sr-only">{`: ${frame.name}`}</span>
         </span>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             aria-pressed={showNotes}
@@ -167,7 +169,7 @@ export function SlidesArtifactRenderer({
       </div>
 
       <div className="flex min-h-0 gap-4">
-        <nav aria-label={t('canvas.filmstrip')} className="hidden w-40 shrink-0 flex-col gap-2 overflow-y-auto overflow-x-hidden p-0.5 md:flex" data-testid="slides-filmstrip" style={{ maxHeight: slideMaxHeight }}>
+        <nav aria-label={t('canvas.filmstrip')} className="hidden w-32 shrink-0 flex-col gap-2 overflow-y-auto overflow-x-hidden p-0.5 @[640px]/slides:flex @[960px]/slides:w-40" data-testid="slides-filmstrip" style={{ maxHeight: slideMaxHeight }}>
           {canvas.frames.map((f, i) => (
             <button
               key={f.id}
@@ -187,6 +189,21 @@ export function SlidesArtifactRenderer({
           <div className="mx-auto w-full overflow-hidden rounded-lg shadow-minimal" style={{ maxWidth: `calc(${slideMaxHeight} * ${frame.width / frame.height})` }}>
             <CanvasFrameImage canvas={canvas} images={images} frame={frame} className="w-full" alt={t('canvas.goToSlide', { number: index + 1, name: frame.name })} />
           </div>
+          {/* Narrow (a side panel): the slides in a row under the stage, in place of the filmstrip */}
+          <nav aria-label={t('canvas.filmstrip')} className="flex gap-2 overflow-x-auto p-0.5 pb-1.5 @[640px]/slides:hidden" data-testid="slides-strip-narrow">
+            {canvas.frames.map((f, i) => (
+              <button
+                key={f.id}
+                type="button"
+                aria-label={t('canvas.goToSlide', { number: i + 1, name: f.name })}
+                aria-current={i === index ? 'true' : undefined}
+                onClick={() => setIndex(i)}
+                className="w-24 shrink-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <CanvasFrameImage canvas={canvas} images={images} frame={f} alt="" className={cn('w-full rounded-sm border border-subtle', i === index && 'ring-2 ring-accent')} />
+              </button>
+            ))}
+          </nav>
           {showNotes && (
             <section aria-label={t('canvas.speakerNotes')} className="rounded-md border border-subtle bg-background p-3" data-testid="slides-notes">
               <h3 className="mb-1 text-label-sm text-tertiary">{t('canvas.speakerNotes')}</h3>
@@ -226,6 +243,24 @@ export function SlidesArtifactRenderer({
           }}
         />
       )}
+    </div>
+  )
+}
+
+/**
+ * A deck in a chat card's preview: its first four slides side by side. The card shows the top of a
+ * renderer drawn wide and scaled down, where the whole viewer showed only its toolbar and the top
+ * of one slide.
+ */
+export function SlidesCardStrip({ content, title }: { content: string; title?: string }) {
+  const { canvas } = useCompiledDeck(content, undefined, title, undefined)
+  const images = useCanvasImages(canvas)
+  if (!canvas) return null
+  return (
+    <div className="grid grid-cols-4 gap-3 p-4" data-testid="slides-card-strip">
+      {canvas.frames.slice(0, 4).map(frame => (
+        <CanvasFrameImage key={frame.id} canvas={canvas} images={images} frame={frame} className="w-full rounded-md shadow-minimal" alt="" />
+      ))}
     </div>
   )
 }

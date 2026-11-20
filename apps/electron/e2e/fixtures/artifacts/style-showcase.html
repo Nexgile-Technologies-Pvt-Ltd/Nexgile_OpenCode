@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Style showcase page</title>
+<meta name="description" content="Every kit:ui.css component on one page, drawn in one design style, for the ART-52 style check.">
+<!-- ART-52 (#289): artifacts-design-styles.e2e.ts swaps kit:styles/__STYLE__.css for each of the twelve styles. -->
+<link rel="stylesheet" href="kit:styles/__STYLE__.css">
+<link rel="stylesheet" href="kit:ui.css">
+<style>
+  body { background: var(--paper); }
+  h2.ui-h2 { margin-bottom: var(--space-4); }
+</style>
+</head>
+<body class="ui">
+
+<!-- Navigation headers: plain, bar and floating -->
+<div class="ui-container">
+  <nav class="ui-nav" aria-label="Plain navigation"><a class="ui-brand" href="#shells"><span class="ui-brand-mark">H</span>Harbour</a><ul class="ui-nav-links"><li><a href="#kpis">Figures</a></li><li><a href="#content">Plan</a></li></ul><a class="ui-btn ui-btn--sm" href="#pricing">Sign in</a></nav>
+  <nav class="ui-nav ui-nav--bar" aria-label="Bar navigation"><a class="ui-brand" href="#shells"><span class="ui-brand-mark">H</span>Harbour</a><ul class="ui-nav-links"><li><a href="#kpis">Figures</a></li><li><a href="#content">Plan</a></li></ul><a class="ui-btn ui-btn--primary ui-btn--sm" href="#pricing">Start</a></nav>
+  <nav class="ui-nav ui-nav--floating" aria-label="Floating navigation"><a class="ui-brand" href="#shells"><span class="ui-brand-mark">H</span>Harbour</a><ul class="ui-nav-links"><li><a href="#kpis">Figures</a></li><li><a href="#content">Plan</a></li></ul><a class="ui-btn ui-btn--soft ui-btn--sm" href="#pricing">Book</a></nav>
+</div>
+
+<!-- Heroes: split, centred on the style's motif, inverse banner -->
+<header class="ui-hero" id="shells"><div class="ui-container ui-split">
+  <div class="ui-hero-copy">
+    <span class="ui-eyebrow">Split hero</span>
+    <h1 class="ui-display">Moorings booked in a minute</h1>
+    <p class="ui-lead">Harbour lists every free berth on the coast with its depth, price and the tide when you arrive.</p>
+    <div class="ui-hero-actions"><a class="ui-btn ui-btn--primary" href="#pricing">Find a berth</a><a class="ui-btn" href="#content">How it works</a></div>
+    <div class="ui-hero-stats"><div><strong>412</strong><span>harbours</span></div><div><strong>9,800</strong><span>berths</span></div><div><strong>4.8</strong><span>average rating</span></div></div>
+  </div>
+  <div class="ui-hero-media"><svg viewBox="0 0 400 260" role="img" aria-label="A sailing boat on waves"><path fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" d="M40 210c40-20 80 20 120 0s80 20 120 0 80 20 120 0"/><path fill="currentColor" opacity="0.35" d="M200 40v140h-90z"/><path fill="currentColor" d="M210 60v120h70z"/><path fill="currentColor" d="M120 190h180l-20 24H140z"/></svg></div>
+</div></header>
+
+<section class="ui-motif ui-motif-mesh"><div class="ui-hero ui-hero--center"><div class="ui-container"><div class="ui-hero-copy">
+  <span class="ui-chip">Centred hero on the style's motif</span>
+  <h2 class="ui-display">Sail further, <span class="ui-gradient-text">plan less</span></h2>
+  <p class="ui-lead">Routes, weather windows and berths in one plan you can share with the crew.</p>
+  <div class="ui-hero-actions" style="justify-content: center"><a class="ui-btn ui-btn--primary" href="#pricing">Plan a trip</a><a class="ui-btn ui-btn--ghost" href="#faq">Questions</a></div>
+</div></div></div></section>
+
+<section class="ui-hero ui-hero--inverse"><div class="ui-container ui-split">
+  <div class="ui-hero-copy"><span class="ui-eyebrow" style="color: var(--accent-soft)">Banner hero, inverse</span><h2 class="ui-display">Tonight's tide: 2.4 m at 21:40</h2><div class="ui-hero-actions"><a class="ui-btn ui-btn--primary" href="#kpis">See the table</a></div></div>
+  <p class="ui-lead">The banner turns the page's colours round for one strong band; the style decides how dark it gets.</p>
+</div></section>
+
+<main class="ui-container">
+
+  <!-- KPI cards: plain, accent, sparkline, progress ring, comparison -->
+  <h2 class="ui-h2 ui-mt-8" id="kpis">KPI cards</h2>
+  <div class="ui-kpis">
+    <article class="ui-kpi"><span class="ui-kpi-label">Bookings, October</span><span class="ui-kpi-value">3,214</span><span class="ui-kpi-foot"><span class="ui-delta" data-trend="up" data-tone="good">12%</span> vs September</span></article>
+    <article class="ui-kpi ui-kpi--accent"><span class="ui-kpi-label">Revenue</span><span class="ui-kpi-value">$184k</span><span class="ui-kpi-foot">Ahead of plan by $21k</span></article>
+    <article class="ui-kpi"><span class="ui-kpi-label">Nights per booking</span><span class="ui-kpi-value">2.6</span><svg class="ui-spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path class="ui-spark-area" d="M0 22 L20 18 L40 20 L60 12 L80 9 L100 4 L100 30 L0 30Z"/><path class="ui-spark-line" d="M0 22 L20 18 L40 20 L60 12 L80 9 L100 4"/></svg><span class="ui-kpi-foot">Last six months</span></article>
+    <article class="ui-kpi ui-kpi--ring"><div class="ui-ring" style="--value: 72">72%</div><div class="ui-stack" style="--gap: 4px"><span class="ui-kpi-label">Berths filled</span><span class="ui-kpi-value">72%</span><span class="ui-kpi-foot">Target 80%</span></div></article>
+    <article class="ui-kpi ui-kpi--tinted"><span class="ui-kpi-label">Cancellations</span><span class="ui-kpi-value">4.1<small>%</small></span><span class="ui-kpi-foot"><span class="ui-delta" data-trend="down" data-tone="good">0.8 pts</span> vs 4.9% last year</span><div class="ui-progress" style="--value: 41" data-tone="warn" role="img" aria-label="41 percent of the limit"></div></article>
+  </div>
+  <div class="ui-stat-band ui-mt-6"><div><span class="ui-kpi-label">Paid online</span><div class="ui-kpi-value" style="font-size: 28px">98%</div></div><div><span class="ui-kpi-label">To confirm</span><div class="ui-kpi-value" style="font-size: 28px">6 min</div></div><div><span class="ui-kpi-label">New harbours</span><div class="ui-kpi-value" style="font-size: 28px">31</div></div></div>
+
+  <!-- Surfaces, feature grid, callouts -->
+  <h2 class="ui-h2 ui-mt-8">Features and surfaces</h2>
+  <div class="ui-grid" style="--cols: 3">
+    <article class="ui-feature"><span class="ui-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M4 12h16M12 4v16"/></svg></span><h3 class="ui-h4">Live berths</h3><p class="ui-muted">Every harbour updates its free places as boats leave.</p></article>
+    <article class="ui-feature"><span class="ui-icon ui-icon--solid"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" fill="currentColor"/></svg></span><h3 class="ui-h4">Tide aware</h3><p class="ui-muted">Arrival times that clear the sill, worked out for your draught.</p></article>
+    <article class="ui-feature"><span class="ui-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M5 12l4 4 10-10"/></svg></span><h3 class="ui-h4">One payment</h3><p class="ui-muted">Pay every harbour on the route from one account.</p></article>
+  </div>
+  <div class="ui-grid ui-mt-6" style="--cols: 3">
+    <div class="ui-card"><div class="ui-card-head"><h3 class="ui-card-title">Card</h3><span class="ui-badge">Default</span></div><p class="ui-muted">The style's surface and rule.</p></div>
+    <div class="ui-card ui-card--raised"><h3 class="ui-card-title">Raised</h3><p class="ui-muted">With the style's shadow.</p></div>
+    <div class="ui-card ui-card--tinted"><h3 class="ui-card-title">Tinted</h3><p class="ui-muted">On the accent's soft tint.</p></div>
+    <div class="ui-card ui-card--well"><h3 class="ui-card-title">Well</h3><p class="ui-muted">A recessed surface.</p></div>
+    <div class="ui-card ui-card--glass"><h3 class="ui-card-title">Glass</h3><p class="ui-muted">See-through over the ground.</p></div>
+    <div class="ui-card ui-card--accent"><h3 class="ui-card-title">Accent</h3><p>A filled card for the one thing to see.</p></div>
+  </div>
+  <div class="ui-stack ui-mt-6">
+    <div class="ui-callout"><p class="ui-callout-title">Note</p><p>Harbours on the east coast close for maintenance in February.</p></div>
+    <div class="ui-callout" data-tone="good"><p class="ui-callout-title">Done</p><p>Your crew list was sent to the harbour master.</p></div>
+    <div class="ui-callout" data-tone="warn"><p class="ui-callout-title">Check</p><p>Gale warning for Saturday afternoon.</p></div>
+    <div class="ui-callout" data-tone="bad"><p class="ui-callout-title">Problem</p><p>The card on file expired on 31 October.</p></div>
+  </div>
+
+  <!-- Steps, timeline, roadmap -->
+  <h2 class="ui-h2 ui-mt-8" id="content">Steps and timeline</h2>
+  <div class="ui-split">
+    <ol class="ui-steps">
+      <li><h3 class="ui-h4">Pick a route</h3><p class="ui-muted">Tell Harbour where you start and how far you sail a day.</p></li>
+      <li><h3 class="ui-h4">Hold the berths</h3><p class="ui-muted">One tap holds a place in each harbour for two hours.</p></li>
+      <li><h3 class="ui-h4">Sail</h3><p class="ui-muted">Changes move the bookings after you.</p></li>
+    </ol>
+    <ol class="ui-timeline">
+      <li data-state="done"><span class="ui-timeline-when">3 Nov</span><h3 class="ui-h4">Falmouth</h3><p class="ui-muted">Arrived 16:20, berth 14.</p></li>
+      <li data-state="done"><span class="ui-timeline-when">5 Nov</span><h3 class="ui-h4">Fowey</h3><p class="ui-muted">Two nights on the visitors' pontoon.</p></li>
+      <li data-state="todo"><span class="ui-timeline-when">8 Nov</span><h3 class="ui-h4">Plymouth</h3><p class="ui-muted">Held until 18:00.</p></li>
+    </ol>
+  </div>
+  <ol class="ui-roadmap ui-mt-6">
+    <li data-state="done"><h3 class="ui-h4">Q3</h3><p class="ui-muted">South coast live</p></li>
+    <li data-state="now"><h3 class="ui-h4">Q4</h3><p class="ui-muted">Channel Islands</p></li>
+    <li><h3 class="ui-h4">Q1</h3><p class="ui-muted">Brittany</p></li>
+  </ol>
+
+  <!-- Pricing -->
+  <h2 class="ui-h2 ui-mt-8" id="pricing">Pricing</h2>
+  <div class="ui-pricing">
+    <article class="ui-price-card"><h3 class="ui-h4">Day sailor</h3><div class="ui-price">$0<small> / month</small></div><ul class="ui-checklist"><li>Three bookings a month</li><li>Tide times</li></ul><ul class="ui-checklist ui-checklist--cons"><li>No route plans</li></ul><a class="ui-btn" href="#pricing">Start free</a></article>
+    <article class="ui-price-card is-featured"><div class="ui-row ui-row--between"><h3 class="ui-h4">Cruiser</h3><span class="ui-badge" data-tone="good">Most sailors</span></div><div class="ui-price">$9<small> / month</small></div><ul class="ui-checklist"><li>Unlimited bookings</li><li>Route plans</li><li>Crew sharing</li></ul><a class="ui-btn ui-btn--primary" href="#pricing">Try Cruiser</a></article>
+    <article class="ui-price-card"><h3 class="ui-h4">Fleet</h3><div class="ui-price">$49<small> / month</small></div><ul class="ui-checklist"><li>Ten boats</li><li>Invoices by boat</li></ul><a class="ui-btn ui-btn--ghost" href="#pricing">Talk to us</a></article>
+  </div>
+
+  <!-- Testimonial and FAQ -->
+  <h2 class="ui-h2 ui-mt-8" id="faq">Testimonial and questions</h2>
+  <div class="ui-split">
+    <figure class="ui-quote"><blockquote>"We crossed to Guernsey with every berth held before we left. It changed how we plan a week."</blockquote><figcaption><span class="ui-avatar" aria-hidden="true">MR</span> Mara Reyes, skipper of Wren</figcaption></figure>
+    <dl class="ui-faq">
+      <div><dt>Can I cancel a hold?</dt><dd>Yes, any time before it ends, at no cost.</dd></div>
+      <div><dt>Do harbours charge more?</dt><dd>No. You pay the harbour's own price.</dd></div>
+    </dl>
+  </div>
+
+  <!-- Table, legend, badges, chips, buttons -->
+  <h2 class="ui-h2 ui-mt-8">Table, badges and buttons</h2>
+  <div class="ui-table-wrap"><table class="ui-table">
+    <thead><tr><th scope="col">Harbour</th><th scope="col">Status</th><th scope="col" class="num">Free</th><th scope="col" class="num">Per night</th></tr></thead>
+    <tbody>
+      <tr><td>Falmouth</td><td><span class="ui-badge ui-badge--dot" data-tone="good">Open</span></td><td class="num">14</td><td class="num">$38</td></tr>
+      <tr><td>Fowey</td><td><span class="ui-badge ui-badge--dot" data-tone="warn">Nearly full</span></td><td class="num">2</td><td class="num">$42</td></tr>
+      <tr><td>Salcombe</td><td><span class="ui-badge ui-badge--dot" data-tone="bad">Closed</span></td><td class="num">0</td><td class="num">$45</td></tr>
+    </tbody>
+  </table></div>
+  <ul class="ui-legend ui-mt-4"><li style="--swatch: var(--chart-1)">Bookings</li><li style="--swatch: var(--chart-2)">Holds</li><li style="--swatch: var(--chart-3)">Cancellations</li></ul>
+  <div class="ui-row ui-mt-4">
+    <span class="ui-badge" data-tone="good">Good</span><span class="ui-badge" data-tone="warn">Warn</span><span class="ui-badge" data-tone="bad">Bad</span><span class="ui-badge" data-tone="neutral">Neutral</span><span class="ui-badge ui-badge--outline">Outline</span><span class="ui-chip">Chip</span>
+  </div>
+  <div class="ui-row ui-mt-4">
+    <a class="ui-btn ui-btn--primary" href="#shells">Primary</a><a class="ui-btn" href="#shells">Default</a><a class="ui-btn ui-btn--soft" href="#shells">Soft</a><a class="ui-btn ui-btn--ghost" href="#shells">Ghost</a><a class="ui-btn ui-btn--inverse" href="#shells">Inverse</a>
+  </div>
+  <p class="ui-prose ui-mt-6">Running text in the style's text face, with <span class="ui-highlight">a highlight</span>, <span class="ui-accent-text">accent text</span>, <span class="ui-mono">mono figures 12.40</span> and <span class="ui-num">1,284</span>.</p>
+</main>
+
+<footer class="ui-footer"><div class="ui-container ui-row ui-row--between"><span class="ui-brand"><span class="ui-brand-mark">H</span>Harbour</span><span class="ui-muted ui-small">Footer · prices read 1 Nov 2026</span></div></footer>
+</body>
+</html>

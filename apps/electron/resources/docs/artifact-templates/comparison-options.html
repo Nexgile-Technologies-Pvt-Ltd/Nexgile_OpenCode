@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Database Options Compared</title>
+<meta name="description" content="Three database options for a new service compared on cost, effort and risk, with a recommendation.">
+<!-- Template: comparison-options · style: mono. Swap the style by changing the first link (kit:styles/<style>.css). -->
+<link rel="stylesheet" href="kit:styles/mono.css">
+<link rel="stylesheet" href="kit:ui.css">
+<style>
+  /* layout: the recommendation first, then one card per option with what is good and what is not, then the side-by-side table */
+  body { background: var(--paper); }
+  .head { padding-block: var(--space-8) var(--space-6); }
+  .option { display: flex; flex-direction: column; gap: var(--space-4); }
+  .option.is-pick { border: 2px solid var(--accent); box-shadow: var(--shadow-lg); }
+  .score { display: flex; align-items: baseline; gap: var(--space-2); }
+  .score b { font-family: var(--font-display); font-size: 40px; line-height: 1; }
+  .yes { color: var(--good); font-weight: 700; }
+  .no { color: var(--bad); font-weight: 700; }
+</style>
+</head>
+<body class="ui">
+<main class="ui-container">
+  <header class="head ui-stack" style="--gap: var(--space-3)">
+    <span class="ui-eyebrow">Decision record · Orders service</span>
+    <h1 class="ui-h1">Which database for the new orders service?</h1>
+    <div class="ui-callout ui-mt-2"><span class="ui-callout-title">Recommendation: managed Postgres</span><p>It meets every must-have at the lowest running cost, and the team already runs two Postgres databases.</p></div>
+  </header>
+
+  <section class="ui-grid" aria-label="Options">
+    <article class="ui-card option is-pick">
+      <div class="ui-row ui-row--between"><h2 class="ui-h3">Managed Postgres</h2><span class="ui-badge" data-tone="good">Pick</span></div>
+      <div class="score"><b>8.6</b><span class="ui-muted">/ 10 weighted</span></div>
+      <ul class="ui-checklist"><li>Transactions across orders and stock</li><li>Team knows it well</li><li>$1,900 a month at launch</li></ul>
+      <ul class="ui-checklist ui-checklist--cons"><li>Scaling writes past 5,000/s needs work</li></ul>
+    </article>
+    <article class="ui-card option">
+      <h2 class="ui-h3">DynamoDB</h2>
+      <div class="score"><b>6.9</b><span class="ui-muted">/ 10 weighted</span></div>
+      <ul class="ui-checklist"><li>Scales without effort</li><li>Pay per request</li></ul>
+      <ul class="ui-checklist ui-checklist--cons"><li>Reports need a second store</li><li>Nobody on the team has run it</li></ul>
+    </article>
+    <article class="ui-card option">
+      <h2 class="ui-h3">Self-hosted CockroachDB</h2>
+      <div class="score"><b>6.1</b><span class="ui-muted">/ 10 weighted</span></div>
+      <ul class="ui-checklist"><li>Multi-region from day one</li></ul>
+      <ul class="ui-checklist ui-checklist--cons"><li>We run the cluster ourselves</li><li>$4,800 a month at launch</li></ul>
+    </article>
+  </section>
+
+  <section class="ui-section--tight" aria-labelledby="table-title" style="padding-block: var(--space-7) var(--space-8)">
+    <h2 class="ui-h3" id="table-title" style="margin-bottom: var(--space-4)">Side by side</h2>
+    <div class="ui-table-wrap"><table class="ui-table">
+      <thead><tr><th scope="col">Criterion (weight)</th><th scope="col">Postgres</th><th scope="col">DynamoDB</th><th scope="col">CockroachDB</th></tr></thead>
+      <tbody>
+        <tr><td>Transactions (30%)</td><td><span class="yes">✓</span> Full</td><td>Limited</td><td><span class="yes">✓</span> Full</td></tr>
+        <tr><td>Running cost (25%)</td><td>$1,900 / mo</td><td>$1,400–2,600 / mo</td><td>$4,800 / mo</td></tr>
+        <tr><td>Team experience (20%)</td><td><span class="yes">✓</span> Two in production</td><td><span class="no">✕</span> None</td><td><span class="no">✕</span> None</td></tr>
+        <tr><td>Reporting (15%)</td><td><span class="yes">✓</span> SQL</td><td>Export needed</td><td><span class="yes">✓</span> SQL</td></tr>
+        <tr><td>Multi-region (10%)</td><td>Read replicas</td><td><span class="yes">✓</span> Global tables</td><td><span class="yes">✓</span> Native</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+</main>
+</body>
+</html>

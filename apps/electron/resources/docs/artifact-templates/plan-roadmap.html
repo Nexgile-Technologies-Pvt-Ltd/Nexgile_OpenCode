@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Product Roadmap 2027</title>
+<meta name="description" content="Product roadmap for 2027 by quarter, with the goal of each quarter, what ships when, its status and the bets still being decided.">
+<!-- Template: plan-roadmap · style: aurora. Swap the style by changing the first link (kit:styles/<style>.css). -->
+<link rel="stylesheet" href="kit:styles/aurora.css">
+<link rel="stylesheet" href="kit:ui.css">
+<style>
+  /* layout: a head with the year's theme, four quarter columns of items, a milestone strip and the open bets */
+  body { background: var(--paper); }
+  .quarters { display: grid; gap: var(--space-4); grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .quarter { display: grid; gap: var(--space-3); align-content: start; padding: var(--space-4); background: var(--well); border-radius: var(--radius-lg); }
+  .quarter header { display: grid; gap: 2px; padding: var(--space-2) var(--space-2) var(--space-3); border-bottom: 1px solid var(--rule); }
+  .item { display: grid; gap: var(--space-2); padding: var(--space-4); background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); }
+  .item strong { line-height: 1.3; }
+  @media (max-width: 1000px) { .quarters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { .quarters { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body class="ui">
+<div class="ui-motif ui-motif-mesh">
+  <header class="ui-container" style="padding-block: var(--space-8) var(--space-6)">
+    <div class="ui-stack" style="--gap: var(--space-3)">
+      <span class="ui-eyebrow">Product roadmap · 2027</span>
+      <h1 class="ui-display" style="font-size: clamp(36px, 6vw, 64px); max-width: 18ch">The year teams stop <span class="ui-gradient-text">copying data by hand</span></h1>
+      <p class="ui-lead">Four quarters, one theme: every number a customer reports should arrive on its own. Dates past Q2 are targets, not promises.</p>
+      <div class="ui-row"><span class="ui-badge ui-badge--dot" data-tone="good">Shipped</span><span class="ui-badge ui-badge--dot" data-tone="warn">In progress</span><span class="ui-badge ui-badge--dot" data-tone="neutral">Planned</span></div>
+    </div>
+  </header>
+</div>
+
+<main class="ui-container">
+  <div class="quarters">
+    <section class="quarter" aria-labelledby="q1"><header><span class="ui-eyebrow">Q1 · Jan–Mar</span><h2 class="ui-h4" id="q1">Connect the sources</h2></header>
+      <article class="item"><span class="ui-badge" data-tone="good">Shipped</span><strong>Salesforce and HubSpot sync</strong><span class="ui-muted ui-small">Every 15 minutes, both ways.</span></article>
+      <article class="item"><span class="ui-badge" data-tone="warn">In progress</span><strong>Stripe revenue import</strong><span class="ui-muted ui-small">Beta with 12 customers.</span></article>
+    </section>
+    <section class="quarter" aria-labelledby="q2"><header><span class="ui-eyebrow">Q2 · Apr–Jun</span><h2 class="ui-h4" id="q2">Trust the numbers</h2></header>
+      <article class="item"><span class="ui-badge" data-tone="warn">In progress</span><strong>Data checks with alerts</strong><span class="ui-muted ui-small">Flags a figure that moves more than expected.</span></article>
+      <article class="item"><span class="ui-badge" data-tone="neutral">Planned</span><strong>Where each number came from</strong><span class="ui-muted ui-small">Click a figure to see its source rows.</span></article>
+    </section>
+    <section class="quarter" aria-labelledby="q3"><header><span class="ui-eyebrow">Q3 · Jul–Sep</span><h2 class="ui-h4" id="q3">Report without effort</h2></header>
+      <article class="item"><span class="ui-badge" data-tone="neutral">Planned</span><strong>Scheduled board packs</strong><span class="ui-muted ui-small">A PDF on the first Monday, written for you.</span></article>
+      <article class="item"><span class="ui-badge" data-tone="neutral">Planned</span><strong>Slack and Teams digests</strong></article>
+    </section>
+    <section class="quarter" aria-labelledby="q4"><header><span class="ui-eyebrow">Q4 · Oct–Dec</span><h2 class="ui-h4" id="q4">Open it up</h2></header>
+      <article class="item"><span class="ui-badge" data-tone="neutral">Planned</span><strong>Public API v2</strong><span class="ui-muted ui-small">Write as well as read.</span></article>
+      <article class="item"><span class="ui-badge" data-tone="neutral">Planned</span><strong>Partner marketplace</strong></article>
+    </section>
+  </div>
+
+  <section class="ui-section--tight" aria-labelledby="ms-title" style="padding-block: var(--space-7) var(--space-4)">
+    <h2 class="ui-h3" id="ms-title" style="margin-bottom: var(--space-4)">Milestones</h2>
+    <ol class="ui-roadmap">
+      <li data-state="done"><span class="ui-eyebrow">12 Feb</span><strong>CRM sync generally available</strong></li>
+      <li data-state="now"><span class="ui-eyebrow">30 Apr</span><strong>Stripe import out of beta</strong></li>
+      <li><span class="ui-eyebrow">September</span><strong>First board packs sent</strong></li>
+      <li><span class="ui-eyebrow">November</span><strong>API v2 and partner launch</strong></li>
+    </ol>
+  </section>
+
+  <section class="ui-section--tight" aria-labelledby="bets-title" style="padding-block: var(--space-6) var(--space-8)">
+    <h2 class="ui-h3" id="bets-title" style="margin-bottom: var(--space-4)">Still deciding</h2>
+    <div class="ui-grid" style="--cols: 2">
+      <div class="ui-callout"><span class="ui-callout-title">A mobile app</span><p>Asked for by 18% of accounts; we decide in March after the usage study.</p></div>
+      <div class="ui-callout"><span class="ui-callout-title">Forecasting</span><p>Needs a data-science hire first. Revisit at mid-year planning.</p></div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

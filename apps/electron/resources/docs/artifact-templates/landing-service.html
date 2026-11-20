@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fernhill Garden Studio</title>
+<meta name="description" content="Page for a small garden design studio with its services, how a project runs, client words, prices and a way to book a visit.">
+<!-- Template: landing-service · style: botanical. Swap the style by changing the first link (kit:styles/<style>.css). -->
+<link rel="stylesheet" href="kit:styles/botanical.css">
+<link rel="stylesheet" href="kit:ui.css">
+<style>
+  /* layout: bar nav, split hero with an illustration, services, a four-step process, two client quotes, prices and questions side by side, booking banner */
+  body { background: var(--paper); }
+  .art path, .art circle, .art rect { vector-effect: non-scaling-stroke; }
+  .leaf { fill: var(--accent); opacity: 0.85; }
+  .leaf-2 { fill: var(--accent-2); opacity: 0.75; }
+  .leaf-3 { fill: var(--chart-3); opacity: 0.7; }
+  .ground { fill: var(--surface); opacity: 0.6; }
+  .two { display: grid; gap: var(--space-6); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @media (max-width: 860px) { .two { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body class="ui">
+<div class="ui-container">
+  <nav class="ui-nav" aria-label="Main">
+    <a class="ui-brand" href="#top"><span class="ui-brand-mark">F</span>Fernhill</a>
+    <ul class="ui-nav-links"><li><a href="#services">Services</a></li><li><a href="#process">How we work</a></li><li><a href="#prices">Prices</a></li></ul>
+    <a class="ui-btn ui-btn--primary ui-btn--sm" href="#book">Book a visit</a>
+  </nav>
+</div>
+<header class="ui-hero" id="top">
+  <div class="ui-container ui-split">
+    <div class="ui-hero-copy">
+      <span class="ui-eyebrow">Garden design in Bristol and Bath</span>
+      <h1 class="ui-display">Gardens that look after themselves</h1>
+      <p class="ui-lead">We design and plant small city gardens with native plants that need watering twice a summer and pruning once a year.</p>
+      <div class="ui-hero-actions"><a class="ui-btn ui-btn--primary" href="#book">Book a free visit</a><a class="ui-btn" href="#process">How a project runs</a></div>
+    </div>
+    <div class="ui-hero-media">
+      <svg class="art" viewBox="0 0 400 300" role="img" aria-label="An illustration of layered leaves and a path">
+        <rect class="ground" x="0" y="210" width="400" height="90"/>
+        <path class="leaf-3" d="M60 230 C 40 160, 90 110, 120 90 C 130 150, 110 200, 60 230 Z"/>
+        <path class="leaf" d="M130 240 C 120 150, 190 80, 250 60 C 250 140, 210 210, 130 240 Z"/>
+        <path class="leaf-2" d="M230 245 C 250 180, 310 140, 360 130 C 350 190, 300 235, 230 245 Z"/>
+        <circle class="leaf-2" cx="320" cy="70" r="26"/>
+      </svg>
+    </div>
+  </div>
+</header>
+
+<section class="ui-section ui-section--alt" id="services">
+  <div class="ui-container">
+    <div class="ui-section-head"><span class="ui-eyebrow">Services</span><h2 class="ui-h2">From a sketch to the last bulb</h2></div>
+    <div class="ui-grid ui-mt-6">
+      <article class="ui-card ui-feature"><span class="ui-icon ui-icon--solid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 20l6-6M14 4l6 6-8 8-6-6z"/></svg></span><h3 class="ui-h4">Design only</h3><p>A scaled plan, a planting list and a mood board you can build from yourself.</p></article>
+      <article class="ui-card ui-feature"><span class="ui-icon ui-icon--solid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 22V10M12 10C12 6 9 3 4 3c0 5 3 7 8 7zM12 13c0-4 3-7 8-7 0 5-3 7-8 7z"/></svg></span><h3 class="ui-h4">Design and planting</h3><p>We plan it, source the plants from two local nurseries and plant it in a weekend.</p></article>
+      <article class="ui-card ui-feature"><span class="ui-icon ui-icon--solid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><h3 class="ui-h4">Seasonal care</h3><p>Four visits a year to prune, divide and replace anything that did not take.</p></article>
+    </div>
+  </div>
+</section>
+
+<section class="ui-section" id="process">
+  <div class="ui-container">
+    <div class="ui-section-head"><span class="ui-eyebrow">How we work</span><h2 class="ui-h2">Six to ten weeks, start to finish</h2></div>
+    <ol class="ui-steps ui-mt-6">
+      <li><h3 class="ui-h4">Visit</h3><p>An hour in your garden: light, soil, what you love and what you never use.</p></li>
+      <li><h3 class="ui-h4">Plan</h3><p>Two designs to choose from, with a fixed price for each.</p></li>
+      <li><h3 class="ui-h4">Plant</h3><p>Usually one weekend. We take every scrap away.</p></li>
+      <li><h3 class="ui-h4">Settle in</h3><p>A visit after six weeks to check that everything has taken.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section class="ui-section ui-section--alt">
+  <div class="ui-container two">
+    <figure class="ui-quote"><blockquote>"Our north-facing yard was concrete and bins. Now it is the room we use most from May to October."</blockquote><figcaption><strong>Ellie and Sam</strong> · Redland, Bristol</figcaption></figure>
+    <figure class="ui-quote"><blockquote>"They chose plants that suit us: we water it when we remember, and it still looks wonderful."</blockquote><figcaption><strong>Graham Pike</strong> · Widcombe, Bath</figcaption></figure>
+  </div>
+</section>
+
+<section class="ui-section" id="prices">
+  <div class="ui-container two">
+    <div class="ui-stack">
+      <span class="ui-eyebrow">Prices</span>
+      <h2 class="ui-h2">Fixed before we start</h2>
+      <div class="ui-table-wrap"><table class="ui-table"><thead><tr><th scope="col">Service</th><th scope="col" class="num">From</th></tr></thead><tbody>
+        <tr><td>Design only, up to 60 m²</td><td class="num">£650</td></tr>
+        <tr><td>Design and planting, up to 60 m²</td><td class="num">£3,400</td></tr>
+        <tr><td>Seasonal care, four visits</td><td class="num">£480 a year</td></tr>
+      </tbody></table></div>
+    </div>
+    <div class="ui-stack">
+      <span class="ui-eyebrow">Questions</span>
+      <h2 class="ui-h2">People often ask</h2>
+      <dl class="ui-faq">
+        <div><dt>Do you build walls or patios?</dt><dd>We work with one local builder and include their quote in ours.</dd></div>
+        <div><dt>When is the best time to plant?</dt><dd>September to April. We design all year round.</dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section class="ui-section" id="book">
+  <div class="ui-container">
+    <div class="ui-hero--banner ui-split" style="--gap: var(--space-5)">
+      <div class="ui-stack"><h2 class="ui-h1">Book a free first visit</h2><p class="ui-lead">We have four visits left before Christmas.</p></div>
+      <div class="ui-hero-actions"><a class="ui-btn ui-btn--primary" href="#top">Choose a time</a><a class="ui-btn" href="#prices">See prices</a></div>
+    </div>
+  </div>
+</section>
+<footer class="ui-footer"><div class="ui-container">Fernhill Garden Studio · Bristol · open Monday to Saturday</div></footer>
+</body>
+</html>

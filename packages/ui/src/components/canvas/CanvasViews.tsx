@@ -22,6 +22,7 @@ import { RICH_BLOCK_DEFAULTS } from '../overlay/rich-block-interaction-spec'
 import { useRichBlockInteractions } from '../overlay/useRichBlockInteractions'
 import type { CanvasFrame, CompiledCanvas } from './canvas-spec'
 import { renderFrameSvg, svgDataUrl } from './canvas-svg'
+import { canvasFontsReady, loadCanvasFonts } from './canvas-fonts'
 import { exportCanvasPdf, exportCanvasPptx, exportFramePng, exportFrameSvg, frameLabel, renderOptions } from './canvas-export'
 import { usePlatform } from '../../context/PlatformContext'
 import { SlidesArtifactRenderer } from './SlidesArtifactRenderer'
@@ -32,6 +33,25 @@ export interface CanvasViewProps {
 }
 
 // ── Frame image ──────────────────────────────────────────────────────────────
+
+/** Reads the canvas's kit fonts (once per app); true once they are in, so frames are drawn again with them. */
+export function useCanvasFonts(canvas: CompiledCanvas): boolean {
+  const [ready, setReady] = React.useState(() => canvasFontsReady(canvas))
+  React.useEffect(() => {
+    if (canvasFontsReady(canvas)) {
+      setReady(true)
+      return
+    }
+    let live = true
+    void loadCanvasFonts(canvas).then(() => {
+      if (live) setReady(canvasFontsReady(canvas))
+    })
+    return () => {
+      live = false
+    }
+  }, [canvas])
+  return ready
+}
 
 export interface CanvasFrameImageProps extends CanvasViewProps {
   frame: CanvasFrame
@@ -46,9 +66,12 @@ export interface CanvasFrameImageProps extends CanvasViewProps {
  */
 export const CanvasFrameImage = React.memo(function CanvasFrameImage({ canvas, images, frame, className, style, alt }: CanvasFrameImageProps) {
   const { t } = useTranslation()
+  const fonts = useCanvasFonts(canvas)
   const src = React.useMemo(
     () => svgDataUrl(renderFrameSvg(frame, renderOptions(canvas, images, t('canvas.imageMissing')))),
-    [canvas, frame, images, t],
+    // `fonts` changes once the canvas's kit fonts are read, so the frame is drawn again with them
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [canvas, frame, images, t, fonts],
   )
   return (
     <img

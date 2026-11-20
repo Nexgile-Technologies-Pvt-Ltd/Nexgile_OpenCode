@@ -11,21 +11,26 @@ Deck JSON, the same shape as the app's `slides` block (full field reference in `
 ```json
 {
   "title": "Q3 Business Review",
-  "theme": "light",
+  "theme": "executive",
   "aspectRatio": "16:9",
+  "footer": "Northwind · Q3 2026",
   "slides": [
-    { "layout": "title", "title": "Q3 Business Review", "subtitle": "Revenue, growth and next steps", "notes": "…" }
+    { "layout": "title", "kicker": "Quarterly review", "title": "Q3 Business Review", "subtitle": "Revenue, growth and next steps", "meta": "Finance team · 14 October 2026", "notes": "…" },
+    { "kicker": "Results", "title": "Revenue grew 24% on two enterprise deals", "stats": [{ "value": "$4.2M", "label": "Revenue", "note": "+24% on Q2" }, { "value": "1.8%", "label": "Monthly churn", "note": "Lowest this year" }] }
   ]
 }
 ```
 
-Layouts: `title`, `section`, `bullets`, `two-column`, `image`, `chart`, `quote`, `stats`, `blank`. Every slide may have `notes`.
+Layouts: `title`, `section`, `bullets`, `two-column`, `image`, `chart`, `quote`, `stats`, `big-number`, `agenda`, `cards`, `timeline`, `comparison`, `table`, `closing`, `blank` (fields in `~/.nexgile/docs/slides-and-designs.md`). Every slide may have `notes` and a `kicker` (a short line above its title). A title slide takes a `composition`: `editorial` (default), `split` (a colour or `image` panel), `full-bleed` or `center`. Bullets can be numbered cards (`"style": "cards"`).
+
+**Themes are the design styles**: `studio`, `editorial`, `executive`, `midnight`, `aurora`, `bold`, `paper`, `terminal`, `botanical`, `sunset`, `nordic`, `mono`, and each with `-dark`. Each brings its own fonts (drawn exactly in the app, the PDF and the images), card style, title gradient and decoration (grid, rules, bands, glow, mesh or dots). Pick the one that suits the subject and the audience, not the same one every time.
 
 ## Rules
 
 - **One idea per slide**: a title that states the idea as a sentence ("Revenue grew 24%", not "Revenue"), then only what supports it: at most 6 bullets of about 10 words, or one chart, or one table of up to 6 rows, or one diagram.
 - **The detail goes in `notes`**, written as what the presenter will say.
-- **Design system first**: the project's colours and fonts when it has them; otherwise a theme chosen for the subject, never the generic slate-and-indigo look.
+- **Design system first**: the project's colours and fonts when it has them; otherwise a design-style theme chosen for the subject, never `light` with nothing else.
+- **Vary the layouts**: a deck of only `bullets` reads as a wall. Use `big-number` for the one figure that matters, `cards` for three reasons or features, `timeline` for a plan, `comparison` for options, `agenda` after the title in a deck of more than 8 slides, `closing` to end.
 - **Text never below 18 px** on a 1280 × 720 slide, and contrast at least 4.5:1 for every text, accents included.
 - **Charts from the data**, with values shown and the source in the slide's notes.
 - **Section slides** break a deck of more than 8 slides into parts.
@@ -35,7 +40,7 @@ Layouts: `title`, `section`, `bullets`, `two-column`, `image`, `chart`, `quote`,
 
 ### 1. A quarterly review (10 slides)
 
-Title → "Revenue grew 24% on two enterprise deals" (stats) → section "Customers" → "Churn fell to 1.8%" (chart) → "Three accounts drove expansion" (two-column) → section "Next quarter" → "We hire two support engineers" (bullets) → quote from the largest customer → "Asks" (bullets) → close.
+Theme `executive`. Title → agenda → "Revenue grew 24% on two enterprise deals" (stats) → section "Customers" → "Churn fell to 1.8%" (chart) → "Three accounts drove expansion" (cards) → section "Next quarter" → "The road to general availability" (timeline) → quote from the largest customer → "Asks" (bullets) → closing.
 
 ### 2. A lesson deck
 
@@ -43,4 +48,4 @@ Title → "Revenue grew 24% on two enterprise deals" (stats) → section "Custom
 
 ### 3. A decision pitch
 
-"Pitch moving CI to self-hosted runners": "We can halve build time for $900 a month" (stats), "Where the minutes go today" (chart of minutes by job), "Two options" (two-column with cost and risk), "Recommendation and plan" (bullets with dates).
+"Pitch moving CI to self-hosted runners", theme `terminal-dark`: "We can halve build time for $900 a month" (big-number), "Where the minutes go today" (chart of minutes by job), "Two options" (comparison with cost and risk, the recommended one marked), "Recommendation and plan" (bullets with dates).

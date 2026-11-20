@@ -56,6 +56,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.SET_THREAD_PROFILE,
   RPC_CHANNELS.threads.RUN_INSIGHTS,
   RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE,
+  RPC_CHANNELS.threads.REMEMBER_INSIGHTS,
   RPC_CHANNELS.threads.PR_ACTION,
   RPC_CHANNELS.threads.SET_PR_SWITCH,
   RPC_CHANNELS.threads.GET_WAKE_LINK,
@@ -409,6 +410,14 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
   server.handle(RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string) => {
     const { id, threads } = service(workspaceId)
     return threads.useInsightsChange(id, projectIdOrSlug, threadId)
+  })
+  // THR-07: Remember this: the person's message to the coordinator, once (a window that shows the
+  // project read-only sends nothing, as with the project chat's own message box).
+  server.handle(RPC_CHANNELS.threads.REMEMBER_INSIGHTS, async (ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, text: string) => {
+    const { id, threads } = service(workspaceId)
+    if (typeof text !== 'string' || !text.trim()) throw new Error('The message is empty')
+    threads.refuseElsewhere(id, projectIdOrSlug, ctx.clientId)
+    return threads.rememberInsights(id, projectIdOrSlug, threadId, text)
   })
 
   // THR-18: a thread opened from the Overview, or Mark all as read.

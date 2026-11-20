@@ -1,0 +1,260 @@
+{
+  "$comment": "Written from packages/shared/src/artifacts/design-templates.ts by bun run artifacts:design-kit. Do not edit by hand.",
+  "categories": [
+    {
+      "id": "dashboard",
+      "label": "Dashboards"
+    },
+    {
+      "id": "kpi",
+      "label": "KPI cards"
+    },
+    {
+      "id": "landing",
+      "label": "Landing pages"
+    },
+    {
+      "id": "header",
+      "label": "Headers and heroes"
+    },
+    {
+      "id": "report",
+      "label": "Reports"
+    },
+    {
+      "id": "brief",
+      "label": "Proposals and briefs"
+    },
+    {
+      "id": "story",
+      "label": "Case studies"
+    },
+    {
+      "id": "comparison",
+      "label": "Comparisons"
+    },
+    {
+      "id": "pricing",
+      "label": "Pricing"
+    },
+    {
+      "id": "tool",
+      "label": "Tools"
+    },
+    {
+      "id": "plan",
+      "label": "Roadmaps and plans"
+    },
+    {
+      "id": "article",
+      "label": "Articles and explainers"
+    }
+  ],
+  "templates": [
+    {
+      "id": "dashboard-analytics",
+      "name": "Analytics dashboard",
+      "category": "dashboard",
+      "categoryLabel": "Dashboards",
+      "style": "studio",
+      "useFor": "SaaS or product metrics: KPIs, a trend and a breakdown",
+      "layout": "header band, four KPI cards (sparkline, progress, delta, accent), area chart beside a donut, table",
+      "interactive": false,
+      "file": "artifact-templates/dashboard-analytics.html"
+    },
+    {
+      "id": "dashboard-executive",
+      "name": "Executive dashboard",
+      "category": "dashboard",
+      "categoryLabel": "Dashboards",
+      "style": "midnight",
+      "useFor": "A board or leadership summary against plan",
+      "layout": "hero headline with a stat band, bars against plan beside regional progress bars, three decisions",
+      "interactive": false,
+      "file": "artifact-templates/dashboard-executive.html"
+    },
+    {
+      "id": "dashboard-operations",
+      "name": "Operations dashboard",
+      "category": "dashboard",
+      "categoryLabel": "Dashboards",
+      "style": "terminal",
+      "useFor": "Service health, incidents, SLOs and on-call",
+      "layout": "status strip, ring KPIs, line chart with a dashed target beside an incident timeline, service table",
+      "interactive": false,
+      "file": "artifact-templates/dashboard-operations.html"
+    },
+    {
+      "id": "kpi-cards",
+      "name": "KPI cards",
+      "category": "kpi",
+      "categoryLabel": "KPI cards",
+      "style": "executive",
+      "useFor": "A set of headline figures with changes and mini trends",
+      "layout": "hero KPI with a sparkline and a day split, stacked KPI and accent KPI, ring, progress, bar and tinted KPIs, stat band",
+      "interactive": false,
+      "file": "artifact-templates/kpi-cards.html"
+    },
+    {
+      "id": "landing-product",
+      "name": "Product landing page",
+      "category": "landing",
+      "categoryLabel": "Landing pages",
+      "style": "aurora",
+      "useFor": "A software product or app",
+      "layout": "floating nav, centred hero with a product shot, logos, features, steps, pricing, quote, FAQ, closing banner",
+      "interactive": false,
+      "file": "artifact-templates/landing-product.html"
+    },
+    {
+      "id": "landing-event",
+      "name": "Event page",
+      "category": "landing",
+      "categoryLabel": "Landing pages",
+      "style": "sunset",
+      "useFor": "A conference, festival, course or meetup",
+      "layout": "bar nav, split hero with a date card and stats, two-day programme, speakers, tickets, banner",
+      "interactive": false,
+      "file": "artifact-templates/landing-event.html"
+    },
+    {
+      "id": "landing-service",
+      "name": "Service business page",
+      "category": "landing",
+      "categoryLabel": "Landing pages",
+      "style": "botanical",
+      "useFor": "A studio, agency, school or local business",
+      "layout": "nav, split hero with an illustration, services, process steps, two quotes, prices beside FAQ, booking banner",
+      "interactive": false,
+      "file": "artifact-templates/landing-service.html"
+    },
+    {
+      "id": "headers-showcase",
+      "name": "Header options",
+      "category": "header",
+      "categoryLabel": "Headers and heroes",
+      "style": "studio",
+      "useFor": "Several header and hero designs to choose from",
+      "layout": "four framed options: classic split, centred with a glow, dark banner, editorial",
+      "interactive": false,
+      "file": "artifact-templates/headers-showcase.html"
+    },
+    {
+      "id": "report-findings",
+      "name": "Findings report",
+      "category": "report",
+      "categoryLabel": "Reports",
+      "style": "paper",
+      "useFor": "Research, an audit, an analysis or a post-mortem",
+      "layout": "title block, answer callout, stat band, numbered findings with a chart and a table, ordered actions",
+      "interactive": false,
+      "file": "artifact-templates/report-findings.html"
+    },
+    {
+      "id": "report-status",
+      "name": "Status report",
+      "category": "report",
+      "categoryLabel": "Reports",
+      "style": "nordic",
+      "useFor": "A project or programme status update",
+      "layout": "title with the overall rating, ring, budget and count KPIs, milestones timeline beside risks, owners",
+      "interactive": false,
+      "file": "artifact-templates/report-status.html"
+    },
+    {
+      "id": "brief-proposal",
+      "name": "Proposal one-pager",
+      "category": "brief",
+      "categoryLabel": "Proposals and briefs",
+      "style": "executive",
+      "useFor": "A proposal, a brief or a decision request",
+      "layout": "the ask in a banner, argument with a stat band, three-phase roadmap and risks beside an at-a-glance box, decision bar",
+      "interactive": false,
+      "file": "artifact-templates/brief-proposal.html"
+    },
+    {
+      "id": "case-study",
+      "name": "Case study",
+      "category": "story",
+      "categoryLabel": "Case studies",
+      "style": "bold",
+      "useFor": "A customer story or a project write-up with results",
+      "layout": "loud title band with three results, problem, approach and a before/after table, quote, closing line",
+      "interactive": false,
+      "file": "artifact-templates/case-study.html"
+    },
+    {
+      "id": "comparison-options",
+      "name": "Options comparison",
+      "category": "comparison",
+      "categoryLabel": "Comparisons",
+      "style": "mono",
+      "useFor": "Two to four options compared, with a recommendation",
+      "layout": "recommendation callout, one card per option with a score, pros and cons, side-by-side table",
+      "interactive": false,
+      "file": "artifact-templates/comparison-options.html"
+    },
+    {
+      "id": "pricing-tiers",
+      "name": "Pricing page",
+      "category": "pricing",
+      "categoryLabel": "Pricing",
+      "style": "midnight",
+      "useFor": "Plans and prices with a feature table",
+      "layout": "centred head with a monthly/yearly switch, three plan cards, comparison table, billing FAQ",
+      "interactive": true,
+      "file": "artifact-templates/pricing-tiers.html"
+    },
+    {
+      "id": "tool-tracker",
+      "name": "Tracker",
+      "category": "tool",
+      "categoryLabel": "Tools",
+      "style": "studio",
+      "useFor": "Items with status and owner, filtered and searched",
+      "layout": "counts by status, filter chips and search, table with status badges, add form",
+      "interactive": true,
+      "file": "artifact-templates/tool-tracker.html"
+    },
+    {
+      "id": "tool-calculator",
+      "name": "Calculator",
+      "category": "tool",
+      "categoryLabel": "Tools",
+      "style": "nordic",
+      "useFor": "Inputs that compute results live (ROI, savings, pricing)",
+      "layout": "sliders in a panel beside three result cards and a chart, assumptions",
+      "interactive": true,
+      "file": "artifact-templates/tool-calculator.html"
+    },
+    {
+      "id": "plan-roadmap",
+      "name": "Roadmap",
+      "category": "plan",
+      "categoryLabel": "Roadmaps and plans",
+      "style": "aurora",
+      "useFor": "A roadmap or plan by quarter or phase",
+      "layout": "hero with a theme, four quarter columns of items with status, milestone strip, open bets",
+      "interactive": false,
+      "file": "artifact-templates/plan-roadmap.html"
+    },
+    {
+      "id": "article-explainer",
+      "name": "Explainer article",
+      "category": "article",
+      "categoryLabel": "Articles and explainers",
+      "style": "editorial",
+      "useFor": "A long read that explains how something works",
+      "layout": "centred masthead, drop cap, inline diagram, pull quote, chart, key-facts box",
+      "interactive": false,
+      "file": "artifact-templates/article-explainer.html"
+    }
+  ],
+  "aliases": {
+    "report": "report-findings",
+    "one-pager": "brief-proposal",
+    "dashboard": "dashboard-analytics",
+    "comparison": "comparison-options",
+    "tracker": "tool-tracker"
+  }
+}

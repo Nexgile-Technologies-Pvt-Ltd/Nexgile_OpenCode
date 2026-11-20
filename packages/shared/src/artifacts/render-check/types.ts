@@ -33,7 +33,7 @@ export const RENDER_CHECK_STEP_TIMEOUT_MS = 10_000
  * blind to the theme), contrast below WCAG AA, console errors, loads the check
  * refused, `kit:` files that are not in the kit, and a render with nothing on it.
  */
-export type RenderFindingKind = "overflow" | "cut-off" | "color" | "contrast" | "console" | "blocked" | "kit" | "empty"
+export type RenderFindingKind = "overflow" | "cut-off" | "color" | "contrast" | "console" | "blocked" | "kit" | "empty" | "design"
 
 export const RENDER_FINDING_KINDS: readonly RenderFindingKind[] = [
 	"overflow",
@@ -44,6 +44,7 @@ export const RENDER_FINDING_KINDS: readonly RenderFindingKind[] = [
 	"blocked",
 	"kit",
 	"empty",
+	"design",
 ]
 
 export interface RenderFinding {
@@ -129,6 +130,32 @@ export interface RenderMeasure {
 	canvas: [number, number, number]
 	/** Visible elements with text or a picture (at most 1 is counted): 0 is an empty render. */
 	painted: number
+	/** What the design check reads (ART-57); absent from a host that does not measure it. */
+	design?: DesignMeasure
+}
+
+/** What makes a page look plain or unfinished (ART-57, #294), from one render. */
+export interface DesignMeasure {
+	/** Characters of visible text outside drawings: a page with little text is not judged on its type. */
+	textChars: number
+	/** A style rule or a style attribute sets font-family somewhere (else the text is in the browser's default face). */
+	fontChosen: boolean
+	/** The body's font-family, as computed. */
+	font: string
+	/** The size most of the text is set in, by characters, in px. */
+	bodySize: number
+	/** The largest text on the page, in px. */
+	largest: number
+	/** Visible elements with a ground of their own, a border or a shadow. */
+	surfaces: number
+	/** Sections and articles, or h2 headings, whichever is more. */
+	sections: number
+	/** Some text, ground, border or drawing is in a colour (not a grey). */
+	accent: boolean
+	/** The reading text with the most characters a line (a paragraph or a list item of several lines). */
+	longest?: { chars: number; label: string }
+	/** Rounded boxes with a ground or shadow of their own that touch the next one. */
+	cramped: string[]
 }
 
 /** What the page and the browser reported while it was rendered, all renders together. */

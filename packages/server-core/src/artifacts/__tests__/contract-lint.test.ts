@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test"
+import { DESIGN_TEMPLATES } from "@nexgile/shared/artifacts/design-templates"
 import {
 	contractCheckHeader,
 	contractCheckText,
@@ -649,8 +650,8 @@ describe("what this issue adds (ART-19)", () => {
 	})
 })
 
-describe("the guide's starter templates (ART-15)", () => {
-	it.each(["report", "one-pager", "dashboard", "comparison", "tracker"])("%s has no findings", async (name) => {
+describe("the designed templates (ART-15, ART-53)", () => {
+	it.each(DESIGN_TEMPLATES.map((template) => template.id))("%s has no findings", async (name) => {
 		const path = new URL(`../../../../../apps/electron/resources/docs/artifact-templates/${name}.html`, import.meta.url)
 		expect(lintPageContract(await Bun.file(path).text())).toEqual([])
 	})

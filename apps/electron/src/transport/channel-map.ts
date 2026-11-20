@@ -897,6 +897,7 @@ export const CHANNEL_MAP = {
   'threads.setThreadProfile': invoke(RPC_CHANNELS.threads.SET_THREAD_PROFILE),
   'threads.runInsights': invoke(RPC_CHANNELS.threads.RUN_INSIGHTS),
   'threads.useInsightsChange': invoke(RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE),
+  'threads.rememberInsights': invoke(RPC_CHANNELS.threads.REMEMBER_INSIGHTS),
   'threads.prAction': invoke(RPC_CHANNELS.threads.PR_ACTION),
   'threads.setPrSwitch': invoke(RPC_CHANNELS.threads.SET_PR_SWITCH),
   'threads.getWakeLink': invoke(RPC_CHANNELS.threads.GET_WAKE_LINK),

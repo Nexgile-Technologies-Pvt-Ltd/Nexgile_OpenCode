@@ -32,7 +32,7 @@ import type {
 import type { ArtifactsPolicyState } from '@nexgile/shared/artifacts/policy'
 import { ArtifactStaleError, applyTextEdits, artifactPaths, setArtifactVersionReference } from '@nexgile/shared/artifacts/store'
 import { validateArtifactContent } from '@nexgile/shared/artifacts/content-checks'
-import { artifactQuickstart } from '@nexgile/shared/artifacts/guides'
+import { artifactQuickstart, type ArtifactQuickstartRequest } from '@nexgile/shared/artifacts/guides'
 import { assertNoSecretInData } from '@nexgile/shared/artifacts/secret-check'
 import { isProjectStatusBoard } from '../threads/status-board-id'
 import { artifactChangeRefusal, artifactRowsRefusal, credentialFormRefusal, untrustedReadReason, wrapUntrustedArtifactContent, wrapUntrustedArtifactRows } from '@nexgile/shared/artifacts/trust'
@@ -48,6 +48,9 @@ import { contractCheckText, contractRefusalText, isBlockingFinding, lintPageCont
 import { getArtifactService, type ArtifactService, type ArtifactWorkspace } from './service'
 import { exportArtifact } from './export'
 import { RENDER_CHECKED_TYPES, runVersionRenderCheck, type ArtifactRenderChecker } from './render-check'
+import { applyCanvasEdits, CanvasEditError, checkDeck, compileCanvasSpec, deckCheckText } from '@nexgile/ui/canvas/deck-tools'
+import { deckThemeNote, designSystemGuide, lookUpArtifactDesignSystem, offSystemRenderFinding, withDesignSystemDeckTheme } from './design-system'
+import type { DesignSystemLookup } from '@nexgile/shared/design-system'
 
 /** ART-47: an update of a project's status board page, refused. */
 const STATUS_BOARD_PAGE_REFUSAL = (name: string) =>
@@ -71,7 +74,12 @@ export interface ArtifactToolDeps {
   /** Asks the person to confirm; resolves true only on an explicit yes. */
   confirm: (question: string, yes: string, no: string) => Promise<boolean>
   /** The type's guide (create_artifact with only a type). */
-  quickstart?: (type: ArtifactType) => Promise<string>
+  quickstart?: (type: ArtifactType, request?: ArtifactQuickstartRequest) => Promise<string>
+  /**
+   * ART-32: the design system in force for this chat's folder, looked up at each call. Default:
+   * the lookup on `workingDirectory()` (nothing without a folder).
+   */
+  designSystem?: () => DesignSystemLookup | undefined
   /** A content check run before anything is written (mermaid parses, svg has one root…). */
   checkContent?: (type: ArtifactType, content: string) => Promise<{ ok: true } | { ok: false; message: string }>
   /**
@@ -135,7 +143,11 @@ const DATA_TYPES: ReadonlySet<string> = new Set(['html', 'data'])
  * The guide `create_artifact { type }` returns: the ART-15 artifacts guide for that type, or a
  * short note when the app's bundled docs cannot be read, so the tool always answers.
  */
-export async function defaultArtifactQuickstart(type: ArtifactType, docsDir?: string): Promise<string> {
+export async function defaultArtifactQuickstart(type: ArtifactType, docsDir?: string, request: ArtifactQuickstartRequest = {}): Promise<string> {
+  // A template or a style asked for by name: an unknown one is the agent's mistake to hear about.
+  if (request.template !== undefined || request.style !== undefined) {
+    return artifactQuickstart(type, { ...(docsDir ? { docsDir } : {}), ...request })
+  }
   try {
     return artifactQuickstart(type, docsDir ? { docsDir } : {})
   } catch {
@@ -214,6 +226,35 @@ function designEdits(content: string, edits: readonly { old: string; new: string
   return { ok: true, content: JSON.stringify(applied.spec, null, 2) }
 }
 
+/** Edits on a deck's content (ART-33): those with `slide` are matched inside that slide alone. */
+function slideEdits(content: string, edits: readonly { old: string; new: string; slide?: string }[]): StructuredEditResult {
+  try {
+    JSON.parse(content)
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'not JSON', unreadable: true }
+  }
+  try {
+    return { ok: true, content: applyCanvasEdits(content, edits) }
+  } catch (error) {
+    if (error instanceof CanvasEditError) return { ok: false, error: error.message }
+    throw error
+  }
+}
+
+/**
+ * The deck check (ART-33) of a `slides` version: the deck rules' findings as the result's `check`,
+ * or null for a deck that is not canvas JSON (a Markdown deck) or does not compile.
+ */
+export function deckCheck(type: string, version: number, content: string): string | null {
+  if (type !== 'slides') return null
+  try {
+    const spec = JSON.parse(content)
+    return deckCheckText(version, checkDeck(spec, compileCanvasSpec(spec, 'slides')))
+  } catch {
+    return null
+  }
+}
+
 /** Node and edge edits on a whiteboard's content, by id (ART-50). */
 function whiteboardEdits(content: string, edits: readonly { old: string; new: string }[]): StructuredEditResult {
   const parsed = parseWhiteboardContent(content)
@@ -252,8 +293,16 @@ function sheetCells(type: string, content: string): { cells?: string } {
 
 export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToolCallbacks {
   const service = deps.service ?? getArtifactService()
-  const quickstart = deps.quickstart ?? ((type: ArtifactType) => defaultArtifactQuickstart(type))
+  const quickstart = deps.quickstart ?? ((type: ArtifactType, request?: ArtifactQuickstartRequest) => defaultArtifactQuickstart(type, undefined, request))
   const checkContent = deps.checkContent ?? defaultArtifactContentCheck
+  const designSystem = deps.designSystem ?? (() => lookUpArtifactDesignSystem(deps.workingDirectory()))
+
+  /** ART-32: a deck written without a "theme" gets the design system's; the result says so. */
+  function themedDeck(type: ArtifactType, content: string): { content: string; note?: string } {
+    if (type !== 'slides') return { content }
+    const themed = withDesignSystemDeckTheme(content, designSystem())
+    return themed ? { content: themed.content, note: deckThemeNote(themed.name) } : { content }
+  }
 
   async function allowed(type: ArtifactType): Promise<void> {
     const refusal = deps.policy ? await deps.policy(type) : null
@@ -344,6 +393,8 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       if ('error' in saved) return {}
       text = saved.content
     }
+    // ART-32: colours outside the design system in force, read from the content
+    const offSystem = offSystemRenderFinding(config.type, text, designSystem())
     const outcome = await runVersionRenderCheck({
       workspaceRootPath: deps.workspace.rootPath,
       id: config.id,
@@ -355,6 +406,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       seesImages: options.seesImages?.(),
       fixPass,
       ...(options.checker !== undefined ? { checker: options.checker } : {}),
+      ...(offSystem ? { extraFindings: [offSystem] } : {}),
     })
     return { renderCheck: outcome.text, ...(outcome.images.length > 0 ? { images: outcome.images } : {}) }
   }
@@ -382,13 +434,21 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
   }
 
   return {
-    quickstart: (type: ArtifactToolType) => quickstart(type),
+    async quickstart(type: ArtifactToolType, request?: ArtifactQuickstartRequest) {
+      const guide = await quickstart(type, request)
+      // A style's card (ART-58) is read beside the guide, so the design system is not repeated with it
+      if (request?.style && !request.template) return guide
+      // ART-32: the design system in force, and the type's starter from it
+      const system = designSystemGuide(type, designSystem())
+      return system ? `${guide}\n\n${system}` : guide
+    },
 
     async create(input: CreateArtifactToolInput) {
       await allowed(input.type)
       const written0 = input.src !== undefined ? await readSource(input.src, deps.workingDirectory(), deps.workspace.rootPath) : input.content ?? ''
       await check(input.type, written0)
-      const content = storedContent(input.type, written0)
+      const deck = themedDeck(input.type, storedContent(input.type, written0))
+      const content = deck.content
       const versionCheck = lint(input.type, content)
       const written = await service.create(
         deps.workspace,
@@ -403,8 +463,15 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
         },
         { kind: 'agent', facts: deps.facts() },
       )
-      const result = { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'created' as const }
-      const advice = dashboardCheck(written.config.type, written.config.name, written.version.n, content)
+      const result = {
+        id: written.config.id,
+        version: written.version.n,
+        type: written.config.type,
+        name: written.config.name,
+        action: 'created' as const,
+        ...(deck.note ? { designSystem: deck.note } : {}),
+      }
+      const advice = dashboardCheck(written.config.type, written.config.name, written.version.n, content) ?? deckCheck(written.config.type, written.version.n, content)
       const seen = await look(written.config, written.version.n, content, false)
       return advice ? { ...result, check: advice, ...seen } : { ...result, ...lintText(written.version.n, versionCheck), ...seen }
     },
@@ -422,7 +489,9 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
               ? { what: 'frame', format: 'design', apply: designEdits }
               : current?.type === 'whiteboard' && input.edits?.some((edit) => isWhiteboardPath(edit.old))
                 ? { what: 'board', format: 'whiteboard', apply: whiteboardEdits }
-                : null
+                : current?.type === 'slides' && input.edits?.some((edit) => !!edit.slide)
+                  ? { what: 'slide', format: 'canvas JSON', apply: slideEdits }
+                  : null
         if (current && structured && input.edits) {
           assertMayChange(current)
           await allowed(current.type)
@@ -448,18 +517,31 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
           guarded?.(written.version.n)
           const answered = await answerComments(written.config.id, written.version.n, input.unanswered)
           const structuredSeen = await look(written.config, written.version.n, applied.content, structuredFixPass)
-          return { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const, ...answered, ...structuredSeen }
+          const structuredCheck = deckCheck(written.config.type, written.version.n, applied.content)
+          return {
+            id: written.config.id,
+            version: written.version.n,
+            type: written.config.type,
+            name: written.config.name,
+            action: 'updated' as const,
+            ...answered,
+            ...(structuredCheck ? { check: structuredCheck } : {}),
+            ...structuredSeen,
+          }
         }
         let guarded: ((version: number) => void) | null = null
         let versionCheck: ArtifactVersionCheck | undefined
         let fixPass = false
+        let deckNote: string | undefined
         if (current) {
           assertMayChange(current)
           await allowed(current.type)
           let next: string | undefined
           if (input.content !== undefined) {
             next = input.content
-            input = { ...input, content: storedContent(current.type, input.content) }
+            const deck = themedDeck(current.type, storedContent(current.type, input.content))
+            deckNote = deck.note
+            input = { ...input, content: deck.content }
             guarded = await guardSelection(current, input.base, input.content!)
           } else if (input.edits !== undefined && input.base === current.currentVersion) {
             // The version the edits would write is checked too; edits that do not apply are left
@@ -493,12 +575,23 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
         )
         guarded?.(written.version.n)
         const answered = await answerComments(written.config.id, written.version.n, input.unanswered)
-        const result = { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const, ...answered }
+        const result = {
+          id: written.config.id,
+          version: written.version.n,
+          type: written.config.type,
+          name: written.config.name,
+          action: 'updated' as const,
+          ...answered,
+          ...(deckNote ? { designSystem: deckNote } : {}),
+        }
         const seen = await look(written.config, written.version.n, undefined, fixPass)
         if (written.config.type === 'html') return { ...result, ...lintText(written.version.n, versionCheck, fixPass), ...seen }
-        if (written.config.type !== 'data') return { ...result, ...seen }
+        if (written.config.type !== 'data' && written.config.type !== 'slides') return { ...result, ...seen }
         const saved = await service.getVersion(deps.workspace, written.config.id, written.version.n)
-        const advice = 'content' in saved ? dashboardCheck('data', written.config.name, written.version.n, saved.content) : null
+        const advice =
+          'content' in saved
+            ? dashboardCheck(written.config.type, written.config.name, written.version.n, saved.content) ?? deckCheck(written.config.type, written.version.n, saved.content)
+            : null
         return advice ? { ...result, check: advice, ...seen } : { ...result, ...seen }
       } catch (error) {
         if (error instanceof ArtifactStaleError) {

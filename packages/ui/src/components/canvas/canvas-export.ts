@@ -7,11 +7,14 @@ import type { CanvasElement, CanvasFrame, CompiledCanvas } from './canvas-spec'
 import { fileStem } from './canvas-spec'
 import { renderElementSvg, renderFrameSvg, svgDataUrl, type ImageDataMap, type RenderOptions } from './canvas-svg'
 import { buildPptx, rasterTargets } from './canvas-pptx'
+import { canvasFontCss, loadCanvasFonts } from './canvas-fonts'
 
 export const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 
+/** How the canvas's frames are drawn: its theme's font and colours, its images, and the kit fonts read so far. */
 export function renderOptions(canvas: CompiledCanvas, images?: ImageDataMap, missingImageLabel?: string): RenderOptions {
-  return { fontFamily: canvas.theme.fontFamily, palette: canvas.theme.palette, images, missingImageLabel }
+  const fontFaceCss = canvasFontCss(canvas)
+  return { fontFamily: canvas.theme.fontFamily, palette: canvas.theme.palette, images, missingImageLabel, ...(fontFaceCss && { fontFaceCss }) }
 }
 
 /** Draws an SVG into a canvas and returns PNG bytes. */
@@ -54,6 +57,7 @@ function frameFileName(canvas: CompiledCanvas, index: number, ext: string): stri
 export async function frameToPng(canvas: CompiledCanvas, index: number, images?: ImageDataMap, scale = 2): Promise<Uint8Array | undefined> {
   const frame = canvas.frames[index]
   if (!frame) return undefined
+  await loadCanvasFonts(canvas)
   return svgToPng(renderFrameSvg(frame, renderOptions(canvas, images)), frame.width, frame.height, scale)
 }
 
@@ -63,14 +67,16 @@ export async function exportFramePng(canvas: CompiledCanvas, index: number, imag
   downloadBytes(png, frameFileName(canvas, index, 'png'), 'image/png')
 }
 
-export function exportFrameSvg(canvas: CompiledCanvas, index: number, images?: ImageDataMap): void {
+export async function exportFrameSvg(canvas: CompiledCanvas, index: number, images?: ImageDataMap): Promise<void> {
   const frame = canvas.frames[index]
   if (!frame) return
+  await loadCanvasFonts(canvas)
   downloadBytes(renderFrameSvg(frame, renderOptions(canvas, images)), frameFileName(canvas, index, 'svg'), 'image/svg+xml')
 }
 
 /** PNG rasters for every chart and image element (what the .pptx embeds as pictures). */
 export async function rasterizeElements(canvas: CompiledCanvas, images?: ImageDataMap): Promise<Map<string, Uint8Array>> {
+  await loadCanvasFonts(canvas)
   const opts = renderOptions(canvas, images)
   const out = new Map<string, Uint8Array>()
   for (const el of rasterTargets(canvas)) {
@@ -117,5 +123,6 @@ export function buildCanvasPrintHtml(canvas: CompiledCanvas, images?: ImageDataM
 export type SaveCanvasPdf = (options: { html: string; defaultFileName: string; title?: string; cssPageSize: true }) => Promise<unknown>
 
 export async function exportCanvasPdf(canvas: CompiledCanvas, savePdf: SaveCanvasPdf, images?: ImageDataMap): Promise<void> {
+  await loadCanvasFonts(canvas)
   await savePdf({ html: buildCanvasPrintHtml(canvas, images), defaultFileName: `${fileStem(canvas.title)}.pdf`, title: canvas.title, cssPageSize: true })
 }

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Header Design Options</title>
+<meta name="description" content="Four header and hero designs for a coffee roaster's website, each with its own layout and treatment, to choose one from.">
+<!-- Template: headers-showcase · style: studio. Each option is a header plus hero; keep the ones you need. Swap the style by changing the first link (kit:styles/<style>.css). -->
+<link rel="stylesheet" href="kit:styles/studio.css">
+<link rel="stylesheet" href="kit:ui.css">
+<style>
+  /* layout: a short intro, then each option in its own framed panel with a label above it */
+  body { background: var(--well); }
+  .intro { padding-block: var(--space-7) var(--space-5); }
+  .option { margin-bottom: var(--space-7); }
+  .option-label { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-3); }
+  .frame { background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius-lg); box-shadow: var(--shadow-md); overflow: hidden; }
+  .frame .ui-hero { padding-block: var(--space-8); }
+  .cup { fill: var(--surface); stroke: var(--ink); stroke-width: 3; }
+  .bean { fill: var(--accent); }
+  .steam { fill: none; stroke: var(--ink-muted); stroke-width: 3; stroke-linecap: round; }
+  .editorial-head { display: grid; gap: var(--space-5); padding-block: var(--space-8) var(--space-7); border-bottom: 3px solid var(--ink); }
+  .editorial-head .ui-display { font-size: clamp(44px, 8vw, 104px); max-width: 14ch; }
+  .meta-row { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); font-family: var(--font-mono); font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-muted); }
+</style>
+</head>
+<body class="ui">
+<div class="ui-container intro">
+  <span class="ui-eyebrow">Northwind Coffee Roasters · website</span>
+  <h1 class="ui-h1 ui-mt-2">Four header options</h1>
+  <p class="ui-lead ui-mt-2">Same words in each, so the layouts are easy to compare. Option B is the recommendation.</p>
+</div>
+
+<main class="ui-container">
+  <section class="option" aria-labelledby="opt-a">
+    <div class="option-label"><h2 class="ui-h4" id="opt-a">A · Classic split</h2><span class="ui-muted ui-small">Bar navigation, copy left, product picture right. Calm and familiar.</span></div>
+    <div class="frame">
+      <div class="ui-container"><nav class="ui-nav ui-nav--bar" aria-label="Option A"><a class="ui-brand" href="#opt-a"><span class="ui-brand-mark">N</span>Northwind</a><ul class="ui-nav-links"><li><a href="#opt-a">Shop</a></li><li><a href="#opt-a">Subscriptions</a></li><li><a href="#opt-a">Our farms</a></li></ul><a class="ui-btn ui-btn--sm" href="#opt-a">Cart (0)</a></nav></div>
+      <div class="ui-hero"><div class="ui-container ui-split">
+        <div class="ui-hero-copy"><span class="ui-eyebrow">Roasted in Portland every Tuesday</span><h3 class="ui-display">Fresh coffee at your door, every other week</h3><p class="ui-lead">Single-origin beans from six farms we visit each year, roasted to order and shipped the same day.</p><div class="ui-hero-actions"><a class="ui-btn ui-btn--primary" href="#opt-a">Start a subscription</a><a class="ui-btn" href="#opt-a">Shop beans</a></div></div>
+        <div class="ui-hero-media"><svg viewBox="0 0 400 300" role="img" aria-label="A cup of coffee with steam"><path class="steam" d="M170 80c-12 14 12 22 0 38M205 70c-12 14 12 22 0 38M240 80c-12 14 12 22 0 38"/><path class="cup" d="M120 140h170v40a75 75 0 0 1-75 75h-20a75 75 0 0 1-75-75z"/><path class="cup" d="M290 160h12a24 24 0 0 1 0 48h-18"/><ellipse class="bean" cx="320" cy="250" rx="18" ry="12"/><ellipse class="bean" cx="90" cy="250" rx="16" ry="11"/></svg></div>
+      </div></div>
+    </div>
+  </section>
+
+  <section class="option" aria-labelledby="opt-b">
+    <div class="option-label"><h2 class="ui-h4" id="opt-b">B · Centred with a glow</h2><span class="ui-badge" data-tone="good">Recommended</span><span class="ui-muted ui-small">Floating navigation over a soft mesh, one strong line, proof underneath.</span></div>
+    <div class="frame ui-motif ui-motif-mesh">
+      <div class="ui-container"><nav class="ui-nav ui-nav--floating" aria-label="Option B"><a class="ui-brand" href="#opt-b"><span class="ui-brand-mark">N</span>Northwind</a><ul class="ui-nav-links"><li><a href="#opt-b">Shop</a></li><li><a href="#opt-b">Subscriptions</a></li><li><a href="#opt-b">Our farms</a></li></ul><a class="ui-btn ui-btn--primary ui-btn--sm" href="#opt-b">Subscribe</a></nav></div>
+      <div class="ui-hero ui-hero--center"><div class="ui-container"><div class="ui-hero-copy">
+        <span class="ui-chip">New · Ethiopia Guji, natural process</span>
+        <h3 class="ui-display">Coffee that tastes like <span class="ui-gradient-text">where it grew</span></h3>
+        <p class="ui-lead">Six farms, roasted in small batches in Portland, at your door every two weeks. Pause or skip whenever you like.</p>
+        <div class="ui-hero-actions"><a class="ui-btn ui-btn--primary" href="#opt-b">Build your subscription</a><a class="ui-btn ui-btn--ghost" href="#opt-b">Meet the farms</a></div>
+        <div class="ui-hero-stats" style="justify-content: center"><div><strong>4.9</strong><span>from 2,300 reviews</span></div><div><strong>48 h</strong><span>roast to door</span></div><div><strong>$2</strong><span>per cup, about</span></div></div>
+      </div></div></div>
+    </div>
+  </section>
+
+  <section class="option" aria-labelledby="opt-c">
+    <div class="option-label"><h2 class="ui-h4" id="opt-c">C · Dark banner</h2><span class="ui-muted ui-small">Inverted colours for a bolder, evening look; works well with photography.</span></div>
+    <div class="frame">
+      <div class="ui-hero ui-hero--inverse" style="padding-block: 0 var(--space-8)">
+        <div class="ui-container"><nav class="ui-nav" aria-label="Option C" style="padding-block: var(--space-5)"><a class="ui-brand" href="#opt-c" style="color: var(--paper)"><span class="ui-brand-mark">N</span>Northwind</a><ul class="ui-nav-links"><li><a href="#opt-c" style="color: var(--paper)">Shop</a></li><li><a href="#opt-c" style="color: var(--paper)">Subscriptions</a></li></ul><a class="ui-btn ui-btn--inverse ui-btn--sm" href="#opt-c">Subscribe</a></nav></div>
+        <div class="ui-container ui-split ui-mt-6">
+          <div class="ui-hero-copy"><span class="ui-eyebrow" style="color: var(--accent-soft)">Small batch · Portland, Oregon</span><h3 class="ui-display">Roasted Tuesday. In your cup by Thursday.</h3><div class="ui-hero-actions"><a class="ui-btn ui-btn--primary" href="#opt-c">Start for $18</a></div></div>
+          <p class="ui-lead">Every bag says the farm, the altitude and the day it was roasted. Subscriptions ship every one, two or four weeks, and you can change beans any time before Monday.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="option" aria-labelledby="opt-d">
+    <div class="option-label"><h2 class="ui-h4" id="opt-d">D · Editorial</h2><span class="ui-muted ui-small">Big type and rules, no picture. Feels like a magazine cover.</span></div>
+    <div class="frame">
+      <div class="ui-container">
+        <nav class="ui-nav" aria-label="Option D"><a class="ui-brand" href="#opt-d">Northwind</a><ul class="ui-nav-links"><li><a href="#opt-d">Shop</a></li><li><a href="#opt-d">Journal</a></li><li><a href="#opt-d">Subscribe</a></li></ul></nav>
+        <header class="editorial-head">
+          <div class="meta-row"><span>Issue 42</span><span>November 2026</span><span>Portland, OR</span></div>
+          <h3 class="ui-display">Slow coffee, fast delivery</h3>
+          <div class="ui-split" style="--gap: var(--space-5); align-items: end"><p class="ui-lead">This month: a natural-process Guji from Hambela, and why we roast it two minutes longer than you would expect.</p><div class="ui-hero-actions"><a class="ui-btn ui-btn--primary" href="#opt-d">Read and subscribe</a></div></div>
+        </header>
+      </div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

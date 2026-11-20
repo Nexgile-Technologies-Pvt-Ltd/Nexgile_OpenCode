@@ -31,6 +31,11 @@ export interface RenderOptions {
   missingImageLabel?: string
   /** Theme series colors (pie and donut slices) */
   palette?: string[]
+  /**
+   * `@font-face` rules with the fonts as data: URLs (`canvas-fonts.ts`), put in the SVG's own
+   * `<style>`: an SVG drawn as an <img> loads nothing, so its fonts must travel inside it.
+   */
+  fontFaceCss?: string
 }
 
 const SAFE_DATA_URL = /^data:image\/(png|jpe?g|gif|webp|svg\+xml);base64,[A-Za-z0-9+/=\s]+$/
@@ -83,8 +88,9 @@ function renderTextHtml(el: TextElement, font: string): string {
     'width:100%', 'height:100%', 'box-sizing:border-box', 'display:flex', 'flex-direction:column',
     `justify-content:${justify}`, `padding:${n(el.padding)}px`, 'overflow:hidden',
     `font-family:${fontCss(font)}`, `font-size:${n(el.fontSize)}px`, `line-height:${n(el.lineHeight)}`,
-    `color:${el.color}`, `text-align:${el.align}`, `font-weight:${el.bold ? 700 : 400}`,
+    `color:${el.color}`, `text-align:${el.align}`, `font-weight:${el.weight ?? (el.bold ? 700 : 400)}`,
     `font-style:${el.italic ? 'italic' : 'normal'}`, 'overflow-wrap:break-word', 'white-space:pre-wrap',
+    el.tracking ? `letter-spacing:${n(el.tracking)}em` : '', el.caps ? 'text-transform:uppercase' : '',
     el.fill ? `background:${el.fill}` : '', el.radius ? `border-radius:${n(el.radius)}px` : '',
   ].filter(Boolean).join(';')
 
@@ -92,7 +98,8 @@ function renderTextHtml(el: TextElement, font: string): string {
     if (!el.bullets) return `<div>${p.text ? htmlText(p.text) : '&#160;'}</div>`
     const indent = (p.level - 1) * el.fontSize * 1.2
     const bullet = p.level > 1 ? '&#8211;' : '&#8226;'
-    return `<div style="display:flex;gap:${n(el.fontSize * 0.5)}px;margin-left:${n(indent)}px;margin-bottom:${n(el.fontSize * 0.45)}px;text-align:left"><span style="flex:none">${bullet}</span><span style="flex:1;min-width:0">${htmlText(p.text)}</span></div>`
+    const mark = el.bulletColor ? `flex:none;color:${el.bulletColor}` : 'flex:none'
+    return `<div style="display:flex;gap:${n(el.fontSize * 0.5)}px;margin-left:${n(indent)}px;margin-bottom:${n(el.fontSize * 0.45)}px;text-align:left"><span style="${mark}">${bullet}</span><span style="flex:1;min-width:0">${htmlText(p.text)}</span></div>`
   })
   return `<div xmlns="http://www.w3.org/1999/xhtml" style="${style}">${paragraphs.join('')}</div>`
 }
@@ -103,9 +110,32 @@ function renderText(el: TextElement, opts: RenderOptions): string {
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
 
+/** A linear gradient's end points in the shape's box, from its angle (clockwise from left-to-right). */
+function gradientDef(el: ShapeElement, defs: string[]): string | undefined {
+  if (!el.gradient) return undefined
+  const id = `grad-${el.id}`
+  const rad = (el.gradient.angle * Math.PI) / 180
+  const dx = Math.cos(rad) / 2
+  const dy = Math.sin(rad) / 2
+  defs.push(`<linearGradient id="${id}" x1="${n(0.5 - dx)}" y1="${n(0.5 - dy)}" x2="${n(0.5 + dx)}" y2="${n(0.5 + dy)}"><stop offset="0" stop-color="${el.gradient.from}"/><stop offset="1" stop-color="${el.gradient.to}"/></linearGradient>`)
+  return `url(#${id})`
+}
+
+const SHADOWS = {
+  soft: '<filter id="shadow-soft" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#0F1724" flood-opacity="0.08"/></filter>',
+  lifted: '<filter id="shadow-lifted" x="-10%" y="-10%" width="120%" height="135%"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#0F1724" flood-opacity="0.14"/></filter>',
+} as const
+
+function shadowAttr(el: ShapeElement, defs: string[]): string {
+  if (!el.shadow) return ''
+  const def = SHADOWS[el.shadow]
+  if (!defs.includes(def)) defs.push(def)
+  return ` filter="url(#shadow-${el.shadow})"`
+}
+
 function renderShape(el: ShapeElement, opts: RenderOptions, defs: string[]): string {
-  const fill = el.fill ?? 'none'
-  const stroke = el.stroke && el.strokeWidth > 0 ? ` stroke="${el.stroke}" stroke-width="${n(el.strokeWidth)}"` : ''
+  const fill = gradientDef(el, defs) ?? el.fill ?? 'none'
+  const stroke = (el.stroke && el.strokeWidth > 0 ? ` stroke="${el.stroke}" stroke-width="${n(el.strokeWidth)}"` : '') + shadowAttr(el, defs)
   let body: string
   if (el.shape === 'line' || el.shape === 'arrow') {
     let marker = ''
@@ -190,10 +220,12 @@ function renderChart(el: ChartElement, opts: RenderOptions): string {
 // ── Tables ───────────────────────────────────────────────────────────────────
 
 function renderTable(el: TableElement, opts: RenderOptions): string {
-  const cell = (text: string, header: boolean) =>
-    `<${header ? 'th' : 'td'} style="border:1px solid ${el.borderColor};padding:${n(el.fontSize * 0.45)}px ${n(el.fontSize * 0.6)}px;text-align:left;vertical-align:top;overflow-wrap:break-word;${header ? `background:${el.headerFill};color:${el.headerColor};font-weight:700` : ''}">${htmlText(text)}</${header ? 'th' : 'td'}>`
+  const rowsOnly = el.lines === 'rows'
+  const border = rowsOnly ? `border:0;border-bottom:1px solid ${el.borderColor}` : `border:1px solid ${el.borderColor}`
+  const cell = (text: string, header: boolean, stripe?: string) =>
+    `<${header ? 'th' : 'td'} style="${border};padding:${n(el.fontSize * 0.45)}px ${n(el.fontSize * 0.6)}px;text-align:left;vertical-align:${rowsOnly ? 'middle' : 'top'};overflow-wrap:break-word;${header ? `background:${el.headerFill};color:${el.headerColor};font-weight:700` : stripe ? `background:${stripe}` : ''}">${htmlText(text)}</${header ? 'th' : 'td'}>`
   const head = el.columns.length > 0 ? `<thead><tr>${el.columns.map(c => cell(c, true)).join('')}</tr></thead>` : ''
-  const body = `<tbody>${el.rows.map(r => `<tr>${r.map(c => cell(c, false)).join('')}</tr>`).join('')}</tbody>`
+  const body = `<tbody>${el.rows.map((r, i) => `<tr>${r.map(c => cell(c, false, i % 2 === 1 ? el.stripe : undefined)).join('')}</tr>`).join('')}</tbody>`
   const html = `<div xmlns="http://www.w3.org/1999/xhtml" style="width:100%;height:100%;overflow:hidden;font-family:${fontCss(opts.fontFamily)};font-size:${n(el.fontSize)}px;color:${el.color};line-height:1.3"><table style="width:100%;height:100%;border-collapse:collapse;table-layout:fixed">${head}${body}</table></div>`
   return `<g${transformAttr(el)}${opacityAttr(el)}><foreignObject x="${n(el.x)}" y="${n(el.y)}" width="${n(Math.max(el.w, 1))}" height="${n(Math.max(el.h, 1))}">${html}</foreignObject></g>`
 }
@@ -210,16 +242,22 @@ export function renderElement(el: CanvasElement, opts: RenderOptions, defs: stri
   }
 }
 
-function wrapSvg(width: number, height: number, background: string | undefined, defs: string[], body: string): string {
+/** Font rules safe to put in the SVG's <style>: nothing that could close the element or start markup. */
+function fontStyle(css: string | undefined): string {
+  return css && !/[<>&]/.test(css) ? `<style>${css}</style>` : ''
+}
+
+function wrapSvg(width: number, height: number, background: string | undefined, defs: string[], body: string, fontFaceCss?: string): string {
   const bg = background ? `<rect width="${n(width)}" height="${n(height)}" fill="${background}"/>` : ''
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${n(width)}" height="${n(height)}" viewBox="0 0 ${n(width)} ${n(height)}">${defs.length ? `<defs>${defs.join('')}</defs>` : ''}${bg}${body}</svg>`
+  const style = fontStyle(fontFaceCss)
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${n(width)}" height="${n(height)}" viewBox="0 0 ${n(width)} ${n(height)}">${defs.length || style ? `<defs>${style}${defs.join('')}</defs>` : ''}${bg}${body}</svg>`
 }
 
 /** One frame (slide or design artboard) as a standalone SVG document. */
 export function renderFrameSvg(frame: CanvasFrame, opts: RenderOptions): string {
   const defs: string[] = []
   const body = frame.elements.map(el => renderElement(el, opts, defs)).join('')
-  return wrapSvg(frame.width, frame.height, frame.background, defs, body)
+  return wrapSvg(frame.width, frame.height, frame.background, defs, body, opts.fontFaceCss)
 }
 
 /**
@@ -230,7 +268,7 @@ export function renderElementSvg(el: CanvasElement, opts: RenderOptions): string
   const moved = { ...el, x: 0, y: 0, rotate: 0, opacity: 1 } as CanvasElement
   const defs: string[] = []
   const body = renderElement(moved, opts, defs)
-  return wrapSvg(Math.max(1, Math.abs(el.w)), Math.max(1, Math.abs(el.h)), undefined, defs, body)
+  return wrapSvg(Math.max(1, Math.abs(el.w)), Math.max(1, Math.abs(el.h)), undefined, defs, body, opts.fontFaceCss)
 }
 
 /** SVG markup → data URL usable as an <img> src. */

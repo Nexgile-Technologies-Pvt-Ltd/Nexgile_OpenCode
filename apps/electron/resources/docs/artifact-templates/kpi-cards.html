@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Black Friday KPIs</title>
+<meta name="description" content="Key figures for an online store's Black Friday weekend against last year, each card in a different treatment.">
+<!-- Template: kpi-cards · style: executive. Seven card treatments: hero, sparkline, accent, ring, progress, bar, and a stat band. Keep the ones that fit. Swap the style by changing the first link (kit:styles/<style>.css). -->
+<link rel="stylesheet" href="kit:styles/executive.css">
+<link rel="stylesheet" href="kit:ui.css">
+<style>
+  /* layout: one hero card beside two stacked cards, then a row of four, then a stat band for the smaller figures */
+  body { background: var(--paper); }
+  .head { padding-block: var(--space-7) var(--space-5); }
+  .top { display: grid; gap: var(--space-5); grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+  .top .ui-kpi--hero .ui-kpi-value { font-size: clamp(48px, 7vw, 76px); }
+  .days { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); margin-top: var(--space-4); }
+  .days div { display: grid; gap: 2px; }
+  .days b { font-family: var(--font-display); font-size: 20px; font-variant-numeric: tabular-nums; }
+  .days span { font-size: 13px; color: var(--ink-muted); }
+  .row { margin-top: var(--space-5); }
+  @media (max-width: 860px) { .top { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body class="ui">
+<main class="ui-container">
+  <header class="head ui-stack" style="--gap: var(--space-2)">
+    <span class="ui-eyebrow">Online store · Black Friday weekend, 27–30 Nov 2026</span>
+    <h1 class="ui-h1">Revenue up 31% on a smaller ad budget</h1>
+    <p class="ui-muted">Changes compare with the same four days in 2025. Store analytics, read 1 Dec 2026.</p>
+  </header>
+
+  <div class="top">
+    <article class="ui-kpi ui-kpi--hero">
+      <span class="ui-kpi-label">Revenue, four days</span>
+      <span class="ui-kpi-value">$1.84M</span>
+      <span class="ui-kpi-foot"><span class="ui-delta" data-trend="up" data-tone="good">31%</span> vs $1.40M last year</span>
+      <svg class="ui-spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path class="ui-spark-area" d="M0 20 L33 11.5 L66 6 L100 1 L100 30 L0 30Z"/><path class="ui-spark-line" d="M0 20 L33 11.5 L66 6 L100 1"/></svg>
+      <span class="ui-kpi-foot">Running total by day, then each day</span>
+      <div class="days" aria-label="Revenue by day">
+        <div><span>Fri</span><b>$610K</b></div><div><span>Sat</span><b>$480K</b></div><div><span>Sun</span><b>$390K</b></div><div><span>Mon</span><b>$360K</b></div>
+      </div>
+    </article>
+    <div class="ui-stack" style="--gap: var(--space-5)">
+      <article class="ui-kpi">
+        <span class="ui-kpi-label">Orders</span>
+        <span class="ui-kpi-value">21,400</span>
+        <span class="ui-kpi-foot"><span class="ui-delta" data-trend="up" data-tone="good">18%</span> vs 18,100 · running total by day</span>
+        <svg class="ui-spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path class="ui-spark-line" d="M0 22 L33 12 L66 6 L100 1"/></svg>
+      </article>
+      <article class="ui-kpi ui-kpi--accent">
+        <span class="ui-kpi-label">Average order</span>
+        <span class="ui-kpi-value">$86</span>
+        <span class="ui-kpi-foot"><span class="ui-delta" data-trend="up">11%</span> vs $77</span>
+      </article>
+    </div>
+  </div>
+
+  <section class="ui-kpis row" aria-label="Conversion and customers">
+    <article class="ui-kpi ui-kpi--ring"><div class="ui-ring" style="--value: 46">4.6%</div><div class="ui-stack" style="--gap: 4px"><span class="ui-kpi-label">Conversion</span><span class="ui-kpi-foot"><span class="ui-delta" data-trend="up" data-tone="good">0.8 pts</span> vs 3.8%</span></div></article>
+    <article class="ui-kpi">
+      <span class="ui-kpi-label">Returning customers</span>
+      <span class="ui-kpi-value">38%</span>
+      <div class="ui-progress" style="--value: 38" role="img" aria-label="38% of orders"></div>
+      <span class="ui-kpi-foot">of orders, target 40%</span>
+    </article>
+    <article class="ui-kpi ui-kpi--bar" style="--kpi-color: var(--good)">
+      <span class="ui-kpi-label">Cart abandonment</span>
+      <span class="ui-kpi-value">61%</span>
+      <span class="ui-kpi-foot"><span class="ui-delta" data-trend="down" data-tone="good">4 pts</span> lower is better</span>
+    </article>
+    <article class="ui-kpi ui-kpi--tinted">
+      <span class="ui-kpi-label">Ad spend</span>
+      <span class="ui-kpi-value">$212K</span>
+      <span class="ui-kpi-foot"><span class="ui-delta" data-trend="down" data-tone="good">9%</span> return $8.70 per $1</span>
+    </article>
+  </section>
+
+  <section class="ui-section--tight" aria-labelledby="more-title" style="padding-block: var(--space-6) var(--space-8)">
+    <h2 class="ui-h4" id="more-title" style="margin-bottom: var(--space-3)">Also this weekend</h2>
+    <div class="ui-stat-band">
+      <div><span class="ui-kpi-label">New customers</span><div class="ui-kpi-value" style="font-size: 26px">13,270</div></div>
+      <div><span class="ui-kpi-label">Mobile share</span><div class="ui-kpi-value" style="font-size: 26px">71%</div></div>
+      <div><span class="ui-kpi-label">Refund requests</span><div class="ui-kpi-value" style="font-size: 26px">0.9%</div></div>
+      <div><span class="ui-kpi-label">Peak orders a minute</span><div class="ui-kpi-value" style="font-size: 26px">142</div></div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

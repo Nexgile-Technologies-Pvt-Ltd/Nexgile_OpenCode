@@ -243,6 +243,7 @@
         "@earendil-works/pi-ai": "1.1.0",
         "@nexgile/core": "workspace:*",
         "@nexgile/shared": "workspace:*",
+        "@nexgile/ui": "workspace:*",
         "fflate": "^0.8.2",
         "heic-convert": "^2.1.0",
         "jose": "^6.0.0",

@@ -1,6 +1,6 @@
 # Artifacts guide
 
-Read this before you make or change an artifact: a page, a doc, code, a diagram, a deck, a design, a sheet, a dashboard or a whiteboard. The rules here are why an artifact looks finished instead of generated. Each type has its own short guide (see [Types](#types)) and there are five starter pages to build from (see [Starter templates](#starter-templates)).
+Read this before you make or change an artifact: a page, a doc, code, a diagram, a deck, a design, a sheet, a dashboard or a whiteboard. The rules here are why an artifact looks finished instead of generated. Each type has its own short guide (see [Types](#types)) and pages start from twelve design styles and eighteen designed templates (see [Design styles and templates](#design-styles-and-templates); the catalog is also `~/.nexgile/docs/artifact-templates/catalog.json`).
 
 An artifact is kept in the app, outside the person's project folder, and opens in the app's viewer. It is private to this computer until the person exports it.
 
@@ -18,7 +18,7 @@ An artifact is kept in the app, outside the person's project folder, and opens i
 10. [Accessibility](#accessibility)
 11. [The bundled kit](#the-bundled-kit)
 12. [Design tokens](#design-tokens)
-13. [Starter templates](#starter-templates)
+13. [Design styles and templates](#design-styles-and-templates)
 14. [Types](#types)
 15. [Opening a delivered file](#opening-a-delivered-file)
 16. [The artifact viewer](#the-artifact-viewer)
@@ -46,7 +46,7 @@ Make an artifact when the person asks for one, and without being asked when this
 | Finished work meant for other people (a report, a plan, the case for a decision), even asked as a question ("can you write up the plan?") | Make it and point to it |
 | The request names readers or a place (team, manager, channel, meeting) | Make it; for a short write-up also give the text to paste |
 | It might be passed on, but nothing says so | Answer in chat; offer the page in one line |
-| Only a verdict, or advice on the code in front of the person | Answer in chat, no artifact |
+| Only a verdict or advice on the code in front of the person, and no page asked for | Answer in chat, no artifact |
 | A file in a named format ("a Word document", "an Excel file", ".docx", "CSV") | That file via the document tools, not an artifact |
 | A follow-up on an artifact ("make it shorter") | Update the same artifact, never a second one |
 
@@ -60,16 +60,16 @@ Make an artifact when the person asks for one, and without being asked when this
 | --- | --- | --- |
 | `doc` | Writing people keep editing or pass on as text: a plan, a spec, a memo, a report written as prose, notes | GitHub-flavoured Markdown |
 | `code` | A script, a config file or a module handed over as a deliverable | Source text plus its `language` |
-| `html` | Anything to look at or use: a report page, a comparison, an explainer, a small tool, a tracker | One standalone HTML document |
+| `html` | Anything to look at or use: a dashboard or KPI cards from numbers you have, a landing page, header and hero options, a report page, a comparison, an explainer, a small tool, a tracker. Start from a designed template | One standalone HTML document |
 | `svg` | A logo concept, an icon, an illustration, a precise diagram | One SVG document |
 | `mermaid` | A flow, a sequence, a state machine, an entity diagram | Mermaid source |
 | `slides` | A deck, also one that will be emailed or presented | Deck JSON |
-| `design` | A visual design of screens, a poster, a social image | Design JSON |
+| `design` | Fixed-size frames: a poster, a social image, a banner, app screens laid out on a canvas | Design JSON |
 | `sheet` | A table people sort, filter and calculate with | Sheet JSON |
-| `data` | A dashboard of numbers: KPIs, charts and tables from data | Dashboard JSON plus its data |
+| `data` | A dashboard that refreshes: KPIs, charts and tables bound to a source, a file or data the agent keeps writing | Dashboard JSON plus its data |
 | `whiteboard` | Stickies, shapes and connectors to think on (Beta) | Whiteboard JSON |
 
-A doc is Markdown. Everything else that is designed is HTML or one of the typed formats. A Markdown document the person shares and asks to make into a page becomes a designed HTML page, never the Markdown copied into one.
+A doc is Markdown. Everything else that is designed is HTML or one of the typed formats. A dashboard from numbers in the request, KPI cards, a header or a web page is an html page on a designed template (see Design styles and templates): it looks finished and is laid out for its content. Use `data` when the numbers will refresh. A Markdown document the person shares and asks to make into a page becomes a designed HTML page, never the Markdown copied into one.
 
 ## Name, description and icon
 
@@ -206,6 +206,7 @@ Work the way the design lead at a small, versatile studio would: give each subje
 
 THE BUNDLED KIT (libraries and fonts, offline):
 Nothing loads from the network: a CDN script, Google Fonts or any http(s) address is blocked, and the page shows without it. What a page needs beyond its own inline `<style>` and `<script>` comes from the kit that ships with Nexgile Code, named with `kit:` exactly as written here: the app serves the file by that name, and an export puts it into the page. Each library is pinned to the version shown, so write code for that version. Load a library only when it does real work: most pages need none.
+- Design styles and components (the way to a finished page): `<link rel="stylesheet" href="kit:styles/<style>.css">` then `<link rel="stylesheet" href="kit:ui.css">` and `<body class="ui">`. The styles: kit:styles/studio.css, kit:styles/editorial.css, kit:styles/executive.css, kit:styles/midnight.css, kit:styles/aurora.css, kit:styles/bold.css, kit:styles/paper.css, kit:styles/terminal.css, kit:styles/botanical.css, kit:styles/sunset.css, kit:styles/nordic.css, kit:styles/mono.css. Each sets the fonts (its own @font-face), every colour token for light and dark, radii, shadows and spacing; ui.css holds the components. See "Design styles and templates" in the artifacts guide.
 - Tokens and components: `<link rel="stylesheet" href="kit:kit.css">`. Colour tokens (--kit-bg, --kit-surface, --kit-text, --kit-muted, --kit-border, --kit-accent, --kit-good, --kit-warn, --kit-bad, --kit-info) for light and dark, keyed to prefers-color-scheme and data-theme, and components: .kit-table inside .kit-table-wrap (td.num for figures), .kit-tiles of .kit-tile (.kit-tile-label, .kit-tile-value, .kit-tile-note) for metric tiles, .kit-pill for a status, ol.kit-timeline, .kit-callout (.kit-callout-title), and .kit-tabs with role="tablist", "tab" and "tabpanel" (your script sets aria-selected and hidden). data-tone="good", "warn", "bad" or "info" picks a semantic colour. Set the --kit-* tokens on your own :root to give them the page's design.
 - The Nexgile artifact look: `<link rel="stylesheet" href="kit:artifact-theme.css">` with the three faces it names (kit:fonts/fraunces.css, kit:fonts/ibm-plex-sans.css, kit:fonts/ibm-plex-mono.css), then `<body class="art-document">` and `<main class="art-measure">`. Tokens --art-paper, --art-well, --art-ink, --art-ink-muted, --art-rule, --art-accent, --art-accent-ink, --art-accent-soft, --art-danger, --art-chart-1 to --art-chart-8, spacing --art-space-1 to --art-space-8 (8 px steps) and sizes --art-size-1 to --art-size-5 (32, 22, 17, 15, 13 px), light and dark the same way as kit.css; classes .art-table (td.num for figures) and .art-slide. Use it when the page has no look of its own to follow.
 - Charts: `<script src="kit:chart.js"></script>`, Chart.js 4.5.1 (global Chart): new Chart(canvas, { type, data, options }), the canvas inside a box with a set height; take the chart's colours from the page's tokens (getComputedStyle).
@@ -231,7 +232,7 @@ When a design system is in force (the folder's `.nexgile/design-system/`, its co
 Otherwise a page takes one of two routes:
 
 - **The Nexgile look**, when the page should sit beside the app's own documents (a report that accompanies a doc, a page the person asked to match the app): link `kit:artifact-theme.css` and its three font files (see [The bundled kit](#the-bundled-kit)) and use the `--art-*` names below as they are. They already have dark values for both the system preference and `data-theme`, so the page keeps the contract without defining colours of its own; add a token only for a role the list lacks, with its dark value.
-- **A look of its own**, chosen for the subject: the page defines its own tokens in its own `:root` (the contract), named by role as these are (`--paper`, `--ink`, `--ink-muted`, `--rule`, `--accent`, `--chart-1` …), on the 8 px grid and the 32 / 22 / 17 / 15 / 13 scale. The [starter templates](#starter-templates) are built this way.
+- **A look of its own**, chosen for the subject: the page defines its own tokens in its own `:root` (the contract), named by role as these are (`--paper`, `--ink`, `--ink-muted`, `--rule`, `--accent`, `--chart-1` …), on the 8 px grid and the 32 / 22 / 17 / 15 / 13 scale. A [design style](#design-styles-and-templates) is this route done for you: every token named by role, in light and dark.
 
 <!-- generated:tokens:start -->
 <!-- Written from @nexgile/shared/artifacts/design-tokens (ARTIFACT_COLOR_TOKENS, ARTIFACT_STATIC_TOKENS), the tokens kit:artifact-theme.css and the app's renderers use. Do not edit by hand: run `bun run scripts/sync-artifacts-guide.ts`. -->
@@ -259,17 +260,73 @@ Otherwise a page takes one of two routes:
 
 <!-- generated:tokens:end -->
 
-## Starter templates
+## Design styles and templates
 
-Five complete pages that already keep the contract and the design guide, in light and dark, at 390 and 1280 px. Read the one closest to the request, keep its structure and token discipline, and replace its subject, palette and type pairing with ones chosen for this subject. Never ship a template with its example content.
+A page looks finished when it starts from a design, not from a blank `<style>`. The kit ships twelve **design styles** and eighteen **templates** built on them.
 
-| Template | Treatment | Use it for | File |
+**A style** is a whole look in one file: fonts, colours for light and dark, radii, shadows, spacing and a background motif. Link it first, then the component kit, and the page gets every token and component with nothing to define:
+
+```html
+<link rel="stylesheet" href="kit:styles/studio.css">
+<link rel="stylesheet" href="kit:ui.css">
+<style>
+  body { background: var(--paper); }
+  /* only the layout this page needs */
+</style>
+<body class="ui">
+```
+
+Pick the style for the subject and the reader, not the one used last. A page on a style still keeps the contract: its own `<style>` sets `body { background: var(--paper); }`, writes no colour of its own (use the tokens: `--paper`, `--surface`, `--well`, `--ink`, `--ink-muted`, `--rule`, `--accent`, `--accent-ink`, `--accent-soft`, `--accent-2`, `--good`, `--warn`, `--bad` and their `-soft` grounds, `--chart-1` … `--chart-8`, `--hero`, `--mesh`, `--glow`), and a token it changes is changed on `:root` with its dark value in both dark blocks.
+
+<!-- generated:styles:start -->
+<!-- Written from @nexgile/shared/artifacts/design-styles (DESIGN_STYLES), the styles the kit ships as kit:styles/<id>.css. Do not edit by hand: run `bun run scripts/sync-artifacts-guide.ts`. -->
+
+| Style | Feel | Use it for | Type |
 | --- | --- | --- | --- |
-| Report | Utilitarian | A findings report, an audit, a post-mortem | `~/.nexgile/docs/artifact-templates/report.html` |
-| One-pager | Editorial | A proposal, a brief, a launch summary | `~/.nexgile/docs/artifact-templates/one-pager.html` |
-| Dashboard | Utilitarian, scanned | KPIs, a chart and a table of numbers | `~/.nexgile/docs/artifact-templates/dashboard.html` |
-| Comparison | Utilitarian | Two to four options side by side with a recommendation | `~/.nexgile/docs/artifact-templates/comparison.html` |
-| Tracker | Tool | A list of items with status, owner and filters | `~/.nexgile/docs/artifact-templates/tracker.html` |
+| `studio` | Crisp product UI: white cards on a cool ground, cobalt accent, generous spacing. | SaaS dashboards, product pages, tools, settings, internal apps | Bricolage Grotesque / Public Sans |
+| `editorial` | Magazine feature: a confident serif, wide margins, oxblood accent, quiet rules. | Articles, explainers, essays, case studies, reports people read end to end | Fraunces / Source Serif 4 |
+| `executive` | Boardroom: deep navy, brass details, a sober serif for titles, dense and orderly. | Board updates, financial reviews, investor briefs, strategy decks, executive dashboards | Source Serif 4 / IBM Plex Sans |
+| `midnight` | Night mode first: deep blue-black, glass panels, electric cyan with a magenta glow. | Launches, developer tools, AI and tech products, live ops dashboards, event pages | Bricolage Grotesque / IBM Plex Sans |
+| `aurora` | Soft and optimistic: mint, peach and sky gradients, round shapes, friendly grotesque. | Consumer products, wellness, education, onboarding, community and event pages | Bricolage Grotesque / Work Sans |
+| `bold` | Poster energy: oversized black type, white space, one signal red and a yellow highlight. | Announcements, campaigns, pitches, portfolios, anything that must be remembered | Bricolage Grotesque / Public Sans |
+| `paper` | Printed report: warm ground, ink-blue accent, a literary serif for titles, fine rules. | Reports, proposals, briefs, research summaries, documents meant to be printed | Literata / Source Sans 3 |
+| `terminal` | Engineering console: monospace titles, a fine grid, amber and green status colours. | Developer docs, incident reports, CI and infra dashboards, API references, changelogs | JetBrains Mono / IBM Plex Sans |
+| `botanical` | Natural and calm: sage and moss greens, clay accents, an elegant serif with italics. | Sustainability, food, travel, hospitality, health, nonprofits, lifestyle brands | Fraunces / Work Sans |
+| `sunset` | Warm and vivid: coral to amber gradients, deep plum ink, rounded and lively. | Marketing pages, creative briefs, social and events, music, food and retail | Bricolage Grotesque / Source Sans 3 |
+| `nordic` | Cool and minimal: fjord blue, pale stone, a light display serif, lots of air. | Architecture, design studios, premium products, portfolios, calm reports | Instrument Serif / Public Sans |
+| `mono` | Swiss and exact: black on white, a strict grid, one red for what matters. | Specs, data-heavy reports, comparisons, documentation, anything that must look neutral | Work Sans |
+
+<!-- generated:styles:end -->
+
+**A template** is a complete page on a style, with real example content. Start from the one closest to the request: `create_artifact { type: "html", template: "<template>" }` returns its source (or read `~/.nexgile/docs/artifact-templates/<template>.html`). Keep its structure, components and rhythm; replace every word and number with the request's own; drop sections the request has no content for and add ones it needs. Change the style link when another style suits the subject better: the markup works on all twelve. Never ship a template's example content.
+
+<!-- generated:templates:start -->
+<!-- Written from @nexgile/shared/artifacts/design-templates (DESIGN_TEMPLATES), the files in ~/.nexgile/docs/artifact-templates/. Do not edit by hand: run `bun run scripts/sync-artifacts-guide.ts`. -->
+
+| Category | Template | Use it for | Style | Layout |
+| --- | --- | --- | --- | --- |
+| Dashboards | `dashboard-analytics` | SaaS or product metrics: KPIs, a trend and a breakdown | `studio` | header band, four KPI cards (sparkline, progress, delta, accent), area chart beside a donut, table |
+| Dashboards | `dashboard-executive` | A board or leadership summary against plan | `midnight` | hero headline with a stat band, bars against plan beside regional progress bars, three decisions |
+| Dashboards | `dashboard-operations` | Service health, incidents, SLOs and on-call | `terminal` | status strip, ring KPIs, line chart with a dashed target beside an incident timeline, service table |
+| KPI cards | `kpi-cards` | A set of headline figures with changes and mini trends | `executive` | hero KPI with a sparkline and a day split, stacked KPI and accent KPI, ring, progress, bar and tinted KPIs, stat band |
+| Landing pages | `landing-product` | A software product or app | `aurora` | floating nav, centred hero with a product shot, logos, features, steps, pricing, quote, FAQ, closing banner |
+| Landing pages | `landing-event` | A conference, festival, course or meetup | `sunset` | bar nav, split hero with a date card and stats, two-day programme, speakers, tickets, banner |
+| Landing pages | `landing-service` | A studio, agency, school or local business | `botanical` | nav, split hero with an illustration, services, process steps, two quotes, prices beside FAQ, booking banner |
+| Headers and heroes | `headers-showcase` | Several header and hero designs to choose from | `studio` | four framed options: classic split, centred with a glow, dark banner, editorial |
+| Reports | `report-findings` | Research, an audit, an analysis or a post-mortem | `paper` | title block, answer callout, stat band, numbered findings with a chart and a table, ordered actions |
+| Reports | `report-status` | A project or programme status update | `nordic` | title with the overall rating, ring, budget and count KPIs, milestones timeline beside risks, owners |
+| Proposals and briefs | `brief-proposal` | A proposal, a brief or a decision request | `executive` | the ask in a banner, argument with a stat band, three-phase roadmap and risks beside an at-a-glance box, decision bar |
+| Case studies | `case-study` | A customer story or a project write-up with results | `bold` | loud title band with three results, problem, approach and a before/after table, quote, closing line |
+| Comparisons | `comparison-options` | Two to four options compared, with a recommendation | `mono` | recommendation callout, one card per option with a score, pros and cons, side-by-side table |
+| Pricing | `pricing-tiers` | Plans and prices with a feature table | `midnight` | centred head with a monthly/yearly switch, three plan cards, comparison table, billing FAQ |
+| Tools | `tool-tracker` | Items with status and owner, filtered and searched | `studio` | counts by status, filter chips and search, table with status badges, add form |
+| Tools | `tool-calculator` | Inputs that compute results live (ROI, savings, pricing) | `nordic` | sliders in a panel beside three result cards and a chart, assumptions |
+| Roadmaps and plans | `plan-roadmap` | A roadmap or plan by quarter or phase | `aurora` | hero with a theme, four quarter columns of items with status, milestone strip, open bets |
+| Articles and explainers | `article-explainer` | A long read that explains how something works | `editorial` | centred masthead, drop cap, inline diagram, pull quote, chart, key-facts box |
+
+<!-- generated:templates:end -->
+
+The components (`kit:ui.css`, every class listed in `~/.nexgile/docs/artifact-types/html.md`): layout (`ui-container`, `ui-section`, `ui-grid` with `--cols`, `ui-grid-auto` with `--min`, `ui-split`, `ui-sidebar-layout`, `ui-stack`, `ui-row`), type (`ui-eyebrow`, `ui-display`, `ui-h1` … `ui-h4`, `ui-lead`, `ui-muted`, `ui-gradient-text`, `ui-highlight`, `ui-prose`), navigation and heroes (`ui-nav` with `--bar`, `--floating`, `--inverse`; `ui-hero` with `--center`, `--banner`, `--inverse`; `ui-hero-media`, `ui-hero-stats`), surfaces (`ui-card` with `--raised`, `--flat`, `--tinted`, `--well`, `--glass`, `--accent`, `--hero`), KPIs (`ui-kpis`, `ui-kpi` with `--accent`, `--tinted`, `--bar`, `--hero`, `--ring`; `ui-kpi-label`, `ui-kpi-value`, `ui-kpi-foot`, `ui-delta` with `data-trend` and `data-tone`, `ui-spark`, `ui-ring`, `ui-progress`, `ui-stat-band`, `ui-bars`), content (`ui-feature`, `ui-steps`, `ui-timeline`, `ui-roadmap`, `ui-pricing`, `ui-price-card`, `ui-checklist` and `--cons`, `ui-quote`, `ui-faq`, `ui-callout`), data (`ui-table-wrap`, `ui-table`, `ui-chart`, `ui-legend`, `ui-figure`) and controls (`ui-btn` with `--primary`, `--soft`, `--ghost`, `--inverse`, `--sm`; `ui-badge` with `data-tone`; `ui-chip`, `ui-icon`, `ui-avatar`). Charts in the templates are drawn by a small inline script from a JSON block (`<div class="ui-chart" data-chart><script type="application/json">{…}</script></div>`, types `bar`, `line`, `area`, `donut`): copy the script with the template and change only the JSON.
 
 ## Types
 

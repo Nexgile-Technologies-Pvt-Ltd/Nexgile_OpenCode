@@ -1,0 +1,208 @@
+/*
+ * Nexgile design style "Paper" (kit:styles/paper.css, ART-52). Printed report: warm ground, ink-blue accent, a literary serif for titles, fine rules.
+ * Use it for: Reports, proposals, briefs, research summaries, documents meant to be printed.
+ * Link it with kit:ui.css. Written from packages/shared/src/artifacts/design-styles.ts by
+ * scripts/build-design-kit.ts: do not edit by hand.
+ */
+
+@font-face {
+	font-family: "Literata";
+	font-style: normal;
+	font-weight: 200 900;
+	font-display: swap;
+	src: url(../fonts/literata-latin-wght-normal.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "Literata";
+	font-style: italic;
+	font-weight: 200 900;
+	font-display: swap;
+	src: url(../fonts/literata-latin-wght-italic.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "Source Sans 3";
+	font-style: normal;
+	font-weight: 200 900;
+	font-display: swap;
+	src: url(../fonts/source-sans-3-latin-wght-normal.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "Source Sans 3";
+	font-style: italic;
+	font-weight: 200 900;
+	font-display: swap;
+	src: url(../fonts/source-sans-3-latin-wght-italic.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "IBM Plex Mono";
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url(../fonts/ibm-plex-mono-latin-400-normal.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "IBM Plex Mono";
+	font-style: normal;
+	font-weight: 500;
+	font-display: swap;
+	src: url(../fonts/ibm-plex-mono-latin-500-normal.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "IBM Plex Mono";
+	font-style: normal;
+	font-weight: 700;
+	font-display: swap;
+	src: url(../fonts/ibm-plex-mono-latin-700-normal.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "IBM Plex Mono";
+	font-style: italic;
+	font-weight: 400;
+	font-display: swap;
+	src: url(../fonts/ibm-plex-mono-latin-400-italic.woff2) format("woff2");
+}
+
+:root {
+	--style: "paper";
+	--font-display: "Literata", Georgia, "Times New Roman", serif;
+	--font-text: "Source Sans 3", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+	--font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+	--display-weight: 600;
+	--display-tracking: -0.01em;
+	--radius-sm: 3px;
+	--radius-md: 6px;
+	--radius-lg: 10px;
+	--radius-pill: 999px;
+	--space-1: 4px;
+	--space-2: 8px;
+	--space-3: 12px;
+	--space-4: 16px;
+	--space-5: 24px;
+	--space-6: 32px;
+	--space-7: 48px;
+	--space-8: 64px;
+	--space-9: 96px;
+	--border-width: 1px;
+	--motif: none;
+	--motif-size: auto;
+	color-scheme: light;
+	--paper: #F8F6F1;
+	--surface: #FFFFFF;
+	--well: #EFEBE3;
+	--ink: #1D1B17;
+	--ink-muted: #5A554C;
+	--rule: #DED8CC;
+	--accent: #1E4D8C;
+	--accent-ink: #FFFFFF;
+	--accent-soft: #E3EAF4;
+	--accent-2: #946412;
+	--good: #2E6B36;
+	--good-soft: color-mix(in srgb, #2E6B36 12%, #FFFFFF);
+	--warn: #8A5A00;
+	--warn-soft: color-mix(in srgb, #8A5A00 14%, #FFFFFF);
+	--bad: #A12622;
+	--bad-soft: color-mix(in srgb, #A12622 12%, #FFFFFF);
+	--focus: #1E4D8C;
+	--chart-1: #1E4D8C;
+	--chart-2: #946412;
+	--chart-3: #2E7D6B;
+	--chart-4: #9C3B4B;
+	--chart-5: #5B5296;
+	--chart-6: #B5651D;
+	--chart-7: #3C7FA6;
+	--chart-8: #6E6A60;
+	--hero-from: #EAE3D3;
+	--hero-to: #DDE6F0;
+	--hero: linear-gradient(135deg, #EAE3D3 0%, #DDE6F0 100%);
+	--mesh: radial-gradient(60% 80% at 10% 0%, rgb(234 227 211 / 0.9) 0%, transparent 70%), radial-gradient(50% 70% at 95% 10%, rgb(221 230 240 / 0.9) 0%, transparent 70%), radial-gradient(40% 60% at 60% 100%, rgb(227 234 244 / 0.9) 0%, transparent 70%);
+	--glow: radial-gradient(50% 60% at 20% 0%, rgb(30 77 140 / 0.14) 0%, transparent 70%), radial-gradient(40% 50% at 90% 20%, rgb(148 100 18 / 0.1) 0%, transparent 70%);
+	--glass: rgb(255 255 255 / 0.72);
+	--shadow-sm: 0 1px 2px rgb(16 24 40 / 0.05);
+	--shadow-md: 0 1px 2px rgb(16 24 40 / 0.04), 0 4px 12px rgb(16 24 40 / 0.06);
+	--shadow-lg: 0 2px 4px rgb(16 24 40 / 0.04), 0 12px 32px rgb(16 24 40 / 0.09);
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) {
+		color-scheme: dark;
+		--paper: #15140F;
+		--surface: #1C1A15;
+		--well: #23211B;
+		--ink: #ECE7DC;
+		--ink-muted: #B0A898;
+		--rule: #37332A;
+		--accent: #8CB4EA;
+		--accent-ink: #0B1626;
+		--accent-soft: #1C2B40;
+		--accent-2: #E3B862;
+		--good: #8FD19E;
+		--good-soft: color-mix(in srgb, #8FD19E 18%, #1C1A15);
+		--warn: #F2C46D;
+		--warn-soft: color-mix(in srgb, #F2C46D 18%, #1C1A15);
+		--bad: #FF8F86;
+		--bad-soft: color-mix(in srgb, #FF8F86 18%, #1C1A15);
+		--focus: #8CB4EA;
+		--chart-1: #8CB4EA;
+		--chart-2: #E3B862;
+		--chart-3: #79CDB8;
+		--chart-4: #EB97A6;
+		--chart-5: #B4ABF0;
+		--chart-6: #F0A660;
+		--chart-7: #82C4E8;
+		--chart-8: #B5AFA2;
+		--hero-from: #26221A;
+		--hero-to: #1A2433;
+		--hero: linear-gradient(135deg, #26221A 0%, #1A2433 100%);
+		--mesh: radial-gradient(60% 80% at 10% 0%, rgb(38 34 26 / 0.75) 0%, transparent 70%), radial-gradient(50% 70% at 95% 10%, rgb(26 36 51 / 0.7) 0%, transparent 70%), radial-gradient(40% 60% at 60% 100%, rgb(28 43 64 / 0.9) 0%, transparent 70%);
+		--glow: radial-gradient(50% 60% at 20% 0%, rgb(140 180 234 / 0.22) 0%, transparent 70%), radial-gradient(40% 50% at 90% 20%, rgb(227 184 98 / 0.2) 0%, transparent 70%);
+		--glass: rgb(28 26 21 / 0.6);
+		--shadow-sm: 0 1px 2px rgb(0 0 0 / 0.11000000000000001);
+		--shadow-md: 0 1px 2px rgb(0 0 0 / 0.08800000000000001), 0 4px 12px rgb(0 0 0 / 0.132);
+		--shadow-lg: 0 2px 4px rgb(0 0 0 / 0.08800000000000001), 0 12px 32px rgb(0 0 0 / 0.198);
+	}
+}
+
+:root[data-theme="dark"] {
+	color-scheme: dark;
+	--paper: #15140F;
+	--surface: #1C1A15;
+	--well: #23211B;
+	--ink: #ECE7DC;
+	--ink-muted: #B0A898;
+	--rule: #37332A;
+	--accent: #8CB4EA;
+	--accent-ink: #0B1626;
+	--accent-soft: #1C2B40;
+	--accent-2: #E3B862;
+	--good: #8FD19E;
+	--good-soft: color-mix(in srgb, #8FD19E 18%, #1C1A15);
+	--warn: #F2C46D;
+	--warn-soft: color-mix(in srgb, #F2C46D 18%, #1C1A15);
+	--bad: #FF8F86;
+	--bad-soft: color-mix(in srgb, #FF8F86 18%, #1C1A15);
+	--focus: #8CB4EA;
+	--chart-1: #8CB4EA;
+	--chart-2: #E3B862;
+	--chart-3: #79CDB8;
+	--chart-4: #EB97A6;
+	--chart-5: #B4ABF0;
+	--chart-6: #F0A660;
+	--chart-7: #82C4E8;
+	--chart-8: #B5AFA2;
+	--hero-from: #26221A;
+	--hero-to: #1A2433;
+	--hero: linear-gradient(135deg, #26221A 0%, #1A2433 100%);
+	--mesh: radial-gradient(60% 80% at 10% 0%, rgb(38 34 26 / 0.75) 0%, transparent 70%), radial-gradient(50% 70% at 95% 10%, rgb(26 36 51 / 0.7) 0%, transparent 70%), radial-gradient(40% 60% at 60% 100%, rgb(28 43 64 / 0.9) 0%, transparent 70%);
+	--glow: radial-gradient(50% 60% at 20% 0%, rgb(140 180 234 / 0.22) 0%, transparent 70%), radial-gradient(40% 50% at 90% 20%, rgb(227 184 98 / 0.2) 0%, transparent 70%);
+	--glass: rgb(28 26 21 / 0.6);
+	--shadow-sm: 0 1px 2px rgb(0 0 0 / 0.11000000000000001);
+	--shadow-md: 0 1px 2px rgb(0 0 0 / 0.08800000000000001), 0 4px 12px rgb(0 0 0 / 0.132);
+	--shadow-lg: 0 2px 4px rgb(0 0 0 / 0.08800000000000001), 0 12px 32px rgb(0 0 0 / 0.198);
+}

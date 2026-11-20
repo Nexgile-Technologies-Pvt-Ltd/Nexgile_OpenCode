@@ -11,11 +11,27 @@ A page that needs data that changes (a live dashboard, a tracker fed by a schedu
 ## Rules
 
 - Keep the page contract: tokens in light and dark, an explicit body background, a 16 px side gutter, nothing wider than 390 px except in its own scrolling box, nothing from the network, no dialogs, no printing.
-- Start from the closest starter template (report, one-pager, dashboard, comparison, tracker) and re-design it for the subject: its own palette, its own type pairing, its own real content.
-- Write the design plan as the `:root` block first, then build everything from it.
+- Start from the closest designed template (`create_artifact { type: "html", template: "<template>" }` returns it; the list is in the artifacts guide under "Design styles and templates") on the design style that suits the subject, and replace every word and number with the request's own.
+- On a design style the page's own `<style>` holds only its layout: the style sets every token. Override a token only when the subject needs it, on `:root` with its value for dark in both dark blocks. A page without a style writes its design plan as the `:root` block first.
 - Complete at rest: everything meant to be read shows once loaded, without a click, a hover or a scroll.
 - A page without scripts is static. Add JavaScript only when the reader does something with the page (filters, inputs, a chart drawn by a kit library).
 - After the app's one look, fix every finding in one update. No second look.
+
+## Components (kit:ui.css)
+
+Link a style, then `kit:ui.css`, and set `<body class="ui">`. Every class reads the style's tokens, so it looks right in light and dark. The templates show each in use.
+
+| Group | Classes |
+| --- | --- |
+| Layout | `ui-container` (`--narrow`, `--wide`; holds the side gutter), `ui-section` (`--tight`, `--alt`, `--accent`), `ui-section-head` (`--center`), `ui-grid` (`style="--cols: 3"`), `ui-grid-auto` (`style="--min: 240px"`), `ui-split`, `ui-sidebar-layout`, `ui-stack` (`--gap`), `ui-row` (`--between`), `ui-motif` with `ui-motif-mesh`, `ui-motif-glow`, `ui-motif-grid` or `ui-motif-dots`, `ui-rise` (a short entrance, only with reduced motion off) |
+| Type | `ui-eyebrow` (`ui-eyebrow--muted`), `ui-display`, `ui-h1`, `ui-h2`, `ui-h3`, `ui-h4`, `ui-lead`, `ui-muted`, `ui-small`, `ui-num`, `ui-mono`, `ui-gradient-text`, `ui-gradient` (a hero gradient ground), `ui-highlight`, `ui-accent-text`, `ui-prose` (long text), `ui-measure` |
+| Navigation, heroes | `ui-nav` (`--bar`, `--floating`, `--inverse`) with `ui-brand`, `ui-brand-mark`, `ui-nav-links`; `ui-hero` (`--center`, `--banner`, `--inverse`) with `ui-hero-copy`, `ui-hero-actions`, `ui-hero-media` (an inline SVG), `ui-hero-stats` |
+| Surfaces | `ui-card` (`--raised`, `--flat`, `--tinted`, `--well`, `--glass`, `--accent`, `--hero`) with `ui-card-head`, `ui-card-title`; `ui-panel`; `ui-callout` (`data-tone`) with `ui-callout-title` |
+| KPIs | `ui-kpis` (a row that wraps evenly) of `ui-kpi` (`--accent`, `--tinted`, `--bar`, `--hero`, `--ring`) with `ui-kpi-label`, `ui-kpi-value` (a unit in `<small>`), `ui-kpi-foot`; `ui-delta` (`data-trend="up"`/`"down"`, `data-tone="good"`/`"bad"`); `ui-spark` (an SVG, `viewBox="0 0 100 30" preserveAspectRatio="none"`, paths `ui-spark-line`, `ui-spark-area`, `ui-spark-dot` only in an unstretched SVG); `ui-ring` (`style="--value: 72"`); `ui-progress` (`--value`, `data-tone`); `ui-stat-band`; `ui-bars` |
+| Content | `ui-feature`, `ui-steps` (numbered `ol`), `ui-timeline` (`li` with `data-state="done"`/`"todo"`, `ui-timeline-when`), `ui-roadmap` (`data-state="done"`/`"now"`), `ui-pricing` of `ui-price-card` (`is-featured`) with `ui-price`, `ui-checklist` (`--cons` for drawbacks), `ui-quote` (a `figure` with `blockquote` and `figcaption`), `ui-faq` (a `dl` of `div`s) |
+| Data | `ui-table-wrap` around `ui-table` (`td.num`), `ui-chart` (`--chart-height`), `ui-legend` (`li style="--swatch: var(--chart-1)"`), `ui-figure` |
+| Controls | `ui-btn` (`--primary`, `--soft`, `--ghost`, `--inverse`, `--sm`), `ui-badge` (`data-tone` good, warn, bad, neutral; `--dot`, `--outline`), `ui-chip`, `ui-icon` (`--sm`, `--solid`, an inline SVG in `currentColor`), `ui-avatar`, `ui-avatars` |
+| Footer, helpers | `ui-footer`, `ui-divider`, `ui-center`, `ui-mt-0`, `ui-mt-2`, `ui-mt-4`, `ui-mt-6`, `ui-mt-8`, `ui-visually-hidden` |
 
 ## Capabilities: a page that keeps what people enter
 
@@ -60,11 +76,11 @@ Declare `files` to read the project's folder (the folder of the chat, project ch
 
 ### 1. A comparison that recommends
 
-"Compare three CI providers for a 40-person team" → the comparison template: a one-sentence recommendation at the top, one column per provider with price per month at the team's real usage, build minutes, macOS runners and self-hosted support, a "Why we picked it" note under the winner, and a table of the raw figures with the date the prices were read.
+"Compare three CI providers for a 40-person team" → the `comparison-options` template: a one-sentence recommendation at the top, one column per provider with price per month at the team's real usage, build minutes, macOS runners and self-hosted support, a "Why we picked it" note under the winner, and a table of the raw figures with the date the prices were read.
 
 ### 2. A post-mortem report
 
-"Write up yesterday's checkout outage for the team" → the report template: a summary band (duration 47 minutes, 3,120 failed orders, root cause in one line), a timeline as an ordered list with real times, a diagram of the request path with the failing hop marked, and actions with owners in a table.
+"Write up yesterday's checkout outage for the team" → the `report-findings` template: a summary band (duration 47 minutes, 3,120 failed orders, root cause in one line), a timeline as an ordered list with real times, a diagram of the request path with the failing hop marked, and actions with owners in a table.
 
 ### 3. A small tool
 

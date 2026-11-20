@@ -50,6 +50,10 @@ export interface CreateArtifactArgs {
   content?: string;
   src?: string;
   language?: string;
+  /** html only, without content: a designed template's source comes back (ART-54). */
+  template?: string;
+  /** html only, without content: a design style's card comes back (ART-54). */
+  style?: string;
 }
 
 export async function handleCreateArtifact(ctx: SessionToolContext, args: CreateArtifactArgs): Promise<ToolResult> {
@@ -61,12 +65,17 @@ export async function handleCreateArtifact(ctx: SessionToolContext, args: Create
   // With only a type (no content and no src): nothing is made; the type's guide comes back.
   if (args.content === undefined && args.src === undefined) {
     try {
-      const guide = await ctx.artifacts.quickstart(args.type);
+      const request = {
+        ...(args.template !== undefined ? { template: args.template } : {}),
+        ...(args.style !== undefined ? { style: args.style } : {}),
+      };
+      const guide = await ctx.artifacts.quickstart(args.type, request);
       const given = (['name', 'description', 'icon'] as const).filter((field) => args[field] !== undefined);
       // The guide itself says nothing was made and how to call again.
       const note = given.length > 0 ? `Nothing was made: give content (or src) to make the artifact.\n\n` : '';
       return successResponse(note + guide);
     } catch (error) {
+      if (args.template !== undefined || args.style !== undefined) return errorResponse(toError(error));
       return errorResponse(`Failed to read the ${args.type} guide: ${toError(error)}`);
     }
   }
@@ -103,7 +112,7 @@ export interface UpdateArtifactArgs {
   id: string;
   base: number;
   content?: string;
-  edits?: Array<{ old: string; new: string }>;
+  edits?: Array<{ old: string; new: string; slide?: string }>;
   changeNote: string;
   unanswered?: string[];
 }
@@ -166,6 +175,9 @@ export async function handleReadArtifact(ctx: SessionToolContext, args: ReadArti
       (read.board !== undefined
         ? `\n\n--- the board of version ${read.version.n} ---\n${read.board}\n\n` +
           'Edit a whiteboard by id: edits [{"old": "nodes.s3.text", "new": "Ship on Friday"}] sets one field; {"old": "nodes.s7", "new": "<node JSON>"} replaces or adds a node (no x/y: placed where it overlaps nothing); "" removes it with its edges; "edges.e2" the same for an edge; {"old": "layout", "new": "LR"} lays it out again. Keep the person\'s positions otherwise.'
+        : '') +
+      (read.artifact.type === 'slides'
+        ? '\n\nEdit one slide by its id: edits [{"slide": "slide-2", "old": "Highlights", "new": "What we shipped"}] (a slide\'s own "id", else slide-<n> counting from 1); old is matched only inside that slide.'
         : '') +
       (read.artifact.type === 'design'
         ? '\n\nEdit a design by frame id: edits [{"old": "frames.post-2.elements[name=headline].fontSize", "new": "96"}] sets one value; {"old": "frames.post-2", "new": "<frame JSON>"} replaces or adds a frame; "" removes it. Only the frames you name change.'

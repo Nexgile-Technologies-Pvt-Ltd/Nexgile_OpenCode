@@ -16,6 +16,7 @@
     "./artifacts/renderers/whiteboard": "./src/components/artifacts/renderers/whiteboard.tsx",
     "./artifacts/whiteboard-svg": "./src/components/artifacts/whiteboard/whiteboard-svg.ts",
     "./canvas-export": "./src/components/canvas/canvas-export.ts",
+    "./canvas/deck-tools": "./src/components/canvas/deck-tools.ts",
     "./artifacts/renderers/slides-and-data": "./src/components/artifacts/renderers/slides-and-data.tsx",
     "./chat/SessionViewer": "./src/components/chat/SessionViewer.tsx",
     "./chat/TurnCard": "./src/components/chat/TurnCard.tsx",

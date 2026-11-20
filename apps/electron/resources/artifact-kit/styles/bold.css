@@ -1,0 +1,184 @@
+/*
+ * Nexgile design style "Bold" (kit:styles/bold.css, ART-52). Poster energy: oversized black type, white space, one signal red and a yellow highlight.
+ * Use it for: Announcements, campaigns, pitches, portfolios, anything that must be remembered.
+ * Link it with kit:ui.css. Written from packages/shared/src/artifacts/design-styles.ts by
+ * scripts/build-design-kit.ts: do not edit by hand.
+ */
+
+@font-face {
+	font-family: "Bricolage Grotesque";
+	font-style: normal;
+	font-weight: 200 800;
+	font-display: swap;
+	src: url(../fonts/bricolage-grotesque-latin-wght-normal.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "Public Sans";
+	font-style: normal;
+	font-weight: 100 900;
+	font-display: swap;
+	src: url(../fonts/public-sans-latin-wght-normal.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "Public Sans";
+	font-style: italic;
+	font-weight: 100 900;
+	font-display: swap;
+	src: url(../fonts/public-sans-latin-wght-italic.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "JetBrains Mono";
+	font-style: normal;
+	font-weight: 100 800;
+	font-display: swap;
+	src: url(../fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2");
+}
+
+@font-face {
+	font-family: "JetBrains Mono";
+	font-style: italic;
+	font-weight: 100 800;
+	font-display: swap;
+	src: url(../fonts/jetbrains-mono-latin-wght-italic.woff2) format("woff2");
+}
+
+:root {
+	--style: "bold";
+	--font-display: "Bricolage Grotesque", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+	--font-text: "Public Sans", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+	--font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+	--display-weight: 800;
+	--display-tracking: -0.035em;
+	--radius-sm: 0px;
+	--radius-md: 0px;
+	--radius-lg: 0px;
+	--radius-pill: 0px;
+	--space-1: 5px;
+	--space-2: 9px;
+	--space-3: 14px;
+	--space-4: 19px;
+	--space-5: 28px;
+	--space-6: 38px;
+	--space-7: 57px;
+	--space-8: 76px;
+	--space-9: 113px;
+	--border-width: 2px;
+	--motif: linear-gradient(180deg, var(--accent-soft) 0, var(--accent-soft) 6px, transparent 6px);
+	--motif-size: auto;
+	color-scheme: light;
+	--paper: #FFFFFF;
+	--surface: #FFFFFF;
+	--well: #F2F2F0;
+	--ink: #0A0A0A;
+	--ink-muted: #4D4D4D;
+	--rule: #0A0A0A;
+	--accent: #D12E1A;
+	--accent-ink: #FFFFFF;
+	--accent-soft: #FEF1EE;
+	--accent-2: #B08900;
+	--good: #11734B;
+	--good-soft: color-mix(in srgb, #11734B 12%, #FFFFFF);
+	--warn: #8A5A00;
+	--warn-soft: color-mix(in srgb, #8A5A00 14%, #FFFFFF);
+	--bad: #B42318;
+	--bad-soft: color-mix(in srgb, #B42318 12%, #FFFFFF);
+	--focus: #D12E1A;
+	--chart-1: #0A0A0A;
+	--chart-2: #D12E1A;
+	--chart-3: #1F5BD1;
+	--chart-4: #B08900;
+	--chart-5: #0E8A74;
+	--chart-6: #8A3FC2;
+	--chart-7: #6B6B6B;
+	--chart-8: #C2255C;
+	--hero-from: #FFE34D;
+	--hero-to: #FFD000;
+	--hero: linear-gradient(135deg, #FFE34D 0%, #FFD000 100%);
+	--mesh: radial-gradient(60% 80% at 10% 0%, rgb(255 227 77 / 0.9) 0%, transparent 70%), radial-gradient(50% 70% at 95% 10%, rgb(255 208 0 / 0.9) 0%, transparent 70%), radial-gradient(40% 60% at 60% 100%, rgb(254 241 238 / 0.9) 0%, transparent 70%);
+	--glow: radial-gradient(50% 60% at 20% 0%, rgb(209 46 26 / 0.14) 0%, transparent 70%), radial-gradient(40% 50% at 90% 20%, rgb(176 137 0 / 0.1) 0%, transparent 70%);
+	--glass: rgb(255 255 255 / 0.72);
+	--shadow-sm: none;
+	--shadow-md: none;
+	--shadow-lg: none;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) {
+		color-scheme: dark;
+		--paper: #0A0A0A;
+		--surface: #121212;
+		--well: #1A1A1A;
+		--ink: #FAFAFA;
+		--ink-muted: #B0B0B0;
+		--rule: #FAFAFA;
+		--accent: #FF5A43;
+		--accent-ink: #0A0A0A;
+		--accent-soft: #3A1410;
+		--accent-2: #FFD60A;
+		--good: #4ADE9A;
+		--good-soft: color-mix(in srgb, #4ADE9A 18%, #121212);
+		--warn: #F5B547;
+		--warn-soft: color-mix(in srgb, #F5B547 18%, #121212);
+		--bad: #FF7B72;
+		--bad-soft: color-mix(in srgb, #FF7B72 18%, #121212);
+		--focus: #FF5A43;
+		--chart-1: #FAFAFA;
+		--chart-2: #FF5A43;
+		--chart-3: #6F9BFF;
+		--chart-4: #FFD60A;
+		--chart-5: #3CCFB0;
+		--chart-6: #C79BFF;
+		--chart-7: #9E9E9E;
+		--chart-8: #FF7AA8;
+		--hero-from: #3D3300;
+		--hero-to: #2B2400;
+		--hero: linear-gradient(135deg, #3D3300 0%, #2B2400 100%);
+		--mesh: radial-gradient(60% 80% at 10% 0%, rgb(61 51 0 / 0.75) 0%, transparent 70%), radial-gradient(50% 70% at 95% 10%, rgb(43 36 0 / 0.7) 0%, transparent 70%), radial-gradient(40% 60% at 60% 100%, rgb(58 20 16 / 0.9) 0%, transparent 70%);
+		--glow: radial-gradient(50% 60% at 20% 0%, rgb(255 90 67 / 0.22) 0%, transparent 70%), radial-gradient(40% 50% at 90% 20%, rgb(255 214 10 / 0.2) 0%, transparent 70%);
+		--glass: rgb(18 18 18 / 0.6);
+		--shadow-sm: none;
+		--shadow-md: none;
+		--shadow-lg: none;
+	}
+}
+
+:root[data-theme="dark"] {
+	color-scheme: dark;
+	--paper: #0A0A0A;
+	--surface: #121212;
+	--well: #1A1A1A;
+	--ink: #FAFAFA;
+	--ink-muted: #B0B0B0;
+	--rule: #FAFAFA;
+	--accent: #FF5A43;
+	--accent-ink: #0A0A0A;
+	--accent-soft: #3A1410;
+	--accent-2: #FFD60A;
+	--good: #4ADE9A;
+	--good-soft: color-mix(in srgb, #4ADE9A 18%, #121212);
+	--warn: #F5B547;
+	--warn-soft: color-mix(in srgb, #F5B547 18%, #121212);
+	--bad: #FF7B72;
+	--bad-soft: color-mix(in srgb, #FF7B72 18%, #121212);
+	--focus: #FF5A43;
+	--chart-1: #FAFAFA;
+	--chart-2: #FF5A43;
+	--chart-3: #6F9BFF;
+	--chart-4: #FFD60A;
+	--chart-5: #3CCFB0;
+	--chart-6: #C79BFF;
+	--chart-7: #9E9E9E;
+	--chart-8: #FF7AA8;
+	--hero-from: #3D3300;
+	--hero-to: #2B2400;
+	--hero: linear-gradient(135deg, #3D3300 0%, #2B2400 100%);
+	--mesh: radial-gradient(60% 80% at 10% 0%, rgb(61 51 0 / 0.75) 0%, transparent 70%), radial-gradient(50% 70% at 95% 10%, rgb(43 36 0 / 0.7) 0%, transparent 70%), radial-gradient(40% 60% at 60% 100%, rgb(58 20 16 / 0.9) 0%, transparent 70%);
+	--glow: radial-gradient(50% 60% at 20% 0%, rgb(255 90 67 / 0.22) 0%, transparent 70%), radial-gradient(40% 50% at 90% 20%, rgb(255 214 10 / 0.2) 0%, transparent 70%);
+	--glass: rgb(18 18 18 / 0.6);
+	--shadow-sm: none;
+	--shadow-md: none;
+	--shadow-lg: none;
+}

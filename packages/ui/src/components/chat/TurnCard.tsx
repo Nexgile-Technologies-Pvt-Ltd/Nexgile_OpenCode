@@ -140,6 +140,8 @@ export interface ActivityItem {
   planExit?: boolean
   /** Latest plan remains actionable when its original card precedes revision turns. */
   isLatestPlan?: boolean
+  /** The person wrote after this (latest) plan: accepted or answered, it offers Accept Plan no longer */
+  planAnswered?: boolean
   /** The answer to a plan_exit card */
   planDecision?: PlanExitChoice
   /** The feedback and comments sent with that answer */
@@ -2070,6 +2072,7 @@ export const TurnCard = React.memo(function TurnCard({
             onSaveAndSendFollowUp={onSaveAndSendFollowUp}
             onAccept={onAcceptPlan}
             onAcceptWithCompact={onAcceptPlanWithCompact}
+            showAcceptPlan={!planActivity.planAnswered}
             planExit={planActivity.planExit}
             planDecision={planActivity.planDecision}
             planReview={planActivity.planReview}

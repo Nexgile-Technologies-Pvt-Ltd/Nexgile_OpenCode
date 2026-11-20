@@ -29,6 +29,8 @@ export interface ArtifactChartProps {
   palette?: readonly string[]
   /** Paper behind the chart */
   paper?: string
+  /** Axis text and grid lines on that paper (a design style's muted ink and rule); the scheme's otherwise */
+  ink?: { text: string; grid: string }
   height?: number
   fontFamily?: string
   className?: string
@@ -71,7 +73,7 @@ function targetAt(targets: readonly ChartTarget[], x: number, y: number): ChartT
   return bestScore < 400 ? best : undefined
 }
 
-export function ArtifactChart({ spec, scheme = 'light', palette, paper, height = 280, fontFamily = 'system-ui, sans-serif', className }: ArtifactChartProps) {
+export function ArtifactChart({ spec, scheme = 'light', palette, paper, ink: inkGiven, height = 280, fontFamily = 'system-ui, sans-serif', className }: ArtifactChartProps) {
   const { t } = useTranslation()
   const [ref, width] = useWidth<HTMLDivElement>()
   const [hidden, setHidden] = React.useState<ReadonlySet<string>>(new Set())
@@ -79,7 +81,7 @@ export function ArtifactChart({ spec, scheme = 'light', palette, paper, height =
   const [showData, setShowData] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const ground = paper ?? CHART_PAPER[scheme]
-  const ink = CHART_INK[scheme]
+  const ink = inkGiven ?? CHART_INK[scheme]
   const colours = React.useMemo(() => [...(palette ?? chartPalette(scheme, [], ground))], [palette, scheme, ground])
   const style = React.useMemo(
     () => ({ fontFamily, fontSize: 13, textColor: ink.text, gridColor: ink.grid, palette: colours, slicesFromPalette: true, ground }),

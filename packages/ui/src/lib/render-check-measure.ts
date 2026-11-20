@@ -472,6 +472,211 @@ export const MEASURE_RENDER = function measureRender(options: MeasureOptions): R
 		}
 	}
 
+	// ------------------------------------------------------------- design (ART-57)
+
+	// What makes a page look unfinished rather than broken: the browser's own font, no type scale,
+	// no surface, no accent colour, lines too long to read, cards that touch.
+	let fontChosen = false
+	const visitRules = (rules: CSSRuleList): void => {
+		for (const rule of Array.from(rules)) {
+			if (fontChosen) {
+				return
+			}
+
+			const styled = rule as CSSRule & { style?: CSSStyleDeclaration; selectorText?: string; cssRules?: CSSRuleList }
+
+			// A style rule only: an @font-face rule names a family too, but sets nothing
+			if (styled.selectorText !== undefined && styled.style && styled.style.getPropertyValue("font-family") !== "") {
+				fontChosen = true
+			} else if (styled.cssRules) {
+				visitRules(styled.cssRules)
+			}
+		}
+	}
+
+	for (const sheet of Array.from(doc.styleSheets)) {
+		try {
+			visitRules(sheet.cssRules)
+		} catch {
+			// A sheet that cannot be read is not the page's own
+		}
+	}
+
+	for (const element of all) {
+		if (fontChosen) {
+			break
+		}
+
+		if ((element as HTMLElement).style?.fontFamily) {
+			fontChosen = true
+		}
+	}
+
+	const sizes = new Map<number, number>()
+	let largest = 0
+	let longest: { chars: number; label: string } | undefined
+	const sample = "the quick brown fox jumps over the lazy dog"
+	const rootStyle = getComputedStyle(root)
+	const bodyStyle = body ? getComputedStyle(body) : rootStyle
+	// A sheet the page may not read (another origin) can still have set the face: the body's own is decisive
+	if (!fontChosen) {
+		const first = bodyStyle.fontFamily.split(",")[0]?.replace(/["']/g, "").trim().toLowerCase() ?? ""
+		fontChosen = !["", "times new roman", "times", "serif", "-webkit-standard"].includes(first)
+	}
+
+	const ground = over(rgba(bodyStyle.backgroundColor) ?? [0, 0, 0, 0], over(rgba(rootStyle.backgroundColor) ?? [0, 0, 0, 0], page))
+	const differs = (color: Rgba | null): boolean =>
+		!!color &&
+		color[3] > 0.05 &&
+		Math.abs(color[0] - ground[0]) + Math.abs(color[1] - ground[1]) + Math.abs(color[2] - ground[2]) > 12
+	const chromatic = (color: Rgba | null): boolean => {
+		if (!color || color[3] < 0.3) {
+			return false
+		}
+
+		const r = color[0] / 255
+		const g = color[1] / 255
+		const b = color[2] / 255
+		const max = Math.max(r, g, b)
+		const min = Math.min(r, g, b)
+		const light = (max + min) / 2
+
+		if (max - min < 0.04) {
+			return false
+		}
+
+		const saturation = light > 0.5 ? (max - min) / (2 - max - min) : (max - min) / (max + min)
+		return saturation >= 0.25 && light > 0.12 && light < 0.92
+	}
+	let surfaces = 0
+	let accent = false
+	const boxes = new Set<Element>()
+	const SIDES = ["Top", "Right", "Bottom", "Left"] as const
+
+	for (const element of all) {
+		if (element.closest("script, style, noscript, template, head, title") !== null || !visible(element)) {
+			continue
+		}
+
+		const style = getComputedStyle(element)
+		const tag = element.tagName.toLowerCase()
+		const inSvg = element.closest("svg") !== null
+		let own = ""
+
+		for (const child of Array.from(element.childNodes)) {
+			if (child.nodeType === 3) {
+				own += child.textContent ?? ""
+			}
+		}
+
+		own = own.replace(/\s+/g, " ").trim()
+
+		if (!accent) {
+			accent =
+				chromatic(rgba(style.backgroundColor)) ||
+				(own !== "" && chromatic(rgba(style.color))) ||
+				(inSvg && (chromatic(rgba(style.fill)) || chromatic(rgba(style.stroke)))) ||
+				SIDES.some((side) => parseFloat(style[`border${side}Width`]) > 0 && chromatic(rgba(style[`border${side}Color`])))
+		}
+
+		if (own && !inSvg) {
+			const size = parseFloat(style.fontSize) || 16
+			sizes.set(size, (sizes.get(size) ?? 0) + own.length)
+			largest = Math.max(largest, size)
+
+			if ((tag === "p" || tag === "li" || tag === "dd" || tag === "blockquote") && own.length > 160 && paint) {
+				const rect = element.getBoundingClientRect()
+				const lineHeight = parseFloat(style.lineHeight) || size * 1.2
+
+				if (rect.height > lineHeight * 2.5) {
+					paint.font = `${style.fontStyle} ${style.fontWeight} ${size}px ${style.fontFamily}`
+					const average = paint.measureText(sample).width / sample.length
+					const width = rect.width - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0)
+					const chars = average > 0 ? Math.round(width / average) : 0
+
+					if (!longest || chars > longest.chars) {
+						longest = { chars, label: label(element) }
+					}
+				}
+			}
+		}
+
+		if (inSvg) {
+			continue
+		}
+
+		const filled = differs(rgba(style.backgroundColor)) || (style.backgroundImage !== "none" && style.backgroundImage !== "")
+		const shadow = style.boxShadow !== "none" && style.boxShadow !== ""
+		const border = SIDES.some(
+			(side) =>
+				parseFloat(style[`border${side}Width`]) > 0 &&
+				style[`border${side}Style`] !== "none" &&
+				(rgba(style[`border${side}Color`])?.[3] ?? 0) > 0.05,
+		)
+
+		if (filled || shadow || border) {
+			surfaces++
+		}
+
+		// A card: its own ground or a shadow, and rounded corners (square bands that meet are on purpose)
+		if ((filled || shadow) && parseFloat(style.borderTopLeftRadius) > 0) {
+			boxes.add(element)
+		}
+	}
+
+	let bodySize = 16
+	let most = -1
+
+	for (const [size, count] of sizes) {
+		if (count > most) {
+			most = count
+			bodySize = size
+		}
+	}
+
+	const cramped: string[] = []
+
+	for (const element of boxes) {
+		const next = element.nextElementSibling
+
+		if (!next || !boxes.has(next) || /^(button|a|span|td|th|tr|input|select|textarea|label|code|kbd|mark|img)$/.test(element.tagName.toLowerCase())) {
+			continue
+		}
+
+		const a = element.getBoundingClientRect()
+		const b = next.getBoundingClientRect()
+
+		if (a.height < 40 || b.height < 40 || a.width < 80 || b.width < 80) {
+			continue
+		}
+
+		const sameRow = Math.abs(a.top - b.top) < 4
+		const gap = sameRow ? b.left - a.right : b.top - a.bottom
+
+		if (gap > -1 && gap < 1) {
+			cramped.push(`${label(element)} and ${label(next)}`)
+		}
+	}
+
+	let textChars = 0
+
+	for (const count of sizes.values()) {
+		textChars += count
+	}
+
+	const design = {
+		textChars,
+		fontChosen,
+		font: bodyStyle.fontFamily,
+		bodySize,
+		largest,
+		surfaces,
+		sections: Math.max(doc.querySelectorAll("section, article").length, doc.querySelectorAll("h2").length),
+		accent,
+		...(longest ? { longest } : {}),
+		cramped: cramped.slice(0, 6),
+	}
+
 	return {
 		content,
 		view,
@@ -483,6 +688,7 @@ export const MEASURE_RENDER = function measureRender(options: MeasureOptions): R
 		literals,
 		canvas: page,
 		painted,
+		design,
 	}
 }
 

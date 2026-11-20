@@ -2,6 +2,8 @@
 
 A `data` artifact is a dashboard of numbers to watch: build times, costs, test results, sales. It shows KPIs, charts and tables drawn from data, and can stay live: its numbers update when its data store is written by a schedule or by the agent.
 
+Choose `data` when the numbers will change: a source the dashboard is refreshed from, a file the person keeps, or data the agent keeps writing. A dashboard or KPI cards from figures given once (in the message, a pasted table) look better as an `html` page on a designed template (`create_artifact { type: "html", template: "dashboard-analytics" }`, or `dashboard-executive`, `dashboard-operations`, `kpi-cards`).
+
 ## Content format
 
 Dashboard JSON. The app draws it: KPI tiles, charts with values on hover, legend toggles, a **View data** table per chart and PNG, SVG and CSV downloads. Every chart in the app (dashboards, slide and design chart elements) uses the same renderer and palette, so you write no HTML, CSS or chart code. In a chat reply, the same JSON in a `dashboard` fenced block draws the dashboard inline.
@@ -9,10 +11,14 @@ Dashboard JSON. The app draws it: KPI tiles, charts with values on hover, legend
 ```json
 {
   "title": "Build health",
+  "style": "terminal",
+  "kicker": "CI",
   "description": "The last 6 runs of the main pipeline.",
+  "period": "Runs #101 to #106",
+  "asOf": "2026-11-19T09:40:00Z",
   "tiles": [
-    { "kind": "kpi", "label": "Median build", "table": "runs", "column": "minutes", "agg": "avg", "unit": "min", "delta": "-12%", "source": "ci-export.json", "asOf": "2026-11-19T09:40:00Z" },
-    { "kind": "kpi", "label": "Failed runs", "table": "runs", "column": "failed", "agg": "sum", "source": "ci-export.json" },
+    { "kind": "kpi", "label": "Median build", "table": "runs", "column": "minutes", "agg": "avg", "unit": "min", "delta": "-12%", "goodWhen": "down", "variant": "sparkline", "trendColumn": "minutes", "source": "ci-export.json", "asOf": "2026-11-19T09:40:00Z" },
+    { "kind": "kpi", "label": "Failed runs", "table": "runs", "column": "failed", "agg": "sum", "delta": "+1", "goodWhen": "down", "source": "ci-export.json" },
     { "kind": "chart", "id": "trend", "chart": "line", "title": "Build time per run", "takeaway": "Builds got 3 minutes faster after the cache change.", "table": "runs", "x": "run", "y": ["minutes"], "xLabel": "Run", "yLabel": "Minutes", "unit": "min", "source": "ci-export.json" },
     { "kind": "table", "title": "Runs", "table": "runs", "source": "ci-export.json" }
   ],
@@ -27,8 +33,11 @@ Dashboard JSON. The app draws it: KPI tiles, charts with values on hover, legend
 }
 ```
 
+- **`style`**: one of the design styles (`studio`, `editorial`, `executive`, `midnight`, `aurora`, `bold`, `paper`, `terminal`, `botanical`, `sunset`, `nordic`, `mono`). The dashboard takes its colours, fonts, corners and shadows, in light and dark, and keeps every contrast rule. Pick the one that suits the subject and the reader (`executive` for a board, `terminal` for CI, `studio` for a product), not the same one every time. A name that is no style draws the app's own look, and the check reports it.
+- **The header band**: with a `style`, or any of `kicker` (a short line above the title), `period` (what the numbers cover: "Jul – Sep 2026", "Last 30 days") and `asOf` (ISO 8601, shown as "Updated …"), the dashboard opens with a band holding the title, the `description` and those. They may also go under `"header": { … }`.
 - **Tiles**, drawn in order; consecutive KPIs share a row.
-  - `kpi`: a `label` and either a `value` (number or short text) or `table` + `column` + `agg` (`last`, `first`, `sum`, `avg`, `min`, `max`, `count`); optional `unit`, `delta` (a leading `+` or `-` colours it), `note`.
+  - `kpi`: a `label` and either a `value` (number or short text) or `table` + `column` + `agg` (`last`, `first`, `sum`, `avg`, `min`, `max`, `count`); optional `unit`, `delta`, `note`. A currency `unit` goes before the number and a magnitude after it (`"$K"` shows `$420K`, `"%"` shows `4.6%`); any other unit is a word after it (`"min"`). The delta is green when it is good news and red when not: a rise is good unless `"goodWhen": "down"` (costs, churn, errors, build time).
+    - `variant`: `plain` (the default), `accent` (the card on the accent colour: one per row at most, for the figure that matters), `sparkline` (a trend line under the figure: `trend` as numbers oldest first, or `trendColumn` of the KPI's table, or the KPI's own `column`) or `progress` (a bar against `target`, with an optional `targetLabel`). `trend` alone makes a sparkline and `target` alone a progress card.
   - `chart`: `chart` is `bar`, `line`, `area`, `scatter`, `pie`, `donut` or `stacked-bar`. Bind it to a table with `x` (the column for the labels) and `y` (one column per series), or to a data-store series with `"series": "<name>"`. It may also carry its own `labels` and `series: [{ "name", "values" }]`. Give it `title`, `takeaway`, `xLabel`, `yLabel` and `unit`.
   - `table`: `table` and optional `columns` and `title`.
 - **Where the numbers come from**: every tile takes `source` (the command, file or query) and `asOf` (ISO 8601). They show as a source line under the tile or KPI group.
@@ -48,7 +57,7 @@ Dashboard JSON. The app draws it: KPI tiles, charts with values on hover, legend
 - **A source that fails gives no number**: say so in a KPI's `note` or the dashboard's `description` ("npm test stopped before it reported: exit code 1").
 - **No personal details** (names, e-mail addresses) unless the person asked for them; count or group them instead.
 
-The app checks the KPI row, title, takeaway, series and axes rules on every version and returns what it finds; fix each finding with an update.
+The app checks the style name, KPI row, title, takeaway, series and axes rules on every version and returns what it finds; fix each finding with an update.
 
 ## Examples
 

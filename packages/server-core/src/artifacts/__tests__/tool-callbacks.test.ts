@@ -31,7 +31,7 @@ function ctxFor(facts: ArtifactSessionFacts, overrides: Partial<ArtifactToolDeps
     isAttended: () => true,
     confirm: async (question) => { confirmations.push(question); return true },
     service,
-    quickstart: (type) => defaultArtifactQuickstart(type, DOCS_DIR),
+    quickstart: (type, request) => defaultArtifactQuickstart(type, DOCS_DIR, request),
     ...overrides,
   })
   return { artifacts } as unknown as SessionToolContext
@@ -100,6 +100,20 @@ describe('create_artifact', () => {
     expect(result.isError).toBe(false)
     expect(result.text).toContain('GUIDE FOR A SLIDES ARTIFACT')
     expect(result.text).toContain('Nothing is made yet')
+    expect(existsSync(join(workspace.rootPath, 'artifacts')) ? readdirSync(join(workspace.rootPath, 'artifacts')) : []).toEqual([])
+    expect(events).toEqual([])
+  })
+
+  it('with type html and a template returns the template\'s source, with a style the style, and writes nothing (ART-54)', async () => {
+    const template = await call(ctxFor(chat), 'create_artifact', { type: 'html', template: 'landing-product' })
+    expect(template.isError).toBe(false)
+    expect(template.text).toContain('TEMPLATE landing-product')
+    expect(template.text).toContain('<link rel="stylesheet" href="kit:styles/aurora.css">')
+    const style = await call(ctxFor(chat), 'create_artifact', { type: 'html', style: 'terminal' })
+    expect(style.text).toContain('STYLE terminal (Terminal): kit:styles/terminal.css')
+    const unknown = await call(ctxFor(chat), 'create_artifact', { type: 'html', template: 'brochure' })
+    expect(unknown.isError).toBe(true)
+    expect(unknown.text).toContain('Unknown template "brochure"')
     expect(existsSync(join(workspace.rootPath, 'artifacts')) ? readdirSync(join(workspace.rootPath, 'artifacts')) : []).toEqual([])
     expect(events).toEqual([])
   })
@@ -908,7 +922,7 @@ describe('the render check of a visual artifact (ART-20)', () => {
 
     const v2 = await raw(ctx, 'update_artifact', { id: v1.json.id, base: 1, content: fitted, changeNote: 'Fit the phone width' })
     expect(v2.json.renderCheck).toBe(
-      'Render check of version 2 (drawn at 390 and 1280 px, light and dark): no findings.\nThe pictures are attached after this text, in this order: 1. 390 px, light; 2. 390 px, dark; 3. 1280 px, light; 4. 1280 px, dark.\nLint list: no findings (overflow, cut-off text, colors outside the tokens or blind to the theme, contrast below WCAG AA, console errors, blocked loads, kit files, an empty render).',
+      'Render check of version 2 (drawn at 390 and 1280 px, light and dark): no findings.\nThe pictures are attached after this text, in this order: 1. 390 px, light; 2. 390 px, dark; 3. 1280 px, light; 4. 1280 px, dark.\nLint list: no findings (overflow, cut-off text, colors outside the tokens or blind to the theme, contrast below WCAG AA, console errors, blocked loads, kit files, an empty render, a plain or unfinished design).',
     )
 
     // A third write in the same turn that still finds something is the fix pass: reported, not sent back.

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parcel Case Study</title>
+<meta name="description" content="Customer story of how a delivery company cut failed deliveries by 41% with route planning, with the problem, the approach and the results.">
+<!-- Template: case-study · style: bold. Swap the style by changing the first link (kit:styles/<style>.css). -->
+<link rel="stylesheet" href="kit:styles/bold.css">
+<link rel="stylesheet" href="kit:ui.css">
+<style>
+  /* layout: a loud title band with three results, then the story in three labelled parts, a big quote, the numbers before and after, and a closing line */
+  body { background: var(--paper); }
+  .band { padding-block: var(--space-8); }
+  .results { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-5); margin-top: var(--space-7); }
+  .results strong { display: block; font-family: var(--font-display); font-size: clamp(44px, 7vw, 84px); line-height: 0.95; letter-spacing: var(--display-tracking); }
+  .results span { display: block; margin-top: var(--space-2); max-width: 22ch; }
+  .part { display: grid; gap: var(--space-4) var(--space-7); grid-template-columns: minmax(0, 0.35fr) minmax(0, 1fr); padding-block: var(--space-6); border-top: var(--border-width, 1px) solid var(--ink); }
+  @media (max-width: 760px) { .results { grid-template-columns: minmax(0, 1fr); } .part { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body class="ui">
+<header class="ui-section--accent band">
+  <div class="ui-container">
+    <span class="ui-eyebrow" style="color: var(--accent-ink)">Customer story · Logistics</span>
+    <h1 class="ui-display ui-mt-4" style="max-width: 18ch">Parcel cut failed deliveries by 41% in one winter</h1>
+    <div class="results">
+      <div><strong>41%</strong><span>fewer failed first deliveries</span></div>
+      <div><strong>2.3 h</strong><span>saved per driver per day</span></div>
+      <div><strong>$1.2M</strong><span>a year in fuel and re-delivery</span></div>
+    </div>
+  </div>
+</header>
+
+<main class="ui-container ui-section">
+  <section class="part" aria-labelledby="p1"><h2 class="ui-h3" id="p1">The problem</h2><div class="ui-prose"><p>Parcel's 380 drivers planned their own routes from a printed list each morning. One parcel in eight was not delivered first time, mostly because nobody was home in the hour the driver happened to arrive.</p></div></section>
+  <section class="part" aria-labelledby="p2"><h2 class="ui-h3" id="p2">What they did</h2><div class="ui-prose"><p>Routes are now planned overnight from delivery windows customers choose, and drivers get a live route that reorders itself when a customer moves their window. Customers get a 30-minute heads-up by text.</p></div></section>
+  <section class="part" aria-labelledby="p3"><h2 class="ui-h3" id="p3">What changed</h2>
+    <div class="ui-table-wrap"><table class="ui-table">
+      <thead><tr><th scope="col">Measure</th><th scope="col" class="num">Before</th><th scope="col" class="num">After</th><th scope="col" class="num">Change</th></tr></thead>
+      <tbody>
+        <tr><td>Failed first delivery</td><td class="num">12.4%</td><td class="num">7.3%</td><td class="num"><span class="ui-delta" data-trend="down" data-tone="good">41%</span></td></tr>
+        <tr><td>Stops per driver per day</td><td class="num">96</td><td class="num">118</td><td class="num"><span class="ui-delta" data-trend="up" data-tone="good">23%</span></td></tr>
+        <tr><td>Customer rating</td><td class="num">3.9</td><td class="num">4.6</td><td class="num"><span class="ui-delta" data-trend="up" data-tone="good">0.7</span></td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <figure class="ui-quote ui-mt-8"><blockquote>"The drivers were the sceptics. By February they were the ones asking us to roll it out to the vans in Leeds."</blockquote><figcaption><strong>Joanne Achebe</strong> · Head of Operations, Parcel</figcaption></figure>
+
+  <div class="ui-row ui-row--between ui-mt-8" style="padding-top: var(--space-5); border-top: 1px solid var(--rule)">
+    <span class="ui-muted">Parcel · 380 drivers · Manchester and Leeds</span>
+    <a class="ui-btn ui-btn--primary" href="#p1">Read the full story</a>
+  </div>
+</main>
+</body>
+</html>
