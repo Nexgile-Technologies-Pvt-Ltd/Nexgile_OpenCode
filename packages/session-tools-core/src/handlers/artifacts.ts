@@ -26,6 +26,13 @@ function toError(error: unknown): string {
 
 const json = (value: unknown) => successResponse(JSON.stringify(value, null, 2));
 
+/** A write's result: its JSON, with the render check's pictures (ART-20) as images after it, never in the text. */
+function writeResponse(result: { images?: Array<{ data: string; mimeType: string }> }): ToolResult {
+  const { images, ...rest } = result;
+  const response = json(rest);
+  return images && images.length > 0 ? { ...response, images } : response;
+}
+
 // ============================================================
 // create_artifact
 // ============================================================
@@ -77,7 +84,7 @@ export async function handleCreateArtifact(ctx: SessionToolContext, args: Create
       ...(args.src !== undefined ? { src: args.src } : {}),
       ...(args.language ? { language: args.language } : {}),
     });
-    return json(result);
+    return writeResponse(result);
   } catch (error) {
     return errorResponse(`create_artifact refused: ${toError(error)}`);
   }
@@ -123,7 +130,7 @@ export async function handleUpdateArtifact(ctx: SessionToolContext, args: Update
         `--- version ${result.currentVersion} ---\n${result.content}`,
       );
     }
-    return json(result);
+    return writeResponse(result);
   } catch (error) {
     return errorResponse(`update_artifact refused: ${toError(error)}`);
   }
@@ -206,6 +213,39 @@ export async function handleDeleteArtifact(ctx: SessionToolContext, args: Delete
     return result.deleted ? successResponse(result.message) : errorResponse(result.message);
   } catch (error) {
     return errorResponse(`delete_artifact failed: ${toError(error)}`);
+  }
+}
+
+// ============================================================
+// export_artifact (ART-36)
+// ============================================================
+
+export interface ExportArtifactArgs {
+  id: string;
+  format: string;
+  destination: 'library' | 'folder';
+  path?: string;
+  version?: number;
+}
+
+export async function handleExportArtifact(ctx: SessionToolContext, args: ExportArtifactArgs): Promise<ToolResult> {
+  if (!ctx.artifacts?.export) return errorResponse(ARTIFACTS_UNAVAILABLE);
+  if (!args.id?.trim()) return errorResponse('id is required.');
+  if (args.destination !== 'library' && args.destination !== 'folder') return errorResponse('destination is "library" or "folder".');
+  if (args.destination === 'folder' && !args.path?.trim()) return errorResponse('path is required for the folder destination: an absolute path of an existing folder.');
+  try {
+    const result = await ctx.artifacts.export({
+      id: args.id,
+      format: args.format,
+      destination: args.destination,
+      ...(args.path ? { path: args.path } : {}),
+      ...(typeof args.version === 'number' ? { version: args.version } : {}),
+    });
+    const where = result.destination === 'library' ? "the project's Library" : 'the folder';
+    const lines = result.files.map((file) => `- ${file.name}${file.path ? ` (${file.path})` : ''}, ${file.sizeBytes} bytes`);
+    return successResponse(`Exported "${result.name}" version ${result.version} as ${result.format} into ${where}:\n${lines.join('\n')}`);
+  } catch (error) {
+    return errorResponse(`export_artifact failed: ${toError(error)}`);
   }
 }
 

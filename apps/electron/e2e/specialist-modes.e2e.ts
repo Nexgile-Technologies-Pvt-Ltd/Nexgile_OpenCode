@@ -2,9 +2,9 @@
  * The Coding Agent's 21 specialist modes (MSH-03), end to end:
  *
  * - The `/` menu's Modes list them after the core modes, with the Coding Agent's names.
- * - UI Designer writes its preview in the session's own folder (ART-04), is refused the old place in
- *   the project (agent_generated/ui-preview/) and src/App.tsx, leaves `git status` in the project
- *   empty, and the turn shows a Preview button that opens the preview rendered.
+ * - UI Designer makes its design as an html artifact (ART-26, #259): it is offered no file-writing
+ *   tool, `git status` in the project stays empty, and the turn shows the artifact's card, not a
+ *   Preview button (the whole flow: artifacts-ui-designer.e2e.ts).
  * - UI Designer's instructions (ART-06, #239) carry the looks to avoid and the project-tokens-first
  *   rule, and no longer the fixed slate + indigo/violet palette; the folder has a Tailwind config with
  *   `primary: '#0f766e'`, the scenario the rule is for.
@@ -45,7 +45,7 @@ const SPECIALIST_NAMES = [
   'Code Architect', 'DevOps', 'API Tester', 'Code Reviewer', 'Translate', 'UI Designer', 'Dev',
 ]
 
-const PREVIEW_HTML = '<!doctype html><html><head><meta charset="utf-8"><title>Login</title></head><body><h1 id="title">Welcome back</h1><button>Sign in</button></body></html>\n'
+const PREVIEW_HTML = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Login</title>\n<style>:root{--bg:#fff;--ink:#111}@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#111;--ink:#eee}}:root[data-theme="dark"]{--bg:#111;--ink:#eee}body{background:var(--bg);color:var(--ink)}</style>\n</head>\n<body><h1 id="title">Welcome back</h1><button>Sign in</button></body>\n</html>\n'
 
 async function setPermission(window: Page, name: 'Ask' | 'Execute'): Promise<void> {
   await window.getByRole('button', { name: /^Permissions:/ }).click()
@@ -80,27 +80,16 @@ async function toolResults(from: number, count = 1): Promise<string[]> {
   return found
 }
 
-/** The session folder the turn's `<session_folder>` block names (ART-04), without the trailing slash. */
-function sessionFolderOf(text: string): string | undefined {
-  return /<session_folder>\n([^\n]+?)\/?\n/.exec(text)?.[1]
-}
-
-/**
- * UI Designer's turn: the preview at the full path in the session's folder, then the old place in
- * the project and a project file, both refused.
- */
+/** UI Designer's turn: the design as an html artifact (ART-26). */
 const designLogin: FakeResponder = (body) => {
   if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
   const messages: any[] = Array.isArray(body?.messages) ? body.messages : []
   if (messages[messages.length - 1]?.role === 'tool') return toolCallsOnPrompt({})(body)
   const text = lastUserText(body)
   if (!text.includes('DESIGN_LOGIN')) return undefined
-  const folder = sessionFolderOf(text) ?? 'NO_SESSION_FOLDER'
   return {
     toolCalls: [
-      { name: 'write', arguments: { path: `${folder}/ui-preview/login-screen.html`, content: PREVIEW_HTML } },
-      { name: 'write', arguments: { path: 'agent_generated/ui-preview/login-screen.html', content: PREVIEW_HTML } },
-      { name: 'write', arguments: { path: 'src/App.tsx', content: 'export const App = () => null\n' } },
+      { name: 'mcp__session__create_artifact', arguments: { type: 'html', name: 'Login Screen', description: 'The sign-in screen for returning customers.', icon: 'layout', content: PREVIEW_HTML } },
     ],
   }
 }
@@ -109,7 +98,7 @@ function offeredTools(request: RecordedRequest): string[] {
   return (request.body.tools as any[]).map(t => t?.function?.name ?? t?.name)
 }
 
-test('specialist modes: listed after the core modes, UI Designer previews, Translate instructions', async ({ launch, profile }) => {
+test('specialist modes: listed after the core modes, UI Designer artifacts, Translate instructions', async ({ launch, profile }) => {
   test.setTimeout(300_000)
   const project = join(profile.home, 'project')
   mkdirSync(join(project, 'src'), { recursive: true })
@@ -147,25 +136,22 @@ test('specialist modes: listed after the core modes, UI Designer previews, Trans
   await expect(rows).toHaveCount(34)
   const names = await rows.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label') ?? ''))
   for (const [index, name] of SPECIALIST_NAMES.entries()) expect(names[11 + index]).toContain(name)
-  await expect(slashModeRow(window, 'ui-designer')).toContainText('writes HTML previews of screens and components')
+  await expect(slashModeRow(window, 'ui-designer')).toContainText('makes HTML page artifacts of screens and components')
   await window.keyboard.press('Escape')
   await window.keyboard.press('ControlOrMeta+A')
   await window.keyboard.press('Backspace')
   await expect(composer(window)).toHaveText('')
 
-  // UI Designer: the preview is written in the session's own folder; the old place in the project
-  // and src/App.tsx are refused, and the project's `git status` stays empty (ART-04)
+  // UI Designer: the design is an html artifact; no file tool is offered, and the project's
+  // `git status` stays empty (ART-26)
   await pickMode(window, 'ui-designer')
   let from = llm.requests.length
   await sendPrompt(window, 'design the login screen DESIGN_LOGIN')
   const designTurn = await agentRequest('DESIGN_LOGIN', from)
   expect(systemPromptText(designTurn.body)).toContain('<mode slug="ui-designer" name="UI Designer">')
-  expect(systemPromptText(designTurn.body)).toContain('In Nexgile\n  Code the app puts a Preview button')
-  expect(systemPromptText(designTurn.body)).toContain("File edits are limited to this session's own folder")
-  const sessionFolder = sessionFolderOf(lastUserText(designTurn.body))
-  expect(sessionFolder).toBeTruthy()
-  expect(sessionFolder!.startsWith(workspacesDir.replace(/\\/g, '/'))).toBe(true)
-  expect(sessionFolder!.startsWith(project)).toBe(false)
+  expect(systemPromptText(designTurn.body)).toContain('In Nexgile\n  Code the app puts a card under your message')
+  expect(systemPromptText(designTurn.body)).not.toContain("File edits are limited to this session's own folder")
+  expect(lastUserText(designTurn.body)).not.toContain('<session_folder>')
   // ART-06: the avoid list, the treatment, project tokens first; no fixed indigo/violet default
   const designPrompt = systemPromptText(designTurn.body)
   expect(designPrompt).toContain('AVOID THE AI LOOK')
@@ -175,32 +161,25 @@ test('specialist modes: listed after the core modes, UI Designer previews, Trans
   expect(designPrompt).toContain('use their names and values exactly')
   expect(designPrompt).toContain('Utilitarian, for tools, settings, forms')
   expect(designPrompt).not.toContain('indigo/violet accent')
-  expect(offeredTools(designTurn)).toContain('write')
+  expect(offeredTools(designTurn)).toContain('mcp__session__create_artifact')
+  expect(offeredTools(designTurn)).not.toContain('write')
   expect(offeredTools(designTurn)).not.toContain('bash')
-  const [preview, oldPlace, source] = await toolResults(from, 3)
-  expect(preview).not.toContain('can only edit files')
-  for (const refused of [oldPlace, source]) {
-    expect(refused).toContain("UI preview HTML files in this session's folder, ui-preview/<name>.html")
-    expect(refused).toContain(`only in this session's own folder, ${sessionFolder}/`)
-  }
-  const previewPath = join(sessionFolder!, 'ui-preview', 'login-screen.html')
-  await expect.poll(() => existsSync(previewPath)).toBe(true)
-  expect(readFileSync(previewPath, 'utf8')).toBe(PREVIEW_HTML)
+  const [created] = await toolResults(from, 1)
+  expect(created).toContain('Page contract check of version 1')
   expect(existsSync(join(project, 'agent_generated'))).toBe(false)
   expect(existsSync(join(project, 'src', 'App.tsx'))).toBe(false)
   expect(git('status', '--porcelain')).toBe('')
 
-  // The turn shows a Preview button for the file, which opens it rendered
-  const previewButton = window.locator('[data-ui-preview]')
-  await expect(previewButton).toHaveCount(1, { timeout: 60_000 })
-  await expect(previewButton).toHaveText('Preview login-screen.html')
+  // The turn shows the artifact's card, which opens the page rendered; no Preview button
+  const card = window.getByTestId('artifact-card')
+  await expect(card).toHaveCount(1, { timeout: 60_000 })
+  await expect(card.getByTestId('artifact-card-name')).toHaveText('Login Screen')
+  await expect(window.locator('[data-ui-preview]')).toHaveCount(0)
   await window.screenshot({ path: test.info().outputPath('ui-designer-turn.png') })
-  await previewButton.click()
-  const frame = window.frameLocator('iframe').last()
+  await card.getByRole('button', { name: 'Open Login Screen' }).click()
+  const frame = window.getByTestId('artifact-view').frameLocator('[data-artifact-html] iframe')
   await expect(frame.locator('#title')).toHaveText('Welcome back', { timeout: 30_000 })
-  await window.waitForTimeout(600) // the overlay fades in; for the screenshot only
-  await window.screenshot({ path: test.info().outputPath('ui-designer-preview.png') })
-  await window.keyboard.press('Escape')
+  await window.screenshot({ path: test.info().outputPath('ui-designer-artifact.png') })
 
   // Translate (a new session): its instructions reach the model
   await window.locator('[data-tutorial="new-chat-button"]').click()

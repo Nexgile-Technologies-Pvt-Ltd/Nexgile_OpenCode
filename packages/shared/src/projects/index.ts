@@ -123,6 +123,8 @@ export {
   saveSessionOutputToLibrary,
   saveThreadDeliveriesToLibrary,
   saveThreadScreenshotsToLibrary,
+  // ART-36: an artifact export as a Library copy
+  saveArtifactExportToLibrary,
   listProjectLibraryFilesForPrompt,
   copyProjectLibrary,
   // ART-03: versions
@@ -142,6 +144,8 @@ export type {
   AddLibraryFolderResult,
   SaveSessionOutputInput,
   ThreadDeliveriesInput,
+  ArtifactExportToLibraryInput,
+  LibraryArtifactSource,
   FolderPick,
 } from './library.ts';
 

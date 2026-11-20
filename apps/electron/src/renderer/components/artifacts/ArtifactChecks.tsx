@@ -1,14 +1,15 @@
 /**
  * The viewer's Checks tab, as the app draws it (ART-19, #252): what the checks found for the
  * version on show. The page contract lint's findings (kept on the version as `check.lint`), then
- * the render check's problems (ART-20) when it has looked. A panel registered for the tab
- * (`registerArtifactChecksPanel`) takes its place.
+ * the render check (ART-20, #253, `check.render`): why it did not look, or its findings and its
+ * four pictures (phone and desktop, light and dark), read from the version's `check/` folder. A
+ * panel registered for the tab (`registerArtifactChecksPanel`) takes its place.
  */
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, CheckCircle2, ScanLine } from 'lucide-react'
-import type { ArtifactVersion } from '@nexgile/core/types'
+import type { ArtifactLintFinding, ArtifactRenderCheck, ArtifactRenderPicture, ArtifactVersion } from '@nexgile/core/types'
 
 /** A finding's area ("Themes") and what it says, split at its first colon. */
 export function splitFinding(text: string): { area: string | null; detail: string } {
@@ -16,7 +17,84 @@ export function splitFinding(text: string): { area: string | null; detail: strin
   return match ? { area: match[1]!, detail: match[2]! } : { area: null, detail: text }
 }
 
-export function ArtifactChecks({ version }: { version: ArtifactVersion }) {
+function FindingList({ findings }: { findings: readonly ArtifactLintFinding[] }) {
+  return (
+    <ul className="flex flex-col gap-2">
+      {findings.map((finding, index) => {
+        const { area, detail } = splitFinding(finding.text)
+        return (
+          <li key={index} data-testid="artifact-check-finding" data-kind={finding.kind} className="rounded-md border border-subtle bg-background px-3 py-2 text-label-sm text-secondary">
+            {area && <span className="mr-1 font-medium text-foreground">{area}</span>}
+            <span className="wrap-anywhere">{detail}</span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** One of the render check's pictures, loaded from the version's check/ folder. */
+function CheckPicture({ workspaceId, artifactId, version, picture }: { workspaceId: string; artifactId: string; version: number; picture: ArtifactRenderPicture }) {
+  const { t } = useTranslation()
+  const [src, setSrc] = React.useState<string | null | undefined>(undefined)
+  React.useEffect(() => {
+    let live = true
+    setSrc(undefined)
+    window.electronAPI
+      .getArtifactCheckPicture(workspaceId, artifactId, version, picture.file)
+      .then(url => { if (live) setSrc(url) })
+      .catch(() => { if (live) setSrc(null) })
+    return () => { live = false }
+  }, [workspaceId, artifactId, version, picture.file])
+  const caption = t('artifacts.checks.picture', { width: picture.width, theme: t(`artifacts.checks.theme.${picture.theme}`) })
+  return (
+    <figure className="flex min-w-0 flex-col gap-1" data-testid="artifact-check-picture" data-width={picture.width} data-theme={picture.theme} data-loaded={src ? 'true' : 'false'}>
+      <div className="flex max-h-72 items-start justify-center overflow-hidden rounded-md border border-subtle bg-background">
+        {src ? (
+          <img src={src} alt={caption} className="block h-auto w-full object-contain object-top" />
+        ) : (
+          <span className="px-2 py-6 text-label-sm text-tertiary">{src === null ? t('artifacts.checks.pictureMissing') : '…'}</span>
+        )}
+      </div>
+      <figcaption className="text-label-sm text-tertiary">{caption}</figcaption>
+    </figure>
+  )
+}
+
+function RenderSection({ workspaceId, artifactId, version, render }: { workspaceId: string; artifactId: string; version: number; render: ArtifactRenderCheck }) {
+  const { t } = useTranslation()
+  return (
+    <section aria-labelledby="artifact-checks-render" data-testid="artifact-checks-render" data-status={render.status} data-count={render.findings.length}>
+      <h3 id="artifact-checks-render" className="mb-1 text-label font-medium text-foreground">{t('artifacts.checks.renderTitle', { n: version })}</h3>
+      {render.status !== 'checked' ? (
+        <p className="text-label-sm text-tertiary" data-testid="artifact-checks-render-skipped">{t(`artifacts.checks.renderNotChecked.${render.status}`)}</p>
+      ) : render.findings.length === 0 ? (
+        <p className="inline-flex items-center gap-1.5 text-label-sm text-success">
+          <CheckCircle2 className="size-3.5" aria-hidden /> {t('artifacts.checks.noFindings')}
+        </p>
+      ) : (
+        <>
+          <p className="mb-2 inline-flex items-center gap-1.5 text-label-sm text-warning">
+            <AlertTriangle className="size-3.5" aria-hidden /> {t('artifacts.checks.findings', { count: render.findings.length })}
+          </p>
+          {render.fixPass && <p className="mb-2 text-label-sm text-tertiary">{t('artifacts.checks.fixPass')}</p>}
+          <FindingList findings={render.findings} />
+        </>
+      )}
+      {render.pictures.length > 0 && workspaceId && (
+        <div className="mt-3" role="group" aria-label={t('artifacts.checks.pictures')}>
+          <div className="grid grid-cols-2 gap-3" data-testid="artifact-check-pictures">
+            {render.pictures.map(picture => (
+              <CheckPicture key={picture.file} workspaceId={workspaceId} artifactId={artifactId} version={version} picture={picture} />
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
+export function ArtifactChecks({ workspaceId = '', artifactId = '', version }: { workspaceId?: string; artifactId?: string; version: ArtifactVersion }) {
   const { t } = useTranslation()
   const check = version.check
   if (!check) {
@@ -44,24 +122,16 @@ export function ArtifactChecks({ version }: { version: ArtifactVersion }) {
               <p className="mb-2 inline-flex items-center gap-1.5 text-label-sm text-warning">
                 <AlertTriangle className="size-3.5" aria-hidden /> {t('artifacts.checks.findings', { count: lint.length })}
               </p>
-              <ul className="flex flex-col gap-2">
-                {lint.map((finding, index) => {
-                  const { area, detail } = splitFinding(finding.text)
-                  return (
-                    <li key={index} data-testid="artifact-check-finding" data-kind={finding.kind} className="rounded-md border border-subtle bg-background px-3 py-2 text-label-sm text-secondary">
-                      {area && <span className="mr-1 font-medium text-foreground">{area}</span>}
-                      <span className="wrap-anywhere">{detail}</span>
-                    </li>
-                  )
-                })}
-              </ul>
+              <FindingList findings={lint} />
             </>
           )}
         </section>
       )}
-      {problems.length > 0 && (
+      {check.render ? (
+        <RenderSection workspaceId={workspaceId} artifactId={artifactId} version={version.n} render={check.render} />
+      ) : problems.length > 0 && (
         <section aria-labelledby="artifact-checks-render" data-testid="artifact-checks-render">
-          <h3 id="artifact-checks-render" className="mb-1 text-label font-medium text-foreground">{t('artifacts.checks.renderTitle')}</h3>
+          <h3 id="artifact-checks-render" className="mb-1 text-label font-medium text-foreground">{t('artifacts.checks.renderTitle', { n: version.n })}</h3>
           <ul className="flex list-disc flex-col gap-1 pl-5 text-label-sm text-secondary">
             {problems.map((problem, index) => <li key={index}>{problem}</li>)}
           </ul>

@@ -60,6 +60,8 @@ export interface ArtifactsUserSettings {
   autoCreate: boolean;
   /** Pages may ask for their capabilities at all. */
   capabilities: boolean;
+  /** ART-20: the agent's one look at each visual artifact it makes (absent: on). */
+  renderCheck?: boolean;
 }
 
 /** The policy in force. */
@@ -112,7 +114,7 @@ export function resolveArtifactsPolicy(user: ArtifactsUserSettings, managed?: Ma
   const exportEnabled = pick('export.enabled', m.export?.enabled, true);
   const exportFormats = pick<string[] | null>('export.formats', m.export?.formats, null);
   const publishToClaude = pick('publishToClaude', m.publishToClaude, true);
-  const renderCheck = pick('renderCheck', m.renderCheck, true);
+  const renderCheck = pick('renderCheck', m.renderCheck, user.renderCheck !== false);
   const allowedCapabilities = pick('capabilities', m.capabilities, [...ARTIFACT_CAPABILITIES]);
   const retentionDays = pick<number | null>('retentionDays', m.retentionDays, null);
   return {
@@ -350,11 +352,11 @@ export interface ArtifactsPolicyView {
 }
 
 /**
- * Why the person cannot change `patch`, or null: `enabled` and `autoCreate` are locked when the
+ * Why the person cannot change `patch`, or null: `enabled`, `autoCreate` and `renderCheck` are locked when the
  * organisation set them. The capabilities switch never is: turning pages' capabilities off only
  * narrows what the organisation allows.
  */
 export function artifactsSettingsRefusal(policy: ArtifactsPolicyState, patch: Partial<ArtifactsUserSettings>): string | null {
-  const locked = (['enabled', 'autoCreate'] as const).filter((key) => patch[key] !== undefined && policy.managed.includes(key));
+  const locked = (['enabled', 'autoCreate', 'renderCheck'] as const).filter((key) => patch[key] !== undefined && policy.managed.includes(key));
   return locked.length > 0 ? `${locked.join(', ')} ${locked.length === 1 ? 'is' : 'are'} set by your organisation.` : null;
 }

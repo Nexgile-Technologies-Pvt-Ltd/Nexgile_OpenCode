@@ -26,11 +26,11 @@ const sha = (text: string | undefined) => (text === undefined ? null : createHas
 const EXPECTED = fixture.modes.slice(14);
 
 /**
- * ART-04 (the Coding Agent's D9): UI Designer writes its previews in the session's own folder, not
- * `agent_generated/ui-preview/` in the person's folder, so its write rule and its role text differ
- * from the fixture on purpose. Its own tests below check them.
+ * ART-26 (#259): UI Designer makes html artifacts, not preview files, so it has no edit group and its
+ * role text, when-to-use, description and design-system rules differ from the fixture on purpose. Its
+ * own tests below and ui-designer-look.test.ts check them.
  */
-const SESSION_FOLDER_MODES = new Set(['ui-designer']);
+const ARTIFACT_DESIGN_MODES = new Set(['ui-designer']);
 
 /** This app's only wording changes to the specialist modes' text: the host it names. */
 function codingAgentText(text: string | undefined): string | undefined {
@@ -63,7 +63,7 @@ describe('specialist modes (MSH-03)', () => {
   it('snapshot: each specialist mode\'s groups, file restrictions and options equal the Coding Agent\'s', () => {
     for (const expected of EXPECTED) {
       const actual = mode(expected.slug);
-      if (!SESSION_FOLDER_MODES.has(expected.slug)) {
+      if (!ARTIFACT_DESIGN_MODES.has(expected.slug)) {
         expect({ slug: actual.slug, groups: actual.groups }).toEqual({ slug: expected.slug, groups: expected.groups as ModeConfig['groups'] });
       }
       expect(actual.hidden ?? false).toBe(expected.hidden);
@@ -80,12 +80,12 @@ describe('specialist modes (MSH-03)', () => {
       const actual = mode(expected.slug);
       // UI Designer's instructions are maintained since ART-06 (#239): its fixed default look was replaced
       // by the shared look rules (artifacts/design-guide.ts), checked in ui-designer-look.test.ts.
-      const maintainedRole = expected.slug === 'ui-designer';
+      const maintained = ARTIFACT_DESIGN_MODES.has(expected.slug);
       expect({
         slug: actual.slug,
-        roleDefinition: maintainedRole || SESSION_FOLDER_MODES.has(expected.slug) ? expected.sha256.roleDefinition : sha(codingAgentText(actual.roleDefinition)),
-        whenToUse: sha(codingAgentText(actual.whenToUse)),
-        description: sha(codingAgentText(actual.description)),
+        roleDefinition: maintained ? expected.sha256.roleDefinition : sha(codingAgentText(actual.roleDefinition)),
+        whenToUse: maintained ? expected.sha256.whenToUse : sha(codingAgentText(actual.whenToUse)),
+        description: maintained ? expected.sha256.description : sha(codingAgentText(actual.description)),
       }).toEqual({
         slug: expected.slug,
         roleDefinition: expected.sha256.roleDefinition,
@@ -96,7 +96,7 @@ describe('specialist modes (MSH-03)', () => {
       // Keep an explicit snapshot here rather than silently skipping its text.
       if (expected.slug === 'merge-resolver') {
         expect(sha(codingAgentText(actual.customInstructions))).toBe('185e25252fbd535c980b9db68af1d3cbbd07413db9b35a52ebac44a2c8ced38f');
-      } else if (expected.slug !== 'pr-fixer') {
+      } else if (expected.slug !== 'pr-fixer' && !maintained) {
         // PR Fixer's maintained instructions have dedicated regression assertions.
         expect(sha(codingAgentText(actual.customInstructions))).toBe(expected.sha256.customInstructions);
       }
@@ -105,7 +105,7 @@ describe('specialist modes (MSH-03)', () => {
 
   it('changes only the host the text names: no "VS Code" left in UI Designer\'s or Code Architect\'s own instructions', () => {
     const ui = mode('ui-designer');
-    expect(ui.roleDefinition).toContain('In Nexgile\n  Code the app puts a Preview button under the conversation');
+    expect(ui.roleDefinition).toContain('In Nexgile\n  Code the app puts a card under your message for each artifact you make or update');
     expect(ui.roleDefinition).not.toContain('VS Code');
     expect(mode('code-architect').customInstructions).toContain('fail to render in Nexgile Code');
   });
@@ -119,72 +119,53 @@ describe('specialist mode file restrictions (MSH-03)', () => {
   const ws = '/work/app';
   const write = (slug: string, path: string) => evaluateModeToolUse(mode(slug), 'Write', { file_path: path }, { workingDirectory: ws });
 
-  it('lets UI Designer write only ui-preview/<name>.html in the session\'s own folder (ART-04)', () => {
+  it('lets UI Designer write no file at all: its design is an html artifact (ART-26)', () => {
     const sessionFolder = '/data/workspaces/ws1/sessions/260119-quick-fox';
     const ctx = { workingDirectory: ws, sessionFolderPath: sessionFolder };
-    const ui = (input: Record<string, unknown>, context: Parameters<typeof evaluateModeToolUse>[3] = ctx) =>
-      evaluateModeToolUse(mode('ui-designer'), 'Write', input, context);
-    expect(ui({ file_path: join(sessionFolder, 'ui-preview', 'login-screen.html') }).type).toBe('allow');
-    expect(ui({ path: `${sessionFolder}/ui-preview/login-screen-a.html` }).type).toBe('allow');
     for (const path of [
+      // The session's folder, where ART-04 put previews
+      join(sessionFolder, 'ui-preview', 'login-screen.html'),
+      `${sessionFolder}/ui-preview/login-screen-a.html`,
       // The person's folder, the old place included
       join(ws, 'agent_generated', 'ui-preview', 'login-screen.html'),
-      'agent_generated/ui-preview/login-screen.html',
-      // A relative path is written in the person's folder, even one that looks like the new place
       'ui-preview/login-screen.html',
       join(ws, 'src', 'App.tsx'),
       join(ws, 'index.html'),
-      // The session's folder, but not a preview
-      join(sessionFolder, 'ui-preview', 'nested', 'x.html'),
-      join(sessionFolder, 'ui-preview', 'notes.md'),
-      join(sessionFolder, 'plans', 'x.html'),
-      join(sessionFolder, 'session.jsonl'),
-      // Another session's folder
-      '/data/workspaces/ws1/sessions/other/ui-preview/x.html',
-      join(sessionFolder, '..', 'other', 'ui-preview', 'x.html'),
     ]) {
-      const refused = ui({ file_path: path });
-      expect(refused.type).toBe('block');
-      // The refusal names the new place
-      expect(refused.type === 'block' && refused.reason).toContain(`only in this session's own folder, ${sessionFolder}/`);
-      expect(refused.type === 'block' && refused.reason).toContain("UI preview HTML files in this session's folder, ui-preview/<name>.html");
+      for (const tool of ['Write', 'Edit', 'MultiEdit']) {
+        expect(evaluateModeToolUse(mode('ui-designer'), tool, { file_path: path, content: '<p></p>', old_string: 'a', new_string: 'b' }, ctx).type).toBe('block');
+      }
     }
-    // Without a session folder nothing can be written
-    expect(ui({ file_path: join(sessionFolder, 'ui-preview', 'a.html') }, { workingDirectory: ws }).type).toBe('block');
-  });
-
-  it('compares UI Designer\'s paths with Windows separators (ART-04)', () => {
-    const sessionFolder = 'C:\\Users\\Ana\\.nexgile\\workspaces\\ws1\\sessions\\260119-quick-fox';
-    const ctx = { workingDirectory: 'C:\\work\\app', sessionFolderPath: sessionFolder };
-    const ui = (file_path: string) => evaluateModeToolUse(mode('ui-designer'), 'Write', { file_path }, ctx);
-    expect(ui(`${sessionFolder}\\ui-preview\\login-screen.html`).type).toBe('allow');
-    // Forward slashes (as the <session_folder> block gives the path) and another drive-letter case
-    expect(ui('C:/Users/Ana/.nexgile/workspaces/ws1/sessions/260119-quick-fox/ui-preview/login-screen.html').type).toBe('allow');
-    expect(ui('c:\\users\\ana\\.nexgile\\workspaces\\ws1\\sessions\\260119-quick-fox\\ui-preview\\a.html').type).toBe('allow');
-    for (const path of [
-      'C:\\work\\app\\agent_generated\\ui-preview\\login-screen.html',
-      'agent_generated\\ui-preview\\login-screen.html',
-      'ui-preview\\login-screen.html',
-      `${sessionFolder}\\ui-preview\\nested\\x.html`,
-      `${sessionFolder}\\..\\other\\ui-preview\\x.html`,
-      'D:\\Users\\Ana\\.nexgile\\workspaces\\ws1\\sessions\\260119-quick-fox\\ui-preview\\a.html',
-    ]) {
-      const refused = ui(path);
-      expect(refused.type).toBe('block');
-      expect(refused.type === 'block' && refused.reason).toContain("only in this session's own folder, C:/Users/Ana/.nexgile/workspaces/ws1/sessions/260119-quick-fox/");
+    // The artifact tools stay: they write in the app's own store, never a file
+    for (const tool of ['create_artifact', 'update_artifact', 'read_artifact', 'export_artifact']) {
+      expect(isToolOfferedInMode(mode('ui-designer'), `mcp__session__${tool}`)).toBe(true);
     }
   });
 
-  it('tells UI Designer where its previews go, and Save to folder (ART-04)', () => {
+  it('tells UI Designer to make and update an html artifact, and where Save to folder is (ART-26)', () => {
     const ui = mode('ui-designer');
-    expect(ui.groups).toContainEqual(['edit', { fileRegex: '^ui-preview/[^/]+\\.html$', folder: 'session', description: "UI preview HTML files in this session's folder, ui-preview/<name>.html" }]);
-    expect(ui.roleDefinition).toContain("ui-preview/<name>.html in this session's own folder");
-    expect(ui.roleDefinition).toContain('<session folder>/ui-preview/<name>.html');
-    expect(ui.roleDefinition).toContain('**Save to\n  folder**');
+    expect(ui.groups).toEqual(['read', 'mcp']);
+    expect(ui.roleDefinition).toContain('ONE self-contained HTML page artifact with `create_artifact` (PAGE ARTIFACT)');
+    expect(ui.roleDefinition).toContain('type "html", a name of 2 to 4 words');
+    expect(ui.roleDefinition).toContain('update the same page artifact with `update_artifact`');
+    expect(ui.roleDefinition).toContain('read its latest version back with `read_artifact`');
+    expect(ui.roleDefinition).toContain('RENDER CHECK');
+    expect(ui.roleDefinition).toContain('"Page contract check of version N: …"');
+    expect(ui.roleDefinition).toContain('in ONE update of the same artifact');
+    expect(ui.roleDefinition).toContain('**Save to folder…**, then **HTML page, works offline**');
+    expect(ui.roleDefinition).toContain('give\n  no path, no file:/// address and no steps to open it');
+    expect(ui.whenToUse).toContain('HTML page artifact');
+    // The preview-file instructions are gone
+    for (const gone of ['ui-preview/', '<session folder>', '<session_folder>', 'Preview button', 'file:///<full path>', 'write_to_file', 'Content-Security-Policy" content=']) {
+      expect(ui.roleDefinition, gone).not.toContain(gone);
+    }
+    expect(ui.customInstructions).not.toContain('preview file');
     expect(ui.roleDefinition).not.toContain('Current Workspace Directory');
-    expect(ui.roleDefinition).not.toMatch(/Path exactly `agent_generated/);
-    // The mode section says the edits are limited to the session's folder
-    expect(getModePromptSection(ui)).toContain("File edits are limited to this session's own folder (given each turn in <session_folder>)");
+    // NAM-05: the person's folder, never "project" for it
+    expect(ui.roleDefinition).not.toMatch(/\bproject folder\b/i);
+    const section = getModePromptSection(ui);
+    expect(section).toContain('Tools in this mode: read files, no file edits, no commands');
+    expect(section).not.toContain('<session_folder>');
     expect(modeConfigSchema.safeParse(ui).success).toBe(true);
     // A mode file cannot name another place
     expect(modeConfigSchema.safeParse({ ...ui, groups: ['read', ['edit', { fileRegex: 'x', folder: 'home' }]] }).success).toBe(false);

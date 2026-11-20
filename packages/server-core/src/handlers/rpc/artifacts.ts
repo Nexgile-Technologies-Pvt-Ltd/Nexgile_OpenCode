@@ -23,6 +23,13 @@ import type {
 import type { ArtifactDraft, ArtifactDraftMerge, ArtifactDraftState } from '@nexgile/core/types'
 import { artifactDraftState, discardArtifactDraft, mergeArtifactDraft, readArtifactDraft, saveArtifactDraft } from '@nexgile/shared/artifacts/drafts'
 import { exportSheetXlsx } from '../../artifacts/sheet-xlsx'
+import { copyArtifact, exportArtifact } from '../../artifacts/export'
+import { checkArtifactVersionSecrets, describeSecretFindings, findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
+/** Installed by the desktop app: draws PDF, PNG, SVG and PPTX exports (ART-36). */
+export { setArtifactVisualExporter } from '../../artifacts/export'
+/** Installed by the desktop app: draws each visual version for the render check (ART-20). */
+export { setArtifactRenderChecker } from '../../artifacts/render-check'
+import { ARTIFACT_EXPORT_DESTINATIONS, type ArtifactCopyResult, type ArtifactExportRequest, type ArtifactExportResult } from '@nexgile/shared/artifacts/export-formats'
 import { officeFileToArtifactInput } from '../../artifacts/office-import'
 import { validateFilePath } from '@nexgile/server-core/handlers'
 import { getWorkbenchAllowedDirs } from './workbench'
@@ -77,6 +84,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.THREAD_TITLES,
   RPC_CHANNELS.artifacts.GET,
   RPC_CHANNELS.artifacts.GET_VERSION,
+  RPC_CHANNELS.artifacts.CHECK_PICTURE,
   RPC_CHANNELS.artifacts.LIST_VERSIONS,
   RPC_CHANNELS.artifacts.CREATE,
   RPC_CHANNELS.artifacts.UPDATE,
@@ -99,6 +107,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.DISCARD_DRAFT,
   RPC_CHANNELS.artifacts.MERGE_DRAFT,
   RPC_CHANNELS.artifacts.EXPORT_XLSX,
+  RPC_CHANNELS.artifacts.EXPORT,
+  RPC_CHANNELS.artifacts.COPY,
   RPC_CHANNELS.artifacts.IMPORT_OFFICE_FILE,
   RPC_CHANNELS.artifacts.SAVE_FROM_CHAT,
   RPC_CHANNELS.artifacts.GET_THUMBNAIL,
@@ -190,7 +200,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
 
   server.handle(RPC_CHANNELS.artifacts.SET_SETTINGS, async (_ctx, patch: Partial<ArtifactsUserSettings>): Promise<ArtifactsPolicyView> => {
     const clean: Partial<ArtifactsUserSettings> = {}
-    for (const key of ['enabled', 'autoCreate', 'capabilities'] as const) {
+    for (const key of ['enabled', 'autoCreate', 'capabilities', 'renderCheck'] as const) {
       if (typeof patch?.[key] === 'boolean') clean[key] = patch[key]
     }
     const refusal = artifactsSettingsRefusal(getArtifactsPolicyState(), clean)
@@ -217,6 +227,13 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
 
   server.handle(RPC_CHANNELS.artifacts.GET_VERSION, async (_ctx, workspaceId: string, id: string, n?: number): Promise<ArtifactVersionResult> => {
     return service.getVersion(workspaceOf(workspaceId), id, n ?? undefined)
+  })
+
+  // ART-20: a render check picture of a version, for the Checks tab (only `<width>-<theme>.jpg` in its check/ folder)
+  server.handle(RPC_CHANNELS.artifacts.CHECK_PICTURE, async (_ctx, workspaceId: string, id: string, n: number, file: string): Promise<string | null> => {
+    const { readArtifactRenderCheckPicture } = await import('@nexgile/shared/artifacts/store')
+    const bytes = await readArtifactRenderCheckPicture(workspaceOf(workspaceId).rootPath, id, n, file)
+    return bytes ? `data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}` : null
   })
 
   server.handle(RPC_CHANNELS.artifacts.LIST_VERSIONS, async (_ctx, workspaceId: string, id: string): Promise<ArtifactVersion[]> => {
@@ -512,12 +529,46 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       const version = await service.getVersion(workspaceOf(workspaceId), id, n ?? undefined)
       if ('error' in version) throw new Error(`Version ${version.version} of "${version.config.name}" cannot be read.`)
       if (version.config.type !== 'sheet') throw new Error(`"${version.config.name}" is not a sheet.`)
+      // ART-36: nothing leaves with a secret in it: the version, and the grid's unsaved edits
+      const secrets = await checkArtifactVersionSecrets(workspaceOf(workspaceId).rootPath, id, version.version.n)
+      if (secrets.message) throw new Error(secrets.message)
+      if (typeof content === 'string') {
+        const findings = findSecretsInContent(content)
+        if (findings.length > 0) throw new Error(`The sheet holds what looks like ${describeSecretFindings(findings)}, so it cannot leave the app. Remove it, then export again.`)
+      }
       // The grid's own content when it has edits not saved yet, else the version's
       const bytes = await exportSheetXlsx(typeof content === 'string' ? content : version.content)
       const fileName = `${version.config.name.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'sheet'}.xlsx`
       return { base64: Buffer.from(bytes).toString('base64'), fileName }
     },
   )
+
+  // ART-36: every export and copy goes through one pipeline: the format, the policy, the secret
+  // check, then the files handed back (Save as…) or written into the project's Library or a folder
+  server.handle(
+    RPC_CHANNELS.artifacts.EXPORT,
+    async (_ctx, workspaceId: string, request: ArtifactExportRequest): Promise<ArtifactExportResult> => {
+      if (!request || typeof request.id !== 'string' || typeof request.format !== 'string' || typeof request.destination !== 'string') {
+        throw new Error('exportArtifact takes { id, format, destination }')
+      }
+      if (!(ARTIFACT_EXPORT_DESTINATIONS as readonly string[]).includes(request.destination)) throw new Error(`Unknown export destination: ${request.destination}`)
+      return exportArtifact(
+        {
+          id: request.id,
+          ...(typeof request.version === 'number' ? { version: request.version } : {}),
+          format: request.format,
+          destination: request.destination,
+          ...(typeof request.folder === 'string' ? { folder: request.folder } : {}),
+          ...(typeof request.project === 'string' ? { project: request.project } : {}),
+        },
+        { workspace: workspaceOf(workspaceId), service, policy: getArtifactsPolicyState() },
+      )
+    },
+  )
+
+  server.handle(RPC_CHANNELS.artifacts.COPY, async (_ctx, workspaceId: string, id: string, n?: number, mode?: 'clipboard' | 'source'): Promise<ArtifactCopyResult> => {
+    return copyArtifact(id, typeof n === 'number' ? n : undefined, { workspace: workspaceOf(workspaceId), service, policy: getArtifactsPolicyState() }, mode === 'source' ? 'source' : 'clipboard')
+  })
 
   server.handle(
     RPC_CHANNELS.artifacts.IMPORT_OFFICE_FILE,

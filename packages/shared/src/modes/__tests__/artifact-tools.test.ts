@@ -9,7 +9,7 @@ import { claudeDisallowedToolsForMode, getAllModes, getModeBySlug, isToolOffered
 import { evaluateModeToolUse } from '../policy.ts'
 import { SESSION_TOOL_NAMES } from '@nexgile/session-tools-core'
 
-const ALL = ['create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts', 'delete_artifact', 'write_artifact_data', 'read_rows', 'write_rows']
+const ALL = ['create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts', 'delete_artifact', 'export_artifact', 'write_artifact_data', 'read_rows', 'write_rows']
 const offered = (slug: string) => {
   const mode = getModeBySlug(slug)!
   return ALL.filter(name => isToolOfferedInMode(mode, `mcp__session__${name}`))

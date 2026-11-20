@@ -123,7 +123,7 @@ function SystemCard({ system }: { system: DesignSystemViewSystem }) {
 function ArtifactsPolicySection() {
   const { t } = useTranslation()
   const { policy, settings, managedEntries } = useArtifactsPolicyView()
-  const locked = (key: 'enabled' | 'autoCreate' | 'capabilities') => policy.managed.includes(key)
+  const locked = (key: 'enabled' | 'autoCreate' | 'capabilities' | 'renderCheck') => policy.managed.includes(key)
   const change = (patch: Partial<ArtifactsUserSettings>) => {
     setArtifactsSettings(patch).catch(error => {
       toast.error(t('settings.artifacts.policy.saveFailed'), { description: error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(error) })
@@ -131,7 +131,7 @@ function ArtifactsPolicySection() {
   }
   const managedNote = t('settings.artifacts.policy.setByOrganisation')
   // What is in force: the organisation's value where it set one, else the person's
-  const rows: Array<{ key: 'enabled' | 'autoCreate' | 'capabilities'; checked: boolean; disabled: boolean; note?: string }> = [
+  const rows: Array<{ key: 'enabled' | 'autoCreate' | 'capabilities' | 'renderCheck'; checked: boolean; disabled: boolean; note?: string }> = [
     { key: 'enabled', checked: policy.enabled, disabled: locked('enabled'), note: locked('enabled') ? managedNote : undefined },
     {
       key: 'autoCreate',
@@ -145,6 +145,13 @@ function ArtifactsPolicySection() {
       // The organisation's list narrows what pages may be granted; with none allowed the switch is moot
       disabled: !policy.enabled || (locked('capabilities') && policy.capabilities.length === 0 && settings.capabilities),
       note: locked('capabilities') ? t('settings.artifacts.policy.capabilitiesManaged', { list: policy.capabilities.join(', ') || t('settings.artifacts.policy.none') }) : undefined,
+    },
+    // ART-20: the agent's one look at what it made
+    {
+      key: 'renderCheck',
+      checked: policy.enabled && policy.renderCheck,
+      disabled: locked('renderCheck') || !policy.enabled,
+      note: locked('renderCheck') ? managedNote : undefined,
     },
   ]
   return (

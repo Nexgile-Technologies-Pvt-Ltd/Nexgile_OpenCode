@@ -21,7 +21,6 @@ import { toast } from 'sonner'
 import {
   ArrowUpDown,
   Copy,
-  Download,
   ExternalLink,
   LayoutGrid,
   Layers,
@@ -70,6 +69,9 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { artifactTypeIcon } from './artifact-icons'
 import { allowedArtifactExportersFor } from './artifact-exporters'
+import { ArtifactExportMenuItems } from './ArtifactExportMenu'
+import { PLAIN_EXPORT_MENU_PARTS } from './artifact-export-ui'
+import type { ArtifactExportDestination } from '@nexgile/shared/artifacts/export-formats'
 import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
 import { isExportFormatAllowed } from '@nexgile/shared/artifacts/policy'
 import { artifactFileName, artifactTime } from './artifact-view-model'
@@ -645,7 +647,7 @@ function GalleryItemMenu({ artifact, workspaceId, onOpen, onRename, onDelete, cl
   const openArtifactInChat = useOpenArtifactInChat(workspaceId)
   const sessionId = artifact.savedFrom?.sessionId || artifact.provenance?.sessionId
   const policy = useArtifactsPolicy()
-  const exporters = allowedArtifactExportersFor(artifact.type, policy)
+  const exporters = allowedArtifactExportersFor(artifact.type, policy, artifact.language)
   const extension = artifactDownloadExtension(artifact.type, artifact.language)
   const canDownload = isExportFormatAllowed(policy, extension)
   // ART-37: read-only while artifacts are off (or its type is not allowed): no rename or duplicate
@@ -667,7 +669,10 @@ function GalleryItemMenu({ artifact, workspaceId, onOpen, onRename, onDelete, cl
       .catch(fail('artifacts.viewer.duplicateFailed'))
   const download = async () => {
     try {
-      const { content } = await readCurrent()
+      // The version as stored, once it passed the secret check (ART-36)
+      await readCurrent()
+      const checked = await window.electronAPI.copyArtifact(workspaceId, artifact.id, artifact.currentVersion, 'source')
+      const content = 'text' in checked ? checked.text : ''
       const saved = await window.electronAPI.saveTextFile({
         defaultFileName: artifactFileName(artifact.name, extension),
         content,
@@ -679,12 +684,12 @@ function GalleryItemMenu({ artifact, workspaceId, onOpen, onRename, onDelete, cl
       fail('artifacts.viewer.downloadFailed')(err)
     }
   }
-  const runExport = async (id: string) => {
+  const runExport = async (id: string, destination: ArtifactExportDestination = 'download') => {
     const exporter = exporters.find(e => e.id === id)
     if (!exporter) return
     try {
       const { version, content } = await readCurrent()
-      await exporter.run({ workspaceId, artifact, version, content })
+      await exporter.run({ workspaceId, artifact, version, content, destination })
     } catch (err) {
       fail('toast.exportFailed')(err)
     }
@@ -724,16 +729,13 @@ function GalleryItemMenu({ artifact, workspaceId, onOpen, onRename, onDelete, cl
             <Upload /> {t('artifacts.viewer.export')}
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
-            {canDownload && (
-              <DropdownMenuItem onSelect={() => void download()}>
-                <Download /> {t('artifacts.viewer.downloadAs', { extension })}
-              </DropdownMenuItem>
-            )}
-            {exporters.map(exporter => (
-              <DropdownMenuItem key={exporter.id} onSelect={() => void runExport(exporter.id)} data-export-id={exporter.id}>
-                <Upload /> {t(exporter.labelKey)}
-              </DropdownMenuItem>
-            ))}
+            <ArtifactExportMenuItems
+              parts={PLAIN_EXPORT_MENU_PARTS}
+              artifact={artifact}
+              exporters={exporters}
+              download={canDownload ? { extension, run: () => void download() } : undefined}
+              onExport={(id, destination) => void runExport(id, destination)}
+            />
           </DropdownMenuSubContent>
         </DropdownMenuSub>
         )}

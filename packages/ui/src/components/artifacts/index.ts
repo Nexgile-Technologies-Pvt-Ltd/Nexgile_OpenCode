@@ -37,3 +37,6 @@ export {
   THUMBNAIL_TYPES,
   type GalleryPreviewKind,
 } from './gallery/gallery-card'
+
+// ART-36: the secret check an artifact's own export buttons run first
+export { ArtifactExportGateProvider, useArtifactExportGate, type ArtifactExportCheck } from './export-gate'

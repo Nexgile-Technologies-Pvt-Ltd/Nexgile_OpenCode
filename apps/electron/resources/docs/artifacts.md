@@ -22,16 +22,17 @@ An artifact is kept in the app, outside the person's project folder, and opens i
 14. [Types](#types)
 15. [Opening a delivered file](#opening-a-delivered-file)
 16. [The artifact viewer](#the-artifact-viewer)
-17. [Artifact cards in the chat](#artifact-cards-in-the-chat)
-18. [The artifact beside the chat](#the-artifact-beside-the-chat)
-19. [Version history](#version-history)
-20. [Editing an artifact](#editing-an-artifact)
-21. [Save as artifact](#save-as-artifact)
-22. [Changing one part](#changing-one-part)
-23. [Comments and watching](#comments-and-watching)
-24. [Pages that save themselves, offer files and keep rows](#pages-that-save-themselves-offer-files-and-keep-rows)
-25. [Visuals inside a reply](#visuals-inside-a-reply)
-26. [When your organisation sets a policy](#when-your-organisation-sets-a-policy)
+17. [Exporting and copying](#exporting-and-copying)
+18. [Artifact cards in the chat](#artifact-cards-in-the-chat)
+19. [The artifact beside the chat](#the-artifact-beside-the-chat)
+20. [Version history](#version-history)
+21. [Editing an artifact](#editing-an-artifact)
+22. [Save as artifact](#save-as-artifact)
+23. [Changing one part](#changing-one-part)
+24. [Comments and watching](#comments-and-watching)
+25. [Pages that save themselves, offer files and keep rows](#pages-that-save-themselves-offer-files-and-keep-rows)
+26. [Visuals inside a reply](#visuals-inside-a-reply)
+27. [When your organisation sets a policy](#when-your-organisation-sets-a-policy)
 
 ## When to make one
 
@@ -105,6 +106,13 @@ The viewer holds every `html` artifact to this contract, and the app checks each
 **How the app checks it.** Each `create_artifact` and `update_artifact` of an `html` artifact runs the contract lint, and the result says what it found ("Page contract check of version 2: 1 finding …").
 - Three findings refuse the write, so nothing is saved: a file over 5 MB; a script, stylesheet or font from the network (`<script src>`, `<link href>`, `@import`, `@font-face url(...)`); and `alert`, `confirm` or `prompt` (named by line). Fix them and save again.
 - Every other finding is kept on the version and shown on the viewer's **Checks** tab. Fix them all in one update. That update is your one fix pass: if it still has findings, it is saved as it is and you are not asked again in that turn.
+
+**How the app looks at it (the render check).** After each `create_artifact` and `update_artifact` of a visual artifact (`html`, `svg`, `mermaid`, `slides`, `design`, `data`, `sheet`, `whiteboard`), the app draws the saved version at 390 px and 1280 px wide, in light and in dark, with no network, and the result carries what it saw: "Render check of version 2 (drawn at 390 and 1280 px, light and dark): 1 finding. …".
+- If your model sees images, the four pictures follow the result in the order it names (390 px light, 390 px dark, 1280 px light, 1280 px dark; a long page shows its top 1600 px). Otherwise the result says the pictures were not shown to you; judge from the lint list.
+- The lint list for an `html` page: overflow past the right edge (naming the elements), text a box cuts off, colours written in place outside the tokens or the same in both themes, contrast below WCAG AA (per theme), console errors, loads that were blocked, `kit:` files the kit does not have, and a render with nothing on it. For the other types the app draws them itself, so only console errors, blocked loads, kit files and an empty render are listed.
+- The same one fix pass as the contract: fix every finding in one update. That update is checked too, but whatever it still finds is only reported ("This version was your fix pass …"): say what is left in your reply and never update the artifact again only to look at it.
+- The check never stops a save. When it is off (Settings → Artifacts → **Look at each artifact before replying**, or the organisation's `artifacts.renderCheck`), when the app is not drawing (outside the desktop app) or when it cannot draw the version, the result says "not checked" and why, and the version is saved as it is.
+- The viewer's **Checks** tab shows each version's render check: the findings and the four pictures.
 
 <!-- generated:design-look:start -->
 <!-- Written from @nexgile/shared/artifacts/design-guide (designGuideMarkdown), the same text UI Designer reads. Do not edit by hand: run `bun run scripts/sync-artifacts-guide.ts`. -->
@@ -278,6 +286,8 @@ Each type has a guide with its content format, its rules and three good examples
 | `data` | `~/.nexgile/docs/artifact-types/data.md` |
 | `whiteboard` | `~/.nexgile/docs/artifact-types/whiteboard.md` |
 
+**UI Designer mode** makes its design of a screen or component as one `html` artifact (several options are several artifacts), never as a file: it writes nothing in your folder or the chat's own folder. It reads the check in each save's result and makes one fix pass, and each change you ask for is a new version of the same artifact. To keep a copy in your folder, open the artifact full page, open its **Export** menu and choose **Save to folder…**, then **HTML page, works offline**. Chats from before this change keep their previews as files, with their **Preview** button.
+
 Until the artifact tools are available in a session, an `html` artifact is made with the Pages tools (`create_page`, `update_page`): read `~/.nexgile/docs/pages.md` for the data bridge, grants and scheduled refresh, and this guide for everything about how the page looks.
 
 ## Opening a delivered file
@@ -301,13 +311,36 @@ Every artifact opens in one full page view, whatever its type and wherever it wa
 - **Fit / 100% / Full screen:** Esc leaves full screen.
 - **Live:** when the agent changes the artifact while you're looking at it, the view updates in place. If you stepped back to an older version, a banner says "Version 4 is newer" with **Show latest**.
 - An artifact of a type this version of the app can't show, or a version larger than 5 MB, says so and offers **Download**.
+- **Checks:** what the app found in the version shown: the page contract (html) and the render check, with its four pictures (390 px and 1280 px, light and dark).
+
+## Exporting and copying
+
+Every type exports to the formats below, from the viewer's **Export** menu, a chat card's **…** menu and the gallery's **Export**. The agent's `export_artifact` tool writes the same files.
+
+| Type | Formats |
+| --- | --- |
+| `doc` | Markdown, PDF, Word (`.docx`, headings as Word heading styles), HTML page that works offline |
+| `code` | Its own file (`.py`, `.ts`…) |
+| `html` | HTML page that works offline (the kit inlined, rows read-only), PDF |
+| `svg` | SVG, PNG |
+| `mermaid` | SVG, PNG, Mermaid source (`.mmd`) |
+| `slides` | PowerPoint (`.pptx`), PDF (a page per slide), PNG (one image per slide) |
+| `design` | PNG and SVG (one image per frame), PowerPoint (`.pptx`) |
+| `sheet` | Excel (`.xlsx`, formulas kept), CSV (one file per sheet) |
+| `data` | PNG and SVG (one image per chart), CSV (one file per table) |
+| `whiteboard` | PNG, SVG, PDF |
+
+- **Where it goes.** Each format saves where the person picks; an export of several files (a PNG per slide) asks for a folder. **Add to project Library** (an artifact of a project) adds a copy to the project's Library that names the artifact and version; exporting again adds a version of that copy. **Save to folder…** writes into a folder the person picks. Nothing already in a folder is overwritten: a taken name gets " (2)".
+- **Copy** puts a document's Markdown, code's (or a page's, a sheet's) source, or a PNG of a visual type (its first slide, frame or chart) on the clipboard.
+- **Never with a credential.** Before anything leaves, the version is checked for keys, tokens and passwords. A blocked export says where (for example "line 12") and never what; nothing is written. An older version restored or kept from before the check is checked too.
+- **`export_artifact`.** Only when the person asks for the file. `destination` is `library` (the artifact's project) or `folder` with `path`, an absolute path of an existing folder. It is approved as a file write: in Ask mode the person is asked (a folder they allowed for the session, or one in `allowedWritePaths`, is not asked again), Explore refuses it, and a folder outside the session's connected folders is asked for in every mode. The result lists the files it wrote.
 
 ## Artifact cards in the chat
 
 Each artifact the agent makes or changes in a turn shows as a card under its reply: the type's icon, the name, "Created" or "Version 3", the description and a small preview of that version.
 
 - **Open** shows the artifact beside the chat, at the card's version (the latest card follows the latest version). **Open full page** always opens the full page view. **Download** saves that version.
-- The **…** menu has Copy, the export formats, **Show in Artifacts** and **Rename**.
+- The **…** menu has Copy, the export formats (with **Add to project Library** and **Save to folder…**), **Show in Artifacts** and **Rename**.
 - A card keeps the version its turn made. When the artifact has changed since, the card says so ("v2 · newer v4 available").
 - Cards stay after a reload and a restart. An artifact deleted since shows "Deleted".
 - The versions cards show are never pruned.
@@ -433,8 +466,9 @@ An organisation can turn artifacts or parts of them off with managed settings (`
 
 - **Off** (`artifacts.enabled: false`, or the person's own **Artifacts** switch): you have no artifact or page tools, and your prompt says so. Answer in chat, or write a file when the person asks for one; never offer or promise an artifact. The person's existing artifacts stay in the gallery, read-only.
 - **Some types only** (`artifacts.allowedTypes`): your prompt names the types allowed, and making or changing another type is refused. Pick an allowed type, or answer in chat.
-- **Export formats** (`artifacts.export.formats`): the Export menus offer only those formats. When the person asks for a format that is not offered, say their organisation does not allow it.
+- **Export formats** (`artifacts.export.formats`): the Export menus and `export_artifact` offer only those formats (a code file by its extension, such as `py`). When the person asks for a format that is not offered, say their organisation does not allow it.
 - **Page capabilities** (`artifacts.capabilities`): a capability the organisation does not allow is refused before the person is asked, with `disabled`. Do not build a page around it.
+- **Render check** (`artifacts.renderCheck: false`): versions are saved without the look, and each result says "not checked". Read your page back with `read_artifact` if you need to.
 - **Retention** (`artifacts.retentionDays`): an artifact nobody has changed for that many days is removed, unless a chat card, thread report, project or pin still holds it. A pinned artifact is always kept.
 
 Deleting a project asks what to do with its artifacts: keep them (the default; the gallery marks each **Project deleted**) or delete them with it.

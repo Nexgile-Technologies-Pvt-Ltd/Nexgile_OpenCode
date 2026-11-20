@@ -253,6 +253,11 @@ export function getFolderScopeViolation(toolName: string, input: Record<string, 
       if (abs) touched.push({ path: abs, access: 'read', isFolder });
     } else if ((toolName === 'Bash' || toolName === 'Monitor') && typeof input.command === 'string') {
       touched.push(...shellPaths(input.command, base));
+    } else if (/(?:^|__)export_artifact$/.test(toolName)) {
+      // ART-36: a folder export writes its files into `path`; a Library copy stays in the workspace
+      if (input.destination !== 'folder') return null;
+      const abs = typeof input.path === 'string' && input.path.trim() ? toAbsolute(input.path.trim(), base) : null;
+      if (abs) touched.push({ path: abs, access: 'write', isFolder: true });
     } else {
       return null;
     }

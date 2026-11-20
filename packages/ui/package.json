@@ -33,6 +33,8 @@
     "./motion": "./src/motion/index.ts",
     "./utils": "./src/lib/utils.ts",
     "./artifacts/thumbnail-source": "./src/components/artifacts/gallery/thumbnail-source.ts",
+    "./artifacts/render-check-measure": "./src/lib/render-check-measure.ts",
+    "./artifacts/visual-export": "./src/components/artifacts/export/visual-export.ts",
     "./styles": "./src/styles/index.css"
   },
   "dependencies": {

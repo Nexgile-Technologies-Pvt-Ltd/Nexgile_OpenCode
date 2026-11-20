@@ -1,0 +1,570 @@
+import type { ColorLiteral, CutText, MeasuredText, RenderMeasure, Rgba, WideElement } from "@nexgile/shared/artifacts/render-check"
+
+/**
+ * What one render of the render check measures (`types.ts`), run INSIDE the
+ * page (ART-20, #253; ported from the Nexgile Coding Agent's AR-4
+ * `renderCheck/measure.ts`). Everything it uses is declared in its own body:
+ * the function is sent to the page as its source text (`pageScript`), so it
+ * can reach nothing of this module.
+ *
+ *  - Overflow: the page's content width against its window's, as a viewport
+ *    screenshot's "Wider than the screen" line measures it (`sideways.ts`),
+ *    with the outermost elements that reach past the right edge and are not
+ *    inside a box of their own that scrolls or clips (a table in an
+ *    `overflow-x: auto` box is how a wide table should be).
+ *  - Cut-off text: a box that hides what does not fit (`overflow: hidden` or
+ *    `clip`, an ellipsis, a line clamp) with a line of its text outside it.
+ *    A box under 4 px either way is the visually hidden pattern, not a cut.
+ *  - Colors: each visible element's own text, with the color it is drawn in
+ *    and what it is drawn on, composited down to the page's canvas; unknown
+ *    (null) under a gradient or an image. Every color goes through a 1 px
+ *    canvas, so `oklch()`, `color-mix()` and named colors read as sRGB.
+ *  - Colors outside the tokens (`literals`): every color written in place in
+ *    a property that is not a custom property, in the style sheets, inline
+ *    styles and SVG paint attributes. A custom property (`--accent: #c2410c`)
+ *    is a token wherever it is defined.
+ */
+export interface MeasureOptions {
+	literals: boolean
+	/** At most this many elements are looked at; a design is a few hundred. */
+	maxElements: number
+	/** The style elements, by a selector, whose sheets are the app's and not read for literals (a deck page's, #1162). */
+	skipStyles?: string
+	/** The elements, by a selector, whose colours are not the page's: nothing in them is read for literals, neither a sheet, a style attribute nor an SVG paint attribute (Mermaid's diagrams, #1187). */
+	skipWithin?: string
+}
+
+export const MEASURE_RENDER = function measureRender(options: MeasureOptions): RenderMeasure {
+	const doc = document
+	const root = doc.documentElement
+	const body = doc.body
+	const all: Element[] = body ? Array.from(body.getElementsByTagName("*")).slice(0, options.maxElements) : []
+	const SLACK = 1
+
+	const canvas = doc.createElement("canvas")
+	canvas.width = 1
+	canvas.height = 1
+	const paint = canvas.getContext("2d", { willReadFrequently: true })
+	const parsed = new Map<string, Rgba | null>()
+
+	const rgba = (value: string | null | undefined): Rgba | null => {
+		if (!value) {
+			return null
+		}
+
+		const known = parsed.get(value)
+
+		if (known !== undefined) {
+			return known
+		}
+
+		let result: Rgba | null = null
+		const plain = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/i.exec(
+			value.trim(),
+		)
+
+		if (plain) {
+			const alpha =
+				plain[4] === undefined ? 1 : plain[4].endsWith("%") ? parseFloat(plain[4]) / 100 : parseFloat(plain[4])
+			result = [Number(plain[1]), Number(plain[2]), Number(plain[3]), alpha]
+		} else if (paint) {
+			paint.clearRect(0, 0, 1, 1)
+			paint.fillStyle = "rgba(0, 0, 0, 0)"
+			paint.fillStyle = value
+			paint.fillRect(0, 0, 1, 1)
+			const data = paint.getImageData(0, 0, 1, 1).data
+			result = [data[0]!, data[1]!, data[2]!, data[3]! / 255]
+		}
+
+		parsed.set(value, result)
+		return result
+	}
+
+	const label = (element: Element): string => {
+		const tag = element.tagName.toLowerCase()
+
+		if (element.id) {
+			return `${tag}#${element.id}`
+		}
+
+		const first = typeof element.className === "string" ? element.className.trim().split(/\s+/)[0] : ""
+		return first ? `${tag}.${first}` : tag
+	}
+
+	const excerpt = (text: string, max: number): string => {
+		const flat = text.replace(/\s+/g, " ").trim()
+		return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat
+	}
+
+	const visible = (element: Element): boolean => {
+		const check = (element as Element & { checkVisibility?: (options: object) => boolean }).checkVisibility
+
+		if (typeof check === "function" && !check.call(element, { opacityProperty: true, visibilityProperty: true })) {
+			return false
+		}
+
+		const rect = element.getBoundingClientRect()
+		return rect.width >= 1 && rect.height >= 1
+	}
+
+	// ---------------------------------------------------------- empty render
+
+	// What the page paints: visible text, or a picture, a drawing or a canvas of some size.
+	let painted = 0
+
+	for (let index = 0; index < all.length && painted < 1; index++) {
+		const element = all[index]!
+		const tag = element.tagName.toLowerCase()
+		const drawn = tag === "img" || tag === "svg" || tag === "canvas" || tag === "video" || tag === "picture"
+		let own = ""
+
+		if (!drawn) {
+			for (const child of Array.from(element.childNodes)) {
+				if (child.nodeType === 3) {
+					own += child.textContent ?? ""
+				}
+			}
+		}
+
+		if ((drawn || /\S/.test(own)) && visible(element)) {
+			painted++
+		}
+	}
+
+	const skipped = (element: Element): boolean =>
+		element.closest("svg, script, style, noscript, template, title, select, option, head") !== null
+
+	// ------------------------------------------------------------ overflow
+
+	const clips = (element: Element | null) => {
+		if (!element) {
+			return false
+		}
+
+		const overflow = getComputedStyle(element).overflowX
+		return overflow === "hidden" || overflow === "clip"
+	}
+
+	const content = Math.max(root.scrollWidth, body?.scrollWidth ?? 0)
+	const view = root.clientWidth || window.innerWidth
+	const wide: WideElement[] = []
+
+	if (content > view + SLACK) {
+		const past = new Set<Element>()
+
+		for (const element of all) {
+			const rect = element.getBoundingClientRect()
+
+			if (rect.width <= 0 || rect.height <= 0 || rect.right <= view + SLACK) {
+				continue
+			}
+
+			let contained = false
+
+			for (let box = element.parentElement; box && box !== body && box !== root; box = box.parentElement) {
+				const overflow = getComputedStyle(box).overflowX
+
+				if (overflow !== "visible" && box.getBoundingClientRect().right <= view + SLACK) {
+					contained = true
+					break
+				}
+			}
+
+			if (!contained) {
+				past.add(element)
+			}
+		}
+
+		for (const element of past) {
+			if (element.parentElement && past.has(element.parentElement)) {
+				continue
+			}
+
+			const rect = element.getBoundingClientRect()
+			wide.push({ label: label(element), width: Math.round(rect.width), right: Math.round(rect.right) })
+		}
+
+		wide.sort((a, b) => b.right - a.right)
+		wide.splice(5)
+	}
+
+	// --------------------------------------------------------- cut-off text
+
+	const cut: CutText[] = []
+	const claimed = new Set<Node>()
+	const hides = (overflow: string) => overflow === "hidden" || overflow === "clip"
+
+	for (let index = all.length - 1; index >= 0 && cut.length < 20; index--) {
+		const element = all[index]!
+		const style = getComputedStyle(element)
+		const hidesX = hides(style.overflowX)
+		const hidesY = hides(style.overflowY)
+
+		if (!hidesX && !hidesY) {
+			continue
+		}
+
+		if (
+			!(hidesX && element.scrollWidth > element.clientWidth + SLACK) &&
+			!(hidesY && element.scrollHeight > element.clientHeight + SLACK)
+		) {
+			continue
+		}
+
+		if (element.clientWidth < 4 || element.clientHeight < 4 || skipped(element) || !visible(element)) {
+			continue
+		}
+
+		const rect = element.getBoundingClientRect()
+		const left = rect.left + element.clientLeft
+		const top = rect.top + element.clientTop
+		const right = left + element.clientWidth
+		const bottom = top + element.clientHeight
+		const walker = doc.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+		const range = doc.createRange()
+		let isCut = false
+		let looked = 0
+
+		for (let node = walker.nextNode(); node && looked < 200; node = walker.nextNode()) {
+			if (claimed.has(node) || !/\S/.test(node.textContent ?? "")) {
+				continue
+			}
+
+			looked++
+			range.selectNodeContents(node)
+
+			for (const line of Array.from(range.getClientRects())) {
+				if (line.width <= 0 && line.height <= 0) {
+					continue
+				}
+
+				if (
+					(hidesX && (line.right > right + SLACK || line.left < left - SLACK)) ||
+					(hidesY && (line.bottom > bottom + SLACK || line.top < top - SLACK))
+				) {
+					isCut = true
+					break
+				}
+			}
+
+			if (isCut) {
+				break
+			}
+		}
+
+		if (!isCut) {
+			continue
+		}
+
+		const inside = doc.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+
+		for (let node = inside.nextNode(); node; node = inside.nextNode()) {
+			claimed.add(node)
+		}
+
+		cut.push({ label: label(element), text: excerpt(element.textContent ?? "", 60) })
+	}
+
+	// --------------------------------------------------------------- colors
+
+	const scheme = getComputedStyle(root).colorScheme || "normal"
+	const darkCanvas =
+		/\bdark\b/.test(scheme) && (!/\blight\b/.test(scheme) || matchMedia("(prefers-color-scheme: dark)").matches)
+	const page: [number, number, number] = darkCanvas ? [18, 18, 18] : [255, 255, 255]
+
+	const over = (top: Rgba, bottom: [number, number, number]): [number, number, number] => {
+		const alpha = top[3]
+		return [
+			top[0] * alpha + bottom[0] * (1 - alpha),
+			top[1] * alpha + bottom[1] * (1 - alpha),
+			top[2] * alpha + bottom[2] * (1 - alpha),
+		]
+	}
+
+	const backgroundOf = (element: Element): [number, number, number] | null => {
+		const layers: Rgba[] = []
+
+		for (let node: Element | null = element; node; node = node.parentElement) {
+			const style = getComputedStyle(node)
+
+			if (style.backgroundImage && style.backgroundImage !== "none") {
+				return null
+			}
+
+			const color = rgba(style.backgroundColor)
+
+			if (color && color[3] > 0) {
+				layers.push(color)
+
+				if (color[3] >= 1) {
+					break
+				}
+			}
+		}
+
+		let result = page
+
+		for (let index = layers.length - 1; index >= 0; index--) {
+			result = over(layers[index]!, result)
+		}
+
+		return [Math.round(result[0]), Math.round(result[1]), Math.round(result[2])]
+	}
+
+	const texts: MeasuredText[] = []
+
+	for (let index = 0; index < all.length && texts.length < 1500; index++) {
+		const element = all[index]!
+		let own = ""
+
+		for (const child of Array.from(element.childNodes)) {
+			if (child.nodeType === 3) {
+				own += child.textContent ?? ""
+			}
+		}
+
+		if (!/\S/.test(own) || skipped(element) || !visible(element)) {
+			continue
+		}
+
+		const rect = element.getBoundingClientRect()
+
+		if (rect.width < 2 || rect.height < 2) {
+			continue
+		}
+
+		if (element.closest(":disabled, [aria-disabled='true']")) {
+			continue
+		}
+
+		const style = getComputedStyle(element)
+		const fill = rgba(style.getPropertyValue("-webkit-text-fill-color")) ?? rgba(style.color)
+
+		if (!fill || fill[3] <= 0) {
+			continue
+		}
+
+		const size = parseFloat(style.fontSize) || 16
+		const weight = parseInt(style.fontWeight, 10) || 400
+
+		texts.push({
+			key: index,
+			label: label(element),
+			text: excerpt(own, 40),
+			color: fill,
+			background: backgroundOf(element),
+			large: size >= 24 || (size >= 18.66 && weight >= 700),
+			size: Math.round(size),
+		})
+	}
+
+	// ------------------------------------------- colors outside the tokens
+
+	const literals: ColorLiteral[] = []
+
+	if (options.literals) {
+		const named =
+			"aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen"
+		const literal = new RegExp(
+			`#[0-9a-f]{3,8}\\b|\\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\\(|(?:^|[\\s,(])(?:${named.split(" ").join("|")})(?=$|[\\s,)])`,
+			"i",
+		)
+		const paints =
+			/color|shadow|^background|^border|^outline|^fill$|^stroke$|^filter$|^text-decoration|^column-rule/
+		const seen = new Set<string>()
+		const notThePages = (element: Element): boolean =>
+			!!options.skipWithin && element.closest(options.skipWithin) !== null
+
+		const look = (where: string, style: CSSStyleDeclaration) => {
+			for (let index = 0; index < style.length && literals.length < 200; index++) {
+				const property = style[index]!
+
+				if (property.startsWith("--") || !paints.test(property)) {
+					continue
+				}
+
+				const value = style.getPropertyValue(property).trim()
+
+				if (!value || !literal.test(value)) {
+					continue
+				}
+
+				const name = property.replace(
+					/-(?:top|right|bottom|left|block-start|block-end|inline-start|inline-end)(?=-|$)/g,
+					"",
+				)
+				const key = `${where}\u0000${name}\u0000${value}`
+
+				if (!seen.has(key)) {
+					seen.add(key)
+					literals.push({ where, property: name, value })
+				}
+			}
+		}
+
+		const walk = (rules: CSSRuleList | undefined) => {
+			for (const rule of Array.from(rules ?? [])) {
+				const styled = rule as CSSRule & {
+					style?: CSSStyleDeclaration
+					selectorText?: string
+					keyText?: string
+				}
+
+				if (styled.style) {
+					look(styled.selectorText ?? styled.keyText ?? "@rule", styled.style)
+				}
+
+				const nested = (rule as CSSRule & { cssRules?: CSSRuleList }).cssRules
+
+				if (nested) {
+					walk(nested)
+				}
+			}
+		}
+
+		for (const sheet of Array.from(doc.styleSheets)) {
+			const owner = sheet.ownerNode as Element | null
+
+			if (
+				owner &&
+				typeof owner.matches === "function" &&
+				((options.skipStyles && owner.matches(options.skipStyles)) || notThePages(owner))
+			) {
+				continue
+			}
+
+			try {
+				walk(sheet.cssRules)
+			} catch {
+				// A sheet the page may not read was never loaded under the policy.
+			}
+		}
+
+		for (const element of Array.from(doc.querySelectorAll("[style]"))) {
+			const style = (element as HTMLElement).style
+
+			if (style && !notThePages(element)) {
+				look(`${label(element)} (inline style)`, style)
+			}
+		}
+
+		const plainPaint = /^(?:none|currentcolor|transparent|inherit|initial|unset|context-fill|context-stroke)$/i
+
+		for (const element of Array.from(
+			doc.querySelectorAll("svg [fill], svg [stroke], svg [stop-color], svg[fill], svg[stroke]"),
+		)) {
+			if (notThePages(element)) {
+				continue
+			}
+
+			for (const property of ["fill", "stroke", "stop-color"]) {
+				const value = element.getAttribute(property)?.trim()
+
+				if (value && !plainPaint.test(value) && !/^(?:url|var)\(/i.test(value) && literals.length < 200) {
+					const key = `svg\u0000${property}\u0000${value}`
+
+					if (!seen.has(key)) {
+						seen.add(key)
+						literals.push({ where: `${label(element)} (SVG attribute)`, property, value })
+					}
+				}
+			}
+		}
+	}
+
+	return {
+		content,
+		view,
+		clipped: clips(root) || clips(body),
+		height: Math.max(root.scrollHeight, body?.scrollHeight ?? 0),
+		wide,
+		cut: cut.slice(0, 12),
+		texts,
+		literals,
+		canvas: page,
+		painted,
+	}
+}
+
+
+/**
+ * Runs in the page before each measure: every animation and transition that
+ * ends is moved to its end, so a theme switch's color transition is measured
+ * and pictured as it settles, not halfway; then the fonts and two frames.
+ *
+ * The kit's chart library (`kit:chart.js`, AR-8) animates with script, which
+ * `getAnimations()` does not list: each of its charts is stopped and drawn
+ * at once as its data ends it, so a picture shows a bar at its value, not a
+ * frame of its way up from zero. Also before a page is
+ * drawn.
+ */
+export const SETTLE_PAGE = async function settlePage(): Promise<void> {
+	for (const animation of document.getAnimations?.() ?? []) {
+		try {
+			const end = animation.effect?.getComputedTiming().endTime
+
+			if (typeof end === "number" && Number.isFinite(end)) {
+				animation.finish()
+			}
+		} catch {
+			// An animation that cannot finish is left as it is.
+		}
+	}
+
+	type KitChart = { stop?: () => void; update?: (mode?: string) => void }
+	const charts = (window as unknown as { Chart?: { instances?: Record<string, KitChart> } }).Chart?.instances
+
+	for (const chart of Object.values(charts ?? {})) {
+		try {
+			chart.stop?.()
+			chart.update?.("none")
+		} catch {
+			// A chart that cannot be redrawn is left as it is.
+		}
+	}
+
+	try {
+		await document.fonts?.ready
+	} catch {
+		// No font loading here: nothing to wait for.
+	}
+
+	await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+}
+
+/**
+ * Installed before the page's own scripts: every load the page's policy
+ * refuses (`securitypolicyviolation`), kept where the check reads it after
+ * the render. The policy refuses before any request starts, so the check
+ * never sees those as requests.
+ */
+export const WATCH_REFUSALS = function watchRefusals(key: string): void {
+	const refused: Array<{ url: string; directive: string }> = []
+
+	try {
+		Object.defineProperty(window, key, { value: refused, enumerable: false })
+	} catch {
+		return
+	}
+
+	document.addEventListener(
+		"securitypolicyviolation",
+		(event) => {
+			refused.push({
+				url: event.blockedURI || "inline",
+				directive: event.effectiveDirective || event.violatedDirective,
+			})
+		},
+		true,
+	)
+}
+
+/**
+ * A function above as a script for the page: its source, called with `arg`
+ * (JSON). `__name` is defined first, for a build that names functions with
+ * it (esbuild's `keepNames`): the page has no such helper of its own.
+ */
+export function pageScript(fn: (...args: never[]) => unknown, arg?: unknown): string {
+	const call = arg === undefined ? "" : JSON.stringify(arg)
+	return `(() => { const __name = (target) => target; return (${fn.toString()})(${call}); })()`
+}

@@ -41,6 +41,7 @@ import {
   type ArtifactType,
   type ArtifactVersion,
   type ArtifactVersionCheck,
+  type ArtifactRenderCheck,
   type ArtifactVersionContent,
 } from '@nexgile/core/types';
 import {
@@ -867,6 +868,66 @@ export async function setArtifactVersionReference(
     },
     options,
   );
+}
+
+// ============================================================
+// The render check's record (ART-20)
+// ============================================================
+
+/** The folder of version `n` that keeps the render check's pictures. */
+export const ARTIFACT_CHECK_DIRECTORY = 'check';
+
+/** A render check picture's file name: `390-light.jpg`. Nothing else is read from or written to `check/`. */
+export function isRenderCheckPictureFile(name: string): boolean {
+  return /^\d{2,5}-(?:light|dark)\.jpg$/.test(name);
+}
+
+/**
+ * Records the render check of version `n` (ART-20): its pictures go to the version's `check/`
+ * folder and the check to its `version.json`, beside the page contract lint the write kept.
+ * `problems` are the findings' lines; `ok` holds only when neither check found anything. A version
+ * no longer kept (pruned, or the artifact deleted) is left alone.
+ */
+export async function recordArtifactRenderCheck(
+  workspaceRootPath: string,
+  id: string,
+  n: number,
+  render: ArtifactRenderCheck,
+  pictures: ReadonlyArray<{ file: string; bytes: Uint8Array }> = [],
+): Promise<ArtifactVersion | null> {
+  const paths = artifactPaths(workspaceRootPath, id);
+  return serializeArtifactWrite(paths.folder, async () => {
+    const meta = await readVersionMeta(workspaceRootPath, id, n);
+    if (!meta) return null;
+    const dir = nodePath.join(paths.version(n).dir, ARTIFACT_CHECK_DIRECTORY);
+    await fs.rm(dir, { recursive: true, force: true });
+    if (pictures.length > 0) {
+      await fs.mkdir(dir, { recursive: true });
+      for (const picture of pictures) {
+        if (!isRenderCheckPictureFile(picture.file)) throw new ArtifactStoreError('invalid', `"${picture.file}" is not a render check picture.`);
+        await fs.writeFile(nodePath.join(dir, picture.file), picture.bytes);
+      }
+    }
+    const lint = meta.check?.lint;
+    const check: ArtifactVersionCheck = {
+      ...(meta.check ?? {}),
+      ok: (lint?.length ?? 0) === 0 && render.findings.length === 0,
+      checkedAt: render.checkedAt,
+      problems: render.findings.map((finding) => finding.text),
+      render,
+    };
+    if (render.findings.length === 0) delete check.problems;
+    const next: ArtifactVersion = { ...meta, check };
+    await writeFileAtomic(paths.version(n).meta, JSON.stringify(next, null, 2));
+    return next;
+  });
+}
+
+/** A render check picture of version `n` (ART-20), or null when it is not there. */
+export async function readArtifactRenderCheckPicture(workspaceRootPath: string, id: string, n: number, file: string): Promise<Uint8Array | null> {
+  if (!isRenderCheckPictureFile(file) || !Number.isInteger(n) || n < 1) return null;
+  const path = nodePath.join(artifactPaths(workspaceRootPath, id).version(n).dir, ARTIFACT_CHECK_DIRECTORY, file);
+  return fs.readFile(path).then((bytes) => new Uint8Array(bytes), () => null);
 }
 
 /** Deletes artifact `id` and everything in its folder. */

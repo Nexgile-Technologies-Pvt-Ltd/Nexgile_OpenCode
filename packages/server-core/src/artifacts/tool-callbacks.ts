@@ -26,8 +26,10 @@ import type {
   ArtifactToolSummary,
   ArtifactToolType,
   CreateArtifactToolInput,
+  ExportArtifactToolInput,
   UpdateArtifactToolInput,
 } from '@nexgile/session-tools-core'
+import type { ArtifactsPolicyState } from '@nexgile/shared/artifacts/policy'
 import { ArtifactStaleError, applyTextEdits, artifactPaths, setArtifactVersionReference } from '@nexgile/shared/artifacts/store'
 import { validateArtifactContent } from '@nexgile/shared/artifacts/content-checks'
 import { artifactQuickstart } from '@nexgile/shared/artifacts/guides'
@@ -44,6 +46,8 @@ import { moveSelectionGuard, selectionGuardFor } from './selection-guards'
 import { commentReference } from '@nexgile/shared/artifacts/comments'
 import { contractCheckText, contractRefusalText, isBlockingFinding, lintPageContract } from './contract-lint'
 import { getArtifactService, type ArtifactService, type ArtifactWorkspace } from './service'
+import { exportArtifact } from './export'
+import { RENDER_CHECKED_TYPES, runVersionRenderCheck, type ArtifactRenderChecker } from './render-check'
 
 /** ART-47: an update of a project's status board page, refused. */
 const STATUS_BOARD_PAGE_REFUSAL = (name: string) =>
@@ -84,6 +88,25 @@ export interface ArtifactToolDeps {
   conversationText?: () => string
   /** After write_artifact_data wrote a page's data (ART-10): poke the watcher so pages:changed goes out. */
   onPageDataWritten?: (slug: string) => void
+  /**
+   * ART-36: the organisation's artifact policy, read at each export (formats allowed, exports on).
+   * Without it export_artifact is not offered.
+   */
+  exportPolicy?: () => ArtifactsPolicyState
+  /** ART-36: the session's title, recorded on a Library copy. */
+  sessionName?: () => string | undefined
+  /**
+   * ART-20: the render check after each create and update of a visual artifact. Without it no check
+   * runs and the result says nothing of one (tests, hosts with no artifacts viewer).
+   */
+  renderCheck?: {
+    /** The setting and the organisation's switch (`policy.renderCheck`), read at each write. */
+    enabled: () => boolean
+    /** The session's model sees images: it gets the pictures. Absent or undefined: it does. */
+    seesImages?: () => boolean | undefined
+    /** For tests; else the host's (`setArtifactRenderChecker`). */
+    checker?: ArtifactRenderChecker | null
+  }
   service?: ArtifactService
 }
 
@@ -285,6 +308,47 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
     return { check: contractCheckText(version, versionCheck.lint as Parameters<typeof contractCheckText>[1], { fixPass }) }
   }
 
+  /** The agent already wrote a version of this artifact in this turn: the next one is the one fix pass. */
+  async function wroteThisTurn(id: string): Promise<boolean> {
+    const turnId = deps.facts().turnId
+    if (!turnId) return false
+    const versions = await service.listVersions(deps.workspace, id)
+    return versions.some((v) => v.author === 'agent' && v.turnId === turnId)
+  }
+
+  /**
+   * ART-20: the render check of the version just written, kept with it; the result's words and,
+   * for a model that sees images, its pictures. Nothing for a type it does not draw.
+   */
+  async function look(
+    config: ArtifactConfig,
+    version: number,
+    content: string | undefined,
+    fixPass: boolean,
+  ): Promise<{ renderCheck?: string; images?: Array<{ data: string; mimeType: string }> }> {
+    const options = deps.renderCheck
+    if (!options || !RENDER_CHECKED_TYPES.has(config.type)) return {}
+    let text = content
+    if (text === undefined) {
+      const saved = await service.getVersion(deps.workspace, config.id, version)
+      if ('error' in saved) return {}
+      text = saved.content
+    }
+    const outcome = await runVersionRenderCheck({
+      workspaceRootPath: deps.workspace.rootPath,
+      id: config.id,
+      version,
+      type: config.type,
+      name: config.name,
+      content: text,
+      enabled: options.enabled(),
+      seesImages: options.seesImages?.(),
+      fixPass,
+      ...(options.checker !== undefined ? { checker: options.checker } : {}),
+    })
+    return { renderCheck: outcome.text, ...(outcome.images.length > 0 ? { images: outcome.images } : {}) }
+  }
+
   /**
    * ART-40: the comments this session was given are answered by the version it just wrote (those
    * it names in `unanswered` stay open). Returns words for the result, or nothing.
@@ -331,7 +395,8 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       )
       const result = { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'created' as const }
       const advice = dashboardCheck(written.config.type, written.config.name, written.version.n, content)
-      return advice ? { ...result, check: advice } : { ...result, ...lintText(written.version.n, versionCheck) }
+      const seen = await look(written.config, written.version.n, content, false)
+      return advice ? { ...result, check: advice, ...seen } : { ...result, ...lintText(written.version.n, versionCheck), ...seen }
     },
 
     async update(input: UpdateArtifactToolInput) {
@@ -363,6 +428,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
           }
           await check(current.type, applied.content)
           const guarded = await guardSelection(current, input.base, applied.content)
+          const structuredFixPass = RENDER_CHECKED_TYPES.has(current.type) && !!deps.renderCheck ? await wroteThisTurn(input.id) : false
           const written = await service.update(
             deps.workspace,
             input.id,
@@ -371,7 +437,8 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
           )
           guarded?.(written.version.n)
           const answered = await answerComments(written.config.id, written.version.n, input.unanswered)
-          return { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const, ...answered }
+          const structuredSeen = await look(written.config, written.version.n, applied.content, structuredFixPass)
+          return { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const, ...answered, ...structuredSeen }
         }
         let guarded: ((version: number) => void) | null = null
         let versionCheck: ArtifactVersionCheck | undefined
@@ -397,11 +464,9 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
             // ART-49: edits held to a selected part (the content path is checked above)
             if (input.content === undefined) guarded = await guardSelection(current, input.base, next)
           }
-          if (versionCheck) {
+          if (versionCheck || (deps.renderCheck && RENDER_CHECKED_TYPES.has(current.type))) {
             // The agent already wrote a version of this artifact in this turn: this update is the one fix pass
-            const turnId = deps.facts().turnId
-            const versions = turnId ? await service.listVersions(deps.workspace, input.id) : []
-            fixPass = !!turnId && versions.some((v) => v.author === 'agent' && v.turnId === turnId)
+            fixPass = await wroteThisTurn(input.id)
           }
         }
         const written = await service.update(
@@ -419,11 +484,12 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
         guarded?.(written.version.n)
         const answered = await answerComments(written.config.id, written.version.n, input.unanswered)
         const result = { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const, ...answered }
-        if (written.config.type === 'html') return { ...result, ...lintText(written.version.n, versionCheck, fixPass) }
-        if (written.config.type !== 'data') return result
+        const seen = await look(written.config, written.version.n, undefined, fixPass)
+        if (written.config.type === 'html') return { ...result, ...lintText(written.version.n, versionCheck, fixPass), ...seen }
+        if (written.config.type !== 'data') return { ...result, ...seen }
         const saved = await service.getVersion(deps.workspace, written.config.id, written.version.n)
         const advice = 'content' in saved ? dashboardCheck('data', written.config.name, written.version.n, saved.content) : null
-        return advice ? { ...result, check: advice } : result
+        return advice ? { ...result, check: advice, ...seen } : { ...result, ...seen }
       } catch (error) {
         if (error instanceof ArtifactStaleError) {
           return { stale_base: true as const, id: input.id, base: error.base, currentVersion: error.current.n, content: error.content }
@@ -489,6 +555,36 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       await service.delete(deps.workspace, id)
       return { deleted: true, message: `Deleted "${config.name}" (${id}) and its versions.` }
     },
+
+    // ART-36: the agent's export. The approval (a folder export asks like a file write, a Library
+    // copy asks too) is the permission check's, before this runs; the format list, the secret
+    // check and "never overwrite" are export's own, the same as for the person's Export menu.
+    ...(deps.exportPolicy
+      ? {
+          async export(input: ExportArtifactToolInput) {
+            const facts = deps.facts()
+            const result = await exportArtifact(
+              {
+                id: input.id,
+                format: input.format as Parameters<typeof exportArtifact>[0]['format'],
+                destination: input.destination,
+                ...(typeof input.version === 'number' ? { version: input.version } : {}),
+                ...(input.destination === 'folder' ? { folder: input.path } : {}),
+                session: { id: facts.sessionId, name: deps.sessionName?.() || facts.sessionId },
+              },
+              { workspace: deps.workspace, service, policy: deps.exportPolicy!() },
+            )
+            return {
+              id: result.id,
+              name: result.name,
+              version: result.version,
+              format: result.format,
+              destination: input.destination,
+              files: result.files.map((file) => ({ name: file.name, ...(file.path ? { path: file.path } : {}), sizeBytes: file.sizeBytes })),
+            }
+          },
+        }
+      : {}),
 
     async writeData(id: string, patch: ArtifactDataToolPatch) {
       const config = await service.get(deps.workspace, id)

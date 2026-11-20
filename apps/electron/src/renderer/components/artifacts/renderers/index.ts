@@ -13,7 +13,10 @@ import { registerSlidesAndDataRenderers } from '@nexgile/ui/artifacts/renderers/
 import { registerSvgAndMermaidRenderers } from '@nexgile/ui/artifacts/renderers/svg-and-mermaid'
 import { registerDesignRenderer } from '@nexgile/ui/artifacts/renderers/design'
 import { registerSheetRenderer } from '@nexgile/ui/artifacts/renderers/sheet'
-import { registerSheetExporters, saveSheetCsv, saveSheetXlsx } from './sheet-files'
+import { saveSheetCsv, saveSheetXlsx } from './sheet-files'
+import { registerAppArtifactExporters } from '../artifact-exporters'
+import { toast } from 'sonner'
+import i18n from 'i18next'
 import { HtmlArtifactRenderer } from './HtmlArtifactRenderer'
 
 registerDocAndCodeRenderers()
@@ -28,12 +31,12 @@ registerLiveDataRenderer()
 registerSheetRenderer({
   saveCsv: ({ fileName, text }) => saveSheetCsv(fileName, text),
   exportXlsx: ({ workspaceId, artifactId, version, content }) => saveSheetXlsx(workspaceId, artifactId, version, content),
+  onExportRefused: (message) => toast.error(i18n.t('toast.exportFailed'), { description: message }),
 })
-registerSheetExporters()
 registerDesignRenderer()
 // Whiteboards (ART-50): the board's PDF button and the viewer's PNG / SVG / PDF exports
 import { registerWhiteboardRenderer } from '@nexgile/ui/artifacts/renderers/whiteboard'
-import { registerWhiteboardExporters, saveWhiteboardPdf } from './whiteboard-files'
+import { saveWhiteboardPdf } from './whiteboard-files'
 import { isExportFormatAllowed } from '@nexgile/shared/artifacts/policy'
 import { currentArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
 
@@ -42,4 +45,5 @@ registerWhiteboardRenderer({
   // ART-37: the board's own export buttons follow the organisation's export formats too
   exportAllowed: (format) => isExportFormatAllowed(currentArtifactsPolicy(), format),
 })
-registerWhiteboardExporters()
+// ART-36: every type's formats in the viewer's, card's and gallery's Export menus
+registerAppArtifactExporters()

@@ -1,0 +1,134 @@
+/**
+ * The render check of an artifact version (ART-20, #253): the agent's one look before it replies.
+ *
+ * After each create and update of a visual artifact (html, svg, mermaid, slides, design, data, sheet,
+ * whiteboard) the version is drawn at 390 and 1280 px in light and dark by the host
+ * (`setArtifactRenderChecker`: Electron main, `apps/electron/src/main/artifact-render-check.ts`,
+ * sealed windows with no network). Its pictures and findings are kept with the version
+ * (`recordArtifactRenderCheck`: the Checks tab shows them) and go back in the tool's result: the
+ * findings for every model, the pictures only for one that sees images.
+ *
+ * One look per version, and one fix pass: a version the agent writes as that fix is checked too,
+ * but its findings are only reported (`renderCheckText` with `fixPass`), so the check never loops.
+ * With the check off (Settings → Artifacts, or the organisation's `artifacts.renderCheck`), with no
+ * host drawing, or when the drawing fails, the version is saved and the result says "not checked".
+ */
+
+import type { ArtifactRenderCheck, ArtifactType } from '@nexgile/core/types'
+import {
+  renderCheckSkippedText,
+  renderCheckText,
+  type RenderCheckResult,
+  type RenderCheckSkip,
+} from '@nexgile/shared/artifacts/render-check'
+import { recordArtifactRenderCheck } from '@nexgile/shared/artifacts/store'
+
+/** The types the render check draws: everything the viewer draws as a picture (not doc or code). */
+export const RENDER_CHECKED_TYPES: ReadonlySet<ArtifactType> = new Set<ArtifactType>([
+  'html',
+  'svg',
+  'mermaid',
+  'slides',
+  'design',
+  'data',
+  'sheet',
+  'whiteboard',
+])
+
+export interface ArtifactRenderCheckRequest {
+  type: ArtifactType
+  name: string
+  content: string
+}
+
+/** Draws a version and lints it; throws when it cannot draw at all. */
+export type ArtifactRenderChecker = (request: ArtifactRenderCheckRequest) => Promise<RenderCheckResult>
+
+let installed: ArtifactRenderChecker | null = null
+
+/** The desktop app installs its checker at startup; null removes it. */
+export function setArtifactRenderChecker(checker: ArtifactRenderChecker | null): void {
+  installed = checker
+}
+
+export function getArtifactRenderChecker(): ArtifactRenderChecker | null {
+  return installed
+}
+
+export interface VersionRenderCheckInput {
+  workspaceRootPath: string
+  id: string
+  version: number
+  type: ArtifactType
+  name: string
+  content: string
+  /** The setting and the organisation's switch together (`policy.renderCheck`). */
+  enabled: boolean
+  /** The session's model sees images (absent: unknown, so it gets them). */
+  seesImages?: boolean
+  /** This version is the agent's one fix pass. */
+  fixPass?: boolean
+  /** For tests; else the installed checker. */
+  checker?: ArtifactRenderChecker | null
+}
+
+export interface VersionRenderCheckOutcome {
+  /** The result's line(s). */
+  text: string
+  images: Array<{ data: string; mimeType: string }>
+  record: ArtifactRenderCheck
+}
+
+const pictureFile = (width: number, theme: string) => `${width}-${theme}.jpg`
+
+/** Runs the check of one version, keeps it with the version and returns the result's words. Never throws. */
+export async function runVersionRenderCheck(input: VersionRenderCheckInput): Promise<VersionRenderCheckOutcome> {
+  const checker = input.checker === undefined ? installed : input.checker
+  const now = () => new Date().toISOString()
+
+  const skipped = async (why: RenderCheckSkip, detail?: string): Promise<VersionRenderCheckOutcome> => {
+    const record: ArtifactRenderCheck = {
+      status: why,
+      checkedAt: now(),
+      findings: [],
+      pictures: [],
+      ...(detail ? { detail } : {}),
+    }
+    await recordArtifactRenderCheck(input.workspaceRootPath, input.id, input.version, record).catch(() => null)
+    return { text: renderCheckSkippedText(input.version, why, detail), images: [], record }
+  }
+
+  if (!input.enabled) return skipped('off')
+  if (!checker) return skipped('unavailable')
+
+  let result: RenderCheckResult
+  try {
+    result = await checker({ type: input.type, name: input.name, content: input.content })
+  } catch (error) {
+    return skipped('failed', error instanceof Error ? error.message.split('\n')[0] : String(error))
+  }
+
+  const record: ArtifactRenderCheck = {
+    status: 'checked',
+    checkedAt: now(),
+    ms: result.ms,
+    findings: result.findings.map((finding) => ({ kind: finding.kind, text: finding.text })),
+    pictures: result.pictures.map((picture) => ({
+      width: picture.width,
+      theme: picture.theme,
+      file: pictureFile(picture.width, picture.theme),
+      height: picture.height,
+      pageHeight: picture.pageHeight,
+    })),
+    ...(input.fixPass && result.findings.length > 0 ? { fixPass: true } : {}),
+  }
+  await recordArtifactRenderCheck(
+    input.workspaceRootPath,
+    input.id,
+    input.version,
+    record,
+    result.pictures.map((picture) => ({ file: pictureFile(picture.width, picture.theme), bytes: Buffer.from(picture.data, 'base64') })),
+  ).catch(() => null)
+  const report = renderCheckText(input.version, result, { seesImages: input.seesImages !== false, fixPass: input.fixPass })
+  return { text: report.text, images: report.images, record }
+}

@@ -1689,6 +1689,8 @@ export interface ElectronAPI {
   getArtifact(workspaceId: string, id: string): Promise<import('@nexgile/core/types').ArtifactConfig | null>
   /** The version (current when `n` is left out) with its content, or `{ error: 'unreadable' }` when its files are gone. */
   getArtifactVersion(workspaceId: string, id: string, n?: number): Promise<import('@nexgile/core/types').ArtifactVersionResult>
+  /** ART-20: a render check picture of version `n` (`390-light.jpg`…) as a data: URL, or null. */
+  getArtifactCheckPicture(workspaceId: string, id: string, n: number, file: string): Promise<string | null>
   listArtifactVersions(workspaceId: string, id: string): Promise<import('@nexgile/core/types').ArtifactVersion[]>
   /** The person makes an artifact; with `sessionId`, its provenance is that chat's (looked up by the server). */
   createArtifact(workspaceId: string, input: import('@nexgile/core/types').ArtifactCreateRequest): Promise<import('@nexgile/core/types').ArtifactConfig>
@@ -1722,6 +1724,10 @@ export interface ElectronAPI {
   discardArtifactDraft(workspaceId: string, id: string): Promise<void>
   /** A sheet artifact's version (current when `n` is left out), or `content` the grid shows, as an .xlsx workbook, base64. */
   exportArtifactXlsx(workspaceId: string, id: string, n?: number, content?: string): Promise<{ base64: string; fileName: string }>
+  /** ART-36: export a version to a format; `download` hands the files back for Save as… */
+  exportArtifact(workspaceId: string, request: import('@nexgile/shared/artifacts/export-formats').ArtifactExportRequest): Promise<import('@nexgile/shared/artifacts/export-formats').ArtifactExportResult>
+  /** ART-36: what Copy puts on the clipboard (Markdown, source or a PNG), after the secret check */
+  copyArtifact(workspaceId: string, id: string, n?: number, mode?: 'clipboard' | 'source'): Promise<import('@nexgile/shared/artifacts/export-formats').ArtifactCopyResult>
   /** The draft merged with the current version from its base; conflicting regions keep both texts between markers. */
   mergeArtifactDraft(workspaceId: string, id: string, labels?: { mine: string; theirs: string }): Promise<import('@nexgile/core/types').ArtifactDraftMerge>
   /** Save as artifact on an Office file (ART-44): a doc, slides or sheet made from it, and what did not come across. */

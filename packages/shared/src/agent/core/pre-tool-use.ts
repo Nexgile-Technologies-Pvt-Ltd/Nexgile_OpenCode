@@ -1656,6 +1656,42 @@ export function shouldPromptInAskMode(
     };
   }
 
+  // --- export_artifact (ART-36): a copy of an artifact leaves for a folder or the project's Library ---
+  // A folder export writes files there, so it asks like a file write (the folder's "Always Allow",
+  // allowedWritePaths); a Library copy asks once per session.
+  if (/(?:^|__)export_artifact$/.test(toolName)) {
+    const format = typeof input.format === 'string' ? input.format : 'a file';
+    if (input.destination === 'folder') {
+      const folder = typeof input.path === 'string' && input.path.trim() ? input.path.trim() : 'unknown';
+      const target = folder === 'unknown' ? folder : `${folder.replace(/[\\/]+$/, '')}/export`;
+      const rememberKey = folder !== 'unknown' ? getFileWriteRememberKey(target) : null;
+      if (rememberKey && permissionManager.isCommandWhitelisted(rememberKey)) {
+        onDebug?.(`Auto-allowing "${toolName}" into "${folder}" (folder previously approved)`);
+        return null;
+      }
+      if (folder !== 'unknown') {
+        const { allowedWritePaths } = permissionsConfigCache.getMergedConfig(permissionsContext);
+        if (allowedWritePaths.length > 0 && matchesAllowedWritePath(target, allowedWritePaths)) {
+          onDebug?.(`Auto-allowing "${toolName}" into "${folder}" via allowedWritePaths`);
+          return null;
+        }
+      }
+      return {
+        promptType: 'file_write',
+        description: `Export artifact ${String(input.id ?? '')} as ${format} into ${folder}`,
+        command: folder,
+        remember: rememberKey ? { kind: 'command', key: rememberKey } : undefined,
+      };
+    }
+    if (permissionManager.isCommandWhitelisted(toolName)) return null;
+    return {
+      promptType: 'mcp_mutation',
+      description: `Export artifact ${String(input.id ?? '')} as ${format} to the project's Library`,
+      command: toolName,
+      remember: { kind: 'command', key: toolName },
+    };
+  }
+
   // --- Computer use: its own per-app prompt (allow / always / deny) is the approval ---
   if (isComputerUseToolName(toolName)) {
     return null;
