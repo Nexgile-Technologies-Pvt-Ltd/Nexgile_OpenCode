@@ -806,15 +806,16 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 
 ## #267 [ART-34] Data and dashboard artifacts: KPIs, charts and tables from data, live, with dashboard rules
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** done (Linux). Rows are the issue's acceptance criteria, then corner cases.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 267.1 | A scripted dashboard with 3 KPIs, a line chart and a bar chart renders; hovering a point shows its value; View data shows the table. | ⏳ Open |
-| 267.2 | `write_artifact_data` appending a point updates the open line chart within 1 s. | ⏳ Open |
-| 267.3 | A chart with 10 series gets the dashboard-rule finding. | ⏳ Open |
-| 267.4 | Palette passes 3:1 against paper in light and dark (unit check). | ⏳ Open |
-| 267.5 | The canvas chart element in a slide uses the same renderer (snapshot comparison). | ⏳ Open |
+| 267.1 | A scripted dashboard with 3 KPIs, a line chart and a bar chart renders; hovering a point shows its value; View data shows the table. | ✅ `artifacts-data.e2e.ts` (the ```dashboard block, and the same dashboard made with `create_artifact` in the artifact viewer) |
+| 267.2 | `write_artifact_data` appending a point updates the open line chart within 1 s. | ✅ `artifacts-data.e2e.ts` (live data) |
+| 267.3 | A chart with 10 series gets the dashboard-rule finding. | ✅ `artifacts-data.e2e.ts` (under the chat block, and in the `create_artifact` result), `charts.test.ts`, `tool-callbacks.test.ts` |
+| 267.4 | Palette passes 3:1 against paper in light and dark (unit check). | ✅ `charts.test.ts` |
+| 267.5 | The canvas chart element in a slide uses the same renderer (snapshot comparison). | ✅ `charts.test.ts` |
+| 267.6 | A `data` artifact made with `create_artifact` opens in the artifact viewer with its KPIs, charts, keyboard values and View data. | ✅ `artifacts-data.e2e.ts` |
 
 **Tests that name this issue**
 
