@@ -691,15 +691,15 @@ The sidebar row Artifacts sits where Pages was; the Pages home (`PagesHome`) is 
 
 ## #261 [ART-28] Gallery cards with paper previews, and thumbnails for every artifact type
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** done (Linux). Rows are the issue's acceptance criteria.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 261.1 | Visual baseline of a 6-card grid (one per main type) in light and dark matches the screenshot's structure (well, offset paper, serif title, date, name and date below). | ⏳ Open |
-| 261.2 | A doc card shows its real title and first lines; renaming changes the caption, not the doc title. | ⏳ Open |
-| 261.3 | Updating a page produces a new thumbnail within 5 s; an unchanged update does not recapture. | ⏳ Open |
-| 261.4 | 100 cards in view queue captures one at a time; scrolling stays smooth. | ⏳ Open |
-| 261.5 | Every card has an accessible name ("Launch plan, Doc, updated 2 days ago"). | ⏳ Open |
+| 261.1 | Visual baseline of a 6-card grid (one per main type) in light and dark matches the screenshot's structure (well, offset paper, serif title, date, name and date below). | ✅ `artifacts-gallery-cards.e2e.ts` (baselines `gallery-cards-{light,dark}-linux.png`) |
+| 261.2 | A doc card shows its real title and first lines; renaming changes the caption, not the doc title. | ✅ `gallery-card.test.ts`, `artifacts-gallery-cards.e2e.ts` |
+| 261.3 | Updating a page produces a new thumbnail within 5 s; an unchanged update does not recapture. | ✅ `artifacts-gallery-cards.e2e.ts`, `thumbnails.test.ts` |
+| 261.4 | 100 cards in view queue captures one at a time; scrolling stays smooth. | ✅ `artifacts-gallery-cards.e2e.ts` (100 cards: 200 captures, at most one capture window open at a time, no long task over 50 ms while scrolling), `artifact-thumbnailer.test.ts` |
+| 261.5 | Every card has an accessible name ("Launch plan, Doc, updated 2 days ago"). | ✅ `artifacts-gallery-cards.e2e.ts` |
 
 **Tests that name this issue**
 
