@@ -33,7 +33,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { artifactTypeIcon, artifactTypeTint } from './artifact-icons'
-import { StyleSwatches, styleParam, type StyleChoice } from './ArtifactTemplates'
+import { StyleSwatches, styleParam, type StyleChoice } from './StyleSwatches'
 
 /** The types the Style row shows for (the ones a design style draws). */
 const STYLED: ReadonlySet<MakeNewType> = new Set(['slides', 'design', 'data'])

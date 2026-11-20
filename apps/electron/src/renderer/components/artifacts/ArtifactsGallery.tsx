@@ -83,7 +83,6 @@ import { LiveArtifactGalleryCard } from './LiveArtifactGalleryCard'
 import { RenameArtifactDialog } from './ArtifactCard'
 import { DeleteArtifactDialog } from './DeleteArtifactDialog'
 import { MakeSomethingNewRow, makeNewTypesShown, useMakeNew, type MakeNewType } from './MakeSomethingNew'
-import { ArtifactTemplatesRow } from './ArtifactTemplates'
 import {
   DEFAULT_GALLERY_STATE,
   GALLERY_DATE_RANGES,
@@ -430,10 +429,6 @@ export function ArtifactsGallery() {
         </div>
       )}
       {loaded && policy.enabled && <MakeSomethingNewRow types={makeNewTypes} onPick={startNew} className="shrink-0 px-gutter pb-3" />}
-      {/* ART-58: the designed templates are html pages */}
-      {loaded && policy.enabled && (policy.allowedTypes as string[]).includes('html') && (
-        <ArtifactTemplatesRow projectId={state.projectIds.length === 1 ? state.projectIds[0] : undefined} className="shrink-0 px-gutter pb-3" />
-      )}
       {loaded && artifacts.length > 0 && header}
       {/* `contain: strict`: a new page of cards lays out inside the list, not the whole window */}
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden" style={{ contain: 'strict' }} data-testid="artifacts-gallery-scroll">
