@@ -27,6 +27,7 @@ import {
   getArtifactTypeGuide,
   getArtifactsGuide,
   isArtifactTemplateName,
+  leftTemplateText,
   PAGE_QUICKSTART_MAX_BYTES,
   withGeneratedGuideBlocks,
 } from '../guides.ts';
@@ -413,5 +414,29 @@ describe('the designed templates keep the page contract', () => {
     expect(contractFindings(good.replace('<body class="ui">', '<body>'))).toContain('<body class="ui">');
     expect(contractFindings(good.replace('kit:ui.css', 'https://cdn.example/ui.css'))).toContain('loads only from the kit (https://cdn.example/ui.css)');
     expect(contractFindings(good.replace('</main>', '<script>alert(1)</script></main>'))).toContain('no dialogs, printing or self-started downloads');
+  });
+});
+
+describe('the template example text left on a page', () => {
+  const docsDir = join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'resources', 'docs');
+
+  it('names a template sentence still on the page, across tags and entities, and nothing for the page\'s own words', () => {
+    expect(leftTemplateText('<main><p class="ui-muted">Status for the steering group, Friday 20 November 2026.</p></main>', { docsDir }))
+      .toEqual(['Status for the steering group, Friday 20 November 2026.']);
+    expect(leftTemplateText('<p>Status for the steering\n   group, Friday 20 November 2026.</p>', { docsDir }))
+      .toEqual(['Status for the steering group, Friday 20 November 2026.']);
+    expect(leftTemplateText('<h1>Billing revamp</h1><p>Status for the finance leads, Monday 23 November 2026.</p>', { docsDir })).toEqual([]);
+    // Text in a script or a style is not page text
+    expect(leftTemplateText('<script>const s = "Status for the steering group, Friday 20 November 2026."</script>', { docsDir })).toEqual([]);
+  });
+
+  it('finds each template\'s own sentences in that template', () => {
+    for (const name of ARTIFACT_TEMPLATE_NAMES) {
+      expect(leftTemplateText(getArtifactTemplate(name, { docsDir }), { docsDir }).length).toBeGreaterThan(0);
+    }
+  });
+
+  it('gives nothing when the templates cannot be read', () => {
+    expect(leftTemplateText('<p>Status for the steering group, Friday 20 November 2026.</p>', { docsDir: join(tmpdir(), 'no-such-docs') })).toEqual([]);
   });
 });
