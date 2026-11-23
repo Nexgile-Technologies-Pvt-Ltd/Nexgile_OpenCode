@@ -2,7 +2,7 @@ import { BrowserWindow, clipboard, shell, nativeTheme, Menu, app } from 'electro
 import { i18n } from '@nexgile/shared/i18n'
 import { windowLog } from './logger'
 import { buildContextMenuTemplate } from './context-menu'
-import { applyDefaultZoom } from './zoom'
+import { applyDefaultZoom, registerWindowZoom } from './zoom'
 import { join, resolve, sep } from 'path'
 import { existsSync } from 'fs'
 import { release } from 'os'
@@ -291,6 +291,7 @@ export class WindowManager {
 
     // Chromium resets zoom when a load commits, so the default zoom goes on after each load
     window.webContents.on('did-finish-load', () => applyDefaultZoom(window.webContents))
+    registerWindowZoom(window.webContents)
 
     // Open external links in default browser, but never hand known-dangerous
     // schemes directly to shell.openExternal. Markdown normal-clicks go through
