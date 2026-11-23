@@ -256,7 +256,6 @@ for (const item of TYPE_CASES) {
       const artifact = artifacts.at(-1)!
       const version = readVersionFromDisk(ws, artifact.id)
       const text = textOf(ws, artifact.id, version.content)
-      const missing = missingFacts(text, item.facts)
       const render = version.meta.check?.render
       // The chat with its card
       await window.screenshot({ path: join(SHOTS, `type-${item.id}-chat.png`) })
@@ -265,9 +264,12 @@ for (const item of TYPE_CASES) {
       await expect(view.getByTestId('artifact-content')).toBeVisible({ timeout: 30_000 }).catch(() => {})
       const stateCards = await view.locator('[data-testid^="artifact-state-"]').evaluateAll(els => els.map(e => e.getAttribute('data-testid')))
       const invalid = await view.locator('[data-state="invalid"]').count()
+      // A fact counts when the content has it or the viewer shows it (a dashboard tile may sum a table: 12,480)
+      const shown = await view.getByTestId('artifact-content').innerText({ timeout: 5_000 }).catch(() => '')
+      const missing = missingFacts(`${text} ${shown}`, item.facts)
       await shotsLightDark(app, window, `type-${item.id}-viewer`)
       const exports = await exportAll(window, ws, profile.home, artifact.id, artifact.type, item.facts)
-      writeFileSync(join(SHOTS, `type-${item.id}.content.txt`), version.content)
+      writeFileSync(join(SHOTS, `type-${item.id}${test.info().repeatEachIndex ? `-r${test.info().repeatEachIndex}` : ''}.content.txt`), version.content)
       record({
         ...base,
         type: artifact.type,
