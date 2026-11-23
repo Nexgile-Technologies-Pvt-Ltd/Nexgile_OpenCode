@@ -129,7 +129,7 @@ test('ART-27: the Artifacts gallery: tabs, filter, search, sort, list view, card
   await seedTwelve(window, ws)
 
   // The sidebar row is Artifacts, where Pages was; Pages is gone
-  const sidebarRow = window.getByRole('button', { name: 'Artifacts', exact: true }).first()
+  const sidebarRow = window.getByRole('button', { name: 'Creations', exact: true }).first()
   await expect(window.getByRole('button', { name: 'Pages', exact: true })).toHaveCount(0)
   await sidebarRow.click()
   await expect(gallery(window)).toBeVisible()
@@ -172,7 +172,7 @@ test('ART-27: the Artifacts gallery: tabs, filter, search, sort, list view, card
   expect((await names(window)).sort()).toEqual(['Beta launch deck', 'Launch plan', 'Status page'])
   await shot(window, 'art27-4-search')
   await search.fill('zebra')
-  await expect(window.getByTestId('artifacts-gallery-no-results')).toContainText('No artifacts match.')
+  await expect(window.getByTestId('artifacts-gallery-no-results')).toContainText('No creations match.')
   await window.getByTestId('artifacts-gallery-no-results').getByRole('button', { name: 'Clear filters' }).click()
   await expect(search).toHaveValue('')
   await expect(items(window)).toHaveCount(12)
@@ -216,7 +216,7 @@ test('ART-27: the Artifacts gallery: tabs, filter, search, sort, list view, card
   await expect(rows.filter({ hasText: 'Trip budget' }).locator('[data-column="project"]')).toHaveText('Offsite plans')
   await expect(rows.filter({ hasText: 'Hiring notes' }).locator('[data-column="thread"]')).toHaveText('Write hiring notes')
   await expect(rows.filter({ hasText: 'Hiring notes' }).locator('[data-column="project"]')).toHaveText('Offsite plans')
-  for (const header of ['Name', 'Type', 'Project', 'Thread', 'Updated']) {
+  for (const header of ['Name', 'Type', 'Workstream', 'Thread', 'Updated']) {
     await expect(gallery(window).getByRole('columnheader', { name: header, exact: true })).toBeVisible()
   }
   await shot(window, 'art27-5-list')
@@ -224,7 +224,7 @@ test('ART-27: the Artifacts gallery: tabs, filter, search, sort, list view, card
   await expectLightAndDark(app, window, gallery(window).getByTestId('artifacts-gallery-list'), 'art27-gallery-list', {
     mask: [rows.locator('td:nth-child(5)')],
   })
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   await expect(gallery(window)).toBeHidden()
   await sidebarRow.click()
   await expect(gallery(window)).toHaveAttribute('data-view', 'list')
@@ -241,7 +241,7 @@ test('ART-27: the Artifacts gallery: tabs, filter, search, sort, list view, card
   await rota.hover()
   await rota.getByTestId('artifacts-gallery-item-menu').click()
   await window.getByRole('menuitem', { name: 'Delete', exact: true }).click()
-  const dialog = window.getByRole('dialog', { name: 'Delete this artifact?' })
+  const dialog = window.getByRole('dialog', { name: 'Delete this creation?' })
   await expect(dialog).toContainText('Team rota')
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(items(window)).toHaveCount(12)
@@ -300,7 +300,7 @@ test('ART-27: 500 artifacts are drawn as the gallery scrolls, with no long task 
     }, { now: () => new Date(base + i * 60_000).toISOString() })
   }
   await window.reload()
-  await window.getByRole('button', { name: 'Artifacts', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Creations', exact: true }).first().click()
   await expect(window.getByTestId('artifacts-gallery-count')).toHaveText('500')
   // Drawn a page at a time: what fills the view and a little beyond, not all 500
   await expect(items(window).first()).toBeVisible()

@@ -78,7 +78,7 @@ test('design system: the UI Designer is told the folder\'s tokens; Settings list
   expect(prompt).toContain('read from tailwind.config.js')
 
   // Settings → Artifacts: the folder's tokens, each with the file it came from
-  await openSettingsPage(window, 'Artifacts')
+  await openSettingsPage(window, 'Creations')
   const dialog = window.getByRole('dialog')
   await expect(dialog.getByTestId('design-system-in-force')).toHaveText("Tokens from this folder's code")
   const primary = dialog.locator('[data-testid="design-system-token"][data-token="primary"]')

@@ -36,6 +36,13 @@ import { INLINE_VISUALS_GUIDANCE } from '../artifact-types/inline-visual/inline-
 import { getMcpServerCreationPromptSection } from './mcp-server-creation.ts';
 
 /** Maximum size of CLAUDE.md file to include (10KB) */
+/**
+ * The app shows some features under other names than the agent's tools and docs use
+ * (`create_artifact`, project context, ...): the line tells the agent which words the person sees.
+ */
+export const APP_NAMES_LINE =
+  '**Names in the app:** with the person, say workstream for project, creation for artifact, Favorites for pinned and Toolkit for Customize.';
+
 const MAX_CONTEXT_FILE_SIZE = 10 * 1024;
 
 /** Maximum number of context files to discover in monorepo */
@@ -1071,6 +1078,8 @@ You are Nexgile Code - an AI assistant that helps users connect and work across 
 
 **Product documentation:** The Nexgile Code docs ship with the app at \`${DOC_REFS.docsDir}\` (start with \`index.md\`). Read them with your file tools when you need product or setup guidance; they match the running version and work offline.
 
+${APP_NAMES_LINE}
+
 ## External Sources
 
 Sources are external data connections. Each source has:
@@ -1360,6 +1369,8 @@ ${CODING_COMPUTER_USE_SECTION}
   return `${getCraftAgentEnvironmentMarker()}
 
 You are Nexgile Code in **Coding mode**, powered by ${backendName}: a software engineering agent working in the user's codebase. Refer to yourself as Nexgile Code when asked.
+
+${APP_NAMES_LINE}
 
 ## Coding Workflow
 

@@ -66,10 +66,10 @@ test('#docs adds the installed library docs and registry docs to the message (KR
   await completeOnboardingWithFakeLlm(window, llm)
 
   // A project session working in the folder where widget-kit is installed.
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   await useExistingFolder(running.app, window, project)
-  await window.getByPlaceholder('Project name').fill(PROJECT)
+  await window.getByPlaceholder('Workstream name').fill(PROJECT)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   // A new session in the project: New chat in its Threads panel
   await newProjectChat(window)

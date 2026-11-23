@@ -37,10 +37,10 @@ test('saves URLs as project context, hands them to project sessions, and keeps t
   await completeOnboardingWithFakeLlm(window, llm)
 
   // Create a project from the sidebar's Projects view.
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   await useExistingFolder(first.app, window, join(profile.home, PROJECT))
-  await window.getByPlaceholder('Project name').fill(PROJECT)
+  await window.getByPlaceholder('Workstream name').fill(PROJECT)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: PROJECT })).toBeVisible()
 
@@ -85,7 +85,7 @@ test('saves URLs as project context, hands them to project sessions, and keeps t
 
   // After a restart the saved link is still there.
   const second = await launch()
-  await second.window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await second.window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   // The Projects page lists the project with its date ("Docs project Nov 9"); the sidebar row is the bare name.
   await second.window.getByTestId('project-card').filter({ hasText: PROJECT }).click()
   await openProjectPanel(second.window, 'library')

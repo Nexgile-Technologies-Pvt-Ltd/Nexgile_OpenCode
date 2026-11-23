@@ -58,14 +58,14 @@ describe('status board keeper (ART-47)', () => {
     expect(id).toBeTruthy()
     expect(readThreadsIndex(root, config.slug).statusBoardId).toBe(id)
     const board = (await service.get({ id: WS, rootPath: root }, id))!
-    expect(board).toMatchObject({ type: 'html', name: 'Project status', pinned: true, owner: { kind: 'coordinator', projectId: config.id, sessionId: 'coord-1' } })
+    expect(board).toMatchObject({ type: 'html', name: 'Workstream status', pinned: true, owner: { kind: 'coordinator', projectId: config.id, sessionId: 'coord-1' } })
     expect(board.provenance).toMatchObject({ place: 'project-chat', projectId: config.id })
     expect((await rows(id)).map(r => [r.id, (r.data as { state: string }).state])).toEqual([['a', 'Working'], ['b', 'Queued']])
     // Kept again: the same board, no second one
     expect(await keeper.keep(WS, config.id)).toBe(id)
     expect(await service.list({ id: WS, rootPath: root })).toHaveLength(1)
     expect(isProjectStatusBoard(root, board)).toBe(true)
-    expect(shownStatusBoard(root, config)).toEqual({ id, name: 'Project status' })
+    expect(shownStatusBoard(root, config)).toEqual({ id, name: 'Workstream status' })
   })
 
   it('follows a stopped thread without a coordinator turn, and drops a thread that is gone', async () => {

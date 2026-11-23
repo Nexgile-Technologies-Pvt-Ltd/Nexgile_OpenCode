@@ -5,7 +5,7 @@
  *   account memory.
  * - The project's memory entries with Edit and Delete: an edit changes what the next
  *   session in the project receives.
- * - "Clear project memory" asks first, then empties it.
+ * - "Clear workstream memory" asks first, then empties it.
  * - One project's memory never reaches another project's sessions or page.
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
@@ -42,10 +42,10 @@ function workspaceRoot(configDir: string, home: string): string {
 
 /** Create a project (working in `home`/name) from the Projects page and return its folder. */
 async function createProject(app: ElectronApplication, window: Page, root: string, home: string, name: string): Promise<string> {
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   await useExistingFolder(app, window, join(home, name))
-  await window.getByPlaceholder('Project name').fill(name)
+  await window.getByPlaceholder('Workstream name').fill(name)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name })).toBeVisible()
   const projectsDir = join(root, 'projects')
@@ -59,7 +59,7 @@ async function createProject(app: ElectronApplication, window: Page, root: strin
 }
 
 async function openProject(window: Page, name: string): Promise<void> {
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   await window.getByTestId('project-card').filter({ hasText: name }).click()
   await expect(window.getByRole('heading', { name })).toBeVisible()
 }
@@ -77,7 +77,7 @@ async function sessionInProject(window: Page, project: string, prompt: string): 
 }
 
 const entry = (window: Page, text: string) =>
-  window.getByRole('list', { name: 'Project memory' }).getByRole('listitem').filter({ hasText: text })
+  window.getByRole('list', { name: 'Workstream memory' }).getByRole('listitem').filter({ hasText: text })
 
 test('the project page shows, edits, deletes and clears project memory and turns account memory off (PRJ-03)', async ({ launch, profile }) => {
   test.setTimeout(300_000)
@@ -102,7 +102,7 @@ test('the project page shows, edits, deletes and clears project memory and turns
   await expect(entry(window, 'Use the staging account')).toContainText('Decision')
   await expect(entry(window, 'Use the staging account')).toContainText("from session 'Explore login'")
   await expect(entry(window, 'The consent page')).toContainText('Gotcha')
-  await expect(window.getByRole('list', { name: 'Project memory' }).getByText('BETA-ONLY')).toHaveCount(0)
+  await expect(window.getByRole('list', { name: 'Workstream memory' }).getByText('BETA-ONLY')).toHaveCount(0)
   const useAccount = window.getByRole('switch', { name: 'Use account memory' })
   await expect(useAccount).toBeChecked()
   await window.screenshot({ path: test.info().outputPath('project-memory.png') })
@@ -151,13 +151,13 @@ test('the project page shows, edits, deletes and clears project memory and turns
   await openProjectSettings(window, 'memory')
   await expect(entry(window, 'The consent page')).toBeVisible()
   const confirm = window.getByTestId('confirm-dialog')
-  await window.getByRole('button', { name: 'Clear project memory' }).click()
+  await window.getByRole('button', { name: 'Clear workstream memory' }).click()
   await expect(confirm).toContainText('Clear all memory of Alpha?')
   await confirm.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(confirm).toHaveCount(0)
   await expect(entry(window, 'The consent page')).toBeVisible()
-  await window.getByRole('button', { name: 'Clear project memory' }).click()
-  await confirm.getByRole('button', { name: 'Clear project memory', exact: true }).click()
+  await window.getByRole('button', { name: 'Clear workstream memory' }).click()
+  await confirm.getByRole('button', { name: 'Clear workstream memory', exact: true }).click()
   await expect(window.getByText('Nothing remembered yet.', { exact: false })).toBeVisible()
   expect(readFileSync(join(alphaDir, 'MEMORY.md'), 'utf-8')).toBe('')
   // Beta's memory is untouched.

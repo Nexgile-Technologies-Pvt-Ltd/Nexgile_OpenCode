@@ -37,7 +37,7 @@ export async function closeProjectPanel(window: Page): Promise<void> {
   const panel = window.getByTestId('project-panel')
   if (!(await panel.isVisible())) return
   const close = panel.getByTestId('project-panel-close').or(panel.getByTestId('threads-panel-close')).or(panel.getByTestId('thread-pane-close'))
-    .or(panel.getByTestId('artifact-side-panel').getByRole('button', { name: 'Close artifact' }))
+    .or(panel.getByTestId('artifact-side-panel').getByRole('button', { name: 'Close creation' }))
   await close.first().click()
   await expect(panel).toBeHidden()
 }
@@ -73,7 +73,7 @@ export async function removeProjectFolder(window: Page): Promise<void> {
   const general = window.getByTestId('project-settings-page-general')
   await general.getByPlaceholder('/absolute/path/to/folder').fill('')
   await general.getByRole('button', { name: 'Save', exact: true }).first().click()
-  await expect(window.getByText('Project saved')).toBeVisible()
+  await expect(window.getByText('Workstream saved')).toBeVisible()
   await closeProjectSettings(window)
 }
 

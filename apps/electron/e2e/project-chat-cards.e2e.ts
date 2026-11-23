@@ -118,8 +118,8 @@ function threadsOf(root: string): Array<{ title: string; task: string; waitsFor:
 
 async function openShop(app: ElectronApplication, window: Page, folder: string, startPolicy: 'start' | 'propose'): Promise<void> {
   await window.evaluate(() => (window as any).electronAPI.threads.setSettings({ exploreOnFirstOpen: false }))
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()

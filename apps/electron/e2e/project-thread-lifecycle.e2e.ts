@@ -91,8 +91,8 @@ async function readyProject(app: ElectronApplication, window: Page, home: string
   const folder = join(home, 'code', 'shop')
   mkdirSync(folder, { recursive: true })
   writeFileSync(join(folder, 'README.md'), '# shop\n')
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
@@ -105,7 +105,7 @@ async function readyProject(app: ElectronApplication, window: Page, home: string
 
 /** Opens the project "shop" from the Projects page. */
 async function openShop(window: Page): Promise<void> {
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   await window.getByTestId('project-card').filter({ hasText: 'shop' }).click()
   // A fresh window opens a project on its Sessions tab.
   await closeProjectPanel(window)
@@ -163,7 +163,7 @@ test('quitting the app mid-thread and reopening resumes the thread; Pause in the
   // The project's Pause and Resume are in the pane's More actions
   await pane.getByTestId('thread-pane-more').click()
   await window.getByTestId('thread-pane-pause-project').click()
-  await expect(pane.locator('[data-thread-state]')).toHaveText('Stopped: the project is paused', { timeout: 30_000 })
+  await expect(pane.locator('[data-thread-state]')).toHaveText('Stopped: the workstream is paused', { timeout: 30_000 })
   await pane.getByTestId('thread-pane-more').click()
   await expect(window.getByTestId('thread-pane-resume-project')).toBeVisible()
   await screenshot(window, 'thr23-3-paused-from-the-pane')
@@ -181,7 +181,7 @@ test('quitting the app mid-thread and reopening resumes the thread; Pause in the
   await closeProjectPanel(window)
 
   // ── Away from the project's page, the coordinator's post is a notification ──
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   await expect(window.getByTestId('project-chat')).toHaveCount(0)
   finish()
   await expect.poll(async () => (await recentNotifications(app)).find(n => n.body.includes('The coordinator posted in the project chat: The long job is done.')), { timeout: 90_000 })
@@ -206,10 +206,10 @@ test('a second window shows the project read-only until the first closes (THR-23
   const second = await opened
   await second.waitForLoadState('domcontentloaded')
   await openShop(second)
-  await expect(second.getByTestId('project-running-elsewhere')).toHaveText('Running in another window: this window shows the project read-only until that window closes.')
+  await expect(second.getByTestId('project-running-elsewhere')).toHaveText('Running in another window: this window shows the workstream read-only until that window closes.')
   const box = second.getByTestId('project-chat-input')
   await expect(box).toBeDisabled()
-  await expect(box).toHaveAttribute('placeholder', 'This project is running in another window. Nothing typed here is sent.')
+  await expect(box).toHaveAttribute('placeholder', 'This workstream is running in another window. Nothing typed here is sent.')
   // Nothing sent from here reaches the project.
   const refused = await second.evaluate(async () => {
     const api = (window as unknown as { electronAPI: any }).electronAPI

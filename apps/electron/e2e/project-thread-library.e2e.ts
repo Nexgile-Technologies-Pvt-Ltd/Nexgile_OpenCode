@@ -100,8 +100,8 @@ test('a file a thread delivers appears in the Library with its thread, and the l
 
   const folder = join(profile.home, 'code', 'shop')
   mkdirSync(folder, { recursive: true })
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
@@ -170,8 +170,8 @@ test('a thread reporting the same file again keeps its versions in the Library (
 
   const folder = join(profile.home, 'code', 'shop')
   mkdirSync(folder, { recursive: true })
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()

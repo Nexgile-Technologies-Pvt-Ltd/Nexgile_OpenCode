@@ -71,10 +71,10 @@ test('Scheduled tasks tab: schedule in words, Run now, Edit, History, templates,
   const { app, window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
 
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   await useExistingFolder(app, window, join(profile.home, PROJECT))
-  await window.getByPlaceholder('Project name').fill(PROJECT)
+  await window.getByPlaceholder('Workstream name').fill(PROJECT)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: PROJECT })).toBeVisible()
   // Without a folder each run is a session of the project (with one, a thread: project-scheduled-threads)
@@ -128,7 +128,7 @@ test('Scheduled tasks tab: schedule in words, Run now, Edit, History, templates,
   await expect(window).toHaveURL(new RegExp(runSession.id))
 
   // Edit changes the prompt and schedule in place: same id, same project, still on.
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   await window.getByTestId('project-card').filter({ hasText: PROJECT }).click()
   await openProjectPanel(window, 'schedules')
   const [firstSaved] = readSchedules(profile.configDir)

@@ -256,8 +256,8 @@ test("ART-40: a comment on a thread's artifact goes to that thread, not the proj
     git(folder, ['add', '.'])
     git(folder, ['commit', '-qm', 'init'])
 
-    await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-    await window.getByRole('button', { name: 'New project' }).first().click()
+    await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+    await window.getByRole('button', { name: 'New workstream' }).first().click()
     const dialog = window.getByRole('dialog')
     await app.evaluate(({ dialog }, filePaths) => {
       dialog.showOpenDialog = (async () => ({ canceled: false, filePaths })) as typeof dialog.showOpenDialog

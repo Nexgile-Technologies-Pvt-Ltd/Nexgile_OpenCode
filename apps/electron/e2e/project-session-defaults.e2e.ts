@@ -60,10 +60,10 @@ test('"New session in {project}" starts with the project\'s defaults; changing t
   writeFileSync(configPath, JSON.stringify(config, null, 2))
 
   const { app, window, pageErrors } = await launch()
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   await useExistingFolder(app, window, join(profile.home, 'Research'))
-  await window.getByPlaceholder('Project name').fill('Research')
+  await window.getByPlaceholder('Workstream name').fill('Research')
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: 'Research' })).toBeVisible()
   await openProjectSettings(window, 'general')
@@ -113,7 +113,7 @@ test('"New session in {project}" starts with the project\'s defaults; changing t
   await screenshot(window, 'prj09-3-outside-project')
 
   // Change the project's defaults: back to the workspace's connection, Low, Execute.
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   await window.getByTestId('project-card').filter({ hasText: 'Research' }).click()
   await expect(window.getByRole('heading', { name: 'Research' })).toBeVisible()
   await openProjectSettings(window, 'general')

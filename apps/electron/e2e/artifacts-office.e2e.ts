@@ -131,7 +131,7 @@ test('ART-44: Office files a turn wrote get cards, preview in the app and save a
   await expect(window.getByTestId('deliverable-reveal')).toBeVisible()
   await window.screenshot({ path: test.info().outputPath('art44-docx.png') })
   await window.getByTestId('deliverable-save-artifact').click()
-  await expect(window.getByText('Saved as an artifact')).toBeVisible()
+  await expect(window.getByText('Saved as a creation')).toBeVisible()
   const artifacts = await listArtifacts(window)
   expect(artifacts).toHaveLength(1)
   expect(artifacts[0]!.type).toBe('doc')

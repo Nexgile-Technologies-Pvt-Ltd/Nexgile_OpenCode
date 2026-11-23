@@ -122,7 +122,7 @@ test('inline visuals: chart with hover, Save as artifact twice is v2, timeline a
 
     // Save as artifact on the chart: a data artifact with the same chart
     const dialog = window.getByTestId('save-artifact-dialog')
-    await chart.getByRole('button', { name: 'Save as artifact' }).click()
+    await chart.getByRole('button', { name: 'Save as creation' }).click()
     await expect(dialog).toHaveAttribute('data-type', 'data')
     await expect(window.getByTestId('save-artifact-name')).toHaveValue('Plan prices')
     await window.getByTestId('save-artifact-confirm').click()
@@ -136,7 +136,7 @@ test('inline visuals: chart with hover, Save as artifact twice is v2, timeline a
     expect(dashboard.tiles).toEqual([{ kind: 'chart', chart: 'bar', title: 'Plan prices', labels: ['Basic', 'Team', 'Business'], series: [{ name: 'USD a month', values: [8, 20, 45] }] }])
 
     // ... saving it again makes v2 of the same artifact, never a second one
-    await chart.getByRole('button', { name: 'Save as artifact' }).click()
+    await chart.getByRole('button', { name: 'Save as creation' }).click()
     await expect(window.getByTestId('save-artifact-confirm')).toHaveText('Save version 2')
     await window.getByTestId('save-artifact-confirm').click()
     await expect.poll(async () => (await call<Saved[]>(window, 'listArtifacts', ws)).find(a => a.id === saved!.id)?.currentVersion).toBe(2)

@@ -42,10 +42,10 @@ function workspaceRoot(configDir: string, home: string): string {
 
 /** Create a project working in `home`/name from the Projects page. */
 async function createProject(app: ElectronApplication, window: Page, home: string, name: string): Promise<void> {
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   await useExistingFolder(app, window, join(home, name))
-  await window.getByPlaceholder('Project name').fill(name)
+  await window.getByPlaceholder('Workstream name').fill(name)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name })).toBeVisible()
 }
@@ -97,7 +97,7 @@ test('Chat, Threads and Overview show with Threads on, and hide with their comma
 
   const second = await launch()
   window = second.window
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   await window.getByTestId('project-card').filter({ hasText: 'Shop' }).click()
   await expect(window.getByRole('heading', { name: 'Shop' })).toBeVisible()
   await expect(window.locator('[data-chat-kind="thread-card"]')).toContainText('Health endpoint')
@@ -158,7 +158,7 @@ test('App start-up does not change with 10 projects that have thread records (TH
     for (let i = 0; i < 3; i++) {
       const started = performance.now()
       const running = await launch()
-      await expect(running.window.getByRole('button', { name: 'Projects', exact: true }).first()).toBeVisible()
+      await expect(running.window.getByRole('button', { name: 'Workstreams', exact: true }).first()).toBeVisible()
       times.push(performance.now() - started)
       expect(running.pageErrors).toEqual([])
       await running.app.close()

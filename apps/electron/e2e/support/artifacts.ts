@@ -445,7 +445,7 @@ export async function openPageByName(window: Page, name: string): Promise<void> 
   }, name)
   if (!slug) throw new Error(`No page named "${name}"`)
   await navigateTo(window, `pages/page/${slug}`)
-  await expect(window.getByRole('button', { name: 'Back to artifacts', exact: true }).first()).toBeVisible()
+  await expect(window.getByRole('button', { name: 'Back to creations', exact: true }).first()).toBeVisible()
 }
 
 /** Opens the Artifacts gallery (ART-27 #260) and returns its root. */

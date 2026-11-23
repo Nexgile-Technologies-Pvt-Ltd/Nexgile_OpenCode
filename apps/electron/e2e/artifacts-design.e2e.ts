@@ -245,8 +245,8 @@ test('document chrome and the four states: names, axe and baselines in light and
     expect(await chrome.getByRole('heading').evaluate(el => getComputedStyle(el).fontFamily)).toContain('Fraunces')
     expect(await chrome.evaluate(el => getComputedStyle(el).backgroundColor)).toBe(PAPER[theme])
 
-    await expect(window.getByTestId(`artifact-state-loading-${theme}`).getByRole('status', { name: 'Loading the artifact' })).toBeVisible()
-    const invalid = window.getByTestId(`artifact-state-invalid-${theme}`).getByRole('alert', { name: 'This artifact could not be shown' })
+    await expect(window.getByTestId(`artifact-state-loading-${theme}`).getByRole('status', { name: 'Loading the creation' })).toBeVisible()
+    const invalid = window.getByTestId(`artifact-state-invalid-${theme}`).getByRole('alert', { name: 'This creation could not be shown' })
     await expect(invalid).toBeVisible()
     await expect(invalid.getByLabel('Source')).toContainText('Dough --> Proof -->')
     await expect(window.getByTestId(`artifact-state-empty-${theme}`).getByRole('region', { name: 'Nothing to show yet' })).toBeVisible()

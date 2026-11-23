@@ -2,7 +2,7 @@
  * ART-16 (#249): the artifact viewer. Seeded artifacts open in the full page view with the
  * header; an unknown type shows the designed state; an update while the view is open shows in
  * place within a second without losing scroll, and on an older version shows the "newer"
- * banner; rename persists; delete asks first and leaves "This artifact was deleted" with a link
+ * banner; rename persists; delete asks first and leaves "This creation was deleted" with a link
  * back; every header control is named and reachable; axe passes in the artifact's light and dark.
  */
 
@@ -163,7 +163,7 @@ test('ART-16: rename persists; delete confirms and leaves the deleted state with
   }, { ws, id })
   expect(stored).toBe('Q3 review notes')
   // The gallery list shows the new name too
-  await window.getByRole('button', { name: 'Back to artifacts' }).first().click()
+  await window.getByRole('button', { name: 'Back to creations' }).first().click()
   const renamedCard = window.getByTestId('artifacts-gallery').getByTestId('artifact-gallery-name').getByText('Q3 review notes', { exact: true })
   await expect(renamedCard).toBeVisible()
   await renamedCard.click()
@@ -171,17 +171,17 @@ test('ART-16: rename persists; delete confirms and leaves the deleted state with
   const view = window.getByTestId('artifact-view')
   await view.getByRole('button', { name: 'More' }).click()
   await window.getByRole('menuitem', { name: 'Delete' }).click()
-  const dialog = window.getByRole('dialog', { name: 'Delete this artifact?' })
+  const dialog = window.getByRole('dialog', { name: 'Delete this creation?' })
   await expect(dialog).toBeVisible()
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(window.getByTestId('artifact-view')).toBeVisible()
 
   await view.getByRole('button', { name: 'More' }).click()
   await window.getByRole('menuitem', { name: 'Delete' }).click()
-  await window.getByRole('dialog', { name: 'Delete this artifact?' }).getByRole('button', { name: 'Delete' }).click()
+  await window.getByRole('dialog', { name: 'Delete this creation?' }).getByRole('button', { name: 'Delete' }).click()
   const gone = window.getByTestId('artifact-view-gone')
-  await expect(gone).toContainText('This artifact was deleted')
-  await gone.getByRole('button', { name: 'Back to artifacts' }).click()
+  await expect(gone).toContainText('This creation was deleted')
+  await gone.getByRole('button', { name: 'Back to creations' }).click()
   await expect(window.getByTestId('artifacts-gallery')).toBeVisible()
   expect(pageErrors).toEqual([])
 })
@@ -424,12 +424,12 @@ test('ART-16: header controls are named and keyboard reachable; fullscreen leave
   await expect(window.getByTestId('artifact-version-label')).toHaveText('v2 of 2')
 
   const view = window.getByTestId('artifact-view')
-  const names = ['Back to artifacts', 'Rename Accessible launch plan', 'Previous version', 'Copy', 'Download', 'Export', 'Pin', 'More', 'Full screen', 'Fit', '100%']
+  const names = ['Back to creations', 'Rename Accessible launch plan', 'Previous version', 'Copy', 'Download', 'Export', 'Pin', 'More', 'Full screen', 'Fit', '100%']
   for (const name of names) {
     await expect(view.getByRole('button', { name, exact: true }).first()).toBeVisible()
   }
   // Tab walks the header controls in order, from the back button
-  await view.getByRole('button', { name: 'Back to artifacts' }).focus()
+  await view.getByRole('button', { name: 'Back to creations' }).focus()
   const reached: string[] = []
   for (let i = 0; i < 12; i++) {
     await window.keyboard.press('Tab')

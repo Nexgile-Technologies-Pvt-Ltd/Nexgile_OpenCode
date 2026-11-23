@@ -727,7 +727,8 @@ describe('SAFE_MODE_CONFIG', () => {
   });
 
   it('should have display properties', () => {
-    expect(SAFE_MODE_CONFIG.displayName).toBe('Explore');
+    // The read-only level carries Claude Code's name since 2026-11-23 (it was Explore)
+    expect(SAFE_MODE_CONFIG.displayName).toBe('Plan');
     expect(SAFE_MODE_CONFIG.shortcutHint).toBe('SHIFT+TAB');
   });
 });

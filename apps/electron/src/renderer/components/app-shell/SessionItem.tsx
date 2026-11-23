@@ -326,7 +326,7 @@ export function SessionItem({
           <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-accent-solid" />
           <span className="sr-only">{t("session.unreadIndicator")}</span>
           {item.isFlagged ? (
-            <Flag className="size-3.5 text-info" aria-label={t("sidebar.flagged")} />
+            <Flag className="size-3.5 text-info" aria-label={t("sidebar.favorite")} />
           ) : item.lastMessageAt ? (
             formatShortAge(item.lastMessageAt)
           ) : null}
@@ -339,7 +339,7 @@ export function SessionItem({
           {chatMatchCount}
         </span>
       ) : item.isFlagged ? (
-        <Flag className="size-3.5 text-info" aria-label={t("sidebar.flagged")} />
+        <Flag className="size-3.5 text-info" aria-label={t("sidebar.favorite")} />
       ) : item.lastMessageAt ? (
         <span>
           {formatShortAge(item.lastMessageAt)}

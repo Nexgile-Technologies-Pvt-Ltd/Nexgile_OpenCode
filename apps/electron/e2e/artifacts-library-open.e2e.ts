@@ -100,10 +100,10 @@ test('ART-02: Library opens HTML rendered (sandboxed, no network) and Office fil
   copyFileSync(join(FIXTURES, 'deck.pptx'), join(material, 'deck.pptx'))
   writeFileSync(join(material, 'broken.docx'), 'this is not a Word file')
 
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   await useExistingFolder(app, window, work)
-  await window.getByPlaceholder('Project name').fill('Deliveries')
+  await window.getByPlaceholder('Workstream name').fill('Deliveries')
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: 'Deliveries' })).toBeVisible()
 

@@ -212,7 +212,7 @@ export function TaskTile({
               <span />
             )}
             {task.isFlagged && (
-              <Flag className="size-3.5 shrink-0 fill-current text-info" role="img" aria-label={t('sidebar.flagged')} />
+              <Flag className="size-3.5 shrink-0 fill-current text-info" role="img" aria-label={t('sidebar.favorite')} />
             )}
           </div>
         )}

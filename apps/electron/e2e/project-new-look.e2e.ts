@@ -24,10 +24,10 @@ test.afterEach(async () => {
 })
 
 async function newProject(app: ElectronApplication, window: Page, home: string, name: string): Promise<void> {
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   await useExistingFolder(app, window, join(home, name))
-  await window.getByPlaceholder('Project name').fill(name)
+  await window.getByPlaceholder('Workstream name').fill(name)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name })).toBeVisible()
 }
@@ -51,7 +51,7 @@ test('each new project starts with its own icon and its own bright colour', asyn
   await completeOnboardingWithFakeLlm(window, llm)
   for (const name of NAMES) await newProject(app, window, profile.home, name)
 
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   await expect(window.getByTestId('project-card')).toHaveCount(NAMES.length)
   const cards = await looks(window, 'project-card')
   expect(Object.keys(cards).sort()).toEqual([...NAMES].sort())

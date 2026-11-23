@@ -69,9 +69,9 @@ exit 2
 }
 
 async function openNewProject(window: Page): Promise<void> {
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
-  await expect(window.getByRole('dialog').getByRole('heading', { name: 'New project' })).toBeVisible()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
+  await expect(window.getByRole('dialog').getByRole('heading', { name: 'New workstream' })).toBeVisible()
 }
 
 test.skip(process.platform === 'win32', 'the stand-in gh is a shell script')
@@ -91,7 +91,7 @@ test('gh check says what to do and passes after sign-in; a project with one repo
   await answerOpenDialog(app, [repo])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
   await dialog.getByRole('button', { name: 'Choose folder…' }).click()
-  await expect(dialog.getByPlaceholder('Project name')).toHaveValue('shop')
+  await expect(dialog.getByPlaceholder('Workstream name')).toHaveValue('shop')
 
   // Ticked to start with.
   const prs = dialog.getByRole('switch', { name: 'Threads open pull requests on GitHub' })
@@ -123,7 +123,7 @@ test('gh check says what to do and passes after sign-in; a project with one repo
   expect(project).toMatchObject({ name: 'shop', threadsOpenPullRequests: true })
 
   // The Projects page: no threads yet, then what its threads do.
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   const card = window.getByTestId('project-card').filter({ hasText: 'shop' })
   await expect(card.getByTestId('project-threads-line')).toHaveText('· No threads yet')
   const at = new Date().toISOString()
@@ -140,8 +140,8 @@ test('gh check says what to do and passes after sign-in; a project with one repo
   }))
   // Leave the page and come back: it reads the counts again. (Not through the project's own page:
   // opening it starts its threads, and finds the seeded "running" one cut off, THR-04.)
-  await window.getByRole('button', { name: 'Artifacts', exact: true }).first().click()
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Creations', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   await expect(card.getByTestId('project-threads-line')).toHaveText('· 1 working · 1 needs you')
   await screenshot(window, 'thr02-4-project-row')
 })
@@ -168,7 +168,7 @@ test('unticked, no gh check runs; a half-filled form keeps a Draft row with the 
   await expect(beforeYouStart).toHaveCount(0)
 
   // Half filled, then closed: a Draft row.
-  await dialog.getByPlaceholder('Project name').fill('Half done')
+  await dialog.getByPlaceholder('Workstream name').fill('Half done')
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(dialog).toBeHidden()
   const draftCard = window.getByTestId('project-draft-card')
@@ -177,7 +177,7 @@ test('unticked, no gh check runs; a half-filled form keeps a Draft row with the 
 
   // Resumed, the switch is still off; with its folder picked, Create keeps it.
   await draftCard.getByRole('button', { name: 'Resume draft Half done' }).click()
-  await expect(dialog.getByPlaceholder('Project name')).toHaveValue('Half done')
+  await expect(dialog.getByPlaceholder('Workstream name')).toHaveValue('Half done')
   await expect(dialog.getByRole('switch', { name: 'Threads open pull requests on GitHub' })).not.toBeChecked()
   const folder = join(profile.home, 'half-done')
   mkdirSync(folder, { recursive: true })

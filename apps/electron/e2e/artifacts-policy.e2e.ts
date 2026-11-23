@@ -279,8 +279,8 @@ test('in a project: the thread names its artifacts in its report and the coordin
 
   const folder = join(profile.home, 'code', 'launch')
   mkdirSync(folder, { recursive: true })
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
