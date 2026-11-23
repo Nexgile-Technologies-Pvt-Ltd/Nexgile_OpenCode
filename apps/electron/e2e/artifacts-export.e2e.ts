@@ -209,7 +209,7 @@ test('ART-36: Export menu to the Library and a folder, Copy, and a version with 
   await shot(window, 'art36-export-menu')
   await window.getByTestId('artifact-export-to-library').click()
   await window.locator('[data-export-library-id="doc-docx"]').click()
-  await expect(window.getByText('Added Launch plan.docx to the project\'s Library').first()).toBeVisible({ timeout: 60_000 })
+  await expect(window.getByText('Added Launch plan.docx to the workstream\'s Library').first()).toBeVisible({ timeout: 60_000 })
   const slug = await window.evaluate(async ({ ws, projectId }) => {
     const api = (globalThis as unknown as { electronAPI: Api }).electronAPI
     const projects = (await api.getProjects(ws)) as Array<{ config: { id: string; slug: string } }>

@@ -128,6 +128,7 @@ export {
 // UI primitives
 export {
   Spinner,
+  StarSpinner,
   LoadingIndicator,
   SimpleDropdown,
   SimpleDropdownItem,

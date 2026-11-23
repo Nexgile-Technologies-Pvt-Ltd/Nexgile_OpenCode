@@ -51,17 +51,17 @@ test('creates a schedule on a project page, runs it on its cron in that project,
   await completeOnboardingWithFakeLlm(window, llm)
 
   // A project to schedule work in.
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   await useExistingFolder(app, window, join(profile.home, PROJECT))
-  await window.getByPlaceholder('Project name').fill(PROJECT)
+  await window.getByPlaceholder('Workstream name').fill(PROJECT)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: PROJECT })).toBeVisible()
   // Without a folder each run is a session of the project (with one, a thread: project-scheduled-threads)
   await removeProjectFolder(window)
 
   await openProjectPanel(window, 'schedules')
-  await expect(window.getByText('No scheduled tasks in this project yet.')).toBeVisible()
+  await expect(window.getByText('No scheduled tasks in this workstream yet.')).toBeVisible()
 
   // An impossible schedule is refused with the reason, and nothing is saved.
   await window.getByRole('button', { name: 'New scheduled task' }).click()
@@ -118,7 +118,7 @@ test('creates a schedule on a project page, runs it on its cron in that project,
   // Deleting it (after confirming) removes it from the project and the file.
   await window.getByRole('button', { name: `Delete ${TASK}` }).click()
   await window.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click()
-  await expect(window.getByText('No scheduled tasks in this project yet.')).toBeVisible()
+  await expect(window.getByText('No scheduled tasks in this workstream yet.')).toBeVisible()
   await expect.poll(() => readSchedules(profile.configDir).length).toBe(0)
 
   expect(pageErrors).toEqual([])

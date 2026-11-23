@@ -93,7 +93,7 @@ test('ART-15: the starter templates open in the Pages viewer', async ({ launch }
     const frame = window.frameLocator(`iframe[title="${names[name]}"]`)
     await expect(frame.getByRole('heading', { level: 1 })).toBeVisible()
     await window.screenshot({ path: test.info().outputPath(`viewer-${name}.png`) })
-    await window.getByRole('button', { name: 'Back to artifacts', exact: true }).click()
+    await window.getByRole('button', { name: 'Back to creations', exact: true }).click()
     await expect(window.getByTestId('artifacts-gallery')).toBeVisible()
   }
   expect(pageErrors).toEqual([])

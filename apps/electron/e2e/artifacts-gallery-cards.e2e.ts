@@ -236,7 +236,7 @@ test('ART-28: thumbnails are captured per version, light and dark, and the galle
     expect(await section.locator('[data-artifact-type="html"] img').getAttribute('src')).toBe(expectedSrc)
 
     // Badges
-    await expect(section.locator('[data-artifact-type="html"] [data-badge="pinned"]')).toHaveText('Pinned')
+    await expect(section.locator('[data-artifact-type="html"] [data-badge="pinned"]')).toHaveText('Favorite')
     await expect(section.locator('[data-artifact-type="slides"] [data-badge="shared"]')).toHaveText('Shared')
     await expect(section.locator('[data-artifact-type="whiteboard"] [data-badge="beta"]')).toHaveText('Beta')
   }
@@ -307,7 +307,7 @@ test('ART-28: 100 cards in the gallery queue their captures one at a time and sc
   })
 
   await window.reload()
-  await window.getByRole('button', { name: 'Artifacts', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Creations', exact: true }).first().click()
   await expect(window.getByTestId('artifacts-gallery-count')).toHaveText('100')
   const items = window.getByTestId('artifacts-gallery').getByTestId('artifacts-gallery-item')
   await expect(items.first()).toBeVisible()

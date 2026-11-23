@@ -45,10 +45,10 @@ test('PRJ-11: a chosen icon shows in the sidebar, on the Projects page and in th
   const { app, window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
 
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   await useExistingFolder(app, window, join(profile.home, PROJECT))
-  await window.getByPlaceholder('Project name').fill(PROJECT)
+  await window.getByPlaceholder('Workstream name').fill(PROJECT)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: PROJECT })).toBeVisible()
   // A new project starts with an icon of its own: a "Shop" gets the cart its name suggests
@@ -68,7 +68,7 @@ test('PRJ-11: a chosen icon shows in the sidebar, on the Projects page and in th
   await expect(picker.getByRole('radio', { name: 'Rocket' })).toHaveAttribute('aria-checked', 'true')
   await window.getByRole('button', { name: EMERALD, exact: true }).click()
   await general.getByRole('button', { name: 'Save', exact: true }).first().click()
-  await expect(window.getByText('Project saved')).toBeVisible()
+  await expect(window.getByText('Workstream saved')).toBeVisible()
   expect(projectConfig(profile.configDir)).toMatchObject({ icon: 'rocket', color: EMERALD })
 
   // Project header
@@ -80,12 +80,12 @@ test('PRJ-11: a chosen icon shows in the sidebar, on the Projects page and in th
   await closeProjectSettings(window)
 
   // Projects page card, and the sidebar's Pinned row (as in Claude, a project is pinned until unpinned)
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   const card = window.getByTestId('project-card').filter({ hasText: PROJECT })
   await expect(card.locator('[data-project-icon="rocket"]')).toBeVisible()
   await expect(card.locator('[data-project-icon="rocket"]')).toHaveCSS('color', EMERALD_RGB)
   await card.click({ button: 'right' })
-  await expect(window.getByRole('menuitem', { name: 'Unpin', exact: true })).toBeVisible()
+  await expect(window.getByRole('menuitem', { name: 'Remove from Favorites', exact: true })).toBeVisible()
   await window.keyboard.press('Escape')
   const pinned = window.getByTestId('pinned-project-row').filter({ hasText: PROJECT })
   await expect(pinned.locator('[data-project-icon="rocket"]')).toBeVisible()
@@ -114,16 +114,16 @@ test('PRJ-11: projects made one after another get different icons', async ({ lau
   await completeOnboardingWithFakeLlm(window, llm)
 
   for (const name of ['Notes', 'Ideas', 'Shop']) {
-    await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-    await window.getByRole('button', { name: 'New project' }).first().click()
+    await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+    await window.getByRole('button', { name: 'New workstream' }).first().click()
     await useExistingFolder(app, window, join(profile.home, name))
-    await window.getByPlaceholder('Project name').fill(name)
+    await window.getByPlaceholder('Workstream name').fill(name)
     await window.getByRole('button', { name: 'Create', exact: true }).click()
     await expect(window.getByRole('heading', { name })).toBeVisible()
   }
 
   // Two names that suggest nothing get the first two free icons; "Shop" gets the cart
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   const iconOf = (name: string) => window.getByTestId('project-card').filter({ hasText: name }).locator('[data-project-icon]')
   await expect(iconOf('Notes')).toHaveAttribute('data-project-icon', 'rocket')
   await expect(iconOf('Ideas')).toHaveAttribute('data-project-icon', 'code')

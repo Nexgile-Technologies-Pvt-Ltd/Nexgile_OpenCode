@@ -87,8 +87,8 @@ test('PRJ-07: a project secret reaches a session\'s shell command but no file or
   outFile = join(folder, 'env-out.txt')
 
   // A project on a folder.
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
@@ -110,7 +110,7 @@ test('PRJ-07: a project secret reaches a session\'s shell command but no file or
   // A reserved name is refused on the spot.
   await env.getByRole('button', { name: 'Add variable' }).click()
   await env.getByRole('textbox', { name: 'Name of variable 2' }).fill('PATH')
-  await expect(env.getByText("The app uses this name; a project can't set it")).toBeVisible()
+  await expect(env.getByText("The app uses this name; a workstream can't set it")).toBeVisible()
   await expect(env.getByRole('button', { name: 'Save environment' })).toBeDisabled()
   await env.getByRole('button', { name: 'Remove variable PATH' }).click()
   await env.getByRole('button', { name: 'Save environment' }).click()

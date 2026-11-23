@@ -108,6 +108,7 @@ export async function sendMessage(
     throw new Error(`Session ${sessionId} not found`)
   }
   this.setLastMessageClientId(sessionId, rpcContext?.callerClientId)
+  await this.recoverMissingSessionConnection(sessionId)
   // ART-49: a message from the person other than an Ask to change ends the hold on a selected part
   if (!options?.hidden && !options?.sender && !existingMessageId && !_isAuthRetry) {
     releaseSelectionGuardUnless(sessionId, options?.artifactSelectionId)
@@ -1006,6 +1007,16 @@ export async function sendMessage(
       sendSpan.mark('chat.unexpected_exit')
       sendSpan.end()
       this.onProcessingStopped(sessionId, 'interrupted')
+    }
+    // Some backends clear their busy flag only when their chat iterator closes, after
+    // onProcessingStopped has started. Retry recovery here so the picker is repaired
+    // even when that earlier attempt had to defer until SDK teardown completed.
+    if (!managed.isProcessing && managed.processingGeneration === myGeneration) {
+      try {
+        await this.recoverMissingSessionConnection(sessionId)
+      } catch (error) {
+        sessionLog.warn(`Could not recover connection after SDK teardown for ${sessionId}:`, error)
+      }
     }
   }
 }

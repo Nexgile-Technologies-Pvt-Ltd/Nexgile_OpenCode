@@ -8,7 +8,6 @@ import type { ActivityItem, TodoItem } from '../TurnCard'
 import { isActivityGroup, type ActivityGroup } from '../turn-utils'
 import { ActivityGroupRow } from './ActivityGroupRow'
 import { ActivityRow } from './ActivityRow'
-import { ThinkingRow } from './ThinkingRow'
 import { TodoList } from './TodoList'
 import { CHIP_DESTRUCTIVE, HOVER_REVEAL, SIZE_CONFIG, WORK_LOG_CARD } from './turn-classes'
 import { useRowReveal } from './use-row-reveal'
@@ -82,6 +81,11 @@ export function WorkLogHeader({
   )
 }
 
+/** A commentary with no words yet (the model is about to speak): not a step of the box */
+function isEmptyCommentary(activity: ActivityItem): boolean {
+  return activity.type === 'intermediate' && !activity.parentId && !activity.content?.trim()
+}
+
 export interface WorkLogProps extends WorkLogHeaderProps {
   /** Time-sorted, non-plan activities */
   activities: ActivityItem[]
@@ -93,8 +97,6 @@ export interface WorkLogProps extends WorkLogHeaderProps {
   onOpenActivityDetails?: (activity: ActivityItem) => void
   sessionFolderPath?: string
   displayMode: 'informative' | 'detailed'
-  /** "Thinking..." / "Preparing response..." line at the end of the list */
-  thinkingLabel?: string
   todos?: TodoItem[]
   /** Rows created after the card mounted animate in (false on the card's first render) */
   animateInserts: boolean
@@ -111,13 +113,14 @@ function WorkLogRows({
   onOpenActivityDetails,
   sessionFolderPath,
   displayMode,
-  thinkingLabel,
   animateInserts,
   listRef,
 }: Omit<WorkLogProps, keyof WorkLogHeaderProps | 'todos'>) {
-  const items = groupedActivities ?? activities
+  // An empty commentary still streaming is no step: the live line under the turn says "Thinking…"
+  const shown = activities.filter(activity => !isEmptyCommentary(activity))
+  const items = groupedActivities?.filter(item => isActivityGroup(item) || !isEmptyCommentary(item)) ?? shown
   const rowReveal = useRowReveal(items.length, animateInserts)
-  const isScrollable = activities.length > SIZE_CONFIG.maxVisibleActivities
+  const isScrollable = shown.length > SIZE_CONFIG.maxVisibleActivities
 
   return (
     <div
@@ -126,7 +129,7 @@ function WorkLogRows({
       style={isScrollable ? { maxHeight: SIZE_CONFIG.maxVisibleActivities * SIZE_CONFIG.activityRowHeight } : undefined}
     >
       {groupedActivities
-        ? groupedActivities.map((item, index) =>
+        ? items.map((item, index) =>
             isActivityGroup(item) ? (
               <ActivityGroupRow
                 key={item.parent.id}
@@ -150,7 +153,7 @@ function WorkLogRows({
               />
             )
           )
-        : activities.map((activity, index) => (
+        : shown.map((activity, index) => (
             <ActivityRow
               key={activity.id}
               activity={activity}
@@ -161,10 +164,6 @@ function WorkLogRows({
               {...rowReveal(index)}
             />
           ))}
-      {thinkingLabel && (() => {
-        const reveal = rowReveal(items.length)
-        return <ThinkingRow label={thinkingLabel} className={cn('px-3', reveal?.className)} style={reveal?.style} />
-      })()}
     </div>
   )
 }

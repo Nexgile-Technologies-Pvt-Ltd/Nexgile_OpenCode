@@ -65,7 +65,7 @@ export interface StoredConfig {
   extendedPromptCache?: boolean;  // Use 1h prompt cache TTL instead of 5m (default: false)
   enable1MContext?: boolean;  // Enable 1M context window for supported models (default: false — opt-in; requires Anthropic Tier 4+)
   autoCompactWindow?: number;  // Auto-compact when the context reaches this many tokens (100000–1000000), in Claude and Pi sessions. Unset: each SDK's default, near the model's full window (1M on Opus 5.5)
-  newSessionModelChoice?: 'last' | 'default';  // COW-04: a new chat starts on the last model and effort chosen ('last', unset) or always on the defaults
+  newSessionModelChoice?: 'last' | 'default';  // New chats use Settings defaults unless remembering regular chats' last choice is explicitly enabled.
   lastSessionChoice?: { llmConnection?: string; model?: string; thinkingLevel?: ThinkingLevel; efforts?: Record<string, ThinkingLevel> };  // COW-04: the model and effort last chosen (and the effort per model)
   subagentModel?: SubagentModel;  // Claude: model for subagents whose call names none (never above the session's model). Unset: same as the session
   hookModel?: HookModel;  // Model of prompt and verifier hooks (MSH-13): the connection's fast model (unset) or the session's
@@ -79,6 +79,8 @@ export interface StoredConfig {
   autoModeModel?: string;
   autoModeTimeoutMs?: number;  // How long one check may take before the action asks (2–60 s, default 15 s)
   autoModeEnvironmentNotes?: string;  // Infrastructure the person trusts, shown to the reviewer (capped at 2,000 characters)
+  // The live line's words while the agent works (Settings → Appearance → Working words; Claude Code's spinnerVerbs)
+  spinnerVerbs?: { mode: 'append' | 'replace'; verbs: string[] };
   specDefaultWorkflow?: 'ask' | 'requirements-first' | 'design-first' | 'quick';  // Settings → Modes → New spec workflow (Coding Agent `specDefaultWorkflow`). Unset: ask
   intentDetection?: boolean;  // Smart intent detection: a message read as a question is answered without changes (changes ask first). Default: true
   // Token optimization

@@ -535,7 +535,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   // Session model change handler - persists per-session model and connection
   const handleModelChange = React.useCallback((model: string, connection?: string) => {
     if (activeWorkspaceId) {
-      window.electronAPI.setSessionModel(sessionId, activeWorkspaceId, model, connection)
+      void window.electronAPI.setSessionModel(sessionId, activeWorkspaceId, model, connection)
+        .catch(error => toast.error(error instanceof Error ? error.message : String(error)))
     }
   }, [sessionId, activeWorkspaceId])
 

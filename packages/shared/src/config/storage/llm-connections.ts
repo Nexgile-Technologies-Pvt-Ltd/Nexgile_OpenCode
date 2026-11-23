@@ -227,6 +227,7 @@ export function deleteLlmConnection(slug: string): boolean {
   if (!canDeleteProfile(connections)) return false;
 
   connections.splice(index, 1);
+  if (config.lastSessionChoice?.llmConnection === slug) config.lastSessionChoice = undefined;
 
   // If deleted connection was the default, reset to first remaining or clear
   if (config.defaultLlmConnection === slug) {
@@ -242,6 +243,7 @@ export function deleteLlmConnection(slug: string): boolean {
       const wsConfig = loadWorkspaceConfig(ws.rootPath);
       if (wsConfig?.defaults?.defaultLlmConnection === slug) {
         wsConfig.defaults.defaultLlmConnection = undefined;
+        wsConfig.defaults.model = undefined;
         saveWorkspaceConfig(ws.rootPath, wsConfig);
       }
     }

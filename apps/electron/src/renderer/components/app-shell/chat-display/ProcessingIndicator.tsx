@@ -2,8 +2,10 @@ import * as React from "react"
 import { useTranslation } from "react-i18next"
 import { motion } from "motion/react"
 import { CircleAlert } from "lucide-react"
-import { Spinner } from "@nexgile/ui"
+import { StarSpinner } from "@nexgile/ui"
 import { TWEEN } from "@nexgile/ui/motion"
+import { withEllipsis } from "@nexgile/shared/sessions/spinner-verbs"
+import { rotatingVerb, useSpinnerVerbs } from "@/lib/spinner-verbs"
 
 /**
  * Format elapsed time: "45s" under a minute, "1:02" for 1+ minutes
@@ -25,22 +27,27 @@ interface ProcessingIndicatorProps {
   statusMessage?: string
   /** What the agent is doing now ("Reading math.js", a command's description) */
   activityLabel?: string
+  /** The to-do in progress, by its active form ("Running the tests"): the work between steps */
+  activeTodo?: string
   /** The run is blocked on the person: shown instead of what it is doing */
   waitingFor?: ProcessingWaitingFor
 }
 
 /**
  * ProcessingIndicator - the live line while a turn runs (spec §6.4, visual part): a 28px row
- * with the working spinner on the work log's icon column, the status label in secondary and
- * the elapsed time in tertiary tabular figures. A new label fades in (150ms) in place — no
- * crossfade that waits for the old one to leave.
+ * with a twinkling star (Claude Code's ✻) on the work log's icon column, the status label in
+ * secondary and the elapsed time in tertiary tabular figures. A new label fades in (150ms) in
+ * place — no crossfade that waits for the old one to leave.
  *
- * As in Claude Code it says what is happening: what the agent is doing now ("Editing
- * math.test.js"), or — in the app's amber (info) colour — that it waits for an approval or an answer.
- * It used to cycle random words ("Hmm...", "Cooking..."), which read the same while the run
- * sat on an approval card for half an hour.
+ * As Claude Code's spinner it says what is happening, the work first: the agent's status
+ * (compacting), the step running now ("Editing math.test.js"), the to-do in progress by its active
+ * form ("Running the tests…"), else one of the working words ("Cogitating…", "Noodling…"), a new
+ * random one every few seconds while it works (Settings → Appearance → Working words adds to the
+ * list or replaces it). In the app's amber (info) colour it says instead that
+ * the run waits for an approval or an answer, so no word sits there while a card waits. It is the
+ * turn's only live indicator: the work log box holds no "Thinking…" row of its own.
  */
-export function ProcessingIndicator({ startTime, statusMessage, activityLabel, waitingFor }: ProcessingIndicatorProps) {
+export function ProcessingIndicator({ startTime, statusMessage, activityLabel, activeTodo, waitingFor }: ProcessingIndicatorProps) {
   const { t } = useTranslation()
   const [elapsed, setElapsed] = React.useState(0)
 
@@ -76,14 +83,23 @@ export function ProcessingIndicator({ startTime, statusMessage, activityLabel, w
     )
   }
 
-  // The agent's own status first (compacting…), then what it is doing; thinking shows the timer only
-  const displayMessage = statusMessage || activityLabel
+  // The working word for this moment of the request: a new one every few seconds
+  const words = useSpinnerVerbs()
+  const [mountedAt] = React.useState(() => Date.now())
+  const verb = rotatingVerb(String(startTime ?? mountedAt), elapsed, words)
+
+  // The work first: the agent's own status (compacting…), the step running now, the to-do in
+  // progress; else the request's word
+  const displayMessage = statusMessage
+    || activityLabel
+    || (activeTodo?.trim() ? withEllipsis(activeTodo) : '')
+    || (verb ? withEllipsis(verb) : t('chat.processing.thinking'))
 
   return (
-    <div className="flex min-h-7 min-w-0 items-center gap-2 text-label text-secondary">
-      {/* Spinner on the same column as the work log chevron and row icons */}
+    <div className="flex min-h-7 min-w-0 items-center gap-2 text-label text-secondary" data-testid="processing-indicator">
+      {/* The twinkling star (Claude Code's ✻), on the same column as the work log chevron and row icons */}
       <span className="flex size-4 shrink-0 items-center justify-center">
-        <Spinner className="text-caption text-accent" />
+        <StarSpinner className="text-[15px] text-accent" />
       </span>
       {displayMessage && (
         <motion.span

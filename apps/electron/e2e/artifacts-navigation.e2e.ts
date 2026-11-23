@@ -118,7 +118,7 @@ test('ART-30: the palette finds artifacts, Ctrl+] opens the latest, pins come fi
   await expect(palette.getByRole('option', { name: /Launch plan/ })).toBeVisible()
   // The Artifacts tab: artifacts only
   await search.fill('')
-  await palette.getByRole('tab', { name: 'Artifacts' }).click()
+  await palette.getByRole('tab', { name: 'Creations' }).click()
   await expect(palette.getByRole('option')).toHaveCount(3)
   await expect(palette.getByRole('option').first()).toContainText('Trip budget')
   // Enter opens the viewer
@@ -175,7 +175,7 @@ test('ART-30: the palette finds artifacts, Ctrl+] opens the latest, pins come fi
   await openArtifactsHome(window)
   await expect(galleryItems(window).first()).toHaveAttribute('data-artifact-id', plan.id)
   palette = await openPalette(window)
-  await expect(palette.getByText('Pinned', { exact: true })).toBeVisible()
+  await expect(palette.getByText('Favorites', { exact: true })).toBeVisible()
   await expect(palette.getByRole('option').first()).toContainText('Launch plan')
   await screenshot(window, 'art30-3-pinned')
   await window.keyboard.press('Escape')
@@ -325,8 +325,8 @@ test('ART-30: Open in chat on a thread\'s artifact opens the thread pane at the 
   git(folder, ['add', '.'])
   git(folder, ['commit', '-qm', 'init'])
 
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()

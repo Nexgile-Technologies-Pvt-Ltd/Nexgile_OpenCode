@@ -224,7 +224,7 @@ test('ART-29: with Whiteboard turned off in Settings → Artifacts, its tile and
   await enterWithoutConnection(window)
 
   // Types allowed → Whiteboard off (ART-35)
-  await openSettingsPage(window, 'Artifacts')
+  await openSettingsPage(window, 'Creations')
   await window.getByRole('dialog').getByRole('switch', { name: /^Whiteboard/ }).click()
   await expect(window.getByTestId('artifacts-type-whiteboard')).toHaveAttribute('data-checked', 'false')
   await closeSettings(window)
@@ -241,7 +241,7 @@ test('ART-29: with Whiteboard turned off in Settings → Artifacts, its tile and
   await shot(window, 'art29-whiteboard-off')
 
   // On again: the tile is back
-  await openSettingsPage(window, 'Artifacts')
+  await openSettingsPage(window, 'Creations')
   await window.getByRole('dialog').getByRole('switch', { name: /^Whiteboard/ }).click()
   await expect(window.getByTestId('artifacts-type-whiteboard')).toHaveAttribute('data-checked', 'true')
   await closeSettings(window)
@@ -325,7 +325,7 @@ test('ART-29: Start from a project\'s Artifacts tab, or the gallery filtered to 
   // The gallery filtered to the project: Start makes the chat there too
   await openArtifactsHome(window)
   await window.getByTestId('artifacts-gallery-filter').click()
-  await window.getByRole('menuitem', { name: 'Project' }).click()
+  await window.getByRole('menuitem', { name: 'Workstream' }).click()
   await window.getByRole('menuitemcheckbox', { name: 'Offsite plans' }).click()
   await window.keyboard.press('Escape')
   await window.keyboard.press('Escape')

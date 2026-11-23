@@ -145,9 +145,9 @@ test('Threads commands: Continue a chat as a project, Pause / Resume, and the da
 
   // ── The chat's own menu has Continue as project… too ──
   await window.locator('[data-session-id]').first().click({ button: 'right' })
-  await window.getByRole('menuitem', { name: 'Continue as project…' }).click()
+  await window.getByRole('menuitem', { name: 'Continue as workstream…' }).click()
   await expect(window.getByTestId('chat-to-project-dialog')).toBeVisible()
-  await expect(window.getByTestId('chat-to-project-dialog').getByTestId('chat-to-project-option').first()).toContainText('New project: "Login page"')
+  await expect(window.getByTestId('chat-to-project-dialog').getByTestId('chat-to-project-option').first()).toContainText('New workstream: "Login page"')
   await window.keyboard.press('Escape')
   await expect(window.getByTestId('chat-to-project-dialog')).toBeHidden()
 
@@ -155,12 +155,12 @@ test('Threads commands: Continue a chat as a project, Pause / Resume, and the da
   await runCommand(window, 'continue this chat', 'threads.continueChatAsProject')
   const dialog = window.getByTestId('chat-to-project-dialog')
   await expect(dialog).toBeVisible()
-  await expect(dialog.getByTestId('chat-to-project-option').first()).toContainText('New project: "Login page", with this chat\'s folder')
+  await expect(dialog.getByTestId('chat-to-project-option').first()).toContainText('New workstream: "Login page", with this chat\'s folder')
   await screenshot(window, 'thr24-2-continue-dialog')
   await dialog.getByTestId('chat-to-project-confirm').click()
   await expect(window.getByRole('heading', { name: 'Login page' })).toBeVisible()
   await expect(window.getByTestId('project-chat')).toBeVisible()
-  await expect(window.locator('[data-event="continued_from_chat"]')).toContainText('This project continues the chat "Login page".')
+  await expect(window.locator('[data-event="continued_from_chat"]')).toContainText('This workstream continues the chat "Login page".')
   const project = await window.evaluate(async () => {
     const api = (window as unknown as { electronAPI: any }).electronAPI
     const [workspace] = await api.getWorkspaces()

@@ -116,6 +116,8 @@ export {
   setDelegationAutoApprovals,
   getAutoModeSettings,
   setAutoModeSettings,
+  getSpinnerVerbsSetting,
+  setSpinnerVerbsSetting,
   getRtkEnabled,
   getRtkExcludeCommands,
   setRtkEnabled,

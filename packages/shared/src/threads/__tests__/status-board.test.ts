@@ -112,7 +112,7 @@ describe('status board page and coordinator (ART-47)', () => {
   it('the page declares db, draws rows from it as text, and keeps no thread in its HTML', () => {
     const html = statusBoardPage()
     expect(capabilitiesInContent(html)).toEqual(['db'])
-    expect(html).toContain('<title>Project status</title>')
+    expect(html).toContain('<title>Workstream status</title>')
     expect(html).toContain('db.watch')
     expect(html).toContain('textContent')
     expect(html).not.toContain('innerHTML')

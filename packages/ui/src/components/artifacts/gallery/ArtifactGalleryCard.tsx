@@ -153,7 +153,7 @@ export function ArtifactGalleryCard({ artifact, content, thumbnail, onOpen, now,
   const parts = galleryCardLabelParts(artifact, now, i18n.language)
   const badges = galleryBadges(artifact)
   const badgeLabel = (badge: 'pinned' | 'shared' | 'beta') =>
-    badge === 'pinned' ? t('artifacts.gallery.pinned') : badge === 'shared' ? t('artifacts.gallery.shared') : t('artifacts.gallery.beta')
+    badge === 'pinned' ? t('sidebar.favorite') : badge === 'shared' ? t('artifacts.gallery.shared') : t('artifacts.gallery.beta')
   // Named from its content ("Launch plan, Doc, updated 2 days ago, Pinned"), which starts with the visible name
   const label = [t('artifacts.gallery.cardLabel', { name: parts.name, type: typeLabel(artifact.type), when: parts.when }), ...badges.map(badgeLabel)].join(', ')
 

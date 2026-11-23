@@ -2,7 +2,7 @@ import * as React from 'react'
 import { Check, ChevronDown, ChevronRight, Flag, MessageSquare, Pencil, Play, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAtomValue } from 'jotai'
-import { AnimatedCollapsibleContent, Spinner } from '@nexgile/ui'
+import { AnimatedCollapsibleContent, StarSpinner } from '@nexgile/ui'
 import { DEFAULT_MODEL, getModelShortName } from '@config/models'
 import { cn } from '@/lib/utils'
 import { getProviderIcon } from '@/lib/provider-icons'
@@ -212,7 +212,7 @@ export function TaskTile({
               <span />
             )}
             {task.isFlagged && (
-              <Flag className="size-3.5 shrink-0 fill-current text-info" role="img" aria-label={t('sidebar.flagged')} />
+              <Flag className="size-3.5 shrink-0 fill-current text-info" role="img" aria-label={t('sidebar.favorite')} />
             )}
           </div>
         )}
@@ -231,7 +231,7 @@ export function TaskTile({
 
         {isLive && (
           <span className="flex min-w-0 items-center gap-1.5 text-label-sm text-secondary">
-            <Spinner className="shrink-0 text-label text-accent" />
+            <StarSpinner className="text-label text-accent" />
             <span className="truncate">{t('session.runState.working')}</span>
           </span>
         )}

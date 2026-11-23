@@ -211,6 +211,8 @@ export const CHANNEL_MAP = {
   setDelegationAutoApprovals: invoke(RPC_CHANNELS.settings.SET_DELEGATION_AUTO_APPROVALS),
   getAutoModeSettings: invoke(RPC_CHANNELS.settings.GET_AUTO_MODE),
   setAutoModeSettings: invoke(RPC_CHANNELS.settings.SET_AUTO_MODE),
+  getSpinnerVerbs: invoke(RPC_CHANNELS.settings.GET_SPINNER_VERBS),
+  setSpinnerVerbs: invoke(RPC_CHANNELS.settings.SET_SPINNER_VERBS),
   getSpecDefaultWorkflow: invoke(RPC_CHANNELS.settings.GET_SPEC_DEFAULT_WORKFLOW),
   setSpecDefaultWorkflow: invoke(RPC_CHANNELS.settings.SET_SPEC_DEFAULT_WORKFLOW),
   getNetworkProxySettings: invoke(RPC_CHANNELS.settings.GET_NETWORK_PROXY),

@@ -3,7 +3,7 @@ import { AlertCircle, ChevronRight, CodeXml, Flag, Hand } from "lucide-react"
 import { useActionLabel } from "@/actions"
 import { cn } from "@/lib/utils"
 import { rendererPerf } from "@/lib/perf"
-import { Spinner } from "@nexgile/ui"
+import { StarSpinner } from "@nexgile/ui"
 import { EntityRow, type TreeGuide } from "@/components/ui/entity-row"
 import { EntityListBadge } from "@/components/ui/entity-list-badge"
 import { SessionMenu } from "./SessionMenu"
@@ -157,7 +157,7 @@ export function SessionItem({
     </span>
   ) : runState === 'working' ? (
     <span className="flex items-center gap-1.5 min-w-0">
-      <Spinner className="text-label text-accent shrink-0" />
+      <StarSpinner className="text-label text-accent" />
       <span className="truncate">{t("session.runState.working")}</span>
     </span>
   ) : runState === 'failed' ? (
@@ -326,7 +326,7 @@ export function SessionItem({
           <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-accent-solid" />
           <span className="sr-only">{t("session.unreadIndicator")}</span>
           {item.isFlagged ? (
-            <Flag className="size-3.5 text-info" aria-label={t("sidebar.flagged")} />
+            <Flag className="size-3.5 text-info" aria-label={t("sidebar.favorite")} />
           ) : item.lastMessageAt ? (
             formatShortAge(item.lastMessageAt)
           ) : null}
@@ -339,7 +339,7 @@ export function SessionItem({
           {chatMatchCount}
         </span>
       ) : item.isFlagged ? (
-        <Flag className="size-3.5 text-info" aria-label={t("sidebar.flagged")} />
+        <Flag className="size-3.5 text-info" aria-label={t("sidebar.favorite")} />
       ) : item.lastMessageAt ? (
         <span>
           {formatShortAge(item.lastMessageAt)}

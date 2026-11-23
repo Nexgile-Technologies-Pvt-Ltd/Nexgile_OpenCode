@@ -23,7 +23,7 @@ import {
   buildSelectionEntryTransition,
 } from '../annotations/island-motion'
 import { TurnCardActionsMenu } from './TurnCardActionsMenu'
-import { computeLastChildSet, groupActivitiesByParent, deriveTurnPhase, shouldShowThinkingIndicator, splitWorkByCommentary, type AssistantTurn } from './turn-utils'
+import { computeLastChildSet, groupActivitiesByParent, splitWorkByCommentary } from './turn-utils'
 import { extractAnnotationSelectedText } from './follow-up-helpers'
 import {
   formatAnnotationFollowUpTooltipText,
@@ -71,7 +71,6 @@ import { AcceptPlanDropdown } from './AcceptPlanDropdown'
 import { CompactAcceptPlanDrawer } from './CompactAcceptPlanDrawer'
 import { PlanDocumentReview, PlanExitChoices, PlanExitDecision, PlanExitReviewEcho, PlanExitReviewPanel, type PlanExitChoice, type PlanExitComment, type PlanExitReview } from './PlanExitChoices'
 import { ResponseFooter } from './turn/ResponseFooter'
-import { ThinkingRow } from './turn/ThinkingRow'
 import { WorkLog } from './turn/WorkLog'
 import { ANSWER_BLOCK_IN, ANSWER_PROSE, SIZE_CONFIG } from './turn/turn-classes'
 import { useStreamReveal } from './turn/use-stream-reveal'
@@ -1743,19 +1742,6 @@ export const TurnCard = React.memo(function TurnCard({
   annotationInteractionMode = 'interactive',
 }: TurnCardProps) {
   const { t } = useTranslation()
-  // Derive the turn phase from props using the state machine.
-  // This provides a single source of truth for lifecycle state,
-  // replacing the old ad-hoc boolean combinations.
-  const turnPhase = useMemo(() => {
-    // Construct a minimal turn-like object for deriveTurnPhase
-    const turnData: Pick<AssistantTurn, 'isComplete' | 'response' | 'activities'> = {
-      isComplete,
-      response,
-      activities,
-    }
-    return deriveTurnPhase(turnData as AssistantTurn)
-  }, [isComplete, response, activities])
-
   // Use local state if no controlled state provided
   const [localExpandedTurns, setLocalExpandedTurns] = useState<Set<string>>(() => defaultExpanded ? new Set([turnId]) : new Set())
   const isExpanded = externalIsExpanded ?? localExpandedTurns.has(turnId)
@@ -1904,13 +1890,8 @@ export const TurnCard = React.memo(function TurnCard({
   // Only count non-plan activities for the collapsible section
   const hasActivities = sortedActivities.length > 0
 
-  // Determine if thinking indicator should show using the phase-based state machine.
-  // This properly handles the "gap" state (awaiting) between tool completion and next action,
-  // which was previously causing the turn card to "disappear".
-  const isThinking = shouldShowThinkingIndicator(turnPhase, isBuffering)
-  const thinkingLabel = isThinking && !animateResponse
-    ? (isBuffering ? t('turnCard.preparingResponse') : t('chat.processing.thinking'))
-    : undefined
+  // No "Thinking..." row of the turn's own: the chat's live line under the last turn says
+  // "Thinking…" with its twinkling star while the agent works, outside the steps box.
 
   const renderResponse = (resp: ResponseContent, beforeFooter?: React.ReactNode) => (
     <ResponseCard
@@ -1967,7 +1948,6 @@ export const TurnCard = React.memo(function TurnCard({
     <div className={cn('flex min-w-0 flex-col gap-2.5', CHAT_LAYOUT.messageMaxWidth)}>
       {/* With commentary shown: the model's words, and its steps in runs between them */}
       {workParts && workParts.map((part, index) => {
-        const isLast = index === workParts.length - 1
         if (part.kind === 'question') {
           return <AnsweredQuestionCard key={part.key} entries={answeredQuestions(part.activity) ?? []} />
         }
@@ -1980,7 +1960,6 @@ export const TurnCard = React.memo(function TurnCard({
                 onOpenUrl={onOpenUrl}
                 onOpenFile={onOpenFile}
               />
-              {isLast && thinkingLabel && <ThinkingRow label={thinkingLabel} />}
             </React.Fragment>
           )
         }
@@ -2012,7 +1991,6 @@ export const TurnCard = React.memo(function TurnCard({
             onOpenActivityDetails={onOpenActivityDetails}
             sessionFolderPath={sessionFolderPath}
             displayMode={displayMode}
-            thinkingLabel={isLast ? thinkingLabel : undefined}
             todos={lastSteps ? todos : undefined}
             animateInserts={hasMounted.current}
           />
@@ -2041,7 +2019,6 @@ export const TurnCard = React.memo(function TurnCard({
           onOpenActivityDetails={onOpenActivityDetails}
           sessionFolderPath={sessionFolderPath}
           displayMode={displayMode}
-          thinkingLabel={thinkingLabel}
           todos={todos}
           animateInserts={hasMounted.current}
           listRef={activitiesContainerRef}
@@ -2051,8 +2028,6 @@ export const TurnCard = React.memo(function TurnCard({
       {/* No answer to hold it: the changes card goes under the steps (See all reviews them, #34) */}
       {changesCard && !(response && !isBuffering) && changesCard}
 
-      {/* Standalone thinking indicator - when no activities but still working */}
-      {!hasActivities && thinkingLabel && <ThinkingRow label={thinkingLabel} />}
 
       {/* Plan Activities - rendered as full ResponseCards, time-sorted with other activities */}
       {planActivities.map((planActivity, index) => (

@@ -19,6 +19,8 @@ import type { HandlerDeps } from '../handler-deps'
 import { randomUUID } from 'node:crypto'
 import { CLIENT_OPEN_EXTERNAL } from '@nexgile/server-core/transport'
 import type { ProviderUsageResult } from '@nexgile/shared/config/provider-usage'
+import { recoverProjectConnections } from './connection-recovery'
+import { loadWorkspaceProjects } from '@nexgile/shared/projects'
 
 // Local OAuth state
 let copilotOAuthAbort: AbortController | null = null
@@ -698,6 +700,8 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       if (defaultSlug === connection.slug) {
         await sessionManager.reinitializeAuth()
       }
+      await sessionManager.refreshDefaultSessionModels()
+      pushTyped(server, RPC_CHANNELS.llmConnections.CHANGED, { to: 'all' })
       return { success: true }
     } catch (error) {
       deps.platform.logger?.error('Failed to save LLM connection:', error)
@@ -725,6 +729,15 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         getModelRefreshService().stopConnection(slug)
         // Also delete associated credentials
         await deleteConnectionCredentials(getCredentialManager(), connection, wasDefault)
+        const changedProjects = recoverProjectConnections(slug)
+        await deps.sessionManager.recoverRemovedConnection(slug)
+        await deps.sessionManager.refreshDefaultSessionModels()
+        for (const event of changedProjects) {
+          const workspace = getWorkspaceOrThrow(event.workspaceId)
+          pushTyped(server, RPC_CHANNELS.projects.CHANGED, { to: 'workspace', workspaceId: event.workspaceId }, event.workspaceId, loadWorkspaceProjects(workspace.rootPath))
+          pushTyped(server, RPC_CHANNELS.threads.CHANGED, { to: 'workspace', workspaceId: event.workspaceId }, event)
+        }
+        pushTyped(server, RPC_CHANNELS.llmConnections.CHANGED, { to: 'all' })
         deps.platform.logger?.info(`LLM connection deleted: ${slug}`)
       }
       return { success }
@@ -795,6 +808,8 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         rememberLastSessionChoice({ llmConnection: slug })
         // Reinitialize auth so env vars and summarization model override match the new default
         await sessionManager.reinitializeAuth()
+        await sessionManager.refreshDefaultSessionModels()
+        pushTyped(server, RPC_CHANNELS.llmConnections.CHANGED, { to: 'all' })
       }
       return { success, error: success ? undefined : 'Connection not found' }
     } catch (error) {
@@ -833,6 +848,8 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       }
 
       saveWorkspaceConfig(workspace.rootPath, config)
+      await sessionManager.refreshDefaultSessionModels(undefined, workspaceId)
+      pushTyped(server, RPC_CHANNELS.llmConnections.CHANGED, { to: 'all' })
       deps.platform.logger?.info(`Workspace ${workspaceId} default LLM connection set to: ${slug}`)
       return { success: true }
     } catch (error) {

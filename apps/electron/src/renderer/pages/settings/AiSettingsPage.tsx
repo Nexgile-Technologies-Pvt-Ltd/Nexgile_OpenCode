@@ -981,7 +981,7 @@ export default function AiSettingsPage() {
   // Smart intent detection (default on): questions are answered without changes
   const [intentDetection, setIntentDetectionValue] = useState(true)
   // COW-04: new chats start on the last model and effort chosen, unless this is on
-  const [alwaysStartOnDefault, setAlwaysStartOnDefault] = useState(false)
+  const [alwaysStartOnDefault, setAlwaysStartOnDefault] = useState(true)
   const [rtkEnabled, setRtkEnabled] = useState(false)
   const [rtkStatus, setRtkStatus] = useState<RtkStatusInfo | null>(null)
   const [rtkUpdateOpen, setRtkUpdateOpen] = useState(false)

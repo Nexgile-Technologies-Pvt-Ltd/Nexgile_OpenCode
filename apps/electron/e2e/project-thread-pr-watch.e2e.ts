@@ -180,8 +180,8 @@ test('a failing check reaches the thread as GitHub\'s data; Merge when ready mer
   git(folder, ['push', '-q', '-u', 'origin', 'main'])
   git(folder, ['remote', 'set-head', 'origin', 'main'])
 
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()

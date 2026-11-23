@@ -320,6 +320,11 @@ export async function onProcessingStopped(
   }
 
   // 5. Check queue and process or complete
+  try {
+    await this.recoverMissingSessionConnection(sessionId)
+  } catch (error) {
+    sessionLog.warn(`Could not recover the connection after session ${sessionId} stopped:`, error)
+  }
   if (managed.messageQueue.length > 0) {
     // Has queued messages - process next
     this.processNextQueuedMessage(sessionId)

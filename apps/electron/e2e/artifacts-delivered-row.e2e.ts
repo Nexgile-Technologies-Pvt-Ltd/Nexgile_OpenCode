@@ -138,8 +138,8 @@ test('a thread report lists what it delivered, and each file opens inside the ap
   writeFileSync(join(folder, 'out', 'page.html'), PAGE)
   writeFileSync(join(folder, 'out', 'chart.png'), PNG)
 
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   await useExistingFolder(app, window, folder)
   await window.getByRole('dialog').getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()

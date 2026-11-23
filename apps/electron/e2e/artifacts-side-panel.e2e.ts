@@ -115,7 +115,7 @@ test('ART-22: the artifact panel beside the chat', async ({ launch }) => {
   // type" state as the full page
   const drawn = (await view.getAttribute('data-renderer')) === 'registered'
   if (drawn) await expect(view).toContainText('Ship the beta on Friday.')
-  for (const name of ['Copy', 'Download', 'Open full page', 'Close artifact']) {
+  for (const name of ['Copy', 'Download', 'Open full page', 'Close creation']) {
     await expect(view.locator('[data-panel-header]').getByRole('button', { name, exact: true })).toBeVisible()
   }
   await expect(transcriptMessage(window, 'Done. The artifact is beside the chat.')).toBeVisible({ timeout: 30_000 })
@@ -191,7 +191,7 @@ test('ART-22: the artifact panel beside the chat', async ({ launch }) => {
   await expect(panel(window)).toBeVisible()
   await expect(panel(window)).toHaveAttribute('data-artifact-id', planId)
   await expect(browser).toHaveCount(0)
-  await panel(window).locator('[data-panel-header]').getByRole('button', { name: 'Close artifact', exact: true }).click()
+  await panel(window).locator('[data-panel-header]').getByRole('button', { name: 'Close creation', exact: true }).click()
   await expect(panel(window)).toHaveCount(0)
 
   // 4. A card opens the panel (keyboard in the panel); a resize is kept across a reload
@@ -202,7 +202,7 @@ test('ART-22: the artifact panel beside the chat', async ({ launch }) => {
   await expect(panel(window)).toBeFocused()
   // Reopening the same artifact keeps the person's choice: still no chip
   await expect(chip(window)).toHaveCount(0)
-  const edge = panel(window).getByRole('separator', { name: 'Resize the artifact panel' })
+  const edge = panel(window).getByRole('separator', { name: 'Resize the creation panel' })
   await expect(edge).toHaveAttribute('aria-valuenow', '520')
   await drag(window, edge, -100)
   await expect.poll(() => widthOf(panel(window))).toBe(620)

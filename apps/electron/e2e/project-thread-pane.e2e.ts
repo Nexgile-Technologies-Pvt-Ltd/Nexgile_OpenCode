@@ -92,8 +92,8 @@ async function readyProject(app: ElectronApplication, window: Page, profile: { h
   mkdirSync(folder, { recursive: true })
   execFileSync('git', ['init', '-q', folder])
   writeFileSync(join(folder, 'README.md'), '# shop\n')
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
@@ -169,7 +169,7 @@ test('clicking a card opens the pane with its steps; after a failed thread What 
   await insights.scrollIntoViewIfNeeded()
   await screenshot(window, 'thr07-2-what-went-wrong')
   await insights.getByRole('button', { name: 'Use this change' }).click()
-  await expect(insights.getByTestId('thread-insights-used')).toHaveText("Saved to the project's instructions.")
+  await expect(insights.getByTestId('thread-insights-used')).toHaveText("Saved to the workstream's instructions.")
   await expect.poll(() => JSON.parse(readFileSync(configPath, 'utf-8')).details).toContain(RULE)
 
   // Remember this: the fact goes to the project chat as the person's message, once. The thread

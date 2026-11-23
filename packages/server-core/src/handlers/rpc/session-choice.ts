@@ -12,7 +12,7 @@ import { getLlmConnection, getWorkspaceByNameOrId } from '@nexgile/shared/config
 import { getLastSessionChoice, rememberLastSessionChoice } from '@nexgile/shared/config/storage'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 
-type ChoiceSession = Pick<Session, 'workspaceId' | 'llmConnection' | 'model' | 'thinkingLevel' | 'hidden' | 'parentSessionId'>
+type ChoiceSession = Pick<Session, 'workspaceId' | 'llmConnection' | 'model' | 'thinkingLevel' | 'hidden' | 'parentSessionId' | 'projectId'>
 
 /** The connection the session runs on: its own, else the workspace's default, else the app's. */
 function connectionOf(session: ChoiceSession): string | undefined {
@@ -24,7 +24,7 @@ function connectionOf(session: ChoiceSession): string | undefined {
 
 /** Remember the model (`model`), the effort (`thinkingLevel`) or the connection the user just picked. */
 export function rememberSessionChoice(session: ChoiceSession | null | undefined, what: 'model' | 'thinkingLevel' | 'connection'): void {
-  if (!session || session.hidden || session.parentSessionId) return
+  if (!session || session.hidden || session.parentSessionId || session.projectId) return
   const llmConnection = connectionOf(session)
   if (!llmConnection) return
   if (what === 'thinkingLevel') {
@@ -49,7 +49,7 @@ export function rememberModelPick(
   session: (ChoiceSession & Pick<Session, 'id'>) | null | undefined,
 ): void {
   rememberSessionChoice(session, 'model')
-  if (!session || session.hidden || session.parentSessionId || !session.model) return
+  if (!session || session.hidden || session.parentSessionId || session.projectId || !session.model) return
   const effort = effortRememberedFor(session.model)
   if (effort && session.thinkingLevel !== effort) sessions.setSessionThinkingLevel(session.id, effort)
 }

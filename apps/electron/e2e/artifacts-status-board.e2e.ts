@@ -2,7 +2,7 @@
  * ART-47 (#280): the coordinator's status board, built on the project-threads fixtures (a scripted
  * coordinator and threads on the Pi backend).
  *
- * - The first thread to start makes "Project status": an html page owned by the coordinator,
+ * - The first thread to start makes "Workstream status": an html page owned by the coordinator,
  *   declaring `db`, pinned first on the project's Artifacts tab.
  * - Rows follow their threads: a finished thread reads Finished, one that asked the person a
  *   question reads Needs you with the question, a working one Working. The coordinator writes a
@@ -106,8 +106,8 @@ test('ART-47: the status board keeps a live row per thread, and turns off per pr
   git(folder, ['add', '.'])
   git(folder, ['commit', '-qm', 'init'])
 
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   const dialog = window.getByRole('dialog')
   await app.evaluate(({ dialog }, filePaths) => {
     dialog.showOpenDialog = (async () => ({ canceled: false, filePaths })) as typeof dialog.showOpenDialog
@@ -136,8 +136,8 @@ test('ART-47: the status board keeps a live row per thread, and turns off per pr
   // 1. The board is on the project's Artifacts tab, pinned first; it opens beside the chat
   await openProjectPanel(window, 'artifacts')
   const first = window.getByTestId('artifacts-panel').getByTestId('artifact-gallery-card').first()
-  await expect(first.getByTestId('artifact-gallery-name')).toHaveText('Project status', { timeout: 30_000 })
-  await expect(first.getByTestId('artifact-gallery-label')).toContainText('Pinned')
+  await expect(first.getByTestId('artifact-gallery-name')).toHaveText('Workstream status', { timeout: 30_000 })
+  await expect(first.getByTestId('artifact-gallery-label')).toContainText('Favorite')
   await first.click()
   await expect(window.getByTestId('artifact-side-panel')).toBeVisible()
 
@@ -235,7 +235,7 @@ test('ART-47: the status board keeps a live row per thread, and turns off per pr
   await expect.poll(async () => window.evaluate(async ({ ws, slug }) => {
     const list = await (window as unknown as { electronAPI: any }).electronAPI.listProjectArtifacts(ws, slug)
     return (list as Array<{ artifact: { name: string } }>).map(entry => entry.artifact.name)
-  }, { ws: ws.id, slug }), { timeout: 15_000 }).not.toContain('Project status')
+  }, { ws: ws.id, slug }), { timeout: 15_000 }).not.toContain('Workstream status')
   // Give the keeper its moment: the resolved thread's row still says Finished
   await window.waitForTimeout(1_500)
   const rows = await window.evaluate(async ({ ws, id }) => {

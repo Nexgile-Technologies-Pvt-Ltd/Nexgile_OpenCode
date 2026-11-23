@@ -36,10 +36,10 @@ test('project page: Cowork sections, Instructions with limit and template, Goal 
   await completeOnboardingWithFakeLlm(window, llm)
 
   // A project made with instructions (the old "Details") in the New project form.
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   await useExistingFolder(first.app, window, join(profile.home, PROJECT))
-  await window.getByPlaceholder('Project name').fill(PROJECT)
+  await window.getByPlaceholder('Workstream name').fill(PROJECT)
   await window.getByLabel('Instructions').fill('Use British spelling.')
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: PROJECT })).toBeVisible()
@@ -96,7 +96,7 @@ test('project page: Cowork sections, Instructions with limit and template, Goal 
   await expect(window.getByText('Details (system prompt instructions)')).toHaveCount(0)
   await general.getByPlaceholder('e.g. Launch the new pricing page by June').fill(GOAL)
   await general.getByRole('button', { name: 'Save', exact: true }).first().click()
-  await expect(window.getByText('Project saved')).toBeVisible()
+  await expect(window.getByText('Workstream saved')).toBeVisible()
   expect(stored().goal).toBe(GOAL)
   // Saving Settings leaves the instructions alone.
   expect(stored().details).toContain('Our public pricing page.')
@@ -112,7 +112,7 @@ test('project page: Cowork sections, Instructions with limit and template, Goal 
   writeFileSync(join(projectDir, 'config.json'), JSON.stringify(legacy, null, 2))
   await openProjectSettings(window, 'general')
   await general.getByRole('button', { name: 'Save', exact: true }).first().click()
-  await expect(window.getByText('Project saved').first()).toBeVisible()
+  await expect(window.getByText('Workstream saved').first()).toBeVisible()
   await closeProjectSettings(window)
   expect(stored().details).toHaveLength(17_000)
   writeFileSync(join(projectDir, 'config.json'), JSON.stringify({ ...stored(), details: savedInstructions }, null, 2))

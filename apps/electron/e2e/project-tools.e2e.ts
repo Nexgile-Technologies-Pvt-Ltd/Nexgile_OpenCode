@@ -98,10 +98,10 @@ test('a project narrows the sources and skills its sessions are offered (PRJ-08)
   const { app, window, pageErrors } = await launch()
 
   // A project; its Settings → Tools list every source and skill, all on.
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   await useExistingFolder(app, window, join(profile.home, 'Release'))
-  await window.getByPlaceholder('Project name').fill('Release')
+  await window.getByPlaceholder('Workstream name').fill('Release')
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: 'Release' })).toBeVisible()
   await openProjectSettings(window, 'tools')

@@ -135,14 +135,14 @@ test('the project chat runs its own / commands, and threads keep their mode', as
   execFileSync('git', ['-C', folder, 'add', '.'])
   execFileSync('git', ['-C', folder, '-c', 'user.email=a@b.c', '-c', 'user.name=a', 'commit', '-qm', 'init'])
 
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
   const folderBox = dialog.getByRole('textbox', { name: 'Folder', exact: true })
   if (!(await folderBox.inputValue())) await folderBox.fill(folder)
-  const name = dialog.getByPlaceholder('Project name')
+  const name = dialog.getByPlaceholder('Workstream name')
   if (!(await name.inputValue())) await name.fill('shop')
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
@@ -191,7 +191,7 @@ test('the project chat runs its own / commands, and threads keep their mode', as
   await setProjectGoal(window, 'Ship the items feature')
   await expect.poll(() => projectGoal(window)).toBe('Ship the items feature')
   await run(window, '/goal')
-  await expect(toast(window, 'Goals')).toContainText('Project goal: Ship the items feature')
+  await expect(toast(window, 'Goals')).toContainText('Workstream goal: Ship the items feature')
   await shot(window, '03-goal-shown')
   // (`/goal <condition>` starts a goal thread: at the end, so its card leaves the steps below alone)
 
@@ -245,7 +245,7 @@ test('the project chat runs its own / commands, and threads keep their mode', as
 
   // ── Rename, context, feedback ──────────────────────────────────────────────────────────────
   await run(window, '/rename')
-  const rename = window.getByRole('dialog').filter({ hasText: 'Rename project' })
+  const rename = window.getByRole('dialog').filter({ hasText: 'Rename workstream' })
   await expect(rename).toBeVisible()
   await expect(rename.getByRole('textbox')).toHaveValue('shop')
   await shot(window, '08-rename')
@@ -344,7 +344,7 @@ test('the project chat runs its own / commands, and threads keep their mode', as
   const goalCard = window.locator('[data-chat-kind="thread-card"]').filter({ hasText: 'Goal: README.md says what the shop sells' })
   await expect(goalCard).toBeVisible({ timeout: 60_000 })
   await run(window, '/goal')
-  await expect(toast(window, 'Goal: README.md says what the shop sells')).toContainText('Project goal: Ship the items feature')
+  await expect(toast(window, 'Goal: README.md says what the shop sells')).toContainText('Workstream goal: Ship the items feature')
   await shot(window, '13b-goal-thread')
 
   // ── /plugin opens the app's Plugins ────────────────────────────────────────────────────────

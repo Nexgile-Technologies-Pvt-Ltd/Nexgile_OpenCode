@@ -10,6 +10,7 @@ mock.module('../../config/preferences.ts', () => ({
 }))
 
 import {
+  APP_NAMES_LINE,
   getDateTimeContext,
   getMiniAgentSystemPrompt,
   getPermissionModesSection,
@@ -470,6 +471,12 @@ describe('coding agent profile', () => {
     expect(prompt).toContain('unified diffs')
     // All five modes stay listed: Claude snapshots the prompt, so a later switch must find its rule
     for (const mode of ['Manual', 'Edit automatically', 'Plan', 'Auto', 'Bypass permissions']) expect(prompt).toContain(mode)
+  })
+
+  it("tells both prompts the names the person sees (Workstreams, Creations, Favorites, Toolkit)", () => {
+    expect(getSystemPrompt(undefined, undefined, '/tmp/workspace', '/tmp/workspace')).toContain(APP_NAMES_LINE)
+    expect(coding()).toContain(APP_NAMES_LINE)
+    for (const name of ['workstream for project', 'creation for artifact', 'Favorites for pinned', 'Toolkit for Customize']) expect(APP_NAMES_LINE).toContain(name)
   })
 
   it('teaches the app features a coding session uses', () => {
