@@ -79,6 +79,8 @@ export interface StoredConfig {
   autoModeModel?: string;
   autoModeTimeoutMs?: number;  // How long one check may take before the action asks (2–60 s, default 15 s)
   autoModeEnvironmentNotes?: string;  // Infrastructure the person trusts, shown to the reviewer (capped at 2,000 characters)
+  // The live line's words while the agent works (Settings → Appearance → Working words; Claude Code's spinnerVerbs)
+  spinnerVerbs?: { mode: 'append' | 'replace'; verbs: string[] };
   specDefaultWorkflow?: 'ask' | 'requirements-first' | 'design-first' | 'quick';  // Settings → Modes → New spec workflow (Coding Agent `specDefaultWorkflow`). Unset: ask
   intentDetection?: boolean;  // Smart intent detection: a message read as a question is answered without changes (changes ask first). Default: true
   // Token optimization

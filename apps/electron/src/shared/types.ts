@@ -1622,6 +1622,9 @@ export interface ElectronAPI {
   /** Auto mode's reviewer settings */
   getAutoModeSettings(): Promise<{ connection?: string; model?: string; timeoutMs?: number; environmentNotes: string }>
   setAutoModeSettings(update: { connection?: string | null; model?: string | null; timeoutMs?: number | null; environmentNotes?: string }): Promise<{ connection?: string; model?: string; timeoutMs?: number; environmentNotes: string }>
+  /** The live line's words (Claude Code's spinnerVerbs); null = Claude Code's list alone */
+  getSpinnerVerbs(): Promise<{ mode: 'append' | 'replace'; verbs: string[] } | null>
+  setSpinnerVerbs(value: { mode: 'append' | 'replace'; verbs: string[] } | null): Promise<{ mode: 'append' | 'replace'; verbs: string[] } | null>
   /** New spec workflow (Settings → Modes; the Coding Agent's specDefaultWorkflow, default "ask") */
   getSpecDefaultWorkflow(): Promise<'ask' | 'requirements-first' | 'design-first' | 'quick'>
   setSpecDefaultWorkflow(workflow: 'ask' | 'requirements-first' | 'design-first' | 'quick'): Promise<void>

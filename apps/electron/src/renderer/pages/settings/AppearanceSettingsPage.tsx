@@ -47,6 +47,7 @@ import { PROJECT_COLOR_PALETTE, type ProjectColorTreatment } from '@/utils/proje
 import { Info_DataTable, SortableHeader, INFO_TABLE_HEADER_CLASS, INFO_TABLE_SORTABLE_HEADER_CLASS } from '@/components/info/Info_DataTable'
 import { Info_Badge } from '@/components/info/Info_Badge'
 import type { PresetTheme } from '@config/theme'
+import { WorkingWordsSettings } from './WorkingWordsSettings'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -526,6 +527,9 @@ export default function AppearanceSettingsPage() {
           </SettingsRow>
         </SettingsCard>
       </SettingsSection>
+
+      {/* Working words — the live line's words while the agent works (Claude Code's spinnerVerbs) */}
+      <WorkingWordsSettings />
 
       {/* Kanban board — column colors + live-pulse toggle */}
       <SettingsSection

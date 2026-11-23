@@ -4,6 +4,8 @@ import { motion } from "motion/react"
 import { CircleAlert } from "lucide-react"
 import { StarSpinner } from "@nexgile/ui"
 import { TWEEN } from "@nexgile/ui/motion"
+import { withEllipsis } from "@nexgile/shared/sessions/spinner-verbs"
+import { rotatingVerb, useSpinnerVerbs } from "@/lib/spinner-verbs"
 
 /**
  * Format elapsed time: "45s" under a minute, "1:02" for 1+ minutes
@@ -25,6 +27,8 @@ interface ProcessingIndicatorProps {
   statusMessage?: string
   /** What the agent is doing now ("Reading math.js", a command's description) */
   activityLabel?: string
+  /** The to-do in progress, by its active form ("Running the tests"): the work between steps */
+  activeTodo?: string
   /** The run is blocked on the person: shown instead of what it is doing */
   waitingFor?: ProcessingWaitingFor
 }
@@ -35,13 +39,15 @@ interface ProcessingIndicatorProps {
  * secondary and the elapsed time in tertiary tabular figures. A new label fades in (150ms) in
  * place — no crossfade that waits for the old one to leave.
  *
- * As in Claude Code it says what is happening: the step running now ("Editing math.test.js"),
- * "Thinking…" between steps, or — in the app's amber (info) colour — that it waits for an
- * approval or an answer. It is the turn's only live indicator: the work log box no longer holds
- * a "Thinking…" row of its own. It used to cycle random words ("Hmm...", "Cooking..."), which read
- * the same while the run sat on an approval card for half an hour.
+ * As Claude Code's spinner it says what is happening, the work first: the agent's status
+ * (compacting), the step running now ("Editing math.test.js"), the to-do in progress by its active
+ * form ("Running the tests…"), else one of the working words ("Cogitating…", "Noodling…"), a new
+ * random one every few seconds while it works (Settings → Appearance → Working words adds to the
+ * list or replaces it). In the app's amber (info) colour it says instead that
+ * the run waits for an approval or an answer, so no word sits there while a card waits. It is the
+ * turn's only live indicator: the work log box holds no "Thinking…" row of its own.
  */
-export function ProcessingIndicator({ startTime, statusMessage, activityLabel, waitingFor }: ProcessingIndicatorProps) {
+export function ProcessingIndicator({ startTime, statusMessage, activityLabel, activeTodo, waitingFor }: ProcessingIndicatorProps) {
   const { t } = useTranslation()
   const [elapsed, setElapsed] = React.useState(0)
 
@@ -77,8 +83,17 @@ export function ProcessingIndicator({ startTime, statusMessage, activityLabel, w
     )
   }
 
-  // The agent's own status first (compacting…), then the step running now, else it is thinking
-  const displayMessage = statusMessage || activityLabel || t('chat.processing.thinking')
+  // The working word for this moment of the request: a new one every few seconds
+  const words = useSpinnerVerbs()
+  const [mountedAt] = React.useState(() => Date.now())
+  const verb = rotatingVerb(String(startTime ?? mountedAt), elapsed, words)
+
+  // The work first: the agent's own status (compacting…), the step running now, the to-do in
+  // progress; else the request's word
+  const displayMessage = statusMessage
+    || activityLabel
+    || (activeTodo?.trim() ? withEllipsis(activeTodo) : '')
+    || (verb ? withEllipsis(verb) : t('chat.processing.thinking'))
 
   return (
     <div className="flex min-h-7 min-w-0 items-center gap-2 text-label text-secondary" data-testid="processing-indicator">

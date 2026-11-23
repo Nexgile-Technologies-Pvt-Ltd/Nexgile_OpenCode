@@ -26,6 +26,7 @@ import {
 import { isValidCommandTimeoutSeconds, resolveCommandTimeoutSeconds } from '../../agent/core/command-timeout.ts';
 import { isTerminalProfileId, type TerminalProfileId } from '../../terminal/profiles.ts';
 import { normalizeAgentIgnoreSettings, type AgentIgnoreSettings } from '../../ignore/settings.ts';
+import { normalizeSpinnerVerbs, type SpinnerVerbsSetting } from '../../sessions/spinner-verbs.ts';
 import { isValidSkillListBudget } from '../../skills/skill-list.ts';
 import { resetMcpServersEnabledCache } from '../../mcp-config/servers-enabled.ts';
 import { getMcpToolSettings, isMcpToolSearchMode, resetMcpToolSettingsCache, type McpToolSettings } from '../../mcp-config/tool-settings.ts';
@@ -735,6 +736,25 @@ export function setAutoModeSettings(update: { connection?: string | null; model?
   if (typeof update.environmentNotes === 'string') config.autoModeEnvironmentNotes = update.environmentNotes.slice(0, 2_000);
   saveConfig(config);
   return getAutoModeSettings();
+}
+
+/**
+ * The live line's words (Claude Code's `spinnerVerbs`): undefined = Claude Code's own list.
+ * Settings → Appearance → Working words.
+ */
+export function getSpinnerVerbsSetting(): SpinnerVerbsSetting | undefined {
+  return normalizeSpinnerVerbs(loadStoredConfig()?.spinnerVerbs);
+}
+
+/** Save the words (cleaned as `normalizeSpinnerVerbs` does); `null` goes back to Claude Code's list alone. */
+export function setSpinnerVerbsSetting(value: SpinnerVerbsSetting | null): SpinnerVerbsSetting | undefined {
+  const config = loadStoredConfig();
+  if (!config) throw new Error('Cannot save the working words: config.json is not initialized');
+  const setting = value ? normalizeSpinnerVerbs(value) : undefined;
+  if (setting && (setting.mode === 'replace' || setting.verbs.length > 0)) config.spinnerVerbs = setting;
+  else delete config.spinnerVerbs;
+  saveConfig(config);
+  return getSpinnerVerbsSetting();
 }
 
 /**
