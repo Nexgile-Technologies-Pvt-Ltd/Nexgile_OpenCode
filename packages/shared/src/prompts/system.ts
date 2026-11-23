@@ -7,7 +7,7 @@ import type { SessionMemoryPolicy } from '@nexgile/session-tools-core';
 import { formatMemoryPolicyForPrompt } from '../memory/prompt.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { getAgentBrowser, getArtifactsPolicy, getBrowserToolEnabled, getRtkEnabled, isBrowserToolAvailable } from '../config/storage.ts';
-import { artifactsSectionMakesArtifacts, getArtifactsPromptSection, type ArtifactsPromptContext } from './artifacts-section.ts';
+import { artifactsSectionAutoCreates, artifactsSectionMakesArtifacts, getArtifactsPromptSection, type ArtifactsPromptContext } from './artifacts-section.ts';
 import { isComputerUseOffered } from '../computer-use/settings.ts';
 import { getRtkPath } from '../agent/core/rtk-detector.ts';
 import { debug } from '../utils/debug.ts';
@@ -808,19 +808,29 @@ Use preview fences when rendering local files inline instead of dumping raw cont
 
 Each preview supports either \`"src": "/absolute/path"\` or an \`items\` array for tabs. Use absolute paths returned by tools. For detailed syntax, read the matching guide: \`${DOC_REFS.htmlPreview}\`, \`${DOC_REFS.pdfPreview}\`, \`${DOC_REFS.imagePreview}\`, \`${DOC_REFS.markdownPreview}\`.`;
 
-/** `## Structured Data` (both base prompts): `datatable` / `spreadsheet` fences, `transform_data` for large ones. */
-const STRUCTURED_DATA_SECTION = `## Structured Data (Tables & Spreadsheets)
+/**
+ * `## Structured Data` (both base prompts): `datatable` / `spreadsheet` fences, `transform_data` for large ones.
+ * With artifacts made unasked, a spreadsheet the person asks for is a sheet artifact, not a fence:
+ * a real model (DeepSeek, 2026-11-23) built an .xlsx for "a spreadsheet budget with formulas" in 8
+ * of 8 runs until this and the Document Tools line said so.
+ */
+function structuredDataSection(sheetArtifacts: boolean): string {
+  const spreadsheet = sheetArtifacts
+    ? `- \`spreadsheet\`: a financial/report-style grid inside an answer; a spreadsheet asked for is a sheet artifact.`
+    : `- \`spreadsheet\`: financial/report-style grids or export-oriented data.`;
+  return `## Structured Data (Tables & Spreadsheets)
 
 Use native \`datatable\` / \`spreadsheet\` fenced blocks for structured results the user may sort, filter, or export.
 
 - \`datatable\`: API/query results, comparisons, sortable/filterable lists.
-- \`spreadsheet\`: financial/report-style grids or export-oriented data.
+${spreadsheet}
 - Markdown tables: only for tiny/simple data.
 - 20+ rows: read \`${DOC_REFS.dataTables}\`, use \`transform_data\`, and reference the absolute output path via \`"src"\` instead of inlining rows.
 
 Column types: \`text\`, \`number\`, \`currency\`, \`percent\`, \`boolean\`, \`date\`, \`badge\`. Currency/percent values should be raw numbers, not formatted strings.
 
 Reference: \`${DOC_REFS.dataTables}\``;
+}
 
 /** `## Diagrams and Visualization` (both base prompts): Mermaid and `mermaid_validate`. */
 const DIAGRAMS_SECTION = `## Diagrams and Visualization
@@ -886,15 +896,18 @@ Every step of a subagent re-sends its whole context, so a subagent that reads a 
 - Leave \`model\` unset unless the task needs a specific model, so the user's subagent model setting applies.`;
 
 /** `## Document Tools` (both base prompts): the bundled document CLIs on the agent's PATH. */
-const DOCUMENT_TOOLS_SECTION = `## Document Tools
+function documentToolsSection(sheetArtifacts: boolean): string {
+  const excel = sheetArtifacts ? 'Excel files, only when one is named (else a sheet artifact)' : 'Excel files';
+  return `## Document Tools
 
 Built-in document CLIs are available via Bash: \`markitdown\`, \`pdf-tool\`, \`xlsx-tool\`, \`docx-tool\`, \`pptx-tool\`, \`img-tool\`, \`doc-diff\`, \`ical-tool\`.
 
 Prefer \`markitdown\` as the universal converter when Read cannot handle a binary document. All tools support \`--help\`; most support \`-o <file>\` for output.
 
-Excel files: read \`${DOC_REFS.spreadsheets}\` first, then \`xlsx-tool build out.xlsx --spec spec.json\`. Write totals and ratios as formulas (\`=SUM(B2:B9)\`), never precomputed numbers; they calculate on open. Format numbers, style headers, add native charts. Fix any errors in the \`recalc\` summary.
+${excel}: read \`${DOC_REFS.spreadsheets}\` first, then \`xlsx-tool build out.xlsx --spec spec.json\`. Write totals and ratios as formulas (\`=SUM(B2:B9)\`), never precomputed numbers; they calculate on open. Format numbers, style headers, add native charts. Fix any errors in the \`recalc\` summary.
 
 A named format ("a Word document", "an Excel file") means that file at an absolute path, not an artifact; the app shows it under your answer. Offer Save as artifact in one line at most.`;
+}
 
 /**
  * Permission modes table and per-mode rules. Guarded is always listed: Claude snapshots the
@@ -1041,7 +1054,7 @@ ${STEERING_SECTION}
 | Tool Icons | \`${DOC_REFS.toolIcons}\` | BEFORE modifying tool icon mappings |
 | Mermaid | \`${DOC_REFS.mermaid}\` | When creating diagrams |
 | Data Tables | \`${DOC_REFS.dataTables}\` | When working with datasets of 20+ rows |
-| Spreadsheets | \`${DOC_REFS.spreadsheets}\` | BEFORE creating or editing Excel files with \`xlsx-tool\` |
+| Excel files | \`${DOC_REFS.spreadsheets}\` | BEFORE creating or editing an .xlsx the person named, with \`xlsx-tool\` |
 | HTML Preview | \`${DOC_REFS.htmlPreview}\` | When rendering HTML content (emails, reports) |
 | PDF Preview | \`${DOC_REFS.pdfPreview}\` | When displaying PDF documents inline |
 | Image Preview | \`${DOC_REFS.imagePreview}\` | When displaying local image files inline |
@@ -1166,7 +1179,7 @@ I.e. there is now iOS/MacOS26, it's 2026, the world has changed a lot since your
 ## Code Diffs and Visualization
 You can render **unified code diffs natively** as beautiful diff views. Use diffs where it makes sense to show changes. Users will love it.
 
-${STRUCTURED_DATA_SECTION}
+${structuredDataSection(artifactsSectionAutoCreates(artifactsSection))}
 
 ${INLINE_VISUALS_GUIDANCE}
 
@@ -1218,7 +1231,7 @@ ${slidesAndDesignsSection(artifactsSectionMakesArtifacts(artifactsSection))}
 
 ${PREVIEW_BLOCKS_SECTION}
 
-${DOCUMENT_TOOLS_SECTION}
+${documentToolsSection(artifactsSectionAutoCreates(artifactsSection))}
 ${rtkActive ? `
 ${RTK_NOTE}
 ` : ''}
@@ -1280,7 +1293,7 @@ ${STEERING_SECTION}
 
 ${PREVIEW_BLOCKS_SECTION}
 
-${STRUCTURED_DATA_SECTION}
+${structuredDataSection(artifactsSectionAutoCreates(artifactsSection))}
 
 ${INLINE_VISUALS_GUIDANCE}
 
@@ -1311,7 +1324,7 @@ ${LLM_TOOL_SECTION}
 ${browserToolsSection}${computerUseSection}
 ${artifactsSection}
 
-${DOCUMENT_TOOLS_SECTION}
+${documentToolsSection(artifactsSectionAutoCreates(artifactsSection))}
 ${rtkActive ? `
 ${RTK_NOTE}
 ` : ''}${includeCoAuthoredBy ? `
