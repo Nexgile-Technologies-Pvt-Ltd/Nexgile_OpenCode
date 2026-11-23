@@ -17,9 +17,10 @@ test.describe('first launch', () => {
     // The list offers each way to connect: the subscriptions, the API-key providers, a local model
     await window.getByTestId('api-provider').click()
     await expect(window.getByPlaceholder('Search providers')).toBeVisible()
-    for (const choice of ['Claude Pro / Max', 'Codex · ChatGPT Plus', 'GitHub Copilot', 'Anthropic', 'OpenAI', 'Custom', 'Local model']) {
+    for (const choice of ['Claude Pro / Max', 'Codex · ChatGPT Plus', 'Anthropic', 'OpenAI', 'Custom', 'Local model']) {
       await expect(window.getByRole('menuitem', { name: choice, exact: true })).toBeVisible()
     }
+    await expect(window.getByRole('menuitem', { name: 'GitHub Copilot', exact: true })).toHaveCount(0)
     await window.keyboard.press('Escape')
     await expect(window.getByRole('menu')).toHaveCount(0)
 
