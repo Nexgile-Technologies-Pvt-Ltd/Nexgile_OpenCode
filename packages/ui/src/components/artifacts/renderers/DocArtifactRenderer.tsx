@@ -41,28 +41,39 @@ function goToHeading(root: HTMLElement | null, id: string): boolean {
   return true
 }
 
-/** Which heading the reader is in: the last one above the top fifth of the window. */
+/** The last heading above the top fifth of the preview, or the final heading at the bottom. */
 function useCurrentHeading(root: React.RefObject<HTMLElement | null>, ids: readonly string[]): string | undefined {
   const [current, setCurrent] = React.useState<string | undefined>(ids[0])
   React.useEffect(() => {
     const element = root.current
-    if (!element || ids.length === 0 || typeof IntersectionObserver === 'undefined') return
+    if (!element || ids.length === 0) return
     const targets = ids.map(id => element.querySelector<HTMLElement>(`[id="${CSS.escape(id)}"]`)).filter((el): el is HTMLElement => !!el)
-    const above = new Set<string>()
-    const observer = new IntersectionObserver(
-      entries => {
-        for (const entry of entries) {
-          const id = (entry.target as HTMLElement).id
-          if (entry.isIntersecting || entry.boundingClientRect.top < (entry.rootBounds?.top ?? 0)) above.add(id)
-          else above.delete(id)
-        }
-        const last = [...ids].reverse().find(id => above.has(id))
-        setCurrent(last ?? ids[0])
-      },
-      { root: scrollParent(element), rootMargin: '0px 0px -80% 0px' },
-    )
-    for (const target of targets) observer.observe(target)
-    return () => observer.disconnect()
+    const parent = scrollParent(element)
+    const scroller = parent ?? document.scrollingElement
+    const scrollTarget = parent ?? window
+    let frame: number | undefined
+    const updateCurrent = () => {
+      frame = undefined
+      const atBottom = scroller && scroller.scrollTop > 0 && scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 2
+      const threshold = (parent?.getBoundingClientRect().top ?? 0) + (parent?.clientHeight ?? window.innerHeight) * 0.2
+      const last = atBottom ? ids[ids.length - 1] : [...targets].reverse().find(target => target.getBoundingClientRect().top <= threshold)?.id
+      setCurrent(last ?? ids[0])
+    }
+    const scheduleUpdate = () => {
+      if (frame === undefined) frame = requestAnimationFrame(updateCurrent)
+    }
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(scheduleUpdate)
+    observer?.observe(element)
+    if (parent) observer?.observe(parent)
+    scrollTarget.addEventListener('scroll', scheduleUpdate, { passive: true })
+    window.addEventListener('resize', scheduleUpdate)
+    updateCurrent()
+    return () => {
+      observer?.disconnect()
+      scrollTarget.removeEventListener('scroll', scheduleUpdate)
+      window.removeEventListener('resize', scheduleUpdate)
+      if (frame !== undefined) cancelAnimationFrame(frame)
+    }
   }, [root, ids])
   return current
 }

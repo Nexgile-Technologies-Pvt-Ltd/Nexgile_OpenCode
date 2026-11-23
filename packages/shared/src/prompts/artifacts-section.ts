@@ -44,6 +44,7 @@ export const WHEN_TABLE = `| Situation | What to do |
 | It might be passed on, but nothing says so | Answer in chat; offer the page in one line |
 | An app, a tool or a page asked for in chat with no codebase named ("build me a habit tracker", "a landing page for my studio") | An html artifact, never files and a local server; files only when they point at a codebase |
 | A diagram asked for ("draw how X flows", an architecture or sequence diagram) | A mermaid artifact, not a Mermaid block in chat |
+| A document, deck, poster or social post, or spreadsheet, no file format named | A doc, slides, design or sheet artifact, not a chat block or an Office file (a comparison or web header options stay html) |
 | Only a verdict or advice on the code in front of the person, and no page asked for | Answer in chat, no artifact |
 | A file in a named format ("a Word document", "an Excel file", ".docx", "CSV") | That file via the document tools, not an artifact |
 | A follow-up on an artifact ("make it shorter") | Update the same artifact, never a second one |`;
@@ -76,12 +77,19 @@ function placeNote(place: ArtifactPlace): string {
   }
 }
 
+const ARTIFACTS_OFF_TEXT = 'Artifacts are turned off in this app: you cannot make, change or list them, so never offer or promise one. Answer in chat, or write a file when the person asks for one.';
+
+/** Whether an `## Artifacts` section lets the agent make artifacts (not empty, as in Explore, and not turned off). */
+export function artifactsSectionMakesArtifacts(section: string): boolean {
+  return section.trim() !== '' && !section.includes(ARTIFACTS_OFF_TEXT);
+}
+
 /** The `## Artifacts` section for a policy and place (empty never: `off` says artifacts are unavailable). */
 export function getArtifactsPromptSection(context: ArtifactsPromptContext): string {
   if (context.policy === 'off') {
     return `## Artifacts
 
-Artifacts are turned off in this app: you cannot make, change or list them, so never offer or promise one. Answer in chat, or write a file when the person asks for one.`;
+${ARTIFACTS_OFF_TEXT}`;
   }
   // The coordinator makes one only when asked, whatever the policy: threads make the deliverables.
   const policy = context.place === 'project-chat' ? 'on_request' : context.policy;

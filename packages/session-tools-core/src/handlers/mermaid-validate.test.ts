@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { handleMermaidValidate } from './mermaid-validate.ts';
 
 function parseResult(result: Awaited<ReturnType<typeof handleMermaidValidate>>) {
-  return JSON.parse(result.content[0]!.text) as { valid: boolean; message?: string; error?: string };
+  return JSON.parse(result.content[0]!.text) as { valid: boolean; message?: string; error?: string; suggestion?: string };
 }
 
 describe('handleMermaidValidate', () => {
@@ -44,5 +44,15 @@ describe('handleMermaidValidate', () => {
 
     expect(result.isError).toBe(true);
     expect(parseResult(result).valid).toBe(false);
+  });
+
+  it('names the diagram types the app draws when the type is one it does not (gantt, pie)', async () => {
+    for (const code of ['gantt\n  dateFormat YYYY-MM-DD\n  section Build\n  Core :a1, 2026-01-05, 2026-01-30', 'pie title Shares\n  "A" : 40\n  "B" : 60']) {
+      const result = await handleMermaidValidate({} as any, { code });
+      expect(result.isError).toBe(true);
+      const parsed = parseResult(result);
+      expect(parsed.valid).toBe(false);
+      expect(parsed.suggestion).toContain('The app draws only flowchart (graph), sequenceDiagram, stateDiagram-v2, classDiagram, erDiagram and xychart-beta');
+    }
   });
 });

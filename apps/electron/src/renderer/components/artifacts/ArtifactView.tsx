@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { createPortal } from 'react-dom'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -242,6 +243,22 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   useArtifactTheme()
   const [zoom, setZoom] = React.useState<ArtifactZoom>('fit')
   const [fullscreen, setFullscreen] = React.useState(false)
+  const ownsFullscreen = React.useRef(false)
+  const enterFullscreen = async () => {
+    setFullscreen(true)
+    if (document.fullscreenElement) return
+    ownsFullscreen.current = true
+    try {
+      await document.documentElement.requestFullscreen()
+      if (!ownsFullscreen.current && document.fullscreenElement === document.documentElement) {
+        await document.exitFullscreen()
+      }
+    } catch (err) {
+      ownsFullscreen.current = false
+      setFullscreen(false)
+      toast.error(t('artifacts.viewer.fullscreen'), { description: err instanceof Error ? err.message : String(err) })
+    }
+  }
   const [tab, setTab] = React.useState<'preview' | 'history' | 'checks' | 'permissions'>('preview')
   // History's compare view (ART-38): the two versions compared, or null for the list
   const [compare, setCompare] = React.useState<{ from: number; to: number } | null>(null)
@@ -265,8 +282,21 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         setFullscreen(false)
       }
     }
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) setFullscreen(false)
+    }
     window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
+    document.addEventListener('fullscreenchange', onFullscreenChange)
+    return () => {
+      window.removeEventListener('keydown', onKey, true)
+      document.removeEventListener('fullscreenchange', onFullscreenChange)
+      if (ownsFullscreen.current) {
+        ownsFullscreen.current = false
+        if (document.fullscreenElement === document.documentElement) {
+          void document.exitFullscreen().catch(err => console.warn('Could not exit artifact fullscreen', err))
+        }
+      }
+    }
   }, [fullscreen])
 
   // ------------------------------------------------------------------
@@ -699,7 +729,12 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   const TypeIcon = artifactTypeIcon(config.type)
   const updated = artifactTime(config.updatedAt)
   const byline = [
-    config.provenance?.createdBy === 'user' ? t('artifacts.viewer.byYou') : t('artifacts.viewer.byAgent'),
+    // An artifact opened from someone's copy (ART-41) was not made by the person or their agent
+    config.shared
+      ? (config.shared.from ? t('artifacts.viewer.sharedBy', { name: config.shared.from }) : t('artifacts.viewer.sharedWithYou'))
+      : config.origin === 'imported'
+        ? t('artifacts.viewer.imported')
+        : config.provenance?.createdBy === 'user' ? t('artifacts.viewer.byYou') : t('artifacts.viewer.byAgent'),
     updated ? t('artifacts.viewer.updatedAgo', { age: formatShortAge(updated) }) : null,
   ].filter(Boolean).join(' · ')
 
@@ -1080,7 +1115,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
           >
             {t('artifacts.viewer.zoomActual')}
           </Button>
-          <IconButton icon={<Maximize2 />} aria-label={t('artifacts.viewer.fullscreen')} tooltip onClick={() => setFullscreen(true)} />
+          <IconButton icon={<Maximize2 />} aria-label={t('artifacts.viewer.fullscreen')} tooltip onClick={enterFullscreen} />
         </div>
       </div>
       )}
@@ -1176,19 +1211,31 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         onShowChange={showChange}
       />
 
-      {fullscreen ? (
+      {fullscreen ? createPortal(
         <div
           role="dialog"
           aria-modal="true"
           aria-label={t('artifacts.viewer.fullscreenNamed', { name: config.name })}
-          className="fixed inset-0 z-50 flex flex-col bg-background"
+          className="fixed inset-0 z-fullscreen flex flex-col bg-[var(--art-paper)] text-[var(--art-ink)]"
+          data-art-theme={artifactTheme}
           data-testid="artifact-fullscreen"
         >
-          <div className="absolute right-3 top-3 z-10">
-            <IconButton icon={<Minimize2 />} aria-label={t('artifacts.viewer.exitFullscreen')} tooltip autoFocus onClick={() => setFullscreen(false)} />
+          <div className="flex h-12 shrink-0 items-center justify-end gap-1 px-3">
+            <IconButton
+              icon={artifactTheme === 'dark' ? <Sun /> : <Moon />}
+              className="text-[var(--art-ink)] hover:text-[var(--art-ink)] hover:bg-[var(--art-well)] active:bg-[var(--art-well)]"
+              aria-label={artifactTheme === 'dark' ? t('artifacts.viewer.showLight') : t('artifacts.viewer.showDark')}
+              tooltip
+              onClick={() => setThemeOverride(artifactTheme === 'dark' ? 'light' : 'dark')}
+            />
+            <Button variant="ghost" size="sm" className="text-[var(--art-ink)]" aria-label={t('artifacts.viewer.exitFullscreen')} autoFocus onClick={() => setFullscreen(false)}>
+              <Minimize2 aria-hidden />
+              {t('artifacts.viewer.exitFullscreen')}
+            </Button>
           </div>
           {withComments}
-        </div>
+        </div>,
+        document.body,
       ) : withComments}
 
       <DeleteArtifactDialog

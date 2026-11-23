@@ -10,6 +10,12 @@ import type { ToolResult } from '../types.ts';
 import { renderMermaidSVG } from 'beautiful-mermaid';
 import { normalizeMermaidSource } from '../validation.ts';
 
+/** What the app draws, for a diagram whose type it does not (gantt, pie, timeline…). */
+/** Mermaid types that exist but the renderer does not draw (as `UNDRAWN_MERMAID_TYPES` in shared's content checks). */
+const UNDRAWN_TYPES: readonly string[] = ['gantt', 'timeline', 'journey', 'pie', 'mindmap', 'quadrantChart', 'gitGraph', 'requirementDiagram', 'sankey-beta', 'block-beta', 'packet-beta', 'architecture-beta', 'kanban', 'radar-beta', 'treemap-beta', 'C4Context', 'C4Container', 'C4Component', 'C4Dynamic', 'C4Deployment', 'zenuml']
+
+export const UNSUPPORTED_TYPE_SUGGESTION = 'The app draws only flowchart (graph), sequenceDiagram, stateDiagram-v2, classDiagram, erDiagram and xychart-beta. This type is not drawn anywhere in the app: use one of those (a schedule as a flowchart LR of phases with dates in the labels, or a table), not this type.'
+
 export interface MermaidValidateArgs {
   code: string;
   render?: boolean;
@@ -53,7 +59,9 @@ export async function handleMermaidValidate(
         text: JSON.stringify({
           valid: false,
           error: errorMessage,
-          suggestion: 'Check the syntax against ~/.nexgile/docs/mermaid.md',
+          suggestion: UNDRAWN_TYPES.includes(normalizeMermaidSource(code).split(/\s/, 1)[0] ?? '')
+            ? UNSUPPORTED_TYPE_SUGGESTION
+            : 'Check the syntax against ~/.nexgile/docs/mermaid.md',
         }, null, 2),
       }],
       isError: true,

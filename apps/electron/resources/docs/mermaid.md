@@ -2,6 +2,8 @@
 
 Nexgile Code renders Mermaid diagrams natively as beautiful themed SVGs. Use this reference for syntax details.
 
+The app draws these diagram types: flowcharts (`graph`, `flowchart`), sequence, state (`stateDiagram`, `stateDiagram-v2`), class and ER diagrams, and XY charts (`xychart-beta`). Other Mermaid types (`gantt`, `timeline`, `journey`, `pie`, `mindmap`, `quadrantChart`, `gitGraph`, `block-beta`, C4) do not render here and `mermaid_validate` rejects them: use a table for a schedule and an `xychart-beta` bar chart for shares.
+
 ## Optional YAML Frontmatter
 
 Mermaid code blocks may start with YAML frontmatter. Nexgile Code accepts the frontmatter for compatibility and renders the diagram syntax that follows it. For visible chart titles, prefer diagram-level title syntax (for example, `title "Monthly Revenue"` in `xychart-beta`).

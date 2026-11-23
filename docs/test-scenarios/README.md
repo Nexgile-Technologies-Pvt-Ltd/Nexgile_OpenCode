@@ -41,7 +41,7 @@ runners start).
 - [E12 Enterprise (#79 to #82)](E12-enterprise.md)
 - [E13 Keybindings, layout, notifications, logs, installers, feedback (#83 to #89)](E13-polish.md)
 - [E14 Code health, tests, budgets and intent (#90 to #93)](E14-quality.md)
-- [E15 Artifacts (#233, #234 to #284)](E15-artifacts.md)
+- [E15 Artifacts (#233, #234 to #300)](E15-artifacts.md)
 
 ## Result per issue
 

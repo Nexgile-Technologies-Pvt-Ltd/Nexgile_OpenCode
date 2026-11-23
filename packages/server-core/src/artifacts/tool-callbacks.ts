@@ -161,7 +161,30 @@ export async function defaultArtifactQuickstart(type: ArtifactType, docsDir?: st
 
 /** The ART-18 content check (mermaid parses, svg has one well-formed root; other types pass). */
 export async function defaultArtifactContentCheck(type: ArtifactType, content: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  // Nothing to show: the person would open a blank artifact
+  if (!content.trim()) return { ok: false, message: `The ${type} artifact is empty: write its content.` }
+  if (type === 'slides') return checkSlidesContent(content)
   return validateArtifactContent(type, content)
+}
+
+/**
+ * A `slides` version must be deck JSON the viewer can draw (the guide's format). Before this a
+ * deck that did not compile (not JSON, no slides) was stored, and the person opened "This canvas
+ * could not be drawn".
+ */
+export function checkSlidesContent(content: string): { ok: true } | { ok: false; message: string } {
+  let spec: unknown
+  try {
+    spec = JSON.parse(content)
+  } catch (error) {
+    return { ok: false, message: `The deck is not deck JSON (${error instanceof Error ? error.message : String(error)}). Write it in the format of ~/.nexgile/docs/artifact-types/slides.md.` }
+  }
+  try {
+    compileCanvasSpec(spec, 'slides')
+  } catch (error) {
+    return { ok: false, message: `The deck does not compile: ${error instanceof Error ? error.message : String(error)}. See ~/.nexgile/docs/artifact-types/slides.md.` }
+  }
+  return { ok: true }
 }
 
 /** `path` with its links followed, or as it is when it cannot be resolved. */

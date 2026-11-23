@@ -35,7 +35,8 @@ describe('system prompt guidance', () => {
     // ~950 more for the inline visuals section (ART-48); ~25 more for "no page asked for" in the verdict row;
     // ~200 more for the app-or-page row and the no-probe rule (a real model wrote files and made a probe artifact);
     // ~210 more for the diagram row and "never serve a page yourself" (a model answered a diagram in chat, and served its page to check it)
-    expect(prompt.length).toBeLessThan(23_050)
+    // ~110 more for the document/deck/design/sheet row and fences as illustrations only (a real model wrote a design fence for an Instagram post, an .xlsx for a spreadsheet and a .docx for a document)
+    expect(prompt.length).toBeLessThan(23_200)
   })
 
   it('includes the inline visuals section in both backends (ART-48)', () => {
@@ -402,7 +403,8 @@ describe('coding agent profile', () => {
     // ~25 more for "no page asked for" in the verdict row (a request "as a page" was answered in chat);
     // ~300 more for the app-or-page row and the no-probe rule (a real model wrote files and made a probe artifact);
     // ~240 more for the diagram row and "never serve a page yourself" (a model answered a diagram in chat, and served its page to check it)
-    expect(coding().length).toBeLessThan(13_450)
+    // ~150 more for the document/deck/design/sheet row (a real model wrote a design fence for an Instagram post, an .xlsx for a spreadsheet and a .docx for a document)
+    expect(coding().length).toBeLessThan(13_600)
   })
 
   it('keeps the coding essentials', () => {

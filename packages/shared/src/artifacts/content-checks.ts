@@ -30,6 +30,15 @@ import { parseWhiteboardContent } from '../artifact-types/whiteboard/whiteboard.
 export type ArtifactContentCheck = { ok: true } | { ok: false; message: string }
 
 /** Draws the diagram once; a diagram that does not draw comes back with the renderer's message. */
+/** Mermaid diagram types that exist but that the app's renderer (beautiful-mermaid) does not draw. */
+export const UNDRAWN_MERMAID_TYPES: readonly string[] = ['gantt', 'timeline', 'journey', 'pie', 'mindmap', 'quadrantChart', 'gitGraph', 'requirementDiagram', 'sankey-beta', 'block-beta', 'packet-beta', 'architecture-beta', 'kanban', 'radar-beta', 'treemap-beta', 'C4Context', 'C4Container', 'C4Component', 'C4Dynamic', 'C4Deployment', 'zenuml']
+
+/** Whether the source is a real Mermaid type the app does not draw (gantt, pie, timeline…). */
+export function isUndrawnMermaidType(code: string): boolean {
+  const first = code.trimStart().split(/\s/, 1)[0] ?? ''
+  return UNDRAWN_MERMAID_TYPES.includes(first)
+}
+
 export async function checkMermaid(source: string): Promise<ArtifactContentCheck> {
   const code = normalizeMermaidSource(source)
   if (!code.trim()) return { ok: false, message: 'The Mermaid diagram is empty.' }
@@ -39,6 +48,9 @@ export async function checkMermaid(source: string): Promise<ArtifactContentCheck
     return { ok: true }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
+    if (isUndrawnMermaidType(code)) {
+      return { ok: false, message: `The app does not draw this Mermaid diagram type (${message.split('\n')[0]?.trim()}). It draws flowchart (graph), sequenceDiagram, stateDiagram-v2, classDiagram, erDiagram and xychart-beta: use one of those (a schedule as a flowchart LR of phases with dates in the labels).` }
+    }
     return { ok: false, message: `The Mermaid diagram does not parse: ${message.split('\n')[0]?.trim() || 'unknown error'}. Check it with mermaid_validate and the syntax in ~/.nexgile/docs/mermaid.md.` }
   }
 }
