@@ -3,9 +3,13 @@
  * requests and routes the user's Allow / Always Allow / Deny back to the waiting tool call.
  */
 import { describe, expect, it, setSystemTime } from 'bun:test'
+import { tmpdir } from 'os'
 import { setThreadApprovals } from '@nexgile/shared/agent'
+import { isComputerUseAllowedForSession } from '@nexgile/shared/computer-use'
 import {
   claimComputer,
+  computerUseCommandRefusal,
+  setComputerUseForChat,
   denyPendingComputerUsePrompts,
   pendingComputerUseAsks,
   requestComputerUsePermission,
@@ -168,5 +172,48 @@ describe('computer use permission prompts', () => {
     denyPendingComputerUsePrompts.call(self, 's1')
     claimComputer.call(self, 's2')
     expect(raw.computerUseClaim?.sessionId).toBe('s2')
+  })
+})
+
+describe('/computer-use in a chat', () => {
+  const chat = (modeSlug: string, id = 'cu-cmd-1') => ({ id, modeSlug, workspace: { id: 'w1', rootPath: tmpdir() } }) as unknown as ManagedSession
+  const manager = (status: { supported: boolean; reason: string | null }) => {
+    const persisted: string[] = []
+    const self = {
+      getComputerUseStatus: async () => status,
+      persistSession: (m: ManagedSession) => { persisted.push(m.id) },
+    }
+    return { self: self as unknown as SessionManager, persisted }
+  }
+
+  it('turns computer use on for that chat only, stored on the session, and off again', async () => {
+    const { self, persisted } = manager({ supported: true, reason: null })
+    const managed = chat('code')
+    await setComputerUseForChat.call(self, managed, true)
+    expect(managed.computerUseAllowed).toBe(true)
+    expect(isComputerUseAllowedForSession('cu-cmd-1')).toBe(true)
+    expect(isComputerUseAllowedForSession('cu-cmd-other')).toBe(false)
+    expect(persisted).toEqual(['cu-cmd-1'])
+    await setComputerUseForChat.call(self, managed, false)
+    expect(managed.computerUseAllowed).toBeUndefined()
+    expect(isComputerUseAllowedForSession('cu-cmd-1')).toBe(false)
+  })
+
+  it('runs in a mode that may run commands, on a computer that can be controlled', async () => {
+    const { self } = manager({ supported: true, reason: null })
+    expect(await computerUseCommandRefusal.call(self, chat('code'))).toBeNull()
+  })
+
+  it('says why it cannot run: a mode without commands, or this computer', async () => {
+    const ready = manager({ supported: true, reason: null }).self
+    const inChat = await computerUseCommandRefusal.call(ready, chat('chat'))
+    expect(inChat?.text).toContain('This chat is in Chat mode')
+    expect(inChat?.text).toContain('Switch the chat to Code mode')
+    expect((await computerUseCommandRefusal.call(ready, chat('plan')))?.text).toContain('Plan mode')
+
+    const noHost = manager({ supported: false, reason: 'Computer use needs the Nexgile Code desktop app on macOS, Windows or Linux (X11).' }).self
+    expect((await computerUseCommandRefusal.call(noHost, chat('code')))?.text).toBe('Computer use cannot run on this computer: Computer use needs the Nexgile Code desktop app on macOS, Windows or Linux (X11).')
+    const noXdotool = manager({ supported: true, reason: 'Computer use on Linux needs xdotool.' }).self
+    expect((await computerUseCommandRefusal.call(noXdotool, chat('code')))?.title).toBe('Computer use is not available')
   })
 })

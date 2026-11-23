@@ -49,7 +49,7 @@ import { handleWorkflowRunMessage } from './workflow-command'
 import { costLimitRefusal, translated } from './project-usage'
 import { listCustomAgentCommandIds, parseCustomAgentCommand } from '@nexgile/shared/custom-agents'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
-import { parseSlashCommandText, resolveBuiltinSlashCommand, type BuiltinSlashResolution } from '@nexgile/shared/slash-commands'
+import { parseComputerUseCommandArgs, parseSlashCommandText, resolveBuiltinSlashCommand, type BuiltinSlashResolution } from '@nexgile/shared/slash-commands'
 import { parseMcpPromptCommand } from '@nexgile/shared/slash-commands/mcp-prompts'
 import { planCommandFileMessage, type CommandShellPlan } from '@nexgile/shared/slash-commands/commands'
 import { commandProjectRoot, mcpPromptFailureMessage, resolveCommandFileMessage, runMcpPrompt } from './slash-command-files'
@@ -60,6 +60,26 @@ import { openArtifactTurnNote } from '@nexgile/shared/artifacts/open-artifact'
 import { releaseSelectionGuardUnless } from '../../artifacts/selection-guards'
 import { artifactQuickstartTurnNote } from '@nexgile/shared/artifacts/quickstart-note'
 import { expandPromptCommand, promptCommandWithoutFolder } from './prompt-commands'
+
+/**
+ * End a message's turn before it reaches the model, with an error row saying why (a project at its
+ * cost limit, a command that cannot run in this chat). The message itself stays in the transcript.
+ */
+async function refuseTurn(this: SessionManager, managed: ManagedSession, content: string, errorTitle: string): Promise<void> {
+  const errorMessage: Message = {
+    id: generateMessageId(),
+    role: 'error',
+    content,
+    timestamp: this.monotonic(),
+    errorTitle,
+    errorCanRetry: false,
+  }
+  managed.messages.push(errorMessage)
+  this.persistSession(managed)
+  await this.flushSession(managed.id)
+  this.sendEvent({ type: 'error', sessionId: managed.id, error: content }, managed.workspace.id)
+  this.sendEvent({ type: 'complete', sessionId: managed.id }, managed.workspace.id)
+}
 
 /** `/agent-id …` naming a user or workspace agent of the session's project, or null. */
 function parseSessionAgentCommand(managed: { workspace: { rootPath: string }; workingDirectory?: string }, message: string): { agentId: string; rest: string } | null {
@@ -364,19 +384,7 @@ export async function sendMessage(
     const refusal = await costLimitRefusal(this.sessions.values(), managed.workspace, managed.projectId)
     if (refusal) {
       sessionLog.info(`sendMessage: ${sessionId} refused, its project reached its cost limit`)
-      const errorMessage: Message = {
-        id: generateMessageId(),
-        role: 'error',
-        content: refusal,
-        timestamp: this.monotonic(),
-        errorTitle: translated('projectUsage.refusedTitle', 'Project cost limit reached'),
-        errorCanRetry: false,
-      }
-      managed.messages.push(errorMessage)
-      this.persistSession(managed)
-      await this.flushSession(managed.id)
-      this.sendEvent({ type: 'error', sessionId, error: refusal }, managed.workspace.id)
-      this.sendEvent({ type: 'complete', sessionId }, managed.workspace.id)
+      await refuseTurn.call(this, managed, refusal, translated('projectUsage.refusedTitle', 'Project cost limit reached'))
       return
     }
   }
@@ -388,21 +396,23 @@ export async function sendMessage(
     const refusal = promptCommandWithoutFolder(message, projectRoot !== resolve(managed.workspace.rootPath), name => !!resolveCommandFileMessage(managed, name))
     if (refusal) {
       sessionLog.info(`sendMessage: ${sessionId} refused ${message.trim().split(/\s/)[0]}, the chat has no project folder`)
-      const errorMessage: Message = {
-        id: generateMessageId(),
-        role: 'error',
-        content: refusal,
-        timestamp: this.monotonic(),
-        errorTitle: translated('chat.promptCommand.noFolderTitle', 'No project folder'),
-        errorCanRetry: false,
-      }
-      managed.messages.push(errorMessage)
-      this.persistSession(managed)
-      await this.flushSession(managed.id)
-      this.sendEvent({ type: 'error', sessionId, error: refusal }, managed.workspace.id)
-      this.sendEvent({ type: 'complete', sessionId }, managed.workspace.id)
+      await refuseTurn.call(this, managed, refusal, translated('chat.promptCommand.noFolderTitle', 'No project folder'))
       return
     }
+  }
+
+  // `/computer-use <task>` (slash-commands/computer-use-command.ts) turns computer use on for this chat
+  // before its turn builds the tool list, or says why it cannot work here (this computer, or a mode
+  // that runs no commands); `/computer-use off` turns it off for the chat. Settings stay as they are.
+  if (!options?.hidden && !_isAuthRetry && !activationResend && parseSlashCommandText(message)?.name.toLowerCase() === 'computer-use') {
+    const command = parseComputerUseCommandArgs(parseSlashCommandText(message)!.args)
+    const refusal = command.off ? null : await this.computerUseCommandRefusal(managed)
+    if (refusal) {
+      sessionLog.info(`sendMessage: ${sessionId} refused /computer-use: ${refusal.text}`)
+      await refuseTurn.call(this, managed, refusal.text, refusal.title)
+      return
+    }
+    await this.setComputerUseForChat(managed, !command.off)
   }
 
   managed.lastMessageAt = Date.now()
@@ -500,6 +510,7 @@ export async function sendMessage(
           projectRoot,
           hasProjectFolder: projectRoot !== resolve(managed.workspace.rootPath),
           plansDir: getSessionPlansPath(managed.workspace.rootPath, managed.id),
+          permissionMode: managed.permissionMode,
         })
       } else {
         builtinAgentMessage = builtinSlash?.agentMessage

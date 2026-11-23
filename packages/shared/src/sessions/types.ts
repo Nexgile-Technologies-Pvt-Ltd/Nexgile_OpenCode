@@ -104,6 +104,8 @@ export const SESSION_PERSISTENT_FIELDS = [
   'taskContextFingerprint',
   // Browser (BRW-15): screens checked as text only, by this model
   'browserTextOnly',
+  // Computer use turned on for this chat by `/computer-use` (stored only when on)
+  'computerUseAllowed',
 ] as const;
 
 export type SessionPersistentField = typeof SESSION_PERSISTENT_FIELDS[number];
@@ -302,6 +304,8 @@ export interface SessionConfig {
   taskContextFingerprint?: string;
   /** A browser screenshot was kept from this model because it cannot see images (BRW-15): the chat said so once. Never cleared. */
   browserTextOnly?: { model: string };
+  /** The person ran `/computer-use` here: the chat has computer use even while Settings > App > Computer use is off, until `/computer-use off`. */
+  computerUseAllowed?: boolean;
 }
 
 /**
@@ -443,6 +447,8 @@ export interface SessionHeader {
   taskContextFingerprint?: string;
   /** A browser screenshot was kept from this model because it cannot see images (BRW-15): the chat said so once. Never cleared. */
   browserTextOnly?: { model: string };
+  /** The person ran `/computer-use` here: the chat has computer use even while Settings > App > Computer use is off, until `/computer-use off`. */
+  computerUseAllowed?: boolean;
   // Pre-computed fields for fast list loading
   /** Number of messages in session */
   messageCount: number;
@@ -565,4 +571,6 @@ export interface SessionMetadata {
   taskContextFingerprint?: string;
   /** A browser screenshot was kept from this model because it cannot see images (BRW-15): the chat said so once. Never cleared. */
   browserTextOnly?: { model: string };
+  /** The person ran `/computer-use` here: the chat has computer use even while Settings > App > Computer use is off, until `/computer-use off`. */
+  computerUseAllowed?: boolean;
 }

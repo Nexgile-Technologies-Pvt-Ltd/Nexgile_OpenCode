@@ -1,5 +1,6 @@
 /**
- * Built-in prompt commands (MSH-08): `/init`, `/review`, `/security-review`, `/create-skill`.
+ * Built-in prompt commands (MSH-08): `/init`, `/review`, `/security-review`, `/create-skill`, `/batch`
+ * and `/computer-use` (whose `<computer_use_setup>` block says how computer use is set up here).
  *
  * The chat shows the command as typed; the model gets the reference app's prompt for it, built by
  * `@nexgile/shared/slash-commands/prompt-commands`, plus where skills go and, for `/review`, the
@@ -19,6 +20,8 @@ import {
   type ReviewTarget,
 } from '@nexgile/shared/slash-commands/prompt-commands'
 import { parseSlashCommandText } from '@nexgile/shared/slash-commands'
+import { COMPUTER_USE_OFF_MESSAGE, computerUseSetupBlock, parseComputerUseCommandArgs } from '@nexgile/shared/slash-commands/computer-use-command'
+import { getComputerUseSettings } from '@nexgile/shared/computer-use'
 import { resetSecurityScanCount } from './security-scan-tool'
 import { translated } from './project-usage'
 import { PROJECT_NEXGILE_SKILLS_DIR, globalNexgileSkillsDir } from '@nexgile/shared/skills'
@@ -39,6 +42,10 @@ export interface PromptCommandContext {
   globalSkillsDir?: string
   /** The session's plans folder (`/batch` writes its plan there for SubmitPlan) */
   plansDir?: string
+  /** The session's permission mode (`/computer-use` says when Explore only lets it look) */
+  permissionMode?: string
+  /** `process.platform` (tests set another) */
+  platform?: string
 }
 
 interface GitResult { ok: boolean; stdout: string; stderr: string }
@@ -189,6 +196,17 @@ export async function expandPromptCommand(command: PromptCommandId, args: string
     plansDir: ctx.plansDir ?? null,
   }
   const appContext: string[] = []
+  if (command === 'computer-use') {
+    // send-message already turned computer use on (or off) for the chat
+    if (parseComputerUseCommandArgs(args).off) return `/computer-use off\n\n${COMPUTER_USE_OFF_MESSAGE}`
+    const settings = getComputerUseSettings()
+    appContext.push(computerUseSetupBlock({
+      platform: ctx.platform ?? process.platform,
+      mode: settings.mode,
+      onInSettings: settings.enabled,
+      readOnly: ctx.permissionMode === 'safe',
+    }))
+  }
   if (command === 'security-review' && ctx.sessionId) resetSecurityScanCount(ctx.sessionId)
   if (command === 'review') {
     const parsed = parseReviewArgs(args)

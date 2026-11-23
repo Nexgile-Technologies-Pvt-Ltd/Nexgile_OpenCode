@@ -75,9 +75,11 @@ export const EDITOR_SLASH_COMMANDS: readonly EditorSlashCommand[] = [
 
 /**
  * Built-in command names besides the editor commands that a command file, skill or plugin command
- * cannot shadow: `/compact` and the OpenCode-only `/workflow-run` and sub-agent commands.
+ * cannot shadow: `/compact`, the OpenCode-only `/workflow-run` and sub-agent commands, and
+ * `/computer-use`, which turns computer use on for the chat: no file replaces it, and the agent's
+ * `run_slash_command` refuses it (only the person runs it).
  */
-export const BUILTIN_SLASH_COMMAND_NAMES: readonly string[] = ['compact', 'schedule', 'workflow-run', 'context-gatherer', 'general-task-execution'];
+export const BUILTIN_SLASH_COMMAND_NAMES: readonly string[] = ['compact', 'schedule', 'workflow-run', 'context-gatherer', 'general-task-execution', 'computer-use'];
 
 /** Every reserved `/` name (lower case): editor commands, prompt commands (MSH-08) and the rest. */
 export const RESERVED_SLASH_COMMAND_NAMES: ReadonlySet<string> = new Set([...EDITOR_COMMAND_IDS, ...PROMPT_COMMAND_IDS, ...BUILTIN_SLASH_COMMAND_NAMES]);

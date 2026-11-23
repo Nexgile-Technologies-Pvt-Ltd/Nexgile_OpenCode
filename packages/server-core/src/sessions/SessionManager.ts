@@ -477,6 +477,16 @@ export class SessionManager implements ISessionManager {
     return computerUse.disposeComputerUse.call(this, sessionId)
   }
 
+  /** `/computer-use` / `/computer-use off`: computer use on or off for this chat only (stored on the session). */
+  setComputerUseForChat(managed: ManagedSession, on: boolean): Promise<void> {
+    return computerUse.setComputerUseForChat.call(this, managed, on)
+  }
+
+  /** Why `/computer-use` cannot work in this chat (this computer, or the chat's mode), or null. */
+  computerUseCommandRefusal(managed: ManagedSession): Promise<computerUse.ComputerUseCommandRefusal | null> {
+    return computerUse.computerUseCommandRefusal.call(this, managed)
+  }
+
   /** `/workflow-run` chat commands go here instead of to the model (see session-manager/workflow-command). */
   workflowCommandHandler: WorkflowCommandHandler | null = null
 

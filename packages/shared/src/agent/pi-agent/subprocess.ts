@@ -303,7 +303,7 @@ export function buildProxyToolDefs(this: PiAgent): ProxyToolDef[] {
     includeTeamTools: teamToolsOffered(this.config.session?.id, this.getMode()),
     // Memory tools follow the session's live memory policy (Off / Use only / Use and learn).
     memory: this.currentMemoryPolicy(),
-  });
+  }, this.config.session?.id);
 
   // Patch call_llm description with provider-specific model hint
   if (this.config.miniModel) {

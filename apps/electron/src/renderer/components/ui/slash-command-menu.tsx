@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from "react-i18next"
 import { Command as CommandPrimitive } from 'cmdk'
-import { ArrowRightLeft, Bot, Brain, CalendarClock, Check, Download, FilePlus2, FileSearch, FileText, Gauge, Layers, MessageCircleQuestion, Minimize2, Puzzle, Shapes, ShieldCheck, Sparkles, SquareSlash, Target, WandSparkles, Workflow } from 'lucide-react'
+import { ArrowRightLeft, Bot, Brain, CalendarClock, Check, Download, FilePlus2, FileSearch, FileText, Gauge, Layers, MessageCircleQuestion, Minimize2, MousePointerClick, Puzzle, Shapes, ShieldCheck, Sparkles, SquareSlash, Target, WandSparkles, Workflow } from 'lucide-react'
 import { matchModesForSlash } from '@nexgile/shared/modes'
 import { cn } from '@/lib/utils'
 import { fuzzyMatch } from '@/lib/fuzzy-match'
@@ -774,6 +774,7 @@ const PROMPT_COMMAND_ICONS: Record<PromptCommandId, React.ComponentType<{ classN
   'security-review': ShieldCheck,
   'create-skill': WandSparkles,
   batch: Layers,
+  'computer-use': MousePointerClick,
 }
 
 /** The prompt commands as `/` menu entries (descriptions from `slash.prompt.<id>.description`) */

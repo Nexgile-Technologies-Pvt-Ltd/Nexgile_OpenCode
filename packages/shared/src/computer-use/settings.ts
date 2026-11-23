@@ -58,9 +58,56 @@ export function setComputerUseUnavailableReason(reason: string | null): void {
   if (wasOffered !== !reason) invalidateToolCaches();
 }
 
-/** Whether the agent gets the `computer_use` tool: turned on, and not known to be unable to work here. */
-export function isComputerUseOffered(): boolean {
-  return getComputerUseEnabled() && !lastUnavailableReason;
+/**
+ * Chats the person ran `/computer-use` in: computer use is on for them even while the Settings switch
+ * is off. Kept in memory by session id; the session layer stores the mark on the session
+ * (`computerUseAllowed`) and adds it back here when the session's agent is set up after a restart.
+ */
+const sessionsWithComputerUse = new Set<string>();
+
+/**
+ * Turn computer use on for one chat (`/computer-use`). Resolves once the chat's cached tool list is
+ * dropped, so the next turn's tools include `computer_use`.
+ */
+export async function allowComputerUseForSession(sessionId: string): Promise<void> {
+  if (sessionsWithComputerUse.has(sessionId)) return;
+  sessionsWithComputerUse.add(sessionId);
+  await invalidateSessionToolCache(sessionId);
+}
+
+/** Turn it off again for that chat (`/computer-use off`, or the chat was deleted). */
+export async function forgetComputerUseForSession(sessionId: string): Promise<void> {
+  if (!sessionsWithComputerUse.delete(sessionId)) return;
+  await invalidateSessionToolCache(sessionId);
+}
+
+/** Whether the person turned computer use on for this chat with `/computer-use`. */
+export function isComputerUseAllowedForSession(sessionId: string | undefined): boolean {
+  return !!sessionId && sessionsWithComputerUse.has(sessionId);
+}
+
+async function invalidateSessionToolCache(sessionId: string): Promise<void> {
+  // Lazy import to avoid a cycle (storage ← session-scoped-tools ← storage).
+  try {
+    const tools = await import('../agent/session-scoped-tools.ts');
+    tools.cleanupSessionScopedTools(sessionId);
+  } catch {
+    // Nothing cached to drop
+  }
+}
+
+/** The settings as one chat sees them: on when the Settings switch is on or the chat ran `/computer-use`. */
+export function getComputerUseSettingsForSession(sessionId: string): ComputerUseSettings {
+  const settings = getComputerUseSettings();
+  return settings.enabled || !isComputerUseAllowedForSession(sessionId) ? settings : { ...settings, enabled: true };
+}
+
+/**
+ * Whether the agent gets the `computer_use` tool: turned on (in Settings, or for this chat with
+ * `/computer-use`), and not known to be unable to work here.
+ */
+export function isComputerUseOffered(sessionId?: string): boolean {
+  return (getComputerUseEnabled() || isComputerUseAllowedForSession(sessionId)) && !lastUnavailableReason;
 }
 
 /**
