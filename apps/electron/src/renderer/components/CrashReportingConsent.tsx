@@ -10,6 +10,7 @@
  */
 
 import * as React from 'react'
+import { PrivacyPolicy } from './PrivacyPolicy'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -61,13 +62,12 @@ export function CrashReportingConsentPrompt() {
         </DialogHeader>
         <p className="text-label-sm text-secondary">
           {t('privacy.crashReports.details')}{' '}
-          <button
+          <PrivacyPolicy><button
             type="button"
             className="underline underline-offset-2 hover:text-foreground"
-            onClick={() => { void window.electronAPI.openUrl(status.privacyPolicyUrl) }}
           >
             {t('privacy.policyLink')}
-          </button>
+          </button></PrivacyPolicy>
         </p>
         <DialogFooter>
           <Button variant="ghost" disabled={saving} onClick={() => { void choose('denied') }}>
@@ -132,9 +132,9 @@ export function PrivacySettingsSection() {
           </SettingsRow>
         )}
         <SettingsRow label={t('settings.privacy.policy')}>
-          <Button variant="secondary" size="md" onClick={() => { void window.electronAPI.openUrl(status.privacyPolicyUrl) }}>
+          <PrivacyPolicy><Button variant="secondary" size="md">
             {t('settings.privacy.openPolicy')}
-          </Button>
+          </Button></PrivacyPolicy>
         </SettingsRow>
       </SettingsCard>
     </SettingsSection>

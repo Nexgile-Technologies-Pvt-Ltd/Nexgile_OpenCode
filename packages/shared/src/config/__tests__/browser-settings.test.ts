@@ -28,7 +28,9 @@ function freshConfigDir(): string {
 
 function run(configDir: string, script: string): string[] {
   const result = Bun.spawnSync([process.execPath, '--eval', script], {
-    env: { ...process.env, NEXGILE_CONFIG_DIR: configDir },
+    // Isolate the legacy credential migration as well as config.json. A test
+    // must never import the current user's OS-protected credential store.
+    env: { ...process.env, NEXGILE_CONFIG_DIR: configDir, HOME: configDir, USERPROFILE: configDir },
     stdout: 'pipe',
     stderr: 'pipe',
   })

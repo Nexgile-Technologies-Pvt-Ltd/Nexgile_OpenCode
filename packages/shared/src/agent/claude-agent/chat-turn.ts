@@ -9,6 +9,7 @@ import { query, AbortError, type SDKMessage, type SDKUserMessage, type Options }
 import { getDefaultOptions, resetClaudeConfigCheck } from '../options.ts'
 import { getSystemPrompt } from '../../prompts/system.ts'
 import { parseError } from '../errors.ts'
+import { authFailureError } from '../backend/claude/auth-failure.ts'
 import { runErrorDiagnostics } from '../diagnostics.ts'
 import { type AuthType, getDefaultLlmConnection, getLlmConnection } from '../../config/storage.ts'
 import { applyContext1MEnv, context1MModelId, isContext1MModelId, offersContext1M, withoutContext1M } from '../../config/context-1m.ts'
@@ -81,6 +82,14 @@ export async function* chatTurn(
   this.toolHandoff = null;
 
   try {
+    // Never start the CLI without this connection's credentials (see recheckAuthFailure).
+    const authFailure = await this.recheckAuthFailure();
+    if (authFailure) {
+      yield { type: 'typed_error', error: authFailureError(authFailure) };
+      yield { type: 'complete' };
+      return;
+    }
+
     const sessionId = this.config.session?.id || `temp-${Date.now()}`;
 
     // Pin system prompt components on first chat() call for consistency after compaction
@@ -364,7 +373,7 @@ export async function* chatTurn(
       };
 
     const options: Options = {
-      ...getDefaultOptions(this.config.envOverrides),
+      ...getDefaultOptions(this.config.envOverrides, this.connectionEnv ?? undefined),
       model: effectiveModel,
       // Compact earlier than the SDK default (the model's full window, 1M on first-party Opus even
       // without the [1m] suffix): every call re-reads the whole context. Subagents inherit it.

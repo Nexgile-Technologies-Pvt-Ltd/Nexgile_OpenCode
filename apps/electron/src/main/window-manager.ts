@@ -66,6 +66,11 @@ export class WindowManager {
   private keyboardCloseIntents: Set<number> = new Set()  // webContents.id flagged by Cmd/Ctrl+W before close
   private keyboardCloseIntentTimeouts: Map<number, NodeJS.Timeout> = new Map()  // Auto-clear stale keyboard-close intents
   private isAppQuitting = false  // Skip layered close interception during app quit
+  private onLastWindowClosed: (() => void) | null = null
+
+  setOnLastWindowClosed(callback: () => void): void {
+    this.onLastWindowClosed = callback
+  }
 
   /**
    * Set the event sink and client resolver for pushing events via the RPC server
@@ -526,6 +531,12 @@ export class WindowManager {
       // name back to app name when the count drops from 2 → 1.
       this.refreshWindowTitles()
       windowLog.info(`Window closed for workspace ${workspaceId}`)
+      // Hidden browser/utility windows can prevent Electron's window-all-closed
+      // event. Apply the background preference after workspace windows close and
+      // after their browser panes have detached in other closed listeners.
+      queueMicrotask(() => {
+        if (this.windows.size === 0 && !this.isAppQuitting) this.onLastWindowClosed?.()
+      })
     })
 
     windowLog.info(`Created window for workspace ${workspaceId} (focused: ${focused})`)

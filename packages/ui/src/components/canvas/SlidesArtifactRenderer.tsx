@@ -141,30 +141,35 @@ export function SlidesArtifactRenderer({
       data-current-slide-id={frame.id}
       className={cn('@container/slides flex min-w-0 flex-col gap-3 outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg', className)}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-label text-secondary tabular-nums" role="status" aria-live="polite" aria-atomic="true" data-testid="slides-position">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg border border-subtle bg-background px-3 py-2.5 font-sans" data-testid="slides-toolbar">
+        <span className="inline-flex h-8 shrink-0 items-center rounded-md bg-foreground/5 px-2.5 text-label font-medium leading-none text-secondary tabular-nums whitespace-nowrap" role="status" aria-live="polite" aria-atomic="true" data-testid="slides-position">
           {t('canvas.slidePosition', { current: index + 1, total: count })}
           <span className="sr-only">{`: ${frame.name}`}</span>
         </span>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="ml-auto flex shrink-0 items-center gap-2">
           <button
             type="button"
             aria-pressed={showNotes}
+            aria-label={t('canvas.speakerNotes')}
+            title={t('canvas.speakerNotes')}
             onClick={() => setShowNotes(v => !v)}
-            className="motion-press inline-flex h-control items-center gap-1.5 rounded-md bg-background px-2.5 text-label shadow-minimal hover:bg-fill-hover aria-pressed:bg-fill-hover"
+            className="motion-press inline-flex h-8 shrink-0 items-center justify-center gap-2 rounded-md border border-transparent px-2 text-label font-medium leading-none text-secondary whitespace-nowrap outline-none transition-colors hover:bg-fill-hover hover:text-foreground aria-pressed:border-accent/20 aria-pressed:bg-accent/10 aria-pressed:text-accent focus-visible:ring-2 focus-visible:ring-accent @[440px]/slides:px-3"
           >
-            <NotebookText aria-hidden className="size-3.5" />
-            {t('canvas.speakerNotes')}
+            <NotebookText aria-hidden className="size-4 shrink-0" />
+            <span className="hidden @[440px]/slides:inline">{t('canvas.speakerNotes')}</span>
           </button>
           <button
             type="button"
+            aria-label={t('canvas.present')}
+            title={t('canvas.present')}
             onClick={present}
-            className="motion-press inline-flex h-control items-center gap-1.5 rounded-md bg-background px-2.5 text-label shadow-minimal hover:bg-fill-hover"
+            className="motion-press inline-flex h-8 shrink-0 items-center justify-center gap-2 rounded-md border border-default bg-background px-2 text-label font-medium leading-none text-foreground whitespace-nowrap outline-none transition-colors hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent @[340px]/slides:px-3"
           >
-            <Play aria-hidden className="size-3.5" />
-            {t('canvas.present')}
+            <Play aria-hidden className="size-4 shrink-0" />
+            <span className="hidden @[340px]/slides:inline">{t('canvas.present')}</span>
           </button>
-          <CanvasExportMenu canvas={canvas} images={images} frameIndex={index} variant="overlay" />
+          <span aria-hidden className="mx-0.5 h-5 w-px bg-foreground/10" />
+          <CanvasExportMenu canvas={canvas} images={images} frameIndex={index} variant="overlay" triggerClassName="size-8 shrink-0 rounded-md border border-default text-secondary shadow-none outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent" />
         </div>
       </div>
 

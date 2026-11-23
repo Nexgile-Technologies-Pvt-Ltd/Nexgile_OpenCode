@@ -1428,6 +1428,11 @@ export class SessionManager implements ISessionManager {
     return handoff.generateSessionHandoffSummary.call(this, managed)
   }
 
+  /** The one-shot agent that writes a handoff summary (a seam the tests replace). */
+  createHandoffSummaryAgent(managed: ManagedSession): AgentInstance {
+    return handoff.createHandoffSummaryAgent.call(this, managed)
+  }
+
   exportRemoteSessionTransfer(sessionId: string, workspaceId: string): Promise<RemoteSessionTransferPayload | null> {
     return transfer.exportRemoteSessionTransfer.call(this, sessionId, workspaceId)
   }

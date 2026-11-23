@@ -220,6 +220,24 @@ describe('installing', () => {
     expect(loadIndex(dir).extensions).toEqual([])
   })
 
+  it('clears an uninstalled theme, while preserving a disabled theme', () => {
+    installVsix(vsix(extensionFiles()), { source: 'vsix', dir })
+    setEditorColorTheme('Acme Dark', dir)
+    setExtensionEnabled('acme.demo', false, dir)
+    expect(loadIndex(dir).colorTheme).toBe('Acme Dark')
+    uninstallExtension('acme.demo', dir)
+    expect(loadIndex(dir).colorTheme).toBeUndefined()
+  })
+
+  it('keeps a selected theme supplied by another installed extension', () => {
+    installVsix(vsix(extensionFiles()), { source: 'vsix', dir })
+    installVsix(vsix(extensionFiles('1.0.0', { name: 'other' })), { source: 'vsix', dir })
+    setEditorColorTheme('Acme Dark', dir)
+    uninstallExtension('acme.demo', dir)
+    expect(loadIndex(dir).colorTheme).toBe('Acme Dark')
+    expect(listInstalled(dir).map(item => item.id)).toEqual(['acme.other'])
+  })
+
   it('finds VS Code extensions, newest version first', () => {
     const home = join(root, 'home')
     for (const version of ['1.0.0', '1.10.0', '1.9.0']) {

@@ -1,6 +1,6 @@
 {
   "name": "nexgile-code",
-  "version": "0.15.9",
+  "version": "0.15.11",
   "license": "Apache-2.0",
   "description": "Nexgile Code: desktop app for working with AI agents (based on Craft Agents)",
   "type": "module",

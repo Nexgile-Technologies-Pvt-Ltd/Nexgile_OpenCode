@@ -13,7 +13,7 @@ import { turnOfficeFiles } from './office-files'
 import { OfficeFileCards } from './OfficeFileCards'
 import { useCopyToClipboard } from '../../lib/use-copy-to-clipboard'
 import { TWEEN } from '../../motion/presets'
-import { Markdown, RunCommandProvider, useRunCommand } from '../markdown'
+import { Markdown, RunCommandProvider, useRunCommand, type FileOpenHandler } from '../markdown'
 import { ChatSaveAsArtifactContext, MarkdownBlockSaveContext, type SaveBlockRequest } from '../markdown/save-as-artifact'
 import { type IslandTransitionConfig } from '../ui'
 import { AnnotationIslandMenu } from '../annotations/AnnotationIslandMenu'
@@ -221,7 +221,7 @@ export interface TurnCardProps {
   /** Callback when activity group expansion changes */
   onExpandedActivityGroupsChange?: (groups: Set<string>) => void
   /** Callback when file path is clicked */
-  onOpenFile?: (path: string) => void
+  onOpenFile?: FileOpenHandler
   /** Callback when URL is clicked */
   onOpenUrl?: (url: string) => void
   /** Callback to open turn details in a new window */
@@ -445,7 +445,7 @@ export interface ResponseCardProps {
   /** When streaming started - used for buffering timeout calculation */
   streamStartTime?: number
   /** Callback to open file in editor */
-  onOpenFile?: (path: string) => void
+  onOpenFile?: FileOpenHandler
   /** Callback to open URL */
   onOpenUrl?: (url: string) => void
   /** When the reply was given (shown beside its Copy) */

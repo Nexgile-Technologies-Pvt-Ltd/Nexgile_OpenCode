@@ -505,7 +505,7 @@ app.whenReady().then(async () => {
   // Initialize backend runtime bootstrapping (Codex vendor root, Claude SDK runtime paths).
   initializeBackendHostRuntime({
     hostRuntime: {
-      appRootPath: app.isPackaged ? app.getAppPath() : process.cwd(),
+      appRootPath: app.getAppPath(),
       resourcesPath: process.resourcesPath,
       isPackaged: app.isPackaged,
     },
@@ -576,6 +576,9 @@ app.whenReady().then(async () => {
   try {
     // Initialize window manager
     windowManager = new WindowManager()
+    windowManager.setOnLastWindowClosed(() => {
+      if (process.platform !== 'darwin' && !shouldKeepRunningInBackground()) app.quit()
+    })
     const windows = windowManager
     registerDefaultZoomIpc(() => windows.getAllWindows().map(managed => managed.window))
 

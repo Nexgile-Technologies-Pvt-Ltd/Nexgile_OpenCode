@@ -35,7 +35,14 @@ import type {
   TerminalSummary,
 } from './dto'
 
+export interface InputSettings {
+  autoCapitalisation: boolean
+  spellCheck: boolean
+  sendMessageKey: 'enter' | 'cmd-enter'
+}
+
 export interface BroadcastEventMap {
+  [RPC_CHANNELS.input.SETTINGS_CHANGED]: [settings: InputSettings]
   // Session events (workspace-scoped via broadcastToWorkspace)
   [RPC_CHANNELS.sessions.EVENT]: [event: SessionEvent]
   [RPC_CHANNELS.sessions.UNREAD_SUMMARY_CHANGED]: [summary: UnreadSummary]

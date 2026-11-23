@@ -16,6 +16,7 @@ export {
 } from './save-as-artifact'
 export { shellCommandFromBlock, consoleSnippetCommand } from './shell-command'
 export { preprocessLinks, detectLinks, hasLinks } from './linkify'
+export { describeFileLinkClick, type FileLinkClick, type FileOpenHandler } from './link-target'
 export { CollapsibleSection } from './CollapsibleSection'
 export { CollapsibleMarkdownProvider, useCollapsibleMarkdown } from './CollapsibleMarkdownContext'
 export { MarkdownDatatableBlock, type MarkdownDatatableBlockProps } from './MarkdownDatatableBlock'

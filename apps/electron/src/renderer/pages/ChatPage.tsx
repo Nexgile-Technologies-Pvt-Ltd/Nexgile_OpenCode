@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { AlertCircle, X } from 'lucide-react'
 import { PlanPreviewDockContext } from '@nexgile/ui/chat/TurnCard'
-import { ImagePreviewOverlay } from '@nexgile/ui'
+import { ImagePreviewOverlay, type FileLinkClick } from '@nexgile/ui'
 import { ChatDisplay, type ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { BrowserDock } from '@/components/browser/BrowserDock'
 import { SourceControlPanel } from '@/components/source-control/SourceControlPanel'
@@ -580,8 +580,9 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     await window.electronAPI.sessionCommand(session.id, { type: 'updateWorkingDirectory', dir: path })
   }, [session])
 
+  // Keeps the link click (`click`) on every path, so the file-link menu opens next to the link.
   const handleOpenFile = React.useCallback(
-    async (path: string) => {
+    async (path: string, click?: FileLinkClick) => {
       // Resolve bare relative paths against session working directory,
       // or workspace root as a fallback when workingDirectory is not set.
       const resolved = (() => {
@@ -618,12 +619,12 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
             }
             const exact = files.find((m) => m.path === resolved || comparable(m.path) === comparable(resolved))
             if (exact) {
-              onOpenFile(exact.path)
+              onOpenFile(exact.path, click)
               return
             }
 
             if (files.length === 1) {
-              onOpenFile(files[0].path)
+              onOpenFile(files[0].path, click)
               toast.info(t('chat.openedClosestMatch', { path: files[0].relativePath }))
               return
             }
@@ -633,9 +634,9 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
         }
       }
 
-      onOpenFile(resolved)
+      onOpenFile(resolved, click)
     },
-    [onOpenFile, workingDirectory, activeWorkspace?.rootPath]
+    [onOpenFile, workingDirectory, activeWorkspace?.rootPath, t]
   )
 
   const handleOpenUrl = React.useCallback(

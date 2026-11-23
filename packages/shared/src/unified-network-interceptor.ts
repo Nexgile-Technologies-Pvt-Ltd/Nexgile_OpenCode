@@ -749,7 +749,8 @@ export function createAnthropicSseStrippingStream(tools?: ToolPropertyNames): Tr
   });
 }
 
-const anthropicAdapter: ApiAdapter = {
+/** Exported for focused unit tests. */
+export const anthropicAdapter: ApiAdapter = {
   name: 'anthropic',
 
   shouldIntercept(url: string): boolean {
@@ -1223,7 +1224,8 @@ export function createOpenAiSseStrippingStream(tools?: ToolPropertyNames): Trans
   });
 }
 
-const openAiAdapter: ApiAdapter = {
+/** Exported for focused unit tests. */
+export const openAiAdapter: ApiAdapter = {
   name: 'openai',
 
   shouldIntercept(url: string): boolean {
@@ -1265,11 +1267,8 @@ const openAiAdapter: ApiAdapter = {
       const updatedSchema = injectMetadataIntoToolSchema(params);
       params.properties = updatedSchema.properties;
       params.required = updatedSchema.required;
-      // External MCP servers may set additionalProperties: false which would
-      // cause validation to reject _intent/_displayName in tool inputs.
-      if ((params as Record<string, unknown>).additionalProperties === false) {
-        delete (params as Record<string, unknown>).additionalProperties;
-      }
+      // Keep additionalProperties as sent: _intent and _displayName are declared in
+      // properties and required above, and strict tools require it to stay false.
       modifiedCount++;
     }
 
@@ -1479,7 +1478,8 @@ export function createOpenAiResponsesSseStrippingStream(tools?: ToolPropertyName
   });
 }
 
-const openAiResponsesAdapter: ApiAdapter = {
+/** Exported for focused unit tests. */
+export const openAiResponsesAdapter: ApiAdapter = {
   name: 'openai-responses',
 
   shouldIntercept(url: string): boolean {
@@ -1512,9 +1512,8 @@ const openAiResponsesAdapter: ApiAdapter = {
       const updatedSchema = injectMetadataIntoToolSchema(params);
       params.properties = updatedSchema.properties;
       params.required = updatedSchema.required;
-      if ((params as Record<string, unknown>).additionalProperties === false) {
-        delete (params as Record<string, unknown>).additionalProperties;
-      }
+      // Keep additionalProperties as sent: _intent and _displayName are declared in
+      // properties and required above, and strict tools require it to stay false.
       modifiedCount++;
     }
 

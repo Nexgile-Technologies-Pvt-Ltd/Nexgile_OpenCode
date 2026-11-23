@@ -189,6 +189,7 @@ export const mockElectronAPI = {
 
   // FreeFormInput required mocks
   getAutoCapitalisation: async () => false,
+  onInputSettingsChanged: () => () => {},
 
   getPendingPlanExecution: async (sessionId: string) => {
     console.log('[Playground] getPendingPlanExecution called:', sessionId)

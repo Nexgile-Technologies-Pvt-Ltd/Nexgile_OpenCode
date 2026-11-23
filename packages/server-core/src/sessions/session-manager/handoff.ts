@@ -12,7 +12,7 @@ import { sessionPersistenceQueue } from '@nexgile/shared/sessions'
 import { getUtilityModel } from '@nexgile/shared/config'
 import { getDefaultSummarizationModel } from '@nexgile/shared/config/models'
 import { sessionLog, buildBackendHostRuntimeContext } from './runtime'
-import type { ManagedSession } from './managed-session'
+import type { AgentInstance, ManagedSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
 
 /**
@@ -114,6 +114,23 @@ export async function generateSessionHandoffSummary(this: SessionManager, manage
 
   if (messages.length === 0) return null
 
+  const agent = this.createHandoffSummaryAgent(managed)
+  try {
+    // On the session's own connection or not at all: without postInit the CLI started from
+    // process.env, which holds another session's credentials, or none (the user's own login).
+    const { authInjected, authWarning } = await agent.postInit()
+    if (!authInjected) {
+      sessionLog.warn(`[handoff] No summary for ${managed.id}: ${authWarning ?? 'no credentials'}`)
+      return null
+    }
+    return await generateConversationSummary(messages, agent.runMiniCompletion.bind(agent))
+  } finally {
+    agent.destroy()
+  }
+}
+
+/** The one-shot agent that writes a handoff summary: the session's connection, its mini model. */
+export function createHandoffSummaryAgent(this: SessionManager, managed: ManagedSession): AgentInstance {
   const workspaceRootPath = managed.workspace.rootPath
   const wsConfig = loadWorkspaceConfig(workspaceRootPath)
   const defaultModel = wsConfig?.defaults?.model
@@ -132,7 +149,7 @@ export async function generateSessionHandoffSummary(this: SessionManager, manage
     ...(miniModel ? { ANTHROPIC_DEFAULT_HAIKU_MODEL: miniModel } : {}),
   }
 
-  const agent = createBackendFromResolvedContext({
+  return createBackendFromResolvedContext({
     context: backendContext,
     hostRuntime: buildBackendHostRuntimeContext(),
     coreConfig: {
@@ -155,10 +172,4 @@ export async function generateSessionHandoffSummary(this: SessionManager, manage
     },
     providerOptions: { piAuthProvider: backendContext.connection?.piAuthProvider },
   })
-
-  try {
-    return await generateConversationSummary(messages, agent.runMiniCompletion.bind(agent))
-  } finally {
-    agent.destroy()
-  }
 }

@@ -1,3 +1,4 @@
+import { useInputSettings } from '@/hooks/useInputSettings'
 import * as React from "react"
 import { useTranslation } from "react-i18next"
 import { useEffect, useRef, useState, useMemo, useCallback } from "react"
@@ -30,6 +31,7 @@ import {
   type ActivityItem,
   type FileChange,
   type DiffViewerSettings,
+  type FileOpenHandler,
   RunCommandProvider,
   currentActivity,
   describeActivityNow,
@@ -181,7 +183,7 @@ function getTurnKey(turn: Turn): string {
 interface ChatDisplayProps {
   session: Session | null
   onSendMessage: (message: string, attachments?: FileAttachment[], skillSlugs?: string[]) => void
-  onOpenFile: (path: string) => void
+  onOpenFile: FileOpenHandler
   onOpenUrl: (url: string) => void
   // Model selection
   currentModel: string
@@ -413,7 +415,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const prevSessionIdForCommitScrollRef = React.useRef<string | null>(null)
   const internalTextareaRef = React.useRef<RichTextInputHandle>(null)
   const textareaRef = externalTextareaRef || internalTextareaRef
-  const [sendMessageKey, setSendMessageKey] = useState<'enter' | 'cmd-enter'>('enter')
+  const { sendMessageKey } = useInputSettings()
   const [openAnnotationRequest, setOpenAnnotationRequest] = React.useState<{
     messageId: string
     annotationId: string
@@ -501,28 +503,6 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       textareaRef.current?.focus()
     }
   }, [session?.id, isFocused, isSearchModeActive, isFocusedPanel])
-
-  useEffect(() => {
-    let isMounted = true
-
-    const loadSendMessageKey = async () => {
-      if (!window.electronAPI) return
-
-      try {
-        const key = await window.electronAPI.getSendMessageKey()
-        if (!isMounted) return
-        setSendMessageKey(key ?? 'enter')
-      } catch (error) {
-        console.error('Failed to load send message key for follow-up view:', error)
-      }
-    }
-
-    loadSendMessageKey()
-
-    return () => {
-      isMounted = false
-    }
-  }, [])
 
   // Reset match state when session or search query changes
   useEffect(() => {

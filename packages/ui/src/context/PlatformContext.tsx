@@ -11,6 +11,7 @@
  */
 
 import { createContext, useContext, type ReactNode } from 'react'
+import type { FileOpenHandler } from '../components/markdown/link-target'
 
 export type ImageContextAction = 'open-tab' | 'add-to-chat' | 'copy' | 'reveal' | 'download'
 export interface ImageContextSource {
@@ -25,10 +26,11 @@ export interface ImageContextSource {
  */
 export interface PlatformActions {
   /**
-   * Open a file in the default application (Electron: shell.openPath)
+   * Open a file (Electron: in-app preview, or the default app for types it can't preview).
+   * A click on a file link also passes the click, so the host can offer choices next to the link.
    * Web: Could show file contents inline or provide download
    */
-  onOpenFile?: (path: string) => void
+  onOpenFile?: FileOpenHandler
 
   /**
    * A .docx, .xlsx or .pptx drawn as one read-only HTML page with its size (ART-44 #277), for the

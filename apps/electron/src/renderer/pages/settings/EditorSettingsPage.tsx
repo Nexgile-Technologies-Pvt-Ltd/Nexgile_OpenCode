@@ -357,7 +357,11 @@ export default function EditorSettingsPage() {
       <SettingsSection title={t('settings.editor.file')} description={t('settings.editor.fileDesc')}>
         <SettingsCard>
           <SettingsRow label="editor-settings.json" description={settings.path || undefined}>
-            <Button variant="outline" size="sm" onClick={() => { void window.electronAPI.openEditorSettingsFile() }} disabled={!editable}>
+            <Button variant="outline" size="sm" onClick={() => {
+              void window.electronAPI.openEditorSettingsFile().catch((error) => {
+                toast.error(t('settings.editor.openFile'), { description: error instanceof Error ? error.message : String(error) })
+              })
+            }} disabled={!editable}>
               {t('settings.editor.openFile')}
             </Button>
           </SettingsRow>

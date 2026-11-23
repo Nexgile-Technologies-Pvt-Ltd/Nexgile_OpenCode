@@ -6,6 +6,7 @@
  */
 
 import type { PostInitResult } from '../backend/types.ts'
+import type { ClaudeAuthFailure } from '../backend/claude/auth-failure.ts'
 import { getLlmConnection } from '../../config/storage.ts'
 import { getValidClaudeOAuthToken } from '../../auth/state.ts'
 import { clearClaudeBedrockRoutingEnvVars, resetClaudeFoundryEnvVars, resetClaudeVertexEnvVars, resolveAuthEnvVars } from '../../config/llm-connections.ts'
@@ -45,16 +46,32 @@ export function resolveProjectContext(
  * Post-construction auth setup.
  * Fetches credentials and sets process.env before the SDK subprocess spawns.
  * The subprocess spawns lazily on first chat(), so postInit() is early enough.
+ * A failure is recorded, and turns and completions then fail closed (recheckAuthFailure).
  */
 export async function postInit(this: ClaudeAgent): Promise<PostInitResult> {
+  try {
+    return await injectConnectionAuth.call(this);
+  } catch (error) {
+    // The credential store could not be read or written: fail closed like any other failure,
+    // or the next turn would start the CLI with whatever process.env holds. The credentials
+    // may be fine, so it is a retryable error, not an expired sign-in.
+    const message = error instanceof Error ? error.message : String(error);
+    return recordAuthFailure.call(this, {
+      kind: 'unavailable',
+      warning: `Could not resolve credentials for ${this.config.connectionSlug}: ${message}`,
+    });
+  }
+}
+
+async function injectConnectionAuth(this: ClaudeAgent): Promise<PostInitResult> {
   const slug = this.config.connectionSlug;
   if (!slug) {
-    return { authInjected: false, authWarning: 'No connection slug available', authWarningLevel: 'error' };
+    return recordAuthFailure.call(this, { kind: 'connection', warning: 'No connection slug available' });
   }
 
   const connection = getLlmConnection(slug);
   if (!connection) {
-    return { authInjected: false, authWarning: `Connection not found: ${slug}`, authWarningLevel: 'error' };
+    return recordAuthFailure.call(this, { kind: 'connection', warning: `Connection not found: ${slug}` });
   }
 
   // Clear all auth env vars first for clean state.
@@ -70,13 +87,26 @@ export async function postInit(this: ClaudeAgent): Promise<PostInitResult> {
 
   // Resolve auth env vars via shared utility
   const manager = getCredentialManager();
-  const result = await resolveAuthEnvVars(connection, slug, manager, getValidClaudeOAuthToken);
+  let transientRefreshError: string | undefined;
+  const result = await resolveAuthEnvVars(connection, slug, manager, async (connectionSlug) => {
+    const token = await getValidClaudeOAuthToken(connectionSlug);
+    transientRefreshError = token.transientRefreshError;
+    return token;
+  });
 
   if (!result.success) {
-    return { authInjected: false, authWarning: result.warning, authWarningLevel: 'error' };
+    return recordAuthFailure.call(this, {
+      kind: connection.authType === 'oauth' ? 'oauth' : 'api_key',
+      warning: result.warning ?? `No credentials for: ${slug}`,
+      transientRefreshError,
+    });
   }
+  this.authFailure = null;
 
-  // Apply env vars to process.env (for SDK subprocess) and envOverrides (per-session isolation)
+  // This agent's CLI processes start with these (buildClaudeSubprocessEnv). process.env gets
+  // them too, for code that still reads the ambient credentials, but the next session's
+  // postInit overwrites them there: a CLI started from it ran on that session's account.
+  const connectionEnv = { ...result.envVars };
   for (const [key, value] of Object.entries(result.envVars)) {
     process.env[key] = value;
   }
@@ -84,12 +114,33 @@ export async function postInit(this: ClaudeAgent): Promise<PostInitResult> {
   // Pass mini model to SDK subprocess so built-in tools like WebFetch
   // use the correct summarization model (instead of hardcoded Haiku).
   // This is critical for custom providers where the default Haiku model ID
-  // doesn't exist on the provider's endpoint.
+  // doesn't exist on the provider's endpoint. It wins over a route's own
+  // Haiku deployment (Foundry), as it did when only process.env carried both.
   if (this.config.miniModel) {
     process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL = this.config.miniModel;
+    connectionEnv.ANTHROPIC_DEFAULT_HAIKU_MODEL = this.config.miniModel;
   }
+  this.connectionEnv = connectionEnv;
 
   return { authInjected: true };
+}
+
+function recordAuthFailure(this: ClaudeAgent, failure: ClaudeAuthFailure): PostInitResult {
+  this.authFailure = failure;
+  this.connectionEnv = null;
+  return { authInjected: false, authWarning: failure.warning, authWarningLevel: 'error' };
+}
+
+/**
+ * Fail closed: without its connection's credentials the CLI would sign in with
+ * whatever it finds (another session's token left in process.env, or the
+ * user's own Claude Code login). A recorded failure gets one more postInit(),
+ * since it may have passed (network back, signed in again); returns what
+ * still fails, or null.
+ */
+export async function recheckAuthFailure(this: ClaudeAgent): Promise<ClaudeAuthFailure | null> {
+  if (this.authFailure) await this.postInit();
+  return this.authFailure;
 }
 
 /**
