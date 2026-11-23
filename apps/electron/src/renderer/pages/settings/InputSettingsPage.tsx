@@ -11,6 +11,8 @@
  */
 
 import { useState, useEffect, useCallback } from 'react'
+import { toast } from 'sonner'
+import { useInputSettings } from '@/hooks/useInputSettings'
 import { useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
@@ -39,14 +41,7 @@ export const meta: DetailsPageMeta = {
 export default function InputSettingsPage() {
   const { t } = useTranslation()
 
-  // Auto-capitalisation state
-  const [autoCapitalisation, setAutoCapitalisation] = useState(false)
-
-  // Spell check state (default off)
-  const [spellCheck, setSpellCheck] = useState(false)
-
-  // Send message key state
-  const [sendMessageKey, setSendMessageKey] = useState<'enter' | 'cmd-enter'>('enter')
+  const { autoCapitalisation, spellCheck, sendMessageKey } = useInputSettings()
 
   // Suggest next message (default on)
   const [promptSuggestions, setPromptSuggestions] = useState(true)
@@ -57,15 +52,7 @@ export default function InputSettingsPage() {
     const loadSettings = async () => {
       if (!window.electronAPI) return
       try {
-        const [autoCapEnabled, spellCheckEnabled, sendKey, suggestionsEnabled] = await Promise.all([
-          window.electronAPI.getAutoCapitalisation(),
-          window.electronAPI.getSpellCheck(),
-          window.electronAPI.getSendMessageKey(),
-          window.electronAPI.getPromptSuggestions(),
-        ])
-        setAutoCapitalisation(autoCapEnabled)
-        setSpellCheck(spellCheckEnabled)
-        setSendMessageKey(sendKey)
+        const suggestionsEnabled = await window.electronAPI.getPromptSuggestions()
         setPromptSuggestions(suggestionsEnabled)
       } catch (error) {
         console.error('Failed to load input settings:', error)
@@ -75,13 +62,13 @@ export default function InputSettingsPage() {
   }, [])
 
   const handleAutoCapitalisationChange = useCallback(async (enabled: boolean) => {
-    setAutoCapitalisation(enabled)
-    await window.electronAPI.setAutoCapitalisation(enabled)
+    try { await window.electronAPI.setAutoCapitalisation(enabled) }
+    catch (error) { toast.error(String(error)) }
   }, [])
 
   const handleSpellCheckChange = useCallback(async (enabled: boolean) => {
-    setSpellCheck(enabled)
-    await window.electronAPI.setSpellCheck(enabled)
+    try { await window.electronAPI.setSpellCheck(enabled) }
+    catch (error) { toast.error(String(error)) }
   }, [])
 
   const handlePromptSuggestionsChange = useCallback(async (enabled: boolean) => {
@@ -91,10 +78,10 @@ export default function InputSettingsPage() {
     await window.electronAPI.setPromptSuggestions(enabled)
   }, [setPromptSuggestionState])
 
-  const handleSendMessageKeyChange = useCallback((value: string) => {
+  const handleSendMessageKeyChange = useCallback(async (value: string) => {
     const key = value as 'enter' | 'cmd-enter'
-    setSendMessageKey(key)
-    window.electronAPI.setSendMessageKey(key)
+    try { await window.electronAPI.setSendMessageKey(key) }
+    catch (error) { toast.error(String(error)) }
   }, [])
 
   return (

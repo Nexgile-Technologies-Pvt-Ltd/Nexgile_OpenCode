@@ -56,6 +56,7 @@ export type ContractFindingKind =
   | 'hash'
   | 'diagram'
   | 'rows'
+  | 'templateText'
 
 export interface ContractFinding {
   kind: ContractFindingKind
@@ -67,6 +68,18 @@ export interface ContractFinding {
 export const BLOCKING_CONTRACT_FINDINGS: ReadonlySet<ContractFindingKind> = new Set(['size', 'remoteScript', 'alert'])
 
 export const isBlockingFinding = (finding: ContractFinding): boolean => BLOCKING_CONTRACT_FINDINGS.has(finding.kind)
+
+/**
+ * The template's example sentences left on a page made from it (`leftTemplateText` in the shared
+ * guides finds them): the agent re-does them in its fix pass.
+ */
+export function templateTextFinding(sentences: readonly string[]): ContractFinding | undefined {
+  if (sentences.length === 0) return undefined
+  return {
+    kind: 'templateText',
+    text: `Template text: the page still has the template's example content: ${examples(sentences.map((sentence) => `"${sentence}"`))}. Replace it with the request's own words and facts, or remove it.`,
+  }
+}
 
 /** A page's name is 2 to 4 words. */
 export const PAGE_NAME_WORDS = { min: ARTIFACT_LIMITS.minNameWords, max: ARTIFACT_LIMITS.maxNameWords } as const

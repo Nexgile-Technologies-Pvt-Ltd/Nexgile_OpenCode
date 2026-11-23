@@ -635,6 +635,7 @@ export const RPC_CHANNELS = {
     SET_TYPE_ENABLED: 'notification:setTypeEnabled',
   },
   input: {
+    SETTINGS_CHANGED: 'input:settingsChanged',
     GET_AUTO_CAPITALISATION: 'input:getAutoCapitalisation',
     SET_AUTO_CAPITALISATION: 'input:setAutoCapitalisation',
     GET_SEND_MESSAGE_KEY: 'input:getSendMessageKey',

@@ -36,7 +36,10 @@ describe('system prompt guidance', () => {
     // ~200 more for the app-or-page row and the no-probe rule (a real model wrote files and made a probe artifact);
     // ~210 more for the diagram row and "never serve a page yourself" (a model answered a diagram in chat, and served its page to check it)
     // ~110 more for the document/deck/design/sheet row and fences as illustrations only (a real model wrote a design fence for an Instagram post, an .xlsx for a spreadsheet and a .docx for a document)
-    expect(prompt.length).toBeLessThan(23_200)
+    // ~380 more for the comparison and spreadsheet rows and the sheet lines in Structured Data and Document Tools
+    // (DeepSeek, replayed 20 times each: "a spreadsheet budget with formulas" was an .xlsx 18 of 20 before, a sheet 17 of 20 after;
+    // "an artifact comparing three CRMs" a doc 10 of 20 before, no doc in 30 after, html in every first call that named a type)
+    expect(prompt.length).toBeLessThan(23_700)
   })
 
   it('includes the inline visuals section in both backends (ART-48)', () => {
@@ -404,7 +407,8 @@ describe('coding agent profile', () => {
     // ~300 more for the app-or-page row and the no-probe rule (a real model wrote files and made a probe artifact);
     // ~240 more for the diagram row and "never serve a page yourself" (a model answered a diagram in chat, and served its page to check it)
     // ~150 more for the document/deck/design/sheet row (a real model wrote a design fence for an Instagram post, an .xlsx for a spreadsheet and a .docx for a document)
-    expect(coding().length).toBeLessThan(13_600)
+    // ~440 more for the comparison and spreadsheet rows and the sheet lines in Structured Data and Document Tools (see the default prompt's budget)
+    expect(coding().length).toBeLessThan(14_100)
   })
 
   it('keeps the coding essentials', () => {

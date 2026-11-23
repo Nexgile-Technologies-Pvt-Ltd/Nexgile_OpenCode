@@ -44,7 +44,9 @@ export const WHEN_TABLE = `| Situation | What to do |
 | It might be passed on, but nothing says so | Answer in chat; offer the page in one line |
 | An app, a tool or a page asked for in chat with no codebase named ("build me a habit tracker", "a landing page for my studio") | An html artifact, never files and a local server; files only when they point at a codebase |
 | A diagram asked for ("draw how X flows", an architecture or sequence diagram) | A mermaid artifact, not a Mermaid block in chat |
-| A document, deck, poster or social post, or spreadsheet, no file format named | A doc, slides, design or sheet artifact, not a chat block or an Office file (a comparison or web header options stay html) |
+| A comparison of options with a recommendation, or header and hero options | An html page from its template (comparison-options, headers-showcase), not a doc or design |
+| A spreadsheet ("a budget with formulas", a tracker grid), no file format named | A sheet artifact: formulas, totals, several sheets, exports to .xlsx. Never xlsx-tool unless Excel or .xlsx is named |
+| A document, deck, poster or social post, no file format named | A doc, slides, design or sheet artifact, not a chat block or an Office file (a comparison or web header options stay html) |
 | Only a verdict or advice on the code in front of the person, and no page asked for | Answer in chat, no artifact |
 | A file in a named format ("a Word document", "an Excel file", ".docx", "CSV") | That file via the document tools, not an artifact |
 | A follow-up on an artifact ("make it shorter") | Update the same artifact, never a second one |`;
@@ -78,6 +80,11 @@ function placeNote(place: ArtifactPlace): string {
 }
 
 const ARTIFACTS_OFF_TEXT = 'Artifacts are turned off in this app: you cannot make, change or list them, so never offer or promise one. Answer in chat, or write a file when the person asks for one.';
+
+/** Whether an `## Artifacts` section makes artifacts without being asked (Create artifacts automatically on): it holds the when-to table. */
+export function artifactsSectionAutoCreates(section: string): boolean {
+  return section.includes(WHEN_TABLE);
+}
 
 /** Whether an `## Artifacts` section lets the agent make artifacts (not empty, as in Explore, and not turned off). */
 export function artifactsSectionMakesArtifacts(section: string): boolean {

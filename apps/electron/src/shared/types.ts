@@ -1007,6 +1007,7 @@ export interface ElectronAPI {
   setNotificationTypeEnabled(kind: NotificationKind, enabled: boolean): Promise<void>
 
   // Input settings
+  onInputSettingsChanged(callback: (settings: import('@nexgile/shared/protocol').InputSettings) => void): () => void
   getAutoCapitalisation(): Promise<boolean>
   setAutoCapitalisation(enabled: boolean): Promise<void>
   getSendMessageKey(): Promise<'enter' | 'cmd-enter'>

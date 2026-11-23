@@ -305,6 +305,7 @@ for (const item of TEMPLATE_CHOICE_CASES.filter(c => !only || only.includes(c.id
       const dataStyle = artifact.type === 'data' ? (() => { try { return JSON.parse(version.content).style as string | undefined } catch { return undefined } })() : undefined
       const line = { id: item.id, best: item.fits[0], read, type: artifact.type, dataStyle, count: artifacts.length, missing, leaked, allowed, askedToSave, versions: artifact.currentVersion, calls: calls.map(c => c.name) }
       console.log(`[template-choice] ${JSON.stringify(line)}`)
+      if (process.env.TEMPLATE_DUMP) console.log(`[template-choice-args] ${JSON.stringify(calls.map(c => ({ name: c.name, args: Object.fromEntries(Object.entries(c.args).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 160) : v])) })))}`)
       if (SHOTS) {
         const out = join(SHOTS, 'template-choice')
         mkdirSync(out, { recursive: true })

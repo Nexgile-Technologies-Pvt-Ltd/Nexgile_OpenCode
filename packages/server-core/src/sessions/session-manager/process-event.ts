@@ -290,7 +290,11 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         formattedToolInput,
       )
 
-      const overlayBpm = this.getBrowserPaneManagerForSession(sessionId)
+      // External browsers own their UI. Creating a built-in pane here would
+      // display an unrelated blank tab while the command runs in Chrome.
+      const overlayBpm = this.browserPaneFnsOverride?.(sessionId)
+        ? null
+        : this.getBrowserPaneManagerForSession(sessionId)
       // The browser session the call names (BRW-02); a name the tool will refuse opens nothing
       const rawBrowserSession = (formattedToolInput as { session?: unknown } | undefined)?.session
       const browserSession = normalizeBrowserSessionName(typeof rawBrowserSession === 'string' ? rawBrowserSession : undefined)
