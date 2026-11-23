@@ -2,6 +2,11 @@ import { describe, expect, it } from 'bun:test'
 import { environmentPromptSection, type EnvironmentFacts } from '../environment-section.ts'
 import { getSystemPrompt } from '../system.ts'
 import { shellProfileNote, type TerminalProfile } from '../../terminal/profiles.ts'
+import { ensureConfigDir } from '../../config/storage.ts'
+
+// getSystemPrompt reads preferences (the browser tool), which need the test config folder set up,
+// as system.test.ts does: without it this file fails whenever it runs before one that sets it up
+ensureConfigDir()
 
 const powershell: TerminalProfile = {
   id: 'powershell',
