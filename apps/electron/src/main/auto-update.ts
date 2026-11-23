@@ -476,6 +476,14 @@ export async function checkForUpdates(options: CheckOptions = {}): Promise<Updat
     // Check for updates - this returns a promise that resolves with the check result
     const result = await autoUpdater.checkForUpdates()
 
+    // electron-updater returns null when updates are disabled (including unpackaged
+    // development builds). No release was checked, so this is not "up to date".
+    if (!result) {
+      throw new Error(app.isPackaged
+        ? 'The updater could not check for releases. Please try again.'
+        : 'Updates are unavailable in this development build. Install a packaged Nexgile Code release to check for updates.')
+    }
+
     // If update is available and was already downloaded, the update-downloaded event
     // should fire. Wait a moment for events to settle before returning.
     if (result?.updateInfo) {
@@ -503,6 +511,7 @@ export async function checkForUpdates(options: CheckOptions = {}): Promise<Updat
       downloadState: 'error',
       error: error instanceof Error ? error.message : 'Check failed',
     }
+    broadcastUpdateInfo()
   } finally {
     // Restore previous autoDownload setting
     autoUpdater.autoDownload = previousAutoDownload

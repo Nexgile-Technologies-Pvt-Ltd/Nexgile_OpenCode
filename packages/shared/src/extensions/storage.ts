@@ -240,6 +240,12 @@ export function uninstallExtension(id: string, dir: string = getExtensionsDir())
     rmSync(join(dir, record.folder), { recursive: true, force: true })
   }
   index.extensions = index.extensions.filter(item => item.id !== id)
+  // Keep a theme selected while its extension is disabled, but clear it when no
+  // remaining installed extension supplies it (including duplicate theme labels).
+  if (index.colorTheme && !index.extensions.some(record => {
+    const read = readManifestFromFolder(join(dir, record.folder))
+    return read.ok && read.manifest.contributes.themes.some(theme => theme.label === index.colorTheme)
+  })) delete index.colorTheme
   saveIndex(index, dir)
 }
 

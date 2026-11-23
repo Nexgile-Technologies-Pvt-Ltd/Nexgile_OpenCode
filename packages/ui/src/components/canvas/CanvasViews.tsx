@@ -93,9 +93,11 @@ export interface CanvasExportMenuProps extends CanvasViewProps {
   variant?: 'block' | 'overlay'
   /** PNG scale: 2 (sharper, the chat's default) or 1 (the frame's own pixel size, design artifacts) */
   pngScale?: number
+  /** Optional trigger styling for a host toolbar. */
+  triggerClassName?: string
 }
 
-export function CanvasExportMenu({ canvas, images, frameIndex, variant = 'block', pngScale = 2 }: CanvasExportMenuProps) {
+export function CanvasExportMenu({ canvas, images, frameIndex, variant = 'block', pngScale = 2, triggerClassName }: CanvasExportMenuProps) {
   const { t } = useTranslation()
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
@@ -132,6 +134,7 @@ export function CanvasExportMenu({ canvas, images, frameIndex, variant = 'block'
             'motion-press inline-flex items-center justify-center rounded-sm text-tertiary hover:bg-fill-hover hover:text-foreground active:bg-fill-pressed data-[state=open]:bg-fill-hover data-[state=open]:text-foreground disabled:opacity-50',
             variant === 'block' ? 'size-6 in-data-compact:size-9 [&_svg]:size-3.5' : 'size-control rounded-md bg-background shadow-minimal [&_svg]:size-4',
             error && 'text-destructive',
+            triggerClassName,
           )}
         >
           <Download aria-hidden />

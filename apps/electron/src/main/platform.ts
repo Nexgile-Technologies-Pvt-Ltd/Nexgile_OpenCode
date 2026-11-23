@@ -23,7 +23,9 @@ export function createElectronPlatform(opts: ElectronPlatformOptions): PlatformS
   const { app, nativeImage, shell, nativeTheme, logger } = opts
 
   return {
-    appRootPath: app.isPackaged ? app.getAppPath() : process.cwd(),
+    // Login items and shortcuts can start in an unrelated working directory.
+    // Resolve bundled runtimes relative to the app in both dev and packaged runs.
+    appRootPath: app.getAppPath(),
     resourcesPath: process.resourcesPath,
     isPackaged: app.isPackaged,
     appVersion: app.getVersion(),

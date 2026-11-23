@@ -20,7 +20,7 @@ import * as React from 'react'
 import { useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { BLANK_EDITS_ON_OPEN, MAKE_NEW_BETA, MAKE_NEW_TYPES, blankArtifactRequest, type MakeNewType } from '@nexgile/shared/artifacts/blank'
 import type { ArtifactConfig } from '@nexgile/core/types'
 import { ensureArtifactTheme } from '@nexgile/ui/artifacts'
@@ -79,14 +79,14 @@ export function MakeSomethingNewRow({ types, onPick, className }: { types: reado
   React.useEffect(() => { ensureArtifactTheme() }, [])
   if (types.length === 0) return null
   return (
-    <section className={cn('flex flex-col gap-2', className)} aria-labelledby={`${listId}-heading`} data-tab-scope="local" data-testid="artifacts-make-new">
+    <section className={cn('@container/artifact-starts flex flex-col gap-3', className)} aria-labelledby={`${listId}-heading`} data-tab-scope="local" data-testid="artifacts-make-new">
       <h2 id={`${listId}-heading`} className="m-0">
         <button
           type="button"
           onClick={toggle}
           aria-expanded={!collapsed}
           aria-controls={listId}
-          className="-ml-1 inline-flex items-center gap-1 rounded-sm px-1 text-label-sm font-medium text-secondary outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent"
+          className="-ml-1 inline-flex min-h-6 items-center gap-1.5 rounded-sm px-1 text-label-sm font-medium text-secondary outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent"
           data-testid="artifacts-make-new-toggle"
         >
           {t('artifacts.makeNew.title')}
@@ -94,35 +94,30 @@ export function MakeSomethingNewRow({ types, onPick, className }: { types: reado
         </button>
       </h2>
       {!collapsed && (
-        <ul id={listId} className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(128px,100%),1fr))] gap-2 p-0" data-testid="artifacts-make-new-tiles">
+        <ul id={listId} className="m-0 grid list-none grid-cols-1 gap-2.5 p-0 @min-[20rem]/artifact-starts:grid-cols-2 @min-[32rem]/artifact-starts:grid-cols-3 @min-[64rem]/artifact-starts:grid-cols-6" data-testid="artifacts-make-new-tiles">
           {types.map(type => {
             const Icon = artifactTypeIcon(type)
-            const tint = artifactTypeTint(type)
+            const tint = type === 'doc' ? 'var(--art-chart-3)' : type === 'sheet' ? 'var(--art-chart-1)' : artifactTypeTint(type)
             return (
-              <li key={type}>
+              <li key={type} className="min-w-0">
                 <button
                   type="button"
                   onClick={() => onPick(type)}
-                  className="group flex h-full w-full flex-col items-start gap-2 rounded-lg border border-default bg-background p-2.5 text-left outline-none transition-colors hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent"
+                  className="group flex h-16 w-full items-center gap-2 rounded-xl border border-default bg-background px-3 text-left outline-none transition-[background-color,border-color,box-shadow] duration-150 hover:border-foreground/20 hover:bg-fill-hover hover:shadow-minimal focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none"
+                  title={MAKE_NEW_BETA.has(type) ? `${t(`artifacts.makeNew.tile.${type}`)} (${t('artifacts.gallery.beta')})` : undefined}
                   data-testid={`artifacts-make-new-${type}`}
                 >
-                  <span className="flex w-full items-start justify-between gap-1">
-                    <span
-                      aria-hidden
-                      data-art-theme={isDark ? 'dark' : 'light'}
-                      className="flex size-8 shrink-0 items-center justify-center rounded-md"
-                      style={{ color: tint, backgroundColor: `color-mix(in oklab, ${tint} 14%, transparent)` }}
-                    >
-                      <Icon className="size-4" />
-                    </span>
-                    {MAKE_NEW_BETA.has(type) && (
-                      <span aria-hidden className="shrink-0 rounded-sm border border-default px-1 text-[10px] font-medium uppercase leading-4 text-tertiary">
-                        {t('artifacts.gallery.beta')}
-                      </span>
-                    )}
+                  <span
+                    aria-hidden
+                    data-art-theme={isDark ? 'dark' : 'light'}
+                    className="flex size-9 shrink-0 items-center justify-center rounded-full"
+                    style={{ color: tint, backgroundColor: `color-mix(in oklab, ${tint} 15%, transparent)` }}
+                  >
+                    <Icon className="size-[18px]" strokeWidth={1.75} />
                   </span>
-                  <span className="w-full truncate text-label font-medium text-foreground">{t(`artifacts.makeNew.tile.${type}`)}</span>
-                  {/* Read after the name ("Whiteboard Beta"), though drawn at the top */}
+                  <span className="min-w-0 flex-1 truncate text-label font-medium text-foreground">{t(`artifacts.makeNew.tile.${type}`)}</span>
+                  <ChevronRight aria-hidden className="size-3.5 shrink-0 text-tertiary transition-colors group-hover:text-foreground group-focus-visible:text-foreground motion-reduce:transition-none" />
+                  {/* Keep the beta status available without crowding the compact row. */}
                   {MAKE_NEW_BETA.has(type) && <span className="sr-only">{t('artifacts.gallery.beta')}</span>}
                 </button>
               </li>

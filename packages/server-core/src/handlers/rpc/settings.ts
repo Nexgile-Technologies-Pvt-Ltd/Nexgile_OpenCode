@@ -454,6 +454,15 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   // ============================================================
 
   // Get auto-capitalisation setting
+  const broadcastInputSettings = async () => {
+    const { getAutoCapitalisation, getSpellCheck, getSendMessageKey } = await import('@nexgile/shared/config/storage')
+    server.push(RPC_CHANNELS.input.SETTINGS_CHANGED, { to: 'all' }, {
+      autoCapitalisation: getAutoCapitalisation(),
+      spellCheck: getSpellCheck(),
+      sendMessageKey: getSendMessageKey(),
+    })
+  }
+
   server.handle(RPC_CHANNELS.input.GET_AUTO_CAPITALISATION, async () => {
     const { getAutoCapitalisation } = await import('@nexgile/shared/config/storage')
     return getAutoCapitalisation()
@@ -463,6 +472,7 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   server.handle(RPC_CHANNELS.input.SET_AUTO_CAPITALISATION, async (_ctx, enabled: boolean) => {
     const { setAutoCapitalisation } = await import('@nexgile/shared/config/storage')
     setAutoCapitalisation(enabled)
+    await broadcastInputSettings()
   })
 
   // Get send message key setting
@@ -475,6 +485,7 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   server.handle(RPC_CHANNELS.input.SET_SEND_MESSAGE_KEY, async (_ctx, key: 'enter' | 'cmd-enter') => {
     const { setSendMessageKey } = await import('@nexgile/shared/config/storage')
     setSendMessageKey(key)
+    await broadcastInputSettings()
   })
 
   // Get spell check setting
@@ -487,6 +498,7 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   server.handle(RPC_CHANNELS.input.SET_SPELL_CHECK, async (_ctx, enabled: boolean) => {
     const { setSpellCheck } = await import('@nexgile/shared/config/storage')
     setSpellCheck(enabled)
+    await broadcastInputSettings()
   })
 
   // Suggest next message: the grey guess in the empty message box after a reply

@@ -1,3 +1,4 @@
+import { useInputSettings } from '@/hooks/useInputSettings'
 import * as React from 'react'
 import { workflowsEnabledAtom } from '@/atoms/workflows'
 import { useTranslation } from "react-i18next"
@@ -583,30 +584,7 @@ export function FreeFormInput({
   const [isFocused, setIsFocused] = React.useState(false)
   const [modelDropdownOpen, setModelDropdownOpen] = React.useState(false)
 
-  // Input settings (loaded from config)
-  const [autoCapitalisation, setAutoCapitalisation] = React.useState(false)
-  const [sendMessageKey, setSendMessageKey] = React.useState<'enter' | 'cmd-enter'>('enter')
-  const [spellCheck, setSpellCheck] = React.useState(false)
-
-  // Load input settings on mount
-  React.useEffect(() => {
-    const loadInputSettings = async () => {
-      if (!window.electronAPI) return
-      try {
-        const [autoCapEnabled, sendKey, spellCheckEnabled] = await Promise.all([
-          window.electronAPI.getAutoCapitalisation(),
-          window.electronAPI.getSendMessageKey(),
-          window.electronAPI.getSpellCheck(),
-        ])
-        setAutoCapitalisation(autoCapEnabled)
-        setSendMessageKey(sendKey ?? 'enter')
-        setSpellCheck(spellCheckEnabled)
-      } catch (error) {
-        console.error('Failed to load input settings:', error)
-      }
-    }
-    loadInputSettings()
-  }, [])
+  const { autoCapitalisation, sendMessageKey, spellCheck } = useInputSettings()
 
   // Double-Esc interrupt: show warning overlay on first Esc, interrupt on second
   const { showEscapeOverlay } = useEscapeInterrupt()

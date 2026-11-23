@@ -299,6 +299,7 @@ const EXPECTED_CHANNELS: string[] = [
   'input:setPromptSuggestions',
   'input:setSendMessageKey',
   'input:setSpellCheck',
+  'input:settingsChanged',
   'input:transcribeVoice',
   'keybindings:changed',
   'keybindings:get',
