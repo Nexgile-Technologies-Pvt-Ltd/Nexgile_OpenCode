@@ -512,8 +512,12 @@ export function permissionRuleAskBlockReason(decision: PermissionRuleDecision, t
   ].join('\n');
 }
 
+/**
+ * The card line for a call an `ask` rule stops. That rule is Settings' "Always ask" (Cowork): it asks
+ * at every permission level. "Needs approval" is now the name of no rule, where the level decides.
+ */
 export function permissionRulePromptDescription(decision: PermissionRuleDecision, detail: string): string {
-  return `Needs approval (rule: ${describePermissionRule(decision.rule.rule)}) · ${detail}`;
+  return `Always asks (rule: ${describePermissionRule(decision.rule.rule)}) · ${detail}`;
 }
 
 // ============================================================

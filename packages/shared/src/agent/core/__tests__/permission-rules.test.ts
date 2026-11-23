@@ -199,7 +199,7 @@ describe('in the permission pipeline', () => {
       expect({ mode, type: result.type }).toEqual({ mode, type: 'prompt' });
       if (result.type === 'prompt') {
         expect(result.remember).toBeUndefined();
-        expect(result.description).toStartWith('Needs approval (rule: ask shell "npm install *")');
+        expect(result.description).toStartWith('Always asks (rule: ask shell "npm install *")');
       }
     }
     expect((await decide('Bash', { command: 'npm install lodash' }, 'safe')).type).toBe('block');
