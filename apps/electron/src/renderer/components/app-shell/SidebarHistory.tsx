@@ -21,7 +21,7 @@ import { useTranslation } from "react-i18next"
 import type { TFunction } from "i18next"
 import { Check, ChevronDown, CodeXml, GitBranch, ListFilter, MessageCircle, MoreHorizontal, Plus } from "lucide-react"
 import { ProjectIcon } from "@/components/projects/ProjectIcon"
-import { Spinner } from "@nexgile/ui"
+import { StarSpinner } from "@nexgile/ui"
 import { cn } from "@/lib/utils"
 import { navigate, routes } from "@/lib/navigate"
 import { getSessionStatus, getSessionTitle, hasUnreadMeta } from "@/utils/session"
@@ -641,7 +641,7 @@ function HistorySessionRow({
           <div className="pointer-events-none absolute inset-y-0 right-2 flex items-center">
             <span className={cn("flex items-center", (menuOpen) ? "hidden" : "group-hover/row:hidden group-focus-within/row:hidden")}>
               {item.isProcessing ? (
-                <Spinner className="text-label text-secondary" aria-label={t("session.runState.working")} />
+                <StarSpinner className="text-[15px] text-accent" label={t("session.runState.working")} />
               ) : needsYou ? (
                 <span className="size-2 rounded-full bg-info-solid" aria-label={t("session.runState.needsYou")} />
               ) : failed ? (

@@ -2,7 +2,7 @@ import * as React from "react"
 import { useTranslation } from "react-i18next"
 import { motion } from "motion/react"
 import { CircleAlert } from "lucide-react"
-import { Spinner } from "@nexgile/ui"
+import { StarSpinner } from "@nexgile/ui"
 import { TWEEN } from "@nexgile/ui/motion"
 
 /**
@@ -31,14 +31,15 @@ interface ProcessingIndicatorProps {
 
 /**
  * ProcessingIndicator - the live line while a turn runs (spec §6.4, visual part): a 28px row
- * with the working spinner on the work log's icon column, the status label in secondary and
- * the elapsed time in tertiary tabular figures. A new label fades in (150ms) in place — no
- * crossfade that waits for the old one to leave.
+ * with a twinkling star (Claude Code's ✻) on the work log's icon column, the status label in
+ * secondary and the elapsed time in tertiary tabular figures. A new label fades in (150ms) in
+ * place — no crossfade that waits for the old one to leave.
  *
- * As in Claude Code it says what is happening: what the agent is doing now ("Editing
- * math.test.js"), or — in the app's amber (info) colour — that it waits for an approval or an answer.
- * It used to cycle random words ("Hmm...", "Cooking..."), which read the same while the run
- * sat on an approval card for half an hour.
+ * As in Claude Code it says what is happening: the step running now ("Editing math.test.js"),
+ * "Thinking…" between steps, or — in the app's amber (info) colour — that it waits for an
+ * approval or an answer. It is the turn's only live indicator: the work log box no longer holds
+ * a "Thinking…" row of its own. It used to cycle random words ("Hmm...", "Cooking..."), which read
+ * the same while the run sat on an approval card for half an hour.
  */
 export function ProcessingIndicator({ startTime, statusMessage, activityLabel, waitingFor }: ProcessingIndicatorProps) {
   const { t } = useTranslation()
@@ -76,14 +77,14 @@ export function ProcessingIndicator({ startTime, statusMessage, activityLabel, w
     )
   }
 
-  // The agent's own status first (compacting…), then what it is doing; thinking shows the timer only
-  const displayMessage = statusMessage || activityLabel
+  // The agent's own status first (compacting…), then the step running now, else it is thinking
+  const displayMessage = statusMessage || activityLabel || t('chat.processing.thinking')
 
   return (
-    <div className="flex min-h-7 min-w-0 items-center gap-2 text-label text-secondary">
-      {/* Spinner on the same column as the work log chevron and row icons */}
+    <div className="flex min-h-7 min-w-0 items-center gap-2 text-label text-secondary" data-testid="processing-indicator">
+      {/* The twinkling star (Claude Code's ✻), on the same column as the work log chevron and row icons */}
       <span className="flex size-4 shrink-0 items-center justify-center">
-        <Spinner className="text-caption text-accent" />
+        <StarSpinner className="text-[15px] text-accent" />
       </span>
       {displayMessage && (
         <motion.span

@@ -424,31 +424,49 @@ html[data-font="inter"] {
    LOADERS
    ============================================================================= */
 
-/* SpinKit grid spinner (Spinner / LoadingIndicator): 1em, currentColor */
+/* Grid spinner (Spinner / LoadingIndicator): 1em, currentColor. Nine round dots blink (fade and
+   grow) in a diagonal wave. The delays are negative, so every dot is already mid-blink on the first
+   frame: with positive ones the grid sat still and half-faded for its first moments, and dots that
+   only shrank to nothing read as faded rather than working at 11px. */
 .spinner {
   display: inline-grid;
   grid-template-columns: repeat(3, 1fr);
   width: 1em;
   height: 1em;
-  gap: 0.08em;
+  gap: 0.06em;
 }
 .spinner-cube {
+  border-radius: 9999px;
   background-color: currentColor;
-  animation: spinner-grid 1.3s infinite ease-in-out;
-  transform: scale3d(0.5, 0.5, 1);
+  animation: spinner-blink 1.1s infinite ease-in-out both;
 }
-.spinner-cube:nth-child(1) { animation-delay: 0.2s; }
-.spinner-cube:nth-child(2) { animation-delay: 0.3s; }
-.spinner-cube:nth-child(3) { animation-delay: 0.4s; }
-.spinner-cube:nth-child(4) { animation-delay: 0.1s; }
-.spinner-cube:nth-child(5) { animation-delay: 0.2s; }
-.spinner-cube:nth-child(6) { animation-delay: 0.3s; }
-.spinner-cube:nth-child(7) { animation-delay: 0s; }
-.spinner-cube:nth-child(8) { animation-delay: 0.1s; }
-.spinner-cube:nth-child(9) { animation-delay: 0.2s; }
-@keyframes spinner-grid {
-  0%, 70%, 100% { transform: scale3d(0.5, 0.5, 1); }
-  35% { transform: scale3d(0, 0, 1); }
+.spinner-cube:nth-child(1) { animation-delay: -1.1s; }
+.spinner-cube:nth-child(2), .spinner-cube:nth-child(4) { animation-delay: -0.96s; }
+.spinner-cube:nth-child(3), .spinner-cube:nth-child(5), .spinner-cube:nth-child(7) { animation-delay: -0.82s; }
+.spinner-cube:nth-child(6), .spinner-cube:nth-child(8) { animation-delay: -0.68s; }
+.spinner-cube:nth-child(9) { animation-delay: -0.54s; }
+@keyframes spinner-blink {
+  0%, 100% { opacity: 0.25; transform: scale3d(0.55, 0.55, 1); }
+  40% { opacity: 1; transform: scale3d(0.95, 0.95, 1); }
+}
+
+/* Star spinner (StarSpinner): the live "Thinking…" line, as Claude Code's ✻. A six-point star
+   twinkles: it shrinks, dims and turns a sixth (its own symmetry, so the loop has no seam), then
+   comes back. It starts at full size, so it is visible from the first frame. In the components
+   layer, so a size utility (`size-4` beside the other state icons of a thread row) overrides 1em. */
+@layer components {
+  .star-spinner {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    animation: star-twinkle 1.2s infinite ease-in-out;
+    transform-origin: 50% 50%;
+  }
+}
+@keyframes star-twinkle {
+  0% { opacity: 1; transform: rotate(0deg) scale(1); }
+  50% { opacity: 0.4; transform: rotate(30deg) scale(0.62); }
+  100% { opacity: 1; transform: rotate(60deg) scale(1); }
 }
 
 /* Shimmer sweep for optimistic/pending UI */

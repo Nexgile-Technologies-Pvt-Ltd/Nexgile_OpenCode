@@ -2,7 +2,7 @@
  * UI primitives for @nexgile/ui
  */
 
-export { Spinner, type SpinnerProps, LoadingIndicator, type LoadingIndicatorProps } from './LoadingIndicator'
+export { Spinner, StarSpinner, type SpinnerProps, type StarSpinnerProps, LoadingIndicator, type LoadingIndicatorProps } from './LoadingIndicator'
 export { AnimatedCollapsibleContent } from './AnimatedCollapsibleContent'
 export {
   SimpleDropdown,

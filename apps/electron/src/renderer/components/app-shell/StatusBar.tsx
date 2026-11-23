@@ -16,10 +16,10 @@ import {
   CircleAlert,
   CircleCheck,
   GitBranch,
-  Loader2,
   XCircle,
 } from 'lucide-react'
 import type { SourceControlStatus } from '@nexgile/shared/protocol'
+import { StarSpinner } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { workbenchOpenAtom, openFileInWorkbench, showWorkbenchSideView } from '@/atoms/workbench'
@@ -177,7 +177,7 @@ export function StatusBar({ sessionId, onToggleSourceControl }: StatusBarProps) 
             data-testid="status-bar-agent"
             data-agent={agent}
           >
-            {agent === 'working' && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden />}
+            {agent === 'working' && <StarSpinner className="size-3.5 text-accent" />}
             {agent === 'attention' && <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />}
             {agent === 'error' && <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden />}
             {agent === 'idle' && <CircleCheck className="h-3.5 w-3.5 shrink-0" aria-hidden />}

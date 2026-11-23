@@ -30,11 +30,14 @@ describe('splitWorkByCommentary', () => {
     expect(parts).toEqual([{ kind: 'steps', key: 'steps:t1', activities: [tool('t1', 1), tool('t2', 3)] }])
   })
 
-  it('keeps a subagent\'s words inside the steps, and an empty commentary still streaming as a step', () => {
+  it('keeps a subagent\'s words inside the steps; an empty commentary still streaming is no step', () => {
+    // The live line under the turn says "Thinking…"; the steps box holds no "Thinking..." row
     const sub = said('s1', 2, 'Subagent looking around', { parentId: 'task1' })
     const streaming = said('p1', 3, '', { status: 'running' })
     const parts = splitWorkByCommentary([tool('t1', 1), sub, streaming])
-    expect(parts).toEqual([{ kind: 'steps', key: 'steps:t1', activities: [tool('t1', 1), sub, streaming] }])
+    expect(parts).toEqual([{ kind: 'steps', key: 'steps:t1', activities: [tool('t1', 1), sub] }])
+    // Alone it makes no empty box
+    expect(splitWorkByCommentary([streaming])).toEqual([])
   })
 
   it('shows words still streaming as they come', () => {
