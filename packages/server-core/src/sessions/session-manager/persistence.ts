@@ -7,7 +7,6 @@
 
 import { basename } from 'path'
 import { setPermissionMode, hydratePreviousPermissionMode } from '@nexgile/shared/agent'
-import { resolveSessionConnection } from '@nexgile/shared/agent/backend'
 import {
   getWorkspaces,
   migrateLegacyCredentials,
@@ -38,6 +37,7 @@ import { sessionLog } from './runtime'
 import { METADATA_WRITE_GUARD_MS, DEFAULT_TOKEN_USAGE } from './constants'
 import { type ManagedSession, createManagedSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
+import { recoverProjectConnections } from '../../handlers/rpc/connection-recovery'
 
 export async function initialize(this: SessionManager): Promise<void> {
   // Large tool results (decision model, toggle `largeResults`): the process-wide filter keeps the
@@ -52,6 +52,9 @@ export async function initialize(this: SessionManager): Promise<void> {
 
     // Fix defaultLlmConnection if it points to a non-existent connection
     migrateOrphanedDefaultConnections()
+
+    // Repair project profiles orphaned before this version was installed.
+    recoverProjectConnections()
 
     // Migrate legacy credentials to LLM connection format (one-time migration)
     // This ensures credentials saved before LLM connections are available via the new system
@@ -151,15 +154,8 @@ export function ingestWorkspaceSessions(this: SessionManager, workspace: Workspa
     // fires no label events; the canonical list reaches disk with the session's next save.
     if (labelTree) managed.labels = this.canonicalLabels(workspaceRootPath, managed.labels, labelTree)
 
-    // Migration: clear orphaned llmConnection references (e.g., after connection was deleted)
-    if (managed.llmConnection) {
-      const conn = resolveSessionConnection(managed.llmConnection, undefined)
-      if (!conn) {
-        sessionLog.warn(`Session ${meta.id} has orphaned llmConnection "${managed.llmConnection}", clearing`)
-        managed.llmConnection = undefined
-        managed.connectionLocked = false
-      }
-    }
+    // Keep removed connection references for automatic recovery when opened. Clearing only
+    // the connection would pair the old provider's model and SDK state with a different default.
 
     // Initialize mode-manager state for restored sessions even before agent creation.
     // This keeps diagnostics/effective mode aligned with persisted session metadata.

@@ -2,8 +2,7 @@
  * The choices in the row under a threads message box: the chat's own components, so they look and
  * work as the chat's. The folder chip is the chat's (FreeFormInputContextBadge); the model chip is
  * the chat's model picker (ComposerModelMenu with useModelPickerState: models, effort, context),
- * saving to the coordinator's profile or a thread's (before it starts) instead of a session, and,
- * as every model pick, as the default new chats start on.
+ * saving only to the coordinator's profile or a thread's (before it starts).
  */
 
 import * as React from 'react'
@@ -19,8 +18,7 @@ import { getContextDisplay, getContextDisplayLabels } from '@/components/app-she
 import { useAppShellContext } from '@/context/AppShellContext'
 import { projectChatPickerRequestAtom } from '@/atoms/project-page'
 import { resolveEffectiveConnectionSlug } from '@config/llm-connections'
-import { recommendedThinkingLevel, rememberedEffortFor, type ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
-import type { ModelChoice } from '@nexgile/shared/protocol'
+import { recommendedThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { LoadedProject } from '@nexgile/shared/projects'
 import type { ProjectModelChoice } from '@nexgile/shared/threads/project-settings'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
@@ -49,23 +47,10 @@ export function ProjectFolderChip({ folder, onOpen }: { folder: string; onOpen: 
 }
 
 /**
- * The model and effort last picked (COW-04): what a profile with no connection of its own starts on
- * (as a new chat does), and the effort last picked with each model. Read again after each pick.
- */
-function useLastPicked(): [ModelChoice | null, () => void] {
-  const [lastPicked, setLastPicked] = React.useState<ModelChoice | null>(null)
-  const load = React.useCallback(() => {
-    window.electronAPI.getModelChoice().then(setLastPicked).catch(() => { /* the defaults stand */ })
-  }, [])
-  React.useEffect(load, [load])
-  return [lastPicked, load]
-}
-
-/**
  * The chat's model picker for a project's profile (the coordinator's, a thread's), working as a
  * chat's does (and as Claude Code's): it shows what that one runs on (its own profile, else the one
- * it inherits, else the model and effort last picked), a pick applies to it and is saved as the
- * default new chats start on, and picking a model brings back the effort last picked with it.
+ * it inherits, else the configured default). A pick stays scoped to this project;
+ * the preference for new regular chats belongs to the regular chat picker.
  */
 function ProjectModelMenu({ choice, inheritedConnection, onSave, contextDisplay, open, onOpenChange, testId }: {
   choice: ProjectModelChoice
@@ -80,29 +65,17 @@ function ProjectModelMenu({ choice, inheritedConnection, onSave, contextDisplay,
 }) {
   const { t } = useTranslation()
   const { llmConnections, workspaceDefaultLlmConnection } = useAppShellContext()
-  const [lastPicked, reloadLastPicked] = useLastPicked()
-  // With no profile of its own or inherited, it starts as a new chat does: on the last pick
-  const startsOnLastPick = !choice.connection && !inheritedConnection && !!lastPicked?.llmConnection
-  const currentConnection = choice.connection ?? inheritedConnection ?? (startsOnLastPick ? lastPicked?.llmConnection : undefined)
-  const connectionUnavailable = !!choice.connection && !llmConnections.some(c => c.slug === choice.connection)
-  // Its own model (or the last pick's), else the one its connection runs by default
+  // A regular chat's last pick must never become a project's live selection.
+  const currentConnection = choice.connection ?? inheritedConnection
+  const connectionUnavailable = !!currentConnection && !llmConnections.some(c => c.slug === currentConnection)
+  // Its own model, else the one its connection runs by default.
   const effectiveSlug = resolveEffectiveConnectionSlug(currentConnection, workspaceDefaultLlmConnection, llmConnections)
-  const currentModel = (choice.connection ? choice.model : startsOnLastPick ? lastPicked?.model : undefined)
+  const currentModel = (choice.connection ? choice.model : undefined)
     ?? llmConnections.find(c => c.slug === effectiveSlug)?.defaultModel ?? ''
-  // Its own effort, else the last pick's for that model, else the model's recommended one (the chat's "Default")
-  const thinkingLevel = choice.effort ?? (startsOnLastPick ? rememberedEffortFor(lastPicked, currentModel) : undefined) ?? recommendedThinkingLevel(currentModel)
+  const thinkingLevel = choice.effort ?? recommendedThinkingLevel(currentModel)
   // Nothing sent on it yet (it starts its chat with these): the picker may change the connection
   const state = useModelPickerState({ currentModel, currentConnection, connectionUnavailable, isEmptySession: true })
   const display = contextDisplay ?? getContextDisplay(undefined)
-  /** Apply the pick to this one, and save it as the default new chats start on (Claude Code's Enter). */
-  const pick = (next: ProjectModelChoice, model: string, effort: ThinkingLevel) => {
-    onSave(next)
-    const llmConnection = next.connection ?? state.effectiveConnection
-    if (!llmConnection) return
-    window.electronAPI.setModelChoice({ llmConnection, model, thinkingLevel: effort })
-      .then(reloadLastPicked)
-      .catch(() => { /* this one has it; only the default for new chats was not saved */ })
-  }
   return (
     <ComposerModelMenu
       state={state}
@@ -112,12 +85,10 @@ function ProjectModelMenu({ choice, inheritedConnection, onSave, contextDisplay,
       currentModel={currentModel}
       isEmptySession
       onModelChange={(model, connection) => {
-        // A model brings back the effort last picked with it
-        const effort = lastPicked?.efforts?.[model] ?? thinkingLevel
-        pick({ ...choice, connection: connection ?? state.effectiveConnection, model, effort }, model, effort)
+        onSave({ ...choice, connection: connection ?? state.effectiveConnection, model, effort: thinkingLevel })
       }}
       thinkingLevel={thinkingLevel}
-      onThinkingLevelChange={(effort) => pick({ ...choice, effort }, currentModel, effort)}
+      onThinkingLevelChange={(effort) => onSave({ ...choice, effort })}
       contextDisplay={display}
       contextLabels={getContextDisplayLabels(display, t)}
       testId={testId}
@@ -170,8 +141,7 @@ export function CoordinatorModelPicker({ workspaceId, project, sessionId, workin
     ...getContextDisplay(usage ? { inputTokens: usage.inputTokens, contextWindow: usage.contextWindow, contextUsage: usage.contextUsage } : undefined),
     canCompact: false,
   }
-  // Unset, it runs on the threads' profile ("Same as threads"), else (a new coordinator) on the last
-  // pick, as the server starts it: a hidden chat takes no New sessions default
+  // Unset, it runs on the threads' profile ("Same as threads"), else the configured default.
   const inherited = settings.threads.connection
   return (
     <>

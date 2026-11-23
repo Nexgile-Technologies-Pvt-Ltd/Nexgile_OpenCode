@@ -528,14 +528,13 @@ export function setHooksVerboseLogging(enabled: boolean): void {
 }
 
 /**
- * COW-04: what a new chat starts on. `last` (the default): the model and effort last chosen in a
- * chat, as the Coding Agent remembers them; `default`: always the connection, model and effort of
- * Settings > AI (and of the workspace or project).
+ * What a new chat starts on. `default`: the configured connection, model and effort.
+ * `last` is an explicit opt-in to reuse regular chats' last model and effort.
  */
 export type NewSessionModelChoice = 'last' | 'default';
 
 export function getNewSessionModelChoice(): NewSessionModelChoice {
-  return loadStoredConfig()?.newSessionModelChoice === 'default' ? 'default' : 'last';
+  return loadStoredConfig()?.newSessionModelChoice === 'last' ? 'last' : 'default';
 }
 
 /** Set what a new chat starts on; `default` also forgets the last choice. */
@@ -546,7 +545,7 @@ export function setNewSessionModelChoice(choice: NewSessionModelChoice): void {
     config.newSessionModelChoice = 'default';
     delete config.lastSessionChoice;
   } else {
-    delete config.newSessionModelChoice;
+    config.newSessionModelChoice = 'last';
   }
   saveConfig(config);
 }
@@ -563,7 +562,7 @@ export interface LastSessionChoice {
 /** The last choice a new chat starts on, or undefined when new chats start on the defaults. */
 export function getLastSessionChoice(): LastSessionChoice | undefined {
   const config = loadStoredConfig();
-  if (!config || config.newSessionModelChoice === 'default') return undefined;
+  if (!config || config.newSessionModelChoice !== 'last') return undefined;
   const stored = config.lastSessionChoice;
   if (!stored || typeof stored !== 'object') return undefined;
   const choice: LastSessionChoice = {};
@@ -588,15 +587,15 @@ function readEfforts(stored: unknown): Record<string, ThinkingLevel> | undefined
 }
 
 /**
- * Remember what the user just chose (in a chat, or for the project chat's coordinator or a
- * thread), for the next new chat. A choice on another connection starts the record over: a model
+ * Remember what the user just chose in a regular chat, for the next new chat when opted in.
+ * A choice on another connection starts the record over: a model
  * or effort only carries over with its connection. An effort chosen `effortFor` a model is also
  * kept for that model, across connections, as Claude Code keeps one per model. Nothing is kept
  * while new chats always start on the defaults.
  */
 export function rememberLastSessionChoice(choice: Omit<LastSessionChoice, 'efforts'> & { effortFor?: string }): void {
   const config = loadStoredConfig();
-  if (!config || config.newSessionModelChoice === 'default') return;
+  if (!config || config.newSessionModelChoice !== 'last') return;
   const before: LastSessionChoice = config.lastSessionChoice ?? {};
   const sameConnection = (before.llmConnection ?? undefined) === (choice.llmConnection ?? undefined);
   const next: LastSessionChoice = sameConnection ? { ...before } : (before.efforts ? { efforts: before.efforts } : {});

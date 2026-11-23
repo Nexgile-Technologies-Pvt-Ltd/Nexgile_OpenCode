@@ -9,7 +9,7 @@ import { getWorkspaces, type Workspace, type WorkspaceInfo } from '@nexgile/shar
 import type { ActiveSessionInfo, SessionProcessingStatus } from '@nexgile/core/types'
 import { getSessionPath as getSessionStoragePath } from '@nexgile/shared/sessions'
 import { type Session, type UnreadSummary, RPC_CHANNELS } from '@nexgile/shared/protocol'
-import { sessionRuntimeHooks } from './runtime'
+import { sessionRuntimeHooks, sessionLog } from './runtime'
 import { managedToSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
 import { COMPUTER_USE_PERMISSION_TYPE, ENTIRE_SCREEN_APP } from '@nexgile/shared/computer-use'
@@ -136,6 +136,15 @@ export async function getSession(this: SessionManager, sessionId: string): Promi
 
   // Lazy-load messages from disk if not yet loaded
   await this.ensureMessagesLoaded(m)
+  await this.refreshDefaultSessionModels(sessionId)
+
+  // Also repair references left by a deletion while this app was not running.
+  try {
+    await this.recoverMissingSessionConnection(sessionId)
+  } catch (error) {
+    // A restricted/unusable default must not prevent opening the transcript or picker.
+    sessionLog.warn(`Could not recover connection for ${sessionId}:`, error)
+  }
 
   return { ...managedToSession(m, { messages: m.messages }), ...pendingSessionInputs.call(this, m.id) }
 }

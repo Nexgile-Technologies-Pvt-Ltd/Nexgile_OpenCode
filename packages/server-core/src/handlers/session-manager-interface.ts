@@ -408,6 +408,8 @@ export interface ISessionManager {
    * `getOrCreateAgent`.
    */
   refreshConnectionRuntime(connectionSlug: string): Promise<void>
+  recoverRemovedConnection(connectionSlug: string): Promise<void>
+  refreshDefaultSessionModels(sessionId?: string, workspaceId?: string): Promise<void>
   completeAuthRequest(sessionId: string, result: AuthResult): Promise<void>
   /**
    * After a successful OAuth sign-in for a source, complete the auth request of every session

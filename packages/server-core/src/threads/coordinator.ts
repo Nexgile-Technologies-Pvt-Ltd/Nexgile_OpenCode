@@ -83,7 +83,6 @@ import {
 } from '@nexgile/shared/threads/cards'
 import { THINKING_LEVEL_IDS, type ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { ModelPricing } from '@nexgile/shared/config/models'
-import { getLastSessionChoice } from '@nexgile/shared/config/storage'
 import { THREADS_MAX_ATTEMPTS, THREADS_MIN_ATTEMPTS, type PlannedAttempt, type PlannedThread } from '@nexgile/shared/threads/types'
 import { attemptRunsOn, attemptTaskNote, attemptThreads, attemptTitle, attemptsTotal, costSamples, expectedCost, type AttemptsCard, type UsageSample } from '@nexgile/shared/threads/attempts'
 import { projectThreadSettings, projectThreadsAtOnce, type ProjectModelChoice } from '@nexgile/shared/threads/project-settings'
@@ -849,7 +848,6 @@ export class ProjectCoordinator {
       }
       return recorded
     }
-    const remembered = connection ? undefined : getLastSessionChoice()
     const session = await this.host.sessions.createSession(workspaceId, {
       name: `${config.name} · Coordinator`,
       hidden: true,
@@ -857,10 +855,9 @@ export class ProjectCoordinator {
       // It stays the coordinator: no mode picker or switch_mode moves it to another mode
       modeLocked: true,
       projectId: config.id,
-      // With no profile of its own or the threads', it starts as a new chat does: on the model last
-      // picked (Claude Code's default; a hidden chat does not take it by itself)
-      ...((connection ?? remembered?.llmConnection) ? { llmConnection: connection ?? remembered?.llmConnection } : {}),
-      ...((model ?? remembered?.model) ? { model: model ?? remembered?.model } : {}),
+      // The coordinator uses project/configured defaults, never another chat's last pick.
+      ...(connection ? { llmConnection: connection } : {}),
+      ...(model ? { model } : {}),
       ...(effort ? { thinkingLevel: effort } : {}),
       // Coordinator mode reads only (no edit, command or MCP tool), so little it does asks the person;
       // nobody would see a prompt in a hidden chat, and its turn refuses one that comes (a read

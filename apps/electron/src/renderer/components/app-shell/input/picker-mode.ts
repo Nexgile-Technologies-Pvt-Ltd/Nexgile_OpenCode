@@ -6,7 +6,8 @@
  * branch in agreement, and makes the rule trivially unit-testable.
  *
  * Precedence (highest first):
- *   1. unavailable     — current connection is gone / error state
+ *   1. recovery        — a removed connection offers the remaining connections;
+ *                        unavailable only when none remain
  *   2. switcher        — empty session AND multiple connections configured
  *                        (lets the user pick a different connection BEFORE
  *                        the first message locks the session to one)
@@ -34,7 +35,7 @@ export interface PickerModeInput {
 }
 
 export function derivePickerMode(input: PickerModeInput): PickerMode {
-  if (input.connectionUnavailable) return 'unavailable'
+  if (input.connectionUnavailable) return input.connectionCount > 0 ? 'switcher' : 'unavailable'
   if (input.isEmptySession && input.connectionCount > 1) return 'switcher'
   if (input.connectionDefaultModel != null) return 'locked-single'
   return 'flat'

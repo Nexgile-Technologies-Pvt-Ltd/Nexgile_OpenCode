@@ -1734,7 +1734,7 @@ export class ThreadRunner {
         projectId: config.id,
         workingDirectory: place.dir,
         // THR-07: its own profile and effort (Profile of this thread), else the project's; with
-        // neither, a new chat's start: the model and effort last picked (as Claude Code's default).
+        // neither, the configured defaults, independent of regular chats' last picks.
         ...((thread.profile?.connection ?? settings.threads.connection) ? { llmConnection: thread.profile?.connection ?? settings.threads.connection } : {}),
         // Its model goes with the profile that chose it (its own, else the project's threads one)
         ...(threadModel(thread.profile, settings.threads) ? { model: threadModel(thread.profile, settings.threads) } : {}),
