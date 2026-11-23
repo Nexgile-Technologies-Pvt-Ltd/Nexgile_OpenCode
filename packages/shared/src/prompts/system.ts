@@ -6,7 +6,7 @@ import { formatPreferencesForPrompt, getCoAuthorPreference } from '../config/pre
 import type { SessionMemoryPolicy } from '@nexgile/session-tools-core';
 import { formatMemoryPolicyForPrompt } from '../memory/prompt.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
-import { getAgentBrowser, getArtifactsPolicy, getBrowserToolEnabled, getRtkEnabled, isBrowserToolAvailable } from '../config/storage.ts';
+import { getAgentBrowser, getArtifactsPolicy, getBrowserToolEnabled, getRtkEnabled, getSandboxSettings, isBrowserToolAvailable } from '../config/storage.ts';
 import { artifactsSectionAutoCreates, artifactsSectionMakesArtifacts, getArtifactsPromptSection, type ArtifactsPromptContext } from './artifacts-section.ts';
 import { isComputerUseOffered } from '../computer-use/settings.ts';
 import { getRtkPath } from '../agent/core/rtk-detector.ts';
@@ -24,7 +24,8 @@ import os from 'os';
 import type { ProjectPromptContext } from '../projects/types.ts';
 import type { AgentProfile } from '@nexgile/session-tools-core';
 import { getAgentPromptSection } from '../agents/prompt.ts';
-import { shellProfileNote, type TerminalProfile } from '../terminal/profiles.ts';
+import type { TerminalProfile } from '../terminal/profiles.ts';
+import { environmentPromptSection } from './environment-section.ts';
 import {
   escapePromptXmlAttr,
   sanitizePromptBody,
@@ -584,11 +585,18 @@ export function getSystemPrompt(
   // A spec-writing mode carries the spec workflow itself (MSH-02): a spec agent's section would repeat it
   const modeWritesSpecs = !!specAgentIdForMode(modeSlug);
   const agentSection = modeWritesSpecs && isSpecWritingAgentId(agentId) ? '' : getAgentPromptSection(agentId, { workspaceRootPath, workingDirectory });
-  const shellSection = shellProfile ? `\n${shellProfileNote(shellProfile)}\n` : '';
+  // ## Environment: the OS and the shell each command tool runs (with a chosen profile, its ## Shell note)
+  const environmentSection = environmentPromptSection({
+    platform: process.platform,
+    release: os.release(),
+    arch: process.arch,
+    profile: shellProfile ?? null,
+    sandboxEnabled: getSandboxSettings().enabled,
+  });
   const modeSection = modeSlug ? getSessionModePromptSection(modeSlug, { workspaceRootPath, workingDirectory, browser: modeBrowser, ...(subtask ? { subtask: true } : {}) }) : '';
   // Enable MCP Server Creation (MCP-09): its instructions only while the setting is on
   const serverCreationSection = getMcpServerCreationPromptSection();
-  const fullPrompt = `${basePrompt}${serverCreationSection}${shellSection}${modeSection}${agentSection}${preferences}${memoryBlock}${projectBlock}${debugContext}${projectContextFiles}`;
+  const fullPrompt = `${basePrompt}${serverCreationSection}${environmentSection}${modeSection}${agentSection}${preferences}${memoryBlock}${projectBlock}${debugContext}${projectContextFiles}`;
 
   debug('[getSystemPrompt] full prompt length:', fullPrompt.length);
 
