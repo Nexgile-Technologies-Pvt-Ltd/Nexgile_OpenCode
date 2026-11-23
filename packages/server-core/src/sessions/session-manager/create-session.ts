@@ -102,8 +102,8 @@ export async function createSession(
   // COW-04: a new chat starts on the model and effort last chosen in a chat (unless Settings > AI
   // says to always start on the defaults). Only for a chat the user starts with no choice of its
   // own: not a subtask, branch, hidden or unattended session. A project's connection, model or
-  // effort comes first; the remembered model and effort only go with their own connection.
-  const remembered = takesProjectSessionDefaults(options) && !options?.parentSessionId && !options?.unattended
+  // effort comes first. Project chats and threads never inherit a regular chat's last pick.
+  const remembered = takesProjectSessionDefaults(options) && !options?.projectId && !options?.parentSessionId && !options?.unattended
     && !options?.llmConnection && !options?.model
     ? rememberedSessionChoice(projectDefaults?.llmConnection)
     : undefined
@@ -541,7 +541,7 @@ export async function createSession(
     permissionMode: defaultPermissionMode,
     workingDirectory: resolvedWorkingDir,
     model: resolvedModel,
-    llmConnection: sessionConnectionSlug,
+    llmConnection: sessionConnectionSlug ?? (options?.model ? resolvedContext.connection?.slug : undefined),
     thinkingLevel: defaultThinkingLevel,
     // Coding mode: branch source → caller → workspace default. Stored only when on, so default sessions stay unchanged.
     codingMode: (validatedBranch ? branchSourceCodingMode : options?.codingMode ?? wsConfig?.defaults?.codingMode) || undefined,
@@ -661,6 +661,8 @@ export async function createSession(
   // Announce by default so the renderer hydrates full metadata (name, parentSessionId, …)
   // instead of fabricating a titleless "New Chat" from the first streamed event. Emitted at
   // the very end so a thrown branch-preflight failure above never announces an orphan.
+  this.persistSession(managed)
+  await this.flushSession(managed.id)
   if (internal?.emitCreatedEvent !== false) {
     this.notifySessionCreated(workspaceId, storedSession.id)
   }

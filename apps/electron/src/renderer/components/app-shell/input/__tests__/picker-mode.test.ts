@@ -23,17 +23,25 @@ describe('derivePickerMode', () => {
   // Precedence: unavailable wins
   // -------------------------------------------------------------------------
 
-  test('connectionUnavailable beats every other flag', () => {
+  test('a removed connection offers replacements even for a started chat', () => {
     expect(
       derivePickerMode(
         input({
           connectionUnavailable: true,
           connectionDefaultModel: 'mistral-7b',
-          isEmptySession: true,
+          isEmptySession: false,
           connectionCount: 5,
         }),
       ),
-    ).toBe('unavailable')
+    ).toBe('switcher')
+  })
+
+  test('a removed connection can be replaced by the only remaining connection', () => {
+    expect(derivePickerMode(input({ connectionUnavailable: true, connectionCount: 1, isEmptySession: false }))).toBe('switcher')
+  })
+
+  test('no replacement connections leaves the unavailable state', () => {
+    expect(derivePickerMode(input({ connectionUnavailable: true, connectionCount: 0 }))).toBe('unavailable')
   })
 
   // -------------------------------------------------------------------------

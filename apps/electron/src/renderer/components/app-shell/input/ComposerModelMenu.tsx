@@ -128,7 +128,6 @@ export function ComposerModelMenu({
   currentModel,
   isEmptySession,
   onModelChange,
-  onConnectionChange,
   onToggleVision: onToggleVisionProp,
   thinkingLevel,
   onThinkingLevelChange,
@@ -283,7 +282,6 @@ export function ComposerModelMenu({
                           <AutoModelItem
                             selected={isCurrentConnection && isAutoModel(currentModel)}
                             onSelect={() => {
-                              if (!isCurrentConnection && onConnectionChange) onConnectionChange(conn.slug)
                               onModelChange(AUTO_MODEL_ID, conn.slug)
                             }}
                           />
@@ -302,11 +300,7 @@ export function ComposerModelMenu({
                             <StyledDropdownMenuItem
                               key={modelId}
                               onSelect={() => {
-                                // If selecting a different connection, update both connection and model
-                                if (!isCurrentConnection && onConnectionChange) {
-                                  onConnectionChange(conn.slug)
-                                }
-                                // Always pass connection with model for proper persistence
+                                // Save the connection and model together in one request.
                                 onModelChange(modelId, conn.slug)
                               }}
                               className="flex cursor-pointer items-center justify-between"

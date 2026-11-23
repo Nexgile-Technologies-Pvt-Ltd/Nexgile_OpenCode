@@ -65,7 +65,7 @@ export interface StoredConfig {
   extendedPromptCache?: boolean;  // Use 1h prompt cache TTL instead of 5m (default: false)
   enable1MContext?: boolean;  // Enable 1M context window for supported models (default: false — opt-in; requires Anthropic Tier 4+)
   autoCompactWindow?: number;  // Auto-compact when the context reaches this many tokens (100000–1000000), in Claude and Pi sessions. Unset: each SDK's default, near the model's full window (1M on Opus 5.5)
-  newSessionModelChoice?: 'last' | 'default';  // COW-04: a new chat starts on the last model and effort chosen ('last', unset) or always on the defaults
+  newSessionModelChoice?: 'last' | 'default';  // New chats use Settings defaults unless remembering regular chats' last choice is explicitly enabled.
   lastSessionChoice?: { llmConnection?: string; model?: string; thinkingLevel?: ThinkingLevel; efforts?: Record<string, ThinkingLevel> };  // COW-04: the model and effort last chosen (and the effort per model)
   subagentModel?: SubagentModel;  // Claude: model for subagents whose call names none (never above the session's model). Unset: same as the session
   hookModel?: HookModel;  // Model of prompt and verifier hooks (MSH-13): the connection's fast model (unset) or the session's

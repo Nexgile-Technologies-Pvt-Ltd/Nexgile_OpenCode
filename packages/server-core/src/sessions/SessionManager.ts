@@ -76,6 +76,8 @@ import * as auth from './session-manager/auth'
 import * as queries from './session-manager/queries'
 import * as createSessionModule from './session-manager/create-session'
 import * as agentRuntime from './session-manager/agent-runtime'
+import * as connectionRecovery from './session-manager/connection-recovery'
+import * as defaultModel from './session-manager/default-model'
 import * as agentFactory from './session-manager/agent-factory'
 import * as sessionState from './session-manager/session-state'
 import * as planExecution from './session-manager/plan-execution'
@@ -878,6 +880,18 @@ export class SessionManager implements ISessionManager {
 
   refreshConnectionRuntime(connectionSlug: string): Promise<void> {
     return agentRuntime.refreshConnectionRuntime.call(this, connectionSlug)
+  }
+
+  recoverRemovedConnection(slug: string): Promise<void> {
+    return connectionRecovery.recoverRemovedConnection.call(this, slug)
+  }
+
+  refreshDefaultSessionModels(sessionId?: string, workspaceId?: string): Promise<void> {
+    return defaultModel.refreshDefaultSessionModels.call(this, sessionId, workspaceId)
+  }
+
+  recoverMissingSessionConnection(sessionId: string): Promise<void> {
+    return connectionRecovery.recoverMissingSessionConnection.call(this, sessionId)
   }
 
   getOrCreateAgent(managed: ManagedSession): Promise<AgentInstance> {
