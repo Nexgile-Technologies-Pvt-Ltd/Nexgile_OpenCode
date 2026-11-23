@@ -421,6 +421,17 @@ export const SAFE_MODE_CONFIG: ModeConfig = {
 };
 
 /**
+ * What Plan mode lets a shell command do (`validateBashCommand`, agent/bash-validator.ts, with the
+ * read-only patterns of permissions/default.json): each command read-only, no expansions, no
+ * environment assignment, no background job, no redirect but to /dev/null. Untold, an agent probing
+ * its shell wrote `echo "$SHELL"`, `echo $(uname -a)` and `bash --version`, and all three were
+ * blocked. The system prompt's Plan rules carry it, and `<session_state>` repeats it each turn in
+ * Plan (mode-manager.ts `formatSessionState`): told only in the system prompt, the agent still wrote
+ * `$SHELL` and `$0` on its first try.
+ */
+export const PLAN_MODE_COMMANDS_RULE = 'Shell commands must be on the read-only list (`ls`, `cat`, `grep`, `find`, `git log`, `uname`, `printenv`…; not `bash --version` or `git --version`) and use no `$VAR`, `${…}`, `$(…)`, backticks, `VAR=value`, `&` or redirect other than to `/dev/null`: write values literally, and read a variable with `printenv NAME` (not `echo $SHELL`), as anything else is blocked.';
+
+/**
  * Display configuration for each mode
  */
 export const PERMISSION_MODE_CONFIG: Record<PermissionMode, {

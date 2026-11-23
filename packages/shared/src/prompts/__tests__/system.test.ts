@@ -18,6 +18,10 @@ import {
   formatProjectContextForPrompt,
 } from '../system'
 import type { ProjectPromptContext } from '../../projects/types.ts'
+import { PLAN_MODE_COMMANDS_RULE } from '../../agent/mode-types.ts'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { ensureConfigDir, getBrowserToolEnabled } from '../../config/storage.ts'
 import { DOC_REFS } from '../../docs/index.ts'
 
@@ -41,7 +45,10 @@ describe('system prompt guidance', () => {
     // "an artifact comparing three CRMs" a doc 10 of 20 before, no doc in 30 after, html in every first call that named a type)
     // ~565 more for ## Environment at its longest (Windows with the sandbox line): the OS and the shell each command tool runs
     // (an agent wrote `PORT=3100 node src/server.js` for dev_server, which runs Windows PowerShell)
-    expect(prompt.length).toBeLessThan(24_300)
+    // ~280 more for Plan mode's shell-command rule (four of six commands of a Plan-mode agent were blocked);
+    // up to ~100 more in ## Environment for the Windows product name (~32 here) and a bash found elsewhere than Git's;
+    // ~200 more for single-quoting PowerShell run from Git Bash (`$_` in double quotes was replaced by bash)
+    expect(prompt.length).toBeLessThan(25_000)
   })
 
   it('includes the inline visuals section in both backends (ART-48)', () => {
@@ -86,6 +93,17 @@ describe('system prompt guidance', () => {
     expect(section).toContain('Deleting files always asks')
   })
 
+  it("tells Plan mode which shell commands it may run, in the default and the coding prompt (found in the app)", () => {
+    // Untold, a Plan-mode agent probing its shell wrote `echo "SHELL=$SHELL"`, `echo "BASH_VERSION=$BASH_VERSION"`,
+    // `bash --version` and `cmd //c ver`: four of its six commands were blocked
+    const rule = PLAN_MODE_COMMANDS_RULE
+    for (const part of ['`$VAR`', '`$(…)`', '`printenv NAME`', '`bash --version`', 'redirect other than to `/dev/null`']) expect(rule).toContain(part)
+    expect(getPermissionModesSection()).toContain(`- ${rule}`)
+    const coding = getSystemPrompt(undefined, undefined, '/tmp/workspace', '/tmp/workspace', undefined, undefined, undefined, undefined, 'coding')
+    expect(coding).toContain(`then stop for approval. ${rule}`)
+    expect(getSystemPrompt(undefined, undefined, '/tmp/workspace', '/tmp/workspace')).toContain(rule)
+  })
+
   it('includes required MCP metadata guidance in the mini-agent prompt', () => {
     const prompt = getMiniAgentSystemPrompt('/tmp/workspace')
 
@@ -114,6 +132,29 @@ describe('system prompt guidance', () => {
     expect(block).not.toContain('\x00')
     expect(block.split('</working_directory>').length - 1).toBe(1)
     expect(block.split('</working_directory_context>').length - 1).toBe(1)
+  })
+
+  it("tells the agent to ask for a project's folder instead of searching for it (found in the app)", () => {
+    // "Summarize this week's development progress" in a chat without a folder read other sessions'
+    // transcripts for 18 tool calls to guess where the repository was
+    const sessionRoot = getWorkingDirectoryContext('/ws/sessions/s1', true)
+    expect(sessionRoot).toContain('not a code repository')
+    expect(sessionRoot).toContain('its git history or its development progress without naming its folder, first ask them which folder it is (they can pick it with Work in Folder under the message box)')
+    expect(sessionRoot).toContain('do not read other sessions in its place: they are chats, not the project')
+  })
+
+  it('says when the folder the user picked is not in a git repository, inside the one context block', () => {
+    const outside = mkdtempSync(join(tmpdir(), 'no-repo-'))
+    try {
+      for (const block of [getWorkingDirectoryContext(outside, false, outside), getWorkingDirectoryContext(outside, false, join(outside, 'elsewhere'))]) {
+        expect(block).toContain('This folder is not in a git repository: for git history or changes, ask the user which folder holds the repository.')
+        expect(block.split('</working_directory_context>').length - 1).toBe(1)
+      }
+      // A folder inside a repository (this one) gets no such note
+      expect(getWorkingDirectoryContext(process.cwd(), false, process.cwd())).not.toContain('not in a git repository')
+    } finally {
+      rmSync(outside, { recursive: true, force: true })
+    }
   })
 
   it('lists the session\'s extra folders (multi-root, E2-10), defanged', () => {
@@ -412,7 +453,9 @@ describe('coding agent profile', () => {
     // ~150 more for the document/deck/design/sheet row (a real model wrote a design fence for an Instagram post, an .xlsx for a spreadsheet and a .docx for a document)
     // ~440 more for the comparison and spreadsheet rows and the sheet lines in Structured Data and Document Tools (see the default prompt's budget)
     // ~565 more for ## Environment at its longest (see the default prompt's budget)
-    expect(coding().length).toBeLessThan(14_700)
+    // ~280 more for Plan mode's shell-command rule; up to ~100 more for the Windows product name and bash, ~200 for
+    // single-quoting PowerShell run from Git Bash (see the default prompt's budget)
+    expect(coding().length).toBeLessThan(15_400)
   })
 
   it('keeps the coding essentials', () => {

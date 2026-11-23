@@ -7,6 +7,7 @@ import {
   initializeModeState,
   setPermissionMode,
 } from '../mode-manager.ts';
+import { PLAN_MODE_COMMANDS_RULE } from '../mode-types.ts';
 
 describe('mode transition session_state context', () => {
   it('includes explicit transition metadata after a mode change', () => {
@@ -114,6 +115,18 @@ describe('mode transition session_state context', () => {
     });
     expect(second).not.toContain('modeChangeUserSignal:');
 
+    cleanupModeState(sessionId);
+  });
+
+  it("repeats Plan's command rule each turn in Plan, and only there (found in the app)", () => {
+    // Told only in the system prompt, a Plan-mode agent still wrote `echo "SHELL=$SHELL"` and `echo "$0"`
+    const sessionId = `mode-plan-rule-${Date.now()}`;
+    initializeModeState(sessionId, 'safe');
+    expect(formatSessionState(sessionId)).toContain(`\nplanModeCommands: ${PLAN_MODE_COMMANDS_RULE}\n`);
+    for (const mode of ['ask', 'accept-edits', 'guarded', 'allow-all'] as const) {
+      setPermissionMode(sessionId, mode, { changedBy: 'user' });
+      expect(formatSessionState(sessionId)).not.toContain('planModeCommands:');
+    }
     cleanupModeState(sessionId);
   });
 });

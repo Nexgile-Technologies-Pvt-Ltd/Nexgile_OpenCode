@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import os from 'node:os'
 import { environmentPromptSection, type EnvironmentFacts } from '../environment-section.ts'
 import { getSystemPrompt } from '../system.ts'
 import { shellProfileNote, type TerminalProfile } from '../../terminal/profiles.ts'
@@ -49,8 +50,36 @@ describe('## Environment', () => {
   it('names Linux with a POSIX shell, and nothing of Windows or macOS', () => {
     const section = environmentPromptSection(facts({ platform: 'linux', release: '6.8.0', arch: 'x64' }))
     expect(section).toContain('Operating system: Linux (kernel 6.8.0, x64).')
-    expect(section).toContain('POSIX shell (bash, or sh where bash is missing)')
+    // Pi runs bash (sh without it); Claude's Bash tool runs the user's bash or zsh
+    expect(section).toContain('POSIX shell (bash or zsh, or sh where bash is missing)')
     for (const other of ['Git Bash', 'PowerShell', 'BSD']) expect(section).not.toContain(other)
+  })
+
+  it("names Windows by its product name, and Windows 11 as 11 though its registry name says 10", () => {
+    const server = environmentPromptSection(facts({ version: 'Windows Server 2025 Standard Evaluation' }))
+    expect(server).toContain('- Operating system: Windows Server 2025 Standard Evaluation (10.0.26100, x64).')
+    expect(environmentPromptSection(facts({ release: '10.0.22631', version: 'Windows 10 Pro' }))).toContain('- Operating system: Windows 11 Pro (10.0.22631, x64).')
+    expect(environmentPromptSection(facts({ release: '10.0.19045', version: 'Windows 10 Pro' }))).toContain('- Operating system: Windows 10 Pro (10.0.19045, x64).')
+    // Without a usable name, plain Windows
+    expect(environmentPromptSection(facts({ version: '' }))).toContain('- Operating system: Windows (10.0.26100, x64).')
+    expect(environmentPromptSection(facts({ version: 'Darwin Kernel Version 24.1.0' }))).toContain('- Operating system: Windows (10.0.26100, x64).')
+  })
+
+  it('names the bash Windows commands really run in: Git Bash, another bash, WSL, or none', () => {
+    const gitBash = environmentPromptSection(facts({ windowsBash: { kind: 'git-bash', path: 'C:\\Program Files\\Git\\bin\\bash.exe' } }))
+    expect(gitBash).toContain('run in Git Bash, a bash for Windows')
+    // Found in the app: `powershell.exe -Command "… $_ …"` from Git Bash lost its `$_` to bash
+    expect(gitBash).toContain("To run PowerShell from it, single-quote the command (`powershell.exe -NoProfile -Command 'Get-Process | Sort-Object CPU'`): in double quotes bash replaces `$_` and `$env:…` first.")
+    const msys = environmentPromptSection(facts({ windowsBash: { kind: 'other', path: 'C:\\msys64\\usr\\bin\\bash.exe' } }))
+    expect(msys).toContain('run in a bash for Windows (`C:\\msys64\\usr\\bin\\bash.exe`): write POSIX commands')
+    const wsl = environmentPromptSection(facts({ windowsBash: { kind: 'wsl', path: 'C:\\Windows\\System32\\bash.exe' } }))
+    expect(wsl).toContain("run in WSL's Linux bash (`C:\\Windows\\System32\\bash.exe`): write Linux commands, and reach Windows drives as `/mnt/c/…`")
+    expect(wsl).not.toContain('Git Bash, a bash for Windows')
+    const none = environmentPromptSection(facts({ windowsBash: { kind: 'none' } }))
+    expect(none).toContain('No bash is installed (Git for Windows is missing), so the Bash/bash tool fails')
+    expect(none).toContain('https://git-scm.com/download/win')
+    // dev_server keeps PowerShell whatever bash there is
+    for (const section of [gitBash, msys, wsl, none]) expect(section).toContain('`dev_server` commands run in Windows PowerShell')
   })
 
   it('names another platform as Node does', () => {
@@ -98,7 +127,14 @@ describe('## Environment in the system prompt', () => {
 
   it('names this machine\'s OS', () => {
     const prompt = getSystemPrompt(undefined, undefined, '/tmp/workspace', '/tmp/workspace')
-    const name = process.platform === 'win32' ? 'Windows' : process.platform === 'darwin' ? 'macOS' : process.platform === 'linux' ? 'Linux' : process.platform
-    expect(prompt).toContain(`- Operating system: ${name} (`)
+    const name = process.platform === 'win32' ? 'Windows' : process.platform === 'darwin' ? 'macOS (' : process.platform === 'linux' ? 'Linux (' : `${process.platform} (`
+    // On Windows with its product name: "Windows Server 2025 Standard Evaluation (10.0.26100, x64)"
+    expect(prompt).toContain(`- Operating system: ${name}`)
+    if (process.platform === 'win32') expect(prompt).toContain(`(${os.release()}, ${process.arch}).`)
+  })
+
+  it.if(process.platform === 'win32')("names the bash this Windows machine has (here Git Bash)", () => {
+    const prompt = getSystemPrompt(undefined, undefined, '/tmp/workspace', '/tmp/workspace')
+    expect(prompt).toContain('run in Git Bash, a bash for Windows')
   })
 })

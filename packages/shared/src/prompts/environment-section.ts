@@ -10,8 +10,10 @@
  *
  * The facts mirror the code that starts the commands; keep them in step with it:
  * - Pi's bash on Automatic: pi-coding-agent `getShellConfig` (Windows: Git Bash, else a bash.exe
- *   on PATH; elsewhere /bin/bash, else bash on PATH, else sh). Claude's Bash tool runs Git Bash on
- *   Windows (`CLAUDE_CODE_GIT_BASH_PATH`, agent/options.ts).
+ *   on PATH, which terminal/windows-bash.ts finds the same way; elsewhere /bin/bash, else bash on
+ *   PATH, else sh). Claude's Bash tool runs Git Bash on Windows (`CLAUDE_CODE_GIT_BASH_PATH`,
+ *   agent/options.ts), and elsewhere the user's $SHELL when it is bash or zsh (Claude Code:
+ *   "CLAUDE_CODE_SHELL=… is not a valid bash/zsh path, falling back to detection").
  * - `dev_server` on Automatic: apps/electron `terminal/shell.ts` `resolveShell` (Windows
  *   PowerShell, else cmd.exe; macOS $SHELL, zsh by default; Linux $SHELL, else bash, else sh).
  * - A chosen profile runs both, and `shellProfileNote` already says so.
@@ -20,6 +22,7 @@
  */
 
 import { shellProfileNote, type TerminalProfile } from '../terminal/profiles.ts';
+import type { WindowsBash } from '../terminal/windows-bash.ts';
 
 export interface EnvironmentFacts {
   /** `process.platform` */
@@ -28,38 +31,69 @@ export interface EnvironmentFacts {
   release: string;
   /** `process.arch` */
   arch: string;
+  /** `os.version()`: on Windows its product name ("Windows Server 2025 Standard") */
+  version?: string;
   /** The default terminal profile from Settings; null = Automatic */
   profile: TerminalProfile | null;
   /** Settings > Sandbox: run agent commands in the sandbox */
   sandboxEnabled: boolean;
+  /** Windows on Automatic: the bash found (terminal/windows-bash.ts); unset reads as Git Bash */
+  windowsBash?: WindowsBash;
 }
 
-function osLine(platform: NodeJS.Platform, release: string, arch: string): string {
-  if (platform === 'win32') return `- Operating system: Windows (${release}, ${arch}).`;
+/**
+ * Windows by its product name. Windows 11 keeps "Windows 10" in the registry name `os.version()`
+ * reads; its builds start at 22000 (Windows 10's last is 19045). Without the name, the agent
+ * called Windows Server 2025 (10.0.26100) "Windows 10".
+ */
+function windowsName(release: string, version: string | undefined): string {
+  const name = version?.trim();
+  if (!name || !/^Windows\b/i.test(name)) return 'Windows';
+  const build = Number(release.split('.')[2]);
+  return /^Windows 10\b/i.test(name) && build >= 22000 ? name.replace(/^Windows 10\b/i, 'Windows 11') : name;
+}
+
+function osLine(facts: EnvironmentFacts): string {
+  const { platform, release, arch } = facts;
+  if (platform === 'win32') return `- Operating system: ${windowsName(release, facts.version)} (${release}, ${arch}).`;
   if (platform === 'darwin') return `- Operating system: macOS (Darwin ${release}, ${arch}).`;
   if (platform === 'linux') return `- Operating system: Linux (kernel ${release}, ${arch}).`;
   return `- Operating system: ${platform} (${release}, ${arch}).`;
 }
 
+// The PowerShell sentence: `powershell.exe -Command "… $_.WorkingSet64 …"` reached PowerShell with
+// `$_` already replaced by bash (the last argument of the previous command), and failed
+const POSIX_ON_WINDOWS = 'write POSIX commands (`ls`, `grep`, `cat`), not PowerShell or Command Prompt ones. Write paths with forward slashes (`C:/Users/me` or `/c/Users/me`): bash reads an unquoted `\\` as an escape. To run PowerShell from it, single-quote the command (`powershell.exe -NoProfile -Command \'Get-Process | Sort-Object CPU\'`): in double quotes bash replaces `$_` and `$env:…` first.';
+
+/** The Bash/bash tool's line on Windows, by the bash Pi finds. */
+function windowsBashLine(bash: WindowsBash | undefined): string {
+  if (!bash || bash.kind === 'git-bash') return `- Shell commands (the Bash/bash tool) run in Git Bash, a bash for Windows: ${POSIX_ON_WINDOWS}`;
+  if (bash.kind === 'other') return `- Shell commands (the Bash/bash tool) run in a bash for Windows (\`${bash.path}\`): ${POSIX_ON_WINDOWS}`;
+  if (bash.kind === 'wsl') {
+    return `- Git Bash is not installed, so shell commands (the Bash/bash tool) run in WSL's Linux bash (\`${bash.path}\`): write Linux commands, and reach Windows drives as \`/mnt/c/…\`.`;
+  }
+  return '- No bash is installed (Git for Windows is missing), so the Bash/bash tool fails: work with the file tools, and tell the user that installing Git for Windows (https://git-scm.com/download/win) lets you run shell commands.';
+}
+
 /** What runs the commands while the terminal profile is Automatic. */
-function automaticShellLines(platform: NodeJS.Platform): string[] {
-  if (platform === 'win32') {
+function automaticShellLines(facts: EnvironmentFacts): string[] {
+  if (facts.platform === 'win32') {
     return [
-      '- Shell commands (the Bash/bash tool) run in Git Bash, a bash for Windows: write POSIX commands (`ls`, `grep`, `cat`), not PowerShell or Command Prompt ones. Write paths with forward slashes (`C:/Users/me` or `/c/Users/me`): bash reads an unquoted `\\` as an escape.',
+      windowsBashLine(facts.windowsBash),
       '- `dev_server` commands run in Windows PowerShell instead: `$env:PORT=3100; npm start`, not `PORT=3100 npm start`.',
     ];
   }
   return [
-    platform === 'darwin'
+    facts.platform === 'darwin'
       ? '- Shell commands run in a POSIX shell (bash or zsh); `dev_server` runs in the user\'s login shell (zsh by default).'
-      : '- Shell commands run in a POSIX shell (bash, or sh where bash is missing); `dev_server` runs in the user\'s shell ($SHELL).',
+      : '- Shell commands run in a POSIX shell (bash or zsh, or sh where bash is missing); `dev_server` runs in the user\'s shell ($SHELL).',
   ];
 }
 
 /** The section, with a leading and trailing newline like the other optional sections. */
 export function environmentPromptSection(facts: EnvironmentFacts): string {
-  const lines = [osLine(facts.platform, facts.release, facts.arch)];
-  if (!facts.profile) lines.push(...automaticShellLines(facts.platform));
+  const lines = [osLine(facts)];
+  if (!facts.profile) lines.push(...automaticShellLines(facts));
   // Whatever the shell, macOS's own tools are the BSD ones
   if (facts.platform === 'darwin') {
     lines.push('- The command-line tools are the BSD versions: `sed -i \'\'` edits in place, and some GNU-only flags are missing.');

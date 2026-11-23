@@ -58,6 +58,7 @@ import {
   planExecutionMode,
   clampPermissionMode,
   PERMISSION_MODE_CONFIG,
+  PLAN_MODE_COMMANDS_RULE,
   SAFE_MODE_CONFIG,
   type PermissionModeCanonical,
   toCanonicalPermissionMode,
@@ -1541,8 +1542,11 @@ export function formatBashRejectionMessage(reason: BashRejectionReason, config: 
     case 'dangerous_operator':
       return `Bash command blocked: contains "${reason.operator}" operator. This ${reason.explanation}. Run commands separately or switch to Ask mode.`;
 
-    case 'dangerous_substitution':
-      return `Bash command blocked: contains ${reason.pattern} syntax. ${reason.explanation}. ${modeSwitchHint}`;
+    case 'dangerous_substitution': {
+      // A blocked `echo "SHELL=$SHELL"` was retried as `echo "$0"`; `printenv` is on the read-only list
+      const variableHint = reason.pattern === '${} / $VAR' ? ' To read an environment variable here, run `printenv NAME` (no `$`).' : '';
+      return `Bash command blocked: contains ${reason.pattern} syntax. ${reason.explanation}.${variableHint} ${modeSwitchHint}`;
+    }
 
     case 'parse_error': {
       const lines: string[] = [];
@@ -2288,6 +2292,11 @@ export function formatSessionState(
 
   const transitionLabel = diagnostics.transitionDisplay ?? `Unknown -> ${PERMISSION_MODE_CONFIG[diagnostics.permissionMode].displayName}`;
   result += `\nmodeChangeSummary: Last mode change by ${diagnostics.lastChangedBy} at ${diagnostics.lastChangedAt} (${transitionLabel}, modeVersion=${diagnostics.modeVersion})`;
+
+  // Plan's command rule, beside the turn it applies to (PLAN_MODE_COMMANDS_RULE)
+  if (diagnostics.permissionMode === 'safe') {
+    result += `\nplanModeCommands: ${PLAN_MODE_COMMANDS_RULE}`;
+  }
 
   if (diagnostics.userModeSignalPending) {
     result += '\nmodeChangeUserSignal: The user changed mode manually. Apply this mode immediately for this turn.';

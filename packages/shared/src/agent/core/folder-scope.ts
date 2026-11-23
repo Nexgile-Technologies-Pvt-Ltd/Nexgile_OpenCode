@@ -193,6 +193,8 @@ export function shellPaths(command: string, base: string, platform: NodeJS.Platf
       const candidate = word.startsWith('of=') || word.startsWith('if=') ? word.slice(3)
         : word.startsWith('--target-directory=') ? word.slice('--target-directory='.length) : word;
       if (!/^(?:~|\/|\.{1,2}\/|[A-Za-z]:[\\/])|[\\/]/.test(candidate) || /\s/.test(candidate)) continue;
+      // Escape sequences (`tr ':' '\n'`, `'\t'`) are no paths: `\n` read as C:\n on Windows
+      if (/^(?:\\.)+$/.test(candidate)) continue;
       const abs = shellWordToPath(candidate, base, platform);
       // `cp` reads what it copies and writes only its destination
       const access: ScopeAccess = readOnly || (copyTarget !== undefined && index !== copyTarget) ? 'read' : 'write';

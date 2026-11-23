@@ -82,4 +82,16 @@ describe('mode-manager blocked command hints', () => {
     const rejection = getBashRejectionReason("sed -n '1,5p' file.txt", config);
     expect(rejection).toBeNull();
   });
+
+  it('points a blocked variable at printenv, which Plan allows (found in the app)', () => {
+    // A blocked `echo "SHELL=$SHELL"` was retried as `echo "$0"` and blocked again
+    const config = buildConfig();
+    const variable = getBashRejectionReason('echo "SHELL=$SHELL"', config);
+    expect(variable).not.toBeNull();
+    expect(formatBashRejectionMessage(variable!, config)).toContain('To read an environment variable here, run `printenv NAME` (no `$`).');
+    expect(getBashRejectionReason('printenv SHELL', config)).toBeNull();
+    // Command substitution gets no such hint
+    const substitution = getBashRejectionReason('echo "OS: $(uname -a)"', config);
+    expect(formatBashRejectionMessage(substitution!, config)).not.toContain('printenv');
+  });
 });

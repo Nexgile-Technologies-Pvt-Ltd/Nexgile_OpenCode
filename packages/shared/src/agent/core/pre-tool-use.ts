@@ -822,7 +822,10 @@ export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult
  */
 function withPromptOptions(result: Extract<PreToolUseCheckResult, { type: 'prompt' }>, ctx: PreToolUseInput): PreToolUseCheckResult {
   if (result.alwaysAsk || result.byAskRule) return result;
-  const mode = resolveSessionPermissionMode(ctx.sessionId, getPermissionModeDiagnostics(ctx.sessionId).permissionMode);
+  // The mode switches go by the session's own mode, not the turn's: a question lowers Auto or
+  // Bypass permissions to Manual for its turn only, and its prompts offered "switch to auto mode"
+  // in a chat already in Auto, or "allow all edits" (Edit automatically, below Auto).
+  const mode = getPermissionModeDiagnostics(ctx.sessionId).permissionMode;
   const manual = isManualPermissionMode(mode);
   const input = expandToolPaths(ctx.toolName, ctx.input).input;
   // A plain edit prompt (its key is the folder written into): a prompt about writing outside the

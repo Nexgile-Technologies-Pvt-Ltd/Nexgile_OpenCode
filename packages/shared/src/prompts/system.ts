@@ -6,7 +6,7 @@ import { formatPreferencesForPrompt, getCoAuthorPreference } from '../config/pre
 import type { SessionMemoryPolicy } from '@nexgile/session-tools-core';
 import { formatMemoryPolicyForPrompt } from '../memory/prompt.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
-import { getAgentBrowser, getArtifactsPolicy, getBrowserToolEnabled, getRtkEnabled, getSandboxSettings, isBrowserToolAvailable } from '../config/storage.ts';
+import { getAgentBrowser, getArtifactsPolicy, getBrowserToolEnabled, getGitBashPath, getRtkEnabled, getSandboxSettings, isBrowserToolAvailable } from '../config/storage.ts';
 import { artifactsSectionAutoCreates, artifactsSectionMakesArtifacts, getArtifactsPromptSection, type ArtifactsPromptContext } from './artifacts-section.ts';
 import { isComputerUseOffered } from '../computer-use/settings.ts';
 import { getRtkPath } from '../agent/core/rtk-detector.ts';
@@ -14,7 +14,7 @@ import { debug } from '../utils/debug.ts';
 import { existsSync, readFileSync, readdirSync, type Dirent } from 'fs';
 import { join, relative, basename, resolve } from 'path';
 import { DOC_REFS, APP_ROOT } from '../docs/index.ts';
-import { PERMISSION_MODE_CONFIG } from '../agent/mode-types.ts';
+import { PERMISSION_MODE_CONFIG, PLAN_MODE_COMMANDS_RULE } from '../agent/mode-types.ts';
 import { FEATURE_FLAGS } from '../feature-flags.ts';
 import { isDecisionFeatureActive } from '../decisions/resolve.ts';
 import { APP_VERSION } from '../version/index.ts';
@@ -26,6 +26,7 @@ import type { AgentProfile } from '@nexgile/session-tools-core';
 import { getAgentPromptSection } from '../agents/prompt.ts';
 import type { TerminalProfile } from '../terminal/profiles.ts';
 import { environmentPromptSection } from './environment-section.ts';
+import { detectWindowsBash } from '../terminal/windows-bash.ts';
 import {
   escapePromptXmlAttr,
   sanitizePromptBody,
@@ -340,23 +341,31 @@ export function getWorkingDirectoryContext(
 
   if (isSessionRoot) {
     // Add context explaining this is the session folder, not a code project
+    // Untold what to do, "Summarize this week's development progress" here went through other
+    // sessions' transcripts for 18 tool calls to guess where the repository was.
     parts.push(`<working_directory_context>
 This is the session's root folder (default). It contains session files (conversation history, plans, attachments) - not a code repository.
 You can access any files the user attaches here. If the user wants to work with a code project, they can set a working directory via the UI or provide files directly.
+When the user asks about a code project, its git history or its development progress without naming its folder, first ask them which folder it is (they can pick it with Work in Folder under the message box). Do not search the disk for it, and do not read other sessions in its place: they are chats, not the project.
 </working_directory_context>`);
   } else {
     // Check if bash cwd differs from working directory (changed mid-session)
     // Only show mismatch warning when bashCwd is provided and differs
     const hasMismatch = bashCwd && bashCwd !== workingDirectory;
+    // A git repository gets its own <developer_context>; say so when there is none, so git
+    // commands are not tried there and the user is asked for the repository's folder instead
+    const notInRepo = findGitRepositoryRoot(workingDirectory)
+      ? ''
+      : '\n\nThis folder is not in a git repository: for git history or changes, ask the user which folder holds the repository.';
 
     if (hasMismatch) {
       // Working directory was changed mid-session - bash still runs from original location
       parts.push(`<working_directory_context>The user explicitly selected this as the working directory for this session.
 
-Note: The bash shell runs from a different directory (${sanitizePromptLine(bashCwd, WORKING_DIRECTORY_TAGS)}) because the working directory was changed mid-session. Use absolute paths when running bash commands to ensure they target the correct location.</working_directory_context>`);
+Note: The bash shell runs from a different directory (${sanitizePromptLine(bashCwd, WORKING_DIRECTORY_TAGS)}) because the working directory was changed mid-session. Use absolute paths when running bash commands to ensure they target the correct location.${notInRepo}</working_directory_context>`);
     } else {
       // Normal case - working directory matches bash cwd
-      parts.push(`<working_directory_context>The user explicitly selected this as the working directory for this session.</working_directory_context>`);
+      parts.push(`<working_directory_context>The user explicitly selected this as the working directory for this session.${notInRepo}</working_directory_context>`);
     }
   }
 
@@ -590,8 +599,11 @@ export function getSystemPrompt(
     platform: process.platform,
     release: os.release(),
     arch: process.arch,
+    version: os.version(),
     profile: shellProfile ?? null,
     sandboxEnabled: getSandboxSettings().enabled,
+    // The bash Pi finds on Windows (Git Bash, WSL's or none); a chosen profile names its own shell
+    ...(process.platform === 'win32' && !shellProfile ? { windowsBash: detectWindowsBash(getGitBashPath()) } : {}),
   });
   const modeSection = modeSlug ? getSessionModePromptSection(modeSlug, { workspaceRootPath, workingDirectory, browser: modeBrowser, ...(subtask ? { subtask: true } : {}) }) : '';
   // Enable MCP Server Creation (MCP-09): its instructions only while the setting is on
@@ -1013,6 +1025,7 @@ Deleting files always asks; deny rules refuse. Current mode and writable plannin
 
 If permissionMode is **${PERMISSION_MODE_CONFIG['safe'].displayName}**:
 - Read/search freely.
+- ${PLAN_MODE_COMMANDS_RULE}
 - Write only to the exact \`plansFolderPath\` / \`dataFolderPath\` from \`<session_state>\`.
 - For edits outside those folders, write a plan file there, call \`SubmitPlan\`, then stop for user approval.
 
@@ -1387,7 +1400,7 @@ ${DIAGRAMS_SECTION}
 ## Permission Modes
 
 The current mode is in \`<session_state>\`; apply the latest one immediately (\`modeChangeUserSignal\` means the user just changed it).
-- **${mode('safe')}**: read-only. Write only to \`plansFolderPath\`/\`dataFolderPath\`; for other edits write a plan there, call \`SubmitPlan\`, then stop for approval.
+- **${mode('safe')}**: read-only. Write only to \`plansFolderPath\`/\`dataFolderPath\`; for other edits write a plan there, call \`SubmitPlan\`, then stop for approval. ${PLAN_MODE_COMMANDS_RULE}
 - **${mode('ask')}**: edits prompt. **${mode('accept-edits')}**: edits run. **${mode('guarded')}**: a reviewer blocks unsafe calls; never work around a block. **${mode('allow-all')}**: no prompts.
 - Outside ${mode('safe')}, use \`SubmitPlan\` only when the user asks for a plan or the change is broad/risky.
 
