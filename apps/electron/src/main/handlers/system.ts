@@ -7,7 +7,7 @@
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from './handler-deps'
-import { applyDefaultZoom } from '../zoom'
+import { applyDefaultZoom, changeZoom } from '../zoom'
 import { userFolderPath, userHomePath } from '../user-folders'
 import { TITLE_BAR_OVERLAY_HEIGHT } from '../../shared/window-chrome'
 
@@ -191,19 +191,13 @@ export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps):
   server.handle(RPC_CHANNELS.menu.ZOOM_IN, async (ctx) => {
     if (!windowManager) return
     const win = windowManager.getWindowByWebContentsId(ctx.webContentsId!)
-    if (win) {
-      const currentZoom = win.webContents.getZoomFactor()
-      win.webContents.setZoomFactor(Math.min(currentZoom + 0.1, 3.0))
-    }
+    if (win) changeZoom(win.webContents, 'in')
   })
 
   server.handle(RPC_CHANNELS.menu.ZOOM_OUT, async (ctx) => {
     if (!windowManager) return
     const win = windowManager.getWindowByWebContentsId(ctx.webContentsId!)
-    if (win) {
-      const currentZoom = win.webContents.getZoomFactor()
-      win.webContents.setZoomFactor(Math.max(currentZoom - 0.1, 0.5))
-    }
+    if (win) changeZoom(win.webContents, 'out')
   })
 
   server.handle(RPC_CHANNELS.menu.ZOOM_RESET, async (ctx) => {

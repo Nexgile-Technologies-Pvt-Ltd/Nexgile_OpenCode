@@ -18,7 +18,6 @@ import { ProviderMark } from "./ProviderMark"
 
 import claudeIcon from "@/assets/provider-icons/claude.svg"
 import openaiIcon from "@/assets/provider-icons/openai.svg"
-import copilotIcon from "@/assets/provider-icons/copilot.svg"
 
 /**
  * The high-level provider choice the user makes on first launch.
@@ -26,7 +25,7 @@ import copilotIcon from "@/assets/provider-icons/copilot.svg"
  */
 export type ProviderChoice = 'claude' | 'chatgpt' | 'copilot' | 'api_key' | 'local'
 
-type Subscription = Extract<ProviderChoice, 'claude' | 'chatgpt' | 'copilot'>
+type Subscription = Extract<ProviderChoice, 'claude' | 'chatgpt'>
 
 /** What the API Provider list has chosen: a subscription, a local model, or an API-key provider (by preset). */
 type Selection =
@@ -43,11 +42,10 @@ interface ProviderEntry {
   selection: Selection
 }
 
-// Marks follow the text color (OpenAI and Copilot are monochrome); Claude keeps its brand color.
+// OpenAI follows the text color; Claude keeps its brand color.
 const SUBSCRIPTION_ICONS: Record<Subscription, React.ReactNode> = {
   claude: <ProviderMark src={claudeIcon} />,
   chatgpt: <ProviderMark src={openaiIcon} mono />,
-  copilot: <ProviderMark src={copilotIcon} mono />,
 }
 
 interface ProviderSelectStepProps {
@@ -66,7 +64,7 @@ interface ProviderSelectStepProps {
  * Add Connection. As the RC Coding Agent's providers page, one card: a searchable **API Provider**
  * list, then what the chosen provider needs, then Finish.
  *
- * - A subscription (Claude Pro / Max, ChatGPT, GitHub Copilot) signs in with its own flow; the next
+ * - A subscription (Claude Pro / Max, ChatGPT) signs in with its own flow; the next
  *   step shows its code or device prompt.
  * - An API-key provider shows the key form right here (`ApiKeyInput` with that preset): its key,
  *   its endpoint when it has one, and its models. Finish tests the key and saves the connection.
@@ -87,7 +85,6 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
   const entries = useMemo<ProviderEntry[]>(() => [
     { id: 'claude', label: t("onboarding.providerSelect.claudeProMax"), group: 'subscription', icon: SUBSCRIPTION_ICONS.claude, selection: { kind: 'subscription', choice: 'claude' } },
     { id: 'chatgpt', label: t("onboarding.providerSelect.codexChatGPT"), group: 'subscription', icon: SUBSCRIPTION_ICONS.chatgpt, selection: { kind: 'subscription', choice: 'chatgpt' } },
-    { id: 'copilot', label: t("onboarding.providerSelect.githubCopilot"), group: 'subscription', icon: SUBSCRIPTION_ICONS.copilot, selection: { kind: 'subscription', choice: 'copilot' } },
     // The same providers, in the same order, as the key form's own list (the edition's filter applied)
     ...presetsForProviderType('pi_api_key').map((preset): ProviderEntry => ({
       id: `key:${preset.key}`,
@@ -114,7 +111,7 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
   }
 
   const signInLabel = selection?.kind === 'subscription'
-    ? t(selection.choice === 'claude' ? "onboarding.credentials.signInClaude" : selection.choice === 'chatgpt' ? "onboarding.credentials.signInChatGPT" : "onboarding.credentials.signInGitHub")
+    ? t(selection.choice === 'claude' ? "onboarding.credentials.signInClaude" : "onboarding.credentials.signInChatGPT")
     : ''
 
   return (
@@ -238,9 +235,7 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
           <p className="rounded-lg bg-sunken p-3 text-label text-secondary" data-testid="provider-subscription-note">
             {t(selection.choice === 'claude'
               ? "onboarding.providerSelect.claudeProMaxDesc"
-              : selection.choice === 'chatgpt'
-                ? "onboarding.providerSelect.codexChatGPTDesc"
-                : "onboarding.providerSelect.githubCopilotDesc")}
+              : "onboarding.providerSelect.codexChatGPTDesc")}
           </p>
         )}
         {selection?.kind === 'local' && (

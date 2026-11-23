@@ -1,5 +1,5 @@
 /**
- * THR-01 (#142): the threads.* settings keep the Coding Agent's names, defaults and limits, and
+ * THR-01 (#142): the threads.* settings keep the Coding Agent's names and limits, and
  * are stored in config.json under `threads`.
  *
  * Storage resolves CONFIG_DIR at import, so the storage case runs in a subprocess with its own config dir.
@@ -18,14 +18,14 @@ import {
 } from '../settings.ts'
 
 describe('threads settings', () => {
-  it('has the reference names and defaults (threadsLocation does not apply)', () => {
+  it('defaults to first look off (threadsLocation does not apply)', () => {
     expect(DEFAULT_THREADS_SETTINGS).toEqual({
       enabled: true,
       maxAtOnce: 3,
       dailyCap: 1000,
       prPollMinutes: 2,
       defaultIsolation: 'worktree',
-      exploreOnFirstOpen: true,
+      exploreOnFirstOpen: false,
       condenseIdle: true,
     })
     expect('threadsLocation' in DEFAULT_THREADS_SETTINGS).toBe(false)

@@ -39,7 +39,9 @@ describe('system prompt guidance', () => {
     // ~380 more for the comparison and spreadsheet rows and the sheet lines in Structured Data and Document Tools
     // (DeepSeek, replayed 20 times each: "a spreadsheet budget with formulas" was an .xlsx 18 of 20 before, a sheet 17 of 20 after;
     // "an artifact comparing three CRMs" a doc 10 of 20 before, no doc in 30 after, html in every first call that named a type)
-    expect(prompt.length).toBeLessThan(23_700)
+    // ~565 more for ## Environment at its longest (Windows with the sandbox line): the OS and the shell each command tool runs
+    // (an agent wrote `PORT=3100 node src/server.js` for dev_server, which runs Windows PowerShell)
+    expect(prompt.length).toBeLessThan(24_300)
   })
 
   it('includes the inline visuals section in both backends (ART-48)', () => {
@@ -409,12 +411,14 @@ describe('coding agent profile', () => {
     // ~240 more for the diagram row and "never serve a page yourself" (a model answered a diagram in chat, and served its page to check it)
     // ~150 more for the document/deck/design/sheet row (a real model wrote a design fence for an Instagram post, an .xlsx for a spreadsheet and a .docx for a document)
     // ~440 more for the comparison and spreadsheet rows and the sheet lines in Structured Data and Document Tools (see the default prompt's budget)
-    expect(coding().length).toBeLessThan(14_100)
+    // ~565 more for ## Environment at its longest (see the default prompt's budget)
+    expect(coding().length).toBeLessThan(14_700)
   })
 
   it('keeps the coding essentials', () => {
     const prompt = coding()
     expect(prompt).toContain('<craft_agent_environment')
+    expect(prompt).toContain('## Environment')
     expect(prompt).toContain('Coding mode')
     expect(prompt).toContain('## Coding Workflow')
     expect(prompt).toContain('<project_context_files>')
