@@ -241,9 +241,10 @@ export function setupConfigWatcher(this: SessionManager, workspaceRootPath: stri
       // Check if this is our own write echoing back via fs.watch().
       // Self-writes don't need in-memory sync (already up to date), but
       // still need to notify the automation system for event matching.
+      // Ours too: the header a write still in flight is replacing (the watcher's
+      // delayed read of our previous write can land inside the next one).
       const incomingSignature = getHeaderMetadataSignature(header)
-      const lastWrittenSignature = sessionPersistenceQueue.getLastWrittenSignature(sessionId)
-      const isSelfWrite = !!(lastWrittenSignature && incomingSignature === lastWrittenSignature)
+      const isSelfWrite = sessionPersistenceQueue.isOwnSignature(sessionId, incomingSignature)
 
       // For external writes: sync in-memory state + emit UI events.
       // Skip for self-writes to avoid feedback loops (especially on Windows
