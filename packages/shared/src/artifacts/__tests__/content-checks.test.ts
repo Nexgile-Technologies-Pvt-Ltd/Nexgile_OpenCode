@@ -16,4 +16,18 @@ describe('checkMermaid', () => {
       expect(result.ok ? '' : result.message).toContain('flowchart (graph), sequenceDiagram, stateDiagram-v2, classDiagram, erDiagram and xychart-beta')
     }
   })
+
+  it('refuses a flowchart line that ends in an arrow, which the renderer would draw as the node alone', async () => {
+    for (const [source, line] of [['flowchart LR\n  A -->', 'A -->'], ['graph TD\n  A --> B\n  B -- maybe -->', 'B -- maybe -->'], ['flowchart LR\n  A -->|yes|;', 'A -->|yes|'], ['flowchart LR\n  A -.->', 'A -.->']] as const) {
+      const result = await checkMermaid(source)
+      expect(result.ok).toBe(false)
+      expect(result.ok ? '' : result.message).toContain(`("${line}") ends in an arrow with no node after it`)
+    }
+  })
+
+  it('keeps edges with a target, labels and text that only look like arrows', async () => {
+    for (const source of ['flowchart LR\n  A -->|yes| B', 'flowchart LR\n  A -- text --> B', 'flowchart LR\n  A & B --> C', 'flowchart LR\n  A["ends -->"] --> B', 'flowchart LR\n  A --> B %% later -->', 'flowchart LR\n  subgraph X\n  A --> B\n  end', 'sequenceDiagram\n  A->>B: hi -->']) {
+      expect(await checkMermaid(source)).toEqual({ ok: true })
+    }
+  })
 })

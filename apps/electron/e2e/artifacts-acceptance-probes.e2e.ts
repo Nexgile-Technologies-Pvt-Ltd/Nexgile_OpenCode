@@ -240,8 +240,7 @@ test('probe: bad model output through create_artifact is refused (or drawn as in
       results.push({ marker, type, stored: made.length, result, viewer })
     }
     record({ probe: 'bad-model-output', results, pageErrors: pageErrors.map(String) })
-    // beautiful-mermaid draws a dangling edge (`A -->`) as A alone, so that one is stored: recorded, not a failure
-    for (const r of results) if (r.marker !== 'BAD_MERMAID') expect.soft(r.stored, `${r.marker}: stored`).toBe(0)
+    for (const r of results) expect.soft(r.stored, `${r.marker}: stored`).toBe(0)
     expect(pageErrors).toEqual([])
   } finally {
     await llm.close()
