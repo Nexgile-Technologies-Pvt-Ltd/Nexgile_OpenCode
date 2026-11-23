@@ -389,10 +389,14 @@ export async function handlePreToolUseRequest(
         reason: checkResult.reason,
         impact: checkResult.impact,
         requiresSystemPrompt: checkResult.requiresSystemPrompt,
-        // "Always Allow" only has something to remember when the check produced a key.
-        canRemember: checkResult.promptType === 'admin_approval' ? undefined : !!checkResult.remember,
+        // "Yes, and don't ask again" has something to remember: a key for the session, or a rule to save.
+        canRemember: checkResult.promptType === 'admin_approval' ? undefined : !!checkResult.remember || !!checkResult.allowRule,
         alwaysAsk: checkResult.alwaysAsk,
         denyRule: checkResult.denyRule,
+        allowRule: checkResult.allowRule,
+        offerAcceptEdits: checkResult.offerAcceptEdits,
+        offerAutoMode: checkResult.offerAutoMode,
+        autoModeRisk: checkResult.autoModeRisk,
         rememberForMinutes: checkResult.rememberForMinutes,
         commandHash: checkResult.commandHash,
         approvalTtlSeconds: checkResult.approvalTtlSeconds,

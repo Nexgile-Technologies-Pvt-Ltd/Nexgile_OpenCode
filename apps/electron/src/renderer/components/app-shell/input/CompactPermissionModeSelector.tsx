@@ -20,6 +20,7 @@ import { MODE_CHIP_TONE, MODE_ICON_TONE, knownMode } from './composer-styles'
 const MODE_LABEL_KEYS: Record<PermissionMode, { name: string; short: string; desc: string }> = {
   'safe': { name: 'mode.explore', short: 'mode.exploreShort', desc: 'mode.exploreFullDesc' },
   'ask': { name: 'mode.askToEdit', short: 'mode.askToEditShort', desc: 'mode.askFullDesc' },
+  'accept-edits': { name: 'mode.acceptEdits', short: 'mode.acceptEditsShort', desc: 'mode.acceptEditsFullDesc' },
   'guarded': { name: 'mode.guarded', short: 'mode.guardedShort', desc: 'mode.guardedFullDesc' },
   'allow-all': { name: 'mode.execute', short: 'mode.executeShort', desc: 'mode.executeFullDesc' },
 }

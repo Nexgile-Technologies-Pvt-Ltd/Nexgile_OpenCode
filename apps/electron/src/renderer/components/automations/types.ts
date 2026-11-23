@@ -356,15 +356,16 @@ export function getEventDisplayName(event: AutomationTrigger): string {
 
 /** Maps permission mode values to user-friendly labels */
 export const PERMISSION_DISPLAY_NAMES: Record<PermissionMode, string> = {
-  'safe':      'Explore',
-  'ask':       'Ask',
+  'safe':      'Plan',
+  'ask':       'Manual',
+  'accept-edits': 'Edit automatically',
   // Not selectable for automations (they run unattended); listed for completeness.
-  'guarded':   'Guarded',
-  'allow-all': 'Execute',
+  'guarded':   'Auto',
+  'allow-all': 'Bypass permissions',
 }
 
 export function getPermissionDisplayName(mode?: PermissionMode): string {
-  if (!mode) return 'Explore'
+  if (!mode) return 'Plan'
   return PERMISSION_DISPLAY_NAMES[mode] ?? mode
 }
 

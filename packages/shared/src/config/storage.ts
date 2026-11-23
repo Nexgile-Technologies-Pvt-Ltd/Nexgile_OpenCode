@@ -114,6 +114,8 @@ export {
   getSpecDefaultWorkflow,
   setSpecDefaultWorkflow,
   setDelegationAutoApprovals,
+  getAutoModeSettings,
+  setAutoModeSettings,
   getRtkEnabled,
   getRtkExcludeCommands,
   setRtkEnabled,

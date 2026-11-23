@@ -3,6 +3,7 @@ import { PiAgent } from '../pi-agent.ts'
 import { cleanupModeState, initializeModeState } from '../mode-manager.ts'
 import type { BackendConfig } from '../backend/types.ts'
 import type { GuardedModeCheck } from '../core/guarded-mode.ts'
+import { forgetAutoMode, type AutoModeHost } from '../core/auto-mode-review.ts'
 import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts'
 
 const SESSION = 'pi-guard-session'
@@ -21,67 +22,82 @@ function createAgent() {
   return { agent, sent }
 }
 
-// The built-in rules let `make release` through, so these tests reach the AI model check.
-const pushRequest = { requestId: 'req-1', toolName: 'Bash', input: { command: 'make release' } }
+// `make release` is not read-only: Auto sends it to the reviewer.
+const releaseRequest = { requestId: 'req-1', toolName: 'Bash', input: { command: 'make release' } }
 
-describe('PiAgent Guarded mode', () => {
+const BLOCK = '{"decision":"block","category":"scope_escalation","reason":"Not part of the request."}'
+function reviewer(reply: () => Promise<string>, counter?: { checks: number }): AutoModeHost {
+  return {
+    history: () => ({ userTurns: [{ text: 'Fix the failing test', from: 'user' }], priorToolCalls: [] }),
+    ask: async () => {
+      if (counter) counter.checks++
+      return reply()
+    },
+    facts: () => ({ os: 'linux', sandboxed: false }),
+  }
+}
+
+describe('PiAgent Auto mode (Claude Code auto mode, Cowork Automatically approve)', () => {
   beforeEach(() => {
     initializeModeState(SESSION, 'guarded')
     addTrustedFolder('/tmp/pi-guard-project') // untrusted folders ask before every command (#15)
   })
   afterEach(() => {
     cleanupModeState(SESSION)
+    forgetAutoMode(SESSION)
     removeTrustedFolder('/tmp/pi-guard-project')
   })
 
-  it('turns a flagged call into a prompt without "Always Allow"', async () => {
+  it('refuses what the reviewer blocks, without a prompt', async () => {
     const { agent, sent } = createAgent()
-    agent.guardedModeCheck = { isActive: () => true, check: async () => ({ risks: ['external'] }) } satisfies GuardedModeCheck
+    agent.guardedModeCheck = { reviewer: reviewer(async () => BLOCK) } satisfies GuardedModeCheck
+    let prompted = 0
+    agent.onPermissionRequest = () => { prompted++ }
+    await (agent as any).handlePreToolUseRequest(releaseRequest)
+    expect(prompted).toBe(0)
+    const response = sent.find(m => m.type === 'pre_tool_use_response')
+    expect(response).toMatchObject({ requestId: 'req-1', action: 'block' })
+    expect(String(response?.reason)).toStartWith('Blocked by auto mode [scope_escalation]')
+  })
+
+  it('asks the person, with no "don\'t ask again", when there is no reviewer', async () => {
+    const { agent, sent } = createAgent()
+    agent.guardedModeCheck = { reviewer: null } satisfies GuardedModeCheck
     const prompts: Array<{ requestId: string; canRemember?: boolean; description: string }> = []
     agent.onPermissionRequest = (request) => {
       prompts.push(request)
       agent.respondToPermission(request.requestId, false, false)
     }
-    await (agent as any).handlePreToolUseRequest(pushRequest)
+    await (agent as any).handlePreToolUseRequest(releaseRequest)
     expect(prompts).toHaveLength(1)
     expect(prompts[0]!.canRemember).toBe(false)
-    expect(prompts[0]!.description).toContain('Guarded (reaches other people or services)')
+    expect(prompts[0]!.description).toContain('Auto (could not be checked)')
     expect(sent.at(-1)).toMatchObject({ type: 'pre_tool_use_response', requestId: 'req-1', action: 'block' })
   })
 
-  it('blocks without prompting when the turn stops while the check thinks', async () => {
+  it('refuses without prompting when the turn stops while the reviewer thinks', async () => {
     const { agent, sent } = createAgent()
     let release!: () => void
     const thinking = new Promise<void>(resolve => { release = resolve })
-    agent.guardedModeCheck = { isActive: () => true, check: async () => { await thinking; return { risks: ['external'] } } } satisfies GuardedModeCheck
+    agent.guardedModeCheck = { reviewer: reviewer(async () => { await thinking; return BLOCK }) } satisfies GuardedModeCheck
     let prompted = 0
     agent.onPermissionRequest = () => { prompted++ }
-    const handled = (agent as any).handlePreToolUseRequest(pushRequest)
+    const handled = (agent as any).handlePreToolUseRequest(releaseRequest)
     await new Promise(resolve => setTimeout(resolve, 5))
     await agent.abort('user stop')
     release()
     await handled
     expect(prompted).toBe(0)
-    expect(sent.find(m => m.type === 'pre_tool_use_response')).toMatchObject({ action: 'block', reason: 'The turn was stopped.' })
+    expect(sent.find(m => m.type === 'pre_tool_use_response')).toMatchObject({ action: 'block' })
   })
 
-  it('never asks in Execute mode', async () => {
+  it('never reviews in Bypass permissions', async () => {
     initializeModeState(SESSION, 'allow-all')
     const { agent, sent } = createAgent()
-    let checks = 0
-    agent.guardedModeCheck = { isActive: () => true, check: async () => { checks++; return { risks: ['external'] } } } satisfies GuardedModeCheck
-    await (agent as any).handlePreToolUseRequest(pushRequest)
-    expect(checks).toBe(0)
-    expect(['allow', 'modify']).toContain(sent.at(-1)!.action as string)
-  })
-
-  it('does no check work while it is inactive', async () => {
-    const { agent, sent } = createAgent()
-    let checks = 0
-    agent.guardedModeCheck = { isActive: () => false, check: async () => { checks++; return { risks: ['external'] } } } satisfies GuardedModeCheck
-    await (agent as any).handlePreToolUseRequest(pushRequest)
-    expect(checks).toBe(0)
-    expect(sent.at(-1)).toMatchObject({ type: 'pre_tool_use_response', requestId: 'req-1' })
+    const counter = { checks: 0 }
+    agent.guardedModeCheck = { reviewer: reviewer(async () => BLOCK, counter) } satisfies GuardedModeCheck
+    await (agent as any).handlePreToolUseRequest(releaseRequest)
+    expect(counter.checks).toBe(0)
     expect(['allow', 'modify']).toContain(sent.at(-1)!.action as string)
   })
 })

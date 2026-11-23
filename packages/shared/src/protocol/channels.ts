@@ -288,6 +288,9 @@ export const RPC_CHANNELS = {
     SET_INTENT_DETECTION: 'settings:setIntentDetection',
     GET_DELEGATION_AUTO_APPROVALS: 'settings:getDelegationAutoApprovals',
     SET_DELEGATION_AUTO_APPROVALS: 'settings:setDelegationAutoApprovals',
+    /** Auto mode's reviewer settings (connection, model, time limit, trusted infrastructure notes) */
+    GET_AUTO_MODE: 'settings:getAutoMode',
+    SET_AUTO_MODE: 'settings:setAutoMode',
     GET_SPEC_DEFAULT_WORKFLOW: 'settings:getSpecDefaultWorkflow',
     SET_SPEC_DEFAULT_WORKFLOW: 'settings:setSpecDefaultWorkflow',
     GET_NETWORK_PROXY: 'settings:getNetworkProxy',

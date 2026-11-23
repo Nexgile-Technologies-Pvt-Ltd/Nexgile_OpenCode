@@ -49,6 +49,7 @@ export const COMPOSER_TOOLBAR_ROW = 'flex items-center gap-1 px-0.5 pt-1.5'
 export const MODE_CHIP_TONE: Record<PermissionMode, string> = {
   safe: 'bg-fill-hover text-secondary',
   ask: 'bg-info-tint text-info',
+  'accept-edits': 'bg-info-tint text-info',
   guarded: 'bg-success-tint text-success',
   'allow-all': 'bg-accent-tint text-accent',
 }
@@ -57,6 +58,7 @@ export const MODE_CHIP_TONE: Record<PermissionMode, string> = {
 export const MODE_ICON_TONE: Record<PermissionMode, string> = {
   safe: 'text-secondary',
   ask: 'text-info',
+  'accept-edits': 'text-info',
   guarded: 'text-success',
   'allow-all': 'text-accent',
 }

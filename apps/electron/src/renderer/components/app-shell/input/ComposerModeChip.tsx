@@ -8,6 +8,7 @@ import { Switch } from '@/components/ui/switch'
 import { sessionAtomFamily } from '@/atoms/sessions'
 import {
   PermissionModeIcon,
+  SLASH_ICON_TILE,
   SlashCommandMenu,
   permissionModeCommandsFor,
   type SlashCommandId,
@@ -27,9 +28,9 @@ interface ComposerModeChipProps {
 }
 
 /**
- * Permission-mode chip in the composer toolbar (desktop; compact uses the drawer selector).
- * Same popover menu and handlers as the former badge-row dropdown — only its place and look
- * changed: a tinted 28px pill (Explore neutral, Ask info, Guarded success, Execute accent).
+ * Permission-mode chip in the composer toolbar (desktop; compact uses the drawer selector): a
+ * tinted 28px pill in its level's tone. Its menu lists the levels as the `/` menu draws rows (icon
+ * tile, name, description), under a header with the Shift+Tab hint, and the Supervised switch.
  */
 export function ComposerModeChip({ permissionMode, onPermissionModeChange, sessionId }: ComposerModeChipProps) {
   const { t } = useTranslation()
@@ -102,7 +103,7 @@ export function ComposerModeChip({ permissionMode, onPermissionModeChange, sessi
         </button>
       </PopoverTrigger>
       <PopoverContent
-        className="w-auto max-w-sm p-0"
+        className="w-[360px] max-w-[calc(100vw-24px)] p-0"
         side="top"
         align="end"
         sideOffset={6}
@@ -117,33 +118,38 @@ export function ComposerModeChip({ permissionMode, onPermissionModeChange, sessi
           }
         }}
       >
+        {/* Header: what the menu sets, and the key that cycles it (as Claude Code's "shift+tab to cycle") */}
+        <div className="flex items-center justify-between gap-3 px-3.5 pt-3 pb-0.5 select-none">
+          <span className="text-label-sm font-semibold text-tertiary">{t('mode.permissionMode')}</span>
+          {cycleKeys.length > 0 && (
+            <span className="flex items-center gap-1.5 text-label-sm text-tertiary" title={t('shortcuts.action.cyclePermissionMode')}>
+              <KbdGroup>
+                {cycleKeys.map((key) => <Kbd key={key}>{key}</Kbd>)}
+              </KbdGroup>
+              <span>{t('mode.cycleHint')}</span>
+            </span>
+          )}
+        </div>
         <SlashCommandMenu
           bare
           showDescriptions
           commandGroups={commandGroups}
           activeCommands={activeCommands}
           onSelect={handleSelect}
-          showFilter
-          footer={cycleKeys.length > 0 ? (
-            <>
-              <span className="flex-1">{t('shortcuts.action.cyclePermissionMode')}</span>
-              <KbdGroup>
-                {cycleKeys.map((key) => <Kbd key={key}>{key}</Kbd>)}
-              </KbdGroup>
-            </>
-          ) : undefined}
         />
         {sessionId && (
-          <label className="flex cursor-pointer items-start gap-3 px-3 py-2.5 border-t border-foreground/5">
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          // Lined up with the levels above: the same icon tile and text sizes
+          <label className="flex cursor-pointer select-none items-center gap-2.5 border-t border-subtle px-3.5 py-3">
+            <span className={SLASH_ICON_TILE}><Eye className="size-4" aria-hidden /></span>
+            <span className="flex min-w-0 flex-1 flex-col">
               <span className="text-label font-medium text-foreground">{t('supervised.label')}</span>
-              <span className="text-label-sm text-muted-foreground">{t('supervised.description')}</span>
+              <span className="mt-px text-[12px] leading-4 text-tertiary">{t('supervised.description')}</span>
             </span>
             <Switch
               checked={supervised}
               onCheckedChange={handleSupervisedChange}
               aria-label={t('supervised.label')}
-              className="mt-0.5 shrink-0"
+              className="shrink-0"
             />
           </label>
         )}

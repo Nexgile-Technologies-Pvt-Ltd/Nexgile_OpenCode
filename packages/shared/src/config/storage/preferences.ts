@@ -694,6 +694,49 @@ export function setDelegationAutoApprovals(update: { modeSwitch?: boolean; subta
   saveConfig(config);
 }
 
+/** Auto mode's reviewer settings (Settings → Permissions → Auto mode). */
+export interface AutoModeSettings {
+  /** The reviewer's AI connection (slug); unset: the chat's own. */
+  connection?: string;
+  /** The reviewer's model on that connection; unset: its default (or the chat's model). */
+  model?: string;
+  /** How long one check may take before the action asks the person (ms). */
+  timeoutMs?: number;
+  /** Infrastructure the person trusts, in their own words, shown to the reviewer. */
+  environmentNotes: string;
+}
+
+export function getAutoModeSettings(): AutoModeSettings {
+  const config = loadStoredConfig();
+  return {
+    ...(typeof config?.autoModeConnection === 'string' && config.autoModeConnection ? { connection: config.autoModeConnection } : {}),
+    ...(typeof config?.autoModeModel === 'string' && config.autoModeModel ? { model: config.autoModeModel } : {}),
+    ...(typeof config?.autoModeTimeoutMs === 'number' && Number.isFinite(config.autoModeTimeoutMs) ? { timeoutMs: config.autoModeTimeoutMs } : {}),
+    environmentNotes: typeof config?.autoModeEnvironmentNotes === 'string' ? config.autoModeEnvironmentNotes : '',
+  };
+}
+
+/** Save a partial update; `null` or '' clears a choice (back to the chat's own connection or model). */
+export function setAutoModeSettings(update: { connection?: string | null; model?: string | null; timeoutMs?: number | null; environmentNotes?: string }): AutoModeSettings {
+  const config = loadStoredConfig();
+  if (!config) throw new Error('Cannot save the auto mode settings: config.json is not initialized');
+  if ('connection' in update) {
+    if (typeof update.connection === 'string' && update.connection.trim()) config.autoModeConnection = update.connection.trim();
+    else delete config.autoModeConnection;
+  }
+  if ('model' in update) {
+    if (typeof update.model === 'string' && update.model.trim()) config.autoModeModel = update.model.trim();
+    else delete config.autoModeModel;
+  }
+  if ('timeoutMs' in update) {
+    if (typeof update.timeoutMs === 'number' && Number.isFinite(update.timeoutMs)) config.autoModeTimeoutMs = Math.min(60_000, Math.max(2_000, Math.round(update.timeoutMs)));
+    else delete config.autoModeTimeoutMs;
+  }
+  if (typeof update.environmentNotes === 'string') config.autoModeEnvironmentNotes = update.environmentNotes.slice(0, 2_000);
+  saveConfig(config);
+  return getAutoModeSettings();
+}
+
 /**
  * Get whether rtk Bash-output compression is enabled.
  * When enabled, the PreToolUse pipeline rewrites Bash commands to their `rtk` equivalents

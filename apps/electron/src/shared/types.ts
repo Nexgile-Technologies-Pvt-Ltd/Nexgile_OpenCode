@@ -1619,6 +1619,9 @@ export interface ElectronAPI {
   /** Always allow mode switch / Always allow sub-tasks (Settings → Permissions), both off by default */
   getDelegationAutoApprovals(): Promise<{ modeSwitch: boolean; subtasks: boolean }>
   setDelegationAutoApprovals(update: { modeSwitch?: boolean; subtasks?: boolean }): Promise<void>
+  /** Auto mode's reviewer settings */
+  getAutoModeSettings(): Promise<{ connection?: string; model?: string; timeoutMs?: number; environmentNotes: string }>
+  setAutoModeSettings(update: { connection?: string | null; model?: string | null; timeoutMs?: number | null; environmentNotes?: string }): Promise<{ connection?: string; model?: string; timeoutMs?: number; environmentNotes: string }>
   /** New spec workflow (Settings → Modes; the Coding Agent's specDefaultWorkflow, default "ask") */
   getSpecDefaultWorkflow(): Promise<'ask' | 'requirements-first' | 'design-first' | 'quick'>
   setSpecDefaultWorkflow(workflow: 'ask' | 'requirements-first' | 'design-first' | 'quick'): Promise<void>

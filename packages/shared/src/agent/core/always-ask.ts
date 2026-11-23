@@ -292,5 +292,5 @@ export function alwaysAskPromptDescription(match: AlwaysAskMatch): string {
 
 export function alwaysAskBlockReason(match: AlwaysAskMatch, modeName: string): string {
   const what = match.kind === 'deletion' ? 'Permanent deletion' : 'Writing to a protected path';
-  return `${what} is not allowed in ${modeName} mode (${match.description}). It needs an explicit "Allow": switch to Ask, Guarded or Execute mode and approve it when asked.`;
+  return `${what} is not allowed in ${modeName} mode (${match.description}). It needs an explicit "Allow": switch to Manual, Auto or Bypass permissions mode and approve it when asked.`;
 }

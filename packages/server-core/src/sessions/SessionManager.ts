@@ -166,6 +166,10 @@ export class SessionManager implements ISessionManager {
     toolName?: string
     /** What "Always Deny" saves (issue #13) */
     denyRule?: import('@nexgile/shared/agent/modes').PermissionRule
+    /** What "Yes, and don't ask again" saves (Claude Code's permission prompt) */
+    allowRule?: import('@nexgile/shared/agent/modes').PermissionRule
+    /** Auto mode left this call with the person; approving it resumes a paused auto mode */
+    autoModeRisk?: 'irreversible' | 'outside_workspace' | 'external' | 'unchecked'
     /** THR-22: what the prompt says, so a thread's ask can be answered from the Overview and its pane */
     command?: string
     description?: string

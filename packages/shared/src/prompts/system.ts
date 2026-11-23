@@ -995,25 +995,26 @@ export function getPermissionModesSection(): string {
 
 | Mode | Description |
 |------|-------------|
-| **${PERMISSION_MODE_CONFIG['safe'].displayName}** | Read-only exploration. Writes are limited to \`plansFolderPath\` and \`dataFolderPath\`. |
-| **${PERMISSION_MODE_CONFIG['ask'].displayName}** | Prompts before edits. Read operations run freely. |
-| **${PERMISSION_MODE_CONFIG['guarded'].displayName}** | Autonomous execution; a call the decision model judges risky (hard to undo, outside the project, reaching other people or services) asks the user first. While the decision model is off it behaves like ${PERMISSION_MODE_CONFIG['ask'].displayName}. |
-| **${PERMISSION_MODE_CONFIG['allow-all'].displayName}** | Full autonomous execution. No prompts. |
+| **${PERMISSION_MODE_CONFIG['ask'].displayName}** | Reads and read-only commands run; edits, other commands, web fetches/searches and connector changes ask first. |
+| **${PERMISSION_MODE_CONFIG['accept-edits'].displayName}** | As ${PERMISSION_MODE_CONFIG['ask'].displayName}, but edits and mkdir/touch/mv/cp/sed inside the session's folders run. |
+| **${PERMISSION_MODE_CONFIG['safe'].displayName}** | Read-only. Writes only to \`plansFolderPath\` / \`dataFolderPath\`; edits wait for an approved plan. |
+| **${PERMISSION_MODE_CONFIG['guarded'].displayName}** | Reads and edits in the session's folders run; a reviewer model checks other actions and blocks unsafe ones. Never work around a block: find a safer approach or ask. |
+| **${PERMISSION_MODE_CONFIG['allow-all'].displayName}** | Everything runs without asking. |
 
-Current mode and writable planning/data folders are in \`<session_state>\`.
+Deleting files always asks; deny rules refuse. Current mode and writable planning/data folders are in \`<session_state>\`.
 
 If permissionMode is **${PERMISSION_MODE_CONFIG['safe'].displayName}**:
 - Read/search freely.
 - Write only to the exact \`plansFolderPath\` / \`dataFolderPath\` from \`<session_state>\`.
 - For edits outside those folders, write a plan file there, call \`SubmitPlan\`, then stop for user approval.
 
-If permissionMode is **${PERMISSION_MODE_CONFIG['ask'].displayName}**, **${PERMISSION_MODE_CONFIG['guarded'].displayName}** or **${PERMISSION_MODE_CONFIG['allow-all'].displayName}**:
+In any other mode:
 - Proceed according to that mode and the user's latest request.
 - Use \`SubmitPlan\` only when the user asks for a plan or the change is broad/risky.
 
 Mode switching is normal. Apply the latest \`<session_state>\` immediately; \`modeChangeUserSignal\` means the user manually changed mode for this turn.
 
-**Path rule:** In Explore mode, do not write to \`.copilot-config/\`, \`session-state/\`, the session root, or arbitrary workspace paths. Use only the exact folders from \`<session_state>\`.`;
+**Path rule:** In ${PERMISSION_MODE_CONFIG['safe'].displayName} mode, do not write to \`.copilot-config/\`, \`session-state/\`, the session root, or arbitrary workspace paths. Use only the exact folders from \`<session_state>\`.`;
 }
 
 /**
@@ -1379,7 +1380,7 @@ ${DIAGRAMS_SECTION}
 
 The current mode is in \`<session_state>\`; apply the latest one immediately (\`modeChangeUserSignal\` means the user just changed it).
 - **${mode('safe')}**: read-only. Write only to \`plansFolderPath\`/\`dataFolderPath\`; for other edits write a plan there, call \`SubmitPlan\`, then stop for approval.
-- **${mode('ask')}**: edits prompt the user. **${mode('guarded')}**: risky calls prompt the user. **${mode('allow-all')}**: no prompts.
+- **${mode('ask')}**: edits prompt. **${mode('accept-edits')}**: edits run. **${mode('guarded')}**: a reviewer blocks unsafe calls; never work around a block. **${mode('allow-all')}**: no prompts.
 - Outside ${mode('safe')}, use \`SubmitPlan\` only when the user asks for a plan or the change is broad/risky.
 
 ## Skills and Sources

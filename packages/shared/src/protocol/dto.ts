@@ -910,6 +910,11 @@ export interface PermissionResponseOptions {
   rememberForMinutes?: number
   /** "Always Deny" (issue #13): deny, and save the prompt's suggested deny rule to the workspace permissions.json */
   alwaysDeny?: boolean
+  /**
+   * Claude Code's "Yes, allow all edits during this session" (`accept-edits`) and "Yes, and switch
+   * to auto mode" (`guarded`): approve, and switch the chat to that permission mode.
+   */
+  switchToMode?: 'accept-edits' | 'guarded'
 }
 
 // Re-export for handler convenience

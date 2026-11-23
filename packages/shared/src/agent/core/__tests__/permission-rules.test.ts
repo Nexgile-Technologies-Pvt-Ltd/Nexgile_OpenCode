@@ -269,15 +269,16 @@ describe('"Always Deny"', () => {
     expect(suggestDenyRule('Write', { file_path: join(project, 'src', 'a.ts') }, ctx())).toEqual({ capability: 'file_write', match: 'src/a.ts', effect: 'deny' });
   });
 
-  it('prompts carry the suggestion, and a saved rule blocks the next run', async () => {
+  it('a saved deny rule blocks the next run in every mode', async () => {
+    // Prompts offer Claude Code's "Yes, and don't ask again" (an allow rule), not "Always Deny"
+    const test = await decide('Bash', { command: 'npm test' }, 'ask');
+    expect(test).toMatchObject({ type: 'prompt', allowRule: { capability: 'shell', match: 'npm test *', effect: 'allow' } });
+    // A push is never remembered: its prompt offers only a one-time "Yes"
     const first = await decide('Bash', { command: 'git push origin main' }, 'ask');
-    expect(first).toMatchObject({ type: 'prompt', denyRule: { capability: 'shell', match: 'git push *', effect: 'deny' } });
-    const guarded = await decide('Bash', { command: 'git push origin main' }, 'guarded');
-    expect(guarded).toMatchObject({ type: 'prompt', denyRule: { match: 'git push *' } });
-
-    if (first.type !== 'prompt' || !first.denyRule) throw new Error('expected a deny suggestion');
-    expect(addPermissionRule(workspaceRootPath, first.denyRule)).toBe(true);
-    expect(addPermissionRule(workspaceRootPath, first.denyRule)).toBe(false); // no duplicate
+    expect(first.type === 'prompt' && first.allowRule).toBeUndefined();
+    const denyRule = suggestDenyRule('Bash', { command: 'git push origin main' }, ctx())!;
+    expect(addPermissionRule(workspaceRootPath, denyRule)).toBe(true);
+    expect(addPermissionRule(workspaceRootPath, denyRule)).toBe(false); // no duplicate
     const saved = JSON.parse(readFileSync(getWorkspacePermissionsPath(workspaceRootPath), 'utf-8'));
     expect(saved.rules).toEqual([{ capability: 'shell', match: 'git push *', effect: 'deny' }]);
 

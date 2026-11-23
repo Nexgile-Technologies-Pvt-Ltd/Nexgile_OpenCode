@@ -197,8 +197,12 @@ const SLASH_LIST_STYLE = 'max-h-[min(400px,55vh)] overflow-y-auto overscroll-con
 const SLASH_ROW_STYLE =
   'group flex min-h-9 cursor-pointer select-none items-center gap-2.5 rounded-lg px-2 py-1 text-label text-foreground scroll-mt-9 scroll-mb-1.5'
 const SLASH_ROW_SELECTED = 'bg-fill-hover'
-const SLASH_ICON_TILE =
+/** A row's icon tile; it takes the accent while its row is the highlighted one. Exported so a row next to the menu (Supervised under the permission levels) lines up with it. */
+export const SLASH_ICON_TILE =
   'flex size-7 shrink-0 items-center justify-center rounded-md bg-fill-hover text-secondary group-data-[selected=true]:bg-accent-tint group-data-[selected=true]:text-accent'
+/** The button menu with `showDescriptions` (the permission menu): the inline `/` menu's rows, a little taller for a two-line description */
+const MENU_DESCRIBED_LIST_STYLE = cn(SLASH_LIST_STYLE, 'pt-1.5 scroll-py-1.5')
+const MENU_DESCRIBED_ROW_STYLE = cn(SLASH_ROW_STYLE, 'py-1.5 scroll-mt-0')
 /** Stays at the top of the list while its items scroll under it; a short fade below hides the edge of a row going under it */
 const SLASH_SECTION_HEADER =
   'sticky top-0 z-10 -mx-1.5 bg-[var(--surface-floating)] px-3.5 pt-2.5 pb-1 text-label-sm font-semibold text-tertiary select-none ' +
@@ -209,8 +213,11 @@ function isCodeHint(hint: string): boolean {
   return /^\/|[<[|]/.test(hint)
 }
 
-/** Name (with its hint) over a one-line description, for one row of the inline `/` menu */
-function SlashRowText({ label, hint, description }: { label: string; hint?: string; description?: string | null }) {
+/**
+ * Name (with its hint) over its description, for one row of the inline `/` menu. The description
+ * is one line there; `wrapDescription` lets it take two (the permission levels, where it is the point).
+ */
+function SlashRowText({ label, hint, description, wrapDescription = false }: { label: string; hint?: string; description?: string | null; wrapDescription?: boolean }) {
   return (
     <div className="min-w-0 flex-1">
       <div className="flex min-w-0 items-baseline gap-1.5">
@@ -219,13 +226,13 @@ function SlashRowText({ label, hint, description }: { label: string; hint?: stri
           <span className={cn('min-w-0 truncate text-tertiary', isCodeHint(hint) && 'font-mono text-[12px] leading-4')}>{hint}</span>
         )}
       </div>
-      {description && <div className="mt-px truncate text-[12px] leading-4 text-tertiary">{description}</div>}
+      {description && <div className={cn('mt-px text-[12px] leading-4 text-tertiary', wrapDescription ? 'line-clamp-2 text-pretty' : 'truncate')}>{description}</div>}
     </div>
   )
 }
 
-/** A command row of the inline `/` menu */
-function SlashCommandRowContent({ command, isActive }: { command: SlashCommand; isActive: boolean }) {
+/** A command row of the inline `/` menu (and of the permission menu, with its description wrapping) */
+function SlashCommandRowContent({ command, isActive, wrapDescription = false }: { command: SlashCommand; isActive: boolean; wrapDescription?: boolean }) {
   const { t } = useTranslation()
   const isMode = isPermissionMode(command.id)
   // COW-05: a permission level is shown by its full name (Explore, Ask to Edit, Guarded, Execute)
@@ -236,7 +243,7 @@ function SlashCommandRowContent({ command, isActive }: { command: SlashCommand; 
   return (
     <>
       <span className={SLASH_ICON_TILE}>{command.icon}</span>
-      <SlashRowText label={label} hint={command.hint} description={description} />
+      <SlashRowText label={label} hint={command.hint} description={description} wrapDescription={wrapDescription} />
       {isActive && <Check className="size-4 shrink-0 text-accent" aria-hidden="true" />}
     </>
   )
@@ -246,6 +253,7 @@ function SlashCommandRowContent({ command, isActive }: { command: SlashCommand; 
 const MODE_DESCRIPTION_KEYS: Record<PermissionMode, string> = {
   safe: 'mode.exploreDesc',
   ask: 'mode.askDesc',
+  'accept-edits': 'mode.acceptEditsDesc',
   guarded: 'mode.guardedDesc',
   'allow-all': 'mode.executeDesc',
 }
@@ -322,14 +330,11 @@ function flattenSections(sections: SlashSection[]): SlashCommand[] {
 // Shared: Command Item Content
 // ============================================================================
 
-function CommandItemContent({ command, isActive, showDescription = false }: { command: SlashCommand; isActive: boolean; showDescription?: boolean }) {
+function CommandItemContent({ command, isActive }: { command: SlashCommand; isActive: boolean }) {
   const { t } = useTranslation()
   const isMode = isPermissionMode(command.id)
-  // COW-05: a permission level is shown by its full name (Explore, Ask to Edit, Guarded, Execute)
+  // COW-05: a permission level is shown by its full name
   const label = isMode ? t(permissionLevelLabelKey(command.id), command.label) : command.label
-  const description = showDescription && isMode && Object.hasOwn(MODE_DESCRIPTION_KEYS, command.id)
-    ? t(MODE_DESCRIPTION_KEYS[command.id as PermissionMode])
-    : null
   if (command.showDescriptionLine && command.description) {
     return (
       <>
@@ -349,8 +354,7 @@ function CommandItemContent({ command, isActive, showDescription = false }: { co
       <div className="shrink-0 text-secondary">{command.icon}</div>
       <div className="flex-1 min-w-0 truncate">
         {label}
-        {description && <span className="text-tertiary"> — {description}</span>}
-        {!description && command.hint && <span className="text-tertiary ml-1.5">{command.hint}</span>}
+        {command.hint && <span className="text-tertiary ml-1.5">{command.hint}</span>}
       </div>
       {isActive && (
         <Check className="size-4 shrink-0 text-secondary" aria-hidden="true" />
@@ -375,10 +379,11 @@ export interface SlashCommandMenuProps {
   className?: string
   /** Render without its own floating material (the host popover already draws it) */
   bare?: boolean
-  /** Show each mode's one-line description after its name */
+  /**
+   * Rows as the inline `/` menu draws them: an icon tile, the name, and the description on its
+   * own line (up to two), with the current one ticked in the accent. Used by the permission menu.
+   */
   showDescriptions?: boolean
-  /** Non-interactive hint row under the list (e.g. the mode-cycling shortcut) */
-  footer?: React.ReactNode
 }
 
 export function SlashCommandMenu({
@@ -391,12 +396,12 @@ export function SlashCommandMenu({
   className,
   bare = false,
   showDescriptions = false,
-  footer,
 }: SlashCommandMenuProps) {
   const { t } = useTranslation()
   const effectiveFilterPlaceholder = filterPlaceholder ?? t("commands.searchCommands")
   const [filter, setFilter] = React.useState('')
   const inputRef = React.useRef<HTMLInputElement>(null)
+  const rootRef = React.useRef<HTMLDivElement>(null)
 
   // If groups provided, filter within each group; otherwise use flat commands
   const filteredGroups = React.useMemo(() => {
@@ -427,9 +432,11 @@ export function SlashCommandMenu({
   React.useEffect(() => {
     // Don't auto-focus the filter on touch devices — it pulls up the virtual keyboard
     const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0
-    if (showFilter && inputRef.current && !isTouchDevice) {
-      inputRef.current.focus()
-    }
+    if (isTouchDevice) return
+    // Without a filter the list itself takes focus, so the arrow keys and Enter still work (cmdk
+    // listens on its root). Focused before the host popover's focus scope mounts, so it stays here.
+    if (showFilter) inputRef.current?.focus()
+    else rootRef.current?.focus()
   }, [showFilter])
 
   if (allFilteredCommands.length === 0 && !showFilter) return null
@@ -444,20 +451,24 @@ export function SlashCommandMenu({
         onSelect={() => onSelect(cmd.id)}
         data-tutorial={`permission-mode-${cmd.id}`}
         className={cn(
-          MENU_ITEM_STYLE,
+          showDescriptions ? MENU_DESCRIBED_ROW_STYLE : MENU_ITEM_STYLE,
           'outline-none',
           'data-[selected=true]:bg-fill-hover'
         )}
       >
-        <CommandItemContent command={cmd} isActive={isActive} showDescription={showDescriptions} />
+        {showDescriptions
+          ? <SlashCommandRowContent command={cmd} isActive={isActive} wrapDescription />
+          : <CommandItemContent command={cmd} isActive={isActive} />}
       </CommandPrimitive.Item>
     )
   }
 
   return (
     <CommandPrimitive
+      ref={rootRef}
+      tabIndex={showFilter ? undefined : -1}
       label={effectiveFilterPlaceholder}
-      className={cn(bare ? 'min-w-[220px] overflow-hidden text-foreground' : MENU_CONTAINER_STYLE, className)}
+      className={cn(bare ? 'min-w-[220px] overflow-hidden text-foreground outline-none' : MENU_CONTAINER_STYLE, className)}
       shouldFilter={false}
       defaultValue={defaultValue}
     >
@@ -472,7 +483,7 @@ export function SlashCommandMenu({
           />
         </div>
       )}
-      <CommandPrimitive.List className={MENU_LIST_STYLE}>
+      <CommandPrimitive.List className={showDescriptions ? MENU_DESCRIBED_LIST_STYLE : MENU_LIST_STYLE}>
         {allFilteredCommands.length === 0 ? (
           <CommandPrimitive.Empty className="py-4 text-center text-label text-tertiary">
             No commands found
@@ -493,12 +504,6 @@ export function SlashCommandMenu({
           filteredCommands?.map(renderCommandItem)
         )}
       </CommandPrimitive.List>
-      {footer && (
-        <>
-          <div className="bg-separator h-px" />
-          <div className={INLINE_MENU_FOOTER}>{footer}</div>
-        </>
-      )}
     </CommandPrimitive>
   )
 }

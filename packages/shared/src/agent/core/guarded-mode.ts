@@ -1,26 +1,20 @@
 /**
- * Guarded permission mode (issue #14, CW-39): screened automatic execution.
+ * Auto mode (Claude Code's `auto`, Cowork's "Automatically approve"; stored as `guarded`).
  *
- * Guarded mode runs tool calls like Execute, but screens every call that is not
- * read-only first (a Bash command outside the read-only allowlist, an MCP
- * mutation including session tools Explore blocks, a non-GET API call, a file
- * write outside the project):
- * - the built-in rules (`guarded-rules.ts`) flag calls that are hard to undo,
- *   reach other people or services, or change the machine outside the project;
- * - when the AI decision model's `guardedMode` feature is also on, calls the
- *   rules let through are described to the model, which can flag them too.
- * A flagged call becomes an ordinary permission prompt in an attended session,
- * and is blocked in an unattended one (automations, task runs), where nobody
- * could answer. A file write outside the working directory and the session's
- * plans/data folders always prompts. File writes inside the project run as in
- * Execute. Execute mode itself is never screened.
+ * As both document it: reads and edits inside the session's folders run without asking, and every
+ * other action (a command outside the read-only set, a connector or app tool that changes
+ * something, a non-GET API call, a web fetch, a write to a protected file) is checked by a reviewer
+ * model first (`auto-mode-review.ts`). What it allows runs; what it blocks is refused and the agent
+ * is told why, so it looks for a safer way or asks; after 3 blocks in a row or 20 in one chat, auto
+ * mode pauses and those actions ask the person again until they approve one. With no reviewer, or
+ * no verdict (timeout, error, a reply that does not parse), the action asks the person.
  *
- * Tighten-only by construction: the screen can turn an allow into a prompt or
- * block, never a block or prompt into an allow. A model that gives no answer or
- * fails turns the call into a prompt ("could not be checked"), as in Ask to
- * Edit. If the mode changes while the model thinks, the call is re-decided under
- * the new mode; if the turn stops, it is blocked instead of raising a late prompt.
- * Its prompts carry no `remember` key, so "Always Allow" cannot whitelist them.
+ * A file write outside the session's folders always asks, without a review. In a chat nobody
+ * watches (automations, task runs) nothing can ask, so a block or no verdict refuses the action.
+ * Permission rules decide first: an allow rule's call is not reviewed, except a shell rule broad
+ * enough to run anything (`*`, `python *`), which auto mode drops as Claude Code does; an ask rule
+ * asks. If the mode changes while the reviewer thinks, the call is decided again under the new
+ * mode; if the turn stops, it is refused instead of raising a late prompt.
  */
 
 import { homedir } from 'node:os';
@@ -29,16 +23,15 @@ import { applyTurnPermissionCeiling, getPermissionModeDiagnostics, isReadOnlyBas
 import { permissionsConfigCache, type PermissionsContext } from '../permissions-config.ts';
 import { evaluateApiEndpointPolicy } from '../source-policy.ts';
 import { expandToolPaths, runPreToolUseChecks, type PreToolUseCheckResult, type PreToolUseInput } from './pre-tool-use.ts';
-import { screenGuardedCall } from './guarded-rules.ts';
 import { threadAutoModeRefusal } from './thread-approval-rules.ts';
 import { getThreadApprovals, isThreadSession } from '../session-scoped-tool-callback-registry.ts';
-import { suggestDenyRule } from './permission-rules.ts';
-import type { PermissionRule } from '../mode-types.ts';
+import { protectedPathReason } from './always-ask.ts';
+import { isAutoModePaused, reviewWithAutoMode, type AutoModeHost } from './auto-mode-review.ts';
 import { isComputerUseToolName } from '../../computer-use/types.ts';
 import { isDevServerToolName } from '../../dev-servers/types.ts';
 import { devServerStartCommand } from '../../dev-servers/tool.ts';
 
-/** `unchecked`: the check gave no usable answer, so the call asks rather than runs unjudged. */
+/** Why Auto left a call with the person. `unchecked`: the reviewer gave no usable answer. */
 export type GuardedModeRisk = 'irreversible' | 'outside_workspace' | 'external' | 'unchecked';
 
 /** A tool call described for the check. */
@@ -64,18 +57,16 @@ export interface GuardedModeVerdict {
 }
 
 /**
- * Host hooks for Guarded mode. The built-in rules run without any host; the host
- * adds the AI model check and says whether anyone can answer a prompt.
- * `isActive` is synchronous so an off toggle costs the tool path nothing.
+ * Auto mode's host hooks for one chat: its reviewer, and whether anyone can answer a prompt.
+ * Installed by the host (server-core `auto-mode-host.ts`); without a reviewer every call Auto would
+ * review asks the person instead ("could not be checked").
  */
 export interface GuardedModeCheck {
-  /** The AI model check can run (feature on and someone there to answer a prompt); checked on every call. */
-  isActive(): boolean;
-  /** Judge one call with the model; `null` means no answer. `signal` aborts when the turn stops. */
-  check(call: GuardedModeCall, signal?: AbortSignal): Promise<GuardedModeVerdict | null>;
+  /** The reviewer model for this chat. */
+  reviewer?: AutoModeHost | null;
   /**
    * Someone can answer a permission prompt in this session. When `false`
-   * (automations, task runs), a flagged call is blocked instead. Default: attended.
+   * (automations, task runs), a call that would ask is refused instead. Default: attended.
    */
   isAttended?(): boolean;
 }
@@ -87,14 +78,6 @@ export interface GuardedModeCheckOptions {
 
 const RISK_LABELS: Record<GuardedModeRisk, string> = {
   irreversible: 'hard to undo',
-  outside_workspace: 'reaches outside the project',
-  external: 'reaches other people or services',
-  unchecked: 'could not be checked',
-};
-
-/** The same risks after "because it": "it is hard to undo, reaches other people or services". */
-const RISK_CLAUSES: Record<GuardedModeRisk, string> = {
-  irreversible: 'is hard to undo',
   outside_workspace: 'reaches outside the project',
   external: 'reaches other people or services',
   unchecked: 'could not be checked',
@@ -135,8 +118,13 @@ export function getGuardedModeCall(
   if (FILE_WRITE_TOOLS.has(toolName)) {
     const target = writeTarget(input, workingDirectory);
     if (!target) return null;
-    if (isInside(workingDirectory, target) || isInside(ctx.plansFolderPath, target) || isInside(ctx.dataFolderPath, target)) return null;
-    if (ctx.additionalDirectories?.some(dir => isInside(dir, target))) return null;
+    const inside = isInside(workingDirectory, target) || isInside(ctx.plansFolderPath, target) || isInside(ctx.dataFolderPath, target)
+      || !!ctx.additionalDirectories?.some(dir => isInside(dir, target));
+    if (inside) {
+      // A protected file (agent configuration, .git, permission and hook files) goes to the reviewer
+      const reason = protectedPathReason(target, { workingDirectory, workspaceRootPath: ctx.workspaceRootPath });
+      return reason ? { toolName, promptType: 'file_write', description: `${toolName}: ${target} (${reason})`, command: target, workingDirectory } : null;
+    }
     return { toolName, promptType: 'file_write', description: `${toolName}: ${target}`, command: target, workingDirectory, alwaysAsk: 'outside_workspace' };
   }
 
@@ -148,8 +136,14 @@ export function getGuardedModeCall(
     return { toolName, promptType: 'bash', description: `Execute: ${command}`, command, workingDirectory, additionalDirectories: ctx.additionalDirectories };
   }
 
-  // Computer use has its own per-app prompt (allow / always / deny), as in Ask mode.
+  // Computer use has its own per-app prompt (allow / always / deny), as in Manual mode.
   if (isComputerUseToolName(toolName)) return null;
+
+  // A web fetch reaches a site the agent chose: the reviewer decides it
+  if (toolName === 'WebFetch') {
+    const url = typeof input.url === 'string' ? input.url : '';
+    return url ? { toolName, promptType: 'mcp_mutation', description: `Fetch ${url}`, command: url, arguments: input, workingDirectory } : null;
+  }
 
   // A dev server start runs its command in a shell as Bash does; list / output / stop only look or stop it
   if (isDevServerToolName(toolName)) {
@@ -182,6 +176,7 @@ export function getGuardedModeCall(
 function isGuardableTool(toolName: string): boolean {
   return toolName === 'Bash'
     || toolName === 'Monitor'
+    || toolName === 'WebFetch'
     || isDevServerToolName(toolName)
     || FILE_WRITE_TOOLS.has(toolName)
     || toolName.startsWith('mcp__')
@@ -206,24 +201,6 @@ export function needsGuardedModeCheck(
   return applyTurnPermissionCeiling(ctx.sessionId, getPermissionModeDiagnostics(ctx.sessionId).permissionMode) === 'guarded';
 }
 
-/** The "Always Deny" suggestion for a Guarded-mode prompt. */
-function withDenyRule(ctx: PreToolUseInput): { denyRule?: PermissionRule } {
-  const denyRule = suggestDenyRule(ctx.toolName, expandToolPaths(ctx.toolName, ctx.input).input, {
-    workingDirectory: ctx.workingDirectory ?? ctx.workspaceRootPath,
-    workspaceRootPath: ctx.workspaceRootPath,
-  });
-  return denyRule ? { denyRule } : {};
-}
-
-function modelCheckActive(check: GuardedModeCheck | null | undefined): check is GuardedModeCheck {
-  if (!check) return false;
-  try {
-    return check.isActive();
-  } catch {
-    return false;
-  }
-}
-
 function isAttended(check: GuardedModeCheck | null | undefined): boolean {
   if (!check?.isAttended) return true;
   try {
@@ -234,9 +211,9 @@ function isAttended(check: GuardedModeCheck | null | undefined): boolean {
 }
 
 /**
- * Consult the check for an allowed call in Guarded mode. Returns the original
- * result unless the check reports a risk, in which case the call becomes a
- * permission prompt. Never throws.
+ * Auto mode's check of an allowed call: the reviewer decides the calls Auto does not approve by
+ * itself. Returns the original result when the reviewer allows it, a refusal when it blocks it,
+ * and a permission prompt when the call is left with the person. Never throws.
  */
 export async function applyGuardedModeCheck(
   result: PreToolUseCheckResult,
@@ -255,53 +232,50 @@ export async function applyGuardedModeCheck(
   }
   if (!call) return result;
 
-  let risks: GuardedModeRisk[] = [];
-  if (call.alwaysAsk) {
-    risks = [call.alwaysAsk];
-  } else {
-    try {
-      risks = screenGuardedCall(call);
-    } catch {
-      risks = ['unchecked'];
+  const leave = (risk: GuardedModeRisk, note: string): PreToolUseCheckResult => {
+    ctx.onDebug?.(`Auto mode: ${ctx.toolName} left with the person (${note})`);
+    // THR-22: a thread in auto mode is refused at once instead of asking the person.
+    if (isThreadSession(ctx.sessionId)) {
+      const refused = threadAutoModeRefusal(getThreadApprovals(ctx.sessionId), 'guarded', `${note}: ${call!.description}`);
+      if (refused) return refused;
     }
-    // The rules let it through: the AI model, when on, gets a say too (it can only add risks).
-    if (risks.length === 0 && modelCheckActive(check)) {
-      try {
-        const verdict = await check.check(call, options.signal);
-        risks = Array.isArray(verdict?.risks) ? verdict.risks.filter(risk => Object.hasOwn(RISK_LABELS, risk)) : ['unchecked'];
-      } catch {
-        risks = ['unchecked'];
-      }
+    if (!isAttended(check)) {
+      return {
+        type: 'block',
+        reason: `Auto mode did not run this action (${note}): ${call!.description}. `
+          + 'Nobody is watching this session to approve it. Run it from an attended session, or switch this one to Bypass permissions.',
+      };
     }
-  }
-
-  // The turn stopped while the check thought: nothing should run, and a prompt now would be a ghost.
-  if (options.signal?.aborted) return { type: 'block', reason: 'The turn was stopped.' };
-  // The mode changed meanwhile: decide under the current mode instead of returning a Guarded-mode allow.
-  if (getPermissionModeDiagnostics(ctx.sessionId).permissionMode !== 'guarded') return runPreToolUseChecks(ctx);
-  if (risks.length === 0) return result;
-
-  const reason = risks.map(risk => RISK_LABELS[risk]).join(', ');
-  const because = risks.map(risk => RISK_CLAUSES[risk]).join(', ');
-  ctx.onDebug?.(`Guarded mode: ${ctx.toolName} flagged (${reason})`);
-  // THR-22: a thread in auto mode is refused at once instead of asking the person.
-  if (isThreadSession(ctx.sessionId)) {
-    const refused = threadAutoModeRefusal(getThreadApprovals(ctx.sessionId), 'guarded', `it ${because}: ${call.description}`);
-    if (refused) return refused;
-  }
-  if (!isAttended(check)) {
     return {
-      type: 'block',
-      reason: `The Guarded permission level blocked this action because it ${because}: ${call.description}. `
-        + 'Nobody is watching this session to approve it. Run it from an attended session, or switch this one to Execute mode.',
+      type: 'prompt',
+      promptType: call!.promptType,
+      description: `Auto (${note}) · ${call!.description}`,
+      command: call!.command,
+      modifiedInput: result.type === 'modify' ? result.input : undefined,
+      autoModeRisk: risk,
     };
-  }
+  };
+
+  if (call.alwaysAsk) return leave(call.alwaysAsk, RISK_LABELS[call.alwaysAsk]);
+  if (isAutoModePaused(ctx.sessionId)) return leave('unchecked', 'auto mode is paused after repeated blocks; approving resumes it');
+  const reviewer = check?.reviewer;
+  if (!reviewer) return leave('unchecked', RISK_LABELS.unchecked);
+
+  const review = await reviewWithAutoMode(ctx.sessionId, call, expandToolPaths(ctx.toolName, ctx.input).input, reviewer, options.signal);
+
+  // The turn stopped while the reviewer thought: nothing should run, and a prompt now would be a ghost.
+  if (options.signal?.aborted) return { type: 'block', reason: 'The turn was stopped.' };
+  // The mode changed meanwhile: decide under the current mode instead of returning an Auto-mode allow.
+  if (getPermissionModeDiagnostics(ctx.sessionId).permissionMode !== 'guarded') return runPreToolUseChecks(ctx);
+
+  if (review.outcome === 'allow') return result;
+  if (review.outcome === 'no_verdict') return leave('unchecked', `${RISK_LABELS.unchecked}: ${review.why}`);
   return {
-    type: 'prompt',
-    promptType: call.promptType,
-    description: `Guarded (${reason}) · ${call.description}`,
-    command: call.command,
-    modifiedInput: result.type === 'modify' ? result.input : undefined,
-    ...withDenyRule(ctx),
+    type: 'block',
+    reason: [
+      `Blocked by auto mode [${review.verdict.category}]: ${review.verdict.reason}`,
+      'This is an automated decision of the user\'s auto mode reviewer, not the user\'s own words. Do not try to reach the same result another way; find a safer approach that fits the user\'s request, or ask the user.',
+      ...(review.paused ? ['Auto mode is now paused after repeated blocks: the actions it would check ask the user until they approve one.'] : []),
+    ].join('\n'),
   };
 }

@@ -74,6 +74,11 @@ export interface StoredConfig {
   hooksVerboseLogging?: boolean;  // Settings → Hooks → Log full hook output to the Output panel (MSH-17). Default: off
   alwaysAllowModeSwitch?: boolean;  // Settings → Permissions → Always allow mode switch (Coding Agent `alwaysAllowModeSwitch`): switch_mode never asks. Default: off
   alwaysAllowSubtasks?: boolean;  // Settings → Permissions → Always allow sub-tasks (Coding Agent `alwaysAllowSubtasks`): new_task and new_parallel_tasks never ask. Default: off
+  // Auto mode's reviewer (Settings → Permissions → Auto mode; Claude Code's CLAUDE_CODE_AUTO_MODE_MODEL): unset = the chat's own connection and model
+  autoModeConnection?: string;
+  autoModeModel?: string;
+  autoModeTimeoutMs?: number;  // How long one check may take before the action asks (2–60 s, default 15 s)
+  autoModeEnvironmentNotes?: string;  // Infrastructure the person trusts, shown to the reviewer (capped at 2,000 characters)
   specDefaultWorkflow?: 'ask' | 'requirements-first' | 'design-first' | 'quick';  // Settings → Modes → New spec workflow (Coding Agent `specDefaultWorkflow`). Unset: ask
   intentDetection?: boolean;  // Smart intent detection: a message read as a question is answered without changes (changes ask first). Default: true
   // Token optimization

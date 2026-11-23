@@ -48,10 +48,10 @@ describe('PermissionManager', () => {
       // Starting from 'ask'
       permissionManager.setPermissionMode('ask');
 
-      // Ask → Guarded → Execute → Explore → Ask (all four modes cycle by default)
-      expect(permissionManager.cyclePermissionMode()).toBe('guarded');
-      expect(permissionManager.cyclePermissionMode()).toBe('allow-all');
+      // Claude Code's order: Manual → Edit automatically → Plan → Auto → Manual
+      expect(permissionManager.cyclePermissionMode()).toBe('accept-edits');
       expect(permissionManager.cyclePermissionMode()).toBe('safe');
+      expect(permissionManager.cyclePermissionMode()).toBe('guarded');
       expect(permissionManager.cyclePermissionMode()).toBe('ask');
     });
   });

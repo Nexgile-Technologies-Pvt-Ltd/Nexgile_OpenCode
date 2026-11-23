@@ -1492,7 +1492,9 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
           pendingPermission.requestId,
           permResponse.allowed,
           permResponse.alwaysAllow,
-          permResponse.alwaysDeny ? { alwaysDeny: true } : undefined,
+          permResponse.alwaysDeny || permResponse.switchToMode
+            ? { ...(permResponse.alwaysDeny ? { alwaysDeny: true } : {}), ...(permResponse.switchToMode ? { switchToMode: permResponse.switchToMode } : {}) }
+            : undefined,
         )
         return
       }
@@ -2075,7 +2077,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                           }
                         }}
                         onSaveAndSendFollowUp={handleSaveAndSendFollowUp}
-                        onAcceptPlan={() => {
+                        onAcceptPlan={(execution) => {
                           const planMessage = session?.messages.findLast(m => m.role === 'plan')
                           const planPath = planMessage?.planPath
 
@@ -2085,6 +2087,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                               planPath,
                               includeDraftInput: true,
                               source: 'plan-card',
+                              ...(execution ? { execution } : {}),
                             },
                           }))
                         }}

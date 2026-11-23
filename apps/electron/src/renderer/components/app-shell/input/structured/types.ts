@@ -39,6 +39,8 @@ export interface PermissionResponse {
   alwaysAllow: boolean
   /** "Always Deny": deny and save the request's deny rule (issue #13) */
   alwaysDeny?: boolean
+  /** "Yes, allow all edits during this session" / "Yes, and switch to auto mode" (Claude Code) */
+  switchToMode?: 'accept-edits' | 'guarded'
 }
 
 /**

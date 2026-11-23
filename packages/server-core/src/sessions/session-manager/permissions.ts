@@ -11,6 +11,7 @@ import {
   getPermissionModeDiagnostics,
   addPermissionRule,
   describePermissionRule,
+  resumeAutoMode,
   type PermissionMode,
 } from '@nexgile/shared/agent'
 import { sessionLog } from './runtime'
@@ -123,6 +124,29 @@ export function respondToPermission(
         sessionLog.warn(`Always Deny could not save its rule for ${requestId}:`, error)
       }
     }
+
+    // "Yes, and don't ask again for: <rule>" (Claude Code's prompt): save the rule, so later calls
+    // it covers run without asking. A connector tool's rule goes to its source's permissions.json
+    // (where Settings shows its per-tool choice), anything else to the workspace's.
+    if (allowed && alwaysAllow && requestMeta?.allowRule) {
+      try {
+        const rule = requestMeta.allowRule
+        const sourceSlug = (rule.capability === 'mcp' || rule.capability === 'api') ? rule.source : undefined
+        const added = addPermissionRule(managed.workspace.rootPath, sourceSlug ? { ...rule, source: undefined } : rule, sourceSlug)
+        sessionLog.info(`Don't ask again: saved rule ${describePermissionRule(rule)}${sourceSlug ? ` for ${sourceSlug}` : ''} (new=${added})`)
+      } catch (error) {
+        sessionLog.warn(`Don't ask again could not save its rule for ${requestId}:`, error)
+      }
+    }
+
+    // "Yes, allow all edits during this session" / "Yes, and switch to auto mode"
+    if (allowed && options?.switchToMode && (options.switchToMode === 'accept-edits' || options.switchToMode === 'guarded')) {
+      this.setSessionPermissionMode(sessionId, options.switchToMode)
+      sessionLog.info(`Permission ${requestId}: the chat switched to ${options.switchToMode}`)
+    }
+
+    // Approving an action auto mode left with the person resumes a paused auto mode (Claude Code)
+    if (allowed && requestMeta?.autoModeRisk) resumeAutoMode(sessionId)
 
     sessionLog.info(`Permission response for ${requestId}: allowed=${allowed}, alwaysAllow=${alwaysAllow}`)
     agentTelemetry().toolDecision(telemetryContext(managed), requestMeta?.toolName, allowed ? 'accept' : 'reject', alwaysAllow ? 'user_always' : 'user')

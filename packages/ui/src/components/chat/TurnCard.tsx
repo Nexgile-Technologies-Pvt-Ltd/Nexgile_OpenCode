@@ -239,7 +239,8 @@ export interface TurnCardProps {
   /** Optional render prop for actions menu (Electron provides dropdown) */
   renderActionsMenu?: () => React.ReactNode
   /** Callback when user accepts the plan (plan responses only) */
-  onAcceptPlan?: () => void
+  /** The plan is accepted; `execution` is how its edits run (Claude Code: auto mode, or manually approved). */
+  onAcceptPlan?: (execution?: 'auto' | 'manual') => void
   /** Callback when user accepts the plan with compaction (compact conversation first, then execute) */
   onAcceptPlanWithCompact?: () => void
   /** Answer a plan_exit card (MSH-02) by its plan message id */

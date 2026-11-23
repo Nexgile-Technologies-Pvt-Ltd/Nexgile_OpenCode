@@ -1,9 +1,10 @@
 /**
  * COW-05 (issue #218): the permission control is called Permissions on every screen
- * (composer chip, `/` menu, Settings, skill info page, task editor), and its
- * four levels keep OpenCode's labels: Explore, Ask to Edit, Guarded, Execute. Cowork's
- * Manual / Auto / Skip are not adopted, and internal ids (`safe`, `ask`, `guarded`,
- * `allow-all`) do not change. NAM-01 covers the English wording; this checks every locale file (English only).
+ * (composer chip, `/` menu, Settings, skill info page, task editor). Since 2026-11-23 its levels
+ * carry Claude Code's names (Manual, Edit automatically, Plan, Auto, Bypass permissions), which
+ * cover Cowork's three (Manually approve, Automatically approve, Skip all approvals); the
+ * internal ids (`safe`, `ask`, `accept-edits`, `guarded`, `allow-all`) keep the stored values of
+ * before. NAM-01 covers the English wording; this checks every locale file (English only).
  */
 import { describe, expect, it } from 'bun:test';
 import { readdirSync, readFileSync } from 'fs';
@@ -21,20 +22,19 @@ const LEVEL_AS_MODE: Record<string, RegExp> = {
 };
 
 /** English strings about permission levels. */
-const LEVEL_TOPIC = /Explore|Ask to Edit|Guarded|\bExecute\b|[Pp]ermission/;
+const LEVEL_TOPIC = /Edit automatically|Bypass permissions|\bManual\b|[Pp]ermission/;
 
 /** Screens that name permission levels. Supervised (a separate switch) is not a level. */
 const PERMISSION_AREAS = ['mode.', 'settings.permissions.', 'chatInput.placeholder.', 'skillInfo.', 'slash.section.', 'tasks.permission', 'settings.workspace.mode', 'settings.workspace.default', 'shortcuts.action.cyclePermission'];
 
 describe('COW-05: the control is Permissions, the levels keep their labels', () => {
-  it('English: Permissions, and Explore / Ask to Edit / Guarded / Execute', () => {
+  it("English: Permissions, and Claude Code's Manual / Edit automatically / Plan / Auto / Bypass permissions", () => {
     const en = locales.en!;
     expect(en['mode.permissionMode']).toBe('Permissions');
-    expect([en['mode.explore'], en['mode.askToEdit'], en['mode.guarded'], en['mode.execute']]).toEqual(['Explore', 'Ask to Edit', 'Guarded', 'Execute']);
-    // Internal ids are unchanged
-    expect([...PERMISSION_MODE_ORDER]).toEqual(['safe', 'ask', 'guarded', 'allow-all']);
-    // Cowork's names are not adopted
-    expect(Object.entries(en).filter(([key, value]) => key.startsWith('mode.') && /\b(?:Manual|Skip|Manually approve|Automatically approve)\b/.test(value))).toEqual([]);
+    expect([en['mode.askToEdit'], en['mode.acceptEdits'], en['mode.explore'], en['mode.guarded'], en['mode.execute']])
+      .toEqual(['Manual', 'Edit automatically', 'Plan', 'Auto', 'Bypass permissions']);
+    // The stored ids of before, plus Edit automatically
+    expect([...PERMISSION_MODE_ORDER]).toEqual(['safe', 'ask', 'accept-edits', 'guarded', 'allow-all']);
   });
 
   for (const [lang, messages] of Object.entries(locales)) {
@@ -46,8 +46,9 @@ describe('COW-05: the control is Permissions, the levels keep their labels', () 
       // A level's id key and its name key say the same
       expect(messages['mode.safe']).toBe(messages['mode.explore']!);
       expect(messages['mode.allow-all']).toBe(messages['mode.execute']!);
-      // The chip's short form of Ask to Edit
+      // The chip's short form of Manual
       expect(messages['mode.ask']).toBe(messages['mode.askToEditShort']!);
+      expect(messages['mode.accept-edits']).toBe(messages['mode.acceptEdits']!);
       // The skill info page has no level names of its own any more ("Auto" was Execute)
       for (const key of ['skillInfo.auto', 'skillInfo.explore', 'skillInfo.askToEdit']) expect(messages[key]).toBeUndefined();
     });

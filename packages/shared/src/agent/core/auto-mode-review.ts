@@ -1,0 +1,123 @@
+/**
+ * Auto mode's reviewer (Claude Code's auto mode, Cowork's "Automatically approve"): a second model
+ * checks the actions Auto does not approve by itself and blocks what it judges unsafe or outside
+ * what the person asked for.
+ *
+ * As documented for both: the reviewer is shown the person's messages and the agent's earlier
+ * non-read-only tool calls, never what a tool returned (where an injection arrives); a blocked
+ * action is refused and the agent looks for a safer way or asks; after 3 blocks in a row or 20 in
+ * one chat, auto mode pauses and actions ask the person again, and approving one resumes it.
+ *
+ * This module holds the per-chat pause state and runs one review; `core/guarded-mode.ts` decides
+ * which calls go to it. The reviewer's prompt, the transcript caps and the verdict parsing are the
+ * ported reviewer in `../auto-mode/`.
+ */
+
+import {
+  AUTO_MODE_SYSTEM_PROMPT,
+  AutoModeController,
+  buildReviewInput,
+  classifyWithModel,
+  resolveAutoModeTimeoutMs,
+  type AutoModeVerdict,
+} from '../auto-mode/index.ts';
+import type { GuardedModeCall } from './guarded-mode.ts';
+
+/** What the host gives auto mode for one chat: the person's words, the reviewer model, the facts. */
+export interface AutoModeHost {
+  /** The chat as the reviewer is shown it: the person's words and the earlier tool calls. */
+  history(): {
+    userTurns: Array<{ text: string; from: 'user' | 'agent_instruction' }>;
+    priorToolCalls: Array<{ name: string; input: unknown }>;
+  };
+  /** One request to the reviewer model. */
+  ask(systemPrompt: string, prompt: string, signal: AbortSignal): Promise<string>;
+  /** Facts the person controls: the OS and shell, whether commands are sandboxed, notes on trusted infrastructure. */
+  facts(): { os: string; shell?: string; sandboxed: boolean; remotes?: string[]; environmentNotes?: string };
+  /** How long one review may take (ms); the default is the reviewer's own. */
+  timeoutMs?(): number | undefined;
+  log?(line: string): void;
+}
+
+export type AutoModeReview =
+  | { outcome: 'allow'; verdict: AutoModeVerdict }
+  | { outcome: 'block'; verdict: AutoModeVerdict; paused: boolean }
+  | { outcome: 'no_verdict'; why: string };
+
+// One controller per chat: its block counts and its pause
+const controllers = new Map<string, AutoModeController>();
+
+function controllerFor(sessionId: string): AutoModeController {
+  let controller = controllers.get(sessionId);
+  if (!controller) {
+    controller = new AutoModeController();
+    controllers.set(sessionId, controller);
+  }
+  return controller;
+}
+
+/** Whether auto mode is paused in this chat (3 blocks in a row or 20 in all): actions ask the person. */
+export function isAutoModePaused(sessionId: string): boolean {
+  return controllers.get(sessionId)?.paused === true;
+}
+
+/** The person approved an action auto mode left with them while paused: it resumes. */
+export function resumeAutoMode(sessionId: string): void {
+  controllers.get(sessionId)?.resume();
+}
+
+export function forgetAutoMode(sessionId: string): void {
+  controllers.delete(sessionId);
+}
+
+function describeCall(call: GuardedModeCall, input: Record<string, unknown>): { tool: string; description: string; command?: string; change?: { removed: string; added: string } } {
+  if (call.promptType === 'bash') return { tool: call.toolName, description: call.description, command: call.command };
+  if (call.toolName === 'Edit' && typeof input.old_string === 'string' && typeof input.new_string === 'string') {
+    return { tool: call.toolName, description: call.description, change: { removed: input.old_string, added: input.new_string } };
+  }
+  if (call.toolName === 'Write' && typeof input.content === 'string') {
+    return { tool: call.toolName, description: call.description, change: { removed: '', added: input.content } };
+  }
+  const args = call.arguments ? ` ${JSON.stringify(call.arguments)}` : '';
+  return { tool: call.toolName, description: `${call.description}${args}` };
+}
+
+/**
+ * Review one call. Never throws: anything that fails is `no_verdict`, and the caller leaves the
+ * action with the person.
+ */
+export async function reviewWithAutoMode(
+  sessionId: string,
+  call: GuardedModeCall,
+  input: Record<string, unknown>,
+  host: AutoModeHost,
+  signal?: AbortSignal,
+): Promise<AutoModeReview> {
+  try {
+    const reviewInput = buildReviewInput({ ...host.history(), action: describeCall(call, input), facts: host.facts() });
+    if (reviewInput === undefined) return { outcome: 'no_verdict', why: 'too large to check automatically' };
+    const started = Date.now();
+    const result = await classifyWithModel(
+      (system, prompt, abort) => host.ask(system, prompt, abort),
+      AUTO_MODE_SYSTEM_PROMPT,
+      reviewInput,
+      { timeoutMs: resolveAutoModeTimeoutMs(host.timeoutMs?.()), ...(signal ? { signal } : {}) },
+    );
+    if (!result.verdict) {
+      host.log?.(`[auto-mode] ${call.toolName}: no verdict (${result.failure ?? 'unknown'}) after ${Date.now() - started} ms`);
+      return { outcome: 'no_verdict', why: result.failure === 'timeout' ? 'the check took too long' : 'the check gave no answer' };
+    }
+    const controller = controllerFor(sessionId);
+    if (result.verdict.decision === 'allow') {
+      controller.recordAllow();
+      host.log?.(`[auto-mode] ${call.toolName}: allowed in ${Date.now() - started} ms`);
+      return { outcome: 'allow', verdict: result.verdict };
+    }
+    const paused = !!controller.recordBlock();
+    host.log?.(`[auto-mode] ${call.toolName}: blocked [${result.verdict.category}]${paused ? '; auto mode is now paused' : ''}`);
+    return { outcome: 'block', verdict: result.verdict, paused };
+  } catch (error) {
+    host.log?.(`[auto-mode] review failed: ${error instanceof Error ? error.message : String(error)}`);
+    return { outcome: 'no_verdict', why: 'the check failed' };
+  }
+}

@@ -95,6 +95,14 @@ export type PermissionCallback = (request: {
   alwaysAsk?: 'deletion' | 'protected_path';
   /** The rule an "Always Deny" answer saves (issue #13). */
   denyRule?: import('../mode-types.ts').PermissionRule;
+  /** "Yes, and don't ask again for: …": the rule it saves (Claude Code's permission prompt). */
+  allowRule?: import('../mode-types.ts').PermissionRule;
+  /** "Yes, allow all edits during this session": switches the chat to Edit automatically. */
+  offerAcceptEdits?: boolean;
+  /** "Yes, and switch to auto mode". */
+  offerAutoMode?: boolean;
+  /** Auto mode left this call with the person (a paused auto mode resumes when it is approved). */
+  autoModeRisk?: 'irreversible' | 'outside_workspace' | 'external' | 'unchecked';
   /** Supervised-mode review (#35): the run's Write/Edit tool call ids, the review's scope. */
   reviewToolCallIds?: string[];
   /** Supervised-mode review (#35): files with changes waiting for review. */

@@ -163,9 +163,13 @@ describe('the always-ask class in every permission mode', () => {
     expect(write.type).toBe('block');
   });
 
-  for (const mode of ['ask', 'guarded', 'allow-all'] as const) {
+  // Permanent deletion asks in every mode (Cowork); a protected path asks in Manual and Edit
+  // automatically, and is left to Auto's reviewer and to Bypass permissions (Claude Code)
+  for (const mode of ['ask', 'accept-edits', 'guarded', 'allow-all'] as const) {
     it(`${mode} asks, cannot be remembered, and a remembered "Always Allow" does not skip it`, async () => {
-      for (const [tool, input] of [['Bash', deletion], ['Write', { file_path: join(project, '.git', 'config'), content: 'x' }], ['mcp__files__delete_file', { path: 'a.txt' }]] as const) {
+      const calls = [['Bash', deletion], ['mcp__files__delete_file', { path: 'a.txt' }]] as Array<readonly [string, Record<string, unknown>]>;
+      if (mode === 'ask' || mode === 'accept-edits') calls.push(['Write', { file_path: join(project, '.git', 'config'), content: 'x' }]);
+      for (const [tool, input] of calls) {
         const ctxInput = pipelineInput(tool, input as Record<string, unknown>, mode, true);
         let result = runPreToolUseChecks(ctxInput);
         result = await applyGuardedModeCheck(result, ctxInput, null);

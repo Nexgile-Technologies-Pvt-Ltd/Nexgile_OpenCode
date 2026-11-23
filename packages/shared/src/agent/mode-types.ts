@@ -14,56 +14,89 @@ import { z } from 'zod';
 // ============================================================
 
 /**
- * Available permission modes (internal storage keys).
+ * Available permission modes (internal storage keys), as in Claude Code and Cowork:
  *
- * UI-facing canonical names are:
- * - explore  -> safe
- * - ask      -> ask
- * - guarded  -> guarded
- * - execute  -> allow-all
+ * | key            | Claude Code (setting)          | Cowork                 |
+ * |----------------|--------------------------------|------------------------|
+ * | `ask`          | Manual (`default`)             | Manually approve       |
+ * | `accept-edits` | Edit automatically (`acceptEdits`) | (none)             |
+ * | `safe`         | Plan (`plan`)                  | (none)                 |
+ * | `guarded`      | Auto (`auto`)                  | Automatically approve  |
+ * | `allow-all`    | Bypass permissions (`bypassPermissions`) | Skip all approvals |
  *
- * `guarded` runs like Execute, except that each call that is not read-only is
- * screened first (`core/guarded-mode.ts`): built-in rules, plus the AI decision
- * model when its `guardedMode` feature is on, flag calls that are hard to undo,
- * reach other people or services, or change the machine outside the project; a
- * flagged call becomes a permission prompt (or is blocked when nobody can answer).
- * It is the default for new sessions. Execute itself is never screened.
+ * The keys are the app's stored values from before (Explore, Ask to Edit, Guarded, Execute), kept
+ * so chats, automations and task specs saved earlier load unchanged.
+ *
+ * - Manual: reads and read-only commands in the session's folders run; edits, other commands,
+ *   web fetches and searches and connector changes ask.
+ * - Edit automatically: as Manual, plus file edits and the file commands `mkdir`, `touch`, `mv`,
+ *   `cp` and `sed` inside the session's folders run without asking (deleting still asks).
+ * - Plan: read-only; the agent explores and proposes a plan, and edits wait until it is approved.
+ * - Auto: reads and edits inside the session's folders run; every other action is checked by a
+ *   reviewer model first (`core/guarded-mode.ts`), which blocks what it judges unsafe; after 3
+ *   blocks in a row or 20 in a chat it goes back to asking. The default for new sessions.
+ * - Bypass permissions: everything runs without asking.
+ * In every mode, permanently deleting files asks (as Cowork does), and deny rules refuse.
  */
-export type PermissionMode = 'safe' | 'ask' | 'guarded' | 'allow-all';
+export type PermissionMode = 'safe' | 'ask' | 'accept-edits' | 'guarded' | 'allow-all';
 
 /**
  * Canonical mode names used in user-facing/session-state surfaces.
  */
-export type PermissionModeCanonical = 'explore' | 'ask' | 'guarded' | 'execute';
+export type PermissionModeCanonical = 'explore' | 'ask' | 'accept-edits' | 'guarded' | 'execute';
 
-/** Every mode, strictest → loosest (what `clampPermissionMode` compares, and the mode pickers' order). */
-export const PERMISSION_MODE_ORDER: PermissionMode[] = ['safe', 'ask', 'guarded', 'allow-all'];
+/** Every mode, strictest → loosest (what `clampPermissionMode` compares). */
+export const PERMISSION_MODE_ORDER: PermissionMode[] = ['safe', 'ask', 'accept-edits', 'guarded', 'allow-all'];
 
-/** The SHIFT+TAB cycle when a workspace lists no modes of its own: every mode. */
-export const DEFAULT_PERMISSION_MODES: PermissionMode[] = [...PERMISSION_MODE_ORDER];
+/** The mode pickers' order (Claude Code's: Manual, Edit automatically, Plan, Auto, Bypass permissions). */
+export const PERMISSION_MODE_PICKER_ORDER: PermissionMode[] = ['ask', 'accept-edits', 'safe', 'guarded', 'allow-all'];
 
-/** The mode new sessions start in unless the workspace sets another (issue #14). */
+/**
+ * The SHIFT+TAB cycle when a workspace lists no modes of its own, in Claude Code's order:
+ * Manual → Edit automatically → Plan → Auto. Bypass permissions is not in it by default (as in
+ * Claude Code, where it joins the cycle only when enabled); it stays in the mode picker.
+ */
+export const DEFAULT_PERMISSION_MODES: PermissionMode[] = ['ask', 'accept-edits', 'safe', 'guarded'];
+
+/** The mode new sessions start in unless the workspace sets another: Auto, as in Claude Code and Cowork. */
 export const DEFAULT_NEW_SESSION_PERMISSION_MODE: PermissionMode = 'guarded';
 
-/** Modes a picker offers, in {@link PERMISSION_MODE_ORDER}. All four are always available. */
+/** Modes a picker offers, in {@link PERMISSION_MODE_PICKER_ORDER}. All five are always available. */
 export function availablePermissionModes(): PermissionMode[] {
-  return [...PERMISSION_MODE_ORDER];
+  return [...PERMISSION_MODE_PICKER_ORDER];
 }
 
 /**
- * Modes that run tool calls without Ask-mode prompts: Execute, and Guarded
- * (whose prompts come from its screen, `core/guarded-mode.ts`).
+ * The modes a SHIFT+TAB cycle goes through, in Claude Code's order. A workspace list saved before
+ * Edit automatically existed (all four older modes) is read as the default cycle.
+ */
+export function permissionModeCycle(enabledModes?: readonly PermissionMode[]): PermissionMode[] {
+  const legacyFullList = !!enabledModes && enabledModes.length === 4 && !enabledModes.includes('accept-edits')
+    && ['safe', 'ask', 'guarded', 'allow-all'].every(mode => enabledModes.includes(mode as PermissionMode));
+  const listed = enabledModes && enabledModes.length >= 2 && !legacyFullList ? enabledModes : DEFAULT_PERMISSION_MODES;
+  const cycle = ['ask', 'accept-edits', 'safe', 'allow-all', 'guarded'] as PermissionMode[];
+  return cycle.filter(mode => listed.includes(mode));
+}
+
+/**
+ * Modes that run tool calls without Manual-mode prompts: Bypass permissions, and Auto (whose
+ * prompts come from its reviewer, `core/guarded-mode.ts`).
  */
 export function isAutonomousPermissionMode(mode: PermissionMode): boolean {
   return mode === 'allow-all' || mode === 'guarded';
 }
 
+/** Modes that prompt as Manual does (Edit automatically is Manual with file edits approved). */
+export function isManualPermissionMode(mode: PermissionMode): boolean {
+  return mode === 'ask' || mode === 'accept-edits';
+}
+
 /**
- * Mode to run an approved plan in when leaving Explore: back to Guarded if the
- * session came from Guarded (its risk check keeps applying), otherwise Execute.
+ * Mode to run an approved plan in when leaving Plan (Claude Code's plan approval): "Yes, and use
+ * auto mode" → Auto, "Yes, manually approve edits" → Manual. Without a choice, Auto.
  */
-export function planExecutionMode(previous: PermissionMode | undefined): PermissionMode {
-  return previous === 'guarded' ? 'guarded' : 'allow-all';
+export function planExecutionMode(_previous: PermissionMode | undefined, choice: 'auto' | 'manual' = 'auto'): PermissionMode {
+  return choice === 'manual' ? 'ask' : 'guarded';
 }
 
 /** Type guard for values that arrive untyped (RPC payloads, stored files). */
@@ -87,6 +120,7 @@ export function clampPermissionMode(requested: PermissionMode | undefined, ceili
 export const PERMISSION_MODE_TO_CANONICAL: Record<PermissionMode, PermissionModeCanonical> = {
   safe: 'explore',
   ask: 'ask',
+  'accept-edits': 'accept-edits',
   guarded: 'guarded',
   'allow-all': 'execute',
 };
@@ -97,6 +131,7 @@ export const PERMISSION_MODE_TO_CANONICAL: Record<PermissionMode, PermissionMode
 export const CANONICAL_TO_PERMISSION_MODE: Record<PermissionModeCanonical, PermissionMode> = {
   explore: 'safe',
   ask: 'ask',
+  'accept-edits': 'accept-edits',
   guarded: 'guarded',
   execute: 'allow-all',
 };
@@ -125,6 +160,13 @@ export function parsePermissionMode(mode: string): PermissionMode | null {
   if (normalized === 'explore') return 'safe';
   if (normalized === 'execute') return 'allow-all';
   if (normalized === 'ask-to-edit' || normalized === 'ask_to_edit' || normalized === 'ask to edit') return 'ask';
+
+  // Claude Code's and Cowork's names (settings values and UI labels)
+  if (normalized === 'manual' || normalized === 'default' || normalized === 'manually approve') return 'ask';
+  if (normalized === 'accept-edits' || normalized === 'acceptedits' || normalized === 'accept_edits' || normalized === 'edit automatically') return 'accept-edits';
+  if (normalized === 'plan') return 'safe';
+  if (normalized === 'auto' || normalized === 'automatically approve') return 'guarded';
+  if (normalized === 'bypass' || normalized === 'bypasspermissions' || normalized === 'bypass permissions' || normalized === 'skip all approvals') return 'allow-all';
 
   return null;
 }
@@ -179,8 +221,11 @@ export type BlockedCommandHintRule = z.infer<typeof BlockedCommandHintSchema>;
 // Permission rules (issue #13: capability, match, effect)
 // ============================================================
 
-/** What a rule is about: a shell command, a file write, a connector (MCP or API) tool, or any tool by name. */
-export const PERMISSION_RULE_CAPABILITIES = ['shell', 'file_write', 'mcp', 'api', 'tool'] as const;
+/**
+ * What a rule is about: a shell command, a file write, a connector (MCP or API) tool, a web fetch
+ * by domain (`web`, Claude Code's `WebFetch(domain:…)`), or any tool by name.
+ */
+export const PERMISSION_RULE_CAPABILITIES = ['shell', 'file_write', 'mcp', 'api', 'web', 'tool'] as const;
 export type PermissionRuleCapability = typeof PERMISSION_RULE_CAPABILITIES[number];
 
 /** `deny` blocks in every mode, `ask` always asks (never remembered), `allow` runs without asking. */
@@ -371,7 +416,7 @@ export const SAFE_MODE_CONFIG: ModeConfig = {
   readOnlyMcpPatterns: [],
   readOnlyMcpVerbs: [],
   allowedApiEndpoints: [],
-  displayName: 'Explore',
+  displayName: 'Plan',
   shortcutHint: 'SHIFT+TAB',
 };
 
@@ -395,9 +440,9 @@ export const PERMISSION_MODE_CONFIG: Record<PermissionMode, {
   };
 }> = {
   'safe': {
-    displayName: 'Explore',
-    shortName: 'Explore',
-    description: 'Read-only exploration. Blocks writes, never prompts.',
+    displayName: 'Plan',
+    shortName: 'Plan',
+    description: 'Read-only: explores and proposes a plan; edits wait until you approve it.',
     // Compass icon from Lucide
     svgPath: 'M16.24 7.76l-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z',
     colorClass: {
@@ -407,9 +452,9 @@ export const PERMISSION_MODE_CONFIG: Record<PermissionMode, {
     },
   },
   'ask': {
-    displayName: 'Ask to Edit',
-    shortName: 'Ask',
-    description: 'Prompts before making edits.',
+    displayName: 'Manual',
+    shortName: 'Manual',
+    description: 'Asks before edits, commands and other changes. Reads run freely.',
     // Info icon from Lucide
     svgPath: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 8v4m0 4h.01',
     colorClass: {
@@ -418,10 +463,22 @@ export const PERMISSION_MODE_CONFIG: Record<PermissionMode, {
       border: 'border-info',
     },
   },
+  'accept-edits': {
+    displayName: 'Edit automatically',
+    shortName: 'Edit automatically',
+    description: 'Accepts file edits and file commands in your folders; asks before other commands.',
+    // Pencil icon from Lucide
+    svgPath: 'M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z M15 5l4 4',
+    colorClass: {
+      text: 'text-info',
+      bg: 'bg-info',
+      border: 'border-info',
+    },
+  },
   'guarded': {
-    displayName: 'Guarded',
-    shortName: 'Guarded',
-    description: 'Automatic execution; each action is screened and risky ones ask first.',
+    displayName: 'Auto',
+    shortName: 'Auto',
+    description: 'A reviewer model checks each action and blocks unsafe ones; reads and edits in your folders just run.',
     // Shield-check icon from Lucide
     svgPath: 'M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z M9 12l2 2 4-4',
     colorClass: {
@@ -431,9 +488,9 @@ export const PERMISSION_MODE_CONFIG: Record<PermissionMode, {
     },
   },
   'allow-all': {
-    displayName: 'Execute',
-    shortName: 'Execute',
-    description: 'Automatic execution, no prompts.',
+    displayName: 'Bypass permissions',
+    shortName: 'Bypass permissions',
+    description: 'Runs everything without asking, except permanently deleting files.',
     // Repeat icon from Lucide (loop)
     svgPath: 'm17 1 4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3',
     colorClass: {

@@ -251,6 +251,24 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
     })
   })
 
+  // Auto mode's reviewer (Claude Code's auto mode; Cowork's Automatically approve)
+  server.handle(RPC_CHANNELS.settings.GET_AUTO_MODE, async () => {
+    const { getAutoModeSettings } = await import('@nexgile/shared/config/storage')
+    return getAutoModeSettings()
+  })
+
+  server.handle(RPC_CHANNELS.settings.SET_AUTO_MODE, async (_ctx, update: unknown) => {
+    if (!update || typeof update !== 'object') throw new Error('Auto mode: expected { connection?, model?, timeoutMs?, environmentNotes? }')
+    const raw = update as Record<string, unknown>
+    const { setAutoModeSettings } = await import('@nexgile/shared/config/storage')
+    return setAutoModeSettings({
+      ...('connection' in raw ? { connection: typeof raw.connection === 'string' ? raw.connection : null } : {}),
+      ...('model' in raw ? { model: typeof raw.model === 'string' ? raw.model : null } : {}),
+      ...('timeoutMs' in raw ? { timeoutMs: typeof raw.timeoutMs === 'number' ? raw.timeoutMs : null } : {}),
+      ...(typeof raw.environmentNotes === 'string' ? { environmentNotes: raw.environmentNotes } : {}),
+    })
+  })
+
   // New spec workflow (the Coding Agent's specDefaultWorkflow; default "ask")
   server.handle(RPC_CHANNELS.settings.GET_SPEC_DEFAULT_WORKFLOW, async () => {
     const { getSpecDefaultWorkflow } = await import('@nexgile/shared/config/storage')
