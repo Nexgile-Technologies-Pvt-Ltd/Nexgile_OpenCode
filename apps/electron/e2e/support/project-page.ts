@@ -57,6 +57,9 @@ export async function openProjectSettings(window: Page, section: ProjectSettings
 /** Closes the project's Settings pop-up. */
 export async function closeProjectSettings(window: Page): Promise<void> {
   const dialog = window.getByTestId('project-settings-dialog')
+  // A menu just chosen from stays mounted for its exit animation (40 to 70 ms measured), and an
+  // Escape in that time closes the menu, not the dialog, as it would for a person that quick
+  await expect(window.locator('[data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]')).toHaveCount(0)
   await window.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
 }
