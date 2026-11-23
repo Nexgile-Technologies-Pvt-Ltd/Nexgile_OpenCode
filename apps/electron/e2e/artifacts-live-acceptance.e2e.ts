@@ -19,7 +19,8 @@
  *   plain plan request; the same request in a plain chat does.
  *
  * Needs DEEPSEEK_API_KEY (skipped otherwise). LIVE_ONLY=<id,id> runs only those cases, such as
- * `LIVE_ONLY=type:doc,type:sheet,followup` (`types` runs every `type:` case).
+ * `LIVE_ONLY=type:doc,type:sheet,followup` (`types` runs every `type:` case). LIVE_DUMP=1 keeps a
+ * type case's first request as `request-<id>.json`, to replay against the model offline.
  */
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -237,6 +238,11 @@ for (const item of TYPE_CASES) {
       done = true
       const allowed = await allowing
       const seconds = Math.round((Date.now() - started) / 1000)
+      // LIVE_DUMP keeps the first request the agent sent (system prompt, tools, the person's message)
+      if (process.env.LIVE_DUMP) {
+        const first = proxy.requests.find(r => Array.isArray(r.body?.tools) && r.body.tools.length > 0)
+        if (first) writeFileSync(join(SHOTS, `request-${item.id}.json`), JSON.stringify(first.body))
+      }
       const artifacts = await listArtifactsViaRpc(window, ws)
       const calls = toolNames(proxy)
       const base = { case: `type:${item.id}`, seconds, allowed, calls, artifacts: artifacts.map(a => ({ id: a.id, type: a.type, name: a.name, v: a.currentVersion, place: a.provenance.place })) }
