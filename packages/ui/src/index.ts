@@ -184,6 +184,14 @@ export {
   TooltipProvider,
 } from './components/tooltip'
 
+// Floating layers keep clear of the in-app browser's native page view
+export {
+  FloatingInsetsProvider,
+  useCollisionPadding,
+  insetsAvoiding,
+  type FloatingInsets,
+} from './components/floating-insets'
+
 // Code viewer components
 export {
   ShikiCodeViewer,

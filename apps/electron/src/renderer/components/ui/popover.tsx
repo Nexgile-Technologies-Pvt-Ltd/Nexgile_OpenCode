@@ -1,5 +1,6 @@
 import * as React from "react"
 import * as PopoverPrimitive from "@radix-ui/react-popover"
+import { useCollisionPadding } from "@nexgile/ui"
 
 import { cn } from "@/lib/utils"
 
@@ -28,7 +29,7 @@ function PopoverContent({
         data-slot="popover-content"
         align={align}
         sideOffset={sideOffset}
-        collisionPadding={collisionPadding}
+        collisionPadding={useCollisionPadding(collisionPadding)}
         className={cn(
           "popover-styled motion-popover z-dropdown w-72 origin-(--radix-popover-content-transform-origin) p-4 outline-hidden",
           className
