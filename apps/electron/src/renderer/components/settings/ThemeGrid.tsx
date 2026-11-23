@@ -1,157 +1,86 @@
-/**
- * ThemeGrid
- *
- * Color-theme picker as a grid of tiles with live swatches (design spec §7.12, mockup
- * `.theme-grid` / `.theme-tile`): each tile shows the theme's navigator strip, paper, a primary
- * and a tertiary ink line and its accent, all solved by the same role engine that paints the app
- * (`deriveThemeRoles`), in the ACTIVE mode — dark previews in dark mode. Dark-only and scenic
- * themes always preview dark, like they render. Selecting a tile calls `onValueChange` with the
- * same value the old dropdown used.
- */
-
-import * as React from 'react'
+import { useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import {
-  DEFAULT_THEME,
-  resolveTheme,
-  resolveThemeRoleInput,
-  type ThemeFile,
-  type ThemeOverrides,
-} from '@config/theme'
+import { resolveTheme, resolveThemeRoleInput, type ThemeFile, type ThemeOverrides } from '@config/theme'
 import { backgroundIsDark, deriveThemeRoles } from '@config/theme-roles'
 
-export interface ThemeGridOption {
-  /** Value passed to onValueChange ('default' for the built-in theme) */
+export interface ColorThemeOption {
   value: string
-  /** Tile caption */
   label: string
-  /** Theme data; omit for the built-in default theme */
   theme?: ThemeFile
 }
 
-export interface ThemeGridProps {
+interface ThemeGridProps {
+  options: ColorThemeOption[]
   value: string
   onValueChange: (value: string) => void
-  options: ThemeGridOption[]
-  /** The app's resolved mode — previews follow it */
   mode: 'light' | 'dark'
-  /** ~/.nexgile/theme.json overrides, layered on every preset like the app does */
   overrides?: ThemeOverrides | null
-  /** Caption shown on dark-only themes */
-  darkOnlyLabel: string
-  /** Accessible name for the group */
-  'aria-label'?: string
-  /** Empty tiles that hold the grid's rows while the options are still loading (no layout shift) */
-  placeholderCount?: number
-  className?: string
+  loading: boolean
 }
 
-interface Swatch {
-  navigator: string
-  paper: string
-  text: string
-  tertiary: string
-  accent: string
-}
-
-function isDarkOnly(theme: ThemeFile | undefined): boolean {
-  const modes = theme?.supportedModes
-  return !!modes && modes.length === 1 && modes[0] === 'dark'
-}
-
-/** Solve the roles a theme would get in `mode`, exactly like ThemeContext → themeToCSS. */
-function solveSwatch(theme: ThemeFile | undefined, mode: 'light' | 'dark', overrides?: ThemeOverrides | null): Swatch | null {
+function previewColors(theme: ThemeFile | undefined, dark: boolean, overrides?: ThemeOverrides | null) {
   try {
-    // Same resolution as ThemeContext (resolveTheme(null, overrides) for the default theme), so a theme.json
-    // with only top-level colors previews those colors in dark mode too
     const resolved = resolveTheme(theme ?? null, overrides)
     const scenic = resolved.mode === 'scenic' && !!resolved.backgroundImage
-    const dark = mode === 'dark' || isDarkOnly(theme) || scenic
-    const input = resolveThemeRoleInput(resolved, dark)
+    const input = resolveThemeRoleInput(resolved, dark || scenic)
     const { vars } = deriveThemeRoles(input, backgroundIsDark(input.background) ? 'dark' : 'light')
     return {
       navigator: vars['--surface-navigator'],
-      paper: vars['--surface-paper'],
       text: vars['--text'],
-      tertiary: vars['--text-tertiary'],
       accent: vars['--accent-solid'],
     }
   } catch {
-    // An unparseable theme still gets a tile, just without a preview
-    return null
+    return {
+      navigator: 'var(--surface-navigator)',
+      text: 'var(--text)',
+      accent: 'var(--accent-solid)',
+    }
   }
 }
 
-function ThemeSwatch({ swatch }: { swatch: Swatch | null }) {
-  if (!swatch) {
-    return <span aria-hidden className="block h-[54px] rounded-sm bg-fill-hover" />
-  }
-  return (
-    <span
-      aria-hidden
-      className="relative flex h-[54px] overflow-hidden rounded-sm"
-      style={{ background: swatch.paper }}
-    >
-      <span className="h-full basis-[30%]" style={{ background: swatch.navigator }} />
-      <span className="absolute left-[36%] right-[10%] top-3.5 h-1 rounded-full" style={{ background: swatch.text }} />
-      <span className="absolute left-[36%] right-[30%] top-6 h-1 rounded-full" style={{ background: swatch.tertiary }} />
-      <span className="absolute left-[36%] top-[38px] size-2 rounded-full" style={{ background: swatch.accent }} />
-    </span>
-  )
-}
-
-export function ThemeGrid({
-  value,
-  onValueChange,
-  options,
-  mode,
-  overrides,
-  darkOnlyLabel,
-  'aria-label': ariaLabel,
-  placeholderCount = 0,
-  className,
-}: ThemeGridProps) {
-  const swatches = React.useMemo(
-    () => options.map((option) => solveSwatch(option.theme, mode, overrides)),
-    [options, mode, overrides]
-  )
+export function ThemeGrid({ options, value, onValueChange, mode, overrides, loading }: ThemeGridProps) {
+  const { t } = useTranslation()
+  const choices = useMemo(() => options.map(option => {
+    const modes = option.theme?.supportedModes
+    const darkOnly = modes?.length === 1 && modes[0] === 'dark'
+    return { ...option, darkOnly, colors: previewColors(option.theme, mode === 'dark' || darkOnly, overrides) }
+  }), [options, mode, overrides])
 
   return (
     <div
       role="group"
-      aria-label={ariaLabel}
-      className={cn('grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-2.5', className)}
+      aria-label={t('settings.appearance.colorTheme')}
+      aria-busy={loading}
+      className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-1.5 rounded-xl border border-border bg-raised p-1.5"
     >
-      {options.map((option, index) => {
-        const selected = option.value === value
+      {choices.map(({ value: id, label, darkOnly, colors }) => {
+        const selected = id === value
         return (
           <button
-            key={option.value}
+            key={id}
             type="button"
             aria-pressed={selected}
-            onClick={() => onValueChange(option.value)}
+            onClick={() => onValueChange(id)}
             className={cn(
-              'flex min-w-0 flex-col gap-1.5 rounded-lg p-1.5 text-left',
-              'transition-colors duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant',
-              selected ? 'inset-ring-2 inset-ring-accent-solid' : 'inset-ring inset-ring-border'
+              'flex min-h-10 min-w-0 items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-left text-label-sm font-medium text-foreground',
+              'transition-colors duration-micro focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-solid',
+              selected ? 'border-accent-solid bg-fill-selected' : 'border-border hover:bg-fill-hover'
             )}
           >
-            <ThemeSwatch swatch={swatches[index]} />
-            <span className="flex items-baseline justify-between gap-2 px-0.5 pb-0.5 text-label-sm font-medium text-foreground">
-              <span className="truncate">{option.label}</span>
-              {isDarkOnly(option.theme) && (
-                <span className="shrink-0 font-normal text-tertiary">{darkOnlyLabel}</span>
-              )}
-            </span>
+            <span className="min-w-0 flex-1 wrap-anywhere">{label}</span>
+            {darkOnly && <span className="rounded-full bg-fill-hover px-2 py-0.5 text-xs font-normal text-secondary">{t('settings.appearance.dark')}</span>}
+            {selected ? <Check aria-hidden className="size-4 shrink-0 text-accent-solid" strokeWidth={2.5} /> : !darkOnly && (
+              <span aria-hidden className="flex shrink-0 items-center -space-x-1.5">
+                {[colors.navigator, colors.text, colors.accent].map((color, index) => (
+                  <span key={index} className="size-4 rounded-full border border-border ring-1 ring-raised" style={{ backgroundColor: color }} />
+                ))}
+              </span>
+            )}
           </button>
         )
       })}
-      {Array.from({ length: placeholderCount }, (_, index) => (
-        <div key={`placeholder-${index}`} aria-hidden className="flex min-w-0 flex-col gap-1.5 rounded-lg p-1.5 inset-ring inset-ring-border">
-          <ThemeSwatch swatch={null} />
-          <span className="px-0.5 pb-0.5 text-label-sm">&nbsp;</span>
-        </div>
-      ))}
     </div>
   )
 }
