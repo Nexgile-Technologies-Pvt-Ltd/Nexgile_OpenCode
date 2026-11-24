@@ -709,3 +709,20 @@ describe("an in-page modal (ART-77, #319)", () => {
 		expect(kinds(modal.replace("showModal()", 'showModal(); confirm("Sure?")'))).toEqual(["alert"])
 	})
 })
+
+describe("the UI kit's root", () => {
+	// A real model's sign-in screen (DeepSeek, UI Designer): kit:ui.css and .ui-input, no class="ui"
+	const kit = (body: string, extra = "") =>
+		broken("<main>", `<link rel="stylesheet" href="kit:styles/botanical.css"><link rel="stylesheet" href="kit:ui.css">${body}<main><div class="ui-field"><input class="ui-input"></div><button class="ui-btn ui-btn--primary">Sign in</button>`) + extra
+
+	it("finds a page that uses the kit's classes with no element of class ui", () => {
+		expect(kinds(kit(""))).toEqual(["kitRoot"])
+		expect(textOf(kit(""), "kitRoot")).toContain('(.ui-field; .ui-input; .ui-btn; and 1 more) but no element has class "ui"')
+	})
+
+	it("finds nothing once an element has class ui, a script adds it, or the page uses none of the kit's classes", () => {
+		expect(kinds(kit('<div class="app ui">'))).toEqual([])
+		expect(kinds(kit("", '<script>document.body.classList.add("ui")</script>'))).toEqual([])
+		expect(kinds(broken("<main>", '<link rel="stylesheet" href="kit:ui.css"><main>'))).toEqual([])
+	})
+})

@@ -18,11 +18,14 @@ import { registerAppArtifactExporters } from '../artifact-exporters'
 import { toast } from 'sonner'
 import i18n from 'i18next'
 import { HtmlArtifactRenderer } from './HtmlArtifactRenderer'
+import { AppArtifactRenderer } from './AppArtifactRenderer'
 
 registerDocAndCodeRenderers()
 registerSvgAndMermaidRenderers()
 // html (ART-18): the app's own PageFrame, so it lives here rather than in @nexgile/ui
 registerArtifactRenderer('html', HtmlArtifactRenderer, { label: 'Page', extension: 'html' })
+// app (ART-68): its built page in the same frame; Download gives the TSX
+registerArtifactRenderer('app', AppArtifactRenderer, { label: 'App', extension: 'tsx' })
 registerSlidesAndDataRenderers()
 // Data dashboards follow write_artifact_data (ART-34): registered after the package's, so it wins
 import { registerLiveDataRenderer } from './data-live'

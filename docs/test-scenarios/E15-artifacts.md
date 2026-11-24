@@ -1783,6 +1783,36 @@ What the runs showed: on main the deck is a designed split title slide where the
 - `packages/shared/src/artifacts/__tests__/page-types.test.ts`
 - `apps/electron/e2e/artifacts-app-type.e2e.ts`
 
+## #310 [ART-68] Show app artifacts: viewer, side panel, chat card, gallery thumbnail, a Code tab and a runtime error state
+
+**Status:** open (epic #301, wave 2, lane B). Run on Linux only (no CI: the organisation's Actions billing).
+
+**What is on the branch:** RPC `artifacts:getPage` (`electronAPI.getArtifactPage`) gives the page a version shows: an app's built page (`readArtifactPageContent`, built again when missing) or an html version's content; `{ ok: false, problem }` otherwise (`ArtifactPageResult`, `page-types.ts`). The renderer `AppArtifactRenderer` (apps/electron `renderers/`, registered for `app` with Download as `.tsx`) reads it and hands it to `HtmlArtifactRenderer` with `pageRecord={false}`, so the sandbox, the ART-60 policy, the theme signal, the capability bridge and the form state kept across versions are html's code; the page on screen stays until the next version's is read. A message `nexgile-app-error/v1` from its own frame (`appPageErrorOf`; the source is checked against the box's iframes) shows the error state above the frame (`artifact-app-error`, role alert): the message, **Ask to fix** (the ART-49 RPC with a new selection kind `error`, guard `whole`: nothing held, the turn note `<app_error>` as data with the rule to fix the cause; the coordinator gets the same in words), **Run again** (the frame starts over) and Dismiss; never on a card. A version with no page shows the invalid state with the reason and the TSX. The viewer's header has **Preview / Code** for an app (`artifactSourceLanguage`; icons in the side panel): Code draws the TSX with the code renderer in `tsx`. A Save of the person's edited TSX that does not build keeps the editor and shows the build errors under the edit bar (`artifact-edit-error`); no version is written. `app` is still not a Make something new tile (as the issue says).
+
+| ID | Acceptance criterion or corner | Test |
+|---|---|---|
+| 310.1 | A fixture app opens in the side panel, the chat card and the full viewer from its built page (never its TSX), sandboxed `allow-scripts allow-forms`, and runs | ✅ e2e `artifacts-app-viewer.e2e.ts` |
+| 310.2 | Preview and Code switch (Code: TSX highlighted as tsx); Copy and Download give the `.tsx` source | ✅ e2e `artifacts-app-viewer.e2e.ts`; unit `artifact-view-model.test.ts` › gives an app the Preview / Code switch |
+| 310.3 | An app that throws on a button click shows the error state with the message and Ask to fix; Ask to fix sends a message naming the error, with `<app_error>` in its turn; Run again clears it | ✅ e2e `artifacts-app-viewer.e2e.ts` |
+| 310.4 | Typed form state survives a new version, as for html | ✅ e2e `artifacts-app-viewer.e2e.ts` (the html case stays in `artifacts-editing.e2e.ts`) |
+| 310.5 | The gallery card's thumbnail is captured from the built page | ✅ e2e `artifacts-app-viewer.e2e.ts` (thumbnail of v2, `data-preview="thumbnail"`) |
+| 310.6 | `artifacts:getPage`: an app's built page, an html version's content, `not_a_page` for a doc, a missing page built again, `not_built` when it cannot be | ✅ unit `artifacts-app-page.test.ts` |
+| 310.7 | Ask to fix goes to the owning chat (note, no part held) and the coordinator (fix rule, not the part rule); refused for an html artifact | ✅ unit `artifacts-app-page.test.ts`, `selection.test.ts` › Ask to fix: an app error |
+| 310.8 | Only `nexgile-app-error/v1` with a text is read; the viewer's type equals the page's (`APP_ERROR_MESSAGE_TYPE`) | ✅ unit `page-types.test.ts` › the error an app page posts; `artifacts-app-page.test.ts` |
+| 310.9 | Accessible names on the switch and the error state; axe finds nothing serious in light and dark | ✅ e2e `accessibility.e2e.ts` (viewer, Code, runtime error) and `artifacts-app-viewer.e2e.ts` (panel, viewer, light and dark) |
+| 310.10 | Light and dark screenshots of the viewer, the side panel and the card | On the PR (from `E2E_SCREENSHOT_DIR` of `artifacts-app-viewer.e2e.ts`) |
+| 310.11 | Edit opens the TSX; a Save that does not build shows the errors inline (line and column) and writes no version | ✅ e2e `artifacts-app-viewer.e2e.ts` |
+| 310.12 | macOS and Windows | Not run (no CI) |
+
+**Tests that name this issue**
+
+- `apps/electron/e2e/artifacts-app-viewer.e2e.ts`
+- `apps/electron/e2e/accessibility.e2e.ts`
+- `packages/server-core/src/handlers/rpc/artifacts-app-page.test.ts`
+- `packages/shared/src/artifacts/__tests__/selection.test.ts`
+- `packages/shared/src/artifacts/__tests__/page-types.test.ts`
+- `apps/electron/src/renderer/components/artifacts/__tests__/artifact-view-model.test.ts`
+
 ## #311 [ART-69] `@nexgile/ui`: React components for app artifacts, themed by the twelve design styles
 
 **Status:** open (epic #301). The components live in `packages/ui/src/artifact-app-ui/` and ship as `kit:app/nexgile-ui.mjs` (with `kit:app/nexgile-ui.d.ts`), built by `scripts/artifact-kit-app.ts` like the other app modules and pinned in the manifest. An app imports them as `@nexgile/ui` (`artifactKitAppModuleOf`); they draw the `kit:ui.css` classes, so every design style themes them in light and dark. Recharts stays its own module (`kit:app/recharts.mjs`). `kit:ui.css` gains `ui-popover` and `ui-chart-tip`.

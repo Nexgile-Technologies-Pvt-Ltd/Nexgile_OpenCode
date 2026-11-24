@@ -410,7 +410,10 @@ export interface CrashReportingStatus {
 
 export type WindowVibrancy = 'under-window' | 'mica'
 
+export type BrowserPanelMenuAction = 'reload' | 'copyLink' | 'openExternal' | 'importCookies'
+
 export interface ElectronAPI {
+  showBrowserPanelMenu(x: number, y: number, hasTab: boolean, hasUrl: boolean): Promise<BrowserPanelMenuAction | null>
   // Session management
   getSessions(): Promise<Session[]>
   getUnreadSummary(): Promise<UnreadSummary>
@@ -1700,6 +1703,8 @@ export interface ElectronAPI {
   getArtifact(workspaceId: string, id: string): Promise<import('@nexgile/core/types').ArtifactConfig | null>
   /** The version (current when `n` is left out) with its content, or `{ error: 'unreadable' }` when its files are gone. */
   getArtifactVersion(workspaceId: string, id: string, n?: number): Promise<import('@nexgile/core/types').ArtifactVersionResult>
+  /** ART-68: the page a version of a page artifact shows: an app's built page, an html version's content */
+  getArtifactPage(workspaceId: string, id: string, n?: number): Promise<import('@nexgile/shared/artifacts/page-types').ArtifactPageResult>
   /** ART-20: a render check picture of version `n` (`390-light.jpg`…) as a data: URL, or null. */
   getArtifactCheckPicture(workspaceId: string, id: string, n: number, file: string): Promise<string | null>
   listArtifactVersions(workspaceId: string, id: string): Promise<import('@nexgile/core/types').ArtifactVersion[]>

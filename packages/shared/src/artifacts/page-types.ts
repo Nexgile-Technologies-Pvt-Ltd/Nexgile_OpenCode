@@ -62,3 +62,34 @@ export function pageContentOf(config: { type: ArtifactType }, version: PageVersi
       throw new Error(`A ${config.type} artifact is not a page.`)
   }
 }
+
+/**
+ * Result of `artifacts:getPage` (ART-68, #310): the page a version of a page artifact shows (an
+ * html version's content, an app version's built page), or why there is none to show.
+ */
+export type ArtifactPageResult =
+  | { ok: true; n: number; html: string }
+  | {
+      ok: false
+      n: number
+      /** `not_built`: an app version with no built page that could not be built again; `unreadable`: the version cannot be read; `not_a_page`: the type is not a page. */
+      problem: 'not_built' | 'unreadable' | 'not_a_page'
+      error: string
+    }
+
+/**
+ * The message an app's page posts to the frame's parent when it stops with an error (its error
+ * boundary, an uncaught error or an unhandled rejection): `{ type, message }`. server-core's
+ * `APP_ERROR_MESSAGE_TYPE` (app-build.ts, ART-67) writes it into the page; the viewer reads it here
+ * (ART-68) to show the runtime error state. The two must stay equal (app-build.test.ts checks).
+ */
+export const APP_PAGE_ERROR_MESSAGE_TYPE = 'nexgile-app-error/v1'
+
+/** The error an app's page posted, or null for any other message. The text is cut to 4,000 characters. */
+export function appPageErrorOf(data: unknown): string | null {
+  if (typeof data !== 'object' || data === null) return null
+  const { type, message } = data as { type?: unknown; message?: unknown }
+  if (type !== APP_PAGE_ERROR_MESSAGE_TYPE || typeof message !== 'string') return null
+  const text = message.trim()
+  return text ? text.slice(0, 4000) : null
+}

@@ -12,7 +12,7 @@ export interface PendingArtifactAsk {
   /** The part in words, as the server located it ("line 3", "slide 2 (id \"s2\")"). */
   where: string
   /** The type of selection, for how the change is shown. */
-  kind: 'text' | 'slide' | 'cells' | 'frame'
+  kind: 'text' | 'slide' | 'cells' | 'frame' | 'error'
   at: number
 }
 

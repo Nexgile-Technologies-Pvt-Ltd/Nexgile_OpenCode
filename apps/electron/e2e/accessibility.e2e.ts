@@ -12,6 +12,8 @@ import { E2E_API_KEY, E2E_MODEL, setUpFakeModel, transcriptMessage } from './sup
 import { FAILING_IMPACTS, formatViolations, scanAccessibility, type AxeViolation } from './support/axe'
 import { findSessionDirs } from './support/session-dirs'
 import { showAiAdvanced } from './support/settings-dialog'
+import { openArtifactPage } from './support/artifacts'
+import { APP_COUNTER, APP_ERROR_TEXT } from './support/app-fixtures'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 
@@ -79,6 +81,7 @@ test('main screens have no serious or critical accessibility violations', async 
   await expect(transcriptMessage(window, 'Here is the answer.')).toBeVisible({ timeout: 60_000 })
   await report.scan('Chat with a reply')
 
+
   // Search palette.
   await window.keyboard.press(`${MOD}+k`)
   await expect(window.getByRole('listbox', { name: 'Results' })).toBeVisible()
@@ -128,6 +131,26 @@ test('main screens have no serious or critical accessibility violations', async 
   await expect(window.getByTestId('problems-view').getByTestId('problems-item')).toBeVisible({ timeout: 90_000 })
   await report.scan('Problems')
 
+  // An app artifact (ART-68): the viewer with its Preview / Code switch, the Code view, and the
+  // runtime error state above the frame
+  const appId = await window.evaluate(async (content) => {
+    const api = (globalThis as unknown as { electronAPI: Record<string, (...args: any[]) => Promise<any>> }).electronAPI
+    const [workspace] = await api.getWorkspaces()
+    const made = await api.createArtifact(workspace.id, { type: 'app', name: 'Click counter', description: 'A counter.', icon: 'app', content })
+    return made.id as string
+  }, APP_COUNTER)
+  const appView = await openArtifactPage(window, appId)
+  const appFrame = appView.frameLocator('[data-artifact-app] iframe[name^="nexgile-artifact-"]')
+  await expect(appFrame.locator('h1')).toHaveText('Counter', { timeout: 30_000 })
+  await report.scan('App artifact viewer', '[data-testid="artifact-view"]')
+  await appView.getByTestId('artifact-view-code').click()
+  await expect(appView.locator('[data-artifact-code][data-highlighted="true"]')).toBeVisible({ timeout: 15_000 })
+  await report.scan('App artifact viewer: Code', '[data-testid="artifact-view"]')
+  await appView.getByTestId('artifact-view-preview').click()
+  await appFrame.getByRole('button', { name: 'Break it' }).click()
+  await expect(appView.getByTestId('artifact-app-error')).toBeVisible({ timeout: 15_000 })
+  await report.scan('App artifact viewer: runtime error', '[data-testid="artifact-view"]')
+
   // Every Settings page.
   await window.getByRole('button', { name: 'Settings' }).first().click()
   const nav = window.getByRole('dialog').getByRole('navigation', { name: 'Settings' })
@@ -143,7 +166,8 @@ test('main screens have no serious or critical accessibility violations', async 
 
   await testInfo.attach('accessibility.txt', { body: `Screens: ${report.screens.join(', ')}\n\n${report.text() || 'No serious or critical violations.'}`, contentType: 'text/plain' })
   expect(report.failed, report.text()).toBe(false)
-  expect(pageErrors).toEqual([])
+  // The app artifact's Break it throws on purpose inside its frame; nothing else may
+  expect(pageErrors.filter(error => error.message !== APP_ERROR_TEXT)).toEqual([])
 })
 
 test('the core chat flow works from the keyboard alone', async ({ launch }) => {
