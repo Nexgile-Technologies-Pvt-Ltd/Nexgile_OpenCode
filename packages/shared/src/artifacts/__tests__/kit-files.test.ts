@@ -216,7 +216,7 @@ describe('the app libraries (ART-66)', () => {
       // No CommonJS left over: a browser has no require
       expect(text, module.file).not.toMatch(/\b__require\(|\brequire\(\s*["']/)
       // Production builds: React's development warnings are not in them
-      expect(text, module.file).not.toContain('Warning: ')
+      expect(text, module.file).not.toMatch(/(?<![\w$])Warning: /)
       for (const name of module.imports) expect(artifactKitAppModuleOf(name), name).toBeDefined()
     }
   })

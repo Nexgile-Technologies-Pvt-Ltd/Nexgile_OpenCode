@@ -6,6 +6,7 @@
 import { spawn } from "bun";
 import { copyFileSync, existsSync, readFileSync, statSync, mkdirSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
+import { buildAppBuildWorker } from "./build/app-build-worker";
 import { EDITION_MARKER_FILE, editionBunDefineArgs, editionDefineFlag, editionMarker, resolveBuildEdition, type BuildEdition } from "./build/edition";
 
 const ROOT_DIR = join(import.meta.dir, "..");
@@ -306,6 +307,11 @@ async function main(): Promise<void> {
 
   // Tool-script sandbox worker + wasm (Call MCP tools as code, MCP-09)
   await buildCodemodeRuntime();
+
+  // The app artifact compiler's worker + esbuild.wasm (ART-67), beside main.cjs
+  console.log("🧩 Building the app compiler worker...");
+  await buildAppBuildWorker(DIST_DIR);
+  console.log("✅ App compiler worker built");
 
   const buildDefines = [...getBuildDefines(), editionDefineFlag(edition)];
 

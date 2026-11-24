@@ -1740,7 +1740,7 @@ What the runs showed: on main the deck is a designed split title slide where the
 | 307.2 | `isPageType` and `pageContentOf` have unit tests; no `type === 'html'` / `!== 'html'` check is left in `packages/server-core/src/artifacts`, `packages/shared/src/artifacts` or `apps/electron/src/main/artifact-*` without a comment. | ✅ `packages/shared/src/artifacts/__tests__/page-types.test.ts`; `artifact-app-type.test.ts` › no html-only check without a word on app (scans the three folders) |
 | 307.3 | Settings → Artifacts lists App as Beta; turning it off removes `app` from the types a session may make, through the allowed-types path. | ✅ `apps/electron/e2e/artifacts-app-type.e2e.ts` (Beta row, keyboard switch, `typesOff: ['app']`, the next chat's prompt leaves `app` out and `create_artifact` is refused naming Types allowed); `artifact-app-type.test.ts` › App is Beta, and an organisation that lists allowed types without it turns it off |
 | 307.4 | Every existing artifacts test passes. | ✅ unit suites of shared, server-core, ui, session-tools-core and electron. Tests that count the types (10 → 11) or list the Beta types were updated; `tool-callbacks.test.ts` writes v1 of every type but `app`, which is refused until ART-67 |
-| 307.5 | Corner: `create_artifact { type: "app" }` with content refuses with "The app type is not available yet"; with no content it returns the guide. | ✅ `tool-callbacks.test.ts` › refuses an app with content until its compiler lands; `artifacts-app-type.e2e.ts` (turned on again, the scripted model is refused and nothing is written) |
+| 307.5 | Corner: `create_artifact { type: "app" }` with content refuses with "The app type is not available yet"; with no content it returns the guide. | Superseded by ART-67 (#309): an app is built when it is saved (rows 309.x). With no content it still returns the guide (`tool-callbacks.test.ts` › gives the app guide without content and writes nothing) |
 | 307.6 | Corner: an app version's built page lives at `built/v<n>.html`, is pruned with its version and deleted with the artifact; an app with no built page reads as "not built". | ✅ `page-types.test.ts` › built pages in the store |
 | 307.7 | Corner: an app exports its own file as `.tsx` (export menu label, policy check, file name), copies its source, and edits as TypeScript with no live preview. | ✅ `artifact-app-type.test.ts` › an app exports its own file as .tsx |
 
@@ -1750,6 +1750,38 @@ What the runs showed: on main the deck is a designed split title slide where the
 - `apps/electron/src/main/__tests__/artifact-app-type.test.ts`
 - `packages/shared/src/artifacts/__tests__/page-types.test.ts`
 - `packages/server-core/src/artifacts/__tests__/tool-callbacks.test.ts`
+
+## #309 [ART-67] Compile on save: an app's TSX becomes one sandboxed page, and errors go back to the agent
+
+**Status:** open (epic #301, wave 2, lane A). Linux only.
+
+**What is on the branch:** `packages/server-core/src/artifacts/app-build.ts` `buildAppArtifact(tsx)` bundles the TSX with esbuild-wasm 0.25.12 in a worker thread (`app-build-worker.ts`; esbuild-wasm's browser entry with `worker: false`, because its Node entry spawns `node`, which a packaged app does not have) against the kit's app modules only (`artifactKitAppModuleOf`, read through the kit store). The source rules are browser-safe in `packages/shared/src/artifacts/app-source.ts`: the allowlist (`react`, `lucide-react`, `recharts`, `@nexgile/ui`, `@nexgile/artifact`, plus `react/jsx-runtime`, `react-dom`, `react-dom/client`), 300 KB of TSX, a default export, `// @style <id>` at the top (default Studio). The page links `kit:styles/<style>.css` and `kit:ui.css`, has `<body class="ui"><div id="root">` and the bundle as one inline script; the entry renders the default export in an error boundary that shows a designed panel, logs to the console and posts `nexgile-app-error/v1` to the parent. `ArtifactService.create`/`update` build before the store is touched (refusal `ArtifactAppBuildError`), check the built page for credentials (ART-23) and write `built/v<n>.html`; restore and duplicate copy the built page; `readArtifactPageContent` builds a missing one again (`setArtifactPageBuilder`). `scripts/build/app-build-worker.ts` writes `app-build-worker.mjs` and `esbuild.wasm` beside `main.cjs` (production and dev builds); packaging fails without them.
+
+**Measured (Linux container, this branch):** counter app 0.8 to 1.5 s for the first build (worker start and wasm compile included); the 400-line app with Recharts and 20 icons 0.86 s once the worker runs; built page about 1.2 MB, most of it the kit's Lucide and Recharts modules, which are not tree-shaken (the ART-66 modules are minified without pure annotations).
+
+| ID | Acceptance criterion or corner | Test |
+|---|---|---|
+| 309.1 | A counter app builds: style and ui.css from the kit, a root, one inline script | ✅ unit `app-build.test.ts` › builds a counter app into one page |
+| 309.2 | An import of `axios` is refused naming the allowlist, with its line and column; an unused import, a file, an address and a subpath are refused too; a type-only import is not | ✅ unit `app-build.test.ts` › refuses an import of axios…; › refuses an unused import too… |
+| 309.3 | A syntax error returns its line and column and the source lines around it | ✅ unit `app-build.test.ts` › returns a syntax error with its line and column… |
+| 309.4 | `react/jsx-runtime` resolves | ✅ unit `app-build.test.ts` › resolves react/jsx-runtime to the kit React |
+| 309.5 | The output holds no http, https or `//` address outside a string literal | ✅ unit `app-build.test.ts` › outputs no http, https or // address outside a string literal (TypeScript AST of the bundle) |
+| 309.6 | A 400-line app with Recharts and 20 icons builds in under 3 s (timed in the test log) | ✅ unit `app-build.test.ts` › builds a 400-line app… (0.86 s here) |
+| 309.7 | The built page renders in a sandboxed frame with the ART-60 policy and no network | ✅ unit `app-build.test.ts` › renders the app, keeps state, and loads nothing (Chromium, offline, `allow-scripts` only) |
+| 309.8 | A runtime error shows the error panel, reaches the console and is posted to the parent | ✅ unit `app-build.test.ts` › shows an error panel… |
+| 309.9 | A broken app goes back to the model, its fix in the next call is the one version, with its built page | ✅ unit `tool-callbacks.test.ts` › builds an app on save…; e2e `artifacts-app-type.e2e.ts` (fake model: broken, refused with line 4, fixed, one version, `built/v1.html`) |
+| 309.10 | `update_artifact` edits apply to the TSX and build v2; an edit that adds a refused import writes nothing | ✅ unit `tool-callbacks.test.ts` › builds an app on save… |
+| 309.11 | Content check: no default export, an html page, an unknown `@style` | ✅ unit `page-types.test.ts` › the app content check (ART-67) |
+| 309.12 | An allowed name whose kit module has not shipped (`@nexgile/ui` before ART-69, `@nexgile/artifact` before ART-70) | ✅ unit `app-build.test.ts` › refuses an allowed name whose kit module is not in this build yet |
+| 309.13 | The worker and wasm in the packaged app on Linux, macOS and Windows | Packaging check `verifyPackagedArtifactKit` fails without them; the built `.mjs` was run under plain Node 22 here. macOS and Windows not run (no CI) |
+| 309.14 | An app keeps only the Lucide icons it uses (two icons add a few KB, not about 480 KB), and `icons` from `lucide-react` still works | ✅ unit `app-build.test.ts` › keeps only the icons an app uses, and still answers Lucide's icons map |
+
+**Tests that name this issue**
+
+- `packages/server-core/src/artifacts/__tests__/app-build.test.ts`
+- `packages/server-core/src/artifacts/__tests__/tool-callbacks.test.ts`
+- `packages/shared/src/artifacts/__tests__/page-types.test.ts`
+- `apps/electron/e2e/artifacts-app-type.e2e.ts`
 
 ## #311 [ART-69] `@nexgile/ui`: React components for app artifacts, themed by the twelve design styles
 

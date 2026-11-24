@@ -76,7 +76,7 @@ Make an artifact when the person asks for one, and without being asked when this
 | `sheet` | A table people sort, filter and calculate with | Sheet JSON |
 | `data` | A dashboard that refreshes: KPIs, charts and tables bound to a source, a file or data the agent keeps writing | Dashboard JSON plus its data |
 | `whiteboard` | Stickies, shapes and connectors to think on (Beta) | Whiteboard JSON |
-| `app` | A React app with state, several views or real interaction (Beta, not available yet: make an `html` page) | One TSX module, built into a page when saved |
+| `app` | A React app with state, several views or real interaction (Beta) | One TSX module, built into a page when saved |
 
 A doc is Markdown. Everything else that is designed is HTML or one of the typed formats. A dashboard from numbers in the request, KPI cards, a header or a web page is an html page on a designed template (see Design styles and templates): it looks finished and is laid out for its content. So is a report built on figures and findings (research, an audit, a post-mortem, a project status): it starts from `report-findings` or `report-status`. A doc is for writing the person will keep editing as text. Use `data` when the numbers will refresh. A Markdown document the person shares and asks to make into a page becomes a designed HTML page, never the Markdown copied into one.
 

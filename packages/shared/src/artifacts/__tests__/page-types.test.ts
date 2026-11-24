@@ -8,7 +8,6 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { ARTIFACT_TYPES, type ArtifactProvenance } from '@nexgile/core/types'
 import {
-  APP_TYPE_NOT_AVAILABLE,
   ArtifactPageNotBuiltError,
   PAGE_ARTIFACT_TYPES,
   builtPageFileName,
@@ -79,11 +78,15 @@ describe('pageContentOf', () => {
   })
 })
 
-describe('the app type until its compiler lands', () => {
-  it('refuses app content with "not available yet"', async () => {
-    const check = await validateArtifactContent('app', TSX)
-    expect(check).toEqual({ ok: false, message: APP_TYPE_NOT_AVAILABLE })
-    expect(APP_TYPE_NOT_AVAILABLE.startsWith('The app type is not available yet')).toBe(true)
+describe('the app content check (ART-67)', () => {
+  it('passes a TSX module with a default export; the compiler checks its syntax and imports', async () => {
+    expect(await validateArtifactContent('app', TSX)).toEqual({ ok: true })
+  })
+
+  it('refuses an app with no default export, an html page and an unknown style', async () => {
+    expect(await validateArtifactContent('app', 'export function App() { return null }')).toMatchObject({ ok: false, message: expect.stringContaining('no default export') })
+    expect(await validateArtifactContent('app', '<!doctype html><html></html>')).toMatchObject({ ok: false, message: expect.stringContaining('not an app') })
+    expect(await validateArtifactContent('app', `// @style neon\n${TSX}`)).toMatchObject({ ok: false, message: expect.stringContaining('"neon"') })
   })
 })
 

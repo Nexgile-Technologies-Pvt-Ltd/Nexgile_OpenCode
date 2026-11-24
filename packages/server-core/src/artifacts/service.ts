@@ -43,9 +43,12 @@ import {
   listArtifactVersions,
   patchArtifactConfig,
   readArtifactConfig,
+  readArtifactBuiltPage,
   readArtifactVersion,
   restoreArtifactVersion,
+  setArtifactPageBuilder,
   updateArtifact,
+  writeArtifactBuiltPage,
   type ArtifactTextEdit,
   type ArtifactWriteResult,
   type StoreWriteOptions,
@@ -88,6 +91,24 @@ import {
 } from '@nexgile/shared/pages';
 import { resolveArtifactProvenance, userArtifactProvenance, type ArtifactSessionFacts } from './provenance';
 import { hiddenStatusBoardId } from '../threads/status-board-id';
+import { ArtifactAppBuildError, buildAppArtifact, type AppBuildResult } from './app-build';
+
+// ART-67: an app version whose built page is missing is built again where it is read
+setArtifactPageBuilder(async (source) => {
+  const built = await buildAppArtifact(source);
+  return built.ok ? built.html : null;
+});
+
+/**
+ * An app's TSX built into its page before its version is written (ART-67); a build that fails refuses
+ * the write with the errors, and the built page is checked for credentials like the source (ART-23).
+ */
+async function buildAppPage(content: string, id?: string): Promise<Extract<AppBuildResult, { ok: true }>> {
+  const built = await buildAppArtifact(content);
+  if (!built.ok) throw new ArtifactAppBuildError(built.errors);
+  assertNoSecretInContent(built.html, id ? 'update' : 'create', id);
+  return built;
+}
 
 /** The workspace an artifact call works in. */
 export interface ArtifactWorkspace {
@@ -441,6 +462,7 @@ export class ArtifactService {
     // the name and description included: lists, cards and shares show them
     assertNoSecretInMeta(input, 'create');
     assertNoSecretInContent(input.content, 'create');
+    const built = input.type === 'app' ? await buildAppPage(input.content) : null;
     const { provenance, owner } = writer.facts
       ? resolveArtifactProvenance(writer.facts, writer.kind)
       : userArtifactProvenance();
@@ -461,6 +483,7 @@ export class ArtifactService {
       author: writer.kind,
     };
     const written = await createArtifact(workspace.rootPath, storeInput);
+    if (built) await writeArtifactBuiltPage(workspace.rootPath, written.config.id, written.version.n, built.html);
     this.emit(workspace.id, written.config.id, written.version.n, 'created', written.config);
     return written;
   }
@@ -512,13 +535,20 @@ export class ArtifactService {
     assertArtifactId(id);
     // ART-23: the whole new version, or each edit's new text, before the store is touched
     if (input.content !== undefined) assertNoSecretInContent(input.content, 'update', id);
+    let next = input.content;
     if (input.edits !== undefined) {
       assertNoSecretInEdits(input.edits, id);
       // Two edits, or an edit and the base, can put a key together that no one edit holds
       const base = await readArtifactVersion(workspace.rootPath, id, input.base).catch(() => null);
       const applied = base && Array.isArray(input.edits) ? applyTextEdits(base.content, input.edits) : null;
-      if (base && applied?.ok) assertNoNewSecretAfterEdits(base.content, applied.content, id);
+      if (base && applied?.ok) {
+        assertNoNewSecretAfterEdits(base.content, applied.content, id);
+        next = applied.content;
+      }
     }
+    // ART-67: an app's next version is built first; edits that do not apply are left for the store to refuse
+    const config = next !== undefined ? await readArtifactConfig(workspace.rootPath, id).catch(() => null) : null;
+    const built = config?.type === 'app' && next !== undefined && input.base === config.currentVersion ? await buildAppPage(next, id) : null;
     const written = await updateArtifact(workspace.rootPath, id, {
       base: input.base,
       ...(input.content !== undefined ? { content: input.content } : {}),
@@ -529,6 +559,7 @@ export class ArtifactService {
       changeNote: input.changeNote,
       ...(input.check ? { check: input.check } : {}),
     }, this.storeOptions());
+    if (built) await writeArtifactBuiltPage(workspace.rootPath, id, written.version.n, built.html);
     this.emit(workspace.id, id, written.version.n, 'updated', written.config);
     await this.pageFollows(workspace, id);
     return written;
@@ -550,6 +581,8 @@ export class ArtifactService {
       ...(base !== undefined ? { base } : {}),
     }, this.storeOptions());
     if (written.restored) {
+      // ART-67: the restored version's page is the one it was built into (or is built again when read)
+      if (written.config.type === 'app') await this.copyBuiltPage(workspace, id, n, id, written.version.n);
       this.emit(workspace.id, id, written.version.n, 'updated', written.config);
       await this.pageFollows(workspace, id);
     }
@@ -764,8 +797,15 @@ export class ArtifactService {
       author: 'user',
       changeNote: `Copy of "${source.name}" version ${current.version.n}`,
     });
+    if (source.type === 'app') await this.copyBuiltPage(workspace, id, current.version.n, written.config.id, 1);
     this.emit(workspace.id, written.config.id, 1, 'created', written.config);
     return written.config;
+  }
+
+  /** Keeps the built page of one app version as another's (restore, duplicate); a missing one is built when read. */
+  private async copyBuiltPage(workspace: ArtifactWorkspace, fromId: string, fromN: number, toId: string, toN: number): Promise<void> {
+    const html = await readArtifactBuiltPage(workspace.rootPath, fromId, fromN);
+    if (html !== null) await writeArtifactBuiltPage(workspace.rootPath, toId, toN, html).catch(() => undefined);
   }
 
   /** Tells open views an html or data artifact's live data changed (write_artifact_data); no new version. */

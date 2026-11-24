@@ -4,7 +4,7 @@
  * `app` folder with `verifyPackagedArtifactKit`; this tests that check and that every platform calls it.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { appendFileSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync } from 'fs'
+import { appendFileSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join, resolve } from 'path'
 import yaml from 'js-yaml'
@@ -29,6 +29,9 @@ async function packagedApp(): Promise<{ app: string; kit: string }> {
     copyFileSync(join(ROOT, 'node_modules', ...entry.copiedFrom!.split('/')), to)
   }
   await writeAppModules(kit)
+  // ART-67: the app compiler's worker and wasm beside main.cjs (scripts/build/app-build-worker.ts)
+  writeFileSync(join(app, 'dist', 'app-build-worker.mjs'), '// worker\n')
+  writeFileSync(join(app, 'dist', 'esbuild.wasm'), new Uint8Array([0, 97, 115, 109]))
   return { app, kit }
 }
 
@@ -49,6 +52,12 @@ describe('the packaged artifact kit', () => {
     expect(() => verifyPackagedArtifactKit(app)).toThrow(/the packaged artifact kit is incomplete/)
   }, 30_000)
 
+  it('fails when the app compiler is missing (ART-67)', async () => {
+    const { app } = await packagedApp()
+    unlinkSync(join(app, 'dist', 'esbuild.wasm'))
+    expect(() => verifyPackagedArtifactKit(app)).toThrow(/the app compiler's esbuild\.wasm is missing/)
+  }, 30_000)
+
   it('fails when there is no kit', () => {
     expect(() => verifyPackagedArtifactKit(join(work, 'nothing'))).toThrow(/no artifact kit at/)
   })
@@ -65,7 +74,7 @@ describe('the packaged artifact kit', () => {
     expect(config.files).toContain('dist/**/*')
     expect(config.asar).toBe(false)
     for (const rule of config.files.filter(item => item.startsWith('!'))) {
-      expect(rule, rule).not.toMatch(/mjs|artifact-kit|dist\/resources\/?\*/)
+      expect(rule, rule).not.toMatch(/mjs|wasm|artifact-kit|dist\/resources\/?\*/)
     }
   })
 })
