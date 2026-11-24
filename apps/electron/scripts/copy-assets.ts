@@ -88,4 +88,19 @@ try {
     copyFileSync(from, to);
   }
   console.log(`✓ Copied ${copied.length} artifact kit files (KaTeX, Mermaid) → dist/resources/artifact-kit/`);
+
+  // The React libraries for app artifacts (ART-66, #308): built from the installed packages with esbuild
+  // (scripts/artifact-kit-app.ts), one ES module each, checked against the manifest's sha256 like the
+  // copied files. A mismatch fails the build: the kit: protocol would refuse the file at run time.
+  const { writeAppModules, ARTIFACT_KIT_APP_ESBUILD } = await import('../../../scripts/artifact-kit-app.ts');
+  const built = await writeAppModules(kitDir);
+  for (const module of built) {
+    const entry = manifest.files.find(item => item.file === module.file);
+    if (!entry || entry.sha256 !== module.sha256) {
+      console.error(`✗ artifact kit: ${module.file} built from ${module.library.package} ${module.library.version} with esbuild ${ARTIFACT_KIT_APP_ESBUILD} has sha256 ${module.sha256}, the manifest says ${entry?.sha256 ?? 'nothing'}. Run bun run artifacts:app-kit and commit the manifest with the dependency.`);
+      process.exit(1);
+    }
+  }
+  const kilobytes = built.reduce((sum, module) => sum + module.bytes.length, 0) / 1024;
+  console.log(`✓ Built ${built.length} artifact kit app modules (React, ReactDOM, Lucide, Recharts; ${kilobytes.toFixed(0)} KB) → dist/resources/artifact-kit/app/`);
 }

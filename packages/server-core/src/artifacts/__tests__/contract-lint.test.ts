@@ -673,3 +673,39 @@ describe("rows a page keeps", () => {
 		expect(kinds(`${CLEAN}<form><input></form>`)).not.toContain("rows")
 	})
 })
+
+describe("icons (ART-63, #305)", () => {
+	const ICONS = '<p><i data-lucide="zap" aria-hidden="true"></i> Fast <i data-lucide="circle-check"></i> Done</p>'
+	const withIcons = (head: string, script: string, icons = ICONS) => broken("<main>", `${head}<main>${icons}`).replace("</main>", `</main>${script}`)
+
+	it("finds nothing on a page that loads kit:icons.js, calls createIcons() and names real icons", () => {
+		expect(kinds(withIcons('<script src="kit:icons.js"></script>', "<script>lucide.createIcons()</script>"))).toEqual([])
+	})
+
+	it("finds icons on a page that does not load the kit's Lucide, or never draws them", () => {
+		expect(textOf(withIcons("", "<script>lucide.createIcons()</script>"), "icons")).toContain('the page has 2 <i data-lucide> but does not load <script src="kit:icons.js"></script>')
+		expect(textOf(withIcons('<script src="kit:icons.js"></script>', ""), "icons")).toContain("never calls lucide.createIcons()")
+	})
+
+	it("names an icon the set lacks and the closest real one", () => {
+		const page = withIcons(
+			'<script src="kit:icons.js"></script>',
+			"<script>lucide.createIcons()</script>",
+			'<i data-lucide="arrowRight"></i><i data-lucide="rocket-ship"></i><i data-lucide="rocket-ship"></i><i data-lucide="users"></i>',
+		)
+		expect(kinds(page)).toEqual(["icons"])
+		expect(textOf(page, "icons")).toContain('2 icon names are not in the kit\'s Lucide, so they draw nothing: "arrowRight" (closest: "arrow-right"); "rocket-ship" (closest: "rocket")')
+		expect(isBlockingFinding(lintPageContract(page)[0]!)).toBe(false)
+	})
+})
+
+describe("an in-page modal (ART-77, #319)", () => {
+	it("allows <dialog> opened with showModal() and closed with close(), and still finds alert, confirm and prompt", () => {
+		const modal = broken(
+			"</main>",
+			'<button type="button" id="open">Open</button><dialog id="d" class="ui-modal"><form method="dialog"><button>Close</button></form></dialog></main><script>document.getElementById("open").addEventListener("click", () => document.getElementById("d").showModal()); document.getElementById("d").close()</script>',
+		)
+		expect(kinds(modal)).toEqual([])
+		expect(kinds(modal.replace("showModal()", 'showModal(); confirm("Sure?")'))).toEqual(["alert"])
+	})
+})

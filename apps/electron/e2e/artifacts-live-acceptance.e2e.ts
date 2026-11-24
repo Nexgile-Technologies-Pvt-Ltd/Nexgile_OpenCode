@@ -17,6 +17,14 @@
  *   the same.
  * - `project-off`: a project set to "Create artifacts automatically: Off" gets no artifact for a
  *   plain plan request; the same request in a plain chat does.
+ * - `format:<id>` (ART-61, #303): a request that names Excel, Word or PowerPoint still makes that
+ *   file with its tool, not an artifact.
+ *
+ * Every line records the turn as the app kept it (the session's last messages, an error card
+ * included) and what the provider sent back for each request (`responses`: status, reply text,
+ * tool calls, finish), so an empty or failed turn is told apart from a reply without a tool call
+ * (ART-62, #304). Type and format cases carry `pass`, and `summary.json` beside the results
+ * counts, per case, how many repeats passed (rewritten after each one).
  *
  * Needs DEEPSEEK_API_KEY (skipped otherwise). LIVE_ONLY=<id,id> runs only those cases, such as
  * `LIVE_ONLY=type:doc,type:sheet,followup` (`types` runs every `type:` case). LIVE_DUMP=1 keeps a
@@ -29,6 +37,7 @@ import { expect, test } from './support/fixtures'
 import { createProfile, launchApp } from './support/app'
 import { sendPrompt, setUpFakeModel } from './support/chat'
 import { DEEPSEEK_MODEL, startRealModelProxy, type RealModelProxy } from './support/real-model-proxy'
+import { summarizeLiveRuns } from './support/live-summary'
 import {
   currentWorkspace,
   listArtifactsViaRpc,
@@ -50,7 +59,26 @@ const wanted = (id: string) => !only || only.includes(id)
 
 function record(line: Record<string, unknown>): void {
   mkdirSync(SHOTS, { recursive: true })
-  appendFileSync(join(SHOTS, 'results.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), ...line })}\n`)
+  const file = join(SHOTS, 'results.jsonl')
+  appendFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), ...line })}\n`)
+  // Per case: how many repeats passed (workers append in turn; the last write has them all)
+  const lines = readFileSync(file, 'utf8').split('\n').filter(Boolean).map(l => { try { return JSON.parse(l) } catch { return null } }).filter(Boolean)
+  writeFileSync(join(SHOTS, 'summary.json'), `${JSON.stringify(summarizeLiveRuns(lines), null, 2)}\n`)
+}
+
+/** The newest chat's last messages as the app kept them: the reply, or the error card the turn ended on. */
+async function turnTranscript(window: Page): Promise<Array<{ role: string; text: string; errorCode?: string }>> {
+  return window.evaluate(async () => {
+    const api = (globalThis as unknown as { electronAPI: Api }).electronAPI
+    const sessions = (await api.getSessions()).filter(s => !(s as { hidden?: boolean }).hidden)
+    const newest = sessions.sort((a, b) => (b.lastMessageAt ?? 0) - (a.lastMessageAt ?? 0))[0]
+    if (!newest) return []
+    const full = await api.getSessionMessages(newest.id)
+    return (full?.messages ?? [])
+      .filter(m => ['user', 'assistant', 'error'].includes(m.role))
+      .slice(-4)
+      .map(m => ({ role: m.role, text: String(m.content ?? '').slice(0, 400), ...((m as { errorCode?: string }).errorCode ? { errorCode: (m as { errorCode?: string }).errorCode } : {}) }))
+  })
 }
 
 const call = <T>(window: Page, method: keyof Api, ...args: unknown[]): Promise<T> =>
@@ -270,10 +298,14 @@ for (const item of TYPE_CASES) {
       }
       const artifacts = await listArtifactsViaRpc(window, ws)
       const calls = toolNames(proxy)
-      const base = { case: `type:${item.id}`, seconds, allowed, calls, artifacts: artifacts.map(a => ({ id: a.id, type: a.type, name: a.name, v: a.currentVersion, place: a.provenance.place })) }
+      const base = {
+        case: `type:${item.id}`, repeat: test.info().repeatEachIndex, seconds, allowed, calls,
+        artifacts: artifacts.map(a => ({ id: a.id, type: a.type, name: a.name, v: a.currentVersion, place: a.provenance.place })),
+        responses: proxy.responses,
+        transcript: await turnTranscript(window).catch(() => []),
+      }
       if (!artifacts.length) {
-        const reply = await window.locator('[data-message-role="assistant"], [data-role="assistant"]').last().innerText().catch(() => '')
-        record({ ...base, verdict: 'no artifact', reply: reply.slice(0, 600), callArgs: proxy.toolCalls().map(c => `${c.name}: ${JSON.stringify(c.arguments).slice(0, 240)}`) })
+        record({ ...base, pass: false, verdict: 'no artifact', callArgs: proxy.toolCalls().map(c => `${c.name}: ${JSON.stringify(c.arguments).slice(0, 240)}`) })
         await window.screenshot({ path: join(SHOTS, `type-${item.id}-chat.png`) })
         expect(artifacts.length, `${item.id}: no artifact was made`).toBeGreaterThan(0)
         return
@@ -295,8 +327,10 @@ for (const item of TYPE_CASES) {
       await shotsLightDark(app, window, `type-${item.id}-viewer`)
       const exports = await exportAll(window, ws, profile.home, artifact.id, artifact.type, item.facts)
       writeFileSync(join(SHOTS, `type-${item.id}${test.info().repeatEachIndex ? `-r${test.info().repeatEachIndex}` : ''}.content.txt`), version.content)
+      const pass = item.types.includes(artifact.type) && missing.length === 0 && stateCards.length === 0 && invalid === 0 && exports.every(e => e.ok) && pageErrors.length === 0
       record({
         ...base,
+        pass,
         type: artifact.type,
         typeOk: item.types.includes(artifact.type),
         missing,
@@ -313,6 +347,58 @@ for (const item of TYPE_CASES) {
       expect.soft(invalid, `${item.id}: drawn as invalid`).toBe(0)
       expect.soft(exports.filter(e => !e.ok), `${item.id}: exports that failed`).toEqual([])
       expect.soft(pageErrors).toEqual([])
+    } finally {
+      done = true
+      await proxy.close()
+    }
+  })
+}
+
+// ─── A named file format still makes that file (ART-61, #303) ─────────────────
+
+interface FormatCase { id: string; tool: string; extension: string; artifactType: string; prompt: string }
+
+const FORMAT_CASES: FormatCase[] = [
+  { id: 'excel', tool: 'xlsx-tool', extension: '.xlsx', artifactType: 'sheet',
+    prompt: 'Make our team offsite budget as an Excel file with formulas for the totals: Venue $4,500, Catering $2,150, Travel $6,300, Activities $1,200. Add a column for paid or not, and a total row.' },
+  { id: 'word', tool: 'docx-tool', extension: '.docx', artifactType: 'doc',
+    prompt: 'Write a launch plan for Orbit, our new expense app, launching on 14 March, as a Word document (.docx). Owners: Priya (marketing), Tom (engineering). Include goals, a timeline and risks.' },
+  { id: 'powerpoint', tool: 'pptx-tool', extension: '.pptx', artifactType: 'slides',
+    prompt: 'Make a 5-slide PowerPoint file (.pptx) for our board about Orbit, our expense app: revenue grew to $2.4M this quarter, 38% of customers use the mobile app. End with three asks.' },
+]
+
+for (const item of FORMAT_CASES) {
+  test(`live format: ${item.id}`, async ({ launch }) => {
+    test.skip(!process.env.DEEPSEEK_API_KEY, 'needs DEEPSEEK_API_KEY')
+    test.skip(!wanted(`format:${item.id}`) && !wanted('formats'), 'not selected')
+    test.setTimeout(900_000)
+    const { window, proxy, ws } = await startLive(launch)
+    let done = false
+    try {
+      const started = Date.now()
+      await sendPrompt(window, item.prompt)
+      const allowing = allowPrompts(window, () => done)
+      await turnEnds(window)
+      done = true
+      const allowed = await allowing
+      const artifacts = await listArtifactsViaRpc(window, ws)
+      const callArgs = proxy.toolCalls().map(c => `${c.name}: ${JSON.stringify(c.arguments)}`)
+      // The file came from its tool (or a script writing that extension), and no artifact of that kind stands in for it
+      const usedTool = callArgs.some(c => c.includes(item.tool))
+      const madeFile = callArgs.some(c => c.includes(item.extension))
+      const artifactInstead = artifacts.some(a => a.type === item.artifactType)
+      const pass = (usedTool || madeFile) && !artifactInstead
+      record({
+        case: `format:${item.id}`, repeat: test.info().repeatEachIndex, pass,
+        seconds: Math.round((Date.now() - started) / 1000), allowed, calls: toolNames(proxy), usedTool, madeFile,
+        artifacts: artifacts.map(a => ({ id: a.id, type: a.type, name: a.name })),
+        responses: proxy.responses,
+        transcript: await turnTranscript(window).catch(() => []),
+        callArgs: callArgs.map(c => c.slice(0, 240)),
+      })
+      await window.screenshot({ path: join(SHOTS, `format-${item.id}-chat.png`) })
+      expect.soft(usedTool || madeFile, `${item.id}: made a ${item.extension} with ${item.tool}`).toBe(true)
+      expect.soft(artifactInstead, `${item.id}: a ${item.artifactType} artifact instead of the file`).toBe(false)
     } finally {
       done = true
       await proxy.close()

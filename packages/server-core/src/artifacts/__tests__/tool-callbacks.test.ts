@@ -564,6 +564,34 @@ describe('the dashboard check of a data artifact (ART-34)', () => {
     expect(doc.check).toBeUndefined()
   })
 
+  // ART-62 (#304): a live run made the shop dashboard without "conversion rate 3.2%"
+  it('names a figure of the request the dashboard leaves out, as advice; update clears it', async () => {
+    const request = 'Make a dashboard of our online shop for November: 12,480 orders, conversion rate 3.2%, average order $46, refunds 1.1%. Orders per week: 2,900, 3,050, 3,180, 3,350.'
+    const ctx = ctxFor(chat, { requestText: () => request })
+    const weekly = { columns: ['week', 'orders'], rows: [['W1', 2900], ['W2', 3050], ['W3', 3180], ['W4', 3350]] }
+    const tiles = [
+      { kind: 'kpi', id: 'orders', label: 'Orders', table: 'weekly', column: 'orders', agg: 'sum' },
+      { kind: 'kpi', id: 'aov', label: 'Average order', value: 46, unit: '$' },
+      { kind: 'kpi', id: 'refunds', label: 'Refunds', value: '1.1%' },
+      { kind: 'chart', chart: 'bar', title: 'Orders per week', takeaway: 'Up every week.', table: 'weekly', x: 'week', y: ['orders'], xLabel: 'Week', yLabel: 'Orders' },
+    ]
+    const board = (extra: object[]) => JSON.stringify({ title: 'Shop in November', tiles: [...tiles, ...extra], data: { tables: { weekly } } })
+    const created = await call(ctx, 'create_artifact', { type: 'data', name: 'Shop dashboard', description: 'November.', icon: 'chart', content: board([]) })
+    expect(created.isError).toBe(false)
+    const first = JSON.parse(created.text)
+    expect(first.version).toBe(1)
+    expect(first.check).toContain('[figures] The request gives "3.2%", but no KPI, chart or table shows it')
+    // 12,480 is the sum the Orders KPI works out; $46 and 1.1% are KPI values; the weeks are chart points
+    expect(first.check).not.toContain('12,480')
+
+    const fixed = JSON.parse((await call(ctx, 'update_artifact', { id: first.id, base: 1, content: board([{ kind: 'kpi', id: 'conv', label: 'Conversion', value: 0.032, unit: '%' }]), changeNote: 'Conversion rate' })).text)
+    expect(fixed.check).toStartWith('Dashboard check of version 2: 4 KPIs, 1 charts, 0 tables, no findings.')
+
+    // Without the request (the side panel's own checks), nothing is asked of figures
+    const plain = JSON.parse((await call(ctxFor(chat), 'create_artifact', { type: 'data', name: 'Shop dashboard two', description: 'November.', icon: 'chart', content: board([]) })).text)
+    expect(plain.check).not.toContain('[figures]')
+  })
+
   it('the chat card still reads the result', () => {
     const text = JSON.stringify({ id: 'sales-board', version: 2, type: 'data', name: 'Sales board', action: 'updated', check: 'Dashboard check of version 2: …' })
     expect(artifactRefFromToolResult('mcp__session__update_artifact', text, false)).toEqual({ id: 'sales-board', version: 2, action: 'updated', type: 'data', name: 'Sales board' })

@@ -43,7 +43,7 @@ test('Search actions and submenus appear above the dialog and retain their behav
 
   await search.focus()
   await window.keyboard.press('Alt+Enter')
-  const pin = window.getByRole('menuitem', { name: /^Pin/ })
+  const pin = window.getByRole('menuitem', { name: /^Add to Favorites/ })
   await expectUncovered(pin)
   await pin.click()
   await expect.poll(() => window.evaluate(async id => {

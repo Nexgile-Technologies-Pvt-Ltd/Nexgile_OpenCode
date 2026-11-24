@@ -32,7 +32,7 @@
 
   <div class="top">
     <article class="ui-kpi ui-kpi--hero">
-      <span class="ui-kpi-label">Revenue, four days</span>
+      <span class="ui-kpi-label"><i data-lucide="banknote" aria-hidden="true"></i> Revenue, four days</span>
       <span class="ui-kpi-value">$1.84M</span>
       <span class="ui-kpi-foot"><span class="ui-delta" data-trend="up" data-tone="good">31%</span> vs $1.40M last year</span>
       <svg class="ui-spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path class="ui-spark-area" d="M0 20 L33 11.5 L66 6 L100 1 L100 30 L0 30Z"/><path class="ui-spark-line" d="M0 20 L33 11.5 L66 6 L100 1"/></svg>
@@ -43,13 +43,13 @@
     </article>
     <div class="ui-stack" style="--gap: var(--space-5)">
       <article class="ui-kpi">
-        <span class="ui-kpi-label">Orders</span>
+        <span class="ui-kpi-label"><i data-lucide="shopping-bag" aria-hidden="true"></i> Orders</span>
         <span class="ui-kpi-value">21,400</span>
         <span class="ui-kpi-foot"><span class="ui-delta" data-trend="up" data-tone="good">18%</span> vs 18,100 · running total by day</span>
         <svg class="ui-spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path class="ui-spark-line" d="M0 22 L33 12 L66 6 L100 1"/></svg>
       </article>
       <article class="ui-kpi ui-kpi--accent">
-        <span class="ui-kpi-label">Average order</span>
+        <span class="ui-kpi-label"><i data-lucide="receipt" aria-hidden="true"></i> Average order</span>
         <span class="ui-kpi-value">$86</span>
         <span class="ui-kpi-foot"><span class="ui-delta" data-trend="up">11%</span> vs $77</span>
       </article>
@@ -59,18 +59,18 @@
   <section class="ui-kpis row" aria-label="Conversion and customers">
     <article class="ui-kpi ui-kpi--ring"><div class="ui-ring" style="--value: 46">4.6%</div><div class="ui-stack" style="--gap: 4px"><span class="ui-kpi-label">Conversion</span><span class="ui-kpi-foot"><span class="ui-delta" data-trend="up" data-tone="good">0.8 pts</span> vs 3.8%</span></div></article>
     <article class="ui-kpi">
-      <span class="ui-kpi-label">Returning customers</span>
+      <span class="ui-kpi-label"><i data-lucide="repeat" aria-hidden="true"></i> Returning customers</span>
       <span class="ui-kpi-value">38%</span>
       <div class="ui-progress" style="--value: 38" role="img" aria-label="38% of orders"></div>
       <span class="ui-kpi-foot">of orders, target 40%</span>
     </article>
     <article class="ui-kpi ui-kpi--bar" style="--kpi-color: var(--good)">
-      <span class="ui-kpi-label">Cart abandonment</span>
+      <span class="ui-kpi-label"><i data-lucide="shopping-cart" aria-hidden="true"></i> Cart abandonment</span>
       <span class="ui-kpi-value">61%</span>
       <span class="ui-kpi-foot"><span class="ui-delta" data-trend="down" data-tone="good">4 pts</span> lower is better</span>
     </article>
     <article class="ui-kpi ui-kpi--tinted">
-      <span class="ui-kpi-label">Ad spend</span>
+      <span class="ui-kpi-label"><i data-lucide="megaphone" aria-hidden="true"></i> Ad spend</span>
       <span class="ui-kpi-value">$212K</span>
       <span class="ui-kpi-foot"><span class="ui-delta" data-trend="down" data-tone="good">9%</span> return $8.70 per $1</span>
     </article>
@@ -86,5 +86,7 @@
     </div>
   </section>
 </main>
+<script src="kit:icons.js"></script>
+<script>lucide.createIcons()</script>
 </body>
 </html>

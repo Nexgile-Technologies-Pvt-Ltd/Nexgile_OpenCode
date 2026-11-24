@@ -18,6 +18,12 @@ export const EXPORT_CSP_NO_SCRIPTS =
 /** Same as EXPORT_CSP_NO_SCRIPTS, but the document's own inline scripts may run (interactive Pages). */
 export const EXPORT_CSP_INLINE_SCRIPTS = EXPORT_CSP_NO_SCRIPTS.replace("default-src 'none';", "default-src 'none'; script-src 'unsafe-inline';");
 
+/**
+ * The policy the viewer puts first in an html artifact's frame (ART-60): the same rules, plus the
+ * bundled kit, which the app serves offline and an export inlines instead.
+ */
+export { ARTIFACT_FRAME_CSP } from '../artifacts/frame-policy.ts';
+
 export function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')

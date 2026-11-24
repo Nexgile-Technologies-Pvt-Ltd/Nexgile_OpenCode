@@ -137,7 +137,7 @@ test('project chat: spaces are not sent, a very long message is, and Threads off
   // THR-01-03: Threads off, then on again with no restart: the project chat, its panels and commands come back.
   await openSettingsPage(window, 'Threads')
   const dialog = window.getByRole('dialog')
-  const toggle = dialog.getByRole('switch', { name: /^Threads in projects/ })
+  const toggle = dialog.getByRole('switch', { name: /^Threads in workstreams/ })
   await toggle.click()
   await expect.poll(() => JSON.parse(readFileSync(join(profile.configDir, 'config.json'), 'utf-8')).threads?.enabled).toBe(false)
   await closeSettings(window)
@@ -147,7 +147,7 @@ test('project chat: spaces are not sent, a very long message is, and Threads off
   for (const name of ['Chat', 'Threads', 'Overview']) await expect(tab(window, name)).toHaveCount(0)
 
   await openSettingsPage(window, 'Threads')
-  await dialog.getByRole('switch', { name: /^Threads in projects/ }).click()
+  await dialog.getByRole('switch', { name: /^Threads in workstreams/ }).click()
   await expect.poll(() => JSON.parse(readFileSync(join(profile.configDir, 'config.json'), 'utf-8')).threads?.enabled).toBe(true)
   await closeSettings(window)
   // On: the project opens as its chat again, with the Threads panel's button
@@ -157,7 +157,7 @@ test('project chat: spaces are not sent, a very long message is, and Threads off
   await expect(users).toContainText('END-OF-LONG')
   await expect(window.locator('[data-chat-kind="coordinator"]')).toContainText('Read it.')
   await window.keyboard.press(`${MOD}+Shift+P`)
-  await window.keyboard.type('open project threads')
+  await window.keyboard.type('open workstream threads')
   await expect(window.getByTestId('command-palette').locator('[data-action-id="threads.openThreads"]')).toBeVisible()
   await window.keyboard.press('Escape')
 
@@ -352,7 +352,7 @@ test('the project tabs move with the arrow keys, Home and End (THR-01-19)', asyn
   // With Threads on, the project opens as its chat and has no tabs; with it off, its page has them.
   await expect(window.getByTestId('project-tabs')).toHaveCount(0)
   await openSettingsPage(window, 'Threads')
-  await window.getByRole('dialog').getByRole('switch', { name: /^Threads in projects/ }).click()
+  await window.getByRole('dialog').getByRole('switch', { name: /^Threads in workstreams/ }).click()
   await closeSettings(window)
   const tabs = window.getByTestId('project-tabs')
   const focused = () => window.evaluate(() => document.activeElement?.textContent ?? '')

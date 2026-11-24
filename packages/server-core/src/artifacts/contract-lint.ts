@@ -26,7 +26,13 @@
  *  - `diagram`: an inline SVG drawing that breaks the guide's SVG rules;
  *  - `rows`: a page that keeps rows (`db`) and has a form, but never writes one, so what the
  *    person adds is gone when the page opens again (a model's tracker read its rows and kept
- *    new candidates only in memory).
+ *    new candidates only in memory);
+ *  - `icons` (ART-63, #305): `<i data-lucide>` on a page that does not load `kit:icons.js` or never
+ *    calls `lucide.createIcons()`, or an icon name the kit's Lucide does not have (with the closest
+ *    one it does).
+ *
+ * `<dialog>` opened with `showModal()` is an element of the page, not a browser dialog: only
+ * `alert`, `confirm` and `prompt` are (ART-77, #319).
  *
  * Ported from the Coding Agent (AR-3, #1094, branch feat/artifacts:
  * `src/services/artifacts/pageContractLint.ts`; cheerio there, node-html-parser here), with the
@@ -38,6 +44,8 @@ import { parse, type HTMLElement } from 'node-html-parser'
 import { ARTIFACT_LIMITS } from '@nexgile/core/types'
 import { nameWordsFit } from '@nexgile/shared/artifacts/validation'
 import { capabilitiesInContent } from '@nexgile/shared/artifacts/capabilities'
+import { ICON_ATTRIBUTE, ICONS_KIT_FILE, unknownIconName } from '@nexgile/shared/artifacts/icons'
+import { kitFileOf } from '@nexgile/shared/artifacts/kit-catalog'
 
 export type ContractFindingKind =
   | 'name'
@@ -56,6 +64,7 @@ export type ContractFindingKind =
   | 'hash'
   | 'diagram'
   | 'rows'
+  | 'icons'
   | 'templateText'
 
 export interface ContractFinding {
@@ -881,6 +890,34 @@ export function lintPageContract(html: string): ContractFinding[] {
       findings.push({
         kind: 'rows',
         text: 'Rows: the page declares `db` and has a form, but its scripts never write a row (no db.add, set, update or delete), so what the person adds is gone when the page opens again. Save each change with nexgile.db (add, update, delete) and draw the list from db.watch.',
+      })
+    }
+  }
+
+  // Icons: Lucide draws <i data-lucide> only once its script is loaded and createIcons() runs
+  const iconElements = page.all(`[${ICON_ATTRIBUTE}]`).filter((element) => !insideSvg(page, element))
+  if (iconElements.length > 0) {
+    const iconProblems: string[] = []
+    const loadsIcons = page.all('script[src]').some((script) => kitFileOf(script.getAttribute('src'))?.toLowerCase() === ICONS_KIT_FILE)
+    if (!loadsIcons) iconProblems.push(`the page has ${iconElements.length} <i ${ICON_ATTRIBUTE}> but does not load <script src="kit:${ICONS_KIT_FILE}"></script>, so none is drawn`)
+    else if (!scripts.some((script) => /\blucide\s*\.\s*createIcons\s*\(/.test(script.text))) {
+      iconProblems.push('the page loads kit:icons.js but never calls lucide.createIcons(), so no icon is drawn')
+    }
+    const unknown = new Map<string, string>()
+    for (const element of iconElements) {
+      const name = element.getAttribute(ICON_ATTRIBUTE)?.trim() ?? ''
+      const missing = unknownIconName(name)
+      if (missing && !unknown.has(name)) unknown.set(name, missing.closest)
+    }
+    if (unknown.size > 0) {
+      iconProblems.push(
+        `${unknown.size === 1 ? 'an icon name is' : `${unknown.size} icon names are`} not in the kit's Lucide, so ${unknown.size === 1 ? 'it draws' : 'they draw'} nothing: ${examples([...unknown].map(([name, closest]) => `"${excerpt(name)}" (closest: "${closest}")`))}`,
+      )
+    }
+    if (iconProblems.length > 0) {
+      findings.push({
+        kind: 'icons',
+        text: `Icons: ${iconProblems.join('; ')}. Load <script src="kit:${ICONS_KIT_FILE}"></script>, call lucide.createIcons() once after the markup, and write each name as Lucide spells it, in kebab-case (arrow-right, circle-check).`,
       })
     }
   }

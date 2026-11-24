@@ -24,7 +24,7 @@ import { $ } from 'bun';
 import { spawnSync } from 'child_process';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import type { Arch, BuildConfig } from './common';
+import { verifyPackagedArtifactKit, type Arch, type BuildConfig } from './common';
 import { linuxFeedFileName } from '../release/feed';
 
 /** Folder name under /opt (and AppArmor profile name) of the Linux packages: no spaces. */
@@ -153,6 +153,7 @@ export async function packageLinux(config: BuildConfig): Promise<string> {
   }
   console.log('Verifying SDK in packaged app...');
   verifyPackagedSDK(unpackedPath, arch);
+  verifyPackagedArtifactKit(join(unpackedPath, 'resources', 'app'));
   verifyPackagedArch(unpackedPath, arch);
 
   const missing = LINUX_PACKAGE_FORMATS.map(format => linuxArtifactName(arch, format)).filter(name => !existsSync(join(releaseDir, name)));

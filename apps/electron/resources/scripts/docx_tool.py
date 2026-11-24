@@ -165,7 +165,13 @@ def _apply_inline_formatting(paragraph, text: str) -> None:
 
 @click.group()
 def cli() -> None:
-    """Word document (.docx) creation and editing tool."""
+    """Word document (.docx) creation and editing tool.
+
+    Which to use: No file format named ("write a launch plan document", "a report"):
+    make a `doc` artifact with `create_artifact`, not a .docx. It exports to Word. Use
+    `docx-tool` only when the person names Word or .docx, for a .docx they already have,
+    or when `create_artifact` is not offered.
+    """
     pass
 
 
