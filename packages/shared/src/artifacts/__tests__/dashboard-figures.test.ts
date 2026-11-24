@@ -19,6 +19,13 @@ describe('requestFigures', () => {
     expect(requestFigures('£18 and €1,200.50')[1]).toEqual({ text: '€1,200.50', values: [1200.5] })
   })
 
+  it('a magnitude written as a word or bn/mn is a magnitude too, so the figure in full counts as shown', () => {
+    expect(requestFigures('revenue of $4.5 million')[0]).toEqual({ text: '$4.5 million', values: [4.5, 4_500_000] })
+    expect(requestFigures('a budget of 2 billion and 1.2bn and 3mn and 7 thousand').map(f => f.values.at(-1))).toEqual([2_000_000_000, 1_200_000_000, 3_000_000, 7_000])
+    const compiled = compileDataArtifact({ title: 'Revenue', tiles: [{ kind: 'kpi', label: 'Revenue', value: '$4,500,000' }], data: { tables: {} } })
+    expect(missingRequestFigures('Make a dashboard: revenue of $4.5 million.', compiled)).toEqual([])
+  })
+
   it('leaves out small plain numbers, years and words that only start with a magnitude letter', () => {
     expect(requestFigures('a 6-slide deck for 14 March 2026 over 30 days, 12 months')).toEqual([])
     expect(requestFigures('5 bags and 250 visitors').map(f => f.text)).toEqual(['250'])

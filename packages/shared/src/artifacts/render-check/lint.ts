@@ -378,7 +378,11 @@ function consoleFindings(events: RenderEvents): string[] {
 	// ART-73: an app's errors are said once, as runtime or click findings; the console lines the
 	// same error wrote (React's own log, the error boundary's, the uncaught error) are not said again
 	const said = appErrorMessages(events.app)
-	const saidElsewhere = (line: string) => said.some((message) => line.includes(message))
+	// The page's entry words React's minified errors and keeps the code ("… (React error #31)"); React's
+	// own log of the same error still has the minified text, so it is matched by that code
+	const saidCodes = new Set(said.flatMap((message) => [...message.matchAll(/\(React error #(\d+)\)/g)].map((match) => match[1]!)))
+	const saidElsewhere = (line: string) =>
+		said.some((message) => line.includes(message)) || saidCodes.has(/Minified React error #(\d+)\b/.exec(line)?.[1] ?? "")
 
 	for (const note of events.notes ?? []) {
 		lines.add(note)

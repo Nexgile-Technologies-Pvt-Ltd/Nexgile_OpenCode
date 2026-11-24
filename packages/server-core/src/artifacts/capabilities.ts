@@ -136,8 +136,16 @@ async function callAi(workspace: ArtifactWorkspace, config: ArtifactConfig, args
     })
     const usage = { inputTokens: answer.inputTokens ?? 0, outputTokens: answer.outputTokens ?? 0 }
     log.info(`[ai] artifact ${config.id}: ${usage.inputTokens} input tokens, ${usage.outputTokens} output tokens`)
-    await deps.service.recordAiCall(workspace, config.id, { ok: true, ...usage }).catch(() => undefined)
-    return { ok: true, value: { text: typeof answer.text === 'string' ? answer.text : '' } }
+    // A model that answers with no text (its tokens spent on thinking, a filtered answer, an empty
+    // stream) is a failed call for the page, never an empty success it would show as a blank answer
+    const text = typeof answer.text === 'string' ? answer.text : ''
+    const empty = !text.trim()
+    await deps.service.recordAiCall(workspace, config.id, { ok: !empty, ...usage }).catch(() => undefined)
+    if (empty) {
+      log.warn(`[ai] artifact ${config.id}: the model answered with no text (${usage.outputTokens} output tokens)`)
+      return capabilityError('failed', 'The AI model gave no answer. Try again, or ask for more tokens (maxTokens) or a shorter answer.')
+    }
+    return { ok: true, value: { text } }
   } catch (error) {
     await deps.service.recordAiCall(workspace, config.id, { ok: false }).catch(() => undefined)
     if (error instanceof ArtifactAiUnavailableError) {

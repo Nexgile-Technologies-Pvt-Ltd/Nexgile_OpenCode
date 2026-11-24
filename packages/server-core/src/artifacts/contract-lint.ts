@@ -180,6 +180,7 @@ function readPage(html: string): Page {
 
 const tagOf = (element: HTMLElement) => (element.rawTagName ?? '').toLowerCase()
 const insideSvg = (page: Page, element: HTMLElement) => page.lineage(element).slice(1).some((e) => tagOf(e) === 'svg')
+const insideTemplate = (page: Page, element: HTMLElement) => page.lineage(element).slice(1).some((e) => tagOf(e) === 'template')
 
 // --------------------------------------------------------------------- CSS
 
@@ -899,7 +900,8 @@ export function lintPageContract(html: string): ContractFinding[] {
   }
 
   // Icons: Lucide draws <i data-lucide> only once its script is loaded and createIcons() runs
-  const iconElements = page.all(`[${ICON_ATTRIBUTE}]`).filter((element) => !insideSvg(page, element))
+  // A <template>'s markup is filled in by the page's script before it is drawn, so its names are not read here
+  const iconElements = page.all(`[${ICON_ATTRIBUTE}]`).filter((element) => !insideSvg(page, element) && !insideTemplate(page, element))
   if (iconElements.length > 0) {
     const iconProblems: string[] = []
     const loadsIcons = page.all('script[src]').some((script) => kitFileOf(script.getAttribute('src'))?.toLowerCase() === ICONS_KIT_FILE)
@@ -908,10 +910,30 @@ export function lintPageContract(html: string): ContractFinding[] {
       iconProblems.push('the page loads kit:icons.js but never calls lucide.createIcons(), so no icon is drawn')
     }
     const unknown = new Map<string, string>()
+    const placeholders = new Set<string>()
+    const spaced = new Set<string>()
+    let empty = 0
     for (const element of iconElements) {
-      const name = element.getAttribute(ICON_ATTRIBUTE)?.trim() ?? ''
-      const missing = unknownIconName(name)
-      if (missing && !unknown.has(name)) unknown.set(name, missing.closest)
+      // As written: Lucide does not trim the name, and a leading space makes it find nothing
+      const name = element.getAttribute(ICON_ATTRIBUTE) ?? ''
+      if (name.trim() === '') empty++
+      else if (/\$\{|\{\{|\{%|<%/.test(name)) placeholders.add(name)
+      else if (unknownIconName(name) && !unknownIconName(name.trim())) spaced.add(name.trim())
+      else {
+        const missing = unknownIconName(name)
+        if (missing && !unknown.has(name)) unknown.set(name, missing.closest)
+      }
+    }
+    if (empty > 0) iconProblems.push(`${empty === 1 ? 'an' : `${empty}`} <i ${ICON_ATTRIBUTE}> ${empty === 1 ? 'names' : 'name'} no icon, so ${empty === 1 ? 'it draws' : 'they draw'} nothing`)
+    if (spaced.size > 0) {
+      iconProblems.push(
+        `${spaced.size === 1 ? 'an icon name starts' : `${spaced.size} icon names start`} with a space, which Lucide keeps, so ${spaced.size === 1 ? 'it draws' : 'they draw'} nothing: ${examples([...spaced].map((name) => `" ${excerpt(name)}" (write "${excerpt(name)}")`))}`,
+      )
+    }
+    if (placeholders.size > 0) {
+      iconProblems.push(
+        `${placeholders.size === 1 ? 'an icon name is a template placeholder' : `${placeholders.size} icon names are template placeholders`} that nothing fills in, so Lucide looks for that text and draws nothing: ${examples([...placeholders].map((name) => `"${excerpt(name)}"`))} (write the name itself, or build that markup in the script and call lucide.createIcons() after it)`,
+      )
     }
     if (unknown.size > 0) {
       iconProblems.push(

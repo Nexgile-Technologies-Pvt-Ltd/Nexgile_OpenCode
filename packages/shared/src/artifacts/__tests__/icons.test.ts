@@ -85,6 +85,9 @@ describe('icon names', () => {
   it("follows Lucide's own rule: kebab-case in any case and one word find the icon; camelCase and snake_case do not", () => {
     for (const name of ['arrow-right', 'Arrow-Right', 'zap', 'bar-chart-3', 'alert-triangle']) expect(isLucideIcon(name), name).toBe(true)
     for (const name of ['arrowRight', 'ArrowRight', 'arrow_right', 'rocket-ship', '', 'not-an-icon']) expect(isLucideIcon(name), name).toBe(false)
+    // As Lucide reads it, untrimmed: a trailing space is dropped by its rule, a leading one is not
+    expect(isLucideIcon('check ')).toBe(true)
+    for (const name of [' check', ' check ', '   ']) expect(isLucideIcon(name), JSON.stringify(name)).toBe(false)
   })
 
   it('names the closest real icon for one the set lacks', () => {

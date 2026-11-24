@@ -576,7 +576,7 @@ export function checkDashboard(compiled: CompiledDataArtifact, request?: string)
 // ── Figures the person gave ──────────────────────────────────────────────────
 
 /** A figure in the person's words: a currency, a percentage, a decimal, a thousands separator, a magnitude, or 3+ digits. */
-const FIGURE = /(?<![\w.,])([$£€¥₹]\s?)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:\s?(%|[kKmMbB](?![a-zA-Z])))?/g
+const FIGURE = /(?<![\w.,])([$£€¥₹]\s?)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:\s?(%|thousand\b|million\b|billion\b|trillion\b|bn\b|mn\b|[kKmMbB](?![a-zA-Z])))?/gi
 
 export interface RequestFigure {
   /** As the person wrote it ("12,480", "3.2%", "$46", "2.4M") */
@@ -604,7 +604,8 @@ export function requestFigures(text: string): RequestFigure[] {
     seen.add(figure)
     const values = [base]
     if (suffix === '%') values.push(base / 100)
-    const magnitude = suffix ? { k: 1e3, m: 1e6, b: 1e9 }[suffix.toLowerCase()] : undefined
+    // "4.5 million" is 4.5 or 4,500,000, as "4.5M" is
+    const magnitude = suffix ? ({ k: 1e3, m: 1e6, b: 1e9, thousand: 1e3, million: 1e6, billion: 1e9, trillion: 1e12, bn: 1e9, mn: 1e6 } as Record<string, number>)[suffix.toLowerCase()] : undefined
     if (magnitude) values.push(base * magnitude)
     out.push({ text: figure, values })
   }

@@ -55,6 +55,7 @@ import {
   type CreateArtifactInput,
 } from '@nexgile/shared/artifacts/store';
 import { isArtifactId, plainTextField } from '@nexgile/shared/artifacts/validation';
+import { checkAppSource } from '@nexgile/shared/artifacts/app-source';
 import { assertNoNewSecretAfterEdits, assertNoSecretInContent, assertNoSecretInData, assertNoSecretInEdits, assertNoSecretInMeta, describeSecretFindings, findSecretsInContent } from '@nexgile/shared/artifacts/secret-check';
 import {
   COMMENTS_PER_ARTIFACT_MAX,
@@ -128,7 +129,12 @@ export interface ShippedAppPage {
 export type ShippedAppPageOutcome = 'built' | 'kept' | 'kept_build_failed';
 
 async function appPageOf(content: string, id: string | undefined, shipped: ShippedAppPage | undefined): Promise<{ html: string; outcome?: ShippedAppPageOutcome }> {
-  if (!shipped) return { html: (await buildAppPage(content, id)).html };
+  // A shipped page that is empty is no page: the TSX is built here, as any write is
+  if (!shipped || !shipped.html.trim()) return { html: (await buildAppPage(content, id)).html };
+  // The page that came is kept only beside an app's source: empty or not an app module is refused
+  // (a page shown with no TSX behind it could never be changed or fixed here)
+  const source = checkAppSource(content);
+  if (!source.ok) throw new ArtifactStoreError('invalid', `This shared app's code is not an app: ${source.message}`, 'content');
   if (shipped.rebuild) {
     const built = await buildAppArtifact(content);
     if (built.ok) {

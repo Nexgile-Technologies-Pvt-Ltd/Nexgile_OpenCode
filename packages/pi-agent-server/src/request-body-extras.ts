@@ -44,6 +44,51 @@ export interface RequestBodyContext {
   modelSettings?: ProfileModelSettings
   /** API of the session's current model (`openai-responses`, `anthropic-messages`, …). */
   api?: string
+  /**
+   * The caller's output limit for this request (`queryLlm`'s `maxTokens`: `call_llm`, a page's
+   * `ai.complete`). Pi sends the model's own limit (8192 on a custom endpoint), so without this the
+   * caller's was never sent.
+   */
+  maxOutputTokens?: number
+}
+
+/** The output-limit fields of the provider bodies Pi builds: Chat Completions, Anthropic, Responses, Google, Bedrock. */
+const OUTPUT_LIMIT_FIELDS = ['max_tokens', 'max_completion_tokens', 'max_output_tokens'] as const
+
+/**
+ * The payload with its output limit lowered to `cap`, where the body names one (a limit is never
+ * raised, and a body without one is left alone, since which field a provider accepts is the
+ * provider's). An Anthropic thinking budget that would no longer fit under the cap is dropped, as the
+ * API refuses a budget at or over `max_tokens`. Undefined when nothing changes.
+ */
+export function applyOutputLimitToPayload(payload: unknown, cap: number | undefined): unknown {
+  if (!cap || !Number.isFinite(cap) || cap < 1) return undefined
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return undefined
+  const limit = Math.floor(cap)
+  const body = { ...(payload as Record<string, unknown>) }
+  let changed = false
+  for (const field of OUTPUT_LIMIT_FIELDS) {
+    const value = body[field]
+    if (typeof value === 'number' && value > limit) {
+      body[field] = limit
+      changed = true
+    }
+  }
+  for (const [key, field] of [['generationConfig', 'maxOutputTokens'], ['inferenceConfig', 'maxTokens']] as const) {
+    const nested = body[key]
+    if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
+      const value = (nested as Record<string, unknown>)[field]
+      if (typeof value === 'number' && value > limit) {
+        body[key] = { ...(nested as Record<string, unknown>), [field]: limit }
+        changed = true
+      }
+    }
+  }
+  const thinking = body.thinking as { budget_tokens?: unknown } | undefined
+  if (changed && typeof thinking?.budget_tokens === 'number' && typeof body.max_tokens === 'number' && thinking.budget_tokens >= body.max_tokens) {
+    delete body.thinking
+  }
+  return changed ? body : undefined
 }
 
 /**
@@ -64,7 +109,8 @@ export function transformProviderRequest(payload: unknown, context: RequestBodyC
   const withSettings = applyModelSettingsToPayload(withOptions ?? base, context.modelSettings, context.api)
   // The custom model's "Prompt cache" (PRV-04): cache breakpoints on OpenAI-compatible requests
   const withCache = applyPromptCacheToPayload(withSettings ?? withOptions ?? base, context.modelSettings?.customModelInfo, context.api)
-  return withCache ?? withSettings ?? withOptions ?? extended
+  const withLimit = applyOutputLimitToPayload(withCache ?? withSettings ?? withOptions ?? base, context.maxOutputTokens)
+  return withLimit ?? withCache ?? withSettings ?? withOptions ?? extended
 }
 
 /**

@@ -698,6 +698,18 @@ describe("icons (ART-63, #305)", () => {
 		expect(textOf(page, "icons")).toContain('2 icon names are not in the kit\'s Lucide, so they draw nothing: "arrowRight" (closest: "arrow-right"); "rocket-ship" (closest: "rocket")')
 		expect(isBlockingFinding(lintPageContract(page)[0]!)).toBe(false)
 	})
+
+	it("says what is wrong with an empty name, a leading space and an unfilled placeholder, and reads no <template>", () => {
+		const page = (body: string) => withIcons('<script src="kit:icons.js"></script>', "<script>lucide.createIcons()</script>", body)
+		// Lucide drops a trailing space but keeps a leading one (checked in Chromium with the kit's icons.js)
+		expect(kinds(page('<i data-lucide="check "></i>'))).toEqual([])
+		expect(textOf(page('<i data-lucide=" check"></i>'), "icons")).toContain('an icon name starts with a space, which Lucide keeps, so it draws nothing: " check" (write "check")')
+		expect(textOf(page('<i data-lucide=""></i><i data-lucide="  "></i>'), "icons")).toContain("2 <i data-lucide> name no icon, so they draw nothing")
+		const placeholder = textOf(page('<i data-lucide="${name}"></i><i data-lucide="{{icon}}"></i>'), "icons")
+		expect(placeholder).toContain('2 icon names are template placeholders that nothing fills in')
+		expect(placeholder).not.toContain("closest")
+		expect(kinds(page('<template id="row"><i data-lucide="${item.icon}"></i></template>'))).toEqual([])
+	})
 })
 
 describe("an in-page modal (ART-77, #319)", () => {
