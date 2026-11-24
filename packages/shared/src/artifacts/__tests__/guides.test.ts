@@ -37,6 +37,8 @@ import { DESIGN_TEMPLATE_CATEGORIES, DESIGN_TEMPLATES, DESIGN_TEMPLATES_CATALOG_
 import { ARTIFACT_COLOR_TOKEN_NAMES, ARTIFACT_COLOR_TOKENS, ARTIFACT_STATIC_TOKENS, artifactThemeCss } from '../design-tokens.ts';
 import { ARTIFACT_KIT_FONTS, ARTIFACT_KIT_GUIDANCE, ARTIFACT_KIT_LIBRARIES } from '../kit-catalog.ts';
 import { DOC_REFS, loadBundledDocsFrom } from '../../docs/index.ts';
+import { APP_STARTERS, appStarterFile } from '../app-starters.ts';
+import { ARTIFACT_KIT_APP_LIBRARIES } from '../kit-catalog.ts';
 
 const DOCS_DIR = join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'resources', 'docs');
 const options = { docsDir: DOCS_DIR };
@@ -153,6 +155,37 @@ describe('type guides and quickstart', () => {
     expect(artifactQuickstart('html', { ...options, template: 'dashboard' })).toContain('TEMPLATE dashboard-analytics');
     expect(() => artifactQuickstart('html', { ...options, template: 'poster' })).toThrow('Unknown template "poster"');
     expect(() => artifactQuickstart('slides', { ...options, template: 'kpi-cards' })).toThrow('Templates are html pages');
+  });
+
+  it('returns a starter app\'s TSX for type app and template, and tells html where a starter app is (ART-72)', () => {
+    for (const starter of APP_STARTERS) {
+      const file = read(appStarterFile(starter.id));
+      const out = artifactQuickstart('app', { ...options, template: starter.id });
+      expect(out.startsWith(`STARTER APP ${starter.id} (${starter.name}). Nothing is made yet.`), starter.id).toBe(true);
+      expect(out, starter.id).toContain(`"${starter.style}" is only the example it is shown in`);
+      expect(out.endsWith(`\n\n${file}`), starter.id).toBe(true);
+      expect(Buffer.byteLength(out, 'utf8'), starter.id).toBeLessThan(PAGE_QUICKSTART_MAX_BYTES);
+    }
+    // The same name is an html template and a starter app: the type picks which
+    expect(artifactQuickstart('app', { ...options, template: 'tool-tracker' })).toContain('STARTER APP tool-tracker');
+    expect(artifactQuickstart('html', { ...options, template: 'tool-tracker' })).toContain('TEMPLATE tool-tracker');
+    expect(() => artifactQuickstart('html', { ...options, template: 'quiz' })).toThrow('"quiz" is a starter app: call create_artifact with type "app" and template "quiz"');
+    expect(() => artifactQuickstart('app', { ...options, template: 'kpi-cards' })).toThrow('Unknown starter app "kpi-cards". Starters: tool-calculator, tool-tracker, dashboard-interactive, quiz, form-wizard.');
+  });
+
+  it('the app guide says when to choose app, names every starter and the exact versions of what an app imports, under 25 KB (ART-72)', () => {
+    const guide = read(artifactTypeGuideFile('app'));
+    expect(guide).toContain('\n## App or html\n');
+    for (const starter of APP_STARTERS) expect(guide, starter.id).toContain(`| \`${starter.id}\` | ${starter.useFor} |`);
+    for (const library of Object.values(ARTIFACT_KIT_APP_LIBRARIES)) {
+      expect(guide, library.package).toContain(`\`${library.package}\` ${library.version}`);
+    }
+    for (const style of DESIGN_STYLE_IDS) expect(guide, style).toContain(`\`${style}\``);
+    expect(guide).toContain('`@nexgile/artifact`: allowed, but not in this build yet');
+    for (const rule of ['Complete at rest', 'Example data is marked', 'Phone width', 'No network', 'Never `alert`', 'Nothing is written as the page loads']) {
+      expect(guide, rule).toContain(rule);
+    }
+    expect(Buffer.byteLength(artifactQuickstart('app', options), 'utf8')).toBeLessThan(PAGE_QUICKSTART_MAX_BYTES);
   });
 
   it('describes a style for type html and style', () => {
@@ -343,8 +376,11 @@ function contractFindings(html: string): string[] {
 describe('the designed templates keep the page contract', () => {
   it('ships exactly the catalog\'s templates', () => {
     expect(ARTIFACT_TEMPLATE_NAMES.length).toBe(18);
-    const files = readdirSync(join(DOCS_DIR, 'artifact-templates')).filter(file => file !== 'catalog.json').sort();
+    const files = readdirSync(join(DOCS_DIR, 'artifact-templates')).filter(file => file.endsWith('.html')).sort();
     expect(files).toEqual([...ARTIFACT_TEMPLATE_NAMES].map(n => `${n}.html`).sort());
+    // Beside them only the catalog and the starter apps (ART-72)
+    const others = readdirSync(join(DOCS_DIR, 'artifact-templates')).filter(file => !file.endsWith('.html')).sort();
+    expect(others).toEqual(['catalog.json', ...APP_STARTERS.map(starter => appStarterFile(starter.id).split('/')[1]!)].sort());
   });
 
   it('has at least 18 templates in at least 9 categories on at least 6 styles (ART-53)', () => {
@@ -367,6 +403,10 @@ describe('the designed templates keep the page contract', () => {
     }
     // The five starter names of ART-15 stay addressable
     expect(Object.keys(catalog.aliases).sort()).toEqual(['comparison', 'dashboard', 'one-pager', 'report', 'tracker']);
+    // ART-72: the starter apps, each with its file
+    const apps = (JSON.parse(text) as { apps: Array<{ id: string; type: string; file: string }> }).apps;
+    expect(apps.map(app => app.id)).toEqual(APP_STARTERS.map(starter => starter.id));
+    for (const app of apps) expect(app.type === 'app' && read(app.file).includes('export default function App()'), app.id).toBe(true);
     for (const [old, id] of Object.entries(catalog.aliases)) expect(getArtifactTemplate(old, options)).toBe(getArtifactTemplate(id, options));
   });
 

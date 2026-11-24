@@ -1811,6 +1811,27 @@ What the runs showed: on main the deck is a designed split title slide where the
 - `apps/electron/e2e/artifacts-app-ui.e2e.ts`
 - `packages/shared/src/artifacts/__tests__/kit-files.test.ts`
 
+## #314 [ART-72] The agent makes apps: the app guide, five starter apps, and when to choose app or html
+
+**Status:** open (epic #301). The guide is `apps/electron/resources/docs/artifact-types/app.md` (about 11 KB; the quickstart with its header about 11 KB, under the 25 KB a guide may be). The starters are `artifact-templates/<id>.tsx` (`tool-calculator`, `tool-tracker`, `dashboard-interactive`, `quiz`, `form-wizard`), listed in `packages/shared/src/artifacts/app-starters.ts` and under `apps` in `artifact-templates/catalog.json`; `create_artifact { type: "app", template }` returns one. The when-to table's app row and the rules line say app for a page people use, html for one they read, data for numbers on a schedule; while `app` is not an allowed type both fall back to html. `@nexgile/artifact` (ART-70) is not in the kit yet, so the guide says so and the tracker starter keeps its items in React state.
+
+| ID | Acceptance criterion | Test |
+|---|---|---|
+| 314.1 | `create_artifact { type: "app" }` returns the guide; with `template` a starter's TSX; nothing is written. | ✅ unit `guides.test.ts` › returns a starter app's TSX for type app and template…; `tool-callbacks.test.ts` › with type app returns the app guide, and with a template a starter app's TSX, and writes nothing (ART-72) |
+| 314.2 | Each of the five starters builds with the app compiler and its render check has no finding. | ✅ unit `packages/server-core/src/artifacts/__tests__/app-starters.test.ts` (type-check against `kit:app/nexgile-ui.d.ts`; `buildAppArtifact`; the render check's own measure and lint at 390 and 1280 px, light and dark, in the starter's style and a second one, no request; `NEXGILE_APP_STARTER_ALL_STYLES=1` draws all twelve) |
+| 314.3 | Each starter does what it is for. | ✅ unit `app-starters.test.ts` › the starter apps work when used (a slider changes the result; the add dialog checks its title and adds; search and status filter; the region filter and the comparison series; a quiz to its score and back; a form step refuses an empty field) |
+| 314.4 | The guide's routing, starters, exact library versions, rules and three examples; its first example builds. | ✅ unit `guides.test.ts` › the app guide says when to choose app…; `app-starters.test.ts` › the app guide's first example builds |
+| 314.5 | The system prompt routes a page people use to app, a page to read to html, refreshing numbers to data; html while app is not allowed; within the prompt budgets. | ✅ unit `artifacts-section.test.ts` › an app or tool asked for is an app when it is used…; `system.test.ts` budgets |
+| 314.6 | Fake-LLM e2e: the guide reaches the model on both backends. | ○ not run here (needs the desktop app) |
+| 314.7 | Live model, 10 runs each: tool prompts make an app 9 of 10 times; "Write up yesterday's outage for the team" still makes html. | ○ not run here (needs a live model) |
+
+**Tests that name this issue**
+
+- `packages/server-core/src/artifacts/__tests__/app-starters.test.ts`
+- `packages/shared/src/artifacts/__tests__/guides.test.ts`
+- `packages/shared/src/prompts/__tests__/artifacts-section.test.ts`
+- `packages/server-core/src/artifacts/__tests__/tool-callbacks.test.ts`
+
 ## Edge-case review of Lane A (ART-04, -07, -08, -10, -13, -14, -19, -20, -23, -24, -26, -31, -36, -37, -45, -46, -49)
 
 **Status:** done on Linux. Inputs a model or a page can really send, beyond each issue's own rows. Units `packages/server-core/src/artifacts/__tests__/edge-cases.test.ts`, `trust.test.ts` and `contract-lint.test.ts`; e2e `apps/electron/e2e/artifacts-render-check-hostile.e2e.ts`. Each row marked **fixed** failed before this review.

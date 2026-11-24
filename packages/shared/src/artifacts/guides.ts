@@ -28,6 +28,7 @@ import { designGuideMarkdown } from './design-guide.ts';
 import { ARTIFACT_KIT_GUIDANCE } from './kit-catalog.ts';
 import { DESIGN_STYLE_IDS, designStylesCatalogMarkdown, getDesignStyle, type DesignStyle } from './design-styles.ts';
 import { DESIGN_TEMPLATES, designTemplatesCatalogMarkdown, getDesignTemplate } from './design-templates.ts';
+import { APP_STARTERS, appStarterFile, getAppStarter } from './app-starters.ts';
 import {
   ARTIFACT_CHART_PALETTE_SIZE,
   ARTIFACT_COLOR_TOKEN_NAMES,
@@ -96,6 +97,13 @@ export function getArtifactsGuide(options: ArtifactGuideOptions = {}): string {
 export function getArtifactTypeGuide(type: ArtifactGuideType, options: ArtifactGuideOptions = {}): string {
   if (!isArtifactGuideType(type)) throw new Error(`Unknown artifact type "${String(type)}".`);
   return readDoc(artifactTypeGuideFile(type), options);
+}
+
+/** One starter app's TSX (ART-72), exactly as its file has it. */
+export function getAppStarterSource(name: string, options: ArtifactGuideOptions = {}): string {
+  const starter = typeof name === 'string' ? getAppStarter(name) : undefined;
+  if (!starter) throw new Error(`Unknown starter app "${String(name)}". Starters: ${APP_STARTERS.map(item => item.id).join(', ')}.`);
+  return readDoc(appStarterFile(starter.id), options);
 }
 
 /** One template's HTML, exactly as its file has it. Earlier starter names read the template that replaced them. */
@@ -285,11 +293,18 @@ Templates (~/.nexgile/docs/artifact-templates/<template>.html):
 ${designTemplatesCatalogMarkdown()}`;
 }
 
-/** \`create_artifact { type: "html", template }\`: the template's source with what to do with it. */
+/**
+ * \`create_artifact { type, template }\`: for html, a designed template's source with what to do with it;
+ * for app, a starter app's TSX (ART-72).
+ */
 export function artifactTemplateQuickstart(type: ArtifactGuideType, name: string, options: ArtifactGuideOptions = {}): string {
+  if (type === 'app') return appStarterQuickstart(name, options);
   const template = getDesignTemplate(name);
-  if (!template) throw new Error(`Unknown template "${name}". Templates: ${ARTIFACT_TEMPLATE_NAMES.join(', ')}.`);
-  // Templates are html pages, not an app's TSX: an app gets its starters from its own guide (ART-72)
+  if (!template) {
+    // A starter app's name asked for as an html template: say where it is
+    if (getAppStarter(name)) throw new Error(`"${name}" is a starter app: call create_artifact with type "app" and template "${getAppStarter(name)!.id}".`);
+    throw new Error(`Unknown template "${name}". Templates: ${ARTIFACT_TEMPLATE_NAMES.join(', ')}.`);
+  }
   if (type !== 'html') throw new Error(`Templates are html pages: call create_artifact with type "html" and template "${template.id}".`);
   return [
     `TEMPLATE ${template.id} (${template.name}, style ${template.style}). Nothing is made yet.`,
@@ -297,6 +312,19 @@ export function artifactTemplateQuickstart(type: ArtifactGuideType, name: string
     'Make the page from it: keep the structure, components and the chart script; replace every word, number and name with the request\'s own (never ship this example content); remove sections the request has nothing for and add what it needs; keep the style link or swap it for one that suits the subject (any of the twelve works with this markup). Keep the contract: <title> of 2 to 4 words, the description meta, `body { background: var(--paper); }`, no colour written in place. Then call create_artifact with type "html", a name, a description, an icon and the content.',
     '',
     getArtifactTemplate(template.id, options),
+  ].join('\n');
+}
+
+/** \`create_artifact { type: "app", template }\`: a starter app's TSX with what to do with it (ART-72). */
+export function appStarterQuickstart(name: string, options: ArtifactGuideOptions = {}): string {
+  const starter = getAppStarter(name);
+  if (!starter) throw new Error(`Unknown starter app "${name}". Starters: ${APP_STARTERS.map(item => item.id).join(', ')}.`);
+  return [
+    `STARTER APP ${starter.id} (${starter.name}). Nothing is made yet.`,
+    `Use it for: ${starter.useFor}. Layout: ${starter.layout}.`,
+    `Make the app from it: keep the structure, the components and the states (empty, error, done); replace every word, number, name and example row with the request's own (never ship this example content, and mark data you make up as example); drop parts the request has no use for and add what it needs. Change the first line to the style that suits this subject and reader: "${starter.style}" is only the example it is shown in. Then call create_artifact with type "app", a name, a description, an icon and the content.`,
+    '',
+    getAppStarterSource(starter.id, options),
   ].join('\n');
 }
 
