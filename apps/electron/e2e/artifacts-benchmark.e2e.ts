@@ -150,6 +150,11 @@ for (const item of bench.prompts) {
       const view = await openArtifactPage(window, artifact.id)
       const content = view.getByTestId('artifact-content')
       await expect(content).toBeVisible({ timeout: 30_000 })
+      // An app draws after its frame loads (React mounts it): wait for its text before reading the frames
+      if (artifact.type === 'app') {
+        await expect(view.frameLocator('[data-artifact-app] iframe').first().locator('body')).not.toBeEmpty({ timeout: 30_000 }).catch(() => {})
+        await window.waitForTimeout(1500)
+      }
       const shown = `${await content.innerText({ timeout: 5_000 }).catch(() => '')} ${await framesText(window)}`
       const missing = missingFacts(`${textOf(ws, artifact.id, version.content)} ${shown}`, item.facts)
       const stateCards = await view.locator('[data-testid^="artifact-state-"]').evaluateAll(els => els.map(e => e.getAttribute('data-testid')))
