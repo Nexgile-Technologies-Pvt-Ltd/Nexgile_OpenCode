@@ -1912,7 +1912,7 @@ What the runs showed: on main the deck is a designed split title slide where the
 
 ## #316 [ART-74] Export, share, publish and compare app artifacts
 
-**Status:** open (epic #301). Export of an app (html, pdf, `.tsx`) was on main from ART-65/ART-70; this issue adds Publish to Claude, the built page in a shared copy, the rebuild on a newer kit and the compare previews.
+**Status:** closed: merged to main in #334 on 24 Nov 2026 (epic #301). Export of an app (html, pdf, `.tsx`) was on main from ART-65/ART-70; this issue adds Publish to Claude, the built page in a shared copy, the rebuild on a newer kit and the compare previews.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
@@ -1935,7 +1935,7 @@ What the runs showed: on main the deck is a designed split title slide where the
 
 ## #318 [ART-76] Pages ask the AI model: the `ai` capability, `nexgile.ai.complete` and `useAi()`
 
-**Status:** open (epic #301). `ai` is a fifth page capability (`ARTIFACT_CAPABILITIES`), declared like the others and asked once per artifact. `await nexgile.ai.complete({ prompt, system?, maxTokens? })` answers `{ text }`; the app hook is `useAi()` in `@nexgile/artifact`. The main process asks the model with `queryLlm` only (no tools, files, web or history): on the connection of the chat that made the artifact while it is loaded, else on the workspace's default connection. The page's prompt goes in `<page_request>` and its `system` in `<page_instructions>`, both as data under a fixed system prompt. Limits are in `packages/shared/src/artifacts/ai.ts` (prompt and system together 32 KB, `maxTokens` 4,000, 10 a minute, 200 a day per artifact) and the organisation can set each one (`artifacts.ai.maxPromptBytes`, `.maxTokens`, `.perMinute`, `.perDay`). The day's count and each call's tokens are kept with the artifact (`aiUsage`) and shown in Permissions. Settings → Artifacts → "AI in pages" turns it off (`artifacts.ai`); a managed capability list without `ai` locks it off.
+**Status:** closed: merged to main in #335 on 24 Nov 2026 (epic #301). `ai` is a fifth page capability (`ARTIFACT_CAPABILITIES`), declared like the others and asked once per artifact. `await nexgile.ai.complete({ prompt, system?, maxTokens? })` answers `{ text }`; the app hook is `useAi()` in `@nexgile/artifact`. The main process asks the model with `queryLlm` only (no tools, files, web or history): on the connection of the chat that made the artifact while it is loaded, else on the workspace's default connection. The page's prompt goes in `<page_request>` and its `system` in `<page_instructions>`, both as data under a fixed system prompt. Limits are in `packages/shared/src/artifacts/ai.ts` (prompt and system together 32 KB, `maxTokens` 4,000, 10 a minute, 200 a day per artifact) and the organisation can set each one (`artifacts.ai.maxPromptBytes`, `.maxTokens`, `.perMinute`, `.perDay`). The day's count and each call's tokens are kept with the artifact (`aiUsage`) and shown in Permissions. Settings → Artifacts → "AI in pages" turns it off (`artifacts.ai`); a managed capability list without `ai` locks it off.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
@@ -2026,3 +2026,32 @@ Observed, not changed: an `update_artifact` whose content equals the current ver
 - `packages/server-core/src/artifacts/__tests__/contract-lint.test.ts`
 - `packages/server-core/src/artifacts/__tests__/tool-callbacks.test.ts`
 - `packages/server-core/src/artifacts/__tests__/app-build.test.ts`
+
+## #317 [ART-75] End-to-end acceptance: app artifacts in every place, with a live model
+
+**Status:** run on Linux (no CI: the organisation's Actions billing), 24 Nov 2026, main 700a82b0 (with #316 and #318) plus this branch. The live model was DeepSeek `deepseek-chat`. Results, screenshots, each app's TSX and every run's `results.jsonl` are in the project folder `art-75-acceptance/` (`results.md` there sums them up).
+
+| ID | Acceptance criterion or case | Test |
+|---|---|---|
+| 317.1 | An app in a chat, a project chat (the coordinator), a thread and a scheduled run. In each, the first try does not build and the model is told the line, the fix is the one version with its built page, the place is recorded, and the viewer runs it (a click). It exports to HTML (offline built page), PDF and `.tsx`, and delete removes it and its built page | ✅ e2e `artifacts-app.e2e.ts` (scripted model; Linux only) |
+| 317.2 | The same run makes no request to the network from an artifact frame, and none that leaves the machine (a probe checks the log works) | ✅ e2e `artifacts-app.e2e.ts` |
+| 317.3 | Viewer, panel, card, Preview/Code, runtime error and Ask to fix | ✅ e2e `artifacts-app-viewer.e2e.ts` (#310) |
+| 317.4 | Rows with consent | ✅ e2e `artifacts-app-data.e2e.ts` (#312) |
+| 317.5 | Export each format, share and import with the build, publish offered, compare with both builds | ✅ e2e `artifacts-app-share.e2e.ts` (#316) |
+| 317.6 | Policy off ("Types allowed" without App) | ✅ e2e `artifacts-app-type.e2e.ts` (#307) |
+| 317.7 | The live `app` case expects type `app` | ✅ live `artifacts-live-acceptance.e2e.ts` › live type: app: 10/10 (rounds C and D) |
+| 317.8 | Live apps, each with one action and its result checked: tip calculator, habit tracker, dashboard with a region filter, quiz, 3-step form | ✅ live › live type: app-calculator 10/10, app-tracker 9/10, app-dashboard 10/10, app-quiz 10/10, app-form 10/10 (rounds C and D, `--repeat-each=5` twice) |
+| 317.9 | AI inside an app (#318): Summarise asks once, allowed, and the model's summary shows | ✅ live › live type: app-ai 10/10 |
+| 317.10 | An app asked for in a project chat is the project's, built, runs and is listed in the project's Creations | ✅ live › live project-chat-app 9/10 (rounds A and B). The miss is #337 |
+| 317.11 | A scheduled run makes an app, built, filed under "A scheduled task", and it runs | ✅ live › live scheduled-app 10/10 |
+| 317.12 | A follow-up makes v2 of the same app; Compare runs both builds; the copy opens in a second profile with its build and runs | ✅ live › live followup-app 10/10 |
+| 317.13 | App live runs: the network is blocked except the model provider, and no request comes from an artifact frame | ✅ live: 209 runs with the log, 0 requests from a frame, 0 others to the network |
+| 317.14 | Corner: a plain "Build us a … app" in a project chat (no "artifact" named) | ❌ live › live project-chat-app-plain 0/15: a code project instead. #336 |
+| 317.15 | Corner: a prop `@nexgile/ui` does not have (`Section actions`) drops the control silently | ❌ 5 of 199 live apps. #339 |
+| 317.16 | Fake-model cases pass on macOS and Windows | Not run (no CI) |
+| 317.17 | ART-64 benchmark before and after | Our side re-run on main; see the epic (#301) comment |
+
+**Tests that name this issue**
+
+- `apps/electron/e2e/artifacts-app.e2e.ts`
+- `apps/electron/e2e/artifacts-live-acceptance.e2e.ts` (the `app`, `project-chat-app`, `scheduled-app` and `followup-app` cases)
