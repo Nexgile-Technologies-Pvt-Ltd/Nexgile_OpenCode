@@ -102,5 +102,5 @@ try {
     }
   }
   const kilobytes = built.reduce((sum, module) => sum + module.bytes.length, 0) / 1024;
-  console.log(`✓ Built ${built.length} artifact kit app modules (React, ReactDOM, Lucide, Recharts; ${kilobytes.toFixed(0)} KB) → dist/resources/artifact-kit/app/`);
+  console.log(`✓ Built ${built.length} artifact kit app modules (React, ReactDOM, Lucide, Recharts, @nexgile/ui; ${kilobytes.toFixed(0)} KB) → dist/resources/artifact-kit/app/`);
 }

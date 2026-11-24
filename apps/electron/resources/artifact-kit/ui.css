@@ -2418,6 +2418,32 @@
 	transform: none;
 }
 
+/* A popover (ART-69, @nexgile/ui for apps): a small panel by a button, role="dialog", placed by its
+   script (position: fixed, inside the window). Escape and a click outside close it */
+.ui-popover {
+	z-index: 45;
+	display: grid;
+	gap: var(--space-3);
+	width: max-content;
+	min-width: min(200px, calc(100vw - 16px));
+	max-width: min(320px, calc(100vw - 16px));
+	max-height: min(420px, calc(100dvh - 16px));
+	padding: var(--space-4);
+	overflow: auto;
+	border: var(--border-width, 1px) solid var(--rule);
+	border-radius: var(--radius-md);
+	background: var(--surface);
+	color: var(--ink);
+	box-shadow: var(--shadow-lg);
+	font-size: 14.5px;
+	line-height: 1.5;
+}
+
+.ui-popover:focus-visible {
+	outline: 2px solid var(--focus, var(--accent));
+	outline-offset: 2px;
+}
+
 /* ── Tables ─────────────────────────────────────────────────────────── */
 
 .ui-table-wrap {
@@ -2599,6 +2625,68 @@ th.num > .ui-sort {
 
 .ui-bars .ui-progress {
 	height: 10px;
+}
+
+/* A chart's tip (ART-69): the hovered point's label and each series' value, with its swatch */
+.ui-chart-tip {
+	display: grid;
+	gap: 4px;
+	min-width: 140px;
+	padding: 8px 12px;
+	border: 1px solid var(--rule);
+	border-radius: var(--radius-sm);
+	background: var(--surface);
+	color: var(--ink);
+	box-shadow: var(--shadow-md);
+	font-size: 13px;
+	line-height: 1.4;
+}
+
+.ui-chart-tip > p {
+	margin: 0;
+	font-weight: 650;
+}
+
+.ui-chart-tip ul {
+	display: grid;
+	gap: 2px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.ui-chart-tip li {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--ink-muted);
+}
+
+.ui-chart-tip li::before {
+	content: "";
+	flex: none;
+	width: 9px;
+	height: 9px;
+	border-radius: 2px;
+	background: var(--swatch, var(--accent));
+}
+
+.ui-chart-tip li > strong {
+	margin-left: auto;
+	padding-left: var(--space-3);
+	color: var(--ink);
+	font-variant-numeric: tabular-nums;
+}
+
+/* Recharts draws its own focus ring on the chart; the style's ring replaces it */
+.ui-chart :where(.recharts-surface, .recharts-wrapper):focus {
+	outline: none;
+}
+
+.ui-chart :where(.recharts-wrapper):focus-visible {
+	outline: 2px solid var(--focus, var(--accent));
+	outline-offset: 2px;
+	border-radius: var(--radius-sm);
 }
 
 /* ── Footer ─────────────────────────────────────────────────────────── */

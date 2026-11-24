@@ -1774,6 +1774,7 @@ What the runs showed: on main the deck is a designed split title slide where the
 | 309.11 | Content check: no default export, an html page, an unknown `@style` | ✅ unit `page-types.test.ts` › the app content check (ART-67) |
 | 309.12 | An allowed name whose kit module has not shipped (`@nexgile/ui` before ART-69, `@nexgile/artifact` before ART-70) | ✅ unit `app-build.test.ts` › refuses an allowed name whose kit module is not in this build yet |
 | 309.13 | The worker and wasm in the packaged app on Linux, macOS and Windows | Packaging check `verifyPackagedArtifactKit` fails without them; the built `.mjs` was run under plain Node 22 here. macOS and Windows not run (no CI) |
+| 309.14 | An app keeps only the Lucide icons it uses (two icons add a few KB, not about 480 KB), and `icons` from `lucide-react` still works | ✅ unit `app-build.test.ts` › keeps only the icons an app uses, and still answers Lucide's icons map |
 
 **Tests that name this issue**
 
@@ -1781,6 +1782,34 @@ What the runs showed: on main the deck is a designed split title slide where the
 - `packages/server-core/src/artifacts/__tests__/tool-callbacks.test.ts`
 - `packages/shared/src/artifacts/__tests__/page-types.test.ts`
 - `apps/electron/e2e/artifacts-app-type.e2e.ts`
+
+## #311 [ART-69] `@nexgile/ui`: React components for app artifacts, themed by the twelve design styles
+
+**Status:** open (epic #301). The components live in `packages/ui/src/artifact-app-ui/` and ship as `kit:app/nexgile-ui.mjs` (with `kit:app/nexgile-ui.d.ts`), built by `scripts/artifact-kit-app.ts` like the other app modules and pinned in the manifest. An app imports them as `@nexgile/ui` (`artifactKitAppModuleOf`); they draw the `kit:ui.css` classes, so every design style themes them in light and dark. Recharts stays its own module (`kit:app/recharts.mjs`). `kit:ui.css` gains `ui-popover` and `ui-chart-tip`.
+
+**Components (38 exports):** layout `Container`, `Section`, `Grid`, `Stack`, `Row`; content `Card`, `Kpi`, `Kpis`, `Badge`, `Callout`, `Table`, `Tabs`, `Accordion`, `Progress`, `Avatar`, `AvatarGroup`, `EmptyState`; inputs `Button`, `Label`, `Field`, `Input`, `Textarea`, `Select`, `Checkbox`, `Switch`, `Slider`, `RadioGroup`; overlays `Dialog`, `Popover`, `Tooltip`, `toast`, `dismissToast`, `useToast`, `Toaster`; charts `LineChart`, `BarChart`, `AreaChart`, `PieChart` (series in `--chart-1…8`).
+
+**Size (before compression):** nexgile-ui.mjs 24.8 KB (budget 250 KB without Recharts); the app modules 1,348.6 KB in all.
+
+| ID | Acceptance criterion | Test |
+|---|---|---|
+| 311.1 | A unit test for every component: what it draws, its ARIA, its keyboard, its events. | ✅ `packages/ui/src/artifact-app-ui/__tests__/components.test.ts` (36 tests in Chromium, the app bundled against the kit modules in a page with no network and no eval; layout, content, inputs, overlays, charts, then no error and no request in any scenario) |
+| 311.2 | The showcase app passes in 12 styles × 390/1280 px × light/dark: no overflow, no cut-off text, AA contrast, no colour outside the tokens, no console error, no blocked load. | ✅ `__tests__/showcase.test.ts` (the render check's own measure and lint); `apps/electron/e2e/artifacts-app-ui.e2e.ts` (the app's own render of each style, kit served by `kit:`, the primary button in the style's accent; screenshots per style, width and theme) |
+| 311.3 | The module is in the manifest with its sha256 and size; `@nexgile/ui` resolves to it. | ✅ `__tests__/module.test.ts` › is in the manifest…; `packages/shared/src/artifacts/__tests__/kit-files.test.ts` › the app libraries (five, `@nexgile/ui` answered, built from source, Apache-2.0 licence file) |
+| 311.4 | Bundle size recorded, under 250 KB without Recharts. | ✅ `module.test.ts` prints it and fails over 250 KB |
+| 311.5 | A `.d.ts` the compiler can type-check an app against. | ✅ `module.test.ts` › kit:app/nexgile-ui.d.ts is what `tsc` writes from the source, pinned in the manifest; accepts the showcase and the harness; refuses `variant="danger"`, `tone="info"`, a `Table` without `rows` |
+| 311.6 | Keyboard access and ARIA: the dialog, popover, tooltip, toast and tabs from the keyboard, with no axe violation. | ✅ `artifacts-app-ui.e2e.ts` › the overlays work from the keyboard… (Enter opens the dialog with focus in its first field, Escape returns focus; the popover's radios by arrow keys; the tooltip on focus, Escape hides it; tabs by arrow keys; axe on the page and each overlay) |
+| 311.7 | Corner: the module runs nothing at import (it can load before the app's root exists) and exports exactly what its types declare. | ✅ `module.test.ts` › loads with no document, runs nothing, and exports what its types declare |
+| 311.8 | Corner: `toast()` with no `Toaster` rendered still shows, in a polite live region. | ✅ `components.test.ts` › ToastAlone: adds a toaster to the page when the app has none |
+| 311.9 | Corner: the html guide names the two new `kit:ui.css` classes, and the page quickstart stays under 25 KB. | ✅ `design-styles.test.ts` › the html guide names every component class; `guides.test.ts` (ART-54) |
+
+**Tests that name this issue**
+
+- `packages/ui/src/artifact-app-ui/__tests__/components.test.ts`
+- `packages/ui/src/artifact-app-ui/__tests__/showcase.test.ts`
+- `packages/ui/src/artifact-app-ui/__tests__/module.test.ts`
+- `apps/electron/e2e/artifacts-app-ui.e2e.ts`
+- `packages/shared/src/artifacts/__tests__/kit-files.test.ts`
 
 ## Edge-case review of Lane A (ART-04, -07, -08, -10, -13, -14, -19, -20, -23, -24, -26, -31, -36, -37, -45, -46, -49)
 

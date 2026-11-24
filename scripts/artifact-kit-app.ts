@@ -7,6 +7,8 @@
  * - kit:app/react-dom-client.mjs  react-dom/client, and react-dom (createPortal, flushSync) for Recharts
  * - kit:app/lucide-react.mjs      lucide-react
  * - kit:app/recharts.mjs          recharts, with its dependencies (d3, redux, immer, ...)
+ * - kit:app/nexgile-ui.mjs        @nexgile/ui (ART-69, #311): our components, from packages/ui/src/artifact-app-ui,
+ *                                 with Recharts kept outside like React; its types are kit:app/nexgile-ui.d.ts
  *
  * Each is a production build (`process.env.NODE_ENV = "production"`), minified (Lucide's keeps its line
  * breaks, see `keepsPureMarks`), and imports nothing but React and ReactDOM, by the bare names `react`
@@ -17,7 +19,11 @@
  * manifest.json pins each file's sha256; apps/electron/scripts/copy-assets.ts builds them into
  * dist/resources/artifact-kit/app/ and fails the build on a mismatch, as for the files it copies.
  *
- *   bun run artifacts:app-kit          # build, then write the sha256s, sizes and licence texts
+ * The types of @nexgile/ui are written by `tsc` from the same source into one declaration file, kept in
+ * the kit folder (apps/electron/resources/artifact-kit/app/nexgile-ui.d.ts) for review and pinned like any
+ * kit file. Changing the components' source changes both: run `bun run artifacts:app-kit`.
+ *
+ *   bun run artifacts:app-kit          # build, then write the sha256s, sizes, licence texts and types
  *   bun run artifacts:app-kit --check  # exit 1 when the manifest or a licence text is out of date
  */
 import { createHash } from 'node:crypto'
@@ -25,6 +31,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { createRequire } from 'node:module'
 import { dirname, join, relative, sep } from 'node:path'
 import { build, transform, version as esbuildVersion, type Metafile, type Plugin } from 'esbuild'
+import ts from 'typescript'
 import { ARTIFACT_KIT_APP_LIBRARIES, type ArtifactKitAppLibrary } from '../packages/shared/src/artifacts/kit-catalog.ts'
 
 export const REPO_ROOT = join(import.meta.dir, '..')
@@ -61,8 +68,12 @@ export interface BuiltAppModule {
 const REACT_NAMES = /^react(?:\/jsx-runtime|\/jsx-dev-runtime)?$/
 const REACT_DOM_NAMES = /^react-dom(?:\/client)?$/
 
+/** A library's own source folder, for one written in this repository (`source`). */
+const sourceDirOf = (library: ArtifactKitAppLibrary) => (library.source ? dirname(join(REPO_ROOT, ...library.source.split('/'))) : undefined)
+
 /** The entry module of each library, as source: named exports listed so CommonJS packages export them too. */
 function entrySource(library: ArtifactKitAppLibrary): string {
+  if (library.source) return `export * from ${JSON.stringify(join(REPO_ROOT, ...library.source.split('/')).split(sep).join('/'))}`
   const namesOf = (specifier: string) => {
     const previous = process.env.NODE_ENV
     process.env.NODE_ENV = 'production'
@@ -120,6 +131,14 @@ function externalReact(library: ArtifactKitAppLibrary): Plugin {
   return {
     name: 'nexgile-kit-external-react',
     setup(build) {
+      if (library.source) {
+        // Our own module: Recharts is a kit module of its own, and nothing else from npm may come in,
+        // so the module holds only code written here
+        build.onResolve({ filter: /^recharts$/ }, () => ({ path: 'recharts', external: true }))
+        build.onResolve({ filter: /^[^./]/ }, args =>
+          /^react(?:-dom)?(?:\/.*)?$/.test(args.path) || /^[a-zA-Z]:[\\/]/.test(args.path) ? undefined : { errors: [{ text: `${library.package} may import only react, react-dom and recharts, not "${args.path}"` }] },
+        )
+      }
       build.onResolve({ filter: /^react(?:-dom)?(?:\/.*)?$/ }, args => {
         const target = REACT_NAMES.test(args.path) ? 'react' : REACT_DOM_NAMES.test(args.path) ? 'react-dom' : undefined
         if (!target) return undefined
@@ -217,7 +236,7 @@ export async function buildAppModule(library: ArtifactKitAppLibrary): Promise<Bu
   const file = library.files[0]!
   const pureMarks = keepsPureMarks(library)
   const result = await build({
-    stdin: { contents: entrySource(library), resolveDir: RESOLVE_FROM, sourcefile: `${library.package}-entry.js`, loader: 'js' },
+    stdin: { contents: entrySource(library), resolveDir: RESOLVE_FROM, sourcefile: `${library.package.replace(/[@/]/g, '-')}-entry.js`, loader: 'js' },
     absWorkingDir: RESOLVE_FROM,
     bundle: true,
     write: false,
@@ -232,6 +251,7 @@ export async function buildAppModule(library: ArtifactKitAppLibrary): Promise<Bu
     metafile: true,
     logLevel: 'silent',
     define: { 'process.env.NODE_ENV': '"production"' },
+    jsx: 'automatic',
     plugins: [externalReact(library), ...(pureMarks ? [pureLucideIcons()] : [])],
     outfile: file,
   })
@@ -239,9 +259,11 @@ export async function buildAppModule(library: ArtifactKitAppLibrary): Promise<Bu
   const packages = bundledPackages(result.metafile!, library)
   // One legal header in place of the packages' own comments (Lucide has one per icon): every package
   // with its version and licence, and where the full texts are
-  const header = `/*! ${library.name} ${library.version}, kit:${file}, built for Nexgile Code app artifacts. Contains ${packages
-    .map(pkg => `${pkg.name} ${pkg.version} (${pkg.license})`)
-    .join(', ')}. Licence texts: kit:${library.licenseFile}. */\n`
+  const header = library.source
+    ? `/*! ${library.name} ${library.version} (${library.package}), kit:${file}, built for Nexgile Code app artifacts from ${relative(REPO_ROOT, sourceDirOf(library)!).split(sep).join('/')} (${library.license}). Types: kit:${library.files[1]}. Licence text: kit:${library.licenseFile}. */\n`
+    : `/*! ${library.name} ${library.version}, kit:${file}, built for Nexgile Code app artifacts. Contains ${packages
+        .map(pkg => `${pkg.name} ${pkg.version} (${pkg.license})`)
+        .join(', ')}. Licence texts: kit:${library.licenseFile}. */\n`
   const code = pureMarks ? await compactWhitespace(output.text) : output.text
   const bytes = Buffer.from(header + code, 'utf8')
   return {
@@ -280,6 +302,15 @@ function licenceTextOf(dir: string): string {
 /** The kit's licence file for a built module: every package in it, with its licence text. */
 export function licenceFileText(module: BuiltAppModule): string {
   const { library } = module
+  if (library.source) {
+    return [
+      `${library.name} ${library.version} (${library.package}) as kit:${module.file} (Nexgile Code artifact kit, ART-69).`,
+      `Written for Nexgile Code; licensed under the ${library.license} licence below.`,
+      '',
+      `${'='.repeat(72)}\nNexgile Code (${library.license})\n${'='.repeat(72)}\n\n${readFileSync(join(REPO_ROOT, 'LICENSE'), 'utf8').replace(/\r\n/g, '\n').trim()}`,
+      '',
+    ].join('\n')
+  }
   const head = [
     `${library.name} ${library.version} as kit:${module.file} (Nexgile Code artifact kit, ART-66).`,
     `This file holds the code of the packages below, built into one module with esbuild. Each is listed with its licence.`,
@@ -297,11 +328,90 @@ export function manifestEntryOf(module: BuiltAppModule): Record<string, unknown>
     version: library.version,
     license: library.license,
     licenseFile: library.licenseFile,
-    source: `npm:${library.package}@${library.version}/package.json`,
+    source: library.source ? `nexgile-code ${relative(REPO_ROOT, sourceDirOf(library)!).split(sep).join('/')}` : `npm:${library.package}@${library.version}/package.json`,
     builtFrom: library.package,
     ...(module.packages.length > 1 ? { contains: module.packages.slice(1).map(pkg => `${pkg.name} ${pkg.version} (${pkg.license})`) } : {}),
     bytes: module.bytes.length,
     sha256: module.sha256,
+  }
+}
+
+/** The library's type declarations: `tsc` over its source, each file's declarations in the entry's order, as one module. */
+export interface BuiltAppTypes {
+  library: ArtifactKitAppLibrary
+  /** The kit path, `app/<name>.d.ts`. */
+  file: string
+  text: string
+  sha256: string
+}
+
+/** Writes one declaration file for a library written here (`source`): what an app may import from it, with its comments. */
+export function buildAppTypes(library: ArtifactKitAppLibrary): BuiltAppTypes {
+  const entry = join(REPO_ROOT, ...library.source!.split('/'))
+  const dir = dirname(entry)
+  const order = [...readFileSync(entry, 'utf8').matchAll(/^export \* from '\.\/([\w-]+)'$/gm)].map(match => match[1]!)
+  const files = order.map(name => [join(dir, `${name}.tsx`), join(dir, `${name}.ts`)].find(existsSync)!)
+  const emitted = new Map<string, string>()
+  const program = ts.createProgram(files, {
+    declaration: true,
+    emitDeclarationOnly: true,
+    jsx: ts.JsxEmit.ReactJSX,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    target: ts.ScriptTarget.ES2020,
+    strict: true,
+    skipLibCheck: true,
+    removeComments: false,
+    types: [],
+    outDir: join(dir, '.d.ts-out'),
+  })
+  const problems = ts.getPreEmitDiagnostics(program)
+  if (problems.length) throw new Error(ts.formatDiagnostics(problems, { getCanonicalFileName: name => name, getCurrentDirectory: () => REPO_ROOT, getNewLine: () => '\n' }))
+  program.emit(undefined, (name, text) => emitted.set(name.split(sep).join('/').replace(/^.*\/([\w-]+)\.d\.ts$/, '$1'), text))
+  // One module: the imports from npm merged, those between the files dropped (their names are all here)
+  const imports = new Map<string, Set<string>>()
+  const bodies: string[] = []
+  for (const name of order) {
+    const text = emitted.get(name)
+    if (text === undefined) throw new Error(`tsc wrote no declarations for ${name}`)
+    const body: string[] = []
+    for (const line of text.replace(/\r\n/g, '\n').split('\n')) {
+      const imported = /^import (?:type )?\{([^}]*)\} from '([^']+)';$/.exec(line)
+      if (imported) {
+        if (!imported[2]!.startsWith('.')) {
+          const names = imports.get(imported[2]!) ?? new Set<string>()
+          for (const part of imported[1]!.split(',')) if (part.trim()) names.add(part.trim().replace(/^type\s+/, ''))
+          imports.set(imported[2]!, names)
+        }
+        continue
+      }
+      if (/^import /.test(line)) throw new Error(`${name}.d.ts: an import the types file cannot merge: ${line}`)
+      body.push(line)
+    }
+    bodies.push(`// ── ${name} ${'─'.repeat(Math.max(4, 66 - name.length))}\n\n${body.join('\n').trim()}`)
+  }
+  const head = [
+    `/**`,
+    ` * ${library.name} ${library.version}: the types of \`${library.imports[0]}\` (kit:${library.files[0]}) for app artifacts.`,
+    ` * Written by scripts/artifact-kit-app.ts from ${relative(REPO_ROOT, dir).split(sep).join('/')}: do not edit by hand.`,
+    ` */`,
+    ...[...imports].sort(([a], [b]) => a.localeCompare(b)).map(([from, names]) => `import type { ${[...names].sort().join(', ')} } from '${from}';`),
+  ].join('\n')
+  const text = `${head}\n\n${bodies.join('\n\n')}\n`
+  return { library, file: library.files[1]!, text, sha256: createHash('sha256').update(text).digest('hex') }
+}
+
+/** The manifest entry for a library's types file. */
+export function typesManifestEntryOf(types: BuiltAppTypes): Record<string, unknown> {
+  const { library } = types
+  return {
+    file: types.file,
+    name: `${library.name} (types for app artifacts)`,
+    version: library.version,
+    license: library.license,
+    licenseFile: library.licenseFile,
+    source: `nexgile-code ${relative(REPO_ROOT, sourceDirOf(library)!).split(sep).join('/')} (tsc declarations)`,
+    sha256: types.sha256,
   }
 }
 
@@ -318,7 +428,7 @@ if (import.meta.main) {
   const built = await buildAppModules()
   const stale: string[] = []
   for (const module of built) {
-    const installed = installedVersionOf(module.library.package)
+    const installed = module.library.source ? module.library.version : installedVersionOf(module.library.package)
     if (installed !== module.library.version) {
       console.error(`✗ ${module.library.package} ${installed} is installed; kit-catalog.ts pins ${module.library.version}. Change ARTIFACT_KIT_APP_LIBRARIES with the dependency.`)
       process.exit(1)
@@ -331,6 +441,23 @@ if (import.meta.main) {
     }
     const entry = manifestEntryOf(module)
     const at = manifest.files.findIndex(item => item.file === module.file)
+    if (at === -1) manifest.files.push(entry)
+    else manifest.files[at] = entry
+  }
+  // The types of the libraries written here, kept in the kit folder
+  for (const library of Object.values(ARTIFACT_KIT_APP_LIBRARIES) as ArtifactKitAppLibrary[]) {
+    if (!library.source) continue
+    const types = buildAppTypes(library)
+    const typesPath = join(SOURCE_KIT_DIR, ...types.file.split('/'))
+    if (!existsSync(typesPath) || readFileSync(typesPath, 'utf8') !== types.text) {
+      stale.push(types.file)
+      if (!check) {
+        mkdirSync(dirname(typesPath), { recursive: true })
+        writeFileSync(typesPath, types.text)
+      }
+    }
+    const entry = typesManifestEntryOf(types)
+    const at = manifest.files.findIndex(item => item.file === types.file)
     if (at === -1) manifest.files.push(entry)
     else manifest.files[at] = entry
   }

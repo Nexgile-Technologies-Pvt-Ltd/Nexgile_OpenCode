@@ -28,6 +28,42 @@ import { useState } from 'react'
 
 When the app throws while it draws, the page shows the error in place of the app and reports it, so the error reaches you in the render check.
 
+## Components: `@nexgile/ui`
+
+An app builds its page from `@nexgile/ui`, not from its own CSS. The components draw the design style's classes (`kit:ui.css`), so the style sets every colour, font and radius in light and dark, and an app looks like an `html` page in the same style. Their props, with a line on each, are in `kit:app/nexgile-ui.d.ts`.
+
+| Group | Components |
+| --- | --- |
+| Layout | `Container`, `Section`, `Grid`, `Stack`, `Row` |
+| Content | `Card`, `Kpi`, `Kpis`, `Badge`, `Callout`, `Table`, `Tabs`, `Accordion`, `Progress`, `Avatar`, `AvatarGroup`, `EmptyState` |
+| Inputs | `Button`, `Input`, `Textarea`, `Select`, `Checkbox`, `Switch`, `Slider`, `RadioGroup`, `Label`, `Field` (label, hint, error) |
+| Overlays | `Dialog`, `Popover`, `Tooltip`, `toast()` with `Toaster` |
+| Charts | `LineChart`, `BarChart`, `AreaChart`, `PieChart`: series take the style's chart colours, and hovering shows the values |
+
+```tsx
+import { useState } from 'react'
+import { Button, Card, Field, Input, LineChart, Section, toast } from '@nexgile/ui'
+
+const weeks = [{ week: 'W1', users: 120 }, { week: 'W2', users: 180 }, { week: 'W3', users: 240 }]
+
+export default function App() {
+  const [name, setName] = useState('')
+  return (
+    <Section title="Team">
+      <Card title="Active users">
+        <LineChart label="Active users by week" data={weeks} x="week" series={[{ key: 'users', label: 'Users' }]} />
+      </Card>
+      <Field label="Team name" error={name.length > 40 ? 'Keep it under 40 characters.' : undefined}>
+        <Input value={name} onChange={event => setName(event.currentTarget.value)} />
+      </Field>
+      <Button variant="primary" onClick={() => toast('Saved.', { tone: 'good' })}>Save</Button>
+    </Section>
+  )
+}
+```
+
+Every input and overlay works from the keyboard and names itself for screen readers: give a `Field` its `label`, an icon-only `Button` its `aria-label`, a chart its `label`. Say what happened with `toast()` or a `Callout`, never `alert`.
+
 ## Rules
 
 - Import only from `react`, `lucide-react`, `recharts`, `@nexgile/ui` and `@nexgile/artifact` (React's own `react/jsx-runtime`, `react-dom` and `react-dom/client` work too). Anything else, a file path or an address is refused when it is saved, and nothing loads from the network.

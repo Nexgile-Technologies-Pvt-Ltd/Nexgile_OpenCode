@@ -620,7 +620,7 @@
 			"version": "1.0.0",
 			"license": "Apache-2.0",
 			"source": "nexgile-code (written for this kit)",
-			"sha256": "72b9e9d8ba15e3079857d20157fd8d6f4c6f8fdeafad3254c13a75fff4cede36"
+			"sha256": "c1012865c0415ce2bd6235d58c4daba09833e411eb3ad0d6124150e4cf450fe7"
 		},
 		{
 			"file": "styles/studio.css",
@@ -797,6 +797,26 @@
 			],
 			"bytes": 604667,
 			"sha256": "6a25391724106435e0b565e2d8881e01deea37b8f04a5e2902c4b07dbd213df5"
+		},
+		{
+			"file": "app/nexgile-ui.mjs",
+			"name": "Nexgile UI for apps (ES module for app artifacts)",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"licenseFile": "licenses/nexgile-ui.txt",
+			"source": "nexgile-code packages/ui/src/artifact-app-ui",
+			"builtFrom": "@nexgile/ui",
+			"bytes": 25440,
+			"sha256": "0784a41d36212c0cb5d91887495609f9414e22a9ab93f6571d5a608323d31186"
+		},
+		{
+			"file": "app/nexgile-ui.d.ts",
+			"name": "Nexgile UI for apps (types for app artifacts)",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"licenseFile": "licenses/nexgile-ui.txt",
+			"source": "nexgile-code packages/ui/src/artifact-app-ui (tsc declarations)",
+			"sha256": "ca18c8464d1a99c5addc668c5890b7d483502e8263aca24eb4cdf95edefef3df"
 		}
 	]
 }
