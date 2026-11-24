@@ -28,6 +28,7 @@ import { bundledArtifactKitStore, kitReaderOf, scriptDataIsSafe, type KitReader 
 import { appCapabilitiesOf, appImportRefusal, appSourceImports, appStyleOf, checkAppSource, type AppHookCapability } from '@nexgile/shared/artifacts/app-source'
 import { styleTextOf } from '@nexgile/shared/artifacts/app-tailwind'
 import { CAPABILITY_META_NAME } from '@nexgile/shared/artifacts/capabilities'
+import { APP_ERRORS_KEY } from '@nexgile/shared/artifacts/app-check'
 import { designStyleFile, type DesignStyleId } from '@nexgile/shared/artifacts/design-styles'
 import { createLogger } from '@nexgile/shared/utils'
 import type { AppBuildMessage, AppBuildRequest, AppBuildResponse, AppBuildWorkerData } from './app-build-worker'
@@ -136,26 +137,28 @@ function modelWords(text: string): string {
 
 /**
  * The module that renders the app: its default export inside an error boundary that shows the error
- * in a designed panel, reports it to the console (the render check reads it, ART-73) and posts it to
- * the frame's parent (ART-68's runtime error state).
+ * in a designed panel, reports it to the console, keeps it with how it came about in
+ * `window.${APP_ERRORS_KEY}` (the render check reads it, ART-73) and posts it to the frame's parent
+ * (ART-68's runtime error state; the message there is unchanged).
  */
 export const APP_ENTRY_SOURCE = `
 import { Component, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from 'nexgile:app'
 
-const report = (error) => {
+const report = (error, phase) => {
   const message = error && error.message ? String(error.message) : String(error)
+  try { (window.${APP_ERRORS_KEY} = window.${APP_ERRORS_KEY} || []).push({ message, phase }) } catch {}
   try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: '${APP_ERROR_MESSAGE_TYPE}', message }, '*') } catch {}
   return message
 }
-window.addEventListener('error', event => { report(event.error || event.message) })
-window.addEventListener('unhandledrejection', event => { report(event.reason) })
+window.addEventListener('error', event => { report(event.error || event.message, 'error') })
+window.addEventListener('unhandledrejection', event => { report(event.reason, 'rejection') })
 
 class AppErrorBoundary extends Component {
   constructor(props) { super(props); this.state = { error: null } }
   static getDerivedStateFromError(error) { return { error } }
-  componentDidCatch(error) { console.error('The app stopped with an error:', error); report(error) }
+  componentDidCatch(error) { console.error('The app stopped with an error:', error); report(error, 'render') }
   render() {
     const error = this.state.error
     if (!error) return this.props.children

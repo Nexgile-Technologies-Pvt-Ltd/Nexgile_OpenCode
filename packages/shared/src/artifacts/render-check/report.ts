@@ -45,8 +45,12 @@ export function renderCheckReport(result: RenderCheckResult, options: { seesImag
 	}
 
 	if (findings.length === 0) {
+		// ART-73: an app is also looked at for errors as it loads and on a click of each button
+		const app = result.app
+			? ` an error as the app loaded or on a click (${result.app.clicked} ${result.app.clicked === 1 ? "button" : "buttons"} clicked once each), React's advice,`
+			: ""
 		lines.push(
-			"Lint list: no findings (overflow, cut-off text, colors outside the tokens or blind to the theme, contrast below WCAG AA, console errors, blocked loads, kit files, an empty render, a plain or unfinished design).",
+			`Lint list: no findings (overflow, cut-off text, colors outside the tokens or blind to the theme, contrast below WCAG AA, console errors, blocked loads, kit files, an empty render,${app} a plain or unfinished design).`,
 		)
 	} else {
 		lines.push(

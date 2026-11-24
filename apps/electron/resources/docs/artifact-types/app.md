@@ -39,7 +39,7 @@ import { useState } from 'react'
 
 Pick the style for the subject and the reader, not the one a starter is shown in and not the one used last: a starter gives the structure, its `@style` is an example. The twelve styles: `studio`, `editorial`, `executive`, `midnight`, `aurora`, `bold`, `paper`, `terminal`, `botanical`, `sunset`, `nordic`, `mono` (`create_artifact { type: "html", style }` describes one). On `mono` the one colour is `var(--accent-2)`: give the key figure `style={{ color: 'var(--accent-2)' }}`.
 
-**Errors.** When the app throws while it draws, the page shows the error in place of the app and reports it, so it reaches you in the render check.
+**Errors.** When the app throws while it draws, the page shows the error in place of the app and reports it, so it reaches you in the render check. The check also clicks each button once and tells you which one throws, says when the app renders nothing, and gives React's advice (a list without `key`, an input with `value` and no `onChange`). Fix what it lists in one update.
 
 ## Imports
 
