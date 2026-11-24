@@ -8,6 +8,10 @@
  * - An older version, or an html artifact with no page record, draws the version's own content in
  *   the same kind of sandbox (scripts, no same origin), with no bridge: it can show, never act.
  *
+ * Neither frame reaches the network (ART-60): `PageFrame` and the frame below put the no-network
+ * policy (`withArtifactFramePolicy`) first in the document, since a srcdoc frame otherwise inherits
+ * the app window's policy, which allows https: images and https:/wss: connections.
+ *
  * A page that declares capabilities (ART-45) gets the bridge's one script first in its head
  * (`injectCapabilityShim`), outside a card, and `useArtifactCapabilityHost` answers its
  * `window.nexgile` calls; a question at first use shows above the page.
@@ -30,6 +34,7 @@ import { toast } from 'sonner'
 import { isEmptyFormState, type FormState } from '@nexgile/shared/artifacts/form-state'
 import { PageFrame } from '@/components/pages/PageFrame'
 import { declaredCapabilities, injectCapabilityShim } from '@nexgile/shared/artifacts/capabilities'
+import { withArtifactFramePolicy } from '@nexgile/shared/artifacts/frame-policy'
 import { ArtifactCapabilityQuestion, useArtifactCapabilityHost } from './artifact-capability-host'
 
 const FRAME_CLASS = 'block h-full w-full border-0'
@@ -209,7 +214,8 @@ export function HtmlArtifactRenderer({ workspaceId, artifact, version, content, 
   const liveContent = liveFrame.shown ? liveFrame.shown.value.content : null
   const liveDoc = React.useMemo(() => (liveContent === null ? null : injectCapabilityShim(liveContent, declared)), [liveContent, declared])
   const staticContent = staticFrame.shown ? staticFrame.shown.value : null
-  const staticDoc = React.useMemo(() => (staticContent === null ? null : injectCapabilityShim(staticContent, declared)), [staticContent, declared])
+  // An older version or a card: the policy goes in here (a live page's goes in in PageFrame)
+  const staticDoc = React.useMemo(() => (staticContent === null ? null : withArtifactFramePolicy(injectCapabilityShim(staticContent, declared))), [staticContent, declared])
 
   const frameBox = (children: React.ReactNode, mode: 'live' | 'static') => (
     <div className="flex h-full min-h-[480px] w-full flex-col" data-artifact-html="" data-art-theme={theme} data-mode={mode} data-theme={theme} data-capabilities={declared.join(' ') || undefined}>
@@ -253,7 +259,7 @@ export function HtmlArtifactRenderer({ workspaceId, artifact, version, content, 
       title={t('artifacts.html.frame', { name: artifact.name })}
       sandbox="allow-scripts allow-forms"
       referrerPolicy="no-referrer"
-      srcDoc={staticDoc ?? staticFrame.shown.value}
+      srcDoc={staticDoc ?? withArtifactFramePolicy(staticFrame.shown.value)}
       onLoad={() => staticFrame.onLoad(staticName)}
       className={FRAME_CLASS}
       data-theme={theme}

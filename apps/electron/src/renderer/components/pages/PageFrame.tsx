@@ -12,6 +12,7 @@ import type {
   PageRenderLease,
 } from '@nexgile/shared/pages/types'
 import { isPageGrantUsable } from '@nexgile/shared/pages/types'
+import { withArtifactFramePolicy } from '@nexgile/shared/artifacts/frame-policy'
 import {
   PageActionRateLimiter,
   buildPageActionResultMessage,
@@ -40,8 +41,13 @@ import { PageGrantRequestDialog } from './PageGrantRequestDialog'
  *   interactive/live get exactly `allow-scripts allow-forms`.
  *   NEVER `allow-same-origin` — scripts + same-origin would let page JS reach
  *   this document and the electronAPI adapter. The frame's origin is opaque.
- * - The srcDoc content is rendered EXACTLY as returned by `pages:createLease`
- *   (the lease is bound to that content's digest); nothing is injected here.
+ * - The srcDoc content is the content returned by `pages:createLease` (the
+ *   lease is bound to that content's digest, computed in the main process on
+ *   the stored page), with one thing added here: the no-network policy
+ *   (`withArtifactFramePolicy`, ART-60) as the document's first element. A
+ *   srcdoc frame otherwise inherits this window's policy, which allows https:
+ *   images and https:/wss: connections. The policy only takes reach away, so the
+ *   digest and the grants bound to it still describe what the page can do.
  *   (An html artifact's viewer passes a page that declares capabilities with the
  *   ART-45 bridge script first in its head: same sandbox, no more reach.)
  *   The lease nonce travels via postMessage `init` after load, and the page
@@ -120,6 +126,8 @@ export function PageFrame({ workspaceId, page, lease, content, snapshot, theme, 
 
   const pageSlug = page.config.slug
   const kind = page.config.kind
+  // The page with the no-network policy first (ART-60)
+  const framed = React.useMemo(() => withArtifactFramePolicy(content), [content])
 
   // ------------------------------------------------------------------
   // Grants (usable = bound to the rendered digest and not expired).
@@ -345,7 +353,7 @@ export function PageFrame({ workspaceId, page, lease, content, snapshot, theme, 
         sandbox={sandboxForKind(kind)}
         referrerPolicy="no-referrer"
         name={frameName}
-        srcDoc={content}
+        srcDoc={framed}
         onLoad={() => { postInit(); onFrameLoad?.() }}
         className={className ?? PAGE_CANVAS_CLASS}
         data-theme={theme}
