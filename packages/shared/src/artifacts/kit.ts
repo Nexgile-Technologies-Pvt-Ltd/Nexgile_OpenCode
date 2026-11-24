@@ -229,7 +229,8 @@ const FONT_TYPES: Record<string, string> = {
 /** The media type a kit file is served with. */
 export function kitContentType(file: string): string {
   const extension = extensionOf(file)
-  if (extension === 'js') return 'text/javascript; charset=utf-8'
+  // .mjs: the app libraries (ART-66), ES modules the app compiler reads
+  if (extension === 'js' || extension === 'mjs') return 'text/javascript; charset=utf-8'
   if (extension === 'css') return 'text/css; charset=utf-8'
   if (extension === 'txt') return 'text/plain; charset=utf-8'
   if (extension === 'json') return 'application/json; charset=utf-8'

@@ -6,6 +6,8 @@
  * - `kit:../../main.js` resolves to nothing (path traversal).
  * - Light and dark screenshots of the page.
  * - Settings → About → Licences lists every manifest entry.
+ * - The React libraries for app artifacts (ART-66, #308) are served as JavaScript modules, and their row in
+ *   Licences names the packages each one bundles.
  * - With a tampered kit file (sha256 mismatch), the file is not served and the frame's console says why.
  */
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -170,6 +172,20 @@ test('artifact kit: charts, maths, diagrams, code and fonts offline; licences li
   await window.screenshot({ path: test.info().outputPath('kit-page-dark.png') })
   await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'light' })
 
+  // ART-66: the app libraries are in the built kit and served by kit:, checked against the manifest
+  const served = await app.evaluate(async ({ net }, files) => {
+    const answers: Array<{ file: string; status: number; type: string | null; head: string }> = []
+    for (const file of files) {
+      const response = await net.fetch(`kit:${file}`)
+      answers.push({ file, status: response.status, type: response.headers.get('content-type'), head: (await response.text()).slice(0, 200) })
+    }
+    return answers
+  }, ['app/react.mjs', 'app/react-dom-client.mjs', 'app/lucide-react.mjs', 'app/recharts.mjs'])
+  for (const answer of served) {
+    expect(answer, answer.file).toMatchObject({ status: 200, type: 'text/javascript; charset=utf-8' })
+    expect(answer.head, answer.file).toContain(`kit:${answer.file}, built for Nexgile Code app artifacts`)
+  }
+
   // Settings → About → Licences: every manifest entry
   await openSettingsPage(window, 'App')
   const show = window.getByRole('button', { name: 'Show', exact: true })
@@ -181,8 +197,21 @@ test('artifact kit: charts, maths, diagrams, code and fonts offline; licences li
   for (const entry of MANIFEST.files) await expect(list.locator(`tr[data-kit-file="${entry.file}"]`)).toHaveCount(1)
   await expect(list.locator('tr[data-kit-file="chart.js"]')).toContainText('Chart.js (UMD build)')
   await expect(list.locator('tr[data-kit-file="chart.js"]')).toContainText('MIT')
+  const recharts = list.locator('tr[data-kit-file="app/recharts.mjs"]')
+  await expect(recharts).toContainText('Recharts (ES module for app artifacts)')
+  await expect(recharts).toContainText('3.10.1')
+  await expect(recharts.locator('[data-kit-contains]')).toContainText('d3-shape')
+  await expect(list.locator('tr[data-kit-file="app/lucide-react.mjs"]')).toContainText('ISC')
   await list.evaluate(el => el.scrollIntoView({ block: 'center' }))
   await window.screenshot({ path: test.info().outputPath('kit-licences.png') })
+  // The app libraries' rows, light and dark (ART-66)
+  await recharts.evaluate(el => el.scrollIntoView({ block: 'center' }))
+  await window.screenshot({ path: test.info().outputPath('kit-licences-app-light.png') })
+  await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'dark' })
+  await expect.poll(() => window.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(true)
+  await window.waitForTimeout(300)
+  await window.screenshot({ path: test.info().outputPath('kit-licences-app-dark.png') })
+  await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'light' })
   expect(pageErrors).toEqual([])
 })
 

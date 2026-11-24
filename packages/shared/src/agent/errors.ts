@@ -227,6 +227,16 @@ const ERROR_DEFINITIONS: Record<ErrorCode, Omit<AgentError, 'code' | 'originalEr
     canRetry: true,
     retryDelayMs: 5000,
   },
+  // ART-62 (#304): a provider stream that ends with no text and no tool call. Set by the Pi event
+  // adapter at the end of such a turn; parseError never produces it.
+  empty_response: {
+    title: 'No reply from the model',
+    message: 'The model ended its turn without a reply or a step. Retry to ask again.',
+    actions: [
+      { key: 'r', label: 'Retry', action: 'retry' },
+    ],
+    canRetry: true,
+  },
   queued_message_replay_failed: {
     title: 'Queued message could not be sent',
     message: 'A message you sent while the agent was running could not be re-sent automatically. Tap retry to send it now.',

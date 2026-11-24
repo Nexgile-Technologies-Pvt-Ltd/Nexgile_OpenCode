@@ -10,7 +10,7 @@
  *   frame: each function posts `{ protocol, type: 'call', call, name, method, args }` to the viewer
  *   and resolves with its `result`. The frame keeps its sandbox (scripts, never same origin): the
  *   script has no more reach than the page's own code. `stripCapabilityShim` takes it out again of
- *   anything the page saves.
+ *   anything the page saves, with the viewer's no-network policy (`frame-policy.ts`, ART-60).
  * - **Consent at first use, never on open.** `artifact.read()` is not asked. `artifact.publish(html)`
  *   and `downloads.offer(file)` are asked the first time the page calls them; the answer is kept per
  *   artifact (`ArtifactConfig.capabilityGrants`) until the person resets it in Permissions. A
@@ -26,6 +26,7 @@ import {
   type ArtifactCapability,
   type ArtifactConfig,
 } from '@nexgile/core/types';
+import { stripArtifactFramePolicy } from './frame-policy.ts';
 
 export { ARTIFACT_CAPABILITIES, isArtifactCapability, type ArtifactCapability };
 
@@ -550,7 +551,10 @@ export function injectCapabilityShim(
   return script + html;
 }
 
-/** What the page saves, without the viewer's script (a page that saves itself carries it in its DOM). */
+/**
+ * What the page saves, without the viewer's script and policy (a page that saves itself carries
+ * both in its DOM).
+ */
 export function stripCapabilityShim(html: string): string {
-  return html.replace(SHIM_TAG, '');
+  return stripArtifactFramePolicy(html.replace(SHIM_TAG, ''));
 }

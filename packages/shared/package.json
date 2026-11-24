@@ -131,6 +131,7 @@
     "./artifacts/selection": "./src/artifacts/selection.ts",
     "./artifacts/comments": "./src/artifacts/comments.ts",
     "./artifacts/capabilities": "./src/artifacts/capabilities.ts",
+    "./artifacts/frame-policy": "./src/artifacts/frame-policy.ts",
     "./artifacts/policy": "./src/artifacts/policy.ts",
     "./artifacts/retention": "./src/artifacts/retention.ts",
     "./artifacts/code-extensions": "./src/artifacts/code-extensions.ts",
