@@ -64,11 +64,33 @@ export default function App() {
 
 Every input and overlay works from the keyboard and names itself for screen readers: give a `Field` its `label`, an icon-only `Button` its `aria-label`, a chart its `label`. Say what happened with `toast()` or a `Callout`, never `alert`.
 
+## Tailwind classes
+
+Tailwind classes work too (Tailwind v4): when the app is saved, the classes its strings name are compiled into the page, offline. Use them for layout and spacing around the components, or for a whole app when you would write it in Tailwind anyway. Use `@nexgile/ui` for anything interactive (dialogs, tabs, form fields, charts, toasts): the components bring the keyboard, the screen reader names and the style's look.
+
+Colours, fonts, radii and shadows follow the design style, in light and dark, through these names:
+
+| Classes | Draw |
+| --- | --- |
+| `bg-background`, `text-foreground` | the page ground and text (`--paper`, `--ink`) |
+| `bg-card`, `bg-popover` | a card or panel (`--surface`) |
+| `bg-primary`, `text-primary-foreground` | the accent and the text on it (`--accent`, `--accent-ink`) |
+| `bg-muted`, `bg-secondary`, `text-muted-foreground` | a recessed ground and secondary text (`--well`, `--ink-muted`) |
+| `bg-accent`, `text-accent-foreground` | a soft highlight, a selected row (`--accent-soft`) |
+| `bg-destructive`, `border-border`, `border-input`, `ring-ring` | `--bad`, `--rule`, a field's border, `--focus` |
+| `bg-surface`, `text-ink`, `text-ink-muted`, `border-rule`, `text-accent-2` | the style's own token names |
+| `bg-good` / `bg-good-soft`, `bg-warn` / `bg-warn-soft`, `bg-bad` / `bg-bad-soft` | states, strong and soft |
+| `bg-chart-1` … `bg-chart-8` | the chart colours |
+| `font-sans`, `font-display`, `font-mono` | the style's text, title and code faces |
+| `rounded-sm`, `rounded-md`, `rounded-lg` (`xl` to `3xl` scale from `lg`), `shadow-sm`, `shadow-md`, `shadow-lg` | the style's radii and shadows |
+
+Opacity (`bg-primary/10`), states (`hover:`, `focus-visible:`), breakpoints (`sm:` to `2xl:`) and arbitrary values (`grid-cols-[6rem_1fr]`) work. Tailwind's fixed colours (`bg-white`, `text-gray-500`, `bg-blue-600`) stay the same in every style and in dark, and the render check reports one that does not read in dark: use the names above. `dark:` is rarely needed, since these names change by themselves; it follows the system and `data-theme`. Write each class whole in a string (`'bg-good-soft'`), never built from pieces (`'bg-' + tone`), or it is not compiled.
+
 ## Rules
 
 - Import only from `react`, `lucide-react`, `recharts`, `@nexgile/ui` and `@nexgile/artifact` (React's own `react/jsx-runtime`, `react-dom` and `react-dom/client` work too). Anything else, a file path or an address is refused when it is saved, and nothing loads from the network.
 - At most 300 KB of TSX, and the built page at most 5 MB.
-- One file: no other modules, no CSS files. Style with the design style's classes.
+- One file: no other modules, no CSS files. Style with `@nexgile/ui`, the design style's classes or Tailwind classes.
 - Choose `app` over `html` only when the page keeps state, has several views or real interaction; a page to read stays `html`.
 
 ## Examples

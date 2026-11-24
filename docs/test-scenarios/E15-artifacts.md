@@ -1811,6 +1811,29 @@ What the runs showed: on main the deck is a designed split title slide where the
 - `apps/electron/e2e/artifacts-app-ui.e2e.ts`
 - `packages/shared/src/artifacts/__tests__/kit-files.test.ts`
 
+## #313 [ART-71] Tailwind classes in app artifacts (spike, then build)
+
+**Status:** open (epic #301, wave 3, lane C). Linux only.
+
+**Spike (measured in this container, Tailwind 4.1.18, a 404-line Tailwind-only app):** (a) Tailwind v4's own `compile()` at build time, from the class names in the TSX: 10 to 20 ms per build once warm (40 to 55 ms the first time in a process), 28.9 KB of CSS (4.8 KB gzipped), 32 KB with the reset. (b) A prebuilt subset in the kit: every base utility is 4.6 MB (1.5 MB without the fixed palette); the fixture's own 179 classes with hover, focus-visible, sm, md, lg and dark are 190 KB; and a subset misses every class and arbitrary value it did not ship. Chosen: (a). The `tailwindcss` package is plain JavaScript with no dependencies and is bundled into `app-build-worker.mjs`; Tailwind's native scanner (`@tailwindcss/oxide`) is not used (the compiler reads the candidates from the app's string literals), so nothing is packaged per platform.
+
+**What is on the branch:** shared `artifacts/app-tailwind.ts` (browser-safe): `APP_TAILWIND_COLORS` and the font, radius and shadow values that point Tailwind's theme at the style tokens (`@theme inline reference`, so no theme variable of those names is written), the `dark:` variant (system preference unless `data-theme="light"`, or `data-theme="dark"`), `appTailwindCandidates` (words of string and template literals; text between JSX tags is not read) and `styleTextOf`. server-core `artifacts/app-tailwind.ts` `compileAppTailwind` runs in the compiler's worker after the bundle builds (a fresh compiler per app; Tailwind's theme.css and preflight.css bundled as text; the reset only when the app made a utility, in `@layer base`). `appPageShell` puts the CSS in `<style data-nexgile-tailwind>` after `kit:ui.css`, utilities in no layer so they beat `ui.css` at equal specificity. A Tailwind failure never stops a build (logged, page without its CSS). `scripts/build/app-build-worker.ts` loads `with { type: 'text' }` imports for esbuild.
+
+| ID | Acceptance criterion or corner | Test |
+|---|---|---|
+| 313.1 | Spike write-up with measurements on the PR | PR description; the numbers above |
+| 313.2 | A fixture app styled only with Tailwind classes renders correctly in light and dark and in 3 styles | ✅ unit `app-tailwind.test.ts` › the fixture app drawn in three styles… (Studio, Midnight, Bold × 390/1280 px × light/dark through the render check's measure and lint: no finding; the primary button, card, border, radius, muted text and fonts equal the style's tokens; `dark:`; `p-5` and `mt-3` over `ui.css`; the reset; no network). Fixture `apps/electron/e2e/fixtures/artifacts/app-tailwind.tsx` |
+| 313.3 | Build time added under 1 s for a 400-line app; CSS added under 60 KB | ✅ unit `app-tailwind.test.ts` › compiles a 400-line Tailwind app in under 1000 ms and 60 KB (6 to 9 ms, 28.9 KB here) |
+| 313.4 | An app with no Tailwind class gets no CSS; prose does not turn utilities on | ✅ unit `app-tailwind.test.ts` › adds nothing to an app that uses no Tailwind class; › does not read text between JSX tags |
+| 313.5 | `dark:` follows `data-theme="dark"` as well as the system preference | ✅ unit `app-tailwind.test.ts` › follows data-theme="dark"… |
+| 313.6 | A `</style` from an arbitrary value cannot end the style element | ✅ unit `app-tailwind.test.ts` › keeps a "</style"… |
+| 313.7 | The bundled worker runs Tailwind under plain Node 22 | Checked by hand: `bun scripts/build/app-build-worker.ts <dir>` then a worker started from the `.mjs` under Node 22 built a Tailwind app (6 utilities, 68 ms cold). macOS and Windows not run (no CI) |
+| 313.8 | The guide says when to use Tailwind classes and when `@nexgile/ui` | `resources/docs/artifact-types/app.md` › Tailwind classes |
+
+**Tests that name this issue**
+
+- `packages/server-core/src/artifacts/__tests__/app-tailwind.test.ts`
+
 ## Edge-case review of Lane A (ART-04, -07, -08, -10, -13, -14, -19, -20, -23, -24, -26, -31, -36, -37, -45, -46, -49)
 
 **Status:** done on Linux. Inputs a model or a page can really send, beyond each issue's own rows. Units `packages/server-core/src/artifacts/__tests__/edge-cases.test.ts`, `trust.test.ts` and `contract-lint.test.ts`; e2e `apps/electron/e2e/artifacts-render-check-hostile.e2e.ts`. Each row marked **fixed** failed before this review.
