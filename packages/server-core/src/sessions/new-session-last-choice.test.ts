@@ -15,6 +15,7 @@ import {
 } from '@nexgile/shared/config/storage'
 import { createProject, updateProject } from '@nexgile/shared/projects'
 import { SessionManager } from './SessionManager.ts'
+import { listSessionsAsync } from '@nexgile/shared/sessions'
 import { rememberModelPick, rememberSessionChoice } from '../handlers/rpc/session-choice.ts'
 
 const configPath = join(CONFIG_DIR, 'config.json')
@@ -34,6 +35,7 @@ describe('COW-04: new chats start on the last model and effort chosen', () => {
     activeWorkspaceId: WS,
     activeSessionId: null,
     defaultLlmConnection: 'everyday',
+    newSessionModelChoice: 'last',
     llmConnections: [
       profile('everyday', 'Everyday', ['claude-sonnet-5-5', 'claude-haiku-5-5']),
       profile('deep', 'Deep', ['claude-opus-5-5', 'claude-haiku-5-5']),
@@ -73,7 +75,7 @@ describe('COW-04: new chats start on the last model and effort chosen', () => {
     rmSync(workspaceRoot, { recursive: true, force: true })
   })
 
-  it('remembers by default; a model or effort only goes with its own connection', () => {
+  it('when last-choice is enabled, a model or effort only goes with its own connection', () => {
     expect(getNewSessionModelChoice()).toBe('last')
     expect(getLastSessionChoice()).toBeUndefined()
     rememberLastSessionChoice({ llmConnection: 'deep', model: 'claude-haiku-5-5' })
@@ -127,7 +129,7 @@ describe('COW-04: new chats start on the last model and effort chosen', () => {
 
     setNewSessionModelChoice('last')
     expect(getNewSessionModelChoice()).toBe('last')
-    expect(JSON.parse(readFileSync(configPath, 'utf-8')).newSessionModelChoice).toBeUndefined()
+    expect(JSON.parse(readFileSync(configPath, 'utf-8')).newSessionModelChoice).toBe('last')
     expect((await sm.createSession(WS)).model).toBe('claude-sonnet-5-5')
   })
 
@@ -158,13 +160,63 @@ describe('COW-04: new chats start on the last model and effort chosen', () => {
     expect(pinned.model).toBe('claude-sonnet-5-5')
     expect(pinned.thinkingLevel).toBe('low')
 
-    // A project on the same connection keeps its effort; the remembered model fills in
+    // A project on the same connection still uses its own default model, not a regular chat's pick.
     const same = createProject(workspaceRoot, { name: 'Same' })
     updateProject(workspaceRoot, same.slug, { sessionDefaults: { llmConnection: 'deep', thinkingLevel: 'low' } })
     const onSame = await sm.createSession(WS, { projectId: same.id })
     expect(onSame.llmConnection).toBe('deep')
-    expect(onSame.model).toBe('claude-haiku-5-5')
+    expect(onSame.model).toBe('claude-opus-5-5')
     expect(onSame.thinkingLevel).toBe('low')
+  })
+
+  it('new chats use Settings defaults unless remembering the last pick is explicitly enabled', async () => {
+    writeConfig({ newSessionModelChoice: undefined, lastSessionChoice: { llmConnection: 'deep', model: 'claude-haiku-5-5', thinkingLevel: 'high' } })
+    expect(getNewSessionModelChoice()).toBe('default')
+    expect(getLastSessionChoice()).toBeUndefined()
+    const first = await sm.createSession(WS)
+    await pickModel(first.id, 'claude-haiku-5-5', 'deep')
+    await pickEffort(first.id, 'high')
+    const next = await sm.createSession(WS)
+    expect(next.model).toBe('claude-sonnet-5-5')
+    expect(next.thinkingLevel).toBe('medium')
+    expect((await sm.getSession(first.id))?.model).toBe('claude-haiku-5-5')
+  })
+
+  it('project chats ignore regular chat picks and do not change the next regular chat', async () => {
+    const draft = await sm.createSession(WS)
+    rememberLastSessionChoice({ llmConnection: 'deep', model: 'claude-haiku-5-5', thinkingLevel: 'high' })
+    const project = createProject(workspaceRoot, { name: 'Independent project' })
+    const thread = await sm.createSession(WS, { projectId: project.id })
+    expect(thread.model).toBe('claude-sonnet-5-5')
+    expect(thread.thinkingLevel).toBe('medium')
+    const before = getLastSessionChoice()
+    await pickModel(thread.id, 'claude-opus-5-5', 'deep')
+    await pickEffort(thread.id, 'max')
+    expect(getLastSessionChoice()).toEqual(before)
+    expect((await sm.getSession(draft.id))?.model).toBe('claude-sonnet-5-5')
+    expect((await sm.createSession(WS)).model).toBe('claude-haiku-5-5')
+  })
+
+  it('refreshes untouched empty drafts as a connection/model pair while preserving explicit picks', async () => {
+    writeConfig({ newSessionModelChoice: 'default' })
+    const empty = await sm.createSession(WS)
+    const explicit = await sm.createSession(WS, { model: 'claude-haiku-5-5' })
+    const picked = await sm.createSession(WS)
+    await sm.updateSessionModel(picked.id, WS, 'claude-haiku-5-5')
+    writeConfig({ newSessionModelChoice: 'default', defaultLlmConnection: 'deep' })
+    await sm.refreshDefaultSessionModels()
+    expect((await sm.getSession(empty.id))?.model).toBe('claude-opus-5-5')
+    expect((await sm.getSession(explicit.id))?.model).toBe('claude-haiku-5-5')
+    expect((await sm.getSession(explicit.id))?.llmConnection).toBe('everyday')
+    expect((await sm.getSession(picked.id))?.llmConnection).toBe('everyday')
+    const newChat = await sm.createSession(WS)
+    expect(newChat.model).toBe('claude-opus-5-5')
+    // An untouched draft restored from disk follows the current default too.
+    const restored = new SessionManager()
+    restored.setEventSink(() => {})
+    restored.ingestWorkspaceSessions({ id: WS, name: 'COW-04', slug: 'cow04', rootPath: workspaceRoot, createdAt: 1 }, await listSessionsAsync(workspaceRoot))
+    expect((await restored.getSession(empty.id))?.model).toBe('claude-opus-5-5')
+    expect((await restored.getSession(explicit.id))?.model).toBe('claude-haiku-5-5')
   })
 
   it('a connection that is gone is not used, and a model it no longer lists is left out', async () => {

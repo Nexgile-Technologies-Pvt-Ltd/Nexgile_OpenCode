@@ -682,10 +682,10 @@ export function FreeFormInput({
         draftInput,
       })
 
-      // Leave Explore mode so the plan can run without prompts (back to Guarded if the session
-      // came from it). Only switch if currently in safe mode - if user is in 'ask' mode, respect their choice
+      // Leave Plan mode as Claude Code does: "Yes, and use auto mode" → Auto (the default),
+      // "Yes, manually approve edits" → Manual. Only from Plan: another mode is the user's choice.
       if (permissionMode === 'safe') {
-        onPermissionModeChange?.(planExecutionMode(previousPermissionMode))
+        onPermissionModeChange?.(planExecutionMode(previousPermissionMode, (e.detail as { execution?: 'auto' | 'manual' } | undefined)?.execution))
       }
 
       onSubmit(text, undefined)

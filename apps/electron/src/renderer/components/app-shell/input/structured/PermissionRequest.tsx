@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Ban, Hand, Lock, RefreshCw, Square, TriangleAlert } from 'lucide-react'
+import { Hand, Lock, RefreshCw, Square, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { PermissionRisk } from '@nexgile/core/types'
 import { COMPUTER_USE_PERMISSION_TYPE, ENTIRE_SCREEN_APP } from '@nexgile/shared/computer-use/types'
@@ -36,8 +36,11 @@ interface PermissionRequestProps {
  *
  * Decision-card anatomy (spec §7.6): hand icon tile + "Permission required", the tool and its
  * description, decision-model risk chips (destructive ring + tile when present), the command in
- * a sunken well (scrollable), then Allow (primary) · Always Allow (secondary, only when there is
- * something to remember) · Deny (ghost).
+ * a sunken well (scrollable), then Claude Code's options: "Yes" (primary); "Yes, and don't ask
+ * again for: <rule>" (saves the rule) or "… this session" (only when there is something to
+ * remember); "Yes, allow all edits during this session" on a file edit in Manual (switches to Edit
+ * automatically); "Yes, and switch to auto mode" on a command in Manual or Edit automatically;
+ * "No" (ghost). A computer-use prompt keeps its own Allow / Always Allow / Deny.
  */
 export function PermissionRequest({ request, onResponse, unstyled = false, onStop, keyboardActive = true }: PermissionRequestProps) {
   const { t } = useTranslation()
@@ -77,6 +80,23 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
     onResponse({ type: 'permission', allowed: false, alwaysAllow: false })
   }
 
+  // Claude Code's mode-switching answers
+  const handleAllowAllEdits = () => {
+    onResponse({ type: 'permission', allowed: true, alwaysAllow: false, switchToMode: 'accept-edits' })
+  }
+  const handleSwitchToAuto = () => {
+    onResponse({ type: 'permission', allowed: true, alwaysAllow: false, switchToMode: 'guarded' })
+  }
+  // "Yes, and don't ask again for: <rule>": the rule as Claude Code words it (`npm test *`, `domain:example.com`)
+  const allowRule = request.allowRule
+  const allowRuleText = !allowRule
+    ? ''
+    : allowRule.capability === 'web'
+      ? `domain:${allowRule.match}`
+      : allowRule.source
+        ? `${allowRule.source} · ${allowRule.match}`
+        : allowRule.match
+
   // Computer use: Escape denies, like closing the prompt. The prompt is a dismissible layer, so the
   // app's own Escape handling (a double Escape stops the turn) leaves the first Escape to it.
   const denyRef = useRef(handleDeny)
@@ -91,12 +111,6 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
       close: () => denyRef.current(),
     })
   }, [isComputerUse, keyboardActive, request.requestId])
-
-  // "Always Deny" (issue #13): saves a deny rule (e.g. `git push *`) to the workspace permissions.json
-  const denyRule = request.denyRule
-  const handleAlwaysDeny = () => {
-    onResponse({ type: 'permission', allowed: false, alwaysAllow: false, alwaysDeny: true })
-  }
 
   return (
     <DecisionCard tone={tone} standalone={!unstyled} data-tutorial="permission-banner">
@@ -148,7 +162,7 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
           onClick={handleAllow}
           data-tutorial="permission-allow-button"
         >
-          {t('chat.permissionAllow')}
+          {isComputerUse ? t('chat.permissionAllow') : t('chat.permissionYes')}
         </Button>
         {canRemember && (
           <Button
@@ -156,8 +170,35 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
             size="lg"
             className={DECISION_ACTION}
             onClick={handleAlwaysAllow}
+            data-testid="permission-always-allow"
           >
-            {t('chat.permissionAlwaysAllow')}
+            {isComputerUse
+              ? t('chat.permissionAlwaysAllow')
+              : allowRule
+                ? t('chat.permissionYesDontAskAgainFor', { rule: allowRuleText })
+                : t('chat.permissionYesDontAskAgainSession')}
+          </Button>
+        )}
+        {request.offerAcceptEdits && (
+          <Button
+            variant="secondary"
+            size="lg"
+            className={DECISION_ACTION}
+            onClick={handleAllowAllEdits}
+            data-testid="permission-allow-all-edits"
+          >
+            {t('chat.permissionYesAllowAllEdits')}
+          </Button>
+        )}
+        {request.offerAutoMode && (
+          <Button
+            variant="secondary"
+            size="lg"
+            className={DECISION_ACTION}
+            onClick={handleSwitchToAuto}
+            data-testid="permission-switch-to-auto"
+          >
+            {t('chat.permissionYesSwitchToAuto')}
           </Button>
         )}
         <DecisionSpacer />
@@ -174,18 +215,6 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
             {t('chat.stopResponse')}
           </Button>
         )}
-        {denyRule && (
-          <Button
-            variant="ghost"
-            size="lg"
-            className={DECISION_ACTION}
-            onClick={handleAlwaysDeny}
-            title={t('chat.permissionAlwaysDenyTitle', { rule: denyRule.match })}
-            data-testid="permission-always-deny"
-          >
-            {t('chat.permissionAlwaysDeny')}
-          </Button>
-        )}
         <Button
           variant="ghost"
           size="lg"
@@ -194,25 +223,24 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
           title={isComputerUse ? t('chat.computerUseDenyTitle') : undefined}
           data-testid="permission-deny"
         >
-          {t('chat.permissionDeny')}
+          {isComputerUse ? t('chat.permissionDeny') : t('chat.permissionNo')}
         </Button>
       </DecisionActions>
 
-      {/* What "Always Deny" saves */}
-      {denyRule && (
-        <DecisionFoot icon={<Ban />}>
-          {t('chat.permissionAlwaysDenyTip', { rule: denyRule.match })}
-        </DecisionFoot>
-      )}
-
-      {/* Why this asks even in Execute mode */}
+      {/* Why this asks in every mode */}
       {alwaysAsk && (
         <DecisionFoot icon={<Lock />}>{t('chat.alwaysAskTip')}</DecisionFoot>
       )}
 
       {/* What "Always Allow" does */}
       {canRemember && (
-        <DecisionFoot icon={<RefreshCw />}>{isComputerUse ? t('chat.computerUseAlwaysAllowTip') : t('chat.permissionAlwaysAllowTip')}</DecisionFoot>
+        <DecisionFoot icon={<RefreshCw />}>
+          {isComputerUse
+            ? t('chat.computerUseAlwaysAllowTip')
+            : allowRule
+              ? t('chat.permissionDontAskAgainRuleTip', { rule: allowRuleText })
+              : t('chat.permissionDontAskAgainSessionTip')}
+        </DecisionFoot>
       )}
     </DecisionCard>
   )

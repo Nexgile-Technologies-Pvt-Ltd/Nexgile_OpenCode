@@ -10,7 +10,7 @@
  * - A doc whose Mermaid block is a Gantt chart: what the viewer shows.
  * - A kit file missing from the kit folder: the page still opens and says nothing breaks the app.
  * - Deleting a project and choosing Delete for its artifacts removes them from the gallery and
- *   the disk; Keep marks them "Project deleted".
+ *   the disk; Keep marks them "Workstream deleted".
  * - The accent KPI card's colours in light and dark (needs ACCENT_PAGE, an html page that has one).
  */
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -155,12 +155,12 @@ test('probe: deleting a project with Delete for its artifacts, and with Keep', a
     const slug = await window.evaluate(async ({ wsId, projectId }) => ((await (globalThis as any).electronAPI.getProjects(wsId)) as any[]).find(p => p.config.id === projectId).config.slug, { wsId: ws.id, projectId })
     await navigateTo(window, `projects/project/${slug}`)
     await openProjectSettings(window, 'advanced')
-    await window.getByRole('button', { name: 'Delete Project' }).click()
+    await window.getByRole('button', { name: 'Delete Workstream' }).click()
     const confirm = window.getByTestId('project-delete-dialog')
     await expect(confirm.getByTestId('project-delete-artifacts')).toBeVisible()
     await confirm.getByTestId(`project-delete-artifacts-${choice}`).check()
     await window.screenshot({ path: join(SHOTS, `probe-project-delete-${choice}-dialog.png`) })
-    await confirm.getByRole('button', { name: 'Delete Project' }).click()
+    await confirm.getByRole('button', { name: 'Delete Workstream' }).click()
     await expect(confirm).toBeHidden()
     await openArtifactsHome(window)
     await window.waitForTimeout(1000)
@@ -240,8 +240,7 @@ test('probe: bad model output through create_artifact is refused (or drawn as in
       results.push({ marker, type, stored: made.length, result, viewer })
     }
     record({ probe: 'bad-model-output', results, pageErrors: pageErrors.map(String) })
-    // beautiful-mermaid draws a dangling edge (`A -->`) as A alone, so that one is stored: recorded, not a failure
-    for (const r of results) if (r.marker !== 'BAD_MERMAID') expect.soft(r.stored, `${r.marker}: stored`).toBe(0)
+    for (const r of results) expect.soft(r.stored, `${r.marker}: stored`).toBe(0)
     expect(pageErrors).toEqual([])
   } finally {
     await llm.close()

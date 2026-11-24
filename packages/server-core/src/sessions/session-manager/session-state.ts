@@ -149,6 +149,9 @@ export async function setSessionConnection(this: SessionManager, sessionId: stri
   }
 
   managed.llmConnection = connectionSlug
+  const modelChanged = !!connection.defaultModel && !!managed.model
+    && !connection.models?.some(model => (typeof model === 'string' ? model : model.id) === managed.model)
+  if (modelChanged) managed.model = connection.defaultModel
   // Picking a profile binds it to the session's mode (MSH-04)
   rememberModeProfile.call(this, managed, connectionSlug)
   // A profile carries its reasoning effort (PRV-03): choosing it sets the session's level,
@@ -172,6 +175,7 @@ export async function setSessionConnection(this: SessionManager, sessionId: stri
     supportsBranching: resolveSupportsBranching(managed),
     ...(profileThinkingLevel ? { thinkingLevel: profileThinkingLevel } : {}),
   }, managed.workspace.id)
+  if (modelChanged) this.sendEvent({ type: 'session_model_changed', sessionId, model: managed.model ?? null }, managed.workspace.id)
 }
 
 // ============================================
@@ -373,6 +377,58 @@ export async function updateSessionModel(this: SessionManager, sessionId: string
   if (model && !isAutoModel(model)) assertAllowedInEdition(null, model)
   const managed = this.sessions.get(sessionId)
   if (managed) {
+    if (managed.workspace.id !== workspaceId) throw new Error('Session belongs to another workspace')
+    // A manual model pick, including callers that omit the slug, stops following Settings.
+    if (!connection && model && !managed.connectionLocked) {
+      connection = resolveSessionConnection(managed.llmConnection,
+        loadWorkspaceConfig(managed.workspace.rootPath)?.defaults?.defaultLlmConnection)?.slug
+    }
+    const previousConnection = resolveSessionConnection(managed.llmConnection,
+      loadWorkspaceConfig(managed.workspace.rootPath)?.defaults?.defaultLlmConnection)?.slug
+    const connectionChanged = !!connection && connection !== managed.llmConnection && !managed.connectionLocked
+    const recovering = !!connection && !!managed.llmConnection && !getLlmConnection(managed.llmConnection)
+    if (connection && (recovering || !managed.connectionLocked)) {
+      const target = getLlmConnection(connection)
+      if (!target) throw new Error(`LLM connection "${connection}" not found`)
+      assertAllowedInEdition(target, model ?? target.defaultModel)
+      if (recovering) {
+        if (managed.isProcessing || managed.agent?.isProcessing()) {
+          throw new Error('Stop the current response before replacing its connection.')
+        }
+        await this.ensureMessagesLoaded(managed)
+        await this.disposeManagedAgentRuntime(managed, 'replacing a removed connection')
+        // A different provider cannot resume the old SDK conversation. Keep the visible
+        // transcript and carry recent context using the existing transfer-context mechanism.
+        const transcript = managed.messages
+          .filter(message => (message.role === 'user' || message.role === 'assistant') && !message.isIntermediate)
+          .map(message => `${message.role}: ${message.content}`).join('\n\n')
+        const context = [managed.transferredSessionSummary, transcript].filter(Boolean).join('\n\n')
+        managed.transferredSessionSummary = context ? context.slice(-32_000) : undefined
+        managed.transferredSessionSummaryApplied = false
+        managed.sdkSessionId = undefined
+        managed.branchFromSdkSessionId = undefined
+        managed.branchFromSdkCwd = undefined
+        managed.branchFromSdkTurnId = undefined
+        managed.branchFromSessionPath = undefined
+        managed.branchContextStrategy = undefined
+        managed.branchSeedApplied = undefined
+        managed.llmConnection = connection
+        managed.model = model ?? target.defaultModel
+        rememberModeProfile.call(this, managed, connection)
+        this.setMetadataWriteGuard(managed)
+        this.persistSession(managed)
+        await this.flushSession(sessionId)
+        this.sendEvent({ type: 'connection_changed', sessionId, connectionSlug: connection,
+          supportsBranching: resolveSupportsBranching(managed) }, managed.workspace.id)
+        this.sendEvent({ type: 'session_model_changed', sessionId, model: managed.model ?? null }, managed.workspace.id)
+        return
+      }
+      if (connection !== previousConnection) {
+        const { getProfileReasoningEffort } = await import('@nexgile/shared/config/profile-settings')
+        const effort = getProfileReasoningEffort(target)
+        if (effort) managed.thinkingLevel = effort
+      }
+    }
     managed.model = model ?? undefined
     // Also update connection if provided and not already locked
     if (connection && !managed.connectionLocked) {
@@ -383,11 +439,9 @@ export async function updateSessionModel(this: SessionManager, sessionId: string
       rememberModeProfile.call(this, managed, connection)
     }
     // Persist to disk (include connection if it was updated)
-    const updates: { model?: string; llmConnection?: string } = { model: model ?? undefined }
-    if (connection && !managed.connectionLocked) {
-      updates.llmConnection = connection
-    }
-    await updateSessionMetadata(managed.workspace.rootPath, sessionId, updates)
+    this.setMetadataWriteGuard(managed)
+    this.persistSession(managed)
+    await this.flushSession(sessionId)
     // Update agent model if it already exists (takes effect on next query)
     if (managed.agent) {
       // Fallback chain: session model > workspace default > connection default
@@ -401,6 +455,10 @@ export async function updateSessionModel(this: SessionManager, sessionId: string
       sessionLog.info(`[updateSessionModel] No agent yet, model will apply on next agent creation`)
     }
     // Notify renderer of the model change
+    if (connectionChanged && connection) {
+      this.sendEvent({ type: 'connection_changed', sessionId, connectionSlug: connection,
+        supportsBranching: resolveSupportsBranching(managed), thinkingLevel: managed.thinkingLevel }, managed.workspace.id)
+    }
     this.sendEvent({ type: 'session_model_changed', sessionId, model }, managed.workspace.id)
     sessionLog.info(`Session ${sessionId} model updated to: ${model ?? '(global config)'}`)
   }

@@ -160,14 +160,14 @@ describe('Threads run in auto mode (THR-22)', () => {
     expect(runPreToolUseChecks(bash(THREAD, 'npm install left-pad')).type).toBe('prompt');
   });
 
-  it('says why in a sentence: "because it is hard to undo"', async () => {
+  it('says why in a sentence when auto mode could not check a call (no reviewer)', async () => {
     addTrustedFolder(folder);
     initializeModeState(THREAD, 'guarded');
     setThreadApprovals(THREAD, { folder, edits: true, commands: [], autoMode: true });
     const input: PreToolUseInput = { ...bash(THREAD, 'kill 1442'), permissionMode: 'guarded' };
     const refused = await applyGuardedModeCheck(runPreToolUseChecks(input), input, null);
-    expect(refused.type === 'block' && refused.reason).toContain('it is hard to undo: ');
-    expect(refused.type === 'block' && refused.reason).not.toContain('it hard to undo');
+    expect(refused.type === 'block' && refused.reason).toContain('could not be checked: Execute: kill 1442');
+    expect(refused.type === 'block' && refused.reason).toContain('Nobody is asked while threads run in auto mode');
     removeTrustedFolder(folder);
   });
 

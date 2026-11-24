@@ -313,6 +313,18 @@ function describeCall(toolName: string, input: Record<string, unknown>, ctx: Per
     }
   }
 
+  // A web fetch is matched by the domain it reaches (Claude Code's `WebFetch(domain:example.com)`;
+  // `*.example.com` covers its subdomains)
+  if (toolName === 'WebFetch' && typeof input.url === 'string') {
+    let host = '';
+    try {
+      host = new URL(input.url).hostname.toLowerCase();
+    } catch {
+      host = '';
+    }
+    if (host) return { capability: 'web', toolName, text: host, risks: () => new Set(['external']) };
+  }
+
   if (toolName.startsWith('api_')) {
     const method = (typeof input.method === 'string' ? input.method : 'GET').toUpperCase();
     const path = typeof input.path === 'string' ? input.path : '/';
@@ -435,6 +447,45 @@ export function evaluatePermissionRules(
 // Messages
 // ============================================================
 
+/**
+ * The rule "Yes, and don't ask again" saves for a prompt (Claude Code's): a single plain shell
+ * command's prefix (`npm test *`, `git push *`; an interpreter or runner exactly as run, never a
+ * pattern that would allow more than the prompt showed), a web fetch's domain, a connector tool,
+ * or web search. Undefined when no such rule may be saved (a chain of commands, a dangerous or
+ * wrapped one, a file edit: those offer "allow all edits during this session" instead).
+ */
+export function suggestAllowRule(toolName: string, input: Record<string, unknown>, rememberKey?: string | null): PermissionRule | null {
+  try {
+    if ((toolName === 'Bash' || toolName === 'Monitor') && rememberKey) {
+      if (rememberKey.startsWith('exact:')) {
+        const argv = JSON.parse(rememberKey.slice('exact:'.length)) as unknown;
+        if (!Array.isArray(argv) || argv.some(word => typeof word !== 'string' || /\s/.test(word))) return null;
+        return { capability: 'shell', match: escapeGlob((argv as string[]).join(' ')), effect: 'allow' };
+      }
+      if (rememberKey.includes(':')) return null;
+      return { capability: 'shell', match: `${escapeGlob(rememberKey)} *`, effect: 'allow' };
+    }
+    if (toolName === 'WebFetch' && typeof input.url === 'string') {
+      const host = new URL(input.url).hostname.toLowerCase();
+      return host ? { capability: 'web', match: escapeGlob(host), effect: 'allow' } : null;
+    }
+    if (toolName === 'WebSearch') return { capability: 'tool', match: 'WebSearch', effect: 'allow' };
+    if (toolName.startsWith('mcp__')) {
+      const [, server, ...rest] = toolName.split('__');
+      if (!server || server === 'session' || rest.length === 0) return null;
+      return { capability: 'mcp', source: server, match: escapeGlob(rest.join('__')), effect: 'allow' };
+    }
+    if (toolName.startsWith('api_')) {
+      const method = (typeof input.method === 'string' ? input.method : 'GET').toUpperCase();
+      const path = typeof input.path === 'string' ? input.path : '/';
+      return { capability: 'api', source: toolName.slice('api_'.length), match: escapeGlob(`${method} ${path}`), effect: 'allow' };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 /** `deny shell "git push *"`, `ask mcp linear "delete_*"`. */
 export function describePermissionRule(rule: PermissionRule): string {
   return `${rule.effect} ${rule.capability}${rule.source ? ` ${rule.source}` : ''} "${rule.match}"`;
@@ -457,12 +508,16 @@ export function permissionRuleBlockReason(decision: PermissionRuleDecision, tool
 export function permissionRuleAskBlockReason(decision: PermissionRuleDecision, toolName: string, modeName: string): string {
   return [
     `${toolName} needs approval by a permission rule (${describePermissionRule(decision.rule.rule)}), and ${modeName} mode never asks.`,
-    'Ask the user to switch to Ask, Guarded or Execute mode to run it.',
+    'Ask the user to switch to Manual, Auto or Bypass permissions mode to run it.',
   ].join('\n');
 }
 
+/**
+ * The card line for a call an `ask` rule stops. That rule is Settings' "Always ask" (Cowork): it asks
+ * at every permission level. "Needs approval" is now the name of no rule, where the level decides.
+ */
 export function permissionRulePromptDescription(decision: PermissionRuleDecision, detail: string): string {
-  return `Needs approval (rule: ${describePermissionRule(decision.rule.rule)}) · ${detail}`;
+  return `Always asks (rule: ${describePermissionRule(decision.rule.rule)}) · ${detail}`;
 }
 
 // ============================================================

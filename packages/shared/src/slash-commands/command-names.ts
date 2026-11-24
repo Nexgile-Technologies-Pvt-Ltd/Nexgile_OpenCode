@@ -17,7 +17,8 @@ export type CommandFileLocation = 'project' | 'global';
  * The app's own commands. The composer answers each before any command file of the same name
  * is looked for, so a file named after one never runs, in either folder: the Coding Agent's
  * editor commands (`/btw`, `/context`, `/compact`, `/memory`, `/goal`, `/import`, `/spec`,
- * `/migrate-to-skills`) and OpenCode's `/schedule`, `/workflow-run` and sub-agent commands.
+ * `/migrate-to-skills`) and OpenCode's `/schedule`, `/workflow-run`, sub-agent commands and
+ * `/computer-use` (a prompt command no file may replace, since it turns computer use on).
  */
 export const EDITOR_SLASH_COMMANDS: readonly string[] = [...EDITOR_COMMAND_IDS, ...BUILTIN_SLASH_COMMAND_NAMES];
 

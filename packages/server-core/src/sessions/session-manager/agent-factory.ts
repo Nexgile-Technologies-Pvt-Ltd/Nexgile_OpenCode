@@ -63,7 +63,7 @@ import { checkPlanReviewToolUse, isPlanUnchangedSinceKept } from './plan-executi
 import { perf, readFileAttachment } from '@nexgile/shared/utils'
 import { loadAllSkills } from '@nexgile/shared/skills'
 import { getUtilityModel } from '@nexgile/shared/config'
-import { buildGuardedModeCheck } from '../../decisions/guarded-mode'
+import { buildAutoModeHost } from './auto-mode-host'
 import { buildSubagentModelPicker } from '../../decisions/subagent-models'
 import { assessPermissionRisks } from '../../decisions/permission-risks'
 import { loadLabelConfig } from '@nexgile/shared/labels/storage'
@@ -873,11 +873,12 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     // sessions only) and whether anyone can answer a prompt. The built-in rules screen every
     // Guarded-mode session; in unattended ones (automations, task runs, hidden/mini sessions) a
     // flagged call is blocked instead of prompting.
-    managed.agent.guardedModeCheck = buildGuardedModeCheck({
-      sessionId: managed.id,
-      log: (line) => sessionLog.info(line),
-      isInteractive: () => isAttendedSession(managed),
-    })
+    // Auto mode (Claude Code's auto, Cowork's Automatically approve): its reviewer for this chat,
+    // and whether anyone can answer a prompt (automations and task runs refuse instead)
+    managed.agent.guardedModeCheck = {
+      reviewer: buildAutoModeHost(managed),
+      isAttended: () => isAttendedSession(managed),
+    }
     // Subagent model choice (decision model, toggle `subagentModels`): the Claude agent asks it
     // for Agent calls that name no model; no answer leaves the Settings default in charge.
     managed.agent.subagentModelPicker = buildSubagentModelPicker({
@@ -901,6 +902,10 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       canRemember?: boolean;
       alwaysAsk?: 'deletion' | 'protected_path';
       denyRule?: import('@nexgile/shared/agent/modes').PermissionRule;
+      allowRule?: import('@nexgile/shared/agent/modes').PermissionRule;
+      offerAcceptEdits?: boolean;
+      offerAutoMode?: boolean;
+      autoModeRisk?: 'irreversible' | 'outside_workspace' | 'external' | 'unchecked';
       reviewToolCallIds?: string[];
       reviewFiles?: string[];
       skillCommands?: string[];
@@ -948,6 +953,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         commandHash: effectiveCommandHash,
         toolName: request.toolName,
         denyRule: request.denyRule,
+        allowRule: request.allowRule,
+        autoModeRisk: request.autoModeRisk,
         command: request.command,
         description: request.description,
         alwaysAsk: request.alwaysAsk,

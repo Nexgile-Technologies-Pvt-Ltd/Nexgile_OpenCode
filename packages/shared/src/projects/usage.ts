@@ -116,8 +116,8 @@ export function formatUsd(usd: number): string {
 
 /** The message a refused turn or scheduled run shows. */
 export function costLimitRefusal(projectName: string, spentUsd: number, limitUsd: number): string {
-  return `The project "${projectName}" has reached its ${formatUsd(limitUsd)} cost limit (${formatUsd(spentUsd)} spent), ` +
-    'so no new turn or scheduled task runs in it. Raise or remove the limit in the project\'s Settings → Usage to go on.'
+  return `The workstream "${projectName}" has reached its ${formatUsd(limitUsd)} cost limit (${formatUsd(spentUsd)} spent), ` +
+    'so no new turn or scheduled task runs in it. Raise or remove the limit in the workstream\'s Settings → Usage to go on.'
 }
 
 function addTo(rows: Map<string, ProjectUsageRow>, key: string, r: ProjectUsageRecord, label?: string): void {

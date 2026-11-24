@@ -18,7 +18,7 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
 import { resolveConfigDir } from './paths.ts';
 
 export const TRUSTED_FOLDERS_FILE_NAME = 'trusted-folders.json';
@@ -40,7 +40,12 @@ export function getTrustedFoldersPath(): string {
 
 const caseInsensitive = process.platform === 'win32' || process.platform === 'darwin';
 
-/** Absolute, symlinks resolved when the folder exists, no trailing separator. */
+/**
+ * Absolute, symlinks resolved when the folder exists, no trailing separator, except on a root
+ * (`/`, `C:\`): `C:` alone is the current folder on drive C, so `C:\` was read as inside the home
+ * folder (`df -h /c` asked "Reads outside the connected folders (C:\)") and a trusted `C:\`
+ * covered only the current folder.
+ */
 export function normalizeFolderPath(path: string): string {
   let abs = resolve(path);
   try {
@@ -48,7 +53,7 @@ export function normalizeFolderPath(path: string): string {
   } catch {
     // keep the resolved path
   }
-  return abs.length > 1 ? abs.replace(/[\\/]+$/, '') : abs;
+  return abs === parse(abs).root ? abs : abs.replace(/[\\/]+$/, '');
 }
 
 /** `child` is `parent` or inside it. Both absolute and normalized. */

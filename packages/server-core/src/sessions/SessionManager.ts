@@ -76,6 +76,8 @@ import * as auth from './session-manager/auth'
 import * as queries from './session-manager/queries'
 import * as createSessionModule from './session-manager/create-session'
 import * as agentRuntime from './session-manager/agent-runtime'
+import * as connectionRecovery from './session-manager/connection-recovery'
+import * as defaultModel from './session-manager/default-model'
 import * as agentFactory from './session-manager/agent-factory'
 import * as sessionState from './session-manager/session-state'
 import * as planExecution from './session-manager/plan-execution'
@@ -166,6 +168,10 @@ export class SessionManager implements ISessionManager {
     toolName?: string
     /** What "Always Deny" saves (issue #13) */
     denyRule?: import('@nexgile/shared/agent/modes').PermissionRule
+    /** What "Yes, and don't ask again" saves (Claude Code's permission prompt) */
+    allowRule?: import('@nexgile/shared/agent/modes').PermissionRule
+    /** Auto mode left this call with the person; approving it resumes a paused auto mode */
+    autoModeRisk?: 'irreversible' | 'outside_workspace' | 'external' | 'unchecked'
     /** THR-22: what the prompt says, so a thread's ask can be answered from the Overview and its pane */
     command?: string
     description?: string
@@ -475,6 +481,16 @@ export class SessionManager implements ISessionManager {
 
   disposeComputerUse(sessionId: string): void {
     return computerUse.disposeComputerUse.call(this, sessionId)
+  }
+
+  /** `/computer-use` / `/computer-use off`: computer use on or off for this chat only (stored on the session). */
+  setComputerUseForChat(managed: ManagedSession, on: boolean): Promise<void> {
+    return computerUse.setComputerUseForChat.call(this, managed, on)
+  }
+
+  /** Why `/computer-use` cannot work in this chat (this computer, or the chat's mode), or null. */
+  computerUseCommandRefusal(managed: ManagedSession): Promise<computerUse.ComputerUseCommandRefusal | null> {
+    return computerUse.computerUseCommandRefusal.call(this, managed)
   }
 
   /** `/workflow-run` chat commands go here instead of to the model (see session-manager/workflow-command). */
@@ -864,6 +880,18 @@ export class SessionManager implements ISessionManager {
 
   refreshConnectionRuntime(connectionSlug: string): Promise<void> {
     return agentRuntime.refreshConnectionRuntime.call(this, connectionSlug)
+  }
+
+  recoverRemovedConnection(slug: string): Promise<void> {
+    return connectionRecovery.recoverRemovedConnection.call(this, slug)
+  }
+
+  refreshDefaultSessionModels(sessionId?: string, workspaceId?: string): Promise<void> {
+    return defaultModel.refreshDefaultSessionModels.call(this, sessionId, workspaceId)
+  }
+
+  recoverMissingSessionConnection(sessionId: string): Promise<void> {
+    return connectionRecovery.recoverMissingSessionConnection.call(this, sessionId)
   }
 
   getOrCreateAgent(managed: ManagedSession): Promise<AgentInstance> {

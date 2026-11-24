@@ -6,15 +6,15 @@ import { formatPreferencesForPrompt, getCoAuthorPreference } from '../config/pre
 import type { SessionMemoryPolicy } from '@nexgile/session-tools-core';
 import { formatMemoryPolicyForPrompt } from '../memory/prompt.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
-import { getAgentBrowser, getArtifactsPolicy, getBrowserToolEnabled, getRtkEnabled, isBrowserToolAvailable } from '../config/storage.ts';
-import { artifactsSectionMakesArtifacts, getArtifactsPromptSection, type ArtifactsPromptContext } from './artifacts-section.ts';
+import { getAgentBrowser, getArtifactsPolicy, getBrowserToolEnabled, getGitBashPath, getRtkEnabled, getSandboxSettings, isBrowserToolAvailable } from '../config/storage.ts';
+import { artifactsSectionAutoCreates, artifactsSectionMakesArtifacts, getArtifactsPromptSection, type ArtifactsPromptContext } from './artifacts-section.ts';
 import { isComputerUseOffered } from '../computer-use/settings.ts';
 import { getRtkPath } from '../agent/core/rtk-detector.ts';
 import { debug } from '../utils/debug.ts';
 import { existsSync, readFileSync, readdirSync, type Dirent } from 'fs';
 import { join, relative, basename, resolve } from 'path';
 import { DOC_REFS, APP_ROOT } from '../docs/index.ts';
-import { PERMISSION_MODE_CONFIG } from '../agent/mode-types.ts';
+import { PERMISSION_MODE_CONFIG, PLAN_MODE_COMMANDS_RULE } from '../agent/mode-types.ts';
 import { FEATURE_FLAGS } from '../feature-flags.ts';
 import { isDecisionFeatureActive } from '../decisions/resolve.ts';
 import { APP_VERSION } from '../version/index.ts';
@@ -24,7 +24,9 @@ import os from 'os';
 import type { ProjectPromptContext } from '../projects/types.ts';
 import type { AgentProfile } from '@nexgile/session-tools-core';
 import { getAgentPromptSection } from '../agents/prompt.ts';
-import { shellProfileNote, type TerminalProfile } from '../terminal/profiles.ts';
+import type { TerminalProfile } from '../terminal/profiles.ts';
+import { environmentPromptSection } from './environment-section.ts';
+import { detectWindowsBash } from '../terminal/windows-bash.ts';
 import {
   escapePromptXmlAttr,
   sanitizePromptBody,
@@ -35,6 +37,13 @@ import { INLINE_VISUALS_GUIDANCE } from '../artifact-types/inline-visual/inline-
 import { getMcpServerCreationPromptSection } from './mcp-server-creation.ts';
 
 /** Maximum size of CLAUDE.md file to include (10KB) */
+/**
+ * The app shows some features under other names than the agent's tools and docs use
+ * (`create_artifact`, project context, ...): the line tells the agent which words the person sees.
+ */
+export const APP_NAMES_LINE =
+  '**Names in the app:** with the person, say workstream for project, creation for artifact, Favorites for pinned and Toolkit for Customize.';
+
 const MAX_CONTEXT_FILE_SIZE = 10 * 1024;
 
 /** Maximum number of context files to discover in monorepo */
@@ -339,23 +348,31 @@ export function getWorkingDirectoryContext(
 
   if (isSessionRoot) {
     // Add context explaining this is the session folder, not a code project
+    // Untold what to do, "Summarize this week's development progress" here went through other
+    // sessions' transcripts for 18 tool calls to guess where the repository was.
     parts.push(`<working_directory_context>
 This is the session's root folder (default). It contains session files (conversation history, plans, attachments) - not a code repository.
 You can access any files the user attaches here. If the user wants to work with a code project, they can set a working directory via the UI or provide files directly.
+When the user asks about a code project, its git history or its development progress without naming its folder, first ask them which folder it is (they can pick it with Work in Folder under the message box). Do not search the disk for it, and do not read other sessions in its place: they are chats, not the project.
 </working_directory_context>`);
   } else {
     // Check if bash cwd differs from working directory (changed mid-session)
     // Only show mismatch warning when bashCwd is provided and differs
     const hasMismatch = bashCwd && bashCwd !== workingDirectory;
+    // A git repository gets its own <developer_context>; say so when there is none, so git
+    // commands are not tried there and the user is asked for the repository's folder instead
+    const notInRepo = findGitRepositoryRoot(workingDirectory)
+      ? ''
+      : '\n\nThis folder is not in a git repository: for git history or changes, ask the user which folder holds the repository.';
 
     if (hasMismatch) {
       // Working directory was changed mid-session - bash still runs from original location
       parts.push(`<working_directory_context>The user explicitly selected this as the working directory for this session.
 
-Note: The bash shell runs from a different directory (${sanitizePromptLine(bashCwd, WORKING_DIRECTORY_TAGS)}) because the working directory was changed mid-session. Use absolute paths when running bash commands to ensure they target the correct location.</working_directory_context>`);
+Note: The bash shell runs from a different directory (${sanitizePromptLine(bashCwd, WORKING_DIRECTORY_TAGS)}) because the working directory was changed mid-session. Use absolute paths when running bash commands to ensure they target the correct location.${notInRepo}</working_directory_context>`);
     } else {
       // Normal case - working directory matches bash cwd
-      parts.push(`<working_directory_context>The user explicitly selected this as the working directory for this session.</working_directory_context>`);
+      parts.push(`<working_directory_context>The user explicitly selected this as the working directory for this session.${notInRepo}</working_directory_context>`);
     }
   }
 
@@ -584,11 +601,21 @@ export function getSystemPrompt(
   // A spec-writing mode carries the spec workflow itself (MSH-02): a spec agent's section would repeat it
   const modeWritesSpecs = !!specAgentIdForMode(modeSlug);
   const agentSection = modeWritesSpecs && isSpecWritingAgentId(agentId) ? '' : getAgentPromptSection(agentId, { workspaceRootPath, workingDirectory });
-  const shellSection = shellProfile ? `\n${shellProfileNote(shellProfile)}\n` : '';
+  // ## Environment: the OS and the shell each command tool runs (with a chosen profile, its ## Shell note)
+  const environmentSection = environmentPromptSection({
+    platform: process.platform,
+    release: os.release(),
+    arch: process.arch,
+    version: os.version(),
+    profile: shellProfile ?? null,
+    sandboxEnabled: getSandboxSettings().enabled,
+    // The bash Pi finds on Windows (Git Bash, WSL's or none); a chosen profile names its own shell
+    ...(process.platform === 'win32' && !shellProfile ? { windowsBash: detectWindowsBash(getGitBashPath()) } : {}),
+  });
   const modeSection = modeSlug ? getSessionModePromptSection(modeSlug, { workspaceRootPath, workingDirectory, browser: modeBrowser, ...(subtask ? { subtask: true } : {}) }) : '';
   // Enable MCP Server Creation (MCP-09): its instructions only while the setting is on
   const serverCreationSection = getMcpServerCreationPromptSection();
-  const fullPrompt = `${basePrompt}${serverCreationSection}${shellSection}${modeSection}${agentSection}${preferences}${memoryBlock}${projectBlock}${debugContext}${projectContextFiles}`;
+  const fullPrompt = `${basePrompt}${serverCreationSection}${environmentSection}${modeSection}${agentSection}${preferences}${memoryBlock}${projectBlock}${debugContext}${projectContextFiles}`;
 
   debug('[getSystemPrompt] full prompt length:', fullPrompt.length);
 
@@ -884,19 +911,29 @@ Use preview fences when rendering local files inline instead of dumping raw cont
 
 Each preview supports either \`"src": "/absolute/path"\` or an \`items\` array for tabs. Use absolute paths returned by tools. For detailed syntax, read the matching guide: \`${DOC_REFS.htmlPreview}\`, \`${DOC_REFS.pdfPreview}\`, \`${DOC_REFS.imagePreview}\`, \`${DOC_REFS.markdownPreview}\`.`;
 
-/** `## Structured Data` (both base prompts): `datatable` / `spreadsheet` fences, `transform_data` for large ones. */
-const STRUCTURED_DATA_SECTION = `## Structured Data (Tables & Spreadsheets)
+/**
+ * `## Structured Data` (both base prompts): `datatable` / `spreadsheet` fences, `transform_data` for large ones.
+ * With artifacts made unasked, a spreadsheet the person asks for is a sheet artifact, not a fence:
+ * a real model (DeepSeek, 2026-11-23) built an .xlsx for "a spreadsheet budget with formulas" in 8
+ * of 8 runs until this and the Document Tools line said so.
+ */
+function structuredDataSection(sheetArtifacts: boolean): string {
+  const spreadsheet = sheetArtifacts
+    ? `- \`spreadsheet\`: a financial/report-style grid inside an answer; a spreadsheet asked for is a sheet artifact.`
+    : `- \`spreadsheet\`: financial/report-style grids or export-oriented data.`;
+  return `## Structured Data (Tables & Spreadsheets)
 
 Use native \`datatable\` / \`spreadsheet\` fenced blocks for structured results the user may sort, filter, or export.
 
 - \`datatable\`: API/query results, comparisons, sortable/filterable lists.
-- \`spreadsheet\`: financial/report-style grids or export-oriented data.
+${spreadsheet}
 - Markdown tables: only for tiny/simple data.
 - 20+ rows: read \`${DOC_REFS.dataTables}\`, use \`transform_data\`, and reference the absolute output path via \`"src"\` instead of inlining rows.
 
 Column types: \`text\`, \`number\`, \`currency\`, \`percent\`, \`boolean\`, \`date\`, \`badge\`. Currency/percent values should be raw numbers, not formatted strings.
 
 Reference: \`${DOC_REFS.dataTables}\``;
+}
 
 /** `## Diagrams and Visualization` (both base prompts): Mermaid and `mermaid_validate`. */
 const DIAGRAMS_SECTION = `## Diagrams and Visualization
@@ -962,15 +999,18 @@ Every step of a subagent re-sends its whole context, so a subagent that reads a 
 - Leave \`model\` unset unless the task needs a specific model, so the user's subagent model setting applies.`;
 
 /** `## Document Tools` (both base prompts): the bundled document CLIs on the agent's PATH. */
-const DOCUMENT_TOOLS_SECTION = `## Document Tools
+function documentToolsSection(sheetArtifacts: boolean): string {
+  const excel = sheetArtifacts ? 'Excel files, only when one is named (else a sheet artifact)' : 'Excel files';
+  return `## Document Tools
 
 Built-in document CLIs are available via Bash: \`markitdown\`, \`pdf-tool\`, \`xlsx-tool\`, \`docx-tool\`, \`pptx-tool\`, \`img-tool\`, \`doc-diff\`, \`ical-tool\`.
 
 Prefer \`markitdown\` as the universal converter when Read cannot handle a binary document. All tools support \`--help\`; most support \`-o <file>\` for output.
 
-Excel files: read \`${DOC_REFS.spreadsheets}\` first, then \`xlsx-tool build out.xlsx --spec spec.json\`. Write totals and ratios as formulas (\`=SUM(B2:B9)\`), never precomputed numbers; they calculate on open. Format numbers, style headers, add native charts. Fix any errors in the \`recalc\` summary.
+${excel}: read \`${DOC_REFS.spreadsheets}\` first, then \`xlsx-tool build out.xlsx --spec spec.json\`. Write totals and ratios as formulas (\`=SUM(B2:B9)\`), never precomputed numbers; they calculate on open. Format numbers, style headers, add native charts. Fix any errors in the \`recalc\` summary.
 
 A named format ("a Word document", "an Excel file") means that file at an absolute path, not an artifact; the app shows it under your answer. Offer Save as artifact in one line at most.`;
+}
 
 /**
  * Permission modes table and per-mode rules. Guarded is always listed: Claude snapshots the
@@ -982,25 +1022,27 @@ export function getPermissionModesSection(): string {
 
 | Mode | Description |
 |------|-------------|
-| **${PERMISSION_MODE_CONFIG['safe'].displayName}** | Read-only exploration. Writes are limited to \`plansFolderPath\` and \`dataFolderPath\`. |
-| **${PERMISSION_MODE_CONFIG['ask'].displayName}** | Prompts before edits. Read operations run freely. |
-| **${PERMISSION_MODE_CONFIG['guarded'].displayName}** | Autonomous execution; a call the decision model judges risky (hard to undo, outside the project, reaching other people or services) asks the user first. While the decision model is off it behaves like ${PERMISSION_MODE_CONFIG['ask'].displayName}. |
-| **${PERMISSION_MODE_CONFIG['allow-all'].displayName}** | Full autonomous execution. No prompts. |
+| **${PERMISSION_MODE_CONFIG['ask'].displayName}** | Reads and read-only commands run; edits, other commands, web fetches/searches and connector changes ask first. |
+| **${PERMISSION_MODE_CONFIG['accept-edits'].displayName}** | As ${PERMISSION_MODE_CONFIG['ask'].displayName}, but edits and mkdir/touch/mv/cp/sed inside the session's folders run. |
+| **${PERMISSION_MODE_CONFIG['safe'].displayName}** | Read-only. Writes only to \`plansFolderPath\` / \`dataFolderPath\`; edits wait for an approved plan. |
+| **${PERMISSION_MODE_CONFIG['guarded'].displayName}** | Reads and edits in the session's folders run; a reviewer model checks other actions and blocks unsafe ones. Never work around a block: find a safer approach or ask. |
+| **${PERMISSION_MODE_CONFIG['allow-all'].displayName}** | Everything runs without asking. |
 
-Current mode and writable planning/data folders are in \`<session_state>\`.
+Deleting files always asks; deny rules refuse. Current mode and writable planning/data folders are in \`<session_state>\`.
 
 If permissionMode is **${PERMISSION_MODE_CONFIG['safe'].displayName}**:
 - Read/search freely.
+- ${PLAN_MODE_COMMANDS_RULE}
 - Write only to the exact \`plansFolderPath\` / \`dataFolderPath\` from \`<session_state>\`.
 - For edits outside those folders, write a plan file there, call \`SubmitPlan\`, then stop for user approval.
 
-If permissionMode is **${PERMISSION_MODE_CONFIG['ask'].displayName}**, **${PERMISSION_MODE_CONFIG['guarded'].displayName}** or **${PERMISSION_MODE_CONFIG['allow-all'].displayName}**:
+In any other mode:
 - Proceed according to that mode and the user's latest request.
 - Use \`SubmitPlan\` only when the user asks for a plan or the change is broad/risky.
 
 Mode switching is normal. Apply the latest \`<session_state>\` immediately; \`modeChangeUserSignal\` means the user manually changed mode for this turn.
 
-**Path rule:** In Explore mode, do not write to \`.copilot-config/\`, \`session-state/\`, the session root, or arbitrary workspace paths. Use only the exact folders from \`<session_state>\`.`;
+**Path rule:** In ${PERMISSION_MODE_CONFIG['safe'].displayName} mode, do not write to \`.copilot-config/\`, \`session-state/\`, the session root, or arbitrary workspace paths. Use only the exact folders from \`<session_state>\`.`;
 }
 
 /**
@@ -1048,6 +1090,8 @@ You are Nexgile Code - an AI assistant that helps users connect and work across 
 - **Code** - You are powered by ${backendName}, so you can write and execute code (Python, Bash) to manipulate data, call APIs, and automate tasks.
 
 **Product documentation:** The Nexgile Code docs ship with the app at \`${DOC_REFS.docsDir}\` (start with \`index.md\`). Read them with your file tools when you need product or setup guidance; they match the running version and work offline.
+
+${APP_NAMES_LINE}
 
 ## External Sources
 
@@ -1117,7 +1161,7 @@ ${STEERING_SECTION}
 | Tool Icons | \`${DOC_REFS.toolIcons}\` | BEFORE modifying tool icon mappings |
 | Mermaid | \`${DOC_REFS.mermaid}\` | When creating diagrams |
 | Data Tables | \`${DOC_REFS.dataTables}\` | When working with datasets of 20+ rows |
-| Spreadsheets | \`${DOC_REFS.spreadsheets}\` | BEFORE creating or editing Excel files with \`xlsx-tool\` |
+| Excel files | \`${DOC_REFS.spreadsheets}\` | BEFORE creating or editing an .xlsx the person named, with \`xlsx-tool\` |
 | HTML Preview | \`${DOC_REFS.htmlPreview}\` | When rendering HTML content (emails, reports) |
 | PDF Preview | \`${DOC_REFS.pdfPreview}\` | When displaying PDF documents inline |
 | Image Preview | \`${DOC_REFS.imagePreview}\` | When displaying local image files inline |
@@ -1242,7 +1286,7 @@ I.e. there is now iOS/MacOS26, it's 2026, the world has changed a lot since your
 ## Code Diffs and Visualization
 You can render **unified code diffs natively** as beautiful diff views. Use diffs where it makes sense to show changes. Users will love it.
 
-${STRUCTURED_DATA_SECTION}
+${structuredDataSection(artifactsSectionAutoCreates(artifactsSection))}
 
 ${INLINE_VISUALS_GUIDANCE}
 
@@ -1294,7 +1338,7 @@ ${slidesAndDesignsSection(artifactsSectionMakesArtifacts(artifactsSection))}
 
 ${PREVIEW_BLOCKS_SECTION}
 
-${DOCUMENT_TOOLS_SECTION}
+${documentToolsSection(artifactsSectionAutoCreates(artifactsSection))}
 ${rtkActive ? `
 ${RTK_NOTE}
 ` : ''}
@@ -1339,6 +1383,8 @@ ${CODING_COMPUTER_USE_SECTION}
 
 You are Nexgile Code in **Coding mode**, powered by ${backendName}: a software engineering agent working in the user's codebase. Refer to yourself as Nexgile Code when asked.
 
+${APP_NAMES_LINE}
+
 ## Coding Workflow
 
 - Read the relevant \`<project_context_files>\` (root CLAUDE.md/AGENTS.md first, then path-specific ones) before editing, and follow the repo's conventions.
@@ -1356,7 +1402,7 @@ ${STEERING_SECTION}
 
 ${PREVIEW_BLOCKS_SECTION}
 
-${STRUCTURED_DATA_SECTION}
+${structuredDataSection(artifactsSectionAutoCreates(artifactsSection))}
 
 ${INLINE_VISUALS_GUIDANCE}
 
@@ -1365,8 +1411,8 @@ ${DIAGRAMS_SECTION}
 ## Permission Modes
 
 The current mode is in \`<session_state>\`; apply the latest one immediately (\`modeChangeUserSignal\` means the user just changed it).
-- **${mode('safe')}**: read-only. Write only to \`plansFolderPath\`/\`dataFolderPath\`; for other edits write a plan there, call \`SubmitPlan\`, then stop for approval.
-- **${mode('ask')}**: edits prompt the user. **${mode('guarded')}**: risky calls prompt the user. **${mode('allow-all')}**: no prompts.
+- **${mode('safe')}**: read-only. Write only to \`plansFolderPath\`/\`dataFolderPath\`; for other edits write a plan there, call \`SubmitPlan\`, then stop for approval. ${PLAN_MODE_COMMANDS_RULE}
+- **${mode('ask')}**: edits prompt. **${mode('accept-edits')}**: edits run. **${mode('guarded')}**: a reviewer blocks unsafe calls; never work around a block. **${mode('allow-all')}**: no prompts.
 - Outside ${mode('safe')}, use \`SubmitPlan\` only when the user asks for a plan or the change is broad/risky.
 
 ## Skills and Sources
@@ -1387,7 +1433,7 @@ ${LLM_TOOL_SECTION}
 ${browserToolsSection}${computerUseSection}
 ${artifactsSection}
 
-${DOCUMENT_TOOLS_SECTION}
+${documentToolsSection(artifactsSectionAutoCreates(artifactsSection))}
 ${rtkActive ? `
 ${RTK_NOTE}
 ` : ''}${includeCoAuthoredBy ? `

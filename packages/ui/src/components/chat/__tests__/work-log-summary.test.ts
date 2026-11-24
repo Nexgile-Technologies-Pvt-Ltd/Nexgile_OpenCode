@@ -203,9 +203,9 @@ describe('the live line: what the agent is doing now', () => {
     expect(currentActivity(activities)?.toolInput?.file_path).toBe('/p/test/math.test.js')
   })
 
-  it('keeps the latest step while the agent thinks after it (reads finish in milliseconds)', () => {
+  it('names no step once they have all finished: the agent is thinking, and the line says so', () => {
     const activities = [step('Read', { file_path: '/p/a.js' }), step('Edit', { file_path: '/p/b.js' })]
-    expect(describeActivityNow(currentActivity(activities)!)).toBe('Editing b.js')
+    expect(currentActivity(activities)).toBeUndefined()
     expect(currentActivity([{ id: 'x', type: 'intermediate', status: 'completed', content: 'hi', timestamp: 1 }])).toBeUndefined()
   })
 })

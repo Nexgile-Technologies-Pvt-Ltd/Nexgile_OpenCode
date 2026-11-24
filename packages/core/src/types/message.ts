@@ -725,6 +725,17 @@ export interface PermissionRequest {
    */
   denyRule?: PermissionDenyRule;
   /**
+   * Claude Code's permission prompt options. `allowRule`: "Yes, and don't ask again for: <rule>"
+   * saves this rule (a command's prefix such as `npm test *`, a web fetch's domain, a connector tool).
+   */
+  allowRule?: PermissionDenyRule;
+  /** "Yes, allow all edits during this session": switches the chat to Edit automatically. */
+  offerAcceptEdits?: boolean;
+  /** "Yes, and switch to auto mode". */
+  offerAutoMode?: boolean;
+  /** Auto mode left this call with the person, and why (`unchecked`: the reviewer gave no verdict or auto mode is paused). */
+  autoModeRisk?: 'irreversible' | 'outside_workspace' | 'external' | 'unchecked';
+  /**
    * Supervised-mode review (`type: 'supervised_review'`, issue #35): the run's Write/Edit tool
    * call ids (the review's scope) and the files with changes waiting for review.
    */
@@ -741,7 +752,7 @@ export interface PermissionRequest {
 
 /** A deny rule suggested by a permission prompt (see `PermissionRequest.denyRule`). */
 export interface PermissionDenyRule {
-  capability: 'shell' | 'file_write' | 'mcp' | 'api' | 'tool';
+  capability: 'shell' | 'file_write' | 'mcp' | 'api' | 'web' | 'tool';
   match: string;
   source?: string;
   effect: 'allow' | 'ask' | 'deny';

@@ -165,6 +165,36 @@ test('ART-36: every type exports to each of its formats; the offline page asks f
   expect(pageErrors).toEqual([])
 })
 
+test('ART-36: a Mermaid diagram with a line break in a label exports to a PNG and to an SVG that reads as XML', async ({ launch, profile }) => {
+  test.setTimeout(180_000)
+  const { window, pageErrors } = await launch()
+  await enterWithoutConnection(window)
+  const ws = await currentWorkspace(window)
+  // Mermaid writes a label's line break as an HTML <br>; as SVG it must be <br/>, or the picture does not
+  // decode (the PNG failed every time, with "[object Object]") and the .svg file is not XML
+  const content = 'flowchart TD\n  A["Customer asks<br>for a refund"] --> B{"Under<br/>30 days?"}\n  B -->|Yes| C[Refund paid]'
+  const { config } = await seedArtifact(window, ws, { type: 'mermaid', name: 'Refund steps', description: 'The refund steps.', icon: 'flow', file: 'refund.mmd', content })
+  for (const format of ['png', 'svg'] as const) {
+    const folder = join(profile.home, 'exports', 'mermaid-br', format)
+    mkdirSync(folder, { recursive: true })
+    const result = await exportViaRpc(window, ws, { id: config.id, format, destination: 'folder', folder })
+    expect(result, `mermaid with <br> → ${format}`).toMatchObject({ id: config.id, format, destination: 'folder' })
+    const file = join(folder, readdirSync(folder)[0]!)
+    const read = readExport(file, format)
+    if (format === 'png') {
+      expect(read.width!).toBeGreaterThan(10)
+      expect(read.height!).toBeGreaterThan(10)
+      const dir = process.env.E2E_SCREENSHOT_DIR
+      if (dir) writeFileSync(join(dir, 'mermaid-br-export.png'), read.bytes)
+    } else {
+      const xmlError = await window.evaluate(text => new DOMParser().parseFromString(text, 'image/svg+xml').querySelector('parsererror')?.textContent ?? '', read.text!)
+      expect(xmlError, 'the exported SVG reads as XML').toBe('')
+      expect(read.text!).toContain('Customer asks')
+    }
+  }
+  expect(pageErrors).toEqual([])
+})
+
 test('ART-36: Export menu to the Library and a folder, Copy, and a version with a key is blocked', async ({ launch, profile }) => {
   test.setTimeout(300_000)
   const { app, window, pageErrors } = await launch()
@@ -179,7 +209,7 @@ test('ART-36: Export menu to the Library and a folder, Copy, and a version with 
   await shot(window, 'art36-export-menu')
   await window.getByTestId('artifact-export-to-library').click()
   await window.locator('[data-export-library-id="doc-docx"]').click()
-  await expect(window.getByText('Added Launch plan.docx to the project\'s Library').first()).toBeVisible({ timeout: 60_000 })
+  await expect(window.getByText('Added Launch plan.docx to the workstream\'s Library').first()).toBeVisible({ timeout: 60_000 })
   const slug = await window.evaluate(async ({ ws, projectId }) => {
     const api = (globalThis as unknown as { electronAPI: Api }).electronAPI
     const projects = (await api.getProjects(ws)) as Array<{ config: { id: string; slug: string } }>

@@ -74,7 +74,8 @@ function rasterScript(svg: string, width: number, height: number): string {
     const svg = ${JSON.stringify(svg)};
     const img = new Image();
     img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg)));
-    await img.decode();
+    // A decode failure is a DOMException, which reaches the caller as "[object Object]": say what failed
+    try { await img.decode(); } catch (error) { throw new Error('The picture could not be drawn: its SVG is not a picture the browser can read (' + ((error && error.message) || String(error)) + ').'); }
     const canvas = document.createElement('canvas');
     canvas.width = ${Math.max(1, Math.round(width))};
     canvas.height = ${Math.max(1, Math.round(height))};
@@ -101,7 +102,8 @@ function mermaidScript(source: string): string {
     root.setAttribute('height', String(height));
     root.removeAttribute('style');
     root.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-    return { svg: root.outerHTML, width, height };
+    // XML, not HTML: a label's <br> must be <br/> for the SVG to read as a picture or a file
+    return { svg: new XMLSerializer().serializeToString(root), width, height };
   })()`
 }
 

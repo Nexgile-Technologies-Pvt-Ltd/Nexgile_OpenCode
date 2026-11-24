@@ -26,9 +26,10 @@ const STAGED: ReviewChangeSet = {
 };
 
 describe('prompt commands (MSH-08)', () => {
-  it('lists /init, /review, /security-review, /create-skill and /batch with hints', () => {
-    expect(PROMPT_SLASH_COMMANDS.map(c => c.id)).toEqual(['init', 'review', 'security-review', 'create-skill', 'batch']);
+  it('lists /init, /review, /security-review, /create-skill, /batch and /computer-use with hints', () => {
+    expect(PROMPT_SLASH_COMMANDS.map(c => c.id)).toEqual(['init', 'review', 'security-review', 'create-skill', 'batch', 'computer-use']);
     expect(PROMPT_SLASH_COMMANDS.find(c => c.id === 'batch')?.argumentHint).toBe('<instruction>');
+    expect(PROMPT_SLASH_COMMANDS.find(c => c.id === 'computer-use')?.argumentHint).toBe('<task> | off');
     expect(PROMPT_SLASH_COMMANDS.find(c => c.id === 'review')?.argumentHint).toContain('staged');
   });
 
@@ -92,6 +93,8 @@ describe('the Coding Agent prompts, verbatim', () => {
       ['create-skill', 'Write a skill: from a description, or from what was done in this chat'],
       // As Claude Code's /batch (not a Coding Agent command)
       ['batch', 'Research and plan a large change, then do it in parallel across 5–30 isolated worktree workers that each open a pull request'],
+      // This app's own
+      ['computer-use', 'Do a task in the desktop apps on this computer by screen (turns computer use on for this chat)'],
     ]);
   });
 

@@ -77,8 +77,8 @@ export type StatusBoardWords = (key: string, values?: Record<string, string | nu
  * against `en.json` by its test).
  */
 export const STATUS_BOARD_ENGLISH: Readonly<Record<string, string>> = {
-  'threads.statusBoard.name': 'Project status',
-  'threads.statusBoard.description': 'Where each thread of the project stands: its state, its pull request and what needs you.',
+  'threads.statusBoard.name': 'Workstream status',
+  'threads.statusBoard.description': 'Where each thread of the workstream stands: its state, its pull request and what needs you.',
   'threads.statusBoard.intro': 'One row per thread. A row follows its thread as it works, and the coordinator adds what each report says.',
   'threads.statusBoard.columns.thread': 'Thread',
   'threads.statusBoard.columns.state': 'State',
@@ -120,10 +120,10 @@ export const STATUS_BOARD_ENGLISH: Readonly<Record<string, string>> = {
   'threads.state.resolvedAuto': 'Resolved by itself',
   'threads.state.rewound': 'Rewound',
   'threads.state.stoppedAppClosed': 'Stopped when the app closed',
-  'threads.state.stoppedArchived': 'Stopped: the project was archived',
+  'threads.state.stoppedArchived': 'Stopped: the workstream was archived',
   'threads.state.stoppedAtBudget': 'Stopped at its budget',
   'threads.state.stoppedByCoordinator': 'Stopped by the coordinator',
-  'threads.state.stoppedPaused': 'Stopped: the project is paused',
+  'threads.state.stoppedPaused': 'Stopped: the workstream is paused',
   'threads.ask.line.admin': 'Approve as administrator:',
   'threads.ask.line.edit': 'Approve: edit',
   'threads.ask.line.other': 'Approve:',

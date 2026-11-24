@@ -12,7 +12,7 @@
  * - `artifacts.retentionDays: 30`: an unlinked 40-day-old artifact is removed; one a chat card
  *   still shows is kept.
  * - Deleting a project asks about its artifacts; Keep (the default) leaves them in the gallery
- *   marked "Project deleted".
+ *   marked "Workstream deleted".
  *
  * Each test first sets the app up without a policy (as a person would before IT deploys one),
  * then relaunches it with the policy in place. Set E2E_SCREENSHOT_DIR to keep screenshots.
@@ -129,7 +129,7 @@ test('artifacts.enabled=false: no tools, the prompt says unavailable, no Save as
 
   // The gallery: what exists, read-only, under a banner; no New
   const home = await openArtifactsHome(window)
-  await expect(home.getByTestId('artifacts-gallery-off')).toHaveText(/Artifacts are turned off by your organisation\./)
+  await expect(home.getByTestId('artifacts-gallery-off')).toHaveText(/Creations are turned off by your organisation\./)
   await expect(galleryItem(window, kept.config.id)).toBeVisible()
   await expect(home.getByTestId('artifacts-gallery-new')).toHaveCount(0)
   await galleryItem(window, kept.config.id).hover()
@@ -149,7 +149,7 @@ test('artifacts.enabled=false: no tools, the prompt says unavailable, no Save as
   await expect(view.getByTestId('artifact-edit')).toHaveCount(0)
 
   // Settings → Artifacts: the switch locked, "Set by your organisation", and the managed values
-  await openSettingsPage(window, 'Artifacts')
+  await openSettingsPage(window, 'Creations')
   const enabled = window.getByTestId('artifacts-setting-enabled')
   await expect(enabled).toHaveAttribute('data-managed', 'true')
   await expect(enabled).toHaveAttribute('data-checked', 'false')
@@ -235,23 +235,23 @@ test('export.formats=["pdf"], retention of 30 days, and deleting a project keeps
   }, { wsId: ws.id, projectId: inProject.projectId! })
   await navigateTo(window, `projects/project/${slug}`)
   await openProjectSettings(window, 'advanced')
-  await window.getByRole('button', { name: 'Delete Project' }).click()
+  await window.getByRole('button', { name: 'Delete Workstream' }).click()
   const confirm = window.getByTestId('project-delete-dialog')
-  await expect(confirm.getByTestId('project-delete-artifacts')).toContainText('Its artifact')
+  await expect(confirm.getByTestId('project-delete-artifacts')).toContainText('Its creation')
   await expect(confirm.getByTestId('project-delete-artifacts-keep')).toBeChecked()
   await expect(confirm.getByTestId('project-delete-artifacts-delete')).not.toBeChecked()
   await shot(window, 'art37-project-delete')
-  await confirm.getByRole('button', { name: 'Delete Project' }).click()
+  await confirm.getByRole('button', { name: 'Delete Workstream' }).click()
   await expect(confirm).toBeHidden()
 
   await openArtifactsHome(window)
-  await expect(galleryItem(window, inProject.config.id).getByTestId('artifacts-gallery-project-deleted')).toHaveText('Project deleted')
+  await expect(galleryItem(window, inProject.config.id).getByTestId('artifacts-gallery-project-deleted')).toHaveText('Workstream deleted')
   await shot(window, 'art37-project-deleted-gallery')
   const marked = (await listArtifactsViaRpc(window, ws)).find(a => a.id === inProject.config.id)
   expect(marked?.projectDeleted?.name).toBe('Seeded project')
 
   // Settings → Artifacts lists what the organisation set
-  await openSettingsPage(window, 'Artifacts')
+  await openSettingsPage(window, 'Creations')
   const values = window.getByTestId('artifacts-managed-value')
   await expect(values).toHaveCount(2)
   await expect(window.locator('[data-testid="artifacts-managed-value"][data-key="export.formats"]')).toContainText('pdf')

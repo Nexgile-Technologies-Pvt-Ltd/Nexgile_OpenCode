@@ -150,3 +150,5 @@ export { AGENTS_PLUGIN_NAME } from '../../skills/types.ts';
 // RTK detector
 export { getRtkPath, getRtkStatus, getRtkGain, resetRtkPathCache, RTK_MIN_SAFE_VERSION, RTK_UPDATE_COMMAND } from './rtk-detector.ts';
 export type { RtkStatus, RtkGainStats } from './rtk-detector.ts';
+// Auto mode (Claude Code's auto, Cowork's Automatically approve): the reviewer's host and its pause
+export { resumeAutoMode, forgetAutoMode, isAutoModePaused, type AutoModeHost } from './auto-mode-review.ts';

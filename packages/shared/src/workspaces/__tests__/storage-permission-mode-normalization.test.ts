@@ -62,7 +62,8 @@ describe('workspace storage: config normalization', () => {
     const loaded = loadWorkspaceConfig(workspaceRoot);
     expect(loaded).not.toBeNull();
     expect(loaded?.defaults?.permissionMode).toBe('allow-all');
-    expect(loaded?.defaults?.cyclablePermissionModes).toEqual(['safe', 'ask', 'guarded', 'allow-all']);
+    // The default Shift+Tab cycle (Claude Code's order)
+    expect(loaded?.defaults?.cyclablePermissionModes).toEqual(['ask', 'accept-edits', 'safe', 'guarded']);
   });
 
   it('normalizes legacy defaults.thinkingLevel=think on read', () => {

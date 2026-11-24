@@ -1,8 +1,10 @@
 /**
  * SettingsModal — Settings over the current view (desktop).
  *
- * Header: "Settings" · close. Left: a search box (filters pages by name and description) and the
- * settings pages; right: the selected page, scrolling on its own. Switching pages stays inside the
+ * Header: "Settings" · close. Left: a search box (filters pages by name and description), pinned
+ * while the settings pages scroll under it; right: the selected page, scrolling on its own. The box
+ * is filled like the rows' hover, not outlined, and its icon and text line up with theirs; typing
+ * gives it the dialog's surface and a thin border in the focus colour, and ✕ clears it. Switching pages stays inside the
  * modal; the view underneath is untouched. Compact layouts keep the full-page settings route.
  */
 
@@ -54,6 +56,7 @@ export function SettingsModal({ page, onPageChange, onClose }: SettingsModalProp
 function SettingsModalBody({ page, onPageChange }: { page: SettingsSubpage; onPageChange: (page: SettingsSubpage) => void }) {
   const { t } = useTranslation()
   const [query, setQuery] = React.useState('')
+  const searchRef = React.useRef<HTMLInputElement>(null)
   // Choosing the page that is open starts it again, as from a view inside it (Skills from its Marketplace)
   const [visit, setVisit] = React.useState(0)
   const PageComponent = getSettingsPageComponent(page)
@@ -73,42 +76,66 @@ function SettingsModalBody({ page, onPageChange }: { page: SettingsSubpage; onPa
   return (
     <div className="flex min-h-0 flex-1">
       {/* Pages */}
-      <nav aria-label={t('sidebar.settings')} className="flex w-64 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-subtle px-3 py-3">
-        <div className="mb-2 flex h-9 items-center gap-2 rounded-lg border border-border px-2.5 focus-within:ring-1 focus-within:ring-focus/55">
-          <Search className="size-4 shrink-0 text-tertiary" aria-hidden="true" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('settingsModal.searchPlaceholder')}
-            aria-label={t('settingsModal.searchPlaceholder')}
-            className="min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-tertiary"
-          />
+      <nav aria-label={t('sidebar.settings')} className="flex w-64 shrink-0 flex-col border-r border-subtle">
+        {/* Search: stays put while the pages scroll; icon and text in line with the rows' (their px-2.5
+            is this 1px border + 9px, gap-3, an 18px icon column) */}
+        <div className="shrink-0 px-3 pt-3 pb-2">
+          <div
+            className={cn(
+              'group flex h-9 items-center gap-3 rounded-lg border border-transparent bg-fill-hover px-[9px]',
+              'transition-[background-color,border-color] duration-micro hover:bg-fill-selected',
+              // Focus: a thin 1px border in the focus colour (a 3px halo read as a thick border)
+              'focus-within:border-focus focus-within:bg-floating focus-within:hover:bg-floating',
+            )}
+          >
+            <Search className="mx-px size-4 shrink-0 text-tertiary transition-colors duration-micro group-focus-within:text-secondary" aria-hidden="true" />
+            <input
+              ref={searchRef}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t('settingsModal.searchPlaceholder')}
+              aria-label={t('settingsModal.searchPlaceholder')}
+              className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-tertiary"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => { setQuery(''); searchRef.current?.focus() }}
+                aria-label={t('common.clear')}
+                className="-mr-1 flex size-6 shrink-0 items-center justify-center rounded-md text-tertiary transition-[background-color,color] duration-micro hover:bg-fill-pressed hover:text-foreground"
+              >
+                <X className="size-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
-        {items.length === 0 ? (
-          <p className="px-2.5 py-2 text-label text-tertiary">{t('settingsModal.noMatches')}</p>
-        ) : items.map(item => {
-          const Icon = SETTINGS_ICONS[item.id]
-          const active = item.id === selected
-          return (
-            <button
-              key={item.id}
-              type="button"
-              // The open page starts again; a section's row shown for its child page (MCP Servers
-              // for the MCP Marketplace) goes to the section's own page
-              onClick={() => (item.id === page ? setVisit(n => n + 1) : onPageChange(item.id))}
-              aria-current={active ? 'page' : undefined}
-              title={t(item.descriptionKey)}
-              className={cn(
-                'flex h-[38px] w-full shrink-0 items-center gap-3 rounded-lg px-2.5 text-left text-[15px] text-foreground',
-                'transition-[background-color] duration-micro hover:bg-fill-hover',
-                active && 'bg-fill-selected hover:bg-fill-selected',
-              )}
-            >
-              <Icon className="size-[18px] shrink-0 text-secondary" />
-              <span className="min-w-0 truncate">{t(item.labelKey)}</span>
-            </button>
-          )
-        })}
+        <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3 pb-3">
+          {items.length === 0 ? (
+            <p className="px-2.5 py-2 text-label text-tertiary">{t('settingsModal.noMatches')}</p>
+          ) : items.map(item => {
+            const Icon = SETTINGS_ICONS[item.id]
+            const active = item.id === selected
+            return (
+              <button
+                key={item.id}
+                type="button"
+                // The open page starts again; a section's row shown for its child page (MCP Servers
+                // for the MCP Marketplace) goes to the section's own page
+                onClick={() => (item.id === page ? setVisit(n => n + 1) : onPageChange(item.id))}
+                aria-current={active ? 'page' : undefined}
+                title={t(item.descriptionKey)}
+                className={cn(
+                  'flex h-[38px] w-full shrink-0 items-center gap-3 rounded-lg px-2.5 text-left text-[15px] text-foreground',
+                  'transition-[background-color] duration-micro hover:bg-fill-hover',
+                  active && 'bg-fill-selected hover:bg-fill-selected',
+                )}
+              >
+                <Icon className="size-[18px] shrink-0 text-secondary" />
+                <span className="min-w-0 truncate">{t(item.labelKey)}</span>
+              </button>
+            )
+          })}
+        </div>
       </nav>
 
       {/* The page (its own header row and scrolling column) */}

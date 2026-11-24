@@ -45,10 +45,10 @@ test('Usage: spend is the sum of the sessions; a reached cost limit stops the ne
   await completeOnboardingWithFakeLlm(window, llm)
 
   // A project with a scheduled task, and a session that has done one turn.
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   await useExistingFolder(first.app, window, join(profile.home, PROJECT))
-  await window.getByPlaceholder('Project name').fill(PROJECT)
+  await window.getByPlaceholder('Workstream name').fill(PROJECT)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: PROJECT })).toBeVisible()
 
@@ -89,7 +89,7 @@ test('Usage: spend is the sum of the sessions; a reached cost limit stops the ne
 
   const second = await launch()
   window = second.window
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   await window.getByTestId('project-card').filter({ hasText: PROJECT }).click()
   await openProjectSettings(window, 'usage')
 
@@ -126,7 +126,7 @@ test('Usage: spend is the sum of the sessions; a reached cost limit stops the ne
   expect(chatRequests()).toBe(before)
 
   // The next scheduled run is refused too, with the same reason.
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   await window.getByTestId('project-card').filter({ hasText: PROJECT }).click()
   await openProjectPanel(window, 'schedules')
   const sessionsBefore = findSessionDirs(profile.configDir).length

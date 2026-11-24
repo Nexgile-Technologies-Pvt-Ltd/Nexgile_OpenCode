@@ -396,7 +396,7 @@ export function ArtifactsGallery() {
                     >
                       <Icon aria-hidden className="size-4 shrink-0 text-secondary" />
                       <span className="truncate font-medium text-foreground" title={artifact.name}>{artifact.name}</span>
-                      {artifact.pinned && <Pin aria-label={t('artifacts.gallery.pinned')} className="size-3 shrink-0 text-tertiary" />}
+                      {artifact.pinned && <Pin aria-label={t('sidebar.favorite')} className="size-3 shrink-0 text-tertiary" />}
                     </button>
                   </td>
                   <td className="truncate py-1.5 pr-3 text-secondary @max-mobile/shell:hidden">{typeLabel(artifact.type)}</td>

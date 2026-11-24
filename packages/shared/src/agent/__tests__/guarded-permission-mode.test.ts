@@ -16,8 +16,8 @@ import { PermissionManager } from '../core/permission-manager.ts';
 const SESSION = 'guarded-permission-mode-test';
 
 describe('Guarded permission mode', () => {
-  it('sits between Ask and Execute in strictness, and clamps children of a Guarded session', () => {
-    expect(PERMISSION_MODE_ORDER).toEqual(['safe', 'ask', 'guarded', 'allow-all']);
+  it('sits between Edit automatically and Bypass permissions in strictness, and clamps children of an Auto session', () => {
+    expect(PERMISSION_MODE_ORDER).toEqual(['safe', 'ask', 'accept-edits', 'guarded', 'allow-all']);
     expect(clampPermissionMode('allow-all', 'guarded')).toBe('guarded');
     expect(clampPermissionMode(undefined, 'guarded')).toBe('guarded');
     expect(clampPermissionMode('ask', 'guarded')).toBe('ask');
@@ -34,9 +34,9 @@ describe('Guarded permission mode', () => {
     expect(isPermissionMode(undefined)).toBe(false);
   });
 
-  it('is always offered next to Explore, Ask to Edit and Execute, and is the default for new sessions (#14, CW-38)', () => {
-    expect(DEFAULT_PERMISSION_MODES).toEqual(['safe', 'ask', 'guarded', 'allow-all']);
-    expect(availablePermissionModes()).toEqual(['safe', 'ask', 'guarded', 'allow-all']);
+  it("is Claude Code's Auto: always offered, in the default SHIFT+TAB cycle, and the default for new sessions", () => {
+    expect(DEFAULT_PERMISSION_MODES).toEqual(['ask', 'accept-edits', 'safe', 'guarded']);
+    expect(availablePermissionModes()).toEqual(['ask', 'accept-edits', 'safe', 'guarded', 'allow-all']);
     expect(DEFAULT_NEW_SESSION_PERMISSION_MODE).toBe('guarded');
   });
 
@@ -61,11 +61,12 @@ describe('Guarded permission mode', () => {
       expect(manager.requiresBashPermission('rm -rf build')).toBe(false);
     });
 
-    it('is part of the default SHIFT+TAB cycle, and of a custom one when listed', () => {
+    it("is part of the default SHIFT+TAB cycle (Claude Code's order), and of a custom one when listed", () => {
       initializeModeState(SESSION, 'ask');
-      expect(cyclePermissionMode(SESSION)).toBe('guarded');
-      expect(cyclePermissionMode(SESSION)).toBe('allow-all');
+      expect(cyclePermissionMode(SESSION)).toBe('accept-edits');
       expect(cyclePermissionMode(SESSION)).toBe('safe');
+      expect(cyclePermissionMode(SESSION)).toBe('guarded');
+      expect(cyclePermissionMode(SESSION)).toBe('ask');
       initializeModeState(SESSION, 'ask');
       expect(cyclePermissionMode(SESSION, ['ask', 'guarded'])).toBe('guarded');
       expect(getPermissionMode(SESSION)).toBe('guarded');

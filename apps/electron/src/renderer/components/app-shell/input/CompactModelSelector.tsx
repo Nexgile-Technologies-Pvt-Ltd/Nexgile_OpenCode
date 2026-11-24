@@ -73,7 +73,6 @@ export function CompactModelSelector({
   currentModel,
   currentConnection,
   onModelChange,
-  onConnectionChange,
   thinkingLevel = 'medium',
   onThinkingLevelChange,
   isEmptySession = false,
@@ -180,14 +179,11 @@ export function CompactModelSelector({
 
   const handlePickSwitcherModel = React.useCallback(
     (connSlug: string, modelId: string) => {
-      const isCurrentConnection = effectiveConnection === connSlug
-      if (!isCurrentConnection && onConnectionChange) {
-        onConnectionChange(connSlug)
-      }
+      // One request owns the connection/model pair, including recovery from removed profiles.
       onModelChange(modelId, connSlug)
       setOpen(false)
     },
-    [onModelChange, onConnectionChange, effectiveConnection],
+    [onModelChange],
   )
 
   return (

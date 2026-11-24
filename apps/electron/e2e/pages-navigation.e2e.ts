@@ -24,7 +24,7 @@ test('Page header controls remain clickable and Back returns to the Artifacts ga
   await expect(gallery.getByTestId('artifact-gallery-name').getByText('Navigation test page', { exact: true })).toBeVisible()
 
   await openPageByName(window, 'Navigation test page')
-  const back = window.getByRole('button', { name: 'Back to artifacts', exact: true })
+  const back = window.getByRole('button', { name: 'Back to creations', exact: true })
   await expect(back).toBeVisible()
   // Playwright clicks bypass native window hit-testing. Check the Electron
   // no-drag region too: a DOM click alone misses this Windows title-bar bug.
@@ -55,7 +55,7 @@ test('A page opens from Artifacts in the artifact viewer, and Back returns to th
     })
     return page.slug
   })
-  await window.getByRole('button', { name: 'Artifacts', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Creations', exact: true }).first().click()
   const row = window.getByTestId('artifacts-gallery').getByRole('button', { name: /^Navigation test page, / })
   await row.click()
 
@@ -66,7 +66,7 @@ test('A page opens from Artifacts in the artifact viewer, and Back returns to th
   await expect(frame).toHaveAttribute('sandbox', '')
   await expect(window.frameLocator('[data-artifact-html] iframe').getByRole('heading', { name: 'Page content' })).toBeVisible()
 
-  const back = window.getByRole('button', { name: 'Back to artifacts', exact: true })
+  const back = window.getByRole('button', { name: 'Back to creations', exact: true })
   await expect(back).toBeVisible()
   await expect(back).toHaveCSS('-webkit-app-region', 'no-drag')
   await back.click()

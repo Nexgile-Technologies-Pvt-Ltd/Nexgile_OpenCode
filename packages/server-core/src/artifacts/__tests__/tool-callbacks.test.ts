@@ -32,6 +32,7 @@ function ctxFor(facts: ArtifactSessionFacts, overrides: Partial<ArtifactToolDeps
     confirm: async (question) => { confirmations.push(question); return true },
     service,
     quickstart: (type, request) => defaultArtifactQuickstart(type, DOCS_DIR, request),
+    docsDir: DOCS_DIR,
     ...overrides,
   })
   return { artifacts } as unknown as SessionToolContext
@@ -842,6 +843,23 @@ describe('the page contract lint of an html artifact (ART-19)', () => {
     // A new turn asks for a fix again
     const next = JSON.parse((await call(ctxFor({ ...chat, turnId: 'msg-2' }), 'update_artifact', { id: v1.id, base: 3, content: page(`${TOKENS}a{color:#444}`), changeNote: 'Link colour' })).text)
     expect(next.check).toContain('Fix them in one update')
+  })
+
+  it('a sentence left from a template is a finding on v1 (a live run kept the status report\'s date line); its own words have none', async () => {
+    const ctx = ctxFor(chat)
+    const left = JSON.parse((await call(ctx, 'create_artifact', {
+      type: 'html', name: 'Service status page', description: 'Status of the services.', icon: 'page',
+      content: page(TOKENS, '<h1>Billing revamp status</h1><p>Status for the steering group, Friday 20 November 2026.</p>'),
+    })).text)
+    expect(left.check).toStartWith('Page contract check of version 1: 1 finding.')
+    expect(left.check).toContain('Template text: the page still has the template\'s example content: "Status for the steering group, Friday 20 November 2026."')
+    expect((await service.listVersions(workspace, left.id))[0]!.check).toMatchObject({ ok: false, lint: [{ kind: 'templateText' }] })
+
+    const own = JSON.parse((await call(ctx, 'create_artifact', {
+      type: 'html', name: 'Billing status page', description: 'Status of the billing revamp.', icon: 'page',
+      content: page(TOKENS, '<h1>Billing revamp status</h1><p>Status for the finance leads, Monday 23 November 2026.</p>'),
+    })).text)
+    expect(own.check).toBe('Page contract check of version 1: no findings.')
   })
 
   it('a script from the network is refused, and nothing is stored', async () => {

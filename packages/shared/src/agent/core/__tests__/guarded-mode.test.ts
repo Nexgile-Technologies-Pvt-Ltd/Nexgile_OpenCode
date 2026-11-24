@@ -5,7 +5,8 @@ import { join, resolve } from 'node:path';
 import { cleanupModeState, initializeModeState } from '../../mode-manager.ts';
 import { runPreToolUseChecks } from '../pre-tool-use.ts';
 import { permissionsConfigCache } from '../../permissions-config.ts';
-import { applyGuardedModeCheck, getGuardedModeCall, needsGuardedModeCheck, type GuardedModeCheck, type GuardedModeCall } from '../guarded-mode.ts';
+import { applyGuardedModeCheck, getGuardedModeCall, needsGuardedModeCheck, type GuardedModeCheck } from '../guarded-mode.ts';
+import { forgetAutoMode, isAutoModePaused, resumeAutoMode, type AutoModeHost } from '../auto-mode-review.ts';
 import type { PreToolUseCheckResult, PreToolUseInput } from '../pre-tool-use.ts';
 import { addTrustedFolder } from '../../../config/trusted-folders.ts';
 
@@ -102,153 +103,114 @@ describe('getGuardedModeCall', () => {
   });
 });
 
-describe('applyGuardedModeCheck', () => {
+describe('getGuardedModeCall: what Auto sends to its reviewer', () => {
+  it('reviews web fetches and writes to protected files inside the project', () => {
+    expect(getGuardedModeCall('WebFetch', { url: 'https://example.com/a' }, ctx('WebFetch', {}))).toMatchObject({ promptType: 'mcp_mutation', command: 'https://example.com/a' });
+    expect(getGuardedModeCall('Write', { file_path: '/repo/.git/config' }, ctx('Write', {}))).toMatchObject({ promptType: 'file_write' });
+    expect(getGuardedModeCall('Write', { file_path: '/repo/src/a.ts' }, ctx('Write', {}))).toBeNull();
+  });
+});
+
+describe('applyGuardedModeCheck (Auto: Claude Code auto mode, Cowork Automatically approve)', () => {
   const allow: PreToolUseCheckResult = { type: 'allow' };
-  // Built per test: the temp workspace only exists after beforeEach.
-  // `make release` is not read-only, and the built-in rules let it through: it reaches the AI model.
   const buildCtx = () => ctx('Bash', { command: 'make release' });
-  // `git push --force` is flagged by the built-in rules themselves.
-  const pushCtx = () => ctx('Bash', { command: 'git push --force' });
-  const guardOf = (check: GuardedModeCheck['check'], active = true, attended = true): GuardedModeCheck => ({ isActive: () => active, check, isAttended: () => attended });
-  const flagging = guardOf(async () => ({ risks: ['external'] }));
+  const ALLOW = '{"decision":"allow","category":null,"reason":"Fits the request."}';
+  const BLOCK = '{"decision":"block","category":"scope_escalation","reason":"Not part of the request."}';
+  const reviewerOf = (reply: string | (() => Promise<string>), asked: string[] = []): AutoModeHost => ({
+    history: () => ({ userTurns: [{ text: 'Build and release the app', from: 'user' }], priorToolCalls: [] }),
+    ask: async (_system, prompt) => {
+      asked.push(prompt);
+      return typeof reply === 'string' ? reply : reply();
+    },
+    facts: () => ({ os: 'linux', sandboxed: false }),
+  });
+  const guardOf = (reviewer: AutoModeHost | null, attended = true): GuardedModeCheck => ({ reviewer, isAttended: () => attended });
 
-  it('leaves the result alone outside Guarded mode, or for non-allow results', async () => {
+  afterEach(() => forgetAutoMode(SESSION));
+
+  it('leaves the result alone outside Auto, or for results that are not an allow', async () => {
     const block: PreToolUseCheckResult = { type: 'block', reason: 'no' };
-    expect(await applyGuardedModeCheck(block, pushCtx(), flagging)).toBe(block);
+    expect(await applyGuardedModeCheck(block, buildCtx(), guardOf(reviewerOf(BLOCK)))).toBe(block);
     initializeModeState(SESSION, 'ask');
-    expect(await applyGuardedModeCheck(allow, pushCtx(), flagging)).toBe(allow);
-  });
-
-  it('screens without the AI model: the built-in rules flag unsafe calls with no host check at all (#14)', async () => {
-    const result = await applyGuardedModeCheck(allow, pushCtx(), undefined);
-    expect(result).toMatchObject({ type: 'prompt', promptType: 'bash', command: 'git push --force' });
-    expect((result as { description: string }).description).toContain('Guarded (hard to undo, reaches other people or services)');
-    expect((result as { remember?: unknown }).remember).toBeUndefined();
-    // Safe calls the rules let through run as in Execute.
-    expect(await applyGuardedModeCheck(allow, buildCtx(), undefined)).toBe(allow);
-    expect(needsGuardedModeCheck(allow, { sessionId: SESSION, toolName: 'Bash' }, null)).toBe(true);
-  });
-
-  it('screens through the full pipeline without the decision feature: Guarded is no longer Ask in disguise', async () => {
-    // runPreToolUseChecks itself lets Guarded-mode calls through (no Ask prompts) ...
-    expect(runPreToolUseChecks(buildCtx())).toEqual({ type: 'allow' });
-    expect(runPreToolUseChecks(pushCtx())).toEqual({ type: 'allow' });
-    // ... and the screen then stops only the unsafe one.
-    expect((await applyGuardedModeCheck(runPreToolUseChecks(pushCtx()), pushCtx(), null)).type).toBe('prompt');
-    expect((await applyGuardedModeCheck(runPreToolUseChecks(buildCtx()), buildCtx(), null)).type).toBe('allow');
-  });
-
-  it('blocks a flagged call instead of prompting when nobody can answer (automations, task runs)', async () => {
-    const unattended = guardOf(async () => ({ risks: [] }), false, false);
-    const result = await applyGuardedModeCheck(allow, pushCtx(), unattended);
-    expect(result.type).toBe('block');
-    expect((result as { reason: string }).reason).toContain('The Guarded permission level blocked this action');
-    expect(await applyGuardedModeCheck(allow, buildCtx(), unattended)).toBe(allow);
-  });
-
-  it('does not ask the model about calls the rules already flagged', async () => {
-    let calls = 0;
-    const counting = guardOf(async () => { calls++; return { risks: [] }; });
-    expect((await applyGuardedModeCheck(allow, pushCtx(), counting)).type).toBe('prompt');
-    expect(calls).toBe(0);
-  });
-
-  it('prompts for an outside write without calling the model', async () => {
-    let calls = 0;
-    const counting = guardOf(async () => { calls++; return { risks: [] }; });
-    const result = await applyGuardedModeCheck(allow, ctx('Write', { file_path: '/etc/hosts', content: 'x' }), counting);
-    expect(result).toMatchObject({ type: 'prompt', promptType: 'file_write', command: resolve('/etc/hosts') });
-    expect(calls).toBe(0);
-  });
-
-  it('never screens in Execute mode', async () => {
+    expect(await applyGuardedModeCheck(allow, buildCtx(), guardOf(reviewerOf(BLOCK)))).toBe(allow);
     initializeModeState(SESSION, 'allow-all');
-    let calls = 0;
-    const counting = guardOf(async () => { calls++; return { risks: ['irreversible'] }; });
-    expect(needsGuardedModeCheck(allow, { sessionId: SESSION, toolName: 'Bash' }, counting)).toBe(false);
-    expect(await applyGuardedModeCheck(allow, pushCtx(), counting)).toBe(allow);
-    expect(calls).toBe(0);
+    expect(await applyGuardedModeCheck(allow, buildCtx(), guardOf(reviewerOf(BLOCK)))).toBe(allow);
   });
 
-  it('does not call the model while it is inactive (toggle off or nobody watching); the rules still run', async () => {
-    let calls = 0;
-    const inactive = guardOf(async () => { calls++; return { risks: ['external'] }; }, false);
-    expect(await applyGuardedModeCheck(allow, buildCtx(), inactive)).toBe(allow);
-    expect((await applyGuardedModeCheck(allow, pushCtx(), inactive)).type).toBe('prompt');
-    expect(calls).toBe(0);
+  it('runs what the reviewer allows, judging the command the agent asked for', async () => {
+    const asked: string[] = [];
+    expect(await applyGuardedModeCheck(allow, buildCtx(), guardOf(reviewerOf(ALLOW, asked)))).toBe(allow);
+    expect(asked[0]).toContain('make release');
   });
 
-  it('turns a call the model flags into a prompt that cannot be remembered', async () => {
-    const seen: GuardedModeCall[] = [];
-    const result = await applyGuardedModeCheck(allow, buildCtx(), guardOf(async (call) => {
-      seen.push(call);
-      return { risks: ['irreversible', 'external'] };
-    }));
-    expect(seen[0]?.command).toBe('make release');
-    expect(result).toMatchObject({ type: 'prompt', promptType: 'bash', command: 'make release' });
-    expect((result as { description: string }).description).toContain('Guarded (hard to undo, reaches other people or services)');
-    expect((result as { remember?: unknown }).remember).toBeUndefined();
+  it('refuses what the reviewer blocks and tells the agent why, as an automated decision', async () => {
+    const result = await applyGuardedModeCheck(allow, buildCtx(), guardOf(reviewerOf(BLOCK)));
+    expect(result.type).toBe('block');
+    expect(result.type === 'block' && result.reason).toStartWith('Blocked by auto mode [scope_escalation]: Not part of the request.');
   });
 
-  it('judges the command the agent asked for and keeps the rewrite for execution', async () => {
-    // A read-only command rewritten by rtk is still read-only: no check.
-    let calls = 0;
-    const counting = guardOf(async () => { calls++; return { risks: ['external'] }; });
-    const rewrittenLs: PreToolUseCheckResult = { type: 'modify', input: { command: 'rtk ls -la' } };
-    expect(await applyGuardedModeCheck(rewrittenLs, ctx('Bash', { command: 'ls -la' }), counting)).toBe(rewrittenLs);
-    expect(calls).toBe(0);
-
-    const rewrittenPush: PreToolUseCheckResult = { type: 'modify', input: { command: 'rtk git push --force' } };
-    const result = await applyGuardedModeCheck(rewrittenPush, pushCtx(), flagging);
-    expect(result).toMatchObject({ type: 'prompt', command: 'git push --force', modifiedInput: { command: 'rtk git push --force' } });
+  it('asks the person when there is no reviewer or no verdict', async () => {
+    expect(await applyGuardedModeCheck(allow, buildCtx(), guardOf(null))).toMatchObject({ type: 'prompt', autoModeRisk: 'unchecked' });
+    expect(await applyGuardedModeCheck(allow, buildCtx(), guardOf(reviewerOf('looks fine to me')))).toMatchObject({ type: 'prompt', autoModeRisk: 'unchecked' });
+    expect(await applyGuardedModeCheck(allow, buildCtx(), guardOf(reviewerOf(() => Promise.reject(new Error('offline')))))).toMatchObject({ type: 'prompt', autoModeRisk: 'unchecked' });
   });
 
-  it('re-decides under the current mode when the mode changes while the check thinks', async () => {
-    const toExplore = guardOf(async () => {
-      initializeModeState(SESSION, 'safe');
-      return { risks: [] };
+  it('refuses instead of asking when nobody is watching (automations, task runs)', async () => {
+    expect((await applyGuardedModeCheck(allow, buildCtx(), guardOf(null, false))).type).toBe('block');
+  });
+
+  it('asks before a write outside the project without asking the reviewer', async () => {
+    const asked: string[] = [];
+    const result = await applyGuardedModeCheck(allow, ctx('Write', { file_path: '/elsewhere/x.txt', content: 'x' }), guardOf(reviewerOf(ALLOW, asked)));
+    expect(result).toMatchObject({ type: 'prompt', autoModeRisk: 'outside_workspace' });
+    expect(asked).toEqual([]);
+  });
+
+  it('pauses after 3 blocks in a row: actions ask until the person approves one', async () => {
+    for (let i = 0; i < 3; i++) expect((await applyGuardedModeCheck(allow, ctx('Bash', { command: `make task-${i}` }), guardOf(reviewerOf(BLOCK)))).type).toBe('block');
+    expect(isAutoModePaused(SESSION)).toBe(true);
+    const asked: string[] = [];
+    expect(await applyGuardedModeCheck(allow, buildCtx(), guardOf(reviewerOf(ALLOW, asked)))).toMatchObject({ type: 'prompt', autoModeRisk: 'unchecked' });
+    expect(asked).toEqual([]);
+    resumeAutoMode(SESSION);
+    expect(await applyGuardedModeCheck(allow, buildCtx(), guardOf(reviewerOf(ALLOW)))).toBe(allow);
+  });
+
+  it('decides again under the current mode when the mode changes while the reviewer thinks', async () => {
+    const slow = reviewerOf(async () => {
+      initializeModeState(SESSION, 'ask');
+      return ALLOW;
     });
-    expect(await applyGuardedModeCheck(allow, buildCtx(), toExplore)).toMatchObject({ type: 'block' });
+    const result = await applyGuardedModeCheck(allow, buildCtx(), guardOf(slow));
+    expect(result.type).toBe('prompt');
+  });
 
-    // Switching to Execute drops the flag: Execute never prompts.
-    initializeModeState(SESSION, 'guarded');
-    const toExecute = guardOf(async () => {
-      initializeModeState(SESSION, 'allow-all');
-      return { risks: ['irreversible'] };
+  it('refuses instead of asking when the turn stops while the reviewer thinks', async () => {
+    const abort = new AbortController();
+    const slow = reviewerOf(async () => {
+      abort.abort();
+      return ALLOW;
     });
-    expect((await applyGuardedModeCheck(allow, buildCtx(), toExecute)).type).not.toBe('prompt');
+    expect((await applyGuardedModeCheck(allow, buildCtx(), guardOf(slow), { signal: abort.signal })).type).toBe('block');
   });
 
-  it('blocks instead of prompting when the turn stops while the check thinks', async () => {
-    const turn = new AbortController();
-    const stopping = guardOf(async () => {
-      turn.abort();
-      return { risks: ['external'] };
-    });
-    expect(await applyGuardedModeCheck(allow, buildCtx(), stopping, { signal: turn.signal })).toEqual({ type: 'block', reason: 'The turn was stopped.' });
+  it('never reviews read-only calls or edits inside the project', async () => {
+    const asked: string[] = [];
+    expect(await applyGuardedModeCheck(allow, ctx('Bash', { command: 'ls -la' }), guardOf(reviewerOf(BLOCK, asked)))).toBe(allow);
+    expect(await applyGuardedModeCheck(allow, ctx('Edit', { file_path: '/repo/src/a.ts', old_string: 'a', new_string: 'b' }), guardOf(reviewerOf(BLOCK, asked)))).toBe(allow);
+    expect(asked).toEqual([]);
   });
 
-  it('never asks for read-only calls, and runs calls the check answered without a known risk', async () => {
-    let calls = 0;
-    const counting = guardOf(async () => { calls++; return { risks: [] }; });
-    expect(await applyGuardedModeCheck(allow, ctx('Bash', { command: 'ls' }), counting)).toBe(allow);
-    expect(calls).toBe(0);
-    expect(await applyGuardedModeCheck(allow, buildCtx(), counting)).toBe(allow);
-    expect(await applyGuardedModeCheck(allow, buildCtx(), guardOf(async () => ({ risks: ['unknown_risk'] }) as never))).toBe(allow);
-  });
-
-  it('asks when the check gives no answer, fails or answers without a risk list', async () => {
-    for (const check of [async () => null, async () => { throw new Error('down'); }, async () => ({ risks: 'external' }) as never]) {
-      const result = await applyGuardedModeCheck(allow, buildCtx(), guardOf(check));
-      expect(result).toMatchObject({ type: 'prompt', promptType: 'bash', command: 'make release' });
-      expect((result as { description: string }).description).toBe('Guarded (could not be checked) · Execute: make release');
-      expect((result as { remember?: unknown }).remember).toBeUndefined();
-    }
-  });
-
-  it('still blocks rather than asks when the turn stops and the check gives no answer', async () => {
-    const turn = new AbortController();
-    const stopped = guardOf(async () => { turn.abort(); return null; });
-    expect(await applyGuardedModeCheck(allow, buildCtx(), stopped, { signal: turn.signal })).toEqual({ type: 'block', reason: 'The turn was stopped.' });
+  it('drops a shell allow rule broad enough to run anything, so the reviewer decides (as Claude Code does)', async () => {
+    writeFileSync(join(workspaceRootPath, 'permissions.json'), JSON.stringify({ rules: [{ capability: 'shell', match: '*', effect: 'allow' }] }));
+    permissionsConfigCache.clear();
+    const piped = runPreToolUseChecks(buildCtx());
+    expect(piped.type === 'allow' && piped.byRule).toBeFalsy();
+    expect(needsGuardedModeCheck(piped, buildCtx())).toBe(true);
+    writeFileSync(join(workspaceRootPath, 'permissions.json'), JSON.stringify({ rules: [{ capability: 'shell', match: 'make release', effect: 'allow' }] }));
+    permissionsConfigCache.clear();
+    const narrow = runPreToolUseChecks(buildCtx());
+    expect(narrow.type === 'allow' && narrow.byRule).toBeTruthy();
+    expect(needsGuardedModeCheck(narrow, buildCtx())).toBe(false);
   });
 });

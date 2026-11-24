@@ -531,7 +531,7 @@ function validateNode(
         allowed: false,
         reason: {
           type: 'parse_error',
-          error: `Unsupported shell construct: "${node.type}". Only simple commands, pipelines, logical expressions (&&/||), and subshells are supported in Explore mode`,
+          error: `Unsupported shell construct: "${node.type}". Only simple commands, pipelines, logical expressions (&&/||), and subshells are supported in Plan mode`,
         },
       };
   }

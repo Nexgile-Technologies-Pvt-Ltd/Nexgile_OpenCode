@@ -10,6 +10,7 @@ mock.module('../../config/preferences.ts', () => ({
 }))
 
 import {
+  APP_NAMES_LINE,
   getDateTimeContext,
   getMiniAgentSystemPrompt,
   getPermissionModesSection,
@@ -18,6 +19,10 @@ import {
   formatProjectContextForPrompt,
 } from '../system'
 import type { ProjectPromptContext } from '../../projects/types.ts'
+import { PLAN_MODE_COMMANDS_RULE } from '../../agent/mode-types.ts'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { ensureConfigDir, getBrowserToolEnabled } from '../../config/storage.ts'
 import { DOC_REFS } from '../../docs/index.ts'
 
@@ -36,7 +41,15 @@ describe('system prompt guidance', () => {
     // ~200 more for the app-or-page row and the no-probe rule (a real model wrote files and made a probe artifact);
     // ~210 more for the diagram row and "never serve a page yourself" (a model answered a diagram in chat, and served its page to check it)
     // ~110 more for the document/deck/design/sheet row and fences as illustrations only (a real model wrote a design fence for an Instagram post, an .xlsx for a spreadsheet and a .docx for a document)
-    expect(prompt.length).toBeLessThan(23_200)
+    // ~380 more for the comparison and spreadsheet rows and the sheet lines in Structured Data and Document Tools
+    // (DeepSeek, replayed 20 times each: "a spreadsheet budget with formulas" was an .xlsx 18 of 20 before, a sheet 17 of 20 after;
+    // "an artifact comparing three CRMs" a doc 10 of 20 before, no doc in 30 after, html in every first call that named a type)
+    // ~565 more for ## Environment at its longest (Windows with the sandbox line): the OS and the shell each command tool runs
+    // (an agent wrote `PORT=3100 node src/server.js` for dev_server, which runs Windows PowerShell)
+    // ~280 more for Plan mode's shell-command rule (four of six commands of a Plan-mode agent were blocked);
+    // up to ~100 more in ## Environment for the Windows product name (~32 here) and a bash found elsewhere than Git's;
+    // ~200 more for single-quoting PowerShell run from Git Bash (`$_` in double quotes was replaced by bash)
+    expect(prompt.length).toBeLessThan(25_000)
   })
 
   it('includes the inline visuals section in both backends (ART-48)', () => {
@@ -64,20 +77,32 @@ describe('system prompt guidance', () => {
     expect(context).not.toContain('Ignore any other date information')
   })
 
-  it('distinguishes Explore plan-gating from Ask/Execute execution', () => {
+  it('distinguishes Plan plan-gating from the other modes', () => {
     const prompt = getSystemPrompt(undefined, undefined, '/tmp/workspace', '/tmp/workspace')
 
-    expect(prompt).toContain('If permissionMode is **Explore**')
+    expect(prompt).toContain('If permissionMode is **Plan**')
     expect(prompt).toContain('For edits outside those folders, write a plan file there, call `SubmitPlan`, then stop for user approval.')
     expect(prompt).toContain('Use `SubmitPlan` only when the user asks for a plan or the change is broad/risky.')
-    expect(prompt).toContain('If permissionMode is **Ask to Edit**, **Guarded** or **Execute**')
+    expect(prompt).toContain('In any other mode:')
   })
 
-  it('always lists Guarded mode (the prompt is snapshotted per session) and keeps Execute prompt-free', () => {
+  it("lists Claude Code's five modes (the prompt is snapshotted per session): Auto's reviewer, and Bypass permissions prompt-free", () => {
     const section = getPermissionModesSection()
-    expect(section).toContain('| **Guarded** | Autonomous execution; a call the decision model judges risky')
-    expect(section).toContain('While the decision model is off it behaves like Ask to Edit.')
-    expect(section).toContain('| **Execute** | Full autonomous execution. No prompts. |')
+    expect(section).toContain('| **Auto** | Reads and edits in the session\'s folders run; a reviewer model checks other actions and blocks unsafe ones.')
+    expect(section).toContain('| **Edit automatically** |')
+    expect(section).toContain('| **Bypass permissions** | Everything runs without asking. |')
+    expect(section).toContain('Deleting files always asks')
+  })
+
+  it("tells Plan mode which shell commands it may run, in the default and the coding prompt (found in the app)", () => {
+    // Untold, a Plan-mode agent probing its shell wrote `echo "SHELL=$SHELL"`, `echo "BASH_VERSION=$BASH_VERSION"`,
+    // `bash --version` and `cmd //c ver`: four of its six commands were blocked
+    const rule = PLAN_MODE_COMMANDS_RULE
+    for (const part of ['`$VAR`', '`$(…)`', '`printenv NAME`', '`bash --version`', 'redirect other than to `/dev/null`']) expect(rule).toContain(part)
+    expect(getPermissionModesSection()).toContain(`- ${rule}`)
+    const coding = getSystemPrompt(undefined, undefined, '/tmp/workspace', '/tmp/workspace', undefined, undefined, undefined, undefined, 'coding')
+    expect(coding).toContain(`then stop for approval. ${rule}`)
+    expect(getSystemPrompt(undefined, undefined, '/tmp/workspace', '/tmp/workspace')).toContain(rule)
   })
 
   it('includes required MCP metadata guidance in the mini-agent prompt', () => {
@@ -108,6 +133,29 @@ describe('system prompt guidance', () => {
     expect(block).not.toContain('\x00')
     expect(block.split('</working_directory>').length - 1).toBe(1)
     expect(block.split('</working_directory_context>').length - 1).toBe(1)
+  })
+
+  it("tells the agent to ask for a project's folder instead of searching for it (found in the app)", () => {
+    // "Summarize this week's development progress" in a chat without a folder read other sessions'
+    // transcripts for 18 tool calls to guess where the repository was
+    const sessionRoot = getWorkingDirectoryContext('/ws/sessions/s1', true)
+    expect(sessionRoot).toContain('not a code repository')
+    expect(sessionRoot).toContain('its git history or its development progress without naming its folder, first ask them which folder it is (they can pick it with Work in Folder under the message box)')
+    expect(sessionRoot).toContain('do not read other sessions in its place: they are chats, not the project')
+  })
+
+  it('says when the folder the user picked is not in a git repository, inside the one context block', () => {
+    const outside = mkdtempSync(join(tmpdir(), 'no-repo-'))
+    try {
+      for (const block of [getWorkingDirectoryContext(outside, false, outside), getWorkingDirectoryContext(outside, false, join(outside, 'elsewhere'))]) {
+        expect(block).toContain('This folder is not in a git repository: for git history or changes, ask the user which folder holds the repository.')
+        expect(block.split('</working_directory_context>').length - 1).toBe(1)
+      }
+      // A folder inside a repository (this one) gets no such note
+      expect(getWorkingDirectoryContext(process.cwd(), false, process.cwd())).not.toContain('not in a git repository')
+    } finally {
+      rmSync(outside, { recursive: true, force: true })
+    }
   })
 
   it('lists the session\'s extra folders (multi-root, E2-10), defanged', () => {
@@ -404,20 +452,31 @@ describe('coding agent profile', () => {
     // ~300 more for the app-or-page row and the no-probe rule (a real model wrote files and made a probe artifact);
     // ~240 more for the diagram row and "never serve a page yourself" (a model answered a diagram in chat, and served its page to check it)
     // ~150 more for the document/deck/design/sheet row (a real model wrote a design fence for an Instagram post, an .xlsx for a spreadsheet and a .docx for a document)
-    expect(coding().length).toBeLessThan(13_600)
+    // ~440 more for the comparison and spreadsheet rows and the sheet lines in Structured Data and Document Tools (see the default prompt's budget)
+    // ~565 more for ## Environment at its longest (see the default prompt's budget)
+    // ~280 more for Plan mode's shell-command rule; up to ~100 more for the Windows product name and bash, ~200 for
+    // single-quoting PowerShell run from Git Bash (see the default prompt's budget)
+    expect(coding().length).toBeLessThan(15_400)
   })
 
   it('keeps the coding essentials', () => {
     const prompt = coding()
     expect(prompt).toContain('<craft_agent_environment')
+    expect(prompt).toContain('## Environment')
     expect(prompt).toContain('Coding mode')
     expect(prompt).toContain('## Coding Workflow')
     expect(prompt).toContain('<project_context_files>')
     expect(prompt).toContain('SubmitPlan')
     expect(prompt).toContain('[skill:slug]')
     expect(prompt).toContain('unified diffs')
-    // All four modes stay listed: Claude snapshots the prompt, so a later switch must find its rule
-    for (const mode of ['Explore', 'Ask to Edit', 'Guarded', 'Execute']) expect(prompt).toContain(mode)
+    // All five modes stay listed: Claude snapshots the prompt, so a later switch must find its rule
+    for (const mode of ['Manual', 'Edit automatically', 'Plan', 'Auto', 'Bypass permissions']) expect(prompt).toContain(mode)
+  })
+
+  it("tells both prompts the names the person sees (Workstreams, Creations, Favorites, Toolkit)", () => {
+    expect(getSystemPrompt(undefined, undefined, '/tmp/workspace', '/tmp/workspace')).toContain(APP_NAMES_LINE)
+    expect(coding()).toContain(APP_NAMES_LINE)
+    for (const name of ['workstream for project', 'creation for artifact', 'Favorites for pinned', 'Toolkit for Customize']) expect(APP_NAMES_LINE).toContain(name)
   })
 
   it('teaches the app features a coding session uses', () => {

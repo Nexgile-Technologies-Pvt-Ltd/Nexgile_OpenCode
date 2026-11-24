@@ -116,6 +116,26 @@ describe('turn permission ceiling (smart intent detection)', () => {
     expect(check('Bash', { command: 'mkdir -p build' }).type).toBe('prompt');
   });
 
+  it("offers no mode switch on a question's prompts: the chat keeps its own mode (found in the app)", () => {
+    // A question in Auto asked before `uname -a && echo "$0"` with "Yes, and switch to auto mode"
+    const command = { command: 'mkdir -p build' };
+    const edit = { file_path: join(workspace, 'notes.md'), content: 'hello' };
+    for (const mode of ['guarded', 'allow-all'] as const) {
+      setPermissionMode(SESSION, mode, { changedBy: 'user' });
+      setTurnPermissionCeiling(SESSION, 'ask');
+      const prompt = check('Bash', command);
+      expect(prompt.type).toBe('prompt');
+      expect(prompt).not.toHaveProperty('offerAutoMode');
+      // Nor "allow all edits", which would switch the chat down to Edit automatically
+      expect(check('Write', edit)).not.toHaveProperty('offerAcceptEdits');
+    }
+    // A chat in Manual still gets both
+    setTurnPermissionCeiling(SESSION, null);
+    setPermissionMode(SESSION, 'ask', { changedBy: 'user' });
+    expect(check('Bash', command)).toMatchObject({ type: 'prompt', offerAutoMode: true });
+    expect(check('Write', edit)).toMatchObject({ type: 'prompt', offerAcceptEdits: true });
+  });
+
   it('applies to the permission manager checks too', () => {
     const manager = new PermissionManager({ workspaceId: 'ws', sessionId: SESSION, workingDirectory: workspace });
     expect(manager.requiresBashPermission('rm -rf build')).toBe(false);

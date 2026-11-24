@@ -37,7 +37,7 @@ export async function closeProjectPanel(window: Page): Promise<void> {
   const panel = window.getByTestId('project-panel')
   if (!(await panel.isVisible())) return
   const close = panel.getByTestId('project-panel-close').or(panel.getByTestId('threads-panel-close')).or(panel.getByTestId('thread-pane-close'))
-    .or(panel.getByTestId('artifact-side-panel').getByRole('button', { name: 'Close artifact' }))
+    .or(panel.getByTestId('artifact-side-panel').getByRole('button', { name: 'Close creation' }))
   await close.first().click()
   await expect(panel).toBeHidden()
 }
@@ -57,6 +57,9 @@ export async function openProjectSettings(window: Page, section: ProjectSettings
 /** Closes the project's Settings pop-up. */
 export async function closeProjectSettings(window: Page): Promise<void> {
   const dialog = window.getByTestId('project-settings-dialog')
+  // A menu just chosen from stays mounted for its exit animation (40 to 70 ms measured), and an
+  // Escape in that time closes the menu, not the dialog, as it would for a person that quick
+  await expect(window.locator('[data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]')).toHaveCount(0)
   await window.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
 }
@@ -70,7 +73,7 @@ export async function removeProjectFolder(window: Page): Promise<void> {
   const general = window.getByTestId('project-settings-page-general')
   await general.getByPlaceholder('/absolute/path/to/folder').fill('')
   await general.getByRole('button', { name: 'Save', exact: true }).first().click()
-  await expect(window.getByText('Project saved')).toBeVisible()
+  await expect(window.getByText('Workstream saved')).toBeVisible()
   await closeProjectSettings(window)
 }
 

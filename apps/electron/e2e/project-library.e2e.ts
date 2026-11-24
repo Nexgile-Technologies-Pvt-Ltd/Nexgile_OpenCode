@@ -65,10 +65,10 @@ test('Context → Files: add a folder with limits, a session output with its nam
   write(join(work, 'out', 'report.csv'), 'week,signups\n1,120\n')
 
   // A project working in `work`.
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   await useExistingFolder(app, window, work)
-  await window.getByPlaceholder('Project name').fill(PROJECT)
+  await window.getByPlaceholder('Workstream name').fill(PROJECT)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: PROJECT })).toBeVisible()
 
@@ -137,7 +137,7 @@ test('Context → Files: add a folder with limits, a session output with its nam
   expect(produced).toMatchObject({ origin: 'produced', source: join(work, 'out', 'report.csv') })
   const sessionName: string = produced.sessionName
 
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   await window.getByTestId('project-card').filter({ hasText: PROJECT }).click()
   await openProjectPanel(window, 'library')
   await expect(row(window, 'report.csv')).toContainText(`from session '${sessionName}'`)
@@ -148,7 +148,7 @@ test('Context → Files: add a folder with limits, a session output with its nam
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
 
   // Remove takes the copy out, not the original.
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   await window.getByTestId('project-card').filter({ hasText: PROJECT }).click()
   await openProjectPanel(window, 'library')
   await row(window, 'spec.md').getByRole('button', { name: 'Remove spec.md' }).click()

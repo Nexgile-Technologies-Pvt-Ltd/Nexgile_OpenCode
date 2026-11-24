@@ -60,6 +60,11 @@ class SessionPersistenceQueue {
   private pending = new Map<string, PendingWrite>()
   private writeInProgress = new Map<string, Promise<void>>()
   private lastWrittenHeaderSignature = new Map<string, string>()
+  /**
+   * Per session, the signature each write in flight replaces: our own header, still in
+   * session.jsonl until that write's rename lands. See {@link isOwnSignature}.
+   */
+  private replacedWhileWriting = new Map<string, string[]>()
   private debounceMs: number
 
   constructor(debounceMs = 500) {
@@ -122,10 +127,11 @@ class SessionPersistenceQueue {
       // (watcher edits, direct header edits, other instances), but they must
       // still persist local metadata updates (e.g. generated title).
       //
-      // Preserve disk metadata only when disk diverged from our last written
-      // signature, which indicates an external mutation.
+      // Preserve disk metadata only when disk diverged from what we wrote (the last
+      // signature, or one an earlier write still in flight is replacing), which
+      // indicates an external mutation.
       const hasMetadataMismatch = !!diskHeader && !!diskSig && diskSig !== localSig
-      const hasExternalMetadataChange = !!diskHeader && !!diskSig && !!previousSig && diskSig !== previousSig
+      const hasExternalMetadataChange = !!diskHeader && !!diskSig && !!previousSig && !this.isOwnSignature(sessionId, diskSig)
       const header = hasExternalMetadataChange && diskHeader
         ? mergeHeaderWithExternalMetadata(localHeader, diskHeader)
         : localHeader
@@ -152,15 +158,27 @@ class SessionPersistenceQueue {
       // during unlink/rename are correctly identified as self-writes.
       // Without this, onSessionMetadataChange sees the stale signature
       // and reverts in-memory metadata on idle sessions.
+      //
+      // Until the rename lands, the file still holds the header we wrote before
+      // (`previousSig`), so that one stays ours meanwhile. The watcher reads the
+      // file 300 ms after a change (Windows), so its read of our previous write
+      // can land inside this write: taken as external, it put a new chat's
+      // generated title back to the first message at the end of the turn.
       const finalSignature = getHeaderMetadataSignature(header)
+      const replaced = previousSig && previousSig !== finalSignature ? previousSig : undefined
+      if (replaced) this.replacedWhileWriting.set(sessionId, [...(this.replacedWhileWriting.get(sessionId) ?? []), replaced])
       this.lastWrittenHeaderSignature.set(sessionId, finalSignature)
 
-      const tmpFile = filePath + '.tmp'
-      await writeFile(tmpFile, lines.join('\n') + '\n', 'utf-8')
-      // On Windows, rename fails if target exists. Delete first for cross-platform compatibility.
-      try { await unlink(filePath) } catch { /* ignore if doesn't exist */ }
-      await rename(tmpFile, filePath)
-      debug(`[PersistenceQueue] Wrote session ${sessionId}`)
+      try {
+        const tmpFile = filePath + '.tmp'
+        await writeFile(tmpFile, lines.join('\n') + '\n', 'utf-8')
+        // On Windows, rename fails if target exists. Delete first for cross-platform compatibility.
+        try { await unlink(filePath) } catch { /* ignore if doesn't exist */ }
+        await rename(tmpFile, filePath)
+        debug(`[PersistenceQueue] Wrote session ${sessionId}`)
+      } finally {
+        if (replaced) this.forgetReplaced(sessionId, replaced)
+      }
     } catch (error) {
       console.error(`[PersistenceQueue] Failed to write session ${sessionId}:`, error)
     }
@@ -228,6 +246,24 @@ class SessionPersistenceQueue {
    */
   getLastWrittenSignature(sessionId: string): string | undefined {
     return this.lastWrittenHeaderSignature.get(sessionId)
+  }
+
+  /**
+   * Whether a header with this metadata signature is one we wrote: the last one, or one
+   * a write still in flight is replacing (the file holds it until that write's rename).
+   * ConfigWatcher uses it to tell its echo of our own writes from external changes.
+   */
+  isOwnSignature(sessionId: string, signature: string): boolean {
+    if (this.lastWrittenHeaderSignature.get(sessionId) === signature) return true
+    return this.replacedWhileWriting.get(sessionId)?.includes(signature) ?? false
+  }
+
+  private forgetReplaced(sessionId: string, signature: string): void {
+    const list = this.replacedWhileWriting.get(sessionId)
+    if (!list) return
+    const index = list.indexOf(signature)
+    if (index >= 0) list.splice(index, 1)
+    if (list.length === 0) this.replacedWhileWriting.delete(sessionId)
   }
 
   /**

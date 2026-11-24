@@ -83,8 +83,8 @@ export function transcriptMessage(window: Page, text: string) {
   return window.getByRole('paragraph').filter({ hasText: text }).first()
 }
 
-/** Open one entry of the sidebar's "Customize" menu (Sources, Skills, Automations, …). */
+/** Open one entry of the sidebar's "Toolkit" menu (Sources, Skills, Automations, …). */
 export async function openCustomizeEntry(window: Page, entry: string | RegExp): Promise<void> {
-  await window.getByRole('button', { name: 'Customize' }).click()
+  await window.getByRole('button', { name: 'Toolkit' }).click()
   await window.getByRole('menuitem', { name: entry }).click()
 }

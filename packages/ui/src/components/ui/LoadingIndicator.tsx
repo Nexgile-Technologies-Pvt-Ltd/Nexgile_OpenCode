@@ -61,6 +61,35 @@ export function Spinner({ className }: SpinnerProps) {
   )
 }
 
+export interface StarSpinnerProps extends SpinnerProps {
+  /** Read out instead of the star ("Working") where no words stand next to it; else it is hidden */
+  label?: string
+}
+
+/**
+ * StarSpinner - a six-point star that twinkles: the app's sign that an agent is working (as Claude
+ * Code's ✻), on the chat's live "Thinking…" line and on every chat, thread and task row that is
+ * working. Uses currentColor and em sizing like Spinner; the animation is `.star-spinner` in
+ * base.css. Plain loading keeps Spinner (the blinking dots).
+ */
+export function StarSpinner({ className, label }: StarSpinnerProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.6}
+      strokeLinecap="round"
+      className={cn("star-spinner shrink-0", className)}
+      {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
+      data-testid="star-spinner"
+    >
+      {/* Three strokes through the centre, 60° apart: a six-point star (✻) */}
+      <path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9" />
+    </svg>
+  )
+}
+
 export interface LoadingIndicatorProps {
   /** Optional label to show next to spinner */
   label?: string

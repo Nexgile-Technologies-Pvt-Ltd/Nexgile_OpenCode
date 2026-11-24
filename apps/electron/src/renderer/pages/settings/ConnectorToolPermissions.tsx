@@ -43,8 +43,9 @@ function SourceToolsCard({
   const slug = entry.source.config.slug
 
   const options = [
-    { value: 'default', label: t('settings.permissions.toolDefault'), description: t('settings.permissions.toolDefaultDesc') },
+    // Cowork's order: Always allow, Needs approval (the permission mode decides), Always ask, Blocked
     { value: 'allow', label: t('settings.permissions.toolAlwaysAllow'), description: t('settings.permissions.toolAlwaysAllowDesc') },
+    { value: 'default', label: t('settings.permissions.toolDefault'), description: t('settings.permissions.toolDefaultDesc') },
     { value: 'ask', label: t('settings.permissions.toolNeedsApproval'), description: t('settings.permissions.toolNeedsApprovalDesc') },
     { value: 'deny', label: t('settings.permissions.toolBlocked'), description: t('settings.permissions.toolBlockedDesc') },
   ]

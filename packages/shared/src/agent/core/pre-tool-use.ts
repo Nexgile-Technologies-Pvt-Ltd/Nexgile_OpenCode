@@ -65,9 +65,10 @@ import {
   permissionRuleAskBlockReason,
   permissionRuleBlockReason,
   permissionRulePromptDescription,
-  suggestDenyRule,
+  suggestAllowRule,
   type PermissionRuleDecision,
 } from './permission-rules.ts';
+import { collectShellCommands, commandBaseName } from './shell-commands.ts';
 import type { PermissionRule } from '../mode-types.ts';
 import { applyCommandTimeout, type CommandTimeoutContext } from './command-timeout.ts';
 import { wrapCommandForBashHost, type TerminalProfile } from '../../terminal/profiles.ts';
@@ -90,6 +91,11 @@ import { browserAskPrompt, browserCommandRefusal } from '../../modes/browser-mod
 import { browserCommandNames, normalizeBrowserCommand } from '../browser-tool-runtime.ts';
 import { delegationApprovalPrompt, delegationToolKind } from './delegation-approval.ts';
 import { getDelegationAutoApprovals } from '../../config/storage/preferences.ts';
+import { isManualPermissionMode } from '../mode-types.ts';
+import { isArbitraryExecutionShellRule } from '../auto-mode/index.ts';
+import type { GuardedModeRisk } from './guarded-mode.ts';
+import { isPathInside, normalizeFolderPath } from '../../config/trusted-folders.ts';
+import { shellWordToPath } from './folder-scope.ts';
 import { threadMergeRefusal } from '../../threads/pr-watch.ts';
 import { getSessionScopedToolCallbacks, getThreadApprovals, getThreadFolderAccess, getThreadMergeGrant, isDelegatedTurnCapReached, isThreadSession } from '../session-scoped-tool-callback-registry.ts';
 import { TURN_CAP_TOOL_REFUSAL } from '../../modes/delegated-agent.ts';
@@ -653,6 +659,16 @@ export type PreToolUseCheckResult =
       alwaysAsk?: AlwaysAskKind;
       /** The rule an "Always Deny" answer saves to the workspace permissions.json (issue #13). */
       denyRule?: PermissionRule;
+      /** "Yes, and don't ask again for: …": the rule it saves (Claude Code's; `suggestAllowRule`). */
+      allowRule?: PermissionRule;
+      /** "Yes, allow all edits during this session": switches the chat to Edit automatically. */
+      offerAcceptEdits?: boolean;
+      /** "Yes, and switch to auto mode": a command prompt in Manual or Edit automatically. */
+      offerAutoMode?: boolean;
+      /** Auto mode left this call with the person, and why (a paused auto mode resumes when it is approved). */
+      autoModeRisk?: GuardedModeRisk;
+      /** A permission rule (a connector tool's "Always ask") asked for it: only "Allow once" or decline. */
+      byAskRule?: boolean;
     }
   | { type: 'source_activation_needed'; sourceSlug: string; sourceExists: boolean }
   | { type: 'call_llm_intercept'; input: Record<string, unknown> }
@@ -793,11 +809,137 @@ export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult
     if (refused) return refused;
   }
   if (result.type !== 'prompt' || result.promptType === 'admin_approval') return result;
-  const denyRule = suggestDenyRule(ctx.toolName, expandToolPaths(ctx.toolName, ctx.input).input, {
-    workingDirectory: ctx.workingDirectory ?? ctx.workspaceRootPath,
-    workspaceRootPath: ctx.workspaceRootPath,
-  });
-  return denyRule ? { ...result, denyRule } : result;
+  return withPromptOptions(result, ctx);
+}
+
+/**
+ * The options of a permission prompt, as Claude Code's: "Yes"; "Yes, and don't ask again for: <rule>"
+ * (a command's prefix, a web fetch's domain, a connector tool: saved, see `suggestAllowRule`);
+ * "Yes, allow all edits during this session" on a file edit in Manual (switches to Edit
+ * automatically); "Yes, and switch to auto mode" on a command in Manual or Edit automatically; "No".
+ * Permanent deletion and protected paths, a connector tool's "Always ask" and Auto's own prompts
+ * offer only a one-time "Yes": a broader answer would allow more than the prompt shows.
+ */
+function withPromptOptions(result: Extract<PreToolUseCheckResult, { type: 'prompt' }>, ctx: PreToolUseInput): PreToolUseCheckResult {
+  if (result.alwaysAsk || result.byAskRule) return result;
+  // The mode switches go by the session's own mode, not the turn's: a question lowers Auto or
+  // Bypass permissions to Manual for its turn only, and its prompts offered "switch to auto mode"
+  // in a chat already in Auto, or "allow all edits" (Edit automatically, below Auto).
+  const mode = getPermissionModeDiagnostics(ctx.sessionId).permissionMode;
+  const manual = isManualPermissionMode(mode);
+  const input = expandToolPaths(ctx.toolName, ctx.input).input;
+  // A plain edit prompt (its key is the folder written into): a prompt about writing outside the
+  // session's folders keeps its "don't ask again this session" for that folder.
+  const isEdit = FILE_WRITE_TOOLS.has(ctx.toolName) && result.promptType === 'file_write'
+    && (!result.remember || (result.remember.kind === 'command' && result.remember.key.startsWith('write:')));
+  const isCommand = result.promptType === 'bash' && (ctx.toolName === 'Bash' || ctx.toolName === 'Monitor');
+  const rememberKey = result.remember?.kind === 'command' ? result.remember.key : null;
+  const allowRule = isEdit ? null : suggestAllowRule(ctx.toolName, input, isCommand ? rememberKey : undefined);
+  return {
+    ...result,
+    // A file edit is answered for the session by switching to Edit automatically, not by a folder key
+    ...(isEdit && mode === 'ask' ? { offerAcceptEdits: true, remember: undefined } : {}),
+    ...(isCommand && manual ? { offerAutoMode: true } : {}),
+    ...(allowRule && !result.autoModeRisk ? { allowRule } : {}),
+  };
+}
+
+/** Commands Edit automatically runs without asking inside the session's folders (Claude Code's acceptEdits). */
+const ACCEPT_EDITS_COMMANDS = new Set(['mkdir', 'touch', 'mv', 'cp', 'sed']);
+
+/**
+ * Whether Edit automatically runs this call without asking: a file edit inside the session's
+ * folders (working directory, extra folders, plans and data folders), or a line of `mkdir`, `touch`,
+ * `mv`, `cp` and `sed` whose every path is inside them (`touch` without options or globs). Deleting
+ * (`rm`, `rmdir`) always asks; anything else asks as in Manual.
+ */
+export function acceptsEditWithoutAsking(ctx: PreToolUseInput): boolean {
+  const base = ctx.workingDirectory ?? ctx.workspaceRootPath;
+  const folders = [base, ...(ctx.additionalDirectories ?? []), ctx.plansFolderPath, ctx.dataFolderPath]
+    .filter((folder): folder is string => !!folder)
+    .map(folder => normalizeFolderPath(folder));
+  const inside = (path: string) => folders.some(folder => isPathInside(folder, normalizeFolderPath(path)));
+  const input = expandToolPaths(ctx.toolName, ctx.input).input;
+  if (FILE_WRITE_TOOLS.has(ctx.toolName)) {
+    const raw = typeof input.file_path === 'string' ? input.file_path : typeof input.notebook_path === 'string' ? input.notebook_path : '';
+    return !!raw && inside(resolve(base, raw));
+  }
+  if (ctx.toolName !== 'Bash' || typeof input.command !== 'string' || !input.command.trim()) return false;
+  const commands = collectShellCommands(input.command);
+  if (commands.length === 0) return false;
+  // A word the shell would change before the command sees it (`$HOME/x`, `{a,../b}`, `$(…)`) could
+  // name any folder, so it asks
+  const insidePath = (word: string) => !/[$`{}]/.test(word) && (() => {
+    const path = shellWordToPath(word, base);
+    return !!path && inside(path);
+  })();
+  for (const cmd of commands) {
+    // The command itself, not one under a wrapper (`sudo mkdir`, `env X=1 mv`)
+    const argv = cmd.argv;
+    const name = argv[0] ? commandBaseName(argv[0]) : '';
+    if (!ACCEPT_EDITS_COMMANDS.has(name) || argv.length < 2) return false;
+    if (name === 'touch' && argv.slice(1).some(word => word.startsWith('-') || /[*?[\]{}]/.test(word))) return false;
+    const files = name === 'sed' ? sedInPlaceFiles(argv.slice(1)) : fileOperands(argv.slice(1));
+    if (!files || files.length === 0 || !files.every(insidePath)) return false;
+    for (const redirect of cmd.redirects) {
+      if (/^\d+$/.test(redirect.target) || redirect.target.startsWith('&')) continue;
+      if (!insidePath(redirect.target)) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * The file arguments of `mkdir`, `touch`, `mv` or `cp`: every word that is not an option, plus the
+ * value of a `--name=value` option (`--target-directory=/etc`). `undefined` for an option this
+ * cannot read (`-t/etc`), so the call asks.
+ */
+function fileOperands(words: readonly string[]): string[] | undefined {
+  const files: string[] = [];
+  let options = true;
+  for (const word of words) {
+    if (options && word === '--') { options = false; continue; }
+    if (options && word.startsWith('-')) {
+      const value = /^--[A-Za-z][A-Za-z-]*=(.*)$/.exec(word);
+      if (value) { files.push(value[1]!); continue; }
+      if (/^-[A-Za-z0-9]+$|^--[A-Za-z][A-Za-z-]*$/.test(word)) continue;
+      return undefined;
+    }
+    files.push(word);
+  }
+  return files;
+}
+
+/** One `s` command with ordinary flags; `w`/`e` flags write a file or run a command. */
+const SED_SUBSTITUTION = /^s(.)(?:\\.|(?!\1).)*\1(?:\\.|(?!\1).)*\1[gGiIpPmM0-9]*$/s;
+
+/**
+ * The files an in-place `sed` edits, when its script only substitutes (`sed -i 's/a/b/g' f`).
+ * `undefined` without `-i`, for a script file (`-f`), or for a script with any other command
+ * (`w`, `e`, `r` and the like write or run things), so the call asks.
+ */
+function sedInPlaceFiles(words: readonly string[]): string[] | undefined {
+  let inPlace = false;
+  const scripts: string[] = [];
+  const rest: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i]!;
+    if (word === '-i' || /^-i[^/\\]*$/.test(word) || word === '--in-place' || /^--in-place=[^/\\]*$/.test(word)) { inPlace = true; continue; }
+    if (word === '-e' || word === '--expression') { const script = words[++i]; if (script === undefined) return undefined; scripts.push(script); continue; }
+    if (word.startsWith('--expression=')) { scripts.push(word.slice('--expression='.length)); continue; }
+    if (word === '-E' || word === '-r' || word === '-s' || word === '-n' || word === '--regexp-extended' || word === '--separate' || word === '--quiet' || word === '--silent') continue;
+    if (word.startsWith('-')) return undefined;
+    rest.push(word);
+  }
+  if (!inPlace) return undefined;
+  if (scripts.length === 0) {
+    const script = rest.shift();
+    if (script === undefined) return undefined;
+    scripts.push(script);
+  }
+  const commands = scripts.flatMap(script => script.split(';').map(part => part.trim()).filter(Boolean));
+  if (commands.length === 0 || !commands.every(command => SED_SUBSTITUTION.test(command))) return undefined;
+  return rest;
 }
 
 /**
@@ -1290,7 +1432,9 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     workingDirectory: workingDirectory ?? workspaceRootPath,
     workspaceRootPath,
   });
-  if (alwaysAsk) {
+  const protectedLeftToMode = alwaysAsk?.kind === 'protected_path'
+    && (effectivePermissionMode === 'guarded' || effectivePermissionMode === 'allow-all');
+  if (alwaysAsk && !protectedLeftToMode) {
     if (effectivePermissionMode === 'safe') {
       const reason = alwaysAskBlockReason(alwaysAsk, PERMISSION_MODE_CONFIG.safe.displayName);
       onDebug?.(`Always-ask (${alwaysAsk.kind}) blocked in Explore: ${toolName}`);
@@ -1325,9 +1469,13 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
       description: permissionRulePromptDescription(ruleDecision, detail),
       command: promptType === 'bash' ? String(input.command ?? '') : detail,
       modifiedInput: wasModified ? currentInput : undefined,
+      byAskRule: true,
     };
   }
-  if (ruleDecision?.effect === 'allow') {
+  const broadRuleDroppedByAuto = effectivePermissionMode === 'guarded' && ruleDecision?.effect === 'allow'
+    && ruleDecision.capability === 'shell' && isArbitraryExecutionShellRule(ruleDecision.rule.rule.match);
+  if (broadRuleDroppedByAuto) onDebug?.(`Auto mode: the broad rule "${ruleDecision!.rule.rule.match}" approves nothing by itself; the reviewer decides`);
+  if (ruleDecision?.effect === 'allow' && !broadRuleDroppedByAuto) {
     const byRule = `${ruleDecision.rule.rule.effect} ${ruleDecision.rule.rule.capability} "${ruleDecision.rule.rule.match}"`;
     onDebug?.(`Permission rule allows ${toolName} (${byRule})`);
     return wasModified ? { type: 'modify', input: currentInput, byRule } : { type: 'allow', byRule };
@@ -1376,7 +1524,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     }
     const detail = ruleCallDetail(toolName, input);
     // Ask mode may prompt for this call anyway: one prompt, saying both.
-    const askPrompt = effectivePermissionMode === 'ask'
+    const askPrompt = isManualPermissionMode(effectivePermissionMode)
       ? shouldPromptInAskMode(toolName, input, permissionManager, permissionsContext, plansFolderPath, onDebug)
       : null;
     onDebug?.(`Outside the connected folders (${scope.access}): ${scope.paths.join(', ')}`);
@@ -1409,7 +1557,10 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   // 6. ASK MODE PROMPT DECISION
   // ============================================================
   // The selected custom agent's `permissions.allow` skips the Ask-mode prompt (never an admin prompt).
-  if (effectivePermissionMode === 'ask') {
+  // Edit automatically: file edits and file commands inside the session's folders run without asking.
+  const acceptedEdit = effectivePermissionMode === 'accept-edits' && acceptsEditWithoutAsking(ctx);
+  if (acceptedEdit) onDebug?.(`Edit automatically: ${toolName} runs without asking`);
+  if (isManualPermissionMode(effectivePermissionMode) && !acceptedEdit) {
     // Browser steps (Coding Agent `browserApproval`): run unasked in the testing modes; elsewhere a
     // step that acts on the page asks; JavaScript in the page asks in every mode
     const browserPrompt = browserAskPrompt(
@@ -1695,6 +1846,29 @@ export function shouldPromptInAskMode(
   // --- Computer use: its own per-app prompt (allow / always / deny) is the approval ---
   if (isComputerUseToolName(toolName)) {
     return null;
+  }
+
+  // --- Web fetches and searches (Claude Code asks before both in Manual) ---
+  if (toolName === 'WebFetch') {
+    const url = typeof input.url === 'string' ? input.url : '';
+    let host = '';
+    try {
+      host = new URL(url).hostname.toLowerCase();
+    } catch {
+      host = '';
+    }
+    if (host && permissionManager.isDomainWhitelisted(host)) return null;
+    return {
+      promptType: 'mcp_mutation',
+      description: `Fetch ${url || 'a web page'}`,
+      command: url,
+      remember: host ? { kind: 'domains', domains: [host] } : undefined,
+    };
+  }
+  if (toolName === 'WebSearch') {
+    if (permissionManager.isCommandWhitelisted('WebSearch')) return null;
+    const query = typeof input.query === 'string' ? input.query : '';
+    return { promptType: 'mcp_mutation', description: `Web search: ${query}`, command: query, remember: { kind: 'command', key: 'WebSearch' } };
   }
 
   // --- MCP mutations ---

@@ -51,9 +51,9 @@ function projectConfigs(configDir: string): Array<{ id: string; slug: string; na
 }
 
 async function openNewProject(window: Page): Promise<void> {
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
-  await expect(window.getByRole('dialog').getByRole('heading', { name: 'New project' })).toBeVisible()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
+  await expect(window.getByRole('dialog').getByRole('heading', { name: 'New workstream' })).toBeVisible()
 }
 
 test('Use an existing folder: unreadable folder reported with Check again, form kept as a draft, sessions start in the folder', async ({ launch, profile }) => {
@@ -71,7 +71,7 @@ test('Use an existing folder: unreadable folder reported with Check again, form 
   await expect(dialog.getByRole('button', { name: /^Use an existing folder/ })).toBeVisible()
   await expect(dialog.getByRole('button', { name: /^Import from project/ })).toBeVisible()
   await expect(dialog.getByRole('button', { name: /^Start from scratch/ })).toHaveCount(0)
-  await expect(dialog.getByRole('list', { name: 'New project' }).getByRole('button')).toHaveCount(2)
+  await expect(dialog.getByRole('list', { name: 'New workstream' }).getByRole('button')).toHaveCount(2)
   await screenshot(window, 'prj01-1-chooser')
 
   // The folder picked does not exist yet: Before you start says so and Create waits.
@@ -79,12 +79,12 @@ test('Use an existing folder: unreadable folder reported with Check again, form 
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
   await dialog.getByRole('button', { name: 'Choose folder…' }).click()
   await expect(dialog.getByRole('heading', { name: 'Use an existing folder' })).toBeVisible()
-  await expect(dialog.getByPlaceholder('Project name')).toHaveValue('shop-app')
+  await expect(dialog.getByPlaceholder('Workstream name')).toHaveValue('shop-app')
   const beforeYouStart = dialog.getByTestId('before-you-start')
   await expect(beforeYouStart.getByText('Nothing exists at this path', { exact: false })).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Create', exact: true })).toBeDisabled()
 
-  await dialog.getByPlaceholder('Project name').fill('Shop')
+  await dialog.getByPlaceholder('Workstream name').fill('Shop')
   await dialog.getByRole('textbox', { name: 'Instructions' }).fill('Use bun for every script.')
   await answerOpenDialog(app, [notes])
   await dialog.getByRole('button', { name: 'Add files…' }).click()
@@ -102,7 +102,7 @@ test('Use an existing folder: unreadable folder reported with Check again, form 
 
   // Resume brings the form back as it was.
   await draftCard.getByRole('button', { name: 'Resume draft Shop' }).click()
-  await expect(dialog.getByPlaceholder('Project name')).toHaveValue('Shop')
+  await expect(dialog.getByPlaceholder('Workstream name')).toHaveValue('Shop')
   await expect(dialog.getByRole('textbox', { name: 'Instructions' })).toHaveValue('Use bun for every script.')
   await expect(dialog.getByRole('list', { name: 'Files' }).getByText('notes.md')).toBeVisible()
   await expect(beforeYouStart.getByText('Nothing exists at this path', { exact: false })).toBeVisible()
@@ -135,13 +135,13 @@ test('Use an existing folder: unreadable folder reported with Check again, form 
   expect(stored.startsWith('~/') ? join(profile.home, stored.slice(2)) : stored).toBe(folder)
 
   // The draft is gone once the project is made.
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   await expect(window.getByTestId('project-draft-card')).toHaveCount(0)
 
   // A draft can also be deleted.
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
-  await dialog.getByPlaceholder('Project name').fill('Half done')
+  await dialog.getByPlaceholder('Workstream name').fill('Half done')
   await window.keyboard.press('Escape')
   await expect(window.getByTestId('project-draft-card').getByText('Half done')).toBeVisible()
   await window.getByTestId('project-draft-card').click({ button: 'right' })
@@ -164,7 +164,7 @@ test('Import from project copies instructions, files and links and leaves the so
   await openNewProject(window)
   const dialog = window.getByRole('dialog')
   await useExistingFolder(app, window, join(profile.home, 'website'))
-  await dialog.getByPlaceholder('Project name').fill('Website')
+  await dialog.getByPlaceholder('Workstream name').fill('Website')
   await dialog.getByRole('textbox', { name: 'Instructions' }).fill('Write in British English.')
   await answerOpenDialog(app, [brief])
   await dialog.getByRole('button', { name: 'Add files…' }).click()
@@ -189,16 +189,16 @@ test('Import from project copies instructions, files and links and leaves the so
   // Import: the workspace's other projects, with a search field.
   await openNewProject(window)
   await dialog.getByRole('button', { name: /^Import from project/ }).click()
-  await dialog.getByRole('textbox', { name: 'Search projects' }).fill('zzz')
-  await expect(dialog.getByText('No projects match your search')).toBeVisible()
-  await dialog.getByRole('textbox', { name: 'Search projects' }).fill('web')
-  await dialog.getByRole('list', { name: 'Import from project' }).getByRole('button', { name: /Website/ }).click()
+  await dialog.getByRole('textbox', { name: 'Search workstreams' }).fill('zzz')
+  await expect(dialog.getByText('No workstreams match your search')).toBeVisible()
+  await dialog.getByRole('textbox', { name: 'Search workstreams' }).fill('web')
+  await dialog.getByRole('list', { name: 'Import from workstream' }).getByRole('button', { name: /Website/ }).click()
 
-  await expect(dialog.getByPlaceholder('Project name')).toHaveValue('Website (copy)')
+  await expect(dialog.getByPlaceholder('Workstream name')).toHaveValue('Website (copy)')
   await expect(dialog.getByRole('textbox', { name: 'Instructions' })).toHaveValue('Write in British English.')
   await expect(dialog.getByTestId('import-summary').getByText('files: 3 · links: 1', { exact: false })).toBeVisible()
   await screenshot(window, 'prj01-5-import-form')
-  await dialog.getByPlaceholder('Project name').fill('Website v2')
+  await dialog.getByPlaceholder('Workstream name').fill('Website v2')
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: 'Website v2' })).toBeVisible()
 

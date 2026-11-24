@@ -1492,7 +1492,9 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
           pendingPermission.requestId,
           permResponse.allowed,
           permResponse.alwaysAllow,
-          permResponse.alwaysDeny ? { alwaysDeny: true } : undefined,
+          permResponse.alwaysDeny || permResponse.switchToMode
+            ? { ...(permResponse.alwaysDeny ? { alwaysDeny: true } : {}), ...(permResponse.switchToMode ? { switchToMode: permResponse.switchToMode } : {}) }
+            : undefined,
         )
         return
       }
@@ -2075,7 +2077,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                           }
                         }}
                         onSaveAndSendFollowUp={handleSaveAndSendFollowUp}
-                        onAcceptPlan={() => {
+                        onAcceptPlan={(execution) => {
                           const planMessage = session?.messages.findLast(m => m.role === 'plan')
                           const planPath = planMessage?.planPath
 
@@ -2085,6 +2087,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                               planPath,
                               includeDraftInput: true,
                               source: 'plan-card',
+                              ...(execution ? { execution } : {}),
                             },
                           }))
                         }}
@@ -2198,6 +2201,9 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                   // person's message, and an earlier turn's step would be stale.
                   const lastTurn = allTurns[allTurns.length - 1]
                   const running = lastTurn?.type === 'assistant' ? currentActivity(lastTurn.activities) : undefined
+                  // The to-do in progress (its active form, "Running the tests"), as Claude Code's spinner shows it
+                  const doing = lastTurn?.type === 'assistant' ? lastTurn.todos?.find(todo => todo.status === 'in_progress') : undefined
+                  const activeTodo = doing ? (doing.activeForm?.trim() || doing.content) : undefined
                   const waitingFor = pendingPermission
                     ? 'approval' as const
                     : pendingUserQuestion || pendingElicitation || pendingCredential ? 'input' as const : undefined
@@ -2206,6 +2212,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                       startTime={lastUserMsg?.timestamp}
                       statusMessage={session.currentStatus?.message}
                       activityLabel={running ? describeActivityNow(running) : undefined}
+                      activeTodo={activeTodo}
                       waitingFor={waitingFor}
                     />
                   )

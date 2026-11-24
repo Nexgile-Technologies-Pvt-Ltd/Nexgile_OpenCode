@@ -317,9 +317,10 @@ export function getSessionScopedTools(
       includeBrowser: isBrowserToolAvailable(profileOptions?.profile),
       // Office add-in tools while the Office bridge is turned on (Settings → Office add-ins).
       includeOffice: getOfficeAddinsEnabled(),
-      // Computer use is off unless the user turned it on (Settings > App > Computer use), and is not
-      // offered while the desktop app knows it cannot work here (no X11/xdotool, macOS permissions).
-      includeComputerUse: isComputerUseOffered(),
+      // Computer use is off unless the user turned it on (Settings > App > Computer use, or `/computer-use`
+      // in this chat), and is not offered while the desktop app knows it cannot work here (no
+      // X11/xdotool, macOS permissions).
+      includeComputerUse: isComputerUseOffered(sessionId),
       // ART-37: no artifact or page tool while artifacts are turned off (by the person or the organisation)
       includeArtifacts: getArtifactsPolicyState().enabled,
       ...profileOptions,

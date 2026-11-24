@@ -119,6 +119,12 @@ interface BrowserDockProps {
    * project's panel dragged or the thread's checks growing, can move it without resizing it.
    */
   followPlace?: boolean
+  /**
+   * Where the page's native view is drawn, as it moves or resizes; null while it steps aside or
+   * the pane closes. Native views draw above the app, so the chat keeps its tooltips and menus
+   * clear of this area (FloatingInsetsProvider).
+   */
+  onPageArea?: (rect: { x: number; y: number; width: number; height: number } | null) => void
 }
 
 /** Drop a tab; the active one moves to its right-hand neighbour, else the left */
@@ -135,8 +141,10 @@ function isBlankPage(url: string | undefined): boolean {
   return !url || url === 'about:blank' || url.startsWith('file:') || url.startsWith('data:')
 }
 
-export function BrowserDock({ sessionId, onClose, followPlace = false }: BrowserDockProps) {
+export function BrowserDock({ sessionId, onClose, followPlace = false, onPageArea }: BrowserDockProps) {
   const { t } = useTranslation()
+  const onPageAreaRef = React.useRef(onPageArea)
+  onPageAreaRef.current = onPageArea
   const [allDocks, setAllDocks] = useAtom(browserDockTabsAtom)
   const dock = allDocks[sessionId] ?? EMPTY_DOCK_TABS
   const followPlaceRef = React.useRef(followPlace)
@@ -237,6 +245,7 @@ export function BrowserDock({ sessionId, onClose, followPlace = false }: Browser
         ? { x: Math.round(r.x), y: Math.round(r.y), width: 0, height: 0 }
         : { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }
       void window.electronAPI.browserPane.dock(instanceId, rect)
+      onPageAreaRef.current?.(covered ? null : rect)
     }
     const schedule = () => { if (!frame) frame = requestAnimationFrame(sync) }
     resyncRef.current = schedule
@@ -259,6 +268,7 @@ export function BrowserDock({ sessionId, onClose, followPlace = false }: Browser
       window.removeEventListener('resize', schedule)
       if (frame) cancelAnimationFrame(frame)
       resyncRef.current = null
+      onPageAreaRef.current?.(null)
       void window.electronAPI.browserPane.undock(instanceId)
     }
   }, [dock.active])

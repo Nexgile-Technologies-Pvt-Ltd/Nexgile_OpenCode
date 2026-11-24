@@ -210,23 +210,25 @@ export function addRefinementEntry(
 // Permission Mode UI Messages (single source of truth)
 // ============================================
 // Permission modes control tool execution behavior.
-// User can cycle via SHIFT+TAB through the workspace's cyclable modes (default Safe → Ask → Allow All).
+// User can cycle via SHIFT+TAB through the workspace's cyclable modes (default Manual → Edit automatically → Plan → Auto).
 
 import type { PermissionMode } from './mode-manager.ts';
 import { PERMISSION_MODE_CONFIG } from './mode-types.ts';
 
 /** User-visible messages for each permission mode */
 export const PERMISSION_MODE_MESSAGES: Record<PermissionMode, string> = {
-  'safe': `${PERMISSION_MODE_CONFIG['safe'].displayName} mode active. Read-only exploration enabled.`,
-  'ask': `${PERMISSION_MODE_CONFIG['ask'].displayName} mode active. Prompts for dangerous operations.`,
-  'guarded': `${PERMISSION_MODE_CONFIG['guarded'].displayName} mode active. Operations run without prompts unless the decision model flags one as risky.`,
-  'allow-all': `${PERMISSION_MODE_CONFIG['allow-all'].displayName} mode active. All operations permitted.`,
+  'safe': `${PERMISSION_MODE_CONFIG['safe'].displayName} mode on. Read-only: the agent explores and proposes a plan.`,
+  'ask': `${PERMISSION_MODE_CONFIG['ask'].displayName} mode on. Edits, commands and other changes ask first.`,
+  'accept-edits': `${PERMISSION_MODE_CONFIG['accept-edits'].displayName} on. File edits in your folders run without asking.`,
+  'guarded': `${PERMISSION_MODE_CONFIG['guarded'].displayName} mode on. A reviewer checks each action and blocks unsafe ones.`,
+  'allow-all': `${PERMISSION_MODE_CONFIG['allow-all'].displayName} on. Everything runs without asking, except deleting files.`,
 };
 
 /** System prompts sent to Claude when mode changes */
 export const PERMISSION_MODE_PROMPTS: Record<PermissionMode, string> = {
-  'safe': `The user has switched to ${PERMISSION_MODE_CONFIG['safe'].displayName} mode (read-only). You can read files, search, and explore the codebase, but write operations (Bash, Write, Edit, API calls) are blocked. Focus on understanding and explaining rather than making changes.`,
-  'ask': `The user has switched to ${PERMISSION_MODE_CONFIG['ask'].displayName} mode. Most operations are allowed, but dangerous bash commands will prompt for user approval. You have access to write operations.`,
-  'guarded': `The user has switched to ${PERMISSION_MODE_CONFIG['guarded'].displayName} mode. Operations run without prompts, like ${PERMISSION_MODE_CONFIG['allow-all'].displayName}, except that a command or tool call the decision model judges hard to undo, reaching outside the project, or reaching other people or services asks the user first. A denied call means the user declined it.`,
-  'allow-all': `The user has switched to ${PERMISSION_MODE_CONFIG['allow-all'].displayName} mode. All operations are permitted without prompts. Use with care.`,
+  'safe': `The user has switched to ${PERMISSION_MODE_CONFIG['safe'].displayName} mode (read-only). You can read files, search, and explore the codebase, but write operations (Bash, Write, Edit, API calls) are blocked. Explore and propose a plan; edits wait until the user approves it.`,
+  'ask': `The user has switched to ${PERMISSION_MODE_CONFIG['ask'].displayName} mode. Reads and read-only commands run; file edits, other commands, web fetches and searches, and connector changes ask the user for approval first. A denied call means the user declined it.`,
+  'accept-edits': `The user has switched to ${PERMISSION_MODE_CONFIG['accept-edits'].displayName} mode. File edits and the file commands mkdir, touch, mv, cp and sed inside the session's folders run without asking; other commands and changes ask the user first. Deleting files always asks.`,
+  'guarded': `The user has switched to ${PERMISSION_MODE_CONFIG['guarded'].displayName} mode. Reads and edits inside the session's folders run without asking; every other action is checked by a reviewer model first, which blocks what it judges unsafe or outside what the user asked for. When an action is blocked, do not try to reach the same result another way: find a safer approach that fits the user's request, or ask the user. Deleting files always asks the user.`,
+  'allow-all': `The user has switched to ${PERMISSION_MODE_CONFIG['allow-all'].displayName} mode. All operations run without prompts, except permanently deleting files, which asks. Use with care.`,
 };

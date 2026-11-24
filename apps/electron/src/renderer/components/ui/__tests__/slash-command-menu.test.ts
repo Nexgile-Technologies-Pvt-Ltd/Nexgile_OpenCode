@@ -45,7 +45,7 @@ describe('slash menu sections (E8-6, MSH-18)', () => {
     const sections = buildSlashSections(input(), t)
     expect(sections.map(s => s.id)).toEqual(['commands', 'agents', 'steering'])
     expect(items('commands').map(c => c.id)).toEqual([
-      'compact', 'prompt:init', 'prompt:review', 'prompt:security-review', 'prompt:create-skill', 'prompt:batch',
+      'compact', 'prompt:init', 'prompt:review', 'prompt:security-review', 'prompt:create-skill', 'prompt:batch', 'prompt:computer-use',
       'skill:commit', 'command:github-tools:review', 'schedule',
     ])
   })
@@ -141,7 +141,7 @@ describe('slash menu sections (E8-6, MSH-18)', () => {
     const commands = items('commands', sections)
     expect(commands.map(c => c.id)).toEqual([
       'editor:btw', 'editor:context', 'compact', 'editor:goal', 'editor:import', 'editor:spec', 'editor:migrate-to-skills',
-      'prompt:init', 'prompt:review', 'prompt:security-review', 'prompt:create-skill', 'prompt:batch',
+      'prompt:init', 'prompt:review', 'prompt:security-review', 'prompt:create-skill', 'prompt:batch', 'prompt:computer-use',
       'skill:commit', 'command:github-tools:review', 'schedule', 'editor:memory',
     ])
     expect(sections.some(s => s.id === 'more-commands')).toBe(false)

@@ -7,7 +7,8 @@ const messages = en as Record<string, string>
 
 describe('permission level names (COW-05)', () => {
   it('names every level in full, as the Permissions control does', () => {
-    expect(PERMISSION_MODE_ORDER.map(mode => messages[permissionLevelLabelKey(mode)])).toEqual(['Explore', 'Ask to Edit', 'Guarded', 'Execute'])
+    // Claude Code's names, in the stored order safe, ask, accept-edits, guarded, allow-all
+    expect(PERMISSION_MODE_ORDER.map(mode => messages[permissionLevelLabelKey(mode)])).toEqual(['Plan', 'Manual', 'Edit automatically', 'Auto', 'Bypass permissions'])
     expect(Object.keys(PERMISSION_LEVEL_LABEL_KEYS).sort()).toEqual([...PERMISSION_MODE_ORDER].sort())
   })
 

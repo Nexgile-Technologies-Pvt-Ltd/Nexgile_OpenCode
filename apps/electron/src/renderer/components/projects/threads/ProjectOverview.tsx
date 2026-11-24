@@ -57,6 +57,7 @@ import {
   X,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { StarSpinner } from '@nexgile/ui'
 import { Button, IconButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -168,9 +169,9 @@ function waitReason(thread: ThreadRecord): string | undefined {
   return state === 'finished' ? undefined : report.summary
 }
 
-/** Each state's mark at the start of a row: a spinner while it works, a check once it finished. */
+/** Each state's mark at the start of a row: the twinkling star while it works (as a chat's), a check once it finished. */
 const STATE_ICONS: Record<ThreadState, { icon: React.ComponentType<{ className?: string }>; className: string }> = {
-  working: { icon: Loader2, className: 'animate-spin text-accent' },
+  working: { icon: StarSpinner, className: 'text-accent' },
   queued: { icon: CircleDashed, className: 'text-tertiary' },
   needs_you: { icon: CircleAlert, className: 'text-warning' },
   blocked: { icon: CircleAlert, className: 'text-warning' },
@@ -534,7 +535,7 @@ function ChatRow({ chat, now, onOpen }: { chat: ProjectChatRow; now: number; onO
         data-chat-session={chat.id}
       >
         {chat.working
-          ? <Loader2 className="size-4 shrink-0 animate-spin text-accent" aria-hidden="true" />
+          ? <StarSpinner className="size-4 text-accent" />
           : <MessageSquare className="size-4 shrink-0 text-tertiary" aria-hidden="true" />}
         <span className="min-w-0 flex-1 truncate">{chat.name}</span>
         {chat.unread && <span className="size-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />}

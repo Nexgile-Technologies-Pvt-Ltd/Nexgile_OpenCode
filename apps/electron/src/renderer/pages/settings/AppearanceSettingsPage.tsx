@@ -28,7 +28,7 @@ import {
   SettingsMenuSelect,
   SettingsToggle,
 } from '@/components/settings'
-import { ThemeGrid, type ThemeGridOption } from '@/components/settings/ThemeGrid'
+import { ThemeGrid, type ColorThemeOption } from '@/components/settings/ThemeGrid'
 import { useAtom } from 'jotai'
 import * as storage from '@/lib/local-storage'
 import { useWorkspaceIcons } from '@/hooks/useWorkspaceIcon'
@@ -47,12 +47,7 @@ import { PROJECT_COLOR_PALETTE, type ProjectColorTreatment } from '@/utils/proje
 import { Info_DataTable, SortableHeader, INFO_TABLE_HEADER_CLASS, INFO_TABLE_SORTABLE_HEADER_CLASS } from '@/components/info/Info_DataTable'
 import { Info_Badge } from '@/components/info/Info_Badge'
 import type { PresetTheme } from '@config/theme'
-
-/**
- * Preset tiles the theme grid reserves while presets load: the bundled presets on the first visit,
- * then the last count seen — so the grid keeps its rows and nothing below it shifts.
- */
-let lastPresetTileCount = 16
+import { WorkingWordsSettings } from './WorkingWordsSettings'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -251,7 +246,6 @@ export default function AppearanceSettingsPage() {
       try {
         const themes = await window.electronAPI.loadPresetThemes()
         setPresetThemes(themes)
-        lastPresetTileCount = themes.filter(p => p.id !== 'default').length
       } catch (error) {
         console.error('Failed to load preset themes:', error)
         setPresetThemes([])
@@ -318,8 +312,8 @@ export default function AppearanceSettingsPage() {
     [activeWorkspaceId, setWorkspaceColorTheme]
   )
 
-  // Theme grid tiles: the built-in default plus every preset (same values as the old dropdown)
-  const themeGridOptions = useMemo<ThemeGridOption[]>(() => [
+  // The built-in theme is always the first choice.
+  const colorThemeOptions = useMemo<ColorThemeOption[]>(() => [
     { value: 'default', label: t("common.default") },
     ...presetThemes
       .filter(p => p.id !== 'default')
@@ -353,17 +347,15 @@ export default function AppearanceSettingsPage() {
         />
       </SettingsSection>
 
-      {/* Color theme: tiles with live swatches in the active mode */}
+      {/* Color theme */}
       <SettingsSection title={t("settings.appearance.colorTheme")}>
         <ThemeGrid
           value={colorTheme}
           onValueChange={setColorTheme}
-          options={themeGridOptions}
+          options={colorThemeOptions}
           mode={resolvedMode}
           overrides={appThemeOverrides}
-          darkOnlyLabel={t("settings.appearance.dark")}
-          aria-label={t("settings.appearance.colorTheme")}
-          placeholderCount={presetsLoaded ? 0 : lastPresetTileCount}
+          loading={!presetsLoaded}
         />
         {themeLoadError && (
           <p className="text-label-sm text-info">
@@ -535,6 +527,9 @@ export default function AppearanceSettingsPage() {
           </SettingsRow>
         </SettingsCard>
       </SettingsSection>
+
+      {/* Working words — the live line's words while the agent works (Claude Code's spinnerVerbs) */}
+      <WorkingWordsSettings />
 
       {/* Kanban board — column colors + live-pulse toggle */}
       <SettingsSection

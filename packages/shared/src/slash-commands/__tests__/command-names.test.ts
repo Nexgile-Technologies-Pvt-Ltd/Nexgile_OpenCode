@@ -43,11 +43,14 @@ describe('reserved names (the Coding Agent reservedCommandName)', () => {
     // OpenCode's own built-ins (➕) are never replaced either
     expect(reservedCommandName('schedule', 'global')).toBe('editor');
     expect(reservedCommandName('/Workflow-Run', 'project')).toBe('editor');
+    // /computer-use turns computer use on for the chat: no file replaces it, not even a global one
+    expect(reservedCommandName('computer-use', 'global')).toBe('editor');
+    expect(reservedCommandName('computer-use', 'project')).toBe('editor');
   });
 
-  it('a folder file cannot replace a prompt command; a global one can', () => {
+  it('a folder file cannot replace a prompt command; a global one can (except /computer-use)', () => {
     expect(BUILT_IN_PROMPT_COMMANDS).toContain('batch');
-    for (const name of BUILT_IN_PROMPT_COMMANDS) {
+    for (const name of BUILT_IN_PROMPT_COMMANDS.filter(name => name !== 'computer-use')) {
       expect(reservedCommandName(name, 'project')).toBe('built-in');
       expect(reservedCommandName(name, 'global')).toBeUndefined();
     }

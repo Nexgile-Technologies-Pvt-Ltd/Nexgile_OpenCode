@@ -269,8 +269,8 @@ test('a project thread makes an artifact recorded with its project and thread (A
 
   const folder = join(profile.home, 'code', 'launch')
   mkdirSync(folder, { recursive: true })
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()

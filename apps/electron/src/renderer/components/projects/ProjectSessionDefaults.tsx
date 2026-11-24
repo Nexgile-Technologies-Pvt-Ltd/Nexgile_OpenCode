@@ -25,6 +25,7 @@ import { normalizeProjectSessionDefaults, type ProjectSessionDefaults } from '@n
 const MODE_LABEL_KEYS: Record<PermissionMode, string> = {
   'safe': 'mode.explore',
   'ask': 'mode.ask',
+  'accept-edits': 'mode.acceptEdits',
   'guarded': 'mode.guarded',
   'allow-all': 'mode.execute',
 }

@@ -1,6 +1,6 @@
 /**
  * Threads settings (THR-01, issue #142): the Coding Agent's `nexgile-code.threads.*` settings,
- * stored in the app's config.json under `threads` with the same names and defaults.
+ * stored in the app's config.json under `threads`. First look is opt-in.
  *
  * `threadsLocation` (full view or side bar) does not apply: threads live on each OpenCode
  * Project's page (Chat, Threads and Overview), not in a view of their own.
@@ -42,14 +42,14 @@ export const threadsSettingsSchema = z.object({
 })
 export type ThreadsSettings = z.infer<typeof threadsSettingsSchema>
 
-/** The reference's defaults. */
+/** App defaults: automatic first-look exploration requires opting in. */
 export const DEFAULT_THREADS_SETTINGS: ThreadsSettings = {
   enabled: true,
   maxAtOnce: 3,
   dailyCap: 1000,
   prPollMinutes: 2,
   defaultIsolation: 'worktree',
-  exploreOnFirstOpen: true,
+  exploreOnFirstOpen: false,
   condenseIdle: true,
 }
 

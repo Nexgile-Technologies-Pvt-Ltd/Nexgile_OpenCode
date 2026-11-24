@@ -469,6 +469,7 @@ export default function WorkspaceSettingsPage() {
               const option: Record<PermissionMode, { label: string; description: string }> = {
                 'safe': { label: t("mode.explore"), description: t("mode.exploreDesc") },
                 'ask': { label: t("mode.ask"), description: t("mode.askDesc") },
+                'accept-edits': { label: t("mode.acceptEdits"), description: t("mode.acceptEditsDesc") },
                 'guarded': { label: t("mode.guarded"), description: t("mode.guardedDesc") },
                 'allow-all': { label: t("mode.execute"), description: t("mode.executeDesc") },
               }
@@ -488,6 +489,7 @@ export default function WorkspaceSettingsPage() {
             const modeTranslations: Record<PermissionMode, { label: string; desc: string }> = {
               'safe': { label: t("mode.explore"), desc: t("mode.exploreFullDesc") },
               'ask': { label: t("mode.askToEdit"), desc: t("mode.askFullDesc") },
+              'accept-edits': { label: t("mode.acceptEdits"), desc: t("mode.acceptEditsFullDesc") },
               'guarded': { label: t("mode.guarded"), desc: t("mode.guardedFullDesc") },
               'allow-all': { label: t("mode.execute"), desc: t("mode.executeFullDesc") },
             }

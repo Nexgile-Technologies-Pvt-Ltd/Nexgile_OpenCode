@@ -73,10 +73,10 @@ test('#git diff, #repository, #url and #folder add their context to the message'
   await completeOnboardingWithFakeLlm(window, llm)
 
   // A project whose working directory is the repository; its sessions start there.
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   await useExistingFolder(running.app, window, repo)
-  await window.getByPlaceholder('Project name').fill(PROJECT)
+  await window.getByPlaceholder('Workstream name').fill(PROJECT)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   // A new session in the project: New chat in its Threads panel
   await newProjectChat(window)
@@ -141,10 +141,10 @@ test('#folder, #repository and #git diff never send files .nexgileignore exclude
   const { window } = running
   await completeOnboardingWithFakeLlm(window, llm)
 
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   await useExistingFolder(running.app, window, repo)
-  await window.getByPlaceholder('Project name').fill(PROJECT)
+  await window.getByPlaceholder('Workstream name').fill(PROJECT)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   // A new session in the project: New chat in its Threads panel
   await newProjectChat(window)
@@ -187,10 +187,10 @@ test('#current, #code and Ctrl/Cmd+L never send an open file .nexgileignore excl
   const running = await launch()
   const { window } = running
   await completeOnboardingWithFakeLlm(window, llm)
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   await useExistingFolder(running.app, window, repo)
-  await window.getByPlaceholder('Project name').fill(PROJECT)
+  await window.getByPlaceholder('Workstream name').fill(PROJECT)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   // A new session in the project: New chat in its Threads panel
   await newProjectChat(window)

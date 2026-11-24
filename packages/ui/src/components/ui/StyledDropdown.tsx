@@ -14,6 +14,7 @@ import * as React from 'react'
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu'
 import { ChevronRightIcon } from 'lucide-react'
 import { cn } from '../../lib/utils'
+import { useCollisionPadding } from '../floating-insets'
 
 const SUPPORTED_HOVER_PREFIXES = ['bg-', 'text-', 'border-', 'ring-', 'opacity-']
 
@@ -105,11 +106,12 @@ interface StyledDropdownMenuContentProps
 export const StyledDropdownMenuContent = React.forwardRef<
   React.ComponentRef<typeof DropdownMenuPrimitive.Content>,
   StyledDropdownMenuContentProps
->(({ className, minWidth = 'min-w-40', light = false, sideOffset = 4, ...props }, ref) => (
+>(({ className, minWidth = 'min-w-40', light = false, sideOffset = 4, collisionPadding, ...props }, ref) => (
   <DropdownMenuPrimitive.Portal>
     <DropdownMenuPrimitive.Content
       ref={ref}
       sideOffset={sideOffset}
+      collisionPadding={useCollisionPadding(collisionPadding)}
       className={cn(
         'popover-styled motion-popover overflow-x-hidden overflow-y-auto p-1 z-dropdown',
         'max-h-(--radix-dropdown-menu-content-available-height)',
@@ -196,11 +198,12 @@ interface StyledDropdownMenuSubContentProps
 export const StyledDropdownMenuSubContent = React.forwardRef<
   React.ComponentRef<typeof DropdownMenuPrimitive.SubContent>,
   StyledDropdownMenuSubContentProps
->(({ className, minWidth = 'min-w-36', sideOffset = -4, ...props }, ref) => (
+>(({ className, minWidth = 'min-w-36', sideOffset = -4, collisionPadding, ...props }, ref) => (
   <DropdownMenuPrimitive.Portal>
     <DropdownMenuPrimitive.SubContent
       ref={ref}
       sideOffset={sideOffset}
+      collisionPadding={useCollisionPadding(collisionPadding)}
       className={cn(
         'popover-styled motion-popover w-fit font-sans whitespace-nowrap flex flex-col z-dropdown overflow-x-hidden overflow-y-auto p-1',
         'max-h-(--radix-dropdown-menu-content-available-height)',

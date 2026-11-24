@@ -24,8 +24,11 @@ import {
  */
 
 interface AcceptPlanDropdownProps {
-  /** Callback when user selects "Accept" (execute immediately) */
-  onAccept: () => void
+  /**
+   * Callback when the user accepts the plan, with how its edits run (Claude Code's plan approval):
+   * `auto` = "Yes, and use auto mode", `manual` = "Yes, manually approve edits".
+   */
+  onAccept: (execution?: 'auto' | 'manual') => void
   /** Callback when user selects "Accept & Compact" (compact first, then execute) */
   onAcceptWithCompact: () => void
   /** Trigger label */
@@ -68,11 +71,20 @@ export function AcceptPlanDropdown({
       </DropdownMenuTrigger>
 
       <StyledDropdownMenuContent align="end" minWidth="min-w-64" sideOffset={6}>
-        <StyledDropdownMenuItem onSelect={() => onAccept()} className="items-start py-2">
+        <StyledDropdownMenuItem onSelect={() => onAccept('auto')} className="items-start py-2" data-testid="plan-accept-auto">
           <div className="flex flex-col gap-0.5">
-            <span className="text-label">{effectiveAcceptOptionLabel}</span>
+            <span className="text-label">{t('plan.acceptUseAutoMode')}</span>
             <span className="max-w-[220px] whitespace-normal text-label-sm text-tertiary">
-              {t('plan.executeImmediately')}
+              {effectiveAcceptOptionLabel !== t('plan.accept') ? effectiveAcceptOptionLabel : t('plan.acceptUseAutoModeDesc')}
+            </span>
+          </div>
+        </StyledDropdownMenuItem>
+
+        <StyledDropdownMenuItem onSelect={() => onAccept('manual')} className="items-start py-2" data-testid="plan-accept-manual">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-label">{t('plan.acceptManuallyApproveEdits')}</span>
+            <span className="max-w-[220px] whitespace-normal text-label-sm text-tertiary">
+              {t('plan.acceptManuallyApproveEditsDesc')}
             </span>
           </div>
         </StyledDropdownMenuItem>

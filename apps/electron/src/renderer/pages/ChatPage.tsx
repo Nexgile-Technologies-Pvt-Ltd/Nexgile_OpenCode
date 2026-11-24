@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { AlertCircle, X } from 'lucide-react'
 import { PlanPreviewDockContext } from '@nexgile/ui/chat/TurnCard'
-import { ImagePreviewOverlay, type FileLinkClick } from '@nexgile/ui'
+import { FloatingInsetsProvider, ImagePreviewOverlay, insetsAvoiding, type FileLinkClick, type FloatingInsets } from '@nexgile/ui'
 import { ChatDisplay, type ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { BrowserDock } from '@/components/browser/BrowserDock'
 import { SourceControlPanel } from '@/components/source-control/SourceControlPanel'
@@ -124,6 +124,15 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     () => toggleBrowserDock({ sessionId, open: false }),
     [toggleBrowserDock, sessionId],
   )
+  // The browser's page is a native view drawn above the app: tooltips and menus opened from the
+  // chat keep clear of it instead of being cut off at its edge
+  const chatColumnRef = React.useRef<HTMLDivElement>(null)
+  const [browserPageInsets, setBrowserPageInsets] = React.useState<FloatingInsets | null>(null)
+  const handleBrowserPageArea = React.useCallback((area: { x: number; y: number; width: number; height: number } | null) => {
+    const column = chatColumnRef.current
+    const next = column ? insetsAvoiding(area, column.getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight }) : null
+    setBrowserPageInsets(prev => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
+  }, [])
 
   const session = useSessionData(sessionId)
   const pendingSpec = useAtomValue(pendingUserQuestionsAtom)[sessionId]?.find(request => request.kind === 'followup' && request.spec)
@@ -526,7 +535,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   // Session model change handler - persists per-session model and connection
   const handleModelChange = React.useCallback((model: string, connection?: string) => {
     if (activeWorkspaceId) {
-      window.electronAPI.setSessionModel(sessionId, activeWorkspaceId, model, connection)
+      void window.electronAPI.setSessionModel(sessionId, activeWorkspaceId, model, connection)
+        .catch(error => toast.error(error instanceof Error ? error.message : String(error)))
     }
   }, [sessionId, activeWorkspaceId])
 
@@ -822,11 +832,12 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
       {/* The chat keeps 200px, room for its whole box (which takes at most 2/3 of the chat), so the
           terminal under it gives way first; with the browser above, the browser gives way to the chat
           and the terminal's least (120px) */}
-      <div className={cn(
+      <div ref={chatColumnRef} className={cn(
         "flex-1 flex flex-col min-h-0 min-w-0 [&>[data-focus-zone=chat]]:min-h-[200px]",
         browserDockOpen && browserDockExpanded && "hidden",
         ((browserDockOpen && !browserDockExpanded) || sourceControlOpen || planPreviewMessageId || specPreviewPath || shownImage) && (terminalDockOpen ? "@max-[719px]/chatpage:min-h-[320px]" : "@max-[719px]/chatpage:min-h-[200px]"),
       )}>
+        <FloatingInsetsProvider insets={browserDockOpen ? browserPageInsets : null}>
         {topBesideBrowser && transcriptTop}
         <ChatDisplay
           ref={chatDisplayRef}
@@ -884,6 +895,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
             <TerminalDock sessionId={sessionId} onClose={closeTerminalDock} />
           </React.Suspense>
         )}
+        </FloatingInsetsProvider>
       </div>
       {/* The artifact opened from a card or made by this turn (ART-22): beside the transcript, a
           sheet over it on a narrow page */}
@@ -902,7 +914,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
       {/* The session's browser, docked beside the transcript (title bar globe); in a project thread's
           pane (`transcriptTop`) it follows its place as the project's panel moves */}
       {browserDockOpen && (
-        <BrowserDock sessionId={sessionId} onClose={closeBrowserDock} followPlace={!!transcriptTop} />
+        <BrowserDock sessionId={sessionId} onClose={closeBrowserDock} followPlace={!!transcriptTop} onPageArea={handleBrowserPageArea} />
       )}
       {/* The session details panel: background tasks (and the plan on a narrow page); drawn only while it has one */}
       {sessionDetailsOpen && <SessionDetailsPanel sessionId={sessionId} />}

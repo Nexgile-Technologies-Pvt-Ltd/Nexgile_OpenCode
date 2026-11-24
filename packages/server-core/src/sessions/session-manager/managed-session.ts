@@ -170,6 +170,8 @@ export interface ManagedSession {
   taskContextFingerprint?: string
   /** A browser screenshot was kept from this model because it cannot see images (BRW-15): said once, never cleared */
   browserTextOnly?: { model: string }
+  /** The person ran `/computer-use` here: computer use is on for this chat even while it is off in Settings (until `/computer-use off`) */
+  computerUseAllowed?: boolean
   // Working directory for this session (used by agent for bash commands)
   workingDirectory?: string
   /** More folders the session works in besides workingDirectory (multi-root, E2-10) */

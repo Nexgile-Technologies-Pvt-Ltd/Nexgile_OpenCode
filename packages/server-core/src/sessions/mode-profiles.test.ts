@@ -93,7 +93,8 @@ describe('profile per mode (MSH-04)', () => {
     expect(managed.llmConnection).toBe('fast')
     expect(managed.thinkingLevel).toBe('low')
     const changes = events.filter(e => e.type === 'connection_changed').map(e => e.connectionSlug)
-    expect(changes).toEqual(['opus', 'opus', 'fast'])
+    // Picking another profile's model also notifies the renderer of its connection.
+    expect(changes).toEqual(['opus', 'fast', 'opus', 'fast'])
   })
 
   it('the mode being left remembers the profile it ran on', async () => {

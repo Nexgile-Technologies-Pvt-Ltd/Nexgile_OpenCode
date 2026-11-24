@@ -101,11 +101,11 @@ test('Settings → Artifacts: search, labels and keyboard; choices survive a res
   const dialog = window.getByRole('dialog')
   await dialog.getByRole('textbox', { name: /search/i }).fill('artifacts')
   const nav = dialog.getByRole('navigation', { name: 'Settings' })
-  await expect(nav.getByRole('button', { name: 'Artifacts', exact: true })).toBeVisible()
-  await nav.getByRole('button', { name: 'Artifacts', exact: true }).click()
+  await expect(nav.getByRole('button', { name: 'Creations', exact: true })).toBeVisible()
+  await nav.getByRole('button', { name: 'Creations', exact: true }).click()
 
   // Every control has a name
-  for (const label of ['Artifacts', 'Create artifacts automatically', 'Look at each artifact before replying', 'Open new artifacts in the side panel', 'Thumbnails', 'Document', 'Sheet', 'Whiteboard']) {
+  for (const label of ['Creations', 'Make creations automatically', 'Look at each creation before replying', 'Open new creations in the side panel', 'Thumbnails', 'Document', 'Sheet', 'Whiteboard']) {
     await expect(settingSwitch(window, label).first()).toBeVisible()
   }
   await expect(dialog.getByRole('button', { name: 'Default theme for artifacts: Follow the app', exact: true })).toBeVisible()
@@ -116,19 +116,19 @@ test('Settings → Artifacts: search, labels and keyboard; choices survive a res
   await screenshot(window, 'art35-settings-light')
 
   // From the keyboard: focus the switch and press Space
-  const auto = settingSwitch(window, 'Create artifacts automatically')
+  const auto = settingSwitch(window, 'Make creations automatically')
   await auto.focus()
   await window.keyboard.press('Space')
   await expect(window.getByTestId('artifacts-setting-autoCreate')).toHaveAttribute('data-checked', 'false')
   await settingSwitch(window, 'Sheet').click()
   await expect(window.getByTestId('artifacts-type-sheet')).toHaveAttribute('data-checked', 'false')
-  await settingSwitch(window, 'Look at each artifact before replying').click()
+  await settingSwitch(window, 'Look at each creation before replying').click()
   await expect(window.getByTestId('artifacts-setting-renderCheck')).toHaveAttribute('data-checked', 'false')
   await settingSwitch(window, 'Thumbnails').click()
   await expect(window.getByTestId('artifacts-setting-thumbnails')).toHaveAttribute('data-checked', 'false')
   await chooseIn(window, dialog.first(), 'Keep versions', 'Last 20')
   await expect(window.getByTestId('artifacts-setting-keepVersions')).toHaveAttribute('data-value', '20')
-  await chooseIn(window, dialog.first(), 'Default theme for artifacts', 'Dark')
+  await chooseIn(window, dialog.first(), 'Default theme for creations', 'Dark')
   await expect(window.getByTestId('artifacts-setting-theme')).toHaveAttribute('data-value', 'dark')
   await closeSettings(window)
 
@@ -139,7 +139,7 @@ test('Settings → Artifacts: search, labels and keyboard; choices survive a res
   await running.app.close()
   running = await launch()
   window = running.window
-  await openSettingsPage(window, 'Artifacts')
+  await openSettingsPage(window, 'Creations')
   await expect(window.getByTestId('artifacts-setting-autoCreate')).toHaveAttribute('data-checked', 'false')
   await expect(window.getByTestId('artifacts-type-sheet')).toHaveAttribute('data-checked', 'false')
   await expect(window.getByTestId('artifacts-type-doc')).toHaveAttribute('data-checked', 'true')
@@ -177,7 +177,7 @@ test('Settings → Artifacts: search, labels and keyboard; choices survive a res
 
   // Make something new leaves Sheet out; the paper is dark in a light app
   await setAppTheme(running.app, window, 'light')
-  await window.getByRole('button', { name: 'Artifacts', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Creations', exact: true }).first().click()
   const tiles = window.getByTestId('artifacts-make-new-tiles')
   await expect(tiles).toBeVisible()
   await expect(window.getByTestId('artifacts-make-new-doc')).toBeVisible()
@@ -188,7 +188,7 @@ test('Settings → Artifacts: search, labels and keyboard; choices survive a res
 
   // The settings page in dark
   await setAppTheme(running.app, window, 'dark')
-  await openSettingsPage(window, 'Artifacts')
+  await openSettingsPage(window, 'Creations')
   await expect(window.getByTestId('artifacts-types-allowed')).toBeVisible()
   const darkViolations = (await scanAccessibility(window, '[role="dialog"]')).filter(v => v.impact && FAILING_IMPACTS.includes(v.impact))
   expect(darkViolations, formatViolations(darkViolations)).toEqual([])
@@ -203,10 +203,10 @@ test("a project's Create artifacts automatically: Off reaches its chats and coor
   const workspace = await workspaceOf(window)
 
   // Project A, made from the Projects page, set to Off in its Settings
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   await useExistingFolder(app, window, join(profile.home, 'Quiet'))
-  await window.getByPlaceholder('Project name').fill('Quiet')
+  await window.getByPlaceholder('Workstream name').fill('Quiet')
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: 'Quiet' })).toBeVisible()
   await openProjectSettings(window, 'general')

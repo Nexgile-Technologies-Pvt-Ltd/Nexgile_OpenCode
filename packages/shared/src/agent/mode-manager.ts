@@ -49,12 +49,16 @@ import {
   type MismatchAnalysis,
   PERMISSION_MODE_ORDER,
   DEFAULT_PERMISSION_MODES,
+  PERMISSION_MODE_PICKER_ORDER,
+  permissionModeCycle,
+  isManualPermissionMode,
   availablePermissionModes,
   isAutonomousPermissionMode,
   isPermissionMode,
   planExecutionMode,
   clampPermissionMode,
   PERMISSION_MODE_CONFIG,
+  PLAN_MODE_COMMANDS_RULE,
   SAFE_MODE_CONFIG,
   type PermissionModeCanonical,
   toCanonicalPermissionMode,
@@ -76,6 +80,9 @@ export {
   type MismatchAnalysis,
   PERMISSION_MODE_ORDER,
   DEFAULT_PERMISSION_MODES,
+  PERMISSION_MODE_PICKER_ORDER,
+  permissionModeCycle,
+  isManualPermissionMode,
   availablePermissionModes,
   isAutonomousPermissionMode,
   isPermissionMode,
@@ -485,8 +492,8 @@ export function cyclePermissionMode(
   enabledModes?: PermissionMode[]
 ): PermissionMode {
   const currentMode = getPermissionMode(sessionId);
-  // Use provided modes or default to the three base modes (Guarded only when listed)
-  const modes = enabledModes && enabledModes.length >= 2 ? enabledModes : DEFAULT_PERMISSION_MODES;
+  // The workspace's cycle in Claude Code's order (Manual → Edit automatically → Plan → Auto)
+  const modes = permissionModeCycle(enabledModes);
   const currentIndex = modes.indexOf(currentMode);
 
   // If current mode not in enabled list, jump to first enabled mode
@@ -990,7 +997,7 @@ function generateMismatchSuggestion(
     }
 
     return `The pattern expects a subcommand after \`${firstWord}\`, but found flag \`${failedToken}\`. ` +
-      `Run from the target directory or switch to Ask/Execute mode.`;
+      `Run from the target directory or switch to Manual or Bypass permissions mode.`;
   }
 
   // Detect possible typos in subcommands using simple heuristics
@@ -1184,7 +1191,7 @@ export function getBashRejectionReason(command: string, config: ToolCheckConfig)
   if (isWindows && looksLikeCmdBuiltin(trimmedCommand)) {
     return {
       type: 'parse_error',
-      error: 'Windows CMD syntax (if/for/set/copy/move) is not supported in Explore mode. Use PowerShell equivalents or bash commands instead.',
+      error: 'Windows CMD syntax (if/for/set/copy/move) is not supported in Plan mode. Use PowerShell equivalents or bash commands instead.',
     };
   }
 
@@ -1425,7 +1432,7 @@ function formatPermissionGuidance(config: ToolCheckConfig): string {
   // Only include guidance if permission paths are available
   if (config.permissionPaths) {
     lines.push('');
-    lines.push('To see what commands are allowed in Explore mode, read:');
+    lines.push('To see what commands are allowed in Plan mode, read:');
     lines.push(`  • ${config.permissionPaths.workspacePath}`);
     lines.push(`  • ${config.permissionPaths.appDefaultPath}`);
     lines.push('');
@@ -1453,7 +1460,7 @@ function isKnownBashParserTokenizerBug(error: string): boolean {
  * Includes actionable guidance on how to customize permissions.
  */
 export function formatBashRejectionMessage(reason: BashRejectionReason, config: ToolCheckConfig): string {
-  const modeSwitchHint = `Switch to Ask or Execute mode (${config.shortcutHint}) to run it.`;
+  const modeSwitchHint = `Switch to Manual or Bypass permissions mode (${config.shortcutHint}) to run it.`;
   const permissionGuidance = formatPermissionGuidance(config);
 
   switch (reason.type) {
@@ -1535,8 +1542,11 @@ export function formatBashRejectionMessage(reason: BashRejectionReason, config: 
     case 'dangerous_operator':
       return `Bash command blocked: contains "${reason.operator}" operator. This ${reason.explanation}. Run commands separately or switch to Ask mode.`;
 
-    case 'dangerous_substitution':
-      return `Bash command blocked: contains ${reason.pattern} syntax. ${reason.explanation}. ${modeSwitchHint}`;
+    case 'dangerous_substitution': {
+      // A blocked `echo "SHELL=$SHELL"` was retried as `echo "$0"`; `printenv` is on the read-only list
+      const variableHint = reason.pattern === '${} / $VAR' ? ' To read an environment variable here, run `printenv NAME` (no `$`).' : '';
+      return `Bash command blocked: contains ${reason.pattern} syntax. ${reason.explanation}.${variableHint} ${modeSwitchHint}`;
+    }
 
     case 'parse_error': {
       const lines: string[] = [];
@@ -1915,7 +1925,7 @@ export function shouldAllowToolInMode(
   }
 
   // In 'ask' mode, all tools are allowed (user will be prompted for confirmation)
-  if (mode === 'ask') {
+  if (mode === 'ask' || mode === 'accept-edits') {
     return { allowed: true };
   }
 
@@ -1943,7 +1953,7 @@ export function shouldAllowToolInMode(
     if (isReadOnlyComputerUseInput(toolInput)) return { allowed: true };
     return {
       allowed: false,
-      reason: `Clicking and typing in desktop apps is blocked in ${config.displayName}. Screenshots and "list_apps" still work. Switch to Ask or Execute mode (${config.shortcutHint}) to let the agent use apps.`,
+      reason: `Clicking and typing in desktop apps is blocked in ${config.displayName}. Screenshots and "list_apps" still work. Switch to Manual or Bypass permissions mode (${config.shortcutHint}) to let the agent use apps.`,
     };
   }
 
@@ -1954,7 +1964,7 @@ export function shouldAllowToolInMode(
     if (!isolation) return { allowed: true };
     return {
       allowed: false,
-      reason: `${toolName} with \`isolation: ${String(isolation)}\` is blocked in ${config.displayName}: it sets up another copy of the repository. Run the agent without \`isolation\`, or switch to Ask or Execute mode (${config.shortcutHint}).`,
+      reason: `${toolName} with \`isolation: ${String(isolation)}\` is blocked in ${config.displayName}: it sets up another copy of the repository. Run the agent without \`isolation\`, or switch to Manual or Bypass permissions mode (${config.shortcutHint}).`,
     };
   }
 
@@ -2004,7 +2014,7 @@ export function shouldAllowToolInMode(
           debug(`[Mode] Write target "${targetPath}" is not in plans or data folder`);
           const pathHint = options?.plansFolderPath ? getPathHint(targetPath, options.plansFolderPath, options?.dataFolderPath) : null;
           const lines = [
-            `Write blocked (Explore mode) - target not in allowed folders:`,
+            `Write blocked (Plan mode) - target not in allowed folders:`,
             ``,
             `  Target: ${targetPath}`,
           ];
@@ -2021,9 +2031,9 @@ export function shouldAllowToolInMode(
           const dataHint = options?.dataFolderPath ? `For data output, write to: ${options.dataFolderPath}` : null;
           lines.push(
             ``,
-            `Allowed paths in Explore mode:`,
+            `Allowed paths in Plan mode:`,
             ...[plansHint, dataHint].filter(Boolean).map(p => `• ${p}`),
-            `• Or ask the user to switch to Ask, Guarded or Execute mode (${config.shortcutHint}) to enable writes anywhere`
+            `• Or ask the user to switch to Manual, Auto or Bypass permissions mode (${config.shortcutHint}) to enable writes anywhere`
           );
           return {
             allowed: false,
@@ -2041,7 +2051,7 @@ export function shouldAllowToolInMode(
     // No command provided - block with generic message
     return {
       allowed: false,
-      reason: `Bash command is missing or invalid. Switch to Ask or Execute mode (${config.shortcutHint}) to run it.`,
+      reason: `Bash command is missing or invalid. Switch to Manual or Bypass permissions mode (${config.shortcutHint}) to run it.`,
     };
   }
 
@@ -2079,7 +2089,7 @@ export function shouldAllowToolInMode(
         debug(`[Mode] ${toolName} target "${filePath}" not in allowed folders or allowedWritePaths`);
         const pathHint = options?.plansFolderPath ? getPathHint(filePath, options.plansFolderPath, options?.dataFolderPath) : null;
         const lines = [
-          `${toolName} blocked (Explore mode) - target not in allowed folders:`,
+          `${toolName} blocked (Plan mode) - target not in allowed folders:`,
           ``,
           `  Target: ${filePath}`,
         ];
@@ -2096,9 +2106,9 @@ export function shouldAllowToolInMode(
         const dataHint = options?.dataFolderPath ? `For data output, write to: ${options.dataFolderPath}` : null;
         lines.push(
           ``,
-          `Allowed paths in Explore mode:`,
+          `Allowed paths in Plan mode:`,
           ...[plansHint, dataHint].filter(Boolean).map(p => `• ${p}`),
-          `• Or ask the user to switch to Ask, Guarded or Execute mode (${config.shortcutHint}) to enable writes anywhere`
+          `• Or ask the user to switch to Manual, Auto or Bypass permissions mode (${config.shortcutHint}) to enable writes anywhere`
         );
         return {
           allowed: false,
@@ -2143,7 +2153,7 @@ export function shouldAllowToolInMode(
       // Write/auth/admin session tools - blocked in Explore mode
       return {
         allowed: false,
-        reason: `Session configuration changes are blocked in ${config.displayName}. Switch to Ask or Execute mode (${config.shortcutHint}) to create, update, or delete sources and agents.`
+        reason: `Session configuration changes are blocked in ${config.displayName}. Switch to Manual or Bypass permissions mode (${config.shortcutHint}) to create, update, or delete sources and agents.`
       };
     }
 
@@ -2158,7 +2168,7 @@ export function shouldAllowToolInMode(
       }
       return {
         allowed: false,
-        reason: `API ${method} ${path ?? ''} is blocked in ${config.displayName}. Switch to Ask or Execute mode (${config.shortcutHint}) to make changes.`
+        reason: `API ${method} ${path ?? ''} is blocked in ${config.displayName}. Switch to Manual or Bypass permissions mode (${config.shortcutHint}) to make changes.`
       };
     }
 
@@ -2167,7 +2177,7 @@ export function shouldAllowToolInMode(
     }
     return {
       allowed: false,
-      reason: `MCP write operations are blocked in ${config.displayName}. Switch to Ask or Execute mode (${config.shortcutHint}) to make changes.`
+      reason: `MCP write operations are blocked in ${config.displayName}. Switch to Manual or Bypass permissions mode (${config.shortcutHint}) to make changes.`
     };
   }
 
@@ -2181,7 +2191,7 @@ export function shouldAllowToolInMode(
     }
     return {
       allowed: false,
-      reason: `API ${method} ${path ?? ''} is blocked in ${config.displayName}. Switch to Ask or Execute mode (${config.shortcutHint}) to make changes.`
+      reason: `API ${method} ${path ?? ''} is blocked in ${config.displayName}. Switch to Manual or Bypass permissions mode (${config.shortcutHint}) to make changes.`
     };
   }
 
@@ -2200,24 +2210,24 @@ function getBlockReasonWithConfig(toolName: string, config: ToolCheckConfig): st
   const shortcut = config.shortcutHint;
 
   if (toolName === 'Bash') {
-    return `Bash commands are blocked in ${displayName}. Switch to Ask or Execute mode (${shortcut}) to run commands.`;
+    return `Bash commands are blocked in ${displayName}. Switch to Manual or Bypass permissions mode (${shortcut}) to run commands.`;
   }
   if (toolName === 'Write' || toolName === 'Edit' || toolName === 'MultiEdit') {
-    return `File modifications are blocked in ${displayName}. Switch to Ask or Execute mode (${shortcut}) to make changes.`;
+    return `File modifications are blocked in ${displayName}. Switch to Manual or Bypass permissions mode (${shortcut}) to make changes.`;
   }
   if (toolName.startsWith('mcp__')) {
-    return `MCP write operations are blocked in ${displayName}. Switch to Ask or Execute mode (${shortcut}) to make changes.`;
+    return `MCP write operations are blocked in ${displayName}. Switch to Manual or Bypass permissions mode (${shortcut}) to make changes.`;
   }
   if (toolName.startsWith('api_')) {
-    return `API mutations are blocked in ${displayName}. Switch to Ask or Execute mode (${shortcut}) to make changes.`;
+    return `API mutations are blocked in ${displayName}. Switch to Manual or Bypass permissions mode (${shortcut}) to make changes.`;
   }
   if (toolName === 'SendMessage') {
-    return `SendMessage is blocked in ${displayName}: it can reach other Claude sessions on this machine. To continue an agent's work, start a new agent with what it found, or switch to Ask or Execute mode (${shortcut}).`;
+    return `SendMessage is blocked in ${displayName}: it can reach other Claude sessions on this machine. To continue an agent's work, start a new agent with what it found, or switch to Manual or Bypass permissions mode (${shortcut}).`;
   }
   if (toolName === 'Workflow') {
-    return `Workflow is blocked in ${displayName}: its agents can run in git worktrees. Use Agent instead, or switch to Ask or Execute mode (${shortcut}).`;
+    return `Workflow is blocked in ${displayName}: its agents can run in git worktrees. Use Agent instead, or switch to Manual or Bypass permissions mode (${shortcut}).`;
   }
-  return `${toolName} is blocked in ${displayName}. Switch to Ask or Execute mode (${shortcut}) to use this tool.`;
+  return `${toolName} is blocked in ${displayName}. Switch to Manual or Bypass permissions mode (${shortcut}) to use this tool.`;
 }
 
 /**
@@ -2282,6 +2292,11 @@ export function formatSessionState(
 
   const transitionLabel = diagnostics.transitionDisplay ?? `Unknown -> ${PERMISSION_MODE_CONFIG[diagnostics.permissionMode].displayName}`;
   result += `\nmodeChangeSummary: Last mode change by ${diagnostics.lastChangedBy} at ${diagnostics.lastChangedAt} (${transitionLabel}, modeVersion=${diagnostics.modeVersion})`;
+
+  // Plan's command rule, beside the turn it applies to (PLAN_MODE_COMMANDS_RULE)
+  if (diagnostics.permissionMode === 'safe') {
+    result += `\nplanModeCommands: ${PLAN_MODE_COMMANDS_RULE}`;
+  }
 
   if (diagnostics.userModeSignalPending) {
     result += '\nmodeChangeUserSignal: The user changed mode manually. Apply this mode immediately for this turn.';

@@ -251,6 +251,38 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
     })
   })
 
+  // Auto mode's reviewer (Claude Code's auto mode; Cowork's Automatically approve)
+  server.handle(RPC_CHANNELS.settings.GET_AUTO_MODE, async () => {
+    const { getAutoModeSettings } = await import('@nexgile/shared/config/storage')
+    return getAutoModeSettings()
+  })
+
+  server.handle(RPC_CHANNELS.settings.SET_AUTO_MODE, async (_ctx, update: unknown) => {
+    if (!update || typeof update !== 'object') throw new Error('Auto mode: expected { connection?, model?, timeoutMs?, environmentNotes? }')
+    const raw = update as Record<string, unknown>
+    const { setAutoModeSettings } = await import('@nexgile/shared/config/storage')
+    return setAutoModeSettings({
+      ...('connection' in raw ? { connection: typeof raw.connection === 'string' ? raw.connection : null } : {}),
+      ...('model' in raw ? { model: typeof raw.model === 'string' ? raw.model : null } : {}),
+      ...('timeoutMs' in raw ? { timeoutMs: typeof raw.timeoutMs === 'number' ? raw.timeoutMs : null } : {}),
+      ...(typeof raw.environmentNotes === 'string' ? { environmentNotes: raw.environmentNotes } : {}),
+    })
+  })
+
+  // The live line's words while the agent works (Claude Code's spinnerVerbs: append to or replace its list)
+  server.handle(RPC_CHANNELS.settings.GET_SPINNER_VERBS, async () => {
+    const { getSpinnerVerbsSetting } = await import('@nexgile/shared/config/storage')
+    return getSpinnerVerbsSetting() ?? null
+  })
+
+  server.handle(RPC_CHANNELS.settings.SET_SPINNER_VERBS, async (_ctx, value: unknown) => {
+    if (value !== null && (typeof value !== 'object' || !Array.isArray((value as { verbs?: unknown }).verbs))) {
+      throw new Error("Working words: expected { mode: 'append' | 'replace', verbs: string[] } or null")
+    }
+    const { setSpinnerVerbsSetting } = await import('@nexgile/shared/config/storage')
+    return setSpinnerVerbsSetting(value as { mode: 'append' | 'replace'; verbs: string[] } | null) ?? null
+  })
+
   // New spec workflow (the Coding Agent's specDefaultWorkflow; default "ask")
   server.handle(RPC_CHANNELS.settings.GET_SPEC_DEFAULT_WORKFLOW, async () => {
     const { getSpecDefaultWorkflow } = await import('@nexgile/shared/config/storage')

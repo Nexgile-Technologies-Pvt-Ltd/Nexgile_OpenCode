@@ -11,14 +11,20 @@ import { getThreadApprovals, mergeSessionScopedToolCallbacks, threadAutoModeRefu
 import {
   COMPUTER_USE_PERMISSION_ID_PREFIX,
   COMPUTER_USE_PERMISSION_TYPE,
+  COMPUTER_USE_TOOL_NAME,
   ComputerUseController,
   ENTIRE_SCREEN_APP,
   addComputerUseAllowedApp,
-  getComputerUseSettings,
+  allowComputerUseForSession,
+  forgetComputerUseForSession,
+  getComputerUseSettingsForSession,
   type ComputerUsePermissionAnswer,
   type ComputerUsePermissionPrompt,
 } from '@nexgile/shared/computer-use'
+import { getModeBySlug, isToolOfferedInMode, normalizeSessionModeSlug } from '@nexgile/shared/modes'
+import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
 import { sessionLog } from './runtime'
+import { translated } from './project-usage'
 import type { ManagedSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
 
@@ -186,11 +192,15 @@ export function registerComputerUseFns(this: SessionManager, managed: ManagedSes
   const host = this.computerUseHost
   if (!host) return
   const sid = managed.id
+  // `/computer-use` ran in this chat (stored on the session): it keeps computer use after a restart.
+  // Added before the agent builds its tool list (this runs while the agent is set up).
+  if (managed.computerUseAllowed) void allowComputerUseForSession(sid)
   let controller = this.computerUseControllers.get(sid)
   if (!controller) {
     controller = new ComputerUseController({
       host,
-      getSettings: getComputerUseSettings,
+      // On in Settings, or for this chat with `/computer-use`
+      getSettings: () => getComputerUseSettingsForSession(sid),
       requestPermission: (prompt) => this.requestComputerUsePermission(managed, prompt),
       rememberAllowedApp: (app) => {
         addComputerUseAllowedApp(app)
@@ -211,4 +221,63 @@ export function disposeComputerUse(this: SessionManager, sessionId: string): voi
   this.cancelPendingUserQuestions(sessionId)
   this.computerUseControllers.delete(sessionId)
   if (this.computerUseClaim?.sessionId === sessionId) this.computerUseClaim = null
+  void forgetComputerUseForSession(sessionId)
+}
+
+// ---------------------------------------------------------------------------
+// `/computer-use` (slash-commands/computer-use-command.ts)
+// ---------------------------------------------------------------------------
+
+/**
+ * Turn computer use on or off for one chat (`/computer-use`, `/computer-use off`). The mark is
+ * stored on the session, so the chat keeps it after a restart; Settings > App > Computer use is
+ * not changed. Resolves once the chat's cached tools are dropped, so the turn that follows is
+ * offered the tool (or no longer is).
+ */
+export async function setComputerUseForChat(this: SessionManager, managed: ManagedSession, on: boolean): Promise<void> {
+  if (on) {
+    managed.computerUseAllowed = true
+    await allowComputerUseForSession(managed.id)
+  } else {
+    managed.computerUseAllowed = undefined
+    await forgetComputerUseForSession(managed.id)
+  }
+  this.persistSession(managed)
+  sessionLog.info(`[computer-use] /computer-use${on ? '' : ' off'}: computer use ${on ? 'on' : 'off'} for session ${managed.id}`)
+}
+
+export interface ComputerUseCommandRefusal {
+  title: string
+  text: string
+}
+
+/**
+ * Why `/computer-use` cannot work in this chat, or null: the computer cannot be controlled here (no
+ * desktop app, a missing tool or OS permission), or the chat's mode is not offered the tool (only
+ * modes that may run commands are: not Chat, Plan or Explore).
+ */
+export async function computerUseCommandRefusal(this: SessionManager, managed: ManagedSession): Promise<ComputerUseCommandRefusal | null> {
+  const status = await this.getComputerUseStatus()
+  if (!status.supported || status.reason) {
+    const reason = status.reason ?? 'it needs the Nexgile Code desktop app.'
+    return {
+      title: translated('chat.computerUseCommand.unavailableTitle', 'Computer use is not available'),
+      text: translated('chat.computerUseCommand.unavailable', `Computer use cannot run on this computer: ${reason}`, { reason }),
+    }
+  }
+  const mode = getModeBySlug(
+    normalizeSessionModeSlug(managed.modeSlug),
+    loadSessionModesFor({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory }),
+  )
+  if (mode && !isToolOfferedInMode(mode, `mcp__session__${COMPUTER_USE_TOOL_NAME}`)) {
+    return {
+      title: translated('chat.computerUseCommand.modeTitle', 'Not in this mode'),
+      text: translated(
+        'chat.computerUseCommand.mode',
+        `This chat is in ${mode.name} mode, which cannot use the apps on your computer: computer use needs a mode that can run commands. Switch the chat to Code mode (type / and pick it under Modes), then run /computer-use again.`,
+        { mode: mode.name },
+      ),
+    }
+  }
+  return null
 }

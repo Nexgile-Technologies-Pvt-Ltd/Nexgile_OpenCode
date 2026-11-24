@@ -49,10 +49,10 @@ test('Project settings has the reference pages and saves thread settings (THR-21
   await completeOnboardingWithFakeLlm(window, llm)
   const root = workspaceRoot(profile.configDir, profile.home)
 
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   await useExistingFolder(app, window, join(profile.home, 'Shop'))
-  await window.getByPlaceholder('Project name').fill('Shop')
+  await window.getByPlaceholder('Workstream name').fill('Shop')
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: 'Shop' })).toBeVisible()
   await openProjectSettings(window, 'general')
@@ -91,10 +91,10 @@ test('Project settings has the reference pages and saves thread settings (THR-21
   await nav.getByRole('button', { name: 'Environment' }).click()
   const diskUse = window.getByTestId('project-settings-disk-use')
   await diskUse.getByRole('button', { name: 'Check disk use' }).click()
-  await expect(diskUse).toContainText('No thread of this project has a worktree on disk.')
+  await expect(diskUse).toContainText('No thread of this workstream has a worktree on disk.')
   const issueThreads = window.getByTestId('project-settings-issue-threads')
   await expect(issueThreads.getByRole('switch', { name: 'New issues start threads' })).not.toBeChecked()
-  await expect(issueThreads).toContainText('This project has no git folder yet.')
+  await expect(issueThreads).toContainText('This workstream has no git folder yet.')
   await screenshot(window.getByTestId('project-settings-folders'), 'thr21-folders')
 
   // Thread approvals: auto mode on to start; switching it off is saved.

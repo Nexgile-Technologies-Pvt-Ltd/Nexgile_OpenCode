@@ -114,6 +114,29 @@ describe('expandPromptCommand', () => {
     expect(global).toContain('this chat has no project folder')
     expect(global).toContain('global ones are in /g/skills')
   })
+
+  it('/computer-use sends the task with how computer use is set up on this computer', async () => {
+    const root = tempDir()
+    const prompt = await expandPromptCommand('computer-use', 'open Calculator and add 2 and 3', { projectRoot: root, hasProjectFolder: false, platform: 'win32', permissionMode: 'ask' })
+    expect(prompt).toStartWith('/computer-use open Calculator and add 2 and 3\n\n<command name="computer-use">')
+    expect(prompt).toContain('open Calculator and add 2 and 3\n</command>')
+    expect(prompt).toContain('<computer_use_setup>')
+    // The test config has Settings > Computer use off: only this chat has it
+    expect(prompt).toContain('on for this chat only')
+    expect(prompt).toContain('Mode: background windows')
+    expect(prompt).toContain('Start-Process calc')
+    expect(prompt).not.toContain('blocks clicking and typing')
+    // Explore only looks
+    const explore = await expandPromptCommand('computer-use', 'x', { projectRoot: root, hasProjectFolder: false, platform: 'darwin', permissionMode: 'safe' })
+    expect(explore).toContain('blocks clicking and typing')
+    expect(explore).toContain('open -a')
+  })
+
+  it('/computer-use off only asks the model to confirm', async () => {
+    const prompt = await expandPromptCommand('computer-use', 'off', { projectRoot: tempDir(), hasProjectFolder: false })
+    expect(prompt).toStartWith('/computer-use off\n\nThe user ran /computer-use off')
+    expect(prompt).not.toContain('<command name="computer-use">')
+  })
 })
 
 describe('security_scan', () => {

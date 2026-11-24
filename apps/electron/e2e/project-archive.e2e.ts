@@ -60,10 +60,10 @@ test('archives a project, pauses its schedule, unarchives it and deletes it safe
   await completeOnboardingWithFakeLlm(window, llm)
 
   // A project with one scheduled task.
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   await useExistingFolder(app, window, join(profile.home, PROJECT))
-  await window.getByPlaceholder('Project name').fill(PROJECT)
+  await window.getByPlaceholder('Workstream name').fill(PROJECT)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: PROJECT })).toBeVisible()
 
@@ -81,7 +81,7 @@ test('archives a project, pauses its schedule, unarchives it and deletes it safe
   // Archive from the project's name menu: banner, badge, task paused, folder kept.
   await window.getByTestId('project-name-menu').click()
   await window.getByTestId('project-menu-archive').click()
-  await expect(window.getByText('This project is archived')).toBeVisible()
+  await expect(window.getByText('This workstream is archived')).toBeVisible()
   // PRJ-06 shows a turned-off task's next run as "Off" (and its switch off).
   await expect(list.getByText('Off', { exact: true })).toBeVisible()
   await expect.poll(() => readSchedules(profile.configDir)[0]?.enabled).toBe(false)
@@ -90,12 +90,12 @@ test('archives a project, pauses its schedule, unarchives it and deletes it safe
 
   // No Delete while archived (Settings → Advanced).
   await openProjectSettings(window, 'advanced')
-  await expect(window.getByText('Unarchive the project to delete it.')).toBeVisible()
-  await expect(window.getByRole('button', { name: 'Delete Project' })).toHaveCount(0)
+  await expect(window.getByText('Unarchive the workstream to delete it.')).toBeVisible()
+  await expect(window.getByRole('button', { name: 'Delete Workstream' })).toHaveCount(0)
   await closeProjectSettings(window)
 
   // The Projects page hides it; the Archived view lists it.
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   await expect(window.getByText('No projects yet. Create one', { exact: false })).toBeVisible()
   await window.getByRole('tab', { name: 'Archived' }).click()
   const page = window.locator('[data-panel-route="projects"]')
@@ -105,12 +105,12 @@ test('archives a project, pauses its schedule, unarchives it and deletes it safe
   // Unarchive from the card menu: back in the list, task on again.
   await window.getByRole('button', { name: `Actions for ${PROJECT}` }).click()
   await window.getByRole('menuitem', { name: 'Unarchive' }).click()
-  await expect(window.getByText('No archived projects')).toBeVisible()
+  await expect(window.getByText('No archived workstreams')).toBeVisible()
   await expect.poll(() => readSchedules(profile.configDir)[0]?.enabled).toBeUndefined()
-  await window.getByRole('tab', { name: 'Projects' }).click()
+  await window.getByRole('tab', { name: 'Workstreams' }).click()
   await page.getByRole('button', { name: PROJECT }).first().click()
   await expect(window.getByRole('heading', { name: PROJECT })).toBeVisible()
-  await expect(window.getByText('This project is archived')).toHaveCount(0)
+  await expect(window.getByText('This workstream is archived')).toHaveCount(0)
   await openProjectPanel(window, 'schedules')
   await expect(list.getByText(/^Next run:/)).toBeVisible()
 
@@ -127,10 +127,10 @@ test('archives a project, pauses its schedule, unarchives it and deletes it safe
 
   // Delete (Settings → Advanced): the confirmation lists what is removed and what stays.
   await openProjectSettings(window, 'advanced')
-  await window.getByRole('button', { name: 'Delete Project' }).click()
+  await window.getByRole('button', { name: 'Delete Workstream' }).click()
   const confirm = window.getByTestId('project-delete-dialog')
   await expect(confirm.getByText(`Delete ${PROJECT}?`)).toBeVisible()
-  for (const item of ['Files', 'Links', 'Scheduled tasks', 'Project memory', 'Sessions, unlinked from the project']) {
+  for (const item of ['Files', 'Links', 'Scheduled tasks', 'Workstream memory', 'Sessions, unlinked from the workstream']) {
     await expect(confirm.getByText(item, { exact: true })).toBeVisible()
   }
   const unpushed = confirm.getByRole('checkbox', { name: 'Also delete worktrees with unpushed work' })
@@ -139,7 +139,7 @@ test('archives a project, pauses its schedule, unarchives it and deletes it safe
   await unpushed.check()
   await expect(confirm.getByText('Every branch, and its pull requests on GitHub')).toBeVisible()
   await shot(window, '03-delete-confirmation')
-  await confirm.getByRole('button', { name: 'Delete Project' }).click()
+  await confirm.getByRole('button', { name: 'Delete Workstream' }).click()
   await expect(confirm).toBeHidden()
   await expect.poll(() => projectFolders(profile.configDir)).toHaveLength(0)
   await expect.poll(() => readSchedules(profile.configDir)).toHaveLength(0)

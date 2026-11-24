@@ -68,13 +68,13 @@ async function screenshot(window: Page, name: string): Promise<void> {
 
 /** New project → Use an existing folder → Create; the app opens its chat (THR-02). */
 async function createProjectWithFolder(app: ElectronApplication, window: Page, folder: string, name: string): Promise<void> {
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
   await dialog.getByRole('button', { name: 'Choose folder…' }).click()
-  await expect(dialog.getByPlaceholder('Project name')).toHaveValue(name)
+  await expect(dialog.getByPlaceholder('Workstream name')).toHaveValue(name)
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name })).toBeVisible()
   await expect(window.getByTestId('project-chat')).toBeVisible()
@@ -162,7 +162,7 @@ test('a new project takes a first look when Explore on first open is on, and not
   await expect(window.locator('[data-chat-kind="first-look"]')).toHaveCount(0)
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
   const look = window.locator('[data-chat-kind="first-look"]')
-  await expect(look).toHaveText(`Taking a first look at ${shop} to suggest how to set up this project. It uses your model provider, like any chat.`)
+  await expect(look).toHaveText(`Taking a first look at ${shop} to suggest how to set up this workstream. It uses your model provider, like any chat.`)
   await expect(window.locator('[data-chat-kind="coordinator"]')).toContainText('Looking around the folder now.')
   await expect(window.getByText('New chat', { exact: true })).toHaveCount(0)
   await screenshot(window, 'thr03-4-first-look')

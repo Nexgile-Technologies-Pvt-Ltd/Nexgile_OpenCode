@@ -1234,8 +1234,9 @@ export function splitWorkByCommentary(activities: readonly ActivityItem[], respo
     }
     const words = activity.type === 'intermediate' && !activity.parentId && !activity.isCompletionNote && !!activity.content?.trim()
     if (!words) {
-      // An empty commentary still streaming is the "Thinking..." row of the run
-      if (activity.type === 'intermediate' && !activity.parentId && !activity.content?.trim() && activity.status !== 'running') continue
+      // An empty commentary is no step: while it streams the live line under the turn says
+      // "Thinking…" (it used to be a "Thinking..." row inside the steps box as well)
+      if (activity.type === 'intermediate' && !activity.parentId && !activity.content?.trim()) continue
       run.push(activity)
       continue
     }

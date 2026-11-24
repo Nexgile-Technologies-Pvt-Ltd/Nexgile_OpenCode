@@ -7,6 +7,7 @@ import {
   initializeModeState,
   setPermissionMode,
 } from '../mode-manager.ts';
+import { PLAN_MODE_COMMANDS_RULE } from '../mode-types.ts';
 
 describe('mode transition session_state context', () => {
   it('includes explicit transition metadata after a mode change', () => {
@@ -21,7 +22,7 @@ describe('mode transition session_state context', () => {
     const diagnostics = getPermissionModeDiagnostics(sessionId);
     expect(diagnostics.permissionMode).toBe('allow-all');
     expect(diagnostics.previousPermissionMode).toBe('safe');
-    expect(diagnostics.transitionDisplay).toBe('Explore -> Execute');
+    expect(diagnostics.transitionDisplay).toBe('Plan -> Bypass permissions');
 
     const stateBlock = formatSessionState(sessionId, {
       plansFolderPath: '/tmp/plans',
@@ -29,11 +30,11 @@ describe('mode transition session_state context', () => {
     });
 
     expect(stateBlock).toContain('permissionMode: execute');
-    expect(stateBlock).toContain('modeTransition: Explore -> Execute');
+    expect(stateBlock).toContain('modeTransition: Plan -> Bypass permissions');
     expect(stateBlock).toContain('modeChangedBy: user');
     expect(stateBlock).toContain('modeChangedAt: 2026-03-02T08:00:00.000Z');
     expect(stateBlock).toContain('modeVersion: 2');
-    expect(stateBlock).toContain('modeChangeSummary: Last mode change by user at 2026-03-02T08:00:00.000Z (Explore -> Execute, modeVersion=2)');
+    expect(stateBlock).toContain('modeChangeSummary: Last mode change by user at 2026-03-02T08:00:00.000Z (Plan -> Bypass permissions, modeVersion=2)');
     expect(stateBlock).toContain('modeChangeUserSignal: The user changed mode manually. Apply this mode immediately for this turn.');
 
     cleanupModeState(sessionId);
@@ -84,11 +85,11 @@ describe('mode transition session_state context', () => {
     const diagnostics = getPermissionModeDiagnostics(sessionId);
     expect(diagnostics.permissionMode).toBe('allow-all');
     expect(diagnostics.previousPermissionMode).toBe('safe');
-    expect(diagnostics.transitionDisplay).toBe('Explore -> Execute');
+    expect(diagnostics.transitionDisplay).toBe('Plan -> Bypass permissions');
 
     const stateBlock = formatSessionState(sessionId);
     expect(stateBlock).toContain('permissionMode: execute');
-    expect(stateBlock).toContain('modeTransition: Explore -> Execute');
+    expect(stateBlock).toContain('modeTransition: Plan -> Bypass permissions');
     expect(stateBlock).toContain('modeChangeSummary: Last mode change by restore');
     expect(stateBlock).not.toContain('modeChangeUserSignal:');
 
@@ -114,6 +115,18 @@ describe('mode transition session_state context', () => {
     });
     expect(second).not.toContain('modeChangeUserSignal:');
 
+    cleanupModeState(sessionId);
+  });
+
+  it("repeats Plan's command rule each turn in Plan, and only there (found in the app)", () => {
+    // Told only in the system prompt, a Plan-mode agent still wrote `echo "SHELL=$SHELL"` and `echo "$0"`
+    const sessionId = `mode-plan-rule-${Date.now()}`;
+    initializeModeState(sessionId, 'safe');
+    expect(formatSessionState(sessionId)).toContain(`\nplanModeCommands: ${PLAN_MODE_COMMANDS_RULE}\n`);
+    for (const mode of ['ask', 'accept-edits', 'guarded', 'allow-all'] as const) {
+      setPermissionMode(sessionId, mode, { changedBy: 'user' });
+      expect(formatSessionState(sessionId)).not.toContain('planModeCommands:');
+    }
     cleanupModeState(sessionId);
   });
 });

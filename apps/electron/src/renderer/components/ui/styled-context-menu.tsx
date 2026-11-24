@@ -11,6 +11,7 @@ import {
   ContextMenuSubContent,
   ContextMenuPortal,
 } from "./context-menu"
+import { useCollisionPadding } from "@nexgile/ui"
 import { cn } from "@/lib/utils"
 
 /**
@@ -105,11 +106,12 @@ interface StyledContextMenuSubContentProps
 export const StyledContextMenuSubContent = React.forwardRef<
   React.ComponentRef<typeof ContextMenuPrimitive.SubContent>,
   StyledContextMenuSubContentProps
->(({ className, minWidth = "min-w-36", sideOffset = -4, ...props }, ref) => (
+>(({ className, minWidth = "min-w-36", sideOffset = -4, collisionPadding, ...props }, ref) => (
   <ContextMenuPortal>
     <ContextMenuPrimitive.SubContent
       ref={ref}
       sideOffset={sideOffset}
+      collisionPadding={useCollisionPadding(collisionPadding)}
       className={cn(
         "popover-styled motion-popover w-fit font-sans whitespace-nowrap flex flex-col z-dropdown overflow-hidden p-1 origin-(--radix-context-menu-content-transform-origin)",
         minWidth,

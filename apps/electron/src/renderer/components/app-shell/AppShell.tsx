@@ -130,7 +130,7 @@ import type { Session, Workspace, FileAttachment, PermissionRequest, LoadedSourc
 import { sessionMetaMapAtom, sendToWorkspaceAtom, type SessionMeta } from "@/atoms/sessions"
 import { sourcesAtom } from "@/atoms/sources"
 import { workflowsEnabledAtom } from "@/atoms/workflows"
-import { DEFAULT_PERMISSION_MODES } from "@nexgile/shared/agent/modes"
+import { DEFAULT_PERMISSION_MODES, permissionModeCycle } from "@nexgile/shared/agent/modes"
 import { RtkUpdatePrompt } from "@/components/RtkUpdateDialog"
 import { CrashReportingConsentPrompt } from "@/components/CrashReportingConsent"
 import { skillsAtom } from "@/atoms/skills"
@@ -1042,8 +1042,9 @@ function AppShellContent({
     if (effectiveSessionId) {
       const currentOptions = contextValue.sessionOptions.get(effectiveSessionId)
       const currentMode = currentOptions?.permissionMode ?? 'ask'
-      // Cycle through the workspace's enabled permission modes (all four by default).
-      const modes = enabledModes.length >= 2 ? enabledModes : DEFAULT_PERMISSION_MODES
+      // Cycle in Claude Code's order (Manual → Edit automatically → Plan → Auto) through the
+      // workspace's enabled modes
+      const modes = permissionModeCycle(enabledModes.length >= 2 ? enabledModes : DEFAULT_PERMISSION_MODES)
       const currentIndex = modes.indexOf(currentMode)
       // If current mode not in enabled list, jump to first enabled mode
       const nextIndex = currentIndex === -1 ? 0 : (currentIndex + 1) % modes.length

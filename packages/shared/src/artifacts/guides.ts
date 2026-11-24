@@ -298,6 +298,45 @@ export function artifactTemplateQuickstart(type: ArtifactGuideType, name: string
   ].join('\n');
 }
 
+/** A page's or template's visible text, one line per text node (scripts and styles left out). */
+function visibleLines(html: string): string[] {
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, '\n')
+    .replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/&#39;|&rsquo;/g, "'")
+    .split('\n')
+    .map((line) => line.replace(/\s+/g, ' ').trim());
+}
+
+/** A template's example sentences, per template: its text of 28 characters or more. */
+const exampleSentenceCache = new Map<string, readonly string[]>();
+
+/**
+ * The template's example sentences still on a page (verbatim, 28 characters or more), for the
+ * page's check: a real model kept "Status for the steering group, Friday 20 November 2026." from
+ * the status report template in 3 of 3 runs. Templates that cannot be read are skipped.
+ */
+export function leftTemplateText(html: string, options: ArtifactGuideOptions = {}): string[] {
+  const page = ` ${visibleLines(html).join(' ').replace(/\s+/g, ' ')} `;
+  const left: string[] = [];
+  for (const template of DESIGN_TEMPLATES) {
+    const key = `${options.docsDir ?? ''}\u0000${template.id}`;
+    let sentences = exampleSentenceCache.get(key);
+    if (!sentences) {
+      try {
+        sentences = [...new Set(visibleLines(getArtifactTemplate(template.id, options)).filter((line) => line.length >= 28))];
+        exampleSentenceCache.set(key, sentences);
+      } catch {
+        // Not cached: the docs may be found on a later call (the assets root is set at startup)
+        sentences = [];
+      }
+    }
+    for (const sentence of sentences) if (page.includes(sentence) && !left.includes(sentence)) left.push(sentence);
+  }
+  return left;
+}
+
 function styleCard(style: DesignStyle): string {
   const colours = (theme: 'light' | 'dark') => {
     const c = style[theme];

@@ -1,6 +1,6 @@
 import { CheckCircle2, Circle, XCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Spinner } from '@nexgile/ui'
+import { StarSpinner } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
 import { ModelChip } from './ModelChip'
 import type { KanbanSubtask, SubtaskRunState } from './types'
@@ -16,7 +16,7 @@ function RunStateIcon({ runState }: { runState: SubtaskRunState }) {
     case 'done':
       return <CheckCircle2 className="size-3.5 shrink-0 text-success" aria-label={t('common.done')} />
     case 'running':
-      return <Spinner className="shrink-0 text-label text-accent" />
+      return <StarSpinner className="text-label text-accent" label={t('session.runState.working')} />
     case 'failed':
       return <XCircle className="size-3.5 shrink-0 text-destructive" strokeWidth={2} aria-label={t('common.failed')} />
     case 'pending':

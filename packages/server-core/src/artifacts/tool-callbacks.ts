@@ -32,7 +32,7 @@ import type {
 import type { ArtifactsPolicyState } from '@nexgile/shared/artifacts/policy'
 import { ArtifactStaleError, applyTextEdits, artifactPaths, setArtifactVersionReference } from '@nexgile/shared/artifacts/store'
 import { validateArtifactContent } from '@nexgile/shared/artifacts/content-checks'
-import { artifactQuickstart, type ArtifactQuickstartRequest } from '@nexgile/shared/artifacts/guides'
+import { artifactQuickstart, leftTemplateText, type ArtifactQuickstartRequest } from '@nexgile/shared/artifacts/guides'
 import { assertNoSecretInData } from '@nexgile/shared/artifacts/secret-check'
 import { isProjectStatusBoard } from '../threads/status-board-id'
 import { artifactChangeRefusal, artifactRowsRefusal, credentialFormRefusal, untrustedReadReason, wrapUntrustedArtifactContent, wrapUntrustedArtifactRows } from '@nexgile/shared/artifacts/trust'
@@ -44,7 +44,7 @@ import { applyWhiteboardToolEdits, describeWhiteboardForAgent, isWhiteboardPath,
 import type { ArtifactSessionFacts } from './provenance'
 import { moveSelectionGuard, selectionGuardFor } from './selection-guards'
 import { commentReference } from '@nexgile/shared/artifacts/comments'
-import { contractCheckText, contractRefusalText, isBlockingFinding, lintPageContract } from './contract-lint'
+import { contractCheckText, contractRefusalText, isBlockingFinding, lintPageContract, templateTextFinding } from './contract-lint'
 import { getArtifactService, type ArtifactService, type ArtifactWorkspace } from './service'
 import { exportArtifact } from './export'
 import { RENDER_CHECKED_TYPES, runVersionRenderCheck, type ArtifactRenderChecker } from './render-check'
@@ -75,6 +75,8 @@ export interface ArtifactToolDeps {
   confirm: (question: string, yes: string, no: string) => Promise<boolean>
   /** The type's guide (create_artifact with only a type). */
   quickstart?: (type: ArtifactType, request?: ArtifactQuickstartRequest) => Promise<string>
+  /** Where the bundled docs are (the templates the page check compares with). Default: the app's resources. */
+  docsDir?: string
   /**
    * ART-32: the design system in force for this chat's folder, looked up at each call. Default:
    * the lookup on `workingDirectory()` (nothing without a folder).
@@ -407,6 +409,8 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
   function lint(type: ArtifactType, content: string): ArtifactVersionCheck | undefined {
     if (type !== 'html') return undefined
     const findings = lintPageContract(content)
+    const left = templateTextFinding(leftTemplateText(content, deps.docsDir ? { docsDir: deps.docsDir } : {}))
+    if (left) findings.push(left)
     const blocking = findings.filter(isBlockingFinding)
     if (blocking.length > 0) throw new Error(contractRefusalText(blocking))
     return { ok: findings.length === 0, checkedAt: new Date().toISOString(), lint: findings }

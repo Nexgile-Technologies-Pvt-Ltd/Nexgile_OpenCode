@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, parse, resolve } from 'node:path';
 import {
   addTrustedFolder,
   getTrustedFoldersPath,
   isFolderTrusted,
+  isPathInside,
   listTrustedFolders,
+  normalizeFolderPath,
   removeTrustedFolder,
 } from '../../../config/trusted-folders.ts';
 import { loadAllSkills } from '../../../skills/storage.ts';
@@ -327,5 +329,14 @@ describe('multi-root sessions (E2-10)', () => {
     // Not a session folder: confined as before
     expect((await decideWith('Read', { file_path: join(extra, 'notes.txt') }, 'allow-all')).type).toBe('prompt');
     expect((await decideWith('Read', { file_path: join(extra, 'notes.txt') }, 'safe')).type).toBe('block');
+  });
+});
+
+describe('folder roots (found in the app: `df -h /c` asked "Reads outside the connected folders (C:\\)")', () => {
+  it('keep their separator: C:\\ is the drive root, not the current folder on drive C', () => {
+    const root = parse(homedir()).root; // C:\ on Windows, / elsewhere
+    expect(normalizeFolderPath(root)).toBe(root);
+    expect(isPathInside(normalizeFolderPath(homedir()), normalizeFolderPath(root))).toBe(false);
+    expect(isPathInside(normalizeFolderPath(root), normalizeFolderPath(homedir()))).toBe(true);
   });
 });

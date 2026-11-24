@@ -1,8 +1,9 @@
 /**
  * COW-05 (#218): the permission control is called Permissions everywhere (composer chip,
- * Settings, skill info page) and its four levels keep OpenCode's labels:
- * Explore, Ask to Edit, Guarded, Execute. Shift+Tab still cycles, and a session keeps the
- * level it was given. The `/` menu does not list the levels (the chip and Shift+Tab choose them).
+ * Settings, skill info page). Its levels carry Claude Code's names: Manual, Edit automatically,
+ * Plan, Auto, Bypass permissions. The chip's menu lists each with its description under a
+ * "Permissions" header with the Shift+Tab hint; Shift+Tab cycles Claude Code's default four, and a
+ * session keeps the level it was given. The `/` menu does not list the levels.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -12,7 +13,13 @@ import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-serve
 import { sendPrompt, setUpFakeModel, startNewSession } from './support/chat'
 
 const SCREENSHOTS = process.env.COW05_SCREENSHOTS
-const LEVELS = ['Explore', 'Ask to Edit', 'Guarded', 'Execute']
+/** The chip menu's levels, in its order */
+const LEVELS = ['Manual', 'Edit automatically', 'Plan', 'Auto', 'Bypass permissions']
+/** The skill info page's table (Edit automatically adds nothing there) */
+const SKILL_TABLE_LEVELS = ['Plan', 'Manual', 'Auto', 'Bypass permissions']
+
+/** A level's row in the chip menu: its name, then its description on the next line */
+const levelOption = (window: Page, level: string) => window.getByRole('option', { name: new RegExp(`^${level}(?![a-z])`) })
 
 let llm: FakeLlmServer
 
@@ -44,25 +51,28 @@ function workspaceRoot(configDir: string): string {
 
 const chip = (window: Page) => window.getByRole('button', { name: /^Permissions: / })
 
-test('the Permissions control keeps its four level labels on every screen', async ({ launch, profile }) => {
+test('the Permissions control names its levels the same on every screen', async ({ launch, profile }) => {
   test.setTimeout(180_000)
   const { app, window, pageErrors } = await launch()
   await setUpFakeModel(window, llm)
   await startNewSession(window)
 
-  // The composer chip is "Permissions: <level>"; its menu lists the four levels by name
+  // The composer chip is "Permissions: <level>"; its menu lists the levels with their descriptions
   await expect(chip(window)).toBeVisible()
   await chip(window).click()
-  for (const level of LEVELS) await expect(window.getByRole('option', { name: new RegExp(`^${level} —`) })).toBeVisible()
-  await expect(window.getByText('Cycle Permissions')).toBeVisible()
+  for (const level of LEVELS) await expect(levelOption(window, level)).toBeVisible()
+  await expect(window.getByText('Asks before edits, commands and other changes')).toBeVisible()
+  await expect(window.getByText('to cycle')).toBeVisible()
+  // No search box over five fixed levels; the arrow keys still move through them
+  await expect(window.getByPlaceholder('Search commands...')).toHaveCount(0)
   await screenshot(window, 'chip-menu')
-  await window.getByRole('option', { name: /^Execute —/ }).click()
-  await expect(chip(window)).toHaveAccessibleName('Permissions: Execute')
+  await levelOption(window, 'Bypass permissions').click()
+  await expect(chip(window)).toHaveAccessibleName('Permissions: Bypass permissions')
 
-  // Shift+Tab cycles from the composer through all four, back round to Execute
+  // Shift+Tab cycles Claude Code's default four from the composer (Bypass permissions is chosen in the menu)
   const input = window.locator('[contenteditable="true"]').first()
   await input.click()
-  for (const level of ['Explore', 'Ask', 'Guarded', 'Execute']) {
+  for (const level of ['Manual', 'Edit automatically', 'Plan', 'Auto', 'Manual']) {
     await window.keyboard.press('Shift+Tab')
     await expect(chip(window)).toHaveAccessibleName(`Permissions: ${level}`)
   }
@@ -79,21 +89,21 @@ test('the Permissions control keeps its four level labels on every screen', asyn
   await window.keyboard.press('Escape')
   await window.keyboard.press('Backspace')
 
-  // A session keeps its level: set Ask to Edit here, leave for a new chat, come back
+  // A session keeps its level: set Plan here, leave for a new chat (which starts in Auto), come back
   await chip(window).click()
-  await window.getByRole('option', { name: /^Ask to Edit —/ }).click()
-  await expect(chip(window)).toHaveAccessibleName('Permissions: Ask')
+  await levelOption(window, 'Plan').click()
+  await expect(chip(window)).toHaveAccessibleName('Permissions: Plan')
   // (an empty chat is reused by New, so this one gets a message first)
-  await sendPrompt(window, 'Keep this chat on Ask to Edit')
+  await sendPrompt(window, 'Keep this chat on Plan')
   await expect(window.getByText('ok').last()).toBeVisible({ timeout: 60_000 })
   const route = await window.locator('[data-panel-route^="allSessions/session/"]').first().getAttribute('data-panel-route')
   expect(route).toBeTruthy()
   await startNewSession(window)
-  await expect(window.getByText('Keep this chat on Ask to Edit')).toHaveCount(0)
-  await expect(chip(window)).not.toHaveAccessibleName('Permissions: Ask')
+  await expect(window.getByText('Keep this chat on Plan')).toHaveCount(0)
+  await expect(chip(window)).toHaveAccessibleName('Permissions: Auto')
   await openLink(app, `nexgilecode://${route}`)
-  await expect(window.getByText('Keep this chat on Ask to Edit').first()).toBeVisible()
-  await expect(chip(window)).toHaveAccessibleName('Permissions: Ask')
+  await expect(window.getByText('Keep this chat on Plan').first()).toBeVisible()
+  await expect(chip(window)).toHaveAccessibleName('Permissions: Plan')
 
   // Settings: the Permissions page, and Default permissions on the Workspace page
   await openLink(app, 'nexgilecode://settings/permissions')
@@ -103,7 +113,7 @@ test('the Permissions control keeps its four level labels on every screen', asyn
   await expect(window.getByText('Permissions Cycling').first()).toBeVisible()
   await window.keyboard.press('Escape')
 
-  // The skill info page: a Permissions section naming the four levels (Execute, not "Auto")
+  // The skill info page: a Permissions section naming the levels the same way
   const skillDir = join(workspaceRoot(profile.configDir), 'skills', 'release-notes')
   mkdirSync(skillDir, { recursive: true })
   writeFileSync(join(skillDir, 'SKILL.md'), '---\nname: Release notes\ndescription: Drafts release notes\nalwaysAllow: [Bash]\n---\nDraft the release notes.\n')
@@ -114,8 +124,8 @@ test('the Permissions control keeps its four level labels on every screen', asyn
   const section = window.locator('section, div').filter({ has: window.getByText('How "Always Allowed Tools" interacts with permission levels:') }).last()
   await expect(window.getByText('How "Always Allowed Tools" interacts with permission levels:')).toBeVisible({ timeout: 15_000 })
   await expect(window.getByText('Permissions', { exact: true }).first()).toBeVisible()
-  for (const level of LEVELS) await expect(section.getByRole('cell', { name: level, exact: true })).toBeVisible()
-  await expect(section.getByRole('cell', { name: 'Auto', exact: true })).toHaveCount(0)
+  for (const level of SKILL_TABLE_LEVELS) await expect(section.getByRole('cell', { name: level, exact: true })).toBeVisible()
+  for (const old of ['Explore', 'Ask to Edit', 'Guarded', 'Execute']) await expect(section.getByRole('cell', { name: old, exact: true })).toHaveCount(0)
   await screenshot(window, 'skill-info')
 
   expect(pageErrors).toEqual([])

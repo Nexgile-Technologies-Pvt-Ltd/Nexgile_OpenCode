@@ -5,10 +5,10 @@
  * race conditions when rapid successive flushes write to the same .tmp file.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
-import { mkdirSync, rmSync, existsSync, readFileSync } from 'fs';
+import { mkdirSync, rmSync, existsSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
-import { SessionPersistenceQueue } from '../src/sessions/persistence-queue.ts';
+import { SessionPersistenceQueue, getHeaderMetadataSignature } from '../src/sessions/persistence-queue.ts';
 import type { StoredSession } from '../src/sessions/types.ts';
 
 // Create a minimal stored session for testing
@@ -119,5 +119,49 @@ describe('SessionPersistenceQueue', () => {
 
     expect(JSON.parse(contentA.split('\n')[0]).sdkSessionId).toBe('id-a');
     expect(JSON.parse(contentB.split('\n')[0]).sdkSessionId).toBe('id-b');
+  });
+
+  // The watcher reads session.jsonl 300 ms after a change (Windows). Its read of our previous write
+  // landed inside the generated-title write (signature recorded, rename not done), saw the first
+  // message as the name, took it as external and put it back at the end of the turn.
+  it('counts the header a write is replacing as its own until that write lands', async () => {
+    const id = 'test-session';
+    queue.enqueue({ ...createTestSession(id, testDir), name: '/computer-use open Calculator…' });
+    await queue.flush(id);
+    const firstMessage = queue.getLastWrittenSignature(id)!;
+
+    queue.enqueue({ ...createTestSession(id, testDir), name: 'Computer Use for Calculations' });
+    const writing = queue.flush(id);
+    // Mid-write: the title's header is recorded, and the file still holds the earlier one, ours too
+    const titled = queue.getLastWrittenSignature(id)!;
+    expect(titled).not.toBe(firstMessage);
+    expect(queue.isOwnSignature(id, titled)).toBe(true);
+    expect(queue.isOwnSignature(id, firstMessage)).toBe(true);
+
+    await writing;
+    // Landed: the earlier header is gone from the file, so seeing it again would be someone else's write
+    expect(queue.isOwnSignature(id, firstMessage)).toBe(false);
+    expect(queue.isOwnSignature(id, titled)).toBe(true);
+    const header = JSON.parse(readFileSync(join(testDir, 'sessions', id, 'session.jsonl'), 'utf-8').split('\n')[0]);
+    expect(header.name).toBe('Computer Use for Calculations');
+  });
+
+  it('still keeps a name changed outside the app (another instance, a script)', async () => {
+    const id = 'test-session';
+    const filePath = join(testDir, 'sessions', id, 'session.jsonl');
+    queue.enqueue({ ...createTestSession(id, testDir), name: 'Mine' });
+    await queue.flush(id);
+
+    const lines = readFileSync(filePath, 'utf-8').split('\n');
+    const external = { ...JSON.parse(lines[0]!), name: 'Renamed elsewhere' };
+    writeFileSync(filePath, [JSON.stringify(external), ...lines.slice(1)].join('\n'));
+    expect(queue.isOwnSignature(id, getHeaderMetadataSignature(external))).toBe(false);
+
+    // The next write of the same chat keeps the outside name
+    queue.enqueue({ ...createTestSession(id, testDir), name: 'Mine', sdkSessionId: 'later' });
+    await queue.flush(id);
+    const header = JSON.parse(readFileSync(filePath, 'utf-8').split('\n')[0]);
+    expect(header.name).toBe('Renamed elsewhere');
+    expect(header.sdkSessionId).toBe('later');
   });
 });

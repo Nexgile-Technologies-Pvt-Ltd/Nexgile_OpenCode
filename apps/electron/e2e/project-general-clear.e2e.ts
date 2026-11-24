@@ -1,7 +1,7 @@
 /**
  * Project settings → General: a Description, Goal or Folder emptied and saved is gone, not kept.
  * (An emptied field used to go out as undefined, which the JSON of an update drops, so Save said
- * "Project saved" and kept the old value.)
+ * "Workstream saved" and kept the old value.)
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -32,15 +32,15 @@ test('an emptied Description, Goal and Folder are cleared on Save', async ({ lau
   test.setTimeout(180_000)
   const { app, window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   await useExistingFolder(app, window, join(profile.home, 'Shop'))
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: 'Shop' })).toBeVisible()
 
   await openProjectSettings(window, 'general')
   const general = window.getByTestId('project-settings-page-general')
-  const description = general.getByPlaceholder('What is this project about?')
+  const description = general.getByPlaceholder('What is this workstream about?')
   const goal = general.getByPlaceholder('e.g. Launch the new pricing page by June')
   const folder = general.getByPlaceholder('/absolute/path/to/folder')
   await description.fill('Store front')

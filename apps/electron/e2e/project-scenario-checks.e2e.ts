@@ -66,13 +66,13 @@ const answerOpenDialog = (app: ElectronApplication, paths: string[]) =>
 const tab = (window: Page, name: string) => window.getByTestId('project-tabs').getByRole('button', { name, exact: true })
 
 async function createProjectWithFolder(app: ElectronApplication, window: Page, folder: string, name: string): Promise<void> {
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
   await dialog.getByRole('button', { name: 'Choose folder…' }).click()
-  await expect(dialog.getByPlaceholder('Project name')).toHaveValue(name)
+  await expect(dialog.getByPlaceholder('Workstream name')).toHaveValue(name)
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name })).toBeVisible()
   await expect(window.getByTestId('project-chat')).toBeVisible()
@@ -80,10 +80,10 @@ async function createProjectWithFolder(app: ElectronApplication, window: Page, f
 
 /** Create a project working in `home`/name from the Projects page. */
 async function createProject(app: ElectronApplication, window: Page, home: string, name: string): Promise<void> {
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   await useExistingFolder(app, window, join(home, name))
-  await window.getByPlaceholder('Project name').fill(name)
+  await window.getByPlaceholder('Workstream name').fill(name)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name })).toBeVisible()
 }
@@ -181,32 +181,32 @@ test('a New project draft and an archived project both survive a restart (PRJ-01
   await expect(taskDialog).toBeHidden()
   await window.getByTestId('project-name-menu').click()
   await window.getByTestId('project-menu-archive').click()
-  await expect(window.getByText('This project is archived')).toBeVisible()
+  await expect(window.getByText('This workstream is archived')).toBeVisible()
   await expect.poll(() => readSchedules(profile.configDir)[0]?.enabled).toBe(false)
 
   // A half-filled New project form, closed: a Draft.
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   await window.getByRole('button', { name: /^Use an existing folder/ }).click()
-  await window.getByPlaceholder('Project name').fill('Half done')
+  await window.getByPlaceholder('Workstream name').fill('Half done')
   await window.keyboard.press('Escape')
   await expect(window.getByTestId('project-draft-card').getByText('Half done')).toBeVisible()
   await first.app.close()
 
   const second = await launch()
   window = second.window
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   // PRJ-01-20: the draft is still there and resumes with what was typed.
   const draft = window.getByTestId('project-draft-card')
   await expect(draft.getByText('Half done')).toBeVisible()
   await draft.getByRole('button', { name: 'Resume draft Half done' }).click()
-  await expect(window.getByRole('dialog').getByPlaceholder('Project name')).toHaveValue('Half done')
+  await expect(window.getByRole('dialog').getByPlaceholder('Workstream name')).toHaveValue('Half done')
   await window.keyboard.press('Escape')
 
   // PRJ-04-14: still archived (hidden from Projects, listed under Archived), its task still off.
   await window.getByRole('tab', { name: 'Archived' }).click()
   await window.getByRole('button', { name: /^Old shop/ }).first().click()
-  await expect(window.getByText('This project is archived')).toBeVisible()
+  await expect(window.getByText('This workstream is archived')).toBeVisible()
   expect(readSchedules(profile.configDir)[0]?.enabled).toBe(false)
 
   expect(second.pageErrors).toEqual([])
@@ -310,7 +310,7 @@ test('a very long thread report is cut on its card with Show more (THR-04-16)', 
 
   const second = await launch()
   const window = second.window
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   await window.getByTestId('project-card').filter({ hasText: 'Reports' }).click()
   const text = window.getByTestId('thread-report-summary')
   const toggle = window.getByTestId('thread-report-toggle')
@@ -372,6 +372,6 @@ test('the project tabs move with the arrow keys, Home and End (THR-01-19)', asyn
   expect(await focused()).toBe('Sessions')
   await window.keyboard.press('Space')
   await expect(tab(window, 'Sessions')).toHaveAttribute('aria-pressed', 'true')
-  await expect(tabs.getByRole('button')).toHaveText(['Sessions', 'Instructions', 'Context', 'Artifacts', 'Scheduled tasks', 'Memory', 'Settings'])
+  await expect(tabs.getByRole('button')).toHaveText(['Sessions', 'Instructions', 'Context', 'Creations', 'Scheduled tasks', 'Memory', 'Settings'])
   expect(pageErrors).toEqual([])
 })

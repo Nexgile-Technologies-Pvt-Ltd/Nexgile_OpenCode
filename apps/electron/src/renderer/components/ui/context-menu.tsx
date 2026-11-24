@@ -1,6 +1,7 @@
 import * as React from "react"
 import * as ContextMenuPrimitive from "@radix-ui/react-context-menu"
 import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react"
+import { useCollisionPadding } from "@nexgile/ui"
 
 import { cn } from "@/lib/utils"
 
@@ -92,11 +93,13 @@ function ContextMenuSubTrigger({
 
 function ContextMenuSubContent({
   className,
+  collisionPadding,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.SubContent>) {
   return (
     <ContextMenuPrimitive.SubContent
       data-slot="context-menu-sub-content"
+      collisionPadding={useCollisionPadding(collisionPadding)}
       className={cn(
         "popover-styled motion-popover z-dropdown min-w-[8rem] origin-(--radix-context-menu-content-transform-origin) overflow-hidden p-1",
         className
@@ -110,8 +113,10 @@ function ContextMenuContent({
   className,
   onKeyDown,
   children,
+  collisionPadding,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Content>) {
+  const padding = useCollisionPadding(collisionPadding)
   const shortcutRegistry = React.useRef<Map<string, ShortcutHandler>>(new Map())
   const contentRef = React.useRef<HTMLDivElement>(null)
 
@@ -150,6 +155,7 @@ function ContextMenuContent({
       <ContextMenuPrimitive.Content
         ref={contentRef}
         data-slot="context-menu-content"
+        collisionPadding={padding}
         onKeyDown={handleKeyDown}
         className={cn(
           "popover-styled motion-context-menu z-dropdown max-h-(--radix-context-menu-content-available-height) min-w-[8rem] origin-(--radix-context-menu-content-transform-origin) overflow-x-hidden overflow-y-auto p-1",

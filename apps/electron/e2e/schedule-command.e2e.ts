@@ -99,10 +99,10 @@ test('/schedule in a project takes the prompt from the conversation and belongs 
   const { app, window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
 
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New workstream' }).first().click()
   await useExistingFolder(app, window, join(profile.home, 'Release'))
-  await window.getByPlaceholder('Project name').fill('Release')
+  await window.getByPlaceholder('Workstream name').fill('Release')
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: 'Release' })).toBeVisible()
   // A new session in the project: New chat in its Threads panel
@@ -152,7 +152,7 @@ test('/schedule in a project takes the prompt from the conversation and belongs 
   expect(saved[0]!.projectId).toBeTruthy()
 
   // On the project's Scheduled tab.
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   await window.locator('[data-panel-route="projects"]').getByRole('button', { name: 'Release' }).first().click()
   await openProjectPanel(window, 'schedules')
   await expect(window.getByRole('list', { name: 'Scheduled tasks' }).getByText(/^Next run:/)).toBeVisible()

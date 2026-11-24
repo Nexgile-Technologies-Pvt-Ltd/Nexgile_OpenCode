@@ -1,6 +1,7 @@
 import * as React from "react"
 import * as TooltipPrimitive from "@radix-ui/react-tooltip"
 import { cn } from "../lib/utils"
+import { useCollisionPadding } from "./floating-insets"
 
 /**
  * Tooltip timing (design spec §5): 500ms before the first tooltip, then instant for the next
@@ -25,10 +26,14 @@ const Tooltip = TooltipPrimitive.Root
 
 const TooltipTrigger = TooltipPrimitive.Trigger
 
-/** Floating material; fades + scales in after the delay, instantly inside the skip window. */
+/**
+ * Floating material; fades + scales in after the delay, instantly inside the skip window.
+ * Keeps clear of the in-app browser's page beside the chat (FloatingInsetsProvider).
+ */
 function TooltipContent({
   className,
   sideOffset = 6,
+  collisionPadding,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Content>) {
   return (
@@ -36,6 +41,7 @@ function TooltipContent({
       <TooltipPrimitive.Content
         data-slot="tooltip-content"
         sideOffset={sideOffset}
+        collisionPadding={useCollisionPadding(collisionPadding)}
         className={cn(
           "motion-tooltip z-tooltip inline-flex max-w-xs items-center gap-2 overflow-hidden rounded-md px-2 py-1 wrap-anywhere",
           "bg-floating text-label-sm text-foreground shadow-elev-2",

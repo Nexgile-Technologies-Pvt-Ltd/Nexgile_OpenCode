@@ -99,7 +99,7 @@ test('memory settings returns to the same empty chat without deleting it', async
   expect(agentTurns()).toHaveLength(0)
 
   // Actually leaving an empty chat still removes it from Recents.
-  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   await expect.poll(() => window.evaluate(async id => (await (globalThis as unknown as { electronAPI: { getSessions(): Promise<Array<{ id: string }>> } }).electronAPI.getSessions()).some(session => session.id === id), emptyChatId)).toBe(false)
   await window.locator('[data-tutorial="new-chat-button"]').first().click()
   await runCommand(window, 'MEMORY_SETTINGS_RETURN_TEST')

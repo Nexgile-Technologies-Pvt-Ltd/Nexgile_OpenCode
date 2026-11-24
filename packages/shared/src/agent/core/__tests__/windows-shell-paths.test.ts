@@ -141,6 +141,32 @@ describe('cd follows the folder instead of counting as a write (F6)', () => {
   });
 });
 
+describe('commands that write nothing their words name (found in the app, Auto mode)', () => {
+  // Asked as "Writes outside the connected folders (C:\n, C:\)" for a read-only line
+  const line = String.raw`echo "HOME: $HOME"; echo "PATH entries: $(echo "$PATH" | tr ':' '\n' | grep -v '^$' | wc -l)"; echo "Now: $(date)"; echo "--- C: drive ---"; df -h /c 2>/dev/null || df -h "C:" 2>/dev/null`;
+  const base = String.raw`C:\Users\qa\.nexgile\workspaces\ws\sessions\s1`;
+
+  it("reads `df /c` as the read it is, and `tr`'s '\\n' as no path at all", () => {
+    expect(shellPaths(line, base, 'win32')).toEqual([{ path: 'C:\\', access: 'read' }]);
+    expect(shellPaths(String.raw`tr '\t' '\n' < notes.txt`, '/home/u/p', 'linux')).toEqual([{ path: '/home/u/p/notes.txt', access: 'read' }]);
+  });
+
+  it('asks nothing for that line on this machine: a drive or system folder outside the home folder stays readable', () => {
+    const windows = process.platform === 'win32';
+    const context = windows
+      ? { workingDirectory: base, workspaceRootPath: String.raw`C:\Users\qa\.nexgile\workspaces\ws` }
+      : { workingDirectory: '/home/u/ws/sessions/s1', workspaceRootPath: '/home/u/ws' };
+    const command = windows ? line : line.replace('df -h /c', 'df -h /');
+    expect(getFolderScopeViolation('Bash', { command }, context)).toBeNull();
+  });
+
+  it('still counts the words of commands that can write them', () => {
+    expect(shellPaths('sort -o /c/out.txt in.txt', String.raw`C:\p`, 'win32')).toContainEqual({ path: 'C:\\out.txt', access: 'write' });
+    expect(shellPaths('uniq in.txt /c/out.txt', String.raw`C:\p`, 'win32')).toContainEqual({ path: 'C:\\out.txt', access: 'write' });
+    expect(shellPaths('tee /c/log.txt', String.raw`C:\p`, 'win32')).toEqual([{ path: 'C:\\log.txt', access: 'write' }]);
+  });
+});
+
 describe('protected paths written with backslashes (F7)', () => {
   it('keeps the redirect target intact', () => {
     const [cmd] = collectShellCommands(String.raw`echo x > "C:\Users\Administrator\.nexgile\trusted-folders.json"`);

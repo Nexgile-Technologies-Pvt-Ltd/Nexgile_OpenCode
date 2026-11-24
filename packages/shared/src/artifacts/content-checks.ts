@@ -39,9 +39,29 @@ export function isUndrawnMermaidType(code: string): boolean {
   return UNDRAWN_MERMAID_TYPES.includes(first)
 }
 
+/**
+ * A flowchart line that ends in an arrow with nothing to point at (`A -->`, `A -- label -->`,
+ * `A -->|label|`). The renderer draws it as the node alone, so a missing connection is silent;
+ * Mermaid itself refuses it.
+ */
+export function danglingFlowchartEdge(code: string): { line: number; text: string } | undefined {
+  const lines = code.split('\n')
+  const first = lines.findIndex(line => line.trim() !== '' && !line.trim().startsWith('%%'))
+  if (first < 0 || !/^(flowchart|graph)\b/i.test(lines[first]!.trim())) return undefined
+  for (let i = first + 1; i < lines.length; i++) {
+    const text = lines[i]!.replace(/%%.*$/, '').trim().replace(/;+$/, '').trim()
+    if (/^\S.*?\s*(?:<?-{2,}[->xo]?|<?={2,}[=>xo]?|<?-\.+-[>xo]?)\s*(?:\|[^|]*\|)?$/.test(text)) return { line: i + 1, text }
+  }
+  return undefined
+}
+
 export async function checkMermaid(source: string): Promise<ArtifactContentCheck> {
   const code = normalizeMermaidSource(source)
   if (!code.trim()) return { ok: false, message: 'The Mermaid diagram is empty.' }
+  const dangling = danglingFlowchartEdge(code)
+  if (dangling) {
+    return { ok: false, message: `The Mermaid diagram does not parse: line ${dangling.line} ("${dangling.text}") ends in an arrow with no node after it. Name the node it points to, or remove the arrow.` }
+  }
   try {
     const { renderMermaidSVG } = await import('beautiful-mermaid')
     renderMermaidSVG(code)

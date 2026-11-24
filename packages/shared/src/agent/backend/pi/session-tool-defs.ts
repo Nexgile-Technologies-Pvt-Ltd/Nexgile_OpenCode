@@ -20,7 +20,8 @@ export type SessionToolProxyDef = JsonSchemaToolDef;
 
 export { SESSION_TOOL_NAMES };
 
-export function getSessionToolProxyDefs(profileOptions?: SessionToolProfileOptions): SessionToolProxyDef[] {
+/** `sessionId`: the chat the tools are for (`/computer-use` turns computer use on for one chat). */
+export function getSessionToolProxyDefs(profileOptions?: SessionToolProfileOptions, sessionId?: string): SessionToolProxyDef[] {
   return getToolDefsAsJsonSchema({
     prefix: 'mcp__session__',
     includeDeveloperFeedback: FEATURE_FLAGS.developerFeedback,
@@ -31,7 +32,7 @@ export function getSessionToolProxyDefs(profileOptions?: SessionToolProfileOptio
     // Settings > Browser: "Let the agent use a browser", and for Coding mode "Check UI changes in the browser" (BRW-01).
     includeBrowser: isBrowserToolAvailable(profileOptions?.profile),
     includeOffice: getOfficeAddinsEnabled(),
-    includeComputerUse: isComputerUseOffered(),
+    includeComputerUse: isComputerUseOffered(sessionId),
     // ART-37: no artifact or page tool while artifacts are turned off (by the person or the organisation)
     includeArtifacts: getArtifactsPolicyState().enabled,
     ...profileOptions,

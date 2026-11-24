@@ -378,18 +378,16 @@ export function describeStep(activity: ActivityItem): StepLabel {
 }
 
 /**
- * The step the live line describes, in a turn that is still going: the latest one running, else
- * the latest one (the agent is thinking after it). As in Claude Code, which keeps "Reading
- * math.js" up while the model works out its next step: reads and edits finish in milliseconds,
- * so "running" alone left the line with only the timer.
+ * The step the live line describes, in a turn that is still going: the latest one running. With
+ * none running the agent is thinking, and the line says "Thinking…" (with its twinkling star), as
+ * Claude Code's does. It used to keep the latest finished step ("Reading config.json") up instead,
+ * which read wrong once the work log stopped showing a "Thinking…" row of its own.
  */
 export function currentActivity(activities: ActivityItem[]): ActivityItem | undefined {
   let running: ActivityItem | undefined
-  let latest: ActivityItem | undefined
   for (const activity of activities) {
     if (activity.type !== 'tool') continue
-    if (!latest || activity.timestamp >= latest.timestamp) latest = activity
     if (activity.status === 'running' && (!running || activity.timestamp >= running.timestamp)) running = activity
   }
-  return running ?? latest
+  return running
 }
