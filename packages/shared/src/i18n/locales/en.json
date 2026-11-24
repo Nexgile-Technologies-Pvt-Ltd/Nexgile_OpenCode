@@ -1643,6 +1643,8 @@
   "chat.userMessage.editSend": "Send the edited message",
   "chat.userMessage.editTitle": "Edit your message",
   "chat.userMessage.edited": "edited",
+  "chat.userMessage.readMore": "Read more",
+  "chat.userMessage.showLess": "Show less",
   "chat.usingConnection": "Using {{name}}",
   "chat.usingConnectionInWindow": "Using {{name}} in a browser window",
   "chat.viewFileChanges": "View file changes",

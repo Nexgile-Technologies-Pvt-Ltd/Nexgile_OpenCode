@@ -618,7 +618,7 @@ function designFindings(renders: readonly RenderOfOne[]): string[] {
 
 	if (design.surfaces === 0 && design.sections > 1) {
 		out.push(
-			`Flat page: ${design.sections} sections on one ground, with no card, panel, border or shadow anywhere. Group related content on surfaces (.ui-card, .ui-kpi, a tinted section on var(--well)) so the page has structure.`,
+			`Flat page: ${design.sections} sections on one ground, with no card, panel, border or shadow anywhere. Give it structure that suits its style: rules between sections, an alternate section ground (var(--well)), or surfaces (.ui-card, .ui-kpi) where items are separate objects.`,
 		)
 	}
 

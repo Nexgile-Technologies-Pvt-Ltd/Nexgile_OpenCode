@@ -35,6 +35,7 @@ import { validateArtifactContent } from '@nexgile/shared/artifacts/content-check
 import { isPageType } from '@nexgile/shared/artifacts/page-types'
 import { appBuildErrorText, buildAppArtifact } from './app-build'
 import { artifactQuickstart, leftTemplateText, type ArtifactQuickstartRequest } from '@nexgile/shared/artifacts/guides'
+import { RECENT_DESIGN_ARTIFACTS, STYLE_NAMING_TYPES, designStyleOfContent, recentDesignStylesNote } from '@nexgile/shared/artifacts/design-variety'
 import { assertNoSecretInData } from '@nexgile/shared/artifacts/secret-check'
 import { isProjectStatusBoard } from '../threads/status-board-id'
 import { artifactChangeRefusal, artifactRowsRefusal, credentialFormRefusal, untrustedReadReason, wrapUntrustedArtifactContent, wrapUntrustedArtifactRows } from '@nexgile/shared/artifacts/trust'
@@ -515,14 +516,32 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
     }
   }
 
+  /** The "Recently used design styles" line from the workspace's newest styled artifacts; '' when none or unreadable. */
+  async function recentStylesNote(): Promise<string> {
+    try {
+      const newest = (await service.list(deps.workspace, { type: [...STYLE_NAMING_TYPES] as ArtifactType[], sort: 'updated' })).slice(0, RECENT_DESIGN_ARTIFACTS)
+      const styles = await Promise.all(newest.map(async (config) => {
+        const saved = await service.getVersion(deps.workspace, config.id).catch(() => null)
+        return saved && !('error' in saved) ? designStyleOfContent(config.type, saved.content) : undefined
+      }))
+      return recentDesignStylesNote(styles)
+    } catch {
+      return ''
+    }
+  }
+
   return {
     async quickstart(type: ArtifactToolType, request?: ArtifactQuickstartRequest) {
       const guide = await quickstart(type, request)
       // A style's card (ART-58) is read beside the guide, so the design system is not repeated with it
       if (request?.style && !request.template) return guide
       // ART-32: the design system in force, and the type's starter from it
-      const system = designSystemGuide(type, designSystem())
-      return system ? `${guide}\n\n${system}` : guide
+      const lookup = designSystem()
+      const system = designSystemGuide(type, lookup)
+      // Variety across chats: the styles the newest artifacts used, unless a design-system folder is in force (it wins)
+      const folderSystem = !!lookup?.found && lookup.found.level !== 'code'
+      const recent = !STYLE_NAMING_TYPES.has(type) || folderSystem ? '' : await recentStylesNote()
+      return [guide, system, recent].filter(Boolean).join('\n\n')
     },
 
     async create(input: CreateArtifactToolInput) {
