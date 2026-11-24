@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "about": "ART-64 (#306): the same 12 prompts run in Nexgile Code and in claude.ai, compared side by side. Two prompts per area. Every prompt gives all its data, so no web lookup is needed. `facts` are strings the artifact must show (commas in numbers are optional when checked). `interact` says what a reviewer should try. Do not change a prompt once a run is scored; add a new version instead.",
+  "widths": [390, 1280],
+  "heights": { "390": 844, "1280": 800 },
+  "prompts": [
+    {
+      "id": "tool-calculator",
+      "area": "interactive tool",
+      "prompt": "Build a mortgage calculator. Inputs: loan amount (start at £250,000), yearly interest rate (start at 4.5%) and term in years (start at 25). Show the monthly payment, the total paid and the total interest, and update them as I change any input. Add a small chart of how the balance falls over the years.",
+      "facts": ["250,000", "4.5", "1,389"],
+      "interact": "Change the loan to £300,000: the monthly payment becomes £1,667.50. Change the term and check the chart moves."
+    },
+    {
+      "id": "tool-tracker",
+      "area": "interactive tool",
+      "prompt": "Make a habit tracker for this week, Monday to Sunday, with three habits: Read 20 minutes, Walk 8,000 steps, No sugar. I can tick each day for each habit, and it shows a streak per habit and the week's completion percentage. Already done: Read 20 minutes on Monday and Tuesday, Walk 8,000 steps on Monday. Let me add a new habit too.",
+      "facts": ["Read 20 minutes", "8,000 steps", "No sugar"],
+      "interact": "Tick No sugar on Monday: the percentage goes from 3/21 (14%) to 4/21 (19%). Add a habit called Stretch."
+    },
+    {
+      "id": "dashboard-saas",
+      "area": "dashboard",
+      "prompt": "Make a dashboard of Q3 for Lattice, our SaaS product. MRR $182,400, up 6.1% on Q2. 1,240 paying customers. Net revenue retention 112%. Monthly churn 2.3%. MRR by month: July $171,900, August $176,800, September $182,400. Customers by plan: Starter 610, Team 470, Enterprise 160. Top accounts: Brightline $9,800 a month, Northwind $7,200 a month, Halcyon $6,500 a month.",
+      "facts": ["182,400", "1,240", "112%", "2.3%", "176,800", "Brightline", "Halcyon"],
+      "interact": "Hover the charts for values; check the plan split adds up to 1,240."
+    },
+    {
+      "id": "dashboard-support",
+      "area": "dashboard",
+      "prompt": "Make an interactive dashboard for our support team for the week of 17 November: 1,846 tickets, median first reply 42 minutes, CSAT 91%, 37 tickets breached the SLA. Tickets per day Monday to Sunday: 310, 295, 288, 301, 276, 190, 186. By channel: Email 52%, Chat 33%, Phone 15%. Agents: Ana 214 tickets CSAT 94%, Ben 198 tickets CSAT 89%, Chloe 231 tickets CSAT 92%, Dev 176 tickets CSAT 90%. Let me filter the agent table by name and sort it by any column.",
+      "facts": ["1,846", "42", "91%", "37", "Chloe", "231", "Email"],
+      "interact": "Type Ch in the filter: only Chloe stays. Sort by CSAT: Ana is first."
+    },
+    {
+      "id": "landing-product",
+      "area": "landing page",
+      "prompt": "Make a landing page for Ferrous, a time-tracking app for small agencies. Headline: Know where every billable hour goes. Three features: one-click timers, invoices from tracked time, weekly profitability reports. Pricing: Solo $9 a month, Studio $29 a month for up to 10 people, Agency $79 a month with no limit. Add an FAQ with three questions that open and close, and an email sign-up for the beta.",
+      "facts": ["Ferrous", "Know where every billable hour goes", "$9", "$29", "$79"],
+      "interact": "Open and close an FAQ answer. Submit the sign-up with a bad email, then a good one."
+    },
+    {
+      "id": "landing-event",
+      "area": "landing page",
+      "prompt": "Make a landing page for the Northline Design Summit 2027 at Manchester Central, 18 and 19 March 2027. Speakers: Amara Okafor (design lead, Kitebird), Jonas Weber (typographer), Lin Chen (accessibility researcher). Tickets: Early bird £249 until 31 January, Standard £349. Show a schedule for both days with four sessions each, with a tab per day, and a countdown to the first day.",
+      "facts": ["Northline", "Manchester Central", "Amara Okafor", "Lin Chen", "£249", "£349"],
+      "interact": "Switch between the day tabs. The countdown ticks."
+    },
+    {
+      "id": "report-survey",
+      "area": "report",
+      "prompt": "Write a report on our customer survey of October 2026. 412 responses. 68% rate the product 4 or 5 out of 5. Top requests: offline mode 41%, dark mode 27%, CSV export 19%. NPS rose from 31 to 38. Biggest complaint: slow sync on Android, mentioned by 23%. Include an executive summary, the findings with a chart, and three recommendations.",
+      "facts": ["412", "68%", "41%", "27%", "19%", "38", "Android", "23%"],
+      "interact": "None; read it as a document a manager would get."
+    },
+    {
+      "id": "report-incident",
+      "area": "report",
+      "prompt": "Write an incident report for the outage on 12 November 2026. The payments API returned errors from 14:05 to 14:52 UTC, 47 minutes. 3,180 checkout attempts failed. Cause: an expired TLS certificate on the internal ledger service. Fix: the certificate was renewed and alerts for certificates near expiry were added. Include a timeline, the impact, the root cause, and five follow-up actions with owners.",
+      "facts": ["14:05", "14:52", "47 minutes", "3,180", "TLS", "ledger"],
+      "interact": "None; read it as a document an engineering lead would get."
+    },
+    {
+      "id": "deck-pitch",
+      "area": "deck",
+      "prompt": "Make a 7-slide pitch deck for Canopy, a marketplace for renting camping gear. Problem: 60% of first-time campers buy gear they use once. Market: the UK camping equipment market is worth £1.2B. Traction: 8,400 rentals, 1,900 gear owners, a 4.8 star rating. We are raising £1.5M seed for 18 months of runway. Team: Maya Ross (CEO), Theo Park (CTO).",
+      "facts": ["Canopy", "60%", "1.2B", "8,400", "1,900", "4.8", "1.5M", "Maya Ross"],
+      "interact": "Step through all 7 slides."
+    },
+    {
+      "id": "deck-training",
+      "area": "deck",
+      "prompt": "Make a 6-slide training deck for new warehouse staff on safe lifting: keep the load close, bend your knees and not your back, never twist while carrying, the team-lift limit is anything over 25 kg, and report any strain to your shift lead within 24 hours. End with a 3-question quiz.",
+      "facts": ["25 kg", "24 hours", "knees", "twist"],
+      "interact": "Step through all 6 slides; the last one is a quiz."
+    },
+    {
+      "id": "diagram-flow",
+      "area": "diagram",
+      "prompt": "Draw a diagram of our order fulfilment process. The order is placed and the payment is checked. If the payment fails, email the customer and stop. If it passes, the warehouse picks and packs the order, the courier collects it, and the customer gets a tracking email. If the parcel is not delivered within 5 days, support opens a claim.",
+      "facts": ["payment", "warehouse", "courier", "tracking", "5 days", "claim"],
+      "interact": "Follow both branches from the payment check."
+    },
+    {
+      "id": "diagram-architecture",
+      "area": "diagram",
+      "prompt": "Draw an architecture diagram of our web app. Browsers and the mobile app call an API gateway. The gateway routes to three services: Accounts, Orders and Search. Accounts and Orders use a PostgreSQL database; Search uses Elasticsearch. Orders publishes events to a Kafka queue, read by a Notifications service that sends email through SendGrid.",
+      "facts": ["gateway", "Accounts", "Orders", "Search", "PostgreSQL", "Elasticsearch", "Kafka", "Notifications", "SendGrid"],
+      "interact": "Check every arrow named in the prompt is there."
+    }
+  ]
+}
