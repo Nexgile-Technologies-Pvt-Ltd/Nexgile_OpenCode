@@ -232,6 +232,19 @@ export function artifactKitAppModuleOf(name: string): string | undefined {
   return undefined
 }
 
+/**
+ * The version of each kit file an app's build bundles (`app/react.mjs` → `18.3.1`): what a shared
+ * app records it was built against, so the app that opens it can tell whether its kit is newer
+ * (ART-74, #316).
+ */
+export function artifactKitAppVersions(): Record<string, string> {
+  const versions: Record<string, string> = {}
+  for (const library of Object.values(ARTIFACT_KIT_APP_LIBRARIES)) {
+    for (const file of library.files) if (file.endsWith('.mjs')) versions[file] = library.version
+  }
+  return versions
+}
+
 /** One line naming each app library and its exact version, for the guides. */
 export const ARTIFACT_KIT_APP_VERSIONS = Object.values(ARTIFACT_KIT_APP_LIBRARIES)
   .map(library => `${library.name} ${library.version} (${library.imports.map(name => `"${name}"`).join(', ')})`)
