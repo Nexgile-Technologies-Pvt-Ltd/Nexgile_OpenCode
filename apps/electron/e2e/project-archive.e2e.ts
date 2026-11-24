@@ -96,7 +96,7 @@ test('archives a project, pauses its schedule, unarchives it and deletes it safe
 
   // The Projects page hides it; the Archived view lists it.
   await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
-  await expect(window.getByText('No projects yet. Create one', { exact: false })).toBeVisible()
+  await expect(window.getByText('No workstreams yet. Create one', { exact: false })).toBeVisible()
   await window.getByRole('tab', { name: 'Archived' }).click()
   const page = window.locator('[data-panel-route="projects"]')
   await expect(page.getByRole('button', { name: PROJECT }).first()).toBeVisible()
