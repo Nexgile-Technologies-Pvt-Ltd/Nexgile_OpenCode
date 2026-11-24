@@ -4,7 +4,7 @@
  * is the hook's `error` and the app's `useCapabilityError()`.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { CapabilityErrorCode, CapabilityRefusal, HookCapability, OfferedFile, ProjectFileListing, ProjectFileRead, Row } from './types'
+import type { AiRequest, CapabilityErrorCode, CapabilityRefusal, HookCapability, OfferedFile, ProjectFileListing, ProjectFileRead, Row } from './types'
 import { attempt, blocksWrites, type Bridge, bridgeFor, clearRefusal, lastRefusal, noteRefusal, refusalOf, subscribeRefusals } from './internal'
 
 // ── Rows ─────────────────────────────────────────────────────────────────────
@@ -223,6 +223,47 @@ export function useProjectFiles(): ProjectFilesState {
   return { list, read, readText, available: !!bridgeFor('files') && !blocksWrites(error), error }
 }
 
+// ── The AI model ─────────────────────────────────────────────────────────────
+
+export interface AiState {
+  /**
+   * Asks the person's AI model (ART-76) and resolves to its answer's text, or null when refused (`error`).
+   * Asked once, the first time: call it from the person's action (a click, a submit), never on load.
+   * A string is the prompt.
+   */
+  complete(request: AiRequest | string): Promise<string | null>
+  /** True while a call is waiting for its answer. */
+  busy: boolean
+  error: CapabilityRefusal | null
+  /** False with no viewer behind the app (an export, a card, the render check) or once asking was refused here. */
+  available: boolean
+}
+
+/** Asks the AI model on the person's connection (`ai`): text in, text out. */
+export function useAi(): AiState {
+  const [pending, setPending] = useState(0)
+  const [error, setError] = useState<CapabilityRefusal | null>(null)
+  const mounted = useMounted()
+  const complete = useCallback(
+    async (request: AiRequest | string) => {
+      const asked = typeof request === 'string' ? { prompt: request } : request
+      if (mounted.current) setPending(count => count + 1)
+      const done = await attempt('ai', ai =>
+        ai.complete({ prompt: asked?.prompt, ...(asked?.system !== undefined ? { system: asked.system } : {}), ...(asked?.maxTokens !== undefined ? { maxTokens: asked.maxTokens } : {}) }),
+      )
+      if (mounted.current) {
+        setPending(count => Math.max(0, count - 1))
+        setError(done.ok ? null : done.refusal)
+      }
+      if (!done.ok) return null
+      const text = (done.value as { text?: unknown } | null)?.text
+      return typeof text === 'string' ? text : ''
+    },
+    [mounted],
+  )
+  return { complete, busy: pending > 0, error, available: !!bridgeFor('ai') && !blocksWrites(error) }
+}
+
 // ── The last refusal ─────────────────────────────────────────────────────────
 
 export interface CapabilityErrorState {
@@ -235,7 +276,8 @@ export interface CapabilityErrorState {
 
 /**
  * The app's last refusal, so it can say what saving needs: `not_granted` (allow it in the artifact's
- * Permissions), `read_only` (open it in Nexgile Code), `stale` (reload), `rate_limited` (wait a moment).
+ * Permissions), `read_only` (open it in Nexgile Code), `stale` (reload), `rate_limited` (wait a moment;
+ * for the AI model, also its daily limit).
  */
 export function useCapabilityError(): CapabilityErrorState {
   const refusal = useSyncExternalStore(subscribeRefusals, lastRefusal, lastRefusal)

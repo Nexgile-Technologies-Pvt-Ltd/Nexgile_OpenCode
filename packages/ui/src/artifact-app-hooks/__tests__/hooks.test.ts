@@ -58,6 +58,13 @@ const FAKE_BRIDGE = `<script>(function () {
       delete: function (c, id) { var g = gate('delete'); if (g) return g; var i = at(c, id); if (i >= 0) rows[c].splice(i, 1); changed(c); return Promise.resolve(null); }
     },
     downloads: { offer: function (file) { var g = gate('offer'); if (g) return g; window.__offered = file; return Promise.resolve({ saved: true }); } },
+    ai: {
+      complete: function (request) {
+        var g = gate('complete'); if (g) return g;
+        window.__asked = (window.__asked || []).concat([request]);
+        return new Promise(function (resolve) { window.__answer = function () { resolve({ text: 'Tea and milk.' }); }; });
+      }
+    },
     files: {
       list: function (options) { var g = gate('list'); if (g) return g; window.__listed = options; return Promise.resolve({ path: '', entries: [{ path: 'notes.txt', name: 'notes.txt', kind: 'file', size: 5 }], truncated: false }); },
       read: function (p) {
@@ -98,6 +105,9 @@ interface ProbeState {
   downloadError: string | null
   filesAvailable: boolean
   filesError: string | null
+  aiBusy: boolean
+  aiAvailable: boolean
+  aiError: string | null
   refusal: string | null
   refusalCapability: string | null
 }
@@ -149,6 +159,9 @@ describe('@nexgile/artifact with no window.nexgile (an export, a card, the rende
         downloadError: null,
         filesAvailable: false,
         filesError: null,
+        aiBusy: false,
+        aiAvailable: false,
+        aiError: null,
         refusal: null,
         refusalCapability: null,
       })
@@ -162,6 +175,9 @@ describe('@nexgile/artifact with no window.nexgile (an export, a card, the rende
       expect(await press(page, 'list')).toBe('list null')
       expect(await press(page, 'read')).toBe('read null')
       expect(await state(page)).toMatchObject({ filesError: 'unavailable', filesAvailable: false, refusalCapability: 'files', rows: [] })
+      // ART-76: no model without a person in the viewer
+      expect(await press(page, 'ask')).toBe('ask null')
+      expect(await state(page)).toMatchObject({ aiError: 'unavailable', aiAvailable: false, refusalCapability: 'ai' })
       await page.click('#clear')
       expect((await state(page)).refusal).toBeNull()
       expect(problems).toEqual([])
@@ -225,6 +241,41 @@ describe('@nexgile/artifact over window.nexgile', () => {
       expect(await page.evaluate(() => window.__listed)).toEqual({ recursive: true })
       expect(await press(page, 'read')).toBe('read hello')
       expect(await state(page)).toMatchObject({ downloadError: null, filesError: null, refusal: null })
+      expect(problems).toEqual([])
+    } finally {
+      await page.close()
+    }
+  })
+
+  it('asks the AI model through the bridge: busy while it waits, the text after, a refusal as its error (ART-76)', async () => {
+    if (!browser) return
+    const page = await open(bridged)
+    try {
+      expect((await state(page)).aiAvailable).toBe(true)
+      await page.click('#ask')
+      await page.waitForFunction(() => JSON.parse(document.querySelector('#state').textContent).aiBusy === true)
+      expect(await page.evaluate(() => window.__asked)).toEqual([{ prompt: 'Summarise: tea, milk', system: 'One line.', maxTokens: 50 }])
+      await page.evaluate(() => window.__answer())
+      await page.waitForFunction(() => document.querySelectorAll('#log li').length === 1)
+      expect(await log(page)).toEqual(['ask Tea and milk.'])
+      expect(await state(page)).toMatchObject({ aiBusy: false, aiError: null })
+      // A string is the prompt
+      await page.click('#ask-text')
+      await page.waitForFunction(() => (window.__asked || []).length === 2)
+      expect(await page.evaluate(() => window.__asked[1])).toEqual({ prompt: 'Just this' })
+      await page.evaluate(() => window.__answer())
+      await page.waitForFunction(() => document.querySelectorAll('#log li').length === 2)
+      // The day's limit: the call answers null and says why; the app keeps working
+      await page.evaluate(() => {
+        window.__refuse = 'rate_limited'
+      })
+      expect(await press(page, 'ask')).toBe('ask null')
+      expect(await state(page)).toMatchObject({ aiError: 'rate_limited', aiAvailable: true, refusal: 'rate_limited', refusalCapability: 'ai' })
+      await page.evaluate(() => {
+        window.__refuse = 'not_granted'
+      })
+      expect(await press(page, 'ask')).toBe('ask null')
+      expect(await state(page)).toMatchObject({ aiError: 'not_granted', aiAvailable: false })
       expect(problems).toEqual([])
     } finally {
       await page.close()

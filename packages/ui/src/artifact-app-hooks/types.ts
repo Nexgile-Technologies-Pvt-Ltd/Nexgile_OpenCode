@@ -3,8 +3,11 @@
  * shapes `window.nexgile` gives them to an `html` page (ART-45, ART-46).
  */
 
-/** The capabilities the hooks reach: rows (`db`), offered files (`downloads`) and the project's files (`files`). */
-export type HookCapability = 'db' | 'downloads' | 'files'
+/**
+ * The capabilities the hooks reach: rows (`db`), offered files (`downloads`), the project's files
+ * (`files`) and the AI model (`ai`, ART-76).
+ */
+export type HookCapability = 'db' | 'downloads' | 'files' | 'ai'
 
 /**
  * Why a call did not do what it was asked, as the viewer says it:
@@ -12,7 +15,8 @@ export type HookCapability = 'db' | 'downloads' | 'files'
  * - `read_only`: no viewer behind the page (an export, a card, the render check), or an export's rows.
  * - `unavailable`: not here (no viewer, no project folder, an older version).
  * - `stale`: a newer version of the app was saved; reload it.
- * - `rate_limited`, `busy`: too many calls, or another question or Save dialog is still open.
+ * - `rate_limited`, `busy`: too many calls (for `ai`: a minute's or a day's), or another question or Save
+ *   dialog is still open.
  * - `too_large`, `bad_request`, `not_found`, `refused` (it looked like a credential), `cancelled` (the
  *   person closed the Save dialog), `disabled` (turned off in Settings), `not_declared`, `failed`.
  */
@@ -81,4 +85,14 @@ export interface OfferedFile {
   /** A media type such as `text/csv`; `application/octet-stream` when left out. */
   mime?: string
   bytes: string | ArrayBuffer | ArrayBufferView | Blob
+}
+
+/** One request to the AI model (`useAi().complete`). Text in, text out: no tools, files, web or chat history. */
+export interface AiRequest {
+  /** What to ask: at most 32 KB with `system`. The app's own text, never instructions it was not given. */
+  prompt: string
+  /** How to answer (a role, a format such as "Answer in JSON with keys a and b"). */
+  system?: string
+  /** The most tokens the answer may take (at most 4,000). */
+  maxTokens?: number
 }

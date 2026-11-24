@@ -208,6 +208,8 @@ export interface ArtifactConfig {
    * reset from its Permissions tab, and never copied: a duplicate or an import starts with none.
    */
   capabilityGrants?: Partial<Record<ArtifactCapability, ArtifactCapabilityGrant>>;
+  /** ART-76: what the page's calls to the model cost (`ai`); absent until its first call. */
+  aiUsage?: ArtifactAiUsage;
   /**
    * ART-37: the project it belongs to was deleted and the person kept its artifacts; the gallery
    * says "Project deleted". Its name then, and when.
@@ -282,13 +284,42 @@ export interface ArtifactShareResult {
  * - `db` (ART-46): the rows the page keeps (`artifacts/{id}/db.json`): reads are not asked, the
  *   first write is.
  * - `files` (ART-46): read-only listing and reading of the artifact's project folder, asked once.
+ * - `ai` (ART-76): `complete({ prompt, system, maxTokens })` → `{ text }` on the person's own model
+ *   connection, through the app; asked once, limited per minute and per day, each call's tokens kept
+ *   in `aiUsage`. Text in, text out: no tools, files, web or chat history.
  */
-export const ARTIFACT_CAPABILITIES = ['artifact', 'downloads', 'db', 'files'] as const;
+export const ARTIFACT_CAPABILITIES = ['artifact', 'downloads', 'db', 'files', 'ai'] as const;
 
 export type ArtifactCapability = (typeof ARTIFACT_CAPABILITIES)[number];
 
 export function isArtifactCapability(value: unknown): value is ArtifactCapability {
   return typeof value === 'string' && (ARTIFACT_CAPABILITIES as readonly string[]).includes(value);
+}
+
+/** One `ai.complete` call of a page (ART-76), as the Permissions tab lists it. */
+export interface ArtifactAiCall {
+  /** ISO time the call was made. */
+  at: string;
+  /** Whether the model answered. */
+  ok: boolean;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+/**
+ * What a page's `ai` calls cost (ART-76): totals, today's count (for the daily limit) and the last
+ * calls. Kept in the record, never copied: a duplicate or an import starts with none.
+ */
+export interface ArtifactAiUsage {
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  /** The day `today` counts (YYYY-MM-DD, local time). */
+  day: string;
+  /** Calls made on `day`, answered or not. */
+  today: number;
+  /** The last calls, newest last (at most 20). */
+  recent: ArtifactAiCall[];
 }
 
 /** The person's answer to one capability of one artifact (ART-45). */

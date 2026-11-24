@@ -130,6 +130,8 @@ export type {
   ArtifactSaveFromChatResult,
   ArtifactCapability,
   ArtifactCapabilityGrant,
+  ArtifactAiCall,
+  ArtifactAiUsage,
   ArtifactComment,
   ArtifactCommentRect,
   ArtifactCommentSend,

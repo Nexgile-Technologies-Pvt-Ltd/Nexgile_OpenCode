@@ -861,6 +861,8 @@ export interface ArtifactsSettings {
   autoCreate: boolean;
   /** Pages may ask for their capabilities (ART-45: save themselves, offer files). Off refuses every call with `disabled`. */
   capabilities: boolean;
+  /** ART-76: pages may ask the model (`ai`). */
+  ai: boolean;
   /** ART-20: the agent's one look at each visual artifact it makes. */
   renderCheck: boolean;
   /** ART-35: types turned off in Types allowed. */
@@ -878,6 +880,7 @@ export function getArtifactsSettings(): ArtifactsSettings {
     enabled: stored?.enabled !== false,
     autoCreate: stored?.autoCreate !== false,
     capabilities: stored?.capabilities !== false,
+    ai: stored?.ai !== false,
     renderCheck: stored?.renderCheck !== false,
     typesOff: Array.isArray(stored?.typesOff) ? ARTIFACT_TYPES.filter((type) => stored!.typesOff!.includes(type)) : [],
     keepVersions: normalizeKeepVersions(stored?.keepVersions),
@@ -906,6 +909,7 @@ export function setArtifactsSettings(patch: Partial<ArtifactsSettings>): Artifac
     ...(patch.enabled !== undefined ? { enabled: !!patch.enabled } : {}),
     ...(patch.autoCreate !== undefined ? { autoCreate: !!patch.autoCreate } : {}),
     ...(patch.capabilities !== undefined ? { capabilities: !!patch.capabilities } : {}),
+    ...(patch.ai !== undefined ? { ai: !!patch.ai } : {}),
     ...(patch.renderCheck !== undefined ? { renderCheck: !!patch.renderCheck } : {}),
     ...(patch.typesOff !== undefined ? { typesOff: ARTIFACT_TYPES.filter((type) => (patch.typesOff ?? []).includes(type)) } : {}),
     ...(patch.keepVersions !== undefined ? { keepVersions: normalizeKeepVersions(patch.keepVersions) } : {}),

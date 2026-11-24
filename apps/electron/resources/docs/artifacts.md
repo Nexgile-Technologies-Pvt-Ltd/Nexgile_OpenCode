@@ -544,7 +544,7 @@ The message names each comment by reference (`comment` plus 8 characters), the v
 
 A page can keep what people enter in it (ticked items, a filled form, text edited in place) and offer files to download. It declares what it uses in `<meta name="nexgile-capabilities" content="artifact downloads">`, and calls `window.nexgile` (see the `html` type guide).
 
-An `app` reaches the same rows, downloads and project files through the hooks of `@nexgile/artifact` (`useRows`, `useRow`, `useDownload`, `useProjectFiles`; see the `app` type guide). It declares nothing by hand: when it is saved, the app declares the capabilities of the hooks it imports. An app does not save itself as a new version; it keeps what people enter in rows.
+An `app` reaches the same rows, downloads, project files and AI model through the hooks of `@nexgile/artifact` (`useRows`, `useRow`, `useDownload`, `useProjectFiles`, `useAi`; see the `app` type guide). It declares nothing by hand: when it is saved, the app declares the capabilities of the hooks it imports. An app does not save itself as a new version; it keeps what people enter in rows.
 
 - **Nothing is asked when a page opens.** The first time the page saves itself or offers a file, a bar above it names the page and what it wants: **Allow** or **Don't allow**.
 - **Allow** for saving: each save writes the next version, written by you, and the view shows it. The usual checks apply (the page contract, nothing that looks like a credential, no form that sends a password away, at most 5 MB).
@@ -562,6 +562,19 @@ An `app` reaches the same rows, downloads and project files through the hooks of
 - Who writes rows: the artifact's owner, any session of its project (threads and the coordinator share a project's tracker), and anyone for the person's own artifact. A scheduled run writes the rows of what it made with no question asked.
 - **Project files** (`files`): a page reads the project's folder, read-only, after asking once. Files that may hold secrets (`.env*`, keys and certificates, anything under `keys/` or `private/`) answer as missing and are not listed, also behind a link.
 - An export of the page shows its rows as they were, read-only.
+
+### Asking the AI model (`ai`)
+
+A page or app can ask the person's AI model: a summariser, a quiz maker, a rewrite or a chat inside the page. An html page declares `ai` and calls `await nexgile.ai.complete({ prompt, system, maxTokens })`, which gives `{ text }`; an app calls `useAi().complete(...)`.
+
+- **Text in, text out.** The model gets the page's prompt (and its `system` text, marked as the page's instructions) and nothing else: no tools, files, web, chat history or other artifacts. Put what it needs in the prompt.
+- **The person's own model.** The app asks the model of the chat that made the page (else the workspace's default model) itself; the page never sees a key, an address or the connection, only the answer's text. The calls count toward the person's usage.
+- **Asked once per artifact**, at the first call, never on open: call it from a click or a submit. **Don't allow** answers `not_granted`. A prompt that holds what looks like a credential is not sent (`refused`).
+- **Limits**: a prompt (with `system`) at most 32 KB, `maxTokens` at most 4,000 (the default), 10 calls a minute and 200 a day per artifact; over a limit: `too_large` or `rate_limited`. No model set up: `unavailable`; the model failed or took over 2 minutes: `failed`. An organisation can change the limits (`artifacts.ai.maxPromptBytes`, `maxTokens`, `perMinute`, `perDay`).
+- Each call's tokens are kept with the artifact; **Permissions** shows the calls, today's count and the tokens in and out.
+- **Only with a person.** A card, an export, the render check, a scheduled run or an automation has no model to ask: `window.nexgile.ai` is missing or answers `unavailable`. Keep the page working without it: show the input and say the answer appears when the page is open in Nexgile Code.
+- The answer is data for the page: show it as text (`textContent`, never `innerHTML`), or parse it as JSON when `system` asked for JSON and handle an answer that is not.
+- Settings → Artifacts → **AI in pages** off, or an organisation's `artifacts.capabilities` without `ai`, refuses every call with `disabled` and hides it from Permissions.
 
 ### The project's status board
 
@@ -600,7 +613,7 @@ An organisation can turn artifacts or parts of them off with managed settings (`
 - **Off** (`artifacts.enabled: false`, or the person's own **Artifacts** switch): you have no artifact or page tools, and your prompt says so. Answer in chat, or write a file when the person asks for one; never offer or promise an artifact. The person's existing artifacts stay in the gallery, read-only.
 - **Some types only** (`artifacts.allowedTypes`): your prompt names the types allowed, and making or changing another type is refused. Pick an allowed type, or answer in chat.
 - **Export formats** (`artifacts.export.formats`): the Export menus and `export_artifact` offer only those formats (a code file by its extension, such as `py`). When the person asks for a format that is not offered, say their organisation does not allow it.
-- **Page capabilities** (`artifacts.capabilities`): a capability the organisation does not allow is refused before the person is asked, with `disabled`. Do not build a page around it.
+- **Page capabilities** (`artifacts.capabilities`): a capability the organisation does not allow is refused before the person is asked, with `disabled`. Do not build a page around it. `artifacts.ai` sets the limits of the AI model's calls (`maxPromptBytes`, `maxTokens`, `perMinute`, `perDay`).
 - **Render check** (`artifacts.renderCheck: false`): versions are saved without the look, and each result says "not checked". Read your page back with `read_artifact` if you need to.
 - **Retention** (`artifacts.retentionDays`): an artifact nobody has changed for that many days is removed, unless a chat card, thread report, project or pin still holds it. A pinned artifact is always kept.
 

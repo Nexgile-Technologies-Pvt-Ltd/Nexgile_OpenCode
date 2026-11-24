@@ -133,7 +133,9 @@ function ArtifactsPolicySection() {
   }
   const managedNote = t('settings.artifacts.policy.setByOrganisation')
   // What is in force: the organisation's value where it set one, else the person's
-  const rows: Array<{ key: 'enabled' | 'autoCreate' | 'capabilities' | 'renderCheck'; checked: boolean; disabled: boolean; note?: string }> = [
+  // ART-76: the organisation's list of capabilities leaves `ai` out
+  const aiOffByOrganisation = locked('capabilities') && !policy.capabilities.includes('ai') && settings.capabilities && settings.ai !== false
+  const rows: Array<{ key: 'enabled' | 'autoCreate' | 'capabilities' | 'ai' | 'renderCheck'; checked: boolean; disabled: boolean; note?: string }> = [
     { key: 'enabled', checked: policy.enabled, disabled: locked('enabled'), note: locked('enabled') ? managedNote : undefined },
     {
       key: 'autoCreate',
@@ -148,6 +150,13 @@ function ArtifactsPolicySection() {
       disabled: !policy.enabled || (locked('capabilities') && policy.capabilities.length === 0 && settings.capabilities),
       note: locked('capabilities') ? t('settings.artifacts.policy.capabilitiesManaged', { list: policy.capabilities.join(', ') || t('settings.artifacts.policy.none') }) : undefined,
     },
+    // ART-76: pages that ask the model, inside the page capabilities
+    {
+      key: 'ai',
+      checked: policy.capabilities.includes('ai'),
+      disabled: !policy.enabled || policy.capabilities.length === 0 || aiOffByOrganisation,
+      note: aiOffByOrganisation ? managedNote : undefined,
+    },
     // ART-20: the agent's one look at what it made
     {
       key: 'renderCheck',
@@ -160,7 +169,7 @@ function ArtifactsPolicySection() {
     <SettingsSection title={t('settings.artifacts.policy.title')} description={t('settings.artifacts.policy.description')}>
       <SettingsCard>
         {rows.map(row => (
-          <div key={row.key} data-testid={`artifacts-setting-${row.key}`} data-managed={policy.managed.includes(row.key) ? 'true' : 'false'} data-checked={row.checked ? 'true' : 'false'}>
+          <div key={row.key} data-testid={`artifacts-setting-${row.key}`} data-managed={(row.key === 'ai' ? aiOffByOrganisation : policy.managed.includes(row.key)) ? 'true' : 'false'} data-checked={row.checked ? 'true' : 'false'}>
             <SettingsToggle
               label={t(`settings.artifacts.policy.${row.key}`)}
               description={t(`settings.artifacts.policy.${row.key}Description`)}

@@ -826,8 +826,8 @@
 			"licenseFile": "licenses/nexgile-artifact.txt",
 			"source": "nexgile-code packages/ui/src/artifact-app-hooks",
 			"builtFrom": "@nexgile/artifact",
-			"bytes": 4188,
-			"sha256": "e89cf9b7f5ae1d551f2bdb18df9ec135676cf4d3f19d4c94836bf9f5b28f5ddf"
+			"bytes": 4767,
+			"sha256": "751ddc7cf59936a096ccb4e65ada40f327fdd45efd7ce92b14888ceaa92059c0"
 		},
 		{
 			"file": "app/nexgile-artifact.d.ts",
@@ -836,7 +836,7 @@
 			"license": "Apache-2.0",
 			"licenseFile": "licenses/nexgile-artifact.txt",
 			"source": "nexgile-code packages/ui/src/artifact-app-hooks (tsc declarations)",
-			"sha256": "b1e31ae97108ef791596d218468dca3f6b38b4638d78fcb9258dc2fbe1ee406a"
+			"sha256": "a4407ade2841fdbc8ed5d39a2ae18cf7878c4140b9ff3529d152643c7e2b0e7f"
 		}
 	]
 }
