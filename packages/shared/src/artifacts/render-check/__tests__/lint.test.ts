@@ -561,6 +561,17 @@ describe("app artifacts (ART-73)", () => {
 		expect(findings[0]!.text).toContain("in place of the whole app")
 	})
 
+	it("does not repeat React's minified log of an error the page already worded, matched by its code", () => {
+		const minified = "Error: Minified React error #31; visit https://reactjs.org/docs/error-decoder.html?invariant=31&args[]=object for the full message"
+		const events = app({ errors: [{ message: "Objects are not valid as a React child (found: object). Render a field of it instead. (React error #31)", phase: "render" }] })
+		events.console.push(minified, `The app stopped with an error: ${minified}`, "Error: Minified React error #130; visit https://reactjs.org/docs/error-decoder.html?invariant=130")
+		const findings = lintRenders(FOUR(), events)
+
+		expect(findings.map(({ kind }) => kind)).toEqual(["runtime", "console"])
+		expect(findings[1]!.text).toContain("#130")
+		expect(findings[1]!.text).not.toContain("#31;")
+	})
+
 	it("says an uncaught error and a rejection on load are not the error boundary's", () => {
 		const findings = lintRenders(
 			FOUR(),

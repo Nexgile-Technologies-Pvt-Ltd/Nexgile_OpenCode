@@ -57,6 +57,18 @@ export function summarizeStream(body: string): Pick<UpstreamResponse, 'textChars
   return { textChars, toolCalls, ...(finish ? { finish } : {}) }
 }
 
+/**
+ * The body as the provider would get it from the app without the proxy. Pi names the output limit
+ * by the endpoint's address: `max_tokens` for api.deepseek.com, `max_completion_tokens` for an
+ * address it does not know (this proxy's), which DeepSeek ignores. So for DeepSeek the field is
+ * renamed back, and a limit the app sends (a page's `maxTokens`) is the one DeepSeek applies.
+ */
+function forwardedBody(raw: Buffer, body: any, target: string): Uint8Array {
+  if (!/deepseek\.com/.test(target) || !body || typeof body !== 'object' || !('max_completion_tokens' in body) || 'max_tokens' in body) return raw
+  const { max_completion_tokens: limit, ...rest } = body
+  return new TextEncoder().encode(JSON.stringify({ ...rest, max_tokens: limit }))
+}
+
 export async function startRealModelProxy(options: { apiKey: string; target?: string }): Promise<RealModelProxy> {
   const target = (options.target ?? DEEPSEEK_BASE_URL).replace(/\/$/, '')
   const requests: RecordedRequest[] = []
@@ -76,7 +88,7 @@ export async function startRealModelProxy(options: { apiKey: string; target?: st
       const upstream = await fetch(`${target}${path}`, {
         method: req.method,
         headers: { 'content-type': 'application/json', authorization: `Bearer ${options.apiKey}` },
-        body: req.method === 'GET' || req.method === 'HEAD' ? undefined : raw,
+        body: req.method === 'GET' || req.method === 'HEAD' ? undefined : (forwardedBody(raw, body, target) as unknown as BodyInit),
       })
       res.writeHead(upstream.status, { 'content-type': upstream.headers.get('content-type') ?? 'application/json' })
       if (upstream.body) {

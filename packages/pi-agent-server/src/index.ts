@@ -1247,7 +1247,8 @@ async function queryLlm(
         agentDir: ephemeralAgentDir,
         settingsManager: ephemeralSettings,
         systemPromptOverride: ephemeralPromptOverride,
-        extraExtensions: [createRequestBodyExtension(requestBodyContext)],
+        // The caller's maxTokens (call_llm, a page's ai.complete) is sent as the request's output limit
+        extraExtensions: [createRequestBodyExtension(() => ({ ...requestBodyContext(), ...(request.maxTokens ? { maxOutputTokens: request.maxTokens } : {}) }))],
       }),
     };
 

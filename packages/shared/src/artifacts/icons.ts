@@ -25,9 +25,12 @@ export function lucidePascalName(name: string): string {
 let known: Set<string> | undefined
 const knownNames = (): Set<string> => (known ??= new Set([...LUCIDE_ICON_NAMES, ...LUCIDE_ICON_ALIASES].map(lucidePascalName)))
 
-/** True when the kit's Lucide draws an icon for `name` as a page wrote it. */
+/**
+ * True when the kit's Lucide draws an icon for `name` as a page wrote it. Not trimmed, as Lucide does not
+ * trim it: a trailing space is dropped by its name rule, but a leading one stays and finds nothing.
+ */
 export function isLucideIcon(name: string): boolean {
-  return name.trim() !== '' && knownNames().has(lucidePascalName(name.trim()))
+  return name.trim() !== '' && knownNames().has(lucidePascalName(name))
 }
 
 /** Edit distance, cut off once it passes `limit`. */
