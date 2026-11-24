@@ -98,6 +98,7 @@ These are the places where an issue describes something that is not on `main`, o
 | #297 | ART-13: the html artifact guide is summarized: it is over the large-response limit, so the model never reads it whole | closed |
 | #299 | [ART-42 defect] A design's rule findings never reach the agent | closed |
 | #300 | [ART-40 defect] Comments cannot be left on a page, SVG, diagram, whiteboard or dashboard | closed |
+| #302 | [ART-60] Artifact pages in the viewer can reach the network: the frame inherits the app window's policy | open (epic #301) |
 
 ## #234 [ART-01] A document a thread delivers is not shown on its report card
 
@@ -1647,6 +1648,26 @@ What the runs showed: on main the deck is a designed split title slide where the
 | 300.3 | Send now | "Sent to this chat"; the message names the artifact, v1, the chart's element and its text, and says the quoted text is data, not instructions | e2e artifacts-comments |
 | 300.4 | The scripted agent updates the artifact | v2 has the change; the comment shows "Resolved in v2" | e2e artifacts-comments |
 | 300.5 | html, svg, mermaid and whiteboard | Use the same click layer (the fix is in the shared `ArtifactComments.tsx` layer). **Only `data` has an end-to-end test**; the other four types are not covered by a test | gap |
+
+## #302 [ART-60] Artifact pages in the viewer can reach the network: the frame inherits the app window's policy
+
+**Status:** open (epic #301). Linux only. Reproduced on `main` at 3b08005 before the fix: the e2e test below saw 15 requests to the network (five from each of the card, the side panel and the viewer).
+
+**What changes:** an html artifact's frame is a `srcdoc` frame, so it inherited the app window's policy (`img-src … https:`, `connect-src … https: wss:`). The viewer now puts `ARTIFACT_FRAME_CSP` (`packages/shared/src/artifacts/frame-policy.ts`, listed beside `EXPORT_CSP_*`) first in every frame it draws: `PageFrame` (live pages in the viewer, the side panel and a page's own view) and `HtmlArtifactRenderer`'s frame for older versions and chat cards. It is the document's first element, after the doctype, so it is the head's first child even when the page puts an element before its `<head>` tag. It is added in the renderer after the render lease's digest, so leases and grants stay bound to the stored content. The capability bridge and the page bridge are `postMessage`, which the policy does not touch; `stripCapabilityShim` takes the policy out of what a page saves.
+
+| ID | Scenario | Expected result | Test |
+|---|---|---|---|
+| 302.1 | A page that calls `fetch`, makes an `Image`, opens a `WebSocket` and has a CSS `background: url(https://…)`, plus an image before its `<head>` tag, on the chat card, in the side panel and in the viewer | No request leaves the app from any frame; the page's `securitypolicyviolation` listener sees `connect-src` and `img-src` refusals for each of the four; the console shows the policy refusal | e2e artifacts-frame-network › ART-60: an html artifact reaches no network… |
+| 302.2 | The same page uses `kit:chart.js` and `<html lang="en">` | The kit loads in every frame; the page's `<html>` attributes are kept | e2e artifacts-frame-network |
+| 302.3 | The policy | `default-src 'none'`, `connect-src 'none'`, `frame-src 'none'`, `form-action 'none'`, `base-uri 'none'`; scripts and styles only inline and `kit:`; fonts `kit:` and `data:`; pictures and media `data:` and `blob:`; no network source anywhere | unit frame-policy.test.ts › lets in only the page, the kit and data:/blob: pictures and media |
+| 302.4 | Where it goes | After the doctype (and any leading comments), before the page's own `<html>` and `<head>`, and before the capability bridge | unit frame-policy.test.ts › goes first in the document…; › stays ahead of the capability bridge… |
+| 302.5 | A page that saves itself (`artifact.publish`) | The saved version holds neither the viewer's script nor its policy | unit frame-policy.test.ts › stays ahead of the capability bridge, and both are taken out of what the page saves |
+| 302.6 | Corner: the page has a policy of its own | Kept; policies only add up, so it can only tighten the frame | unit frame-policy.test.ts › leaves the page's own policy alone… |
+| 302.7 | Kit pages, capabilities, rows, downloads, project files, render check and exports | Unchanged | e2e artifacts-kit, artifacts-capabilities, artifacts-render-check, artifacts-export |
+
+**Not covered:** a page that navigates its own frame (`location.href = 'https://…'` or a link click inside the frame) is not a request the policy governs; it is not part of this issue.
+
+**Tests:** `apps/electron/e2e/artifacts-frame-network.e2e.ts`, `packages/shared/src/artifacts/__tests__/frame-policy.test.ts`.
 
 ## Edge-case review of Lane A (ART-04, -07, -08, -10, -13, -14, -19, -20, -23, -24, -26, -31, -36, -37, -45, -46, -49)
 
