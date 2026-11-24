@@ -178,6 +178,22 @@ describe('create_artifact', () => {
     expect(events).toEqual([])
   })
 
+  it('with type app returns the app guide, and with a template a starter app\'s TSX, and writes nothing (ART-72)', async () => {
+    const guide = await call(ctxFor(chat), 'create_artifact', { type: 'app' })
+    expect(guide.isError).toBe(false)
+    expect(guide.text).toContain('GUIDE FOR A APP ARTIFACT')
+    expect(guide.text).toContain('## App or html')
+    const starter = await call(ctxFor(chat), 'create_artifact', { type: 'app', template: 'quiz' })
+    expect(starter.isError).toBe(false)
+    expect(starter.text).toContain('STARTER APP quiz')
+    expect(starter.text).toContain('export default function App()')
+    const html = await call(ctxFor(chat), 'create_artifact', { type: 'html', template: 'form-wizard' })
+    expect(html.isError).toBe(true)
+    expect(html.text).toContain('call create_artifact with type "app" and template "form-wizard"')
+    expect(existsSync(join(workspace.rootPath, 'artifacts')) ? readdirSync(join(workspace.rootPath, 'artifacts')) : []).toEqual([])
+    expect(events).toEqual([])
+  })
+
   it('the guide answers for every type, from the bundled docs or a short note without them', async () => {
     for (const type of ARTIFACT_TYPES) {
       const guide = await defaultArtifactQuickstart(type, DOCS_DIR)
@@ -1075,4 +1091,42 @@ describe('the render check of a visual artifact (ART-20)', () => {
     expect(code.json.renderCheck).toBeUndefined()
     expect(asked).toEqual([])
   })
+
+  it('an app is drawn from its built page, linted on its own TSX, and gets one fix pass (ART-73)', async () => {
+    const drawn: string[] = []
+    const clickError = { kind: 'click' as const, text: 'Click error: clicking "Archive" throws "No archive". Each button is clicked once in a fresh load at desktop width; fix its handler (or the render it causes) so a click never ends in an error.' }
+    const renderCheck = {
+      enabled: () => true,
+      seesImages: () => false,
+      checker: async (request: { type: string; content: string }) => {
+        drawn.push(request.content)
+        return { pictures, findings: request.content.includes('No archive') ? [clickError] : [], ms: 12, app: { clicked: 1 } }
+      },
+    }
+    const ctx = ctxFor(chat, { renderCheck })
+    const tsx = `export default function App() {\n  return <main className="ui-container"><button onClick={() => { throw new Error('No archive') }}>Archive</button></main>\n}\n`
+    const v1 = await raw(ctx, 'create_artifact', { type: 'app', name: 'Archive app', description: 'An archive.', icon: 'app', content: tsx.replace('<main', '<main onLoad={() => fetch(\'/x\')}') })
+    expect(drawn[0]).toContain('<div id="root"></div>')
+    expect(v1.json.renderCheck).toContain('Render check of version 1 (drawn at 390 and 1280 px, light and dark): 1 finding.')
+    expect(v1.json.renderCheck).toContain('clicking "Archive" throws "No archive"')
+    expect(v1.json.renderCheck).toContain('That update is the one fix pass')
+    expect(v1.json.check).toContain('Page contract check of version 1: 1 finding.')
+    expect(v1.json.check).toContain('No network: the app uses fetch')
+    const saved = await service.getVersion(workspace, v1.json.id, 1)
+    if ('error' in saved) throw new Error('unreadable')
+    expect(saved.version.check?.lint?.map((finding) => finding.kind)).toEqual(['fetch'])
+
+    // The fix in the same turn is the one pass: what it still finds is reported, not sent back
+    const v2 = await raw(ctx, 'update_artifact', { id: v1.json.id, base: 1, content: tsx, changeNote: 'Keep the network out' })
+    expect(v2.json.check).toBe('Page contract check of version 2: no findings.')
+    expect(v2.json.renderCheck).toContain('This version was your fix pass, so these are reported and not sent back')
+
+    // Clean: the no-findings line says the buttons were clicked
+    const v3 = await raw(ctx, 'update_artifact', { id: v1.json.id, base: 2, content: tsx.replace("throw new Error('No archive')", 'return'), changeNote: 'Archive quietly' })
+    expect(v3.json.renderCheck).toContain('an error as the app loaded or on a click (1 button clicked once each)')
+
+    // A dialog in the app's own code refuses the write, as on a page
+    await expect(raw(ctx, 'update_artifact', { id: v1.json.id, base: 3, content: tsx.replace("throw new Error('No archive')", "confirm('Sure?')"), changeNote: 'Ask first' })).rejects.toThrow('the app calls confirm() on line 2')
+    expect((await service.listVersions(workspace, v1.json.id)).length).toBe(3)
+  }, 60_000)
 })

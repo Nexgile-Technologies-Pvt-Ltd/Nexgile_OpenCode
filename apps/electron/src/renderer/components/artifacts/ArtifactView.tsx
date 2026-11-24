@@ -794,6 +794,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
               to={compare.to}
               onChange={setCompare}
               onBack={() => setCompare(null)}
+              theme={artifactTheme}
             />
           ) : (
             <ArtifactHistory

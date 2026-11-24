@@ -136,6 +136,60 @@ export function appSourceImports(source: string): AppSourceImport[] {
   return found.sort((a, b) => a.at - b.at).map(({ at: _at, ...item }) => item)
 }
 
+/**
+ * The page capability each hook of `@nexgile/artifact` needs (ART-70, #312). `useCapabilityError` needs
+ * none: it only reads what the others were refused.
+ */
+export const APP_HOOK_CAPABILITIES = {
+  useRows: 'db',
+  useRow: 'db',
+  useDownload: 'downloads',
+  useProjectFiles: 'files',
+  // ART-76
+  useAi: 'ai',
+} as const
+
+export type AppHookCapability = (typeof APP_HOOK_CAPABILITIES)[keyof typeof APP_HOOK_CAPABILITIES]
+
+/** The order a page's `nexgile-capabilities` meta names them in (the order of ARTIFACT_CAPABILITIES). */
+const APP_CAPABILITY_ORDER: readonly AppHookCapability[] = ['downloads', 'db', 'files', 'ai']
+
+/** `import … from '@nexgile/artifact'` and `export … from '@nexgile/artifact'`, with what they name. */
+const ARTIFACT_MODULE_IMPORT = /\b(import|export)\s+(type\s+)?([\w$*{}\s,]*?)\s*\bfrom\s*(['"])@nexgile\/artifact\4/g
+
+/**
+ * The page capabilities an app's source asks for, from the hooks it imports from `@nexgile/artifact`
+ * (`useRows`/`useRow` → `db`, `useDownload` → `downloads`, `useProjectFiles` → `files`, `useAi` → `ai`). The compiler
+ * declares them in the built page (`<meta name="nexgile-capabilities">`), so an app never declares one
+ * by hand. A namespace import (`import * as artifact`) or `export *` can reach every hook, so it asks for
+ * all four; a type-only import asks for none. Asking only declares: each use is still asked of the
+ * person at first use, as on an html page.
+ */
+export function appCapabilitiesOf(source: string): AppHookCapability[] {
+  const text = withoutComments(source)
+  const found = new Set<AppHookCapability>()
+  const all = () => APP_CAPABILITY_ORDER.forEach(name => found.add(name))
+  ARTIFACT_MODULE_IMPORT.lastIndex = 0
+  for (let match = ARTIFACT_MODULE_IMPORT.exec(text); match; match = ARTIFACT_MODULE_IMPORT.exec(text)) {
+    if (match[2]) continue
+    const clause = match[3]!.trim()
+    if (/^\*/.test(clause) || /,\s*\*/.test(clause)) {
+      all()
+      continue
+    }
+    const named = /\{([^}]*)\}/.exec(clause)?.[1] ?? ''
+    for (const part of named.split(',')) {
+      const words = part.trim().split(/\s+/)
+      if (words[0] === 'type') continue
+      const name = words[0] as keyof typeof APP_HOOK_CAPABILITIES
+      if (Object.prototype.hasOwnProperty.call(APP_HOOK_CAPABILITIES, name)) found.add(APP_HOOK_CAPABILITIES[name])
+    }
+  }
+  // import('@nexgile/artifact'): every hook is reachable
+  if (/\bimport\s*\(\s*(['"])@nexgile\/artifact\1/.test(text)) all()
+  return APP_CAPABILITY_ORDER.filter(name => found.has(name))
+}
+
 /** The `@style <id>` comment at the top of an app's source (before its first import or code), if any. */
 export function appStyleDirective(source: string): string | undefined {
   // Only leading comments and blank lines count, so a string in the code never picks the style

@@ -8,13 +8,19 @@
  * `self` is set here, in this thread only.
  *
  * Every import is answered from what the parent sent: the kit's app modules (`modules`) by the name the
- * kit gives them (`resolve`). Nothing is read from the file system or the network here.
+ * kit gives them (`resolve`). Nothing is read from the file system or the network here. The app's own
+ * `react/jsx-runtime` (its JSX) is answered by the render check's wrapper of it (ART-73,
+ * `APP_JSX_CHECK_SOURCE`), which calls the kit's.
+ *
+ * After a bundle builds, the app's Tailwind classes are compiled here too (ART-71, `app-tailwind.ts`).
  *
  * Bundled for the app by scripts/build/app-build-worker.ts into `app-build-worker.mjs` beside `main.cjs`.
  */
 import { parentPort, workerData } from 'node:worker_threads'
 import { readFileSync } from 'node:fs'
 import { appImportRefusal } from '@nexgile/shared/artifacts/app-source'
+import { APP_JSX_CHECK_SOURCE, APP_JSX_CHECK_SPECIFIER } from '@nexgile/shared/artifacts/app-check'
+import { compileAppTailwind } from './app-tailwind'
 
 const globals = globalThis as { self?: unknown }
 globals.self ??= globalThis
@@ -45,8 +51,17 @@ export interface AppBuildMessage {
   lineText?: string
 }
 
+/** The Tailwind CSS of a built app (ART-71): `css` is '' when it uses no Tailwind class. */
+export interface AppBuildTailwind {
+  css: string
+  utilities: number
+  ms: number
+  /** Set when Tailwind itself failed: the page is built without its CSS, and the parent logs this. */
+  error?: string
+}
+
 export type AppBuildResponse =
-  | { id: number; ok: true; js: string; imports: string[]; warnings: AppBuildMessage[] }
+  | { id: number; ok: true; js: string; imports: string[]; warnings: AppBuildMessage[]; tailwind: AppBuildTailwind }
   | { id: number; ok: false; errors: AppBuildMessage[] }
 
 export const APP_SOURCE_FILE = 'App.tsx'
@@ -117,6 +132,8 @@ async function build(request: AppBuildRequest): Promise<AppBuildResponse> {
                 const refusal = appImportRefusal(args.path, available)
                 if (refusal) return { errors: [{ text: refusal }] }
                 imports.add(args.path)
+                // ART-73: the app's own JSX goes through the render check's wrapper of the runtime
+                if (args.path === 'react/jsx-runtime') return { path: APP_JSX_CHECK_SPECIFIER, namespace: 'nexgile-jsx' }
               } else if (!available) {
                 // The entry and the kit's own modules import only what the kit answers
                 return { errors: [{ text: `The kit has no module for "${args.path}" (imported by ${args.importer || 'the page'}); the app cannot be built.` }] }
@@ -126,6 +143,7 @@ async function build(request: AppBuildRequest): Promise<AppBuildResponse> {
             })
             b.onLoad({ filter: /.*/, namespace: 'nexgile-entry' }, () => ({ contents: request.entry, loader: 'tsx' }))
             b.onLoad({ filter: /.*/, namespace: 'nexgile-app' }, () => ({ contents: request.source, loader: 'tsx' }))
+            b.onLoad({ filter: /.*/, namespace: 'nexgile-jsx' }, () => ({ contents: APP_JSX_CHECK_SOURCE, loader: 'js' }))
             b.onLoad({ filter: /.*/, namespace: 'kit' }, args => ({ contents: data.modules[args.path]!, loader: 'js' }))
           },
         },
@@ -134,11 +152,21 @@ async function build(request: AppBuildRequest): Promise<AppBuildResponse> {
     const fatal = result.warnings.filter(isFatalWarning)
     if (fatal.length > 0) return { id: request.id, ok: false, errors: fatal.map(messageOf) }
     const js = result.outputFiles?.[0]?.text ?? ''
-    return { id: request.id, ok: true, js, imports: [...imports].sort(), warnings: result.warnings.map(messageOf) }
+    const tailwind = await tailwindOf(request.source)
+    return { id: request.id, ok: true, js, imports: [...imports].sort(), warnings: result.warnings.map(messageOf), tailwind }
   } catch (error) {
     const failure = error as { errors?: Message[] }
     if (Array.isArray(failure.errors) && failure.errors.length > 0) return { id: request.id, ok: false, errors: failure.errors.map(messageOf) }
     return { id: request.id, ok: false, errors: [{ text: error instanceof Error ? error.message : String(error) }] }
+  }
+}
+
+/** Tailwind never stops a build: a failure of its own leaves the page without its CSS, and says why. */
+async function tailwindOf(source: string): Promise<AppBuildTailwind> {
+  try {
+    return await compileAppTailwind(source)
+  } catch (error) {
+    return { css: '', utilities: 0, ms: 0, error: error instanceof Error ? error.message : String(error) }
   }
 }
 

@@ -41,6 +41,7 @@ import {
 } from '@nexgile/shared/artifacts/export-formats'
 import { isExportFormatAllowed, type ArtifactsPolicyState } from '@nexgile/shared/artifacts/policy'
 import { isPageType } from '@nexgile/shared/artifacts/page-types'
+import type { KitReader } from '@nexgile/shared/artifacts/kit'
 import { checkArtifactVersionSecrets } from '@nexgile/shared/artifacts/secret-check'
 import { artifactProjectId } from '@nexgile/shared/artifacts/retention'
 import { sanitizeSvg } from '@nexgile/shared/artifacts/svg'
@@ -310,6 +311,8 @@ export interface ExportArtifactDeps {
   service: Pick<ArtifactService, 'getVersion' | 'readRows'>
   policy: ArtifactsPolicyState
   builders?: ArtifactExportBuilders
+  /** Where the kit files an offline page inlines are read (tests: the kit built from source); the bundled kit by default. */
+  kit?: KitReader
 }
 
 /** The project a Library export goes to, by id or slug: its slug. */
@@ -355,11 +358,11 @@ async function writeNew(dir: string, name: string, bytes: Uint8Array): Promise<s
 }
 
 /** The offline document of a page artifact (html, or an app's built page): its page with read-only rows (ART-46), the kit inlined (ART-09). */
-export async function offlineHtmlDocument(deps: Pick<ExportArtifactDeps, 'workspace' | 'service'>, config: ArtifactConfig, version: number): Promise<string> {
+export async function offlineHtmlDocument(deps: Pick<ExportArtifactDeps, 'workspace' | 'service' | 'kit'>, config: ArtifactConfig, version: number): Promise<string> {
   const { pageHtmlForExport } = await import('./capabilities')
   const html = await pageHtmlForExport(deps.workspace, config.id, version, deps.service)
   const { bundledArtifactKitStore, inlineArtifactKit, kitReaderOf } = await import('@nexgile/shared/artifacts/kit')
-  const withKit = await inlineArtifactKit(html, kitReaderOf(bundledArtifactKitStore()))
+  const withKit = await inlineArtifactKit(html, deps.kit ?? kitReaderOf(bundledArtifactKitStore()))
   const { buildPageExportHtml } = await import('@nexgile/shared/export')
   const { loadPageConfig, readPageDataSnapshot } = await import('@nexgile/shared/pages')
   const page = loadPageConfig(deps.workspace.rootPath, config.id)

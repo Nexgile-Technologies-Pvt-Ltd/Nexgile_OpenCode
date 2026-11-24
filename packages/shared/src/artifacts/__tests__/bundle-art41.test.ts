@@ -74,7 +74,7 @@ describe('writing and reading', () => {
   })
 
   it('offers Publish to Claude for the types that draw as a page', () => {
-    expect(['html', 'doc', 'svg', 'mermaid', 'slides', 'data'].every(isClaudePublishableType)).toBe(true)
+    expect(['html', 'app', 'doc', 'svg', 'mermaid', 'slides', 'data'].every(isClaudePublishableType)).toBe(true)
     expect(['code', 'design', 'sheet', 'whiteboard'].some(isClaudePublishableType)).toBe(false)
   })
 })

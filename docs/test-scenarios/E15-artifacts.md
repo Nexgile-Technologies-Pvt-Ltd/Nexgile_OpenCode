@@ -1841,6 +1841,123 @@ What the runs showed: on main the deck is a designed split title slide where the
 - `apps/electron/e2e/artifacts-app-ui.e2e.ts`
 - `packages/shared/src/artifacts/__tests__/kit-files.test.ts`
 
+## #312 [ART-70] App artifacts keep data: hooks over page capabilities, and rows for apps
+
+**Status:** open (epic #301, wave 3, lane A). Linux only.
+
+**What is on the branch:** `@nexgile/artifact` is a kit module built from `packages/ui/src/artifact-app-hooks/` into `kit:app/nexgile-artifact.mjs` (4.1 KB, imports only `react`) with `kit:app/nexgile-artifact.d.ts`, pinned in the manifest like `@nexgile/ui`. Hooks: `useRows(collection)` (`{ rows, loading, error, readOnly, add, set, update, remove }` over `nexgile.db.watch` and the db writes), `useRow(collection, id)`, `useDownload()` (`{ offer, busy, error }`), `useProjectFiles()` (`{ list, read, readText, available, error }`) and `useCapabilityError()` (`{ code, message, capability, clear }`, the app's last refusal; a closed Save dialog is not kept). They read `window.nexgile` when they run, never at load; writes resolve to `null`/`false` instead of rejecting (an unhandled rejection would show the app's error panel). The compiler (`app-build.ts`) declares the page's `nexgile-capabilities` meta from the hooks the source imports (`appCapabilitiesOf` in `app-source.ts`: `useRows`/`useRow` → `db`, `useDownload` → `downloads`, `useProjectFiles` → `files`; a namespace import or `export *` → all three; only when the build kept the module). `artifact.publish` from an app is refused `unavailable`, pointing at rows. `read_rows`/`write_rows` already took page types (ART-65); their descriptions now name apps. The render check reads the built page, so its rows-on-load note (ART-46) applies to apps with `db`; #315 installs the check's stub for every app page.
+
+| ID | Acceptance criterion or corner | Test |
+|---|---|---|
+| 312.1 | e2e: a to-do app with `useRows` asks once at the first write, keeps rows across reload, shows rows written by `write_rows` | ✅ e2e `artifacts-app-data.e2e.ts` (fixture `fixtures/artifacts/app-todo.tsx`; passed on Linux with #310's viewer branch merged locally, since it needs that viewer; Don't allow is set through `setArtifactCapabilityGrant` because the viewer shows no Permissions tab for apps yet) |
+| 312.2 | e2e: `useDownload` offers a CSV; `useProjectFiles` lists the folder and never returns `.env` or `keys/` | ✅ e2e `artifacts-app-data.e2e.ts` (CSV saved through the Save dialog; listing has `README.md`, no `.env`, nothing under `keys/`); unit `app-capabilities.test.ts` › refuses artifact.publish with a pointer to rows, and lists files without secrets |
+| 312.3 | Unit: each hook in a page with no `window.nexgile` returns its read-only state | ✅ unit `packages/ui/src/artifact-app-hooks/__tests__/hooks.test.ts` › gives each hook its read-only state… (Chromium; also a bridge with only `db`, as the render check's stub) |
+| 312.4 | Existing ART-45 and ART-46 tests pass unchanged | ✅ e2e `artifacts-capabilities.e2e.ts` (4 tests, Linux, xvfb); unit `rows.test.ts`, `capabilities.test.ts` |
+| 312.5 | The compiler declares capabilities from the hooks imported; none for an app without hooks or with an unused import | ✅ unit `app-capabilities.test.ts` › appCapabilitiesOf…; › the built page declares what the hooks need |
+| 312.6 | The built app with the viewer's real script, in a sandboxed frame offline: rows drawn, nothing written on load, a write and a rows push redraw it; an export draws the kept rows and says read-only | ✅ unit `app-capabilities.test.ts` › the to-do app in a sandboxed frame… |
+| 312.7 | Server: an app's rows are read unasked, written after one consent; `write_rows`/`read_rows` take it; `artifact.publish` refused `unavailable` naming rows; its export keeps rows read-only | ✅ unit `app-capabilities.test.ts` › an app on the server… |
+| 312.8 | A refusal is the hook's `error` and `useCapabilityError()`; a call that works clears it; a watch the viewer refuses is an error, not loading forever | ✅ unit `hooks.test.ts` › makes a refusal the hook's error…; › shows a watch the viewer refused… |
+| 312.9 | The kit module: in the manifest with its sha256, imports only React, answers `@nexgile/artifact` | ✅ unit `kit-files.test.ts` › the app libraries (six modules) |
+
+**Tests that name this issue**
+
+- `packages/ui/src/artifact-app-hooks/__tests__/hooks.test.ts`
+- `packages/server-core/src/artifacts/__tests__/app-capabilities.test.ts`
+- `packages/shared/src/artifacts/__tests__/kit-files.test.ts`
+- `apps/electron/e2e/artifacts-app-data.e2e.ts`
+
+## #313 [ART-71] Tailwind classes in app artifacts (spike, then build)
+
+**Status:** open (epic #301, wave 3, lane C). Linux only.
+
+**Spike (measured in this container, Tailwind 4.1.18, a 404-line Tailwind-only app):** (a) Tailwind v4's own `compile()` at build time, from the class names in the TSX: 10 to 20 ms per build once warm (40 to 55 ms the first time in a process), 28.9 KB of CSS (4.8 KB gzipped), 32 KB with the reset. (b) A prebuilt subset in the kit: every base utility is 4.6 MB (1.5 MB without the fixed palette); the fixture's own 179 classes with hover, focus-visible, sm, md, lg and dark are 190 KB; and a subset misses every class and arbitrary value it did not ship. Chosen: (a). The `tailwindcss` package is plain JavaScript with no dependencies and is bundled into `app-build-worker.mjs`; Tailwind's native scanner (`@tailwindcss/oxide`) is not used (the compiler reads the candidates from the app's string literals), so nothing is packaged per platform.
+
+**What is on the branch:** shared `artifacts/app-tailwind.ts` (browser-safe): `APP_TAILWIND_COLORS` and the font, radius and shadow values that point Tailwind's theme at the style tokens (`@theme inline reference`, so no theme variable of those names is written), the `dark:` variant (system preference unless `data-theme="light"`, or `data-theme="dark"`), `appTailwindCandidates` (words of string and template literals; text between JSX tags is not read) and `styleTextOf`. server-core `artifacts/app-tailwind.ts` `compileAppTailwind` runs in the compiler's worker after the bundle builds (a fresh compiler per app; Tailwind's theme.css and preflight.css bundled as text; the reset only when the app made a utility, in `@layer base`). `appPageShell` puts the CSS in `<style data-nexgile-tailwind>` after `kit:ui.css`, utilities in no layer so they beat `ui.css` at equal specificity. A Tailwind failure never stops a build (logged, page without its CSS). `scripts/build/app-build-worker.ts` loads `with { type: 'text' }` imports for esbuild.
+
+| ID | Acceptance criterion or corner | Test |
+|---|---|---|
+| 313.1 | Spike write-up with measurements on the PR | PR description; the numbers above |
+| 313.2 | A fixture app styled only with Tailwind classes renders correctly in light and dark and in 3 styles | ✅ unit `app-tailwind.test.ts` › the fixture app drawn in three styles… (Studio, Midnight, Bold × 390/1280 px × light/dark through the render check's measure and lint: no finding; the primary button, card, border, radius, muted text and fonts equal the style's tokens; `dark:`; `p-5` and `mt-3` over `ui.css`; the reset; no network). Fixture `apps/electron/e2e/fixtures/artifacts/app-tailwind.tsx` |
+| 313.3 | Build time added under 1 s for a 400-line app; CSS added under 60 KB | ✅ unit `app-tailwind.test.ts` › compiles a 400-line Tailwind app in under 1000 ms and 60 KB (6 to 9 ms, 28.9 KB here) |
+| 313.4 | An app with no Tailwind class gets no CSS; prose does not turn utilities on | ✅ unit `app-tailwind.test.ts` › adds nothing to an app that uses no Tailwind class; › does not read text between JSX tags |
+| 313.5 | `dark:` follows `data-theme="dark"` as well as the system preference | ✅ unit `app-tailwind.test.ts` › follows data-theme="dark"… |
+| 313.6 | A `</style` from an arbitrary value cannot end the style element | ✅ unit `app-tailwind.test.ts` › keeps a "</style"… |
+| 313.7 | The bundled worker runs Tailwind under plain Node 22 | Checked by hand: `bun scripts/build/app-build-worker.ts <dir>` then a worker started from the `.mjs` under Node 22 built a Tailwind app (6 utilities, 68 ms cold). macOS and Windows not run (no CI) |
+| 313.8 | The guide says when to use Tailwind classes and when `@nexgile/ui` | `resources/docs/artifact-types/app.md` › Tailwind classes |
+
+**Tests that name this issue**
+
+- `packages/server-core/src/artifacts/__tests__/app-tailwind.test.ts`
+
+## #314 [ART-72] The agent makes apps: the app guide, five starter apps, and when to choose app or html
+
+**Status:** open (epic #301). The guide is `apps/electron/resources/docs/artifact-types/app.md` (about 11 KB; the quickstart with its header about 11 KB, under the 25 KB a guide may be). The starters are `artifact-templates/<id>.tsx` (`tool-calculator`, `tool-tracker`, `dashboard-interactive`, `quiz`, `form-wizard`), listed in `packages/shared/src/artifacts/app-starters.ts` and under `apps` in `artifact-templates/catalog.json`; `create_artifact { type: "app", template }` returns one. The when-to table's app row and the rules line say app for a page people use, html for one they read, data for numbers on a schedule; while `app` is not an allowed type both fall back to html. `@nexgile/artifact` (ART-70) is not in the kit yet, so the guide says so and the tracker starter keeps its items in React state.
+
+| ID | Acceptance criterion | Test |
+|---|---|---|
+| 314.1 | `create_artifact { type: "app" }` returns the guide; with `template` a starter's TSX; nothing is written. | ✅ unit `guides.test.ts` › returns a starter app's TSX for type app and template…; `tool-callbacks.test.ts` › with type app returns the app guide, and with a template a starter app's TSX, and writes nothing (ART-72) |
+| 314.2 | Each of the five starters builds with the app compiler and its render check has no finding. | ✅ unit `packages/server-core/src/artifacts/__tests__/app-starters.test.ts` (type-check against `kit:app/nexgile-ui.d.ts`; `buildAppArtifact`; the render check's own measure and lint at 390 and 1280 px, light and dark, in the starter's style and a second one, no request; `NEXGILE_APP_STARTER_ALL_STYLES=1` draws all twelve) |
+| 314.3 | Each starter does what it is for. | ✅ unit `app-starters.test.ts` › the starter apps work when used (a slider changes the result; the add dialog checks its title and adds; search and status filter; the region filter and the comparison series; a quiz to its score and back; a form step refuses an empty field) |
+| 314.4 | The guide's routing, starters, exact library versions, rules and three examples; its first example builds. | ✅ unit `guides.test.ts` › the app guide says when to choose app…; `app-starters.test.ts` › the app guide's first example builds |
+| 314.5 | The system prompt routes a page people use to app, a page to read to html, refreshing numbers to data; html while app is not allowed; within the prompt budgets. | ✅ unit `artifacts-section.test.ts` › an app or tool asked for is an app when it is used…; `system.test.ts` budgets |
+| 314.6 | Fake-LLM e2e: the guide reaches the model on both backends. | ○ not run here (needs the desktop app) |
+| 314.7 | Live model, 10 runs each: tool prompts make an app 9 of 10 times; "Write up yesterday's outage for the team" still makes html. | ○ not run here (needs a live model) |
+
+**Tests that name this issue**
+
+- `packages/server-core/src/artifacts/__tests__/app-starters.test.ts`
+- `packages/shared/src/artifacts/__tests__/guides.test.ts`
+- `packages/shared/src/prompts/__tests__/artifacts-section.test.ts`
+- `packages/server-core/src/artifacts/__tests__/tool-callbacks.test.ts`
+
+## #316 [ART-74] Export, share, publish and compare app artifacts
+
+**Status:** open (epic #301). Export of an app (html, pdf, `.tsx`) was on main from ART-65/ART-70; this issue adds Publish to Claude, the built page in a shared copy, the rebuild on a newer kit and the compare previews.
+
+| ID | Acceptance criterion | Test |
+|---|---|---|
+| 316.1 | Each export format of an app opens and works offline: HTML in a fresh browser with the network blocked (the app runs, nothing asked outside), PDF has a page, `.tsx` is the source. | ✅ e2e `artifacts-app-share.e2e.ts` (Electron window, network blocked); ✅ unit `app-share-export.test.ts` › the exported HTML runs in a fresh browser with the network blocked (Chromium, `offline` context, every request aborted) |
+| 316.2 | Exported HTML keeps the export CSP, inlines the kit and keeps rows read-only; PDF prints that same page. | ✅ unit `app-share-export.test.ts` › HTML is the built page, offline…; › PDF prints the same page… |
+| 316.3 | The policy's format list and the secret check cover html, pdf and `.tsx`. | ✅ unit `app-share-export.test.ts` › the policy and the secret check cover every format |
+| 316.4 | Publish to Claude of an app produces the same page as the HTML export; the menu offers it for an app (disabled without a Claude account, with the reason). | ✅ unit `app-share-export.test.ts` › publishes the page the HTML export writes, byte for byte; ✅ e2e `artifacts-app-share.e2e.ts`; `artifact-app-type.test.ts` lists `ARTIFACT_CLAUDE_PUBLISH_TYPES` as knowing app |
+| 316.5 | A shared app carries its TSX, its built page and the kit versions it was built against; a round trip keeps every version and its build. | ✅ unit `app-share-export.test.ts` › carries the TSX…; › a round trip keeps every version and its build; ✅ e2e `artifacts-app-share.e2e.ts` (two profiles, v1 and v2 builds equal the sender's) |
+| 316.6 | An import builds again when this kit is newer, and keeps the shipped build when that build fails; an equal kit keeps the shipped build without building; a file with no build is built here. | ✅ unit `app-share-export.test.ts` › builds again with a newer kit…; › an equal kit keeps the page as it came…; `isNewerAppKit` cases |
+| 316.7 | A shipped page holding a key is refused and nothing is opened; an app whose version holds a key is not sent. | ✅ unit `app-share-export.test.ts` |
+| 316.8 | Compare of an app shows the TSX diff and both built previews, each running its own version; axe finds nothing serious, light and dark. | ✅ e2e `artifacts-app-share.e2e.ts` |
+| 316.9 | macOS and Windows. | ○ not run here (Linux only; CI is blocked by the organisation's billing) |
+
+**Tests that name this issue**
+
+- `packages/server-core/src/artifacts/__tests__/app-share-export.test.ts`
+- `apps/electron/e2e/artifacts-app-share.e2e.ts`
+- `apps/electron/src/main/__tests__/artifact-app-type.test.ts`
+- `packages/shared/src/artifacts/__tests__/bundle-art41.test.ts`
+
+## #318 [ART-76] Pages ask the AI model: the `ai` capability, `nexgile.ai.complete` and `useAi()`
+
+**Status:** open (epic #301). `ai` is a fifth page capability (`ARTIFACT_CAPABILITIES`), declared like the others and asked once per artifact. `await nexgile.ai.complete({ prompt, system?, maxTokens? })` answers `{ text }`; the app hook is `useAi()` in `@nexgile/artifact`. The main process asks the model with `queryLlm` only (no tools, files, web or history): on the connection of the chat that made the artifact while it is loaded, else on the workspace's default connection. The page's prompt goes in `<page_request>` and its `system` in `<page_instructions>`, both as data under a fixed system prompt. Limits are in `packages/shared/src/artifacts/ai.ts` (prompt and system together 32 KB, `maxTokens` 4,000, 10 a minute, 200 a day per artifact) and the organisation can set each one (`artifacts.ai.maxPromptBytes`, `.maxTokens`, `.perMinute`, `.perDay`). The day's count and each call's tokens are kept with the artifact (`aiUsage`) and shown in Permissions. Settings → Artifacts → "AI in pages" turns it off (`artifacts.ai`); a managed capability list without `ai` locks it off.
+
+| ID | Acceptance criterion | Test |
+|---|---|---|
+| 318.1 | `ai` is a capability: declared in the meta tag or by importing `useAi`, asked once, refusable, listed in Permissions with Reset. | ✅ unit `ai-capability.test.ts` › is asked once…; is refused unasked when the page did not declare it…; `app-capabilities.test.ts` › useAi declares ai; e2e `artifacts-ai.e2e.ts` › asks once… |
+| 318.2 | The page gets only `{ text }`; the request carries the page's text as data and no tools. | ✅ unit `ai-capability.test.ts`; e2e `artifacts-ai.e2e.ts` (the fake model's request has `<page_request>`, `<page_instructions>` and no tools) |
+| 318.3 | Limits: prompt size, `maxTokens`, a minute, a day; a credential in the prompt is refused; past a limit `rate_limited`; the day survives a restart. | ✅ unit `ai.test.ts`, `ai-capability.test.ts` › checks what the page sends…; takes at most the minute's calls…; takes at most the day's calls…; e2e (fourth call with `perMinute: 3` answers `rate_limited`) |
+| 318.4 | The organisation sets the limits; a policy without `ai` hides it and rejects with `disabled`, before any question. | ✅ unit `policy.test.ts` › ai in pages (ART-76); `ai-capability.test.ts` › is refused with disabled…; e2e `artifacts-ai.e2e.ts` › org policy without ai… (Permissions hides the row, Settings row off and locked) |
+| 318.5 | No key, token, base URL, host or connection name reaches the frame: not in the window, the page's HTML or any message; a model error is answered `failed` with none of its words. | ✅ unit `ai-capability.test.ts` › answers a model error with failed…; e2e `artifacts-ai.e2e.ts` (reads the frame's window, HTML and every message) |
+| 318.6 | Each call is counted with its tokens and shown in Permissions; a duplicate starts with none. | ✅ unit `ai-capability.test.ts` › keeps each call's tokens…; e2e (`artifact-ai-usage` shows 3 calls and the token counts) |
+| 318.7 | No model, an exported or kept page, or a call past its time: `unavailable` or `failed`, never a hang. | ✅ unit `ai-capability.test.ts` › answers unavailable where no model can be asked; stops a call that runs past its time. The shim's `unavailable` for a kept or exported page has no test of its own. |
+| 318.8 | `useAi()` in an app: `complete` with an object or a string, `busy`, `error`, `available`. | ✅ unit `packages/ui/src/artifact-app-hooks/__tests__/hooks.test.ts` (Chromium); e2e `artifacts-ai.e2e.ts` (an app using `useAi`) |
+| 318.9 | The html and app guides say how, with one example each; the app example builds; the html quickstart stays under 25 KB. | ✅ unit `guides.test.ts`, `app-starters.test.ts` |
+
+**Tests that name this issue**
+
+- `packages/shared/src/artifacts/__tests__/ai.test.ts`
+- `packages/shared/src/artifacts/__tests__/policy.test.ts`
+- `packages/server-core/src/artifacts/__tests__/ai-capability.test.ts`
+- `packages/server-core/src/artifacts/__tests__/app-capabilities.test.ts`
+- `packages/ui/src/artifact-app-hooks/__tests__/hooks.test.ts`
+- `apps/electron/e2e/artifacts-ai.e2e.ts`
+
 ## Edge-case review of Lane A (ART-04, -07, -08, -10, -13, -14, -19, -20, -23, -24, -26, -31, -36, -37, -45, -46, -49)
 
 **Status:** done on Linux. Inputs a model or a page can really send, beyond each issue's own rows. Units `packages/server-core/src/artifacts/__tests__/edge-cases.test.ts`, `trust.test.ts` and `contract-lint.test.ts`; e2e `apps/electron/e2e/artifacts-render-check-hostile.e2e.ts`. Each row marked **fixed** failed before this review.
@@ -1876,3 +1993,36 @@ What the runs showed: on main the deck is a designed split title slide where the
 | A.27 | Thumbnails and PDFs of the dialog, print, navigating, popup, unload and large pages | Made, no dialog, no window left | ✅ e2e |
 
 Observed, not changed: an `update_artifact` whose content equals the current version still makes a new version (History shows a version with no change).
+
+## #315 [ART-73] Render check and lint for app artifacts: runtime errors, an empty root, and one fix pass
+
+**Status:** open (epic #301, wave 3, lane A). Linux only; CI did not run (organisation billing), checks run locally.
+
+**What is on the branch:** the built page's entry keeps each error it reports in `window.__nexgileAppErrors` as `{ message, phase }` (`render` for the error boundary, `error`, `rejection`); the `nexgile-app-error/v1` message the viewer reads is unchanged (agreed with ART-68, #310). The compiler answers the app's own `react/jsx-runtime` with a small wrapper (`packages/shared/src/artifacts/app-check.ts` `APP_JSX_CHECK_SOURCE`) that gives React's development advice (a list without keys, duplicate keys, a controlled field with no `onChange`) into `window.__nexgileAppWarnings`, a list only the check's window defines, so in the viewer it only calls React. The check's window (`apps/electron/src/main/artifact-render-check.ts`) reads the app after each load (`READ_APP_STATE`), installs the rows stub in every app page, and at 1280 px loads the app once more and clicks each button once (`CLICK_BUTTONS`; at most 60 buttons and 5 s; disabled, hidden and form-submitting buttons skipped), after the row writes are read. The lint (`render-check/lint.ts`) adds `runtime`, `click` and `react` findings, says "Empty app" for an empty `#root`, and drops the console lines an app error already wrote. The page contract lint of an app runs on its TSX (`lintAppContract`: dialogs refuse the write; printing, network, self-started downloads, hash paths and network images are advice); the result's check and render check keep the one fix pass.
+
+**Measured (Linux container):** in Chromium (the unit test) the check of a 400-line app takes about 1.9 s in all, its longest step about 0.6 s (the step limit is 10 s), 24 buttons clicked. In the real check window (Electron's `runArtifactRenderCheck`, bundled on its own and run under xvfb) the same app took 3.7 s with four pictures; the five fixtures and the `@nexgile/ui` showcase gave exactly the findings of rows 315.1 to 315.5.
+
+| ID | Acceptance criterion or corner | Test |
+|---|---|---|
+| 315.1 | Fixture app that throws on load: its finding and no other | ✅ unit `apps/electron/src/main/__tests__/artifact-render-check-app.test.ts` › says that the app stopped with an error as it loaded, and nothing else (Chromium; fixtures in `app-check-fixtures.ts`) |
+| 315.2 | Fixture app that renders nothing: its finding and no other | ✅ same file › says that #root is empty when the app renders nothing, and nothing else |
+| 315.3 | Fixture app that throws on a click: its finding and no other, naming the button | ✅ same file › names the button whose click throws, and nothing else |
+| 315.4 | Fixture app with a key warning: its finding and no other | ✅ same file › gives React's key advice for a list without keys, and nothing else |
+| 315.5 | A clean fixture app has no finding at either width or theme | ✅ same file › finds nothing in a clean app…; › finds nothing in the @nexgile/ui showcase |
+| 315.6 | The check of a 400-line app finishes within the existing step timeout | ✅ same file › checks a 400-line app with every step within 10 s (timed in the log) |
+| 315.7 | Rows written during the first render are named; rows a click writes are not | ✅ same file › notes rows an app writes as it renders, not those a click writes |
+| 315.8 | A controlled input with no `onChange` gives advice | ✅ same file › advises on an input with a value and no onChange |
+| 315.9 | The lint: each app kind, grouping, console lines not repeated, empty root, no design finding on the error panel | ✅ unit `packages/shared/src/artifacts/render-check/__tests__/lint.test.ts` › app artifacts (ART-73) |
+| 315.10 | The page contract lint on the app's own code, with the page rules that do not apply turned off; a dialog refuses the write | ✅ unit `packages/server-core/src/artifacts/__tests__/contract-lint.test.ts` › the page contract of an app (ART-73) |
+| 315.11 | The agent gets the findings with one fix pass (render check and contract check) | ✅ unit `tool-callbacks.test.ts` › an app is drawn from its built page, linted on its own TSX, and gets one fix pass (ART-73) |
+| 315.12 | The built page keeps errors with their phase, posts the same message as before, and the JSX wrapper is silent in the viewer | ✅ unit `app-build.test.ts` › what the built page keeps for the render check (ART-73) |
+| 315.13 | The same in the real Electron check window | ✅ run by hand: `artifact-render-check.ts` bundled with a small entry and run in Electron under xvfb on the built fixtures (clean: none, 2 clicks; load: runtime; empty: empty; click: click; keys: react; 400-line: none, 24 clicks, 3.7 s; showcase: none, 8 clicks). Not an automated test |
+| 315.14 | Chat, project chat, threads and scheduled runs | The four places share `tool-callbacks.ts` and the one installed checker, so they get the same check; not run per place here (ART-75, #317, runs them with a live model) |
+
+**Tests that name this issue**
+
+- `apps/electron/src/main/__tests__/artifact-render-check-app.test.ts`
+- `packages/shared/src/artifacts/render-check/__tests__/lint.test.ts`
+- `packages/server-core/src/artifacts/__tests__/contract-lint.test.ts`
+- `packages/server-core/src/artifacts/__tests__/tool-callbacks.test.ts`
+- `packages/server-core/src/artifacts/__tests__/app-build.test.ts`

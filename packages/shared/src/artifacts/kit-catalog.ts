@@ -210,6 +210,18 @@ export const ARTIFACT_KIT_APP_LIBRARIES = {
     license: 'Apache-2.0',
     licenseFile: 'licenses/nexgile-ui.txt',
   },
+  // ART-70 (#312): hooks over the page capabilities (rows, downloads, project files). Built from
+  // packages/ui/src/artifact-app-hooks; imports only react from outside itself.
+  artifact: {
+    name: 'Nexgile artifact hooks for apps',
+    version: '1.0.0',
+    package: '@nexgile/artifact',
+    source: 'packages/ui/src/artifact-app-hooks/index.ts',
+    files: ['app/nexgile-artifact.mjs', 'app/nexgile-artifact.d.ts'],
+    imports: ['@nexgile/artifact'],
+    license: 'Apache-2.0',
+    licenseFile: 'licenses/nexgile-artifact.txt',
+  },
 } as const satisfies Record<string, ArtifactKitAppLibrary>
 
 /** The kit module that answers an app's import of `name`, or undefined when the kit has none for it. */
@@ -218,6 +230,19 @@ export function artifactKitAppModuleOf(name: string): string | undefined {
     if ((library.imports as readonly string[]).includes(name)) return library.files[0]
   }
   return undefined
+}
+
+/**
+ * The version of each kit file an app's build bundles (`app/react.mjs` → `18.3.1`): what a shared
+ * app records it was built against, so the app that opens it can tell whether its kit is newer
+ * (ART-74, #316).
+ */
+export function artifactKitAppVersions(): Record<string, string> {
+  const versions: Record<string, string> = {}
+  for (const library of Object.values(ARTIFACT_KIT_APP_LIBRARIES)) {
+    for (const file of library.files) if (file.endsWith('.mjs')) versions[file] = library.version
+  }
+  return versions
 }
 
 /** One line naming each app library and its exact version, for the guides. */

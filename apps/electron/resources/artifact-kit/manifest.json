@@ -817,6 +817,26 @@
 			"licenseFile": "licenses/nexgile-ui.txt",
 			"source": "nexgile-code packages/ui/src/artifact-app-ui (tsc declarations)",
 			"sha256": "ca18c8464d1a99c5addc668c5890b7d483502e8263aca24eb4cdf95edefef3df"
+		},
+		{
+			"file": "app/nexgile-artifact.mjs",
+			"name": "Nexgile artifact hooks for apps (ES module for app artifacts)",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"licenseFile": "licenses/nexgile-artifact.txt",
+			"source": "nexgile-code packages/ui/src/artifact-app-hooks",
+			"builtFrom": "@nexgile/artifact",
+			"bytes": 4767,
+			"sha256": "751ddc7cf59936a096ccb4e65ada40f327fdd45efd7ce92b14888ceaa92059c0"
+		},
+		{
+			"file": "app/nexgile-artifact.d.ts",
+			"name": "Nexgile artifact hooks for apps (types for app artifacts)",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"licenseFile": "licenses/nexgile-artifact.txt",
+			"source": "nexgile-code packages/ui/src/artifact-app-hooks (tsc declarations)",
+			"sha256": "a4407ade2841fdbc8ed5d39a2ae18cf7878c4140b9ff3529d152643c7e2b0e7f"
 		}
 	]
 }

@@ -11,6 +11,9 @@
  *   provenance (session ids), the owner, the person's capability grants, references or data-store
  *   credentials;
  * - `content`: the version's content;
+ * - `built.html`: an app's built page of that version (ART-74, #316), with `manifest.json`'s
+ *   `appKit` naming the kit's app libraries it was built against, so the receiver can tell whether
+ *   its own kit is newer and the app should be built again;
  * - `data/snapshot.json`: a data artifact's series, when it has any.
  *
  * Reading refuses anything else: a file over the size limit, a zip that is not one of these, an
@@ -43,6 +46,7 @@ const ENTRY = {
   record: 'artifact.json',
   content: 'content',
   snapshot: 'data/snapshot.json',
+  built: 'built.html',
 } as const
 
 const KNOWN_ENTRIES = new Set<string>(Object.values(ENTRY))
@@ -84,6 +88,11 @@ export interface ArtifactBundleManifest {
   from?: string
   /** Kit files the content names (`kit:chart.js`): the receiving app serves its own copy. */
   kit: string[]
+  /**
+   * An app's bundle (ART-74): the version of each of the kit's app libraries (`app/react.mjs` →
+   * `18.3.1`) its `built.html` was built against.
+   */
+  appKit?: Record<string, string>
 }
 
 /** A bundle read back. */
@@ -93,6 +102,8 @@ export interface ArtifactBundle {
   content: string
   /** A data artifact's `data/snapshot.json`, parsed. */
   snapshot?: unknown
+  /** An app's built page of the version sent (ART-74). */
+  builtPage?: string
 }
 
 export type ArtifactBundleErrorCode = 'too_large' | 'not_a_bundle' | 'unsafe_path' | 'malformed' | 'unsupported'
@@ -137,6 +148,8 @@ export interface BuildArtifactBundleInput {
   sentAt: string
   from?: string
   snapshot?: unknown
+  /** An app's built page and the kit's app libraries it was built against (ART-74). */
+  built?: { html: string; appKit: Record<string, string> }
 }
 
 /** The zip's bytes. */
@@ -146,7 +159,8 @@ export function buildArtifactBundle(input: BuildArtifactBundleInput): Uint8Array
     formatVersion: ARTIFACT_BUNDLE_FORMAT_VERSION,
     sentAt: input.sentAt,
     ...(input.from?.trim() ? { from: input.from.trim() } : {}),
-    kit: artifactKitReferences(input.content),
+    kit: artifactKitReferences(input.built ? `${input.content}\n${input.built.html}` : input.content),
+    ...(input.built ? { appKit: input.built.appKit } : {}),
   }
   const files: Record<string, Uint8Array> = {
     [ENTRY.manifest]: strToU8(JSON.stringify(manifest, null, 2)),
@@ -154,6 +168,7 @@ export function buildArtifactBundle(input: BuildArtifactBundleInput): Uint8Array
     [ENTRY.content]: strToU8(input.content),
   }
   if (input.snapshot !== undefined) files[ENTRY.snapshot] = strToU8(JSON.stringify(input.snapshot))
+  if (input.built) files[ENTRY.built] = strToU8(input.built.html)
   return zipSync(files, { level: 6 })
 }
 
@@ -177,13 +192,59 @@ function readManifest(value: unknown): ArtifactBundleManifest {
   }
   if (!isText(value.sentAt, 64)) throw new ArtifactBundleError('malformed', 'The file does not say when it was sent.')
   const kit = Array.isArray(value.kit) ? value.kit.filter((file): file is string => isText(file, 200)) : []
+  const appKit = readAppKit(value.appKit)
   return {
     format: ARTIFACT_BUNDLE_FORMAT,
     formatVersion: value.formatVersion,
     sentAt: value.sentAt,
     ...(isText(value.from, 200) && value.from.trim() ? { from: value.from.trim() } : {}),
     kit,
+    ...(appKit ? { appKit } : {}),
   }
+}
+
+/** `appKit`: at most 32 kit paths, each with a version of digits and dots; anything else is left out. */
+function readAppKit(value: unknown): Record<string, string> | undefined {
+  if (!isObject(value)) return undefined
+  const kit: Record<string, string> = {}
+  for (const [file, version] of Object.entries(value).slice(0, 32)) {
+    if (isText(file, 200) && /^[A-Za-z0-9._/-]+$/.test(file) && !file.split('/').some((part) => part === '..' || part === '.' || part === '') && typeof version === 'string' && /^\d+(\.\d+){0,3}$/.test(version)) kit[file] = version
+  }
+  return Object.keys(kit).length > 0 ? kit : undefined
+}
+
+/** `1.10.0` against `1.9.2`: negative when `a` is older, 0 when equal, positive when newer. */
+function compareKitVersions(a: string, b: string): number {
+  const left = a.split('.').map(Number)
+  const right = b.split('.').map(Number)
+  for (let i = 0; i < Math.max(left.length, right.length); i++) {
+    const diff = (left[i] ?? 0) - (right[i] ?? 0)
+    if (diff !== 0) return diff
+  }
+  return 0
+}
+
+/**
+ * Whether the kit here is newer than the one a shared app was built against (ART-74): at least one
+ * of its app libraries is a later version, and none an earlier one. A library only one side has
+ * counts as newer here when this side has it. Equal, older or mixed kits keep the shipped build.
+ */
+export function isNewerAppKit(here: Readonly<Record<string, string>>, built: Readonly<Record<string, string>> | undefined): boolean {
+  if (!built) return false
+  let newer = false
+  for (const file of new Set([...Object.keys(here), ...Object.keys(built)])) {
+    const mine = here[file]
+    const theirs = built[file]
+    if (mine === undefined) return false
+    if (theirs === undefined) {
+      newer = true
+      continue
+    }
+    const diff = compareKitVersions(mine, theirs)
+    if (diff < 0) return false
+    if (diff > 0) newer = true
+  }
+  return newer
 }
 
 function readComments(value: unknown): ArtifactBundleComment[] | undefined {
@@ -277,16 +338,29 @@ export function readArtifactBundle(bytes: Uint8Array): ArtifactBundle {
   }
   const snapshotBytes = files[ENTRY.snapshot]
   const snapshot = snapshotBytes ? parseJson(snapshotBytes, 'data') : undefined
-  return { manifest, record, content, ...(snapshot !== undefined ? { snapshot } : {}) }
+  // ART-74: an app's built page travels beside its TSX; any other type's is ignored
+  const builtBytes = record.type === 'app' ? files[ENTRY.built] : undefined
+  let builtPage: string | undefined
+  if (builtBytes) {
+    if (builtBytes.byteLength > ARTIFACT_LIMITS.maxVersionBytes) {
+      throw new ArtifactBundleError('too_large', `This shared app's built page is over ${ARTIFACT_LIMITS.maxVersionBytes / 1024 / 1024} MB.`)
+    }
+    try {
+      builtPage = new TextDecoder('utf-8', { fatal: true }).decode(builtBytes)
+    } catch {
+      throw new ArtifactBundleError('malformed', "This shared app's built page is not text.")
+    }
+  }
+  return { manifest, record, content, ...(snapshot !== undefined ? { snapshot } : {}), ...(builtPage !== undefined ? { builtPage } : {}) }
 }
 
 /**
  * The types Publish to Claude offers (ART-41): each is drawn to one standalone HTML page first
- * (an html artifact's offline page, a doc's document, a drawing, a deck's slides as pictures, a
- * dashboard's tiles). The rest (code, design, sheet, whiteboard) are not offered. `app` is not
- * offered yet: ART-74 (#316) decides whether its built page is published.
+ * (an html artifact's offline page, an app's built page as its HTML export writes it (ART-74), a
+ * doc's document, a drawing, a deck's slides as pictures, a dashboard's tiles). The rest (code,
+ * design, sheet, whiteboard) are not offered.
  */
-export const ARTIFACT_CLAUDE_PUBLISH_TYPES = ['html', 'doc', 'svg', 'mermaid', 'slides', 'data'] as const satisfies readonly ArtifactType[]
+export const ARTIFACT_CLAUDE_PUBLISH_TYPES = ['html', 'app', 'doc', 'svg', 'mermaid', 'slides', 'data'] as const satisfies readonly ArtifactType[]
 
 export function isClaudePublishableType(type: string): boolean {
   return (ARTIFACT_CLAUDE_PUBLISH_TYPES as readonly string[]).includes(type)

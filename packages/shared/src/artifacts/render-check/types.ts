@@ -30,20 +30,37 @@ export const RENDER_CHECK_STEP_TIMEOUT_MS = 10_000
 
 /**
  * The kinds of finding: overflow, cut-off text, colours (outside the tokens or
- * blind to the theme), contrast below WCAG AA, console errors, loads the check
- * refused, `kit:` files that are not in the kit, and a render with nothing on it.
+ * blind to the theme), contrast below WCAG AA, an app that stopped with an error
+ * as it loaded (`runtime`) or when a button was clicked (`click`), console
+ * errors, loads the check refused, `kit:` files that are not in the kit, a render
+ * with nothing on it, React's advice for an app (`react`), and design.
  */
-export type RenderFindingKind = "overflow" | "cut-off" | "color" | "contrast" | "console" | "blocked" | "kit" | "empty" | "design"
+export type RenderFindingKind =
+	| "overflow"
+	| "cut-off"
+	| "color"
+	| "contrast"
+	| "runtime"
+	| "click"
+	| "console"
+	| "blocked"
+	| "kit"
+	| "empty"
+	| "react"
+	| "design"
 
 export const RENDER_FINDING_KINDS: readonly RenderFindingKind[] = [
 	"overflow",
 	"cut-off",
 	"color",
 	"contrast",
+	"runtime",
+	"click",
 	"console",
 	"blocked",
 	"kit",
 	"empty",
+	"react",
 	"design",
 ]
 
@@ -71,6 +88,8 @@ export interface RenderCheckResult {
 	findings: RenderFinding[]
 	/** How long the renders took. */
 	ms: number
+	/** An app's check (ART-73): how many of its buttons the click pass clicked. */
+	app?: { clicked: number }
 }
 
 /** A color as the page computed it: red, green, blue (0–255) and alpha (0–1). */
@@ -170,6 +189,28 @@ export interface RenderEvents {
 	missingKit?: string[]
 	/** A render that did not finish: a script that never ends, or a page too slow. */
 	notes?: string[]
+	/** What an `app` artifact's page reported (ART-73); absent for any other type. */
+	app?: AppRenderEvents
+}
+
+/** An error an app's page reported (`APP_ERRORS_KEY`): `render` is its error boundary's. */
+export interface AppRenderError {
+	message: string
+	phase: "render" | "error" | "rejection"
+}
+
+/** What an app's page reported in the render check (ART-73, #315), all loads together. */
+export interface AppRenderEvents {
+	/** Errors as it loaded, before anyone touched it; each message once. */
+	errors: AppRenderError[]
+	/** `#root` held nothing (no element, no text) after load: the app rendered nothing. */
+	rootEmpty: boolean
+	/** React's advice on the app's own JSX (`APP_JSX_CHECK_SOURCE`): keys, controlled inputs. */
+	warnings: string[]
+	/** The click pass at desktop width: each button whose click ended in an error. */
+	clicks: Array<{ button: string; message: string }>
+	/** How many buttons the click pass clicked. */
+	clicked?: number
 }
 
 /** One width in one theme, as the lint reads it. */

@@ -4,6 +4,9 @@
  * changed lines marked; slides list each slide as same, changed, added or removed; a sheet lists
  * its changed cells; a dashboard its changed tiles and data rows; a whiteboard its added, moved,
  * removed and edited nodes. The comparison itself is `artifactVersionDiff` (shared, unit tested).
+ * An app (ART-74, #316) shows its two built pages side by side above the diff of its TSX; each is
+ * drawn in the same sandbox and no-network policy as the viewer's static frame, with no capability
+ * bridge, so its hooks read nothing live and nothing it does is written.
  */
 
 import * as React from 'react'
@@ -11,6 +14,8 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ArrowLeftRight } from 'lucide-react'
 import type { ArtifactConfig, ArtifactVersion } from '@nexgile/core/types'
 import { artifactVersionDiff, sideBySideRows, type ArtifactVersionDiff, type DiffLine } from '@nexgile/shared/artifacts/version-diff'
+import { withArtifactFramePolicy } from '@nexgile/shared/artifacts/frame-policy'
+import type { ArtifactPageResult } from '@nexgile/shared/artifacts/page-types'
 import { Button } from '@/components/ui/button'
 import { LoadingIndicator } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
@@ -23,11 +28,13 @@ interface ArtifactCompareProps {
   to: number
   onChange: (pair: { from: number; to: number }) => void
   onBack: () => void
+  /** The artifact's own theme (an app's previews are drawn in it). */
+  theme?: 'light' | 'dark'
 }
 
 type Loaded = { key: string; diff: ArtifactVersionDiff } | { key: string; error: number }
 
-export function ArtifactCompare({ workspaceId, artifact, versions, from, to, onChange, onBack }: ArtifactCompareProps) {
+export function ArtifactCompare({ workspaceId, artifact, versions, from, to, onChange, onBack, theme = 'light' }: ArtifactCompareProps) {
   const { t } = useTranslation()
   const [mode, setMode] = React.useState<'split' | 'inline'>('split')
   const [loaded, setLoaded] = React.useState<Loaded | null>(null)
@@ -47,6 +54,14 @@ export function ArtifactCompare({ workspaceId, artifact, versions, from, to, onC
   }, [workspaceId, artifact.id, artifact.type, from, to, key])
 
   const chooseMode = setMode
+
+  // An app's previews run out of process: the main process answers their prefers-color-scheme, as for the viewer's frame
+  const previews = artifact.type === 'app'
+  React.useEffect(() => {
+    if (!previews) return
+    void window.electronAPI.setArtifactFrameTheme?.(theme)?.catch(() => {})
+    return () => { void window.electronAPI.setArtifactFrameTheme?.(null)?.catch(() => {}) }
+  }, [previews, theme])
 
   const readable = [...versions].filter(v => !v.unreadable).sort((a, b) => a.n - b.n)
   const current = loaded?.key === key ? loaded : null
@@ -95,7 +110,21 @@ export function ArtifactCompare({ workspaceId, artifact, versions, from, to, onC
         )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-subtle bg-background" data-testid="artifact-compare-body">
+      {artifact.type === 'app' && (
+        <div className="grid shrink-0 grid-cols-1 gap-2 md:grid-cols-2" data-testid="artifact-compare-previews">
+          <AppVersionPreview workspaceId={workspaceId} artifactId={artifact.id} name={artifact.name} n={from} side="from" theme={theme} />
+          <AppVersionPreview workspaceId={workspaceId} artifactId={artifact.id} name={artifact.name} n={to} side="to" theme={theme} />
+        </div>
+      )}
+
+      {/* Scrolls on its own (an app's previews take room above it), so it takes focus for the keyboard */}
+      <div
+        className="min-h-0 flex-1 overflow-auto rounded-lg border border-subtle bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        data-testid="artifact-compare-body"
+        role="region"
+        aria-label={t('artifacts.compare.changes')}
+        tabIndex={0}
+      >
         {!current ? (
           <div className="flex h-32 items-center justify-center"><LoadingIndicator label={t('common.loading')} /></div>
         ) : 'error' in current ? (
@@ -110,6 +139,56 @@ export function ArtifactCompare({ workspaceId, artifact, versions, from, to, onC
         )}
       </div>
     </section>
+  )
+}
+
+/**
+ * One version's built page (ART-74): read with `artifacts:getPage` (built again when missing), drawn
+ * in a sandboxed frame with the viewer's no-network policy and no capability bridge.
+ */
+function AppVersionPreview({ workspaceId, artifactId, name, n, side, theme }: { workspaceId: string; artifactId: string; name: string; n: number; side: 'from' | 'to'; theme: 'light' | 'dark' }) {
+  const { t } = useTranslation()
+  const key = `${artifactId}:${n}`
+  const [page, setPage] = React.useState<{ key: string; html?: string; error?: string } | null>(null)
+  React.useEffect(() => {
+    if (!workspaceId) return
+    let stale = false
+    window.electronAPI
+      .getArtifactPage(workspaceId, artifactId, n)
+      .then((result: ArtifactPageResult) => { if (!stale) setPage(result.ok ? { key, html: result.html } : { key, error: result.error }) })
+      .catch((error: unknown) => { if (!stale) setPage({ key, error: error instanceof Error ? error.message : String(error) }) })
+    return () => { stale = true }
+  }, [workspaceId, artifactId, n, key])
+  const shown = page?.key === key ? page : null
+  const doc = React.useMemo(() => (shown?.html === undefined ? null : withArtifactFramePolicy(shown.html)), [shown?.html])
+  const label = t('artifacts.compare.preview', { n })
+  return (
+    <figure
+      className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-subtle bg-background"
+      data-testid={`artifact-compare-preview-${side}`}
+      data-version={n}
+      data-state={!shown ? 'loading' : doc ? 'ready' : 'failed'}
+    >
+      <figcaption className="border-b border-subtle px-3 py-1.5 text-label-sm text-secondary">{label}</figcaption>
+      <div className="h-72 min-h-0" data-art-theme={theme}>
+        {!shown ? (
+          <div className="flex h-full items-center justify-center"><LoadingIndicator label={t('common.loading')} /></div>
+        ) : doc ? (
+          <iframe
+            title={t('artifacts.compare.previewFrame', { name, n })}
+            sandbox="allow-scripts allow-forms"
+            referrerPolicy="no-referrer"
+            srcDoc={doc}
+            className="block h-full w-full border-0"
+            data-theme={theme}
+            data-art-theme={theme}
+            style={{ colorScheme: theme, background: 'var(--art-paper)' }}
+          />
+        ) : (
+          <p className="p-3 text-label-sm text-destructive" role="alert">{t('artifacts.compare.previewFailed', { n })}</p>
+        )}
+      </div>
+    </figure>
   )
 }
 

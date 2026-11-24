@@ -7,7 +7,8 @@
  * the kit store; anything else is refused, naming the allowlist. The entry renders the module's default
  * export inside an error boundary, and the page shell links the design style the source picks
  * (`@style`, default Studio) and `kit:ui.css`, like an html page. The bundle is one inline script: no
- * compiler runs in the frame and nothing loads from the network.
+ * compiler runs in the frame and nothing loads from the network. An app that uses Tailwind classes gets
+ * their CSS, compiled in the same worker, as one `<style>` after `kit:ui.css` (ART-71, `app-tailwind.ts`).
  *
  * A failed build comes back as `{ errors }` with each problem's line and column and the source lines
  * around it, worded for the model. esbuild runs in one worker thread per process
@@ -24,7 +25,10 @@ import { createHash } from 'node:crypto'
 import { ARTIFACT_LIMITS } from '@nexgile/core/types'
 import { ARTIFACT_KIT_APP_LIBRARIES } from '@nexgile/shared/artifacts/kit-catalog'
 import { bundledArtifactKitStore, kitReaderOf, scriptDataIsSafe, type KitReader } from '@nexgile/shared/artifacts/kit'
-import { appImportRefusal, appSourceImports, appStyleOf, checkAppSource } from '@nexgile/shared/artifacts/app-source'
+import { appCapabilitiesOf, appImportRefusal, appSourceImports, appStyleOf, checkAppSource, type AppHookCapability } from '@nexgile/shared/artifacts/app-source'
+import { styleTextOf } from '@nexgile/shared/artifacts/app-tailwind'
+import { CAPABILITY_META_NAME } from '@nexgile/shared/artifacts/capabilities'
+import { APP_ERRORS_KEY } from '@nexgile/shared/artifacts/app-check'
 import { designStyleFile, type DesignStyleId } from '@nexgile/shared/artifacts/design-styles'
 import { createLogger } from '@nexgile/shared/utils'
 import type { AppBuildMessage, AppBuildRequest, AppBuildResponse, AppBuildWorkerData } from './app-build-worker'
@@ -33,6 +37,12 @@ const log = createLogger('app-build')
 
 /** A build should take less than this; a slower one is logged as over budget. */
 export const APP_BUILD_BUDGET_MS = 3_000
+/** Tailwind's share of a build should stay under this (ART-71: under 1 s for a 400-line app). */
+export const APP_TAILWIND_BUDGET_MS = 1_000
+/** And its CSS under this many bytes (ART-71: under 60 KB). Over it is logged, never refused. */
+export const APP_TAILWIND_BUDGET_BYTES = 60 * 1024
+/** Marks the page's Tailwind `<style>`, so tests and checks can find it. */
+export const APP_TAILWIND_STYLE_ATTRIBUTE = 'data-nexgile-tailwind'
 /** A build that takes longer than this is stopped, and the worker started again for the next one. */
 export const APP_BUILD_TIMEOUT_MS = 30_000
 /** The Chromium the app's frames run (Electron 39), so nothing is transpiled for older engines. */
@@ -49,8 +59,25 @@ export interface AppBuildError {
   excerpt?: string
 }
 
+/** What Tailwind added to a built page (ART-71): null when the app uses no Tailwind class. */
+export interface AppBuildTailwindInfo {
+  bytes: number
+  utilities: number
+  ms: number
+}
+
 export type AppBuildResult =
-  | { ok: true; html: string; bytes: number; imports: string[]; style: DesignStyleId; ms: number }
+  | {
+      ok: true
+      html: string
+      bytes: number
+      imports: string[]
+      style: DesignStyleId
+      /** The page capabilities the page declares, from the `@nexgile/artifact` hooks the source imports (ART-70). */
+      capabilities: AppHookCapability[]
+      ms: number
+      tailwind: AppBuildTailwindInfo | null
+    }
   | { ok: false; errors: AppBuildError[] }
 
 export interface AppBuildOptions {
@@ -110,26 +137,28 @@ function modelWords(text: string): string {
 
 /**
  * The module that renders the app: its default export inside an error boundary that shows the error
- * in a designed panel, reports it to the console (the render check reads it, ART-73) and posts it to
- * the frame's parent (ART-68's runtime error state).
+ * in a designed panel, reports it to the console, keeps it with how it came about in
+ * `window.${APP_ERRORS_KEY}` (the render check reads it, ART-73) and posts it to the frame's parent
+ * (ART-68's runtime error state; the message there is unchanged).
  */
 export const APP_ENTRY_SOURCE = `
 import { Component, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from 'nexgile:app'
 
-const report = (error) => {
+const report = (error, phase) => {
   const message = error && error.message ? String(error.message) : String(error)
+  try { (window.${APP_ERRORS_KEY} = window.${APP_ERRORS_KEY} || []).push({ message, phase }) } catch {}
   try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: '${APP_ERROR_MESSAGE_TYPE}', message }, '*') } catch {}
   return message
 }
-window.addEventListener('error', event => { report(event.error || event.message) })
-window.addEventListener('unhandledrejection', event => { report(event.reason) })
+window.addEventListener('error', event => { report(event.error || event.message, 'error') })
+window.addEventListener('unhandledrejection', event => { report(event.reason, 'rejection') })
 
 class AppErrorBoundary extends Component {
   constructor(props) { super(props); this.state = { error: null } }
   static getDerivedStateFromError(error) { return { error } }
-  componentDidCatch(error) { console.error('The app stopped with an error:', error); report(error) }
+  componentDidCatch(error) { console.error('The app stopped with an error:', error); report(error, 'render') }
   render() {
     const error = this.state.error
     if (!error) return this.props.children
@@ -153,9 +182,16 @@ function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
 
-/** The page around a built bundle: the chosen style and ui.css from the kit, a root, the bundle inline. */
-export function appPageShell(js: string, options: { style: DesignStyleId; title?: string }): string {
+/**
+ * The page around a built bundle: the chosen style and ui.css from the kit, the app's Tailwind CSS when
+ * it has some (after ui.css, so its utilities win), a root, the bundle inline. With `capabilities`
+ * (ART-70), the `nexgile-capabilities` meta that declares them, so the viewer gives the page
+ * `window.nexgile` as it does an html page that declares them itself.
+ */
+export function appPageShell(js: string, options: { style: DesignStyleId; title?: string; css?: string; capabilities?: readonly string[] }): string {
   const title = options.title?.trim() ? `<title>${escapeHtml(options.title.trim())}</title>\n` : ''
+  const css = options.css?.trim() ? [`<style ${APP_TAILWIND_STYLE_ATTRIBUTE}="">`, styleTextOf(options.css.trim()), '</style>'] : []
+  const declared = options.capabilities?.length ? [`<meta name="${CAPABILITY_META_NAME}" content="${escapeHtml(options.capabilities.join(' '))}">`] : []
   return [
     '<!doctype html>',
     '<html lang="en">',
@@ -163,8 +199,10 @@ export function appPageShell(js: string, options: { style: DesignStyleId; title?
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<meta name="generator" content="Nexgile app compiler (ART-67)">',
+    ...declared,
     `${title}<link rel="stylesheet" href="kit:${designStyleFile(options.style)}">`,
     '<link rel="stylesheet" href="kit:ui.css">',
+    ...css,
     '</head>',
     '<body class="ui">',
     '<div id="root"></div>',
@@ -378,12 +416,20 @@ async function runBuild(tsx: string, kit: KitReader): Promise<AppBuildResult> {
   if (!scriptDataIsSafe(response.js)) {
     return { ok: false, errors: [{ message: 'The built app holds text that would end its script early (a "</script" or "<!--" outside a string). Write it another way.' }] }
   }
-  const html = appPageShell(response.js, { style: style.style })
+  const tailwind = response.tailwind
+  if (tailwind?.error) log.warn(`[app-build] Tailwind failed, so the page has no Tailwind CSS: ${tailwind.error}`)
+  // ART-70: the capabilities of the hooks it imports, only when the build kept the module (an import
+  // nothing uses is dropped by the compiler, and then asks for nothing)
+  const capabilities = response.imports.includes('@nexgile/artifact') ? appCapabilitiesOf(tsx) : []
+  const html = appPageShell(response.js, { style: style.style, css: tailwind?.css, capabilities })
   const bytes = Buffer.byteLength(html, 'utf8')
   if (bytes > ARTIFACT_LIMITS.maxVersionBytes) {
     return { ok: false, errors: [{ message: `The built app is ${(bytes / (1024 * 1024)).toFixed(1)} MB; a page holds at most ${ARTIFACT_LIMITS.maxVersionBytes / (1024 * 1024)} MB. Use fewer libraries or less inline data.` }] }
   }
   const over = ms > APP_BUILD_BUDGET_MS ? ` (over the ${APP_BUILD_BUDGET_MS} ms budget)` : ''
-  log.info(`[app-build] built ${Math.round(tsx.length / 1024)} KB of TSX into ${Math.round(bytes / 1024)} KB in ${ms} ms${over}; imports ${response.imports.join(', ') || 'none'}`)
-  return { ok: true, html, bytes, imports: response.imports, style: style.style, ms }
+  const info = tailwind && tailwind.css ? { bytes: Buffer.byteLength(tailwind.css, 'utf8'), utilities: tailwind.utilities, ms: tailwind.ms } : null
+  const tailwindOver = info && (info.ms > APP_TAILWIND_BUDGET_MS || info.bytes > APP_TAILWIND_BUDGET_BYTES) ? ' (over its budget)' : ''
+  const tailwindLine = info ? `; Tailwind ${info.utilities} utilities, ${Math.round(info.bytes / 1024)} KB in ${info.ms} ms${tailwindOver}` : ''
+  log.info(`[app-build] built ${Math.round(tsx.length / 1024)} KB of TSX into ${Math.round(bytes / 1024)} KB in ${ms} ms${over}; imports ${response.imports.join(', ') || 'none'}; capabilities ${capabilities.join(', ') || 'none'}${tailwindLine}`)
+  return { ok: true, html, bytes, imports: response.imports, style: style.style, capabilities, ms, tailwind: info }
 }

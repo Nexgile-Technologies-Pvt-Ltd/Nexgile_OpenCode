@@ -50,7 +50,7 @@ export interface CreateArtifactArgs {
   content?: string;
   src?: string;
   language?: string;
-  /** html only, without content: a designed template's source comes back (ART-54). */
+  /** html or app, without content: a designed template's source (ART-54) or a starter app's TSX (ART-72) comes back. */
   template?: string;
   /** html only, without content: a design style's card comes back (ART-54). */
   style?: string;
