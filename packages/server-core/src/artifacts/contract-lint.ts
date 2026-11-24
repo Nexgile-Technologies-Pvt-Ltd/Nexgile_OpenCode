@@ -30,6 +30,9 @@
  *  - `icons` (ART-63, #305): `<i data-lucide>` on a page that does not load `kit:icons.js` or never
  *    calls `lucide.createIcons()`, or an icon name the kit's Lucide does not have (with the closest
  *    one it does).
+ *  - `kitRoot`: a page that links `kit:ui.css` and uses its classes with no element of class `ui`,
+ *    so the kit's base never applies: the style's fonts, the form fields' borders and radii (a
+ *    real model's sign-in screen drew borderless fields in the browser's serif).
  *
  * `<dialog>` opened with `showModal()` is an element of the page, not a browser dialog: only
  * `alert`, `confirm` and `prompt` are (ART-77, #319).
@@ -66,6 +69,7 @@ export type ContractFindingKind =
   | 'rows'
   | 'icons'
   | 'templateText'
+  | 'kitRoot'
 
 export interface ContractFinding {
   kind: ContractFindingKind
@@ -918,6 +922,18 @@ export function lintPageContract(html: string): ContractFinding[] {
       findings.push({
         kind: 'icons',
         text: `Icons: ${iconProblems.join('; ')}. Load <script src="kit:${ICONS_KIT_FILE}"></script>, call lucide.createIcons() once after the markup, and write each name as Lucide spells it, in kebab-case (arrow-right, circle-check).`,
+      })
+    }
+  }
+
+  // Kit root: kit:ui.css sets the style's fonts, colours and form-field tokens on `.ui` only
+  const linksUiKit = page.all('link[href]').some((link) => kitFileOf(link.getAttribute('href'))?.toLowerCase() === 'ui.css')
+  if (linksUiKit && page.all('.ui').length === 0 && !scripts.some((script) => /classList\s*\.\s*(?:add|toggle)\s*\(\s*["'`]ui["'`]/.test(script.text))) {
+    const used = [...new Set(page.all('[class]').flatMap((element) => (element.getAttribute('class') ?? '').split(/\s+/).filter((name) => name.startsWith('ui-'))))]
+    if (used.length > 0) {
+      findings.push({
+        kind: 'kitRoot',
+        text: `UI kit: the page links kit:ui.css and uses its classes (${examples(used.map((name) => `.${name}`))}) but no element has class "ui", so the kit's base never applies: text falls back to the browser's serif and form fields have no border. Put class="ui" on <body>.`,
       })
     }
   }
