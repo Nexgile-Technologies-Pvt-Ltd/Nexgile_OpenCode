@@ -17,6 +17,7 @@ import {
   artifactKitAppModuleOf,
   validateArtifactKitManifest,
   type ArtifactKitManifestEntry,
+  type ArtifactKitAppLibrary,
 } from '../kit-catalog.ts'
 import { createArtifactKitStore, kitContentType, scriptDataIsSafe } from '../kit.ts'
 import { buildAppModule, installedVersionOf, licenceFileText, manifestEntryOf } from '../../../../../scripts/artifact-kit-app.ts'
@@ -184,12 +185,13 @@ describe('the app libraries (ART-66)', () => {
   const builtOf = (file: string) => BUILT_APP_MODULES.find(module => module.file === file)!
 
   it('are in the manifest, each built from the installed version of its package', () => {
-    expect(libraries.map(library => library.files[0])).toEqual(['app/react.mjs', 'app/react-dom-client.mjs', 'app/lucide-react.mjs', 'app/recharts.mjs'])
+    expect(libraries.map(library => library.files[0])).toEqual(['app/react.mjs', 'app/react-dom-client.mjs', 'app/lucide-react.mjs', 'app/recharts.mjs', 'app/nexgile-ui.mjs'])
     for (const library of libraries) {
       const entry = byFile.get(library.files[0])!
       expect(entry, library.files[0]).toBeDefined()
       expect([entry.builtFrom, entry.version, entry.license, entry.licenseFile]).toEqual([library.package, library.version, library.license, library.licenseFile])
-      expect(installedVersionOf(library.package), library.package).toBe(library.version)
+      // @nexgile/ui (ART-69) is written here, not installed: its version is the catalog's
+      if (!(library as ArtifactKitAppLibrary).source) expect(installedVersionOf(library.package), library.package).toBe(library.version)
       // The manifest says what a fresh build writes, so `bun run artifacts:app-kit` has nothing to change
       expect(entry as unknown).toEqual(manifestEntryOf(builtOf(entry.file)))
     }
@@ -206,6 +208,8 @@ describe('the app libraries (ART-66)', () => {
       'app/react-dom-client.mjs': ['react'],
       'app/lucide-react.mjs': ['react'],
       'app/recharts.mjs': ['react', 'react-dom'],
+      // ART-69: our components keep Recharts outside too, so an app with charts has one Recharts
+      'app/nexgile-ui.mjs': ['react', 'react-dom', 'recharts'],
     })
     for (const module of BUILT_APP_MODULES) {
       const text = module.bytes.toString('utf8')
@@ -218,17 +222,18 @@ describe('the app libraries (ART-66)', () => {
   })
 
   it('answer every name an app may import, and no other', () => {
-    expect(['react', 'react/jsx-runtime', 'react-dom/client', 'react-dom', 'lucide-react', 'recharts'].map(artifactKitAppModuleOf)).toEqual([
+    expect(['react', 'react/jsx-runtime', 'react-dom/client', 'react-dom', 'lucide-react', 'recharts', '@nexgile/ui'].map(artifactKitAppModuleOf)).toEqual([
       'app/react.mjs',
       'app/react.mjs',
       'app/react-dom-client.mjs',
       'app/react-dom-client.mjs',
       'app/lucide-react.mjs',
       'app/recharts.mjs',
+      'app/nexgile-ui.mjs',
     ])
-    for (const name of ['lodash', 'react-dom/server', 'recharts/es6/index.js', 'lucide-react/dynamic', '']) expect(artifactKitAppModuleOf(name), name).toBeUndefined()
+    for (const name of ['@nexgile/ui/charts', '@nexgile/shared', 'lodash', 'react-dom/server', 'recharts/es6/index.js', 'lucide-react/dynamic', '']) expect(artifactKitAppModuleOf(name), name).toBeUndefined()
     expect(ARTIFACT_KIT_APP_VERSIONS).toBe(
-      'React 18.3.1 ("react", "react/jsx-runtime"), ReactDOM 18.3.1 ("react-dom/client", "react-dom"), Lucide React 0.561.0 ("lucide-react"), Recharts 3.10.1 ("recharts")',
+      'React 18.3.1 ("react", "react/jsx-runtime"), ReactDOM 18.3.1 ("react-dom/client", "react-dom"), Lucide React 0.561.0 ("lucide-react"), Recharts 3.10.1 ("recharts"), Nexgile UI for apps 1.0.0 ("@nexgile/ui")',
     )
   })
 
@@ -237,6 +242,12 @@ describe('the app libraries (ART-66)', () => {
     for (const module of BUILT_APP_MODULES) {
       const text = fs.readFileSync(path.join(SOURCE_KIT, ...module.library.licenseFile.split('/')), 'utf8')
       expect(text, module.library.licenseFile).toBe(licenceFileText(module))
+      if (module.library.source) {
+        // Written here (ART-69): no npm package's code in it, and our own licence
+        expect(module.packages, module.file).toEqual([])
+        expect(text).toContain('Apache License')
+        continue
+      }
       expect(module.packages[0]?.name).toBe(module.library.package)
       for (const pkg of module.packages) {
         expect(text, module.file).toContain(`${pkg.name} ${pkg.version} (${pkg.license})`)

@@ -232,7 +232,8 @@ export function kitContentType(file: string): string {
   // .mjs: the app libraries (ART-66), ES modules the app compiler reads
   if (extension === 'js' || extension === 'mjs') return 'text/javascript; charset=utf-8'
   if (extension === 'css') return 'text/css; charset=utf-8'
-  if (extension === 'txt') return 'text/plain; charset=utf-8'
+  // .d.ts: the types of @nexgile/ui for apps (ART-69), read by the app guide
+  if (extension === 'txt' || extension === 'ts') return 'text/plain; charset=utf-8'
   if (extension === 'json') return 'application/json; charset=utf-8'
   return FONT_TYPES[extension] ?? 'application/octet-stream'
 }
