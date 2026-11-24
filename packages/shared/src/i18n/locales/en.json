@@ -192,6 +192,7 @@
   "artifacts.app.askToFix": "Ask to fix",
   "artifacts.app.askToFixInstruction": "Please fix this error.",
   "artifacts.app.askToFixSent": "Sent to the agent",
+  "artifacts.app.askedToFix": "It has the error and is asked to fix its cause.",
   "artifacts.app.code": "Code",
   "artifacts.app.dismissError": "Dismiss the error",
   "artifacts.app.errorTitle": "This app stopped with an error",

@@ -5,9 +5,11 @@ import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
+  Code2,
   Copy,
   CopyPlus,
   Download,
+  Eye,
   FileQuestion,
   History,
   Maximize2,
@@ -337,10 +339,24 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   }, [nameDraft, activeWorkspaceId, config, t])
 
   const content = shown && !shown.unreadable ? shown.content : null
+  // ART-68: an app's capabilities are declared by its built page, not its TSX: read that page
+  const pageShownN = shown && !shown.unreadable && sourceLanguage ? shown.version.n : null
+  const [builtPage, setBuiltPage] = React.useState<{ key: string; html: string } | null>(null)
+  const builtPageKey = pageShownN !== null ? `${artifactId}:${pageShownN}:${shown?.version.digest ?? ''}` : null
+  React.useEffect(() => {
+    if (!activeWorkspaceId || builtPageKey === null || pageShownN === null) return
+    let stale = false
+    window.electronAPI
+      .getArtifactPage(activeWorkspaceId, artifactId, pageShownN)
+      .then(result => { if (!stale && result.ok) setBuiltPage({ key: builtPageKey, html: result.html }) })
+      .catch(() => {})
+    return () => { stale = true }
+  }, [activeWorkspaceId, artifactId, pageShownN, builtPageKey])
+  const capabilitySource = sourceLanguage ? (builtPage?.key === builtPageKey ? builtPage.html : null) : content
   // ART-45: the capabilities the shown page declares get a Permissions tab
   const declared = React.useMemo(
-    () => (config && content !== null ? declaredCapabilities(config, content) : []),
-    [config, content],
+    () => (config && capabilitySource !== null ? declaredCapabilities(config, capabilitySource) : []),
+    [config, capabilitySource],
   )
   React.useEffect(() => {
     if (tab === 'permissions' && declared.length === 0) setTab('preview')
@@ -999,7 +1015,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
           />
         </div>
         {sourceLanguage && (
-          <ArtifactSourceSwitch view={view} onChange={chooseView} disabled={editing} />
+          <ArtifactSourceSwitch view={view} onChange={chooseView} disabled={editing} compact={inPanel} />
         )}
         {!inPanel && (
           <span className="hidden min-w-0 truncate text-label-sm text-tertiary @[40rem]/panel:inline" data-testid="artifact-byline">
@@ -1308,26 +1324,34 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
  * ART-68: Preview / Code for a type whose content builds into what the viewer draws (an app): two
  * pressed-state buttons in the header, in the viewer and the side panel.
  */
-function ArtifactSourceSwitch({ view, onChange, disabled }: { view: 'preview' | 'code'; onChange: (view: 'preview' | 'code') => void; disabled?: boolean }) {
+function ArtifactSourceSwitch({ view, onChange, disabled, compact }: { view: 'preview' | 'code'; onChange: (view: 'preview' | 'code') => void; disabled?: boolean; compact?: boolean }) {
   const { t } = useTranslation()
   return (
     <div role="group" aria-label={t('artifacts.app.viewSwitch')} className="flex shrink-0 items-center gap-0.5 rounded-md bg-foreground/5 p-0.5" data-testid="artifact-view-switch">
-      {(['preview', 'code'] as const).map(id => (
-        <button
-          key={id}
-          type="button"
-          aria-pressed={view === id}
-          disabled={disabled}
-          onClick={() => onChange(id)}
-          data-testid={`artifact-view-${id}`}
-          className={cn(
-            'titlebar-no-drag h-6 rounded px-2 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',
-            view === id ? 'bg-background font-medium text-foreground shadow-minimal' : 'text-secondary hover:text-foreground',
-          )}
-        >
-          {id === 'preview' ? t('artifacts.app.preview') : t('artifacts.app.code')}
-        </button>
-      ))}
+      {(['preview', 'code'] as const).map(id => {
+        const label = id === 'preview' ? t('artifacts.app.preview') : t('artifacts.app.code')
+        const Icon = id === 'preview' ? Eye : Code2
+        return (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={view === id}
+            // The side panel's header is narrow: icons there, named for screen readers and on hover
+            aria-label={compact ? label : undefined}
+            title={compact ? label : undefined}
+            disabled={disabled}
+            onClick={() => onChange(id)}
+            data-testid={`artifact-view-${id}`}
+            className={cn(
+              'titlebar-no-drag flex h-6 items-center rounded text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',
+              compact ? 'w-6 justify-center' : 'px-2',
+              view === id ? 'bg-background font-medium text-foreground shadow-minimal' : 'text-secondary hover:text-foreground',
+            )}
+          >
+            {compact ? <Icon className="size-3.5" aria-hidden /> : label}
+          </button>
+        )
+      })}
     </div>
   )
 }

@@ -94,7 +94,8 @@ export function useSendAskToChange(workspaceId: string, artifactId: string, besi
           : undefined
       toast.success(
         to.kind === 'chat' ? (to.sessionId === besideSessionId ? t('artifacts.ask.sentHere') : t('artifacts.ask.sentToChat')) : to.kind === 'thread' ? t('artifacts.ask.sentToThread') : t('artifacts.ask.sentToCoordinator'),
-        { description: t('artifacts.ask.sentWhere', { where: result.where }), ...(openChat ? { action: openChat } : {}) },
+        // An app's error (ART-68): the whole app may change, so no part is named
+        { description: selection.kind === 'error' ? t('artifacts.app.askedToFix') : t('artifacts.ask.sentWhere', { where: result.where }), ...(openChat ? { action: openChat } : {}) },
       )
       return true
     } catch (err) {
