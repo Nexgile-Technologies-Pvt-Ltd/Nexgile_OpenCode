@@ -60,6 +60,8 @@ function thread(body: any, report: string, bash: string | undefined): FakeTurn |
 test.beforeEach(async () => {
   llm = await startFakeLlmServer({
     reply: 'ok',
+    // The thread writes its report with Bash: Auto's check of the command allows it, as a real model would
+    autoModeReview: 'allow',
     respond: (body) => {
       const startThread = offeredToolName(body, /start_thread$/)
       if (startThread) return coordinator(body, startThread)
