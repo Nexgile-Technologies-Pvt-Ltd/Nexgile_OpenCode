@@ -83,6 +83,50 @@ describe('BrowserSessionBar badges (BRW-10)', () => {
   })
 })
 
+describe('the session bar\'s actions', () => {
+  const render = async (extra: Partial<BrowserInstanceInfo>, active = 'b-main') => {
+    const { createElement } = await import('react')
+    const { renderToStaticMarkup } = await import('react-dom/server')
+    const { BrowserSessionBar } = await import('../BrowserSessionBar')
+    const withInfo = { ...infos, 'b-main': info('b-main', { ownerType: 'session', ownerSessionId: 's1', boundSessionId: 's1', browserSession: 'main', ...extra }) }
+    const sessions = listBrowserPanelSessions({ sessionId: 's1', tabs: ['b-main', 'b-mine'], boundId: 'b-main', infos: withInfo })
+    const noop = () => {}
+    return renderToStaticMarkup(createElement(BrowserSessionBar, {
+      sessions, current: currentBrowserPanelSession(sessions, active), infos: withInfo, waitingForUser: false,
+      onSelect: noop, onClose: noop, onTakeOver: noop, onGiveBack: noop, onPause: noop, onStep: noop, onResume: noop,
+    }))
+  }
+  /** The buttons in the actions group, by their text */
+  const actions = (html: string) => {
+    const start = html.indexOf('data-browser-session-actions')
+    expect(start).toBeGreaterThan(-1)
+    const group = html.slice(start)
+    // Nothing of the bar comes after the group: it is the bar's last element
+    expect(group.match(/<button/g)?.length).toBe(group.match(/<\/button>/g)?.length)
+    return [...group.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map(m => m[1]!.replace(/<[^>]+>/g, ''))
+  }
+
+  it('Pause, Take over and Close are one group, so they keep to one line together', async () => {
+    const html = await render({ agentControlActive: true })
+    expect(actions(html)).toEqual(['browser.sessions.pause', 'browser.sessions.takeOver', 'browser.sessions.closeShort'])
+    expect(html).toMatch(/data-browser-session-actions="" class="ml-auto flex shrink-0 items-center/)
+  })
+
+  it('Close says "Close" and is named "Close this session" for screen readers and on hover', async () => {
+    const html = await render({})
+    expect(html).toContain('aria-label="browser.sessions.close" title="browser.sessions.close"')
+  })
+
+  it('paused, Step and Resume take Pause\'s place in the group; with control, Give back takes Take over\'s', async () => {
+    expect(actions(await render({ pause: { paused: true, held: null } }))).toEqual(['browser.sessions.step', 'browser.sessions.resume', 'browser.sessions.takeOver', 'browser.sessions.closeShort'])
+    expect(actions(await render({ takeover: { kind: 'user', since: 1 } }))).toEqual(['browser.sessions.pause', 'browser.sessions.giveBack', 'browser.sessions.closeShort'])
+  })
+
+  it('your own browsing has no actions', async () => {
+    expect(await render({}, 'b-mine')).not.toContain('data-browser-session-actions')
+  })
+})
+
 describe('In a browser window status (BRW-13)', () => {
   const statusOf = async (args: { isTask: boolean; info?: Partial<BrowserInstanceInfo>; waitingForUser?: boolean }) => {
     const { createElement } = await import('react')

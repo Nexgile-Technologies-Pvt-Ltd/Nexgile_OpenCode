@@ -62,6 +62,7 @@ import {
 } from '@nexgile/shared/protocol'
 import type { FileAttachment } from '../../../shared/types'
 import { AnnotateBar, AnnotateCanvas, composeAnnotatedImage, type AnnotationDraft } from './BrowserAnnotate'
+import { toolbarTipPadding } from './utils'
 
 /** An annotation in progress: the picture, its page and the marks so far. */
 interface AnnotateState {
@@ -86,6 +87,12 @@ async function pngAttachment(name: string, base64: string): Promise<FileAttachme
 /** The pane's width beside the transcript once the person drags its edge (half the row before) */
 const DOCK_WIDTH_KEY = 'nexgile.browserDock.width'
 const DOCK_MIN_WIDTH = 360
+
+/**
+ * How far the page's native views reach up from the window's bottom edge; null while they are not
+ * drawn. Toolbar tooltips open under their button and stay above this (toolbarTipPadding).
+ */
+const PageInsetContext = React.createContext<number | null>(null)
 
 /** A modal backdrop (dialogs, sheets) that is open or opening */
 const OPEN_SCRIM_SELECTOR = '.bg-scrim:not([data-state="closed"])'
@@ -164,6 +171,7 @@ export function BrowserDock({ sessionId, onClose, followPlace = false, onPageAre
   const resizingRef = React.useRef(false)
   const { width: dockWidth, setWidth: setDockWidth, keep: keepDockWidth } = useSidePaneWidth(DOCK_WIDTH_KEY, DOCK_MIN_WIDTH, Infinity)
   const resyncRef = React.useRef<(() => void) | null>(null)
+  const [pageInset, setPageInset] = React.useState<number | null>(null)
   const [recording, setRecording] = React.useState<WorkflowRecordingStatus | null>(null)
   const [recordedSteps, setRecordedSteps] = React.useState<RecordedStep[] | null>(null)
   const [recordedName, setRecordedName] = React.useState('')
@@ -246,6 +254,7 @@ export function BrowserDock({ sessionId, onClose, followPlace = false, onPageAre
         : { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }
       void window.electronAPI.browserPane.dock(instanceId, rect)
       onPageAreaRef.current?.(covered ? null : rect)
+      setPageInset(covered ? null : Math.max(0, Math.round(window.innerHeight - r.y)))
     }
     const schedule = () => { if (!frame) frame = requestAnimationFrame(sync) }
     resyncRef.current = schedule
@@ -269,6 +278,7 @@ export function BrowserDock({ sessionId, onClose, followPlace = false, onPageAre
       if (frame) cancelAnimationFrame(frame)
       resyncRef.current = null
       onPageAreaRef.current?.(null)
+      setPageInset(null)
       void window.electronAPI.browserPane.undock(instanceId)
     }
   }, [dock.active])
@@ -688,6 +698,7 @@ export function BrowserDock({ sessionId, onClose, followPlace = false, onPageAre
       )}
       {/* Tab row: tab names shorten first (down to 120px of tabs; the full name is the tab's tooltip),
           then the row wraps in a very narrow panel, so no button is cut off */}
+      <PageInsetContext.Provider value={pageInset}>
       <div data-browser-tab-row className="flex min-h-11 shrink-0 flex-wrap items-center gap-1 border-b border-subtle px-2 py-1.5">
         <div role="tablist" aria-label={t('browser.panelName')} className="flex min-w-0 max-w-fit flex-[1_1_120px] items-center gap-0.5 overflow-hidden">
           {dock.tabs.map(id => {
@@ -765,7 +776,7 @@ export function BrowserDock({ sessionId, onClose, followPlace = false, onPageAre
             <PaneButton label={t('browser.workflow.record')} onClick={() => { void startRecording('workflow') }} disabled={!dock.active}>
               <Circle className="size-[16px]" strokeWidth={2} />
             </PaneButton>
-            <PaneButton label={t('browser.journey.record')} tooltip={t('browser.journey.recordHint')} onClick={() => { void startRecording('test') }} disabled={!dock.active}>
+            <PaneButton label={t('browser.journey.record')} tip={t('browser.journey.recordTip')} description={t('browser.journey.recordHint')} onClick={() => { void startRecording('test') }} disabled={!dock.active}>
               <FlaskConical className="size-[16px]" strokeWidth={1.75} />
             </PaneButton>
           </>
@@ -780,7 +791,7 @@ export function BrowserDock({ sessionId, onClose, followPlace = false, onPageAre
           withTooltip={(label, button) => (
             <Tooltip>
               <TooltipTrigger asChild>{button}</TooltipTrigger>
-              <TooltipContent side="top">{label}</TooltipContent>
+              <ToolbarTip>{label}</ToolbarTip>
             </Tooltip>
           )}
         />
@@ -820,7 +831,7 @@ export function BrowserDock({ sessionId, onClose, followPlace = false, onPageAre
         </DropdownMenu>
         {/* Settings > Browser "Offer a visible browser window" off: every session stays in this panel */}
         {browserSettings?.settings.window !== false && (
-          <PaneButton label={t('browser.popOut')} tooltip={t('browser.popOutHint')} onClick={() => { void popOut() }} disabled={!dock.active}>
+          <PaneButton label={t('browser.popOut')} tip={t('browser.popOutTip')} description={t('browser.popOutHint')} onClick={() => { void popOut() }} disabled={!dock.active}>
             <PictureInPicture2 className="size-[18px]" strokeWidth={1.75} />
           </PaneButton>
         )}
@@ -836,6 +847,7 @@ export function BrowserDock({ sessionId, onClose, followPlace = false, onPageAre
           <X className="size-[18px]" strokeWidth={1.75} />
         </PaneButton>
       </div>
+      </PageInsetContext.Provider>
 
       <BrowserSessionBar
         sessions={panelSessions}
@@ -962,7 +974,27 @@ export function BrowserDock({ sessionId, onClose, followPlace = false, onPageAre
   )
 }
 
-function PaneButton({ label, tooltip, onClick, disabled, pressed, children }: { label: string; tooltip?: string; onClick: () => void; disabled?: boolean; pressed?: boolean; children: React.ReactNode }) {
+/**
+ * A toolbar button's tooltip: one line under the button, kept above the page. Above the button it
+ * ran into the row Windows draws its caption buttons over, and a long one flipped down into the
+ * page; the page, its address bar and the caption buttons are drawn above the app, so both were
+ * cut off. Under the button it has the bar between toolbar and page (at least 36px) to itself.
+ */
+function ToolbarTip({ children }: { children: React.ReactNode }) {
+  const pageInset = React.useContext(PageInsetContext)
+  const padding = React.useMemo(() => toolbarTipPadding(pageInset), [pageInset])
+  return (
+    <TooltipContent side="bottom" sideOffset={4} collisionPadding={padding} className="max-w-none whitespace-nowrap">
+      {children}
+    </TooltipContent>
+  )
+}
+
+/**
+ * `tip` is the tooltip's line when it says more than the name; `description`, a longer note for
+ * screen readers.
+ */
+function PaneButton({ label, tip, description, onClick, disabled, pressed, children }: { label: string; tip?: string; description?: string; onClick: () => void; disabled?: boolean; pressed?: boolean; children: React.ReactNode }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -971,6 +1003,7 @@ function PaneButton({ label, tooltip, onClick, disabled, pressed, children }: { 
           onClick={onClick}
           disabled={disabled}
           aria-label={label}
+          aria-description={description}
           aria-pressed={pressed}
           className={cn(
             'flex size-8 shrink-0 items-center justify-center rounded-md text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground disabled:pointer-events-none disabled:text-disabled',
@@ -980,8 +1013,7 @@ function PaneButton({ label, tooltip, onClick, disabled, pressed, children }: { 
           {children}
         </button>
       </TooltipTrigger>
-      {/* Above: below the row, the native browser views would cover it */}
-      <TooltipContent side="top" className={tooltip ? 'max-w-[280px]' : undefined}>{tooltip ? <span className="flex flex-col"><span className="font-medium">{label}</span><span>{tooltip}</span></span> : label}</TooltipContent>
+      <ToolbarTip>{tip ?? label}</ToolbarTip>
     </Tooltip>
   )
 }

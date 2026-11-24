@@ -2,6 +2,20 @@
  * Shared browser component utilities
  */
 
+/** Room a toolbar tooltip keeps from the window's edges, and from the page under the toolbar. */
+export const TOOLBAR_TIP_EDGE = 8
+
+/**
+ * The collision padding of a Browser panel toolbar tooltip, which opens under its button. The page
+ * and its address bar are native views that Electron draws above the app, so a tooltip reaching
+ * into them was cut off: `pageInset` (how far the page reaches up from the window's bottom edge,
+ * null while it is not drawn) keeps the tooltip above the page, in the bar between toolbar and page.
+ */
+export function toolbarTipPadding(pageInset: number | null): { top: number; right: number; bottom: number; left: number } {
+  const bottom = pageInset === null ? TOOLBAR_TIP_EDGE : Math.max(TOOLBAR_TIP_EDGE, pageInset + 2)
+  return { top: TOOLBAR_TIP_EDGE, right: TOOLBAR_TIP_EDGE, bottom, left: TOOLBAR_TIP_EDGE }
+}
+
 export function getHostname(url: string): string {
   try {
     if (url === 'about:blank' || !url) return 'New Tab'

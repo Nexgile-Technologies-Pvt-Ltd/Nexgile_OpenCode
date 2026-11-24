@@ -17,7 +17,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Pause, Play, StepForward, X } from 'lucide-react'
+import { Hand, Pause, Play, StepForward, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { DEFAULT_BROWSER_SESSION, describeBrowserMediaState } from '@nexgile/shared/protocol'
 import type { BrowserInstanceInfo } from '../../../shared/types'
@@ -249,67 +249,75 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
         {status}
       </span>
 
-      {isTask && current.instanceId && (paused ? (
-        <>
-          <button
-            type="button"
-            title={t('browser.sessions.stepHint')}
-            onClick={() => onStep(current)}
-            className="flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground"
-          >
-            <StepForward className="size-3.5" aria-hidden="true" />
-            {t('browser.sessions.step')}
-          </button>
-          <button
-            type="button"
-            title={t('browser.sessions.resumeHint')}
-            onClick={() => onResume(current)}
-            className="flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground"
-          >
-            <Play className="size-3.5" aria-hidden="true" />
-            {t('browser.sessions.resume')}
-          </button>
-        </>
-      ) : (
-        <button
-          type="button"
-          title={t('browser.sessions.pauseHint')}
-          onClick={() => onPause(current)}
-          className="flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground"
-        >
-          <Pause className="size-3.5" aria-hidden="true" />
-          {t('browser.sessions.pause')}
-        </button>
-      ))}
-
-      {isTask && current.instanceId && (takeover ? (
-        <button
-          type="button"
-          onClick={() => onGiveBack(current)}
-          className="state-overlay flex h-7 shrink-0 items-center rounded-md bg-accent-solid px-2.5 font-medium text-on-accent"
-        >
-          {t('browser.sessions.giveBack')}
-        </button>
-      ) : (
-        <button
-          type="button"
-          title={t('browser.sessions.takeOverHint')}
-          onClick={() => onTakeOver(current)}
-          className="flex h-7 shrink-0 items-center rounded-md px-2 text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground"
-        >
-          {t('browser.sessions.takeOver')}
-        </button>
-      ))}
-
+      {/* The session's actions are one group: always on one line together, at the right of the
+          status, and moving under it as one when the panel is narrow */}
       {isTask && current.instanceId && (
-        <button
-          type="button"
-          onClick={() => onClose(current)}
-          className="flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground"
-        >
-          <X className="size-3.5" aria-hidden="true" />
-          {t('browser.sessions.close')}
-        </button>
+        <div data-browser-session-actions="" className="ml-auto flex shrink-0 items-center gap-0.5">
+          {paused ? (
+            <>
+              <button
+                type="button"
+                title={t('browser.sessions.stepHint')}
+                onClick={() => onStep(current)}
+                className="flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground"
+              >
+                <StepForward className="size-3.5" aria-hidden="true" />
+                {t('browser.sessions.step')}
+              </button>
+              <button
+                type="button"
+                title={t('browser.sessions.resumeHint')}
+                onClick={() => onResume(current)}
+                className="flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground"
+              >
+                <Play className="size-3.5" aria-hidden="true" />
+                {t('browser.sessions.resume')}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              title={t('browser.sessions.pauseHint')}
+              onClick={() => onPause(current)}
+              className="flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground"
+            >
+              <Pause className="size-3.5" aria-hidden="true" />
+              {t('browser.sessions.pause')}
+            </button>
+          )}
+
+          {takeover ? (
+            <button
+              type="button"
+              onClick={() => onGiveBack(current)}
+              className="state-overlay flex h-7 shrink-0 items-center rounded-md bg-accent-solid px-2.5 font-medium text-on-accent"
+            >
+              {t('browser.sessions.giveBack')}
+            </button>
+          ) : (
+            <button
+              type="button"
+              title={t('browser.sessions.takeOverHint')}
+              onClick={() => onTakeOver(current)}
+              className="flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground"
+            >
+              <Hand className="size-3.5" aria-hidden="true" />
+              {t('browser.sessions.takeOver')}
+            </button>
+          )}
+
+          {/* "Close", named in full for screen readers and on hover */}
+          <button
+            type="button"
+            aria-label={t('browser.sessions.close')}
+            title={t('browser.sessions.close')}
+            onClick={() => onClose(current)}
+            className="flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground"
+          >
+            <X className="size-3.5" aria-hidden="true" />
+            {t('browser.sessions.closeShort')}
+          </button>
+        </div>
       )}
     </div>
   )
