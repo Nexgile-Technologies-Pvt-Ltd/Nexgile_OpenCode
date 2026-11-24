@@ -47,6 +47,7 @@ Dashboard JSON. The app draws it: KPI tiles, charts with values on hover, legend
 ## Rules
 
 - **Every number comes from a source you ran or read in this task**: a command, a file or a tool result. Never write a number you estimated, remembered or made up, and no example data in a dashboard of the person's own figures.
+- **Every figure the person gave is on the dashboard**, as given: a KPI, a table row or a chart point for each one ("conversion rate 3.2%" is a KPI or a row, not left out because the others filled the row).
 - **A number worked out from other numbers** (a total, a rate, an average) is worked out by a command over the source, or by a KPI's `agg` over the table, not in your head.
 - **Say where each number comes from and when**: `source` and `asOf` on each KPI group, chart and table.
 - **Summary before detail**: KPI tiles first, only when those figures are the point, then the chart that explains them, then the table behind it.
@@ -58,7 +59,7 @@ Dashboard JSON. The app draws it: KPI tiles, charts with values on hover, legend
 - **A source that fails gives no number**: say so in a KPI's `note` or the dashboard's `description` ("npm test stopped before it reported: exit code 1").
 - **No personal details** (names, e-mail addresses) unless the person asked for them; count or group them instead.
 
-The app checks the style name, KPI row, title, takeaway, series and axes rules on every version and returns what it finds; fix each finding with an update.
+The app checks the style name, KPI row, title, takeaway, series and axes rules, and that each figure in the person's request is shown, on every version and returns what it finds; fix each finding with an update.
 
 ## Examples
 

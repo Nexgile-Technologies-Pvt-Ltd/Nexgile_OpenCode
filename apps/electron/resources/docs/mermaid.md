@@ -1,5 +1,7 @@
 # Mermaid Diagram Syntax Reference
 
+**Which to use.** A diagram the person asks for ("draw a flowchart of our refund process") is a `mermaid` artifact: make it with `create_artifact`, not a ```mermaid block in chat. A block only illustrates inside an answer. Never name a flowchart node `end` (Mermaid keeps the word for closing a subgraph, and the diagram's exports fail): use `done` or `End`.
+
 Nexgile Code renders Mermaid diagrams natively as beautiful themed SVGs. Use this reference for syntax details.
 
 The app draws these diagram types: flowcharts (`graph`, `flowchart`), sequence, state (`stateDiagram`, `stateDiagram-v2`), class and ER diagrams, and XY charts (`xychart-beta`). Other Mermaid types (`gantt`, `timeline`, `journey`, `pie`, `mindmap`, `quadrantChart`, `gitGraph`, `block-beta`, C4) do not render here and `mermaid_validate` rejects them: use a table for a schedule and an `xychart-beta` bar chart for shares.

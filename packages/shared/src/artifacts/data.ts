@@ -520,7 +520,7 @@ export function dashboardRows(tiles: readonly CompiledTile[]): CompiledTile[][] 
 
 // ── Dashboard rules ──────────────────────────────────────────────────────────
 
-export type DashboardRule = 'kpis' | 'chart-title' | 'takeaway' | 'series' | 'axes' | 'style'
+export type DashboardRule = 'kpis' | 'chart-title' | 'takeaway' | 'series' | 'axes' | 'style' | 'figures'
 
 export interface DashboardFinding {
   rule: DashboardRule
@@ -529,7 +529,12 @@ export interface DashboardFinding {
   message: string
 }
 
-export function checkDashboard(compiled: CompiledDataArtifact): DashboardFinding[] {
+/**
+ * The Dashboard type's rules. `request` is what the person asked for (their message): a figure it
+ * gives that no tile, chart or table shows is a finding (ART-62, #304: a live run dropped "3.2%"
+ * from "conversion rate 3.2%"), as advice, never a refusal.
+ */
+export function checkDashboard(compiled: CompiledDataArtifact, request?: string): DashboardFinding[] {
   const findings: DashboardFinding[] = []
   if (compiled.unknownStyle) {
     findings.push({ rule: 'style', message: `No design style is called ${JSON.stringify(compiled.unknownStyle)}, so the dashboard is drawn in the app's own look: use one of ${DESIGN_STYLE_IDS.join(', ')}.` })
@@ -557,7 +562,93 @@ export function checkDashboard(compiled: CompiledDataArtifact): DashboardFinding
       findings.push({ rule: 'axes', tileId: tile.id, message: `Chart ${name} has no ${missing} axis title: label each axis with what it measures and its unit (xLabel, yLabel).` })
     }
   }
+  const missing = request ? missingRequestFigures(request, compiled) : []
+  if (missing.length > 0) {
+    const list = missing.map(f => `"${f}"`).join(', ')
+    findings.push({
+      rule: 'figures',
+      message: `The request gives ${list}, but no KPI, chart or table shows ${missing.length === 1 ? 'it' : 'them'}: add each figure the person gave where it belongs (a KPI, a table row, a chart point), as given.`,
+    })
+  }
   return findings
+}
+
+// ── Figures the person gave ──────────────────────────────────────────────────
+
+/** A figure in the person's words: a currency, a percentage, a decimal, a thousands separator, a magnitude, or 3+ digits. */
+const FIGURE = /(?<![\w.,])([$£€¥₹]\s?)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:\s?(%|[kKmMbB](?![a-zA-Z])))?/g
+
+export interface RequestFigure {
+  /** As the person wrote it ("12,480", "3.2%", "$46", "2.4M") */
+  text: string
+  /** The values a dashboard may show it as (3.2% is 3.2 or 0.032; 2.4M is 2.4 or 2,400,000) */
+  values: number[]
+}
+
+/**
+ * The figures a request gives, in order, each once. Plain small whole numbers ("6 slides", "30
+ * days", "14 March") and bare years are left out: they are rarely data.
+ */
+export function requestFigures(text: string): RequestFigure[] {
+  const out: RequestFigure[] = []
+  const seen = new Set<string>()
+  for (const m of text.matchAll(FIGURE)) {
+    const [whole, currency, digits, fraction, suffix] = m
+    const base = Number(`${digits!.replace(/,/g, '')}${fraction ?? ''}`)
+    if (!Number.isFinite(base)) continue
+    const separated = digits!.includes(',')
+    const plain = !currency && !fraction && !suffix && !separated
+    if (plain && (digits!.length < 3 || (base >= 1900 && base <= 2100))) continue
+    const figure = whole.trim()
+    if (seen.has(figure)) continue
+    seen.add(figure)
+    const values = [base]
+    if (suffix === '%') values.push(base / 100)
+    const magnitude = suffix ? { k: 1e3, m: 1e6, b: 1e9 }[suffix.toLowerCase()] : undefined
+    if (magnitude) values.push(base * magnitude)
+    out.push({ text: figure, values })
+  }
+  return out
+}
+
+/** Every number a dashboard shows: KPI values, deltas, notes, trends and targets, chart points and labels, table cells, titles. */
+export function dashboardShownNumbers(compiled: CompiledDataArtifact): number[] {
+  const words: string[] = [compiled.title, compiled.description ?? '']
+  const numbers: number[] = []
+  const cell = (v: unknown) => {
+    if (typeof v === 'number') numbers.push(v)
+    else if (typeof v === 'string') words.push(v)
+  }
+  for (const tile of compiled.tiles) {
+    if (tile.kind === 'kpi') {
+      ;[tile.label, tile.value, tile.delta, tile.note, tile.targetLabel].forEach(cell)
+      ;[tile.number, tile.target, ...(tile.trend ?? [])].forEach(cell)
+    } else if (tile.kind === 'chart') {
+      ;[tile.spec.title, tile.spec.takeaway, ...tile.spec.labels].forEach(cell)
+      for (const series of tile.spec.series) series.values.forEach(cell)
+      ;(tile.spec.x ?? []).forEach(cell)
+      for (const row of tile.table.rows) row.forEach(cell)
+    } else {
+      cell(tile.title)
+      for (const row of tile.table.rows) row.forEach(cell)
+    }
+  }
+  for (const word of words) {
+    for (const figure of requestFigures(word)) numbers.push(...figure.values)
+    // Plain numbers in text count too ("up 12 points", a year in a label)
+    for (const m of word.matchAll(/\d+(?:\.\d+)?/g)) numbers.push(Number(m[0]))
+  }
+  return numbers
+}
+
+const sameNumber = (a: number, b: number) => Math.abs(a - b) <= Math.max(Math.abs(a), Math.abs(b)) * 1e-9
+
+/** The figures of `request` no tile, chart or table of the dashboard shows (as written in the request). */
+export function missingRequestFigures(request: string, compiled: CompiledDataArtifact): string[] {
+  const shown = dashboardShownNumbers(compiled)
+  return requestFigures(request)
+    .filter(figure => !figure.values.some(v => shown.some(s => sameNumber(s, v))))
+    .map(figure => figure.text)
 }
 
 /** What the agent is told with the version. */

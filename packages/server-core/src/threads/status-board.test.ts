@@ -26,8 +26,10 @@ function thread(id: string, over: Partial<ThreadRecord> = {}): ThreadRecord {
   } as ThreadRecord
 }
 
-function setUp(threads: ThreadRecord[]) {
-  const config = createProject(root, { name: 'Market' })
+/** A project with these threads; its Status board turned on unless `statusBoard` says otherwise (null: never set). */
+function setUp(threads: ThreadRecord[], statusBoard: boolean | null = true) {
+  const made = createProject(root, { name: 'Market' })
+  const config = statusBoard === null ? made : updateProject(root, made.slug, { threadSettings: { statusBoard } })
   writeThreadsIndex(root, config.slug, { version: 1, threads, coordinatorSessionId: 'coord-1' } as Parameters<typeof writeThreadsIndex>[2])
   const keeper = new StatusBoardKeeper({
     resolve: (_ws, id) => loadProjectById(root, id)!,
@@ -45,6 +47,15 @@ describe('status board keeper (ART-47)', () => {
     service = new ArtifactService()
   })
   afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+  it('makes nothing for a project that never turned its Status board on: it is off unless turned on', async () => {
+    const { config, keeper } = setUp([thread('a', { sessionId: 's-a', running: true }), thread('b')], null)
+    expect(config.threadSettings?.statusBoard).toBeUndefined()
+    expect(await keeper.keep(WS, config.id)).toBeNull()
+    expect(readThreadsIndex(root, config.slug).statusBoardId).toBeUndefined()
+    expect(await service.list({ id: WS, rootPath: root })).toHaveLength(0)
+    expect(shownStatusBoard(root, config)).toBeNull()
+  })
 
   it('makes nothing before the first thread', async () => {
     const { config, keeper } = setUp([])

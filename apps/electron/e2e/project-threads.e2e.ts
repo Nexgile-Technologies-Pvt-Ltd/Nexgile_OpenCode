@@ -111,7 +111,7 @@ test('Chat, Threads and Overview show with Threads on, and hide with their comma
   // The command palette has the Threads commands, and one opens the project's tab.
   await window.keyboard.press(`${MOD}+Shift+P`)
   const commands = window.getByTestId('command-palette').getByRole('listbox', { name: 'Commands' })
-  await window.keyboard.type('open project chat')
+  await window.keyboard.type('open workstream chat')
   await expect(commands.locator('[data-action-id="threads.openChat"]')).toBeVisible()
   await window.keyboard.press('Enter')
   await expect(window.getByTestId('project-chat')).toBeVisible()
@@ -123,7 +123,7 @@ test('Chat, Threads and Overview show with Threads on, and hide with their comma
   await expect(dialog.getByText('Threads at once')).toBeVisible()
   await expect(dialog.getByText('Daily cap')).toBeVisible()
   await screenshot(window, 'thr01-4-settings')
-  await dialog.getByRole('switch', { name: /^Threads in projects/ }).click()
+  await dialog.getByRole('switch', { name: /^Threads in workstreams/ }).click()
   await expect.poll(() => JSON.parse(readFileSync(join(profile.configDir, 'config.json'), 'utf-8')).threads?.enabled).toBe(false)
   await closeSettings(window)
 

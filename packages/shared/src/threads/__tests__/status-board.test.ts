@@ -143,7 +143,9 @@ describe('status board page and coordinator (ART-47)', () => {
     expect(COORDINATOR_PROMPT).toContain('STATUS BOARD\n\nWhen <project> names a "Status board"')
     expect(COORDINATOR_PROMPT).toContain('update its row as part of handling the report, without being asked and before your reply: one write_rows call')
     expect(COORDINATOR_PROMPT).toContain('Never update the board\'s page (it is refused), never make a second board')
-    expect(projectThreadSettings({}).statusBoard).toBe(true)
+    // Off unless the person turns it on: no workstream gets the page unasked
+    expect(projectThreadSettings({}).statusBoard).toBe(false)
+    expect(projectThreadSettings({ threadSettings: { statusBoard: true } }).statusBoard).toBe(true)
     expect(projectThreadSettings({ threadSettings: { statusBoard: false } }).statusBoard).toBe(false)
   })
 })

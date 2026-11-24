@@ -487,6 +487,11 @@ describe('coding agent profile', () => {
       '## Artifacts', 'create_artifact', DOC_REFS.artifacts, '## Document Tools', 'markitdown', 'source_test',
       // Excel output with working formulas, formatting and charts (#70, CW-13)
       DOC_REFS.spreadsheets, 'xlsx-tool build', '=SUM(B2:B9)',
+      // ART-61 (#303): an Office file only when its format is named, else the artifact
+      'Excel files, only when one is named (else a sheet artifact)',
+      'Word and PowerPoint files likewise: `docx-tool` / `pptx-tool` only when one is named (else a doc or slides artifact).',
+      // ART-62 (#304): a flowchart asked for was answered with a block in chat 2 times in 10
+      'A diagram the person asks for (a flowchart, "draw how X flows") is a `mermaid` artifact (`create_artifact`), never a ```mermaid block in chat',
     ]) {
       expect(prompt).toContain(text)
     }

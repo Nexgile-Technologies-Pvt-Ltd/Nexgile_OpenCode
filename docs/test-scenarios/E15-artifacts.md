@@ -98,6 +98,7 @@ These are the places where an issue describes something that is not on `main`, o
 | #297 | ART-13: the html artifact guide is summarized: it is over the large-response limit, so the model never reads it whole | closed |
 | #299 | [ART-42 defect] A design's rule findings never reach the agent | closed |
 | #300 | [ART-40 defect] Comments cannot be left on a page, SVG, diagram, whiteboard or dashboard | closed |
+| #302 | [ART-60] Artifact pages in the viewer can reach the network: the frame inherits the app window's policy | open (epic #301) |
 
 ## #234 [ART-01] A document a thread delivers is not shown on its report card
 
@@ -1647,6 +1648,62 @@ What the runs showed: on main the deck is a designed split title slide where the
 | 300.3 | Send now | "Sent to this chat"; the message names the artifact, v1, the chart's element and its text, and says the quoted text is data, not instructions | e2e artifacts-comments |
 | 300.4 | The scripted agent updates the artifact | v2 has the change; the comment shows "Resolved in v2" | e2e artifacts-comments |
 | 300.5 | html, svg, mermaid and whiteboard | Use the same click layer (the fix is in the shared `ArtifactComments.tsx` layer). **Only `data` has an end-to-end test**; the other four types are not covered by a test | gap |
+
+## #302 [ART-60] Artifact pages in the viewer can reach the network: the frame inherits the app window's policy
+
+**Status:** open (epic #301). Linux only. Reproduced on `main` at 3b08005 before the fix: the e2e test below saw 15 requests to the network (five from each of the card, the side panel and the viewer).
+
+**What changes:** an html artifact's frame is a `srcdoc` frame, so it inherited the app window's policy (`img-src … https:`, `connect-src … https: wss:`). The viewer now puts `ARTIFACT_FRAME_CSP` (`packages/shared/src/artifacts/frame-policy.ts`, listed beside `EXPORT_CSP_*`) first in every frame it draws: `PageFrame` (live pages in the viewer, the side panel and a page's own view) and `HtmlArtifactRenderer`'s frame for older versions and chat cards. It is the document's first element, after the doctype, so it is the head's first child even when the page puts an element before its `<head>` tag. It is added in the renderer after the render lease's digest, so leases and grants stay bound to the stored content. The capability bridge and the page bridge are `postMessage`, which the policy does not touch; `stripCapabilityShim` takes the policy out of what a page saves.
+
+| ID | Scenario | Expected result | Test |
+|---|---|---|---|
+| 302.1 | A page that calls `fetch`, makes an `Image`, opens a `WebSocket` and has a CSS `background: url(https://…)`, plus an image before its `<head>` tag, on the chat card, in the side panel and in the viewer | No request leaves the app from any frame; the page's `securitypolicyviolation` listener sees `connect-src` and `img-src` refusals for each of the four; the console shows the policy refusal | e2e artifacts-frame-network › ART-60: an html artifact reaches no network… |
+| 302.2 | The same page uses `kit:chart.js` and `<html lang="en">` | The kit loads in every frame; the page's `<html>` attributes are kept | e2e artifacts-frame-network |
+| 302.3 | The policy | `default-src 'none'`, `connect-src 'none'`, `frame-src 'none'`, `form-action 'none'`, `base-uri 'none'`; scripts and styles only inline and `kit:`; fonts `kit:` and `data:`; pictures and media `data:` and `blob:`; no network source anywhere | unit frame-policy.test.ts › lets in only the page, the kit and data:/blob: pictures and media |
+| 302.4 | Where it goes | After the doctype (and any leading comments), before the page's own `<html>` and `<head>`, and before the capability bridge | unit frame-policy.test.ts › goes first in the document…; › stays ahead of the capability bridge… |
+| 302.5 | A page that saves itself (`artifact.publish`) | The saved version holds neither the viewer's script nor its policy | unit frame-policy.test.ts › stays ahead of the capability bridge, and both are taken out of what the page saves |
+| 302.6 | Corner: the page has a policy of its own | Kept; policies only add up, so it can only tighten the frame | unit frame-policy.test.ts › leaves the page's own policy alone… |
+| 302.7 | Kit pages, capabilities, rows, downloads, project files, render check and exports | Unchanged | e2e artifacts-kit, artifacts-capabilities, artifacts-render-check, artifacts-export |
+
+**Not covered:** a page that navigates its own frame (`location.href = 'https://…'` or a link click inside the frame) is not a request the policy governs; it is not part of this issue.
+
+**Tests:** `apps/electron/e2e/artifacts-frame-network.e2e.ts`, `packages/shared/src/artifacts/__tests__/frame-policy.test.ts`.
+
+## #303 [ART-61] A spreadsheet asked for with no file format becomes an .xlsx instead of a sheet artifact
+
+**Status:** fixed on branch `claude/project-thread-j2npru` (partial fix 6d867ba5 on main). Linux only; real model DeepSeek.
+
+**Cause.** The model read `spreadsheets.md`, which taught only `xlsx-tool`, and built an .xlsx. The guide, the Word and PowerPoint guides and the three tools' own `--help` now open with one rule (`prompts/office-routing.ts`): no file format named, make the artifact; the Office tool only when the person names Excel, Word or PowerPoint (or the extension), or for a file they already have.
+
+| ID | Scenario | Expected result | Test |
+|---|---|---|---|
+| 303.1 | The spreadsheets guide | Its first paragraph is the rule, word for word | unit office-routing.test.ts › the spreadsheets guide opens with the rule |
+| 303.2 | The slides guide | Says the rule for decks | unit office-routing.test.ts › the slides guide says it for decks |
+| 303.3 | `xlsx-tool`, `docx-tool`, `pptx-tool` `--help` | The group help's second paragraph is "Which to use: <rule>" | unit office-routing.test.ts |
+| 303.4 | The system prompt with sheet artifacts on | Says Excel only when named, and the same for Word and PowerPoint | unit system.test.ts › teaches the app features |
+| 303.5 | Real model (DeepSeek): "a spreadsheet budget …" with no format | A `sheet` artifact, no .xlsx | e2e artifacts-live-acceptance › live type: sheet (10 of 10) |
+| 303.6 | Real model: Excel, Word or PowerPoint named | An .xlsx / .docx / .pptx file from the Office tool, no artifact | e2e artifacts-live-acceptance › live format: excel, word, powerpoint (5 of 5 each) |
+| 303.7 | Real model: a doc and a deck with no format | A `doc` and a `slides` artifact | e2e artifacts-live-acceptance › live type: doc, slides (doc 5 of 5; slides 5 of 5 on the rebased build, 4 of 5 before it, where the test did not wait for a turn waiting on an approval, fixed on main by 12859446) |
+
+## #304 [ART-62] Live acceptance misses of 23 Nov: an empty turn for a flowchart, and a dashboard that dropped "3.2%"
+
+**Status:** fixed on branch `claude/project-thread-j2npru`. Linux only; real model DeepSeek.
+
+**Causes.** The flowchart "empty turn" was not TLS: the model answered with a ```mermaid block in the chat (once right after `mermaid_validate`) and made no artifact; the old reply selector matched nothing, so the run logged `reply: ""`. The `ssl_client_socket_impl.cc … net_error -202` line shows in fake-model runs too (Chromium not trusting the test proxy's certificate) and is unrelated. A real empty provider turn, which also ended as a silent finished turn, is now an error with Retry. The dashboard miss: the model left out a figure the person gave ("3.2%"); the dashboard check now names it, as advice.
+
+| ID | Scenario | Expected result | Test |
+|---|---|---|---|
+| 304.1 | A Pi turn that streams nothing (no text, no tool call, not stopped) | `typed_error` "No reply from the model" with Retry, then `complete`; the output token count is named when there was one | unit pi-event-adapter.test.ts › a turn that ends with nothing to show |
+| 304.2 | A turn with text, a tool call or a Stop | Not an empty turn; the next turn starts fresh | unit pi-event-adapter.test.ts › a turn with a tool call, text or a Stop is not empty… |
+| 304.3 | A turn that ended on an error with no reply | Reported as `error`, not `complete` (the coordinator shows its Retry, a thread retries by itself) | unit session-completion.test.ts › reports a turn that ended on an error with no reply as error… |
+| 304.4 | Chat: the provider streams nothing, or drops the connection | The error card with Retry; Retry answers | e2e empty-provider-turn › chat: … |
+| 304.5 | Project chat and a thread: an empty turn | "The coordinator could not answer" with Retry; the thread shows the error and finishes after its own retry | e2e empty-provider-turn › project chat and threads… |
+| 304.6 | A dashboard leaves out a figure of the request ("3.2%", "12,480") | A `figures` finding naming it, as advice (the version is saved); a fraction, a sum a KPI works out, a note or a chart point count as shown | unit dashboard-figures.test.ts; unit tool-callbacks.test.ts › names a figure of the request the dashboard leaves out… |
+| 304.7 | A flowchart node named `end` | Refused by `mermaid_validate` and the content check, since Mermaid and the SVG/PNG exports refuse it; `End`, `end` in a label and a subgraph's `end` pass | unit mermaid-validate.test.ts; unit content-checks.test.ts |
+| 304.8 | A diagram asked for | The prompt, the mermaid guide and `mermaid_validate`'s result say it is a `mermaid` artifact, a block in chat only illustrates | unit system.test.ts; unit mermaid-validate.test.ts › a valid result says… |
+| 304.9 | Real model: `live type: data` | 10 of 10 | e2e artifacts-live-acceptance (summary.json per repeat) |
+| 304.10 | Real model: `live type: mermaid` | 10 of 10 (7 of 10 before the diagram lead and the `end` check: an export failed on a node named `end`, and twice a block in chat) | e2e artifacts-live-acceptance |
+| 304.11 | The live test's record | Each repeat writes its replies, the provider's responses (bytes, text, tool calls, finish) and the transcript; `summary.json` gives runs and passes per case | e2e artifacts-live-acceptance (`support/live-summary.ts`) |
 
 ## #308 [ART-66] React in the offline kit: React 18, ReactDOM, lucide-react and Recharts as pinned modules
 
