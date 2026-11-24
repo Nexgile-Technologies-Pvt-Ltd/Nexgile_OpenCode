@@ -67,12 +67,10 @@ interface SidePaneEdgeProps {
   onResize: (width: number) => void
   /** The width to keep (a drag ended, an arrow key), or null for the default (double-click) */
   onResized: (width: number | null) => void
-  /** A drag started or ended (the browser's page steps aside meanwhile: it would take the mouse) */
-  onDragChange?: (dragging: boolean) => void
   className?: string
 }
 
-export function SidePaneEdge({ label, min, max = Infinity, onResize, onResized, onDragChange, className }: SidePaneEdgeProps) {
+export function SidePaneEdge({ label, min, max = Infinity, onResize, onResized, className }: SidePaneEdgeProps) {
   // Its own element finds the pane: a parent's ref is not attached yet when this layout effect runs
   const { ref: edgeRef, handlers, gradientStyle } = useResizeGradient()
   const paneOf = () => edgeRef.current?.parentElement ?? null
@@ -93,35 +91,38 @@ export function SidePaneEdge({ label, min, max = Infinity, onResize, onResized, 
     return () => observer.disconnect()
   }, [min, max])
 
-  const start = (event: React.MouseEvent<HTMLDivElement>) => {
+  const start = (event: React.PointerEvent<HTMLDivElement>) => {
     const pane = paneOf()
     const row = pane?.parentElement
-    if (event.button !== 0 || !pane || !row) return
+    if (event.button !== 0 || !event.isPrimary || !pane || !row) return
     event.preventDefault()
     handlers.onMouseDown()
+    const handle = event.currentTarget
+    const pointerId = event.pointerId
+    handle.setPointerCapture(pointerId)
     const startX = event.clientX
     const startWidth = pane.getBoundingClientRect().width
     const rowWidth = row.getBoundingClientRect().width
     let width: number | null = null
-    const move = (e: MouseEvent) => {
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) return
       // The pane is on the right: dragging left makes it wider
       width = clampSidePaneWidth(startWidth + startX - e.clientX, min, max, rowWidth)
       onResize(width)
     }
-    const end = () => {
-      document.removeEventListener('mousemove', move)
-      document.removeEventListener('mouseup', end)
+    const end = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) return
+      handle.removeEventListener('pointermove', move)
+      document.removeEventListener('lostpointercapture', end)
       document.body.style.userSelect = ''
       document.body.style.cursor = ''
-      onDragChange?.(false)
       // A click that did not move keeps the width as it was (a default stays the default)
       if (width !== null) onResized(width)
     }
     document.body.style.userSelect = 'none'
     document.body.style.cursor = 'col-resize'
-    onDragChange?.(true)
-    document.addEventListener('mousemove', move)
-    document.addEventListener('mouseup', end)
+    handle.addEventListener('pointermove', move)
+    document.addEventListener('lostpointercapture', end)
   }
 
   const resizeByKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -145,12 +146,12 @@ export function SidePaneEdge({ label, min, max = Infinity, onResize, onResized, 
       aria-valuenow={now?.width}
       tabIndex={0}
       title={label}
-      onMouseDown={start}
+      onPointerDown={start}
       onMouseMove={handlers.onMouseMove}
       onMouseLeave={handlers.onMouseLeave}
       onKeyDown={resizeByKey}
       onDoubleClick={() => onResized(null)}
-      className={cn(SIDE_PANE_EDGE_CLASS, className)}
+      className={cn(SIDE_PANE_EDGE_CLASS, 'touch-none', className)}
     >
       <SidePaneEdgeLine style={gradientStyle} />
     </div>

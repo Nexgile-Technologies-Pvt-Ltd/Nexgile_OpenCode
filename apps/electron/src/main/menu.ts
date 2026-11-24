@@ -1,4 +1,5 @@
-import { Menu, app, shell, BrowserWindow } from 'electron'
+import { Menu, app, shell, BrowserWindow, ipcMain } from 'electron'
+import type { BrowserPanelMenuAction } from '../shared/types'
 import { i18n } from '@nexgile/shared/i18n'
 import { RPC_CHANNELS, type BroadcastEventMap } from '../shared/types'
 import { EDIT_MENU, VIEW_MENU, WINDOW_MENU } from '../shared/menu-schema'
@@ -43,6 +44,26 @@ export function createApplicationMenu(windowManager: WindowManager, sink?: Event
   cachedEventSink = sink ?? null
   cachedClientResolver = resolver ?? null
   rebuildMenu()
+}
+
+/** Native menus draw above the browser's child views without moving the page. */
+export function registerBrowserPanelMenu(windows: WindowManager): void {
+  ipcMain.handle('browser:panel-menu', (event, x: number, y: number, hasTab: boolean, hasUrl: boolean) => {
+    const host = windows.getWindowByWebContentsId(event.sender.id)
+    if (!host || event.senderFrame !== event.sender.mainFrame || !Number.isFinite(x) || !Number.isFinite(y)) return null
+    const zoom = event.sender.getZoomFactor()
+    return new Promise<BrowserPanelMenuAction | null>(resolve => {
+      const item = (action: BrowserPanelMenuAction, enabled: boolean) => ({
+        label: i18n.t(`browser.${action}`), enabled, click: () => resolve(action),
+      })
+      const menu = Menu.buildFromTemplate([
+        item('reload', hasTab), item('copyLink', hasUrl), item('openExternal', hasUrl), item('importCookies', true),
+      ])
+      menu.popup({ window: host, x: Math.round(x * zoom), y: Math.round(y * zoom),
+        callback: () => setImmediate(() => resolve(null)),
+      })
+    })
+  })
 }
 
 /**

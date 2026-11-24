@@ -410,7 +410,10 @@ export interface CrashReportingStatus {
 
 export type WindowVibrancy = 'under-window' | 'mica'
 
+export type BrowserPanelMenuAction = 'reload' | 'copyLink' | 'openExternal' | 'importCookies'
+
 export interface ElectronAPI {
+  showBrowserPanelMenu(x: number, y: number, hasTab: boolean, hasUrl: boolean): Promise<BrowserPanelMenuAction | null>
   // Session management
   getSessions(): Promise<Session[]>
   getUnreadSummary(): Promise<UnreadSummary>

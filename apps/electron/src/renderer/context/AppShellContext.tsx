@@ -123,7 +123,7 @@ export interface AppShellContextType {
    * person reads it: a page rendered, an Office file previewed in the app (ART-02 #235).
    */
   onOpenDeliverable: (path: string) => void
-  onOpenUrl: (url: string) => void
+  onOpenUrl: (url: string, external?: boolean, sessionId?: string) => void
 
   // Workspace
   onSelectWorkspace: (id: string, openInNewWindow?: boolean) => void | Promise<void>

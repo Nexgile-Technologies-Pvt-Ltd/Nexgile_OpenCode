@@ -7,29 +7,24 @@
  * does in the active tab as a workflow the agent can repeat (issue #76). Under it, the active tab's native views
  * (address bar, page) are placed by the main process over this pane's browser area. The area
  * reports its position as it moves or resizes and steps aside (zero size) while a modal, a
- * full-screen view or one of the tab row's menus is open — native views always draw above the
+ * full-screen view is open — native views always draw above the
  * page's own content. Under the tab row, the session bar (BRW-02) picks between the user's own
  * browsing and the agent's sessions, says who drives the one on screen, and closes one.
  * Select an element and Annotate (BRW-07) put a part of the page into the chat composer under
  * "Browser Feedback": a picked element with a picture cropped to it, or a picture of the page with
  * numbered marks and notes (the native page view steps aside while the user draws on the picture).
- * Beside the transcript, its left edge resizes it; the page steps aside while the edge is dragged.
+ * Beside the transcript, its left edge resizes the live page.
  */
 
 import * as React from 'react'
+import './browser-tabs.css'
 import { useAtom, useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { AppWindow, Circle, Cookie, FlaskConical, Globe, ListOrdered, Square, Link, Maximize2, Minimize2, MoreHorizontal, MousePointerClick, PenLine, PictureInPicture2, Plus, RotateCw, ExternalLink, X } from 'lucide-react'
+import { AppWindow, Circle, FlaskConical, Globe, ListOrdered, Square, Maximize2, Minimize2, MoreHorizontal, MousePointerClick, PenLine, PictureInPicture2, Plus, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
 import { navigate, routes } from '@/lib/navigate'
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  StyledDropdownMenuContent,
-  StyledDropdownMenuItem,
-} from '@/components/ui/styled-dropdown'
 import { bringTabBack, browserDockTabsAtom, EMPTY_DOCK_TABS, isTabInWindow, moveTabToWindow, type BrowserDockTabs } from '@/atoms/browser-dock'
 import type { BrowserInstanceInfo, RecordedStep, RecordingMode, WorkflowRecordingStatus } from '../../../shared/types'
 import { WorkflowSaveDialog } from './WorkflowSaveDialog'
@@ -164,11 +159,8 @@ export function BrowserDock({ sessionId, onClose, followPlace = false, onPageAre
   const areaRef = React.useRef<HTMLDivElement>(null)
   const onCloseRef = React.useRef(onClose)
   onCloseRef.current = onClose
-  const suspendedRef = React.useRef(false)
   /** Annotate is open: the page view steps aside for the picture being marked up (BRW-07). */
   const annotatingRef = React.useRef(false)
-  /** The pane's edge is being dragged: the page view steps aside, or it would take the mouse. */
-  const resizingRef = React.useRef(false)
   const { width: dockWidth, setWidth: setDockWidth, keep: keepDockWidth } = useSidePaneWidth(DOCK_WIDTH_KEY, DOCK_MIN_WIDTH, Infinity)
   const resyncRef = React.useRef<(() => void) | null>(null)
   const [pageInset, setPageInset] = React.useState<number | null>(null)
@@ -247,7 +239,7 @@ export function BrowserDock({ sessionId, onClose, followPlace = false, onPageAre
     let frame = 0
     const sync = () => {
       frame = 0
-      const covered = suspendedRef.current || annotatingRef.current || resizingRef.current || !!document.querySelector(OPEN_SCRIM_SELECTOR) || isAreaCovered(area)
+      const covered = annotatingRef.current || !!document.querySelector(OPEN_SCRIM_SELECTOR) || isAreaCovered(area)
       const r = area.getBoundingClientRect()
       const rect = covered
         ? { x: Math.round(r.x), y: Math.round(r.y), width: 0, height: 0 }
@@ -338,17 +330,6 @@ export function BrowserDock({ sessionId, onClose, followPlace = false, onPageAre
     setRecordedSteps(steps)
   }
 
-  // The tab row's menu opens over the browser area: the native views step aside meanwhile
-  const handleMenuOpenChange = React.useCallback((open: boolean) => {
-    setMenuOpen(open)
-    suspendedRef.current = open
-    resyncRef.current?.()
-  }, [])
-  const handleEdgeDrag = React.useCallback((dragging: boolean) => {
-    resizingRef.current = dragging
-    resyncRef.current?.()
-  }, [])
-
   const activeInfo = dock.active ? infos[dock.active] : undefined
 
   // The agent asked the user to record a test (BRW-09): its recording shows here like Record test's
@@ -363,6 +344,22 @@ export function BrowserDock({ sessionId, onClose, followPlace = false, onPageAre
   }, [agentRecordingSince])
 
   const activeUrl = activeInfo && !isBlankPage(activeInfo.url) ? activeInfo.url : null
+  const showTabMenu = async (button: HTMLButtonElement) => {
+    if (menuOpen) return
+    const { left, bottom } = button.getBoundingClientRect()
+    setMenuOpen(true)
+    try {
+      const action = await window.electronAPI.showBrowserPanelMenu(left, bottom, !!dock.active, !!activeUrl)
+      if (action === 'reload' && dock.active) await window.electronAPI.browserPane.reload(dock.active)
+      if (action === 'copyLink' && activeUrl) await navigator.clipboard.writeText(activeUrl)
+      if (action === 'openExternal' && activeUrl) await window.electronAPI.openUrl(activeUrl)
+      if (action === 'importCookies') navigate(routes.view.settings('browser'))
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error))
+    } finally {
+      setMenuOpen(false)
+    }
+  }
 
   const tabLabel = (id: string) => {
     const info = infos[id]
@@ -692,15 +689,12 @@ export function BrowserDock({ sessionId, onClose, followPlace = false, onPageAre
           min={DOCK_MIN_WIDTH}
           onResize={setDockWidth}
           onResized={keepDockWidth}
-          onDragChange={handleEdgeDrag}
           className="@max-[719px]/chatpage:hidden"
         />
       )}
-      {/* Tab row: tab names shorten first (down to 120px of tabs; the full name is the tab's tooltip),
-          then the row wraps in a very narrow panel, so no button is cut off */}
       <PageInsetContext.Provider value={pageInset}>
       <div data-browser-tab-row className="flex min-h-11 shrink-0 flex-wrap items-center gap-1 border-b border-subtle px-2 py-1.5">
-        <div role="tablist" aria-label={t('browser.panelName')} className="flex min-w-0 max-w-fit flex-[1_1_120px] items-center gap-0.5 overflow-hidden">
+        <div role="tablist" aria-label={t('browser.panelName')} className="flex min-w-0 flex-[1_1_120px] items-center" style={{ maxWidth: dock.tabs.length * 200 }}>
           {dock.tabs.map(id => {
             const active = id === dock.active
             const favicon = infos[id]?.favicon
@@ -709,30 +703,30 @@ export function BrowserDock({ sessionId, onClose, followPlace = false, onPageAre
               <div
                 key={id}
                 role="tab"
+                aria-label={label}
                 aria-selected={active}
                 tabIndex={0}
                 title={label}
                 onClick={() => updateDock(d => ({ ...d, active: id }))}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); updateDock(d => ({ ...d, active: id })) } }}
+                onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); updateDock(d => ({ ...d, active: id })) } }}
                 className={cn(
-                  'group flex h-8 min-w-0 max-w-[200px] cursor-default items-center gap-1.5 rounded-md pl-2.5 pr-1 text-[14px] select-none',
+                  'browser-dock-tab relative flex h-8 min-w-0 flex-1 cursor-default items-center overflow-hidden rounded-md text-[14px] select-none',
                   'transition-[background-color,color] duration-micro',
                   active ? 'text-foreground' : 'text-secondary hover:bg-fill-hover hover:text-foreground',
                   active && multipleTabs && 'bg-fill-selected',
                 )}
               >
-                {favicon
-                  ? <img src={favicon} alt="" className="size-3.5 shrink-0 rounded-sm" />
-                  : multipleTabs && <Globe className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />}
-                <span className="min-w-0 truncate">{label}</span>
+                <span className="browser-tab-caption flex w-full min-w-0 items-center gap-1.5 px-2">
+                  {favicon
+                    ? <img src={favicon} alt="" className="size-3.5 rounded-sm" />
+                    : <Globe className="size-3.5 text-tertiary" aria-hidden="true" />}
+                  <span className="min-w-0 truncate">{label}</span>
+                </span>
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); void closeTab(id) }}
                   aria-label={t('browser.closeTab')}
-                  className={cn(
-                    'flex size-5 shrink-0 items-center justify-center rounded text-tertiary hover:bg-fill-pressed hover:text-foreground',
-                    active && multipleTabs ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
-                  )}
+                  className="browser-tab-close absolute right-1 flex size-6 items-center justify-center rounded text-tertiary hover:bg-fill-pressed hover:text-foreground"
                 >
                   <X className="size-3.5" />
                 </button>
@@ -744,7 +738,7 @@ export function BrowserDock({ sessionId, onClose, followPlace = false, onPageAre
           <Plus className="size-[18px]" strokeWidth={1.75} />
         </PaneButton>
 
-        <span className="flex-1" />
+        <span className="ml-auto" />
 
         <PaneButton
           label={t('browser.toolbar.selectElement')}
@@ -800,35 +794,16 @@ export function BrowserDock({ sessionId, onClose, followPlace = false, onPageAre
           <ListOrdered className="size-[18px]" strokeWidth={1.75} />
         </PaneButton>
 
-        <DropdownMenu open={menuOpen} onOpenChange={handleMenuOpenChange}>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              aria-label={t('browser.moreActions')}
-              className="flex size-8 shrink-0 items-center justify-center rounded-md text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground data-[state=open]:bg-fill-hover"
-            >
-              <MoreHorizontal className="size-[18px]" />
-            </button>
-          </DropdownMenuTrigger>
-          <StyledDropdownMenuContent align="end" minWidth="min-w-52">
-            <StyledDropdownMenuItem disabled={!dock.active} onClick={() => { if (dock.active) void window.electronAPI.browserPane.reload(dock.active) }}>
-              <RotateCw />
-              <span className="flex-1">{t('browser.reload')}</span>
-            </StyledDropdownMenuItem>
-            <StyledDropdownMenuItem disabled={!activeUrl} onClick={() => { if (activeUrl) void navigator.clipboard.writeText(activeUrl) }}>
-              <Link />
-              <span className="flex-1">{t('browser.copyLink')}</span>
-            </StyledDropdownMenuItem>
-            <StyledDropdownMenuItem disabled={!activeUrl} onClick={() => { if (activeUrl) void window.electronAPI.openUrl(activeUrl) }}>
-              <ExternalLink />
-              <span className="flex-1">{t('browser.openExternal')}</span>
-            </StyledDropdownMenuItem>
-            <StyledDropdownMenuItem onClick={() => navigate(routes.view.settings('browser'))}>
-              <Cookie />
-              <span className="flex-1">{t('browser.importCookies')}</span>
-            </StyledDropdownMenuItem>
-          </StyledDropdownMenuContent>
-        </DropdownMenu>
+        <button
+          type="button"
+          aria-label={t('browser.moreActions')}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          onClick={event => { void showTabMenu(event.currentTarget) }}
+          className="flex size-8 shrink-0 items-center justify-center rounded-md text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground aria-expanded:bg-fill-hover"
+        >
+          <MoreHorizontal className="size-[18px]" />
+        </button>
         {/* Settings > Browser "Offer a visible browser window" off: every session stays in this panel */}
         {browserSettings?.settings.window !== false && (
           <PaneButton label={t('browser.popOut')} tip={t('browser.popOutTip')} description={t('browser.popOutHint')} onClick={() => { void popOut() }} disabled={!dock.active}>

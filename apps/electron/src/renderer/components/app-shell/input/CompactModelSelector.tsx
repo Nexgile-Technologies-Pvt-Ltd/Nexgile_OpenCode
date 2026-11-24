@@ -27,7 +27,6 @@ import { useOptionalAppShellContext } from '@/context/AppShellContext'
 import {
   ANTHROPIC_MODELS,
   getModelDisplayName,
-  getModelShortName,
   getModelContextWindow,
 } from '@config/models'
 import {
@@ -49,6 +48,7 @@ import {
 } from './model-picker-helpers'
 import { getContextDisplay, getContextDisplayLabels, type ContextStatus } from './context-display'
 import { useModelVisionToggle } from './useModelVisionToggle'
+import { ModelOptionLabel } from './ModelOptionLabel'
 import { COMPOSER_CHIP } from './composer-styles'
 
 // Bottom-sheet rows (spec §7.16): 44px touch rows, 15px names, tertiary details.
@@ -306,9 +306,6 @@ export function CompactModelSelector({
                         <div className="pl-6 flex flex-col gap-0.5">
                           {withContext1MEntries(allowedModels.filter(conn.models || ANTHROPIC_MODELS), conn, extendedContext).map(model => {
                             const modelId = typeof model === 'string' ? model : model.id
-                            const modelName = typeof model === 'string'
-                              ? stripPiPrefixForDisplay(getModelShortName(model))
-                              : (model.name ?? stripPiPrefixForDisplay(model.id))
                             const isSelectedModel =
                               isCurrentConnection && currentModel === modelId
                             const showVision = isCompatProvider(conn.providerType)
@@ -326,12 +323,7 @@ export function CompactModelSelector({
                                       : 'hover:bg-fill-hover active:bg-fill-pressed',
                                   )}
                                 >
-                                  <span className="min-w-0">
-                                    <span className="block text-copy font-medium truncate">{modelName}</span>
-                                    {typeof model !== 'string' && model.descriptionKey === 'chat.modelPicker.context1M' && (
-                                      <span className="block text-label text-tertiary">{t(model.descriptionKey)}</span>
-                                    )}
-                                  </span>
+                                  <ModelOptionLabel model={model} />
                                   <div className="flex items-center gap-1 ml-3 shrink-0">
                                     {showVision && (
                                       <VisionToggle
@@ -362,19 +354,7 @@ export function CompactModelSelector({
             // 'flat' — list models of the active connection
             availableModels.map(model => {
               const modelId = typeof model === 'string' ? model : model.id
-              const modelName = typeof model === 'string'
-                ? stripPiPrefixForDisplay(getModelShortName(model))
-                : (model.name ?? stripPiPrefixForDisplay(model.id))
               const isSelected = currentModel === modelId
-              const descriptionKey =
-                typeof model !== 'string' && 'descriptionKey' in model
-                  ? (model.descriptionKey as string)
-                  : undefined
-              const description = descriptionKey
-                ? t(descriptionKey)
-                : (typeof model !== 'string' && 'description' in model
-                    ? (model.description as string)
-                    : '')
               const showVision =
                 !!effectiveConnectionDetails &&
                 isCompatProvider(effectiveConnectionDetails.providerType)
@@ -391,14 +371,7 @@ export function CompactModelSelector({
                       isSelected ? 'bg-fill-selected' : 'hover:bg-fill-hover active:bg-fill-pressed',
                     )}
                   >
-                    <div className="min-w-0">
-                      <div className="text-copy font-medium truncate">{modelName}</div>
-                      {description && (
-                        <div className="text-label text-tertiary truncate">
-                          {description}
-                        </div>
-                      )}
-                    </div>
+                    <ModelOptionLabel model={model} />
                     <div className="flex items-center gap-1 ml-3 shrink-0">
                       {showVision && effectiveConnectionDetails && (
                         <VisionToggle

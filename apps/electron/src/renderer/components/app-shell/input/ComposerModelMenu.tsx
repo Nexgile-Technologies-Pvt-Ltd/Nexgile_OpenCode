@@ -18,12 +18,13 @@ import {
   StyledDropdownMenuSubContent,
 } from '@/components/ui/styled-dropdown'
 import { ConnectionIcon } from '@/components/icons/ConnectionIcon'
-import { ANTHROPIC_MODELS, getModelShortName, type ModelDefinition } from '@config/models'
+import { ANTHROPIC_MODELS, type ModelDefinition } from '@config/models'
 import { isCompatProvider, modelSupportsImages, type LlmConnectionWithStatus } from '@config/llm-connections'
 import { thinkingLevelsForModel, getThinkingLevelNameKey, recommendedThinkingLevel, type ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import { withContext1MEntries } from '@config/context-1m'
 import { useExtendedContext } from '@/hooks/useExtendedContext'
 import { AUTO_MODEL_ID, isAutoModel } from '@nexgile/shared/agent/model-router'
+import { ModelOptionLabel } from './ModelOptionLabel'
 import { stripPiPrefixForDisplay } from './model-picker-helpers'
 import { useModelVisionToggle, type ToggleModelVision } from './useModelVisionToggle'
 import type { ModelPickerState } from './useModelPickerState'
@@ -31,6 +32,8 @@ import type { getContextDisplay, getContextDisplayLabels } from './context-displ
 import { COMPOSER_CHIP } from './composer-styles'
 
 const MENU_GROUP_LABEL = 'px-2 pt-2 pb-1 text-label-sm font-medium text-tertiary select-none'
+const MODEL_CARD = 'min-w-0 w-[min(20rem,calc(100vw-1.5rem))] [&>:not([role=group])]:shrink-0'
+const MODEL_CARD_INSETS = { top: 48, right: 8, bottom: 32, left: 8 }
 const ITEM_NAME = 'text-label font-medium'
 const ITEM_DESCRIPTION = 'text-label-sm text-tertiary'
 
@@ -164,6 +167,35 @@ export function ComposerModelMenu({
   // The 1M context window entries (COW-04), offered while Extended Context (1M) is on
   const extendedContext = useExtendedContext()
 
+  function renderModelList(models: Array<string | ModelDefinition>, connection: LlmConnectionWithStatus | null, slug: string | undefined, showAuto = countModels(models) > 1) {
+    const active = slug === effectiveConnection
+    return (
+      <>
+        {showAuto && (
+          <AutoModelItem selected={active && isAutoModel(currentModel)} onSelect={() => onModelChange(AUTO_MODEL_ID, slug)} />
+        )}
+        <div role="group" aria-label={t('common.model')} className="min-h-row-menu overflow-y-auto overscroll-contain">
+          {models.map(model => {
+            const id = typeof model === 'string' ? model : model.id
+            const showVision = connection && isCompatProvider(connection.providerType)
+            const visionOn = !!showVision && modelSupportsImages(connection, id)
+            return (
+              <StyledDropdownMenuItem key={id} onSelect={() => onModelChange(id, slug)} className="cursor-pointer justify-between">
+                <ModelOptionLabel model={model} />
+                <span className="flex shrink-0 items-center gap-1">
+                  {showVision && (
+                    <VisionToggle visionOn={visionOn} onToggle={() => onToggleVision(connection.slug, id, !visionOn)} />
+                  )}
+                  {active && currentModel === id && <Check className="size-4 text-secondary" />}
+                </span>
+              </StyledDropdownMenuItem>
+            )
+          })}
+        </div>
+      </>
+    )
+  }
+
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <Tooltip>
@@ -204,7 +236,8 @@ export function ComposerModelMenu({
           {t('common.model')}
         </TooltipContent>
       </Tooltip>
-      <StyledDropdownMenuContent side="top" align="end" sideOffset={8} className="min-w-[260px]">
+      <StyledDropdownMenuContent side="top" align="end" sideOffset={4} collisionPadding={MODEL_CARD_INSETS}
+        className={pickerMode === 'flat' ? MODEL_CARD : 'min-w-[260px] [&>*]:shrink-0'}>
         {/* Connection unavailable message */}
         {pickerMode === 'unavailable' ? (
           <div className="flex flex-col items-center justify-center px-4 py-6 text-center whitespace-normal">
@@ -247,14 +280,15 @@ export function ComposerModelMenu({
         ) : pickerMode === 'switcher' ? (
           /* Hierarchical view: Provider → Connection → Models (empty session with multiple connections — lets the user switch BEFORE the first message locks the connection) */
           connectionsByProvider.map(([providerName, connections], index) => (
-            <React.Fragment key={providerName}>
+            <div key={providerName}>
               {/* Provider group label */}
-              <div className={MENU_GROUP_LABEL}>
+              <div className={cn(MENU_GROUP_LABEL, 'sticky top-0 z-10 bg-floating')}>
                 {providerName}
               </div>
               {connections.map((conn) => {
                 const isCurrentConnection = effectiveConnection === conn.slug
                 const isAuthenticated = conn.isAuthenticated
+                const models = allowedModels.filter(conn.models || ANTHROPIC_MODELS)
                 return (
                   <DropdownMenuSub key={conn.slug}>
                     <StyledDropdownMenuSubTrigger
@@ -277,52 +311,8 @@ export function ComposerModelMenu({
                       </div>
                     </StyledDropdownMenuSubTrigger>
                     {isAuthenticated && (
-                      <StyledDropdownMenuSubContent className="min-w-[220px]">
-                        {countModels(allowedModels.filter(conn.models || ANTHROPIC_MODELS)) > 1 && (
-                          <AutoModelItem
-                            selected={isCurrentConnection && isAutoModel(currentModel)}
-                            onSelect={() => {
-                              onModelChange(AUTO_MODEL_ID, conn.slug)
-                            }}
-                          />
-                        )}
-                        {/* Show models for this connection - use provider-specific models as fallback; 1M entries after their model (COW-04) */}
-                        {withContext1MEntries(allowedModels.filter(conn.models || ANTHROPIC_MODELS), conn, extendedContext).map((model) => {
-                          const modelId = typeof model === 'string' ? model : model.id
-                          const modelName = typeof model === 'string'
-                            ? stripPiPrefixForDisplay(getModelShortName(model))
-                            : (model.name ?? stripPiPrefixForDisplay(model.id))
-                          const isSelectedModel = isCurrentConnection && currentModel === modelId
-                          const entryDescriptionKey = typeof model !== 'string' && model.descriptionKey === 'chat.modelPicker.context1M' ? model.descriptionKey : undefined
-                          const showVisionToggle = isCompatProvider(conn.providerType)
-                          const visionOn = showVisionToggle && modelSupportsImages(conn, modelId)
-                          return (
-                            <StyledDropdownMenuItem
-                              key={modelId}
-                              onSelect={() => {
-                                // Save the connection and model together in one request.
-                                onModelChange(modelId, conn.slug)
-                              }}
-                              className="flex cursor-pointer items-center justify-between"
-                            >
-                              <div className="text-left">
-                                <div className={ITEM_NAME}>{modelName}</div>
-                                {entryDescriptionKey && <div className={ITEM_DESCRIPTION}>{t(entryDescriptionKey)}</div>}
-                              </div>
-                              <div className="ml-3 flex shrink-0 items-center gap-1">
-                                {showVisionToggle && (
-                                  <VisionToggle
-                                    visionOn={visionOn}
-                                    onToggle={() => onToggleVision(conn.slug, modelId, !visionOn)}
-                                  />
-                                )}
-                                {isSelectedModel && (
-                                  <Check className="size-4 text-secondary" />
-                                )}
-                              </div>
-                            </StyledDropdownMenuItem>
-                          )
-                        })}
+                      <StyledDropdownMenuSubContent className={MODEL_CARD} collisionPadding={MODEL_CARD_INSETS}>
+                        {renderModelList(withContext1MEntries(models, conn, extendedContext), conn, conn.slug, countModels(models) > 1)}
                       </StyledDropdownMenuSubContent>
                     )}
                   </DropdownMenuSub>
@@ -331,7 +321,7 @@ export function ComposerModelMenu({
               {index < connectionsByProvider.length - 1 && (
                 <StyledDropdownMenuSeparator className="my-1" />
               )}
-            </React.Fragment>
+            </div>
           ))
         ) : (
           /* Flat model list (single connection or session started) */
@@ -345,50 +335,7 @@ export function ComposerModelMenu({
                 <StyledDropdownMenuSeparator className="my-1" />
               </>
             )}
-            {countModels(availableModels) > 1 && (
-              <AutoModelItem
-                selected={isAutoModel(currentModel)}
-                onSelect={() => onModelChange(AUTO_MODEL_ID, effectiveConnection)}
-              />
-            )}
-            {/* Model options based on effective connection's provider type */}
-            {availableModels.map((model) => {
-              const modelId = typeof model === 'string' ? model : model.id
-              const modelName = typeof model === 'string'
-                ? stripPiPrefixForDisplay(getModelShortName(model))
-                : (model.name ?? stripPiPrefixForDisplay(model.id))
-              const isSelected = currentModel === modelId
-              const descriptionKey = typeof model !== 'string' && 'descriptionKey' in model ? (model.descriptionKey as string) : undefined
-              const description = descriptionKey ? t(descriptionKey) : (typeof model !== 'string' && 'description' in model ? (model.description as string) : '')
-              const showVisionToggle =
-                !!effectiveConnectionDetails && isCompatProvider(effectiveConnectionDetails.providerType)
-              const visionOn = showVisionToggle && modelSupportsImages(effectiveConnectionDetails!, modelId)
-              return (
-                <StyledDropdownMenuItem
-                  key={modelId}
-                  onSelect={() => onModelChange(modelId, effectiveConnection)}
-                  className="flex cursor-pointer items-center justify-between py-1.5"
-                >
-                  <div className="text-left">
-                    <div className={ITEM_NAME}>{modelName}</div>
-                    {description && (
-                      <div className={ITEM_DESCRIPTION}>{description}</div>
-                    )}
-                  </div>
-                  <div className="ml-3 flex shrink-0 items-center gap-1">
-                    {showVisionToggle && effectiveConnectionDetails && (
-                      <VisionToggle
-                        visionOn={visionOn}
-                        onToggle={() => onToggleVision(effectiveConnectionDetails.slug, modelId, !visionOn)}
-                      />
-                    )}
-                    {isSelected && (
-                      <Check className="size-4 text-secondary" />
-                    )}
-                  </div>
-                </StyledDropdownMenuItem>
-              )
-            })}
+            {renderModelList(availableModels, effectiveConnectionDetails, effectiveConnection)}
           </>
         )}
 
