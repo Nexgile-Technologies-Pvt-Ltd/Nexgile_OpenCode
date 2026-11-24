@@ -86,7 +86,8 @@ describe("the kit's manifest", () => {
 
   it('stays a reasonable size', () => {
     const total = manifest.files.reduce((sum, entry) => sum + bytesOf(entry).length, 0)
-    expect(total).toBeLessThan(6 * 1024 * 1024)
+    // 7 MB: the app-artifact modules (ART-66, about 1.35 MB) and the Lucide icons (ART-63) together pass the old 6 MB.
+    expect(total).toBeLessThan(7 * 1024 * 1024)
   })
 })
 
@@ -94,8 +95,8 @@ describe('what the guidance names', () => {
   const named = [...ARTIFACT_KIT_GUIDANCE.matchAll(/kit:([\w./-]+\.(?:js|css|woff2))\b/g)].map(match => match[1]!)
 
   it('is in the kit, every file of it', () => {
-    // Nine library files, ui.css and the twelve design styles, and the twelve font stylesheets
-    expect(new Set(named).size).toBe(34)
+    // Eleven library files (icons.js since ART-63, ui.js since ART-77), ui.css and the twelve design styles, and the twelve font stylesheets
+    expect(new Set(named).size).toBe(36)
     for (const file of named) expect(byFile.has(file), file).toBe(true)
   })
 

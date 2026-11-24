@@ -5,15 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Relay Pricing Plans</title>
 <meta name="description" content="Pricing page with three plans, a monthly or yearly switch, a feature table and answers about billing.">
-<!-- Template: pricing-tiers · style: midnight. The switch changes the shown prices with a small script. Swap the style by changing the first link (kit:styles/<style>.css). -->
+<!-- Template: pricing-tiers · style: midnight. The billing toggle (ui-segmented, driven by kit:ui.js) changes the shown prices with a small script; icons are Lucide (kit:icons.js). Swap the style by changing the first link (kit:styles/<style>.css). -->
 <link rel="stylesheet" href="kit:styles/midnight.css">
 <link rel="stylesheet" href="kit:ui.css">
 <style>
   /* layout: centred head with the billing switch, three plan cards (the middle one raised), a feature table, billing questions */
   body { background: var(--paper); }
-  .switch { display: inline-flex; padding: 4px; gap: 4px; background: var(--well); border: 1px solid var(--rule); border-radius: var(--radius-pill); }
-  .switch button { font: inherit; font-size: 14px; font-weight: 600; padding: 8px 18px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--ink-muted); cursor: pointer; }
-  .switch button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
   .ui-price-card.is-featured { transform: translateY(-8px); }
   .note { min-height: 1.5em; }
   @media (max-width: 860px) { .ui-price-card.is-featured { transform: none; } }
@@ -26,16 +23,16 @@
       <span class="ui-eyebrow">Pricing</span>
       <h1 class="ui-display" style="font-size: clamp(36px, 6vw, 64px)">Pay for the messages you send, <span class="ui-gradient-text">not the seats</span></h1>
       <p class="ui-lead">Every plan includes unlimited team members, the API and the inbox.</p>
-      <div class="switch" role="group" aria-label="Billing period"><button type="button" data-period="month" aria-pressed="true">Monthly</button><button type="button" data-period="year" aria-pressed="false">Yearly · 2 months free</button></div>
+      <div class="ui-segmented" id="period" aria-label="Billing period"><button type="button" data-value="month" aria-pressed="true">Monthly</button><button type="button" data-value="year" aria-pressed="false"><i data-lucide="gift" aria-hidden="true"></i> Yearly · 2 months free</button></div>
     </div></div>
   </header>
 </div>
 
 <main class="ui-container">
   <div class="ui-pricing">
-    <article class="ui-price-card"><h2 class="ui-h4">Starter</h2><div class="ui-price" data-month="$29" data-year="$290">$29<small> / month</small></div><p class="ui-muted note">10,000 messages a month</p><ul class="ui-checklist"><li>Email and SMS</li><li>3 sending domains</li><li>Community support</li></ul><a class="ui-btn" href="#faq">Start Starter</a></article>
-    <article class="ui-price-card is-featured"><div class="ui-row ui-row--between"><h2 class="ui-h4">Growth</h2><span class="ui-badge" data-tone="good">Most popular</span></div><div class="ui-price" data-month="$99" data-year="$990">$99<small> / month</small></div><p class="ui-muted note">100,000 messages a month</p><ul class="ui-checklist"><li>Everything in Starter</li><li>WhatsApp and push</li><li>A/B tests and analytics</li><li>Support in 4 hours</li></ul><a class="ui-btn ui-btn--primary" href="#faq">Start Growth</a></article>
-    <article class="ui-price-card"><h2 class="ui-h4">Scale</h2><div class="ui-price" data-month="$399" data-year="$3,990">$399<small> / month</small></div><p class="ui-muted note">1 million messages a month</p><ul class="ui-checklist"><li>Everything in Growth</li><li>Dedicated IP addresses</li><li>SSO and audit log</li><li>A named engineer</li></ul><a class="ui-btn" href="#faq">Talk to us</a></article>
+    <article class="ui-price-card"><h2 class="ui-h4">Starter</h2><div class="ui-price" data-month="$29" data-year="$290">$29<small> / month</small></div><p class="ui-muted note">10,000 messages a month</p><ul class="ui-checklist"><li>Email and SMS</li><li>3 sending domains</li><li>Community support</li></ul><a class="ui-btn" href="#faq">Start Starter <i data-lucide="arrow-right" aria-hidden="true"></i></a></article>
+    <article class="ui-price-card is-featured"><div class="ui-row ui-row--between"><h2 class="ui-h4">Growth</h2><span class="ui-badge" data-tone="good">Most popular</span></div><div class="ui-price" data-month="$99" data-year="$990">$99<small> / month</small></div><p class="ui-muted note">100,000 messages a month</p><ul class="ui-checklist"><li>Everything in Starter</li><li>WhatsApp and push</li><li>A/B tests and analytics</li><li>Support in 4 hours</li></ul><a class="ui-btn ui-btn--primary" href="#faq">Start Growth <i data-lucide="arrow-right" aria-hidden="true"></i></a></article>
+    <article class="ui-price-card"><h2 class="ui-h4">Scale</h2><div class="ui-price" data-month="$399" data-year="$3,990">$399<small> / month</small></div><p class="ui-muted note">1 million messages a month</p><ul class="ui-checklist"><li>Everything in Growth</li><li>Dedicated IP addresses</li><li>SSO and audit log</li><li>A named engineer</li></ul><a class="ui-btn" href="#faq"><i data-lucide="message-circle" aria-hidden="true"></i> Talk to us</a></article>
   </div>
 
   <section class="ui-section" aria-labelledby="cmp-title">
@@ -61,19 +58,19 @@
     </dl>
   </section>
 </main>
+<script src="kit:icons.js"></script>
+<script src="kit:ui.js"></script>
 <script>
-  for (const button of document.querySelectorAll('.switch button')) {
-    button.addEventListener('click', () => {
-      const period = button.dataset.period;
-      for (const b of document.querySelectorAll('.switch button')) b.setAttribute('aria-pressed', String(b === button));
-      for (const price of document.querySelectorAll('.ui-price[data-month]')) {
-        const small = document.createElement('small');
-        small.textContent = period === 'year' ? ' / year' : ' / month';
-        price.textContent = price.dataset[period];
-        price.appendChild(small);
-      }
-    });
-  }
+  document.getElementById('period').addEventListener('ui-change', event => {
+    const period = event.detail.value;
+    for (const price of document.querySelectorAll('.ui-price[data-month]')) {
+      const small = document.createElement('small');
+      small.textContent = period === 'year' ? ' / year' : ' / month';
+      price.textContent = price.dataset[period];
+      price.appendChild(small);
+    }
+  });
+  lucide.createIcons();
 </script>
 </body>
 </html>

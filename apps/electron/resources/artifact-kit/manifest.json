@@ -550,6 +550,15 @@
 			"sha256": "8ab71eb09c51f501e5e25157d9cff100e46cc29bcbfc744d0b746d451fca7f53"
 		},
 		{
+			"file": "icons.js",
+			"name": "Lucide icons (UMD build)",
+			"version": "0.561.0",
+			"license": "ISC",
+			"licenseFile": "licenses/lucide.txt",
+			"source": "npm:lucide@0.561.0/dist/umd/lucide.min.js",
+			"sha256": "161f3c19e23b671e43152cb67c61810c8ca5d3bd6fcf011036ffe4ac6d9b2ce4"
+		},
+		{
 			"file": "katex-auto-render.js",
 			"name": "KaTeX auto-render",
 			"version": "0.16.33",
@@ -611,7 +620,7 @@
 			"version": "1.0.0",
 			"license": "Apache-2.0",
 			"source": "nexgile-code (written for this kit)",
-			"sha256": "35f8efc1357c5d46279c1ec4b77ca49f0ecd29ef1d1d4d10193e439d75bae7af"
+			"sha256": "72b9e9d8ba15e3079857d20157fd8d6f4c6f8fdeafad3254c13a75fff4cede36"
 		},
 		{
 			"file": "styles/studio.css",
@@ -708,6 +717,14 @@
 			"license": "Apache-2.0",
 			"source": "nexgile-code (generated from packages/shared/src/artifacts/design-styles.ts)",
 			"sha256": "c5aa6f13a65c048cfb1b16e92bda68935640d9ae0d57a730b67e41e9de269b63"
+		},
+		{
+			"file": "ui.js",
+			"name": "Nexgile UI kit behaviour (tabs, toggle groups, sortable tables, modals, toasts)",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (written for this kit)",
+			"sha256": "6fdbe1a03e27a12c9b57262d3a1ea076b8eb0b3d71c58044fd5e590a0ef1159a"
 		},
 		{
 			"file": "app/react.mjs",

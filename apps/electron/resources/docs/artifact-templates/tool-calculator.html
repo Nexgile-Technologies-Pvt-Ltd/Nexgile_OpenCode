@@ -5,18 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Solar Savings Calculator</title>
 <meta name="description" content="Calculator for what home solar panels cost, save and pay back, from the bill, roof size and price per panel.">
-<!-- Template: tool-calculator · style: nordic. Inputs on the left recalculate the results and the chart at once. Swap the style by changing the first link (kit:styles/<style>.css). -->
+<!-- Template: tool-calculator · style: nordic. Inputs on the left recalculate the results and the chart at once. The controls are the kit's (ui.css, driven by kit:ui.js); icons are Lucide (kit:icons.js). Swap the style by changing the first link (kit:styles/<style>.css). -->
 <link rel="stylesheet" href="kit:styles/nordic.css">
 <link rel="stylesheet" href="kit:ui.css">
 <style>
   /* layout: inputs in a panel beside the results (three figures and a payback chart), assumptions underneath */
   body { background: var(--paper); }
   .head { padding-block: var(--space-7) var(--space-5); }
-  .field { display: grid; gap: var(--space-2); }
-  .field label { display: flex; justify-content: space-between; gap: var(--space-3); font-weight: 600; font-size: 15px; }
-  .field output { font-family: var(--font-mono); color: var(--accent); }
-  input[type="range"] { width: 100%; accent-color: var(--accent); }
-  .inputs { display: grid; gap: var(--space-5); align-content: start; }
+  .inputs { align-content: start; }
+  output { font-family: var(--font-mono); font-weight: 600; color: var(--accent); }
   .calc { display: grid; gap: var(--space-6); grid-template-columns: minmax(0, 340px) minmax(0, 1fr); align-items: start; }
   @media (max-width: 900px) { .calc { grid-template-columns: minmax(0, 1fr); } }
   .big { font-family: var(--font-display); font-size: clamp(30px, 4vw, 40px); line-height: 1.05; font-variant-numeric: tabular-nums; }
@@ -27,22 +24,28 @@
   <header class="head ui-stack" style="--gap: var(--space-2)">
     <span class="ui-eyebrow">Home energy</span>
     <h1 class="ui-h1">What would solar panels save you?</h1>
-    <p class="ui-muted">Move the sliders; everything below updates at once.</p>
+    <p class="ui-muted">Move the sliders or change the rate; everything below updates at once.</p>
   </header>
 
   <div class="calc">
-    <form class="ui-card inputs" id="inputs" aria-label="Your home">
-      <div class="field"><label for="bill">Monthly electricity bill <output for="bill" id="bill-out"></output></label><input id="bill" type="range" min="40" max="400" step="10" value="200"></div>
-      <div class="field"><label for="panels">Panels on the roof <output for="panels" id="panels-out"></output></label><input id="panels" type="range" min="4" max="24" step="1" value="12"></div>
-      <div class="field"><label for="price">Installed price per panel <output for="price" id="price-out"></output></label><input id="price" type="range" min="250" max="700" step="10" value="420"></div>
-      <div class="field"><label for="sun">Sun where you live <output for="sun" id="sun-out"></output></label><input id="sun" type="range" min="2" max="6" step="0.5" value="4"></div>
+    <form class="ui-card ui-form inputs" id="inputs" aria-label="Your home">
+      <div class="ui-field"><label class="ui-row ui-row--between" for="bill">Monthly electricity bill <output for="bill" id="bill-out"></output></label><input class="ui-range" id="bill" type="range" min="40" max="400" step="10" value="200"></div>
+      <div class="ui-field"><label class="ui-row ui-row--between" for="panels">Panels on the roof <output for="panels" id="panels-out"></output></label><input class="ui-range" id="panels" type="range" min="4" max="24" step="1" value="12"><p class="ui-hint">A 400 W panel takes about 2 m² of roof.</p></div>
+      <div class="ui-field"><label class="ui-row ui-row--between" for="price">Installed price per panel <output for="price" id="price-out"></output></label><input class="ui-range" id="price" type="range" min="250" max="700" step="10" value="420"></div>
+      <div class="ui-field"><label class="ui-row ui-row--between" for="sun">Sun where you live <output for="sun" id="sun-out"></output></label><input class="ui-range" id="sun" type="range" min="2" max="6" step="0.5" value="4"></div>
+      <div class="ui-field">
+        <label for="rate">What you pay for power</label>
+        <div class="ui-input-group"><span class="ui-input-addon">$</span><input class="ui-input" id="rate" type="number" inputmode="decimal" min="0.05" max="1" step="0.01" value="0.30" aria-describedby="rate-error"><span class="ui-input-addon">per kWh</span></div>
+        <p class="ui-error" id="rate-error"></p>
+      </div>
+      <label class="ui-switch"><input type="checkbox" role="switch" id="rising" checked> Prices rise 3% a year</label>
     </form>
 
     <div class="ui-stack" style="--gap: var(--space-5)">
       <div class="ui-grid" style="--cols: 3">
-        <article class="ui-kpi"><span class="ui-kpi-label">Costs you</span><span class="ui-kpi-value big" id="cost"></span><span class="ui-kpi-foot">once, installed</span></article>
-        <article class="ui-kpi ui-kpi--accent"><span class="ui-kpi-label">Saves a year</span><span class="ui-kpi-value big" id="save"></span><span class="ui-kpi-foot" id="share"></span></article>
-        <article class="ui-kpi"><span class="ui-kpi-label">Pays back in</span><span class="ui-kpi-value big" id="payback"></span><span class="ui-kpi-foot">then saves for about 20 more years</span></article>
+        <article class="ui-kpi"><span class="ui-kpi-label"><i data-lucide="wallet" aria-hidden="true"></i> Costs you</span><span class="ui-kpi-value big" id="cost"></span><span class="ui-kpi-foot">once, installed</span></article>
+        <article class="ui-kpi ui-kpi--accent"><span class="ui-kpi-label"><i data-lucide="piggy-bank" aria-hidden="true"></i> Saves a year</span><span class="ui-kpi-value big" id="save"></span><span class="ui-kpi-foot" id="share"></span></article>
+        <article class="ui-kpi"><span class="ui-kpi-label"><i data-lucide="calendar-check" aria-hidden="true"></i> Pays back in</span><span class="ui-kpi-value big" id="payback"></span><span class="ui-kpi-foot">then saves for about 20 more years</span></article>
       </div>
       <section class="ui-card" aria-labelledby="chart-title">
         <div class="ui-card-head"><h2 class="ui-card-title" id="chart-title">Money back over 25 years</h2><ul class="ui-legend"><li style="--swatch: var(--chart-1)">Savings so far, less the cost</li></ul></div>
@@ -52,30 +55,35 @@
   </div>
 
   <section class="ui-section--tight" style="padding-block: var(--space-6) var(--space-8)">
-    <div class="ui-callout"><span class="ui-callout-title">Assumptions</span><p>Each 400 W panel makes 0.4 kWh per sun hour; power costs $0.30 per kWh and rises 3% a year; panels lose 0.5% a year. A rough guide, not a quote.</p></div>
+    <div class="ui-callout"><span class="ui-callout-title">Assumptions</span><p>Each 400 W panel makes 0.4 kWh per sun hour; power costs what you enter and, when the switch is on, rises 3% a year; panels lose 0.5% a year. A rough guide, not a quote.</p></div>
   </section>
 </main>
+<script src="kit:icons.js"></script>
 <script>
   const $ = id => document.getElementById(id);
   const money = v => (v < 0 ? '−$' : '$') + Math.abs(Math.round(v)).toLocaleString();
   function recalc() {
     const bill = +$('bill').value, panels = +$('panels').value, price = +$('price').value, sun = +$('sun').value;
+    const rateField = $('rate'), rateOk = rateField.value !== '' && +rateField.value >= 0.05 && +rateField.value <= 1;
+    rateField.setAttribute('aria-invalid', String(!rateOk));
+    $('rate-error').textContent = rateOk ? '' : 'Enter a price between $0.05 and $1.00 per kWh.';
+    const rate = rateOk ? +rateField.value : 0.3, rise = $('rising').checked ? 1.03 : 1;
     $('bill-out').textContent = money(bill); $('panels-out').textContent = panels; $('price-out').textContent = money(price); $('sun-out').textContent = sun + ' h a day';
     const cost = panels * price;
-    const made = panels * 0.4 * sun * 365 * 0.3;
+    const made = panels * 0.4 * sun * 365 * rate;
     const yearly = Math.min(made, bill * 12);
     $('cost').textContent = money(cost);
     $('save').textContent = money(yearly);
     $('share').textContent = Math.round(yearly / (bill * 12) * 100) + '% of your bill';
     const net = [], labels = [];
     let total = -cost, year = 0, payback = null;
-    for (let y = 1; y <= 25; y++) { total += yearly * Math.pow(1.03, y - 1) * Math.pow(0.995, y - 1); if (payback === null && total >= 0) payback = y; labels.push('Y' + y); net.push(Math.round(total)); }
+    for (let y = 1; y <= 25; y++) { total += yearly * Math.pow(rise, y - 1) * Math.pow(0.995, y - 1); if (payback === null && total >= 0) payback = y; labels.push('Y' + y); net.push(Math.round(total)); }
     $('payback').textContent = payback ? payback + ' years' : 'over 25 years';
     const spec = { type: 'area', label: 'Savings so far less the cost, over 25 years', labels, series: [{ name: 'Net', values: net.map(v => Math.max(v, 0)) }], prefix: '$' };
     document.querySelector('[data-chart] script').textContent = JSON.stringify(spec);
     if (typeof drawCharts === 'function') drawCharts();
   }
-  for (const input of document.querySelectorAll('#inputs input')) input.addEventListener('input', recalc);
+  for (const input of document.querySelectorAll('#inputs input')) input.addEventListener(input.type === 'checkbox' ? 'change' : 'input', recalc);
 /* Charts drawn from data, in the page's tokens (they follow light and dark). Change only the data. */
 function drawCharts() {
   const NS = 'http://www.w3.org/2000/svg';
@@ -130,6 +138,7 @@ function drawCharts() {
 let chartWidth = 0;
 new ResizeObserver(() => { if (document.body.clientWidth !== chartWidth) { chartWidth = document.body.clientWidth; drawCharts(); } }).observe(document.body);
   recalc();
+  lucide.createIcons();
 </script>
 </body>
 </html>
