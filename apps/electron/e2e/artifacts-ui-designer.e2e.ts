@@ -202,7 +202,7 @@ test('ART-26: UI Designer makes an html artifact, fixes the check once, updates 
 
   await expect(transcriptMessage(window, 'Login Screen: the sign-in page for returning customers.')).toBeVisible({ timeout: 90_000 })
   // No permission was asked for
-  await expect(window.getByRole('button', { name: 'Allow', exact: true })).toHaveCount(0)
+  await expect(window.getByRole('button', { name: 'Yes', exact: true })).toHaveCount(0)
   expect(toolResults[0]).toContain('Page contract check of version 1: 1 finding. Version 1 is saved as it is.')
   expect(toolResults[0]).toContain('--card')
   expect(toolResults[1]).toContain('Page contract check of version 2: no findings.')
