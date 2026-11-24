@@ -121,6 +121,7 @@ export {
 
   // Mermaid source (front matter and leading comments removed), as mermaid_validate reads it
   normalizeMermaidSource,
+  reservedFlowchartNode,
 
   // Slug validation
   SLUG_REGEX,

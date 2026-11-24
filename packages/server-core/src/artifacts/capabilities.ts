@@ -34,7 +34,8 @@ import {
   type ArtifactCapabilityCallRequest,
   type ArtifactCapabilityCallResult,
 } from '@nexgile/shared/artifacts/capabilities'
-import { ArtifactStoreError } from '@nexgile/shared/artifacts/store'
+import { ArtifactStoreError, readArtifactPageContent } from '@nexgile/shared/artifacts/store'
+import { isPageType } from '@nexgile/shared/artifacts/page-types'
 import { ArtifactRowsError } from '@nexgile/shared/artifacts/rows'
 import { ArtifactSecretError } from '@nexgile/shared/artifacts/secret-check'
 import { ProjectFilesError, listProjectFiles, readProjectFile } from '@nexgile/shared/artifacts/project-files'
@@ -148,11 +149,14 @@ export async function callArtifactCapability(
 
   const config = await deps.service.get(workspace, request.id)
   if (!config) return capabilityError('unavailable', 'This artifact no longer exists.')
-  if (config.type !== 'html') return capabilityError('unavailable', 'Only pages have capabilities.')
+  if (!isPageType(config.type)) return capabilityError('unavailable', 'Only pages have capabilities.')
   const drawn = await deps.service.getVersion(workspace, request.id, request.base).catch(() => null)
   if (!drawn || 'error' in drawn) return capabilityError('unavailable', `Version ${request.base} of this page cannot be read.`)
+  // ART-65: what the frame drew is the page (an app's built page), so its declarations are read there
+  const page = await readArtifactPageContent(workspace.rootPath, config, { n: drawn.version.n, content: drawn.content }).catch(() => null)
+  if (page === null) return capabilityError('unavailable', `Version ${request.base} of this page has not been built.`)
 
-  const resolved = resolveCapabilityCall(declaredCapabilities(config, drawn.content), request.capability, request.method)
+  const resolved = resolveCapabilityCall(declaredCapabilities(config, page), request.capability, request.method)
   if (!resolved.ok) return resolved
   const { capability, method } = resolved.value
   if (deps.allowed && !deps.allowed(capability)) {
@@ -172,10 +176,15 @@ export async function callArtifactCapability(
 
   const args = request.args ?? []
   if (capability === 'artifact' && method === 'read') {
-    return { ok: true, value: { html: stripCapabilityShim(drawn.content), version: drawn.version.n, name: config.name } }
+    return { ok: true, value: { html: stripCapabilityShim(page), version: drawn.version.n, name: config.name } }
   }
 
   if (capability === 'artifact' && method === 'publish') {
+    // publish saves HTML as the next version; an app's version is its TSX, so it does not apply (ART-65):
+    // an app keeps data in rows (ART-70)
+    if (config.type !== 'html') {
+      return capabilityError('unavailable', 'An app cannot save its page as a new version: keep what people enter in rows (useRows from @nexgile/artifact).')
+    }
     const checked = validatePublishArgs(args)
     if (!checked.ok) return checked
     if (request.base !== config.currentVersion) {
@@ -249,8 +258,9 @@ export async function pageHtmlForExport(
 ): Promise<string> {
   const read = await service.getVersion(workspace, id, version)
   if ('error' in read) throw new Error(`Version ${read.version} of artifact "${id}" cannot be read.`)
-  if (read.config.type !== 'html') return read.content
-  const html = stripCapabilityShim(read.content)
+  if (!isPageType(read.config.type)) return read.content
+  // ART-65: an app's page is its built page (throws ArtifactPageNotBuiltError when it has none)
+  const html = stripCapabilityShim(await readArtifactPageContent(workspace.rootPath, read.config, { n: read.version.n, content: read.content }))
   const declared = declaredCapabilities(read.config, html)
   if (declared.length === 0) return html
   const rows = declared.includes('db') ? await service.readRows(workspace, id) : { collections: [] }

@@ -14,14 +14,53 @@ import type { FakeLlmServer, RecordedRequest } from './fake-llm-server'
 export const DEEPSEEK_BASE_URL = 'https://api.deepseek.com/v1'
 export const DEEPSEEK_MODEL = 'deepseek-chat'
 
+/** What the provider sent back for one request (ART-62): enough to tell an empty or failed turn. */
+export interface UpstreamResponse {
+  status: number
+  /** Bytes of the body as streamed */
+  bytes: number
+  /** Characters of reply text in the stream, and tool calls started */
+  textChars: number
+  toolCalls: number
+  /** The stream's last `finish_reason` */
+  finish?: string
+  /** A fetch failure (TLS, reset, DNS) or an error body, cut short */
+  error?: string
+  ms: number
+}
+
 export interface RealModelProxy extends FakeLlmServer {
   /** The tool calls the real model made, in order (name and parsed arguments), read from the requests that followed them. */
   toolCalls(): Array<{ name: string; arguments: any }>
+  /** One entry per chat request, in order: what came back */
+  responses: UpstreamResponse[]
+}
+
+/** Reads an OpenAI-style SSE body for the reply's size, its tool calls and how it finished. */
+export function summarizeStream(body: string): Pick<UpstreamResponse, 'textChars' | 'toolCalls' | 'finish'> {
+  let textChars = 0
+  let toolCalls = 0
+  let finish: string | undefined
+  for (const line of body.split('\n')) {
+    if (!line.startsWith('data:')) continue
+    const data = line.slice(5).trim()
+    if (!data || data === '[DONE]') continue
+    try {
+      const chunk = JSON.parse(data)
+      for (const choice of chunk.choices ?? []) {
+        textChars += typeof choice.delta?.content === 'string' ? choice.delta.content.length : 0
+        for (const call of choice.delta?.tool_calls ?? []) if (call?.id) toolCalls++
+        if (choice.finish_reason) finish = choice.finish_reason
+      }
+    } catch { /* a cut line */ }
+  }
+  return { textChars, toolCalls, ...(finish ? { finish } : {}) }
 }
 
 export async function startRealModelProxy(options: { apiKey: string; target?: string }): Promise<RealModelProxy> {
   const target = (options.target ?? DEEPSEEK_BASE_URL).replace(/\/$/, '')
   const requests: RecordedRequest[] = []
+  const responses: UpstreamResponse[] = []
   const server: Server = createServer(async (req, res) => {
     const chunks: Buffer[] = []
     for await (const chunk of req) chunks.push(chunk as Buffer)
@@ -30,6 +69,9 @@ export async function startRealModelProxy(options: { apiKey: string; target?: st
     try { body = raw.length ? JSON.parse(raw.toString('utf8')) : undefined } catch { body = undefined }
     requests.push({ method: req.method ?? 'GET', url: req.url ?? '', headers: req.headers, body })
     const path = (req.url ?? '').replace(/^\/v1/, '')
+    const chat = req.method === 'POST' && path.endsWith('/chat/completions')
+    const started = Date.now()
+    const seen: Buffer[] = []
     try {
       const upstream = await fetch(`${target}${path}`, {
         method: req.method,
@@ -38,13 +80,25 @@ export async function startRealModelProxy(options: { apiKey: string; target?: st
       })
       res.writeHead(upstream.status, { 'content-type': upstream.headers.get('content-type') ?? 'application/json' })
       if (upstream.body) {
-        for await (const chunk of upstream.body as unknown as AsyncIterable<Uint8Array>) res.write(chunk)
+        for await (const chunk of upstream.body as unknown as AsyncIterable<Uint8Array>) {
+          if (chat) seen.push(Buffer.from(chunk))
+          res.write(chunk)
+        }
       }
       res.end()
+      if (chat) {
+        const text = Buffer.concat(seen).toString('utf8')
+        responses.push({
+          status: upstream.status,
+          bytes: text.length,
+          ...summarizeStream(text),
+          ...(upstream.status >= 400 ? { error: text.slice(0, 300) } : {}),
+          ms: Date.now() - started,
+        })
+      }
     } catch (error) {
-      // The model's stream broke after it began: end the reply as a dropped connection, as a provider would
-      if (res.headersSent) { res.destroy(); return }
-      res.writeHead(502, { 'content-type': 'application/json' })
+      if (chat) responses.push({ status: 502, bytes: Buffer.concat(seen).length, ...summarizeStream(Buffer.concat(seen).toString('utf8')), error: String((error as { cause?: unknown })?.cause ?? error).slice(0, 300), ms: Date.now() - started })
+      if (!res.headersSent) res.writeHead(502, { 'content-type': 'application/json' })
       res.end(JSON.stringify({ error: { message: String(error) } }))
     }
   })
@@ -53,6 +107,7 @@ export async function startRealModelProxy(options: { apiKey: string; target?: st
   return {
     baseUrl: `http://127.0.0.1:${port}/v1`,
     requests,
+    responses,
     toolCalls() {
       const seen = new Map<string, { name: string; arguments: any }>()
       for (const request of requests) {

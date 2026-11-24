@@ -6,6 +6,8 @@
  * - `code`, `html`, `svg`, `mermaid`: a source editor with syntax highlighting, and beside it the
  *   type's own renderer drawing the text as it is typed (not for `code`, whose renderer is the
  *   source itself).
+ * - `app`: the source editor on its TSX, with no preview beside it: the page is built when the
+ *   version is saved (ART-65, ART-67), not as it is typed.
  * - `sheet` and `whiteboard` edit in their own renderers (`onEdit`), not here.
  */
 
@@ -17,6 +19,7 @@ const EDITORS: Record<string, ArtifactEditorKind> = {
   html: 'source',
   svg: 'source',
   mermaid: 'source',
+  app: 'source',
 }
 
 export function artifactEditorKind(type: string): ArtifactEditorKind | null {
@@ -33,6 +36,8 @@ export function sourceEditorLanguage(type: string, language: string | undefined,
   if (type === 'html') return 'html'
   if (type === 'svg') return 'xml'
   if (type === 'mermaid') return 'plaintext'
+  // An app is one TSX module: Monaco's typescript reads JSX in it
+  if (type === 'app') return known.includes('typescript') ? 'typescript' : 'plaintext'
   const wanted = (language ?? '').trim().toLowerCase()
   const aliases: Record<string, string> = { ts: 'typescript', tsx: 'typescript', js: 'javascript', jsx: 'javascript', py: 'python', sh: 'shell', bash: 'shell', zsh: 'shell', yml: 'yaml', md: 'markdown', 'c#': 'csharp', cs: 'csharp', 'c++': 'cpp', rb: 'ruby', rs: 'rust', kt: 'kotlin' }
   const id = aliases[wanted] ?? wanted

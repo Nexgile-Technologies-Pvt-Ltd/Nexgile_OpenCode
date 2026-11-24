@@ -910,7 +910,7 @@ export interface PagesToolCallbacks {
 // ============================================================
 
 /** The artifact types the tools take (same list as @nexgile/core's ARTIFACT_TYPES). */
-export const ARTIFACT_TOOL_TYPES = ['doc', 'code', 'html', 'svg', 'mermaid', 'slides', 'design', 'sheet', 'data', 'whiteboard'] as const;
+export const ARTIFACT_TOOL_TYPES = ['doc', 'code', 'html', 'svg', 'mermaid', 'slides', 'design', 'sheet', 'data', 'whiteboard', 'app'] as const;
 export type ArtifactToolType = (typeof ARTIFACT_TOOL_TYPES)[number];
 
 export interface CreateArtifactToolInput {

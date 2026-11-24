@@ -15,17 +15,21 @@
  *   `elements`. The design rules (text size, safe area, contrast) are the viewer's findings.
  * - `whiteboard`: `{ nodes, edges }` (or the guide's `items` form) with unique ids, edges between
  *   nodes on the board and frames that exist (ART-50, `artifact-types/whiteboard`).
+ * - `app`: one TSX module within 300 KB, with a default export and a design style the kit has
+ *   (`app-source.ts`, ART-67). Its syntax and imports are checked where it is saved, by compiling it
+ *   (server-core `artifacts/app-build.ts`), which gives each error's line and column.
  * - Every other type passes here; its own rules are its issue's.
  *
  * Runs where the artifact tools run (the server). Model-facing messages, so English.
  */
 import type { ArtifactType } from '@nexgile/core/types'
-import { normalizeMermaidSource } from '@nexgile/session-tools-core'
+import { normalizeMermaidSource, reservedFlowchartNode } from '@nexgile/session-tools-core'
 import { checkSvg } from './svg.ts'
 import { compileDataArtifact } from './data.ts'
 import { parseFormula, parseSheetContent } from '../artifact-types/sheet/index.ts'
 import { parseDesignContent } from '../artifact-types/design/index.ts'
 import { parseWhiteboardContent } from '../artifact-types/whiteboard/whiteboard.ts'
+import { checkAppSource } from './app-source.ts'
 
 export type ArtifactContentCheck = { ok: true } | { ok: false; message: string }
 
@@ -61,6 +65,10 @@ export async function checkMermaid(source: string): Promise<ArtifactContentCheck
   const dangling = danglingFlowchartEdge(code)
   if (dangling) {
     return { ok: false, message: `The Mermaid diagram does not parse: line ${dangling.line} ("${dangling.text}") ends in an arrow with no node after it. Name the node it points to, or remove the arrow.` }
+  }
+  const reserved = reservedFlowchartNode(code)
+  if (reserved) {
+    return { ok: false, message: `The Mermaid diagram does not parse in Mermaid itself: line ${reserved.line} ("${reserved.text}") names a node \`end\`, a word Mermaid keeps for closing a subgraph, so its SVG and PNG exports fail. Name the node another way (done, End).` }
   }
   try {
     const { renderMermaidSVG } = await import('beautiful-mermaid')
@@ -137,6 +145,8 @@ export async function validateArtifactContent(type: ArtifactType, content: strin
       return checkDesignArtifact(content)
     case 'whiteboard':
       return checkWhiteboardArtifact(content)
+    case 'app':
+      return checkAppSource(content)
     default:
       return { ok: true }
   }

@@ -2181,9 +2181,10 @@ export function FreeFormInput({
             : 'contents'}
         >
         {detachedToolbar && <div className={COMPOSER_CARD_EDGE}>{attachButton}</div>}
-        {/* Text and ancillary content share one scroll region. Keeping actions
-            outside it reserves their measured flex height, even with many chips. */}
-        <div ref={contentScrollRef} className={cn("min-h-0 overflow-y-auto overscroll-contain scrollbar-hide", detachedToolbar && "min-w-0 flex-1")} data-composer-content>
+        {/* The desktop scroller spans through the action column to the card edge. */}
+        <div ref={contentScrollRef} className={cn("min-h-0 overflow-y-auto overscroll-contain", detachedToolbar && "min-w-0 flex-1 rounded-r-2xl")} data-composer-content>
+        <div className={detachedToolbar ? "flex items-end gap-1" : "contents"}>
+        <div className={detachedToolbar ? "min-w-0 flex-1" : "contents"}>
         {/* Pre-flight image-support warning — only for pi_compat connections
             where the renderer can both detect text-only models and offer to
             flip the per-model supportsImages override on the spot. */}
@@ -2256,7 +2257,9 @@ export function FreeFormInput({
         )}
 
         </div>
-        {detachedToolbar && <div className={COMPOSER_CARD_EDGE}>{sendButton}</div>}
+        {detachedToolbar && <div className={cn(COMPOSER_CARD_EDGE, "sticky bottom-0 pr-1.5")}>{sendButton}</div>}
+        </div>
+        </div>
         </div>
 
         {/* Bottom Row: Controls - never shrinks into the scrolling draft region. */}

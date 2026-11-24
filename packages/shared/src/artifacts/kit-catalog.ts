@@ -29,7 +29,7 @@ export interface ArtifactKitManifestEntry {
   name: string
   /** Exact version. */
   version: string
-  /** SPDX id: MIT, Apache-2.0, BSD-3-Clause or OFL-1.1. */
+  /** SPDX id: MIT, ISC, Apache-2.0, BSD-3-Clause or OFL-1.1. */
   license: string
   /** The licence text in the kit (`licenses/...`). */
   licenseFile?: string
@@ -37,6 +37,15 @@ export interface ArtifactKitManifestEntry {
   source: string
   /** For files copied from an installed dependency at build time: its path under node_modules. */
   copiedFrom?: string
+  /**
+   * For files built from an installed package at build time (the app libraries, ART-66): the package's
+   * name; `scripts/artifact-kit-app.ts` builds them.
+   */
+  builtFrom?: string
+  /** For a built file, the other packages bundled into it, as "name version (licence)". */
+  contains?: string[]
+  /** The file's size in bytes, for the built files. */
+  bytes?: number
   sha256: string
 }
 
@@ -47,7 +56,7 @@ export interface ArtifactKitManifest {
 }
 
 /** Licences the kit may ship. */
-export const ARTIFACT_KIT_LICENCES = ['MIT', 'Apache-2.0', 'BSD-3-Clause', 'OFL-1.1'] as const
+export const ARTIFACT_KIT_LICENCES = ['MIT', 'ISC', 'Apache-2.0', 'BSD-3-Clause', 'OFL-1.1'] as const
 
 /**
  * The problems of a manifest, empty when it is valid: every entry has a safe path, a name, an exact
@@ -114,6 +123,8 @@ export const ARTIFACT_KIT_LIBRARIES = {
   mermaid: { name: 'Mermaid', version: '11.10.0', files: ['mermaid.js'], license: 'MIT' },
   katex: { name: 'KaTeX', version: '0.16.33', files: ['katex.css', 'katex.js', 'katex-auto-render.js'], license: 'MIT' },
   highlight: { name: 'highlight.js', version: '11.12.0', files: ['highlight.css', 'highlight.js'], license: 'BSD-3-Clause' },
+  icons: { name: 'Lucide', version: '0.561.0', files: ['icons.js'], license: 'ISC' },
+  behaviour: { name: 'Nexgile UI kit behaviour', version: '1.0.0', files: ['ui.js'], license: 'Apache-2.0' },
   design: {
     name: 'Nexgile design styles and UI kit',
     version: '1.0.0',
@@ -121,6 +132,110 @@ export const ARTIFACT_KIT_LIBRARIES = {
     license: 'Apache-2.0',
   },
 } as const satisfies Record<string, ArtifactKitLibrary>
+
+/**
+ * A library an `app` artifact imports (ART-66, #308): one ES module in the kit, built from the npm package
+ * by `scripts/artifact-kit-app.ts` at build time and pinned in the manifest like every kit file. These are
+ * not for `<script src>`: the app compiler (ART-67) bundles an app's TSX against them, answering each name
+ * in `imports` with the module in `files`.
+ */
+export interface ArtifactKitAppLibrary extends ArtifactKitLibrary {
+  /**
+   * The npm package the module is built from; its installed version must equal `version`. For a module
+   * built from this repository's own source (`source`), the name an app imports it by.
+   */
+  package: string
+  /**
+   * For a module written here, not taken from npm (`@nexgile/ui`, ART-69): its entry file, from the
+   * repository's root. Its type declarations are the library's second file.
+   */
+  source?: string
+  /** The import names an app writes that this module answers. */
+  imports: readonly string[]
+  /** The licence texts of every package in the module. */
+  licenseFile: string
+}
+
+/**
+ * The libraries an `app` artifact may import from the kit, with their exact versions. Each module imports
+ * only `react` and `react-dom` from outside itself (and `@nexgile/ui` also `recharts`), so a compiled app
+ * has one React and one Recharts.
+ */
+export const ARTIFACT_KIT_APP_LIBRARIES = {
+  react: {
+    name: 'React',
+    version: '18.3.1',
+    package: 'react',
+    files: ['app/react.mjs'],
+    imports: ['react', 'react/jsx-runtime'],
+    license: 'MIT',
+    licenseFile: 'licenses/react.txt',
+  },
+  reactDom: {
+    name: 'ReactDOM',
+    version: '18.3.1',
+    package: 'react-dom',
+    files: ['app/react-dom-client.mjs'],
+    imports: ['react-dom/client', 'react-dom'],
+    license: 'MIT',
+    licenseFile: 'licenses/react-dom.txt',
+  },
+  lucide: {
+    name: 'Lucide React',
+    version: '0.561.0',
+    package: 'lucide-react',
+    files: ['app/lucide-react.mjs'],
+    imports: ['lucide-react'],
+    license: 'ISC',
+    licenseFile: 'licenses/lucide-react.txt',
+  },
+  recharts: {
+    name: 'Recharts',
+    version: '3.10.1',
+    package: 'recharts',
+    files: ['app/recharts.mjs'],
+    imports: ['recharts'],
+    license: 'MIT',
+    licenseFile: 'licenses/recharts.txt',
+  },
+  // ART-69 (#311): components drawn with kit:ui.css, so the design style sets their look. Built from
+  // packages/ui/src/artifact-app-ui; imports only react, react-dom and recharts from outside itself.
+  ui: {
+    name: 'Nexgile UI for apps',
+    version: '1.0.0',
+    package: '@nexgile/ui',
+    source: 'packages/ui/src/artifact-app-ui/index.ts',
+    files: ['app/nexgile-ui.mjs', 'app/nexgile-ui.d.ts'],
+    imports: ['@nexgile/ui'],
+    license: 'Apache-2.0',
+    licenseFile: 'licenses/nexgile-ui.txt',
+  },
+  // ART-70 (#312): hooks over the page capabilities (rows, downloads, project files). Built from
+  // packages/ui/src/artifact-app-hooks; imports only react from outside itself.
+  artifact: {
+    name: 'Nexgile artifact hooks for apps',
+    version: '1.0.0',
+    package: '@nexgile/artifact',
+    source: 'packages/ui/src/artifact-app-hooks/index.ts',
+    files: ['app/nexgile-artifact.mjs', 'app/nexgile-artifact.d.ts'],
+    imports: ['@nexgile/artifact'],
+    license: 'Apache-2.0',
+    licenseFile: 'licenses/nexgile-artifact.txt',
+  },
+} as const satisfies Record<string, ArtifactKitAppLibrary>
+
+/** The kit module that answers an app's import of `name`, or undefined when the kit has none for it. */
+export function artifactKitAppModuleOf(name: string): string | undefined {
+  for (const library of Object.values(ARTIFACT_KIT_APP_LIBRARIES)) {
+    if ((library.imports as readonly string[]).includes(name)) return library.files[0]
+  }
+  return undefined
+}
+
+/** One line naming each app library and its exact version, for the guides. */
+export const ARTIFACT_KIT_APP_VERSIONS = Object.values(ARTIFACT_KIT_APP_LIBRARIES)
+  .map(library => `${library.name} ${library.version} (${library.imports.map(name => `"${name}"`).join(', ')})`)
+  .join(', ')
 
 export type ArtifactKitFontRole = 'display' | 'body' | 'data'
 
@@ -162,18 +277,19 @@ function fontLine(role: ArtifactKitFontRole, label: string): string {
   return `  ${label}: ${fonts.join('. ')}.`
 }
 
-const { stylesheet, theme, chart, mermaid, katex, highlight, design } = ARTIFACT_KIT_LIBRARIES
+const { stylesheet, theme, chart, mermaid, katex, highlight, icons, behaviour, design } = ARTIFACT_KIT_LIBRARIES
 
 /** The model-facing description of the kit: what is in it, by name, and how a page loads it. */
 export const ARTIFACT_KIT_GUIDANCE = `THE BUNDLED KIT (libraries and fonts, offline):
 Nothing loads from the network: a CDN script, Google Fonts or any http(s) address is blocked, and the page shows without it. What a page needs beyond its own inline \`<style>\` and \`<script>\` comes from the kit that ships with Nexgile Code, named with \`kit:\` exactly as written here: the app serves the file by that name, and an export puts it into the page. Each library is pinned to the version shown, so write code for that version. Load a library only when it does real work: most pages need none.
-- Design styles and components (the way to a finished page): \`<link rel="stylesheet" href="kit:styles/<style>.css">\` then \`<link rel="stylesheet" href="kit:${design.files[0]}">\` and \`<body class="ui">\`. The styles: ${design.files.slice(1).map(file => `kit:${file}`).join(', ')}. Each sets the fonts (its own @font-face), every colour token for light and dark, radii, shadows and spacing; ui.css holds the components. See "Design styles and templates" in the artifacts guide.
+- Design styles and components (the way to a finished page): \`<link rel="stylesheet" href="kit:styles/<style>.css">\` then \`<link rel="stylesheet" href="kit:${design.files[0]}">\` and \`<body class="ui">\`. The styles: ${design.files.slice(1).map(file => `kit:${file}`).join(', ')}. Each sets the fonts (its own @font-face), every colour token for light and dark, radii, shadows and spacing; ui.css holds the components, form controls included. A page with tabs, a toggle group, a sortable table, a modal or toasts adds \`<script src="kit:${behaviour.files[0]}"></script>\`, which gives them their keys and ARIA states (global uiKit: uiKit.toast("Saved", { tone: "good" })). See "Design styles and templates" in the artifacts guide.
 - Tokens and components: \`<link rel="stylesheet" href="kit:${stylesheet.files[0]}">\`. Colour tokens (--kit-bg, --kit-surface, --kit-text, --kit-muted, --kit-border, --kit-accent, --kit-good, --kit-warn, --kit-bad, --kit-info) for light and dark, keyed to prefers-color-scheme and data-theme, and components: .kit-table inside .kit-table-wrap (td.num for figures), .kit-tiles of .kit-tile (.kit-tile-label, .kit-tile-value, .kit-tile-note) for metric tiles, .kit-pill for a status, ol.kit-timeline, .kit-callout (.kit-callout-title), and .kit-tabs with role="tablist", "tab" and "tabpanel" (your script sets aria-selected and hidden). data-tone="good", "warn", "bad" or "info" picks a semantic colour. Set the --kit-* tokens on your own :root to give them the page's design.
 - The Nexgile artifact look: \`<link rel="stylesheet" href="kit:${theme.files[0]}">\` with the three faces it names (kit:fonts/fraunces.css, kit:fonts/ibm-plex-sans.css, kit:fonts/ibm-plex-mono.css), then \`<body class="art-document">\` and \`<main class="art-measure">\`. Tokens --art-paper, --art-well, --art-ink, --art-ink-muted, --art-rule, --art-accent, --art-accent-ink, --art-accent-soft, --art-danger, --art-chart-1 to --art-chart-8, spacing --art-space-1 to --art-space-8 (8 px steps) and sizes --art-size-1 to --art-size-5 (32, 22, 17, 15, 13 px), light and dark the same way as kit.css; classes .art-table (td.num for figures) and .art-slide. Use it when the page has no look of its own to follow.
 - Charts: \`<script src="kit:${chart.files[0]}"></script>\`, ${chart.name} ${chart.version} (global Chart): new Chart(canvas, { type, data, options }), the canvas inside a box with a set height; take the chart's colours from the page's tokens (getComputedStyle).
 - Diagrams: \`<script src="kit:${mermaid.files[0]}"></script>\`, ${mermaid.name} ${mermaid.version} (global mermaid): each diagram's source in \`<pre class="mermaid">\`, then mermaid.initialize({ startOnLoad: true }) (theme: "dark" on a dark page).
 - Maths: \`<link rel="stylesheet" href="kit:${katex.files[0]}">\` and \`<script src="kit:${katex.files[1]}"></script>\`, ${katex.name} ${katex.version} (global katex): katex.render("E = mc^2", element). Add \`<script src="kit:${katex.files[2]}"></script>\` and call renderMathInElement(document.body) to typeset $$…$$, \\(…\\) and \\[…\\] written in the text.
 - Code: \`<link rel="stylesheet" href="kit:${highlight.files[0]}">\` and \`<script src="kit:${highlight.files[1]}"></script>\`, ${highlight.name} ${highlight.version} with the common languages (global hljs): \`<pre><code class="language-ts">…</code></pre>\`, then hljs.highlightAll().
+- Icons: \`<script src="kit:${icons.files[0]}"></script>\`, ${icons.name} ${icons.version} (global lucide, about 1,650 icons): write \`<i data-lucide="name" aria-hidden="true"></i>\` with a Lucide name in kebab-case (arrow-right, chart-line, circle-check, users, calendar, shield-check, zap, rocket, file-text, settings), then call lucide.createIcons() once after the markup. Each becomes an inline SVG in currentColor, so it takes the colour of its text and follows the theme. In ui.css put it in \`<span class="ui-icon">\` for a tinted tile, or straight into a button, badge, chip or heading, where it sits at text size. Mark one that only decorates aria-hidden="true", and give an icon-only button an aria-label. A name the set lacks draws nothing, and the contract check names the closest real one.
 - Fonts, twelve open-licence families as woff2 (Latin): one \`<link rel="stylesheet" href="kit:fonts/<family>.css">\` per family used, then font-family with exactly the stack given:
 ${fontLine('display', 'Display')}
 ${fontLine('body', 'Body')}

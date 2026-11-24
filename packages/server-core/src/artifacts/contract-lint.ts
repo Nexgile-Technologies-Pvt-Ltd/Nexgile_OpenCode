@@ -26,7 +26,16 @@
  *  - `diagram`: an inline SVG drawing that breaks the guide's SVG rules;
  *  - `rows`: a page that keeps rows (`db`) and has a form, but never writes one, so what the
  *    person adds is gone when the page opens again (a model's tracker read its rows and kept
- *    new candidates only in memory).
+ *    new candidates only in memory);
+ *  - `icons` (ART-63, #305): `<i data-lucide>` on a page that does not load `kit:icons.js` or never
+ *    calls `lucide.createIcons()`, or an icon name the kit's Lucide does not have (with the closest
+ *    one it does).
+ *  - `kitRoot`: a page that links `kit:ui.css` and uses its classes with no element of class `ui`,
+ *    so the kit's base never applies: the style's fonts, the form fields' borders and radii (a
+ *    real model's sign-in screen drew borderless fields in the browser's serif).
+ *
+ * `<dialog>` opened with `showModal()` is an element of the page, not a browser dialog: only
+ * `alert`, `confirm` and `prompt` are (ART-77, #319).
  *
  * Ported from the Coding Agent (AR-3, #1094, branch feat/artifacts:
  * `src/services/artifacts/pageContractLint.ts`; cheerio there, node-html-parser here), with the
@@ -38,6 +47,8 @@ import { parse, type HTMLElement } from 'node-html-parser'
 import { ARTIFACT_LIMITS } from '@nexgile/core/types'
 import { nameWordsFit } from '@nexgile/shared/artifacts/validation'
 import { capabilitiesInContent } from '@nexgile/shared/artifacts/capabilities'
+import { ICON_ATTRIBUTE, ICONS_KIT_FILE, unknownIconName } from '@nexgile/shared/artifacts/icons'
+import { kitFileOf } from '@nexgile/shared/artifacts/kit-catalog'
 
 export type ContractFindingKind =
   | 'name'
@@ -56,7 +67,9 @@ export type ContractFindingKind =
   | 'hash'
   | 'diagram'
   | 'rows'
+  | 'icons'
   | 'templateText'
+  | 'kitRoot'
 
 export interface ContractFinding {
   kind: ContractFindingKind
@@ -885,6 +898,46 @@ export function lintPageContract(html: string): ContractFinding[] {
     }
   }
 
+  // Icons: Lucide draws <i data-lucide> only once its script is loaded and createIcons() runs
+  const iconElements = page.all(`[${ICON_ATTRIBUTE}]`).filter((element) => !insideSvg(page, element))
+  if (iconElements.length > 0) {
+    const iconProblems: string[] = []
+    const loadsIcons = page.all('script[src]').some((script) => kitFileOf(script.getAttribute('src'))?.toLowerCase() === ICONS_KIT_FILE)
+    if (!loadsIcons) iconProblems.push(`the page has ${iconElements.length} <i ${ICON_ATTRIBUTE}> but does not load <script src="kit:${ICONS_KIT_FILE}"></script>, so none is drawn`)
+    else if (!scripts.some((script) => /\blucide\s*\.\s*createIcons\s*\(/.test(script.text))) {
+      iconProblems.push('the page loads kit:icons.js but never calls lucide.createIcons(), so no icon is drawn')
+    }
+    const unknown = new Map<string, string>()
+    for (const element of iconElements) {
+      const name = element.getAttribute(ICON_ATTRIBUTE)?.trim() ?? ''
+      const missing = unknownIconName(name)
+      if (missing && !unknown.has(name)) unknown.set(name, missing.closest)
+    }
+    if (unknown.size > 0) {
+      iconProblems.push(
+        `${unknown.size === 1 ? 'an icon name is' : `${unknown.size} icon names are`} not in the kit's Lucide, so ${unknown.size === 1 ? 'it draws' : 'they draw'} nothing: ${examples([...unknown].map(([name, closest]) => `"${excerpt(name)}" (closest: "${closest}")`))}`,
+      )
+    }
+    if (iconProblems.length > 0) {
+      findings.push({
+        kind: 'icons',
+        text: `Icons: ${iconProblems.join('; ')}. Load <script src="kit:${ICONS_KIT_FILE}"></script>, call lucide.createIcons() once after the markup, and write each name as Lucide spells it, in kebab-case (arrow-right, circle-check).`,
+      })
+    }
+  }
+
+  // Kit root: kit:ui.css sets the style's fonts, colours and form-field tokens on `.ui` only
+  const linksUiKit = page.all('link[href]').some((link) => kitFileOf(link.getAttribute('href'))?.toLowerCase() === 'ui.css')
+  if (linksUiKit && page.all('.ui').length === 0 && !scripts.some((script) => /classList\s*\.\s*(?:add|toggle)\s*\(\s*["'`]ui["'`]/.test(script.text))) {
+    const used = [...new Set(page.all('[class]').flatMap((element) => (element.getAttribute('class') ?? '').split(/\s+/).filter((name) => name.startsWith('ui-'))))]
+    if (used.length > 0) {
+      findings.push({
+        kind: 'kitRoot',
+        text: `UI kit: the page links kit:ui.css and uses its classes (${examples(used.map((name) => `.${name}`))}) but no element has class "ui", so the kit's base never applies: text falls back to the browser's serif and form fields have no border. Put class="ui" on <body>.`,
+      })
+    }
+  }
+
   // Size: the viewer opens no page over the limit, so the person never sees it.
   const bytes = byteLength(html)
   if (bytes > PAGE_MAX_BYTES) {
@@ -895,6 +948,41 @@ export function lintPageContract(html: string): ContractFinding[] {
   }
 
   return findings
+}
+
+/**
+ * The contract rules that apply to an `app` (ART-73, #315): what its own code does in the frame
+ * (dialogs, printing, the network, a download by itself, the URL's hash) and the addresses it
+ * loads. The rest is not the app's to fix: its page is the compiler's shell (no <title>, the
+ * background, viewport and colours from the kit's ui.css and design style, and its body has class `ui`, so `kitRoot` never applies), the size is held by the
+ * build (ART-67), the diagram, icon and template rules are html's, and a page's `rows` rule (a form
+ * that never writes) has its app counterpart in the render check (rows written as it renders).
+ */
+export const APP_CONTRACT_FINDINGS: ReadonlySet<ContractFindingKind> = new Set(['alert', 'print', 'fetch', 'download', 'hash', 'remote', 'remoteScript'])
+
+/** An address an app's JSX loads: `src`, `srcSet` or `poster` given a network address. */
+const APP_REMOTE_ATTRIBUTE = /\b(src|srcSet|poster)\s*=\s*\{?\s*(["'`])((?:(?:https?|wss?|ftp):)?\/\/[^"'`\s]*)\2/g
+
+/**
+ * The page contract lint of an app (ART-73): the rules that apply to it (`APP_CONTRACT_FINDINGS`),
+ * read in the app's own TSX. Its built page holds the kit's pinned React, Recharts and Lucide too,
+ * which the agent did not write and cannot change, and puts all of it on one line; the TSX is what
+ * the agent fixes, and its lines are the ones a finding names (the TSX is read as a script that
+ * starts on line 1). `alert` still refuses the write, as for html.
+ */
+export function lintAppContract(tsx: string): ContractFinding[] {
+  const findings = lintPageContract(`<script>${tsx.replace(/<\/(script)/gi, '<\\/$1')}</script>`).filter((finding) => APP_CONTRACT_FINDINGS.has(finding.kind))
+  const remote = new Set<string>()
+  for (const match of tsx.matchAll(APP_REMOTE_ATTRIBUTE)) {
+    remote.add(`${match[1]}="${excerpt(match[3]!)}" on line ${tsx.slice(0, match.index ?? 0).split('\n').length}`)
+  }
+  if (remote.size > 0) {
+    findings.push({
+      kind: 'remote',
+      text: `No network: the app loads ${remote.size === 1 ? 'an address' : `${remote.size} addresses`} from the network, which the viewer blocks: ${examples([...remote])}. Put images in the app as data: URIs, or draw them with lucide-react icons or SVG.`,
+    })
+  }
+  return findings.map((finding) => ({ ...finding, text: finding.text.replace(/\bthe page\b/g, 'the app').replace(/\bThe page\b/g, 'The app') }))
 }
 
 /** How every contract check in a tool's result begins. */

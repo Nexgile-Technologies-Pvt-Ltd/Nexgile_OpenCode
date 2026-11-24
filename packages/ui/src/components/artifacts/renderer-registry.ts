@@ -38,6 +38,7 @@ export type ArtifactRendererType =
   | 'sheet'
   | 'data'
   | 'whiteboard'
+  | 'app'
 
 /** Every type the store knows, in the order the gallery's filter lists them. */
 export const ARTIFACT_RENDERER_TYPES: readonly ArtifactRendererType[] = [
@@ -51,6 +52,7 @@ export const ARTIFACT_RENDERER_TYPES: readonly ArtifactRendererType[] = [
   'sheet',
   'data',
   'whiteboard',
+  'app',
 ]
 
 /** What a renderer is told about the artifact: the fields of `ArtifactConfig` it may use. */
@@ -131,6 +133,8 @@ export const ARTIFACT_DOWNLOAD_EXTENSIONS: Record<ArtifactRendererType, string> 
   sheet: 'json',
   data: 'json',
   whiteboard: 'json',
+  // ART-65: an app's content is its TSX module
+  app: 'tsx',
 }
 
 const registrations = new Map<string, ArtifactRendererRegistration>()

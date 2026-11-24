@@ -36,7 +36,10 @@ import { brandOf, type DashboardBrand } from '@nexgile/shared/artifacts/data'
 import { canvasThemeFromArtifactTheme, type CanvasTheme } from '@nexgile/ui/canvas/deck-tools'
 import type { ArtifactType } from '@nexgile/core/types'
 
-/** The types made with a look: they get the design system (the issue's html starters, slides, design and data). */
+/**
+ * The types made with a look: they get the design system (the issue's html starters, slides, design and data).
+ * Not `app` yet: its look comes from `@nexgile/ui` and the design styles (ART-69), and its guide's starter is ART-72's.
+ */
 export const DESIGN_SYSTEM_ARTIFACT_TYPES: ReadonlySet<ArtifactType> = new Set<ArtifactType>(['html', 'slides', 'design', 'data'])
 
 /** The types whose content is read for colours outside the design system (what they write as colour literals). */
@@ -101,6 +104,7 @@ export function designSystemGuide(type: ArtifactType, lookup: DesignSystemLookup
   const parts = [DESIGN_SYSTEM_SECTION_TITLE, designSystemPromptFragment(lookup)]
   const theme = artifactThemeFor(lookup, { showsApp: false })
   if (theme) {
+    // An app never reaches here: it is not one of DESIGN_SYSTEM_ARTIFACT_TYPES yet (ART-72 gives it a starter)
     if (type === 'html') parts.push(htmlStarter(theme))
     else if (type === 'slides' || type === 'design') parts.push(canvasStarter(type, canvasThemeFromArtifactTheme(theme, 'light')))
     else if (type === 'data') {

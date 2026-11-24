@@ -6,6 +6,7 @@ import {
 	contractRefusalText,
 	FIX_PASS_FINDINGS_STAY,
 	isBlockingFinding,
+	lintAppContract,
 	lintPageContract,
 	PAGE_MAX_BYTES,
 	PAGE_TITLE_WITHIN_BYTES,
@@ -671,5 +672,101 @@ describe("rows a page keeps", () => {
 	it("finds nothing once the page saves what the person adds, or keeps no rows", () => {
 		expect(kinds(tracker("nexgile.db.watch('c', draw); form.addEventListener('submit', () => window.nexgile.db.add('c', { name }))"))).not.toContain("rows")
 		expect(kinds(`${CLEAN}<form><input></form>`)).not.toContain("rows")
+	})
+})
+
+describe("icons (ART-63, #305)", () => {
+	const ICONS = '<p><i data-lucide="zap" aria-hidden="true"></i> Fast <i data-lucide="circle-check"></i> Done</p>'
+	const withIcons = (head: string, script: string, icons = ICONS) => broken("<main>", `${head}<main>${icons}`).replace("</main>", `</main>${script}`)
+
+	it("finds nothing on a page that loads kit:icons.js, calls createIcons() and names real icons", () => {
+		expect(kinds(withIcons('<script src="kit:icons.js"></script>', "<script>lucide.createIcons()</script>"))).toEqual([])
+	})
+
+	it("finds icons on a page that does not load the kit's Lucide, or never draws them", () => {
+		expect(textOf(withIcons("", "<script>lucide.createIcons()</script>"), "icons")).toContain('the page has 2 <i data-lucide> but does not load <script src="kit:icons.js"></script>')
+		expect(textOf(withIcons('<script src="kit:icons.js"></script>', ""), "icons")).toContain("never calls lucide.createIcons()")
+	})
+
+	it("names an icon the set lacks and the closest real one", () => {
+		const page = withIcons(
+			'<script src="kit:icons.js"></script>',
+			"<script>lucide.createIcons()</script>",
+			'<i data-lucide="arrowRight"></i><i data-lucide="rocket-ship"></i><i data-lucide="rocket-ship"></i><i data-lucide="users"></i>',
+		)
+		expect(kinds(page)).toEqual(["icons"])
+		expect(textOf(page, "icons")).toContain('2 icon names are not in the kit\'s Lucide, so they draw nothing: "arrowRight" (closest: "arrow-right"); "rocket-ship" (closest: "rocket")')
+		expect(isBlockingFinding(lintPageContract(page)[0]!)).toBe(false)
+	})
+})
+
+describe("an in-page modal (ART-77, #319)", () => {
+	it("allows <dialog> opened with showModal() and closed with close(), and still finds alert, confirm and prompt", () => {
+		const modal = broken(
+			"</main>",
+			'<button type="button" id="open">Open</button><dialog id="d" class="ui-modal"><form method="dialog"><button>Close</button></form></dialog></main><script>document.getElementById("open").addEventListener("click", () => document.getElementById("d").showModal()); document.getElementById("d").close()</script>',
+		)
+		expect(kinds(modal)).toEqual([])
+		expect(kinds(modal.replace("showModal()", 'showModal(); confirm("Sure?")'))).toEqual(["alert"])
+	})
+})
+
+describe("the page contract of an app (ART-73)", () => {
+	const APP = `import { useState } from 'react'
+import { Button, Card } from '@nexgile/ui'
+
+export default function App() {
+  const [rows, setRows] = useState([{ id: 1, name: 'Ada' }])
+  return (
+    <Card title="People">
+      <ul>{rows.map(row => <li key={row.id}>{row.name}</li>)}</ul>
+      <Button onClick={() => setRows(rows.slice(1))}>Remove first</Button>
+    </Card>
+  )
+}
+`
+	const appKinds = (tsx: string) => lintAppContract(tsx).map((finding) => finding.kind)
+
+	it("finds nothing in an app that keeps the contract: no title, viewport or background of its own is asked for", () => {
+		expect(lintAppContract(APP)).toEqual([])
+	})
+
+	it("refuses a dialog, naming the line of the app's own source", () => {
+		const findings = lintAppContract(APP.replace("onClick={() => setRows(rows.slice(1))}", "onClick={() => { if (confirm('Remove?')) setRows(rows.slice(1)) }}"))
+		expect(findings.map((finding) => finding.kind)).toEqual(["alert"])
+		expect(findings[0]!.text).toContain("the app calls confirm() on line 9")
+		expect(findings.every(isBlockingFinding)).toBe(true)
+	})
+
+	it("finds printing, the network, a hash path and an image from the network, as advice", () => {
+		const tsx = APP.replace(
+			"<ul>",
+			`<img src="https://example.com/logo.png" alt="" /><a href="#/people">All</a><button onClick={() => window.print()}>Print</button><ul>`,
+		).replace("useState([{ id: 1, name: 'Ada' }])", "useState([{ id: 1, name: 'Ada' }])\n  fetch('/api/people')")
+		expect(appKinds(tsx).sort()).toEqual(["fetch", "hash", "print", "remote"])
+		const remote = lintAppContract(tsx).find((finding) => finding.kind === "remote")!
+		expect(remote.text).toContain('src="https://example.com/logo.png" on line 9')
+		expect(lintAppContract(tsx).some(isBlockingFinding)).toBe(false)
+	})
+
+	it("reads a closing script tag in a string as text, not the end of the app", () => {
+		expect(lintAppContract(`${APP}\nconst note = '</script>'\nalert('x')\n`).map((finding) => finding.kind)).toEqual(["alert"])
+	})
+})
+
+describe("the UI kit's root", () => {
+	// A real model's sign-in screen (DeepSeek, UI Designer): kit:ui.css and .ui-input, no class="ui"
+	const kit = (body: string, extra = "") =>
+		broken("<main>", `<link rel="stylesheet" href="kit:styles/botanical.css"><link rel="stylesheet" href="kit:ui.css">${body}<main><div class="ui-field"><input class="ui-input"></div><button class="ui-btn ui-btn--primary">Sign in</button>`) + extra
+
+	it("finds a page that uses the kit's classes with no element of class ui", () => {
+		expect(kinds(kit(""))).toEqual(["kitRoot"])
+		expect(textOf(kit(""), "kitRoot")).toContain('(.ui-field; .ui-input; .ui-btn; and 1 more) but no element has class "ui"')
+	})
+
+	it("finds nothing once an element has class ui, a script adds it, or the page uses none of the kit's classes", () => {
+		expect(kinds(kit('<div class="app ui">'))).toEqual([])
+		expect(kinds(kit("", '<script>document.body.classList.add("ui")</script>'))).toEqual([])
+		expect(kinds(broken("<main>", '<link rel="stylesheet" href="kit:ui.css"><main>'))).toEqual([])
 	})
 })

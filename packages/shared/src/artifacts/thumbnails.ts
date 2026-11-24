@@ -24,7 +24,7 @@ export const ARTIFACT_THUMBNAIL_RECORD_FILENAME = 'thumbnail.json';
 export type ThumbnailScheme = 'light' | 'dark';
 
 /** Types the gallery shows as a captured thumbnail; `doc` and `code` cards draw their content live. */
-export const THUMBNAILED_ARTIFACT_TYPES: readonly ArtifactType[] = ['html', 'svg', 'mermaid', 'slides', 'design', 'data', 'sheet', 'whiteboard'];
+export const THUMBNAILED_ARTIFACT_TYPES: readonly ArtifactType[] = ['html', 'svg', 'mermaid', 'slides', 'design', 'data', 'sheet', 'whiteboard', 'app'];
 
 /** Types a deck-like spec draws the same in both schemes: one capture serves both. */
 const SCHEME_INDEPENDENT: ReadonlySet<ArtifactType> = new Set(['slides', 'design']);

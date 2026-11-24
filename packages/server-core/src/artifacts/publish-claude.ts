@@ -90,6 +90,7 @@ export async function artifactStandaloneHtml(deps: StandaloneHtmlDeps, config: A
     store: () => dataStore(deps.workspace.rootPath, config.id),
     ...deps.builders,
   }
+  // `app` is not publishable yet (ART-74, #316, decides): `isClaudePublishableType` refuses it above
   switch (config.type) {
     case 'html':
       return deps.builders?.offlineHtml ? deps.builders.offlineHtml() : offlineHtmlDocument(deps, config, n)

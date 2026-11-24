@@ -9,6 +9,7 @@
  *   versions/0001/content      a version's content, never modified once written
  *   versions/0001/version.json ArtifactVersion
  *   data/                      page data (html and data types)
+ *   built/v1.html              an app version's built page (ART-65 reserves it, ART-67 writes it)
  *   thumbnail.jpg              gallery poster
  * ```
  *
@@ -54,6 +55,10 @@ import {
   validateArtifactName,
   type ArtifactFieldProblem,
 } from './validation.ts';
+import { ARTIFACT_BUILT_DIRECTORY, builtPageFileName, pageContentOf } from './page-types.ts';
+import { createLogger } from '../utils/debug.ts';
+
+const log = createLogger('artifacts');
 
 export const ARTIFACTS_DIRECTORY_NAME = 'artifacts';
 export const ARTIFACT_CONFIG_FILENAME = 'artifact.json';
@@ -93,6 +98,9 @@ export function artifactPaths(workspaceRootPath: string, id: string, p: PathModu
     versions,
     data: p.join(folder, ARTIFACT_DATA_DIRECTORY),
     thumbnail: p.join(folder, ARTIFACT_THUMBNAIL_FILENAME),
+    /** An app's built pages, one per version (ART-65). */
+    built: p.join(folder, ARTIFACT_BUILT_DIRECTORY),
+    builtPage: (n: number) => p.join(folder, ARTIFACT_BUILT_DIRECTORY, builtPageFileName(n)),
     version: (n: number) => {
       const dir = p.join(versions, versionFolderName(n));
       return {
@@ -650,7 +658,10 @@ async function pruneVersions(workspaceRootPath: string, config: ArtifactConfig, 
   let count = numbers.length;
   for (const n of removable) {
     if (count <= max) break;
-    await fs.rm(artifactPaths(workspaceRootPath, config.id).version(n).dir, { recursive: true, force: true });
+    const paths = artifactPaths(workspaceRootPath, config.id);
+    await fs.rm(paths.version(n).dir, { recursive: true, force: true });
+    // An app's built page goes with its version (ART-65)
+    await fs.rm(paths.builtPage(n), { force: true });
     removed.push(n);
     count--;
   }
@@ -930,6 +941,57 @@ export async function readArtifactRenderCheckPicture(workspaceRootPath: string, 
   if (!isRenderCheckPictureFile(file) || !Number.isInteger(n) || n < 1) return null;
   const path = nodePath.join(artifactPaths(workspaceRootPath, id).version(n).dir, ARTIFACT_CHECK_DIRECTORY, file);
   return fs.readFile(path).then((bytes) => new Uint8Array(bytes), () => null);
+}
+
+/** The built page of version `n` of an app (`built/v<n>.html`, ART-65), or null when there is none. */
+export async function readArtifactBuiltPage(workspaceRootPath: string, id: string, n: number): Promise<string | null> {
+  if (!Number.isInteger(n) || n < 1) return null;
+  return fs.readFile(artifactPaths(workspaceRootPath, id).builtPage(n), 'utf8').then((html) => html, () => null);
+}
+
+/**
+ * Keeps the built page of version `n` of an app beside it (ART-67 calls this in the step that
+ * writes the version). Written atomically; replaces an older build of the same version.
+ */
+export async function writeArtifactBuiltPage(workspaceRootPath: string, id: string, n: number, html: string, options: StoreWriteOptions = {}): Promise<void> {
+  const paths = artifactPaths(workspaceRootPath, id);
+  await fs.mkdir(paths.built, { recursive: true });
+  await writeFileAtomic(paths.builtPage(n), html, options);
+}
+
+/** Builds an app's TSX into its page (ART-67), or answers null when it does not build. */
+export type ArtifactPageBuilder = (source: string) => Promise<string | null>;
+
+let pageBuilder: ArtifactPageBuilder | null = null;
+
+/**
+ * The compiler `readArtifactPageContent` uses for an app version whose built page is missing (an older
+ * build, a restored backup, a pruned file). server-core installs it (ART-67); null removes it.
+ */
+export function setArtifactPageBuilder(builder: ArtifactPageBuilder | null): void {
+  pageBuilder = builder;
+}
+
+/**
+ * The page version `n` shows (ART-65): an html version's content, an app version's built page. An app
+ * version whose built page is missing is built again and kept, when a builder is installed (ART-67).
+ * Throws `ArtifactPageNotBuiltError` for an app version with no built page that cannot be built, and an
+ * `Error` for a type that is not a page.
+ */
+export async function readArtifactPageContent(
+  workspaceRootPath: string,
+  config: Pick<ArtifactConfig, 'id' | 'type'>,
+  version: { n: number; content: string },
+): Promise<string> {
+  let builtPage = config.type === 'app' ? await readArtifactBuiltPage(workspaceRootPath, config.id, version.n) : null;
+  if (config.type === 'app' && builtPage === null && pageBuilder) {
+    builtPage = await pageBuilder(version.content).catch(() => null);
+    if (builtPage !== null) {
+      log.info(`built page of ${config.id} version ${version.n} was missing; built it again`);
+      await writeArtifactBuiltPage(workspaceRootPath, config.id, version.n, builtPage).catch(() => undefined);
+    }
+  }
+  return pageContentOf(config, { ...version, builtPage });
 }
 
 /** Deletes artifact `id` and everything in its folder. */

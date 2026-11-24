@@ -212,7 +212,7 @@
       "categoryLabel": "Tools",
       "style": "studio",
       "useFor": "Items with status and owner, filtered and searched",
-      "layout": "counts by status, filter chips and search, table with status badges, add form",
+      "layout": "counts by status, filter toggle and search, sortable table with status badges, empty state, add form",
       "interactive": true,
       "file": "artifact-templates/tool-tracker.html"
     },
@@ -223,7 +223,7 @@
       "categoryLabel": "Tools",
       "style": "nordic",
       "useFor": "Inputs that compute results live (ROI, savings, pricing)",
-      "layout": "sliders in a panel beside three result cards and a chart, assumptions",
+      "layout": "sliders, a price field and a switch beside three result cards and a chart, assumptions",
       "interactive": true,
       "file": "artifact-templates/tool-calculator.html"
     },
@@ -256,5 +256,52 @@
     "dashboard": "dashboard-analytics",
     "comparison": "comparison-options",
     "tracker": "tool-tracker"
-  }
+  },
+  "apps": [
+    {
+      "id": "tool-calculator",
+      "name": "Calculator",
+      "type": "app",
+      "style": "nordic",
+      "useFor": "Inputs that compute results as they change: savings, ROI, pricing, a budget",
+      "layout": "sliders, number boxes with checks and a switch beside three result KPIs, a chart of the result over time, assumptions",
+      "file": "artifact-templates/tool-calculator.tsx"
+    },
+    {
+      "id": "tool-tracker",
+      "name": "Tracker",
+      "type": "app",
+      "style": "studio",
+      "useFor": "Items with a status and an owner, added, searched, filtered and changed",
+      "layout": "counts by status, search and status filter, sortable table with status badges and row actions, add dialog with checks, empty state",
+      "file": "artifact-templates/tool-tracker.tsx"
+    },
+    {
+      "id": "dashboard-interactive",
+      "name": "Interactive dashboard",
+      "type": "app",
+      "style": "midnight",
+      "useFor": "Numbers people slice: filters that change the KPIs, charts and table",
+      "layout": "filter bar (region, period, compare), four KPIs, line chart with an optional comparison, bars by product beside a donut by channel, table",
+      "file": "artifact-templates/dashboard-interactive.tsx"
+    },
+    {
+      "id": "quiz",
+      "name": "Quiz",
+      "type": "app",
+      "style": "bold",
+      "useFor": "A quiz, a self-check or a flashcard round with feedback and a score",
+      "layout": "progress, one question at a time with its choices, check and explain, score at the end with a review of every answer, try again",
+      "file": "artifact-templates/quiz.tsx"
+    },
+    {
+      "id": "form-wizard",
+      "name": "Form in steps",
+      "type": "app",
+      "style": "botanical",
+      "useFor": "A sign-up, request or intake form in steps, checked before each step",
+      "layout": "step indicator, one step of fields at a time with errors where they apply, back and continue, review of every answer, confirmation",
+      "file": "artifact-templates/form-wizard.tsx"
+    }
+  ]
 }

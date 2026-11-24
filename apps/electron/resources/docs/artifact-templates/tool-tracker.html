@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Launch Task Tracker</title>
 <meta name="description" content="Tracker for a product launch's tasks with counts by status, filters, search and a form to add a task.">
-<!-- Template: tool-tracker · style: studio. Interactive: filters, search and adding a row work in the page (nothing is saved). Swap the style by changing the first link (kit:styles/<style>.css). -->
+<!-- Template: tool-tracker · style: studio. Interactive: filters, search, sorting and adding a row work in the page (nothing is saved). The controls are the kit's (ui.css, driven by kit:ui.js); icons are Lucide (kit:icons.js). Swap the style by changing the first link (kit:styles/<style>.css). -->
 <link rel="stylesheet" href="kit:styles/studio.css">
 <link rel="stylesheet" href="kit:ui.css">
 <style>
@@ -13,14 +13,10 @@
   body { background: var(--paper); }
   .head { padding-block: var(--space-7) var(--space-5); }
   .toolbar { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; justify-content: space-between; margin-block: var(--space-6) var(--space-4); }
-  .filters { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-  .filters button { font: inherit; font-size: 14px; font-weight: 600; padding: 6px 14px; border-radius: var(--radius-pill); border: 1px solid var(--rule); background: var(--surface); color: var(--ink-muted); cursor: pointer; }
-  .filters button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-  input, select { font: inherit; font-size: 15px; padding: 9px 12px; border: 1px solid var(--rule); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); min-width: 0; }
-  .search { width: min(100%, 280px); }
-  .add { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; }
-  .add label { display: grid; gap: 4px; font-size: 13px; color: var(--ink-muted); }
-  .empty { padding: var(--space-6); text-align: center; color: var(--ink-muted); }
+  .search { width: min(100%, 300px); }
+  .add { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; }
+  .add > .ui-btn { align-self: end; }
+  .table-empty { border: 0; border-radius: 0; }
   @media (max-width: 760px) { .add { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
@@ -33,52 +29,82 @@
   </header>
 
   <section class="ui-kpis" aria-label="Counts by status">
-    <article class="ui-kpi"><span class="ui-kpi-label">Done</span><span class="ui-kpi-value" data-count="Done">0</span></article>
-    <article class="ui-kpi"><span class="ui-kpi-label">In progress</span><span class="ui-kpi-value" data-count="In progress">0</span></article>
-    <article class="ui-kpi ui-kpi--bar" style="--kpi-color: var(--bad)"><span class="ui-kpi-label">Blocked</span><span class="ui-kpi-value" data-count="Blocked">0</span></article>
-    <article class="ui-kpi"><span class="ui-kpi-label">Not started</span><span class="ui-kpi-value" data-count="Not started">0</span></article>
+    <article class="ui-kpi"><span class="ui-kpi-label"><i data-lucide="circle-check" aria-hidden="true"></i> Done</span><span class="ui-kpi-value" data-count="Done">0</span></article>
+    <article class="ui-kpi"><span class="ui-kpi-label"><i data-lucide="loader" aria-hidden="true"></i> In progress</span><span class="ui-kpi-value" data-count="In progress">0</span></article>
+    <article class="ui-kpi ui-kpi--bar" style="--kpi-color: var(--bad)"><span class="ui-kpi-label"><i data-lucide="octagon-alert" aria-hidden="true"></i> Blocked</span><span class="ui-kpi-value" data-count="Blocked">0</span></article>
+    <article class="ui-kpi"><span class="ui-kpi-label"><i data-lucide="circle-dashed" aria-hidden="true"></i> Not started</span><span class="ui-kpi-value" data-count="Not started">0</span></article>
   </section>
 
   <div class="toolbar">
-    <div class="filters" role="group" aria-label="Filter by status">
-      <button type="button" aria-pressed="true" data-filter="All">All</button><button type="button" aria-pressed="false" data-filter="In progress">In progress</button><button type="button" aria-pressed="false" data-filter="Blocked">Blocked</button><button type="button" aria-pressed="false" data-filter="Done">Done</button>
+    <div class="ui-segmented" id="filters" aria-label="Filter by status">
+      <button type="button" aria-pressed="true" data-value="All">All</button><button type="button" aria-pressed="false" data-value="In progress">In progress</button><button type="button" aria-pressed="false" data-value="Blocked">Blocked</button><button type="button" aria-pressed="false" data-value="Done">Done</button>
     </div>
-    <input class="search" type="search" placeholder="Search tasks or owners" aria-label="Search tasks or owners">
+    <div class="ui-input-group search">
+      <span class="ui-input-addon"><i data-lucide="search" aria-hidden="true"></i></span>
+      <input class="ui-input" id="search" type="search" placeholder="Search tasks or owners" aria-label="Search tasks or owners">
+    </div>
   </div>
 
   <div class="ui-table-wrap">
-    <table class="ui-table">
-      <thead><tr><th scope="col">Task</th><th scope="col">Owner</th><th scope="col">Due</th><th scope="col">Status</th></tr></thead>
+    <table class="ui-table ui-table--sortable" id="table">
+      <thead><tr><th scope="col"><button class="ui-sort" data-key="task">Task</button></th><th scope="col"><button class="ui-sort" data-key="owner">Owner</button></th><th scope="col"><button class="ui-sort" data-key="due">Due</button></th><th scope="col">Status</th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
-    <p class="empty" id="empty" hidden>No task matches.</p>
+    <div class="ui-empty table-empty" id="empty" hidden>
+      <span class="ui-icon"><i data-lucide="search-x" aria-hidden="true"></i></span>
+      <p class="ui-empty-title">No task matches</p>
+      <p>Try another status, or clear the search.</p>
+      <button class="ui-btn ui-btn--sm" type="button" id="clear">Clear filters</button>
+    </div>
   </div>
 
-  <form class="ui-card add ui-mt-6" id="add" style="margin-bottom: var(--space-8)">
-    <label>Task<input name="task" required placeholder="What needs doing"></label>
-    <label>Owner<input name="owner" required placeholder="Who"></label>
-    <label>Status<select name="status"><option>Not started</option><option>In progress</option><option>Blocked</option><option>Done</option></select></label>
-    <button class="ui-btn ui-btn--primary" type="submit">Add task</button>
+  <form class="ui-card add ui-mt-6" id="add" style="margin-bottom: var(--space-8)" novalidate>
+    <div class="ui-field ui-field--required">
+      <label for="task">Task</label>
+      <input class="ui-input" id="task" name="task" required placeholder="What needs doing" aria-describedby="task-error">
+      <p class="ui-error" id="task-error"></p>
+    </div>
+    <div class="ui-field ui-field--required">
+      <label for="owner">Owner</label>
+      <input class="ui-input" id="owner" name="owner" required placeholder="Who" aria-describedby="owner-error">
+      <p class="ui-error" id="owner-error"></p>
+    </div>
+    <div class="ui-field">
+      <label for="status">Status</label>
+      <select class="ui-select" id="status" name="status"><option>Not started</option><option>In progress</option><option>Blocked</option><option>Done</option></select>
+      <p class="ui-error"></p>
+    </div>
+    <button class="ui-btn ui-btn--primary" type="submit"><i data-lucide="plus" aria-hidden="true"></i> Add task</button>
   </form>
 </main>
+<script src="kit:icons.js"></script>
+<script src="kit:ui.js"></script>
 <script>
   const TONE = { Done: 'good', 'In progress': 'neutral', Blocked: 'bad', 'Not started': 'warn' };
   const tasks = [
-    { task: 'Final pricing approved', owner: 'Rosa', due: '24 Mar', status: 'Done' },
-    { task: 'Launch blog post', owner: 'Ade', due: '7 Apr', status: 'In progress' },
-    { task: 'Press briefing pack', owner: 'Ade', due: '2 Apr', status: 'In progress' },
-    { task: 'Billing for annual plans', owner: 'Chen', due: '31 Mar', status: 'Blocked' },
-    { task: 'Help centre articles', owner: 'Maya', due: '10 Apr', status: 'Not started' },
-    { task: 'Sales demo script', owner: 'Rosa', due: '4 Apr', status: 'Done' },
+    { task: 'Final pricing approved', owner: 'Rosa', due: '2026-03-24', status: 'Done' },
+    { task: 'Launch blog post', owner: 'Ade', due: '2026-04-07', status: 'In progress' },
+    { task: 'Press briefing pack', owner: 'Ade', due: '2026-04-02', status: 'In progress' },
+    { task: 'Billing for annual plans', owner: 'Chen', due: '2026-03-31', status: 'Blocked' },
+    { task: 'Help centre articles', owner: 'Maya', due: '2026-04-10', status: 'Not started' },
+    { task: 'Sales demo script', owner: 'Rosa', due: '2026-04-04', status: 'Done' },
   ];
+  const shortDate = iso => iso ? new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'Not set';
   let filter = 'All';
+  let sort = null;
   const rows = document.getElementById('rows');
+  const search = document.getElementById('search');
   function draw() {
-    const q = document.querySelector('.search').value.trim().toLowerCase();
+    const q = search.value.trim().toLowerCase();
     const shown = tasks.filter(t => (filter === 'All' || t.status === filter) && (!q || (t.task + ' ' + t.owner).toLowerCase().includes(q)));
+    if (sort) shown.sort((a, b) => (sort.direction === 'ascending' ? 1 : -1) * String(a[sort.key]).localeCompare(String(b[sort.key])));
     rows.replaceChildren(...shown.map(t => {
       const tr = document.createElement('tr');
-      for (const value of [t.task, t.owner, t.due]) { const td = document.createElement('td'); td.textContent = value; tr.appendChild(td); }
+      for (const [value, sortValue] of [[t.task], [t.owner], [shortDate(t.due), t.due]]) {
+        const td = document.createElement('td'); td.textContent = value;
+        if (sortValue) td.dataset.value = sortValue;
+        tr.appendChild(td);
+      }
       const td = document.createElement('td'), badge = document.createElement('span');
       badge.className = 'ui-badge ui-badge--dot'; badge.dataset.tone = TONE[t.status]; badge.textContent = t.status;
       td.appendChild(badge); tr.appendChild(td);
@@ -87,20 +113,36 @@
     document.getElementById('empty').hidden = shown.length > 0;
     for (const el of document.querySelectorAll('[data-count]')) el.textContent = tasks.filter(t => t.status === el.dataset.count).length;
   }
-  for (const b of document.querySelectorAll('.filters button')) b.addEventListener('click', () => {
-    filter = b.dataset.filter;
-    for (const o of document.querySelectorAll('.filters button')) o.setAttribute('aria-pressed', String(o === b));
+  document.getElementById('filters').addEventListener('ui-change', event => { filter = event.detail.value; draw(); });
+  document.getElementById('table').addEventListener('ui-sort', event => {
+    const key = document.querySelectorAll('#table thead th')[event.detail.column].querySelector('.ui-sort').dataset.key;
+    sort = { key, direction: event.detail.direction };
     draw();
   });
-  document.querySelector('.search').addEventListener('input', draw);
-  document.getElementById('add').addEventListener('submit', event => {
+  search.addEventListener('input', draw);
+  document.getElementById('clear').addEventListener('click', () => {
+    search.value = '';
+    document.querySelector('#filters [data-value="All"]').click();
+  });
+  const form = document.getElementById('add');
+  form.addEventListener('submit', event => {
     event.preventDefault();
-    const data = new FormData(event.target);
-    tasks.unshift({ task: data.get('task'), owner: data.get('owner'), due: 'Not set', status: data.get('status') });
-    event.target.reset();
+    let ok = true;
+    for (const input of form.querySelectorAll('[required]')) {
+      const missing = !input.value.trim();
+      input.setAttribute('aria-invalid', String(missing));
+      input.closest('.ui-field').querySelector('.ui-error').textContent = missing ? 'Fill this in to add the task.' : '';
+      if (missing && ok) { input.focus(); ok = false; }
+    }
+    if (!ok) return;
+    const data = new FormData(form);
+    tasks.unshift({ task: data.get('task').trim(), owner: data.get('owner').trim(), due: '', status: data.get('status') });
+    form.reset();
     draw();
+    uiKit.toast('Task added', { tone: 'good' });
   });
   draw();
+  lucide.createIcons();
 </script>
 </body>
 </html>

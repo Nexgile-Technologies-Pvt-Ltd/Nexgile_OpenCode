@@ -99,6 +99,10 @@ export function selectionLabel(selection: ArtifactSelection): string {
     case 'slide': return selection.slideId
     case 'cells': return selection.range
     case 'frame': return selection.frameId
+    case 'error': {
+      const one = collapse(selection.message)
+      return one.length > 48 ? `${one.slice(0, 47)}…` : one
+    }
   }
 }
 

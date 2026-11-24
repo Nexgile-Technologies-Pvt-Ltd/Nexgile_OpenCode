@@ -65,6 +65,7 @@ export function useArtifactTypeLabel(): (type: ArtifactType) => string {
         sheet: t('artifacts.type.sheet'),
         data: t('artifacts.type.data'),
         whiteboard: t('artifacts.type.whiteboard'),
+        app: t('artifacts.type.app'),
       })[type],
     [t],
   )

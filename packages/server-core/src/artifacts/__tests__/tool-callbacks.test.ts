@@ -3,7 +3,7 @@
  * handlers and the server callbacks, over a real store in a temp workspace.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -14,6 +14,9 @@ import { artifactRefFromDelete, artifactRefFromToolResult, buildArtifactToolCall
 import type { ArtifactSessionFacts } from '../provenance'
 import { changedDesignFrames } from '@nexgile/shared/artifact-types/design'
 import { overlappingNodes, type WhiteboardContent } from '@nexgile/shared/artifact-types/whiteboard'
+import { readArtifactBuiltPage } from '@nexgile/shared/artifacts/store'
+import { setAppBuildKit, stopAppBuildWorker } from '../app-build'
+import { builtKitReader } from '../../../../shared/src/artifacts/__tests__/kit-source'
 
 let workspace: ArtifactWorkspace
 let service: ArtifactService
@@ -46,7 +49,10 @@ async function call(ctx: SessionToolContext, tool: string, args: Record<string, 
   return { isError: !!result.isError, text }
 }
 
-const SAMPLE: Record<ArtifactType, string> = {
+/** The types whose sample needs no compiler; `app` is built on save (ART-67) and has its own tests below. */
+const WRITTEN_TYPES = ARTIFACT_TYPES.filter((type): type is Exclude<ArtifactType, 'app'> => type !== 'app')
+
+const SAMPLE: Record<Exclude<ArtifactType, 'app'>, string> = {
   doc: '# Brief\n\nThe intro.',
   code: 'export const answer = 42\n',
   html: '<!doctype html><html><head><title>Board</title></head><body><h1>Board</h1></body></html>',
@@ -60,6 +66,13 @@ const SAMPLE: Record<ArtifactType, string> = {
 }
 
 const chat: ArtifactSessionFacts = { sessionId: 'chat-1', turnId: 'msg-1' }
+
+// ART-67: apps build against the kit's app modules, built from source for this run
+beforeAll(() => setAppBuildKit(builtKitReader()))
+afterAll(async () => {
+  setAppBuildKit(null)
+  await stopAppBuildWorker()
+})
 
 beforeEach(() => {
   workspace = { id: 'ws-1', rootPath: mkdtempSync(join(tmpdir(), 'artifact-tools-')) }
@@ -76,7 +89,7 @@ afterEach(() => {
 describe('create_artifact', () => {
   it('stores v1 of each of the 10 types and returns { id, version, type, name }', async () => {
     const ctx = ctxFor(chat)
-    for (const type of ARTIFACT_TYPES) {
+    for (const type of WRITTEN_TYPES) {
       const result = await call(ctx, 'create_artifact', {
         type,
         name: `Sample ${type} artifact`,
@@ -94,6 +107,52 @@ describe('create_artifact', () => {
     }
     expect((await service.list(workspace)).length).toBe(10)
     expect(events.filter((e) => e.change === 'created').length).toBe(10)
+  })
+
+  it('builds an app on save: a broken one comes back with its line and column, the fix is one version (ART-67)', async () => {
+    const ctx = ctxFor(chat)
+    const broken = 'import { useState } from \'react\'\n\nexport default function App() {\n  const [n, setN] = useState(0)\n  return <button onClick={() => setN(n + 1)}>{n}</buton>\n}\n'
+    const refused = await call(ctx, 'create_artifact', { type: 'app', name: 'Counter app', description: 'A counter.', icon: 'app', content: broken })
+    expect(refused.isError).toBe(true)
+    expect(refused.text).toContain('The app does not build')
+    expect(refused.text).toContain('Line 5, column')
+    expect(refused.text).toContain('Nothing was written')
+    expect(await service.list(workspace)).toEqual([])
+    expect(events).toEqual([])
+
+    const fixed = broken.replace('</buton>', '</button>')
+    const made = await call(ctx, 'create_artifact', { type: 'app', name: 'Counter app', description: 'A counter.', icon: 'app', content: fixed })
+    expect(made.isError ? made.text : false).toBe(false)
+    const parsed = JSON.parse(made.text)
+    expect(parsed).toMatchObject({ version: 1, type: 'app', action: 'created' })
+    expect((await service.list(workspace)).length).toBe(1)
+    const read = await service.getVersion(workspace, parsed.id)
+    expect('content' in read && read.content).toBe(fixed)
+    const page = await readArtifactBuiltPage(workspace.rootPath, parsed.id, 1)
+    expect(page).toContain('<div id="root"></div>')
+    expect(page).toContain('kit:styles/studio.css')
+
+    // An import outside the allowlist, by edits on the TSX: refused, naming the allowlist; nothing written
+    const axios = await call(ctx, 'update_artifact', { id: parsed.id, base: 1, edits: [{ old: "import { useState } from 'react'", new: "import { useState } from 'react'\nimport axios from 'axios'" }], changeNote: 'Fetch the count' })
+    expect(axios.isError).toBe(true)
+    expect(axios.text).toContain('"axios" is not available to an app')
+    expect(axios.text).toContain('"react", "lucide-react", "recharts", "@nexgile/ui", "@nexgile/artifact"')
+    expect((await service.listVersions(workspace, parsed.id)).length).toBe(1)
+
+    const edited = await call(ctx, 'update_artifact', { id: parsed.id, base: 1, edits: [{ old: '{n}</button>', new: 'Clicked {n}</button>' }], changeNote: 'Label the count' })
+    expect(edited.isError ? edited.text : false).toBe(false)
+    expect(JSON.parse(edited.text)).toMatchObject({ version: 2, type: 'app' })
+    expect(await readArtifactBuiltPage(workspace.rootPath, parsed.id, 2)).toContain('Clicked ')
+  }, 60_000)
+
+  it('gives the app guide without content and writes nothing', async () => {
+    const ctx = ctxFor(chat)
+    const guide = await call(ctx, 'create_artifact', { type: 'app' })
+    expect(guide.isError).toBe(false)
+    expect(guide.text).toContain('GUIDE FOR A APP ARTIFACT')
+    expect(guide.text).toContain('compile the module before the version is written')
+    expect(await service.list(workspace)).toEqual([])
+    expect(events).toEqual([])
   })
 
   it('with only a type returns that type\'s guide and writes nothing', async () => {
@@ -115,6 +174,22 @@ describe('create_artifact', () => {
     const unknown = await call(ctxFor(chat), 'create_artifact', { type: 'html', template: 'brochure' })
     expect(unknown.isError).toBe(true)
     expect(unknown.text).toContain('Unknown template "brochure"')
+    expect(existsSync(join(workspace.rootPath, 'artifacts')) ? readdirSync(join(workspace.rootPath, 'artifacts')) : []).toEqual([])
+    expect(events).toEqual([])
+  })
+
+  it('with type app returns the app guide, and with a template a starter app\'s TSX, and writes nothing (ART-72)', async () => {
+    const guide = await call(ctxFor(chat), 'create_artifact', { type: 'app' })
+    expect(guide.isError).toBe(false)
+    expect(guide.text).toContain('GUIDE FOR A APP ARTIFACT')
+    expect(guide.text).toContain('## App or html')
+    const starter = await call(ctxFor(chat), 'create_artifact', { type: 'app', template: 'quiz' })
+    expect(starter.isError).toBe(false)
+    expect(starter.text).toContain('STARTER APP quiz')
+    expect(starter.text).toContain('export default function App()')
+    const html = await call(ctxFor(chat), 'create_artifact', { type: 'html', template: 'form-wizard' })
+    expect(html.isError).toBe(true)
+    expect(html.text).toContain('call create_artifact with type "app" and template "form-wizard"')
     expect(existsSync(join(workspace.rootPath, 'artifacts')) ? readdirSync(join(workspace.rootPath, 'artifacts')) : []).toEqual([])
     expect(events).toEqual([])
   })
@@ -546,6 +621,34 @@ describe('the dashboard check of a data artifact (ART-34)', () => {
 
     const doc = JSON.parse((await call(ctx, 'create_artifact', { type: 'doc', name: 'Short brief', description: 'A short brief.', icon: 'file', content: '# Brief' })).text)
     expect(doc.check).toBeUndefined()
+  })
+
+  // ART-62 (#304): a live run made the shop dashboard without "conversion rate 3.2%"
+  it('names a figure of the request the dashboard leaves out, as advice; update clears it', async () => {
+    const request = 'Make a dashboard of our online shop for November: 12,480 orders, conversion rate 3.2%, average order $46, refunds 1.1%. Orders per week: 2,900, 3,050, 3,180, 3,350.'
+    const ctx = ctxFor(chat, { requestText: () => request })
+    const weekly = { columns: ['week', 'orders'], rows: [['W1', 2900], ['W2', 3050], ['W3', 3180], ['W4', 3350]] }
+    const tiles = [
+      { kind: 'kpi', id: 'orders', label: 'Orders', table: 'weekly', column: 'orders', agg: 'sum' },
+      { kind: 'kpi', id: 'aov', label: 'Average order', value: 46, unit: '$' },
+      { kind: 'kpi', id: 'refunds', label: 'Refunds', value: '1.1%' },
+      { kind: 'chart', chart: 'bar', title: 'Orders per week', takeaway: 'Up every week.', table: 'weekly', x: 'week', y: ['orders'], xLabel: 'Week', yLabel: 'Orders' },
+    ]
+    const board = (extra: object[]) => JSON.stringify({ title: 'Shop in November', tiles: [...tiles, ...extra], data: { tables: { weekly } } })
+    const created = await call(ctx, 'create_artifact', { type: 'data', name: 'Shop dashboard', description: 'November.', icon: 'chart', content: board([]) })
+    expect(created.isError).toBe(false)
+    const first = JSON.parse(created.text)
+    expect(first.version).toBe(1)
+    expect(first.check).toContain('[figures] The request gives "3.2%", but no KPI, chart or table shows it')
+    // 12,480 is the sum the Orders KPI works out; $46 and 1.1% are KPI values; the weeks are chart points
+    expect(first.check).not.toContain('12,480')
+
+    const fixed = JSON.parse((await call(ctx, 'update_artifact', { id: first.id, base: 1, content: board([{ kind: 'kpi', id: 'conv', label: 'Conversion', value: 0.032, unit: '%' }]), changeNote: 'Conversion rate' })).text)
+    expect(fixed.check).toStartWith('Dashboard check of version 2: 4 KPIs, 1 charts, 0 tables, no findings.')
+
+    // Without the request (the side panel's own checks), nothing is asked of figures
+    const plain = JSON.parse((await call(ctxFor(chat), 'create_artifact', { type: 'data', name: 'Shop dashboard two', description: 'November.', icon: 'chart', content: board([]) })).text)
+    expect(plain.check).not.toContain('[figures]')
   })
 
   it('the chat card still reads the result', () => {
@@ -988,4 +1091,42 @@ describe('the render check of a visual artifact (ART-20)', () => {
     expect(code.json.renderCheck).toBeUndefined()
     expect(asked).toEqual([])
   })
+
+  it('an app is drawn from its built page, linted on its own TSX, and gets one fix pass (ART-73)', async () => {
+    const drawn: string[] = []
+    const clickError = { kind: 'click' as const, text: 'Click error: clicking "Archive" throws "No archive". Each button is clicked once in a fresh load at desktop width; fix its handler (or the render it causes) so a click never ends in an error.' }
+    const renderCheck = {
+      enabled: () => true,
+      seesImages: () => false,
+      checker: async (request: { type: string; content: string }) => {
+        drawn.push(request.content)
+        return { pictures, findings: request.content.includes('No archive') ? [clickError] : [], ms: 12, app: { clicked: 1 } }
+      },
+    }
+    const ctx = ctxFor(chat, { renderCheck })
+    const tsx = `export default function App() {\n  return <main className="ui-container"><button onClick={() => { throw new Error('No archive') }}>Archive</button></main>\n}\n`
+    const v1 = await raw(ctx, 'create_artifact', { type: 'app', name: 'Archive app', description: 'An archive.', icon: 'app', content: tsx.replace('<main', '<main onLoad={() => fetch(\'/x\')}') })
+    expect(drawn[0]).toContain('<div id="root"></div>')
+    expect(v1.json.renderCheck).toContain('Render check of version 1 (drawn at 390 and 1280 px, light and dark): 1 finding.')
+    expect(v1.json.renderCheck).toContain('clicking "Archive" throws "No archive"')
+    expect(v1.json.renderCheck).toContain('That update is the one fix pass')
+    expect(v1.json.check).toContain('Page contract check of version 1: 1 finding.')
+    expect(v1.json.check).toContain('No network: the app uses fetch')
+    const saved = await service.getVersion(workspace, v1.json.id, 1)
+    if ('error' in saved) throw new Error('unreadable')
+    expect(saved.version.check?.lint?.map((finding) => finding.kind)).toEqual(['fetch'])
+
+    // The fix in the same turn is the one pass: what it still finds is reported, not sent back
+    const v2 = await raw(ctx, 'update_artifact', { id: v1.json.id, base: 1, content: tsx, changeNote: 'Keep the network out' })
+    expect(v2.json.check).toBe('Page contract check of version 2: no findings.')
+    expect(v2.json.renderCheck).toContain('This version was your fix pass, so these are reported and not sent back')
+
+    // Clean: the no-findings line says the buttons were clicked
+    const v3 = await raw(ctx, 'update_artifact', { id: v1.json.id, base: 2, content: tsx.replace("throw new Error('No archive')", 'return'), changeNote: 'Archive quietly' })
+    expect(v3.json.renderCheck).toContain('an error as the app loaded or on a click (1 button clicked once each)')
+
+    // A dialog in the app's own code refuses the write, as on a page
+    await expect(raw(ctx, 'update_artifact', { id: v1.json.id, base: 3, content: tsx.replace("throw new Error('No archive')", "confirm('Sure?')"), changeNote: 'Ask first' })).rejects.toThrow('the app calls confirm() on line 2')
+    expect((await service.listVersions(workspace, v1.json.id)).length).toBe(3)
+  }, 60_000)
 })

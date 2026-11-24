@@ -35,6 +35,14 @@ export const COORDINATOR_PROJECT_ON_REQUEST_NOTE = "This project's settings turn
 
 const TOOLS = 'Tools: `create_artifact`, `update_artifact`, `read_artifact`, `list_artifacts`, `write_artifact_data`, `read_rows`, `write_rows`, `delete_artifact`, `export_artifact`.';
 
+/**
+ * Where an app, a tool or a page asked for in chat goes (ART-72, #314): `app` for state, views, inputs
+ * and tools, `html` for a page to read, `data` for numbers on a schedule. `APP_OFF_ROW` replaces it when
+ * `app` is not among the allowed types, so the agent falls back to html.
+ */
+const APP_ROW = '| An app, a tool or a page asked for in chat with no codebase named ("build me a habit tracker", "a landing page for my studio") | An artifact, never files and a local server (files only for a codebase): `app` if people use it (state, steps, inputs that change it: a tracker, calculator, quiz, form, filtered dashboard); `html` if they read it; `data` if its numbers refresh on a schedule |';
+const APP_OFF_ROW = '| An app, a tool or a page asked for in chat with no codebase named ("build me a habit tracker", "a landing page for my studio") | An html artifact, never files and a local server; files only when they point at a codebase |';
+
 /** Claude's rules for making one without being asked (auto-create on); the artifacts guide has the same table. */
 export const WHEN_TABLE = `| Situation | What to do |
 | --- | --- |
@@ -42,7 +50,7 @@ export const WHEN_TABLE = `| Situation | What to do |
 | Finished work meant for other people (a report, a plan, the case for a decision), even asked as a question ("can you write up the plan?") | Make it and point to it |
 | The request names readers or a place (team, manager, channel, meeting) | Make it; for a short write-up also give the text to paste |
 | It might be passed on, but nothing says so | Answer in chat; offer the page in one line |
-| An app, a tool or a page asked for in chat with no codebase named ("build me a habit tracker", "a landing page for my studio") | An html artifact, never files and a local server; files only when they point at a codebase |
+${APP_ROW}
 | A diagram asked for ("draw how X flows", an architecture or sequence diagram) | A mermaid artifact, not a Mermaid block in chat |
 | A comparison of options with a recommendation, or header and hero options | An html page from its template (comparison-options, headers-showcase), not a doc or design |
 | A spreadsheet ("a budget with formulas", a tracker grid), no file format named | A sheet artifact: formulas, totals, several sheets, exports to .xlsx. Never xlsx-tool unless Excel or .xlsx is named |
@@ -54,13 +62,17 @@ export const WHEN_TABLE = `| Situation | What to do |
 /** Only when asked (auto-create off). */
 const ON_REQUEST = `Make an artifact only when the person asks for one (an artifact, a page, a dashboard, a document to keep); otherwise answer in chat. A file in a named format ("a Word document", ".docx", "CSV") is that file via the document tools, not an artifact. A follow-up on an artifact updates the same one, never a second one.`;
 
+/** Which page type: an app for a page people use, html for one they read (ART-72); html only while app is off. */
+const PAGES_RULE = 'A page people use is an `app` artifact, one they read `html`; the page tools are html aliases kept for one release.';
+const PAGES_OFF_RULE = 'Pages are html artifacts; the page tools are aliases kept for one release.';
+
 const RULES = `Rules:
 - One artifact per deliverable. After making or changing one, reply in one line naming it (its card opens it); never paste its content. Never make one to try something out (a kit file, a font, a layout): each lands in the person's gallery. Never serve or open a page yourself to check it (local server, browser): make it; the render check in the result lists what to fix.
-- First of a type here: read its guide (\`create_artifact\` with only \`type\`); pages start from a \`template\` on a \`style\` (catalogs in its guide).
+- First of a type here: read its guide (\`create_artifact\` with only \`type\`); pages start from a \`template\`'s structure on a \`style\` chosen for the subject, not the style the template is shown in (catalogs in its guide).
 - To change one: \`read_artifact\` for its latest version, then \`update_artifact\` with it as \`base\`; prefer \`edits\` over a rewrite. The person edits artifacts too: build on the latest.
 - \`<open_artifact>\` with a message is the artifact the person has open: "this" and "it" mean that one.
 - The person keeps answers with Save as artifact: don't re-make one unasked.
-- Pages are html artifacts; the page tools are aliases kept for one release. Confirm before \`delete_artifact\`.
+- ${PAGES_RULE} Confirm before \`delete_artifact\`.
 
 Reference: \`${DOC_REFS.artifacts}\`, type guides in \`${DOC_REFS.artifactTypes}\``;
 
@@ -83,7 +95,12 @@ const ARTIFACTS_OFF_TEXT = 'Artifacts are turned off in this app: you cannot mak
 
 /** Whether an `## Artifacts` section makes artifacts without being asked (Create artifacts automatically on): it holds the when-to table. */
 export function artifactsSectionAutoCreates(section: string): boolean {
-  return section.includes(WHEN_TABLE);
+  return section.includes(WHEN_TABLE) || section.includes(whenTable(false));
+}
+
+/** The when-to table, with the app row only when `app` may be made (ART-72): html is the fallback. */
+export function whenTable(appAllowed: boolean): string {
+  return appAllowed ? WHEN_TABLE : WHEN_TABLE.replace(APP_ROW, APP_OFF_ROW);
 }
 
 /** Whether an `## Artifacts` section lets the agent make artifacts (not empty, as in Explore, and not turned off). */
@@ -101,7 +118,8 @@ ${ARTIFACTS_OFF_TEXT}`;
   // The coordinator makes one only when asked, whatever the policy: threads make the deliverables.
   const policy = context.place === 'project-chat' ? 'on_request' : context.policy;
   const intro = 'Artifacts are documents, pages, diagrams, decks, sheets and dashboards the app keeps, with versions.';
-  const when = policy === 'auto' ? `${intro} When to make one:\n\n${WHEN_TABLE}` : `${intro}\n\n${ON_REQUEST}`;
+  const appAllowed = !context.allowedTypes || context.allowedTypes.includes('app');
+  const when = policy === 'auto' ? `${intro} When to make one:\n\n${whenTable(appAllowed)}` : `${intro}\n\n${ON_REQUEST}`;
   const projectNote = context.place === 'project-chat' && context.projectAutoCreate === false && context.policy === 'on_request'
     ? COORDINATOR_PROJECT_ON_REQUEST_NOTE
     : '';
@@ -118,5 +136,5 @@ ${when}${types}
 
 ${TOOLS}
 
-${RULES}${note ? `\n\n${note}` : ''}`;
+${appAllowed ? RULES : RULES.replace(PAGES_RULE, PAGES_OFF_RULE)}${note ? `\n\n${note}` : ''}`;
 }

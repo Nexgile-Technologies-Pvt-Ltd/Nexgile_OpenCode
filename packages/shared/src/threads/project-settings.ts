@@ -155,8 +155,8 @@ export const projectThreadSettingsSchema = z.object({
   autoResolve: z.boolean().optional(),
   /**
    * ART-47: **Status board** (`threads/status-board.ts`): the coordinator's "Project status" page,
-   * a row per thread, made when the first thread starts and kept live. Default on; off, nothing
-   * makes or keeps it, and the project leaves it out.
+   * a row per thread, made when the first thread starts and kept live. Default off (the person
+   * turns it on in Project settings): off, nothing makes or keeps it, and the project leaves it out.
    */
   statusBoard: z.boolean().optional(),
   /** **How threads land their work** (THR-15). Absent: `threadLanding`. */
@@ -262,7 +262,7 @@ export function projectThreadSettings(config: SettingsSource): ProjectThreadSett
     offerInsights: stored.offerInsights ?? false,
     keepAwake: stored.keepAwake ?? true,
     autoResolve: stored.autoResolve ?? true,
-    statusBoard: stored.statusBoard ?? true,
+    statusBoard: stored.statusBoard ?? false,
     landing: threadLanding(config),
     landingPrompt: stored.landingPrompt ?? '',
     coordinator: { effort: DEFAULT_COORDINATOR_EFFORT, ...stored.coordinator },

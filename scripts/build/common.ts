@@ -752,3 +752,46 @@ export async function loadEnvFile(config: BuildConfig): Promise<void> {
     }
   }
 }
+
+/**
+ * The problems of an artifact kit folder as it ships (ART-09, ART-66): every file its manifest.json lists
+ * is there with the manifest's sha256, the React app modules (`app/*.mjs`) included. Empty when complete.
+ */
+export function artifactKitProblems(kitDir: string): string[] {
+  const manifestPath = join(kitDir, 'manifest.json');
+  if (!existsSync(manifestPath)) return [`no artifact kit at ${kitDir}`];
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { files: Array<{ file: string; sha256: string }> };
+  const problems: string[] = [];
+  for (const entry of manifest.files) {
+    const path = join(kitDir, ...entry.file.split('/'));
+    if (!existsSync(path)) {
+      problems.push(`kit:${entry.file} is missing`);
+      continue;
+    }
+    const sha = createHash('sha256').update(readFileSync(path)).digest('hex');
+    if (sha !== entry.sha256) problems.push(`kit:${entry.file} has sha256 ${sha}, the manifest says ${entry.sha256}`);
+  }
+  if (!manifest.files.some(entry => entry.file.startsWith('app/'))) problems.push('the manifest lists no app modules (kit:app/react.mjs ...)');
+  return problems;
+}
+
+/**
+ * Checks the artifact kit inside a packaged app: `appPath` is the packaged app's `app` folder
+ * (`<unpacked>/resources/app`, or `Contents/Resources/app` in a macOS .app). Throws when a file is
+ * missing or changed, so a build without the kit's libraries never ships.
+ */
+export function verifyPackagedArtifactKit(appPath: string): void {
+  const kitDir = join(appPath, 'dist', 'resources', 'artifact-kit');
+  const problems = artifactKitProblems(kitDir);
+  if (problems.length) {
+    throw new Error(`CRITICAL: the packaged artifact kit is incomplete (${kitDir}):\n  ${problems.join('\n  ')}`);
+  }
+  console.log(`  Artifact kit bundled: every manifest file, React app modules included`);
+  // ART-67: the app artifact compiler runs from these two files beside main.cjs on every platform
+  for (const file of ['app-build-worker.mjs', 'esbuild.wasm']) {
+    if (!existsSync(join(appPath, 'dist', file))) {
+      throw new Error(`CRITICAL: the app compiler's ${file} is missing from the packaged app (${join(appPath, 'dist')})`);
+    }
+  }
+  console.log(`  App compiler bundled: app-build-worker.mjs and esbuild.wasm`);
+}

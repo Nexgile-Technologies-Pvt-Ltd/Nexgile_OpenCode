@@ -10,6 +10,7 @@
  */
 
 import type { DesignStyleId } from './design-styles.ts'
+import { APP_STARTERS, appStarterFile } from './app-starters.ts'
 
 export type DesignTemplateCategory =
   | 'dashboard'
@@ -46,7 +47,10 @@ export interface DesignTemplate {
   /** The name shown in the gallery. */
   name: string
   category: DesignTemplateCategory
-  /** The style the file links (`kit:styles/<style>.css`). Any other style works with the same markup. */
+  /**
+   * The style the file is shown in (`kit:styles/<style>.css`). Only an example: the page takes the style
+   * that suits its own subject, and any of the twelve works with the same markup.
+   */
   style: DesignStyleId
   /** What it is for, in a few words. */
   useFor: string
@@ -71,8 +75,8 @@ export const DESIGN_TEMPLATES: readonly DesignTemplate[] = [
   { id: 'case-study', name: 'Case study', category: 'story', style: 'bold', useFor: 'A customer story or case study (also one about our own product, never a landing page), or a project write-up with results', layout: 'loud title band with three results, problem, approach and a before/after table, quote, closing line' },
   { id: 'comparison-options', name: 'Options comparison', category: 'comparison', style: 'mono', useFor: 'Two to four options compared, with a recommendation', layout: 'recommendation callout, one card per option with a score, pros and cons, side-by-side table' },
   { id: 'pricing-tiers', name: 'Pricing page', category: 'pricing', style: 'midnight', useFor: 'Plans and prices with a feature table', layout: 'centred head with a monthly/yearly switch, three plan cards, comparison table, billing FAQ', interactive: true },
-  { id: 'tool-tracker', name: 'Tracker', category: 'tool', style: 'studio', useFor: 'Items with status and owner, filtered and searched', layout: 'counts by status, filter chips and search, table with status badges, add form', interactive: true },
-  { id: 'tool-calculator', name: 'Calculator', category: 'tool', style: 'nordic', useFor: 'Inputs that compute results live (ROI, savings, pricing)', layout: 'sliders in a panel beside three result cards and a chart, assumptions', interactive: true },
+  { id: 'tool-tracker', name: 'Tracker', category: 'tool', style: 'studio', useFor: 'Items with status and owner, filtered and searched', layout: 'counts by status, filter toggle and search, sortable table with status badges, empty state, add form', interactive: true },
+  { id: 'tool-calculator', name: 'Calculator', category: 'tool', style: 'nordic', useFor: 'Inputs that compute results live (ROI, savings, pricing)', layout: 'sliders, a price field and a switch beside three result cards and a chart, assumptions', interactive: true },
   { id: 'plan-roadmap', name: 'Roadmap', category: 'plan', style: 'aurora', useFor: 'A roadmap or plan by quarter or phase', layout: 'hero with a theme, four quarter columns of items with status, milestone strip, open bets' },
   { id: 'article-explainer', name: 'Explainer article', category: 'article', style: 'editorial', useFor: 'A long read that explains how something works', layout: 'centred masthead, drop cap, inline diagram, pull quote, chart, key-facts box' },
 ]
@@ -102,7 +106,7 @@ export function designTemplatesCatalogMarkdown(): string {
       t => `| ${category.label} | \`${t.id}\` | ${t.useFor} | \`${t.style}\` | ${t.layout} |`,
     ),
   )
-  return ['| Category | Template | Use it for | Style | Layout |', '| --- | --- | --- | --- | --- |', ...rows].join('\n')
+  return ['| Category | Template | Use it for | Shown in | Layout |', '| --- | --- | --- | --- | --- |', ...rows].join('\n')
 }
 
 /** Where the catalog file lives beside the templates (`~/.nexgile/docs/artifact-templates/catalog.json`). */
@@ -131,6 +135,16 @@ export function designTemplatesCatalogJson(): string {
       file: designTemplateFile(t.id),
     })),
     aliases: DESIGN_TEMPLATE_ALIASES,
+    // ART-72: the starter apps, TSX modules for `app` artifacts (`create_artifact { type: "app", template }`)
+    apps: APP_STARTERS.map(starter => ({
+      id: starter.id,
+      name: starter.name,
+      type: 'app',
+      style: starter.style,
+      useFor: starter.useFor,
+      layout: starter.layout,
+      file: appStarterFile(starter.id),
+    })),
   }
   return `${JSON.stringify(catalog, null, 2)}\n`
 }

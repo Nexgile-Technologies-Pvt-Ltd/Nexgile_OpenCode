@@ -5,7 +5,7 @@ import { describe, expect, it } from 'bun:test'
 import type { ArtifactPlace } from '@nexgile/core/types'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { WHEN_TABLE, getArtifactsPromptSection, type ArtifactsPolicy } from '../artifacts-section.ts'
+import { WHEN_TABLE, artifactsSectionAutoCreates, getArtifactsPromptSection, type ArtifactsPolicy } from '../artifacts-section.ts'
 import { getSystemPrompt } from '../system.ts'
 
 const POLICIES: ArtifactsPolicy[] = ['auto', 'on_request', 'off']
@@ -43,6 +43,23 @@ describe('the Artifacts section', () => {
   it('a named format is that file, not an artifact (ART-44)', () => {
     for (const policy of ['auto', 'on_request'] as const) {
       expect(getArtifactsPromptSection({ policy, place: 'chat' })).toMatch(/named format .*not an artifact/)
+    }
+  })
+
+  it('an app or tool asked for is an app when it is used, html when it is read, data when it refreshes; html while app is not allowed (ART-72)', () => {
+    const auto = getArtifactsPromptSection({ policy: 'auto', place: 'chat' })
+    expect(auto).toContain('`app` if people use it (state, steps, inputs that change it: a tracker, calculator, quiz, form, filtered dashboard); `html` if they read it; `data` if its numbers refresh on a schedule |')
+    expect(auto).toContain('A page people use is an `app` artifact, one they read `html`')
+    expect(getArtifactsPromptSection({ policy: 'on_request', place: 'chat' })).toContain('A page people use is an `app` artifact')
+    expect(getArtifactsPromptSection({ policy: 'auto', place: 'chat', allowedTypes: ['doc', 'html', 'app'] })).toContain('`app` if people use it')
+
+    for (const allowedTypesBy of ['organisation', 'settings'] as const) {
+      const noApp = getArtifactsPromptSection({ policy: 'auto', place: 'chat', allowedTypes: ['doc', 'html', 'mermaid'], allowedTypesBy })
+      expect(noApp).toContain('("build me a habit tracker", "a landing page for my studio") | An html artifact, never files and a local server; files only when they point at a codebase |')
+      expect(noApp).not.toContain('`app`')
+      expect(noApp).toContain('Pages are html artifacts')
+      // Still the auto-create table, with html in the app row
+      expect(artifactsSectionAutoCreates(noApp)).toBe(true)
     }
   })
 

@@ -15,12 +15,13 @@
  * | sheet | XLSX (formulas kept), CSV (per sheet) |
  * | data | PNG, SVG per chart, CSV per table |
  * | whiteboard | PNG, SVG, PDF |
+ * | app | HTML (its built page, offline), PDF, the `.tsx` source (ART-74 may add more) |
  */
 
 import type { ArtifactType } from '@nexgile/core/types'
 import { codeFileExtension } from './code-extensions.ts'
 
-/** A format an artifact exports to. `file` is a code artifact's own file (`.py`, `.ts`, …). */
+/** A format an artifact exports to. `file` is a code artifact's own file (`.py`, `.ts`, …), an app's `.tsx`. */
 export const ARTIFACT_EXPORT_FORMATS = ['md', 'pdf', 'docx', 'html', 'file', 'svg', 'png', 'mmd', 'pptx', 'xlsx', 'csv'] as const
 export type ArtifactExportFormat = (typeof ARTIFACT_EXPORT_FORMATS)[number]
 
@@ -36,6 +37,7 @@ export const ARTIFACT_EXPORTS: Readonly<Record<ArtifactType, readonly ArtifactEx
   sheet: ['xlsx', 'csv'],
   data: ['png', 'svg', 'csv'],
   whiteboard: ['png', 'svg', 'pdf'],
+  app: ['html', 'pdf', 'file'],
 }
 
 /**
@@ -53,6 +55,11 @@ export function artifactExportFormats(type: string): readonly ArtifactExportForm
 
 export function isArtifactExportFormat(type: string, format: string): format is ArtifactExportFormat {
   return (artifactExportFormats(type) as readonly string[]).includes(format)
+}
+
+/** The language of an artifact's own file: a code artifact's, `tsx` for an app (ART-65). */
+export function artifactFileLanguage(type: string, language?: string): string | undefined {
+  return type === 'app' ? 'tsx' : language
 }
 
 /** The extension of the file a format writes (`file`: the code's language, `.txt` when unknown). */
@@ -158,7 +165,7 @@ export function artifactCopyKind(type: string): ArtifactCopyKind {
     case 'whiteboard':
       return 'png'
     default:
-      // code, html, sheet: the text as written
+      // code, html, sheet, app (its TSX): the text as written
       return 'source'
   }
 }

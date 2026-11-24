@@ -1,4 +1,4 @@
-import type { MeasuredText, RenderEvents, RenderFinding, RenderFindingKind, RenderOfOne, RenderTheme } from "./types"
+import type { AppRenderEvents, MeasuredText, RenderEvents, RenderFinding, RenderFindingKind, RenderOfOne, RenderTheme } from "./types"
 
 /**
  * The render check's lint list (ART-20, #253; the Coding Agent's AR-4
@@ -375,18 +375,26 @@ const REFUSAL_LINE =
 
 function consoleFindings(events: RenderEvents): string[] {
 	const lines = new Set<string>()
+	// ART-73: an app's errors are said once, as runtime or click findings; the console lines the
+	// same error wrote (React's own log, the error boundary's, the uncaught error) are not said again
+	const said = appErrorMessages(events.app)
+	const saidElsewhere = (line: string) => said.some((message) => line.includes(message))
 
 	for (const note of events.notes ?? []) {
 		lines.add(note)
 	}
 
 	for (const error of events.pageErrors) {
+		if (saidElsewhere(error)) {
+			continue
+		}
+
 		const parse = /^SyntaxError\b/.test(error) ? " (a script that does not parse)" : ""
 		lines.add(`Uncaught ${error}${parse}`)
 	}
 
 	for (const message of events.console) {
-		if (!REFUSAL_LINE.test(message)) {
+		if (!REFUSAL_LINE.test(message) && !saidElsewhere(message)) {
 			lines.add(`Console error: ${message}`)
 		}
 	}
@@ -466,7 +474,18 @@ function kitFindings(events: RenderEvents): string[] {
 	]
 }
 
-function emptyFindings(renders: readonly RenderOfOne[]): string[] {
+function emptyFindings(renders: readonly RenderOfOne[], app?: AppRenderEvents): string[] {
+	// An app whose error boundary drew its panel instead is said as a runtime finding
+	if (app && app.errors.some((error) => error.phase === "render")) {
+		return []
+	}
+
+	if (app?.rootEmpty) {
+		return [
+			"Empty app: #root is empty after load, so the app rendered nothing (App returned null, an empty fragment, or only what a click would show). Render the app's content at rest, before anyone clicks: a first view, or an empty state that says what to do.",
+		]
+	}
+
 	if (renders.length === 0 || renders.some(({ measure }) => measure.painted > 0)) {
 		return []
 	}
@@ -474,6 +493,93 @@ function emptyFindings(renders: readonly RenderOfOne[]): string[] {
 	return [
 		"Empty render: nothing shows at any width or theme, no text and no picture. Check that the content is there at rest, without a click, and that no script error stopped it.",
 	]
+}
+
+/** The app's error boundary replaced it with its panel as it loaded: the panel is not judged on its design. */
+const appStopped = (app: AppRenderEvents | undefined) => !!app?.errors.some((error) => error.phase === "render")
+
+/** The messages of an app's errors (load and clicks), which other findings do not repeat. */
+function appErrorMessages(app: AppRenderEvents | undefined): string[] {
+	if (!app) {
+		return []
+	}
+
+	return [...app.errors.map((error) => error.message), ...app.clicks.map((click) => click.message)].filter(
+		(message) => message.trim().length >= 3,
+	)
+}
+
+/** A message as one quoted line. */
+const quoted = (message: string) => `"${message.replace(/\s+/g, " ").trim().slice(0, 200)}"`
+
+/**
+ * ART-73: an app that stopped with an error as it loaded. The error boundary's (`render`) replaced
+ * the whole app with its panel; an uncaught one (`error`, `rejection`) left the app drawn but
+ * something on it did not run.
+ */
+function runtimeFindings(app: AppRenderEvents | undefined): string[] {
+	if (!app) {
+		return []
+	}
+
+	const out = app.errors.slice(0, PER_KIND).map((error) =>
+		error.phase === "render"
+			? `App error: the app stopped with an error as it loaded: ${quoted(error.message)}. Its error boundary shows "This app stopped with an error" in place of the whole app, so the person sees none of it. Fix the component or effect that throws: check what it reads on the first render (data that is not there yet, a value that is undefined).`
+			: `App error: ${error.phase === "rejection" ? "a promise nobody handled was rejected" : "an uncaught error was thrown"} as the app loaded: ${quoted(error.message)}. The app is drawn, but what threw did not finish. Fix it, or catch it where it happens and show the problem in the app.`,
+	)
+
+	if (app.errors.length > PER_KIND) {
+		out.push(`${app.errors.length - PER_KIND} more app errors as it loaded.`)
+	}
+
+	return out
+}
+
+/** ART-73: the click pass at desktop width, each button whose click ended in an error. */
+function clickFindings(app: AppRenderEvents | undefined): string[] {
+	if (!app || app.clicks.length === 0) {
+		return []
+	}
+
+	const byMessage = new Map<string, string[]>()
+
+	for (const { button, message } of app.clicks) {
+		const buttons = byMessage.get(message) ?? []
+
+		if (!buttons.includes(button)) {
+			buttons.push(button)
+		}
+
+		byMessage.set(message, buttons)
+	}
+
+	const all = [...byMessage.entries()]
+	const out = all.slice(0, PER_KIND).map(([message, buttons]) => {
+		const shown = buttons.slice(0, NAMED).map((button) => `"${button}"`)
+		return `Click error: clicking ${shown.join(", ")}${more(buttons.length - shown.length, "button", "buttons")} throws ${quoted(message)}. Each button is clicked once in a fresh load at desktop width; fix its handler (or the render it causes) so a click never ends in an error.`
+	})
+
+	if (all.length > PER_KIND) {
+		out.push(`${all.length - PER_KIND} more click errors.`)
+	}
+
+	return out
+}
+
+/** ART-73: React's advice on the app's own JSX; advice, so the version is never held back for it. */
+function reactFindings(app: AppRenderEvents | undefined): string[] {
+	if (!app) {
+		return []
+	}
+
+	const all = [...new Set(app.warnings)]
+	const out = all.slice(0, PER_KIND).map((warning) => `React advice: ${warning}`)
+
+	if (all.length > PER_KIND) {
+		out.push(`${all.length - PER_KIND} more pieces of React advice.`)
+	}
+
+	return out
 }
 
 /** The ratio of the largest text to the body text below which a page has no type hierarchy. */
@@ -512,7 +618,7 @@ function designFindings(renders: readonly RenderOfOne[]): string[] {
 
 	if (design.surfaces === 0 && design.sections > 1) {
 		out.push(
-			`Flat page: ${design.sections} sections on one ground, with no card, panel, border or shadow anywhere. Group related content on surfaces (.ui-card, .ui-kpi, a tinted section on var(--well)) so the page has structure.`,
+			`Flat page: ${design.sections} sections on one ground, with no card, panel, border or shadow anywhere. Give it structure that suits its style: rules between sections, an alternate section ground (var(--well)), or surfaces (.ui-card, .ui-kpi) where items are separate objects.`,
 		)
 	}
 
@@ -539,9 +645,11 @@ function designFindings(renders: readonly RenderOfOne[]): string[] {
 
 /**
  * The lint list: overflow, cut-off text, color (outside the tokens, blind to
- * the theme), contrast, console errors, blocked loads, missing kit files and
- * an empty render, then design findings (ART-57), in that order. For an artifact
- * the app draws, only console errors, blocked loads, kit files and an empty render.
+ * the theme), contrast, an app's errors on load and on a click (ART-73), console
+ * errors, blocked loads, missing kit files, an empty render (for an app, an
+ * empty #root), React's advice for an app, then design findings (ART-57), in
+ * that order. For an artifact the app draws, only console errors, blocked loads,
+ * kit files and an empty render.
  */
 export function lintRenders(
 	renders: readonly RenderOfOne[],
@@ -555,11 +663,14 @@ export function lintRenders(
 		["cut-off", page ? cutFindings(renders) : []],
 		["color", colors.color],
 		["contrast", page ? contrastFindings(renders, colors.themeBlind) : []],
+		["runtime", runtimeFindings(events.app)],
+		["click", clickFindings(events.app)],
 		["console", consoleFindings(events)],
 		["blocked", blockedFindings(events)],
 		["kit", kitFindings(events)],
-		["empty", emptyFindings(renders)],
-		["design", page ? designFindings(renders) : []],
+		["empty", emptyFindings(renders, events.app)],
+		["react", reactFindings(events.app)],
+		["design", page && !appStopped(events.app) ? designFindings(renders) : []],
 	]
 
 	return kinds.flatMap(([kind, texts]) => texts.map((text) => ({ kind, text: line(text) })))

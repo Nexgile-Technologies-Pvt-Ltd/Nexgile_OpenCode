@@ -67,11 +67,48 @@ function slideLabel(root: HTMLElement | null, selection: ArtifactSelection): str
   return at >= 0 ? String(at + 1) : null
 }
 
+/**
+ * Sends an Ask to change (`artifacts:askToChange`) to whoever may change the artifact, remembers it
+ * for the change bar and says where it went. Also used by an app's Ask to fix (ART-68), whose
+ * selection is the error. Resolves true once sent.
+ */
+export function useSendAskToChange(workspaceId: string, artifactId: string, besideSessionId?: string) {
+  const { t } = useTranslation()
+  const { navigate } = useNavigation()
+  const setAsks = useSetAtom(artifactAsksAtom)
+  return React.useCallback(async (version: number, selection: ArtifactSelection, instruction: string): Promise<boolean> => {
+    try {
+      const result = await window.electronAPI.askToChangeArtifact(workspaceId, {
+        id: artifactId,
+        version,
+        selection,
+        instruction: instruction.trim(),
+        ...(besideSessionId ? { fromSessionId: besideSessionId } : {}),
+      })
+      setAsks(asks => ({ ...asks, [artifactId]: { base: version, where: result.where, kind: selection.kind, at: Date.now() } }))
+      const to = result.sentTo
+      const openChat = to.kind === 'chat' && to.sessionId !== besideSessionId
+        ? { label: t('artifacts.ask.openChat'), onClick: () => navigate(routes.view.allSessions(to.sessionId)) }
+        : to.kind === 'thread' && to.sessionId
+          ? { label: t('artifacts.ask.openThread'), onClick: () => navigate(routes.view.allSessions(to.sessionId!)) }
+          : undefined
+      toast.success(
+        to.kind === 'chat' ? (to.sessionId === besideSessionId ? t('artifacts.ask.sentHere') : t('artifacts.ask.sentToChat')) : to.kind === 'thread' ? t('artifacts.ask.sentToThread') : t('artifacts.ask.sentToCoordinator'),
+        // An app's error (ART-68): the whole app may change, so no part is named
+        { description: selection.kind === 'error' ? t('artifacts.app.askedToFix') : t('artifacts.ask.sentWhere', { where: result.where }), ...(openChat ? { action: openChat } : {}) },
+      )
+      return true
+    } catch (err) {
+      toast.error(t('artifacts.ask.failed'), { description: err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err) })
+      return false
+    }
+  }, [workspaceId, artifactId, besideSessionId, setAsks, t, navigate])
+}
+
 export function ArtifactAskToChange({ workspaceId, artifact, version, isLatest, contentRef, boundsRef, besideSessionId }: ArtifactAskToChangeProps) {
   const { t } = useTranslation()
   const { navigate } = useNavigation()
   const kind = selectionKindFor(artifact.type)
-  const setAsks = useSetAtom(artifactAsksAtom)
   const setPanels = useSetAtom(artifactPanelBySessionAtom)
   const [picked, setPicked] = React.useState<Picked | null>(null)
   const [mode, setMode] = React.useState<'actions' | 'input'>('actions')
@@ -186,35 +223,16 @@ export function ArtifactAskToChange({ workspaceId, artifact, version, isLatest, 
     return picked.selection.kind === 'slide' && field ? { ...picked.selection, field } : picked.selection
   }, [picked, field])
 
+  const sendAsk = useSendAskToChange(workspaceId, artifact.id, besideSessionId)
   const send = React.useCallback(async () => {
     if (!selection || !instruction.trim() || sending) return
     setSending(true)
     try {
-      const result = await window.electronAPI.askToChangeArtifact(workspaceId, {
-        id: artifact.id,
-        version,
-        selection,
-        instruction: instruction.trim(),
-        ...(besideSessionId ? { fromSessionId: besideSessionId } : {}),
-      })
-      setAsks(asks => ({ ...asks, [artifact.id]: { base: version, where: result.where, kind: selection.kind, at: Date.now() } }))
-      const to = result.sentTo
-      const openChat = to.kind === 'chat' && to.sessionId !== besideSessionId
-        ? { label: t('artifacts.ask.openChat'), onClick: () => navigate(routes.view.allSessions(to.sessionId)) }
-        : to.kind === 'thread' && to.sessionId
-          ? { label: t('artifacts.ask.openThread'), onClick: () => navigate(routes.view.allSessions(to.sessionId!)) }
-          : undefined
-      toast.success(
-        to.kind === 'chat' ? (to.sessionId === besideSessionId ? t('artifacts.ask.sentHere') : t('artifacts.ask.sentToChat')) : to.kind === 'thread' ? t('artifacts.ask.sentToThread') : t('artifacts.ask.sentToCoordinator'),
-        { description: t('artifacts.ask.sentWhere', { where: result.where }), ...(openChat ? { action: openChat } : {}) },
-      )
-      close()
-    } catch (err) {
-      toast.error(t('artifacts.ask.failed'), { description: err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err) })
+      if (await sendAsk(version, selection, instruction)) close()
     } finally {
       setSending(false)
     }
-  }, [selection, instruction, sending, workspaceId, artifact.id, version, besideSessionId, setAsks, t, navigate, close])
+  }, [selection, instruction, sending, version, sendAsk, close])
 
   // Ask agent: the part quoted in a chat's message box, with the artifact open beside it
   const askChat = besideSessionId ?? (artifact.owner.kind === 'session' || artifact.owner.kind === 'thread' ? artifact.owner.sessionId : artifact.provenance?.sessionId)

@@ -30,9 +30,12 @@ import type {
   UpdateArtifactToolInput,
 } from '@nexgile/session-tools-core'
 import type { ArtifactsPolicyState } from '@nexgile/shared/artifacts/policy'
-import { ArtifactStaleError, applyTextEdits, artifactPaths, setArtifactVersionReference } from '@nexgile/shared/artifacts/store'
+import { ArtifactStaleError, applyTextEdits, artifactPaths, readArtifactPageContent, setArtifactVersionReference } from '@nexgile/shared/artifacts/store'
 import { validateArtifactContent } from '@nexgile/shared/artifacts/content-checks'
+import { isPageType } from '@nexgile/shared/artifacts/page-types'
+import { appBuildErrorText, buildAppArtifact } from './app-build'
 import { artifactQuickstart, leftTemplateText, type ArtifactQuickstartRequest } from '@nexgile/shared/artifacts/guides'
+import { RECENT_DESIGN_ARTIFACTS, STYLE_NAMING_TYPES, designStyleOfContent, recentDesignStylesNote } from '@nexgile/shared/artifacts/design-variety'
 import { assertNoSecretInData } from '@nexgile/shared/artifacts/secret-check'
 import { isProjectStatusBoard } from '../threads/status-board-id'
 import { artifactChangeRefusal, artifactRowsRefusal, credentialFormRefusal, untrustedReadReason, wrapUntrustedArtifactContent, wrapUntrustedArtifactRows } from '@nexgile/shared/artifacts/trust'
@@ -44,7 +47,7 @@ import { applyWhiteboardToolEdits, describeWhiteboardForAgent, isWhiteboardPath,
 import type { ArtifactSessionFacts } from './provenance'
 import { moveSelectionGuard, selectionGuardFor } from './selection-guards'
 import { commentReference } from '@nexgile/shared/artifacts/comments'
-import { contractCheckText, contractRefusalText, isBlockingFinding, lintPageContract, templateTextFinding } from './contract-lint'
+import { contractCheckText, contractRefusalText, isBlockingFinding, lintAppContract, lintPageContract, templateTextFinding } from './contract-lint'
 import { getArtifactService, type ArtifactService, type ArtifactWorkspace } from './service'
 import { exportArtifact } from './export'
 import { RENDER_CHECKED_TYPES, runVersionRenderCheck, type ArtifactRenderChecker } from './render-check'
@@ -96,6 +99,11 @@ export interface ArtifactToolDeps {
    * in it was given to it, and the next version it writes answers it.
    */
   conversationText?: () => string
+  /**
+   * ART-62: the person's latest request to this session (their last message): the dashboard check
+   * names a figure it gives that the dashboard leaves out.
+   */
+  requestText?: () => string
   /** After write_artifact_data wrote a page's data (ART-10): poke the watcher so pages:changed goes out. */
   onPageDataWritten?: (slug: string) => void
   /**
@@ -120,8 +128,11 @@ export interface ArtifactToolDeps {
   service?: ArtifactService
 }
 
-/** Types whose content is a page with forms (ART-24's credential form check). */
-const PAGE_TYPES: ReadonlySet<ArtifactType> = new Set(['html', 'design'])
+/**
+ * Types whose content is a page with forms (ART-24's credential form check). An app's TSX holds
+ * its forms as JSX, which the check reads the same way (its built page is checked by ART-67).
+ */
+const PAGE_TYPES: ReadonlySet<ArtifactType> = new Set(['html', 'design', 'app'])
 
 function summary(config: ArtifactConfig): ArtifactToolSummary {
   return {
@@ -139,6 +150,10 @@ function summary(config: ArtifactConfig): ArtifactToolSummary {
   }
 }
 
+/**
+ * Types with a page data store (`write_artifact_data`). Not `app`: an app keeps its data in rows
+ * (`write_rows`, ART-70), so it gets no second store.
+ */
 const DATA_TYPES: ReadonlySet<string> = new Set(['html', 'data'])
 
 /**
@@ -368,6 +383,12 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
     if (form) throw new Error(form)
     const result = await checkContent(type, content)
     if (!result.ok) throw new Error(`${result.message} Nothing was written.`)
+    // ART-67: an app is checked by building it; the errors (line, column, the lines around) go back
+    // to the agent, and the write that follows reuses this build
+    if (type === 'app') {
+      const built = await buildAppArtifact(content)
+      if (!built.ok) throw new Error(`${appBuildErrorText(built.errors)}\nNothing was written: fix these and save the app again.`)
+    }
   }
 
   /** ART-24: only the owner (or anyone, for the person's own artifact) changes an artifact. */
@@ -402,14 +423,15 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
   }
 
   /**
-   * The page contract lint (ART-19) of an html version about to be written: blocking findings
+   * The page contract lint (ART-19) of a page version about to be written: blocking findings
    * (size, scripts from outside the kit, dialogs) refuse the write; the rest are kept on the
-   * version and go back in the result.
+   * version and go back in the result. An app (ART-73) is linted on its own TSX with the rules that
+   * apply to it (`lintAppContract`): its page is the compiler's shell around the kit's libraries.
    */
   function lint(type: ArtifactType, content: string): ArtifactVersionCheck | undefined {
-    if (type !== 'html') return undefined
-    const findings = lintPageContract(content)
-    const left = templateTextFinding(leftTemplateText(content, deps.docsDir ? { docsDir: deps.docsDir } : {}))
+    if (!isPageType(type)) return undefined
+    const findings = type === 'app' ? lintAppContract(content) : lintPageContract(content)
+    const left = type === 'html' ? templateTextFinding(leftTemplateText(content, deps.docsDir ? { docsDir: deps.docsDir } : {})) : undefined
     if (left) findings.push(left)
     const blocking = findings.filter(isBlockingFinding)
     if (blocking.length > 0) throw new Error(contractRefusalText(blocking))
@@ -447,6 +469,12 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       const saved = await service.getVersion(deps.workspace, config.id, version)
       if ('error' in saved) return {}
       text = saved.content
+    }
+    // ART-65: an app is drawn from its built page; a version with none has nothing to look at yet
+    if (config.type === 'app') {
+      const page = await readArtifactPageContent(deps.workspace.rootPath, config, { n: version, content: text }).catch(() => null)
+      if (page === null) return {}
+      text = page
     }
     // ART-32: colours outside the design system in force, read from the content
     const offSystem = offSystemRenderFinding(config.type, text, designSystem())
@@ -488,14 +516,32 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
     }
   }
 
+  /** The "Recently used design styles" line from the workspace's newest styled artifacts; '' when none or unreadable. */
+  async function recentStylesNote(): Promise<string> {
+    try {
+      const newest = (await service.list(deps.workspace, { type: [...STYLE_NAMING_TYPES] as ArtifactType[], sort: 'updated' })).slice(0, RECENT_DESIGN_ARTIFACTS)
+      const styles = await Promise.all(newest.map(async (config) => {
+        const saved = await service.getVersion(deps.workspace, config.id).catch(() => null)
+        return saved && !('error' in saved) ? designStyleOfContent(config.type, saved.content) : undefined
+      }))
+      return recentDesignStylesNote(styles)
+    } catch {
+      return ''
+    }
+  }
+
   return {
     async quickstart(type: ArtifactToolType, request?: ArtifactQuickstartRequest) {
       const guide = await quickstart(type, request)
       // A style's card (ART-58) is read beside the guide, so the design system is not repeated with it
       if (request?.style && !request.template) return guide
       // ART-32: the design system in force, and the type's starter from it
-      const system = designSystemGuide(type, designSystem())
-      return system ? `${guide}\n\n${system}` : guide
+      const lookup = designSystem()
+      const system = designSystemGuide(type, lookup)
+      // Variety across chats: the styles the newest artifacts used, unless a design-system folder is in force (it wins)
+      const folderSystem = !!lookup?.found && lookup.found.level !== 'code'
+      const recent = !STYLE_NAMING_TYPES.has(type) || folderSystem ? '' : await recentStylesNote()
+      return [guide, system, recent].filter(Boolean).join('\n\n')
     },
 
     async create(input: CreateArtifactToolInput) {
@@ -527,7 +573,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
         ...(deck.note ? { designSystem: deck.note } : {}),
       }
       const advice =
-        dashboardCheck(written.config.type, written.config.name, written.version.n, content) ??
+        dashboardCheck(written.config.type, written.config.name, written.version.n, content, deps.requestText?.()) ??
         deckCheck(written.config.type, written.version.n, content) ??
         designCheck(written.config.type, written.version.n, content)
       const seen = await look(written.config, written.version.n, content, false)
@@ -645,12 +691,13 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
           ...(deckNote ? { designSystem: deckNote } : {}),
         }
         const seen = await look(written.config, written.version.n, undefined, fixPass)
-        if (written.config.type === 'html') return { ...result, ...lintText(written.version.n, versionCheck, fixPass), ...seen }
+        // The contract lint's words, for html and app (ART-73) alike (see `lint`)
+        if (isPageType(written.config.type)) return { ...result, ...lintText(written.version.n, versionCheck, fixPass), ...seen }
         if (written.config.type !== 'data' && written.config.type !== 'slides' && written.config.type !== 'design') return { ...result, ...seen }
         const saved = await service.getVersion(deps.workspace, written.config.id, written.version.n)
         const advice =
           'content' in saved
-            ? (dashboardCheck(written.config.type, written.config.name, written.version.n, saved.content) ??
+            ? (dashboardCheck(written.config.type, written.config.name, written.version.n, saved.content, deps.requestText?.()) ??
               deckCheck(written.config.type, written.version.n, saved.content) ??
               designCheck(written.config.type, written.version.n, saved.content, fixPass))
             : null
@@ -788,8 +835,8 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
     async writeRows(id: string, ops: ArtifactRowToolOp[]) {
       const config = await service.get(deps.workspace, id)
       if (!config) throw new Error(`There is no artifact "${id}".`)
-      if (config.type !== 'html') {
-        throw new Error(`write_rows works on html artifacts (pages); "${config.name}" is a ${config.type} artifact.`)
+      if (!isPageType(config.type)) {
+        throw new Error(`write_rows works on html artifacts and apps (pages); "${config.name}" is a ${config.type} artifact.`)
       }
       // ART-46: the owner, or any session of the artifact's project (rows shared with the project)
       const refusal = artifactRowsRefusal(config, deps.facts(), deps.ownerLabel?.(config.owner))
@@ -850,13 +897,14 @@ export function artifactRefFromToolResult(toolName: string, result: string, isEr
 
 /**
  * The dashboard check of a data artifact's saved version (ART-34): what it holds and what to fix,
- * as advice for the agent. Null for other types, or when the content does not compile.
+ * as advice for the agent. Null for other types, or when the content does not compile. With the
+ * person's request, a figure it gives that the dashboard does not show is a finding (ART-62).
  */
-export function dashboardCheck(type: string, name: string, version: number, content: string): string | null {
+export function dashboardCheck(type: string, name: string, version: number, content: string, request?: string): string | null {
   if (type !== 'data') return null
   try {
     const compiled = compileDataArtifact(JSON.parse(content), name)
-    return dashboardCheckText(version, compiled, checkDashboard(compiled))
+    return dashboardCheckText(version, compiled, checkDashboard(compiled, request))
   } catch {
     return null
   }

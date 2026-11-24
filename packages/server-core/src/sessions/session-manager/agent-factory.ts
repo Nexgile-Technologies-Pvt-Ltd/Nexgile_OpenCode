@@ -1549,6 +1549,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         workingDirectory: () => managed.workingDirectory,
         // ART-40: what this session was sent; a comment whose reference is in it was given to it
         conversationText: () => managed.messages.filter(m => m.role === 'user').map(m => m.content ?? '').join('\n'),
+        // ART-62: the dashboard check names a figure of the person's request the dashboard left out
+        requestText: () => [...managed.messages].reverse().find(m => m.role === 'user' && (m.content ?? '').trim())?.content ?? '',
         // ART-24: a refusal names the owning chat or thread by its title
         ownerLabel: (owner) => {
           if (owner.kind === 'user') return undefined

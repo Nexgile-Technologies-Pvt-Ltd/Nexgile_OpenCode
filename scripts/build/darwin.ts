@@ -5,7 +5,7 @@
 import { $ } from 'bun';
 import { existsSync, statSync } from 'fs';
 import { join } from 'path';
-import type { Arch, BuildConfig } from './common';
+import { verifyPackagedArtifactKit, type Arch, type BuildConfig } from './common';
 
 /**
  * Verify SDK native binary is bundled in the packaged macOS app.
@@ -48,6 +48,7 @@ export async function packageDarwin(config: BuildConfig): Promise<string> {
   const appPath = join(electronDir, 'release', macDir, 'Nexgile Code.app');
   console.log('Verifying SDK in packaged app...');
   verifyPackagedSDK(appPath, arch);
+  verifyPackagedArtifactKit(join(appPath, 'Contents', 'Resources', 'app'));
 
   // Verify the DMG and ZIP were built (ZIP is used by electron-updater for auto-updates)
   const dmgName = `Nexgile-Code-${arch}.dmg`;

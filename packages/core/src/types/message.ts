@@ -647,6 +647,7 @@ export type ErrorCode =
   | 'model_refusal'          // The model's safeguards stopped its reply, and no other model answered
   | 'image_too_large'        // Image exceeds API dimension/size limits
   | 'provider_error'         // AI provider experiencing issues (overloaded, unavailable)
+  | 'empty_response'         // The model ended the turn with no text and no tool call (ART-62)
   | 'queued_message_replay_failed'  // A message queued during an active turn could not be auto-replayed (#616)
   | 'sdk_binary_missing'     // SDK subprocess binary not present on disk (incomplete bundle)
   | 'sdk_cwd_missing'        // SDK subprocess cwd not present on disk (stale cross-machine import)

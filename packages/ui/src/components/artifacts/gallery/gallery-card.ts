@@ -8,6 +8,7 @@
  */
 
 import type { ArtifactConfig, ArtifactType } from '@nexgile/core/types'
+import { ARTIFACT_BETA_TYPES } from '@nexgile/shared/artifacts/policy'
 
 export type GalleryPreviewKind = 'doc' | 'code' | 'thumbnail'
 
@@ -15,7 +16,7 @@ export type GalleryPreviewKind = 'doc' | 'code' | 'thumbnail'
 export const LIVE_PREVIEW_TYPES: ReadonlySet<ArtifactType> = new Set(['doc', 'code'])
 
 /** Types the thumbnailer captures (ART-28): everything visual, i.e. all but the live previews. */
-export const THUMBNAIL_TYPES: readonly ArtifactType[] = ['html', 'svg', 'mermaid', 'slides', 'design', 'data', 'sheet', 'whiteboard']
+export const THUMBNAIL_TYPES: readonly ArtifactType[] = ['html', 'svg', 'mermaid', 'slides', 'design', 'data', 'sheet', 'whiteboard', 'app']
 
 export function galleryPreviewKind(type: ArtifactType): GalleryPreviewKind {
   if (type === 'doc') return 'doc'
@@ -155,6 +156,7 @@ export const ARTIFACT_TYPE_TINT_TOKENS: Record<ArtifactType, number> = {
   sheet: 6,
   data: 3,
   whiteboard: 4,
+  app: 2,
 }
 
 /** How far the well leans toward the type's chart colour. */
@@ -174,6 +176,6 @@ export function galleryBadges(artifact: Pick<ArtifactConfig, 'pinned' | 'origin'
   const badges: Array<'pinned' | 'shared' | 'beta'> = []
   if (artifact.pinned) badges.push('pinned')
   if (artifact.origin === 'imported') badges.push('shared')
-  if (artifact.type === 'whiteboard') badges.push('beta')
+  if (ARTIFACT_BETA_TYPES.includes(artifact.type)) badges.push('beta')
   return badges
 }

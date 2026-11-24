@@ -15,8 +15,9 @@
  *   longer in the project loses its row. No coordinator turn is needed for any of this.
  * - **The coordinator writes what a report says**: `summary` (and `needs` when the report needs
  *   something the app cannot word), with `write_rows`, as its prompt's STATUS BOARD says.
- * - **Off per project** (Project settings, `threadSettings.statusBoard`): no board is made or
- *   kept, and the project's Artifacts tab and the coordinator's wake leave it out.
+ * - **On per project, off by default** (Project settings, `threadSettings.statusBoard`): while
+ *   off, no board is made or kept, and the project's Artifacts tab and the coordinator's wake
+ *   leave it out.
  *
  * Pure and browser-safe.
  */

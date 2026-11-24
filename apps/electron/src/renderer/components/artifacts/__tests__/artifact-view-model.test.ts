@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import {
+  artifactSourceLanguage,
+  readableIpcError,
   ARTIFACT_VIEW_MAX_BYTES,
   artifactContentState,
   artifactFileName,
@@ -72,5 +74,19 @@ describe('the artifacts list follows the artifacts:changed push', () => {
     expect(applyArtifactChange(list, { id: 'three', version: 1, change: 'created', artifact: a('three') })?.map(x => x.id)).toEqual(['three', 'one', 'two'])
     expect(applyArtifactChange(list, { id: 'one', version: 1, change: 'deleted' })?.map(x => x.id)).toEqual(['two'])
     expect(applyArtifactChange(list, { id: 'one', version: 2, change: 'updated' })).toBeNull()
+  })
+})
+
+describe('the Code view and errors the main process gives (ART-68)', () => {
+  it('gives an app the Preview / Code switch in TSX, and no other type', () => {
+    expect(artifactSourceLanguage('app')).toBe('tsx')
+    for (const type of ['html', 'code', 'doc', 'slides', undefined]) expect(artifactSourceLanguage(type)).toBeNull()
+  })
+
+  it("drops Electron's prefix from an error, keeping the message as written", () => {
+    const build = 'The app does not build:\nLine 5, column 51: Unexpected closing "buton" tag'
+    expect(readableIpcError(new Error(`Error invoking remote method 'artifacts:update': Error: ${build}`))).toBe(build)
+    expect(readableIpcError(new Error('stale_base'))).toBe('stale_base')
+    expect(readableIpcError('plain')).toBe('plain')
   })
 })

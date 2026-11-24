@@ -10,7 +10,7 @@
  *   frame: each function posts `{ protocol, type: 'call', call, name, method, args }` to the viewer
  *   and resolves with its `result`. The frame keeps its sandbox (scripts, never same origin): the
  *   script has no more reach than the page's own code. `stripCapabilityShim` takes it out again of
- *   anything the page saves.
+ *   anything the page saves, with the viewer's no-network policy (`frame-policy.ts`, ART-60).
  * - **Consent at first use, never on open.** `artifact.read()` is not asked. `artifact.publish(html)`
  *   and `downloads.offer(file)` are asked the first time the page calls them; the answer is kept per
  *   artifact (`ArtifactConfig.capabilityGrants`) until the person resets it in Permissions. A
@@ -26,6 +26,8 @@ import {
   type ArtifactCapability,
   type ArtifactConfig,
 } from '@nexgile/core/types';
+import { stripArtifactFramePolicy } from './frame-policy.ts';
+import { isPageType } from './page-types.ts';
 
 export { ARTIFACT_CAPABILITIES, isArtifactCapability, type ArtifactCapability };
 
@@ -149,12 +151,15 @@ export function capabilitiesInContent(html: string): ArtifactCapability[] {
   return ARTIFACT_CAPABILITIES.filter((name) => found.has(name));
 }
 
-/** What an html artifact declares: its content's meta tags and its record's `capabilities`. */
+/**
+ * What a page artifact declares: its page's meta tags and its record's `capabilities`. `content`
+ * is the page (`pageContentOf`: an html version's content, an app's built page, ART-65).
+ */
 export function declaredCapabilities(
   config: { type: string; capabilities?: readonly string[] },
   content: string,
 ): ArtifactCapability[] {
-  if (config.type !== 'html') return [];
+  if (!isPageType(config.type)) return [];
   const found = new Set<ArtifactCapability>(capabilitiesInContent(content));
   for (const name of config.capabilities ?? []) if (isArtifactCapability(name)) found.add(name);
   return ARTIFACT_CAPABILITIES.filter((name) => found.has(name));
@@ -550,7 +555,10 @@ export function injectCapabilityShim(
   return script + html;
 }
 
-/** What the page saves, without the viewer's script (a page that saves itself carries it in its DOM). */
+/**
+ * What the page saves, without the viewer's script and policy (a page that saves itself carries
+ * both in its DOM).
+ */
 export function stripCapabilityShim(html: string): string {
-  return html.replace(SHIM_TAG, '');
+  return stripArtifactFramePolicy(html.replace(SHIM_TAG, ''));
 }

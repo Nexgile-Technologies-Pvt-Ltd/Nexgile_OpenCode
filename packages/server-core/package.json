@@ -31,6 +31,8 @@
     "@nexgile/core": "workspace:*",
     "@nexgile/shared": "workspace:*",
     "@nexgile/ui": "workspace:*",
+    "esbuild-wasm": "0.25.12",
+    "tailwindcss": "4.1.18",
     "fflate": "^0.8.2",
     "heic-convert": "^2.1.0",
     "jose": "^6.0.0",

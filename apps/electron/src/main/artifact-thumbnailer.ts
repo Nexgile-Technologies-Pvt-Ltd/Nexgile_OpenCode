@@ -15,7 +15,8 @@
  */
 
 import { bundledArtifactKitStore, inlineArtifactKit, kitReaderOf } from '@nexgile/shared/artifacts/kit'
-import { readArtifactVersion } from '@nexgile/shared/artifacts/store'
+import { readArtifactPageContent, readArtifactVersion } from '@nexgile/shared/artifacts/store'
+import { isPageType } from '@nexgile/shared/artifacts/page-types'
 import { loadPageConfig } from '@nexgile/shared/pages'
 import {
   isArtifactThumbnailFresh,
@@ -68,7 +69,8 @@ export class ArtifactThumbnailer {
 
   private async documentFor(type: string, content: string, scheme: ThumbnailScheme, id: string): Promise<string | undefined> {
     const kit = kitReaderOf(bundledArtifactKitStore())
-    if (type === 'html') {
+    // A page artifact: html's content, an app's built page (ART-65), passed in by `run`
+    if (isPageType(type)) {
       const withKit = await inlineArtifactKit(content, kit)
       return buildThumbnailHostHtml({ content: withKit, slug: id, kind: 'interactive', snapshot: null })
     }
@@ -85,7 +87,17 @@ export class ArtifactThumbnailer {
       this.options.log?.(`[artifact-thumbnailer] ${req.id}: not readable (${error instanceof Error ? error.message : String(error)})`)
       return
     }
-    const { config, version, content } = current
+    const { config, version } = current
+    let content = current.content
+    // ART-65: an app is drawn from its built page; one not built yet has no poster yet
+    if (config.type === 'app') {
+      try {
+        content = await readArtifactPageContent(req.workspaceRootPath, config, { n: version.n, content })
+      } catch (error) {
+        this.options.log?.(`[artifact-thumbnailer] ${req.id}: ${error instanceof Error ? error.message : String(error)}`)
+        return
+      }
+    }
     // A page (ART-10) has its poster from the page thumbnailer, drawn with its data
     if (loadPageConfig(req.workspaceRootPath, req.id)) return
     const schemes = thumbnailSchemesFor(config.type)

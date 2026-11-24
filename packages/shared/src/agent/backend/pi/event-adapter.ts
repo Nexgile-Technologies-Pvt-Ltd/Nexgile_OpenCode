@@ -26,6 +26,9 @@ import { checklistInputAsTodoWrite } from '../../core/todo-checklist.ts';
 import { toolMetadataStore } from '../../../interceptor-common.ts';
 import { createAgentError, parseError } from '../../errors.ts';
 
+/** Events that show the person something: a turn with none of them ended empty (ART-62). */
+const SHOWN_EVENT_TYPES: ReadonlySet<string> = new Set(['text_delta', 'text_complete', 'tool_start', 'tool_result', 'error', 'typed_error', 'info', 'status'])
+
 /**
  * Pi SDK auto-compaction race signature — the AbortController crash described
  * in `_runAutoCompaction` (`@earendil-works/pi-coding-agent` agent-session.ts).
@@ -92,6 +95,14 @@ export class PiEventAdapter extends BaseEventAdapter {
 
   // Track whether a final (non-intermediate) text_complete has been emitted this turn
   private hasEmittedFinalText: boolean = false;
+  /**
+   * ART-62 (#304): whether this Craft turn showed anything (text, a tool call, an error, a note).
+   * A turn that ends without any is told as an `empty_response` error with Retry, never as a
+   * silent finished turn (DeepSeek, 23 Nov 2026: a flowchart request ended in 7 s with nothing).
+   */
+  private turnShowedSomething = false;
+  /** The turn's last assistant message was stopped (the person's Stop, a handoff): not empty. */
+  private turnAborted = false;
 
   // Sub-turnId isolation for tool calls within a single Pi turn
   private subTurnCounter: number = 0;
@@ -366,6 +377,8 @@ export class PiEventAdapter extends BaseEventAdapter {
     this.turnOutputTokens = 0;
     this.turnCostUsd = 0;
     this.turnBilled = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+    this.turnShowedSomething = false;
+    this.turnAborted = false;
     // A new Craft turn can only start once the previous queue completed (or
     // was force-aborted), so any recovery state left here is stale.
     this.resetRecoveryState();
@@ -376,6 +389,13 @@ export class PiEventAdapter extends BaseEventAdapter {
    * Adapt a Pi SDK event to zero or more Craft AgentEvents.
    */
   *adaptEvent(event: PiEvent): Generator<CraftAgentEvent> {
+    for (const out of this.adaptEventInner(event)) {
+      if (SHOWN_EVENT_TYPES.has(out.type)) this.turnShowedSomething = true;
+      yield out;
+    }
+  }
+
+  private *adaptEventInner(event: PiEvent): Generator<CraftAgentEvent> {
     // Occupancy metadata must arrive before completion can close the queue. A
     // compaction success uses its fresh result estimate below, not old API usage.
     if (event.type !== 'compaction_end') {
@@ -463,6 +483,19 @@ export class PiEventAdapter extends BaseEventAdapter {
           // The retried run finished cleanly.
           this.retryState = 'none';
         }
+        // Nothing to show for the whole turn: say so, with Retry (ART-62)
+        if (!this.turnShowedSomething && !this.turnAborted) {
+          this.log.warn('Turn ended with no text and no tool call', { turnIndex: this.turnIndex, outputTokens: this.turnOutputTokens });
+          yield {
+            type: 'typed_error',
+            error: createAgentError(
+              'empty_response',
+              this.turnOutputTokens > 0
+                ? `The model used ${this.turnOutputTokens} output tokens but returned no text and no tool call.`
+                : 'The model returned an empty response.',
+            ),
+          };
+        }
         if (this.lastUsage) {
           const inputTokens = this.lastUsage.input + (this.lastUsage.cacheRead || 0);
           yield {
@@ -537,6 +570,7 @@ export class PiEventAdapter extends BaseEventAdapter {
         // event to the Craft assistant message created here (#782).
         const sdkMessageId = (event as { sdkMessageId?: string }).sdkMessageId ?? msg?.id;
         if (msg?.role !== 'assistant') break;
+        if (msg.stopReason === 'aborted') this.turnAborted = true;
 
         // Surface API errors — Pi SDK sets stopReason: 'error' and errorMessage on failures
         if (msg.stopReason === 'error' && msg.errorMessage) {

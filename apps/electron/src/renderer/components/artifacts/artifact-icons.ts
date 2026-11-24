@@ -1,4 +1,5 @@
 import {
+  AppWindow,
   BarChart3,
   Code2,
   FileText,
@@ -25,6 +26,7 @@ export const ARTIFACT_TYPE_ICONS: Record<string, LucideIcon> = {
   sheet: Sheet,
   data: BarChart3,
   whiteboard: PenTool,
+  app: AppWindow,
 }
 
 export function artifactTypeIcon(type: string): LucideIcon {
@@ -46,6 +48,7 @@ const ARTIFACT_TYPE_TINT: Record<string, number> = {
   sheet: 8,
   data: 2,
   whiteboard: 4,
+  app: 6,
 }
 
 /** The `--art-chart-N` variable that tints `type`'s icon well. */
