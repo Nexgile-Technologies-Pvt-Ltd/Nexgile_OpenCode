@@ -8,7 +8,7 @@
 import { execSync } from 'child_process';
 import { existsSync, rmSync, readdirSync, statSync } from 'fs';
 import { join } from 'path';
-import type { BuildConfig } from './common';
+import { verifyPackagedArtifactKit, type BuildConfig } from './common';
 
 /**
  * Verify SDK native binary is bundled in the packaged Windows app.
@@ -166,6 +166,7 @@ export async function packageWindows(config: BuildConfig): Promise<string> {
   if (existsSync(unpackedPath)) {
     console.log('Verifying SDK in packaged app...');
     verifyPackagedSDK(unpackedPath);
+    verifyPackagedArtifactKit(join(unpackedPath, 'resources', 'app'));
   } else {
     console.warn('  win-unpacked not found, skipping SDK verification');
   }

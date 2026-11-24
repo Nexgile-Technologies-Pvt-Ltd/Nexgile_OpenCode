@@ -1,0 +1,297 @@
+/**
+ * The React libraries of the artifact kit (ART-66, #308): one ES module per library an `app` artifact may
+ * import, built with esbuild from the installed packages, so the app compiler (ART-67) can bundle an app
+ * against fixed files with nothing fetched and no node_modules (the packaged app has none).
+ *
+ * - kit:app/react.mjs             react and react/jsx-runtime
+ * - kit:app/react-dom-client.mjs  react-dom/client, and react-dom (createPortal, flushSync) for Recharts
+ * - kit:app/lucide-react.mjs      lucide-react
+ * - kit:app/recharts.mjs          recharts, with its dependencies (d3, redux, immer, ...)
+ *
+ * Each is a production build (`process.env.NODE_ENV = "production"`), minified, and imports nothing but
+ * React and ReactDOM, by the bare names `react` and `react-dom`, so an app has exactly one React. Which
+ * names each file answers is `ARTIFACT_KIT_APP_LIBRARIES` (packages/shared/src/artifacts/kit-catalog.ts).
+ *
+ * The build is deterministic for the same esbuild and package versions (bun.lock pins both). The kit's
+ * manifest.json pins each file's sha256; apps/electron/scripts/copy-assets.ts builds them into
+ * dist/resources/artifact-kit/app/ and fails the build on a mismatch, as for the files it copies.
+ *
+ *   bun run artifacts:app-kit          # build, then write the sha256s, sizes and licence texts
+ *   bun run artifacts:app-kit --check  # exit 1 when the manifest or a licence text is out of date
+ */
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join, relative, sep } from 'node:path'
+import { build, version as esbuildVersion, type Metafile, type Plugin } from 'esbuild'
+import { ARTIFACT_KIT_APP_LIBRARIES, type ArtifactKitAppLibrary } from '../packages/shared/src/artifacts/kit-catalog.ts'
+
+export const REPO_ROOT = join(import.meta.dir, '..')
+export const SOURCE_KIT_DIR = join(REPO_ROOT, 'apps', 'electron', 'resources', 'artifact-kit')
+/** The app's own package resolves the libraries: react, react-dom and recharts are its dependencies. */
+const RESOLVE_FROM = join(REPO_ROOT, 'apps', 'electron')
+const requireFromApp = createRequire(join(RESOLVE_FROM, 'package.json'))
+
+/** The version esbuild must have for the manifest's sha256s to hold. */
+export const ARTIFACT_KIT_APP_ESBUILD = esbuildVersion
+
+/** One package whose code went into a kit module. */
+export interface BundledPackage {
+  name: string
+  version: string
+  license: string
+  /** Its folder, for its licence text. */
+  dir: string
+}
+
+export interface BuiltAppModule {
+  library: ArtifactKitAppLibrary
+  /** The kit path, `app/<name>.mjs`. */
+  file: string
+  bytes: Buffer
+  sha256: string
+  /** The packages its bytes come from, the library's own first. */
+  packages: BundledPackage[]
+  /** The bare names it imports: only `react` and `react-dom`. */
+  imports: string[]
+}
+
+/** The names a module's own code imports from outside it, by what the build answers them with. */
+const REACT_NAMES = /^react(?:\/jsx-runtime|\/jsx-dev-runtime)?$/
+const REACT_DOM_NAMES = /^react-dom(?:\/client)?$/
+
+/** The entry module of each library, as source: named exports listed so CommonJS packages export them too. */
+function entrySource(library: ArtifactKitAppLibrary): string {
+  const namesOf = (specifier: string) => {
+    const previous = process.env.NODE_ENV
+    process.env.NODE_ENV = 'production'
+    try {
+      return Object.keys(requireFromApp(specifier) as object).filter(name => name !== 'default' && name !== '__esModule')
+    } finally {
+      if (previous === undefined) delete process.env.NODE_ENV
+      else process.env.NODE_ENV = previous
+    }
+  }
+  switch (library.package) {
+    case 'react': {
+      // React is CommonJS: name every export, add the JSX runtime's two functions, and keep a default export
+      const names = namesOf('react')
+      const runtime = namesOf('react/jsx-runtime').filter(name => !names.includes(name))
+      return [
+        `import * as React from 'react'`,
+        `import { ${runtime.join(', ')} } from 'react/jsx-runtime'`,
+        `export const { ${names.join(', ')} } = React`,
+        `export { ${runtime.join(', ')} }`,
+        `export default React`,
+      ].join('\n')
+    }
+    case 'react-dom': {
+      const names = namesOf('react-dom')
+      const client = namesOf('react-dom/client').filter(name => !names.includes(name))
+      return [
+        `import * as ReactDOM from 'react-dom'`,
+        `import * as ReactDOMClient from 'react-dom/client'`,
+        `export const { ${names.join(', ')} } = ReactDOM`,
+        ...(client.length ? [`export const { ${client.join(', ')} } = ReactDOMClient`] : []),
+        `export default ReactDOM`,
+      ].join('\n')
+    }
+    default:
+      // ES module packages: re-export the package as published
+      return `export * from '${library.package}'`
+  }
+}
+
+/**
+ * Keeps React and ReactDOM outside every module but their own, under one name each. An ES import stays an
+ * import; a CommonJS `require("react")` (react-dom, use-sync-external-store) goes through a small module
+ * that imports React, so the output never calls `require`, which a browser does not have.
+ */
+function externalReact(library: ArtifactKitAppLibrary): Plugin {
+  const SHIM = 'nexgile-kit-shim'
+  return {
+    name: 'nexgile-kit-external-react',
+    setup(build) {
+      build.onResolve({ filter: /^react(?:-dom)?(?:\/.*)?$/ }, args => {
+        const target = REACT_NAMES.test(args.path) ? 'react' : REACT_DOM_NAMES.test(args.path) ? 'react-dom' : undefined
+        if (!target) return undefined
+        // The library's own module bundles itself (react bundles react, react-dom bundles react-dom)
+        if (target === library.package) return undefined
+        if (args.namespace === SHIM) return { path: target, external: true }
+        if (args.kind === 'require-call') return { path: target, namespace: SHIM }
+        return { path: target, external: true }
+      })
+      build.onLoad({ filter: /.*/, namespace: SHIM }, args => ({ contents: `export * from '${args.path}'\nexport { default } from '${args.path}'`, loader: 'js' }))
+    },
+  }
+}
+
+/** The npm package a bundled file belongs to (the innermost node_modules/<name> of its path). */
+function packageDirOf(input: string): string | undefined {
+  const parts = input.split(/[\\/]/)
+  const at = parts.lastIndexOf('node_modules')
+  if (at === -1) return undefined
+  const name = parts[at + 1]?.startsWith('@') ? parts.slice(at + 1, at + 3) : parts.slice(at + 1, at + 2)
+  return join(RESOLVE_FROM, ...parts.slice(0, at + 1), ...name)
+}
+
+/** The packages whose code is in a build, from its metafile, each once, the library's own first. */
+function bundledPackages(metafile: Metafile, library: ArtifactKitAppLibrary): BundledPackage[] {
+  const dirs = new Set<string>()
+  for (const output of Object.values(metafile.outputs)) {
+    for (const [input, used] of Object.entries(output.inputs)) {
+      if (used.bytesInOutput === 0) continue
+      const dir = packageDirOf(input)
+      if (dir) dirs.add(dir)
+    }
+  }
+  const packages = [...dirs].map(dir => {
+    const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { name: string; version: string; license?: string }
+    return { name: pkg.name, version: pkg.version, license: pkg.license ?? 'UNKNOWN', dir }
+  })
+  // A package folder can hold a nested package.json (es6/package.json); keep one row per name and version
+  const unique = new Map(packages.map(item => [`${item.name}@${item.version}`, item]))
+  return [...unique.values()].sort((a, b) => (a.name === library.package ? -1 : b.name === library.package ? 1 : a.name.localeCompare(b.name)))
+}
+
+/** The names a build imports from outside itself (its external imports), from its metafile. */
+function externalImportsOf(metafile: Metafile): string[] {
+  const found = new Set<string>()
+  for (const output of Object.values(metafile.outputs)) {
+    for (const item of output.imports) if (item.external) found.add(item.path)
+  }
+  return [...found].sort()
+}
+
+/** Builds one library's module in memory. */
+export async function buildAppModule(library: ArtifactKitAppLibrary): Promise<BuiltAppModule> {
+  const file = library.files[0]!
+  const result = await build({
+    stdin: { contents: entrySource(library), resolveDir: RESOLVE_FROM, sourcefile: `${library.package}-entry.js`, loader: 'js' },
+    absWorkingDir: RESOLVE_FROM,
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'browser',
+    target: 'es2020',
+    minify: true,
+    legalComments: 'none',
+    charset: 'utf8',
+    metafile: true,
+    logLevel: 'silent',
+    define: { 'process.env.NODE_ENV': '"production"' },
+    plugins: [externalReact(library)],
+    outfile: file,
+  })
+  const output = result.outputFiles[0]!
+  const packages = bundledPackages(result.metafile!, library)
+  // One legal header in place of the packages' own comments (Lucide has one per icon): every package
+  // with its version and licence, and where the full texts are
+  const header = `/*! ${library.name} ${library.version}, kit:${file}, built for Nexgile Code app artifacts. Contains ${packages
+    .map(pkg => `${pkg.name} ${pkg.version} (${pkg.license})`)
+    .join(', ')}. Licence texts: kit:${library.licenseFile}. */\n`
+  const bytes = Buffer.concat([Buffer.from(header, 'utf8'), Buffer.from(output.contents)])
+  return {
+    library,
+    file,
+    bytes,
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+    packages,
+    imports: externalImportsOf(result.metafile!),
+  }
+}
+
+/** Builds every library's module, in the catalog's order. */
+export async function buildAppModules(): Promise<BuiltAppModule[]> {
+  return Promise.all(Object.values(ARTIFACT_KIT_APP_LIBRARIES).map(library => buildAppModule(library)))
+}
+
+/** Builds every module into `kitDir` (`<kitDir>/app/react.mjs` ...). */
+export async function writeAppModules(kitDir: string): Promise<BuiltAppModule[]> {
+  const built = await buildAppModules()
+  for (const module of built) {
+    const to = join(kitDir, ...module.file.split('/'))
+    mkdirSync(dirname(to), { recursive: true })
+    writeFileSync(to, module.bytes)
+  }
+  return built
+}
+
+/** The licence text of a package: its LICENSE / LICENCE / COPYING file. */
+function licenceTextOf(dir: string): string {
+  const name = readdirSync(dir).find(file => /^(?:licen[cs]e|copying)(?:\.(?:md|txt))?$/i.test(file))
+  if (!name) throw new Error(`no licence file in ${relative(REPO_ROOT, dir).split(sep).join('/')}`)
+  return readFileSync(join(dir, name), 'utf8').replace(/\r\n/g, '\n').trim()
+}
+
+/** The kit's licence file for a built module: every package in it, with its licence text. */
+export function licenceFileText(module: BuiltAppModule): string {
+  const { library } = module
+  const head = [
+    `${library.name} ${library.version} as kit:${module.file} (Nexgile Code artifact kit, ART-66).`,
+    `This file holds the code of the packages below, built into one module with esbuild. Each is listed with its licence.`,
+  ].join('\n')
+  const sections = module.packages.map(pkg => `${'='.repeat(72)}\n${pkg.name} ${pkg.version} (${pkg.license})\n${'='.repeat(72)}\n\n${licenceTextOf(pkg.dir)}`)
+  return `${head}\n\n${sections.join('\n\n')}\n`
+}
+
+/** The manifest entry for a built module. */
+export function manifestEntryOf(module: BuiltAppModule): Record<string, unknown> {
+  const { library } = module
+  return {
+    file: module.file,
+    name: `${library.name} (ES module for app artifacts)`,
+    version: library.version,
+    license: library.license,
+    licenseFile: library.licenseFile,
+    source: `npm:${library.package}@${library.version}/package.json`,
+    builtFrom: library.package,
+    ...(module.packages.length > 1 ? { contains: module.packages.slice(1).map(pkg => `${pkg.name} ${pkg.version} (${pkg.license})`) } : {}),
+    bytes: module.bytes.length,
+    sha256: module.sha256,
+  }
+}
+
+/** Installed version of a package, as the app resolves it. */
+export function installedVersionOf(name: string): string {
+  return (JSON.parse(readFileSync(requireFromApp.resolve(`${name}/package.json`), 'utf8')) as { version: string }).version
+}
+
+if (import.meta.main) {
+  const check = process.argv.includes('--check')
+  const manifestPath = join(SOURCE_KIT_DIR, 'manifest.json')
+  const manifestText = readFileSync(manifestPath, 'utf8')
+  const manifest = JSON.parse(manifestText) as { files: Array<Record<string, unknown>> }
+  const built = await buildAppModules()
+  const stale: string[] = []
+  for (const module of built) {
+    const installed = installedVersionOf(module.library.package)
+    if (installed !== module.library.version) {
+      console.error(`✗ ${module.library.package} ${installed} is installed; kit-catalog.ts pins ${module.library.version}. Change ARTIFACT_KIT_APP_LIBRARIES with the dependency.`)
+      process.exit(1)
+    }
+    const licencePath = join(SOURCE_KIT_DIR, ...module.library.licenseFile.split('/'))
+    const licence = licenceFileText(module)
+    if (!existsSync(licencePath) || readFileSync(licencePath, 'utf8') !== licence) {
+      stale.push(module.library.licenseFile)
+      if (!check) writeFileSync(licencePath, licence)
+    }
+    const entry = manifestEntryOf(module)
+    const at = manifest.files.findIndex(item => item.file === module.file)
+    if (at === -1) manifest.files.push(entry)
+    else manifest.files[at] = entry
+  }
+  const nextManifest = `${JSON.stringify(manifest, null, '\t')}\n`
+  if (nextManifest !== manifestText) {
+    stale.push('manifest.json')
+    if (!check) writeFileSync(manifestPath, nextManifest)
+  }
+  const total = built.reduce((sum, module) => sum + module.bytes.length, 0)
+  for (const module of built) console.log(`  kit:${module.file}  ${(module.bytes.length / 1024).toFixed(1)} KB  ${module.packages.length} packages  imports ${module.imports.join(', ') || 'nothing'}`)
+  console.log(`  total ${(total / 1024).toFixed(1)} KB (esbuild ${esbuildVersion})`)
+  if (check && stale.length) {
+    console.error(`✗ out of date: ${stale.join(', ')}. Run bun run artifacts:app-kit.`)
+    process.exit(1)
+  }
+  console.log(check ? '✓ the app modules match the manifest' : stale.length ? `✓ wrote ${stale.join(', ')}` : '✓ nothing to change')
+}

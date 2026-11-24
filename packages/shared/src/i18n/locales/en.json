@@ -4231,6 +4231,7 @@
   "settings.about.licencesDesc": "The {{count}} open-source libraries, stylesheets and fonts the app bundles for pages and creations",
   "settings.about.licencesFile": "File",
   "settings.about.licencesHide": "Hide",
+  "settings.about.licencesIncludes": "Includes {{packages}}",
   "settings.about.licencesLicence": "Licence",
   "settings.about.licencesShow": "Show",
   "settings.about.licencesVersion": "Version",

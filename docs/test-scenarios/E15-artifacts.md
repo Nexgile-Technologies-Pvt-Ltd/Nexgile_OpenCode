@@ -1648,6 +1648,31 @@ What the runs showed: on main the deck is a designed split title slide where the
 | 300.4 | The scripted agent updates the artifact | v2 has the change; the comment shows "Resolved in v2" | e2e artifacts-comments |
 | 300.5 | html, svg, mermaid and whiteboard | Use the same click layer (the fix is in the shared `ArtifactComments.tsx` layer). **Only `data` has an end-to-end test**; the other four types are not covered by a test | gap |
 
+## #308 [ART-66] React in the offline kit: React 18, ReactDOM, lucide-react and Recharts as pinned modules
+
+**Status:** open (epic #301, wave 1, lane C). Linux only.
+
+**What is on the branch:** four ES modules in the kit, built at build time from the installed packages with esbuild (`scripts/artifact-kit-app.ts`, run by `apps/electron/scripts/copy-assets.ts`), production builds, minified: `kit:app/react.mjs` (React 18.3.1 with `react/jsx-runtime`), `kit:app/react-dom-client.mjs` (ReactDOM 18.3.1: `react-dom/client` and `react-dom`, since Recharts uses `createPortal`), `kit:app/lucide-react.mjs` (Lucide React 0.561.0, every icon) and `kit:app/recharts.mjs` (Recharts 3.10.1 with its 23 dependencies). Each imports only `react` and `react-dom` from outside itself. `ARTIFACT_KIT_APP_LIBRARIES` in `kit-catalog.ts` names each module, its version and the import names it answers (`artifactKitAppModuleOf`); `bun run artifacts:app-kit` writes the manifest's sha256s and sizes and the licence texts. ISC is added to the licences the kit may ship (Lucide, d3).
+
+**Sizes (before compression):** react.mjs 9.0 KB, react-dom-client.mjs 132.6 KB, lucide-react.mjs 591.6 KB, recharts.mjs 590.5 KB; 1,323.7 KB in all (budget 1.5 MB).
+
+| ID | Scenario | Expected result | Test |
+|---|---|---|---|
+| 308.1 | The manifest | Each module listed with `builtFrom`, the exact version of the installed package, licence, licence file, size and sha256; what a fresh build writes | unit kit-files.test.ts › the app libraries (ART-66) › are in the manifest… |
+| 308.2 | Two builds | The same bytes | unit kit-files.test.ts › build the same bytes every time |
+| 308.3 | One React | The modules import only `react` and `react-dom`; no `require` left; no development warnings | unit kit-files.test.ts › import only React and ReactDOM… |
+| 308.4 | Import names | `react`, `react/jsx-runtime`, `react-dom/client`, `react-dom`, `lucide-react`, `recharts` answered; `lodash`, `react-dom/server`, deep paths, `lucide-react/dynamic` not | unit kit-files.test.ts › answer every name an app may import, and no other |
+| 308.5 | Licences | Every bundled package named in the module's first line and in its licence file with its text; every licence one the kit may ship | unit kit-files.test.ts › name every package they hold… |
+| 308.6 | Size | Under 1.5 MB in all; each the size the manifest records | unit kit-files.test.ts › stay within 1.5 MB… |
+| 308.7 | The kit store | Serves each as `text/javascript`; a changed byte is refused (integrity) | unit kit-files.test.ts › are served by the kit store… |
+| 308.8 | No network in any module | No remote load, fetch, request object, beacon or remote source map; each can be put inline | unit kit-files.test.ts › no kit file reaches for the network |
+| 308.9 | An app with a Lucide icon and a Recharts line chart, bundled against the kit modules only, in a sandboxed frame, offline, policy with no network and no `unsafe-eval` | Renders: two Lucide icons, the line's path, the axis ticks; a click updates state; React 18.3.1; no error, no policy violation, no request | unit kit-app-render.test.ts (skipped where no Chromium is installed) |
+| 308.10 | An import the kit does not have | Bundling fails naming it | unit kit-app-render.test.ts › refuses an import the kit does not have |
+| 308.11 | The app build | Builds the modules into `dist/resources/artifact-kit/app/` and fails on a sha256 mismatch, naming the command that updates the manifest | unit kit-files.test.ts › the app build; manual `cd apps/electron && bun scripts/copy-assets.ts` |
+| 308.12 | The packaged app on macOS, Linux and Windows | Each platform's packaging checks its packaged `app` folder: every manifest file present with its sha256, the app modules included, or the build fails | unit scripts/__tests__/artifact-kit-packaging.test.ts; the release build on each OS |
+| 308.13 | Served by `kit:` in the app | 200, `text/javascript`, the module's header | e2e artifacts-kit › charts, maths, diagrams, code and fonts offline; licences listed |
+| 308.14 | Settings → About → Licences | A row per module; the Recharts row says what it includes (d3-shape …); Lucide ISC | e2e artifacts-kit |
+
 ## Edge-case review of Lane A (ART-04, -07, -08, -10, -13, -14, -19, -20, -23, -24, -26, -31, -36, -37, -45, -46, -49)
 
 **Status:** done on Linux. Inputs a model or a page can really send, beyond each issue's own rows. Units `packages/server-core/src/artifacts/__tests__/edge-cases.test.ts`, `trust.test.ts` and `contract-lint.test.ts`; e2e `apps/electron/e2e/artifacts-render-check-hostile.e2e.ts`. Each row marked **fixed** failed before this review.

@@ -29,7 +29,7 @@ export interface ArtifactKitManifestEntry {
   name: string
   /** Exact version. */
   version: string
-  /** SPDX id: MIT, Apache-2.0, BSD-3-Clause or OFL-1.1. */
+  /** SPDX id: MIT, ISC, Apache-2.0, BSD-3-Clause or OFL-1.1. */
   license: string
   /** The licence text in the kit (`licenses/...`). */
   licenseFile?: string
@@ -37,6 +37,15 @@ export interface ArtifactKitManifestEntry {
   source: string
   /** For files copied from an installed dependency at build time: its path under node_modules. */
   copiedFrom?: string
+  /**
+   * For files built from an installed package at build time (the app libraries, ART-66): the package's
+   * name; `scripts/artifact-kit-app.ts` builds them.
+   */
+  builtFrom?: string
+  /** For a built file, the other packages bundled into it, as "name version (licence)". */
+  contains?: string[]
+  /** The file's size in bytes, for the built files. */
+  bytes?: number
   sha256: string
 }
 
@@ -47,7 +56,7 @@ export interface ArtifactKitManifest {
 }
 
 /** Licences the kit may ship. */
-export const ARTIFACT_KIT_LICENCES = ['MIT', 'Apache-2.0', 'BSD-3-Clause', 'OFL-1.1'] as const
+export const ARTIFACT_KIT_LICENCES = ['MIT', 'ISC', 'Apache-2.0', 'BSD-3-Clause', 'OFL-1.1'] as const
 
 /**
  * The problems of a manifest, empty when it is valid: every entry has a safe path, a name, an exact
@@ -121,6 +130,77 @@ export const ARTIFACT_KIT_LIBRARIES = {
     license: 'Apache-2.0',
   },
 } as const satisfies Record<string, ArtifactKitLibrary>
+
+/**
+ * A library an `app` artifact imports (ART-66, #308): one ES module in the kit, built from the npm package
+ * by `scripts/artifact-kit-app.ts` at build time and pinned in the manifest like every kit file. These are
+ * not for `<script src>`: the app compiler (ART-67) bundles an app's TSX against them, answering each name
+ * in `imports` with the module in `files`.
+ */
+export interface ArtifactKitAppLibrary extends ArtifactKitLibrary {
+  /** The npm package the module is built from; its installed version must equal `version`. */
+  package: string
+  /** The import names an app writes that this module answers. */
+  imports: readonly string[]
+  /** The licence texts of every package in the module. */
+  licenseFile: string
+}
+
+/**
+ * The libraries an `app` artifact may import from the kit, with their exact versions. Each module imports
+ * only `react` and `react-dom` from outside itself, so a compiled app has one React.
+ */
+export const ARTIFACT_KIT_APP_LIBRARIES = {
+  react: {
+    name: 'React',
+    version: '18.3.1',
+    package: 'react',
+    files: ['app/react.mjs'],
+    imports: ['react', 'react/jsx-runtime'],
+    license: 'MIT',
+    licenseFile: 'licenses/react.txt',
+  },
+  reactDom: {
+    name: 'ReactDOM',
+    version: '18.3.1',
+    package: 'react-dom',
+    files: ['app/react-dom-client.mjs'],
+    imports: ['react-dom/client', 'react-dom'],
+    license: 'MIT',
+    licenseFile: 'licenses/react-dom.txt',
+  },
+  lucide: {
+    name: 'Lucide React',
+    version: '0.561.0',
+    package: 'lucide-react',
+    files: ['app/lucide-react.mjs'],
+    imports: ['lucide-react'],
+    license: 'ISC',
+    licenseFile: 'licenses/lucide-react.txt',
+  },
+  recharts: {
+    name: 'Recharts',
+    version: '3.10.1',
+    package: 'recharts',
+    files: ['app/recharts.mjs'],
+    imports: ['recharts'],
+    license: 'MIT',
+    licenseFile: 'licenses/recharts.txt',
+  },
+} as const satisfies Record<string, ArtifactKitAppLibrary>
+
+/** The kit module that answers an app's import of `name`, or undefined when the kit has none for it. */
+export function artifactKitAppModuleOf(name: string): string | undefined {
+  for (const library of Object.values(ARTIFACT_KIT_APP_LIBRARIES)) {
+    if ((library.imports as readonly string[]).includes(name)) return library.files[0]
+  }
+  return undefined
+}
+
+/** One line naming each app library and its exact version, for the guides. */
+export const ARTIFACT_KIT_APP_VERSIONS = Object.values(ARTIFACT_KIT_APP_LIBRARIES)
+  .map(library => `${library.name} ${library.version} (${library.imports.map(name => `"${name}"`).join(', ')})`)
+  .join(', ')
 
 export type ArtifactKitFontRole = 'display' | 'body' | 'data'
 
