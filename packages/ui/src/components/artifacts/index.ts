@@ -28,6 +28,14 @@ export {
   type ArtifactGalleryCardProps,
   type ArtifactGalleryThumbnail,
 } from './gallery/ArtifactGalleryCard'
+export { FileGalleryCard, type FileGalleryCardProps } from './gallery/FileGalleryCard'
+export {
+  fileExtensionLabel,
+  filePreviewKind,
+  IMAGE_FULL_READ_MAX_BYTES,
+  TEXT_PREVIEW_CHARS,
+  type FilePreviewKind,
+} from './gallery/file-preview'
 export {
   ARTIFACT_TYPE_TINT_TOKENS,
   artifactTint,
