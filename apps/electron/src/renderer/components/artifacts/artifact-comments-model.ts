@@ -8,9 +8,10 @@ import { artifactCommentStatus, artifactCommentsOf, type ArtifactCommentStatus }
 
 /**
  * Types drawn in a frame or a canvas the viewer cannot select in: a comment is a click (an element,
- * where the drawing is in the page) or a dragged region, over a layer that catches the pointer.
+ * where the drawing is in the page) or a dragged region, over a layer that catches the pointer. An
+ * app is drawn as its built page in the same frame as html (ART-65).
  */
-const LAYER_TYPES: ReadonlySet<ArtifactType> = new Set(['html', 'svg', 'mermaid', 'whiteboard', 'data'])
+const LAYER_TYPES: ReadonlySet<ArtifactType> = new Set(['html', 'svg', 'mermaid', 'whiteboard', 'data', 'app'])
 
 export function commentNeedsLayer(type: ArtifactType): boolean {
   return LAYER_TYPES.has(type)

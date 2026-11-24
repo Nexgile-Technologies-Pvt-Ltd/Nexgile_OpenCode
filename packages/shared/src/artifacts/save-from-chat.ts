@@ -60,6 +60,7 @@ const TYPE_NOUN: Record<ArtifactType, string> = {
   sheet: 'table',
   data: 'dashboard',
   whiteboard: 'board',
+  app: 'app',
 };
 
 /** The icon word a saved artifact gets. */
@@ -74,6 +75,7 @@ const TYPE_ICON: Record<ArtifactType, string> = {
   sheet: 'table',
   data: 'chart',
   whiteboard: 'board',
+  app: 'app',
 };
 
 export function savedArtifactIcon(type: ArtifactType): string {

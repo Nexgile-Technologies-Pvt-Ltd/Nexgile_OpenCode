@@ -283,7 +283,8 @@ export function readArtifactBundle(bytes: Uint8Array): ArtifactBundle {
 /**
  * The types Publish to Claude offers (ART-41): each is drawn to one standalone HTML page first
  * (an html artifact's offline page, a doc's document, a drawing, a deck's slides as pictures, a
- * dashboard's tiles). The rest (code, design, sheet, whiteboard) are not offered.
+ * dashboard's tiles). The rest (code, design, sheet, whiteboard) are not offered. `app` is not
+ * offered yet: ART-74 (#316) decides whether its built page is published.
  */
 export const ARTIFACT_CLAUDE_PUBLISH_TYPES = ['html', 'doc', 'svg', 'mermaid', 'slides', 'data'] as const satisfies readonly ArtifactType[]
 

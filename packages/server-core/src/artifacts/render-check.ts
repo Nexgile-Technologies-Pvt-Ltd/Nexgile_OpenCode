@@ -1,7 +1,7 @@
 /**
  * The render check of an artifact version (ART-20, #253): the agent's one look before it replies.
  *
- * After each create and update of a visual artifact (html, svg, mermaid, slides, design, data, sheet,
+ * After each create and update of a visual artifact (html, app, svg, mermaid, slides, design, data, sheet,
  * whiteboard) the version is drawn at 390 and 1280 px in light and dark by the host
  * (`setArtifactRenderChecker`: Electron main, `apps/electron/src/main/artifact-render-check.ts`,
  * sealed windows with no network). Its pictures and findings are kept with the version
@@ -34,6 +34,8 @@ export const RENDER_CHECKED_TYPES: ReadonlySet<ArtifactType> = new Set<ArtifactT
   'data',
   'sheet',
   'whiteboard',
+  // ART-65: an app is drawn from its built page, as an html page is
+  'app',
 ])
 
 export interface ArtifactRenderCheckRequest {

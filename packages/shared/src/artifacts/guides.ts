@@ -289,6 +289,7 @@ ${designTemplatesCatalogMarkdown()}`;
 export function artifactTemplateQuickstart(type: ArtifactGuideType, name: string, options: ArtifactGuideOptions = {}): string {
   const template = getDesignTemplate(name);
   if (!template) throw new Error(`Unknown template "${name}". Templates: ${ARTIFACT_TEMPLATE_NAMES.join(', ')}.`);
+  // Templates are html pages, not an app's TSX: an app gets its starters from its own guide (ART-72)
   if (type !== 'html') throw new Error(`Templates are html pages: call create_artifact with type "html" and template "${template.id}".`);
   return [
     `TEMPLATE ${template.id} (${template.name}, style ${template.style}). Nothing is made yet.`,

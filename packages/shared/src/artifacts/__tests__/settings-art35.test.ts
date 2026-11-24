@@ -45,10 +45,10 @@ describe('Types allowed', () => {
     expect(artifactTypeRefusal(policy, 'sheet')).toContain('Types allowed')
   })
 
-  it('ignores unknown types, and Whiteboard is the Beta one', () => {
+  it('ignores unknown types, and Whiteboard and App are the Beta ones', () => {
     const policy = resolveArtifactsPolicy({ ...ON, typesOff: ['nope' as never] })
     expect(policy.allowedTypes).toEqual([...ARTIFACT_TYPES])
-    expect(ARTIFACT_BETA_TYPES).toEqual(['whiteboard'])
+    expect(ARTIFACT_BETA_TYPES).toEqual(['whiteboard', 'app'])
   })
 })
 

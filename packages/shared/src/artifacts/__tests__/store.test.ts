@@ -71,13 +71,13 @@ describe('createArtifact', () => {
     expect(paths.folder).toBe(path.join(root, 'artifacts', config.id));
   });
 
-  it('accepts every one of the 10 types', async () => {
-    expect(ARTIFACT_TYPES.length).toBe(10);
+  it('accepts every one of the 11 types', async () => {
+    expect(ARTIFACT_TYPES.length).toBe(11);
     for (const type of ARTIFACT_TYPES) {
       const { config } = await make('x', { type, language: type === 'code' ? 'typescript' : undefined });
       expect(config.type).toBe(type);
     }
-    expect((await listArtifactConfigs(root)).length).toBe(10);
+    expect((await listArtifactConfigs(root)).length).toBe(11);
   });
 
   it('refuses a bad name, description, icon or type naming the field', async () => {

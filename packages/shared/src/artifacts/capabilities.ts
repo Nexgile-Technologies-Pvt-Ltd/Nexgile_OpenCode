@@ -27,6 +27,7 @@ import {
   type ArtifactConfig,
 } from '@nexgile/core/types';
 import { stripArtifactFramePolicy } from './frame-policy.ts';
+import { isPageType } from './page-types.ts';
 
 export { ARTIFACT_CAPABILITIES, isArtifactCapability, type ArtifactCapability };
 
@@ -150,12 +151,15 @@ export function capabilitiesInContent(html: string): ArtifactCapability[] {
   return ARTIFACT_CAPABILITIES.filter((name) => found.has(name));
 }
 
-/** What an html artifact declares: its content's meta tags and its record's `capabilities`. */
+/**
+ * What a page artifact declares: its page's meta tags and its record's `capabilities`. `content`
+ * is the page (`pageContentOf`: an html version's content, an app's built page, ART-65).
+ */
 export function declaredCapabilities(
   config: { type: string; capabilities?: readonly string[] },
   content: string,
 ): ArtifactCapability[] {
-  if (config.type !== 'html') return [];
+  if (!isPageType(config.type)) return [];
   const found = new Set<ArtifactCapability>(capabilitiesInContent(content));
   for (const name of config.capabilities ?? []) if (isArtifactCapability(name)) found.add(name);
   return ARTIFACT_CAPABILITIES.filter((name) => found.has(name));

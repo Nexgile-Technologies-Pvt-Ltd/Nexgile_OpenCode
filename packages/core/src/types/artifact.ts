@@ -34,6 +34,7 @@ export const ARTIFACT_TYPES = [
   'sheet',
   'data',
   'whiteboard',
+  'app',
 ] as const;
 
 export type ArtifactType = (typeof ARTIFACT_TYPES)[number];

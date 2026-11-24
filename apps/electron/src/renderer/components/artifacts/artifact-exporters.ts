@@ -25,6 +25,7 @@ import { isExportFormatAllowed, type ArtifactsPolicyState } from '@nexgile/share
 import {
   ARTIFACT_EXPORTS,
   artifactExportExtension,
+  artifactFileLanguage,
   artifactExportPart,
   type ArtifactExportDestination,
   type ArtifactExportFormat,
@@ -79,7 +80,7 @@ export function artifactExporterFormat(exporter: Pick<ArtifactExporter, 'id' | '
 export function allowedArtifactExportersFor(type: string, policy: ArtifactsPolicyState, language?: string): ArtifactExporter[] {
   return artifactExportersFor(type).filter((exporter) => {
     // A code artifact's own file is named by its extension, as Download is
-    const format = exporter.format === 'file' ? artifactExportExtension('file', language) : artifactExporterFormat(exporter)
+    const format = exporter.format === 'file' ? artifactExportExtension('file', artifactFileLanguage(type, language)) : artifactExporterFormat(exporter)
     return isExportFormatAllowed(policy, format)
   })
 }
@@ -171,7 +172,7 @@ export function registerAppArtifactExporters(): () => void {
         id: `${type}-${format}`,
         format,
         labelKey: artifactExportLabelKey(type, format),
-        ...(format === 'file' ? { labelValues: (artifact) => ({ extension: artifactExportExtension('file', artifact.language) }) } : {}),
+        ...(format === 'file' ? { labelValues: (artifact) => ({ extension: artifactExportExtension('file', artifactFileLanguage(type, artifact.language)) }) } : {}),
         types: [type],
         destinations: ['download', 'library', 'folder'],
         run: async ({ workspaceId, artifact, version, destination }) => {

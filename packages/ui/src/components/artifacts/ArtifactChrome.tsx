@@ -6,6 +6,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import {
+  AppWindow,
   BarChart3,
   Code,
   FileCode,
@@ -39,6 +40,7 @@ export const ARTIFACT_TYPE_ICONS: Record<ArtifactChromeType, LucideIcon> = {
   sheet: Table,
   data: BarChart3,
   whiteboard: PenLine,
+  app: AppWindow,
   page: LayoutDashboard,
 }
 
@@ -53,6 +55,7 @@ const TYPE_LABEL_KEYS: Record<ArtifactChromeType, string> = {
   sheet: 'artifacts.type.sheet',
   data: 'artifacts.type.data',
   whiteboard: 'artifacts.type.whiteboard',
+  app: 'artifacts.type.app',
   page: 'artifacts.type.page',
 }
 

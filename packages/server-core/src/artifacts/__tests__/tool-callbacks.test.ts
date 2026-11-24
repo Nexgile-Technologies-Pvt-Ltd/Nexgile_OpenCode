@@ -46,7 +46,10 @@ async function call(ctx: SessionToolContext, tool: string, args: Record<string, 
   return { isError: !!result.isError, text }
 }
 
-const SAMPLE: Record<ArtifactType, string> = {
+/** The types that write a version today; `app` waits for its compiler (ART-67) and is refused (ART-65). */
+const WRITTEN_TYPES = ARTIFACT_TYPES.filter((type): type is Exclude<ArtifactType, 'app'> => type !== 'app')
+
+const SAMPLE: Record<Exclude<ArtifactType, 'app'>, string> = {
   doc: '# Brief\n\nThe intro.',
   code: 'export const answer = 42\n',
   html: '<!doctype html><html><head><title>Board</title></head><body><h1>Board</h1></body></html>',
@@ -76,7 +79,7 @@ afterEach(() => {
 describe('create_artifact', () => {
   it('stores v1 of each of the 10 types and returns { id, version, type, name }', async () => {
     const ctx = ctxFor(chat)
-    for (const type of ARTIFACT_TYPES) {
+    for (const type of WRITTEN_TYPES) {
       const result = await call(ctx, 'create_artifact', {
         type,
         name: `Sample ${type} artifact`,
@@ -94,6 +97,19 @@ describe('create_artifact', () => {
     }
     expect((await service.list(workspace)).length).toBe(10)
     expect(events.filter((e) => e.change === 'created').length).toBe(10)
+  })
+
+  it('refuses an app with content until its compiler lands, and gives its guide without (ART-65)', async () => {
+    const ctx = ctxFor(chat)
+    const made = await call(ctx, 'create_artifact', { type: 'app', name: 'Counter app', description: 'A counter.', icon: 'app', content: 'export default function App() { return null }' })
+    expect(made.isError).toBe(true)
+    expect(made.text).toContain('The app type is not available yet')
+    const guide = await call(ctx, 'create_artifact', { type: 'app' })
+    expect(guide.isError).toBe(false)
+    expect(guide.text).toContain('GUIDE FOR A APP ARTIFACT')
+    expect(guide.text).toContain('Not available yet')
+    expect(await service.list(workspace)).toEqual([])
+    expect(events).toEqual([])
   })
 
   it('with only a type returns that type\'s guide and writes nothing', async () => {

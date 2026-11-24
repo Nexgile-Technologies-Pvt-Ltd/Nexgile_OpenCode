@@ -32,6 +32,7 @@ describe('ARTIFACT_EXPORTS', () => {
       sheet: ['xlsx', 'csv'],
       data: ['png', 'svg', 'csv'],
       whiteboard: ['png', 'svg', 'pdf'],
+      app: ['html', 'pdf', 'file'],
     })
   })
 
