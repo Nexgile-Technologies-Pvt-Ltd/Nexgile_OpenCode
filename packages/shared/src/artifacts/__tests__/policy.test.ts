@@ -222,3 +222,40 @@ describe('managed settings carry artifacts', () => {
     expect(DEFAULT_ARTIFACTS_POLICY.allowedTypes).toEqual([...ARTIFACT_TYPES])
   })
 })
+
+describe('ai in pages (ART-76)', () => {
+  it('is a capability by default, which the person or the organisation can turn off', () => {
+    expect(resolveArtifactsPolicy(ON).capabilities).toContain('ai')
+    expect(isCapabilityAllowed(resolveArtifactsPolicy(ON), 'ai')).toBe(true)
+    // The person's own switch leaves the other capabilities on
+    const personOff = resolveArtifactsPolicy({ ...ON, ai: false })
+    expect(personOff.capabilities).toEqual(['artifact', 'downloads', 'db', 'files'])
+    expect(isCapabilityAllowed(personOff, 'ai')).toBe(false)
+    // An organisation's list without ai turns it off and locks it; the person cannot turn it back on
+    const orgOff = resolveArtifactsPolicy({ ...ON, ai: true }, { capabilities: ['db', 'files'] })
+    expect(isCapabilityAllowed(orgOff, 'ai')).toBe(false)
+    expect(orgOff.managed).toContain('capabilities')
+    // Turning page capabilities off turns ai off too
+    expect(resolveArtifactsPolicy({ ...ON, capabilities: false, ai: true }).capabilities).toEqual([])
+  })
+
+  it('has its limits by default, and the organisation\'s where it set them', () => {
+    expect(resolveArtifactsPolicy(ON).ai).toEqual({ maxPromptBytes: 32 * 1024, maxTokens: 4_000, perMinute: 10, perDay: 200 })
+    const policy = resolveArtifactsPolicy(ON, { ai: { perDay: 50, maxTokens: 1_000 } })
+    expect(policy.ai).toEqual({ maxPromptBytes: 32 * 1024, maxTokens: 1_000, perMinute: 10, perDay: 50 })
+    expect([...policy.managed].sort()).toEqual(['ai.maxTokens', 'ai.perDay'])
+  })
+
+  it('reads the limits nested, flat and as strings, and names a value out of range', () => {
+    expect(parseManagedArtifactsPolicy({ ai: { perMinute: 5, perDay: '100' } })).toEqual({ policy: { ai: { perMinute: 5, perDay: 100 } }, problems: [] })
+    const flat = parseManagedSettings({ 'artifacts.ai.maxTokens': 2000, 'artifacts.capabilities': 'artifact, db' }, 'registry')
+    expect(flat.problems).toEqual([])
+    expect(flat.settings.artifacts).toEqual({ ai: { maxTokens: 2000 }, capabilities: ['artifact', 'db'] })
+    const bad = parseManagedArtifactsPolicy({ ai: { perMinute: 0, maxPromptBytes: 2.5, perDay: 30 } })
+    expect(bad.policy).toEqual({ ai: { perDay: 30 } })
+    expect(bad.problems.map(problem => problem.key).sort()).toEqual(['artifacts.ai.maxPromptBytes', 'artifacts.ai.perMinute'])
+    expect(bad.problems[0]!.message).toMatch(/^Expected a whole number from \d+ to \d+\.$/)
+    expect(isManagedArtifactsPolicySet({ ai: {} })).toBe(false)
+    expect(managedArtifactsEntries({ ai: { perDay: 50 } })).toEqual([{ key: 'ai.perDay', value: '50' }])
+  })
+})

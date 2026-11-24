@@ -196,3 +196,60 @@ export async function askWorkspaceModel(request: {
     agent.destroy()
   }
 }
+
+/**
+ * ART-76: one plain request for an artifact page's `ai.complete`: on the connection of the chat that
+ * made the artifact while that chat is loaded (its model), else on the workspace's default
+ * connection (its main model). No tools, files, web or history: `queryLlm` only. Null when no
+ * model connection is set up.
+ */
+export async function askArtifactModel(
+  this: SessionManager,
+  request: { workspaceRootPath: string; sessionId?: string; systemPrompt: string; prompt: string; maxTokens: number; signal?: AbortSignal },
+): Promise<{ text: string; inputTokens?: number; outputTokens?: number } | null> {
+  const options = request.signal ? { signal: request.signal } : undefined
+  const managed = request.sessionId ? this.sessions.get(request.sessionId) : undefined
+  if (managed && managed.workspace.rootPath === request.workspaceRootPath) {
+    const mini = await acquireSessionMiniAgent(managed, 'artifact-ai')
+    if (mini) {
+      try {
+        const model = managed.model ?? mini.agent.getModel?.()
+        const result = await mini.agent.queryLlm(
+          { prompt: request.prompt, systemPrompt: request.systemPrompt, ...(model ? { model } : {}), maxTokens: request.maxTokens },
+          options,
+        )
+        return { text: result.text, inputTokens: result.inputTokens, outputTokens: result.outputTokens }
+      } finally {
+        mini.release()
+      }
+    }
+  }
+  const workspace = getWorkspaces().find(w => w.rootPath === request.workspaceRootPath)
+  if (!workspace) return null
+  const workspaceDefault = loadWorkspaceConfig(workspace.rootPath)?.defaults?.defaultLlmConnection
+  const connection = resolveSessionConnection(undefined, workspaceDefault)
+  if (!connection) return null
+  const model = connection.defaultModel
+  const agent = createBackendFromConnection(connection.slug, {
+    workspace,
+    ...(model ? { model, miniModel: getUtilityModel(connection, model) ?? model } : {}),
+    session: {
+      id: `artifact-ai-${Date.now().toString(36)}`,
+      workspaceRootPath: workspace.rootPath,
+      llmConnection: connection.slug,
+      createdAt: Date.now(),
+      lastUsedAt: Date.now(),
+    },
+    isHeadless: true,
+  }, buildBackendHostRuntimeContext()) as AgentInstance
+  try {
+    await agent.postInit()
+    const result = await agent.queryLlm(
+      { prompt: request.prompt, systemPrompt: request.systemPrompt, ...(model ? { model } : {}), maxTokens: request.maxTokens },
+      options,
+    )
+    return { text: result.text, inputTokens: result.inputTokens, outputTokens: result.outputTokens }
+  } finally {
+    agent.destroy()
+  }
+}

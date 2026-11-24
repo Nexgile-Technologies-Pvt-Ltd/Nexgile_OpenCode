@@ -1413,6 +1413,11 @@ export class SessionManager implements ISessionManager {
     return miniCompletion.askSessionModel.call(this, sessionId, request)
   }
 
+  /** ART-76: an artifact page's `ai.complete`, on the person's model connection; null with none set up. */
+  askArtifactModel(request: { workspaceRootPath: string; sessionId?: string; systemPrompt: string; prompt: string; maxTokens: number; signal?: AbortSignal }): Promise<{ text: string; inputTokens?: number; outputTokens?: number } | null> {
+    return miniCompletion.askArtifactModel.call(this, request)
+  }
+
   processEvent(managed: ManagedSession, event: AgentEvent): Promise<void> {
     return processEventModule.processEvent.call(this, managed, event)
   }

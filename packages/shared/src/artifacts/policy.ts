@@ -22,6 +22,7 @@ import {
   type ArtifactCapability,
   type ArtifactType,
 } from '@nexgile/core/types';
+import { ARTIFACT_AI_LIMIT_KEYS, ARTIFACT_AI_LIMIT_RANGES, DEFAULT_ARTIFACT_AI_LIMITS, type ArtifactAiLimits } from './ai.ts';
 
 /** What an organisation may set (the managed settings' `artifacts` object). Absent = not managed. */
 export interface ManagedArtifactsPolicy {
@@ -38,6 +39,8 @@ export interface ManagedArtifactsPolicy {
   renderCheck?: boolean;
   /** The page capabilities that may be granted; the others are refused unasked. */
   capabilities?: ArtifactCapability[];
+  /** ART-76: the limits of a page's calls to the model (`ai`); each key left out keeps its default. */
+  ai?: Partial<ArtifactAiLimits>;
   /** Artifacts nothing links to are removed this many days after their last change. */
   retentionDays?: number;
 }
@@ -52,6 +55,10 @@ export type ArtifactsPolicyKey =
   | 'publishToClaude'
   | 'renderCheck'
   | 'capabilities'
+  | 'ai.maxPromptBytes'
+  | 'ai.maxTokens'
+  | 'ai.perMinute'
+  | 'ai.perDay'
   | 'retentionDays';
 
 /** The person's own switches (config.json `artifacts`). */
@@ -60,6 +67,8 @@ export interface ArtifactsUserSettings {
   autoCreate: boolean;
   /** Pages may ask for their capabilities at all. */
   capabilities: boolean;
+  /** ART-76: pages may ask the model (`ai`); absent: on. Off narrows `capabilities`, never widens it. */
+  ai?: boolean;
   /** ART-20: the agent's one look at each visual artifact it makes (absent: on). */
   renderCheck?: boolean;
   /** ART-35: the types the person turned off in Types allowed (absent: none). */
@@ -93,6 +102,8 @@ export interface ArtifactsPolicyState {
   renderCheck: boolean;
   /** The capabilities pages may be granted (none when the person's switch is off). */
   capabilities: ArtifactCapability[];
+  /** ART-76: the limits of `ai` calls, the organisation's where it set them. */
+  ai: ArtifactAiLimits;
   /** null: kept until deleted. */
   retentionDays: number | null;
   /** The types the person turned off (ART-35), as against those the organisation does not allow. */
@@ -118,6 +129,7 @@ export const DEFAULT_ARTIFACTS_POLICY: ArtifactsPolicyState = {
   publishToClaude: true,
   renderCheck: true,
   capabilities: [...ARTIFACT_CAPABILITIES],
+  ai: { ...DEFAULT_ARTIFACT_AI_LIMITS },
   retentionDays: null,
   typesOff: [],
   keepVersions: null,
@@ -143,6 +155,8 @@ export function resolveArtifactsPolicy(user: ArtifactsUserSettings, managed?: Ma
   const renderCheck = pick('renderCheck', m.renderCheck, user.renderCheck !== false);
   const allowedCapabilities = pick('capabilities', m.capabilities, [...ARTIFACT_CAPABILITIES]);
   const retentionDays = pick<number | null>('retentionDays', m.retentionDays, null);
+  const ai = { ...DEFAULT_ARTIFACT_AI_LIMITS };
+  for (const key of ARTIFACT_AI_LIMIT_KEYS) ai[key] = pick(`ai.${key}`, m.ai?.[key], ai[key]);
   // ART-35: the person's Types allowed narrow what the organisation allows, never widen it
   // (a type the organisation does not allow is its refusal, not the person's)
   const typesOff = ARTIFACT_TYPES.filter((type) => (user.typesOff ?? []).includes(type) && allowedTypes.includes(type));
@@ -154,7 +168,10 @@ export function resolveArtifactsPolicy(user: ArtifactsUserSettings, managed?: Ma
     exportFormats: exportFormats ? [...exportFormats] : null,
     publishToClaude: enabled && publishToClaude,
     renderCheck,
-    capabilities: enabled && user.capabilities ? ARTIFACT_CAPABILITIES.filter((c) => allowedCapabilities.includes(c)) : [],
+    capabilities: enabled && user.capabilities
+      ? ARTIFACT_CAPABILITIES.filter((c) => allowedCapabilities.includes(c) && (c !== 'ai' || user.ai !== false))
+      : [],
+    ai,
     retentionDays,
     typesOff,
     keepVersions: normalizeKeepVersions(user.keepVersions),
@@ -257,6 +274,10 @@ const KEYS: Record<string, ArtifactsPolicyKey> = {
   publishtoclaude: 'publishToClaude',
   rendercheck: 'renderCheck',
   capabilities: 'capabilities',
+  'ai.maxpromptbytes': 'ai.maxPromptBytes',
+  'ai.maxtokens': 'ai.maxTokens',
+  'ai.perminute': 'ai.perMinute',
+  'ai.perday': 'ai.perDay',
   retentiondays: 'retentionDays',
 };
 
@@ -265,7 +286,7 @@ function entriesOf(value: Record<string, unknown>, prefix = ''): Array<[string, 
   const out: Array<[string, unknown]> = [];
   for (const [key, inner] of Object.entries(value)) {
     const path = `${prefix}${flat(key)}`;
-    if (path === 'export' && isRecord(inner)) out.push(...entriesOf(inner, 'export.'));
+    if ((path === 'export' || path === 'ai') && isRecord(inner)) out.push(...entriesOf(inner, `${path}.`));
     else out.push([path, inner]);
   }
   return out;
@@ -339,6 +360,18 @@ export function parseManagedArtifactsPolicy(value: unknown, flatKeys: Array<[str
         else policy.capabilities = list as ArtifactCapability[];
         break;
       }
+      case 'ai.maxPromptBytes':
+      case 'ai.maxTokens':
+      case 'ai.perMinute':
+      case 'ai.perDay': {
+        const limit = key.slice(3) as keyof ArtifactAiLimits;
+        const [min, max] = ARTIFACT_AI_LIMIT_RANGES[limit];
+        const n = typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : raw;
+        if (typeof n !== 'number' || !Number.isInteger(n) || n < min || n > max) {
+          bad(`Expected a whole number from ${min} to ${max}.`);
+        } else policy.ai = { ...policy.ai, [limit]: n };
+        break;
+      }
       case 'retentionDays': {
         const n = typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : raw;
         if (typeof n !== 'number' || !Number.isInteger(n) || n < ARTIFACT_RETENTION_MIN_DAYS || n > ARTIFACT_RETENTION_MAX_DAYS) {
@@ -353,7 +386,7 @@ export function parseManagedArtifactsPolicy(value: unknown, flatKeys: Array<[str
 
 /** True when the parsed value sets anything. */
 export function isManagedArtifactsPolicySet(policy: ManagedArtifactsPolicy | undefined): boolean {
-  return !!policy && Object.keys(policy).some((key) => (key === 'export' ? Object.keys(policy.export ?? {}).length > 0 : true));
+  return !!policy && Object.keys(policy).some((key) => (key === 'export' || key === 'ai' ? Object.keys(policy[key] ?? {}).length > 0 : true));
 }
 
 /**
@@ -372,6 +405,10 @@ export function managedArtifactsEntries(policy: ManagedArtifactsPolicy | undefin
     { key: 'publishToClaude', value: policy.publishToClaude },
     { key: 'renderCheck', value: policy.renderCheck },
     { key: 'capabilities', value: policy.capabilities },
+    { key: 'ai.maxPromptBytes', value: policy.ai?.maxPromptBytes },
+    { key: 'ai.maxTokens', value: policy.ai?.maxTokens },
+    { key: 'ai.perMinute', value: policy.ai?.perMinute },
+    { key: 'ai.perDay', value: policy.ai?.perDay },
     { key: 'retentionDays', value: policy.retentionDays },
   ];
   return entries.filter((entry) => entry.value !== undefined).map(({ key, value }) => ({ key, value: show(value) }));

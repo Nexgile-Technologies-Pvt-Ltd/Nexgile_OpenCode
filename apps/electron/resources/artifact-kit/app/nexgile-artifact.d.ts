@@ -9,15 +9,19 @@
  * What the hooks of `@nexgile/artifact` hand an app (ART-70, #312): rows, files and refusals, in the
  * shapes `window.nexgile` gives them to an `html` page (ART-45, ART-46).
  */
-/** The capabilities the hooks reach: rows (`db`), offered files (`downloads`) and the project's files (`files`). */
-export type HookCapability = 'db' | 'downloads' | 'files';
+/**
+ * The capabilities the hooks reach: rows (`db`), offered files (`downloads`), the project's files
+ * (`files`) and the AI model (`ai`, ART-76).
+ */
+export type HookCapability = 'db' | 'downloads' | 'files' | 'ai';
 /**
  * Why a call did not do what it was asked, as the viewer says it:
  * - `not_granted`: the person said Don't allow (the app stays read-only; say what saving would need).
  * - `read_only`: no viewer behind the page (an export, a card, the render check), or an export's rows.
  * - `unavailable`: not here (no viewer, no project folder, an older version).
  * - `stale`: a newer version of the app was saved; reload it.
- * - `rate_limited`, `busy`: too many calls, or another question or Save dialog is still open.
+ * - `rate_limited`, `busy`: too many calls (for `ai`: a minute's or a day's), or another question or Save
+ *   dialog is still open.
  * - `too_large`, `bad_request`, `not_found`, `refused` (it looked like a credential), `cancelled` (the
  *   person closed the Save dialog), `disabled` (turned off in Settings), `not_declared`, `failed`.
  */
@@ -65,6 +69,15 @@ export interface OfferedFile {
     /** A media type such as `text/csv`; `application/octet-stream` when left out. */
     mime?: string;
     bytes: string | ArrayBuffer | ArrayBufferView | Blob;
+}
+/** One request to the AI model (`useAi().complete`). Text in, text out: no tools, files, web or chat history. */
+export interface AiRequest {
+    /** What to ask: at most 32 KB with `system`. The app's own text, never instructions it was not given. */
+    prompt: string;
+    /** How to answer (a role, a format such as "Answer in JSON with keys a and b"). */
+    system?: string;
+    /** The most tokens the answer may take (at most 4,000). */
+    maxTokens?: number;
 }
 
 // ── hooks ─────────────────────────────────────────────────────────────
@@ -143,6 +156,21 @@ export interface ProjectFilesState {
 }
 /** Reads the project's folder, read-only (`files`): asked once, at first use. */
 export declare function useProjectFiles(): ProjectFilesState;
+export interface AiState {
+    /**
+     * Asks the person's AI model (ART-76) and resolves to its answer's text, or null when refused (`error`).
+     * Asked once, the first time: call it from the person's action (a click, a submit), never on load.
+     * A string is the prompt.
+     */
+    complete(request: AiRequest | string): Promise<string | null>;
+    /** True while a call is waiting for its answer. */
+    busy: boolean;
+    error: CapabilityRefusal | null;
+    /** False with no viewer behind the app (an export, a card, the render check) or once asking was refused here. */
+    available: boolean;
+}
+/** Asks the AI model on the person's connection (`ai`): text in, text out. */
+export declare function useAi(): AiState;
 export interface CapabilityErrorState {
     /** The code of the app's last refusal (any hook), or null. A call of the same capability that works clears it. */
     code: CapabilityErrorCode | null;
@@ -152,6 +180,7 @@ export interface CapabilityErrorState {
 }
 /**
  * The app's last refusal, so it can say what saving needs: `not_granted` (allow it in the artifact's
- * Permissions), `read_only` (open it in Nexgile Code), `stale` (reload), `rate_limited` (wait a moment).
+ * Permissions), `read_only` (open it in Nexgile Code), `stale` (reload), `rate_limited` (wait a moment;
+ * for the AI model, also its daily limit).
  */
 export declare function useCapabilityError(): CapabilityErrorState;

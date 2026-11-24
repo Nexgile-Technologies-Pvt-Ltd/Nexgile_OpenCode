@@ -145,22 +145,24 @@ export const APP_HOOK_CAPABILITIES = {
   useRow: 'db',
   useDownload: 'downloads',
   useProjectFiles: 'files',
+  // ART-76
+  useAi: 'ai',
 } as const
 
 export type AppHookCapability = (typeof APP_HOOK_CAPABILITIES)[keyof typeof APP_HOOK_CAPABILITIES]
 
 /** The order a page's `nexgile-capabilities` meta names them in (the order of ARTIFACT_CAPABILITIES). */
-const APP_CAPABILITY_ORDER: readonly AppHookCapability[] = ['downloads', 'db', 'files']
+const APP_CAPABILITY_ORDER: readonly AppHookCapability[] = ['downloads', 'db', 'files', 'ai']
 
 /** `import … from '@nexgile/artifact'` and `export … from '@nexgile/artifact'`, with what they name. */
 const ARTIFACT_MODULE_IMPORT = /\b(import|export)\s+(type\s+)?([\w$*{}\s,]*?)\s*\bfrom\s*(['"])@nexgile\/artifact\4/g
 
 /**
  * The page capabilities an app's source asks for, from the hooks it imports from `@nexgile/artifact`
- * (`useRows`/`useRow` → `db`, `useDownload` → `downloads`, `useProjectFiles` → `files`). The compiler
+ * (`useRows`/`useRow` → `db`, `useDownload` → `downloads`, `useProjectFiles` → `files`, `useAi` → `ai`). The compiler
  * declares them in the built page (`<meta name="nexgile-capabilities">`), so an app never declares one
  * by hand. A namespace import (`import * as artifact`) or `export *` can reach every hook, so it asks for
- * all three; a type-only import asks for none. Asking only declares: each use is still asked of the
+ * all four; a type-only import asks for none. Asking only declares: each use is still asked of the
  * person at first use, as on an html page.
  */
 export function appCapabilitiesOf(source: string): AppHookCapability[] {

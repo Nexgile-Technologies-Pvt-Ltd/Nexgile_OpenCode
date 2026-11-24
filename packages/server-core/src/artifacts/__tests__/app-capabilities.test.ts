@@ -78,10 +78,16 @@ describe('appCapabilitiesOf', () => {
     expect(appCapabilitiesOf(`import { type Row } from '@nexgile/artifact'`)).toEqual([])
   })
 
+  it('maps useAi to ai, after the others (ART-76)', () => {
+    expect(appCapabilitiesOf(`import { useAi } from '@nexgile/artifact'`)).toEqual(['ai'])
+    expect(appCapabilitiesOf(`import { useAi, useRows } from '@nexgile/artifact'`)).toEqual(['db', 'ai'])
+    expect(appCapabilitiesOf(`import type { AiRequest } from '@nexgile/artifact'`)).toEqual([])
+  })
+
   it('asks for every capability when the module is reached whole', () => {
-    expect(appCapabilitiesOf(`import * as artifact from '@nexgile/artifact'`)).toEqual(['downloads', 'db', 'files'])
-    expect(appCapabilitiesOf(`export * from '@nexgile/artifact'`)).toEqual(['downloads', 'db', 'files'])
-    expect(appCapabilitiesOf(`const m = import('@nexgile/artifact')`)).toEqual(['downloads', 'db', 'files'])
+    expect(appCapabilitiesOf(`import * as artifact from '@nexgile/artifact'`)).toEqual(['downloads', 'db', 'files', 'ai'])
+    expect(appCapabilitiesOf(`export * from '@nexgile/artifact'`)).toEqual(['downloads', 'db', 'files', 'ai'])
+    expect(appCapabilitiesOf(`const m = import('@nexgile/artifact')`)).toEqual(['downloads', 'db', 'files', 'ai'])
     expect(appCapabilitiesOf(`export { useFiles } from '@nexgile/artifact'; export { useDownload } from '@nexgile/artifact'`)).toEqual(['downloads'])
   })
 
@@ -100,6 +106,13 @@ describe('the built page declares what the hooks need (ART-70)', () => {
     expect(page.html).toContain('<meta name="nexgile-capabilities" content="downloads db files">')
     // What the viewer, the render check and exports read
     expect(declaredCapabilities({ type: 'app' }, page.html)).toEqual(['downloads', 'db', 'files'])
+  }, 30_000)
+
+  it('declares ai for an app that asks the model with useAi (ART-76)', async () => {
+    const asks = built(await buildAppArtifact(APP(`import { useAi } from '@nexgile/artifact'`, `<button onClick={() => void useAiRef.complete('Hi')}>Ask</button>`).replace('export default function App() {', 'export default function App() {\n  const useAiRef = useAi()')))
+    expect(asks.capabilities).toEqual(['ai'])
+    expect(asks.html).toContain('<meta name="nexgile-capabilities" content="ai">')
+    expect(declaredCapabilities({ type: 'app' }, asks.html)).toEqual(['ai'])
   }, 30_000)
 
   it('declares only db for an app with rows, and nothing for one without hooks', async () => {

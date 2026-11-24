@@ -4,15 +4,19 @@
  * Every capability shows Allowed, Not allowed, or Asks the first time the page uses it. The person
  * can allow, refuse, or reset it (the page asks again at its next call). Reading the page itself,
  * or the rows it keeps (ART-46), is never asked. Answers are kept per artifact; a duplicate or an import starts with none.
+ *
+ * ART-76: `ai` shows its limits and what the page's calls cost so far (`aiUsage`: calls, today's, tokens).
+ * When the organisation or Settings turn `ai` off it is hidden here, as the page's calls are refused.
  */
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Database, Download, FileCheck2, FolderOpen, ShieldCheck } from 'lucide-react'
+import { Database, Download, FileCheck2, FolderOpen, ShieldCheck, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import type { ArtifactConfig } from '@nexgile/core/types'
 import { capabilityState, type ArtifactCapability, type CapabilityDecision } from '@nexgile/shared/artifacts/capabilities'
 import { isCapabilityAllowed } from '@nexgile/shared/artifacts/policy'
+import { artifactAiCallsToday } from '@nexgile/shared/artifacts/ai'
 import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
 
 const ICONS: Record<ArtifactCapability, React.ComponentType<{ className?: string }>> = {
@@ -20,10 +24,11 @@ const ICONS: Record<ArtifactCapability, React.ComponentType<{ className?: string
   downloads: Download,
   db: Database,
   files: FolderOpen,
+  ai: Sparkles,
 }
 
 export function ArtifactPermissions({ workspaceId, artifact, declared }: { workspaceId: string; artifact: ArtifactConfig; declared: readonly ArtifactCapability[] }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   // ART-37: a capability the organisation (or Settings → Artifacts) turned off is shown so, with no answer to give
   const policy = useArtifactsPolicy()
   const [busy, setBusy] = React.useState<ArtifactCapability | null>(null)
@@ -49,7 +54,7 @@ export function ArtifactPermissions({ workspaceId, artifact, declared }: { works
         </div>
       </div>
       <ul className="flex flex-col divide-y divide-border-subtle rounded-lg border border-border-subtle" aria-label={t('artifacts.capabilities.title')}>
-        {declared.map(capability => {
+        {declared.filter(capability => capability !== 'ai' || isCapabilityAllowed(policy, 'ai')).map(capability => {
           const state = capabilityState(artifact, capability)
           const Icon = ICONS[capability]
           const turnedOff = !isCapabilityAllowed(policy, capability)
@@ -58,7 +63,8 @@ export function ArtifactPermissions({ workspaceId, artifact, declared }: { works
               <Icon className="size-4 shrink-0 text-secondary" aria-hidden />
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="text-label-sm font-medium text-foreground">{t(`artifacts.capabilities.name.${capability}`)}</span>
-                <span className="text-label-sm text-secondary">{t(`artifacts.capabilities.what.${capability}`)}</span>
+                <span className="text-label-sm text-secondary">{t(`artifacts.capabilities.what.${capability}`, { perMinute: policy.ai.perMinute, perDay: policy.ai.perDay })}</span>
+                {capability === 'ai' && <AiUsageLine artifact={artifact} locale={i18n.language} />}
                 <span className="text-label-sm text-tertiary" data-testid="artifact-permission-state">
                   {turnedOff
                     ? t(policy.managed.includes('capabilities') ? 'artifacts.capabilities.state.offByOrganisation' : 'artifacts.capabilities.state.offInSettings')
@@ -87,5 +93,19 @@ export function ArtifactPermissions({ workspaceId, artifact, declared }: { works
         })}
       </ul>
     </div>
+  )
+}
+
+/** ART-76: what the page's calls to the model cost so far. */
+function AiUsageLine({ artifact, locale }: { artifact: ArtifactConfig; locale: string }) {
+  const { t } = useTranslation()
+  const usage = artifact.aiUsage
+  const number = (n: number) => n.toLocaleString(locale)
+  return (
+    <span className="text-label-sm text-tertiary" data-testid="artifact-ai-usage" data-calls={usage?.calls ?? 0} data-input-tokens={usage?.inputTokens ?? 0} data-output-tokens={usage?.outputTokens ?? 0}>
+      {usage && usage.calls > 0
+        ? t('artifacts.capabilities.aiUsage', { calls: number(usage.calls), today: number(artifactAiCallsToday(usage)), input: number(usage.inputTokens), output: number(usage.outputTokens) })
+        : t('artifacts.capabilities.aiUsageNone')}
+    </span>
   )
 }

@@ -18,6 +18,12 @@
  * (ART-19: blocking findings refuse, the rest are kept on the version), and the store's secret
  * check applies (ART-23). Only the viewer calls this: no agent tool, scheduled task or automation can,
  * so nothing is granted without a person.
+ *
+ * `ai.complete` (ART-76) asks the person's model connection through `deps.ai`, never the frame: its
+ * limits come from the policy at each call (prompt size, `maxTokens`, a minute's and a day's calls),
+ * a prompt holding what looks like a credential is not sent (`refused`), and only `{ text }` goes
+ * back. A model error is logged here and answered `failed` without its words, which can name the
+ * connection. Each call's tokens are kept with the artifact (`aiUsage`).
  */
 
 import {
@@ -42,11 +48,48 @@ import { ProjectFilesError, listProjectFiles, readProjectFile } from '@nexgile/s
 import type { ArtifactCapability, ArtifactConfig } from '@nexgile/core/types'
 import { isArtifactId } from '@nexgile/shared/artifacts/validation'
 import { credentialFormRefusal } from '@nexgile/shared/artifacts/trust'
+import {
+  ARTIFACT_AI_TIMEOUT_MS,
+  ArtifactAiRateLimiter,
+  DEFAULT_ARTIFACT_AI_LIMITS,
+  artifactAiPrompt,
+  artifactAiSystemPrompt,
+  validateAiArgs,
+  type ArtifactAiLimits,
+} from '@nexgile/shared/artifacts/ai'
+import { describeSecretFindings, findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
+import { createLogger } from '@nexgile/shared/utils'
 import type { ArtifactService, ArtifactWorkspace } from './service'
 import { contractRefusalText, isBlockingFinding, lintPageContract } from './contract-lint'
 
+const log = createLogger('artifact-ai')
+
+/** What the model answered one page's call (ART-76). Only `text` reaches the page. */
+export interface ArtifactAiAnswer {
+  text: string
+  inputTokens?: number
+  outputTokens?: number
+}
+
+/** ART-76: how the server asks the model for a page, and with what limits. */
+export interface ArtifactAiDeps {
+  /** The limits in force (the policy's, read at each call). */
+  limits: () => ArtifactAiLimits
+  /**
+   * One plain request on the person's model connection: no tools, files, web or history. Rejects
+   * with `ArtifactAiUnavailableError` when no connection is set up.
+   */
+  ask: (config: ArtifactConfig, request: { systemPrompt: string; prompt: string; maxTokens: number; signal: AbortSignal }) => Promise<ArtifactAiAnswer>
+  limiter: ArtifactAiRateLimiter
+  /** How long a call may take (2 minutes when left out). */
+  timeoutMs?: number
+}
+
+/** No model connection to ask (the page reads `unavailable`). */
+export class ArtifactAiUnavailableError extends Error {}
+
 export interface ArtifactCapabilityDeps {
-  service: Pick<ArtifactService, 'get' | 'getVersion' | 'update' | 'readRows' | 'writeRows'>
+  service: Pick<ArtifactService, 'get' | 'getVersion' | 'update' | 'readRows' | 'writeRows'> & Partial<Pick<ArtifactService, 'reserveAiCall' | 'recordAiCall'>>
   /** Settings → Artifacts: page capabilities on (and artifacts on). */
   enabled: () => boolean
   /** ART-37: whether the organisation lets pages be granted `capability` (all when left out). */
@@ -57,6 +100,56 @@ export interface ArtifactCapabilityDeps {
    * that made it), or undefined when it has none on this computer.
    */
   projectFolder?: (config: ArtifactConfig) => Promise<string | undefined>
+  /** ART-76 `ai`: left out, a call answers `unavailable`. */
+  ai?: ArtifactAiDeps
+}
+
+/** `ai.complete` (ART-76): one request to the person's model, within the limits, its tokens kept. */
+async function callAi(workspace: ArtifactWorkspace, config: ArtifactConfig, args: unknown[], deps: ArtifactCapabilityDeps): Promise<ArtifactCapabilityCallResult> {
+  const ai = deps.ai
+  if (!ai || !deps.service.reserveAiCall || !deps.service.recordAiCall) {
+    return capabilityError('unavailable', 'This page cannot ask the AI model here.')
+  }
+  const limits = { ...DEFAULT_ARTIFACT_AI_LIMITS, ...ai.limits() }
+  const checked = validateAiArgs(args, limits)
+  if (!checked.ok) return checked
+  const { prompt, system, maxTokens } = checked.value
+  const findings = findSecretsInContent(system ? `${system}\n${prompt}` : prompt)
+  if (findings.length > 0) {
+    return capabilityError('refused', `The prompt holds what looks like ${describeSecretFindings(findings).replace(/ in the content(, line \d+)?/g, '')}, so it was not sent to the model.`)
+  }
+  if (!ai.limiter.take(`${workspace.id}:${config.id}`, limits.perMinute)) {
+    return capabilityError('rate_limited', `This page asked the AI model ${limits.perMinute} times in the last minute. Try again shortly.`)
+  }
+  if (!(await deps.service.reserveAiCall(workspace, config.id, limits.perDay))) {
+    return capabilityError('rate_limited', `This page asked the AI model ${limits.perDay} times today, the most a page may. It can ask again tomorrow.`)
+  }
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), ai.timeoutMs ?? ARTIFACT_AI_TIMEOUT_MS)
+  try {
+    const answer = await ai.ask(config, {
+      systemPrompt: artifactAiSystemPrompt(config.name, system),
+      prompt: artifactAiPrompt(prompt),
+      maxTokens,
+      signal: controller.signal,
+    })
+    const usage = { inputTokens: answer.inputTokens ?? 0, outputTokens: answer.outputTokens ?? 0 }
+    log.info(`[ai] artifact ${config.id}: ${usage.inputTokens} input tokens, ${usage.outputTokens} output tokens`)
+    await deps.service.recordAiCall(workspace, config.id, { ok: true, ...usage }).catch(() => undefined)
+    return { ok: true, value: { text: typeof answer.text === 'string' ? answer.text : '' } }
+  } catch (error) {
+    await deps.service.recordAiCall(workspace, config.id, { ok: false }).catch(() => undefined)
+    if (error instanceof ArtifactAiUnavailableError) {
+      return capabilityError('unavailable', 'No AI model is set up in Nexgile Code, so the page cannot ask one. Add one in Settings → AI.')
+    }
+    // The provider's words can name the connection, its address or a key: they stay in the log
+    log.warn(`[ai] artifact ${config.id}: the model call failed: ${error instanceof Error ? error.message : String(error)}`)
+    if (controller.signal.aborted) return capabilityError('failed', 'The AI model did not answer in time.')
+    return capabilityError('failed', 'The AI model could not answer. Try again, or check the model in Settings → AI.')
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /** A rows or files refusal, as the page reads it. */
@@ -225,6 +318,7 @@ export async function callArtifactCapability(
 
   if (capability === 'db') return callDb(workspace, request.id, method, args, deps)
   if (capability === 'files') return callFiles(config, method, args, deps)
+  if (capability === 'ai' && method === 'complete') return callAi(workspace, config, args, deps)
 
   if (capability === 'downloads' && method === 'offer') {
     const file = args[0] as { name?: unknown; sizeBytes?: unknown } | undefined

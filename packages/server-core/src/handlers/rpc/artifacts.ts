@@ -71,7 +71,8 @@ import {
   type ArtifactCommentsSentTo,
 } from '@nexgile/shared/artifacts/comments'
 import type { ArtifactComment } from '@nexgile/core/types'
-import { callArtifactCapability, type ArtifactCapabilityCallRequest, type ArtifactCapabilityCallResult } from '../../artifacts/capabilities'
+import { ArtifactAiUnavailableError, callArtifactCapability, type ArtifactCapabilityCallRequest, type ArtifactCapabilityCallResult } from '../../artifacts/capabilities'
+import { ArtifactAiRateLimiter } from '@nexgile/shared/artifacts/ai'
 import { ArtifactCapabilityRateLimiter, isArtifactCapability, isCapabilityDecision } from '@nexgile/shared/artifacts/capabilities'
 import { getArtifactCapabilitiesEnabled, getArtifactsPolicyState, getArtifactsSettings, setArtifactsSettings } from '@nexgile/shared/config/storage'
 import { getManagedSettings } from '@nexgile/shared/managed-settings'
@@ -218,7 +219,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
 
   server.handle(RPC_CHANNELS.artifacts.SET_SETTINGS, async (_ctx, patch: Partial<ArtifactsUserSettings>): Promise<ArtifactsPolicyView> => {
     const clean: Partial<ArtifactsUserSettings> = {}
-    for (const key of ['enabled', 'autoCreate', 'capabilities', 'renderCheck', 'thumbnails'] as const) {
+    for (const key of ['enabled', 'autoCreate', 'capabilities', 'ai', 'renderCheck', 'thumbnails'] as const) {
       if (typeof patch?.[key] === 'boolean') clean[key] = patch[key]
     }
     // ART-35: Types allowed (known types only) and Keep versions (all, 50 or 20)
@@ -515,6 +516,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
 
   // ART-45: a page's window.nexgile call, forwarded by the viewer's bridge; every check is made here
   const capabilityLimiter = new ArtifactCapabilityRateLimiter()
+  const aiLimiter = new ArtifactAiRateLimiter()
   server.handle(
     RPC_CHANNELS.artifacts.CAPABILITY_CALL,
     async (_ctx, workspaceId: string, request: ArtifactCapabilityCallRequest): Promise<ArtifactCapabilityCallResult> => {
@@ -536,6 +538,18 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
           const project = loadProjectById(workspace.rootPath, projectId) ?? loadProject(workspace.rootPath, projectId)
           const projectFolder = project?.config.workingDirectory
           return projectFolder && isAbsolute(projectFolder) ? projectFolder : undefined
+        },
+        // ART-76 ai: the person's model connection, asked in this process; the frame gets only the text
+        ai: {
+          limits: () => getArtifactsPolicyState().ai,
+          limiter: aiLimiter,
+          ask: async (config, request) => {
+            const ask = deps.sessionManager.askArtifactModel?.bind(deps.sessionManager)
+            if (!ask) throw new ArtifactAiUnavailableError('No model connection here.')
+            const answer = await ask({ workspaceRootPath: workspace.rootPath, sessionId: config.provenance.sessionId, ...request })
+            if (!answer) throw new ArtifactAiUnavailableError('No model connection is set up.')
+            return answer
+          },
         },
       })
     },
