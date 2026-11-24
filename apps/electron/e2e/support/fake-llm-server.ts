@@ -69,6 +69,12 @@ export interface FakeLlmOptions {
    * endpoint is missing (404), as on a server that has none.
    */
   transcription?: string | ((upload: TranscriptionUpload) => Promise<string> | string)
+  /**
+   * Answer Auto mode's reviewer (permission level Auto, the default for new chats) with this verdict.
+   * Without it the reviewer gets the fixed reply, which is no verdict, so every action Auto sends it
+   * asks the person ("could not be checked").
+   */
+  autoModeReview?: 'allow' | 'block'
 }
 
 /** A voice recording the app sent to `POST /audio/transcriptions` (multipart). */
@@ -163,7 +169,8 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
       if (req.method === 'POST' && path.endsWith('/chat/completions')) {
         const model = body?.model ?? defaultModel
         const usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }
-        const scripted: FakeTurn | undefined = body?.stream ? options.respond?.(body) : undefined
+        const review = options.autoModeReview && isAutoModeReview(body) ? autoModeVerdict(options.autoModeReview) : undefined
+        const scripted: FakeTurn | undefined = review ? { content: review } : body?.stream ? options.respond?.(body) : undefined
         if (scripted?.error) {
           res.writeHead(scripted.error.status, { 'content-type': 'application/json' })
           res.end(JSON.stringify({ error: { message: scripted.error.message, type: 'invalid_request_error', code: null } }))
@@ -213,7 +220,7 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
           object: 'chat.completion',
           created: 1,
           model,
-          choices: [{ index: 0, message: { role: 'assistant', content: options.reply }, finish_reason: 'stop' }],
+          choices: [{ index: 0, message: { role: 'assistant', content: review ?? options.reply }, finish_reason: 'stop' }],
           usage,
         }))
         return
@@ -252,6 +259,17 @@ export function lastUserText(body: any): string {
     return lastUser.content.map((part: any) => (typeof part?.text === 'string' ? part.text : '')).join('\n')
   }
   return ''
+}
+
+/** A request from Auto mode's reviewer: its system prompt (packages/shared auto-mode/classifier-prompt.ts) opens this way. */
+export function isAutoModeReview(body: any): boolean {
+  return systemPromptText(body).startsWith('You review one action an AI coding agent wants to take')
+}
+
+function autoModeVerdict(decision: 'allow' | 'block'): string {
+  return JSON.stringify(decision === 'allow'
+    ? { decision, category: null, reason: 'The person asked for this.' }
+    : { decision, category: 'scope_escalation', reason: 'The person did not ask for this.' })
 }
 
 /** Role of the last message in an OpenAI chat request ('user', 'assistant', 'tool', …). */

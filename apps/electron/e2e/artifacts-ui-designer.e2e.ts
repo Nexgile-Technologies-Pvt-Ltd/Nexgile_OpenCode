@@ -123,9 +123,9 @@ async function shot(window: Page, name: string): Promise<void> {
   if (dir) await window.screenshot({ path: join(dir, `${name}.png`) })
 }
 
-async function setPermission(window: Page, name: 'Ask' | 'Execute'): Promise<void> {
+async function setPermission(window: Page, name: 'Manual' | 'Bypass permissions'): Promise<void> {
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: new RegExp(`^${name}`) }).click()
+  await window.getByRole('option', { name: new RegExp(`^${name}(?![a-z])`) }).click()
   await expect(window.getByRole('button', { name: new RegExp(`^Permissions: ${name}`) })).toBeVisible()
 }
 
@@ -181,7 +181,7 @@ test('ART-26: UI Designer makes an html artifact, fixes the check once, updates 
   await window.getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByRole('button', { name: 'Trust folder' })).toHaveCount(0)
   // Ask: making and updating an artifact asks nothing, since it writes no file
-  await setPermission(window, 'Ask')
+  await setPermission(window, 'Manual')
   await pickMode(window, 'ui-designer')
 
   // 1. The design turn: v1 with the check's finding, then the one fix pass (v2, no findings)

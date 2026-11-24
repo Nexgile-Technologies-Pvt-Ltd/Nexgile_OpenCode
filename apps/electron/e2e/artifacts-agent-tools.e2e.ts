@@ -73,7 +73,7 @@ function chatResponder(body: any): FakeTurn | undefined {
 test.beforeEach(async () => {
   briefId = ''
   keepId = ''
-  llm = await startFakeLlmServer({ reply: REPLY, respond: chatResponder })
+  llm = await startFakeLlmServer({ reply: REPLY, respond: chatResponder, autoModeReview: 'allow' })
 })
 
 test.afterEach(async () => {

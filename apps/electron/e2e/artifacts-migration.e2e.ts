@@ -60,7 +60,7 @@ function responder(body: any): FakeTurn | undefined {
 }
 
 test.beforeEach(async () => {
-  llm = await startFakeLlmServer({ reply: 'ok', respond: responder })
+  llm = await startFakeLlmServer({ reply: 'ok', respond: responder, autoModeReview: 'allow' })
 })
 
 test.afterEach(async () => {

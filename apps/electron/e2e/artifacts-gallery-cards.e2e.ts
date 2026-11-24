@@ -215,7 +215,7 @@ test('ART-28: thumbnails are captured per version, light and dark, and the galle
     // One button per card, named by name, type and date
     await expect(section.getByRole('button', { name: 'Bakery opening plan, Document, updated 2 days ago' })).toBeVisible()
     await expect(section.getByRole('button', { name: /^Proof time helper, Code, updated 3 hours ago$/ })).toBeVisible()
-    await expect(section.getByRole('button', { name: 'Harbour Street menu page, HTML, updated Nov 12, Pinned' })).toBeVisible()
+    await expect(section.getByRole('button', { name: 'Harbour Street menu page, HTML, updated Nov 12, Favorite' })).toBeVisible()
     await expect(section.getByRole('button', { name: 'Signups dashboard, Data, updated Nov 12, 2025' })).toBeVisible()
     await expect(section.getByRole('button', { name: 'Quarterly plan deck, Slides, updated 5 minutes ago, Shared' })).toBeVisible()
     for (const card of await section.getByTestId('artifact-gallery-well').all()) await expect(card).toHaveAttribute('data-art-theme', theme)

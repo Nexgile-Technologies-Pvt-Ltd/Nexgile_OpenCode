@@ -424,7 +424,7 @@ test('ART-16: header controls are named and keyboard reachable; fullscreen leave
   await expect(window.getByTestId('artifact-version-label')).toHaveText('v2 of 2')
 
   const view = window.getByTestId('artifact-view')
-  const names = ['Back to creations', 'Rename Accessible launch plan', 'Previous version', 'Copy', 'Download', 'Export', 'Pin', 'More', 'Full screen', 'Fit', '100%']
+  const names = ['Back to creations', 'Rename Accessible launch plan', 'Previous version', 'Copy', 'Download', 'Export', 'Add to Favorites', 'More', 'Full screen', 'Fit', '100%']
   for (const name of names) {
     await expect(view.getByRole('button', { name, exact: true }).first()).toBeVisible()
   }
@@ -438,7 +438,7 @@ test('ART-16: header controls are named and keyboard reachable; fullscreen leave
       return (el?.getAttribute('aria-label') ?? el?.textContent ?? '').trim()
     }))
   }
-  for (const name of ['Rename Accessible launch plan', 'Previous version', 'Copy', 'Download', 'Export', 'Pin', 'More']) {
+  for (const name of ['Rename Accessible launch plan', 'Previous version', 'Copy', 'Download', 'Export', 'Add to Favorites', 'More']) {
     expect(reached, reached.join(' | ')).toContain(name)
   }
   // The arrow keys move versions while the version control has focus

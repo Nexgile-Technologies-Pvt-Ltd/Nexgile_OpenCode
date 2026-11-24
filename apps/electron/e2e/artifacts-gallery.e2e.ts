@@ -199,11 +199,11 @@ test('ART-27: the Artifacts gallery: tabs, filter, search, sort, list view, card
   await expect.poll(() => names(window)).toEqual([...TWELVE.map(s => s.name)].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })))
   await itemNamed(window, 'Trip budget').hover()
   await itemNamed(window, 'Trip budget').getByTestId('artifacts-gallery-item-menu').click()
-  for (const action of ['Open', 'Rename', 'Pin', 'Duplicate', 'Export', 'Delete']) {
+  for (const action of ['Open', 'Rename', 'Add to Favorites', 'Duplicate', 'Export', 'Delete']) {
     await expect(window.getByRole('menuitem', { name: action, exact: true })).toBeVisible()
   }
   await expect(window.getByRole('menuitem', { name: 'Open in chat', exact: true })).toBeVisible()
-  await window.getByRole('menuitem', { name: 'Pin', exact: true }).click()
+  await window.getByRole('menuitem', { name: 'Add to Favorites', exact: true }).click()
   await expect.poll(async () => (await names(window))[0]).toBe('Trip budget')
   await expect(itemNamed(window, 'Trip budget').locator('[data-badge="pinned"]')).toBeVisible()
 

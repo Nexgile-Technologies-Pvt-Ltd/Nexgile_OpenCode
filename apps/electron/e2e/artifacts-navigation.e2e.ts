@@ -167,7 +167,7 @@ test('ART-30: the palette finds artifacts, Ctrl+] opens the latest, pins come fi
   const card = artifactCard(window, plan.id, 1)
   await card.scrollIntoViewIfNeeded()
   await card.getByRole('button', { name: 'More for Launch plan' }).click()
-  await window.getByRole('menuitem', { name: 'Pin', exact: true }).click()
+  await window.getByRole('menuitem', { name: 'Add to Favorites', exact: true }).click()
   await expect.poll(async () => (await window.evaluate(async ({ ws, id }) => {
     const api = (globalThis as unknown as { electronAPI: { getArtifact(ws: string, id: string): Promise<{ pinned?: boolean } | null> } }).electronAPI
     return (await api.getArtifact(ws, id))?.pinned
@@ -192,7 +192,7 @@ test('ART-30: the palette finds artifacts, Ctrl+] opens the latest, pins come fi
   const dialog = window.getByRole('dialog')
   const cell = window.getByTestId('shortcut-artifacts.openLatest').locator('[data-shortcut-keys]')
   await expect(cell).toContainText(']')
-  await dialog.getByRole('button', { name: 'Change shortcut for Open Latest Artifact', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Change shortcut for Open Latest Creation', exact: true }).click()
   await window.keyboard.press('ControlOrMeta+Alt+J')
   await expect(dialog.getByText(/^Also assigned to/)).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Save', exact: true }).click()

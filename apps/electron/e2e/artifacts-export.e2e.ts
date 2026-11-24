@@ -300,25 +300,25 @@ test.describe('the agent', () => {
     briefId = (await seedArtifact(window, ws, 'doc')).config.id
 
     await window.getByRole('button', { name: /^Permissions:/ }).first().click()
-    await window.getByRole('option', { name: /^Ask/ }).click()
-    await expect(window.getByRole('button', { name: /^Permissions: Ask/ }).first()).toBeVisible()
+    await window.getByRole('option', { name: /^Manual(?![a-z])/ }).click()
+    await expect(window.getByRole('button', { name: /^Permissions: Manual/ }).first()).toBeVisible()
 
     const visible = (locator: ReturnType<Page['locator']>) => locator.filter({ visible: true }).first()
     const lastResult = () => toolResultTexts(llm.requests.filter(r => toolResultTexts(r.body).length > 0).at(-1)?.body).at(-1) ?? ''
 
-    // Deny: nothing is written
+    // No: nothing is written (the prompt's choices are Claude Code's: Yes, ..., No)
     await sendPrompt(window, 'Save the plan as Markdown on my desktop EXPORT_NOW')
     await expect(visible(window.getByText(/Export artifact .* as md into/))).toBeVisible({ timeout: 90_000 })
     await shot(window, 'art36-agent-asks')
-    await visible(window.getByRole('button', { name: 'Deny', exact: true })).click()
+    await visible(window.getByRole('button', { name: 'No', exact: true })).click()
     await expect.poll(lastResult, { timeout: 60_000 }).not.toBe('')
     expect(readdirSync(target)).toEqual([])
 
-    // Allow: the file is written
+    // Yes: the file is written
     const before = llm.requests.length
     await sendPrompt(window, 'Please save it after all EXPORT_NOW')
     await expect(visible(window.getByText(/Export artifact .* as md into/))).toBeVisible({ timeout: 90_000 })
-    await visible(window.getByRole('button', { name: 'Allow', exact: true })).click()
+    await visible(window.getByRole('button', { name: 'Yes', exact: true })).click()
     await expect.poll(() => existsSync(join(target, 'Launch plan.md')), { timeout: 60_000 }).toBe(true)
     expect(readFileSync(join(target, 'Launch plan.md'), 'utf8')).toBe(artifactFixture('doc').content)
     await expect.poll(() => llm.requests.slice(before).some(r => toolResultTexts(r.body).some(t => t.includes('Exported "Launch plan" version 1 as md'))), { timeout: 60_000 }).toBe(true)
