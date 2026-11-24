@@ -32,7 +32,7 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { ElectronApplication, Page } from '@playwright/test'
+import type { ElectronApplication, FrameLocator, Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { createProfile, launchApp } from './support/app'
 import { sendPrompt, setUpFakeModel } from './support/chat'
@@ -162,6 +162,7 @@ const FORMATS: Record<string, string[]> = {
   sheet: ['xlsx', 'csv'],
   data: ['png', 'svg', 'csv'],
   whiteboard: ['png', 'svg', 'pdf'],
+  app: ['html', 'pdf', 'file'],
 }
 
 const kindOf = (format: string): ExportKind => (format === 'file' || format === 'mmd' ? 'txt' : (format as ExportKind))
@@ -249,7 +250,7 @@ const toolNames = (proxy: RealModelProxy) => proxy.toolCalls().map(c => c.name.r
 
 // ─── One request per artifact kind ───────────────────────────────────────────
 
-interface TypeCase { id: string; types: string[]; prompt: string; facts: string[] }
+interface TypeCase { id: string; types: string[]; prompt: string; facts: string[]; interact?: (frame: FrameLocator) => Promise<Interaction> }
 
 const TYPE_CASES: TypeCase[] = [
   { id: 'doc', types: ['doc'], facts: ['Orbit', '14 March', 'Priya'],
@@ -272,16 +273,193 @@ const TYPE_CASES: TypeCase[] = [
     prompt: 'Make an SVG logo for Lumen, a lighting design studio: a simple lightbulb mark beside the word Lumen.' },
   { id: 'code', types: ['code'], facts: ['def ', 'csv'],
     prompt: 'Write a Python script that reads sales.csv, sums the amount column per region and prints the regions sorted by total. Save it as a code artifact.' },
-  { id: 'app', types: ['html'], facts: ['Water plants', 'Call mum'],
-    prompt: 'Build me a to-do app where I can add tasks, tick them off and delete them. Start with: Water plants, Call mum, Book dentist.' },
+  { id: 'app', types: ['app'], facts: ['Water plants', 'Call mum'],
+    prompt: 'Build me a to-do app where I can add tasks, tick them off and delete them. Start with: Water plants, Call mum, Book dentist.',
+    interact: async frame => {
+      await typeAndAdd(frame, 'Buy milk')
+      return expectText(frame, /Buy milk/, 'typed "Buy milk" and added it')
+    } },
+  // ART-75 (#317): five apps a person would ask for, each with one thing the test does in the app
+  { id: 'app-calculator', types: ['app'], facts: ['34.50'],
+    prompt: 'Build a tip calculator app: the bill amount, a tip percentage (10%, 15% or 20%) and the number of people splitting it. Start with a bill of $120, a 15% tip and 4 people, and show the tip, the total and what each person pays.',
+    interact: async frame => {
+      // 120 + 15% = 138 for 4 people: 34.50 each; a bill of 200 makes it 57.50 each
+      const bill = await inputWithValue(frame, '120')
+      if (!bill) return { ok: false, did: 'no input holds the bill of 120' }
+      await bill.fill('200')
+      await bill.press('Tab').catch(() => {})
+      return expectText(frame, /57\.50?\b/, 'changed the bill from 120 to 200; each person pays 57.50')
+    } },
+  { id: 'app-tracker', types: ['app'], facts: ['Read 20 minutes', 'No sugar'],
+    prompt: 'Build a habit tracker app for this week: habits Read 20 minutes, Walk 8,000 steps and No sugar, with a tick for each day from Monday to Sunday and a count of the days done for each habit. Let me add a new habit.',
+    interact: async frame => {
+      await typeAndAdd(frame, 'Stretch')
+      return expectText(frame, /Stretch/, 'typed the habit "Stretch" and added it')
+    } },
+  { id: 'app-dashboard', types: ['app'], facts: ['North', 'South'],
+    prompt: 'Build an interactive sales dashboard app for Q3 with a region filter (All, North, South). North sold £120,000 in July, £135,000 in August and £150,000 in September; South sold £90,000, £85,000 and £110,000. Show total sales as a big figure, a bar chart by month, and let me switch region.',
+    interact: async frame => {
+      // North's total is 405,000 (all regions: 690,000; South: 285,000)
+      const did = await choose(frame, /^North$/)
+      if (!did) return { ok: false, did: 'no control named North' }
+      return expectText(frame, /405(,000|k|\.0k| ?000)?/i, `chose North (${did}); the total shows 405,000`)
+    } },
+  { id: 'app-quiz', types: ['app'], facts: ['Jupiter', 'Mercury'],
+    prompt: 'Build a 3-question quiz app about the solar system. Which planet is the largest? (Jupiter, Mars, Venus). Which planet is closest to the Sun? (Mercury, Earth, Saturn). How many planets are there? (7, 8, 9). Tell me if each answer is right, and show my score at the end.',
+    interact: async frame => {
+      const did = await choose(frame, /^Jupiter$/)
+      if (!did) return { ok: false, did: 'no answer named Jupiter' }
+      const right = /correct|right|well done|nice|great|✓|score|closest/i
+      if (!right.test(await bodyText(frame))) await clickButton(frame, /^(check|submit|next|answer|confirm)/i)
+      return expectText(frame, right, `chose Jupiter (${did}); the quiz says it is right or moves on`)
+    } },
+  { id: 'app-form', types: ['app'], facts: ['Brightside', 'Premium'],
+    prompt: 'Build a 3-step sign-up form app for Brightside Gym. Step 1 asks for name and email, step 2 lets me pick a plan (Basic £20 a month or Premium £35 a month), step 3 shows a summary to confirm. Include Back and Next buttons, and check that the email is valid.',
+    interact: async frame => {
+      const name = frame.locator('input[type="text"], input:not([type])').first()
+      const email = frame.locator('input[type="email"], input[name*="mail" i], input[id*="mail" i], input[placeholder*="mail" i]').first()
+      if (!(await name.count()) || !(await email.count())) return { ok: false, did: 'step 1 has no name or email field' }
+      await name.fill('Ada Lovelace')
+      await email.fill('ada@example.com')
+      if (!(await clickButton(frame, /^next|continue/i))) return { ok: false, did: 'no Next button on step 1' }
+      const step2 = await expectText(frame, /Premium/, 'filled step 1 and pressed Next; step 2 shows the plans')
+      if (!step2.ok) return step2
+      await choose(frame, /Premium/)
+      if (!(await clickButton(frame, /^next|continue|review/i))) return { ok: false, did: 'no Next button on step 2' }
+      return expectText(frame, /Ada Lovelace[\s\S]*Premium|Premium[\s\S]*Ada Lovelace/, 'chose Premium and pressed Next; the summary shows Ada Lovelace and Premium')
+    } },
 ]
+
+// ─── Doing one thing in an app (ART-75, #317) ────────────────────────────────
+
+interface Interaction { ok: boolean; did: string; textAfter?: string }
+
+const APP_FRAME = '[data-artifact-app] iframe[name^="nexgile-artifact-"]'
+const appFrameIn = (scope: Locator | Page): FrameLocator => scope.frameLocator(APP_FRAME).first()
+const bodyText = (frame: FrameLocator) => frame.locator('body').innerText({ timeout: 10_000 }).catch(() => '')
+
+/** Waits up to 8 s for the app's text to match. */
+async function expectText(frame: FrameLocator, pattern: RegExp, did: string): Promise<Interaction> {
+  const end = Date.now() + 8_000
+  let text = ''
+  while (Date.now() < end) {
+    text = await bodyText(frame)
+    if (pattern.test(text)) return { ok: true, did, textAfter: text.slice(0, 600) }
+    await new Promise(r => setTimeout(r, 400))
+  }
+  return { ok: false, did: `${did}: not shown (${pattern})`, textAfter: text.slice(0, 600) }
+}
+
+/** The first input whose value is `value`. */
+async function inputWithValue(frame: FrameLocator, value: string): Promise<Locator | undefined> {
+  const inputs = frame.locator('input')
+  for (let i = 0; i < await inputs.count(); i++) {
+    if ((await inputs.nth(i).inputValue().catch(() => '')).replace(/[$,]/g, '') === value) return inputs.nth(i)
+  }
+  return undefined
+}
+
+/** Clicks the first visible button whose name matches; returns whether it clicked. */
+async function clickButton(frame: FrameLocator, name: RegExp): Promise<boolean> {
+  const button = frame.getByRole('button', { name }).first()
+  if (!(await button.isVisible().catch(() => false))) return false
+  await button.click({ timeout: 5_000 }).catch(() => {})
+  return true
+}
+
+/**
+ * Types into the first text field and adds it: Enter, then an Add button when Enter did nothing. When
+ * no field shows yet, a person presses the Add button first (a form or dialog opens), as they would.
+ */
+async function typeAndAdd(frame: FrameLocator, text: string): Promise<void> {
+  const fields = frame.locator('input[type="text"]:visible, input:not([type]):visible, textarea:visible')
+  if (!(await fields.count())) {
+    await clickButton(frame, /^(\+\s*)?(add|new)\b|^\+$/i)
+    await fields.first().waitFor({ timeout: 5_000 }).catch(() => {})
+  }
+  const field = fields.first()
+  await field.fill(text, { timeout: 10_000 })
+  await field.press('Enter')
+  await new Promise(r => setTimeout(r, 600))
+  const listed = (await bodyText(frame)).split(text).length - 1
+  if (listed < 1 || (await field.inputValue().catch(() => '')) === text) {
+    // The form's own Add or Save button (in a dialog, the last one on the page)
+    const button = frame.getByRole('button', { name: /^(\+\s*)?(add|save|create)\b|^\+$/i }).last()
+    if (await button.isVisible().catch(() => false)) await button.click({ timeout: 5_000 }).catch(() => {})
+  }
+}
+
+/** Picks an option named `name`: a button, tab, radio, option in a select, or a label. Returns how. */
+async function choose(frame: FrameLocator, name: RegExp): Promise<string | undefined> {
+  for (const role of ['button', 'tab', 'radio', 'option', 'menuitemradio'] as const) {
+    const target = frame.getByRole(role, { name }).first()
+    if (await target.isVisible().catch(() => false)) {
+      if (role === 'option') break
+      await target.click({ timeout: 5_000 }).catch(() => {})
+      return role
+    }
+  }
+  const selects = frame.locator('select')
+  for (let i = 0; i < await selects.count(); i++) {
+    const options = await selects.nth(i).locator('option').allInnerTexts()
+    const match = options.find(o => name.test(o.trim()))
+    if (match) {
+      await selects.nth(i).selectOption({ label: match })
+      return 'select'
+    }
+  }
+  const label = frame.getByText(name).first()
+  if (await label.isVisible().catch(() => false)) {
+    await label.click({ timeout: 5_000 }).catch(() => {})
+    return 'text'
+  }
+  return undefined
+}
+
+/**
+ * Cancels every request of the app's own session that would leave this machine, and records each
+ * http(s)/ws(s) request with the frame that made it (as ART-60's test does). The model is reached
+ * by the agent through the test's proxy on localhost, not through this session, so the whole run
+ * is offline except for the model provider.
+ */
+async function watchNetwork(app: ElectronApplication): Promise<void> {
+  await app.evaluate(({ session }) => {
+    const g = globalThis as unknown as { __art75?: Array<{ url: string; frame: string; cancelled: boolean }> }
+    g.__art75 = []
+    session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
+      let outside = false
+      try {
+        const url = new URL(details.url)
+        outside = /^(https?|wss?|ftp):$/.test(url.protocol) && !/^(localhost|127(?:\.\d{1,3}){3}|\[::1\])$/i.test(url.hostname)
+      } catch {
+        // Not a URL: let it through as the app would
+      }
+      if (/^(https?|wss?|ftp):/i.test(details.url)) {
+        let frame = ''
+        try { frame = details.frame?.name ?? '' } catch { /* the frame went away */ }
+        g.__art75!.push({ url: details.url, frame, cancelled: outside })
+      }
+      callback({ cancel: outside })
+    })
+  })
+  // The log works: a request the app window makes to the network is seen, and cancelled
+  const window = await app.firstWindow()
+  await window.evaluate(() => fetch('https://example.com/art75-network-probe').catch(() => undefined))
+  await expect.poll(async () => (await networkSeen(app)).some(r => r.url.includes('art75-network-probe') && r.cancelled), { timeout: 10_000 }).toBe(true)
+}
+
+const networkSeen = (app: ElectronApplication) =>
+  app.evaluate(() => [...((globalThis as unknown as { __art75?: Array<{ url: string; frame: string; cancelled: boolean }> }).__art75 ?? [])])
 
 for (const item of TYPE_CASES) {
   test(`live type: ${item.id}`, async ({ launch, profile }) => {
     test.skip(!process.env.DEEPSEEK_API_KEY, 'needs DEEPSEEK_API_KEY')
-    test.skip(!wanted(`type:${item.id}`) && !wanted('types'), 'not selected')
+    test.skip(!wanted(`type:${item.id}`) && !wanted('types') && !(item.types.includes('app') && wanted('apps')), 'not selected')
     test.setTimeout(900_000)
     const { app, window, pageErrors, proxy, ws } = await startLive(launch)
+    // App cases run with the network blocked except the model provider, and the request log kept (ART-75)
+    const isApp = item.types.includes('app')
+    if (isApp) await watchNetwork(app)
     let done = false
     try {
       const started = Date.now()
@@ -306,7 +484,7 @@ for (const item of TYPE_CASES) {
       }
       if (!artifacts.length) {
         record({ ...base, pass: false, verdict: 'no artifact', callArgs: proxy.toolCalls().map(c => `${c.name}: ${JSON.stringify(c.arguments).slice(0, 240)}`) })
-        await window.screenshot({ path: join(SHOTS, `type-${item.id}-chat.png`) })
+        await window.screenshot({ path: join(SHOTS, `type-${item.id}-chat${test.info().repeatEachIndex ? `-r${test.info().repeatEachIndex}` : ''}.png`) })
         expect(artifacts.length, `${item.id}: no artifact was made`).toBeGreaterThan(0)
         return
       }
@@ -315,7 +493,7 @@ for (const item of TYPE_CASES) {
       const text = textOf(ws, artifact.id, version.content)
       const render = version.meta.check?.render
       // The chat with its card
-      await window.screenshot({ path: join(SHOTS, `type-${item.id}-chat.png`) })
+      await window.screenshot({ path: join(SHOTS, `type-${item.id}-chat${test.info().repeatEachIndex ? `-r${test.info().repeatEachIndex}` : ''}.png`) })
       // The viewer in light and dark
       const view = await openArtifactPage(window, artifact.id)
       await expect(view.getByTestId('artifact-content')).toBeVisible({ timeout: 30_000 }).catch(() => {})
@@ -323,14 +501,32 @@ for (const item of TYPE_CASES) {
       const invalid = await view.locator('[data-state="invalid"]').count()
       // A fact counts when the content has it or the viewer shows it (a dashboard tile may sum a table: 12,480)
       const shown = await view.getByTestId('artifact-content').innerText({ timeout: 5_000 }).catch(() => '')
-      const missing = missingFacts(`${text} ${shown}`, item.facts)
-      await shotsLightDark(app, window, `type-${item.id}-viewer`)
+      // An app draws in its frame: what the frame shows counts too, and the frame is where the test acts
+      const frameShown = isApp ? await (async () => {
+        await expect(view.locator(APP_FRAME)).toHaveCount(1, { timeout: 30_000 }).catch(() => {})
+        await expect(appFrameIn(view).locator('body')).not.toBeEmpty({ timeout: 30_000 }).catch(() => {})
+        await window.waitForTimeout(1500)
+        return bodyText(appFrameIn(view))
+      })() : ''
+      const missing = missingFacts(`${text} ${shown} ${frameShown}`, item.facts)
+      await shotsLightDark(app, window, `type-${item.id}-viewer${test.info().repeatEachIndex ? `-r${test.info().repeatEachIndex}` : ''}`)
+      let interaction: Interaction | undefined
+      if (item.interact) {
+        interaction = await item.interact(appFrameIn(view)).catch(error => ({ ok: false, did: `threw: ${String(error).slice(0, 300)}` }))
+        await window.screenshot({ path: join(SHOTS, `type-${item.id}-after${test.info().repeatEachIndex ? `-r${test.info().repeatEachIndex}` : ''}.png`) })
+      }
+      const appErrors = isApp ? await view.getByTestId('artifact-app-error').allInnerTexts().catch(() => []) : []
       const exports = await exportAll(window, ws, profile.home, artifact.id, artifact.type, item.facts)
       writeFileSync(join(SHOTS, `type-${item.id}${test.info().repeatEachIndex ? `-r${test.info().repeatEachIndex}` : ''}.content.txt`), version.content)
+      const network = isApp ? await networkSeen(app) : []
+      const fromFrames = network.filter(r => r.frame.startsWith('nexgile-artifact-'))
       const pass = item.types.includes(artifact.type) && missing.length === 0 && stateCards.length === 0 && invalid === 0 && exports.every(e => e.ok) && pageErrors.length === 0
+        && (!interaction || interaction.ok) && appErrors.length === 0 && fromFrames.length === 0
       record({
         ...base,
         pass,
+        ...(interaction ? { interaction } : {}),
+        ...(isApp ? { appErrors, network: { requests: network.length, outside: network.filter(r => r.cancelled).map(r => `${r.frame || 'app'}: ${r.url}`).slice(0, 20), fromFrames: fromFrames.map(r => r.url) } } : {}),
         type: artifact.type,
         typeOk: item.types.includes(artifact.type),
         missing,
@@ -347,6 +543,9 @@ for (const item of TYPE_CASES) {
       expect.soft(invalid, `${item.id}: drawn as invalid`).toBe(0)
       expect.soft(exports.filter(e => !e.ok), `${item.id}: exports that failed`).toEqual([])
       expect.soft(pageErrors).toEqual([])
+      if (interaction) expect.soft(interaction.ok, `${item.id}: ${interaction.did}`).toBe(true)
+      expect.soft(appErrors, `${item.id}: the app stopped with an error`).toEqual([])
+      expect.soft(fromFrames.map(r => r.url), `${item.id}: requests from the artifact frame`).toEqual([])
     } finally {
       done = true
       await proxy.close()
@@ -576,6 +775,171 @@ test('live scheduled: a scheduled run makes an artifact filed under Scheduled', 
     expect(artifact.provenance.place).toBe('scheduled')
     expect.soft(hasTab, 'the gallery filters by A scheduled task').toBeGreaterThan(0)
     expect.soft(listed, 'listed under Scheduled').toBeGreaterThan(0)
+    expect.soft(pageErrors).toEqual([])
+  } finally {
+    await proxy.close()
+  }
+})
+
+// ─── Apps in a project and in a scheduled run (ART-75, #317) ─────────────────
+
+/** Opens the app in the full viewer and reads what its frame shows, and any runtime error. */
+async function appShows(window: Page, id: string): Promise<{ text: string; appErrors: string[] }> {
+  const view = await openArtifactPage(window, id)
+  await expect(view.locator(APP_FRAME)).toHaveCount(1, { timeout: 30_000 }).catch(() => {})
+  await expect(appFrameIn(view).locator('body')).not.toBeEmpty({ timeout: 30_000 }).catch(() => {})
+  await window.waitForTimeout(1500)
+  return { text: await bodyText(appFrameIn(view)), appErrors: await view.getByTestId('artifact-app-error').allInnerTexts().catch(() => []) }
+}
+
+/** The explicit request is the one the acceptance counts; the plain one is what a person may type, kept as an observation. */
+const PROJECT_APP_CASES = [
+  { id: 'project-chat-app', prompt: 'Make us a class booking app as an app artifact (not a code project): Brightside Gym classes Spin (Monday 7am, 12 places), Yoga (Wednesday 6pm, 20 places) and HIIT (Friday 7am, 15 places). I can book a place, and the places left go down.' },
+  { id: 'project-chat-app-plain', prompt: 'Build us a class booking app for Brightside Gym: classes Spin (Monday 7am, 12 places), Yoga (Wednesday 6pm, 20 places) and HIIT (Friday 7am, 15 places). I can book a place, and the places left go down.' },
+]
+
+for (const item of PROJECT_APP_CASES) test(`live ${item.id}: an app asked for in a project chat is the project's, is built and runs`, async ({ launch }) => {
+  test.skip(!process.env.DEEPSEEK_API_KEY, 'needs DEEPSEEK_API_KEY')
+  test.skip(!wanted(item.id) && !wanted('apps'), 'not selected')
+  test.setTimeout(1_200_000)
+  const { app, window, pageErrors, proxy, ws } = await startLive(launch)
+  await watchNetwork(app)
+  const sfx = test.info().repeatEachIndex ? `-r${test.info().repeatEachIndex}` : ''
+  try {
+    const project = await makeProject(window, ws, 'Brightside Gym')
+    await navigateTo(window, `projects/project/${project.slug}`)
+    await expect(window.getByTestId('project-chat')).toBeVisible({ timeout: 30_000 })
+    const input = window.getByTestId('project-chat-input')
+    await input.fill(item.prompt)
+    await input.press('Enter')
+    // Until an artifact is made, or the model has had no request for 2 minutes (the coordinator
+    // answered without one, or waits on the person)
+    await expect.poll(() => proxy.requests.length, { timeout: 120_000 }).toBeGreaterThan(0)
+    const end = Date.now() + 900_000
+    let count = proxy.requests.length
+    let since = Date.now()
+    while (Date.now() < end && !(await listArtifactsViaRpc(window, ws)).length) {
+      await window.waitForTimeout(5_000)
+      if (proxy.requests.length !== count) { count = proxy.requests.length; since = Date.now() }
+      else if (Date.now() - since >= 120_000) break
+    }
+    // Let the thread report (or the coordinator reply) land
+    await idleFor(proxy, 30_000, 300_000)
+    const artifacts = await listArtifactsViaRpc(window, ws)
+    if (!artifacts.length) {
+      await window.screenshot({ path: join(SHOTS, `${item.id}-1-chat${sfx}.png`) })
+      record({ case: item.id, repeat: test.info().repeatEachIndex, pass: false, verdict: 'no artifact', calls: toolNames(proxy), transcript: await turnTranscript(window).catch(() => []), coordinatorSaid: (await window.getByTestId('project-chat').innerText().catch(() => '')).slice(-1500) })
+      expect(artifacts.length, `${item.id}: no artifact was made`).toBeGreaterThan(0)
+      return
+    }
+    const artifact = artifacts.find(a => a.type === 'app') ?? artifacts[0]!
+    const version = readVersionFromDisk(ws, artifact.id)
+    const built = existsSync(join(ws.rootPath, 'artifacts', artifact.id, 'built', `v${artifact.currentVersion}.html`))
+    const cardsInChat = await window.getByTestId('artifact-card').count()
+    await window.screenshot({ path: join(SHOTS, `${item.id}-1-chat${sfx}.png`) })
+    await openProjectPanel(window, 'artifacts').catch(() => {})
+    await window.waitForTimeout(1500)
+    const panelCards = await window.getByTestId('artifacts-panel').getByTestId('artifact-gallery-card').count().catch(() => -1)
+    await window.screenshot({ path: join(SHOTS, `${item.id}-2-panel${sfx}.png`) })
+    const shown = artifact.type === 'app' ? await appShows(window, artifact.id) : { text: '', appErrors: [] }
+    await window.screenshot({ path: join(SHOTS, `${item.id}-3-viewer${sfx}.png`) })
+    const missing = missingFacts(`${version.content} ${shown.text}`, ['Spin', 'Yoga', 'HIIT'])
+    const network = await networkSeen(app)
+    const fromFrames = network.filter(r => r.frame.startsWith('nexgile-artifact-'))
+    writeFileSync(join(SHOTS, `${item.id}${sfx}.content.txt`), version.content)
+    const pass = artifact.type === 'app' && built && ['project-chat', 'thread'].includes(artifact.provenance.place) && artifact.provenance.projectId === project.id
+      && missing.length === 0 && shown.appErrors.length === 0 && fromFrames.length === 0 && pageErrors.length === 0
+    record({
+      case: item.id, repeat: test.info().repeatEachIndex, pass,
+      artifacts: artifacts.map(a => ({ id: a.id, type: a.type, name: a.name, place: a.provenance.place, projectId: a.provenance.projectId, threadId: a.provenance.threadId, owner: a.owner.kind })),
+      type: artifact.type, typeOk: artifact.type === 'app', built, projectId: project.id, missing, cardsInChat, panelCards,
+      appErrors: shown.appErrors, shownText: shown.text.slice(0, 400),
+      network: { requests: network.length, outside: network.filter(r => r.cancelled).map(r => `${r.frame || 'app'}: ${r.url}`).slice(0, 20), fromFrames: fromFrames.map(r => r.url) },
+      calls: toolNames(proxy),
+      pageErrors: pageErrors.map(e => String(e).slice(0, 200)),
+    })
+    expect.soft(artifact.type, 'an app').toBe('app')
+    expect.soft(built, 'its built page is kept').toBe(true)
+    expect(['project-chat', 'thread']).toContain(artifact.provenance.place)
+    expect(artifact.provenance.projectId).toBe(project.id)
+    expect.soft(missing, 'facts missing').toEqual([])
+    expect.soft(cardsInChat, 'a card in the project chat').toBeGreaterThan(0)
+    expect.soft(panelCards, 'listed in the project Artifacts panel').toBeGreaterThan(0)
+    expect.soft(shown.appErrors, 'the app stopped with an error').toEqual([])
+    expect.soft(fromFrames.map(r => r.url), 'requests from the artifact frame').toEqual([])
+    expect.soft(pageErrors).toEqual([])
+  } finally {
+    await proxy.close()
+  }
+})
+
+test('live scheduled-app: a scheduled run makes an app, built, filed under Scheduled', async ({ launch }) => {
+  test.skip(!process.env.DEEPSEEK_API_KEY, 'needs DEEPSEEK_API_KEY')
+  test.skip(!wanted('scheduled-app') && !wanted('apps'), 'not selected')
+  test.setTimeout(900_000)
+  const sfx = test.info().repeatEachIndex ? `-r${test.info().repeatEachIndex}` : ''
+  const apiKey = process.env.DEEPSEEK_API_KEY!
+  const proxy = await startRealModelProxy({ apiKey })
+  try {
+    const first = await launch()
+    await setUpFakeModel(first.window, proxy, DEEPSEEK_MODEL)
+    const ws = await currentWorkspace(first.window)
+    await first.app.close()
+    writeFileSync(join(ws.rootPath, 'automations.json'), JSON.stringify({
+      version: 2,
+      automations: {
+        SchedulerTick: [{ name: 'Stand-up timer', cron: '* * * * *', permissionMode: 'allow-all', actions: [{ type: 'prompt', prompt: 'Build an app artifact named "Stand-up timer": a 15-minute countdown for our daily stand-up with Start, Pause and Reset buttons, and the speakers Ana, Ben and Chloe, each with a 3-minute turn.' }] }],
+      },
+    }, null, 2))
+    const { app, window, pageErrors } = await launch()
+    await watchNetwork(app)
+    await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.setSize(1440, 960) })
+    await expect.poll(async () => (await listArtifactsViaRpc(window, ws)).length, { timeout: 600_000, intervals: [5000] }).toBeGreaterThan(0)
+    // Stop further runs
+    writeFileSync(join(ws.rootPath, 'automations.json'), JSON.stringify({ version: 2, automations: {} }, null, 2))
+    // Let the run finish (a fix pass may follow the first save)
+    await idleFor(proxy, 30_000, 300_000)
+    const artifacts = await listArtifactsViaRpc(window, ws)
+    const artifact = artifacts.find(a => a.type === 'app') ?? artifacts[0]!
+    const version = readVersionFromDisk(ws, artifact.id)
+    const built = existsSync(join(ws.rootPath, 'artifacts', artifact.id, 'built', `v${artifact.currentVersion}.html`))
+    await navigateTo(window, 'artifacts')
+    await window.waitForTimeout(1500)
+    await window.getByTestId('artifacts-gallery-filter').click()
+    await window.getByRole('menuitem', { name: /^Made in/ }).click()
+    const option = window.getByRole('menuitemcheckbox', { name: 'A scheduled task' })
+    await option.waitFor({ timeout: 5000 }).catch(() => {})
+    const hasTab = await option.count()
+    if (hasTab) await option.click()
+    await window.keyboard.press('Escape')
+    await window.keyboard.press('Escape')
+    await window.waitForTimeout(1000)
+    const listed = await window.getByTestId('artifacts-gallery-item').count()
+    await window.screenshot({ path: join(SHOTS, `scheduled-app-1-gallery${sfx}.png`) })
+    const shown = artifact.type === 'app' ? await appShows(window, artifact.id) : { text: '', appErrors: [] }
+    await window.screenshot({ path: join(SHOTS, `scheduled-app-2-viewer${sfx}.png`) })
+    const missing = missingFacts(`${version.content} ${shown.text}`, ['Ana', 'Ben', 'Chloe'])
+    const network = await networkSeen(app)
+    const fromFrames = network.filter(r => r.frame.startsWith('nexgile-artifact-'))
+    writeFileSync(join(SHOTS, `scheduled-app${sfx}.content.txt`), version.content)
+    const pass = artifact.type === 'app' && built && artifact.provenance.place === 'scheduled' && listed > 0
+      && missing.length === 0 && shown.appErrors.length === 0 && fromFrames.length === 0 && pageErrors.length === 0
+    record({
+      case: 'scheduled-app', repeat: test.info().repeatEachIndex, pass,
+      artifacts: artifacts.map(a => ({ id: a.id, type: a.type, name: a.name, place: a.provenance.place, runId: a.provenance.runId, owner: a.owner.kind })),
+      type: artifact.type, typeOk: artifact.type === 'app', built, missing, scheduledTab: hasTab, listedUnderTab: listed,
+      appErrors: shown.appErrors, shownText: shown.text.slice(0, 400),
+      network: { requests: network.length, outside: network.filter(r => r.cancelled).map(r => `${r.frame || 'app'}: ${r.url}`).slice(0, 20), fromFrames: fromFrames.map(r => r.url) },
+      calls: toolNames(proxy),
+      pageErrors: pageErrors.map(e => String(e).slice(0, 200)),
+    })
+    expect.soft(artifact.type, 'an app').toBe('app')
+    expect.soft(built, 'its built page is kept').toBe(true)
+    expect(artifact.provenance.place).toBe('scheduled')
+    expect.soft(listed, 'listed under Scheduled').toBeGreaterThan(0)
+    expect.soft(missing, 'facts missing').toEqual([])
+    expect.soft(shown.appErrors, 'the app stopped with an error').toEqual([])
+    expect.soft(fromFrames.map(r => r.url), 'requests from the artifact frame').toEqual([])
     expect.soft(pageErrors).toEqual([])
   } finally {
     await proxy.close()
