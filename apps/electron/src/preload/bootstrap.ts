@@ -327,6 +327,8 @@ async function runSourceOAuth(args: SourceOAuthArgs, signal: AbortSignal): Promi
 }
 
 // Direct IPC (not WS RPC) to the main process
+;(api as ElectronAPI).showBrowserPanelMenu = (x, y, hasTab, hasUrl) =>
+  ipcRenderer.invoke('browser:panel-menu', x, y, hasTab, hasUrl)
 ;(api as ElectronAPI).removeWorkspace = (workspaceId: string) => ipcRenderer.invoke('workspace:remove', workspaceId)
 ;(api as ElectronAPI).getDefaultZoomLevel = () => ipcRenderer.invoke('zoom:getDefault')
 ;(api as ElectronAPI).setDefaultZoomLevel = (level: number) => ipcRenderer.invoke('zoom:setDefault', level)

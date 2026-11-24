@@ -1,5 +1,6 @@
 import { expect, test } from './support/fixtures'
 import { agentTurnRequests, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
+import { sendPrompt, setUpFakeModel, startNewSession } from './support/chat'
 
 // KR-127 (issue #61): an "Auto" choice in the model picker picks the model for each request
 // from the models of the session's connection, and the transcript shows which one it picked.
@@ -22,6 +23,73 @@ test.beforeEach(async () => {
 
 test.afterEach(async () => {
   await llm.close()
+})
+
+test('a long model list uses the same single-line rows in the active connection and another API key', async ({ launch }) => {
+  const { window } = await launch()
+  await setUpFakeModel(window, llm, STRONG)
+  const slug = await window.evaluate(async () => {
+    const api = globalThis.window.electronAPI
+    const [connection] = await api.listLlmConnections()
+    if (!connection) throw new Error('Missing test connection')
+    const models = Array.from({ length: 50 }, (_, index) => ({
+      id: `model-${index}`, name: `Model ${index}`, shortName: `Model ${index}`,
+      description: 'Provided by the test API connection', provider: 'pi' as const, contextWindow: 128_000,
+    }))
+    await api.saveLlmConnection({ ...connection, models, defaultModel: models[0]!.id })
+    await api.setModelChoice({ llmConnection: connection.slug, model: models[0]!.id, thinkingLevel: 'medium' })
+    return connection.slug
+  })
+  await window.reload()
+  await startNewSession(window)
+  const chip = window.getByRole('button', { name: /^Model 0\b/i })
+  const first = window.getByRole('menuitem', { name: /^Model 0\b/ })
+  const last = window.getByRole('menuitem', { name: /^Model 49\b/ })
+  const checkList = async () => {
+    await expect(first).toBeVisible()
+    await expect(first).toHaveText('Model 0')
+    await expect(window.getByText('Provided by the test API connection')).toHaveCount(0)
+    const second = window.getByRole('menuitem', { name: /^Model 1\b/ })
+    const firstBox = (await first.boundingBox())!
+    const secondBox = (await second.boundingBox())!
+    expect(secondBox.y).toBeGreaterThanOrEqual(firstBox.y + firstBox.height - 1)
+    const auto = window.getByRole('menuitem', { name: /^Auto Picks a model/ })
+    const autoBox = (await auto.boundingBox())!
+    await last.scrollIntoViewIfNeeded()
+    await expect(last).toBeInViewport()
+    await expect(first).not.toBeInViewport()
+    await expect(auto).toBeInViewport()
+    expect((await auto.boundingBox())!.y).toBeCloseTo(autoBox.y, 0)
+    return first.evaluate(row => {
+      if (!(row instanceof HTMLElement)) throw new Error('Expected an HTML menu item')
+      return row.offsetHeight
+    })
+  }
+  await chip.click()
+  await first.locator('xpath=ancestor::*[@role="menu"][1]').screenshot({ path: test.info().outputPath('model-list.png') })
+  const rowHeight = await checkList()
+  await window.keyboard.press('Escape')
+
+  await window.evaluate(async (slug) => {
+    const copy = await globalThis.window.electronAPI.duplicateLlmConnection(slug, 'Second API key')
+    if (!copy.success) throw new Error(copy.error)
+  }, slug)
+  await window.reload()
+  await startNewSession(window)
+  await chip.click()
+  await window.getByRole('menuitem', { name: /Second API key/ }).hover()
+  expect(await checkList()).toBe(rowHeight)
+  await last.click()
+  const selectedChip = window.getByRole('button', { name: /^Model 49\b/i })
+  await expect(selectedChip).toBeVisible()
+  await sendPrompt(window, 'Check the active connection')
+  await expect(transcriptMessage(window, REPLY)).toBeVisible()
+  await selectedChip.click()
+  const heading = window.getByText('Using Second API key', { exact: true })
+  await expect(heading).toBeVisible()
+  const headingBox = (await heading.boundingBox())!
+  await checkList()
+  expect((await heading.boundingBox())!.y).toBeCloseTo(headingBox.y, 0)
 })
 
 test('KR-127: Auto routes a simple question to the fast model and coding work to the strongest, and shows each pick', async ({ launch }) => {

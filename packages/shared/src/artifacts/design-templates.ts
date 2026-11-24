@@ -47,7 +47,10 @@ export interface DesignTemplate {
   /** The name shown in the gallery. */
   name: string
   category: DesignTemplateCategory
-  /** The style the file links (`kit:styles/<style>.css`). Any other style works with the same markup. */
+  /**
+   * The style the file is shown in (`kit:styles/<style>.css`). Only an example: the page takes the style
+   * that suits its own subject, and any of the twelve works with the same markup.
+   */
   style: DesignStyleId
   /** What it is for, in a few words. */
   useFor: string
@@ -103,7 +106,7 @@ export function designTemplatesCatalogMarkdown(): string {
       t => `| ${category.label} | \`${t.id}\` | ${t.useFor} | \`${t.style}\` | ${t.layout} |`,
     ),
   )
-  return ['| Category | Template | Use it for | Style | Layout |', '| --- | --- | --- | --- | --- |', ...rows].join('\n')
+  return ['| Category | Template | Use it for | Shown in | Layout |', '| --- | --- | --- | --- | --- |', ...rows].join('\n')
 }
 
 /** Where the catalog file lives beside the templates (`~/.nexgile/docs/artifact-templates/catalog.json`). */

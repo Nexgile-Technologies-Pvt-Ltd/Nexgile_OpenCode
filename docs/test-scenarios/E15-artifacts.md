@@ -1783,6 +1783,36 @@ What the runs showed: on main the deck is a designed split title slide where the
 - `packages/shared/src/artifacts/__tests__/page-types.test.ts`
 - `apps/electron/e2e/artifacts-app-type.e2e.ts`
 
+## #310 [ART-68] Show app artifacts: viewer, side panel, chat card, gallery thumbnail, a Code tab and a runtime error state
+
+**Status:** open (epic #301, wave 2, lane B). Run on Linux only (no CI: the organisation's Actions billing).
+
+**What is on the branch:** RPC `artifacts:getPage` (`electronAPI.getArtifactPage`) gives the page a version shows: an app's built page (`readArtifactPageContent`, built again when missing) or an html version's content; `{ ok: false, problem }` otherwise (`ArtifactPageResult`, `page-types.ts`). The renderer `AppArtifactRenderer` (apps/electron `renderers/`, registered for `app` with Download as `.tsx`) reads it and hands it to `HtmlArtifactRenderer` with `pageRecord={false}`, so the sandbox, the ART-60 policy, the theme signal, the capability bridge and the form state kept across versions are html's code; the page on screen stays until the next version's is read. A message `nexgile-app-error/v1` from its own frame (`appPageErrorOf`; the source is checked against the box's iframes) shows the error state above the frame (`artifact-app-error`, role alert): the message, **Ask to fix** (the ART-49 RPC with a new selection kind `error`, guard `whole`: nothing held, the turn note `<app_error>` as data with the rule to fix the cause; the coordinator gets the same in words), **Run again** (the frame starts over) and Dismiss; never on a card. A version with no page shows the invalid state with the reason and the TSX. The viewer's header has **Preview / Code** for an app (`artifactSourceLanguage`; icons in the side panel): Code draws the TSX with the code renderer in `tsx`. A Save of the person's edited TSX that does not build keeps the editor and shows the build errors under the edit bar (`artifact-edit-error`); no version is written. `app` is still not a Make something new tile (as the issue says).
+
+| ID | Acceptance criterion or corner | Test |
+|---|---|---|
+| 310.1 | A fixture app opens in the side panel, the chat card and the full viewer from its built page (never its TSX), sandboxed `allow-scripts allow-forms`, and runs | ✅ e2e `artifacts-app-viewer.e2e.ts` |
+| 310.2 | Preview and Code switch (Code: TSX highlighted as tsx); Copy and Download give the `.tsx` source | ✅ e2e `artifacts-app-viewer.e2e.ts`; unit `artifact-view-model.test.ts` › gives an app the Preview / Code switch |
+| 310.3 | An app that throws on a button click shows the error state with the message and Ask to fix; Ask to fix sends a message naming the error, with `<app_error>` in its turn; Run again clears it | ✅ e2e `artifacts-app-viewer.e2e.ts` |
+| 310.4 | Typed form state survives a new version, as for html | ✅ e2e `artifacts-app-viewer.e2e.ts` (the html case stays in `artifacts-editing.e2e.ts`) |
+| 310.5 | The gallery card's thumbnail is captured from the built page | ✅ e2e `artifacts-app-viewer.e2e.ts` (thumbnail of v2, `data-preview="thumbnail"`) |
+| 310.6 | `artifacts:getPage`: an app's built page, an html version's content, `not_a_page` for a doc, a missing page built again, `not_built` when it cannot be | ✅ unit `artifacts-app-page.test.ts` |
+| 310.7 | Ask to fix goes to the owning chat (note, no part held) and the coordinator (fix rule, not the part rule); refused for an html artifact | ✅ unit `artifacts-app-page.test.ts`, `selection.test.ts` › Ask to fix: an app error |
+| 310.8 | Only `nexgile-app-error/v1` with a text is read; the viewer's type equals the page's (`APP_ERROR_MESSAGE_TYPE`) | ✅ unit `page-types.test.ts` › the error an app page posts; `artifacts-app-page.test.ts` |
+| 310.9 | Accessible names on the switch and the error state; axe finds nothing serious in light and dark | ✅ e2e `accessibility.e2e.ts` (viewer, Code, runtime error) and `artifacts-app-viewer.e2e.ts` (panel, viewer, light and dark) |
+| 310.10 | Light and dark screenshots of the viewer, the side panel and the card | On the PR (from `E2E_SCREENSHOT_DIR` of `artifacts-app-viewer.e2e.ts`) |
+| 310.11 | Edit opens the TSX; a Save that does not build shows the errors inline (line and column) and writes no version | ✅ e2e `artifacts-app-viewer.e2e.ts` |
+| 310.12 | macOS and Windows | Not run (no CI) |
+
+**Tests that name this issue**
+
+- `apps/electron/e2e/artifacts-app-viewer.e2e.ts`
+- `apps/electron/e2e/accessibility.e2e.ts`
+- `packages/server-core/src/handlers/rpc/artifacts-app-page.test.ts`
+- `packages/shared/src/artifacts/__tests__/selection.test.ts`
+- `packages/shared/src/artifacts/__tests__/page-types.test.ts`
+- `apps/electron/src/renderer/components/artifacts/__tests__/artifact-view-model.test.ts`
+
 ## #311 [ART-69] `@nexgile/ui`: React components for app artifacts, themed by the twelve design styles
 
 **Status:** open (epic #301). The components live in `packages/ui/src/artifact-app-ui/` and ship as `kit:app/nexgile-ui.mjs` (with `kit:app/nexgile-ui.d.ts`), built by `scripts/artifact-kit-app.ts` like the other app modules and pinned in the manifest. An app imports them as `@nexgile/ui` (`artifactKitAppModuleOf`); they draw the `kit:ui.css` classes, so every design style themes them in light and dark. Recharts stays its own module (`kit:app/recharts.mjs`). `kit:ui.css` gains `ui-popover` and `ui-chart-tip`.
@@ -1810,6 +1840,54 @@ What the runs showed: on main the deck is a designed split title slide where the
 - `packages/ui/src/artifact-app-ui/__tests__/module.test.ts`
 - `apps/electron/e2e/artifacts-app-ui.e2e.ts`
 - `packages/shared/src/artifacts/__tests__/kit-files.test.ts`
+
+## #312 [ART-70] App artifacts keep data: hooks over page capabilities, and rows for apps
+
+**Status:** open (epic #301, wave 3, lane A). Linux only.
+
+**What is on the branch:** `@nexgile/artifact` is a kit module built from `packages/ui/src/artifact-app-hooks/` into `kit:app/nexgile-artifact.mjs` (4.1 KB, imports only `react`) with `kit:app/nexgile-artifact.d.ts`, pinned in the manifest like `@nexgile/ui`. Hooks: `useRows(collection)` (`{ rows, loading, error, readOnly, add, set, update, remove }` over `nexgile.db.watch` and the db writes), `useRow(collection, id)`, `useDownload()` (`{ offer, busy, error }`), `useProjectFiles()` (`{ list, read, readText, available, error }`) and `useCapabilityError()` (`{ code, message, capability, clear }`, the app's last refusal; a closed Save dialog is not kept). They read `window.nexgile` when they run, never at load; writes resolve to `null`/`false` instead of rejecting (an unhandled rejection would show the app's error panel). The compiler (`app-build.ts`) declares the page's `nexgile-capabilities` meta from the hooks the source imports (`appCapabilitiesOf` in `app-source.ts`: `useRows`/`useRow` → `db`, `useDownload` → `downloads`, `useProjectFiles` → `files`; a namespace import or `export *` → all three; only when the build kept the module). `artifact.publish` from an app is refused `unavailable`, pointing at rows. `read_rows`/`write_rows` already took page types (ART-65); their descriptions now name apps. The render check reads the built page, so its rows-on-load note (ART-46) applies to apps with `db`; #315 installs the check's stub for every app page.
+
+| ID | Acceptance criterion or corner | Test |
+|---|---|---|
+| 312.1 | e2e: a to-do app with `useRows` asks once at the first write, keeps rows across reload, shows rows written by `write_rows` | ✅ e2e `artifacts-app-data.e2e.ts` (fixture `fixtures/artifacts/app-todo.tsx`; passed on Linux with #310's viewer branch merged locally, since it needs that viewer; Don't allow is set through `setArtifactCapabilityGrant` because the viewer shows no Permissions tab for apps yet) |
+| 312.2 | e2e: `useDownload` offers a CSV; `useProjectFiles` lists the folder and never returns `.env` or `keys/` | ✅ e2e `artifacts-app-data.e2e.ts` (CSV saved through the Save dialog; listing has `README.md`, no `.env`, nothing under `keys/`); unit `app-capabilities.test.ts` › refuses artifact.publish with a pointer to rows, and lists files without secrets |
+| 312.3 | Unit: each hook in a page with no `window.nexgile` returns its read-only state | ✅ unit `packages/ui/src/artifact-app-hooks/__tests__/hooks.test.ts` › gives each hook its read-only state… (Chromium; also a bridge with only `db`, as the render check's stub) |
+| 312.4 | Existing ART-45 and ART-46 tests pass unchanged | ✅ e2e `artifacts-capabilities.e2e.ts` (4 tests, Linux, xvfb); unit `rows.test.ts`, `capabilities.test.ts` |
+| 312.5 | The compiler declares capabilities from the hooks imported; none for an app without hooks or with an unused import | ✅ unit `app-capabilities.test.ts` › appCapabilitiesOf…; › the built page declares what the hooks need |
+| 312.6 | The built app with the viewer's real script, in a sandboxed frame offline: rows drawn, nothing written on load, a write and a rows push redraw it; an export draws the kept rows and says read-only | ✅ unit `app-capabilities.test.ts` › the to-do app in a sandboxed frame… |
+| 312.7 | Server: an app's rows are read unasked, written after one consent; `write_rows`/`read_rows` take it; `artifact.publish` refused `unavailable` naming rows; its export keeps rows read-only | ✅ unit `app-capabilities.test.ts` › an app on the server… |
+| 312.8 | A refusal is the hook's `error` and `useCapabilityError()`; a call that works clears it; a watch the viewer refuses is an error, not loading forever | ✅ unit `hooks.test.ts` › makes a refusal the hook's error…; › shows a watch the viewer refused… |
+| 312.9 | The kit module: in the manifest with its sha256, imports only React, answers `@nexgile/artifact` | ✅ unit `kit-files.test.ts` › the app libraries (six modules) |
+
+**Tests that name this issue**
+
+- `packages/ui/src/artifact-app-hooks/__tests__/hooks.test.ts`
+- `packages/server-core/src/artifacts/__tests__/app-capabilities.test.ts`
+- `packages/shared/src/artifacts/__tests__/kit-files.test.ts`
+- `apps/electron/e2e/artifacts-app-data.e2e.ts`
+
+## #313 [ART-71] Tailwind classes in app artifacts (spike, then build)
+
+**Status:** open (epic #301, wave 3, lane C). Linux only.
+
+**Spike (measured in this container, Tailwind 4.1.18, a 404-line Tailwind-only app):** (a) Tailwind v4's own `compile()` at build time, from the class names in the TSX: 10 to 20 ms per build once warm (40 to 55 ms the first time in a process), 28.9 KB of CSS (4.8 KB gzipped), 32 KB with the reset. (b) A prebuilt subset in the kit: every base utility is 4.6 MB (1.5 MB without the fixed palette); the fixture's own 179 classes with hover, focus-visible, sm, md, lg and dark are 190 KB; and a subset misses every class and arbitrary value it did not ship. Chosen: (a). The `tailwindcss` package is plain JavaScript with no dependencies and is bundled into `app-build-worker.mjs`; Tailwind's native scanner (`@tailwindcss/oxide`) is not used (the compiler reads the candidates from the app's string literals), so nothing is packaged per platform.
+
+**What is on the branch:** shared `artifacts/app-tailwind.ts` (browser-safe): `APP_TAILWIND_COLORS` and the font, radius and shadow values that point Tailwind's theme at the style tokens (`@theme inline reference`, so no theme variable of those names is written), the `dark:` variant (system preference unless `data-theme="light"`, or `data-theme="dark"`), `appTailwindCandidates` (words of string and template literals; text between JSX tags is not read) and `styleTextOf`. server-core `artifacts/app-tailwind.ts` `compileAppTailwind` runs in the compiler's worker after the bundle builds (a fresh compiler per app; Tailwind's theme.css and preflight.css bundled as text; the reset only when the app made a utility, in `@layer base`). `appPageShell` puts the CSS in `<style data-nexgile-tailwind>` after `kit:ui.css`, utilities in no layer so they beat `ui.css` at equal specificity. A Tailwind failure never stops a build (logged, page without its CSS). `scripts/build/app-build-worker.ts` loads `with { type: 'text' }` imports for esbuild.
+
+| ID | Acceptance criterion or corner | Test |
+|---|---|---|
+| 313.1 | Spike write-up with measurements on the PR | PR description; the numbers above |
+| 313.2 | A fixture app styled only with Tailwind classes renders correctly in light and dark and in 3 styles | ✅ unit `app-tailwind.test.ts` › the fixture app drawn in three styles… (Studio, Midnight, Bold × 390/1280 px × light/dark through the render check's measure and lint: no finding; the primary button, card, border, radius, muted text and fonts equal the style's tokens; `dark:`; `p-5` and `mt-3` over `ui.css`; the reset; no network). Fixture `apps/electron/e2e/fixtures/artifacts/app-tailwind.tsx` |
+| 313.3 | Build time added under 1 s for a 400-line app; CSS added under 60 KB | ✅ unit `app-tailwind.test.ts` › compiles a 400-line Tailwind app in under 1000 ms and 60 KB (6 to 9 ms, 28.9 KB here) |
+| 313.4 | An app with no Tailwind class gets no CSS; prose does not turn utilities on | ✅ unit `app-tailwind.test.ts` › adds nothing to an app that uses no Tailwind class; › does not read text between JSX tags |
+| 313.5 | `dark:` follows `data-theme="dark"` as well as the system preference | ✅ unit `app-tailwind.test.ts` › follows data-theme="dark"… |
+| 313.6 | A `</style` from an arbitrary value cannot end the style element | ✅ unit `app-tailwind.test.ts` › keeps a "</style"… |
+| 313.7 | The bundled worker runs Tailwind under plain Node 22 | Checked by hand: `bun scripts/build/app-build-worker.ts <dir>` then a worker started from the `.mjs` under Node 22 built a Tailwind app (6 utilities, 68 ms cold). macOS and Windows not run (no CI) |
+| 313.8 | The guide says when to use Tailwind classes and when `@nexgile/ui` | `resources/docs/artifact-types/app.md` › Tailwind classes |
+
+**Tests that name this issue**
+
+- `packages/server-core/src/artifacts/__tests__/app-tailwind.test.ts`
 
 ## #314 [ART-72] The agent makes apps: the app guide, five starter apps, and when to choose app or html
 
