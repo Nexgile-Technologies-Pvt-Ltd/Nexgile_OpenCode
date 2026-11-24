@@ -116,7 +116,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   )
 
   // The session's browser, docked beside the transcript (desktop only)
-  const browserDockOpen = useAtomValue(browserDockSessionsAtom).has(sessionId) && !isCompactMode
+  const browserDockOpen = useAtomValue(browserDockSessionsAtom).has(sessionId)
   // Expanded pane: the browser takes the whole panel
   const browserDockExpanded = useAtomValue(browserDockTabsAtom)[sessionId]?.expanded ?? false
   const toggleBrowserDock = useSetAtom(toggleBrowserDockAtom)
@@ -650,10 +650,10 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   )
 
   const handleOpenUrl = React.useCallback(
-    (url: string) => {
-      onOpenUrl(url)
+    (url: string, external?: boolean) => {
+      onOpenUrl(url, external, sessionId)
     },
-    [onOpenUrl]
+    [onOpenUrl, sessionId]
   )
 
   // Perf: Mark when data is ready

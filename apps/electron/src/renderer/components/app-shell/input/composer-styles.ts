@@ -34,7 +34,7 @@ export const COMPOSER_LIFT = 'shadow-lift-1'
  * The message box (desktop), the same everywhere (FreeFormInput's chat box, ComposerCard's boxes):
  * one raised card holding "+", the words and Send. Add COMPOSER_LIFT for the box of the panel in use.
  */
-export const COMPOSER_CARD = `flex min-h-0 items-stretch gap-1 rounded-2xl ${COMPOSER_SURFACE} px-1.5`
+export const COMPOSER_CARD = `relative flex min-h-0 items-stretch gap-1 rounded-2xl ${COMPOSER_SURFACE} pl-1.5`
 
 /** "+" and Send in the card: they keep to the words' last line (a 28px button on a 24px line). */
 export const COMPOSER_CARD_EDGE = 'flex shrink-0 items-end pb-[11px]'

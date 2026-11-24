@@ -241,7 +241,7 @@ function BrowserToolbarApp() {
           </div>
         )}
         themeColor={themeColor}
-        urlBarClassName="max-w-[600px]"
+        urlBarClassName={state.docked ? undefined : 'max-w-[600px]'}
         className="titlebar-drag-region bg-background"
       />
     </>

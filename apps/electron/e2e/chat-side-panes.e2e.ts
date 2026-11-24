@@ -5,8 +5,7 @@
  *   column's "Plan" header, as with the other side panes.
  * - The Plan column and the Browser panel resize from their left edge: dragged, with ←/→ on the
  *   edge, back to the default with a double-click; the chat keeps 380px and the width is kept.
- * - While the Browser panel's edge is dragged, its page steps aside (the native view would take the
- *   mouse), and comes back at the new width on release.
+ * - While the Browser panel's edge is dragged, its native page follows the new width.
  */
 import type { ElectronApplication, Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
@@ -112,14 +111,14 @@ test('the Plan column and the Browser panel resize from their edge; the plan has
   expect(await window.evaluate(() => Number.parseFloat(getComputedStyle(document.querySelector('[data-browser-tab-row]')!.parentElement!.parentElement!.parentElement!.querySelector(':scope > [data-panel-header]')!).borderBottomWidth))).toBeGreaterThan(0)
   await window.screenshot({ path: test.info().outputPath('browser-half.png') })
 
-  // Dragged 150px right (over the page): the page steps aside while dragging, the panel narrows
+  // Dragged 150px right over the page: the native view follows before the mouse is released.
   const start = await widthOf(dock)
   await drag(window, browserEdge, 150, false)
-  await expect.poll(async () => Math.max(0, ...await dockedViewWidths(app))).toBe(0)
   await expect.poll(() => widthOf(dock)).toBe(start - 150)
+  await expect.poll(async () => Math.max(0, ...await dockedViewWidths(app))).toBe(await widthOf(area))
   await window.screenshot({ path: test.info().outputPath('browser-dragging.png') })
   await window.mouse.up()
-  // Let go: the page is back, as wide as the panel's browser area
+  // Let go: the new width is kept.
   await expect.poll(async () => Math.max(0, ...await dockedViewWidths(app))).toBe(await widthOf(area))
   expect(await stored(window, 'nexgile.browserDock.width')).toBe(String(start - 150))
   await window.screenshot({ path: test.info().outputPath('browser-narrower.png') })
