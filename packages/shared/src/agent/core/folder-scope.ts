@@ -33,6 +33,7 @@ import { isPathInside, listTrustedFolders, normalizeFolderPath } from '../../con
 import { matchesAllowedWritePath } from '../mode-manager.ts';
 import { shippedModeFiles } from '../../modes/prompt-placeholders.ts';
 import { READ_ONLY_COMMANDS } from './always-ask.ts';
+import { getDangerousSedReason } from '../bash-validator.ts';
 import { collectShellCommands, commandBaseName, isDeviceTarget, shellPathToNative, unwrapCommand } from './shell-commands.ts';
 
 export type ScopeAccess = 'read' | 'write';
@@ -186,7 +187,10 @@ export function shellPaths(command: string, base: string, platform: NodeJS.Platf
     const name = commandBaseName(argv[0]!);
     // An interpreter's inline code or a shell script string is not a path
     if (/^(sh|bash|zsh|dash|eval|python3?|node|bun|deno|ruby|perl|php)$/.test(name) && argv.some(a => a === '-c' || a === '-e')) continue;
-    const readOnly = READ_ONLY_COMMANDS.has(name) && !(name === 'find' && argv.some(a => a === '-delete' || a === '-exec'));
+    // A sed that only prints (no -i, w, e or -f) reads its files: `sed -n 1,60p <file>` outside the
+    // folders asked as "Writes outside the connected folders" in Auto (design eval, 24 Nov)
+    const readOnly = (READ_ONLY_COMMANDS.has(name) && !(name === 'find' && argv.some(a => a === '-delete' || a === '-exec')))
+      || ((name === 'sed' || name === 'gsed') && getDangerousSedReason(argv) === null);
     const copyTarget = name === 'cp' ? copyDestination(argv.slice(1)) : undefined;
     for (const [index, word] of argv.slice(1).entries()) {
       // Only words that look like paths: `src/a.ts`, `~/x`, `/etc/hosts`, `../y`
