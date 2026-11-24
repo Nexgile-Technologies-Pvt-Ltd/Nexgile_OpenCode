@@ -117,6 +117,7 @@
     "./artifacts/kit": "./src/artifacts/kit.ts",
     "./artifacts/render-check": "./src/artifacts/render-check/index.ts",
     "./artifacts/kit-catalog": "./src/artifacts/kit-catalog.ts",
+    "./artifacts/icons": "./src/artifacts/icons.ts",
     "./pages": "./src/pages/index.ts",
     "./pages/types": "./src/pages/types.ts",
     "./pages/data-store": "./src/pages/data-store.ts",

@@ -34,13 +34,13 @@
   <section class="ui-kpis" aria-label="Progress">
     <article class="ui-kpi ui-kpi--ring"><div class="ui-ring" style="--value: 69">69%</div><div class="ui-stack" style="--gap: 4px"><span class="ui-kpi-label">Services migrated</span><span class="ui-kpi-value" style="font-size: 26px">62 of 90</span><span class="ui-kpi-foot">plan for week 14: 60</span></div></article>
     <article class="ui-kpi">
-      <span class="ui-kpi-label">Budget spent</span>
+      <span class="ui-kpi-label"><i data-lucide="wallet" aria-hidden="true"></i> Budget spent</span>
       <span class="ui-kpi-value">$2.4M <small>of $3.1M</small></span>
       <div class="ui-progress" data-tone="warn" style="--value: 77" role="img" aria-label="77% of budget spent at 70% of the timeline"></div>
       <span class="ui-kpi-foot">77% spent at 70% of the timeline</span>
     </article>
     <article class="ui-kpi">
-      <span class="ui-kpi-label">Rollbacks this month</span>
+      <span class="ui-kpi-label"><i data-lucide="undo-2" aria-hidden="true"></i> Rollbacks this month</span>
       <span class="ui-kpi-value">3</span>
       <span class="ui-kpi-foot"><span class="ui-delta" data-trend="down" data-tone="good">2</span> fewer than October</span>
     </article>
@@ -48,7 +48,7 @@
 
   <div class="pair">
     <section class="ui-card" aria-labelledby="ms-title">
-      <h2 class="ui-card-title" id="ms-title">Milestones</h2>
+      <h2 class="ui-card-title" id="ms-title"><i data-lucide="flag" aria-hidden="true"></i> Milestones</h2>
       <ol class="ui-timeline">
         <li data-state="done"><span class="ui-timeline-when">30 Oct · done</span><strong>Storage tier moved</strong></li>
         <li data-state="done"><span class="ui-timeline-when">13 Nov · done</span><strong>Customer API moved, one rollback</strong></li>
@@ -57,7 +57,7 @@
       </ol>
     </section>
     <section class="ui-card" aria-labelledby="risk-title">
-      <h2 class="ui-card-title" id="risk-title">Risks</h2>
+      <h2 class="ui-card-title" id="risk-title"><i data-lucide="triangle-alert" aria-hidden="true"></i> Risks</h2>
       <div class="risk"><span class="ui-badge" data-tone="bad">High</span><strong>The legacy Oracle licence ends 31 December</strong><span class="ui-muted ui-small">If payments slip past 24 Dec we need a one-month extension ($140K). Decision by 1 Dec.</span></div>
       <div class="risk"><span class="ui-badge" data-tone="warn">Medium</span><strong>Two engineers on leave in December</strong><span class="ui-muted ui-small">Cover agreed with the platform team for 14–31 Dec.</span></div>
       <div class="risk"><span class="ui-badge" data-tone="neutral">Low</span><strong>Budget runs 7 points ahead of time</strong><span class="ui-muted ui-small">Front-loaded hardware; forecast still lands at $3.0M.</span></div>
@@ -65,7 +65,7 @@
   </div>
 
   <section class="ui-section--tight" aria-labelledby="own-title" style="padding-block: var(--space-6) var(--space-8)">
-    <h2 class="ui-h4" id="own-title" style="margin-bottom: var(--space-4)">Owners</h2>
+    <h2 class="ui-h4" id="own-title" style="margin-bottom: var(--space-4)"><i data-lucide="users" aria-hidden="true"></i> Owners</h2>
     <div class="ui-grid-auto" style="--min: 220px">
       <div class="ui-card ui-card--flat owner"><span class="ui-avatar">PR</span><div><strong>Priya</strong><p class="ui-muted ui-small">Infrastructure</p></div></div>
       <div class="ui-card ui-card--flat owner"><span class="ui-avatar">MA</span><div><strong>Marco</strong><p class="ui-muted ui-small">Payments</p></div></div>
@@ -73,5 +73,7 @@
     </div>
   </section>
 </main>
+<script src="kit:icons.js"></script>
+<script>lucide.createIcons()</script>
 </body>
 </html>

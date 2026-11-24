@@ -21,6 +21,8 @@ A page that needs data that changes (a live dashboard, a tracker fed by a schedu
 
 Link a style, then `kit:ui.css`, and set `<body class="ui">`. Every class reads the style's tokens, so it looks right in light and dark. The templates show each in use.
 
+Icons: `kit:icons.js` (`<i data-lucide="calendar">`, then `lucide.createIcons()` once). Tabs, toggle groups, sortable tables, the modal and toasts: `kit:ui.js`. Markup: "Forms, interaction and icons" in the artifacts guide.
+
 | Group | Classes |
 | --- | --- |
 | Layout | `ui-container` (`--narrow`, `--wide`; holds the side gutter), `ui-section` (`--tight`, `--alt`, `--accent`), `ui-section-head` (`--center`), `ui-grid` (`style="--cols: 3"`), `ui-grid-auto` (`style="--min: 240px"`), `ui-split`, `ui-sidebar-layout`, `ui-stack` (`--gap`), `ui-row` (`--between`), `ui-motif` with `ui-motif-mesh`, `ui-motif-glow`, `ui-motif-grid` or `ui-motif-dots`, `ui-rise` (a short entrance, only with reduced motion off) |
@@ -29,8 +31,12 @@ Link a style, then `kit:ui.css`, and set `<body class="ui">`. Every class reads 
 | Surfaces | `ui-card` (`--raised`, `--flat`, `--tinted`, `--well`, `--glass`, `--accent`, `--hero`) with `ui-card-head`, `ui-card-title`; `ui-panel`; `ui-callout` (`data-tone`) with `ui-callout-title` |
 | KPIs | `ui-kpis` (a row that wraps evenly) of `ui-kpi` (`--accent`, `--tinted`, `--bar`, `--hero`, `--ring`) with `ui-kpi-label`, `ui-kpi-value` (a unit in `<small>`), `ui-kpi-foot`; `ui-delta` (`data-trend="up"`/`"down"`, `data-tone="good"`/`"bad"`); `ui-spark` (an SVG, `viewBox="0 0 100 30" preserveAspectRatio="none"`, paths `ui-spark-line`, `ui-spark-area`, `ui-spark-dot` only in an unstretched SVG); `ui-ring` (`style="--value: 72"`); `ui-progress` (`--value`, `data-tone`); `ui-stat-band`; `ui-bars` |
 | Content | `ui-feature`, `ui-steps` (numbered `ol`), `ui-timeline` (`li` with `data-state="done"`/`"todo"`, `ui-timeline-when`), `ui-roadmap` (`data-state="done"`/`"now"`), `ui-pricing` of `ui-price-card` (`is-featured`) with `ui-price`, `ui-checklist` (`--cons` for drawbacks), `ui-quote` (a `figure` with `blockquote` and `figcaption`), `ui-faq` (a `dl` of `div`s) |
-| Data | `ui-table-wrap` around `ui-table` (`td.num`), `ui-chart` (`--chart-height`), `ui-legend` (`li style="--swatch: var(--chart-1)"`), `ui-figure` |
-| Controls | `ui-btn` (`--primary`, `--soft`, `--ghost`, `--inverse`, `--sm`), `ui-badge` (`data-tone` good, warn, bad, neutral; `--dot`, `--outline`), `ui-chip`, `ui-icon` (`--sm`, `--solid`, an inline SVG in `currentColor`), `ui-avatar`, `ui-avatars` |
+| Data | `ui-table-wrap` around `ui-table` (`td.num`; `--zebra`, `--compact`, `--sortable` with a `ui-sort` button in each sortable `th`), `ui-chart` (`--chart-height`), `ui-legend` (`li style="--swatch: var(--chart-1)"`), `ui-figure` |
+| Controls | `ui-btn` (`--primary`, `--soft`, `--ghost`, `--inverse`, `--sm`), `ui-badge` (`data-tone` good, warn, bad, neutral; `--dot`, `--outline`), `ui-chip`, `ui-icon` (`--sm`, `--solid`, holding `<i data-lucide>` or an inline SVG), `ui-avatar`, `ui-avatars` |
+| Forms | `ui-form`, `ui-field` (`--required`) with a `label` or `ui-label`, the control, `ui-hint`, `ui-error`; `ui-input`, `ui-textarea`, `ui-select`, `ui-range`, `ui-input-group` with `ui-input-addon`; `ui-checkbox`, `ui-radio`, `ui-switch` (a `label` around its input); `ui-fieldset` |
+| Choice, navigation | `ui-segmented` (`button aria-pressed`), `ui-tabs` (ARIA as `.kit-tabs`), `ui-accordion` (`details`, `ui-accordion-body`), `ui-breadcrumb`, `ui-pagination` (`aria-current="page"`) |
+| Feedback | `ui-notice` (`data-tone`, `ui-notice-body`, `ui-notice-close`), `ui-toasts` (`--inline`) of `ui-toast`, `ui-empty` (`ui-empty-title`), `ui-skeleton` (`--text`, `--block`, `--circle`), `ui-spinner`, `ui-steps--progress` |
+| Overlays | `ui-modal` on a `<dialog>` (`ui-modal-head`, `ui-modal-title`, `ui-modal-body`, `ui-modal-foot`), `ui-tooltip` with `ui-tooltip-text` (`--start`, `--end`) |
 | Footer, helpers | `ui-footer`, `ui-divider`, `ui-center`, `ui-mt-0`, `ui-mt-2`, `ui-mt-4`, `ui-mt-6`, `ui-mt-8`, `ui-visually-hidden` |
 
 ## Capabilities: a page that keeps what people enter

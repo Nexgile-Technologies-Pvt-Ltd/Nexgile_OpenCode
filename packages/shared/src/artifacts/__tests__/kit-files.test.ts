@@ -90,8 +90,8 @@ describe('what the guidance names', () => {
   const named = [...ARTIFACT_KIT_GUIDANCE.matchAll(/kit:([\w./-]+\.(?:js|css|woff2))\b/g)].map(match => match[1]!)
 
   it('is in the kit, every file of it', () => {
-    // Nine library files, ui.css and the twelve design styles, and the twelve font stylesheets
-    expect(new Set(named).size).toBe(34)
+    // Eleven library files (icons.js since ART-63, ui.js since ART-77), ui.css and the twelve design styles, and the twelve font stylesheets
+    expect(new Set(named).size).toBe(36)
     for (const file of named) expect(byFile.has(file), file).toBe(true)
   })
 

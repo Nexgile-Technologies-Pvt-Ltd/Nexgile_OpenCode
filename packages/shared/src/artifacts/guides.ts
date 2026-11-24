@@ -262,7 +262,8 @@ The bar: the page should look like a finished product from a design team, as goo
 - Surfaces and depth: cards, panels and wells on the paper with the style's radii and shadows; alternate section grounds (ui-section--alt, --accent).
 - Colour: the accent for the one action and the key figure, chart colours for data, soft tints for highlights, always through tokens.
 - Imagery: inline SVG illustrations, diagrams and sparklines, and the style's gradients (--hero, --mesh, --glow); nothing from the network.
-- Icons: inline SVG in currentColor (ui-icon), one family, never emoji.
+- Icons: Lucide from kit:icons.js (<i data-lucide="name">), in a ui-icon or beside words; never emoji.
+- Controls: the kit's inputs, toggle groups, tabs, modal and toasts (kit:ui.css, kit:ui.js), never your own input CSS.
 - Data as components (KPI cards, charts, tables, timelines), never paragraphs of numbers.
 
 Steps:

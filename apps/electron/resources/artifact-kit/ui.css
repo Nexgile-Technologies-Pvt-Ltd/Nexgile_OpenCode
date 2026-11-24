@@ -11,7 +11,11 @@
  * --accent-ink, --accent-soft, --accent-2, --good, --warn, --bad and their -soft grounds,
  * --chart-1 … --chart-8, --hero, --mesh, --glow, --font-display, --font-text, --font-mono,
  * --radius-*, --shadow-*, --space-*) in light and dark. A page may override any token on its own
- * :root (light) and in its dark blocks. This file writes no colour of its own.
+ * :root (light) and in its dark blocks. This file writes no colour of its own: the few it needs
+ * beyond them are mixed from them (--field-border, the border of a form field, at 3:1 or more).
+ *
+ * Interactive parts (tabs, toggle groups, sortable tables, the modal, toasts) follow ARIA; kit:ui.js
+ * is the optional script that drives them, and a page may drive them with its own instead.
  *
  * Every class is listed in ~/.nexgile/docs/artifact-types/html.md and in the design brief.
  */
@@ -49,6 +53,11 @@
 
 .ui :where(p, ul, ol, dl, figure, blockquote) {
 	margin: 0;
+}
+
+/* hidden hides, whatever display a component class sets (an empty state, a field, a notice) */
+.ui [hidden]:not([hidden="until-found"]) {
+	display: none !important;
 }
 
 .ui :where(img, svg, canvas, video) {
@@ -825,6 +834,27 @@
 	color: var(--accent-ink);
 }
 
+/* Lucide icons (kit:icons.js, ART-63): <i data-lucide="name"> becomes an inline SVG in currentColor.
+   On its own it sits at text size, in a line of text, a button, a badge or a heading; in .ui-icon it
+   takes the tile's size. The <i> holds the same room before the script draws it, so nothing moves. */
+:where(.ui [data-lucide]) {
+	display: inline-block;
+	flex: none;
+	width: 1.15em;
+	height: 1.15em;
+	vertical-align: -0.2em;
+}
+
+:where(.ui-icon > [data-lucide]) {
+	width: 22px;
+	height: 22px;
+}
+
+:where(.ui-icon--sm > [data-lucide]) {
+	width: 17px;
+	height: 17px;
+}
+
 .ui-avatar {
 	display: inline-grid;
 	place-items: center;
@@ -1406,6 +1436,988 @@
 	font-weight: 700;
 }
 
+/* ── Forms (ART-77) ─────────────────────────────────────────────────── */
+
+/* A field's border reads at 3:1 or more on the surface, paper and well of every style, in both themes
+   (WCAG 1.4.11); --rule is a divider and too faint for a box a person has to find. */
+.ui {
+	--field-border: color-mix(in srgb, var(--ink-muted) 80%, var(--surface));
+	--field-radius: min(var(--radius-md), 10px);
+}
+
+.ui-form {
+	display: grid;
+	gap: var(--space-4);
+	min-width: 0;
+}
+
+.ui-field {
+	display: grid;
+	gap: 6px;
+	min-width: 0;
+	align-content: start;
+}
+
+.ui-label,
+.ui-field > label {
+	font-size: 14px;
+	font-weight: 600;
+	line-height: 1.4;
+	color: var(--ink);
+}
+
+.ui-field--required > :where(.ui-label, label)::after {
+	content: " *" / "";
+	color: var(--bad);
+}
+
+.ui-hint {
+	font-size: 13px;
+	line-height: 1.45;
+	color: var(--ink-muted);
+}
+
+.ui-error {
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.45;
+	color: var(--bad);
+}
+
+.ui-error:empty {
+	display: none;
+}
+
+.ui-input,
+.ui-select,
+.ui-textarea {
+	display: block;
+	width: 100%;
+	min-width: 0;
+	min-height: 44px;
+	margin: 0;
+	padding: 10px 14px;
+	border: var(--border-width, 1px) solid var(--field-border);
+	border-radius: var(--field-radius);
+	background: var(--surface);
+	color: var(--ink);
+	font: inherit;
+	font-size: 15px;
+	line-height: 1.4;
+	box-shadow: none;
+	appearance: none;
+}
+
+.ui-textarea {
+	min-height: 96px;
+	resize: vertical;
+}
+
+.ui-input::placeholder,
+.ui-textarea::placeholder {
+	color: var(--ink-muted);
+	opacity: 1;
+}
+
+.ui-input[type="number"],
+.ui-input.ui-num {
+	font-variant-numeric: tabular-nums;
+}
+
+/* A chevron drawn in currentColor, so it follows the theme like the text */
+.ui-select {
+	padding-right: 40px;
+	background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+	background-position: calc(100% - 21px) 50%, calc(100% - 16px) 50%;
+	background-size: 5px 5px;
+	background-repeat: no-repeat;
+	cursor: pointer;
+}
+
+.ui-input:focus-visible,
+.ui-select:focus-visible,
+.ui-textarea:focus-visible {
+	outline: 2px solid var(--focus, var(--accent));
+	outline-offset: 1px;
+	border-color: var(--focus, var(--accent));
+	border-radius: var(--field-radius);
+}
+
+.ui-input[aria-invalid="true"],
+.ui-select[aria-invalid="true"],
+.ui-textarea[aria-invalid="true"],
+.ui-input-group:has([aria-invalid="true"]) {
+	border-color: var(--bad);
+	box-shadow: inset 0 0 0 1px var(--bad);
+}
+
+/* Disabled: the well behind, muted text that still reads at 4.5:1, and no pointer */
+:where(.ui-input, .ui-select, .ui-textarea):disabled,
+.ui-input-group:has(:disabled),
+.ui-input-group > .ui-input:disabled {
+	background-color: var(--well);
+	color: var(--ink-muted);
+	cursor: not-allowed;
+}
+
+:where(.ui-checkbox, .ui-radio, .ui-switch):has(> input:disabled),
+.ui-range:disabled {
+	color: var(--ink-muted);
+	cursor: not-allowed;
+}
+
+:where(.ui-checkbox, .ui-radio, .ui-switch) > input:disabled {
+	background-color: var(--well);
+}
+
+/* A box with a prefix or a suffix: $, %, kg, a unit or an icon */
+.ui-input-group {
+	display: flex;
+	align-items: stretch;
+	min-width: 0;
+	min-height: 44px;
+	border: var(--border-width, 1px) solid var(--field-border);
+	border-radius: var(--field-radius);
+	background: var(--surface);
+	overflow: hidden;
+}
+
+.ui-input-group > .ui-input {
+	flex: 1 1 auto;
+	border: 0;
+	border-radius: 0;
+	min-height: 42px;
+}
+
+.ui-input-group > .ui-input:focus-visible {
+	outline: none;
+}
+
+.ui-input-group:focus-within {
+	outline: 2px solid var(--focus, var(--accent));
+	outline-offset: 1px;
+	border-color: var(--focus, var(--accent));
+}
+
+.ui-input-addon {
+	display: inline-flex;
+	align-items: center;
+	flex: none;
+	padding-inline: 12px;
+	background: var(--well);
+	color: var(--ink-muted);
+	font-size: 14px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.ui-fieldset {
+	display: grid;
+	gap: var(--space-3);
+	min-width: 0;
+	margin: 0;
+	padding: var(--space-4) var(--space-5) var(--space-5);
+	border: var(--border-width, 1px) solid var(--rule);
+	border-radius: var(--radius-md);
+}
+
+.ui-fieldset > legend {
+	padding-inline: 6px;
+	margin-left: -6px;
+	font-size: 14px;
+	font-weight: 700;
+	color: var(--ink);
+}
+
+/* Checkbox, radio and switch: the label wraps its input, so the whole row (44 px tall) is the target */
+.ui-checkbox,
+.ui-radio,
+.ui-switch {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 44px;
+	font-size: 15px;
+	line-height: 1.4;
+	color: var(--ink);
+	cursor: pointer;
+	background-color: transparent;
+}
+
+.ui-checkbox > input,
+.ui-radio > input,
+.ui-switch > input {
+	flex: none;
+	display: inline-grid;
+	place-content: center;
+	margin: 0;
+	border: var(--border-width, 1px) solid var(--field-border);
+	background: var(--surface);
+	color: var(--accent-ink);
+	appearance: none;
+	cursor: inherit;
+}
+
+.ui-checkbox > input {
+	width: 20px;
+	height: 20px;
+	border-radius: min(var(--radius-sm), 5px);
+}
+
+.ui-radio > input {
+	width: 20px;
+	height: 20px;
+	border-radius: 50%;
+}
+
+.ui-checkbox > input::before {
+	content: "";
+	width: 11px;
+	height: 11px;
+	background: currentColor;
+	clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+	transform: scale(0);
+}
+
+.ui-radio > input::before {
+	content: "";
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	background: currentColor;
+	transform: scale(0);
+}
+
+.ui-checkbox > input:checked,
+.ui-radio > input:checked,
+.ui-checkbox > input:indeterminate {
+	background: var(--accent);
+	border-color: var(--accent);
+}
+
+.ui-checkbox > input:checked::before,
+.ui-radio > input:checked::before {
+	transform: scale(1);
+}
+
+.ui-checkbox > input:indeterminate::before {
+	clip-path: none;
+	height: 2px;
+	transform: scale(1);
+}
+
+/* A switch is a checkbox with role="switch": on and off, applied at once */
+.ui-switch > input {
+	position: relative;
+	display: inline-block;
+	width: 44px;
+	height: 26px;
+	border-radius: var(--radius-pill);
+	background: var(--well);
+}
+
+.ui-switch > input::before {
+	content: "";
+	position: absolute;
+	top: 3px;
+	left: 3px;
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+	background: var(--ink-muted);
+}
+
+.ui-switch > input:checked {
+	background: var(--accent);
+	border-color: var(--accent);
+}
+
+.ui-switch > input:checked::before {
+	left: 21px;
+	background: var(--accent-ink);
+}
+
+.ui-checkbox > input:focus-visible,
+.ui-radio > input:focus-visible,
+.ui-switch > input:focus-visible {
+	outline: 2px solid var(--focus, var(--accent));
+	outline-offset: 2px;
+}
+
+.ui-range {
+	display: block;
+	width: 100%;
+	min-height: 44px;
+	margin: 0;
+	accent-color: var(--accent);
+	background: transparent;
+	cursor: pointer;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.ui-checkbox > input::before,
+	.ui-radio > input::before {
+		transition: transform 120ms ease;
+	}
+
+	.ui-switch > input::before {
+		transition: left 150ms ease;
+	}
+}
+
+/* ── Choice and navigation (ART-77) ─────────────────────────────────── */
+
+/* A toggle group for a filter or a view: buttons with aria-pressed; kit:ui.js moves between them
+   with the arrow keys and presses one at a time (data-multiple for several) */
+.ui-segmented {
+	display: inline-flex;
+	max-width: 100%;
+	gap: 4px;
+	padding: 4px;
+	border-radius: var(--radius-pill);
+	background: var(--well);
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.ui-segmented > button {
+	flex: none;
+	min-height: 36px;
+	padding: 6px 16px;
+	border: 0;
+	border-radius: var(--radius-pill);
+	background: transparent;
+	color: var(--ink-muted);
+	font: inherit;
+	font-size: 14px;
+	font-weight: 600;
+	line-height: 1.2;
+	white-space: nowrap;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.ui-segmented > button[aria-pressed="true"] {
+	background: var(--surface);
+	color: var(--ink);
+	box-shadow: var(--shadow-sm);
+}
+
+.ui-segmented > button:focus-visible {
+	outline-offset: -2px;
+	border-radius: var(--radius-pill);
+}
+
+@media (max-width: 560px) {
+	.ui-segmented > button {
+		min-height: 40px;
+	}
+}
+
+/* Tabs: role="tablist" of role="tab" buttons (aria-selected, aria-controls) over role="tabpanel"s
+   (hidden but the selected); the ARIA contract of .kit-tabs. kit:ui.js does the switching */
+.ui-tabs {
+	display: grid;
+	gap: var(--space-4);
+	min-width: 0;
+}
+
+.ui-tabs [role="tablist"] {
+	display: flex;
+	gap: 4px;
+	border-bottom: 1px solid var(--rule);
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.ui-tabs [role="tab"] {
+	flex: none;
+	min-height: 44px;
+	margin-bottom: -1px;
+	padding: 10px 14px;
+	border: 0;
+	border-bottom: 2px solid transparent;
+	background: none;
+	color: var(--ink-muted);
+	font: inherit;
+	font-size: 15px;
+	font-weight: 600;
+	white-space: nowrap;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.ui-tabs [role="tab"]:hover {
+	color: var(--ink);
+}
+
+.ui-tabs [role="tab"][aria-selected="true"] {
+	color: var(--ink);
+	border-bottom-color: var(--accent);
+}
+
+.ui-tabs [role="tab"]:focus-visible {
+	outline-offset: -2px;
+}
+
+.ui-tabs [role="tabpanel"] {
+	min-width: 0;
+}
+
+.ui-tabs [role="tabpanel"][hidden] {
+	display: none;
+}
+
+/* An accordion of <details>, opened and closed by the browser: no script */
+.ui-accordion {
+	display: grid;
+	border: var(--border-width, 1px) solid var(--rule);
+	border-radius: var(--radius-md);
+	background: var(--surface);
+	overflow: hidden;
+}
+
+.ui-accordion > details + details {
+	border-top: 1px solid var(--rule);
+}
+
+.ui-accordion summary {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	min-height: 52px;
+	padding: 12px var(--space-5);
+	font-weight: 650;
+	color: var(--ink);
+	cursor: pointer;
+	list-style: none;
+}
+
+.ui-accordion summary::-webkit-details-marker {
+	display: none;
+}
+
+.ui-accordion summary::after {
+	content: "";
+	flex: none;
+	width: 8px;
+	height: 8px;
+	margin-right: 4px;
+	border-right: 2px solid currentColor;
+	border-bottom: 2px solid currentColor;
+	transform: translateY(-2px) rotate(45deg);
+}
+
+.ui-accordion details[open] > summary::after {
+	transform: translateY(2px) rotate(-135deg);
+}
+
+.ui-accordion summary:focus-visible {
+	outline-offset: -2px;
+	border-radius: 0;
+}
+
+.ui-accordion-body,
+.ui-accordion details > :not(summary) {
+	padding: 0 var(--space-5) var(--space-4);
+	color: var(--ink-muted);
+}
+
+.ui-breadcrumb ol {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-size: 14px;
+	color: var(--ink-muted);
+}
+
+.ui-breadcrumb li + li::before {
+	content: "/" / "";
+	margin-right: 6px;
+	color: var(--ink-muted);
+}
+
+.ui-breadcrumb a {
+	color: var(--ink-muted);
+	text-decoration: none;
+}
+
+.ui-breadcrumb a:hover {
+	color: var(--ink);
+	text-decoration: underline;
+}
+
+.ui-breadcrumb [aria-current="page"] {
+	color: var(--ink);
+	font-weight: 600;
+}
+
+.ui-pagination {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+}
+
+.ui-pagination > :where(a, button, span) {
+	display: inline-grid;
+	place-items: center;
+	min-width: 40px;
+	min-height: 40px;
+	padding: 0 10px;
+	border: var(--border-width, 1px) solid transparent;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--ink);
+	font: inherit;
+	font-size: 14px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.ui-pagination > span {
+	cursor: default;
+	color: var(--ink-muted);
+}
+
+.ui-pagination > :where(a, button):hover {
+	border-color: var(--rule);
+	background: var(--surface);
+}
+
+.ui-pagination > [aria-current="page"] {
+	background: var(--accent);
+	border-color: var(--accent);
+	color: var(--accent-ink);
+}
+
+.ui-pagination > [aria-disabled="true"],
+.ui-pagination > :disabled {
+	color: var(--ink-muted);
+	cursor: not-allowed;
+	background: transparent;
+	border-color: transparent;
+}
+
+/* ── Feedback (ART-77) ──────────────────────────────────────────────── */
+
+/* A message in the page (role="status"), never a browser dialog: saved, sent, could not save */
+.ui-notice {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-3);
+	padding: 12px var(--space-4);
+	border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+	border-radius: var(--radius-md);
+	background: var(--accent-soft);
+	color: var(--ink);
+	font-size: 14.5px;
+	line-height: 1.5;
+}
+
+.ui-notice > :where([data-lucide], svg:first-child) {
+	margin-top: 2px;
+	color: var(--accent);
+}
+
+.ui-notice[data-tone="good"] {
+	background: var(--good-soft);
+	border-color: color-mix(in srgb, var(--good) 35%, transparent);
+}
+
+.ui-notice[data-tone="good"] > :where([data-lucide], svg:first-child) {
+	color: var(--good);
+}
+
+.ui-notice[data-tone="warn"] {
+	background: var(--warn-soft);
+	border-color: color-mix(in srgb, var(--warn) 35%, transparent);
+}
+
+.ui-notice[data-tone="warn"] > :where([data-lucide], svg:first-child) {
+	color: var(--warn);
+}
+
+.ui-notice[data-tone="bad"] {
+	background: var(--bad-soft);
+	border-color: color-mix(in srgb, var(--bad) 35%, transparent);
+}
+
+.ui-notice[data-tone="bad"] > :where([data-lucide], svg:first-child) {
+	color: var(--bad);
+}
+
+.ui-notice-body {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.ui-notice-close {
+	flex: none;
+	display: inline-grid;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	margin: -6px -8px -6px 0;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--ink-muted);
+	font: inherit;
+	font-size: 18px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.ui-notice-close:hover {
+	color: var(--ink);
+}
+
+/* Toasts: a polite live region (role="status") at the foot of the window. kit:ui.js uiKit.toast()
+   makes it and adds a toast; a toast inside .ui-toasts--inline sits in the page's flow instead */
+.ui-toasts {
+	position: fixed;
+	z-index: 50;
+	right: max(16px, env(safe-area-inset-right, 0px));
+	bottom: max(16px, env(safe-area-inset-bottom, 0px));
+	left: max(16px, env(safe-area-inset-left, 0px));
+	display: grid;
+	justify-items: end;
+	gap: var(--space-2);
+	pointer-events: none;
+}
+
+.ui-toasts--inline {
+	position: static;
+	justify-items: stretch;
+	pointer-events: auto;
+}
+
+.ui-toast {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-3);
+	width: min(100%, 380px);
+	padding: 12px var(--space-4);
+	border: 1px solid var(--rule);
+	border-left: 4px solid var(--accent);
+	border-radius: var(--radius-md);
+	background: var(--surface);
+	color: var(--ink);
+	box-shadow: var(--shadow-lg);
+	font-size: 14.5px;
+	line-height: 1.5;
+	pointer-events: auto;
+}
+
+.ui-toast[data-tone="good"] {
+	border-left-color: var(--good);
+}
+
+.ui-toast[data-tone="warn"] {
+	border-left-color: var(--warn);
+}
+
+.ui-toast[data-tone="bad"] {
+	border-left-color: var(--bad);
+}
+
+.ui-toast > :where([data-lucide], svg:first-child) {
+	margin-top: 2px;
+	color: var(--accent);
+}
+
+.ui-toast[data-tone="good"] > :where([data-lucide], svg:first-child) {
+	color: var(--good);
+}
+
+.ui-toast[data-tone="warn"] > :where([data-lucide], svg:first-child) {
+	color: var(--warn);
+}
+
+.ui-toast[data-tone="bad"] > :where([data-lucide], svg:first-child) {
+	color: var(--bad);
+}
+
+.ui-toast > .ui-notice-close {
+	margin-left: auto;
+}
+
+/* An empty state: what is missing, why, and the one thing to do next */
+.ui-empty {
+	display: grid;
+	justify-items: center;
+	gap: var(--space-3);
+	padding: var(--space-7) var(--space-5);
+	border: 1px dashed var(--field-border);
+	border-radius: var(--radius-md);
+	background: var(--surface);
+	text-align: center;
+}
+
+.ui-empty > :where(.ui-icon) {
+	margin-bottom: var(--space-1);
+}
+
+.ui-empty-title {
+	font-family: var(--font-display);
+	font-weight: var(--display-weight, 700);
+	font-size: 19px;
+	line-height: 1.3;
+	color: var(--ink);
+}
+
+.ui-empty > p {
+	max-width: 46ch;
+	color: var(--ink-muted);
+}
+
+.ui-empty > :where(.ui-btn, .ui-row) {
+	margin-top: var(--space-2);
+}
+
+/* Placeholders while something loads: give each a size (a line of text by default) */
+.ui-skeleton {
+	display: block;
+	height: 1em;
+	border-radius: var(--radius-sm);
+	background: var(--well);
+}
+
+.ui-skeleton--text {
+	height: 0.9em;
+	margin-block: 0.35em;
+}
+
+.ui-skeleton--block {
+	height: 120px;
+	border-radius: var(--radius-md);
+}
+
+.ui-skeleton--circle {
+	width: 40px;
+	height: 40px;
+	border-radius: 50%;
+}
+
+/* A spinner in currentColor; put the words it stands for beside it (or in .ui-visually-hidden) */
+.ui-spinner {
+	display: inline-block;
+	flex: none;
+	width: 1.25em;
+	height: 1.25em;
+	vertical-align: -0.25em;
+	border: 2px solid color-mix(in srgb, currentColor 25%, transparent);
+	border-top-color: currentColor;
+	border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.ui-skeleton {
+		background: linear-gradient(90deg, var(--well) 25%, color-mix(in srgb, var(--well) 55%, var(--surface)) 50%, var(--well) 75%) 0 0 / 300% 100%;
+		animation: ui-shimmer 1.6s ease-in-out infinite;
+	}
+
+	.ui-spinner {
+		animation: ui-spin 0.8s linear infinite;
+	}
+
+	@keyframes ui-shimmer {
+		from {
+			background-position: 100% 0;
+		}
+
+		to {
+			background-position: 0 0;
+		}
+	}
+
+	@keyframes ui-spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+}
+
+/* A stepper for a form in steps: li data-state="done", the current one aria-current="step" */
+.ui-steps--progress {
+	display: flex;
+	gap: 0;
+	grid-template-columns: none;
+}
+
+.ui-steps--progress > li {
+	position: relative;
+	flex: 1 1 0;
+	justify-items: center;
+	gap: 6px;
+	text-align: center;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.3;
+	color: var(--ink-muted);
+}
+
+.ui-steps--progress > li::before {
+	content: counter(ui-step);
+	position: relative;
+	z-index: 1;
+	width: 32px;
+	height: 32px;
+	margin: 0;
+	border: 2px solid var(--field-border);
+	background: var(--surface);
+	color: var(--ink-muted);
+	font-size: 13px;
+}
+
+.ui-steps--progress > li + li::after {
+	content: "";
+	position: absolute;
+	top: 15px;
+	right: calc(50% + 20px);
+	left: calc(-50% + 20px);
+	height: 2px;
+	background: var(--rule);
+}
+
+.ui-steps--progress > li:where([data-state="done"], [aria-current="step"]) {
+	color: var(--ink);
+}
+
+.ui-steps--progress > li[data-state="done"]::before,
+.ui-steps--progress > li[aria-current="step"]::before {
+	border-color: var(--accent);
+	background: var(--accent);
+	color: var(--accent-ink);
+}
+
+.ui-steps--progress > li[aria-current="step"]::before {
+	box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+.ui-steps--progress > li:where([data-state="done"], [aria-current="step"]) + li::after,
+.ui-steps--progress > li[data-state="done"] + li[aria-current="step"]::after {
+	background: var(--accent);
+}
+
+/* ── Overlays without browser dialogs (ART-77) ──────────────────────── */
+
+/* A modal on <dialog>, opened with showModal() (kit:ui.js: a button with data-ui-open="<id>");
+   Escape closes it, as does a button with data-ui-close or a <form method="dialog"> */
+.ui-modal {
+	width: min(560px, calc(100vw - 32px));
+	max-height: calc(100dvh - 32px);
+	padding: 0;
+	border: var(--border-width, 1px) solid var(--rule);
+	border-radius: var(--radius-lg);
+	background: var(--surface);
+	color: var(--ink);
+	box-shadow: var(--shadow-lg);
+	overflow: auto;
+}
+
+.ui-modal::backdrop {
+	background: color-mix(in srgb, var(--ink) 45%, transparent);
+}
+
+.ui-modal-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	padding: var(--space-4) var(--space-5);
+	border-bottom: 1px solid var(--rule);
+}
+
+.ui-modal-title {
+	font-family: var(--font-display);
+	font-weight: var(--display-weight, 700);
+	font-size: 19px;
+	line-height: 1.3;
+	color: var(--ink);
+	margin: 0;
+}
+
+.ui-modal-body {
+	display: grid;
+	gap: var(--space-4);
+	padding: var(--space-5);
+}
+
+.ui-modal-foot {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--space-2);
+	padding: var(--space-4) var(--space-5);
+	border-top: 1px solid var(--rule);
+	background: var(--well);
+}
+
+/* A tooltip: the trigger holds .ui-tooltip-text (role="tooltip", named by aria-describedby), shown on
+   hover and on keyboard focus; kit:ui.js hides it on Escape */
+.ui-tooltip {
+	position: relative;
+	display: inline-flex;
+}
+
+.ui-tooltip-text {
+	position: absolute;
+	z-index: 40;
+	bottom: calc(100% + 8px);
+	left: 50%;
+	display: none;
+	width: max-content;
+	max-width: min(260px, 70vw);
+	padding: 6px 10px;
+	border-radius: var(--radius-sm);
+	background: var(--ink);
+	color: var(--paper);
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.4;
+	text-align: left;
+	white-space: normal;
+	transform: translateX(-50%);
+	pointer-events: none;
+}
+
+.ui-tooltip:hover > .ui-tooltip-text,
+.ui-tooltip:focus-visible > .ui-tooltip-text,
+.ui-tooltip:focus-within > .ui-tooltip-text {
+	display: block;
+}
+
+.ui-tooltip[data-dismissed] > .ui-tooltip-text {
+	display: none;
+}
+
+.ui-tooltip--end > .ui-tooltip-text {
+	left: auto;
+	right: 0;
+	transform: none;
+}
+
+.ui-tooltip--start > .ui-tooltip-text {
+	left: 0;
+	transform: none;
+}
+
 /* ── Tables ─────────────────────────────────────────────────────────── */
 
 .ui-table-wrap {
@@ -1457,6 +2469,71 @@
 
 .ui-table td strong {
 	font-weight: 650;
+}
+
+/* Table variants (ART-77): stripes, a denser row, and sortable headers. A sortable header holds a
+   <button class="ui-sort">; the th carries aria-sort ("ascending", "descending" or none), and
+   kit:ui.js sorts the rows by each cell's data-value or text */
+.ui-table--zebra tbody tr:nth-child(even) {
+	background: color-mix(in srgb, var(--well) 70%, transparent);
+}
+
+.ui-table--compact th,
+.ui-table--compact td {
+	padding: 7px 12px;
+}
+
+.ui-table--compact {
+	font-size: 14px;
+}
+
+.ui-sort {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 32px;
+	margin: -6px -8px;
+	padding: 6px 8px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	letter-spacing: inherit;
+	text-transform: inherit;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.ui-sort::after {
+	content: "↕" / "";
+	font-size: 1.1em;
+	letter-spacing: 0;
+	opacity: 0.75;
+}
+
+th[aria-sort="ascending"] > .ui-sort,
+th[aria-sort="descending"] > .ui-sort {
+	color: var(--ink);
+}
+
+th[aria-sort="ascending"] > .ui-sort::after {
+	content: "↑" / "";
+	opacity: 1;
+}
+
+th[aria-sort="descending"] > .ui-sort::after {
+	content: "↓" / "";
+	opacity: 1;
+}
+
+th.num > .ui-sort {
+	flex-direction: row-reverse;
+	margin-left: auto;
+}
+
+.ui-table .num:has(> .ui-sort) {
+	text-align: right;
 }
 
 /* ── Charts and figures ─────────────────────────────────────────────── */

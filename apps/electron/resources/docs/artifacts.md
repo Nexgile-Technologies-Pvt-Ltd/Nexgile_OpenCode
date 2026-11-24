@@ -19,22 +19,23 @@ An artifact is kept in the app, outside the person's project folder, and opens i
 11. [The bundled kit](#the-bundled-kit)
 12. [Design tokens](#design-tokens)
 13. [Design styles and templates](#design-styles-and-templates)
-14. [Types](#types)
-15. [Opening a delivered file](#opening-a-delivered-file)
-16. [The artifact viewer](#the-artifact-viewer)
-17. [Exporting and copying](#exporting-and-copying)
-18. [Sharing a copy, and Publish to Claude](#sharing-a-copy-and-publish-to-claude)
-19. [Artifact cards in the chat](#artifact-cards-in-the-chat)
-20. [The artifact beside the chat](#the-artifact-beside-the-chat)
-21. [Version history](#version-history)
-22. [Editing an artifact](#editing-an-artifact)
-23. [Save as artifact](#save-as-artifact)
-24. [Changing one part](#changing-one-part)
-25. [Comments and watching](#comments-and-watching)
-26. [Pages that save themselves, offer files and keep rows](#pages-that-save-themselves-offer-files-and-keep-rows)
-27. [Visuals inside a reply](#visuals-inside-a-reply)
-28. [The person's settings, and a project's own](#the-persons-settings-and-a-projects-own)
-29. [When your organisation sets a policy](#when-your-organisation-sets-a-policy)
+14. [Forms, interaction and icons](#forms-interaction-and-icons)
+15. [Types](#types)
+16. [Opening a delivered file](#opening-a-delivered-file)
+17. [The artifact viewer](#the-artifact-viewer)
+18. [Exporting and copying](#exporting-and-copying)
+19. [Sharing a copy, and Publish to Claude](#sharing-a-copy-and-publish-to-claude)
+20. [Artifact cards in the chat](#artifact-cards-in-the-chat)
+21. [The artifact beside the chat](#the-artifact-beside-the-chat)
+22. [Version history](#version-history)
+23. [Editing an artifact](#editing-an-artifact)
+24. [Save as artifact](#save-as-artifact)
+25. [Changing one part](#changing-one-part)
+26. [Comments and watching](#comments-and-watching)
+27. [Pages that save themselves, offer files and keep rows](#pages-that-save-themselves-offer-files-and-keep-rows)
+28. [Visuals inside a reply](#visuals-inside-a-reply)
+29. [The person's settings, and a project's own](#the-persons-settings-and-a-projects-own)
+30. [When your organisation sets a policy](#when-your-organisation-sets-a-policy)
 
 ## When to make one
 
@@ -215,13 +216,14 @@ Work the way the design lead at a small, versatile studio would: give each subje
 
 THE BUNDLED KIT (libraries and fonts, offline):
 Nothing loads from the network: a CDN script, Google Fonts or any http(s) address is blocked, and the page shows without it. What a page needs beyond its own inline `<style>` and `<script>` comes from the kit that ships with Nexgile Code, named with `kit:` exactly as written here: the app serves the file by that name, and an export puts it into the page. Each library is pinned to the version shown, so write code for that version. Load a library only when it does real work: most pages need none.
-- Design styles and components (the way to a finished page): `<link rel="stylesheet" href="kit:styles/<style>.css">` then `<link rel="stylesheet" href="kit:ui.css">` and `<body class="ui">`. The styles: kit:styles/studio.css, kit:styles/editorial.css, kit:styles/executive.css, kit:styles/midnight.css, kit:styles/aurora.css, kit:styles/bold.css, kit:styles/paper.css, kit:styles/terminal.css, kit:styles/botanical.css, kit:styles/sunset.css, kit:styles/nordic.css, kit:styles/mono.css. Each sets the fonts (its own @font-face), every colour token for light and dark, radii, shadows and spacing; ui.css holds the components. See "Design styles and templates" in the artifacts guide.
+- Design styles and components (the way to a finished page): `<link rel="stylesheet" href="kit:styles/<style>.css">` then `<link rel="stylesheet" href="kit:ui.css">` and `<body class="ui">`. The styles: kit:styles/studio.css, kit:styles/editorial.css, kit:styles/executive.css, kit:styles/midnight.css, kit:styles/aurora.css, kit:styles/bold.css, kit:styles/paper.css, kit:styles/terminal.css, kit:styles/botanical.css, kit:styles/sunset.css, kit:styles/nordic.css, kit:styles/mono.css. Each sets the fonts (its own @font-face), every colour token for light and dark, radii, shadows and spacing; ui.css holds the components, form controls included. A page with tabs, a toggle group, a sortable table, a modal or toasts adds `<script src="kit:ui.js"></script>`, which gives them their keys and ARIA states (global uiKit: uiKit.toast("Saved", { tone: "good" })). See "Design styles and templates" in the artifacts guide.
 - Tokens and components: `<link rel="stylesheet" href="kit:kit.css">`. Colour tokens (--kit-bg, --kit-surface, --kit-text, --kit-muted, --kit-border, --kit-accent, --kit-good, --kit-warn, --kit-bad, --kit-info) for light and dark, keyed to prefers-color-scheme and data-theme, and components: .kit-table inside .kit-table-wrap (td.num for figures), .kit-tiles of .kit-tile (.kit-tile-label, .kit-tile-value, .kit-tile-note) for metric tiles, .kit-pill for a status, ol.kit-timeline, .kit-callout (.kit-callout-title), and .kit-tabs with role="tablist", "tab" and "tabpanel" (your script sets aria-selected and hidden). data-tone="good", "warn", "bad" or "info" picks a semantic colour. Set the --kit-* tokens on your own :root to give them the page's design.
 - The Nexgile artifact look: `<link rel="stylesheet" href="kit:artifact-theme.css">` with the three faces it names (kit:fonts/fraunces.css, kit:fonts/ibm-plex-sans.css, kit:fonts/ibm-plex-mono.css), then `<body class="art-document">` and `<main class="art-measure">`. Tokens --art-paper, --art-well, --art-ink, --art-ink-muted, --art-rule, --art-accent, --art-accent-ink, --art-accent-soft, --art-danger, --art-chart-1 to --art-chart-8, spacing --art-space-1 to --art-space-8 (8 px steps) and sizes --art-size-1 to --art-size-5 (32, 22, 17, 15, 13 px), light and dark the same way as kit.css; classes .art-table (td.num for figures) and .art-slide. Use it when the page has no look of its own to follow.
 - Charts: `<script src="kit:chart.js"></script>`, Chart.js 4.5.1 (global Chart): new Chart(canvas, { type, data, options }), the canvas inside a box with a set height; take the chart's colours from the page's tokens (getComputedStyle).
 - Diagrams: `<script src="kit:mermaid.js"></script>`, Mermaid 11.10.0 (global mermaid): each diagram's source in `<pre class="mermaid">`, then mermaid.initialize({ startOnLoad: true }) (theme: "dark" on a dark page).
 - Maths: `<link rel="stylesheet" href="kit:katex.css">` and `<script src="kit:katex.js"></script>`, KaTeX 0.16.33 (global katex): katex.render("E = mc^2", element). Add `<script src="kit:katex-auto-render.js"></script>` and call renderMathInElement(document.body) to typeset $$…$$, \(…\) and \[…\] written in the text.
 - Code: `<link rel="stylesheet" href="kit:highlight.css">` and `<script src="kit:highlight.js"></script>`, highlight.js 11.12.0 with the common languages (global hljs): `<pre><code class="language-ts">…</code></pre>`, then hljs.highlightAll().
+- Icons: `<script src="kit:icons.js"></script>`, Lucide 0.561.0 (global lucide, about 1,650 icons): write `<i data-lucide="name" aria-hidden="true"></i>` with a Lucide name in kebab-case (arrow-right, chart-line, circle-check, users, calendar, shield-check, zap, rocket, file-text, settings), then call lucide.createIcons() once after the markup. Each becomes an inline SVG in currentColor, so it takes the colour of its text and follows the theme. In ui.css put it in `<span class="ui-icon">` for a tinted tile, or straight into a button, badge, chip or heading, where it sits at text size. Mark one that only decorates aria-hidden="true", and give an icon-only button an aria-label. A name the set lacks draws nothing, and the contract check names the closest real one.
 - Fonts, twelve open-licence families as woff2 (Latin): one `<link rel="stylesheet" href="kit:fonts/<family>.css">` per family used, then font-family with exactly the stack given:
   Display: Fraunces (kit:fonts/fraunces.css): "Fraunces", Georgia, "Times New Roman", serif. Instrument Serif (kit:fonts/instrument-serif.css; regular and italic only): "Instrument Serif", Georgia, "Times New Roman", serif. Bricolage Grotesque (kit:fonts/bricolage-grotesque.css; no italic): "Bricolage Grotesque", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif.
   Body: IBM Plex Sans (kit:fonts/ibm-plex-sans.css): "IBM Plex Sans", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif. Source Sans 3 (kit:fonts/source-sans-3.css): "Source Sans 3", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif. Public Sans (kit:fonts/public-sans.css): "Public Sans", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif. Work Sans (kit:fonts/work-sans.css): "Work Sans", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif. Atkinson Hyperlegible Next (kit:fonts/atkinson-hyperlegible-next.css): "Atkinson Hyperlegible Next", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif. Source Serif 4 (kit:fonts/source-serif-4.css): "Source Serif 4", Georgia, "Times New Roman", serif. Literata (kit:fonts/literata.css): "Literata", Georgia, "Times New Roman", serif.
@@ -328,14 +330,51 @@ Pick the style for the subject and the reader, not the one used last. A page on 
 | Case studies | `case-study` | A customer story or case study (also one about our own product, never a landing page), or a project write-up with results | `bold` | loud title band with three results, problem, approach and a before/after table, quote, closing line |
 | Comparisons | `comparison-options` | Two to four options compared, with a recommendation | `mono` | recommendation callout, one card per option with a score, pros and cons, side-by-side table |
 | Pricing | `pricing-tiers` | Plans and prices with a feature table | `midnight` | centred head with a monthly/yearly switch, three plan cards, comparison table, billing FAQ |
-| Tools | `tool-tracker` | Items with status and owner, filtered and searched | `studio` | counts by status, filter chips and search, table with status badges, add form |
-| Tools | `tool-calculator` | Inputs that compute results live (ROI, savings, pricing) | `nordic` | sliders in a panel beside three result cards and a chart, assumptions |
+| Tools | `tool-tracker` | Items with status and owner, filtered and searched | `studio` | counts by status, filter toggle and search, sortable table with status badges, empty state, add form |
+| Tools | `tool-calculator` | Inputs that compute results live (ROI, savings, pricing) | `nordic` | sliders, a price field and a switch beside three result cards and a chart, assumptions |
 | Roadmaps and plans | `plan-roadmap` | A roadmap or plan by quarter or phase | `aurora` | hero with a theme, four quarter columns of items with status, milestone strip, open bets |
 | Articles and explainers | `article-explainer` | A long read that explains how something works | `editorial` | centred masthead, drop cap, inline diagram, pull quote, chart, key-facts box |
 
 <!-- generated:templates:end -->
 
-The components (`kit:ui.css`, every class listed in `~/.nexgile/docs/artifact-types/html.md`): layout (`ui-container`, `ui-section`, `ui-grid` with `--cols`, `ui-grid-auto` with `--min`, `ui-split`, `ui-sidebar-layout`, `ui-stack`, `ui-row`), type (`ui-eyebrow`, `ui-display`, `ui-h1` … `ui-h4`, `ui-lead`, `ui-muted`, `ui-gradient-text`, `ui-highlight`, `ui-prose`), navigation and heroes (`ui-nav` with `--bar`, `--floating`, `--inverse`; `ui-hero` with `--center`, `--banner`, `--inverse`; `ui-hero-media`, `ui-hero-stats`), surfaces (`ui-card` with `--raised`, `--flat`, `--tinted`, `--well`, `--glass`, `--accent`, `--hero`), KPIs (`ui-kpis`, `ui-kpi` with `--accent`, `--tinted`, `--bar`, `--hero`, `--ring`; `ui-kpi-label`, `ui-kpi-value`, `ui-kpi-foot`, `ui-delta` with `data-trend` and `data-tone`, `ui-spark`, `ui-ring`, `ui-progress`, `ui-stat-band`, `ui-bars`), content (`ui-feature`, `ui-steps`, `ui-timeline`, `ui-roadmap`, `ui-pricing`, `ui-price-card`, `ui-checklist` and `--cons`, `ui-quote`, `ui-faq`, `ui-callout`), data (`ui-table-wrap`, `ui-table`, `ui-chart`, `ui-legend`, `ui-figure`) and controls (`ui-btn` with `--primary`, `--soft`, `--ghost`, `--inverse`, `--sm`; `ui-badge` with `data-tone`; `ui-chip`, `ui-icon`, `ui-avatar`). Charts in the templates are drawn by a small inline script from a JSON block (`<div class="ui-chart" data-chart><script type="application/json">{…}</script></div>`, types `bar`, `line`, `area`, `donut`): copy the script with the template and change only the JSON.
+The components (`kit:ui.css`, every class listed in `~/.nexgile/docs/artifact-types/html.md`): layout (`ui-container`, `ui-section`, `ui-grid` with `--cols`, `ui-grid-auto` with `--min`, `ui-split`, `ui-sidebar-layout`, `ui-stack`, `ui-row`), type (`ui-eyebrow`, `ui-display`, `ui-h1` … `ui-h4`, `ui-lead`, `ui-muted`, `ui-gradient-text`, `ui-highlight`, `ui-prose`), navigation and heroes (`ui-nav` with `--bar`, `--floating`, `--inverse`; `ui-hero` with `--center`, `--banner`, `--inverse`; `ui-hero-media`, `ui-hero-stats`), surfaces (`ui-card` with `--raised`, `--flat`, `--tinted`, `--well`, `--glass`, `--accent`, `--hero`), KPIs (`ui-kpis`, `ui-kpi` with `--accent`, `--tinted`, `--bar`, `--hero`, `--ring`; `ui-kpi-label`, `ui-kpi-value`, `ui-kpi-foot`, `ui-delta` with `data-trend` and `data-tone`, `ui-spark`, `ui-ring`, `ui-progress`, `ui-stat-band`, `ui-bars`), content (`ui-feature`, `ui-steps`, `ui-timeline`, `ui-roadmap`, `ui-pricing`, `ui-price-card`, `ui-checklist` and `--cons`, `ui-quote`, `ui-faq`, `ui-callout`), data (`ui-table-wrap`, `ui-table`, `ui-chart`, `ui-legend`, `ui-figure`) and controls (`ui-btn` with `--primary`, `--soft`, `--ghost`, `--inverse`, `--sm`; `ui-badge` with `data-tone`; `ui-chip`, `ui-icon`, `ui-avatar`). Charts in the templates are drawn by a small inline script from a JSON block (`<div class="ui-chart" data-chart><script type="application/json">{…}</script></div>`, types `bar`, `line`, `area`, `donut`): copy the script with the template and change only the JSON. Forms, choices, feedback and overlays have their own classes too: see the next section.
+
+## Forms, interaction and icons
+
+A tool page (a calculator, a tracker, a form, a filterable dashboard) uses the kit's controls, not its own input CSS: they take the style's tokens, a 44 px touch target, the focus ring and the disabled and invalid states, and their borders read at 3:1 or more in both themes.
+
+```html
+<form class="ui-form">
+  <div class="ui-field ui-field--required">
+    <label for="seats">Seats</label>
+    <div class="ui-input-group"><input class="ui-input" id="seats" type="number" required aria-describedby="seats-hint seats-error"><span class="ui-input-addon">people</span></div>
+    <p class="ui-hint" id="seats-hint">Everyone who signs in at least once a month.</p>
+    <p class="ui-error" id="seats-error"></p>
+  </div>
+  <label class="ui-switch"><input type="checkbox" role="switch" checked> Billed yearly</label>
+  <div class="ui-segmented" aria-label="Show"><button aria-pressed="true">All</button><button aria-pressed="false">Open</button></div>
+</form>
+```
+
+- **Fields:** `ui-field` holds a label, the control, a `ui-hint` and a `ui-error` (hidden while empty). On a wrong value put the message in `ui-error` and set `aria-invalid="true"` on the control. `ui-select` and `ui-textarea` are written the same way; `ui-checkbox`, `ui-radio` and `ui-switch` are a `<label>` around the input and its words; `ui-range` is `<input type="range">`; `ui-fieldset` groups fields under a `<legend>`.
+- **Choices and navigation:** `ui-segmented` for a filter or a view (buttons with `aria-pressed`), `ui-tabs` (`role="tablist"` of `role="tab"` buttons with `aria-selected` and `aria-controls`, each `role="tabpanel"` `hidden` but the selected one), `ui-accordion` (`<details>` and `<summary>`, no script), `ui-breadcrumb`, `ui-pagination`.
+- **Feedback:** say what happened in the page, never in a dialog: a `ui-notice` with `role="status"` (`data-tone` good, warn or bad), a `ui-toast`, an empty state (`ui-empty`: a `ui-icon`, a `ui-empty-title`, a sentence and one action), `ui-skeleton` and `ui-spinner` while something loads, `ui-steps--progress` over a form in steps.
+- **Overlays:** `ui-modal` is a `<dialog>` opened with `showModal()`: `ui-modal-head` (with `ui-modal-title` and a close button), `ui-modal-body`, `ui-modal-foot`. Escape closes it. `alert`, `confirm` and `prompt` stay forbidden; a `<dialog>` is part of the page. `ui-tooltip` wraps a focusable trigger and a `ui-tooltip-text` with `role="tooltip"` that the trigger names in `aria-describedby`.
+- **Tables:** `ui-table--zebra`, `ui-table--compact`, and `ui-table--sortable` with `<th><button class="ui-sort">Name</button></th>`; the `th` carries `aria-sort`, a cell's `data-value` sorts it when its text is not the value (a date, a status).
+
+**`kit:ui.js`** (`<script src="kit:ui.js"></script>`) drives these parts, so a page does not write the same script again: tabs and toggle groups switch on click and move with the arrow keys, Home and End (a group fires `ui-change` with `detail.value` and `detail.values`; `data-multiple` lets several be pressed); sortable tables sort and fire `ui-sort`; a button with `data-ui-open="<dialog id>"` opens a modal and `data-ui-close`, a backdrop click or Escape closes it; Escape hides a tooltip; `ui-notice-close` removes its notice or toast; `uiKit.toast("Saved", { tone: "good" })` shows a toast in a polite live region; `uiKit.init(element)` wires parts a script added later. A page may still drive them with its own script.
+
+**Icons** come from `kit:icons.js`, Lucide (about 1,650 icons, ISC):
+
+```html
+<span class="ui-icon"><i data-lucide="calendar" aria-hidden="true"></i></span>
+<button class="ui-btn ui-btn--primary"><i data-lucide="download" aria-hidden="true"></i> Export</button>
+<button class="ui-btn ui-btn--ghost" aria-label="Close"><i data-lucide="x" aria-hidden="true"></i></button>
+<script src="kit:icons.js"></script>
+<script>lucide.createIcons()</script>
+```
+
+Write the name as Lucide spells it, in kebab-case (`arrow-right`, `circle-check`, `chart-line`); `arrowRight` draws nothing. Each icon is an SVG in `currentColor` at text size (22 px in a `ui-icon`), so it takes the colour around it in light and dark. An icon carries meaning only beside words, or as an icon-only button with an `aria-label`. The contract check names an icon the set lacks and the closest one it has, and a page that writes icons without loading the script.
 
 ## Types
 

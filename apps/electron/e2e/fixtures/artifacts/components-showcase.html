@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Components showcase page</title>
+<meta name="description" content="Every page component kit:ui.css gained in ART-77 and the kit's Lucide icons from ART-63, on one page in one design style.">
+<!-- ART-63 (#305) and ART-77 (#319): artifacts-page-components.e2e.ts swaps kit:styles/__STYLE__.css for each of the twelve styles. -->
+<link rel="stylesheet" href="kit:styles/__STYLE__.css">
+<link rel="stylesheet" href="kit:ui.css">
+<style>
+  body { background: var(--paper); }
+  h2.ui-h2 { margin-bottom: var(--space-4); }
+  .demo { display: grid; gap: var(--space-5); }
+  .icons { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+</style>
+</head>
+<body class="ui">
+<main class="ui-container ui-stack" style="--gap: var(--space-7); padding-block: var(--space-7)">
+
+  <header class="ui-stack" style="--gap: var(--space-3)">
+    <nav class="ui-breadcrumb" aria-label="Breadcrumb"><ol><li><a href="#icons">Kit</a></li><li><a href="#forms">Components</a></li><li aria-current="page">Showcase</li></ol></nav>
+    <h1 class="ui-h1">Page components</h1>
+    <p class="ui-lead">Icons, form controls, choices, feedback, overlays and table variants, in this style.</p>
+  </header>
+
+  <!-- Icons: ten Lucide icons in tiles, a button, a badge and a heading (ART-63) -->
+  <section id="icons" aria-labelledby="icons-title">
+    <h2 class="ui-h2" id="icons-title"><i data-lucide="sparkles" aria-hidden="true"></i> Icons</h2>
+    <div class="icons" data-icons>
+      <span class="ui-icon"><i data-lucide="arrow-right" aria-hidden="true"></i></span>
+      <span class="ui-icon"><i data-lucide="chart-line" aria-hidden="true"></i></span>
+      <span class="ui-icon"><i data-lucide="circle-check" aria-hidden="true"></i></span>
+      <span class="ui-icon"><i data-lucide="users" aria-hidden="true"></i></span>
+      <span class="ui-icon ui-icon--solid"><i data-lucide="calendar" aria-hidden="true"></i></span>
+      <span class="ui-icon ui-icon--solid"><i data-lucide="shield-check" aria-hidden="true"></i></span>
+      <span class="ui-icon ui-icon--sm"><i data-lucide="zap" aria-hidden="true"></i></span>
+      <span class="ui-icon ui-icon--sm"><i data-lucide="rocket" aria-hidden="true"></i></span>
+      <span class="ui-icon"><i data-lucide="file-text" aria-hidden="true"></i></span>
+      <span class="ui-icon"><i data-lucide="settings" aria-hidden="true"></i></span>
+    </div>
+    <div class="ui-row ui-mt-4">
+      <button class="ui-btn ui-btn--primary" type="button"><i data-lucide="download" aria-hidden="true"></i> Export</button>
+      <button class="ui-btn" type="button" aria-label="Settings"><i data-lucide="settings" aria-hidden="true"></i></button>
+      <span class="ui-badge" data-tone="good"><i data-lucide="check" aria-hidden="true"></i> Shipped</span>
+      <span class="ui-chip"><i data-lucide="tag" aria-hidden="true"></i> Design</span>
+    </div>
+  </section>
+
+  <!-- Forms -->
+  <section id="forms" aria-labelledby="forms-title">
+    <h2 class="ui-h2" id="forms-title">Forms</h2>
+    <div class="ui-split">
+      <form class="ui-card ui-form" aria-label="Order" novalidate>
+        <div class="ui-field ui-field--required">
+          <label for="name">Name</label>
+          <input class="ui-input" id="name" required placeholder="Ada Lovelace" aria-describedby="name-hint">
+          <p class="ui-hint" id="name-hint">As it should appear on the invoice.</p>
+        </div>
+        <div class="ui-field">
+          <label for="email">Email</label>
+          <input class="ui-input" id="email" type="email" value="ada@" aria-invalid="true" aria-describedby="email-error">
+          <p class="ui-error" id="email-error"><i data-lucide="circle-alert" aria-hidden="true"></i> Enter the whole address, like ada@example.com.</p>
+        </div>
+        <div class="ui-field">
+          <label for="budget">Budget</label>
+          <div class="ui-input-group"><span class="ui-input-addon">$</span><input class="ui-input" id="budget" type="number" value="1200"><span class="ui-input-addon">a month</span></div>
+        </div>
+        <div class="ui-field">
+          <label for="plan">Plan</label>
+          <select class="ui-select" id="plan"><option>Team</option><option>Business</option></select>
+        </div>
+        <div class="ui-field">
+          <label for="notes">Notes</label>
+          <textarea class="ui-textarea" id="notes" placeholder="Anything we should know"></textarea>
+        </div>
+        <div class="ui-field">
+          <label for="locked">Account number</label>
+          <input class="ui-input" id="locked" value="AC-2291" disabled>
+        </div>
+      </form>
+      <div class="ui-stack" style="--gap: var(--space-5)">
+        <fieldset class="ui-fieldset">
+          <legend>Delivery</legend>
+          <label class="ui-radio"><input type="radio" name="delivery" checked> Standard, 3 to 5 days</label>
+          <label class="ui-radio"><input type="radio" name="delivery"> Express, next day</label>
+        </fieldset>
+        <fieldset class="ui-fieldset">
+          <legend>Options</legend>
+          <label class="ui-checkbox"><input type="checkbox" checked> Gift wrap</label>
+          <label class="ui-checkbox"><input type="checkbox"> Add a card</label>
+          <label class="ui-checkbox"><input type="checkbox" disabled> Carbon offset (sold out)</label>
+          <label class="ui-switch"><input type="checkbox" role="switch" checked> Email me updates</label>
+          <label class="ui-switch"><input type="checkbox" role="switch"> Text me updates</label>
+        </fieldset>
+        <div class="ui-field">
+          <label for="volume">Volume</label>
+          <input class="ui-range" id="volume" type="range" min="0" max="10" value="6">
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Choice and navigation -->
+  <section id="choice" aria-labelledby="choice-title" class="demo">
+    <h2 class="ui-h2" id="choice-title">Choice and navigation</h2>
+    <div class="ui-segmented" id="segmented" aria-label="Show">
+      <button type="button" aria-pressed="true" data-value="all">All</button><button type="button" aria-pressed="false" data-value="open">Open</button><button type="button" aria-pressed="false" data-value="closed">Closed</button>
+    </div>
+    <p class="ui-muted" id="segmented-out">Showing all</p>
+    <div class="ui-tabs">
+      <div role="tablist" aria-label="Report">
+        <button role="tab" id="tab-1" aria-controls="panel-1" aria-selected="true"><i data-lucide="layout-dashboard" aria-hidden="true"></i> Summary</button>
+        <button role="tab" id="tab-2" aria-controls="panel-2" aria-selected="false">Details</button>
+        <button role="tab" id="tab-3" aria-controls="panel-3" aria-selected="false">History</button>
+      </div>
+      <div role="tabpanel" id="panel-1" aria-labelledby="tab-1"><p>Revenue is up 12% on last quarter.</p></div>
+      <div role="tabpanel" id="panel-2" aria-labelledby="tab-2" hidden><p>Three regions grew; one fell.</p></div>
+      <div role="tabpanel" id="panel-3" aria-labelledby="tab-3" hidden><p>Eight quarters of growth in a row.</p></div>
+    </div>
+    <div class="ui-accordion">
+      <details open><summary>Can I change plans later?</summary><div class="ui-accordion-body"><p>Yes, at any time; we prorate the difference.</p></div></details>
+      <details><summary>Do you offer refunds?</summary><div class="ui-accordion-body"><p>Within 30 days, no questions asked.</p></div></details>
+    </div>
+    <nav class="ui-pagination" aria-label="Pages"><a href="#choice" aria-disabled="true">Previous</a><a href="#choice" aria-current="page">1</a><a href="#choice">2</a><a href="#choice">3</a><span>…</span><a href="#choice">9</a><a href="#choice">Next</a></nav>
+  </section>
+
+  <!-- Feedback -->
+  <section id="feedback" aria-labelledby="feedback-title" class="demo">
+    <h2 class="ui-h2" id="feedback-title">Feedback</h2>
+    <div class="ui-notice" role="status"><i data-lucide="info" aria-hidden="true"></i><div class="ui-notice-body">Prices change on 1 January.</div><button class="ui-notice-close" type="button" aria-label="Dismiss">×</button></div>
+    <div class="ui-notice" data-tone="good" role="status"><i data-lucide="circle-check" aria-hidden="true"></i><div class="ui-notice-body">Saved a moment ago.</div></div>
+    <div class="ui-notice" data-tone="warn" role="status"><i data-lucide="triangle-alert" aria-hidden="true"></i><div class="ui-notice-body">Two invoices are due this week.</div></div>
+    <div class="ui-notice" data-tone="bad" role="status"><i data-lucide="octagon-x" aria-hidden="true"></i><div class="ui-notice-body">Could not save: the name is taken.</div></div>
+    <div class="ui-toasts ui-toasts--inline"><div class="ui-toast" data-tone="good"><i data-lucide="check" aria-hidden="true"></i><div class="ui-notice-body">Task added</div><button class="ui-notice-close" type="button" aria-label="Dismiss">×</button></div></div>
+    <div class="ui-empty">
+      <span class="ui-icon"><i data-lucide="inbox" aria-hidden="true"></i></span>
+      <p class="ui-empty-title">No messages yet</p>
+      <p>Messages your team sends to this project show up here.</p>
+      <button class="ui-btn ui-btn--primary" type="button"><i data-lucide="plus" aria-hidden="true"></i> Write the first one</button>
+    </div>
+    <div class="ui-card ui-stack" style="--gap: var(--space-2)" aria-label="Loading">
+      <span class="ui-skeleton ui-skeleton--circle"></span>
+      <span class="ui-skeleton ui-skeleton--text" style="width: 60%"></span>
+      <span class="ui-skeleton ui-skeleton--text"></span>
+      <span class="ui-skeleton ui-skeleton--block"></span>
+      <p class="ui-muted"><span class="ui-spinner" aria-hidden="true"></span> Loading the report…</p>
+    </div>
+    <ol class="ui-steps ui-steps--progress" aria-label="Checkout">
+      <li data-state="done">Cart</li><li data-state="done">Address</li><li aria-current="step">Payment</li><li>Review</li>
+    </ol>
+  </section>
+
+  <!-- Overlays -->
+  <section id="overlays" aria-labelledby="overlays-title" class="demo">
+    <h2 class="ui-h2" id="overlays-title">Overlays</h2>
+    <div class="ui-row">
+      <button class="ui-btn" type="button" id="open-modal" data-ui-open="modal"><i data-lucide="square-pen" aria-hidden="true"></i> Rename project</button>
+      <span class="ui-tooltip"><button class="ui-btn ui-btn--ghost ui-btn--sm" type="button" id="tip-trigger" aria-describedby="tip"><i data-lucide="circle-help" aria-hidden="true"></i> What is a seat?</button><span class="ui-tooltip-text" role="tooltip" id="tip">Anyone who signs in at least once a month.</span></span>
+    </div>
+    <dialog class="ui-modal" id="modal" aria-labelledby="modal-title">
+      <div class="ui-modal-head"><h3 class="ui-modal-title" id="modal-title">Rename project</h3><button class="ui-btn ui-btn--ghost ui-btn--sm" type="button" data-ui-close aria-label="Close"><i data-lucide="x" aria-hidden="true"></i></button></div>
+      <div class="ui-modal-body"><div class="ui-field"><label for="project-name">Name</label><input class="ui-input" id="project-name" value="Harbour"></div></div>
+      <div class="ui-modal-foot"><button class="ui-btn" type="button" data-ui-close>Cancel</button><button class="ui-btn ui-btn--primary" type="button" data-ui-close="save">Save</button></div>
+    </dialog>
+  </section>
+
+  <!-- Table variants -->
+  <section id="tables" aria-labelledby="tables-title">
+    <h2 class="ui-h2" id="tables-title">Tables</h2>
+    <div class="ui-table-wrap">
+      <table class="ui-table ui-table--sortable ui-table--zebra ui-table--compact" id="sortable">
+        <thead><tr><th scope="col"><button class="ui-sort">Region</button></th><th scope="col" class="num" aria-sort="descending"><button class="ui-sort">Revenue</button></th><th scope="col"><button class="ui-sort">Updated</button></th></tr></thead>
+        <tbody>
+          <tr><td>North</td><td class="num" data-value="1240000">$1.24M</td><td data-value="2026-11-20">20 Nov</td></tr>
+          <tr><td>West</td><td class="num" data-value="980000">$980K</td><td data-value="2026-11-02">2 Nov</td></tr>
+          <tr><td>South</td><td class="num" data-value="610000">$610K</td><td data-value="2026-11-18">18 Nov</td></tr>
+          <tr><td>East</td><td class="num" data-value="95000">$95K</td><td data-value="2026-10-30">30 Oct</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<script src="kit:icons.js"></script>
+<script src="kit:ui.js"></script>
+<script>
+  document.getElementById('segmented').addEventListener('ui-change', event => {
+    document.getElementById('segmented-out').textContent = 'Showing ' + event.detail.value
+  })
+  lucide.createIcons()
+</script>
+</body>
+</html>
