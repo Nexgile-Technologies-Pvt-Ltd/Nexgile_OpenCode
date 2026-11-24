@@ -155,7 +155,7 @@ test('Record test saves a journey with secret references, and run_journeys rerun
   await dialog.getByRole('button', { name: 'Rerun in chat' }).click()
   await expect(dialog).toBeHidden()
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: /^Execute —/ }).click()
+  await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
   await window.getByRole('button', { name: 'Send message' }).click()
   await expect.poll(() => llm!.toolResult(2), { timeout: 180_000 }).toBeDefined()
 

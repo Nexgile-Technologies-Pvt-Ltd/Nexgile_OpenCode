@@ -135,7 +135,7 @@ test('Code mode looks again at a page it changed after its last screenshot (BRW-
   await expect(window.getByRole('button', { name: 'Image input enabled' }).first()).toBeVisible()
   await window.keyboard.press('Escape')
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: /^Execute —/ }).click()
+  await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
 
   await sendMessage(window, 'Add a label to the form and check the page')
   await expect.poll(() => llm!.toolResult(5), { timeout: 180_000 }).toBeDefined()

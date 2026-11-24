@@ -69,7 +69,7 @@ for (const scope of ['project', 'global'] as const) {
       await window.getByRole('button', { name: 'Open in chat', exact: true }).click()
       await expect(composer(window)).toContainText('/create-skill')
       await window.getByRole('button', { name: /^Permissions:/ }).click()
-      await window.getByRole('option', { name: /^Execute —/ }).click()
+      await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
       await window.getByRole('button', { name: 'Send message' }).click()
       await expect(transcriptMessage(window, 'SKILL-DRAFT')).toBeVisible({ timeout: 90_000 })
       await expect(transcriptMessage(window, 'Skill draft and target validated')).toBeVisible()

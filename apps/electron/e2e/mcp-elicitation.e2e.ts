@@ -52,7 +52,7 @@ function addElicitSource(configDir: string): void {
 
 async function executeMode(window: Page): Promise<void> {
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: /^Execute —/ }).click()
+  await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
   await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
 }
 

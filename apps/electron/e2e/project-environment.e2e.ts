@@ -153,7 +153,7 @@ test('PRJ-07: a project secret reaches a session\'s shell command but no file or
   await newProjectChat(window)
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: /^Execute —/ }).click()
+  await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
   await sendPrompt(window, TRIGGER)
   // printenv reads the environment, so the app asks even in Execute mode
   const allow = window.getByRole('button', { name: 'Allow', exact: true })
@@ -174,7 +174,7 @@ test('PRJ-07: a project secret reaches a session\'s shell command but no file or
   const outsideDir = findSessionDirs(profile.configDir).find(d => !beforeOutside.has(d))!
   expect(JSON.parse(readFileSync(join(outsideDir, 'session.jsonl'), 'utf-8').split('\n')[0]!).projectId ?? null).toBeNull()
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: /^Execute —/ }).click()
+  await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
   await sendPrompt(window, TRIGGER)
   const allowOutside = window.getByRole('button', { name: 'Allow', exact: true })
   if (await allowOutside.waitFor({ timeout: 20_000 }).then(() => true, () => false)) await allowOutside.click()

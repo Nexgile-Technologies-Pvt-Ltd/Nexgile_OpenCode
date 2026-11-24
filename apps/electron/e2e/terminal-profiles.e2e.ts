@@ -71,7 +71,7 @@ async function chooseProfile(window: Page, configDir: string, option: RegExp, id
 
 async function useExecuteMode(window: Page) {
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: /^Execute —/ }).click()
+  await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
   await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
 }
 

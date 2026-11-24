@@ -114,7 +114,7 @@ test('prompt commands: /init, /review staged, /security-review, /create-skill --
   await window.getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByRole('button', { name: 'Trust folder' })).toHaveCount(0)
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: /^Execute —/ }).click()
+  await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
 
   // The menu lists the built-in prompt commands with their hints (/batch as Claude Code's); the files named review add no entry
   await clearComposer(window)

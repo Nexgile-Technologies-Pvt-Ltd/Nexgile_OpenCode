@@ -93,7 +93,7 @@ test('Skill commands run before the agent reads the skill, ask for a folder skil
 
   // Execute: the person's own skill runs its command with no card, and the agent reads the output
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: /^Execute —/ }).click()
+  await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
   await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
   await sendPrompt(window, 'please read my skill')
   await expect.poll(lastToolResult, { timeout: 90_000 }).toContain('Answer: SKL07-42')
@@ -204,7 +204,7 @@ test('The Claude Agent SDK backend runs a skill\'s commands on Read and on cat, 
     const { window, pageErrors } = await launch({ env: { NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' } })
     await startNewSession(window)
     await window.getByRole('button', { name: /^Permissions:/ }).click()
-    await window.getByRole('option', { name: /^Execute —/ }).click()
+    await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
     await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
 
     await sendPrompt(window, 'please read the claude skill')

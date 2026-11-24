@@ -148,7 +148,7 @@ test('the agent browses in the user\'s own Chrome through the extension (CW-53)'
   // Back to the chat: the agent drives a page in that Chrome
   await window.keyboard.press('Escape')
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: /^Execute —/ }).click()
+  await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
   await sendMessage(window, 'Open my test page in my Chrome and press the button')
   await expect(visible(window.getByText('Chrome says:', { exact: false }))).toContainText('Pressed in Chrome', { timeout: 90_000 })
 
@@ -185,7 +185,7 @@ test('the site block-list also applies when the agent uses the user\'s Chrome (C
 
   await window.keyboard.press('Escape')
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: /^Execute —/ }).click()
+  await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
   await sendMessage(window, 'Open the secret page in my Chrome')
 
   // The agent is told why, in the built-in browser's words, and Chrome never contacted the site

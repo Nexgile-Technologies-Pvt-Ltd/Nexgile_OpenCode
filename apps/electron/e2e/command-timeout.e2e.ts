@@ -69,7 +69,7 @@ test('KR-44: a terminal command that runs past the timeout set in Settings is st
 
   // Back in the running session; Execute mode so the agent may run the command.
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: /^Execute —/ }).click()
+  await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
   await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
 
   const started = Date.now()

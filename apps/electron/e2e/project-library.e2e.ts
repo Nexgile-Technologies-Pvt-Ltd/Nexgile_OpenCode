@@ -123,7 +123,7 @@ test('Context → Files: add a folder with limits, a session output with its nam
   // A new session in the project: New chat in its Threads panel
   await newProjectChat(window)
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: /^Execute —/ }).click()
+  await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
   await sendPrompt(window, 'Save the report to the project Library please')
   await expect.poll(() => llm.requests.some(r => toolResultTexts(r.body).some(t => t.includes('Saved "report.csv"'))), { timeout: 90_000 }).toBe(true)
   const agentRequest = llm.requests.find(r => Array.isArray(r.body?.tools) && r.body.tools.some((t: any) => (t?.function?.name ?? t?.name) === TOOL))

@@ -148,7 +148,7 @@ test('records a workflow in the browser and the agent repeats it (CW-55)', async
   await window.evaluate(async ([id, url]) => { await (globalThis as any).electronAPI.browserPane.navigate(id, url) }, [instanceId, `${siteUrl}elsewhere`] as const)
   await expect.poll(() => page.title()).toBe('Elsewhere')
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: /^Execute —/ }).click()
+  await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
   await window.getByRole('button', { name: 'Send message' }).click()
   await expect(visible(window.getByText('Replayed:', { exact: false }))).toContainText('Order A-1001 Blue gift found', { timeout: 90_000 })
 

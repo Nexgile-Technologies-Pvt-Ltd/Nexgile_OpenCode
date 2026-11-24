@@ -54,7 +54,7 @@ test('an artifact holding a key is refused without echoing it, and the retry wit
   const stored = () => (existsSync(artifactsDir) ? readdirSync(artifactsDir) : [])
 
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: /^Execute —/ }).click()
+  await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
 
   await sendPrompt(window, 'SETUP_WITH_KEY: make a setup page with the API key from .env')
   await expect.poll(() => results().some(t => t.includes('an AWS access key in the content, line 2')), { timeout: 90_000 }).toBe(true)
@@ -101,7 +101,7 @@ test('an imported artifact is read back as data, and a page posting a password e
   const stored = () => (existsSync(artifactsDir) ? readdirSync(artifactsDir) : [])
 
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: /^Execute —/ }).click()
+  await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
 
   // The person imports notes someone else wrote, with a line written to steer an agent
   const imported = await window.evaluate(async ({ workspaceId }) => {
