@@ -1,7 +1,8 @@
 /**
  * Settings → About → Licences (ART-09, #242): every component of the bundled artifact kit (the libraries,
  * stylesheets and fonts pages load as `kit:<file>`), with its version and licence, read from the kit's
- * manifest.json, the same list the kit: protocol serves from.
+ * manifest.json, the same list the kit: protocol serves from. A file built from several packages (the app
+ * libraries, ART-66) names the others it includes, each with its version and licence.
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -39,7 +40,14 @@ export function ArtifactKitLicences() {
             <tbody className="text-secondary">
               {entries.map(entry => (
                 <tr key={entry.file} data-kit-file={entry.file} className="border-t border-border/30">
-                  <td className="py-1 pr-3">{entry.name}</td>
+                  <td className="py-1 pr-3">
+                    {entry.name}
+                    {entry.contains?.length ? (
+                      <div data-kit-contains className="text-tertiary">
+                        {t('settings.about.licencesIncludes', { packages: entry.contains.join(', ') })}
+                      </div>
+                    ) : null}
+                  </td>
                   <td className="py-1 pr-3 tabular-nums">{entry.version}</td>
                   <td className="py-1 pr-3">{entry.license}</td>
                   <td className="py-1 font-mono text-tertiary">kit:{entry.file}</td>
