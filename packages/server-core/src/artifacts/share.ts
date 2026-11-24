@@ -14,6 +14,12 @@
  * is not; a new one makes an artifact with `origin: 'imported'` (listed under Shared with you,
  * read by agents as data, ART-24), no capability grants (the person is asked again, ART-45), and
  * the comments marked as left open (they came with the file; nobody here was sent them).
+ *
+ * An app (ART-74, #316) travels as its TSX and the page it was built into (`built.html`), with the
+ * versions of the kit's app libraries that build used. Opening it keeps that page as the new
+ * version's build, unless this app's kit is newer (`isNewerAppKit`): then the TSX is built again
+ * here, and the page that came is kept only when that build fails. Each version sent adds its TSX
+ * and its build, so a copy opened again and again keeps every version with the page it showed.
  */
 
 import { randomUUID } from 'node:crypto'
@@ -30,6 +36,7 @@ import {
   ARTIFACT_BUNDLE_EXTENSION,
   artifactBundleFileName,
   buildArtifactBundle,
+  isNewerAppKit,
   readArtifactBundle,
   type ArtifactBundleComment,
   type ArtifactBundleRecord,
@@ -37,8 +44,10 @@ import {
 import { artifactCommentsOf } from '@nexgile/shared/artifacts/comments'
 import { artifactTypeRefusal, isExportFormatAllowed, type ArtifactsPolicyState } from '@nexgile/shared/artifacts/policy'
 import { checkArtifactVersionSecrets, findSecretsInData, describeSecretFindings } from '@nexgile/shared/artifacts/secret-check'
-import { artifactPaths, listArtifactConfigs } from '@nexgile/shared/artifacts/store'
-import type { ArtifactService, ArtifactWorkspace, ArtifactWriter } from './service'
+import { artifactKitAppVersions } from '@nexgile/shared/artifacts/kit-catalog'
+import { artifactPaths, listArtifactConfigs, readArtifactPageContent } from '@nexgile/shared/artifacts/store'
+import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
+import type { ArtifactService, ArtifactWorkspace, ArtifactWriter, ShippedAppPage } from './service'
 
 export type ArtifactShareErrorCode = 'unreadable' | 'not_allowed' | 'secret'
 
@@ -59,6 +68,8 @@ export interface ShareArtifactDeps {
   /** The sender's name (Settings → Preferences), used only when the request includes it. */
   senderName?: () => string | undefined
   now?: () => string
+  /** The kit's app library versions a build here uses (tests replace it); `artifactKitAppVersions` by default. */
+  appKit?: () => Record<string, string>
 }
 
 async function dataSnapshot(rootPath: string, id: string): Promise<unknown> {
@@ -102,6 +113,20 @@ export async function shareArtifact(request: ArtifactShareRequest, deps: ShareAr
     if (findings.length > 0) throw new ArtifactShareError('secret', `"${config.name}"'s data holds what looks like ${describeSecretFindings(findings)}, so it cannot be sent.`)
   }
 
+  // ART-74: an app's page goes with it, built as it is shown here (built again when missing)
+  let built: { html: string; appKit: Record<string, string> } | undefined
+  if (config.type === 'app') {
+    let html: string
+    try {
+      html = await readArtifactPageContent(deps.workspace.rootPath, config, { n, content })
+    } catch (error) {
+      throw new ArtifactShareError('unreadable', `Version ${n} of "${config.name}" has no built page to send: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    const findings = findSecretsInContent(html)
+    if (findings.length > 0) throw new ArtifactShareError('secret', `"${config.name}"'s built page holds what looks like ${describeSecretFindings(findings)}, so it cannot be sent.`)
+    built = { html, appKit: (deps.appKit ?? artifactKitAppVersions)() }
+  }
+
   // Every copy of this artifact carries the same share id
   let shareId = config.shareId
   if (!shareId) {
@@ -130,6 +155,7 @@ export async function shareArtifact(request: ArtifactShareRequest, deps: ShareAr
     sentAt: deps.now?.() ?? new Date().toISOString(),
     ...(from ? { from } : {}),
     ...(snapshot !== undefined ? { snapshot } : {}),
+    ...(built ? { built } : {}),
   })
   return { fileName: artifactBundleFileName(config.name), base64: Buffer.from(bytes).toString('base64'), version: n, sizeBytes: bytes.byteLength }
 }
@@ -141,6 +167,18 @@ export interface ImportArtifactBundleDeps {
   /** The person, in a project when the file was dropped on its Artifacts tab. */
   writer: ArtifactWriter
   now?: () => string
+  /** The kit's app library versions a build here uses (tests replace it); `artifactKitAppVersions` by default. */
+  appKit?: () => Record<string, string>
+}
+
+/**
+ * What an app's version does with the page it came with (ART-74): kept as it came when this kit is
+ * not newer than the one it was built with, built again here when it is (the page that came kept if
+ * that fails). A file with no page (an older app's, or not an app) is built here as any write is.
+ */
+function shippedPageOf(bundle: ReturnType<typeof readArtifactBundle>, deps: Pick<ImportArtifactBundleDeps, 'appKit'>): ShippedAppPage | undefined {
+  if (bundle.record.type !== 'app' || bundle.builtPage === undefined) return undefined
+  return { html: bundle.builtPage, rebuild: isNewerAppKit((deps.appKit ?? artifactKitAppVersions)(), bundle.manifest.appKit) }
 }
 
 /** Comments that came with the file: shown, never sent anywhere (left open on the version that holds them). */
@@ -170,6 +208,7 @@ export async function importArtifactBundle(bytes: Uint8Array, fileName: string, 
     const findings = findSecretsInData(bundle.snapshot)
     if (findings.length > 0) throw new ArtifactShareError('secret', `This shared artifact's data holds what looks like ${describeSecretFindings(findings)}, so it was not opened.`)
   }
+  const shippedPage = shippedPageOf(bundle, deps)
   const file = fileName.split(/[\\/]/).pop() || fileName
   const at = deps.now?.() ?? new Date().toISOString()
   const sharedFrom = { shareId: record.shareId, version: record.version.n, ...(manifest.from ? { from: manifest.from } : {}), file, at }
@@ -182,7 +221,7 @@ export async function importArtifactBundle(bytes: Uint8Array, fileName: string, 
     const written = await deps.service.update(
       deps.workspace,
       existing.id,
-      { base: existing.currentVersion, content, changeNote: `Version ${record.version.n} opened from ${manifest.from ?? file}` },
+      { base: existing.currentVersion, content, changeNote: `Version ${record.version.n} opened from ${manifest.from ?? file}`, ...(shippedPage ? { shippedPage } : {}) },
       deps.writer,
     )
     const n = written.version.n
@@ -193,7 +232,7 @@ export async function importArtifactBundle(bytes: Uint8Array, fileName: string, 
       importedFrom: manifest.from ?? file,
       ...(record.comments?.length ? { comments: [...(current.comments ?? []).filter((c) => !record.comments!.some((r) => r.id === (c as { id?: string }).id)), ...arrivedComments(record.comments, n)] } : {}),
     }), 'comments')
-    return { config, status: 'updated', version: n }
+    return { config, status: 'updated', version: n, ...(written.shippedPage ? { appPage: written.shippedPage } : {}) }
   }
 
   const created = await deps.service.create(
@@ -208,6 +247,7 @@ export async function importArtifactBundle(bytes: Uint8Array, fileName: string, 
       origin: 'imported',
       importedFrom: manifest.from ?? file,
       changeNote: `Opened from ${manifest.from ?? file}`,
+      ...(shippedPage ? { shippedPage } : {}),
     },
     deps.writer,
   )
@@ -219,7 +259,7 @@ export async function importArtifactBundle(bytes: Uint8Array, fileName: string, 
     ...(record.capabilities?.length ? { capabilities: record.capabilities } : {}),
     ...(record.comments?.length ? { comments: arrivedComments(record.comments, 1) } : {}),
   }), 'comments')
-  return { config, status: 'created', version: created.version.n }
+  return { config, status: 'created', version: created.version.n, ...(created.shippedPage ? { appPage: created.shippedPage } : {}) }
 }
 
 async function writeSnapshot(rootPath: string, id: string, snapshot: unknown): Promise<void> {

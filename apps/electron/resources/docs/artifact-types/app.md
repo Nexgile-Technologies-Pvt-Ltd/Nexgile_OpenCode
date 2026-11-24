@@ -123,7 +123,7 @@ export default function App() {
 
 - Reading rows is never asked. The first write, the first file offered and the first listing are asked once; a Save dialog opens for every file. Write only when the person acts: never on load (no "add examples when the list is empty"), or the app opens on that question with its list empty. Put the first rows in with `write_rows` after `create_artifact`.
 - Writes never throw: `add` resolves to the new id or `null`, the others to `true` or `false`, and the refusal is the hook's `error` and `useCapabilityError()`. Say what it needs: `not_granted` (allow it in Permissions), `read_only` (an export, a card), `stale` (reload), `rate_limited` (wait).
-- Outside the viewer (an export, a card, the render check) the hooks are read-only: an export shows the rows as they were.
+- Outside the viewer (an export, a card, the render check, a compare preview, a page published to Claude) the hooks are read-only: an export shows the rows as they were.
 - Rows follow the `html` rows' limits (JSON values, a row at most 64 KB, all rows 4 MB, 64 collections). `read_rows` and `write_rows` take an app's id as they take a page's.
 - An app does not save itself as a new version (`window.nexgile.artifact.publish` is refused): keep what people enter in rows.
 

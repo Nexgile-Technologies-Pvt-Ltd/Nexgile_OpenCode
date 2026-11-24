@@ -1,9 +1,10 @@
 /**
- * Publish to Claude for every type that draws as a page (ART-41, #274): html, doc, svg, mermaid,
- * slides and data. Each is drawn to one standalone HTML page here, kit inlined and nothing loaded
+ * Publish to Claude for every type that draws as a page (ART-41, #274): html, app (ART-74, #316),
+ * doc, svg, mermaid, slides and data. Each is drawn to one standalone HTML page here, kit inlined and nothing loaded
  * from outside, then published through Claude Code's Artifact tool
  * (`@nexgile/shared/pages/claude-artifact`). The page:
  * - html: the offline page an HTML export writes (ART-36), its rows read-only;
+ * - app: the same for its built page: the page its HTML export writes, byte for byte;
  * - doc: the document an HTML export writes;
  * - svg: the drawing, sanitised;
  * - mermaid: the diagram drawn to SVG by the desktop app;
@@ -76,23 +77,24 @@ function tableHtml(table: { columns: string[]; rows: (string | number)[][] }, ca
   return `<div class="table-wrap"><table>${caption ? `<caption>${escapeHtml(caption)}</caption>` : ''}<thead>${head}</thead><tbody>${rows}</tbody></table></div>`
 }
 
-export interface StandaloneHtmlDeps extends Pick<ExportArtifactDeps, 'workspace' | 'service'> {
+export interface StandaloneHtmlDeps extends Pick<ExportArtifactDeps, 'workspace' | 'service' | 'kit'> {
   builders?: ArtifactExportBuilders
 }
 
 /** One standalone HTML page of version `n` of `config` (whose content is `content`). */
 export async function artifactStandaloneHtml(deps: StandaloneHtmlDeps, config: ArtifactConfig, n: number, content: string): Promise<string> {
   if (!isClaudePublishableType(config.type)) {
-    throw new ArtifactExportError('format', `A ${config.type} artifact cannot be published to Claude; html, doc, svg, mermaid, slides and data can.`)
+    throw new ArtifactExportError('format', `A ${config.type} artifact cannot be published to Claude; html, app, doc, svg, mermaid, slides and data can.`)
   }
   const source = { type: config.type, name: config.name, language: config.language, content }
   const builders: ArtifactExportBuilders = {
     store: () => dataStore(deps.workspace.rootPath, config.id),
     ...deps.builders,
   }
-  // `app` is not publishable yet (ART-74, #316, decides): `isClaudePublishableType` refuses it above
   switch (config.type) {
+    // ART-74: an app's built page goes as its HTML export writes it (kit inlined, rows read-only)
     case 'html':
+    case 'app':
       return deps.builders?.offlineHtml ? deps.builders.offlineHtml() : offlineHtmlDocument(deps, config, n)
     case 'doc': {
       const [file] = await buildArtifactExportFiles(source, 'html', builders)

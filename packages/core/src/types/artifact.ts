@@ -256,6 +256,11 @@ export interface ArtifactImportResult {
   status: 'created' | 'updated' | 'unchanged';
   /** The local version that holds the copy. */
   version: number;
+  /**
+   * An app that came with its built page (ART-74): `kept` as it came, `built` again here with a newer
+   * kit, or `kept_build_failed` (the newer kit's build failed, so the page that came is kept).
+   */
+  appPage?: 'built' | 'kept' | 'kept_build_failed';
 }
 
 /** ART-41: Send a copy's choices. */

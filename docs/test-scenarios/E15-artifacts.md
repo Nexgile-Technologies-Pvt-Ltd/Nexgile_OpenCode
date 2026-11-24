@@ -1910,6 +1910,29 @@ What the runs showed: on main the deck is a designed split title slide where the
 - `packages/shared/src/prompts/__tests__/artifacts-section.test.ts`
 - `packages/server-core/src/artifacts/__tests__/tool-callbacks.test.ts`
 
+## #316 [ART-74] Export, share, publish and compare app artifacts
+
+**Status:** open (epic #301). Export of an app (html, pdf, `.tsx`) was on main from ART-65/ART-70; this issue adds Publish to Claude, the built page in a shared copy, the rebuild on a newer kit and the compare previews.
+
+| ID | Acceptance criterion | Test |
+|---|---|---|
+| 316.1 | Each export format of an app opens and works offline: HTML in a fresh browser with the network blocked (the app runs, nothing asked outside), PDF has a page, `.tsx` is the source. | ✅ e2e `artifacts-app-share.e2e.ts` (Electron window, network blocked); ✅ unit `app-share-export.test.ts` › the exported HTML runs in a fresh browser with the network blocked (Chromium, `offline` context, every request aborted) |
+| 316.2 | Exported HTML keeps the export CSP, inlines the kit and keeps rows read-only; PDF prints that same page. | ✅ unit `app-share-export.test.ts` › HTML is the built page, offline…; › PDF prints the same page… |
+| 316.3 | The policy's format list and the secret check cover html, pdf and `.tsx`. | ✅ unit `app-share-export.test.ts` › the policy and the secret check cover every format |
+| 316.4 | Publish to Claude of an app produces the same page as the HTML export; the menu offers it for an app (disabled without a Claude account, with the reason). | ✅ unit `app-share-export.test.ts` › publishes the page the HTML export writes, byte for byte; ✅ e2e `artifacts-app-share.e2e.ts`; `artifact-app-type.test.ts` lists `ARTIFACT_CLAUDE_PUBLISH_TYPES` as knowing app |
+| 316.5 | A shared app carries its TSX, its built page and the kit versions it was built against; a round trip keeps every version and its build. | ✅ unit `app-share-export.test.ts` › carries the TSX…; › a round trip keeps every version and its build; ✅ e2e `artifacts-app-share.e2e.ts` (two profiles, v1 and v2 builds equal the sender's) |
+| 316.6 | An import builds again when this kit is newer, and keeps the shipped build when that build fails; an equal kit keeps the shipped build without building; a file with no build is built here. | ✅ unit `app-share-export.test.ts` › builds again with a newer kit…; › an equal kit keeps the page as it came…; `isNewerAppKit` cases |
+| 316.7 | A shipped page holding a key is refused and nothing is opened; an app whose version holds a key is not sent. | ✅ unit `app-share-export.test.ts` |
+| 316.8 | Compare of an app shows the TSX diff and both built previews, each running its own version; axe finds nothing serious, light and dark. | ✅ e2e `artifacts-app-share.e2e.ts` |
+| 316.9 | macOS and Windows. | ○ not run here (Linux only; CI is blocked by the organisation's billing) |
+
+**Tests that name this issue**
+
+- `packages/server-core/src/artifacts/__tests__/app-share-export.test.ts`
+- `apps/electron/e2e/artifacts-app-share.e2e.ts`
+- `apps/electron/src/main/__tests__/artifact-app-type.test.ts`
+- `packages/shared/src/artifacts/__tests__/bundle-art41.test.ts`
+
 ## #318 [ART-76] Pages ask the AI model: the `ai` capability, `nexgile.ai.complete` and `useAi()`
 
 **Status:** open (epic #301). `ai` is a fifth page capability (`ARTIFACT_CAPABILITIES`), declared like the others and asked once per artifact. `await nexgile.ai.complete({ prompt, system?, maxTokens? })` answers `{ text }`; the app hook is `useAi()` in `@nexgile/artifact`. The main process asks the model with `queryLlm` only (no tools, files, web or history): on the connection of the chat that made the artifact while it is loaded, else on the workspace's default connection. The page's prompt goes in `<page_request>` and its `system` in `<page_instructions>`, both as data under a fixed system prompt. Limits are in `packages/shared/src/artifacts/ai.ts` (prompt and system together 32 KB, `maxTokens` 4,000, 10 a minute, 200 a day per artifact) and the organisation can set each one (`artifacts.ai.maxPromptBytes`, `.maxTokens`, `.perMinute`, `.perDay`). The day's count and each call's tokens are kept with the artifact (`aiUsage`) and shown in Permissions. Settings → Artifacts → "AI in pages" turns it off (`artifacts.ai`); a managed capability list without `ai` locks it off.
