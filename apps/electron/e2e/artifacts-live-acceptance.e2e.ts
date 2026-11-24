@@ -251,8 +251,9 @@ const TYPE_CASES: TypeCase[] = [
       const step2 = await expectText(frame, /Premium/, 'filled step 1 and pressed Next; step 2 shows the plans')
       if (!step2.ok) return step2
       await choose(frame, /Premium/)
+      acting.before = await bodyText(frame)
       if (!(await clickButton(frame, /^next|continue|review/i))) return { ok: false, did: 'no Next button on step 2' }
-      return expectText(frame, /Ada Lovelace[\s\S]*Premium|Premium[\s\S]*Ada Lovelace/, 'chose Premium and pressed Next; the summary shows Ada Lovelace and Premium')
+      return expectText(frame, /Ada Lovelace[\s\S]*Premium|Premium[\s\S]*Ada Lovelace/, 'chose Premium and pressed Next; the summary shows Ada Lovelace and Premium', 'changed')
     } },
   // ART-76 (#318) inside an app: the app asks the model through useAi, after the person allows it once
   { id: 'app-ai', types: ['app'], facts: ['Summarise'],
@@ -289,15 +290,33 @@ const appFrameIn = (scope: Locator | Page): FrameLocator => scope.frameLocator(A
 const bodyText = (frame: FrameLocator) => frame.locator('body').innerText({ timeout: 10_000 }).catch(() => '')
 
 /** Waits up to 8 s for the app's text to match. */
-async function expectText(frame: FrameLocator, pattern: RegExp, did: string): Promise<Interaction> {
+/** What the app showed before the test acted, and the window, set before each interaction. */
+const acting: { before: string; window?: Page; allowed: string[] } = { before: '', allowed: [] }
+
+const matches = (text: string, pattern: RegExp) => (text.match(new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`)) ?? []).length
+
+/**
+ * Waits up to 8 s for the app to show `pattern` more often than before the test acted (or, with
+ * `changed`, for the app's text to change and show it: a summary step may repeat a name), so words
+ * already on the page (help text such as "like Stretch for 10 minutes", or "right" in the
+ * instructions) do not count. A question the app asks the person (rows, AI) is allowed, as a person
+ * would, and named in the result.
+ */
+async function expectText(frame: FrameLocator, pattern: RegExp, did: string, rule: 'more' | 'changed' = 'more'): Promise<Interaction> {
   const end = Date.now() + 8_000
+  const before = matches(acting.before, pattern)
   let text = ''
   while (Date.now() < end) {
+    const question = acting.window?.getByTestId('artifact-capability-question')
+    if (question && await question.isVisible().catch(() => false)) {
+      acting.allowed.push((await question.getAttribute('data-capability').catch(() => null)) ?? 'unknown')
+      await question.getByTestId('artifact-capability-allow').click().catch(() => {})
+    }
     text = await bodyText(frame)
-    if (pattern.test(text)) return { ok: true, did, textAfter: text.slice(0, 600) }
+    if (rule === 'more' ? matches(text, pattern) > before : text !== acting.before && matches(text, pattern) > 0) return { ok: true, did: `${did}${acting.allowed.length ? ` (allowed ${acting.allowed.join(', ')})` : ''}`, textAfter: text.slice(0, 600) }
     await new Promise(r => setTimeout(r, 400))
   }
-  return { ok: false, did: `${did}: not shown (${pattern})`, textAfter: text.slice(0, 600) }
+  return { ok: false, did: `${did}: not shown more often than before (${pattern})${acting.allowed.length ? `; allowed ${acting.allowed.join(', ')}` : ''}`, textAfter: text.slice(0, 600) }
 }
 
 /** The first input whose value is `value`. */
@@ -471,6 +490,9 @@ for (const item of TYPE_CASES) {
       await shotsLightDark(app, window, `type-${item.id}-viewer${test.info().repeatEachIndex ? `-r${test.info().repeatEachIndex}` : ''}`)
       let interaction: Interaction | undefined
       if (item.interact) {
+        acting.before = await bodyText(appFrameIn(view))
+        acting.window = window
+        acting.allowed = []
         interaction = await item.interact(appFrameIn(view), window).catch(error => ({ ok: false, did: `threw: ${String(error).slice(0, 300)}` }))
         await window.screenshot({ path: join(SHOTS, `type-${item.id}-after${test.info().repeatEachIndex ? `-r${test.info().repeatEachIndex}` : ''}.png`) })
       }
