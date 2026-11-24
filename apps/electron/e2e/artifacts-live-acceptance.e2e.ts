@@ -36,6 +36,7 @@ import type { ElectronApplication, FrameLocator, Locator, Page } from '@playwrig
 import { expect, test } from './support/fixtures'
 import { createProfile, launchApp } from './support/app'
 import { sendPrompt, setUpFakeModel } from './support/chat'
+import { enterWithoutConnection } from './support/setup'
 import { DEEPSEEK_MODEL, startRealModelProxy, type RealModelProxy } from './support/real-model-proxy'
 import { allowPrompts, missingFacts, startLive, textOf, toolNames, turnEnds } from './support/live-model'
 import { summarizeLiveRuns } from './support/live-summary'
@@ -175,7 +176,7 @@ async function idleFor(proxy: RealModelProxy, quiet: number, timeout: number): P
 
 // ─── One request per artifact kind ───────────────────────────────────────────
 
-interface TypeCase { id: string; types: string[]; prompt: string; facts: string[]; interact?: (frame: FrameLocator) => Promise<Interaction> }
+interface TypeCase { id: string; types: string[]; prompt: string; facts: string[]; interact?: (frame: FrameLocator, window: Page) => Promise<Interaction> }
 
 const TYPE_CASES: TypeCase[] = [
   { id: 'doc', types: ['doc'], facts: ['Orbit', '14 March', 'Priya'],
@@ -253,6 +254,30 @@ const TYPE_CASES: TypeCase[] = [
       if (!(await clickButton(frame, /^next|continue|review/i))) return { ok: false, did: 'no Next button on step 2' }
       return expectText(frame, /Ada Lovelace[\s\S]*Premium|Premium[\s\S]*Ada Lovelace/, 'chose Premium and pressed Next; the summary shows Ada Lovelace and Premium')
     } },
+  // ART-76 (#318) inside an app: the app asks the model through useAi, after the person allows it once
+  { id: 'app-ai', types: ['app'], facts: ['Summarise'],
+    prompt: 'Build an app artifact where I paste meeting notes into a box and press Summarise: it asks the AI model for a three-bullet summary and shows it below the box. Start the box with these notes: Sam will order the new oven by Friday. The budget is £2,400. The launch moved to 3 March.',
+    interact: async (frame, window) => {
+      // The notes' facts, counted in the app's text (a field's value is not text): the summary adds some
+      const facts = (text: string) => (text.match(/oven|2,?400|3 March|Friday/gi) ?? []).length
+      const before = await bodyText(frame)
+      if (!(await clickButton(frame, /summar/i))) return { ok: false, did: 'no Summarise button' }
+      // The one-time question, outside the frame
+      const question = window.getByTestId('artifact-capability-question')
+      const asked = await question.waitFor({ timeout: 15_000 }).then(() => true, () => false)
+      if (!asked) return { ok: false, did: 'pressed Summarise; the app was not asked to allow AI', textAfter: (await bodyText(frame)).slice(0, 600) }
+      const capability = await question.getAttribute('data-capability')
+      await question.getByTestId('artifact-capability-allow').click()
+      const end = Date.now() + 60_000
+      let text = ''
+      while (Date.now() < end) {
+        text = await bodyText(frame)
+        if (facts(text) > facts(before)) break
+        await new Promise(r => setTimeout(r, 1000))
+      }
+      const ok = facts(text) > facts(before)
+      return { ok, did: `pressed Summarise; asked to allow ${capability}; allowed; ${ok ? 'the summary shows the notes\' facts' : 'no summary with the notes\' facts'}`, textAfter: text.slice(0, 600) }
+    } },
 ]
 
 // ─── Doing one thing in an app (ART-75, #317) ────────────────────────────────
@@ -316,10 +341,11 @@ async function typeAndAdd(frame: FrameLocator, text: string): Promise<void> {
 
 /** Picks an option named `name`: a button, tab, radio, option in a select, or a label. Returns how. */
 async function choose(frame: FrameLocator, name: RegExp): Promise<string | undefined> {
-  for (const role of ['button', 'tab', 'radio', 'option', 'menuitemradio'] as const) {
+  // A choice control first (a radio, tab, segment or select), then a plain button: a table's sort
+  // header named like the option is a button too, and is not the choice the person means
+  for (const role of ['radio', 'tab', 'menuitemradio'] as const) {
     const target = frame.getByRole(role, { name }).first()
     if (await target.isVisible().catch(() => false)) {
-      if (role === 'option') break
       await target.click({ timeout: 5_000 }).catch(() => {})
       return role
     }
@@ -331,6 +357,14 @@ async function choose(frame: FrameLocator, name: RegExp): Promise<string | undef
     if (match) {
       await selects.nth(i).selectOption({ label: match })
       return 'select'
+    }
+  }
+  // A button that toggles (aria-pressed) is a segment; then any button outside a table header
+  for (const target of [frame.locator('button[aria-pressed]').filter({ hasText: name }), frame.getByRole('button', { name }).and(frame.locator(':not(th *):not(th)'))]) {
+    const first = target.first()
+    if (await first.isVisible().catch(() => false)) {
+      await first.click({ timeout: 5_000 }).catch(() => {})
+      return 'button'
     }
   }
   const label = frame.getByText(name).first()
@@ -437,7 +471,7 @@ for (const item of TYPE_CASES) {
       await shotsLightDark(app, window, `type-${item.id}-viewer${test.info().repeatEachIndex ? `-r${test.info().repeatEachIndex}` : ''}`)
       let interaction: Interaction | undefined
       if (item.interact) {
-        interaction = await item.interact(appFrameIn(view)).catch(error => ({ ok: false, did: `threw: ${String(error).slice(0, 300)}` }))
+        interaction = await item.interact(appFrameIn(view), window).catch(error => ({ ok: false, did: `threw: ${String(error).slice(0, 300)}` }))
         await window.screenshot({ path: join(SHOTS, `type-${item.id}-after${test.info().repeatEachIndex ? `-r${test.info().repeatEachIndex}` : ''}.png`) })
       }
       const appErrors = isApp ? await view.getByTestId('artifact-app-error').allInnerTexts().catch(() => []) : []
@@ -867,6 +901,116 @@ test('live scheduled-app: a scheduled run makes an app, built, filed under Sched
     expect.soft(fromFrames.map(r => r.url), 'requests from the artifact frame').toEqual([])
     expect.soft(pageErrors).toEqual([])
   } finally {
+    await proxy.close()
+  }
+})
+
+// ─── An app changed, compared, sent and opened elsewhere (ART-74 #316, ART-75 #317) ───────────
+
+test('live followup-app: an app changed by a follow-up is v2, compares with both builds running, and travels to another profile', async ({ launch }) => {
+  test.skip(!process.env.DEEPSEEK_API_KEY, 'needs DEEPSEEK_API_KEY')
+  test.skip(!wanted('followup-app') && !wanted('apps'), 'not selected')
+  test.setTimeout(1_200_000)
+  const sfx = test.info().repeatEachIndex ? `-r${test.info().repeatEachIndex}` : ''
+  const { app, window, pageErrors, proxy, ws } = await startLive(launch)
+  await watchNetwork(app)
+  let done = false
+  const facts: Record<string, unknown> = {}
+  try {
+    await sendPrompt(window, 'Build me a to-do app where I can add tasks, tick them off and delete them. Start with: Water plants, Call mum, Book dentist.')
+    const allowing = allowPrompts(window, () => done)
+    await turnEnds(window)
+    const first = await listArtifactsViaRpc(window, ws)
+    await sendPrompt(window, 'Change the app: add a line at the top that says how many tasks are left, like "3 tasks left".')
+    await turnEnds(window)
+    done = true
+    await allowing
+    const after = await listArtifactsViaRpc(window, ws)
+    const id = first.find(a => a.type === 'app')?.id
+    const same = after.find(a => a.id === id)
+    facts.firstTypes = first.map(a => a.type)
+    facts.afterCount = after.length
+    facts.currentVersion = same?.currentVersion
+    await window.screenshot({ path: join(SHOTS, `followup-app-1-chat${sfx}.png`) })
+    const builtV = (n: number) => existsSync(join(ws.rootPath, 'artifacts', id ?? '_', 'built', `v${n}.html`))
+    facts.built = same ? [1, same.currentVersion].map(builtV) : []
+    const compared = { from: '', to: '', ready: [] as string[], fromText: '', toText: '', bothListTasks: false }
+    let travelled: Record<string, unknown> = {}
+    if (id && same && same.currentVersion >= 2) {
+      const v = same.currentVersion
+      // v2 runs and says how many are left
+      const shownNow = await appShows(window, id)
+      facts.v2Text = shownNow.text.slice(0, 300)
+      facts.v2SaysLeft = /\b3\s+(tasks?|items?|to-?dos?)?\s*(left|remaining|to go)|left:\s*3|remaining:\s*3/i.test(shownNow.text)
+      facts.appErrors = shownNow.appErrors
+      // Compare v1 with the current version: both built pages run in the compare view
+      const view = await openArtifactPage(window, id)
+      await view.getByRole('tab', { name: 'History' }).click()
+      await window.locator('[data-testid="artifact-history-row"][data-version="1"]').getByRole('button', { name: 'Compare v1' }).click()
+      const compare = window.getByTestId('artifact-compare')
+      await expect(compare).toBeVisible({ timeout: 30_000 })
+      const previews = compare.getByTestId('artifact-compare-previews')
+      for (const side of ['from', 'to'] as const) {
+        const preview = previews.getByTestId(`artifact-compare-preview-${side}`)
+        await expect(preview).toHaveAttribute('data-state', 'ready', { timeout: 30_000 }).catch(() => {})
+        compared.ready.push(`${side}:${await preview.getAttribute('data-state')}`)
+        const text = await preview.frameLocator('iframe').locator('body').innerText({ timeout: 15_000 }).catch(() => '')
+        if (side === 'from') compared.fromText = text
+        else compared.toText = text
+      }
+      compared.bothListTasks = compared.fromText.includes('Water plants') && compared.toText.includes('Water plants')
+      compared.fromText = compared.fromText.slice(0, 300)
+      compared.toText = compared.toText.slice(0, 300)
+      compared.from = (await compare.getAttribute('data-from')) ?? ''
+      compared.to = (await compare.getAttribute('data-to')) ?? ''
+      await window.screenshot({ path: join(SHOTS, `followup-app-2-compare${sfx}.png`) })
+      // Sent as a copy: the TSX and its built page; opened in a second profile, the build is kept
+      const sent = await call<{ base64: string }>(window, 'shareArtifact', ws.id, { id })
+      const file = join(SHOTS, `followup-app${sfx}.nexgile-artifact`)
+      writeFileSync(file, Buffer.from(sent.base64, 'base64'))
+      const sentPage = await call<{ ok: boolean; html?: string }>(window, 'getArtifactPage', ws.id, id, v)
+      const profileB = createProfile()
+      const b = await launchApp(profileB)
+      try {
+        await enterWithoutConnection(b.window)
+        const wsB = await currentWorkspace(b.window)
+        const opened = await call<{ status: string; version: number; appPage?: string; config: { id: string } }>(b.window, 'importSharedArtifact', wsB.id, { path: file })
+        const pageB = await call<{ ok: boolean; html?: string }>(b.window, 'getArtifactPage', wsB.id, opened.config.id, opened.version)
+        travelled = { status: opened.status, version: opened.version, appPage: opened.appPage, sameBuild: !!pageB.ok && pageB.html === sentPage.html }
+        const viewB = await openArtifactPage(b.window, opened.config.id)
+        await expect(appFrameIn(viewB).locator('body')).not.toBeEmpty({ timeout: 30_000 }).catch(() => {})
+        travelled.runsInB = (await bodyText(appFrameIn(viewB))).includes('Water plants')
+        await b.window.screenshot({ path: join(SHOTS, `followup-app-3-other-profile${sfx}.png`) })
+        travelled.pageErrorsB = b.pageErrors.map(e => String(e).slice(0, 200))
+      } finally {
+        await b.app.close()
+        profileB.dispose()
+      }
+    }
+    const network = await networkSeen(app)
+    const fromFrames = network.filter(r => r.frame.startsWith('nexgile-artifact-'))
+    const pass = !!same && first.length === 1 && after.length === 1 && (same.currentVersion ?? 0) >= 2 && (facts.built as boolean[]).every(Boolean)
+      && facts.v2SaysLeft === true && (facts.appErrors as string[]).length === 0
+      && compared.from === '1' && compared.to === String(same.currentVersion) && compared.ready.every(r => r.endsWith(':ready')) && compared.bothListTasks
+      && travelled.appPage === 'kept' && travelled.sameBuild === true && travelled.runsInB === true && (travelled.pageErrorsB as string[]).length === 0
+      && fromFrames.length === 0 && pageErrors.length === 0
+    record({
+      case: 'followup-app', repeat: test.info().repeatEachIndex, pass, ...facts, compared, travelled,
+      network: { requests: network.length, outside: network.filter(r => r.cancelled).map(r => `${r.frame || 'app'}: ${r.url}`).slice(0, 20), fromFrames: fromFrames.map(r => r.url) },
+      calls: toolNames(proxy), pageErrors: pageErrors.map(e => String(e).slice(0, 200)),
+    })
+    expect(first.filter(a => a.type === 'app'), 'one app after the first request').toHaveLength(1)
+    expect(after, 'still one artifact after the follow-up').toHaveLength(1)
+    expect(same?.currentVersion, 'the follow-up made version 2').toBeGreaterThanOrEqual(2)
+    expect.soft(facts.built, 'each version has its built page').toEqual([true, true])
+    expect.soft(facts.v2SaysLeft, `v2 says how many are left: ${String(facts.v2Text)}`).toBe(true)
+    expect.soft(compared.ready, 'both builds run in Compare').toEqual(['from:ready', 'to:ready'])
+    expect.soft(compared.bothListTasks, 'both compared builds show the tasks').toBe(true)
+    expect.soft(travelled, 'the copy opens with its build in another profile').toMatchObject({ appPage: 'kept', sameBuild: true, runsInB: true, pageErrorsB: [] })
+    expect.soft(fromFrames.map(r => r.url), 'requests from the artifact frame').toEqual([])
+    expect.soft(pageErrors).toEqual([])
+  } finally {
+    done = true
     await proxy.close()
   }
 })
