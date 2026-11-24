@@ -10,11 +10,18 @@ import { setUpFakeModel } from './chat'
 import { DEEPSEEK_MODEL, startRealModelProxy, type RealModelProxy } from './real-model-proxy'
 import { currentWorkspace, type WorkspaceRef } from './artifacts'
 
-/** Clicks Allow on any permission prompt while a turn runs. */
+/** Clicks Yes on any permission prompt, and answers the agent's questions, while a turn runs. */
 export async function allowPrompts(window: Page, until: () => boolean): Promise<number> {
   let allowed = 0
   while (!until()) {
-    const allow = window.getByRole('button', { name: 'Allow', exact: true })
+    // The agent may ask before it writes ("The agent has questions for you"): a person takes the
+    // choices it recommends, or dismisses the questions when those leave one unanswered
+    const submit = window.getByRole('button', { name: 'Submit answers', exact: true })
+    if (await submit.isVisible().catch(() => false)) {
+      if (await submit.isEnabled().catch(() => false)) await submit.click().catch(() => {})
+      else await window.getByRole('button', { name: 'Dismiss', exact: true }).click().catch(() => {})
+    }
+    const allow = window.getByRole('button', { name: 'Yes', exact: true })
     if (await allow.isVisible().catch(() => false)) {
       await allow.click().catch(() => {})
       allowed++
@@ -24,10 +31,28 @@ export async function allowPrompts(window: Page, until: () => boolean): Promise<
   return allowed
 }
 
-/** Waits until the chat's turn has ended (no Stop button for a while). */
+/**
+ * Waits until the chat's turn has ended: no Stop button, no questions from the agent and no
+ * permission prompt for 5 seconds. A turn waiting on the person shows no Stop button, so the
+ * Stop button alone ended the wait while the agent's questions were still open.
+ */
 export async function turnEnds(window: Page, timeout = 540_000): Promise<void> {
   await expect(window.getByRole('button', { name: /^Stop/ }).first()).toBeVisible({ timeout: 30_000 }).catch(() => {})
-  await expect(window.getByRole('button', { name: /^Stop/ })).toHaveCount(0, { timeout })
+  const waiting = [
+    window.getByRole('button', { name: /^Stop/ }),
+    window.getByRole('button', { name: 'Submit answers', exact: true }),
+    window.getByRole('button', { name: 'Yes', exact: true }),
+  ]
+  const deadline = Date.now() + timeout
+  let quietSince = 0
+  while (Date.now() < deadline) {
+    const busy = (await Promise.all(waiting.map(l => l.count()))).some(n => n > 0)
+    if (busy) quietSince = 0
+    else if (!quietSince) quietSince = Date.now()
+    else if (Date.now() - quietSince >= 5_000) return
+    await window.waitForTimeout(1_000)
+  }
+  throw new Error(`the turn did not end within ${timeout / 1000} s`)
 }
 
 /** The page's visible text and rows, for the facts check. */

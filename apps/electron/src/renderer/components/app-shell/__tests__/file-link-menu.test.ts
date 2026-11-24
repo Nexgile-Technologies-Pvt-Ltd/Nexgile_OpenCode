@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import type { FileLinkClick } from '@nexgile/ui'
-import { fileLinkMenuHeader, opensInBrowser, routeFileOpen } from '../file-link-menu'
+import { fileLinkMenuHeader, opensInBrowser, previewsHere, routeFileOpen } from '../file-link-menu'
 
 const anchor = { x: 40, y: 300, width: 220, height: 18 }
 const click = (altKey = false): FileLinkClick => ({ anchor, altKey })
@@ -64,5 +64,17 @@ describe('fileLinkMenuHeader', () => {
 
   it('has no folder line for a bare file name', () => {
     expect(fileLinkMenuHeader('index.html')).toEqual({ name: 'index.html', folder: '' })
+  })
+})
+
+describe('previewsHere', () => {
+  it('offers Preview here for the Office files the app previews (ART-44)', () => {
+    for (const path of ['/w/deck.pptx', '/w/report.docx', '/w/numbers.xlsx']) expect(previewsHere(path)).toBe(true)
+  })
+
+  it('offers it for other previewable files, and not for files with no preview', () => {
+    expect(previewsHere('/w/notes.md')).toBe(true)
+    expect(previewsHere('/w/photo.png')).toBe(true)
+    expect(previewsHere('/w/archive.zip')).toBe(false)
   })
 })

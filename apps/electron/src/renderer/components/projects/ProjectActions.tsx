@@ -18,6 +18,7 @@ import { projectIdOf } from '@/components/artifacts/artifact-gallery-model'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -172,62 +173,65 @@ function ProjectDeleteDialog({
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !deleting) onClose() }}>
-      <DialogContent className="sm:max-w-md" data-testid="project-delete-dialog">
+      {/* The title and the buttons stay in place; what is deleted and kept scrolls between them */}
+      <DialogContent scrollBody className="max-h-[85vh] sm:max-w-md" data-testid="project-delete-dialog">
         <DialogHeader>
           <DialogTitle>{t('projectDelete.title', { name: project.config.name })}</DialogTitle>
           <DialogDescription>{t('projectDelete.description')}</DialogDescription>
         </DialogHeader>
 
-        <section aria-label={t('projectDelete.removedHeading')}>
-          <h3 className="mb-1.5 text-label font-medium text-foreground">{t('projectDelete.removedHeading')}</h3>
-          <ul className="rounded-lg bg-sunken px-3 py-1.5">
-            {removed.map(item => (
-              <SummaryRow key={item.label} label={item.label} count={item.count} />
-            ))}
-          </ul>
-        </section>
+        <DialogBody data-testid="project-delete-body">
+          <section aria-label={t('projectDelete.removedHeading')}>
+            <h3 className="mb-1.5 text-label font-medium text-foreground">{t('projectDelete.removedHeading')}</h3>
+            <ul className="rounded-lg bg-sunken px-3 py-1.5">
+              {removed.map(item => (
+                <SummaryRow key={item.label} label={item.label} count={item.count} />
+              ))}
+            </ul>
+          </section>
 
-        <section aria-label={t('projectDelete.keptHeading')}>
-          <h3 className="mb-1.5 text-label font-medium text-foreground">{t('projectDelete.keptHeading')}</h3>
-          <ul className="rounded-lg bg-sunken px-3 py-1.5">
-            {kept.map(item => (
-              <SummaryRow key={item.label} label={item.label} count={item.count} />
-            ))}
-          </ul>
-        </section>
+          <section aria-label={t('projectDelete.keptHeading')}>
+            <h3 className="mb-1.5 text-label font-medium text-foreground">{t('projectDelete.keptHeading')}</h3>
+            <ul className="rounded-lg bg-sunken px-3 py-1.5">
+              {kept.map(item => (
+                <SummaryRow key={item.label} label={item.label} count={item.count} />
+              ))}
+            </ul>
+          </section>
 
-        {artifactCount > 0 && (
-          <fieldset className="flex flex-col gap-1.5" data-testid="project-delete-artifacts">
-            <legend className="mb-1.5 text-label font-medium text-foreground">{t('projectDelete.artifactsHeading', { count: artifactCount })}</legend>
-            {(['keep', 'delete'] as const).map(choice => (
-              <label key={choice} className="flex items-center gap-2 text-label text-secondary">
-                <input
-                  type="radio"
-                  name="project-delete-artifacts"
-                  value={choice}
-                  checked={artifactChoice === choice}
-                  disabled={deleting}
-                  onChange={() => setArtifactChoice(choice)}
-                  data-testid={`project-delete-artifacts-${choice}`}
-                />
-                {t(choice === 'keep' ? 'projectDelete.artifactsKeep' : 'projectDelete.artifactsDelete', { count: artifactCount })}
-              </label>
-            ))}
-          </fieldset>
-        )}
+          {artifactCount > 0 && (
+            <fieldset className="flex flex-col gap-1.5" data-testid="project-delete-artifacts">
+              <legend className="mb-1.5 text-label font-medium text-foreground">{t('projectDelete.artifactsHeading', { count: artifactCount })}</legend>
+              {(['keep', 'delete'] as const).map(choice => (
+                <label key={choice} className="flex items-center gap-2 text-label text-secondary">
+                  <input
+                    type="radio"
+                    name="project-delete-artifacts"
+                    value={choice}
+                    checked={artifactChoice === choice}
+                    disabled={deleting}
+                    onChange={() => setArtifactChoice(choice)}
+                    data-testid={`project-delete-artifacts-${choice}`}
+                  />
+                  {t(choice === 'keep' ? 'projectDelete.artifactsKeep' : 'projectDelete.artifactsDelete', { count: artifactCount })}
+                </label>
+              ))}
+            </fieldset>
+          )}
 
-        {project.config.workingDirectory && (
-          <label className="flex items-center gap-2 text-label text-secondary">
-            <input
-              type="checkbox"
-              checked={deleteUnpushed}
-              disabled={deleting}
-              onChange={(event) => setDeleteUnpushed(event.target.checked)}
-              data-testid="project-delete-unpushed"
-            />
-            {t('projectDelete.deleteUnpushed')}
-          </label>
-        )}
+          {project.config.workingDirectory && (
+            <label className="flex items-center gap-2 text-label text-secondary">
+              <input
+                type="checkbox"
+                checked={deleteUnpushed}
+                disabled={deleting}
+                onChange={(event) => setDeleteUnpushed(event.target.checked)}
+                data-testid="project-delete-unpushed"
+              />
+              {t('projectDelete.deleteUnpushed')}
+            </label>
+          )}
+        </DialogBody>
 
         <DialogFooter>
           <Button variant="ghost" onClick={onClose} disabled={deleting}>

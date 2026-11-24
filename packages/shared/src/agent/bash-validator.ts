@@ -206,9 +206,9 @@ function getUnsafeSedScriptReason(script: string): string | null {
 /**
  * sed is read-only only when it prints: -i/--in-place edits files, `w`/`W` and
  * s///w write files, `e` and s///e (GNU) run programs, and -f/--file load a
- * script that cannot be inspected.
+ * script that cannot be inspected. Exported for folder-scope.ts: a sed that only prints reads its files.
  */
-function getDangerousSedReason(commandParts: string[]): string | null {
+export function getDangerousSedReason(commandParts: string[]): string | null {
   const args = commandParts.slice(1);
   const scripts: string[] = [];
   let scriptFromOption = false;

@@ -3,7 +3,7 @@
  * action it offers for a file, and the file name + folder its header shows.
  */
 
-import type { FileLinkClick } from '@nexgile/ui'
+import { classifyDeliverable, classifyFile, type FileLinkClick } from '@nexgile/ui'
 
 /** The open file-link menu: the file it offers choices for, and the link box it opens next to. */
 export interface FileLinkMenuState {
@@ -31,6 +31,14 @@ export function routeFileOpen(click: FileLinkClick | undefined, menuEnabled: boo
  */
 export function opensInBrowser(path: string): boolean {
   return /\.html?$/i.test(path)
+}
+
+/**
+ * Whether the menu offers "Preview here": the file types the in-app preview opens, as
+ * `useLinkInterceptor`'s previewFile does, Office files (ART-44) included.
+ */
+export function previewsHere(path: string): boolean {
+  return classifyFile(path).canPreview || classifyDeliverable(path) === 'office'
 }
 
 /** Parent folders the header spells out; the ones above them collapse into "…". */

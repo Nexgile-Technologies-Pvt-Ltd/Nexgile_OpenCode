@@ -213,7 +213,7 @@ async function allowPrompts(window: Page, until: () => boolean): Promise<number>
       askedToSave++
       await save.getByTestId('artifact-capability-allow').click().catch(() => {})
     }
-    const allow = window.getByRole('button', { name: 'Allow', exact: true })
+    const allow = window.getByRole('button', { name: 'Yes', exact: true })
     if (await allow.isVisible().catch(() => false)) {
       await allow.click().catch(() => {})
       allowed++

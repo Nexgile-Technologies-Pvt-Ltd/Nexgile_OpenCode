@@ -10,7 +10,6 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { AppWindow, ArrowUpRight, Copy, Eye, FolderOpen, Globe } from 'lucide-react'
-import { classifyFile } from '@nexgile/ui'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -20,7 +19,7 @@ import {
 } from '@/components/ui/styled-dropdown'
 import { Kbd } from '@/components/ui/kbd'
 import { getFileManagerName, isMac } from '@/lib/platform'
-import { fileLinkMenuHeader, opensInBrowser, type FileLinkMenuState } from './file-link-menu'
+import { fileLinkMenuHeader, opensInBrowser, previewsHere, type FileLinkMenuState } from './file-link-menu'
 
 export interface FileLinkActionMenuProps {
   /** The open menu, or null when closed */
@@ -56,7 +55,7 @@ export function FileLinkActionMenu({ menu, onClose, onOpenExternal, onPreview, o
   const { path, anchor } = shown
   const header = fileLinkMenuHeader(path)
   const browser = opensInBrowser(path)
-  const canPreview = classifyFile(path).canPreview
+  const canPreview = previewsHere(path)
 
   const copyPath = () => {
     navigator.clipboard.writeText(path).then(

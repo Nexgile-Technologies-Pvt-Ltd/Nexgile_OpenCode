@@ -93,6 +93,18 @@ describe('collectShellCommands', () => {
   });
 });
 
+describe('shellPaths: sed', () => {
+  it('counts the files of a sed that only prints as reads, and of one that edits as writes', () => {
+    expect(shellPaths('sed -n 1,60p /opt/kit/styles/a.css', '/w', 'linux')).toEqual([{ path: '/opt/kit/styles/a.css', access: 'read' }]);
+    expect(shellPaths("cd /opt/kit; sed -n '1,60p' styles/a.css", '/w', 'linux')).toEqual([
+      { path: '/opt/kit', access: 'read' },
+      { path: '/opt/kit/styles/a.css', access: 'read' },
+    ]);
+    expect(shellPaths('sed -i s/a/b/ /opt/kit/a.css', '/w', 'linux')).toContainEqual({ path: '/opt/kit/a.css', access: 'write' });
+    expect(shellPaths('sed -n w/opt/out /opt/kit/a.css', '/w', 'linux')).toContainEqual({ path: '/opt/kit/a.css', access: 'write' });
+  });
+});
+
 describe('screenShellCommand', () => {
   it('lets ordinary development commands through', () => {
     for (const command of ['npm test', 'bun run build', 'make', 'git commit -m "x"', 'git add -A', 'mkdir -p src/new', 'touch src/a.ts',

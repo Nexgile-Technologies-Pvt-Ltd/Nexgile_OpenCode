@@ -181,7 +181,7 @@ test('ART-22: the artifact panel beside the chat', async ({ launch }) => {
   await card.getByRole('button', { name: 'Open Launch plan' }).click()
   await expect(panel(window)).toBeVisible()
   await sendWithEnter(window, 'Check the plan in the browser PANEL_BROWSE')
-  const allow = window.getByRole('button', { name: 'Allow', exact: true })
+  const allow = window.getByRole('button', { name: 'Yes', exact: true })
   await expect(browser.or(allow).first()).toBeVisible({ timeout: 60_000 })
   if (await allow.isVisible()) await allow.click()
   await expect(browser).toBeVisible({ timeout: 30_000 })
