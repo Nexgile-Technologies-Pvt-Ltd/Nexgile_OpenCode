@@ -950,6 +950,41 @@ export function lintPageContract(html: string): ContractFinding[] {
   return findings
 }
 
+/**
+ * The contract rules that apply to an `app` (ART-73, #315): what its own code does in the frame
+ * (dialogs, printing, the network, a download by itself, the URL's hash) and the addresses it
+ * loads. The rest is not the app's to fix: its page is the compiler's shell (no <title>, the
+ * background, viewport and colours from the kit's ui.css and design style, and its body has class `ui`, so `kitRoot` never applies), the size is held by the
+ * build (ART-67), the diagram, icon and template rules are html's, and a page's `rows` rule (a form
+ * that never writes) has its app counterpart in the render check (rows written as it renders).
+ */
+export const APP_CONTRACT_FINDINGS: ReadonlySet<ContractFindingKind> = new Set(['alert', 'print', 'fetch', 'download', 'hash', 'remote', 'remoteScript'])
+
+/** An address an app's JSX loads: `src`, `srcSet` or `poster` given a network address. */
+const APP_REMOTE_ATTRIBUTE = /\b(src|srcSet|poster)\s*=\s*\{?\s*(["'`])((?:(?:https?|wss?|ftp):)?\/\/[^"'`\s]*)\2/g
+
+/**
+ * The page contract lint of an app (ART-73): the rules that apply to it (`APP_CONTRACT_FINDINGS`),
+ * read in the app's own TSX. Its built page holds the kit's pinned React, Recharts and Lucide too,
+ * which the agent did not write and cannot change, and puts all of it on one line; the TSX is what
+ * the agent fixes, and its lines are the ones a finding names (the TSX is read as a script that
+ * starts on line 1). `alert` still refuses the write, as for html.
+ */
+export function lintAppContract(tsx: string): ContractFinding[] {
+  const findings = lintPageContract(`<script>${tsx.replace(/<\/(script)/gi, '<\\/$1')}</script>`).filter((finding) => APP_CONTRACT_FINDINGS.has(finding.kind))
+  const remote = new Set<string>()
+  for (const match of tsx.matchAll(APP_REMOTE_ATTRIBUTE)) {
+    remote.add(`${match[1]}="${excerpt(match[3]!)}" on line ${tsx.slice(0, match.index ?? 0).split('\n').length}`)
+  }
+  if (remote.size > 0) {
+    findings.push({
+      kind: 'remote',
+      text: `No network: the app loads ${remote.size === 1 ? 'an address' : `${remote.size} addresses`} from the network, which the viewer blocks: ${examples([...remote])}. Put images in the app as data: URIs, or draw them with lucide-react icons or SVG.`,
+    })
+  }
+  return findings.map((finding) => ({ ...finding, text: finding.text.replace(/\bthe page\b/g, 'the app').replace(/\bThe page\b/g, 'The app') }))
+}
+
 /** How every contract check in a tool's result begins. */
 export function contractCheckHeader(version: number): string {
   return `Page contract check of version ${version}:`

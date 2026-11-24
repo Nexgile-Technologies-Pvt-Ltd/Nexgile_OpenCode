@@ -8,7 +8,9 @@
  * `self` is set here, in this thread only.
  *
  * Every import is answered from what the parent sent: the kit's app modules (`modules`) by the name the
- * kit gives them (`resolve`). Nothing is read from the file system or the network here.
+ * kit gives them (`resolve`). Nothing is read from the file system or the network here. The app's own
+ * `react/jsx-runtime` (its JSX) is answered by the render check's wrapper of it (ART-73,
+ * `APP_JSX_CHECK_SOURCE`), which calls the kit's.
  *
  * After a bundle builds, the app's Tailwind classes are compiled here too (ART-71, `app-tailwind.ts`).
  *
@@ -17,6 +19,7 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { readFileSync } from 'node:fs'
 import { appImportRefusal } from '@nexgile/shared/artifacts/app-source'
+import { APP_JSX_CHECK_SOURCE, APP_JSX_CHECK_SPECIFIER } from '@nexgile/shared/artifacts/app-check'
 import { compileAppTailwind } from './app-tailwind'
 
 const globals = globalThis as { self?: unknown }
@@ -129,6 +132,8 @@ async function build(request: AppBuildRequest): Promise<AppBuildResponse> {
                 const refusal = appImportRefusal(args.path, available)
                 if (refusal) return { errors: [{ text: refusal }] }
                 imports.add(args.path)
+                // ART-73: the app's own JSX goes through the render check's wrapper of the runtime
+                if (args.path === 'react/jsx-runtime') return { path: APP_JSX_CHECK_SPECIFIER, namespace: 'nexgile-jsx' }
               } else if (!available) {
                 // The entry and the kit's own modules import only what the kit answers
                 return { errors: [{ text: `The kit has no module for "${args.path}" (imported by ${args.importer || 'the page'}); the app cannot be built.` }] }
@@ -138,6 +143,7 @@ async function build(request: AppBuildRequest): Promise<AppBuildResponse> {
             })
             b.onLoad({ filter: /.*/, namespace: 'nexgile-entry' }, () => ({ contents: request.entry, loader: 'tsx' }))
             b.onLoad({ filter: /.*/, namespace: 'nexgile-app' }, () => ({ contents: request.source, loader: 'tsx' }))
+            b.onLoad({ filter: /.*/, namespace: 'nexgile-jsx' }, () => ({ contents: APP_JSX_CHECK_SOURCE, loader: 'js' }))
             b.onLoad({ filter: /.*/, namespace: 'kit' }, args => ({ contents: data.modules[args.path]!, loader: 'js' }))
           },
         },

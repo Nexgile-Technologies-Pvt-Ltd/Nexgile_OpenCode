@@ -305,6 +305,7 @@ export function artifactTemplateQuickstart(type: ArtifactGuideType, name: string
     if (getAppStarter(name)) throw new Error(`"${name}" is a starter app: call create_artifact with type "app" and template "${getAppStarter(name)!.id}".`);
     throw new Error(`Unknown template "${name}". Templates: ${ARTIFACT_TEMPLATE_NAMES.join(', ')}.`);
   }
+  // An app returned above with its starter; a design template is an html page only
   if (type !== 'html') throw new Error(`Templates are html pages: call create_artifact with type "html" and template "${template.id}".`);
   return [
     `TEMPLATE ${template.id} (${template.name}, style ${template.style}). Nothing is made yet.`,
