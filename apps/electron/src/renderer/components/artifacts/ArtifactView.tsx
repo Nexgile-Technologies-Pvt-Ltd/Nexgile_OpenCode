@@ -62,8 +62,11 @@ import {
   followedVersion,
   formatArtifactBytes,
   newerVersionBanner,
+  readableIpcError,
   stepVersion,
+  artifactSourceLanguage,
 } from './artifact-view-model'
+import { ArtifactViewActionsContext, type ArtifactViewActions } from './artifact-view-context'
 import { artifactTypeIcon } from './artifact-icons'
 import { allowedArtifactExportersFor, checkArtifactMayLeave } from './artifact-exporters'
 import { ArtifactExportMenuItems } from './ArtifactExportMenu'
@@ -260,6 +263,12 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     }
   }
   const [tab, setTab] = React.useState<'preview' | 'history' | 'checks' | 'permissions'>('preview')
+  // ART-68: an app's Preview / Code switch (the built page, or its TSX)
+  const [view, setView] = React.useState<'preview' | 'code'>('preview')
+  React.useEffect(() => { setView('preview') }, [artifactId])
+  const sourceLanguage = artifactSourceLanguage(config?.type)
+  const codeRenderer = useArtifactRenderer('code')
+  const showCode = Boolean(sourceLanguage) && view === 'code'
   // History's compare view (ART-38): the two versions compared, or null for the list
   const [compare, setCompare] = React.useState<{ from: number; to: number } | null>(null)
   React.useEffect(() => { setCompare(null) }, [artifactId])
@@ -372,6 +381,8 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   const [draftSavedAt, setDraftSavedAt] = React.useState<number | null>(null)
   const [confirmingCancel, setConfirmingCancel] = React.useState(false)
   const [editBusy, setEditBusy] = React.useState(false)
+  // Why the last Save wrote no version (an app's build errors, ART-68), shown under the edit bar
+  const [editError, setEditError] = React.useState<string | null>(null)
   const currentRef = React.useRef(current)
   currentRef.current = current
 
@@ -449,7 +460,14 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   const toggleComments = React.useCallback(() => {
     setCommentMode(on => !on)
     setTab('preview')
+    setView('preview')
     setCompare(null)
+  }, [])
+  const chooseView = React.useCallback((next: 'preview' | 'code') => {
+    setView(next)
+    setTab('preview')
+    // Comments are pinned on what the app draws, not on its code
+    if (next === 'code') setCommentMode(false)
   }, [])
   const focusComment = React.useCallback((id: string) => {
     setFocusedComment(id)
@@ -488,6 +506,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   const onEditorChange = React.useCallback((text: string) => {
     setEdit(e => (e ? { ...e, text } : e))
   }, [])
+  React.useEffect(() => { if (!edit) setEditError(null) }, [edit])
 
   const leaveEditing = React.useCallback(async () => {
     setEdit(null)
@@ -506,6 +525,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     const now = editRef.current
     if (!activeWorkspaceId || !config || !now) return
     setEditBusy(true)
+    setEditError(null)
     try {
       const written = await window.electronAPI.updateArtifact(activeWorkspaceId, config.id, { base, content: now.text })
       lastDraft.current = lastDraft.current ?? ''
@@ -519,7 +539,8 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         await writeDraft()
         setChangeStamp(n => n + 1)
       } else {
-        toast.error(t('artifacts.edit.saveFailed'), { description: message })
+        // Shown under the edit bar (an app's build errors name their lines), the editor kept as it is
+        setEditError(readableIpcError(err))
       }
     } finally {
       setEditBusy(false)
@@ -683,6 +704,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
 
   // ART-41: Send a copy… and Publish to Claude, of the version shown
   const shareMenu = useArtifactShareMenu(activeWorkspaceId, config, shownVersionN ?? viewing)
+  const viewActions = React.useMemo((): ArtifactViewActions => ({ writable, besideSessionId }), [writable, besideSessionId])
   const canEdit = writable && Boolean(editorKind) && !edit && tab === 'preview' && state.kind === 'ready' && content !== null && shownVersionN === current && viewing === current
 
   // Blank Doc (ART-29) opens straight into editing, once
@@ -829,19 +851,36 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
           data-testid="artifact-content"
           data-artifact-type={config.type}
           data-artifact-version={shown.version.n}
+          data-artifact-view={sourceLanguage ? view : undefined}
         >
           <ArtifactExportGateProvider check={exportGate}>
-            <Renderer
-              workspaceId={activeWorkspaceId ?? ''}
-              artifact={config}
-              version={shown.version}
-              content={content}
-              theme={artifactTheme}
-              zoom={zoom}
-              surface={inPanel ? 'panel' : 'viewer'}
-              isLatest={shown.version.n === current}
-              onEdit={shown.version.n === current ? editArtifact : undefined}
-            />
+            <ArtifactViewActionsContext.Provider value={viewActions}>
+              {showCode && codeRenderer ? (
+                // ART-68: an app's TSX, highlighted as code; Copy and Download give the same text
+                <codeRenderer.component
+                  workspaceId={activeWorkspaceId ?? ''}
+                  artifact={{ ...config, language: sourceLanguage ?? undefined }}
+                  version={shown.version}
+                  content={content}
+                  theme={artifactTheme}
+                  zoom={zoom}
+                  surface={inPanel ? 'panel' : 'viewer'}
+                  isLatest={shown.version.n === current}
+                />
+              ) : (
+                <Renderer
+                  workspaceId={activeWorkspaceId ?? ''}
+                  artifact={config}
+                  version={shown.version}
+                  content={content}
+                  theme={artifactTheme}
+                  zoom={zoom}
+                  surface={inPanel ? 'panel' : 'viewer'}
+                  isLatest={shown.version.n === current}
+                  onEdit={shown.version.n === current ? editArtifact : undefined}
+                />
+              )}
+            </ArtifactViewActionsContext.Provider>
           </ArtifactExportGateProvider>
           {commentMode && (
             <ArtifactCommentPins artifact={config} shown={shown.version.n} contentRef={contentRef} focused={focusedComment} onFocus={focusComment} />
@@ -959,6 +998,9 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
             onClick={() => { if (viewing < current) goToVersion(viewing + 1) }}
           />
         </div>
+        {sourceLanguage && (
+          <ArtifactSourceSwitch view={view} onChange={chooseView} disabled={editing} />
+        )}
         {!inPanel && (
           <span className="hidden min-w-0 truncate text-label-sm text-tertiary @[40rem]/panel:inline" data-testid="artifact-byline">
             {byline}
@@ -1166,6 +1208,21 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         </div>
       )}
 
+      {edit && editError && (
+        <div
+          role="alert"
+          className="mx-3 my-1 flex items-start gap-2 rounded-md bg-destructive/10 px-3 py-1.5 text-label-sm text-foreground"
+          data-testid="artifact-edit-error"
+        >
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-destructive" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <span className="font-medium">{t('artifacts.edit.notSaved')}</span>
+            <pre className="m-0 mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-[12px] leading-snug">{editError}</pre>
+          </div>
+          <IconButton icon={<X />} aria-label={t('artifacts.edit.dismissError')} tooltip onClick={() => setEditError(null)} />
+        </div>
+      )}
+
       {edit && afterNewVersion === 'conflict' && (
         <div
           role="alert"
@@ -1243,6 +1300,34 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         onConfirm={() => void confirmDelete()}
         onCancel={() => setConfirmingDelete(false)}
       />
+    </div>
+  )
+}
+
+/**
+ * ART-68: Preview / Code for a type whose content builds into what the viewer draws (an app): two
+ * pressed-state buttons in the header, in the viewer and the side panel.
+ */
+function ArtifactSourceSwitch({ view, onChange, disabled }: { view: 'preview' | 'code'; onChange: (view: 'preview' | 'code') => void; disabled?: boolean }) {
+  const { t } = useTranslation()
+  return (
+    <div role="group" aria-label={t('artifacts.app.viewSwitch')} className="flex shrink-0 items-center gap-0.5 rounded-md bg-foreground/5 p-0.5" data-testid="artifact-view-switch">
+      {(['preview', 'code'] as const).map(id => (
+        <button
+          key={id}
+          type="button"
+          aria-pressed={view === id}
+          disabled={disabled}
+          onClick={() => onChange(id)}
+          data-testid={`artifact-view-${id}`}
+          className={cn(
+            'titlebar-no-drag h-6 rounded px-2 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',
+            view === id ? 'bg-background font-medium text-foreground shadow-minimal' : 'text-secondary hover:text-foreground',
+          )}
+        >
+          {id === 'preview' ? t('artifacts.app.preview') : t('artifacts.app.code')}
+        </button>
+      ))}
     </div>
   )
 }

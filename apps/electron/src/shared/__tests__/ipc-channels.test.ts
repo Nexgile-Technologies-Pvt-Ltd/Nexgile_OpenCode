@@ -51,6 +51,7 @@ const EXPECTED_CHANNELS: string[] = [
   'artifacts:get',
   'artifacts:getData',
   'artifacts:getDraft',
+  'artifacts:getPage',
   'artifacts:getPolicy',
   'artifacts:getThumbnail',
   'artifacts:getVersion',
