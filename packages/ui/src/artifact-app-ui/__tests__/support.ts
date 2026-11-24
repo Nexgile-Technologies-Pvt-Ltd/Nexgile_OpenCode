@@ -41,9 +41,14 @@ const kitOnly: Plugin = {
 }
 
 /** One script for a page: the app at `entry` (TSX) bundled against the kit's modules only. */
-export async function bundleApp(entry: string): Promise<string> {
+/** The entry an app's build has: mounts the app's default export on `#root`, as the app compiler does. */
+export const mountEntry = (app: string) =>
+  `import App from ${JSON.stringify(app)}\nimport { createRoot } from 'react-dom/client'\nimport { jsx } from 'react/jsx-runtime'\ncreateRoot(document.getElementById('root')).render(jsx(App, {}))\n`
+
+/** Bundles a page script against the kit's modules; with `mount`, `entry` is an app (a default export) and is mounted. */
+export async function bundleApp(entry: string, { mount = false }: { mount?: boolean } = {}): Promise<string> {
   const result = await build({
-    entryPoints: [entry],
+    ...(mount ? { stdin: { contents: mountEntry(entry), resolveDir: path.dirname(entry), loader: 'js' as const } } : { entryPoints: [entry] }),
     bundle: true,
     write: false,
     format: 'iife',

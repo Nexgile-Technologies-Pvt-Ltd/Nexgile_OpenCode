@@ -1,7 +1,8 @@
 /**
  * ART-69 (#311): the `@nexgile/ui` showcase, an app artifact as the model would write one, with every
  * component on one page: a team workspace with KPIs, charts, a table, a form, tabs, an accordion and
- * the overlays. It imports only what an app may (`react`, `lucide-react`, `@nexgile/ui`).
+ * the overlays. It imports only what an app may (`react`, `lucide-react`, `@nexgile/ui`) and exports its
+ * `App` as the default, which the app compiler's entry mounts.
  *
  * The render test (`packages/ui/src/artifact-app-ui/__tests__/showcase.test.ts`) and the e2e test
  * (`artifacts-app-ui.e2e.ts`) bundle it against the kit's modules and draw it in each of the twelve
@@ -9,7 +10,6 @@
  * kit:app/nexgile-ui.d.ts, so it is also the example the types must accept.
  */
 import { useState } from 'react'
-import { createRoot } from 'react-dom/client'
 import { CalendarDays, CircleCheck, Download, FolderPlus, Info, Users } from 'lucide-react'
 import {
   Accordion,
@@ -179,7 +179,7 @@ function SettingsForm() {
   )
 }
 
-function App() {
+export default function App() {
   const [range, setRange] = useState('6w')
   return (
     <>
@@ -325,5 +325,3 @@ function App() {
     </>
   )
 }
-
-createRoot(document.getElementById('root')!).render(<App />)

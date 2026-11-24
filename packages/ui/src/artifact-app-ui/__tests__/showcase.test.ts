@@ -28,7 +28,7 @@ let script = ''
 
 beforeAll(async () => {
   browser = await launchChromium()
-  if (browser) script = await bundleApp(SHOWCASE)
+  if (browser) script = await bundleApp(SHOWCASE, { mount: true })
 })
 afterAll(async () => {
   await browser?.close()

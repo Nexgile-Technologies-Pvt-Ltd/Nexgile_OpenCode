@@ -12,7 +12,7 @@
  * Pictures go to the test's output folder (`app-ui-<style>-<width>-<theme>.png`).
  */
 import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { build, type Plugin } from 'esbuild'
 import { expect, test } from './support/fixtures'
 import { REPO_ROOT } from './support/app'
@@ -41,7 +41,9 @@ const kitOnly: Plugin = {
 let script: string | undefined
 async function showcaseScript(): Promise<string> {
   if (script) return script
-  const result = await build({ entryPoints: [SHOWCASE], bundle: true, write: false, format: 'iife', jsx: 'automatic', target: 'es2020', minify: true, logLevel: 'silent', plugins: [kitOnly] })
+  // The app exports its App as the default; the entry mounts it, as the app compiler's entry does
+  const mount = `import App from ${JSON.stringify(SHOWCASE)}\nimport { createRoot } from 'react-dom/client'\nimport { jsx } from 'react/jsx-runtime'\ncreateRoot(document.getElementById('root')).render(jsx(App, {}))\n`
+  const result = await build({ stdin: { contents: mount, resolveDir: dirname(SHOWCASE), loader: 'js' }, bundle: true, write: false, format: 'iife', jsx: 'automatic', target: 'es2020', minify: true, logLevel: 'silent', plugins: [kitOnly] })
   script = result.outputFiles[0]!.text.replace(/<\/(script)/gi, '<\\/$1')
   return script
 }
