@@ -1819,8 +1819,8 @@ What the runs showed: on main the deck is a designed split title slide where the
 
 | ID | Acceptance criterion or corner | Test |
 |---|---|---|
-| 312.1 | e2e: a to-do app with `useRows` asks once at the first write, keeps rows across reload, shows rows written by `write_rows` | e2e `artifacts-app-data.e2e.ts` (fixture `fixtures/artifacts/app-todo.tsx`; needs the app viewer of #310) |
-| 312.2 | e2e: `useDownload` offers a CSV; `useProjectFiles` lists the folder and never returns `.env` or `keys/` | e2e `artifacts-app-data.e2e.ts`; unit `app-capabilities.test.ts` › refuses artifact.publish with a pointer to rows, and lists files without secrets |
+| 312.1 | e2e: a to-do app with `useRows` asks once at the first write, keeps rows across reload, shows rows written by `write_rows` | ✅ e2e `artifacts-app-data.e2e.ts` (fixture `fixtures/artifacts/app-todo.tsx`; passed on Linux with #310's viewer branch merged locally, since it needs that viewer; Don't allow is set through `setArtifactCapabilityGrant` because the viewer shows no Permissions tab for apps yet) |
+| 312.2 | e2e: `useDownload` offers a CSV; `useProjectFiles` lists the folder and never returns `.env` or `keys/` | ✅ e2e `artifacts-app-data.e2e.ts` (CSV saved through the Save dialog; listing has `README.md`, no `.env`, nothing under `keys/`); unit `app-capabilities.test.ts` › refuses artifact.publish with a pointer to rows, and lists files without secrets |
 | 312.3 | Unit: each hook in a page with no `window.nexgile` returns its read-only state | ✅ unit `packages/ui/src/artifact-app-hooks/__tests__/hooks.test.ts` › gives each hook its read-only state… (Chromium; also a bridge with only `db`, as the render check's stub) |
 | 312.4 | Existing ART-45 and ART-46 tests pass unchanged | ✅ e2e `artifacts-capabilities.e2e.ts` (4 tests, Linux, xvfb); unit `rows.test.ts`, `capabilities.test.ts` |
 | 312.5 | The compiler declares capabilities from the hooks imported; none for an app without hooks or with an unused import | ✅ unit `app-capabilities.test.ts` › appCapabilitiesOf…; › the built page declares what the hooks need |

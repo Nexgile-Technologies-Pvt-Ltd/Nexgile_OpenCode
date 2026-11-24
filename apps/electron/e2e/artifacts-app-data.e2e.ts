@@ -8,7 +8,7 @@
  * - Opening it asks nothing and draws the row the agent put in first with `write_rows`.
  * - The first add asks once; after Allow the row is drawn (by the hook's `db.watch`), written by the
  *   person; the next add asks nothing. A row the agent writes reaches the open app at once.
- * - Don't allow (Permissions) is said in the app (`useCapabilityError` → `not_granted`), and nothing
+ * - Don't allow (the grant Permissions sets) is said in the app (`useCapabilityError` → `not_granted`), and nothing
  *   is written or asked.
  * - `useDownload` offers a CSV of the rows through a Save dialog.
  * - `useProjectFiles` lists the chat's folder without `.env` or `keys/`.
@@ -195,18 +195,15 @@ test('ART-70: a to-do app keeps rows after one consent, shows the agent\'s rows,
   expect(listing.filter(path => path.includes('.env') || path.startsWith('keys'))).toEqual([])
   await expect(question(window)).toHaveCount(0)
 
-  // In the full view, Don't allow in Permissions: the app says saving is off and writes nothing
+  // Don't allow (as Permissions sets it): the app, opened in the full view, says saving is off and writes nothing
+  const denied = await window.evaluate(async ({ ws, id }) => {
+    const api = (globalThis as unknown as { electronAPI: Api }).electronAPI
+    return (await api.setArtifactCapabilityGrant(ws, id, 'db', 'deny')).capabilityGrants
+  }, { ws, id })
+  expect(denied).toMatchObject({ db: { allowed: false }, downloads: { allowed: true }, files: { allowed: true } })
   await open(window, id)
   const page = () => window.frameLocator('[data-artifact-html] iframe')
-  await expect(page().locator('#todos li')).toHaveCount(4, { timeout: 20_000 })
-  await window.getByRole('tab', { name: 'Permissions' }).click()
-  const permissions = window.getByTestId('artifact-permissions')
-  for (const capability of ['db', 'downloads', 'files']) await expect(permissions.locator(`[data-capability="${capability}"]`)).toHaveAttribute('data-state', 'allowed')
-  await permissions.locator('[data-capability="db"]').getByTestId('artifact-permission-deny').click()
-  await expect(permissions.locator('[data-capability="db"]')).toHaveAttribute('data-state', 'denied')
   await setAppTheme(running.app, window, 'dark')
-  await shot(window, 'art70-permissions-dark')
-  await window.getByRole('tab', { name: 'Preview' }).click()
   await expect(page().locator('#todos li')).toHaveCount(4, { timeout: 20_000 })
   await page().locator('#title').fill('Not kept')
   await page().locator('#add').click()

@@ -57,7 +57,7 @@ export default function App() {
         <button id="add" type="submit" className="ui-btn ui-btn--primary">Add</button>
       </form>
       <p id="count" className="ui-muted">{todos.loading ? 'Loading' : `${open} open`}</p>
-      <ul id="todos" className="ui-checklist">
+      <ul id="todos" className="ui-stack" style={{ listStyle: 'none', padding: 0 }}>
         {todos.rows.map(row => (
           <li key={row.id} data-by={row.by}>
             <label className="ui-checkbox">
