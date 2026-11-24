@@ -256,7 +256,7 @@ export function artifactQuickstart(type: ArtifactGuideType, options: ArtifactGui
  */
 export function artifactDesignBrief(): string {
   return `DESIGN BRIEF: read this first
-The bar: the page should look like a finished product from a design team, as good as the best artifacts any assistant makes. It starts from a design style and a template's structure, filled with the request's real content, and it gets each of these right:
+The bar: the page should look like a finished product from a design team, as good as the best artifacts any assistant makes. It starts from a template's structure and a style chosen for the subject, filled with the request's real content, and it gets each of these right:
 - Hierarchy: eyebrow, display headline, lead, then sections; one thing per section is the loudest.
 - Spacing: the style's scale (--space-1 to --space-9), generous sections, never an ad-hoc gap.
 - Surfaces and depth: cards, panels and wells on the paper with the style's radii and shadows; alternate section grounds (ui-section--alt, --accent).
@@ -268,7 +268,7 @@ The bar: the page should look like a finished product from a design team, as goo
 
 Steps:
 1. Pick the template closest to the request (table below) and get its source: create_artifact { type: "html", template: "<template>" }. Nothing is made by that call.
-2. Keep its style, or swap the first link (kit:styles/<style>.css) for the style that suits the subject and the reader better (table below). create_artifact { type: "html", style: "<style>" } describes one; the html guide below lists every kit:ui.css component. The kit's files are served to the page, not kept in any folder: never search the disk for them.
+2. Link first the style that fits the subject and reader (table below; kit:styles/<style>.css): a template's own style is an example. create_artifact { type: "html", style: "<style>" } describes one; the html guide below lists every kit:ui.css component. The kit's files are served to the page, not kept in any folder: never search the disk for them.
 3. Replace every word and number with the request's own. Keep the components and the rhythm, drop sections the request has nothing for, add the ones it needs. Charts: keep the script and change only the JSON.
 4. Make it: create_artifact with type "html", a name of 2 to 4 words, a one-sentence description, an icon and the content. Look at the render check once.
 
@@ -294,7 +294,7 @@ export function artifactTemplateQuickstart(type: ArtifactGuideType, name: string
   return [
     `TEMPLATE ${template.id} (${template.name}, style ${template.style}). Nothing is made yet.`,
     `Use it for: ${template.useFor}. Layout: ${template.layout}.`,
-    'Make the page from it: keep the structure, components and the chart script; replace every word, number and name with the request\'s own (never ship this example content); remove sections the request has nothing for and add what it needs; keep the style link or swap it for one that suits the subject (any of the twelve works with this markup). Keep the contract: <title> of 2 to 4 words, the description meta, `body { background: var(--paper); }`, no colour written in place. Then call create_artifact with type "html", a name, a description, an icon and the content.',
+    'Make the page from it: keep the structure, components and the chart script; replace every word, number and name with the request\'s own (never ship this example content); remove sections the request has nothing for and add what it needs; link the style that suits this subject and reader (the "' + template.style + '" link is only the example it is shown in, and any of the twelve works with this markup). Keep the contract: <title> of 2 to 4 words, the description meta, `body { background: var(--paper); }`, no colour written in place. Then call create_artifact with type "html", a name, a description, an icon and the content.',
     '',
     getArtifactTemplate(template.id, options),
   ].join('\n');
