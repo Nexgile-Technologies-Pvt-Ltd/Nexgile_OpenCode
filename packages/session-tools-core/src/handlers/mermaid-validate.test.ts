@@ -55,4 +55,16 @@ describe('handleMermaidValidate', () => {
       expect(parsed.suggestion).toContain('The app draws only flowchart (graph), sequenceDiagram, stateDiagram-v2, classDiagram, erDiagram and xychart-beta');
     }
   });
+
+  // ART-62 (#304): a live run validated the flowchart, then answered with a block in chat
+  it('a valid result says a diagram the person asked for is a mermaid artifact', async () => {
+    const result = await handleMermaidValidate({} as any, { code: 'flowchart TD\n  A --> B' });
+    expect(parseResult(result).message).toContain('is a `mermaid` artifact: make it with `create_artifact`');
+  });
+
+  it('refuses a flowchart node named end, which Mermaid and the exports refuse', async () => {
+    const result = await handleMermaidValidate({} as any, { code: 'flowchart TD\n  credit --> end([Case closed])' });
+    expect(result.isError).toBe(true);
+    expect(parseResult(result).error).toContain('names a node `end`');
+  });
 });

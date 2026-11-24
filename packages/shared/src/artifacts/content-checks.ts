@@ -20,7 +20,7 @@
  * Runs where the artifact tools run (the server). Model-facing messages, so English.
  */
 import type { ArtifactType } from '@nexgile/core/types'
-import { normalizeMermaidSource } from '@nexgile/session-tools-core'
+import { normalizeMermaidSource, reservedFlowchartNode } from '@nexgile/session-tools-core'
 import { checkSvg } from './svg.ts'
 import { compileDataArtifact } from './data.ts'
 import { parseFormula, parseSheetContent } from '../artifact-types/sheet/index.ts'
@@ -61,6 +61,10 @@ export async function checkMermaid(source: string): Promise<ArtifactContentCheck
   const dangling = danglingFlowchartEdge(code)
   if (dangling) {
     return { ok: false, message: `The Mermaid diagram does not parse: line ${dangling.line} ("${dangling.text}") ends in an arrow with no node after it. Name the node it points to, or remove the arrow.` }
+  }
+  const reserved = reservedFlowchartNode(code)
+  if (reserved) {
+    return { ok: false, message: `The Mermaid diagram does not parse in Mermaid itself: line ${reserved.line} ("${reserved.text}") names a node \`end\`, a word Mermaid keeps for closing a subgraph, so its SVG and PNG exports fail. Name the node another way (done, End).` }
   }
   try {
     const { renderMermaidSVG } = await import('beautiful-mermaid')

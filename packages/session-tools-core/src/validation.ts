@@ -322,6 +322,27 @@ export function normalizeMermaidSource(code: string): string {
   return lines.join('\n').trimStart();
 }
 
+/**
+ * A flowchart node named `end` (ART-62, #304). The app's renderer draws it, but Mermaid itself
+ * keeps `end` for closing a subgraph and refuses it, so the SVG and PNG exports failed on a live
+ * run's `credit --> end([Case closed])`. Returns its line, or undefined. `End` and `END` are fine.
+ */
+export function reservedFlowchartNode(code: string): { line: number; text: string } | undefined {
+  const lines = code.split(/\r?\n/);
+  const first = lines.findIndex(line => line.trim() !== '' && !line.trim().startsWith('%%'));
+  if (first < 0 || !/^(flowchart|graph)\b/i.test(lines[first]!.trim())) return undefined;
+  for (let i = first + 1; i < lines.length; i++) {
+    const text = lines[i]!.replace(/%%.*$/, '').trim();
+    if (/^end\s*;?$/.test(text) || /^(subgraph|classDef|class|style|linkStyle|click|direction)\b/.test(text)) continue;
+    // Labels and shapes hold any words: drop them, innermost first, then the arrows and separators
+    let bare = text.replace(/"[^"]*"/g, ' ');
+    for (let pass = 0; pass < 4; pass++) bare = bare.replace(/\[[^[\]]*\]|\([^()]*\)|\{[^{}]*\}|\|[^|]*\|/g, ' ');
+    bare = bare.replace(/<?(?:-{2,}|={2,}|-\.+-)[>xo]?|[&;:]/g, ' ');
+    if (bare.split(/\s+/).includes('end')) return { line: i + 1, text };
+  }
+  return undefined;
+}
+
 function getFirstMermaidDiagramLine(code: string): string {
   return normalizeMermaidSource(code).split(/\r?\n/)[0]?.trim() ?? '';
 }

@@ -30,4 +30,25 @@ describe('checkMermaid', () => {
       expect(await checkMermaid(source)).toEqual({ ok: true })
     }
   })
+
+  // ART-62 (#304): the app drew `credit --> end([Case closed])`, but Mermaid refuses `end`, so the
+  // live run's SVG and PNG exports failed
+  it('refuses a flowchart node named end, which Mermaid keeps for closing a subgraph', async () => {
+    for (const [source, line] of [
+      ['flowchart TD\n  credit[Store credit] --> end([Case closed])', 'credit[Store credit] --> end([Case closed])'],
+      ['graph LR\n  A --> end', 'A --> end'],
+      ['flowchart LR\n  end --> A', 'end --> A'],
+      ['flowchart LR\n  A -->|done| end;', 'A -->|done| end;'],
+    ] as const) {
+      const result = await checkMermaid(source)
+      expect(result.ok).toBe(false)
+      expect(result.ok ? '' : result.message).toContain(`("${line}") names a node \`end\``)
+    }
+  })
+
+  it('keeps End, end inside a label, and the end of a subgraph', async () => {
+    for (const source of ['flowchart LR\n  A --> End([Case closed])', 'flowchart LR\n  A[The end] --> B["end"]', 'flowchart LR\n  A -->|the end| B', 'flowchart LR\n  subgraph S\n  A --> B\n  end\n  B --> ending', 'stateDiagram-v2\n  [*] --> end_state']) {
+      expect(await checkMermaid(source)).toEqual({ ok: true })
+    }
+  })
 })
