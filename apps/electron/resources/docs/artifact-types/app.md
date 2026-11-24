@@ -26,7 +26,7 @@ The page links a design style and the kit's components (`ui.css`), and its body 
 import { useState } from 'react'
 ```
 
-When the app throws while it draws, the page shows the error in place of the app and reports it, so the error reaches you in the render check.
+When the app throws while it draws, the page shows the error in place of the app and reports it, so the error reaches you in the render check. The check also clicks each button once and tells you which one throws, says when the app renders nothing, and gives React's advice (a list without `key`, an input with `value` and no `onChange`). Fix what it lists in one update.
 
 ## Components: `@nexgile/ui`
 

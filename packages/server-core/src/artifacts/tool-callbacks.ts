@@ -46,7 +46,7 @@ import { applyWhiteboardToolEdits, describeWhiteboardForAgent, isWhiteboardPath,
 import type { ArtifactSessionFacts } from './provenance'
 import { moveSelectionGuard, selectionGuardFor } from './selection-guards'
 import { commentReference } from '@nexgile/shared/artifacts/comments'
-import { contractCheckText, contractRefusalText, isBlockingFinding, lintPageContract, templateTextFinding } from './contract-lint'
+import { contractCheckText, contractRefusalText, isBlockingFinding, lintAppContract, lintPageContract, templateTextFinding } from './contract-lint'
 import { getArtifactService, type ArtifactService, type ArtifactWorkspace } from './service'
 import { exportArtifact } from './export'
 import { RENDER_CHECKED_TYPES, runVersionRenderCheck, type ArtifactRenderChecker } from './render-check'
@@ -422,16 +422,15 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
   }
 
   /**
-   * The page contract lint (ART-19) of an html version about to be written: blocking findings
+   * The page contract lint (ART-19) of a page version about to be written: blocking findings
    * (size, scripts from outside the kit, dialogs) refuse the write; the rest are kept on the
-   * version and go back in the result.
+   * version and go back in the result. An app (ART-73) is linted on its own TSX with the rules that
+   * apply to it (`lintAppContract`): its page is the compiler's shell around the kit's libraries.
    */
   function lint(type: ArtifactType, content: string): ArtifactVersionCheck | undefined {
-    // html only: an app's page is built by the compiler, not written by the agent, and its own
-    // checks come with the build (ART-67) and the app lint (ART-73)
-    if (type !== 'html') return undefined
-    const findings = lintPageContract(content)
-    const left = templateTextFinding(leftTemplateText(content, deps.docsDir ? { docsDir: deps.docsDir } : {}))
+    if (!isPageType(type)) return undefined
+    const findings = type === 'app' ? lintAppContract(content) : lintPageContract(content)
+    const left = type === 'html' ? templateTextFinding(leftTemplateText(content, deps.docsDir ? { docsDir: deps.docsDir } : {})) : undefined
     if (left) findings.push(left)
     const blocking = findings.filter(isBlockingFinding)
     if (blocking.length > 0) throw new Error(contractRefusalText(blocking))
@@ -673,8 +672,8 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
           ...(deckNote ? { designSystem: deckNote } : {}),
         }
         const seen = await look(written.config, written.version.n, undefined, fixPass)
-        // The contract lint's words are html's (see `lint`): an app is checked by its build
-        if (written.config.type === 'html') return { ...result, ...lintText(written.version.n, versionCheck, fixPass), ...seen }
+        // The contract lint's words, for html and app (ART-73) alike (see `lint`)
+        if (isPageType(written.config.type)) return { ...result, ...lintText(written.version.n, versionCheck, fixPass), ...seen }
         if (written.config.type !== 'data' && written.config.type !== 'slides' && written.config.type !== 'design') return { ...result, ...seen }
         const saved = await service.getVersion(deps.workspace, written.config.id, written.version.n)
         const advice =

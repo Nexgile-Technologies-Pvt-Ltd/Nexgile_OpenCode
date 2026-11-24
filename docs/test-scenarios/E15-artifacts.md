@@ -1846,3 +1846,36 @@ What the runs showed: on main the deck is a designed split title slide where the
 | A.27 | Thumbnails and PDFs of the dialog, print, navigating, popup, unload and large pages | Made, no dialog, no window left | ✅ e2e |
 
 Observed, not changed: an `update_artifact` whose content equals the current version still makes a new version (History shows a version with no change).
+
+## #315 [ART-73] Render check and lint for app artifacts: runtime errors, an empty root, and one fix pass
+
+**Status:** open (epic #301, wave 3, lane A). Linux only; CI did not run (organisation billing), checks run locally.
+
+**What is on the branch:** the built page's entry keeps each error it reports in `window.__nexgileAppErrors` as `{ message, phase }` (`render` for the error boundary, `error`, `rejection`); the `nexgile-app-error/v1` message the viewer reads is unchanged (agreed with ART-68, #310). The compiler answers the app's own `react/jsx-runtime` with a small wrapper (`packages/shared/src/artifacts/app-check.ts` `APP_JSX_CHECK_SOURCE`) that gives React's development advice (a list without keys, duplicate keys, a controlled field with no `onChange`) into `window.__nexgileAppWarnings`, a list only the check's window defines, so in the viewer it only calls React. The check's window (`apps/electron/src/main/artifact-render-check.ts`) reads the app after each load (`READ_APP_STATE`), installs the rows stub in every app page, and at 1280 px loads the app once more and clicks each button once (`CLICK_BUTTONS`; at most 60 buttons and 5 s; disabled, hidden and form-submitting buttons skipped), after the row writes are read. The lint (`render-check/lint.ts`) adds `runtime`, `click` and `react` findings, says "Empty app" for an empty `#root`, and drops the console lines an app error already wrote. The page contract lint of an app runs on its TSX (`lintAppContract`: dialogs refuse the write; printing, network, self-started downloads, hash paths and network images are advice); the result's check and render check keep the one fix pass.
+
+**Measured (Linux container):** in Chromium (the unit test) the check of a 400-line app takes about 1.9 s in all, its longest step about 0.6 s (the step limit is 10 s), 24 buttons clicked. In the real check window (Electron's `runArtifactRenderCheck`, bundled on its own and run under xvfb) the same app took 3.7 s with four pictures; the five fixtures and the `@nexgile/ui` showcase gave exactly the findings of rows 315.1 to 315.5.
+
+| ID | Acceptance criterion or corner | Test |
+|---|---|---|
+| 315.1 | Fixture app that throws on load: its finding and no other | ✅ unit `apps/electron/src/main/__tests__/artifact-render-check-app.test.ts` › says that the app stopped with an error as it loaded, and nothing else (Chromium; fixtures in `app-check-fixtures.ts`) |
+| 315.2 | Fixture app that renders nothing: its finding and no other | ✅ same file › says that #root is empty when the app renders nothing, and nothing else |
+| 315.3 | Fixture app that throws on a click: its finding and no other, naming the button | ✅ same file › names the button whose click throws, and nothing else |
+| 315.4 | Fixture app with a key warning: its finding and no other | ✅ same file › gives React's key advice for a list without keys, and nothing else |
+| 315.5 | A clean fixture app has no finding at either width or theme | ✅ same file › finds nothing in a clean app…; › finds nothing in the @nexgile/ui showcase |
+| 315.6 | The check of a 400-line app finishes within the existing step timeout | ✅ same file › checks a 400-line app with every step within 10 s (timed in the log) |
+| 315.7 | Rows written during the first render are named; rows a click writes are not | ✅ same file › notes rows an app writes as it renders, not those a click writes |
+| 315.8 | A controlled input with no `onChange` gives advice | ✅ same file › advises on an input with a value and no onChange |
+| 315.9 | The lint: each app kind, grouping, console lines not repeated, empty root, no design finding on the error panel | ✅ unit `packages/shared/src/artifacts/render-check/__tests__/lint.test.ts` › app artifacts (ART-73) |
+| 315.10 | The page contract lint on the app's own code, with the page rules that do not apply turned off; a dialog refuses the write | ✅ unit `packages/server-core/src/artifacts/__tests__/contract-lint.test.ts` › the page contract of an app (ART-73) |
+| 315.11 | The agent gets the findings with one fix pass (render check and contract check) | ✅ unit `tool-callbacks.test.ts` › an app is drawn from its built page, linted on its own TSX, and gets one fix pass (ART-73) |
+| 315.12 | The built page keeps errors with their phase, posts the same message as before, and the JSX wrapper is silent in the viewer | ✅ unit `app-build.test.ts` › what the built page keeps for the render check (ART-73) |
+| 315.13 | The same in the real Electron check window | ✅ run by hand: `artifact-render-check.ts` bundled with a small entry and run in Electron under xvfb on the built fixtures (clean: none, 2 clicks; load: runtime; empty: empty; click: click; keys: react; 400-line: none, 24 clicks, 3.7 s; showcase: none, 8 clicks). Not an automated test |
+| 315.14 | Chat, project chat, threads and scheduled runs | The four places share `tool-callbacks.ts` and the one installed checker, so they get the same check; not run per place here (ART-75, #317, runs them with a live model) |
+
+**Tests that name this issue**
+
+- `apps/electron/src/main/__tests__/artifact-render-check-app.test.ts`
+- `packages/shared/src/artifacts/render-check/__tests__/lint.test.ts`
+- `packages/server-core/src/artifacts/__tests__/contract-lint.test.ts`
+- `packages/server-core/src/artifacts/__tests__/tool-callbacks.test.ts`
+- `packages/server-core/src/artifacts/__tests__/app-build.test.ts`

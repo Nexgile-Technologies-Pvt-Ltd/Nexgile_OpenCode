@@ -382,7 +382,9 @@ describe("lintRenders", () => {
 			},
 		)
 
-		expect([...new Set(findings.map(({ kind }) => kind))]).toEqual(RENDER_FINDING_KINDS.filter((kind) => kind !== "empty"))
+		// The app kinds (ART-73) come only with an app's events: see "app artifacts" below
+		const appKinds = ["runtime", "click", "react"]
+		expect([...new Set(findings.map(({ kind }) => kind))]).toEqual(RENDER_FINDING_KINDS.filter((kind) => kind !== "empty" && !appKinds.includes(kind)))
 	})
 
 	it("names a kit file the kit does not have once, and not again as a blocked load", () => {
@@ -531,5 +533,90 @@ describe("design findings (ART-57)", () => {
 		const phoneOnly = [themed(390, "light", { design: { ...DESIGNED, longest: { chars: 120, label: "p" } } })]
 		expect(designOf(lintRenders(phoneOnly, noEvents()))).toEqual([])
 		expect(designOf(lintRenders(FOUR(() => ({ design: { ...DESIGNED, surfaces: 0, sections: 1 } })), noEvents()))).toEqual([])
+	})
+})
+
+describe("app artifacts (ART-73)", () => {
+	const app = (overrides: Partial<NonNullable<RenderEvents["app"]>> = {}): RenderEvents => ({
+		console: [],
+		pageErrors: [],
+		blocked: [],
+		app: { errors: [], rootEmpty: false, warnings: [], clicks: [], ...overrides },
+	})
+
+	it("finds nothing in an app that loaded, rendered and took every click", () => {
+		expect(lintRenders(FOUR(), app({ clicked: 4 }))).toEqual([])
+	})
+
+	it("says once that the error boundary stopped the app as it loaded, not again as console lines", () => {
+		const events = app({ errors: [{ message: "Cannot read properties of undefined (reading 'list')", phase: "render" }] })
+		events.console.push(
+			"TypeError: Cannot read properties of undefined (reading 'list')\n    at App",
+			"The app stopped with an error: TypeError: Cannot read properties of undefined (reading 'list')",
+		)
+		const findings = lintRenders(FOUR(), events)
+
+		expect(findings.map(({ kind }) => kind)).toEqual(["runtime"])
+		expect(findings[0]!.text).toContain(`stopped with an error as it loaded: "Cannot read properties of undefined (reading 'list')"`)
+		expect(findings[0]!.text).toContain("in place of the whole app")
+	})
+
+	it("says an uncaught error and a rejection on load are not the error boundary's", () => {
+		const findings = lintRenders(
+			FOUR(),
+			app({
+				errors: [
+					{ message: "timer broke", phase: "error" },
+					{ message: "no data", phase: "rejection" },
+				],
+			}),
+		)
+
+		expect(findings.map(({ kind }) => kind)).toEqual(["runtime", "runtime"])
+		expect(findings[0]!.text).toContain('an uncaught error was thrown as the app loaded: "timer broke"')
+		expect(findings[1]!.text).toContain('a promise nobody handled was rejected as the app loaded: "no data"')
+	})
+
+	it("names the buttons whose click throws, grouped by error, and drops the uncaught line it wrote", () => {
+		const events = app({
+			clicks: [
+				{ button: "Archive done", message: "No archive" },
+				{ button: "Archive all", message: "No archive" },
+				{ button: "Export", message: "Not ready" },
+			],
+		})
+		events.pageErrors.push("Error: No archive (line 1)")
+		const findings = lintRenders(FOUR(), events)
+
+		expect(findings.map(({ kind }) => kind)).toEqual(["click", "click"])
+		expect(findings[0]!.text).toContain('clicking "Archive done", "Archive all" throws "No archive"')
+		expect(findings[1]!.text).toContain('clicking "Export" throws "Not ready"')
+	})
+
+	it("says an empty #root instead of an empty render", () => {
+		const findings = lintRenders(FOUR(() => ({ painted: 0, texts: [] })), app({ rootEmpty: true }))
+
+		expect(findings.map(({ kind }) => kind)).toEqual(["empty"])
+		expect(findings[0]!.text).toContain("#root is empty after load")
+	})
+
+	it("still says an empty render for an app whose root holds only empty elements", () => {
+		const findings = lintRenders(FOUR(() => ({ painted: 0, texts: [] })), app())
+
+		expect(findings.map(({ kind }) => kind)).toEqual(["empty"])
+		expect(findings[0]!.text).toContain("Empty render")
+	})
+
+	it("gives React's advice once each, after the other findings", () => {
+		const findings = lintRenders(FOUR(), app({ warnings: ["keys please", "keys please", "inputs please"], clicks: [{ button: "Go", message: "x1" }] }))
+
+		expect(findings.map(({ kind }) => kind)).toEqual(["click", "react", "react"])
+		expect(findings[1]!.text).toBe("React advice: keys please")
+	})
+
+	it("does not judge the error panel's design", () => {
+		const findings = lintRenders(FOUR(() => ({ design: PLAIN })), app({ errors: [{ message: "boom", phase: "render" }] }))
+
+		expect(findings.map(({ kind }) => kind)).toEqual(["runtime"])
 	})
 })
