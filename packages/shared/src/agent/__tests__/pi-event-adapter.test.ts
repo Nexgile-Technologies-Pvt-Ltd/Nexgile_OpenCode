@@ -44,9 +44,50 @@ describe('PiEventAdapter', () => {
     });
 
     it('should emit complete for agent_end', () => {
+      collect(adapter.adaptEvent({ type: 'message_end', message: { role: 'assistant', stopReason: 'stop', content: [{ type: 'text', text: 'Done.' }] } } as any));
       const events = collect(adapter.adaptEvent({ type: 'agent_end' } as any));
       expect(events).toHaveLength(1);
       expect(events[0]).toMatchObject({ type: 'complete' });
+    });
+
+    // ART-62 (#304): a DeepSeek turn for a flowchart ended in 7 s with no reply and no tool call,
+    // and the chat showed a finished turn with nothing in it
+    describe('a turn that ends with nothing to show', () => {
+      const end = () => collect(adapter.adaptEvent({ type: 'agent_end' } as any));
+      const message = (stopReason: string, content: unknown[], output = 0) =>
+        collect(adapter.adaptEvent({ type: 'message_end', message: { role: 'assistant', stopReason, content, usage: { input: 900, output, cacheRead: 0, cacheWrite: 0, totalTokens: 900 + output, cost: { total: 0 } } } } as any));
+
+      it('an empty stream ends in an error with Retry, then complete', () => {
+        adapter.startTurn();
+        message('stop', [], 0);
+        const events = end();
+        expect(events.map(e => e.type)).toEqual(['typed_error', 'complete']);
+        const error = (events[0] as any).error;
+        expect(error).toMatchObject({ code: 'empty_response', title: 'No reply from the model', canRetry: true });
+        expect(error.actions).toEqual([{ key: 'r', label: 'Retry', action: 'retry' }]);
+        expect(error.originalError).toBe('The model returned an empty response.');
+      });
+
+      it('output tokens spent on no text (reasoning ate the budget) say how many', () => {
+        adapter.startTurn();
+        message('stop', [{ type: 'thinking', thinking: '…' }], 512);
+        expect((end()[0] as any).error.originalError).toContain('512 output tokens');
+      });
+
+      it('a turn with a tool call, text or a Stop is not empty; the next turn starts fresh', () => {
+        adapter.startTurn();
+        collect(adapter.adaptEvent({ type: 'tool_execution_start', toolCallId: 'c1', toolName: 'Read', args: { path: '/a' } } as any));
+        message('stop', [], 0);
+        expect(end().map(e => e.type)).toEqual(['complete']);
+
+        adapter.startTurn();
+        message('aborted', [], 0);
+        expect(end().map(e => e.type)).toEqual(['complete']);
+
+        adapter.startTurn();
+        message('stop', [], 0);
+        expect(end().map(e => e.type)).toEqual(['typed_error', 'complete']);
+      });
     });
 
     it('should count the output and cost of every call in the turn, not only the last', () => {

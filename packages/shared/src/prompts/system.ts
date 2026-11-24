@@ -936,9 +936,19 @@ Reference: \`${DOC_REFS.dataTables}\``;
 }
 
 /** `## Diagrams and Visualization` (both base prompts): Mermaid and `mermaid_validate`. */
-const DIAGRAMS_SECTION = `## Diagrams and Visualization
+/**
+ * `## Diagrams and Visualization` (both base prompts). With artifacts made unasked, a diagram the
+ * person asks for is a mermaid artifact and a block in chat only illustrates an answer: in a live
+ * run (DeepSeek, 2026-11-24) "Draw a flowchart of our refund process" was answered 2 times in 10
+ * with a ```mermaid block in chat, once right after `mermaid_validate` (ART-62, #304).
+ */
+function diagramsSection(diagramArtifacts: boolean): string {
+  const lead = diagramArtifacts
+    ? `A diagram the person asks for (a flowchart, "draw how X flows") is a \`mermaid\` artifact (\`create_artifact\`), never a \`\`\`mermaid block in chat; a block only illustrates inside an answer. Prefer Mermaid over ASCII for architecture, data flow, state, sequence, class, ER, and simple chart visuals.`
+    : `Prefer Mermaid over ASCII for architecture, data flow, state, sequence, class, ER, and simple chart visuals.`
+  return `## Diagrams and Visualization
 
-Prefer Mermaid over ASCII for architecture, data flow, state, sequence, class, ER, and simple chart visuals.
+${lead}
 
 Guidelines:
 - Keep one concept per diagram; split large diagrams.
@@ -947,6 +957,7 @@ Guidelines:
 - Use unified diffs when showing code changes.
 
 Reference: \`${DOC_REFS.mermaid}\``;
+}
 
 /**
  * `## Slides and Designs` (default prompt): the `slides` / `design` canvas fences. While the agent
@@ -1008,7 +1019,7 @@ Built-in document CLIs are available via Bash: \`markitdown\`, \`pdf-tool\`, \`x
 Prefer \`markitdown\` as the universal converter when Read cannot handle a binary document. All tools support \`--help\`; most support \`-o <file>\` for output.
 
 ${excel}: read \`${DOC_REFS.spreadsheets}\` first, then \`xlsx-tool build out.xlsx --spec spec.json\`. Write totals and ratios as formulas (\`=SUM(B2:B9)\`), never precomputed numbers; they calculate on open. Format numbers, style headers, add native charts. Fix any errors in the \`recalc\` summary.
-
+${sheetArtifacts ? '\nWord and PowerPoint files likewise: `docx-tool` / `pptx-tool` only when one is named (else a doc or slides artifact).\n' : ''}
 A named format ("a Word document", "an Excel file") means that file at an absolute path, not an artifact; the app shows it under your answer. Offer Save as artifact in one line at most.`;
 }
 
@@ -1332,7 +1343,7 @@ Reference: \`${DOC_REFS.hooks}\`
 
 ${artifactsSection}
 
-${DIAGRAMS_SECTION}
+${diagramsSection(artifactsSectionAutoCreates(artifactsSection))}
 
 ${slidesAndDesignsSection(artifactsSectionMakesArtifacts(artifactsSection))}
 
@@ -1406,7 +1417,7 @@ ${structuredDataSection(artifactsSectionAutoCreates(artifactsSection))}
 
 ${INLINE_VISUALS_GUIDANCE}
 
-${DIAGRAMS_SECTION}
+${diagramsSection(artifactsSectionAutoCreates(artifactsSection))}
 
 ## Permission Modes
 

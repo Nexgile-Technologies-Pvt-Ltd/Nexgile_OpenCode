@@ -47,6 +47,8 @@ export interface FakeTurn {
   toolCalls?: FakeToolCall[]
   /** Fail the request with this HTTP status and error message instead of answering. */
   error?: { status: number; message: string }
+  /** Drop the connection without answering, as a network failure does (TLS handshake, reset). */
+  drop?: boolean
 }
 
 export interface FakeLlmOptions {
@@ -171,6 +173,10 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
         const usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }
         const review = options.autoModeReview && isAutoModeReview(body) ? autoModeVerdict(options.autoModeReview) : undefined
         const scripted: FakeTurn | undefined = review ? { content: review } : body?.stream ? options.respond?.(body) : undefined
+        if (scripted?.drop) {
+          req.socket.destroy()
+          return
+        }
         if (scripted?.error) {
           res.writeHead(scripted.error.status, { 'content-type': 'application/json' })
           res.end(JSON.stringify({ error: { message: scripted.error.message, type: 'invalid_request_error', code: null } }))

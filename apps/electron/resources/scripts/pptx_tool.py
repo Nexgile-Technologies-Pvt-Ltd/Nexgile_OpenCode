@@ -30,7 +30,13 @@ def write_output(text: str, output_path: str | None) -> None:
 
 @click.group()
 def cli() -> None:
-    """PowerPoint (.pptx) operations tool."""
+    """PowerPoint (.pptx) operations tool.
+
+    Which to use: No file format named ("a 6-slide deck", "a presentation"): make a
+    `slides` artifact with `create_artifact`, not a .pptx. It exports to PowerPoint. Use
+    `pptx-tool` only when the person names PowerPoint or .pptx, for a .pptx they already
+    have, or when `create_artifact` is not offered.
+    """
     pass
 
 

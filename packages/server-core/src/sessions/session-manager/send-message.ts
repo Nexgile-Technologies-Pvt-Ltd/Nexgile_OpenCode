@@ -925,7 +925,13 @@ export async function sendMessage(
         // The backend also ends a turn the user stopped with `complete`. Reporting that as a
         // completion marked a stopped task step done with no output (found 2026-10-11).
         const stoppedDuringTurn = (managed.stopEpoch ?? 0) !== turnStopEpoch
-        this.onProcessingStopped(sessionId, stoppedDuringTurn ? 'interrupted' : 'complete')
+        // ART-62 (#304): a turn that ended on an error (the provider failed after its retries, or
+        // answered nothing) with no reply after the person's message failed: the project's
+        // coordinator says so with Retry, a thread reports Failed and tries again, instead of a
+        // silent "finished" with nothing in it.
+        const noReply = !!lastUserMsg && (!lastAssistantMsg || lastUserMsg.timestamp > lastAssistantMsg.timestamp)
+        const endedOnError = noReply && managed.messages.some(m => m.role === 'error' && m.timestamp > lastUserMsg!.timestamp)
+        this.onProcessingStopped(sessionId, stoppedDuringTurn ? 'interrupted' : endedOnError ? 'error' : 'complete')
         return  // Exit function, skip finally block (onProcessingStopped handles cleanup)
       }
 

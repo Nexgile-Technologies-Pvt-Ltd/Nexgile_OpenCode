@@ -96,6 +96,11 @@ export interface ArtifactToolDeps {
    * in it was given to it, and the next version it writes answers it.
    */
   conversationText?: () => string
+  /**
+   * ART-62: the person's latest request to this session (their last message): the dashboard check
+   * names a figure it gives that the dashboard leaves out.
+   */
+  requestText?: () => string
   /** After write_artifact_data wrote a page's data (ART-10): poke the watcher so pages:changed goes out. */
   onPageDataWritten?: (slug: string) => void
   /**
@@ -527,7 +532,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
         ...(deck.note ? { designSystem: deck.note } : {}),
       }
       const advice =
-        dashboardCheck(written.config.type, written.config.name, written.version.n, content) ??
+        dashboardCheck(written.config.type, written.config.name, written.version.n, content, deps.requestText?.()) ??
         deckCheck(written.config.type, written.version.n, content) ??
         designCheck(written.config.type, written.version.n, content)
       const seen = await look(written.config, written.version.n, content, false)
@@ -650,7 +655,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
         const saved = await service.getVersion(deps.workspace, written.config.id, written.version.n)
         const advice =
           'content' in saved
-            ? (dashboardCheck(written.config.type, written.config.name, written.version.n, saved.content) ??
+            ? (dashboardCheck(written.config.type, written.config.name, written.version.n, saved.content, deps.requestText?.()) ??
               deckCheck(written.config.type, written.version.n, saved.content) ??
               designCheck(written.config.type, written.version.n, saved.content, fixPass))
             : null
@@ -850,13 +855,14 @@ export function artifactRefFromToolResult(toolName: string, result: string, isEr
 
 /**
  * The dashboard check of a data artifact's saved version (ART-34): what it holds and what to fix,
- * as advice for the agent. Null for other types, or when the content does not compile.
+ * as advice for the agent. Null for other types, or when the content does not compile. With the
+ * person's request, a figure it gives that the dashboard does not show is a finding (ART-62).
  */
-export function dashboardCheck(type: string, name: string, version: number, content: string): string | null {
+export function dashboardCheck(type: string, name: string, version: number, content: string, request?: string): string | null {
   if (type !== 'data') return null
   try {
     const compiled = compileDataArtifact(JSON.parse(content), name)
-    return dashboardCheckText(version, compiled, checkDashboard(compiled))
+    return dashboardCheckText(version, compiled, checkDashboard(compiled, request))
   } catch {
     return null
   }

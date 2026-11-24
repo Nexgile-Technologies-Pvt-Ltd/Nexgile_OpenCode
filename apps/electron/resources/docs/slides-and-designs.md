@@ -11,7 +11,7 @@ This guide covers the `slides` and `design` blocks: slide decks and design canva
 
 Use these instead of HTML when the user asks for slides, a deck, a presentation, a poster, a mockup, a banner or a "design". The PowerPoint download has native, editable text boxes, shapes and tables; charts and images become pictures.
 
-For a .pptx file on disk (no preview), `pptx-tool create` still works. For a deck the user wants to see and present, use a `slides` block.
+**Which to use.** No file format named ("a 6-slide deck", "a presentation"): make a `slides` artifact with `create_artifact`, not a .pptx. It exports to PowerPoint. Use `pptx-tool` only when the person names PowerPoint or .pptx, for a .pptx they already have, or when `create_artifact` is not offered. Inside an answer, a `slides` block illustrates a deck; Save as artifact keeps it.
 
 ## Slides
 
