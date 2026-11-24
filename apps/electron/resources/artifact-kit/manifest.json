@@ -759,8 +759,8 @@
 			"licenseFile": "licenses/lucide-react.txt",
 			"source": "npm:lucide-react@0.561.0/package.json",
 			"builtFrom": "lucide-react",
-			"bytes": 605773,
-			"sha256": "713bd0613326032e3bf87776f849158b612486cacfeebfeab95d87c69a44c89c"
+			"bytes": 702841,
+			"sha256": "75fef663df6652882404ed5f3d3185c68f1e7d22f50d4901c154a40cdd1c6294"
 		},
 		{
 			"file": "app/recharts.mjs",

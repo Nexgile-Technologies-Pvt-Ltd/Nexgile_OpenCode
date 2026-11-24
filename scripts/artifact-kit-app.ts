@@ -8,9 +8,10 @@
  * - kit:app/lucide-react.mjs      lucide-react
  * - kit:app/recharts.mjs          recharts, with its dependencies (d3, redux, immer, ...)
  *
- * Each is a production build (`process.env.NODE_ENV = "production"`), minified, and imports nothing but
- * React and ReactDOM, by the bare names `react` and `react-dom`, so an app has exactly one React. Which
- * names each file answers is `ARTIFACT_KIT_APP_LIBRARIES` (packages/shared/src/artifacts/kit-catalog.ts).
+ * Each is a production build (`process.env.NODE_ENV = "production"`), minified (Lucide's keeps its line
+ * breaks, see `keepsPureMarks`), and imports nothing but React and ReactDOM, by the bare names `react`
+ * and `react-dom`, so an app has exactly one React. Which names each file answers is
+ * `ARTIFACT_KIT_APP_LIBRARIES` (packages/shared/src/artifacts/kit-catalog.ts).
  *
  * The build is deterministic for the same esbuild and package versions (bun.lock pins both). The kit's
  * manifest.json pins each file's sha256; apps/electron/scripts/copy-assets.ts builds them into
@@ -23,7 +24,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, relative, sep } from 'node:path'
-import { build, version as esbuildVersion, type Metafile, type Plugin } from 'esbuild'
+import { build, transform, version as esbuildVersion, type Metafile, type Plugin } from 'esbuild'
 import { ARTIFACT_KIT_APP_LIBRARIES, type ArtifactKitAppLibrary } from '../packages/shared/src/artifacts/kit-catalog.ts'
 
 export const REPO_ROOT = join(import.meta.dir, '..')
@@ -96,6 +97,13 @@ function entrySource(library: ArtifactKitAppLibrary): string {
         `export default ReactDOM`,
       ].join('\n')
     }
+    case 'lucide-react': {
+      // Lucide's own `icons` export is a namespace built by a call, which keeps every icon in an app that
+      // imports one. Here it is a plain object of the same icons, which a build drops when nothing reads it.
+      const icons = Object.keys((requireFromApp('lucide-react') as { icons: object }).icons)
+      const names = namesOf('lucide-react').filter(name => name !== 'icons')
+      return [`import { ${names.join(', ')} } from 'lucide-react'`, `export { ${names.join(', ')} }`, `export const icons = { ${icons.join(', ')} }`].join('\n')
+    }
     default:
       // ES module packages: re-export the package as published
       return `export * from '${library.package}'`
@@ -122,6 +130,22 @@ function externalReact(library: ArtifactKitAppLibrary): Plugin {
         return { path: target, external: true }
       })
       build.onLoad({ filter: /.*/, namespace: SHIM }, args => ({ contents: `export * from '${args.path}'\nexport { default } from '${args.path}'`, loader: 'js' }))
+    },
+  }
+}
+
+/**
+ * Marks each Lucide icon's `createLucideIcon(...)` call pure, so an app's build drops the icons it does
+ * not use (Lucide's files do not mark it, and a call is otherwise kept for what it might do).
+ */
+function pureLucideIcons(): Plugin {
+  return {
+    name: 'nexgile-kit-pure-lucide-icons',
+    setup(build) {
+      build.onLoad({ filter: /[\\/]lucide-react[\\/]dist[\\/]esm[\\/]icons[\\/][^\\/]+\.js$/ }, args => ({
+        contents: readFileSync(args.path, 'utf8').replace(/\bcreateLucideIcon\(/g, '/* @__PURE__ */ createLucideIcon('),
+        loader: 'js',
+      }))
     },
   }
 }
@@ -163,9 +187,35 @@ function externalImportsOf(metafile: Metafile): string[] {
   return [...found].sort()
 }
 
+/**
+ * Lucide's module keeps its pure marks (`@__PURE__` comments), so an app's build drops the icons it does
+ * not use (ART-67). esbuild drops them whenever it minifies whitespace, so that module is minified
+ * without it and then loses its indentation and file-name comments here instead.
+ */
+function keepsPureMarks(library: ArtifactKitAppLibrary): boolean {
+  return library.package === 'lucide-react'
+}
+
+/**
+ * The text without esbuild's `// <file>` lines, indentation and blank lines. Throws unless it minifies
+ * to the same code as before, which a line inside a multi-line string or template would not.
+ */
+async function compactWhitespace(text: string): Promise<string> {
+  const compact = text
+    .split('\n')
+    .filter(line => !/^\s*\/\/ /.test(line))
+    .map(line => line.trimStart())
+    .filter(line => line !== '')
+    .join('\n')
+  const minified = async (code: string) => (await transform(code, { minify: true, format: 'esm', charset: 'utf8', legalComments: 'none' })).code
+  if ((await minified(compact)) !== (await minified(text))) throw new Error('compacting the module changed its code')
+  return compact
+}
+
 /** Builds one library's module in memory. */
 export async function buildAppModule(library: ArtifactKitAppLibrary): Promise<BuiltAppModule> {
   const file = library.files[0]!
+  const pureMarks = keepsPureMarks(library)
   const result = await build({
     stdin: { contents: entrySource(library), resolveDir: RESOLVE_FROM, sourcefile: `${library.package}-entry.js`, loader: 'js' },
     absWorkingDir: RESOLVE_FROM,
@@ -174,13 +224,15 @@ export async function buildAppModule(library: ArtifactKitAppLibrary): Promise<Bu
     format: 'esm',
     platform: 'browser',
     target: 'es2020',
-    minify: true,
+    minifySyntax: true,
+    minifyIdentifiers: true,
+    minifyWhitespace: !pureMarks,
     legalComments: 'none',
     charset: 'utf8',
     metafile: true,
     logLevel: 'silent',
     define: { 'process.env.NODE_ENV': '"production"' },
-    plugins: [externalReact(library)],
+    plugins: [externalReact(library), ...(pureMarks ? [pureLucideIcons()] : [])],
     outfile: file,
   })
   const output = result.outputFiles[0]!
@@ -190,7 +242,8 @@ export async function buildAppModule(library: ArtifactKitAppLibrary): Promise<Bu
   const header = `/*! ${library.name} ${library.version}, kit:${file}, built for Nexgile Code app artifacts. Contains ${packages
     .map(pkg => `${pkg.name} ${pkg.version} (${pkg.license})`)
     .join(', ')}. Licence texts: kit:${library.licenseFile}. */\n`
-  const bytes = Buffer.concat([Buffer.from(header, 'utf8'), Buffer.from(output.contents)])
+  const code = pureMarks ? await compactWhitespace(output.text) : output.text
+  const bytes = Buffer.from(header + code, 'utf8')
   return {
     library,
     file,

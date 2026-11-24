@@ -146,6 +146,17 @@ describe('buildAppArtifact', () => {
     expect(missing[0]!.message).toContain('NotAnIcon')
   })
 
+  it('keeps only the icons an app uses, and still answers Lucide\'s icons map', async () => {
+    const counter = built(await buildAppArtifact(COUNTER))
+    const twoIcons = built(await buildAppArtifact(`import { Activity, Bell } from 'lucide-react'\nexport default function App() { return <p><Activity /><Bell /></p> }\n`))
+    // Two icons add a few KB to the page React alone makes, not Lucide's 1,650 (about 480 KB)
+    expect(twoIcons.bytes - counter.bytes).toBeLessThan(10 * 1024)
+    expect(bundleOf(twoIcons.html)).toContain('"activity"')
+    expect(bundleOf(twoIcons.html)).not.toContain('"air-vent"')
+    const byName = built(await buildAppArtifact(`import { icons } from 'lucide-react'\nexport default function App() { const Icon = icons.AirVent; return <Icon /> }\n`))
+    expect(bundleOf(byName.html)).toContain('"air-vent"')
+  })
+
   it('resolves react/jsx-runtime to the kit React', async () => {
     const page = built(await buildAppArtifact(`import { jsx } from 'react/jsx-runtime'\nexport default function App() { return jsx('p', { children: 'hello' }) }\n`))
     expect(page.imports).toEqual(['react/jsx-runtime'])
