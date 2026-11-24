@@ -5,7 +5,7 @@
  * `this: BrowserPaneManager` are the bodies of BrowserPaneManager methods; the class delegates to them.
  */
 
-import { DEFAULT_BROWSER_SESSION, normalizeBrowserSessionName } from '@nexgile/shared/protocol'
+import { DEFAULT_BROWSER_SESSION, isMobileBrowserDevice, normalizeBrowserSessionName } from '@nexgile/shared/protocol'
 import { mainLog } from '../logger'
 import type { BrowserInstance } from './types'
 import type { BrowserPaneManager } from '../browser-pane-manager'
@@ -13,6 +13,7 @@ import type { BrowserPaneManager } from '../browser-pane-manager'
 export function bindSession(this: BrowserPaneManager, id: string, sessionId: string, options?: { workspaceId?: string | null }): void {
   const instance = this.instances.get(id)
   if (instance) {
+    const previousOwner = instance.ownerSessionId
     instance.boundSessionId = sessionId
     instance.ownerType = 'session'
     instance.ownerSessionId = sessionId
@@ -22,8 +23,49 @@ export function bindSession(this: BrowserPaneManager, id: string, sessionId: str
     if (options?.workspaceId !== undefined) {
       instance.workspaceId = options.workspaceId
     }
+    if (previousOwner && previousOwner !== sessionId) startCleanForNewChat.call(this, instance, previousOwner)
     this.emitStateChange(instance)
   }
+}
+
+/**
+ * A chat takes over a browser another chat used: what that chat set up and saw stays with it. A
+ * window kept the earlier chat's phone (its `window-resize` refused, 412 px pages), its routes and
+ * offline state, and the Browser panel and the agent's `network` listed the earlier chat's failures
+ * as this chat's. The page itself stays; the device goes back to desktop without a reload (the chat
+ * usually opens its own page next), and the chat's commands wait for that (`cleanStart`).
+ */
+export function startCleanForNewChat(this: BrowserPaneManager, instance: BrowserInstance, previousOwner: string): void {
+  const mobile = isMobileBrowserDevice(instance.device)
+  const emulated = mobile || instance.offline || Object.values(instance.media).some(value => value !== undefined && value !== null)
+  instance.mocks = []
+  instance.offline = false
+  instance.media = {}
+  instance.networkLogs = []
+  instance.consoleLogs = []
+  // A request the earlier chat's page started and that ends now is not listed either
+  instance.logScopeStartedAt = Date.now()
+  instance.pageHealth.take()
+  instance.pageSpeed.take()
+  this.clearDiagnostics(instance.id)
+  mainLog.info(`[browser-pane] ${instance.id} now belongs to session ${instance.ownerSessionId} (was ${previousOwner}): it starts with no earlier device, routes or issues`)
+  // As a new browser: no device named (the panel's size, no device badge)
+  if (!mobile) instance.device = null
+  if (!emulated) return
+  const settled: Promise<void> = (mobile ? this.setBrowserDevice(instance, 'desktop') : this.applyEmulation(instance))
+    .then(() => {
+      if (instance.device === 'desktop') {
+        instance.device = null
+        this.emitStateChange(instance)
+      }
+    })
+    .catch((error) => {
+      mainLog.warn(`[browser-pane] emulation of ${instance.id} not taken off: ${error instanceof Error ? error.message : String(error)}`)
+    })
+    .then(() => {
+      if (instance.cleanStart === settled) instance.cleanStart = null
+    })
+  instance.cleanStart = settled
 }
 
 export function unbindSession(this: BrowserPaneManager, id: string): void {

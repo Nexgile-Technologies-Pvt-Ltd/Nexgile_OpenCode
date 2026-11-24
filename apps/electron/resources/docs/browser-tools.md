@@ -192,6 +192,8 @@ Use backslash escaping when needed:
 - `\;` for a literal semicolon outside quotes
 - `\"` or `\'` for a literal quote character
 
+`evaluate` is the exception: everything after the word is the script, exactly as you wrote it (its quotes, backslashes and spacing), up to the first `;` outside the script's strings, brackets, regular expressions and comments. So `evaluate document.title + ' | ' + location.href` and `evaluate (() => { const n = 2; return n * 21 })()` run as written, and `evaluate document.title; screenshot` is still two commands. Write `\;` for a `;` between two statements at the top of a script. A script wrapped whole in quotes (`evaluate "document.title"`) has those quotes removed, as before. When a script does not compile or throws, the result names the error: `The script did not run: SyntaxError: …` or `The script threw: TypeError: …`.
+
 Array mode (`["fill", "@e5", "any \"text\"; here"]`) skips this parsing entirely.
 
 ---

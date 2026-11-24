@@ -131,6 +131,11 @@ export interface BrowserInstance {
   media: import('@nexgile/shared/protocol').BrowserMediaState
   /** The agent took the page offline (BRW-10). */
   offline: boolean
+  /**
+   * While a chat that takes over another chat's browser has the earlier device, media and offline
+   * emulation taken off (session-binding `startCleanForNewChat`): its commands wait for it.
+   */
+  cleanStart?: Promise<void> | null
   /** The page's own user agent (Electron's name taken out), given back when it is a desktop again. */
   defaultUserAgent: string
   downloads: BrowserDownloadEntry[]

@@ -6,6 +6,7 @@
  */
 
 import { existsSync } from 'fs'
+import { Script } from 'vm'
 import { validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
 import { mainLog } from '../logger'
 import { isMobileBrowserDevice } from '@nexgile/shared/protocol'
@@ -194,6 +195,50 @@ export async function uploadFile(this: BrowserPaneManager, id: string, ref: stri
   }
 
   return instance.cdp.setFileInputFiles(ref, safePaths)
+}
+
+/** Electron's words when a script does not compile or throws: the error itself goes to the page's console. */
+const SCRIPT_FAILED = /^Script failed to execute\b/
+
+/** The syntax error of a script, as the page's engine words it (V8 here too), or null when it compiles. */
+function syntaxErrorOf(script: string): string | null {
+  try {
+    new Script(script)
+    return null
+  } catch (error) {
+    return error instanceof SyntaxError ? `SyntaxError: ${error.message}` : null
+  }
+}
+
+/**
+ * The agent's `evaluate`: the script runs in the page. When it does not compile or throws, Electron
+ * says only "Script failed to execute…", so the agent was never told what went wrong. The result
+ * then names the error: the syntax error (nothing ran), or what the page's console reported as
+ * uncaught while the script ran. A rejected promise already rejects with its own error.
+ */
+export async function evaluateInPage(this: BrowserPaneManager, id: string, expression: string): Promise<unknown> {
+  const instance = this.requireAliveInstance(id)
+  const wc = instance.pageView.webContents
+  const uncaught: string[] = []
+  const onConsole = (event: unknown, level?: unknown, message?: unknown) => {
+    const details = event as { level?: unknown; message?: unknown } | undefined
+    const text = typeof message === 'string' ? message : typeof details?.message === 'string' ? details.message : ''
+    const isError = level === 3 || details?.level === 'error'
+    if (isError && /^Uncaught\b/.test(text)) uncaught.push(text)
+  }
+  wc.on('console-message', onConsole)
+  try {
+    return await wc.executeJavaScript(expression)
+  } catch (error) {
+    if (!(error instanceof Error) || !SCRIPT_FAILED.test(error.message)) throw error
+    const syntax = syntaxErrorOf(expression)
+    if (syntax) throw new Error(`The script did not run: ${syntax}`)
+    const thrown = uncaught.at(-1)?.replace(/^Uncaught\s+/, '')
+    if (thrown) throw new Error(`The script threw: ${thrown}`)
+    throw error
+  } finally {
+    wc.removeListener('console-message', onConsole)
+  }
 }
 
 export function windowResize(this: BrowserPaneManager, id: string, width: number, height: number): { width: number; height: number } {

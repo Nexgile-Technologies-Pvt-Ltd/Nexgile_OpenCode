@@ -57,6 +57,54 @@ export function pushNetworkLog(this: BrowserPaneManager, instance: BrowserInstan
   }
 }
 
+/** A page's request to one address: the same page, method and URL. */
+function requestKeyOf(webContentsId: number, method: string | undefined, url: string): string {
+  return `${webContentsId} ${method ?? 'GET'} ${url}`
+}
+
+/**
+ * A lookup Chromium makes in the cache only, before it fetches: for a font in `font-display: swap`
+ * from another site it asks the cache, gets `net::ERR_CACHE_MISS`, and fetches the same address
+ * right after (Google Fonts on every page). Nothing of the page failed. A page or frame that is a
+ * cache miss (going back to a form's result) is the page's own failure and is listed at once.
+ */
+function isCacheOnlyLookup(details: { error?: string; resourceType?: string }): boolean {
+  return details.error === 'net::ERR_CACHE_MISS' && details.resourceType !== 'mainFrame' && details.resourceType !== 'subFrame'
+}
+
+function forgetRequest(manager: BrowserPaneManager, requestId: number): void {
+  manager.requestStartedAt.delete(requestId)
+  manager.pendingRequestDetails.delete(requestId)
+}
+
+/**
+ * A cache-only lookup waits: when the page fetches the same address (now, or within
+ * `cacheMissFollowUpMs`), it is dropped and the fetch is listed on its own (as failed only if it
+ * fails); when nothing fetches it, it is listed as before.
+ */
+function holdCacheMiss(manager: BrowserPaneManager, instance: BrowserInstance, key: string, requestId: number, record: () => void): void {
+  if ([...manager.requestKeys.values()].includes(key)) {
+    forgetRequest(manager, requestId)
+    return
+  }
+  dropHeldCacheMiss(manager, key)
+  const timer = setTimeout(() => {
+    manager.heldCacheMisses.delete(key)
+    if (manager.instances.get(instance.id) === instance) record()
+    else forgetRequest(manager, requestId)
+  }, manager.cacheMissFollowUpMs)
+  timer.unref?.()
+  manager.heldCacheMisses.set(key, { requestId, timer })
+}
+
+function dropHeldCacheMiss(manager: BrowserPaneManager, key: string): void {
+  const held = manager.heldCacheMisses.get(key)
+  if (!held) return
+  clearTimeout(held.timer)
+  manager.heldCacheMisses.delete(key)
+  forgetRequest(manager, held.requestId)
+}
+
 export function resolveDownloadsDir(this: BrowserPaneManager, instance: BrowserInstance): string {
   const sessionId = instance.boundSessionId ?? instance.ownerSessionId
   if (sessionId && this.sessionPathResolver) {
@@ -107,6 +155,10 @@ export function setupSessionObservers(this: BrowserPaneManager, ses: ElectronSes
         this.requestStartedAt.set(details.id, Date.now())
         const body = uploadText(details.uploadData)
         if (body !== undefined) this.pendingRequestDetails.set(details.id, { requestBody: body })
+        // The fetch that follows a cache-only lookup of the same address: the lookup was no failure
+        const key = requestKeyOf(wcId, details.method, details.url)
+        this.requestKeys.set(details.id, key)
+        dropHeldCacheMiss(this, key)
       }
     }
     // Site allow-list / block-list (issue #16): refuse pages and frames of refused sites. Covers
@@ -144,6 +196,7 @@ export function setupSessionObservers(this: BrowserPaneManager, ses: ElectronSes
       this.mockRedirectedRequestIds.add(details.id)
       this.requestStartedAt.delete(details.id)
       this.pendingRequestDetails.delete(details.id)
+      this.requestKeys.delete(details.id)
       callback({ redirectURL: mockAnswerUrl(id) })
       return
     }
@@ -161,6 +214,7 @@ export function setupSessionObservers(this: BrowserPaneManager, ses: ElectronSes
   ses.webRequest.onCompleted((details) => {
     const wcId = details.webContentsId
     if (typeof wcId !== 'number' || wcId <= 0) return
+    this.requestKeys.delete(details.id)
 
     const current = this.inFlightRequestsByWebContentsId.get(wcId) ?? 0
     this.inFlightRequestsByWebContentsId.set(wcId, Math.max(0, current - 1))
@@ -200,6 +254,8 @@ export function setupSessionObservers(this: BrowserPaneManager, ses: ElectronSes
   ses.webRequest.onErrorOccurred((details) => {
     const wcId = details.webContentsId
     if (typeof wcId !== 'number' || wcId <= 0) return
+    const key = this.requestKeys.get(details.id)
+    this.requestKeys.delete(details.id)
 
     const current = this.inFlightRequestsByWebContentsId.get(wcId) ?? 0
     this.inFlightRequestsByWebContentsId.set(wcId, Math.max(0, current - 1))
@@ -223,17 +279,24 @@ export function setupSessionObservers(this: BrowserPaneManager, ses: ElectronSes
     const method = answer?.method ?? details.method ?? 'GET'
     const url = answer?.url ?? details.url ?? ''
     const failed = refused ? null : requestDiagnostic({ method, url, error: details.error, resourceType: details.resourceType })
-    if (failed) this.recordDiagnostic(instance, offline ? { ...failed, answeredBy: 'offline' } : answer ? { ...failed, answeredBy: 'mock' } : failed)
-
-    this.pushNetworkLog(instance, details.id, {
-      timestamp: Date.now(),
-      method,
-      url,
-      status: 0,
-      resourceType: String(details.resourceType ?? 'unknown'),
-      ok: false,
-      ...(offline ? { answeredBy: 'offline' as const } : answer ? { answeredBy: 'mock' as const } : {}),
-    }, { error: details.error })
+    const at = Date.now()
+    const record = () => {
+      if (failed) this.recordDiagnostic(instance, offline ? { ...failed, answeredBy: 'offline', at } : answer ? { ...failed, answeredBy: 'mock', at } : { ...failed, at })
+      this.pushNetworkLog(instance, details.id, {
+        timestamp: at,
+        method,
+        url,
+        status: 0,
+        resourceType: String(details.resourceType ?? 'unknown'),
+        ok: false,
+        ...(offline ? { answeredBy: 'offline' as const } : answer ? { answeredBy: 'mock' as const } : {}),
+      }, { error: details.error })
+    }
+    if (key && !refused && !answer && !offline && isCacheOnlyLookup(details)) {
+      holdCacheMiss(this, instance, key, details.id, record)
+      return
+    }
+    record()
   })
 
   ses.on('will-download', (_event, item, webContents) => {

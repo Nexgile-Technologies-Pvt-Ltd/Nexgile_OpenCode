@@ -33,6 +33,18 @@ export const SCREENSHOT_RESCUE_FRAME_TIMEOUT_MS = 1_000
 
 export const STALE_FRAME_WARNING = 'The page did not paint a new frame, so this capture may show an older one.'
 
+/**
+ * How long a screenshot waits for Electron's capture. A page that stops drawing never answers it:
+ * one call waited 8 min 49 s until the person reloaded the page.
+ */
+export const SCREENSHOT_CAPTURE_TIMEOUT_MS = 10_000
+
+/**
+ * How long Chromium's cache-only lookup of a page's font waits for the fetch of the same address
+ * that follows it (within a few ms when measured) before it is listed as a failed request.
+ */
+export const CACHE_MISS_FOLLOW_UP_MS = 2_000
+
 export const SCREENSHOT_NETWORK_IDLE_TIMEOUT_MS = 1_000
 
 export const SCREENSHOT_NETWORK_IDLE_MS = 300

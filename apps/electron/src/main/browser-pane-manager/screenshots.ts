@@ -515,9 +515,11 @@ export async function capturePageImage(
   const viewRect = options.rect && device
     ? { x: Math.floor(options.rect.x * scale), y: Math.floor(options.rect.y * scale), width: Math.max(1, Math.round(options.rect.width * scale)), height: Math.max(1, Math.round(options.rect.height * scale)) }
     : options.rect
-  let image = viewRect
-    ? await instance.pageView.webContents.capturePage(viewRect, captureOpts)
-    : await instance.pageView.webContents.capturePage(undefined, captureOpts)
+  // A page that stops drawing never answers the capture: say so instead of waiting for minutes
+  const capture = viewRect
+    ? instance.pageView.webContents.capturePage(viewRect, captureOpts)
+    : instance.pageView.webContents.capturePage(undefined, captureOpts)
+  let image = await captureWithin(capture, this.screenshotCaptureTimeoutMs)
 
   if (image.isEmpty()) {
     return null
@@ -593,6 +595,24 @@ export function splitPageIntoParts(width: number, height: number, maxSide: numbe
     }
   }
   return parts
+}
+
+/** What a screenshot says when Electron's capture never came back. */
+export function screenshotTimedOutMessage(ms: number): string {
+  const seconds = Math.round(ms / 100) / 10
+  return `The screenshot timed out after ${seconds} s: the page is not drawing new frames, so there is no picture of it. Reload the page and try again.`
+}
+
+/** Electron's capture, or the screenshot's own error once `ms` passed without it. */
+function captureWithin<T>(capture: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return Promise.race([
+    capture,
+    new Promise<T>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(screenshotTimedOutMessage(ms))), ms)
+      timer.unref?.()
+    }),
+  ]).finally(() => { if (timer) clearTimeout(timer) })
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {

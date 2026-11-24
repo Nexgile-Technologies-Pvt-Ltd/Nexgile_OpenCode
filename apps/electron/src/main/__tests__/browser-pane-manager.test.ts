@@ -1559,6 +1559,78 @@ describe('BrowserPaneManager', () => {
       expect(locateSourceFile('http://localhost:5173/../etc/passwd', folder)).toBeUndefined()
       expect(locateSourceFile('http://localhost:5173/src/App.tsx', null)).toBeUndefined()
     })
+
+    // Chromium asks the cache first for a font in `font-display: swap` from another site, gets
+    // net::ERR_CACHE_MISS and fetches the same address right after (Google Fonts on every page).
+    // Listed as failed, it told the agent "Google Fonts aren't loading" while they loaded.
+    describe('a cache-only lookup', () => {
+      const FONT = 'http://localhost:4780/fonts/body.woff2'
+      const begin = (wc: any, url: string, resourceType = 'font') => {
+        const details = { id: ++requestId, url, webContentsId: wc.id, method: 'GET', resourceType }
+        network().before(details, () => {})
+        return details
+      }
+      const miss = (details: any) => network().failed({ ...details, error: 'net::ERR_CACHE_MISS' })
+      const load = (details: any, statusCode = 200) => network().completed({ ...details, statusCode })
+      const failedUrls = (id: string) => manager.getNetworkLogs(id).filter((entry: any) => !entry.ok).map((entry: any) => entry.url)
+
+      it('followed by the fetch of the same address is no failure, and the fetch is listed', async () => {
+        const { id, wc } = await onSite('sess-cache-font')
+        miss(begin(wc, FONT))
+        load(begin(wc, FONT))
+        await Bun.sleep(60)
+        expect(manager.getDiagnostics(id)).toEqual([])
+        expect(failedUrls(id)).toEqual([])
+        expect(manager.getNetworkLogs(id).map((entry: any) => [entry.url, entry.status])).toEqual([[FONT, 200]])
+        expect(manager.takePageHealth('sess-cache-font')).toBe('Page health since the last step: no errors.')
+        expect((manager as any).heldCacheMisses.size).toBe(0)
+      })
+
+      it('is dropped too when the fetch was already on its way', async () => {
+        const { id, wc } = await onSite('sess-cache-early')
+        const lookup = begin(wc, FONT)
+        const fetch = begin(wc, FONT)
+        miss(lookup)
+        load(fetch)
+        expect(manager.getDiagnostics(id)).toEqual([])
+        expect(failedUrls(id)).toEqual([])
+        expect((manager as any).heldCacheMisses.size).toBe(0)
+      })
+
+      it('when the fetch fails, only the fetch is listed', async () => {
+        const { id, wc } = await onSite('sess-cache-404')
+        miss(begin(wc, FONT))
+        load(begin(wc, FONT), 404)
+        expect(manager.getDiagnostics(id).map(i => `${i.url} ${i.status}`)).toEqual([`${FONT} 404`])
+        expect(manager.getNetworkLogs(id).map((entry: any) => entry.status)).toEqual([404])
+      })
+
+      it('nothing fetching it, it is listed as before once the wait is over', async () => {
+        ;(manager as any).cacheMissFollowUpMs = 40
+        const { id, wc } = await onSite('sess-cache-alone')
+        miss(begin(wc, FONT))
+        expect(manager.getDiagnostics(id)).toEqual([])
+        await Bun.sleep(120)
+        expect(manager.getDiagnostics(id).map(i => [i.url, i.failure])).toEqual([[FONT, 'net::ERR_CACHE_MISS']])
+        expect(failedUrls(id)).toEqual([FONT])
+        expect(manager.takePageHealth('sess-cache-alone')).toBe(`Page health since the last step: 1 failed request (GET ${FONT} net::ERR_CACHE_MISS).`)
+      })
+
+      it('a page or frame that is a cache miss is the page\'s own failure, listed at once', async () => {
+        const { id, wc } = await onSite('sess-cache-page')
+        miss(begin(wc, 'http://127.0.0.1:4780/form-result', 'mainFrame'))
+        miss(begin(wc, 'http://127.0.0.1:4780/frame', 'subFrame'))
+        expect(manager.getDiagnostics(id).map(i => i.url)).toEqual(['http://127.0.0.1:4780/form-result', 'http://127.0.0.1:4780/frame'])
+        expect((manager as any).heldCacheMisses.size).toBe(0)
+      })
+
+      it('other failures are listed at once, as before', async () => {
+        const { id, wc } = await onSite('sess-cache-other')
+        network().failed({ ...begin(wc, FONT), error: 'net::ERR_CONNECTION_REFUSED' })
+        expect(manager.getDiagnostics(id).map(i => [i.url, i.failure])).toEqual([[FONT, 'net::ERR_CONNECTION_REFUSED']])
+        expect((manager as any).requestKeys.size).toBe(0)
+      })
+    })
   })
 
   it('annotates the elements on screen, not the first ones in the document', async () => {
@@ -1862,6 +1934,138 @@ describe('BrowserPaneManager', () => {
       expect(last.media).toBeUndefined()
       expect(last.offline).toBeUndefined()
     })
+
+    // Found 2026-11-23: a chat that took over the browser another chat used got its phone (412 px
+    // pages, `window-resize` refused) and the Browser panel listed that chat's failures as its own.
+    describe('a browser another chat used', () => {
+      /** Chat `from` sets up its browser as a phone, dark, offline, with a route, an issue and logs. */
+      const setUp = async (from: string) => {
+        const site = onSite(from)
+        await manager.browserEmulation(from, undefined, { op: 'device', device: 'phone' })
+        await manager.browserEmulation(from, undefined, { op: 'media', changes: { colorScheme: 'dark' } })
+        await manager.browserEmulation(from, undefined, { op: 'network', state: 'offline' })
+        site.instance.mocks = [{ pattern: '**/api/**', origin: 'http://127.0.0.1:4780', status: 500 }]
+        site.wc._emit('console-message', 3, 'Uncaught Error: the earlier chat broke it', 1, 'http://127.0.0.1:4780/app')
+        site.instance.networkLogs.push({ timestamp: Date.now(), method: 'GET', url: 'http://127.0.0.1:4780/gone', status: 404, resourceType: 'fetch', ok: false })
+        expect(manager.getDiagnostics(site.id)).toHaveLength(1)
+        expect(manager.getConsoleLogs(site.id)).toHaveLength(1)
+        return site
+      }
+
+      it('starts as a desktop with no routes, offline state, media, issues or logs of that chat', async () => {
+        const { id, instance, wc, emulations } = await setUp('chat-a')
+        manager.unbindAllForSession('chat-a')
+
+        const events: any[] = []
+        manager.onStateChange(info => events.push(info))
+        expect(await manager.createForSessionAsync('chat-b')).toBe(id)
+        expect(instance.boundSessionId).toBe('chat-b')
+        // As a new browser: no device named, so the panel shows no device
+        expect(instance.device).toBeNull()
+        expect(events.filter(e => e.id === id).at(-1)?.device).toBeUndefined()
+        expect(wc.setUserAgent).toHaveBeenLastCalledWith('Mock Chrome')
+        expect(emulations.at(-1)).toBeNull()
+        expect(instance.mocks).toEqual([])
+        expect(instance.offline).toBe(false)
+        expect(instance.media).toEqual({})
+        expect(manager.getDiagnostics(id)).toEqual([])
+        expect(manager.getConsoleLogs(id)).toEqual([])
+        expect(manager.getNetworkLogs(id)).toEqual([])
+        expect(manager.takePageHealth('chat-b')).toBe('Page health since the last step: no errors.')
+        // The page stays: the chat usually opens its own next
+        expect(wc.reload).not.toHaveBeenCalled()
+        expect(instance.currentUrl).toBe('http://127.0.0.1:4780/app')
+        expect(() => manager.windowResize(id, 800, 600)).not.toThrow()
+      })
+
+      it('its commands wait until the earlier chat\'s emulation is off', async () => {
+        const { id, instance } = await setUp('chat-c')
+        let release!: () => void
+        instance.cdp.setEmulation = mock(() => new Promise<void>(resolve => { release = resolve }))
+        manager.unbindAllForSession('chat-c')
+
+        let handedOver = false
+        const handing = manager.createForSessionAsync('chat-d').then((reused) => { handedOver = true; return reused })
+        await Bun.sleep(40)
+        expect(handedOver).toBe(false)
+        release()
+        expect(await handing).toBe(id)
+        expect(instance.cleanStart).toBeNull()
+      })
+
+      it('the chat that used it keeps what it set up when it takes it back', async () => {
+        const { id, instance } = await setUp('chat-e')
+        manager.unbindAllForSession('chat-e')
+        expect(await manager.createForSessionAsync('chat-e')).toBe(id)
+        expect(instance.device).toBe('phone')
+        expect(instance.offline).toBe(true)
+        expect(manager.getDiagnostics(id)).toHaveLength(1)
+        expect(manager.getConsoleLogs(id)).toHaveLength(1)
+      })
+
+      it('a window the person opened keeps its issues when a chat takes it', async () => {
+        manager.createInstance('person-window')
+        const instance = (manager as any).instances.get('person-window')
+        instance.onInternalPage = false
+        instance.currentUrl = 'http://127.0.0.1:4780/mine'
+        instance.pageView.webContents._emit('console-message', 3, 'Uncaught Error: on the person\'s page', 1, 'http://127.0.0.1:4780/mine')
+        expect(manager.getDiagnostics('person-window')).toHaveLength(1)
+
+        expect(await manager.createForSessionAsync('chat-f')).toBe('person-window')
+        expect(manager.getDiagnostics('person-window')).toHaveLength(1)
+      })
+    })
+  })
+
+  describe('evaluate: what a failed script failed with', () => {
+    const SCRIPT_FAILED = 'Script failed to execute, this normally means an error was thrown. Check the renderer console for the error.'
+    const page = (sessionId: string) => {
+      const id = manager.createForSession(sessionId)
+      const wc = (manager as any).instances.get(id).pageView.webContents
+      wc.removeListener = mock((event: string, cb: Function) => {
+        wc._listeners[event] = (wc._listeners[event] || []).filter((fn: Function) => fn !== cb)
+      })
+      /** The page reports `uncaught` on its console, then Electron rejects with its own words. */
+      const fails = (uncaught?: string) => {
+        wc.executeJavaScript = mock(async () => {
+          if (uncaught) wc._emit('console-message', 3, uncaught, 1, 'http://127.0.0.1:4780/')
+          throw new Error(SCRIPT_FAILED)
+        })
+      }
+      return { id, wc, fails }
+    }
+
+    it('a script that does not compile names its syntax error: nothing ran', async () => {
+      const { id, fails } = page('sess-eval-syntax')
+      fails("Uncaught SyntaxError: Unexpected token '|'")
+      // The wording is the engine's: V8 in the app, JavaScriptCore under bun test
+      await expect(manager.evaluate(id, 'document.title +  |  + location.href')).rejects.toThrow(/^The script did not run: SyntaxError: \S/)
+    })
+
+    it('a script that throws names what the page reported as uncaught', async () => {
+      const { id, fails } = page('sess-eval-throw')
+      fails("Uncaught TypeError: Cannot read properties of null (reading 'textContent')")
+      await expect(manager.evaluate(id, "document.querySelector('#none').textContent"))
+        .rejects.toThrow("The script threw: TypeError: Cannot read properties of null (reading 'textContent')")
+    })
+
+    it('with nothing reported, Electron\'s words stay; a rejected promise keeps its own error', async () => {
+      const { id, wc, fails } = page('sess-eval-other')
+      fails()
+      await expect(manager.evaluate(id, 'window.thing()')).rejects.toThrow(SCRIPT_FAILED)
+      wc.executeJavaScript = mock(async () => { throw new Error('async boom') })
+      await expect(manager.evaluate(id, 'Promise.reject(new Error("async boom"))')).rejects.toThrow('async boom')
+    })
+
+    it('a script that runs gives its value, and the console listener goes each time', async () => {
+      const { id, wc, fails } = page('sess-eval-ok')
+      const listeners = (wc._listeners['console-message'] || []).length
+      wc.executeJavaScript = mock(async () => 42)
+      expect(await manager.evaluate(id, '6 * 7')).toBe(42)
+      fails('Uncaught Error: x')
+      await manager.evaluate(id, 'x()').catch(() => {})
+      expect((wc._listeners['console-message'] || []).length).toBe(listeners)
+    })
   })
 
   describe('captures of a hidden page', () => {
@@ -1923,6 +2127,48 @@ describe('BrowserPaneManager', () => {
       expect(instance.window.hide).toHaveBeenCalled()
       // Raw screenshots report warnings without includeMetadata.
       expect(result.metadata?.warnings?.some((w: string) => w.includes('shown invisibly'))).toBe(true)
+    })
+
+    // Found 2026-11-23: a page stopped drawing and one screenshot call waited 8 min 49 s (Electron's
+    // capture never answered) until the person reloaded the page.
+    it('a capture that never answers fails with its own error within the limit, and is not tried again', async () => {
+      ;(manager as any).screenshotCaptureTimeoutMs = 200
+      manager.createInstance('cap-hangs')
+      const instance = (manager as any).instances.get('cap-hangs')
+      instance.pageView.webContents.capturePage = mock(() => new Promise(() => {}))
+
+      const started = Date.now()
+      await expect(manager.screenshot('cap-hangs')).rejects.toThrow(
+        'The screenshot timed out after 0.2 s: the page is not drawing new frames, so there is no picture of it. Reload the page and try again.',
+      )
+      expect(Date.now() - started).toBeLessThan(3_000)
+      expect(instance.pageView.webContents.capturePage).toHaveBeenCalledTimes(1)
+    })
+
+    it('a hidden page revealed for the capture is hidden again when the capture never answers', async () => {
+      ;(manager as any).screenshotCaptureTimeoutMs = 200
+      manager.createInstance('cap-hangs-hidden')
+      const instance = (manager as any).instances.get('cap-hangs-hidden')
+      paintProbe(instance) // never paints: the capture goes the reveal way
+      instance.window.showInactive = mock(() => {})
+      instance.pageView.webContents.capturePage = mock(() => new Promise(() => {}))
+
+      await expect(manager.screenshot('cap-hangs-hidden')).rejects.toThrow('The screenshot timed out after 0.2 s')
+      expect(instance.window.showInactive).toHaveBeenCalledTimes(1)
+      expect(instance.window.hide).toHaveBeenCalled()
+      expect(instance.isVisible).toBe(false)
+    })
+
+    it('the limit leaves a capture that answers in time alone', async () => {
+      ;(manager as any).screenshotCaptureTimeoutMs = 2_000
+      manager.createInstance('cap-in-time')
+      const instance = (manager as any).instances.get('cap-in-time')
+      instance.pageView.webContents.capturePage = mock(async () => {
+        await Bun.sleep(50)
+        return image('in-time')
+      })
+      const result = await manager.screenshot('cap-in-time')
+      expect(result.imageBuffer.toString()).toBe('in-time')
     })
 
     // setOpacity does nothing on Linux, so a transparent reveal would flash the window there.

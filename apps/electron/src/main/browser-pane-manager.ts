@@ -32,6 +32,8 @@ import {
   BROWSER_EMPTY_STATE_PAGE,
   SESSION_PARTITION,
   MAX_POPUP_EVENTS,
+  CACHE_MISS_FOLLOW_UP_MS,
+  SCREENSHOT_CAPTURE_TIMEOUT_MS,
 } from './browser-pane-manager/constants'
 import { originOf } from './browser-pane-manager/sign-in-popups'
 import type {
@@ -154,6 +156,14 @@ export class BrowserPaneManager implements IBrowserPaneManager {
   mockRedirectedRequestIds = new Set<number>()
   /** Headers and body of each in-flight page request, until it is logged (BRW-14). */
   pendingRequestDetails = new Map<number, import('./browser-pane-manager/types').BrowserNetworkDetails>()
+  /** The address (page, method, URL) of each page request on its way. */
+  requestKeys = new Map<number, string>()
+  /** Cache-only lookups waiting for the page's fetch of the same address (session-observers holdCacheMiss). */
+  heldCacheMisses = new Map<string, { requestId: number; timer: ReturnType<typeof setTimeout> }>()
+  /** How long a cache-only lookup waits for that fetch before it is listed as failed. */
+  cacheMissFollowUpMs = CACHE_MISS_FOLLOW_UP_MS
+  /** How long a screenshot waits for Electron's capture of the page (screenshots capturePageImage). */
+  screenshotCaptureTimeoutMs = SCREENSHOT_CAPTURE_TIMEOUT_MS
 
   lastNetworkActivityByWebContentsId = new Map<number, number>()
 
@@ -490,21 +500,28 @@ export class BrowserPaneManager implements IBrowserPaneManager {
     sessionId: string,
     options?: { show?: boolean; workspaceId?: string | null; browserSession?: string },
   ): Promise<string> {
-    return this.createForSession(sessionId, options)
+    return this.afterCleanStart(this.createForSession(sessionId, options))
   }
 
   async getOrCreateForSessionAsync(
     sessionId: string,
     options?: { workspaceId?: string | null; browserSession?: string },
   ): Promise<string> {
-    return this.getOrCreateForSession(sessionId, options)
+    return this.afterCleanStart(this.getOrCreateForSession(sessionId, options))
   }
 
   async focusBoundForSessionAsync(
     sessionId: string,
     options?: { workspaceId?: string | null; browserSession?: string },
   ): Promise<string> {
-    return this.focusBoundForSession(sessionId, options)
+    return this.afterCleanStart(this.focusBoundForSession(sessionId, options))
+  }
+
+  /** A browser another chat used is handed over once its emulation is off (session-binding startCleanForNewChat). */
+  private async afterCleanStart(id: string): Promise<string> {
+    const pending = this.instances.get(id)?.cleanStart
+    if (pending) await pending
+    return id
   }
 
   getWindowCount(): number {
@@ -855,8 +872,7 @@ export class BrowserPaneManager implements IBrowserPaneManager {
   }
 
   async evaluate(id: string, expression: string): Promise<unknown> {
-    const instance = this.requireAliveInstance(id)
-    return instance.pageView.webContents.executeJavaScript(expression)
+    return pageTools.evaluateInPage.call(this, id, expression)
   }
 
   detectSecurityChallenge(id: string): Promise<BrowserSecurityChallenge> {
