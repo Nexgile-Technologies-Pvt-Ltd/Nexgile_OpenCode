@@ -92,7 +92,7 @@ test('ART-44: Office files a turn wrote get cards, preview in the app and save a
   await recordExternalOpens(app)
 
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: /Execute/ }).click()
+  await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
   await window.locator('[contenteditable="true"]').first().click()
   await window.keyboard.type(PROMPT)
   await window.getByRole('button', { name: 'Send message' }).click()
@@ -146,8 +146,9 @@ test('ART-44: Office files a turn wrote get cards, preview in the app and save a
   await window.screenshot({ path: test.info().outputPath('art44-saved.png') })
   await window.keyboard.press('Escape')
 
-  // PowerPoint from the link in the answer: each slide
+  // PowerPoint from the link in the answer: the file-link menu's Preview here shows each slide
   await window.getByRole('link', { name: 'deck.pptx' }).click()
+  await window.getByRole('menuitem', { name: 'Preview here' }).click()
   await expect(window.getByText('3 slides')).toBeVisible()
   await expect(office.getByRole('heading', { name: 'Slide 3 title' })).toBeVisible()
   await expect(office.locator('section.slide')).toHaveCount(3)

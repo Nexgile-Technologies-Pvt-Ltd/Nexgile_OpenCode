@@ -99,7 +99,7 @@ test('Settings → Artifacts: search, labels and keyboard; choices survive a res
   // Settings search finds the page
   await window.getByRole('button', { name: 'Settings' }).first().click()
   const dialog = window.getByRole('dialog')
-  await dialog.getByRole('textbox', { name: /search/i }).fill('artifacts')
+  await dialog.getByRole('textbox', { name: /search/i }).fill('creations')
   const nav = dialog.getByRole('navigation', { name: 'Settings' })
   await expect(nav.getByRole('button', { name: 'Creations', exact: true })).toBeVisible()
   await nav.getByRole('button', { name: 'Creations', exact: true }).click()
@@ -108,7 +108,7 @@ test('Settings → Artifacts: search, labels and keyboard; choices survive a res
   for (const label of ['Creations', 'Make creations automatically', 'Look at each creation before replying', 'Open new creations in the side panel', 'Thumbnails', 'Document', 'Sheet', 'Whiteboard']) {
     await expect(settingSwitch(window, label).first()).toBeVisible()
   }
-  await expect(dialog.getByRole('button', { name: 'Default theme for artifacts: Follow the app', exact: true })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Default theme for creations: Follow the app', exact: true })).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Keep versions: All', exact: true })).toBeVisible()
   await expect(dialog.getByTestId('artifacts-type-whiteboard')).toContainText('Beta')
   const violations = (await scanAccessibility(window, '[role="dialog"]')).filter(v => v.impact && FAILING_IMPACTS.includes(v.impact))
@@ -212,8 +212,8 @@ test("a project's Create artifacts automatically: Off reaches its chats and coor
   await openProjectSettings(window, 'general')
   const block = window.getByTestId('project-artifacts-autocreate')
   await expect(block).toBeVisible()
-  await expect(block.getByRole('button', { name: 'Create artifacts automatically: Same as Settings (On)', exact: true })).toBeVisible()
-  await block.getByRole('button', { name: /^Create artifacts automatically:/ }).click()
+  await expect(block.getByRole('button', { name: 'Make creations automatically: Same as Settings (On)', exact: true })).toBeVisible()
+  await block.getByRole('button', { name: /^Make creations automatically:/ }).click()
   await window.getByRole('dialog').and(window.locator(':not([data-testid="project-settings-dialog"])')).getByRole('button', { name: 'Off', exact: true }).click()
   await expect(block).toHaveAttribute('data-value', 'off')
   await screenshot(window, 'art35-project-setting')
@@ -248,10 +248,10 @@ test("a project's Create artifacts automatically: Off reaches its chats and coor
 
   // Back to "Same as Settings": the key is gone
   await openProjectSettings(window, 'general')
-  await block.getByRole('button', { name: 'Create artifacts automatically: Off', exact: true }).click()
+  await block.getByRole('button', { name: 'Make creations automatically: Off', exact: true }).click()
   await window.getByRole('dialog').and(window.locator(':not([data-testid="project-settings-dialog"])')).getByRole('button', { name: 'Same as Settings (On)', exact: true }).click()
   await expect(block).toHaveAttribute('data-value', 'inherit')
-  await expect(block.getByRole('button', { name: 'Create artifacts automatically: Same as Settings (On)', exact: true })).toBeVisible()
+  await expect(block.getByRole('button', { name: 'Make creations automatically: Same as Settings (On)', exact: true })).toBeVisible()
   // The choice's menu closes first; then Escape closes Project Settings
   await expect(async () => {
     await window.keyboard.press('Escape')

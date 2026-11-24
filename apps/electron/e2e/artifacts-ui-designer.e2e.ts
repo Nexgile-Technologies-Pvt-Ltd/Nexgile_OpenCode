@@ -123,9 +123,9 @@ async function shot(window: Page, name: string): Promise<void> {
   if (dir) await window.screenshot({ path: join(dir, `${name}.png`) })
 }
 
-async function setPermission(window: Page, name: 'Ask' | 'Execute'): Promise<void> {
+async function setPermission(window: Page, name: 'Manual' | 'Bypass permissions'): Promise<void> {
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: new RegExp(`^${name}`) }).click()
+  await window.getByRole('option', { name: new RegExp(`^${name}(?![a-z])`) }).click()
   await expect(window.getByRole('button', { name: new RegExp(`^Permissions: ${name}`) })).toBeVisible()
 }
 
@@ -181,7 +181,7 @@ test('ART-26: UI Designer makes an html artifact, fixes the check once, updates 
   await window.getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByRole('button', { name: 'Trust folder' })).toHaveCount(0)
   // Ask: making and updating an artifact asks nothing, since it writes no file
-  await setPermission(window, 'Ask')
+  await setPermission(window, 'Manual')
   await pickMode(window, 'ui-designer')
 
   // 1. The design turn: v1 with the check's finding, then the one fix pass (v2, no findings)
@@ -202,7 +202,7 @@ test('ART-26: UI Designer makes an html artifact, fixes the check once, updates 
 
   await expect(transcriptMessage(window, 'Login Screen: the sign-in page for returning customers.')).toBeVisible({ timeout: 90_000 })
   // No permission was asked for
-  await expect(window.getByRole('button', { name: 'Allow', exact: true })).toHaveCount(0)
+  await expect(window.getByRole('button', { name: 'Yes', exact: true })).toHaveCount(0)
   expect(toolResults[0]).toContain('Page contract check of version 1: 1 finding. Version 1 is saved as it is.')
   expect(toolResults[0]).toContain('--card')
   expect(toolResults[1]).toContain('Page contract check of version 2: no findings.')
