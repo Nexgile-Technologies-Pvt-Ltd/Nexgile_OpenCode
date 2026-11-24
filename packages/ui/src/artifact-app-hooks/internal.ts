@@ -19,6 +19,7 @@ export interface Bridge {
     list(options: unknown): Promise<unknown>
     read(path: string, options: unknown): Promise<unknown>
   }
+  ai: { complete(request: unknown): Promise<unknown> }
 }
 
 /**
@@ -62,11 +63,17 @@ export function refusalOf(error: unknown, capability: HookCapability): Capabilit
   return { code, message, capability }
 }
 
+const NOT_HERE: Record<Exclude<HookCapability, 'db'>, string> = {
+  files: 'The project\'s files can be read only when the app is open in Nexgile Code.',
+  downloads: 'Files can be offered only when the app is open in Nexgile Code.',
+  ai: 'The AI model can be asked only when the app is open in Nexgile Code, by a person.',
+}
+
 /** The refusal with no viewer behind the page: rows are read-only, the rest is not here. */
 export function withoutViewer(capability: HookCapability): CapabilityRefusal {
   return capability === 'db'
     ? { code: 'read_only', message: 'This copy of the app cannot save: open it in Nexgile Code to keep changes.', capability }
-    : { code: 'unavailable', message: capability === 'files' ? 'The project\'s files can be read only when the app is open in Nexgile Code.' : 'Files can be offered only when the app is open in Nexgile Code.', capability }
+    : { code: 'unavailable', message: NOT_HERE[capability], capability }
 }
 
 // ── The last refusal, for useCapabilityError ─────────────────────────────────

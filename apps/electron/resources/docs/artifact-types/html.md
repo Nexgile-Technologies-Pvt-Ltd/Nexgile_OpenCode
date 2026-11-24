@@ -41,42 +41,47 @@ Icons: `kit:icons.js` (`<i data-lucide="calendar">`, then `lucide.createIcons()`
 
 ## Capabilities: a page that keeps what people enter
 
-A checklist, a sign-up sheet, a form or a document edited in place can save itself, a page can offer files to download, keep rows and read the project's files. Declare what it uses in its head, and the viewer gives it `window.nexgile`:
+A page can save itself (a checklist, a form), offer files, keep rows, read the project's files and ask the AI model. Declare what it uses in its head, and the viewer gives it `window.nexgile`:
 
 ```html
 <meta name="nexgile-capabilities" content="artifact downloads">
 ```
 
-- `await nexgile.artifact.read()` gives `{ html, version, name }`: the page as saved. Never asked.
-- `await nexgile.artifact.publish(html)` saves the page as the next version, written by the person. With no argument it saves the page as it is now (`<!doctype html>` and the root element), so keep state in the markup: set the `checked`, `value` or text attributes, not only the properties. Asked once, the first time; the view then draws the new version.
-- `await nexgile.downloads.offer({ name, mime, bytes })` shows a Save dialog for one file (`bytes` is a string, an ArrayBuffer, a typed array or a Blob, at most 50 MB). Asked once, then a dialog per file.
-- A refusal rejects with an error `code`: `not_granted` (the person said no: keep the page working read-only and say what saving would need), `not_declared`, `cancelled`, `stale` (a newer version was saved: reload), `busy`, `rate_limited`, `too_large`, `refused` (a credential, a form that sends a password away, or what the page contract does not allow: a dialog, a script from outside the kit), `disabled` (turned off in Settings), `unavailable`.
-- Call `publish` and `offer` from a click or a change, never on load: opening a page asks nothing. Save after the person's change, not on a timer. `read` may run on load.
-- `window.nexgile` is only there in the viewer: check `if (window.nexgile)` and keep the page working without it (a card, an export, the render check).
-- Publish at most 5 MB. Calls are limited per minute.
+- `await nexgile.artifact.read()` gives `{ html, version, name }`, never asked. `await nexgile.artifact.publish(html)` saves the next version (at most 5 MB), written by the person; with no argument it saves the page as it is now, so keep state in the markup (`checked`, `value` or text attributes, not only properties). Asked once; the view then draws the new version.
+- `await nexgile.downloads.offer({ name, mime, bytes })` shows a Save dialog for one file (`bytes`: a string, an ArrayBuffer, a typed array or a Blob, at most 50 MB). Asked once, then a dialog per file.
+- A refusal rejects with an error `code`: `not_granted` (the person said no: keep working read-only, say what it needs), `not_declared`, `cancelled`, `stale` (reload), `busy`, `rate_limited`, `too_large`, `refused` (a credential, a password form, or what the page contract forbids), `disabled` (Settings), `unavailable`.
+- Call what asks from a click or a change, never on load or a timer: opening a page asks nothing.
+- `window.nexgile` exists only in the viewer: check `if (window.nexgile)` and work without it (a card, an export, the render check).
 
 ### Rows a page keeps (`db`)
 
 A tracker, a log or a sign-up sheet keeps its records as rows beside the page, not in its HTML: declare `db` and change rows, not the page.
 
-```html
-<meta name="nexgile-capabilities" content="db">
-```
-
 - `await nexgile.db.list(collection)` gives `[{ id, data, updatedAt, by }]` (oldest first; `by` is `user` or `agent`); `await nexgile.db.get(collection, id)` gives one row's data or `null`. Never asked.
-- `const stop = await nexgile.db.watch(collection, rows => draw(rows))` calls `draw` with the rows now and again after every change, from this page, another open view or the agent. Draw from it, not from your own copy.
-- `await nexgile.db.add(collection, data)` gives `{ id }`; `set(collection, id, data)`, `update(collection, id, fields)` (merges top-level fields) and `delete(collection, id)`. The person is asked once, at the first write. A row change makes no version.
-- Limits: JSON values only, a row at most 64 KB, all rows at most 4 MB, at most 64 collections; names are 1 to 64 letters, digits, `_`, `-` or `.` (not first). Over a limit: `too_large`; a missing row to update: `not_found`; nothing that looks like a credential is kept (`refused`).
-- You read and change the same rows with `read_rows` and `write_rows` (all ops or none). Add the first rows with `write_rows` after `create_artifact`, not in the HTML. Never write rows on load (no "if the list is empty, add the examples"): the first write asks the person to allow saving, so the page would open on that question with an empty list; the render check reports it.
+- `const stop = await nexgile.db.watch(collection, rows => draw(rows))` calls `draw` with the rows now and after every change (this page, another view, the agent). Draw from it, not from your own copy.
+- `await nexgile.db.add(collection, data)` gives `{ id }`; `set(collection, id, data)`, `update(collection, id, fields)` (merges top-level fields) and `delete(collection, id)`. Asked once, at the first write. A row change makes no version.
+- Limits: JSON only, a row 64 KB, all rows 4 MB, 64 collections named with 1 to 64 letters, digits, `_`, `-` or `.` (not first). Over a limit: `too_large`; no such row: `not_found`; a credential: `refused`.
+- You use the same rows with `read_rows` and `write_rows` (all ops or none). Add the first rows with `write_rows` after `create_artifact`, never on load (no "if the list is empty, add the examples"): the first write asks the person, so the page would open on that question; the render check reports it.
 - An export shows the rows as they were, read-only: writes reject with `read_only`.
 
 ### Project files (`files`)
 
-Declare `files` to read the project's folder (the folder of the chat, project chat or thread that made the page; a thread's is its worktree), read-only:
+Declare `files` to read the project's folder (of the chat or thread that made the page; a thread's worktree), read-only:
 
-- `await nexgile.files.list({ path, recursive })` gives `{ path, entries: [{ path, name, kind, size }], truncated }` (at most 5,000 entries; `recursive` skips hidden, `node_modules`, `dist` and similar folders).
-- `await nexgile.files.read(path, { offset, length })` gives `{ path, size, offset, truncated, bytes }` (a `Uint8Array`, at most 1 MiB per call; read on with `offset`; text: `new TextDecoder().decode(bytes)`).
-- Asked once, at first use. `.env` files, keys and certificates, credentials and anything under `keys/`, `private/`, `secrets/` or `.ssh/` answer as missing (`not_found`) and are left out of listings, also through a link, as is anything outside the folder. No folder on this computer: `unavailable`.
+- `await nexgile.files.list({ path, recursive })` gives `{ path, entries: [{ path, name, kind, size }], truncated }` (at most 5,000; `recursive` skips hidden, `node_modules` and build folders).
+- `await nexgile.files.read(path, { offset, length })` gives `{ path, size, offset, truncated, bytes }` (a `Uint8Array`, at most 1 MiB per call; text: `new TextDecoder().decode(bytes)`).
+- Asked once. `.env` files, keys, credentials and anything under `keys/`, `private/`, `secrets/` or `.ssh/` answer `not_found` and are not listed, also through a link, as is anything outside the folder. No folder here: `unavailable`.
+
+### The AI model (`ai`)
+
+A summariser or a quiz maker asks the person's model: declare `ai`, then `await nexgile.ai.complete({ prompt, system, maxTokens })` gives `{ text }`. Text in, text out: no tools, files, web or history. A prompt at most 32 KB, `maxTokens` at most 4,000, 10 calls a minute and 200 a day. Asked once, at the first call. Show the answer with `textContent`. No model, an export or the render check: `unavailable`; the model failed: `failed`.
+
+```js
+ask.onclick = async () => {
+  try { out.textContent = (await nexgile.ai.complete({ prompt: 'Summarise in 3 bullets:\n' + notes.value, maxTokens: 300 })).text; }
+  catch (e) { out.textContent = e.code === 'not_granted' ? 'Allow the AI model in Permissions.' : 'Not now: ' + e.code; }
+};
+```
 
 ## Examples
 

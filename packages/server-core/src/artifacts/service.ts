@@ -92,6 +92,7 @@ import {
 import { resolveArtifactProvenance, userArtifactProvenance, type ArtifactSessionFacts } from './provenance';
 import { hiddenStatusBoardId } from '../threads/status-board-id';
 import { ArtifactAppBuildError, buildAppArtifact, type AppBuildResult } from './app-build';
+import { artifactAiCallsToday, artifactAiUsageWithCall, artifactAiUsageWithResult } from '@nexgile/shared/artifacts/ai';
 import { createLogger } from '@nexgile/shared/utils';
 
 const log = createLogger('artifacts');
@@ -653,6 +654,38 @@ export class ArtifactService {
       else delete next.capabilityGrants;
       return next;
     });
+    this.emit(workspace.id, id, config.currentVersion, 'permissions', config);
+    return config;
+  }
+
+  /**
+   * ART-76: counts one `ai` call of the page for today, or refuses it (false, nothing counted) when
+   * today already holds `perDay` calls. No push: the call's result is (`recordAiCall`).
+   */
+  async reserveAiCall(workspace: ArtifactWorkspace, id: string, perDay: number, now: () => Date = () => new Date()): Promise<boolean> {
+    assertArtifactId(id);
+    let taken = false;
+    await changeArtifactConfig(workspace.rootPath, id, (current) => {
+      if (artifactAiCallsToday(current.aiUsage, now()) >= perDay) return current;
+      taken = true;
+      return { ...current, aiUsage: artifactAiUsageWithCall(current.aiUsage, now()) };
+    });
+    return taken;
+  }
+
+  /** ART-76: one finished `ai` call's tokens, kept with the artifact and shown in its Permissions tab. */
+  async recordAiCall(
+    workspace: ArtifactWorkspace,
+    id: string,
+    result: { ok: boolean; inputTokens?: number; outputTokens?: number },
+    now: () => Date = () => new Date(),
+  ): Promise<ArtifactConfig> {
+    assertArtifactId(id);
+    const at = now();
+    const config = await changeArtifactConfig(workspace.rootPath, id, (current) => ({
+      ...current,
+      aiUsage: artifactAiUsageWithResult(current.aiUsage, { ...result, at: at.toISOString() }, at),
+    }));
     this.emit(workspace.id, id, config.currentVersion, 'permissions', config);
     return config;
   }

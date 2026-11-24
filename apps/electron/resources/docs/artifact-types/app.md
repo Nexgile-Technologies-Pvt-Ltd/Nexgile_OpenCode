@@ -91,7 +91,7 @@ Opacity (`bg-primary/10`), states (`hover:`, `focus-visible:`), breakpoints (`sm
 
 ## Data: `@nexgile/artifact`
 
-An app keeps what people enter, offers files and reads the project's files with hooks, the same capabilities an `html` page reaches through `window.nexgile`, with the same consent and limits. Don't declare anything: the app declares the capabilities of the hooks it imports when it is saved. Their types are in `kit:app/nexgile-artifact.d.ts`.
+An app keeps what people enter, offers files, reads the project's files and asks the AI model with hooks, the same capabilities an `html` page reaches through `window.nexgile`, with the same consent and limits. Don't declare anything: the app declares the capabilities of the hooks it imports when it is saved. Their types are in `kit:app/nexgile-artifact.d.ts`.
 
 | Hook | Gives | Capability |
 | --- | --- | --- |
@@ -99,6 +99,7 @@ An app keeps what people enter, offers files and reads the project's files with 
 | `useRow(collection, id)` | `{ row, data, loading, error, readOnly, set, update, remove }` for one row | `db` |
 | `useDownload()` | `{ offer({ name, mime, bytes }), busy, error }`: a Save dialog for one file | `downloads` |
 | `useProjectFiles()` | `{ list({ path, recursive }), read(path, { offset, length }), readText(path), available, error }`, read-only | `files` |
+| `useAi()` | `{ complete({ prompt, system, maxTokens }), busy, error, available }`: the answer's text, or `null` when refused | `ai` |
 | `useCapabilityError()` | `{ code, message, capability, clear }`: the app's last refusal | none |
 
 ```tsx
@@ -125,6 +126,35 @@ export default function App() {
 - Outside the viewer (an export, a card, the render check, a compare preview, a page published to Claude) the hooks are read-only: an export shows the rows as they were.
 - Rows follow the `html` rows' limits (JSON values, a row at most 64 KB, all rows 4 MB, 64 collections). `read_rows` and `write_rows` take an app's id as they take a page's.
 - An app does not save itself as a new version (`window.nexgile.artifact.publish` is refused): keep what people enter in rows.
+
+### Asking the AI model: `useAi`
+
+A summariser, a quiz maker or a rewrite asks the person's AI model, on their own connection. Text in, text out: the model gets the prompt and `system` only (no tools, files, web or chat history), and the app gets the answer's text. A prompt at most 32 KB, `maxTokens` at most 4,000 (the default), 10 calls a minute and 200 a day per artifact; the first call is asked once.
+
+```tsx
+import { useState } from 'react'
+import { useAi } from '@nexgile/artifact'
+
+export default function App() {
+  const ai = useAi()
+  const [notes, setNotes] = useState('')
+  const [summary, setSummary] = useState('')
+  return (
+    <main className="ui-container">
+      <textarea className="ui-textarea" aria-label="Notes" value={notes} onChange={event => setNotes(event.currentTarget.value)} />
+      <button className="ui-btn" disabled={ai.busy || !notes.trim()} onClick={async () => setSummary((await ai.complete({ prompt: `Summarise in 3 bullets:\n${notes}`, maxTokens: 300 })) ?? '')}>
+        {ai.busy ? 'Summarising…' : 'Summarise'}
+      </button>
+      {ai.error && <p className="ui-callout" data-tone="warn">{ai.error.code === 'not_granted' ? 'Allow the AI model in Permissions to summarise.' : `No summary: ${ai.error.message}`}</p>}
+      <p className="ui-prose">{summary}</p>
+    </main>
+  )
+}
+```
+
+- Call `complete` from the person's action (a click, a submit), never on load: the first call asks, and each call costs the person tokens.
+- Show the answer as text in JSX (never `dangerouslySetInnerHTML`). When `system` asks for JSON, parse it in a `try` and say so when the answer is not JSON.
+- `error.code`: `not_granted`, `rate_limited` (a minute's or the day's calls), `too_large`, `refused` (the prompt held a credential), `unavailable` (no model set up, or an export, a card, the render check: `available` is false there), `failed`.
 
 ## Rules
 

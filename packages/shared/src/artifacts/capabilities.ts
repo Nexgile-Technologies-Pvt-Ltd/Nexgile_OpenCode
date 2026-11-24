@@ -17,6 +17,8 @@
  *   `downloads.offer` also shows a Save dialog for every file: nothing lands without that click.
  * - **Bounded.** `publish` at most 5 MB, a download at most 50 MB, and a rate per artifact
  *   (`ArtifactCapabilityRateLimiter`).
+ * - **`ai` (ART-76).** `ai.complete({ prompt, system, maxTokens })` → `{ text }` on the person's model
+ *   connection, through the server (`ai.ts`); asked once, with limits of its own.
  */
 
 import {
@@ -46,6 +48,8 @@ export const CAPABILITY_METHODS: Readonly<Record<ArtifactCapability, readonly st
   // `db.watch` lives in the frame: a `list`, then again whenever the rows change
   db: ['get', 'list', 'add', 'set', 'update', 'delete'],
   files: ['list', 'read'],
+  // ART-76: text in, text out
+  ai: ['complete'],
 };
 
 /** Methods that only read what the artifact itself is: they run without the question. */
@@ -55,6 +59,7 @@ export const UNASKED_METHODS: Readonly<Record<ArtifactCapability, readonly strin
   // The page's own rows: shown when it opens, never asked; the first write is
   db: ['get', 'list'],
   files: [],
+  ai: [],
 };
 
 /** A page saves at most what a version may hold (5 MB). */
@@ -82,6 +87,7 @@ export type CapabilityErrorCode =
   /** What the page passed is not what the function takes. */
   | 'bad_request'
   | 'too_large'
+  /** Too many calls in the last minute, or (`ai`) today. */
   | 'rate_limited'
   /** Another call of the same kind is still waiting (a question, a Save dialog). */
   | 'busy'
@@ -91,7 +97,7 @@ export type CapabilityErrorCode =
   | 'cancelled'
   /** What the page saves holds what looks like a credential, or a form that sends a password away. */
   | 'refused'
-  /** Not available here (an older version, a card, an artifact that is not a page). */
+  /** Not available here (an older version, a card, an artifact that is not a page, `ai` with no model connection). */
   | 'unavailable'
   | 'failed';
 
@@ -383,6 +389,9 @@ export class ArtifactCapabilityRateLimiter {
  * - `nexgile.files` (ART-46): `list({ path, recursive })` → `{ path, entries, truncated }`,
  *   `read(path, { offset, length })` → `{ path, size, offset, bytes: Uint8Array, truncated }`.
  *
+ * - `nexgile.ai` (ART-76): `complete({ prompt, system, maxTokens })` (or `complete(prompt)`) →
+ *   `{ text }`.
+ *
  * With `kept` (an export of the page, ART-36): no viewer behind it; `db` reads the rows the
  * export holds, every write is refused with `read_only`, and the rest with `unavailable`.
  *
@@ -529,6 +538,16 @@ export function capabilityShimScript(
     files: Object.freeze({
       list: function (options) { return call("files", "list", [options || {}]); },
       read: function (path, options) { return call("files", "read", [path, options || {}]); }
+    }),
+    ai: Object.freeze({
+      complete: function (request) {
+        if (typeof request === "string") request = { prompt: request };
+        if (!request || typeof request !== "object") return Promise.reject(failure("bad_request", "complete takes { prompt, system, maxTokens }."));
+        var sent = { prompt: request.prompt };
+        if (request.system !== undefined) sent.system = request.system;
+        if (request.maxTokens !== undefined) sent.maxTokens = request.maxTokens;
+        return call("ai", "complete", [sent]);
+      }
     })
   };
   Object.defineProperty(window, "nexgile", { value: Object.freeze(api), enumerable: false, configurable: false, writable: false });
