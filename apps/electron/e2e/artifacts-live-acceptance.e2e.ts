@@ -228,16 +228,20 @@ const TYPE_CASES: TypeCase[] = [
       // North's total is 405,000 (all regions: 690,000; South: 285,000)
       const did = await choose(frame, /^North$/)
       if (!did) return { ok: false, did: 'no control named North' }
-      return expectText(frame, /405(,000|k|\.0k| ?000)?/i, `chose North (${did}); the total shows 405,000`)
+      // Shown: 405 more often than before, or the page changed, shows 405 and shows the all-regions 690 less often
+      return expectText(frame, /405/, `chose North (${did}); the total shows 405,000`, (before, after) =>
+        matches(after, /405/) > matches(before, /405/) || (after !== before && matches(after, /405/) > 0 && matches(after, /690/) < matches(before, /690/)))
     } },
   { id: 'app-quiz', types: ['app'], facts: ['Jupiter', 'Mercury'],
     prompt: 'Build a 3-question quiz app about the solar system. Which planet is the largest? (Jupiter, Mars, Venus). Which planet is closest to the Sun? (Mercury, Earth, Saturn). How many planets are there? (7, 8, 9). Tell me if each answer is right, and show my score at the end.',
     interact: async frame => {
       const did = await choose(frame, /^Jupiter$/)
       if (!did) return { ok: false, did: 'no answer named Jupiter' }
-      const right = /correct|right|well done|nice|great|✓|score|closest/i
-      if (!right.test(await bodyText(frame))) await clickButton(frame, /^(check|submit|next|answer|confirm)/i)
-      return expectText(frame, right, `chose Jupiter (${did}); the quiz says it is right or moves on`)
+      // A quiz that checks on a button: press it (a person would)
+      const checked = await clickButton(frame, /^(check|submit|answer|confirm)/i)
+      // "0 right so far" is on the page before: count what the answer added
+      const right = /correct|well done|nice|great job|✓|that's right|\b1 right\b|\b1\s*\/\s*3\b|1 of 3 (right|correct)|closest/i
+      return expectText(frame, right, `chose Jupiter (${did})${checked ? ' and pressed Check' : ''}; the quiz says it is right or moves on`)
     } },
   { id: 'app-form', types: ['app'], facts: ['Brightside', 'Premium'],
     prompt: 'Build a 3-step sign-up form app for Brightside Gym. Step 1 asks for name and email, step 2 lets me pick a plan (Basic £20 a month or Premium £35 a month), step 3 shows a summary to confirm. Include Back and Next buttons, and check that the email is valid.',
@@ -302,7 +306,7 @@ const matches = (text: string, pattern: RegExp) => (text.match(new RegExp(patter
  * instructions) do not count. A question the app asks the person (rows, AI) is allowed, as a person
  * would, and named in the result.
  */
-async function expectText(frame: FrameLocator, pattern: RegExp, did: string, rule: 'more' | 'changed' = 'more'): Promise<Interaction> {
+async function expectText(frame: FrameLocator, pattern: RegExp, did: string, rule: 'more' | 'changed' | ((before: string, after: string) => boolean) = 'more'): Promise<Interaction> {
   const end = Date.now() + 8_000
   const before = matches(acting.before, pattern)
   let text = ''
@@ -313,7 +317,8 @@ async function expectText(frame: FrameLocator, pattern: RegExp, did: string, rul
       await question.getByTestId('artifact-capability-allow').click().catch(() => {})
     }
     text = await bodyText(frame)
-    if (rule === 'more' ? matches(text, pattern) > before : text !== acting.before && matches(text, pattern) > 0) return { ok: true, did: `${did}${acting.allowed.length ? ` (allowed ${acting.allowed.join(', ')})` : ''}`, textAfter: text.slice(0, 600) }
+    const shown = typeof rule === 'function' ? rule(acting.before, text) : rule === 'more' ? matches(text, pattern) > before : text !== acting.before && matches(text, pattern) > 0
+    if (shown) return { ok: true, did: `${did}${acting.allowed.length ? ` (allowed ${acting.allowed.join(', ')})` : ''}`, textAfter: text.slice(0, 600) }
     await new Promise(r => setTimeout(r, 400))
   }
   return { ok: false, did: `${did}: not shown more often than before (${pattern})${acting.allowed.length ? `; allowed ${acting.allowed.join(', ')}` : ''}`, textAfter: text.slice(0, 600) }
