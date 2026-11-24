@@ -53,6 +53,133 @@ async function toolbarPage(app: ElectronApplication): Promise<Page> {
   return found!
 }
 
+test('the expanded browser address field fills the row after the navigation buttons', async ({ launch }) => {
+  fake = await startFakeLlmServer({ reply: 'ok' })
+  const { app, window } = await launch()
+  const host = await app.browserWindow(window)
+  await host.evaluate(win => win.setContentSize(1500, 850))
+  await setUpFakeModel(window, fake)
+  await startNewSession(window)
+  await window.getByRole('button', { name: 'Browser', exact: true }).click()
+  await window.locator('[data-browser-tab-row]').getByRole('button', { name: 'Expand', exact: true }).click()
+
+  // The URL field lives in the native toolbar view, separate from the chat renderer.
+  await expect.poll(() => host.evaluate(async (win: Electron.BrowserWindow) => {
+    const toolbar = win.getBrowserViews().find(view => view.webContents.getURL().includes('browser-toolbar.html'))
+    if (!toolbar) return false
+    return toolbar.webContents.executeJavaScript(`(() => {
+      const forward = document.querySelector('button[aria-label="Forward"]')?.getBoundingClientRect()
+      const field = document.querySelector('input')?.getBoundingClientRect()
+      return innerWidth > 800 && forward && field &&
+        field.left >= forward.right && field.left - forward.right < 50 && innerWidth - field.right < 20
+    })()`)
+  })).toBe(true)
+})
+
+test('browser tabs shrink from titles to icons without scrolling and close inside their own tab', async ({ launch }) => {
+  fake = await startFakeLlmServer({ reply: 'ok' })
+  const { app, window } = await launch()
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1280, 800))
+  await setUpFakeModel(window, fake)
+  await startNewSession(window)
+  await window.getByRole('button', { name: 'Browser', exact: true }).click()
+  const strip = window.getByRole('tablist', { name: 'Browser panel' })
+  const tabs = strip.getByRole('tab')
+  await expect(tabs).toHaveCount(1)
+  await expect(tabs.first().getByText('New tab', { exact: true })).toBeVisible()
+  for (let count = 2; count <= 6; count++) {
+    await window.getByRole('button', { name: 'New tab', exact: true }).click()
+    await expect(tabs).toHaveCount(count)
+  }
+
+  await expect(tabs.first().getByText('New tab', { exact: true })).toBeHidden()
+  expect(await strip.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  const stripBounds = (await strip.boundingBox())!
+  for (const tab of await tabs.all()) {
+    const bounds = (await tab.boundingBox())!
+    expect(bounds.x).toBeGreaterThanOrEqual(stripBounds.x - 0.5)
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(stripBounds.x + stripBounds.width + 0.5)
+    const close = (await tab.getByRole('button', { name: 'Close tab' }).boundingBox())!
+    expect(close.x).toBeGreaterThanOrEqual(bounds.x)
+    expect(close.x + close.width).toBeLessThanOrEqual(bounds.x + bounds.width + 0.5)
+  }
+
+  const middle = tabs.nth(2)
+  const closedTab = await middle.elementHandle()
+  await middle.click()
+  await expect(middle).toHaveAttribute('aria-selected', 'true')
+  const closeMiddle = middle.getByRole('button', { name: 'Close tab' })
+  await expect(closeMiddle).toHaveCSS('opacity', '1')
+  await strip.screenshot({ path: test.info().outputPath('compact-tabs.png') })
+  await closeMiddle.click()
+  await expect(tabs).toHaveCount(5)
+  expect(await closedTab!.evaluate(el => el.isConnected)).toBe(false)
+  await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true')
+
+  await tabs.last().click()
+  await tabs.last().getByRole('button', { name: 'Close tab' }).press('Enter')
+  await expect(tabs).toHaveCount(4)
+  await expect(tabs.last()).toHaveAttribute('aria-selected', 'true')
+  await window.locator('[data-browser-tab-row]').getByRole('button', { name: 'Expand', exact: true }).click()
+  await expect(tabs.first().getByText('New tab', { exact: true })).toBeVisible()
+  await strip.screenshot({ path: test.info().outputPath('tabs-with-titles.png') })
+})
+
+test('chat web links open beside the conversation and the More menu keeps the page visible', async ({ launch }) => {
+  site = await startSiteServer()
+  const url = `${site.allowedOrigin}/home`
+  fake = await startFakeLlmServer({ reply: `Visit [the test page](${url}).` })
+  const { app, window } = await launch()
+  await setUpFakeModel(window, fake)
+  await startNewSession(window)
+  await sendMessage(window, `Show me ${url}`)
+  const replyLink = window.getByRole('link', { name: 'the test page', exact: true })
+  await expect(replyLink).toBeVisible()
+
+  await app.evaluate(({ shell }) => {
+    const urls: string[] = []
+    Object.assign(globalThis, { externalUrls: urls })
+    shell.openExternal = async url => { urls.push(url) }
+  })
+  const externalUrls = () => app.evaluate(() => (globalThis as typeof globalThis & { externalUrls: string[] }).externalUrls)
+  await replyLink.click({ modifiers: ['Control'] })
+  await expect.poll(externalUrls).toEqual([url])
+  const strip = window.getByRole('tablist', { name: 'Browser panel' })
+  await expect(strip).toBeHidden()
+  await window.locator(`a[href="${url}"]`).first().click()
+  await expect(strip).toBeVisible()
+  const pageBounds = () => app.evaluate(({ BrowserWindow }, url) => {
+    const page = BrowserWindow.getAllWindows().filter(w => w.isVisible())
+      .flatMap(w => w.getBrowserViews()).find(v => v.webContents.getURL() === url)
+    return page?.getBounds()
+  }, url)
+  await expect.poll(async () => (await pageBounds())?.height ?? 0).toBeGreaterThan(50)
+  const before = await pageBounds()
+  await app.evaluate(({ Menu }) => {
+    const popup = Menu.prototype.popup
+    Menu.prototype.popup = function (options) {
+      Menu.prototype.popup = popup
+      Object.assign(globalThis, { reloadFromPanelMenu: () => {
+        const reload = this.items.find(item => item.label === 'Reload')!
+        reload.click()
+        this.closePopup(options?.window)
+      } })
+      popup.call(this, options)
+    }
+  })
+  const more = window.locator('[data-browser-tab-row]').getByRole('button', { name: 'More', exact: true })
+  await more.click()
+  await expect(more).toHaveAttribute('aria-expanded', 'true')
+  await expect.poll(() => app.evaluate(() => 'reloadFromPanelMenu' in globalThis)).toBe(true)
+  expect(await pageBounds()).toEqual(before)
+  const visits = () => site!.requests.filter(request => request.endsWith(' /home')).length
+  const visitsBeforeReload = visits()
+  await app.evaluate(() => (globalThis as typeof globalThis & { reloadFromPanelMenu: () => void }).reloadFromPanelMenu())
+  await expect(more).toHaveAttribute('aria-expanded', 'false')
+  await expect.poll(visits).toBeGreaterThan(visitsBeforeReload)
+  expect(await externalUrls()).toEqual([url])
+})
+
 test('Open window moves a session to its own window; Show window and Bring back, from the panel and the window (BRW-13)', async ({ launch }) => {
   test.setTimeout(180_000)
   fake = await startFakeLlmServer({ reply: 'ok' })

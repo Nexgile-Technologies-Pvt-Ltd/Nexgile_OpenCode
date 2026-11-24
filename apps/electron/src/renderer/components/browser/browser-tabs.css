@@ -1,0 +1,66 @@
+.browser-dock-tab {
+  container: browser-tab / inline-size;
+}
+
+.browser-dock-tab + .browser-dock-tab::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  height: 40%;
+  border-inline-start: 1px solid var(--border-subtle);
+  pointer-events: none;
+}
+
+.browser-tab-close {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.browser-dock-tab:where(:hover, :focus-within, [aria-selected="true"]) .browser-tab-close {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.browser-dock-tab:where(:hover, :focus-within, [aria-selected="true"]) .browser-tab-caption {
+  padding-inline-end: 1.875rem;
+}
+
+.browser-tab-caption > :first-child {
+  flex: none;
+}
+
+@container browser-tab (max-width: 56px) {
+  .browser-dock-tab .browser-tab-caption {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .browser-tab-caption > span {
+    display: none;
+  }
+
+  .browser-tab-caption > :first-child {
+    max-width: 100%;
+  }
+
+  .browser-dock-tab .browser-tab-close {
+    inset-inline: 0;
+    margin-inline: auto;
+    max-width: 100%;
+    border-radius: 50%;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* Keep the inactive icon clickable. Once selected, the same spot offers Close. */
+  .browser-dock-tab[aria-selected="true"]:hover .browser-tab-close,
+  .browser-dock-tab .browser-tab-close:focus-visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .browser-dock-tab[aria-selected="true"]:hover .browser-tab-caption,
+  .browser-dock-tab:has(.browser-tab-close:focus-visible) .browser-tab-caption {
+    visibility: hidden;
+  }
+}

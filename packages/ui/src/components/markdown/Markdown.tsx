@@ -78,7 +78,7 @@ export interface MarkdownProps {
   /**
    * Callback when a URL is clicked
    */
-  onUrlClick?: (url: string) => void
+  onUrlClick?: (url: string, external?: boolean) => void
   /**
    * Callback when a file path is clicked; gets the click (link box, ⌥) as its second argument
    */
@@ -177,7 +177,7 @@ function stableHash(input: string): string {
 
 function createComponents(
   mode: RenderMode,
-  onUrlClick?: (url: string) => void,
+  onUrlClick?: (url: string, external?: boolean) => void,
   onFileClick?: FileOpenHandler,
   collapsibleContext?: CollapsibleContext | null,
   firstMermaidCodeRef?: React.RefObject<string | null>,
@@ -276,7 +276,7 @@ function createComponents(
             : describeFileLinkClick({ currentTarget: e.currentTarget, detail: 0, clientY: 0, altKey: e.altKey })
           onFileClick(resolvedTarget.path, click)
         } else if (resolvedTarget.kind === 'url' && onUrlClick) {
-          onUrlClick(resolvedTarget.url)
+          onUrlClick(resolvedTarget.url, e.ctrlKey || e.metaKey)
         }
       }
 
