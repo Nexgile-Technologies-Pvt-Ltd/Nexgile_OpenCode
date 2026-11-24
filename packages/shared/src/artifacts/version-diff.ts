@@ -444,6 +444,7 @@ export function artifactVersionDiff(type: ArtifactType | string, before: string,
     case 'data': return diffData(before, after) ?? textDiff(prettyJson(before), prettyJson(after))
     case 'whiteboard': return diffWhiteboard(before, after) ?? textDiff(prettyJson(before), prettyJson(after))
     case 'design': return textDiff(prettyJson(before), prettyJson(after))
+    // doc, code, html, svg, mermaid, and app (its TSX): line by line
     default: return textDiff(before, after)
   }
 }

@@ -75,6 +75,7 @@ Make an artifact when the person asks for one, and without being asked when this
 | `sheet` | A table people sort, filter and calculate with | Sheet JSON |
 | `data` | A dashboard that refreshes: KPIs, charts and tables bound to a source, a file or data the agent keeps writing | Dashboard JSON plus its data |
 | `whiteboard` | Stickies, shapes and connectors to think on (Beta) | Whiteboard JSON |
+| `app` | A React app with state, several views or real interaction (Beta, not available yet: make an `html` page) | One TSX module, built into a page when saved |
 
 A doc is Markdown. Everything else that is designed is HTML or one of the typed formats. A dashboard from numbers in the request, KPI cards, a header or a web page is an html page on a designed template (see Design styles and templates): it looks finished and is laid out for its content. So is a report built on figures and findings (research, an audit, a post-mortem, a project status): it starts from `report-findings` or `report-status`. A doc is for writing the person will keep editing as text. Use `data` when the numbers will refresh. A Markdown document the person shares and asks to make into a page becomes a designed HTML page, never the Markdown copied into one.
 
@@ -353,6 +354,7 @@ Each type has a guide with its content format, its rules and three good examples
 | `sheet` | `~/.nexgile/docs/artifact-types/sheet.md` |
 | `data` | `~/.nexgile/docs/artifact-types/data.md` |
 | `whiteboard` | `~/.nexgile/docs/artifact-types/whiteboard.md` |
+| `app` | `~/.nexgile/docs/artifact-types/app.md` |
 
 **UI Designer mode** makes its design of a screen or component as one `html` artifact (several options are several artifacts), never as a file: it writes nothing in your folder or the chat's own folder. It reads the check in each save's result and makes one fix pass, and each change you ask for is a new version of the same artifact. To keep a copy in your folder, open the artifact full page, open its **Export** menu and choose **Save to folder…**, then **HTML page, works offline**. Chats from before this change keep their previews as files, with their **Preview** button.
 
@@ -397,6 +399,7 @@ Every type exports to the formats below, from the viewer's **Export** menu, a ch
 | `sheet` | Excel (`.xlsx`, formulas kept), CSV (one file per sheet) |
 | `data` | PNG and SVG (one image per chart), CSV (one file per table) |
 | `whiteboard` | PNG, SVG, PDF |
+| `app` | HTML page that works offline (its built page), PDF, its own `.tsx` file |
 
 - **Where it goes.** Each format saves where the person picks; an export of several files (a PNG per slide) asks for a folder. **Add to project Library** (an artifact of a project) adds a copy to the project's Library that names the artifact and version; exporting again adds a version of that copy. **Save to folder…** writes into a folder the person picks. Nothing already in a folder is overwritten: a taken name gets " (2)".
 - **Copy** puts a document's Markdown, code's (or a page's, a sheet's) source, or a PNG of a visual type (its first slide, frame or chart) on the clipboard.

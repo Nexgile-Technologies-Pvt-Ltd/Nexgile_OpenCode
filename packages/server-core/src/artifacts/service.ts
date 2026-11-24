@@ -279,7 +279,10 @@ export class ArtifactService {
     }
   }
 
-  /** A page's index.html follows its artifact's current version (the page view, refresh and thumbnails read it). */
+  /**
+   * A page's index.html follows its artifact's current version (the page view, refresh and thumbnails read it).
+   * Only html artifacts have a page record (ART-10 pages); an app has none, so its TSX never lands in index.html.
+   */
   private async pageFollows(workspace: ArtifactWorkspace, id: string): Promise<void> {
     if (!loadPageConfig(workspace.rootPath, id)) return;
     const current = await readArtifactVersion(workspace.rootPath, id);

@@ -110,6 +110,7 @@ export const TYPE_SEARCH_WORDS: Partial<Record<string, string>> = {
   sheet: 'sheet spreadsheet table',
   data: 'data dashboard chart',
   whiteboard: 'whiteboard',
+  app: 'app react interactive tool',
 }
 
 /**

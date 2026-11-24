@@ -29,6 +29,7 @@ export {
   type ArtifactGalleryThumbnail,
 } from './gallery/ArtifactGalleryCard'
 export {
+  ARTIFACT_TYPE_TINT_TOKENS,
   artifactTint,
   galleryBadges,
   galleryPreviewKind,

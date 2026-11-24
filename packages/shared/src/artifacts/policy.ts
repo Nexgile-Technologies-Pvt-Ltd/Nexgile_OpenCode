@@ -78,8 +78,8 @@ export function normalizeKeepVersions(value: unknown): number | null {
   return value === 50 || value === 20 ? value : null;
 }
 
-/** The types the person may switch in Types allowed, with Whiteboard marked Beta. */
-export const ARTIFACT_BETA_TYPES: readonly ArtifactType[] = ['whiteboard'];
+/** The types the person may switch in Types allowed, with Whiteboard and App marked Beta. */
+export const ARTIFACT_BETA_TYPES: readonly ArtifactType[] = ['whiteboard', 'app'];
 
 /** The policy in force. */
 export interface ArtifactsPolicyState {

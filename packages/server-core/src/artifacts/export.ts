@@ -24,6 +24,7 @@ import type { ArtifactConfig, ArtifactType } from '@nexgile/core/types'
 import { resolveScriptRuntime } from '@nexgile/session-tools-core'
 import {
   artifactExportExtension,
+  artifactFileLanguage,
   artifactExportFileName,
   artifactExportFormats,
   artifactExportMime,
@@ -39,6 +40,7 @@ import {
   artifactCopyKind,
 } from '@nexgile/shared/artifacts/export-formats'
 import { isExportFormatAllowed, type ArtifactsPolicyState } from '@nexgile/shared/artifacts/policy'
+import { isPageType } from '@nexgile/shared/artifacts/page-types'
 import { checkArtifactVersionSecrets } from '@nexgile/shared/artifacts/secret-check'
 import { artifactProjectId } from '@nexgile/shared/artifacts/retention'
 import { sanitizeSvg } from '@nexgile/shared/artifacts/svg'
@@ -239,8 +241,14 @@ export async function buildArtifactExportFiles(
   if (!isArtifactExportFormat(type, format)) {
     throw new ArtifactExportError('format', `A ${type} artifact exports to ${artifactExportFormats(type).join(', ') || 'nothing'}, not ${format}.`)
   }
-  const ext = artifactExportExtension(format, source.language)
+  const ext = artifactExportExtension(format, artifactFileLanguage(type, source.language))
   const fileName = artifactExportFileName(name, ext)
+  // A page's offline document: an html version's content, an app's built page (ART-65), which only
+  // the caller's builder can read; without one an app has no page to give.
+  const pageHtml = builders.offlineHtml ?? (async () => {
+    if (type === 'app') throw new ArtifactExportError('unavailable', `"${name}" has no built page to export yet.`)
+    return content
+  })
 
   if (isServerBuiltExport(type, format)) {
     switch (format) {
@@ -251,7 +259,7 @@ export async function buildArtifactExportFiles(
       case 'html': {
         const html = type === 'doc'
           ? await (builders.docHtml ?? (async () => (await import('@nexgile/shared/export')).markdownToHtmlDocument(content, { title: name })))()
-          : await (builders.offlineHtml ?? (async () => content))()
+          : await pageHtml()
         return [textFile(fileName, html, 'text/html')]
       }
       case 'docx':
@@ -280,7 +288,7 @@ export async function buildArtifactExportFiles(
   if (format === 'pdf' && type === 'doc') {
     request.document = await (builders.docHtml ?? (async () => (await import('@nexgile/shared/export')).markdownToHtmlDocument(content, { title: name })))()
   }
-  if (format === 'pdf' && type === 'html') request.document = await (builders.offlineHtml ?? (async () => content))()
+  if (format === 'pdf' && isPageType(type)) request.document = await pageHtml()
   if (type === 'data' && builders.store) {
     const store = await builders.store()
     if (store) request.store = store
@@ -346,7 +354,7 @@ async function writeNew(dir: string, name: string, bytes: Uint8Array): Promise<s
   throw new ArtifactExportError('destination', `No free name for ${name} in ${dir}.`)
 }
 
-/** The offline document of an html artifact: its page with read-only rows (ART-46), the kit inlined (ART-09). */
+/** The offline document of a page artifact (html, or an app's built page): its page with read-only rows (ART-46), the kit inlined (ART-09). */
 export async function offlineHtmlDocument(deps: Pick<ExportArtifactDeps, 'workspace' | 'service'>, config: ArtifactConfig, version: number): Promise<string> {
   const { pageHtmlForExport } = await import('./capabilities')
   const html = await pageHtmlForExport(deps.workspace, config.id, version, deps.service)
@@ -396,7 +404,7 @@ export async function exportArtifact(request: ExportArtifactRequest, deps: Expor
   if (!isArtifactExportFormat(config.type, request.format)) {
     throw new ArtifactExportError('format', `A ${config.type} artifact exports to ${artifactExportFormats(config.type).join(', ')}, not ${request.format}.`)
   }
-  const refusal = exportPolicyRefusal(deps.policy, request.format, config.language)
+  const refusal = exportPolicyRefusal(deps.policy, request.format, artifactFileLanguage(config.type, config.language))
   if (refusal) throw new ArtifactExportError('not_allowed', refusal)
 
   // Nothing leaves with a secret in it: this version may be older than the check (ART-23)

@@ -77,7 +77,7 @@ import { openSharedArtifactsFromDialog } from './artifact-share'
 import { PLAIN_EXPORT_MENU_PARTS } from './artifact-export-ui'
 import type { ArtifactExportDestination } from '@nexgile/shared/artifacts/export-formats'
 import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
-import { isExportFormatAllowed } from '@nexgile/shared/artifacts/policy'
+import { ARTIFACT_BETA_TYPES, isExportFormatAllowed } from '@nexgile/shared/artifacts/policy'
 import { artifactFileName, artifactTime } from './artifact-view-model'
 import { LiveArtifactGalleryCard } from './LiveArtifactGalleryCard'
 import { RenameArtifactDialog } from './ArtifactCard'
@@ -671,7 +671,7 @@ function NewArtifactMenu({ types, onStart, label }: { types: readonly MakeNewTyp
             <DropdownMenuItem key={type} onSelect={() => onStart(type)} data-testid={`artifacts-gallery-new-${type}`}>
               <Icon aria-hidden />
               {t(`artifacts.makeNew.tile.${type}`)}
-              {type === 'whiteboard' && <span className="ml-auto text-[11px] text-tertiary">{t('artifacts.gallery.beta')}</span>}
+              {ARTIFACT_BETA_TYPES.includes(type) && <span className="ml-auto text-[11px] text-tertiary">{t('artifacts.gallery.beta')}</span>}
             </DropdownMenuItem>
           )
         })}

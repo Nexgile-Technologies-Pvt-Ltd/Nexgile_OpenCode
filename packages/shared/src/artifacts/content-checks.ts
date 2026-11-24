@@ -15,6 +15,8 @@
  *   `elements`. The design rules (text size, safe area, contrast) are the viewer's findings.
  * - `whiteboard`: `{ nodes, edges }` (or the guide's `items` form) with unique ids, edges between
  *   nodes on the board and frames that exist (ART-50, `artifact-types/whiteboard`).
+ * - `app`: refused with "The app type is not available yet" until its compiler lands (ART-65; ART-67
+ *   checks the TSX by building it).
  * - Every other type passes here; its own rules are its issue's.
  *
  * Runs where the artifact tools run (the server). Model-facing messages, so English.
@@ -26,6 +28,7 @@ import { compileDataArtifact } from './data.ts'
 import { parseFormula, parseSheetContent } from '../artifact-types/sheet/index.ts'
 import { parseDesignContent } from '../artifact-types/design/index.ts'
 import { parseWhiteboardContent } from '../artifact-types/whiteboard/whiteboard.ts'
+import { APP_TYPE_NOT_AVAILABLE } from './page-types.ts'
 
 export type ArtifactContentCheck = { ok: true } | { ok: false; message: string }
 
@@ -137,6 +140,9 @@ export async function validateArtifactContent(type: ArtifactType, content: strin
       return checkDesignArtifact(content)
     case 'whiteboard':
       return checkWhiteboardArtifact(content)
+    case 'app':
+      // ART-65: the type exists, its compiler (ART-67) does not yet, so no app version is written
+      return { ok: false, message: APP_TYPE_NOT_AVAILABLE }
     default:
       return { ok: true }
   }

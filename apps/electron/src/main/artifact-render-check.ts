@@ -47,6 +47,7 @@ import {
 import { MEASURE_RENDER, pageScript, SETTLE_PAGE, WATCH_REFUSALS } from '@nexgile/ui/artifacts/render-check-measure'
 import { artifactThumbnailPage } from '@nexgile/ui/artifacts/thumbnail-source'
 import { capabilitiesInContent } from '@nexgile/shared/artifacts/capabilities'
+import { isPageType } from '@nexgile/shared/artifacts/page-types'
 
 const PARTITION = 'nexgile-render-check'
 /** Where the page keeps the loads its policy refused. */
@@ -166,16 +167,20 @@ export function missingKitFiles(html: string): string[] {
   return [...found]
 }
 
-/** A type the app draws from its content, per theme (not the agent's own page). */
-const drawnByApp = (type: ArtifactType) => type !== 'html'
+/**
+ * A type the app draws from its content, per theme (not a page: an html page is the agent's own,
+ * an app's the page its TSX built into, which the server hands over as `content`, ART-65).
+ */
+const drawnByApp = (type: ArtifactType) => !isPageType(type)
 
 /**
- * The page for each theme: an html artifact is one page in both (the theme is the system's), with
- * its kit inlined; any other type is the page the gallery draws it with, made to fit the window.
+ * The page for each theme: a page artifact (html, or an app's built page) is one page in both (the
+ * theme is the system's), with its kit inlined; any other type is the page the gallery draws it
+ * with, made to fit the window.
  */
 async function pagesFor(request: RenderCheckRequest): Promise<Record<RenderTheme, string>> {
   const kit = kitReaderOf(bundledArtifactKitStore())
-  if (request.type === 'html') {
+  if (isPageType(request.type)) {
     const page = sealPage(await inlineArtifactKit(request.content, kit), capabilitiesInContent(request.content).includes('db'))
     return { light: page, dark: page }
   }
@@ -298,7 +303,7 @@ async function renderWidth(
       // another renderer, which loses it.
       if (!contents.debugger.isAttached()) contents.debugger.attach('1.3')
       await cdp(win, 'Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }, ms)
-      const { measure, picture, height } = await measureAndPicture(win, width, viewHeight, renders.length === 0, request.type === 'html' ? KIT_STYLES : undefined, ms)
+      const { measure, picture, height } = await measureAndPicture(win, width, viewHeight, renders.length === 0, isPageType(request.type) ? KIT_STYLES : undefined, ms)
       renders.push({ width, theme, measure })
       pictures.push({ width, theme, data: picture.toString('base64'), mimeType: 'image/jpeg', height, pageHeight: Math.ceil(measure.height) })
     }
@@ -323,7 +328,7 @@ async function runOne(request: RenderCheckRequest): Promise<RenderCheckResult> {
   const started = Date.now()
   const ms = request.stepTimeoutMs ?? RENDER_CHECK_STEP_TIMEOUT_MS
   const pages = await pagesFor(request)
-  const own: RenderEvents = { console: [], pageErrors: [], blocked: [], missingKit: request.type === 'html' ? missingKitFiles(pages.light) : [], notes: [] }
+  const own: RenderEvents = { console: [], pageErrors: [], blocked: [], missingKit: isPageType(request.type) ? missingKitFiles(pages.light) : [], notes: [] }
   events = own
   const renders: RenderOfOne[] = []
   const pictures: RenderPicture[] = []

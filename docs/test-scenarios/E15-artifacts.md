@@ -1648,6 +1648,27 @@ What the runs showed: on main the deck is a designed split title slide where the
 | 300.4 | The scripted agent updates the artifact | v2 has the change; the comment shows "Resolved in v2" | e2e artifacts-comments |
 | 300.5 | html, svg, mermaid and whiteboard | Use the same click layer (the fix is in the shared `ArtifactComments.tsx` layer). **Only `data` has an end-to-end test**; the other four types are not covered by a test | gap |
 
+## #307 [ART-65] The app type: added everywhere the app lists types, and one page-type check instead of html-only checks
+
+**Status:** open. Rows are the issue's acceptance criteria and the corners found while building it.
+
+| ID | Acceptance criterion | Test |
+|---|---|---|
+| 307.1 | A unit test lists every `ARTIFACT_TYPES` consumer and fails if one lacks `app` (or an explicit exclusion). | ✅ `apps/electron/src/main/__tests__/artifact-app-type.test.ts` › the app type in every list of types (ART-65) (23 lists, maps keyed by type checked for every type; Publish to Claude left out for ART-74) |
+| 307.2 | `isPageType` and `pageContentOf` have unit tests; no `type === 'html'` / `!== 'html'` check is left in `packages/server-core/src/artifacts`, `packages/shared/src/artifacts` or `apps/electron/src/main/artifact-*` without a comment. | ✅ `packages/shared/src/artifacts/__tests__/page-types.test.ts`; `artifact-app-type.test.ts` › no html-only check without a word on app (scans the three folders) |
+| 307.3 | Settings → Artifacts lists App as Beta; turning it off removes `app` from the types a session may make, through the allowed-types path. | ✅ `apps/electron/e2e/artifacts-app-type.e2e.ts` (Beta row, keyboard switch, `typesOff: ['app']`, the next chat's prompt leaves `app` out and `create_artifact` is refused naming Types allowed); `artifact-app-type.test.ts` › App is Beta, and an organisation that lists allowed types without it turns it off |
+| 307.4 | Every existing artifacts test passes. | ✅ unit suites of shared, server-core, ui, session-tools-core and electron. Tests that count the types (10 → 11) or list the Beta types were updated; `tool-callbacks.test.ts` writes v1 of every type but `app`, which is refused until ART-67 |
+| 307.5 | Corner: `create_artifact { type: "app" }` with content refuses with "The app type is not available yet"; with no content it returns the guide. | ✅ `tool-callbacks.test.ts` › refuses an app with content until its compiler lands; `artifacts-app-type.e2e.ts` (turned on again, the scripted model is refused and nothing is written) |
+| 307.6 | Corner: an app version's built page lives at `built/v<n>.html`, is pruned with its version and deleted with the artifact; an app with no built page reads as "not built". | ✅ `page-types.test.ts` › built pages in the store |
+| 307.7 | Corner: an app exports its own file as `.tsx` (export menu label, policy check, file name), copies its source, and edits as TypeScript with no live preview. | ✅ `artifact-app-type.test.ts` › an app exports its own file as .tsx |
+
+**Tests that name this issue**
+
+- `apps/electron/e2e/artifacts-app-type.e2e.ts`
+- `apps/electron/src/main/__tests__/artifact-app-type.test.ts`
+- `packages/shared/src/artifacts/__tests__/page-types.test.ts`
+- `packages/server-core/src/artifacts/__tests__/tool-callbacks.test.ts`
+
 ## Edge-case review of Lane A (ART-04, -07, -08, -10, -13, -14, -19, -20, -23, -24, -26, -31, -36, -37, -45, -46, -49)
 
 **Status:** done on Linux. Inputs a model or a page can really send, beyond each issue's own rows. Units `packages/server-core/src/artifacts/__tests__/edge-cases.test.ts`, `trust.test.ts` and `contract-lint.test.ts`; e2e `apps/electron/e2e/artifacts-render-check-hostile.e2e.ts`. Each row marked **fixed** failed before this review.

@@ -30,8 +30,9 @@ import type {
   UpdateArtifactToolInput,
 } from '@nexgile/session-tools-core'
 import type { ArtifactsPolicyState } from '@nexgile/shared/artifacts/policy'
-import { ArtifactStaleError, applyTextEdits, artifactPaths, setArtifactVersionReference } from '@nexgile/shared/artifacts/store'
+import { ArtifactStaleError, applyTextEdits, artifactPaths, readArtifactPageContent, setArtifactVersionReference } from '@nexgile/shared/artifacts/store'
 import { validateArtifactContent } from '@nexgile/shared/artifacts/content-checks'
+import { isPageType } from '@nexgile/shared/artifacts/page-types'
 import { artifactQuickstart, leftTemplateText, type ArtifactQuickstartRequest } from '@nexgile/shared/artifacts/guides'
 import { assertNoSecretInData } from '@nexgile/shared/artifacts/secret-check'
 import { isProjectStatusBoard } from '../threads/status-board-id'
@@ -120,8 +121,11 @@ export interface ArtifactToolDeps {
   service?: ArtifactService
 }
 
-/** Types whose content is a page with forms (ART-24's credential form check). */
-const PAGE_TYPES: ReadonlySet<ArtifactType> = new Set(['html', 'design'])
+/**
+ * Types whose content is a page with forms (ART-24's credential form check). An app's TSX holds
+ * its forms as JSX, which the check reads the same way (its built page is checked by ART-67).
+ */
+const PAGE_TYPES: ReadonlySet<ArtifactType> = new Set(['html', 'design', 'app'])
 
 function summary(config: ArtifactConfig): ArtifactToolSummary {
   return {
@@ -139,6 +143,10 @@ function summary(config: ArtifactConfig): ArtifactToolSummary {
   }
 }
 
+/**
+ * Types with a page data store (`write_artifact_data`). Not `app`: an app keeps its data in rows
+ * (`write_rows`, ART-70), so it gets no second store.
+ */
 const DATA_TYPES: ReadonlySet<string> = new Set(['html', 'data'])
 
 /**
@@ -407,6 +415,8 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
    * version and go back in the result.
    */
   function lint(type: ArtifactType, content: string): ArtifactVersionCheck | undefined {
+    // html only: an app's page is built by the compiler, not written by the agent, and its own
+    // checks come with the build (ART-67) and the app lint (ART-73)
     if (type !== 'html') return undefined
     const findings = lintPageContract(content)
     const left = templateTextFinding(leftTemplateText(content, deps.docsDir ? { docsDir: deps.docsDir } : {}))
@@ -447,6 +457,12 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       const saved = await service.getVersion(deps.workspace, config.id, version)
       if ('error' in saved) return {}
       text = saved.content
+    }
+    // ART-65: an app is drawn from its built page; a version with none has nothing to look at yet
+    if (config.type === 'app') {
+      const page = await readArtifactPageContent(deps.workspace.rootPath, config, { n: version, content: text }).catch(() => null)
+      if (page === null) return {}
+      text = page
     }
     // ART-32: colours outside the design system in force, read from the content
     const offSystem = offSystemRenderFinding(config.type, text, designSystem())
@@ -645,6 +661,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
           ...(deckNote ? { designSystem: deckNote } : {}),
         }
         const seen = await look(written.config, written.version.n, undefined, fixPass)
+        // The contract lint's words are html's (see `lint`): an app is checked by its build
         if (written.config.type === 'html') return { ...result, ...lintText(written.version.n, versionCheck, fixPass), ...seen }
         if (written.config.type !== 'data' && written.config.type !== 'slides' && written.config.type !== 'design') return { ...result, ...seen }
         const saved = await service.getVersion(deps.workspace, written.config.id, written.version.n)
@@ -788,8 +805,8 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
     async writeRows(id: string, ops: ArtifactRowToolOp[]) {
       const config = await service.get(deps.workspace, id)
       if (!config) throw new Error(`There is no artifact "${id}".`)
-      if (config.type !== 'html') {
-        throw new Error(`write_rows works on html artifacts (pages); "${config.name}" is a ${config.type} artifact.`)
+      if (!isPageType(config.type)) {
+        throw new Error(`write_rows works on html artifacts and apps (pages); "${config.name}" is a ${config.type} artifact.`)
       }
       // ART-46: the owner, or any session of the artifact's project (rows shared with the project)
       const refusal = artifactRowsRefusal(config, deps.facts(), deps.ownerLabel?.(config.owner))

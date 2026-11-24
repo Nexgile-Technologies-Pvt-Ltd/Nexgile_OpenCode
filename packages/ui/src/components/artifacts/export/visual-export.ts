@@ -182,6 +182,8 @@ export async function buildVisualExport(request: VisualExportRequest, host: Visu
   switch (`${type}:${format}`) {
     case 'doc:pdf':
     case 'html:pdf':
+    // ART-65: an app prints its built page, which the server hands over as the document
+    case 'app:pdf':
       if (!request.document) throw new VisualExportError(`No document to print for "${name}".`)
       return one('pdf', await host.printPdf(request.document, { cssPageSize: false }))
     case 'svg:png': {
