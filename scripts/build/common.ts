@@ -787,4 +787,11 @@ export function verifyPackagedArtifactKit(appPath: string): void {
     throw new Error(`CRITICAL: the packaged artifact kit is incomplete (${kitDir}):\n  ${problems.join('\n  ')}`);
   }
   console.log(`  Artifact kit bundled: every manifest file, React app modules included`);
+  // ART-67: the app artifact compiler runs from these two files beside main.cjs on every platform
+  for (const file of ['app-build-worker.mjs', 'esbuild.wasm']) {
+    if (!existsSync(join(appPath, 'dist', file))) {
+      throw new Error(`CRITICAL: the app compiler's ${file} is missing from the packaged app (${join(appPath, 'dist')})`);
+    }
+  }
+  console.log(`  App compiler bundled: app-build-worker.mjs and esbuild.wasm`);
 }

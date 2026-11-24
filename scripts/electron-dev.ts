@@ -4,6 +4,7 @@
  */
 
 import { spawn, type Subprocess } from "bun";
+import { buildAppBuildWorker } from "./build/app-build-worker";
 import { existsSync, rmSync, cpSync, readFileSync, readdirSync, statSync, mkdirSync } from "fs";
 import { join, basename } from "path";
 import * as esbuild from "esbuild";
@@ -406,6 +407,9 @@ async function main(): Promise<void> {
   // PHASE 1: Initial build (one-shot, wait for completion)
   // =========================================================
   console.log("🔨 Building main process...");
+
+  // The app artifact compiler's worker + esbuild.wasm (ART-67), beside main.cjs; built once, no watch
+  await buildAppBuildWorker(DIST_DIR);
 
   const mainCjsPath = join(DIST_DIR, "main.cjs");
   const preloadCjsPath = join(DIST_DIR, "bootstrap-preload.cjs");

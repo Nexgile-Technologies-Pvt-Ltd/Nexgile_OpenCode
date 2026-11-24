@@ -3,7 +3,7 @@
  * handlers and the server callbacks, over a real store in a temp workspace.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -14,6 +14,9 @@ import { artifactRefFromDelete, artifactRefFromToolResult, buildArtifactToolCall
 import type { ArtifactSessionFacts } from '../provenance'
 import { changedDesignFrames } from '@nexgile/shared/artifact-types/design'
 import { overlappingNodes, type WhiteboardContent } from '@nexgile/shared/artifact-types/whiteboard'
+import { readArtifactBuiltPage } from '@nexgile/shared/artifacts/store'
+import { setAppBuildKit, stopAppBuildWorker } from '../app-build'
+import { builtKitReader } from '../../../../shared/src/artifacts/__tests__/kit-source'
 
 let workspace: ArtifactWorkspace
 let service: ArtifactService
@@ -46,7 +49,7 @@ async function call(ctx: SessionToolContext, tool: string, args: Record<string, 
   return { isError: !!result.isError, text }
 }
 
-/** The types that write a version today; `app` waits for its compiler (ART-67) and is refused (ART-65). */
+/** The types whose sample needs no compiler; `app` is built on save (ART-67) and has its own tests below. */
 const WRITTEN_TYPES = ARTIFACT_TYPES.filter((type): type is Exclude<ArtifactType, 'app'> => type !== 'app')
 
 const SAMPLE: Record<Exclude<ArtifactType, 'app'>, string> = {
@@ -63,6 +66,13 @@ const SAMPLE: Record<Exclude<ArtifactType, 'app'>, string> = {
 }
 
 const chat: ArtifactSessionFacts = { sessionId: 'chat-1', turnId: 'msg-1' }
+
+// ART-67: apps build against the kit's app modules, built from source for this run
+beforeAll(() => setAppBuildKit(builtKitReader()))
+afterAll(async () => {
+  setAppBuildKit(null)
+  await stopAppBuildWorker()
+})
 
 beforeEach(() => {
   workspace = { id: 'ws-1', rootPath: mkdtempSync(join(tmpdir(), 'artifact-tools-')) }
@@ -99,15 +109,48 @@ describe('create_artifact', () => {
     expect(events.filter((e) => e.change === 'created').length).toBe(10)
   })
 
-  it('refuses an app with content until its compiler lands, and gives its guide without (ART-65)', async () => {
+  it('builds an app on save: a broken one comes back with its line and column, the fix is one version (ART-67)', async () => {
     const ctx = ctxFor(chat)
-    const made = await call(ctx, 'create_artifact', { type: 'app', name: 'Counter app', description: 'A counter.', icon: 'app', content: 'export default function App() { return null }' })
-    expect(made.isError).toBe(true)
-    expect(made.text).toContain('The app type is not available yet')
+    const broken = 'import { useState } from \'react\'\n\nexport default function App() {\n  const [n, setN] = useState(0)\n  return <button onClick={() => setN(n + 1)}>{n}</buton>\n}\n'
+    const refused = await call(ctx, 'create_artifact', { type: 'app', name: 'Counter app', description: 'A counter.', icon: 'app', content: broken })
+    expect(refused.isError).toBe(true)
+    expect(refused.text).toContain('The app does not build')
+    expect(refused.text).toContain('Line 5, column')
+    expect(refused.text).toContain('Nothing was written')
+    expect(await service.list(workspace)).toEqual([])
+    expect(events).toEqual([])
+
+    const fixed = broken.replace('</buton>', '</button>')
+    const made = await call(ctx, 'create_artifact', { type: 'app', name: 'Counter app', description: 'A counter.', icon: 'app', content: fixed })
+    expect(made.isError ? made.text : false).toBe(false)
+    const parsed = JSON.parse(made.text)
+    expect(parsed).toMatchObject({ version: 1, type: 'app', action: 'created' })
+    expect((await service.list(workspace)).length).toBe(1)
+    const read = await service.getVersion(workspace, parsed.id)
+    expect('content' in read && read.content).toBe(fixed)
+    const page = await readArtifactBuiltPage(workspace.rootPath, parsed.id, 1)
+    expect(page).toContain('<div id="root"></div>')
+    expect(page).toContain('kit:styles/studio.css')
+
+    // An import outside the allowlist, by edits on the TSX: refused, naming the allowlist; nothing written
+    const axios = await call(ctx, 'update_artifact', { id: parsed.id, base: 1, edits: [{ old: "import { useState } from 'react'", new: "import { useState } from 'react'\nimport axios from 'axios'" }], changeNote: 'Fetch the count' })
+    expect(axios.isError).toBe(true)
+    expect(axios.text).toContain('"axios" is not available to an app')
+    expect(axios.text).toContain('"react", "lucide-react", "recharts", "@nexgile/ui", "@nexgile/artifact"')
+    expect((await service.listVersions(workspace, parsed.id)).length).toBe(1)
+
+    const edited = await call(ctx, 'update_artifact', { id: parsed.id, base: 1, edits: [{ old: '{n}</button>', new: 'Clicked {n}</button>' }], changeNote: 'Label the count' })
+    expect(edited.isError ? edited.text : false).toBe(false)
+    expect(JSON.parse(edited.text)).toMatchObject({ version: 2, type: 'app' })
+    expect(await readArtifactBuiltPage(workspace.rootPath, parsed.id, 2)).toContain('Clicked ')
+  }, 60_000)
+
+  it('gives the app guide without content and writes nothing', async () => {
+    const ctx = ctxFor(chat)
     const guide = await call(ctx, 'create_artifact', { type: 'app' })
     expect(guide.isError).toBe(false)
     expect(guide.text).toContain('GUIDE FOR A APP ARTIFACT')
-    expect(guide.text).toContain('Not available yet')
+    expect(guide.text).toContain('compile the module before the version is written')
     expect(await service.list(workspace)).toEqual([])
     expect(events).toEqual([])
   })

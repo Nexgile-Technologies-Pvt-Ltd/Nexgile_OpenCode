@@ -29,9 +29,6 @@ export function builtPageFileName(n: number): string {
   return `v${n}.html`
 }
 
-/** The `app` type's state until its compiler (ART-67) lands: model-facing, in English. */
-export const APP_TYPE_NOT_AVAILABLE = 'The app type is not available yet: make an html page instead (create_artifact with type "html").'
-
 /** A page version that has no built page: an `app` version not built (yet, or any more). */
 export class ArtifactPageNotBuiltError extends Error {
   readonly problem = 'not_built' as const

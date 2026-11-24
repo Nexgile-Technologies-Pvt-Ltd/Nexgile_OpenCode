@@ -6,8 +6,9 @@
  * - Turning App off goes through Types allowed: config.json keeps `typesOff: ['app']`, the next
  *   chat's prompt lists the types turned on without `app`, and `create_artifact { type: 'app' }`
  *   is refused naming the setting.
- * - Turned on again, the type exists but is not made yet: `create_artifact { type: 'app' }` with
- *   content is refused with "The app type is not available yet", and nothing is written.
+ * - Turned on again, an app is built when it is saved (ART-67): a broken one comes back to the model
+ *   with its line and column and nothing is written; the model's fix in its next call is the one
+ *   version, with its built page kept beside it.
  *
  * Set E2E_SCREENSHOT_DIR to a folder to keep screenshots.
  */
@@ -31,18 +32,25 @@ import { setAppTheme } from './support/artifacts'
 import { FAILING_IMPACTS, formatViolations, scanAccessibility } from './support/axe'
 
 const APP_SOURCE = "import { useState } from 'react'\nexport default function App() {\n  const [n, setN] = useState(0)\n  return <button onClick={() => setN(n + 1)}>Clicked {n} times</button>\n}\n"
+/** The same app with a typo in its closing tag (line 4), as a model might write it first. */
+const BROKEN_SOURCE = APP_SOURCE.replace('</button>', '</buton>')
 
 let llm: FakeLlmServer
 
 function responder(body: any): FakeTurn | undefined {
   if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
   const text = lastUserText(body)
-  if (lastMessageRole(body) === 'tool') return { content: `Result: ${toolResultTexts(body).at(-1)?.slice(0, 400) ?? ''}` }
-  if (lastMessageRole(body) !== 'user') return undefined
   const create = offeredToolName(body, /create_artifact$/)
-  if ((text.includes('APP_OFF') || text.includes('APP_ON')) && create) {
-    return { toolCalls: [{ name: create, arguments: { type: 'app', name: 'Click counter', description: 'A counter that counts clicks.', icon: 'app', content: APP_SOURCE } }] }
+  const app = (content: string) => ({ toolCalls: [{ name: create!, arguments: { type: 'app', name: 'Click counter', description: 'A counter that counts clicks.', icon: 'app', content } }] })
+  if (lastMessageRole(body) === 'tool') {
+    const result = toolResultTexts(body).at(-1) ?? ''
+    // The build refused the first try: the model fixes the line it names and saves again
+    if (text.includes('APP_ON') && create && result.includes('The app does not build')) return app(APP_SOURCE)
+    return { content: `Result: ${result.slice(0, 400)}` }
   }
+  if (lastMessageRole(body) !== 'user') return undefined
+  if (text.includes('APP_OFF') && create) return app(APP_SOURCE)
+  if (text.includes('APP_ON') && create) return app(BROKEN_SOURCE)
   return { content: 'Noted.' }
 }
 
@@ -72,7 +80,7 @@ async function artifactCount(window: Page): Promise<number> {
   })
 }
 
-test('the App type: Beta in Settings, turned off through Types allowed, and refused as not available yet (ART-65)', async ({ launch, profile }) => {
+test('the App type: Beta in Settings, turned off through Types allowed, and built when saved (ART-65, ART-67)', async ({ launch, profile }) => {
   test.setTimeout(240_000)
   const { app, window, pageErrors } = await launch()
   await setUpFakeModel(window, llm)
@@ -117,17 +125,31 @@ test('the App type: Beta in Settings, turned off through Types allowed, and refu
   expect(refused).toContain('Settings → Artifacts → Types allowed')
   expect(await artifactCount(window)).toBe(0)
 
-  // On again: the type exists, but nothing is made until its compiler lands
+  // On again (ART-67): the broken app comes back with its line and column, the fix is the one version
   await openSettingsPage(window, 'Creations')
   await appSwitch(window).click()
   await expect(row).toHaveAttribute('data-checked', 'true')
   await closeSettings(window)
   await startNewSession(window)
   await sendPrompt(window, 'make a click counter APP_ON')
-  await expect.poll(() => turnRequests('APP_ON').length, { timeout: 60_000 }).toBeGreaterThan(1)
-  const notYet = toolResultTexts(turnRequests('APP_ON').at(-1)!.body).at(-1) ?? ''
-  expect(notYet).toContain('The app type is not available yet')
-  expect(await artifactCount(window)).toBe(0)
+  await expect.poll(() => turnRequests('APP_ON').length, { timeout: 90_000 }).toBeGreaterThan(2)
+  const results = turnRequests('APP_ON').flatMap(request => toolResultTexts(request.body))
+  const refusal = results.find(result => result.includes('The app does not build')) ?? ''
+  expect(refusal).toContain('Line 4, column')
+  expect(refusal).toContain('</buton>')
+  expect(refusal).toContain('Nothing was written')
+  const made = results.find(result => result.includes('"action":"created"') || result.includes('"action": "created"')) ?? ''
+  expect(made).toContain('"type"')
+  const saved = await window.evaluate(async () => {
+    const api = (window as unknown as { electronAPI: Api }).electronAPI
+    const [workspace] = await api.getWorkspaces()
+    const list = await api.listArtifacts(workspace.id)
+    return { list: list.map((item: { id: string; type: string; currentVersion: number }) => ({ id: item.id, type: item.type, currentVersion: item.currentVersion })), root: workspace.rootPath as string }
+  })
+  expect(saved.list).toEqual([{ id: expect.any(String), type: 'app', currentVersion: 1 }])
+  const builtPage = readFileSync(join(saved.root, 'artifacts', saved.list[0]!.id, 'built', 'v1.html'), 'utf-8')
+  expect(builtPage).toContain('<div id="root"></div>')
+  expect(builtPage).toContain('kit:styles/studio.css')
 
   // The settings page in dark
   await setAppTheme(app, window, 'dark')
