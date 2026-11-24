@@ -24,7 +24,8 @@ import { createHash } from 'node:crypto'
 import { ARTIFACT_LIMITS } from '@nexgile/core/types'
 import { ARTIFACT_KIT_APP_LIBRARIES } from '@nexgile/shared/artifacts/kit-catalog'
 import { bundledArtifactKitStore, kitReaderOf, scriptDataIsSafe, type KitReader } from '@nexgile/shared/artifacts/kit'
-import { appImportRefusal, appSourceImports, appStyleOf, checkAppSource } from '@nexgile/shared/artifacts/app-source'
+import { appCapabilitiesOf, appImportRefusal, appSourceImports, appStyleOf, checkAppSource, type AppHookCapability } from '@nexgile/shared/artifacts/app-source'
+import { CAPABILITY_META_NAME } from '@nexgile/shared/artifacts/capabilities'
 import { APP_ERRORS_KEY } from '@nexgile/shared/artifacts/app-check'
 import { designStyleFile, type DesignStyleId } from '@nexgile/shared/artifacts/design-styles'
 import { createLogger } from '@nexgile/shared/utils'
@@ -51,7 +52,16 @@ export interface AppBuildError {
 }
 
 export type AppBuildResult =
-  | { ok: true; html: string; bytes: number; imports: string[]; style: DesignStyleId; ms: number }
+  | {
+      ok: true
+      html: string
+      bytes: number
+      imports: string[]
+      style: DesignStyleId
+      /** The page capabilities the page declares, from the `@nexgile/artifact` hooks the source imports (ART-70). */
+      capabilities: AppHookCapability[]
+      ms: number
+    }
   | { ok: false; errors: AppBuildError[] }
 
 export interface AppBuildOptions {
@@ -156,9 +166,14 @@ function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
 
-/** The page around a built bundle: the chosen style and ui.css from the kit, a root, the bundle inline. */
-export function appPageShell(js: string, options: { style: DesignStyleId; title?: string }): string {
+/**
+ * The page around a built bundle: the chosen style and ui.css from the kit, a root, the bundle inline.
+ * With `capabilities` (ART-70), the `nexgile-capabilities` meta that declares them, so the viewer gives the
+ * page `window.nexgile` as it does an html page that declares them itself.
+ */
+export function appPageShell(js: string, options: { style: DesignStyleId; title?: string; capabilities?: readonly string[] }): string {
   const title = options.title?.trim() ? `<title>${escapeHtml(options.title.trim())}</title>\n` : ''
+  const declared = options.capabilities?.length ? [`<meta name="${CAPABILITY_META_NAME}" content="${escapeHtml(options.capabilities.join(' '))}">`] : []
   return [
     '<!doctype html>',
     '<html lang="en">',
@@ -166,6 +181,7 @@ export function appPageShell(js: string, options: { style: DesignStyleId; title?
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<meta name="generator" content="Nexgile app compiler (ART-67)">',
+    ...declared,
     `${title}<link rel="stylesheet" href="kit:${designStyleFile(options.style)}">`,
     '<link rel="stylesheet" href="kit:ui.css">',
     '</head>',
@@ -381,12 +397,15 @@ async function runBuild(tsx: string, kit: KitReader): Promise<AppBuildResult> {
   if (!scriptDataIsSafe(response.js)) {
     return { ok: false, errors: [{ message: 'The built app holds text that would end its script early (a "</script" or "<!--" outside a string). Write it another way.' }] }
   }
-  const html = appPageShell(response.js, { style: style.style })
+  // ART-70: the capabilities of the hooks it imports, only when the build kept the module (an import
+  // nothing uses is dropped by the compiler, and then asks for nothing)
+  const capabilities = response.imports.includes('@nexgile/artifact') ? appCapabilitiesOf(tsx) : []
+  const html = appPageShell(response.js, { style: style.style, capabilities })
   const bytes = Buffer.byteLength(html, 'utf8')
   if (bytes > ARTIFACT_LIMITS.maxVersionBytes) {
     return { ok: false, errors: [{ message: `The built app is ${(bytes / (1024 * 1024)).toFixed(1)} MB; a page holds at most ${ARTIFACT_LIMITS.maxVersionBytes / (1024 * 1024)} MB. Use fewer libraries or less inline data.` }] }
   }
   const over = ms > APP_BUILD_BUDGET_MS ? ` (over the ${APP_BUILD_BUDGET_MS} ms budget)` : ''
-  log.info(`[app-build] built ${Math.round(tsx.length / 1024)} KB of TSX into ${Math.round(bytes / 1024)} KB in ${ms} ms${over}; imports ${response.imports.join(', ') || 'none'}`)
-  return { ok: true, html, bytes, imports: response.imports, style: style.style, ms }
+  log.info(`[app-build] built ${Math.round(tsx.length / 1024)} KB of TSX into ${Math.round(bytes / 1024)} KB in ${ms} ms${over}; imports ${response.imports.join(', ') || 'none'}; capabilities ${capabilities.join(', ') || 'none'}`)
+  return { ok: true, html, bytes, imports: response.imports, style: style.style, capabilities, ms }
 }
