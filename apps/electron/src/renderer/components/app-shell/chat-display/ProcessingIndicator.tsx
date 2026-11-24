@@ -63,6 +63,11 @@ export function ProcessingIndicator({ startTime, statusMessage, activityLabel, a
     return () => clearInterval(interval)
   }, [startTime])
 
+  // The working word for this moment of the request: a new one every few seconds. Hooks stay above
+  // the waiting branch: a turn that starts waiting for approval must not render fewer hooks
+  const words = useSpinnerVerbs()
+  const [mountedAt] = React.useState(() => Date.now())
+
   if (waitingFor) {
     const label = waitingFor === 'approval' ? t('turnCard.waiting.approval') : t('turnCard.waiting.input')
     return (
@@ -83,9 +88,6 @@ export function ProcessingIndicator({ startTime, statusMessage, activityLabel, a
     )
   }
 
-  // The working word for this moment of the request: a new one every few seconds
-  const words = useSpinnerVerbs()
-  const [mountedAt] = React.useState(() => Date.now())
   const verb = rotatingVerb(String(startTime ?? mountedAt), elapsed, words)
 
   // The work first: the agent's own status (compacting…), the step running now, the to-do in
