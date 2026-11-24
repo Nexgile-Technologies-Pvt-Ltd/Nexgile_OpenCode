@@ -453,10 +453,14 @@ html[data-font="inter"] {
 /* Star spinner (StarSpinner): the live "Thinking…" line, as Claude Code's ✻. A six-point star
    twinkles: it shrinks, dims and turns a sixth (its own symmetry, so the loop has no seam), then
    comes back. It starts at full size, so it is visible from the first frame. In the components
-   layer, so a size utility (`size-4` beside the other state icons of a thread row) overrides 1em. */
+   layer, so a size utility (`size-4` beside the other state icons of a thread row) overrides 1em.
+   A block, as every other icon svg is (Tailwind's base): inline-block sat on the text baseline of
+   its line, so in a plain wrapper (a thread row's state mark) it hung a few pixels below the title
+   the check and the other marks line up with. Where it is a flex item, as everywhere else, nothing
+   changes. */
 @layer components {
   .star-spinner {
-    display: inline-block;
+    display: block;
     width: 1em;
     height: 1em;
     animation: star-twinkle 1.2s infinite ease-in-out;

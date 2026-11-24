@@ -206,7 +206,7 @@ test('the Overview: counts, groups, Rename, Pin, Snooze, Color and Export, and t
   await menu(window, 'Health check', 'overview-menu-export')
   await expect.poll(() => { try { return readFileSync(file, 'utf-8') } catch { return '' } }).toContain('# Health check')
   const exported = readFileSync(file, 'utf-8')
-  expect(exported).toContain('- **Project:** shop')
+  expect(exported).toContain('- **Workstream:** shop')
   expect(exported).toContain('- **State:** Finished')
   expect(exported).toContain('## Task\n\nWork on "Health check".')
   expect(exported).toContain('**Summary:** Added GET /health; bun test passes.')

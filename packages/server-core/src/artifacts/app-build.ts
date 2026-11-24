@@ -146,8 +146,27 @@ import { Component, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from 'nexgile:app'
 
+// The kit's React is a production build: its errors are "Minified React error #31; visit https://…"
+// codes, which neither the person nor the agent can read offline. The common ones are put back in words.
+const REACT_ERRORS = {
+  31: 'Objects are not valid as a React child (found: %s). Render a field of it, or a list of elements, instead of the object.',
+  130: 'Element type is invalid: expected a component (a function or class) or a tag name, but got: %s. Check the imports and the default export.',
+  185: 'Maximum update depth exceeded: a component sets state in an effect or update that runs again every time, so React stopped it.',
+  300: 'Rendered fewer hooks than expected: a hook is called after an early return, or inside a condition.',
+  301: 'Too many re-renders: a component sets state while it renders (for example onClick={setCount(1)} instead of onClick={() => setCount(1)}).',
+  310: 'Rendered more hooks than during the previous render: a hook is called inside a condition or after an early return.',
+  321: 'Invalid hook call: hooks can only be called at the top of a function component (not in loops, conditions, handlers or plain functions).',
+}
+const readable = (text) => {
+  const match = /Minified React error #(\\d+);[^?]*\\?invariant=\\d+((?:&args\\[\\]=[^&\\s]*)*)/.exec(text)
+  if (!match || !REACT_ERRORS[match[1]]) return text
+  const args = match[2].split('&args[]=').slice(1).map(arg => { try { return decodeURIComponent(arg) } catch { return arg } })
+  let n = 0
+  return REACT_ERRORS[match[1]].replace(/%s/g, () => args[n++] || 'nothing') + ' (React error #' + match[1] + ')'
+}
+const messageOf = error => readable(error && error.message ? String(error.message) : String(error))
 const report = (error, phase) => {
-  const message = error && error.message ? String(error.message) : String(error)
+  const message = messageOf(error)
   try { (window.${APP_ERRORS_KEY} = window.${APP_ERRORS_KEY} || []).push({ message, phase }) } catch {}
   try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: '${APP_ERROR_MESSAGE_TYPE}', message }, '*') } catch {}
   return message
@@ -162,19 +181,28 @@ class AppErrorBoundary extends Component {
   render() {
     const error = this.state.error
     if (!error) return this.props.children
+    // The message can be one long word (an address, a path): it wraps at any point, so the panel fits a phone
     return (
-      <div className="ui-container ui-container--narrow" style={{ paddingBlock: '48px' }}>
-        <div className="ui-callout" data-tone="bad" role="alert" data-nexgile-app-error="">
+      <div className="ui-container ui-container--narrow" style={{ paddingBlock: '48px', minWidth: 0 }}>
+        <div className="ui-callout" data-tone="bad" role="alert" data-nexgile-app-error="" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
           <p className="ui-callout-title">This app stopped with an error</p>
-          <pre className="ui-mono" style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{error && error.message ? error.message : String(error)}</pre>
+          <pre className="ui-mono" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', wordBreak: 'break-word', maxWidth: '100%', margin: 0 }}>{messageOf(error)}</pre>
         </div>
       </div>
     )
   }
 }
 
+// A default export that is not a component (a number, an object, undefined) says so in words
+const isComponent = value => typeof value === 'function' || (!!value && typeof value === 'object' && !!value.$$typeof)
+const kindOf = value => value === null ? 'null' : Array.isArray(value) ? 'an array' : typeof value === 'object' ? 'an object' : typeof value === 'undefined' ? 'undefined' : 'a ' + typeof value
+function Root() {
+  if (!isComponent(App)) throw new Error("The app's default export is " + kindOf(App) + ', not a React component: write export default function App() { return (…) }.')
+  return <App />
+}
+
 createRoot(document.getElementById('root')).render(
-  <StrictMode><AppErrorBoundary><App /></AppErrorBoundary></StrictMode>
+  <StrictMode><AppErrorBoundary><Root /></AppErrorBoundary></StrictMode>
 )
 `
 

@@ -20,7 +20,8 @@
 import * as React from 'react'
 import { useProjectArtifacts } from '@/components/projects/ProjectArtifacts'
 import { ArtifactPanelContext, openArtifact } from '@/components/artifacts/artifact-open'
-import { artifactTypeIcon, artifactTypeTint } from '@/components/artifacts/artifact-icons'
+import { LiveArtifactGalleryCard } from '@/components/artifacts/LiveArtifactGalleryCard'
+import { LiveFileGalleryCard } from '@/components/artifacts/LiveFileGalleryCard'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -37,7 +38,6 @@ import {
   Columns3,
   Download,
   ExternalLink,
-  FileText,
   FolderInput,
   GitBranch,
   GitMerge,
@@ -440,7 +440,9 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
 
 /**
  * **Files**: what the project's sessions and threads delivered (its Library's produced files),
- * newest first, as cards in a row; a card opens its file.
+ * newest first, as cards in a row; a card opens its file. Each card previews what it is, as the
+ * Creations gallery does: an artifact its paper or captured picture (`LiveArtifactGalleryCard`), an
+ * image the picture, a Markdown or other text file its first lines (`LiveFileGalleryCard`).
  */
 function DeliveredFiles({ workspaceId, projectSlug, reloadKey, folded, onToggle }: { workspaceId: string; projectSlug: string; reloadKey: string; folded: boolean; onToggle: () => void }) {
   const { t } = useTranslation()
@@ -477,44 +479,33 @@ function DeliveredFiles({ workspaceId, projectSlug, reloadKey, folded, onToggle 
         <ChevronDown className={cn('size-3.5 text-tertiary transition-transform duration-micro', folded && '-rotate-90')} aria-hidden="true" />
       </button>
       {!folded && (
-        <div ref={scroller} className="mt-1.5 flex gap-2 overflow-x-auto px-1 pb-1">
-          {artifacts.map(artifact => {
-            const Icon = artifactTypeIcon(artifact.type)
-            return (
-              <button
-                key={`artifact:${artifact.id}`}
-                type="button"
-                onClick={() => openArtifact({ id: artifact.id }, artifactPanel)}
-                title={artifact.name}
-                aria-label={t('projectArtifacts.openNamed', { name: artifact.name })}
-                className="flex w-36 shrink-0 flex-col gap-2 rounded-lg bg-fill-hover p-2.5 text-left transition-colors duration-micro hover:bg-fill-pressed"
-                data-overview-artifact={artifact.id}
-              >
-                <span className="flex h-14 items-center justify-center rounded-md bg-background shadow-elev-0">
-                  <Icon className="size-5" style={{ color: artifactTypeTint(artifact.type) }} aria-hidden="true" />
-                </span>
-                <span className="line-clamp-2 min-h-8 text-label-sm text-foreground [overflow-wrap:anywhere]">{artifact.name}</span>
-                <span className="text-label-sm text-tertiary">{ago(artifact.updatedAt, now)}</span>
-              </button>
-            )
-          })}
+        // Each card shows what it is, as the Creations gallery does: an artifact its paper preview or
+        // captured picture, an image the picture, a text file its first lines
+        <div ref={scroller} className="mt-1.5 flex items-start gap-3 overflow-x-auto px-1 pb-1 pt-0.5">
+          {artifacts.map(artifact => (
+            <div key={`artifact:${artifact.id}`} className="w-36 shrink-0" data-overview-artifact={artifact.id}>
+              <LiveArtifactGalleryCard
+                workspaceId={workspaceId}
+                artifact={artifact}
+                onOpen={() => openArtifact({ id: artifact.id }, artifactPanel)}
+              />
+            </div>
+          ))}
           {delivered.map(entry => {
-            const ext = entry.name.includes('.') ? entry.name.split('.').pop()!.toUpperCase().slice(0, 5) : ''
+            const when = ago(new Date(entry.copiedAt).toISOString(), now)
             return (
-              <button
-                key={entry.id}
-                type="button"
-                onClick={() => onOpenFile(entry.absolutePath)}
-                title={entry.threadTitle ? t('projectLibrary.fromThread', { title: entry.threadTitle }) : entry.name}
-                className="flex w-36 shrink-0 flex-col gap-2 rounded-lg bg-fill-hover p-2.5 text-left transition-colors duration-micro hover:bg-fill-pressed"
-                data-library-file={entry.name}
-              >
-                <span className="flex h-14 items-center justify-center rounded-md bg-background text-tertiary shadow-elev-0">
-                  {ext ? <span className="text-label-sm font-semibold tracking-wide">{ext}</span> : <FileText className="size-5" aria-hidden="true" />}
-                </span>
-                <span className="line-clamp-2 min-h-8 text-label-sm text-foreground [overflow-wrap:anywhere]">{entry.name}</span>
-                <span className="text-label-sm text-tertiary">{ago(new Date(entry.copiedAt).toISOString(), now)}</span>
-              </button>
+              <div key={entry.id} className="w-36 shrink-0" data-library-file={entry.name}>
+                <LiveFileGalleryCard
+                  path={entry.absolutePath}
+                  name={entry.name}
+                  sizeBytes={entry.sizeBytes}
+                  changedAt={entry.copiedAt}
+                  when={when}
+                  title={entry.threadTitle ? t('projectLibrary.fromThread', { title: entry.threadTitle }) : entry.name}
+                  label={`${entry.name}, ${when}`}
+                  onOpen={() => onOpenFile(entry.absolutePath)}
+                />
+              </div>
             )
           })}
         </div>

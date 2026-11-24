@@ -984,6 +984,8 @@ export async function readArtifactPageContent(
   version: { n: number; content: string },
 ): Promise<string> {
   let builtPage = config.type === 'app' ? await readArtifactBuiltPage(workspaceRootPath, config.id, version.n) : null;
+  // An empty file (a copy cut off, a sync tool's placeholder) is no build: it is built again as a missing one is
+  if (builtPage !== null && builtPage.trim() === '') builtPage = null;
   if (config.type === 'app' && builtPage === null && pageBuilder) {
     builtPage = await pageBuilder(version.content).catch(() => null);
     if (builtPage !== null) {
