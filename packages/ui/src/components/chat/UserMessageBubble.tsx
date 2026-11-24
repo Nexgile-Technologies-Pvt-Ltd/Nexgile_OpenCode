@@ -35,6 +35,7 @@ import { TurnIconButton } from './turn/TurnIconButton'
 import { HOVER_REVEAL } from './turn/turn-classes'
 import { CHAT_LAYOUT } from '../../lib/layout'
 import { useTranslation } from 'react-i18next'
+import { UserMessageContent } from './UserMessageContent'
 
 // Fallback text icons for badges without iconDataUrl
 // Using simple characters since SVG rendering may not work in all contexts
@@ -607,19 +608,21 @@ export function UserMessageBubble({
               <span className="text-caption font-normal italic">{t('chat.queuedBadge')}</span>
             </div>
           )}
-          {hasInlineBadges
-            ? renderContentWithBadges(displayContent, inlineBadges, onUrlClick, onFileClick)
-            : (
-              <Markdown
-                mode="minimal"
-                onUrlClick={onUrlClick}
-                onFileClick={onFileClick}
-                className={BUBBLE_MARKDOWN}
-              >
-                {displayContent}
-              </Markdown>
-            )
-          }
+          <UserMessageContent key={displayContent}>
+            {hasInlineBadges
+              ? renderContentWithBadges(displayContent, inlineBadges, onUrlClick, onFileClick)
+              : (
+                <Markdown
+                  mode="minimal"
+                  onUrlClick={onUrlClick}
+                  onFileClick={onFileClick}
+                  className={BUBBLE_MARKDOWN}
+                >
+                  {displayContent}
+                </Markdown>
+              )
+            }
+          </UserMessageContent>
           {bubbleFooter}
         </div>
       </div>

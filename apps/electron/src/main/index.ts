@@ -109,7 +109,7 @@ import { bootstrapServer, releaseServerLock } from '@nexgile/server-core/bootstr
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { initModelRefreshService, getModelRefreshService, setFetcherPlatform } from '@nexgile/server-core/model-fetchers'
 import { setSearchPlatform, setImageProcessor } from '@nexgile/server-core/services'
-import { createApplicationMenu } from './menu'
+import { createApplicationMenu, registerBrowserPanelMenu } from './menu'
 import { powerShellModuleAnalysisCachePath } from './terminal/shell'
 import { WindowManager } from './window-manager'
 import { loadWindowState, saveWindowState } from './window-state'
@@ -584,6 +584,7 @@ app.whenReady().then(async () => {
 
     // Create the application menu (needs windowManager for New Window action)
     createApplicationMenu(windowManager)
+    registerBrowserPanelMenu(windowManager)
 
     // Apply the persisted "Pause schedules" before any workspace scheduler ticks.
     try {

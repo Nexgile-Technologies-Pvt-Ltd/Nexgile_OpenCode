@@ -25,8 +25,9 @@ import { createHash } from 'node:crypto'
 import { ARTIFACT_LIMITS } from '@nexgile/core/types'
 import { ARTIFACT_KIT_APP_LIBRARIES } from '@nexgile/shared/artifacts/kit-catalog'
 import { bundledArtifactKitStore, kitReaderOf, scriptDataIsSafe, type KitReader } from '@nexgile/shared/artifacts/kit'
-import { appImportRefusal, appSourceImports, appStyleOf, checkAppSource } from '@nexgile/shared/artifacts/app-source'
+import { appCapabilitiesOf, appImportRefusal, appSourceImports, appStyleOf, checkAppSource, type AppHookCapability } from '@nexgile/shared/artifacts/app-source'
 import { styleTextOf } from '@nexgile/shared/artifacts/app-tailwind'
+import { CAPABILITY_META_NAME } from '@nexgile/shared/artifacts/capabilities'
 import { designStyleFile, type DesignStyleId } from '@nexgile/shared/artifacts/design-styles'
 import { createLogger } from '@nexgile/shared/utils'
 import type { AppBuildMessage, AppBuildRequest, AppBuildResponse, AppBuildWorkerData } from './app-build-worker'
@@ -65,7 +66,17 @@ export interface AppBuildTailwindInfo {
 }
 
 export type AppBuildResult =
-  | { ok: true; html: string; bytes: number; imports: string[]; style: DesignStyleId; ms: number; tailwind: AppBuildTailwindInfo | null }
+  | {
+      ok: true
+      html: string
+      bytes: number
+      imports: string[]
+      style: DesignStyleId
+      /** The page capabilities the page declares, from the `@nexgile/artifact` hooks the source imports (ART-70). */
+      capabilities: AppHookCapability[]
+      ms: number
+      tailwind: AppBuildTailwindInfo | null
+    }
   | { ok: false; errors: AppBuildError[] }
 
 export interface AppBuildOptions {
@@ -170,11 +181,14 @@ function escapeHtml(text: string): string {
 
 /**
  * The page around a built bundle: the chosen style and ui.css from the kit, the app's Tailwind CSS when
- * it has some (after ui.css, so its utilities win), a root, the bundle inline.
+ * it has some (after ui.css, so its utilities win), a root, the bundle inline. With `capabilities`
+ * (ART-70), the `nexgile-capabilities` meta that declares them, so the viewer gives the page
+ * `window.nexgile` as it does an html page that declares them itself.
  */
-export function appPageShell(js: string, options: { style: DesignStyleId; title?: string; css?: string }): string {
+export function appPageShell(js: string, options: { style: DesignStyleId; title?: string; css?: string; capabilities?: readonly string[] }): string {
   const title = options.title?.trim() ? `<title>${escapeHtml(options.title.trim())}</title>\n` : ''
   const css = options.css?.trim() ? [`<style ${APP_TAILWIND_STYLE_ATTRIBUTE}="">`, styleTextOf(options.css.trim()), '</style>'] : []
+  const declared = options.capabilities?.length ? [`<meta name="${CAPABILITY_META_NAME}" content="${escapeHtml(options.capabilities.join(' '))}">`] : []
   return [
     '<!doctype html>',
     '<html lang="en">',
@@ -182,6 +196,7 @@ export function appPageShell(js: string, options: { style: DesignStyleId; title?
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<meta name="generator" content="Nexgile app compiler (ART-67)">',
+    ...declared,
     `${title}<link rel="stylesheet" href="kit:${designStyleFile(options.style)}">`,
     '<link rel="stylesheet" href="kit:ui.css">',
     ...css,
@@ -400,7 +415,10 @@ async function runBuild(tsx: string, kit: KitReader): Promise<AppBuildResult> {
   }
   const tailwind = response.tailwind
   if (tailwind?.error) log.warn(`[app-build] Tailwind failed, so the page has no Tailwind CSS: ${tailwind.error}`)
-  const html = appPageShell(response.js, { style: style.style, css: tailwind?.css })
+  // ART-70: the capabilities of the hooks it imports, only when the build kept the module (an import
+  // nothing uses is dropped by the compiler, and then asks for nothing)
+  const capabilities = response.imports.includes('@nexgile/artifact') ? appCapabilitiesOf(tsx) : []
+  const html = appPageShell(response.js, { style: style.style, css: tailwind?.css, capabilities })
   const bytes = Buffer.byteLength(html, 'utf8')
   if (bytes > ARTIFACT_LIMITS.maxVersionBytes) {
     return { ok: false, errors: [{ message: `The built app is ${(bytes / (1024 * 1024)).toFixed(1)} MB; a page holds at most ${ARTIFACT_LIMITS.maxVersionBytes / (1024 * 1024)} MB. Use fewer libraries or less inline data.` }] }
@@ -409,6 +427,6 @@ async function runBuild(tsx: string, kit: KitReader): Promise<AppBuildResult> {
   const info = tailwind && tailwind.css ? { bytes: Buffer.byteLength(tailwind.css, 'utf8'), utilities: tailwind.utilities, ms: tailwind.ms } : null
   const tailwindOver = info && (info.ms > APP_TAILWIND_BUDGET_MS || info.bytes > APP_TAILWIND_BUDGET_BYTES) ? ' (over its budget)' : ''
   const tailwindLine = info ? `; Tailwind ${info.utilities} utilities, ${Math.round(info.bytes / 1024)} KB in ${info.ms} ms${tailwindOver}` : ''
-  log.info(`[app-build] built ${Math.round(tsx.length / 1024)} KB of TSX into ${Math.round(bytes / 1024)} KB in ${ms} ms${over}; imports ${response.imports.join(', ') || 'none'}${tailwindLine}`)
-  return { ok: true, html, bytes, imports: response.imports, style: style.style, ms, tailwind: info }
+  log.info(`[app-build] built ${Math.round(tsx.length / 1024)} KB of TSX into ${Math.round(bytes / 1024)} KB in ${ms} ms${over}; imports ${response.imports.join(', ') || 'none'}; capabilities ${capabilities.join(', ') || 'none'}${tailwindLine}`)
+  return { ok: true, html, bytes, imports: response.imports, style: style.style, capabilities, ms, tailwind: info }
 }

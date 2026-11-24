@@ -210,6 +210,18 @@ export const ARTIFACT_KIT_APP_LIBRARIES = {
     license: 'Apache-2.0',
     licenseFile: 'licenses/nexgile-ui.txt',
   },
+  // ART-70 (#312): hooks over the page capabilities (rows, downloads, project files). Built from
+  // packages/ui/src/artifact-app-hooks; imports only react from outside itself.
+  artifact: {
+    name: 'Nexgile artifact hooks for apps',
+    version: '1.0.0',
+    package: '@nexgile/artifact',
+    source: 'packages/ui/src/artifact-app-hooks/index.ts',
+    files: ['app/nexgile-artifact.mjs', 'app/nexgile-artifact.d.ts'],
+    imports: ['@nexgile/artifact'],
+    license: 'Apache-2.0',
+    licenseFile: 'licenses/nexgile-artifact.txt',
+  },
 } as const satisfies Record<string, ArtifactKitAppLibrary>
 
 /** The kit module that answers an app's import of `name`, or undefined when the kit has none for it. */

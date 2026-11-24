@@ -39,11 +39,14 @@ import { ArtifactCapabilityQuestion, useArtifactCapabilityHost } from './artifac
 
 const FRAME_CLASS = 'block h-full w-full border-0'
 
-/** The page record of an html artifact (same id as its slug), kept current by `pages:changed`. */
-function useArtifactPage(workspaceId: string, id: string): { page: LoadedPage | null; loaded: boolean } {
+/**
+ * The page record of an html artifact (same id as its slug), kept current by `pages:changed`. Off
+ * (`enabled: false`, an app's built page, ART-68) there is none to read: the page is drawn static.
+ */
+function useArtifactPage(workspaceId: string, id: string, enabled = true): { page: LoadedPage | null; loaded: boolean } {
   const [state, setState] = React.useState<{ id: string; page: LoadedPage | null; loaded: boolean }>({ id, page: null, loaded: false })
   React.useEffect(() => {
-    if (!workspaceId) return
+    if (!workspaceId || !enabled) return
     let stale = false
     window.electronAPI
       .getPage(workspaceId, id)
@@ -57,7 +60,8 @@ function useArtifactPage(workspaceId: string, id: string): { page: LoadedPage | 
       stale = true
       off?.()
     }
-  }, [workspaceId, id])
+  }, [workspaceId, id, enabled])
+  if (!enabled) return { page: null, loaded: true }
   return state.id === id ? state : { page: null, loaded: false }
 }
 
@@ -169,7 +173,16 @@ function useFrameKeepingFormState<T>(key: string | null, value: T | null, keep: 
   return { shown, onLoad }
 }
 
-export function HtmlArtifactRenderer({ workspaceId, artifact, version, content, theme, surface, isLatest }: ArtifactRendererProps) {
+export interface HtmlArtifactRendererProps extends ArtifactRendererProps {
+  /**
+   * Whether the artifact may have a page record (an html artifact; the default). An app (ART-68)
+   * has none: its built page is drawn in the static frame, with the same sandbox, theme signal,
+   * capability bridge and form-state keeping.
+   */
+  pageRecord?: boolean
+}
+
+export function HtmlArtifactRenderer({ workspaceId, artifact, version, content, theme, surface, isLatest, pageRecord = true }: HtmlArtifactRendererProps) {
   const { t } = useTranslation()
   React.useEffect(() => {
     ensureArtifactTheme()
@@ -184,7 +197,7 @@ export function HtmlArtifactRenderer({ workspaceId, artifact, version, content, 
     if (surface !== 'card') void window.electronAPI.setArtifactFrameTheme?.(null)?.catch(() => {})
   }, [surface])
 
-  const { page, loaded } = useArtifactPage(workspaceId, artifact.id)
+  const { page, loaded } = useArtifactPage(workspaceId, artifact.id, pageRecord)
   const live = isLatest && !!page?.config.contentDigest
   const lease = usePageLease(workspaceId, live ? page : null)
   const snapshot = usePageSnapshot(workspaceId, live ? page : null)

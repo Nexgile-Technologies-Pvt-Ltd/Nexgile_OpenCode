@@ -93,3 +93,18 @@ export function artifactTime(value: number | string | undefined): number {
   }
   return 0
 }
+
+/**
+ * The language of a type whose content is source that builds into what the viewer draws (ART-68):
+ * an `app`'s TSX. Such a type gets the Preview / Code switch; the Code view highlights the content
+ * in that language. Null for every other type (a `code` artifact is its source already).
+ */
+export function artifactSourceLanguage(type: string | undefined): string | null {
+  return type === 'app' ? 'tsx' : null
+}
+
+/** An error from the main process as the person reads it: without Electron's "Error invoking remote method …" prefix. */
+export function readableIpcError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error)
+  return message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+}

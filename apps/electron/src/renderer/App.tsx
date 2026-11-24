@@ -1943,7 +1943,25 @@ export default function App() {
     }) ?? (() => {})
   }, [handleOpenFile])
 
-  const handleOpenUrl = linkInterceptor.handleOpenUrl
+  const openUrlExternal = linkInterceptor.handleOpenUrl
+  const handleOpenUrl = useCallback(async (url: string, external = false, sessionId = store.get(focusedSessionIdAtom)) => {
+    if (external || !sessionId || !/^https?:\/\//i.test(url)) {
+      openUrlExternal(url)
+      return
+    }
+    try {
+      const browser = window.electronAPI.browserPane
+      const id = await browser.create({ show: false })
+      store.set(browserDockTabsAtom, previous => {
+        const dock = previous[sessionId] ?? EMPTY_DOCK_TABS
+        return { ...previous, [sessionId]: { ...dock, tabs: [...dock.tabs, id], active: id } }
+      })
+      store.set(toggleBrowserDockAtom, { sessionId, open: true })
+      await browser.navigate(id, url)
+    } catch (error) {
+      toast.error(t('toast.failedToOpenLink'), { description: error instanceof Error ? error.message : String(error) })
+    }
+  }, [openUrlExternal, store, t])
 
   // Library items and delivered files open rendered or previewed in the app (ART-02 #235)
   const previewFile = linkInterceptor.previewFile

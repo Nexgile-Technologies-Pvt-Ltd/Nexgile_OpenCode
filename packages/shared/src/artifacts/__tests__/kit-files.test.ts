@@ -185,7 +185,7 @@ describe('the app libraries (ART-66)', () => {
   const builtOf = (file: string) => BUILT_APP_MODULES.find(module => module.file === file)!
 
   it('are in the manifest, each built from the installed version of its package', () => {
-    expect(libraries.map(library => library.files[0])).toEqual(['app/react.mjs', 'app/react-dom-client.mjs', 'app/lucide-react.mjs', 'app/recharts.mjs', 'app/nexgile-ui.mjs'])
+    expect(libraries.map(library => library.files[0])).toEqual(['app/react.mjs', 'app/react-dom-client.mjs', 'app/lucide-react.mjs', 'app/recharts.mjs', 'app/nexgile-ui.mjs', 'app/nexgile-artifact.mjs'])
     for (const library of libraries) {
       const entry = byFile.get(library.files[0])!
       expect(entry, library.files[0]).toBeDefined()
@@ -210,6 +210,8 @@ describe('the app libraries (ART-66)', () => {
       'app/recharts.mjs': ['react', 'react-dom'],
       // ART-69: our components keep Recharts outside too, so an app with charts has one Recharts
       'app/nexgile-ui.mjs': ['react', 'react-dom', 'recharts'],
+      // ART-70: the hooks need React alone
+      'app/nexgile-artifact.mjs': ['react'],
     })
     for (const module of BUILT_APP_MODULES) {
       const text = module.bytes.toString('utf8')
@@ -222,7 +224,7 @@ describe('the app libraries (ART-66)', () => {
   })
 
   it('answer every name an app may import, and no other', () => {
-    expect(['react', 'react/jsx-runtime', 'react-dom/client', 'react-dom', 'lucide-react', 'recharts', '@nexgile/ui'].map(artifactKitAppModuleOf)).toEqual([
+    expect(['react', 'react/jsx-runtime', 'react-dom/client', 'react-dom', 'lucide-react', 'recharts', '@nexgile/ui', '@nexgile/artifact'].map(artifactKitAppModuleOf)).toEqual([
       'app/react.mjs',
       'app/react.mjs',
       'app/react-dom-client.mjs',
@@ -230,10 +232,11 @@ describe('the app libraries (ART-66)', () => {
       'app/lucide-react.mjs',
       'app/recharts.mjs',
       'app/nexgile-ui.mjs',
+      'app/nexgile-artifact.mjs',
     ])
-    for (const name of ['@nexgile/ui/charts', '@nexgile/shared', 'lodash', 'react-dom/server', 'recharts/es6/index.js', 'lucide-react/dynamic', '']) expect(artifactKitAppModuleOf(name), name).toBeUndefined()
+    for (const name of ['@nexgile/ui/charts', '@nexgile/artifact/hooks', '@nexgile/shared', 'lodash', 'react-dom/server', 'recharts/es6/index.js', 'lucide-react/dynamic', '']) expect(artifactKitAppModuleOf(name), name).toBeUndefined()
     expect(ARTIFACT_KIT_APP_VERSIONS).toBe(
-      'React 18.3.1 ("react", "react/jsx-runtime"), ReactDOM 18.3.1 ("react-dom/client", "react-dom"), Lucide React 0.561.0 ("lucide-react"), Recharts 3.10.1 ("recharts"), Nexgile UI for apps 1.0.0 ("@nexgile/ui")',
+      'React 18.3.1 ("react", "react/jsx-runtime"), ReactDOM 18.3.1 ("react-dom/client", "react-dom"), Lucide React 0.561.0 ("lucide-react"), Recharts 3.10.1 ("recharts"), Nexgile UI for apps 1.0.0 ("@nexgile/ui"), Nexgile artifact hooks for apps 1.0.0 ("@nexgile/artifact")',
     )
   })
 
