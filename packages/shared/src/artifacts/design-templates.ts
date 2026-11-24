@@ -10,6 +10,7 @@
  */
 
 import type { DesignStyleId } from './design-styles.ts'
+import { APP_STARTERS, appStarterFile } from './app-starters.ts'
 
 export type DesignTemplateCategory =
   | 'dashboard'
@@ -134,6 +135,16 @@ export function designTemplatesCatalogJson(): string {
       file: designTemplateFile(t.id),
     })),
     aliases: DESIGN_TEMPLATE_ALIASES,
+    // ART-72: the starter apps, TSX modules for `app` artifacts (`create_artifact { type: "app", template }`)
+    apps: APP_STARTERS.map(starter => ({
+      id: starter.id,
+      name: starter.name,
+      type: 'app',
+      style: starter.style,
+      useFor: starter.useFor,
+      layout: starter.layout,
+      file: appStarterFile(starter.id),
+    })),
   }
   return `${JSON.stringify(catalog, null, 2)}\n`
 }
