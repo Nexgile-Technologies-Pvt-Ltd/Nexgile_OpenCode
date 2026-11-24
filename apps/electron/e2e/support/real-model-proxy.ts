@@ -42,6 +42,8 @@ export async function startRealModelProxy(options: { apiKey: string; target?: st
       }
       res.end()
     } catch (error) {
+      // The model's stream broke after it began: end the reply as a dropped connection, as a provider would
+      if (res.headersSent) { res.destroy(); return }
       res.writeHead(502, { 'content-type': 'application/json' })
       res.end(JSON.stringify({ error: { message: String(error) } }))
     }
