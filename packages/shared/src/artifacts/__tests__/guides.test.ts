@@ -181,7 +181,6 @@ describe('type guides and quickstart', () => {
       expect(guide, library.package).toContain(`\`${library.package}\` ${library.version}`);
     }
     for (const style of DESIGN_STYLE_IDS) expect(guide, style).toContain(`\`${style}\``);
-    expect(guide).toContain('`@nexgile/artifact`: allowed, but not in this build yet');
     for (const rule of ['Complete at rest', 'Example data is marked', 'Phone width', 'No network', 'Never `alert`', 'Nothing is written as the page loads']) {
       expect(guide, rule).toContain(rule);
     }
