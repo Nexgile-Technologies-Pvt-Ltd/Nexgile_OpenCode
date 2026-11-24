@@ -288,7 +288,7 @@ A page looks finished when it starts from a design, not from a blank `<style>`. 
 <body class="ui">
 ```
 
-Pick the style for the subject and the reader, not the one used last. A page on a style still keeps the contract: its own `<style>` sets `body { background: var(--paper); }`, writes no colour of its own (use the tokens: `--paper`, `--surface`, `--well`, `--ink`, `--ink-muted`, `--rule`, `--accent`, `--accent-ink`, `--accent-soft`, `--accent-2`, `--good`, `--warn`, `--bad` and their `-soft` grounds, `--chart-1` … `--chart-8`, `--hero`, `--mesh`, `--glow`), and a token it changes is changed on `:root` with its dark value in both dark blocks.
+Pick the style for the subject and the reader, not the one used last and not the one a template is shown in: a template gives the structure, and its style is only an example. When the quickstart ends with a "Recently used design styles" line, prefer a style it does not name. A page on a style still keeps the contract: its own `<style>` sets `body { background: var(--paper); }`, writes no colour of its own (use the tokens: `--paper`, `--surface`, `--well`, `--ink`, `--ink-muted`, `--rule`, `--accent`, `--accent-ink`, `--accent-soft`, `--accent-2`, `--good`, `--warn`, `--bad` and their `-soft` grounds, `--chart-1` … `--chart-8`, `--hero`, `--mesh`, `--glow`), and a token it changes is changed on `:root` with its dark value in both dark blocks.
 
 <!-- generated:styles:start -->
 <!-- Written from @nexgile/shared/artifacts/design-styles (DESIGN_STYLES), the styles the kit ships as kit:styles/<id>.css. Do not edit by hand: run `bun run scripts/sync-artifacts-guide.ts`. -->
@@ -315,7 +315,7 @@ Pick the style for the subject and the reader, not the one used last. A page on 
 <!-- generated:templates:start -->
 <!-- Written from @nexgile/shared/artifacts/design-templates (DESIGN_TEMPLATES), the files in ~/.nexgile/docs/artifact-templates/. Do not edit by hand: run `bun run scripts/sync-artifacts-guide.ts`. -->
 
-| Category | Template | Use it for | Style | Layout |
+| Category | Template | Use it for | Shown in | Layout |
 | --- | --- | --- | --- | --- |
 | Dashboards | `dashboard-analytics` | SaaS or product metrics: KPIs, a trend and a breakdown | `studio` | header band, four KPI cards (sparkline, progress, delta, accent), area chart beside a donut, table |
 | Dashboards | `dashboard-executive` | A board or leadership summary against plan | `midnight` | hero headline with a stat band, bars against plan beside regional progress bars, three decisions |
