@@ -994,6 +994,12 @@ def recalculate(path: str, timeout: int = 180) -> dict:
 def cli() -> None:
     """Excel (.xlsx) operations tool.
 
+    Which to use: No file format named ("a spreadsheet budget with formulas", "a
+    tracker"): make a `sheet` artifact with `create_artifact`, not an .xlsx. It keeps
+    formulas, totals and several sheets, and exports to .xlsx. Use `xlsx-tool` only when
+    the person names Excel or .xlsx, for an .xlsx they already have, or when
+    `create_artifact` is not offered.
+
     Writes real formulas (recalculated on open), formatting, conditional
     formats, tables and native charts. Start with `build` for a whole
     workbook (see `schema`), then `recalc` to compute values and check errors.

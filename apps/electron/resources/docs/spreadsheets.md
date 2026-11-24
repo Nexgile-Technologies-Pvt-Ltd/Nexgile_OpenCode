@@ -1,5 +1,7 @@
 # Spreadsheets Guide (`xlsx-tool`)
 
+**Which to use.** No file format named ("a spreadsheet budget with formulas", "a tracker"): make a `sheet` artifact with `create_artifact`, not an .xlsx. It keeps formulas, totals and several sheets, and exports to .xlsx. Use `xlsx-tool` only when the person names Excel or .xlsx, for an .xlsx they already have, or when `create_artifact` is not offered.
+
 Create Excel workbooks people can keep working in: live formulas that calculate when the
 file opens, real formatting and native Excel charts. `xlsx-tool` is on PATH (run it via Bash).
 
@@ -7,7 +9,7 @@ file opens, real formatting and native Excel charts. `xlsx-tool` is on PATH (run
 
 | Task | Command |
 |------|---------|
-| New workbook / report / model | `xlsx-tool build out.xlsx --spec spec.json` |
+| New .xlsx the person named (Excel, .xlsx) | `xlsx-tool build out.xlsx --spec spec.json` |
 | Add sheets, charts or formats to an existing file | `xlsx-tool build file.xlsx --spec spec.json --update`, or the single commands below |
 | Compute values and check for formula errors | `xlsx-tool recalc file.xlsx` |
 | Read values / formulas | `xlsx-tool read file.xlsx --format json` / `--formulas` |

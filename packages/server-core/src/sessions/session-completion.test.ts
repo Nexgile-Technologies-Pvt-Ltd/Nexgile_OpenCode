@@ -80,6 +80,34 @@ describe('session completion seam', () => {
     expect(completions[0]!.reason).toBe('complete')
   })
 
+  // ART-62 (#304): an empty provider reply (or a provider down after its retries) ended the turn
+  // with an error card and no reply; the project's coordinator then posted nothing at all
+  it('reports a turn that ended on an error with no reply as error; an error before a reply is still complete', async () => {
+    const turnWith = (events: unknown[]) => {
+      ;(sm as any).getOrCreateAgent = async () => ({
+        getModel: () => 'deepseek-chat',
+        setAllSources: () => {},
+        getSessionId: () => 'sdk-session',
+        forceAbort: () => {},
+        chat: async function* () { yield* events as any[] },
+      })
+    }
+    const emptyResponse = { type: 'typed_error', error: { code: 'empty_response', title: 'No reply from the model', message: 'The model ended its turn without a reply or a step. Retry to ask again.', actions: [{ key: 'r', label: 'Retry', action: 'retry' }], canRetry: true } }
+
+    const failed = session('empty-turn')
+    turnWith([emptyResponse, { type: 'complete' }])
+    await sm.sendMessage(failed.id, 'Draw a flowchart of our refund process')
+    await waitFor(() => completions.length === 1, 'the completion')
+    expect(completions[0]!.reason).toBe('error')
+    expect(failed.messages.at(-1)).toMatchObject({ role: 'error', errorCode: 'empty_response', errorCanRetry: true })
+
+    const answered = session('answered-turn')
+    turnWith([{ ...emptyResponse, error: { ...emptyResponse.error, code: 'service_error' } }, { type: 'text_complete', text: 'Here it is.', turnId: 't1' }, { type: 'complete' }])
+    await sm.sendMessage(answered.id, 'Draw it again')
+    await waitFor(() => completions.length === 2, 'the second completion')
+    expect(completions[1]!.reason).toBe('complete')
+  })
+
   it('carries only the reply this turn produced, and the background agents still running', async () => {
     const managed = session('scoped')
     managed.messages = [{ id: 'old', role: 'assistant', content: 'earlier reply', timestamp: 1 } as any]
