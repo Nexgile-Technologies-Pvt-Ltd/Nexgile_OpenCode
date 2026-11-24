@@ -140,8 +140,16 @@ export const ARTIFACT_KIT_LIBRARIES = {
  * in `imports` with the module in `files`.
  */
 export interface ArtifactKitAppLibrary extends ArtifactKitLibrary {
-  /** The npm package the module is built from; its installed version must equal `version`. */
+  /**
+   * The npm package the module is built from; its installed version must equal `version`. For a module
+   * built from this repository's own source (`source`), the name an app imports it by.
+   */
   package: string
+  /**
+   * For a module written here, not taken from npm (`@nexgile/ui`, ART-69): its entry file, from the
+   * repository's root. Its type declarations are the library's second file.
+   */
+  source?: string
   /** The import names an app writes that this module answers. */
   imports: readonly string[]
   /** The licence texts of every package in the module. */
@@ -150,7 +158,8 @@ export interface ArtifactKitAppLibrary extends ArtifactKitLibrary {
 
 /**
  * The libraries an `app` artifact may import from the kit, with their exact versions. Each module imports
- * only `react` and `react-dom` from outside itself, so a compiled app has one React.
+ * only `react` and `react-dom` from outside itself (and `@nexgile/ui` also `recharts`), so a compiled app
+ * has one React and one Recharts.
  */
 export const ARTIFACT_KIT_APP_LIBRARIES = {
   react: {
@@ -188,6 +197,18 @@ export const ARTIFACT_KIT_APP_LIBRARIES = {
     imports: ['recharts'],
     license: 'MIT',
     licenseFile: 'licenses/recharts.txt',
+  },
+  // ART-69 (#311): components drawn with kit:ui.css, so the design style sets their look. Built from
+  // packages/ui/src/artifact-app-ui; imports only react, react-dom and recharts from outside itself.
+  ui: {
+    name: 'Nexgile UI for apps',
+    version: '1.0.0',
+    package: '@nexgile/ui',
+    source: 'packages/ui/src/artifact-app-ui/index.ts',
+    files: ['app/nexgile-ui.mjs', 'app/nexgile-ui.d.ts'],
+    imports: ['@nexgile/ui'],
+    license: 'Apache-2.0',
+    licenseFile: 'licenses/nexgile-ui.txt',
   },
 } as const satisfies Record<string, ArtifactKitAppLibrary>
 
