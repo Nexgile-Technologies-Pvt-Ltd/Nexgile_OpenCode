@@ -1,3 +1,4 @@
+/// <reference path="./tailwind-text.d.ts" />
 /**
  * Tailwind for app artifacts (ART-71, #313), run in the app compiler's worker (`app-build-worker.ts`).
  *
