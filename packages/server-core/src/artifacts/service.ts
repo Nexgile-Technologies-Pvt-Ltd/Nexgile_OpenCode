@@ -92,6 +92,9 @@ import {
 import { resolveArtifactProvenance, userArtifactProvenance, type ArtifactSessionFacts } from './provenance';
 import { hiddenStatusBoardId } from '../threads/status-board-id';
 import { ArtifactAppBuildError, buildAppArtifact, type AppBuildResult } from './app-build';
+import { createLogger } from '@nexgile/shared/utils';
+
+const log = createLogger('artifacts');
 
 // ART-67: an app version whose built page is missing is built again where it is read
 setArtifactPageBuilder(async (source) => {
@@ -108,6 +111,33 @@ async function buildAppPage(content: string, id?: string): Promise<Extract<AppBu
   if (!built.ok) throw new ArtifactAppBuildError(built.errors);
   assertNoSecretInContent(built.html, id ? 'update' : 'create', id);
   return built;
+}
+
+/**
+ * A built page that came with an app from elsewhere (ART-74: a shared `.nexgile-artifact` file).
+ * `rebuild` false keeps it as it came; true builds the TSX with this app's kit and keeps the page
+ * that came only when that build fails. Either way the page kept is checked for credentials.
+ */
+export interface ShippedAppPage {
+  html: string;
+  rebuild: boolean;
+}
+
+/** What `create`/`update` did with a shipped page: built here, or kept as it came (and why). */
+export type ShippedAppPageOutcome = 'built' | 'kept' | 'kept_build_failed';
+
+async function appPageOf(content: string, id: string | undefined, shipped: ShippedAppPage | undefined): Promise<{ html: string; outcome?: ShippedAppPageOutcome }> {
+  if (!shipped) return { html: (await buildAppPage(content, id)).html };
+  if (shipped.rebuild) {
+    const built = await buildAppArtifact(content);
+    if (built.ok) {
+      assertNoSecretInContent(built.html, id ? 'update' : 'create', id);
+      return { html: built.html, outcome: 'built' };
+    }
+    log.info(`a shared app did not build with this kit (${built.errors.length} error(s)); keeping the page it came with`);
+  }
+  assertNoSecretInContent(shipped.html, id ? 'update' : 'create', id);
+  return { html: shipped.html, outcome: shipped.rebuild ? 'kept_build_failed' : 'kept' };
 }
 
 /** The workspace an artifact call works in. */
@@ -449,9 +479,9 @@ export class ArtifactService {
   /** Makes an artifact. Provenance comes from `writer`, never from `input`. */
   async create(
     workspace: ArtifactWorkspace,
-    input: Omit<ArtifactCreateRequest, 'sessionId'> & { savedFrom?: ArtifactSavedFrom; changeNote?: string; check?: ArtifactVersionCheck },
+    input: Omit<ArtifactCreateRequest, 'sessionId'> & { savedFrom?: ArtifactSavedFrom; changeNote?: string; check?: ArtifactVersionCheck; shippedPage?: ShippedAppPage },
     writer: ArtifactWriter,
-  ): Promise<ArtifactWriteResult> {
+  ): Promise<ArtifactWriteResult & { shippedPage?: ShippedAppPageOutcome }> {
     // The name and description are plain text: "Ember &amp; Oak" written out of HTML habit is "Ember & Oak"
     input = {
       ...input,
@@ -462,7 +492,7 @@ export class ArtifactService {
     // the name and description included: lists, cards and shares show them
     assertNoSecretInMeta(input, 'create');
     assertNoSecretInContent(input.content, 'create');
-    const built = input.type === 'app' ? await buildAppPage(input.content) : null;
+    const built = input.type === 'app' ? await appPageOf(input.content, undefined, input.shippedPage) : null;
     const { provenance, owner } = writer.facts
       ? resolveArtifactProvenance(writer.facts, writer.kind)
       : userArtifactProvenance();
@@ -485,7 +515,7 @@ export class ArtifactService {
     const written = await createArtifact(workspace.rootPath, storeInput);
     if (built) await writeArtifactBuiltPage(workspace.rootPath, written.config.id, written.version.n, built.html);
     this.emit(workspace.id, written.config.id, written.version.n, 'created', written.config);
-    return written;
+    return built?.outcome ? { ...written, shippedPage: built.outcome } : written;
   }
 
   /**
@@ -529,9 +559,9 @@ export class ArtifactService {
   async update(
     workspace: ArtifactWorkspace,
     id: string,
-    input: { base: number; content?: string; edits?: readonly ArtifactTextEdit[]; changeNote?: string; check?: ArtifactVersionCheck },
+    input: { base: number; content?: string; edits?: readonly ArtifactTextEdit[]; changeNote?: string; check?: ArtifactVersionCheck; shippedPage?: ShippedAppPage },
     writer: ArtifactWriter,
-  ): Promise<ArtifactWriteResult> {
+  ): Promise<ArtifactWriteResult & { shippedPage?: ShippedAppPageOutcome }> {
     assertArtifactId(id);
     // ART-23: the whole new version, or each edit's new text, before the store is touched
     if (input.content !== undefined) assertNoSecretInContent(input.content, 'update', id);
@@ -548,7 +578,7 @@ export class ArtifactService {
     }
     // ART-67: an app's next version is built first; edits that do not apply are left for the store to refuse
     const config = next !== undefined ? await readArtifactConfig(workspace.rootPath, id).catch(() => null) : null;
-    const built = config?.type === 'app' && next !== undefined && input.base === config.currentVersion ? await buildAppPage(next, id) : null;
+    const built = config?.type === 'app' && next !== undefined && input.base === config.currentVersion ? await appPageOf(next, id, input.shippedPage) : null;
     const written = await updateArtifact(workspace.rootPath, id, {
       base: input.base,
       ...(input.content !== undefined ? { content: input.content } : {}),
@@ -562,7 +592,7 @@ export class ArtifactService {
     if (built) await writeArtifactBuiltPage(workspace.rootPath, id, written.version.n, built.html);
     this.emit(workspace.id, id, written.version.n, 'updated', written.config);
     await this.pageFollows(workspace, id);
-    return written;
+    return built?.outcome ? { ...written, shippedPage: built.outcome } : written;
   }
 
   /** Restore: a new version equal to version `n`. Restoring the current version changes nothing. */

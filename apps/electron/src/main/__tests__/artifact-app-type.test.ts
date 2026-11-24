@@ -50,6 +50,7 @@ const CONSUMERS: Record<string, () => boolean> = {
   'electron comment layer (LAYER_TYPES)': () => commentNeedsLayer('app'),
   'electron direct source edit (TSX)': () => artifactEditorKind('app') === 'source',
   'shared version compare (text diff of the TSX)': () => artifactVersionDiff('app', 'a\n', 'b\n').kind === 'text',
+  'shared ARTIFACT_CLAUDE_PUBLISH_TYPES (ART-74: the built page)': () => has(ARTIFACT_CLAUDE_PUBLISH_TYPES),
   'shared declaredCapabilities': () => declaredCapabilities({ type: 'app', capabilities: ['db'] }, '').includes('db'),
   'en.json type label': () => !!readLocale()['artifacts.type.app'],
   'en.json Settings → Artifacts description': () => !!readLocale()['settings.artifacts.types.app'],
@@ -57,7 +58,6 @@ const CONSUMERS: Record<string, () => boolean> = {
 
 /** Lists that leave `app` out on purpose, with the issue that decides. */
 const EXCLUDED: Record<string, { left: () => boolean; why: string }> = {
-  'shared ARTIFACT_CLAUDE_PUBLISH_TYPES': { left: () => !has(ARTIFACT_CLAUDE_PUBLISH_TYPES), why: 'ART-74 (#316) decides publishing an app' },
 }
 
 function readLocale(): Record<string, string> {
