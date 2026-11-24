@@ -847,10 +847,10 @@ export const CreateArtifactSchema = z.object({
   name: z.string().optional().describe('Short name, 2 to 4 words ("Launch plan").'),
   description: z.string().optional().describe('One sentence on what it is.'),
   icon: z.string().optional().describe('One generic icon word ("chart", "calendar", "rocket").'),
-  content: z.string().optional().describe('The whole content of version 1 (Markdown for doc, source for code, a full HTML document for html, …). At most 5 MB.'),
+  content: z.string().optional().describe('The whole content of version 1 (Markdown for doc, source for code, a full HTML document for html, one TSX module for app, …). At most 5 MB.'),
   src: z.string().optional().describe('Instead of content: a file you wrote (absolute, or relative to the working folder) whose text becomes version 1.'),
   language: z.string().optional().describe('For code: the language ("typescript").'),
-  template: z.string().optional().describe('html only, without content: the designed template to start from ("dashboard-analytics", "landing-product", "kpi-cards", …; the html guide lists them). Its source comes back and nothing is made.'),
+  template: z.string().optional().describe('html or app, without content: for html the designed template to start from ("dashboard-analytics", "landing-product", "kpi-cards", …; the html guide lists them), for app a starter app ("tool-calculator", "tool-tracker", "dashboard-interactive", "quiz", "form-wizard"). Its source comes back and nothing is made.'),
   style: z.string().optional().describe('html only, without content: a design style ("studio", "midnight", "editorial", …). Its fonts, colours and use come back and nothing is made.'),
 });
 
@@ -1538,7 +1538,9 @@ Create a task only when the person asked for scheduled or recurring work. Write 
 
 action "list" shows each task's id, schedule, state, next run and instructions. update, pause, resume and delete need task_id from it. update changes only what it is given; to change the schedule give schedule and its fields again.`,
 
-  create_artifact: `Make an artifact: a typed, versioned document the person sees as a card in the chat and in the Artifacts gallery, kept outside their project folder. Types: doc (Markdown), code, html (a full self-contained page: also dashboards, KPI cards, headers and landing pages from numbers or content you have, built on a designed template), svg, mermaid, slides, design (fixed-size frames: posters, social images), sheet, data (a dashboard that refreshes from a source or data you keep writing), whiteboard.
+  create_artifact: `Make an artifact: a typed, versioned document the person sees as a card in the chat and in the Artifacts gallery, kept outside their project folder. Types: doc (Markdown), code, html (a full self-contained page: also dashboards, KPI cards, headers and landing pages from numbers or content you have, built on a designed template), svg, mermaid, slides, design (fixed-size frames: posters, social images), sheet, data (a dashboard that refreshes from a source or data you keep writing), whiteboard, app (Beta: a React app for a page people use rather than read, one with state, views or steps, inputs that change it, or a tool; content is one TSX module with export default function App() that imports only the libraries its guide lists, built into a page when saved).
+
+An app starts from a starter: call with type app and template (tool-calculator, tool-tracker, dashboard-interactive, quiz, form-wizard) to get its TSX; nothing is made.
 
 With only a type, nothing is made and that type's guide comes back: read it before making a type you have not made in this chat. An html page starts from a template's structure on a design style chosen for its subject (the style a template is shown in is only an example): before writing one, call with type html and template (a designed template's id) to get that template's source, or style to get a design style's card; nothing is made by either. To make one, give type, name (2 to 4 words), description (one sentence), icon (one generic word) and content (or src, a file you wrote). Returns { id, version: 1, type, name }; the app shows the card from this result, so do not paste the content into your reply.
 
@@ -1553,6 +1555,8 @@ Content rules, whatever the reason given:
 - No content that targets a private individual.`,
 
   update_artifact: `Write the next version of an artifact. Give base (the version you read) and either edits (exact {old, new} pairs, each old found exactly once in that version: prefer these for small changes) or content (a rewrite), plus a one-line changeNote. Earlier versions stay readable and the person can restore them.
+
+On an app, edits and content are the TSX module; it is built again before the version is written, and a build error comes back with its line, and nothing is written.
 
 On a sheet, edits address cells: {old: "cells.B3", new: "=SUM(B2:B10)"} (new is what a person types; "" clears it; "Budget!cells.B3" for another sheet).
 On a whiteboard, edits address nodes and edges by id: {old: "nodes.s3.text", new: "Ship"} sets a field; {old: "nodes.s7", new: "<node JSON>"} replaces or adds a node; new "" removes it; "edges.<id>" the same; {old: "layout", new: "LR"} lays the board out.

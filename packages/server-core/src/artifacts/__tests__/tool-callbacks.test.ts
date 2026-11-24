@@ -178,6 +178,22 @@ describe('create_artifact', () => {
     expect(events).toEqual([])
   })
 
+  it('with type app returns the app guide, and with a template a starter app\'s TSX, and writes nothing (ART-72)', async () => {
+    const guide = await call(ctxFor(chat), 'create_artifact', { type: 'app' })
+    expect(guide.isError).toBe(false)
+    expect(guide.text).toContain('GUIDE FOR A APP ARTIFACT')
+    expect(guide.text).toContain('## App or html')
+    const starter = await call(ctxFor(chat), 'create_artifact', { type: 'app', template: 'quiz' })
+    expect(starter.isError).toBe(false)
+    expect(starter.text).toContain('STARTER APP quiz')
+    expect(starter.text).toContain('export default function App()')
+    const html = await call(ctxFor(chat), 'create_artifact', { type: 'html', template: 'form-wizard' })
+    expect(html.isError).toBe(true)
+    expect(html.text).toContain('call create_artifact with type "app" and template "form-wizard"')
+    expect(existsSync(join(workspace.rootPath, 'artifacts')) ? readdirSync(join(workspace.rootPath, 'artifacts')) : []).toEqual([])
+    expect(events).toEqual([])
+  })
+
   it('the guide answers for every type, from the bundled docs or a short note without them', async () => {
     for (const type of ARTIFACT_TYPES) {
       const guide = await defaultArtifactQuickstart(type, DOCS_DIR)

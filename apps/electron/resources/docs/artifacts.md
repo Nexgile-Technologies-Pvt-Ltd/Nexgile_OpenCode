@@ -47,7 +47,7 @@ Make an artifact when the person asks for one, and without being asked when this
 | Finished work meant for other people (a report, a plan, the case for a decision), even asked as a question ("can you write up the plan?") | Make it and point to it |
 | The request names readers or a place (team, manager, channel, meeting) | Make it; for a short write-up also give the text to paste |
 | It might be passed on, but nothing says so | Answer in chat; offer the page in one line |
-| An app, a tool or a page asked for in chat with no codebase named ("build me a habit tracker", "a landing page for my studio") | An html artifact, never files and a local server; files only when they point at a codebase |
+| An app, a tool or a page asked for in chat with no codebase named ("build me a habit tracker", "a landing page for my studio") | An artifact, never files and a local server (files only for a codebase): `app` if people use it (state, steps, inputs that change it: a tracker, calculator, quiz, form, filtered dashboard); `html` if they read it; `data` if its numbers refresh on a schedule |
 | A diagram asked for ("draw how X flows", an architecture or sequence diagram) | A mermaid artifact, not a Mermaid block in chat |
 | A comparison of options with a recommendation, or header and hero options | An html page from its template (comparison-options, headers-showcase), not a doc or design |
 | A spreadsheet ("a budget with formulas", a tracker grid), no file format named | A sheet artifact: formulas, totals, several sheets, exports to .xlsx. Never xlsx-tool unless Excel or .xlsx is named |
@@ -68,7 +68,7 @@ Make an artifact when the person asks for one, and without being asked when this
 | --- | --- | --- |
 | `doc` | Writing people keep editing or pass on as text: a plan, a spec, a memo, notes, an essay-style report that is mostly prose | GitHub-flavoured Markdown |
 | `code` | A script, a config file or a module handed over as a deliverable | Source text plus its `language` |
-| `html` | Anything to look at or use: a dashboard or KPI cards from numbers you have, a landing page, header and hero options, a report page, a comparison, an explainer, a small tool, a tracker. Start from a designed template | One standalone HTML document |
+| `html` | Anything to look at: a dashboard or KPI cards from numbers you have, a landing page, header and hero options, a report page, a comparison, an explainer (and a small tool or tracker while `app` is turned off). Start from a designed template | One standalone HTML document |
 | `svg` | A logo concept, an icon, an illustration, a precise diagram | One SVG document |
 | `mermaid` | A flow, a sequence, a state machine, an entity diagram | Mermaid source |
 | `slides` | A deck, also one that will be emailed or presented | Deck JSON |
@@ -76,9 +76,9 @@ Make an artifact when the person asks for one, and without being asked when this
 | `sheet` | A table people sort, filter and calculate with | Sheet JSON |
 | `data` | A dashboard that refreshes: KPIs, charts and tables bound to a source, a file or data the agent keeps writing | Dashboard JSON plus its data |
 | `whiteboard` | Stickies, shapes and connectors to think on (Beta) | Whiteboard JSON |
-| `app` | A React app with state, several views or real interaction (Beta) | One TSX module, built into a page when saved |
+| `app` | A page people use: a tracker, a calculator, a quiz, a form in steps, a dashboard with filters; anything with state, several views or real interaction (Beta). Start from a starter app | One TSX module (React, `@nexgile/ui` components, Tailwind classes), built into a page when saved |
 
-A doc is Markdown. Everything else that is designed is HTML or one of the typed formats. A dashboard from numbers in the request, KPI cards, a header or a web page is an html page on a designed template (see Design styles and templates): it looks finished and is laid out for its content. So is a report built on figures and findings (research, an audit, a post-mortem, a project status): it starts from `report-findings` or `report-status`. A doc is for writing the person will keep editing as text. Use `data` when the numbers will refresh. A Markdown document the person shares and asks to make into a page becomes a designed HTML page, never the Markdown copied into one.
+A doc is Markdown. Everything else that is designed is HTML or one of the typed formats. A dashboard from numbers in the request, KPI cards, a header or a web page is an html page on a designed template (see Design styles and templates): it looks finished and is laid out for its content. So is a report built on figures and findings (research, an audit, a post-mortem, a project status): it starts from `report-findings` or `report-status`. A doc is for writing the person will keep editing as text. Use `data` when the numbers will refresh. A page people use rather than read is an `app`, started from one of five starter apps (`create_artifact { type: "app", template }`: `tool-calculator`, `tool-tracker`, `dashboard-interactive`, `quiz`, `form-wizard`; listed under `apps` in `artifact-templates/catalog.json`). A Markdown document the person shares and asks to make into a page becomes a designed HTML page, never the Markdown copied into one.
 
 ## Name, description and icon
 

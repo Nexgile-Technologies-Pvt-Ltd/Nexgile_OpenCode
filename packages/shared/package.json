@@ -130,6 +130,7 @@
     "./artifact-types/inline-visual": "./src/artifact-types/inline-visual/index.ts",
     "./artifacts/store": "./src/artifacts/store.ts",
     "./artifacts/page-types": "./src/artifacts/page-types.ts",
+    "./artifacts/app-starters": "./src/artifacts/app-starters.ts",
     "./artifacts/selection": "./src/artifacts/selection.ts",
     "./artifacts/comments": "./src/artifacts/comments.ts",
     "./artifacts/capabilities": "./src/artifacts/capabilities.ts",
