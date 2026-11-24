@@ -8,7 +8,9 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { ARTIFACT_TYPES, type ArtifactProvenance } from '@nexgile/core/types'
 import {
+  APP_PAGE_ERROR_MESSAGE_TYPE,
   ArtifactPageNotBuiltError,
+  appPageErrorOf,
   PAGE_ARTIFACT_TYPES,
   builtPageFileName,
   isPageType,
@@ -142,5 +144,18 @@ describe('built pages in the store', () => {
 
     await deleteArtifact(root, config.id)
     expect(existsSync(paths.built)).toBe(false)
+  })
+})
+
+describe('the error an app page posts (ART-68)', () => {
+  it('reads only nexgile-app-error/v1 messages with a text', () => {
+    expect(APP_PAGE_ERROR_MESSAGE_TYPE).toBe('nexgile-app-error/v1')
+    expect(appPageErrorOf({ type: 'nexgile-app-error/v1', message: ' boom ' })).toBe('boom')
+    expect(appPageErrorOf({ type: 'nexgile-app-error/v1', message: 'x'.repeat(5000) })).toBe('x'.repeat(4000))
+    expect(appPageErrorOf({ type: 'nexgile-app-error/v1', message: '  ' })).toBeNull()
+    expect(appPageErrorOf({ type: 'nexgile-app-error/v1', message: { text: 'boom' } })).toBeNull()
+    expect(appPageErrorOf({ type: 'nexgile-capabilities/v1', message: 'boom' })).toBeNull()
+    expect(appPageErrorOf('nexgile-app-error/v1')).toBeNull()
+    expect(appPageErrorOf(null)).toBeNull()
   })
 })

@@ -423,6 +423,7 @@ Every artifact opens in one full page view, whatever its type and wherever it wa
 - **Live:** when the agent changes the artifact while you're looking at it, the view updates in place. If you stepped back to an older version, a banner says "Version 4 is newer" with **Show latest**.
 - An artifact of a type this version of the app can't show, or a version larger than 5 MB, says so and offers **Download**.
 - **Checks:** what the app found in the version shown: the page contract (html) and the render check, with its four pictures (390 px and 1280 px, light and dark).
+- **An app (Beta):** **Preview** runs the page built from its code when it was saved; **Code** shows its TSX, and Copy and Download give the `.tsx`. When the app stops with an error, the error shows above it with **Ask to fix** (the error goes to whoever may change the app, as Ask to change does) and **Run again**. **Edit** opens the TSX; a Save that does not build shows the errors and writes no version.
 
 ## Exporting and copying
 
