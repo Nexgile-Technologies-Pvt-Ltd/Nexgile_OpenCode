@@ -520,7 +520,7 @@ A page can keep what people enter in it (ticked items, a filled form, text edite
 
 ### The project's status board
 
-A project whose threads run gets one pinned page, **Project status**, made by the app the first time a thread starts (Project settings > **Status board** turns it off). It has one row per thread in collection `threads`, each row's id the thread's id.
+A project whose threads run can have one pinned page, **Project status**, made by the app the first time a thread starts while Project settings > **Status board** is on (it is off unless the person turns it on). Never make such a page yourself: with the setting off there is none. It has one row per thread in collection `threads`, each row's id the thread's id.
 
 - The app keeps each row's title, state, pull request and what the thread needs from the person, as the thread works or stops; no turn of yours is needed for that.
 - As the coordinator, add what each report says: one `write_rows` `update` with `summary` (and `needs` when the thread now waits on the person for something the app cannot see). Never replace the page, never make a second board and never delete it: an update of its page is refused, and only the coordinator writes its rows.

@@ -2,8 +2,10 @@
  * ART-47 (#280): the coordinator's status board, built on the project-threads fixtures (a scripted
  * coordinator and threads on the Pi backend).
  *
- * - The first thread to start makes "Workstream status": an html page owned by the coordinator,
- *   declaring `db`, pinned first on the project's Artifacts tab.
+ * - Off unless the person turns it on: a workstream whose threads run gets no board, no Creation
+ *   card in the coordinator's chat and no board line in the coordinator's wake.
+ * - Turned on, the first thread to start makes "Workstream status": an html page owned by the
+ *   coordinator, declaring `db`, pinned first on the project's Artifacts tab.
  * - Rows follow their threads: a finished thread reads Finished, one that asked the person a
  *   question reads Needs you with the question, a working one Working. The coordinator writes a
  *   reported thread's summary with write_rows, and the row shows it at once.
@@ -13,10 +15,11 @@
  * - Turned off in Project settings: updates stop and the project no longer lists it.
  */
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
+import type { AppProfile, LaunchOptions, RunningApp } from './support/app'
 import { lastMessageRole, lastUserText, allMessagesText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
 import { currentWorkspace } from './support/artifacts'
@@ -77,8 +80,11 @@ test.afterEach(async () => {
   llm = null
 })
 
-test('ART-47: the status board keeps a live row per thread, and turns off per project', async ({ launch, profile }) => {
-  test.setTimeout(360_000)
+/**
+ * A workstream on a git folder whose coordinator starts the three threads, with these thread
+ * settings, up to the audit's and the migration's reports.
+ */
+async function startShopWorkstream(launch: (options?: LaunchOptions) => Promise<RunningApp>, profile: AppProfile, settings: Record<string, unknown>) {
   llm = await startFakeLlmServer({
     reply: 'ok',
     respond: (body) => {
@@ -122,9 +128,9 @@ test('ART-47: the status board keeps a live row per thread, and turns off per pr
   const ws = await currentWorkspace(window)
   const projectsDir = join(ws.rootPath, 'projects')
   const slug = readdirSync(projectsDir)[0]!
-  await window.evaluate(async ({ ws, slug }) => {
-    await (window as unknown as { electronAPI: any }).electronAPI.threads.updateProjectSettings(ws, slug, { autoResolve: false })
-  }, { ws: ws.id, slug })
+  await window.evaluate(async ({ ws, slug, settings }) => {
+    await (window as unknown as { electronAPI: any }).electronAPI.threads.updateProjectSettings(ws, slug, settings)
+  }, { ws: ws.id, slug, settings })
 
   const input = window.getByTestId('project-chat-input')
   await input.fill('Audit, migrate and document the shop, please.')
@@ -132,6 +138,44 @@ test('ART-47: the status board keeps a live row per thread, and turns off per pr
   const reportOf = (text: string) => window.locator('[data-chat-kind="thread-report"]').filter({ hasText: text })
   await expect(reportOf('Two packages are out of date.')).toHaveAttribute('data-outcome', 'finished', { timeout: 90_000 })
   await expect(reportOf('The migration needs a target database.')).toBeVisible({ timeout: 60_000 })
+  return { app, window, pageErrors, ws, slug, projectsDir, reportOf }
+}
+
+const projectArtifactNames = (window: Page, ws: string, slug: string) => window.evaluate(async ({ ws, slug }) => {
+  const list = await (window as unknown as { electronAPI: any }).electronAPI.listProjectArtifacts(ws, slug)
+  return (list as Array<{ artifact: { name: string } }>).map(entry => entry.artifact.name)
+}, { ws, slug })
+
+test('ART-47: a workstream gets no status board unless the person turns it on', async ({ launch, profile }) => {
+  test.setTimeout(240_000)
+  // Only autoResolve is set: the Status board setting is never touched
+  const { window, pageErrors, ws, slug, projectsDir } = await startShopWorkstream(launch, profile, { autoResolve: false })
+
+  // Its threads ran and reported, yet nothing made a board: none in threads.json, none listed for
+  // the workstream or anywhere in the workspace, no Creation card in the coordinator's chat
+  const index = JSON.parse(readFileSync(join(projectsDir, slug, 'threads', 'threads.json'), 'utf-8')) as { statusBoardId?: string; threads: unknown[] }
+  expect(index.threads.length).toBe(3)
+  expect(index.statusBoardId).toBeUndefined()
+  // Give the keeper the moment it takes after a thread changes (debounced 300 ms)
+  await window.waitForTimeout(1_500)
+  expect(await projectArtifactNames(window, ws.id, slug)).not.toContain('Workstream status')
+  const artifactsDir = join(ws.rootPath, 'artifacts')
+  const made = existsSync(artifactsDir) ? readdirSync(artifactsDir, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name) : []
+  expect(made.filter(name => name.startsWith('workstream-status'))).toEqual([])
+  await expect(window.getByTestId('project-chat')).not.toContainText('Workstream status')
+  // The coordinator's wake never names one
+  expect(llm!.requests.map(r => lastUserText(r.body)).some(text => text.includes('Status board:'))).toBe(false)
+  // Project settings show the switch off
+  await openProjectSettings(window, 'general')
+  await expect(window.getByTestId('project-settings-status-board').getByRole('switch')).not.toBeChecked()
+  await closeProjectSettings(window)
+  expect(pageErrors).toEqual([])
+})
+
+test('ART-47: the status board keeps a live row per thread, and turns off per project', async ({ launch, profile }) => {
+  test.setTimeout(360_000)
+  // The person turned the Status board on (it is off unless they do)
+  const { app, window, pageErrors, ws, slug, projectsDir, reportOf } = await startShopWorkstream(launch, profile, { autoResolve: false, statusBoard: true })
 
   // 1. The board is on the project's Artifacts tab, pinned first; it opens beside the chat
   await openProjectPanel(window, 'artifacts')
