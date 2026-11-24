@@ -169,7 +169,13 @@ describe('the starter apps (ART-72)', () => {
 describe('the app guide\'s first example (ART-72)', () => {
   it('builds with the app compiler as written', async () => {
     const guide = fs.readFileSync(path.join(DOCS, 'artifact-types', 'app.md'), 'utf8')
-    const example = [...guide.matchAll(/```tsx\n([\s\S]*?)```/g)].map(match => match[1]!).find(block => block.includes('export default function App()'))
+    const modules = (text: string) => [...text.matchAll(/```tsx\n([\s\S]*?)```/g)].map(match => match[1]!).filter(block => block.includes('export default function App()'))
+    // Every whole module in the guide builds (the Data section's to-do app too); the Examples start with the checklist
+    for (const module of modules(guide)) {
+      const built = await buildAppArtifact(module)
+      if (!built.ok) throw new Error(appBuildErrorText(built.errors))
+    }
+    const example = modules(guide.slice(guide.indexOf('\n## Examples\n')))[0]
     expect(example).toBeDefined()
     const result = await buildAppArtifact(example!)
     if (!result.ok) throw new Error(appBuildErrorText(result.errors))

@@ -49,7 +49,7 @@ Only these, pinned in the offline kit:
 - `@nexgile/ui` 1.0.0: the components below
 - `lucide-react` 0.561.0: icons, `import { Plus, Trash2 } from 'lucide-react'`, drawn `<Plus size={18} aria-hidden="true" />` beside words; only the icons imported are built in
 - `recharts` 3.10.1: for a chart `@nexgile/ui` has no wrapper for (scatter, radar, composed); its colours must be tokens, `stroke="var(--chart-1)"`
-- `@nexgile/artifact`: hooks that keep what people enter in rows, offer a file and read the project's files (see Data, below)
+- `@nexgile/artifact` 1.0.0: hooks that keep what people enter in rows, offer a file and read the project's files (see Data, below)
 
 Anything else, a file path or an address is refused, and nothing loads from the network.
 
