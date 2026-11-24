@@ -6,6 +6,7 @@ import {
 	contractRefusalText,
 	FIX_PASS_FINDINGS_STAY,
 	isBlockingFinding,
+	lintAppContract,
 	lintPageContract,
 	PAGE_MAX_BYTES,
 	PAGE_TITLE_WITHIN_BYTES,
@@ -707,6 +708,49 @@ describe("an in-page modal (ART-77, #319)", () => {
 		)
 		expect(kinds(modal)).toEqual([])
 		expect(kinds(modal.replace("showModal()", 'showModal(); confirm("Sure?")'))).toEqual(["alert"])
+	})
+})
+
+describe("the page contract of an app (ART-73)", () => {
+	const APP = `import { useState } from 'react'
+import { Button, Card } from '@nexgile/ui'
+
+export default function App() {
+  const [rows, setRows] = useState([{ id: 1, name: 'Ada' }])
+  return (
+    <Card title="People">
+      <ul>{rows.map(row => <li key={row.id}>{row.name}</li>)}</ul>
+      <Button onClick={() => setRows(rows.slice(1))}>Remove first</Button>
+    </Card>
+  )
+}
+`
+	const appKinds = (tsx: string) => lintAppContract(tsx).map((finding) => finding.kind)
+
+	it("finds nothing in an app that keeps the contract: no title, viewport or background of its own is asked for", () => {
+		expect(lintAppContract(APP)).toEqual([])
+	})
+
+	it("refuses a dialog, naming the line of the app's own source", () => {
+		const findings = lintAppContract(APP.replace("onClick={() => setRows(rows.slice(1))}", "onClick={() => { if (confirm('Remove?')) setRows(rows.slice(1)) }}"))
+		expect(findings.map((finding) => finding.kind)).toEqual(["alert"])
+		expect(findings[0]!.text).toContain("the app calls confirm() on line 9")
+		expect(findings.every(isBlockingFinding)).toBe(true)
+	})
+
+	it("finds printing, the network, a hash path and an image from the network, as advice", () => {
+		const tsx = APP.replace(
+			"<ul>",
+			`<img src="https://example.com/logo.png" alt="" /><a href="#/people">All</a><button onClick={() => window.print()}>Print</button><ul>`,
+		).replace("useState([{ id: 1, name: 'Ada' }])", "useState([{ id: 1, name: 'Ada' }])\n  fetch('/api/people')")
+		expect(appKinds(tsx).sort()).toEqual(["fetch", "hash", "print", "remote"])
+		const remote = lintAppContract(tsx).find((finding) => finding.kind === "remote")!
+		expect(remote.text).toContain('src="https://example.com/logo.png" on line 9')
+		expect(lintAppContract(tsx).some(isBlockingFinding)).toBe(false)
+	})
+
+	it("reads a closing script tag in a string as text, not the end of the app", () => {
+		expect(lintAppContract(`${APP}\nconst note = '</script>'\nalert('x')\n`).map((finding) => finding.kind)).toEqual(["alert"])
 	})
 })
 

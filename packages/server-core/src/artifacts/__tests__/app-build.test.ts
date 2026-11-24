@@ -265,6 +265,36 @@ describe('the built page in a sandboxed frame (ART-60 policy, no network)', () =
   }, 30_000)
 })
 
+describe('what the built page keeps for the render check (ART-73)', () => {
+  it('keeps the error boundary\'s error with its phase, and posts the same message as before', async () => {
+    if (!browser) return
+    const page = built(await buildAppArtifact(`export default function App(): JSX.Element {\n  throw new Error('The data is missing')\n}\n`))
+    const drawn = await drawInFrame(page.html, `JSON.stringify(window.__nexgileAppErrors)`)
+    expect(JSON.parse(drawn.result as string)).toEqual([{ message: 'The data is missing', phase: 'render' }])
+    expect(drawn.posted).toEqual([{ type: APP_ERROR_MESSAGE_TYPE, message: 'The data is missing' }])
+  }, 30_000)
+
+  it('keeps an error thrown in a click handler as uncaught', async () => {
+    if (!browser) return
+    const page = built(await buildAppArtifact(`export default function App() {\n  return <button id="go" onClick={() => { throw new Error('No archive') }}>Go</button>\n}\n`))
+    const drawn = await drawInFrame(page.html, `(async () => { document.getElementById('go').click(); await new Promise(r => setTimeout(r, 20)); return JSON.stringify(window.__nexgileAppErrors) })()`)
+    expect(JSON.parse(drawn.result as string)).toEqual([{ message: 'No archive', phase: 'error' }])
+  }, 30_000)
+
+  it("checks the app's own JSX only where the check asks: a list without keys is silent in the viewer", async () => {
+    if (!browser) return
+    const keyless = `export default function App() {\n  return <ul>{['a', 'b'].map(name => <li>{name}</li>)}</ul>\n}\n`
+    const page = built(await buildAppArtifact(keyless))
+    const viewer = await drawInFrame(page.html, `JSON.stringify([typeof window.__nexgileAppWarnings, document.querySelectorAll('li').length])`)
+    expect(JSON.parse(viewer.result as string)).toEqual(['undefined', 2])
+    expect(viewer.consoleErrors).toEqual([])
+    const asked = await drawInFrame(page.html.replace('<head>', '<head><script>window.__nexgileAppWarnings = []</script>'), `JSON.stringify(window.__nexgileAppWarnings)`)
+    expect(JSON.parse(asked.result as string)).toEqual([
+      'Each child in a list should have a unique "key" prop: the <li> items in <ul>. Give each one key={item.id} (a stable id, not its index).',
+    ])
+  }, 30_000)
+})
+
 const ICONS = ['Activity', 'AlarmClock', 'Archive', 'ArrowDown', 'ArrowUp', 'BadgeCheck', 'Bell', 'Calendar', 'ChartLine', 'Check', 'CircleAlert', 'Clock', 'Download', 'Filter', 'Inbox', 'Mail', 'Plus', 'Search', 'Settings', 'Users']
 
 /** A 400-line dashboard app: state, a table, a filter, a Recharts chart and 20 Lucide icons. */

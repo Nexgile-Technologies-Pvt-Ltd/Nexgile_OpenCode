@@ -20,6 +20,13 @@
  * 1600 px tall, taken with `capturePage` while the window, still hidden, is grown to that height. Each step has 10 s: a page that never
  * finishes loading, or a script that never ends, is a finding, never a hung check.
  *
+ * An `app` artifact's built page (ART-73, #315) is drawn the same way, and also read after each load
+ * (`READ_APP_STATE`: the errors its entry kept, React's advice from its JSX wrapper, an empty
+ * `#root`). At desktop width, after the pictures, it is loaded once more and each of its buttons is
+ * clicked once (`CLICK_BUTTONS`); errors after a click are put down to that button. The rows stub
+ * (`ROWS_AT_REST_SCRIPT`) is in every app page, and its writes are read before the click pass, so a
+ * write a click makes is never taken for one made as the app loads.
+ *
  * Checks run one at a time. Electron main only.
  */
 
@@ -43,8 +50,19 @@ import {
   type RenderOfOne,
   type RenderPicture,
   type RenderTheme,
+  type AppRenderEvents,
 } from '@nexgile/shared/artifacts/render-check'
-import { MEASURE_RENDER, pageScript, SETTLE_PAGE, WATCH_REFUSALS } from '@nexgile/ui/artifacts/render-check-measure'
+import {
+  CLICK_BUTTONS,
+  MEASURE_RENDER,
+  pageScript,
+  READ_APP_STATE,
+  SETTLE_PAGE,
+  WATCH_REFUSALS,
+  type AppState,
+  type ClickPassResult,
+} from '@nexgile/ui/artifacts/render-check-measure'
+import { APP_ERRORS_KEY, APP_WARNINGS_KEY } from '@nexgile/shared/artifacts/app-check'
 import { artifactThumbnailPage } from '@nexgile/ui/artifacts/thumbnail-source'
 import { capabilitiesInContent } from '@nexgile/shared/artifacts/capabilities'
 import { isPageType } from '@nexgile/shared/artifacts/page-types'
@@ -76,11 +94,46 @@ export const ROWS_AT_REST_SCRIPT = `(function () {
   window.nexgile = Object.freeze({ db: db });
 })();`
 
-/** What the check says about writes a page made as it loaded. */
-export function rowWritesNote(writes: readonly string[]): string | undefined {
+/** What the check says about writes a page made as it loaded; an app's (ART-73) names where it writes from. */
+export function rowWritesNote(writes: readonly string[], app = false): string | undefined {
   if (!writes.length) return undefined
   const kinds = [...new Set(writes)].slice(0, 3).join(', ')
-  return `The page writes rows as it loads (${writes.length} write${writes.length === 1 ? '' : 's'}: ${kinds}). The first write asks the person to allow saving, so the page opens on that question with its list empty. Put the starting rows in with write_rows after create_artifact, and write only when the person acts.`
+  const count = `${writes.length} write${writes.length === 1 ? '' : 's'}: ${kinds}`
+  if (app) {
+    return `The app writes rows as it renders (${count}), before anyone touched it. The first write asks the person to allow saving, so the app opens on that question with its list empty. Write rows only from an event handler (onClick, onSubmit), never in a component's body or in an effect that runs on load; put the starting rows in with write_rows after create_artifact.`
+  }
+  return `The page writes rows as it loads (${count}). The first write asks the person to allow saving, so the page opens on that question with its list empty. Put the starting rows in with write_rows after create_artifact, and write only when the person acts.`
+}
+
+/** The width at which an app's buttons are clicked (ART-73): the desktop's. */
+export const APP_CLICK_WIDTH = 1280
+/** The click pass: at most this many buttons, for at most this long (well within a step's 10 s). */
+export const APP_CLICK_MAX_BUTTONS = 60
+export const APP_CLICK_BUDGET_MS = 5_000
+const APP_CLICK_SETTLE_MS = 25
+
+/** First in an app's page in the check (ART-73): the list its JSX wrapper keeps React's advice in. */
+export const APP_CHECK_SCRIPT = `window[${JSON.stringify(APP_WARNINGS_KEY)}] = [];`
+
+/** An app's state at one load, added to what the check has (each error and piece of advice once). */
+export function addAppState(app: AppRenderEvents, state: AppState, first: boolean): void {
+  for (const error of state.errors) {
+    if (!app.errors.some((known) => known.message === error.message)) app.errors.push(error)
+  }
+  for (const warning of state.warnings) {
+    if (!app.warnings.includes(warning)) app.warnings.push(warning)
+  }
+  // Empty only when it is empty at every load
+  app.rootEmpty = first ? state.rootEmpty : app.rootEmpty && state.rootEmpty
+}
+
+/** The click pass's result, added to what the check has; an error already seen at load is not a click's. */
+export function addClickPass(app: AppRenderEvents, pass: ClickPassResult): void {
+  app.clicked = (app.clicked ?? 0) + pass.clicked
+  for (const failure of pass.failures) {
+    if (app.errors.some((known) => known.message === failure.message)) continue
+    if (!app.clicks.some((known) => known.button === failure.button && known.message === failure.message)) app.clicks.push(failure)
+  }
 }
 /** The window's height at each width: a phone's, else a laptop's. */
 const PHONE_HEIGHT = 844
@@ -122,6 +175,8 @@ function checkSession(): Electron.Session {
       if (!allowed) events?.blocked.push({ url, directive: 'request' })
       callback({ cancel: !allowed })
     })
+    // ART-73: the click pass may press a "Download" button; a download from the check is never saved or asked about
+    sealed.on('will-download', (event) => event.preventDefault())
     sealed.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
     sealed.setPermissionCheckHandler(() => false)
     prepared = true
@@ -144,10 +199,11 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message.split('\n')[0]! : String(error)
 }
 
-/** The page with the check's policy and refusal listener first in its head. */
-export function sealPage(html: string, rowsAtRest = false): string {
+/** The page with the check's policy and refusal listener first in its head; an app's with its check list (ART-73). */
+export function sealPage(html: string, rowsAtRest = false, app = false): string {
   const rows = rowsAtRest ? `<script>${ROWS_AT_REST_SCRIPT}</script>` : ''
-  const first = `<meta http-equiv="Content-Security-Policy" content="${CHECK_CSP}"><script>${NO_DIALOGS_SCRIPT}</script><script>${pageScript(WATCH_REFUSALS, REFUSALS_KEY)}</script>${rows}`
+  const appCheck = app ? `<script>${APP_CHECK_SCRIPT}</script>` : ''
+  const first = `<meta http-equiv="Content-Security-Policy" content="${CHECK_CSP}"><script>${NO_DIALOGS_SCRIPT}</script><script>${pageScript(WATCH_REFUSALS, REFUSALS_KEY)}</script>${rows}${appCheck}`
   const head = /<head\b[^>]*>/i.exec(html)
   if (head) return html.slice(0, head.index + head[0].length) + first + html.slice(head.index + head[0].length)
   const root = /<html\b[^>]*>/i.exec(html)
@@ -181,7 +237,10 @@ const drawnByApp = (type: ArtifactType) => !isPageType(type)
 async function pagesFor(request: RenderCheckRequest): Promise<Record<RenderTheme, string>> {
   const kit = kitReaderOf(bundledArtifactKitStore())
   if (isPageType(request.type)) {
-    const page = sealPage(await inlineArtifactKit(request.content, kit), capabilitiesInContent(request.content).includes('db'))
+    // ART-73: an app's rows are stubbed whatever its page declares, so a write as it renders is seen
+    const app = request.type === 'app'
+    const rows = app || capabilitiesInContent(request.content).includes('db')
+    const page = sealPage(await inlineArtifactKit(request.content, kit), rows, app)
     return { light: page, dark: page }
   }
   // A diagram at its own size: the thumbnail's cap (577 px tall) drew a tall flowchart as an unreadable sliver
@@ -304,16 +363,16 @@ async function renderWidth(
       if (!contents.debugger.isAttached()) contents.debugger.attach('1.3')
       await cdp(win, 'Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }, ms)
       const { measure, picture, height } = await measureAndPicture(win, width, viewHeight, renders.length === 0, isPageType(request.type) ? KIT_STYLES : undefined, ms)
+      if (events?.app) addAppState(events.app, await readAppState(win, ms), renders.length === 0)
       renders.push({ width, theme, measure })
       pictures.push({ width, theme, data: picture.toString('base64'), mimeType: 'image/jpeg', height, pageHeight: Math.ceil(measure.height) })
     }
     const writes = await withTimeout(contents.executeJavaScript(`window[${JSON.stringify(ROW_WRITES_KEY)}] || []`, true), ms, 'Reading the artifact').catch(() => [])
-    const note = rowWritesNote(Array.isArray(writes) ? writes.map(String) : [])
+    const note = rowWritesNote(Array.isArray(writes) ? writes.map(String) : [], request.type === 'app')
     if (note && events && !events.notes?.includes(note)) (events.notes ??= []).push(note)
-    const refused = await withTimeout(contents.executeJavaScript(`window[${JSON.stringify(REFUSALS_KEY)}] || []`, true), ms, 'Reading the artifact').catch(() => [])
-    for (const entry of Array.isArray(refused) ? (refused as Array<{ url?: unknown; directive?: unknown }>) : []) {
-      if (typeof entry?.url === 'string') events?.blocked.push({ url: entry.url, directive: String(entry.directive ?? '') })
-    }
+    await readRefusals(win, ms)
+    // ART-73: an app's buttons, each clicked once in a fresh load (after the row writes are read)
+    if (events?.app && width === APP_CLICK_WIDTH) await clickPass(win, events.app, pages.light, ms, files)
   } finally {
     try {
       if (contents.debugger.isAttached()) contents.debugger.detach()
@@ -324,11 +383,59 @@ async function renderWidth(
   }
 }
 
+/**
+ * ART-73: the app loaded once more and each of its buttons clicked once. A click that never ends (a
+ * loop in a handler) is a note, as a page that never finishes drawing is; the pictures are kept.
+ */
+async function clickPass(win: BrowserWindow, app: AppRenderEvents, page: string, ms: number, files: string[]): Promise<void> {
+  try {
+    await load(win, page, ms, files)
+    await withTimeout(win.webContents.executeJavaScript(pageScript(SETTLE_PAGE), true), ms, 'Settling the artifact')
+    addAppState(app, await readAppState(win, ms), false)
+    const pass = (await withTimeout(
+      win.webContents.executeJavaScript(pageScript(CLICK_BUTTONS, { errors: APP_ERRORS_KEY, maxButtons: APP_CLICK_MAX_BUTTONS, budgetMs: APP_CLICK_BUDGET_MS, settleMs: APP_CLICK_SETTLE_MS }), true),
+      ms,
+      "Clicking the app's buttons",
+    )) as ClickPassResult
+    addClickPass(app, pass)
+    await readRefusals(win, ms)
+  } catch (error) {
+    events?.notes?.push(`The app's buttons could not all be clicked at ${APP_CLICK_WIDTH} px: ${errorText(error)}. A click whose handler never ends stops it this way.`)
+  }
+}
+
+/** An app's errors, advice and root after a load (ART-73); nothing when the page cannot be read. */
+async function readAppState(win: BrowserWindow, ms: number): Promise<AppState> {
+  const state = await withTimeout(
+    win.webContents.executeJavaScript(pageScript(READ_APP_STATE, { errors: APP_ERRORS_KEY, warnings: APP_WARNINGS_KEY }), true),
+    ms,
+    'Reading the app',
+  ).catch(() => null)
+  return (state as AppState | null) ?? { errors: [], warnings: [], rootEmpty: false }
+}
+
+/** The loads the page's policy refused, kept as blocked. */
+async function readRefusals(win: BrowserWindow, ms: number): Promise<void> {
+  const refused = await withTimeout(win.webContents.executeJavaScript(`window[${JSON.stringify(REFUSALS_KEY)}] || []`, true), ms, 'Reading the artifact').catch(() => [])
+  for (const entry of Array.isArray(refused) ? (refused as Array<{ url?: unknown; directive?: unknown }>) : []) {
+    if (typeof entry?.url !== 'string') continue
+    const directive = String(entry.directive ?? '')
+    if (!events?.blocked.some((known) => known.url === entry.url && known.directive === directive)) events?.blocked.push({ url: entry.url, directive })
+  }
+}
+
 async function runOne(request: RenderCheckRequest): Promise<RenderCheckResult> {
   const started = Date.now()
   const ms = request.stepTimeoutMs ?? RENDER_CHECK_STEP_TIMEOUT_MS
   const pages = await pagesFor(request)
-  const own: RenderEvents = { console: [], pageErrors: [], blocked: [], missingKit: isPageType(request.type) ? missingKitFiles(pages.light) : [], notes: [] }
+  const own: RenderEvents = {
+    console: [],
+    pageErrors: [],
+    blocked: [],
+    missingKit: isPageType(request.type) ? missingKitFiles(pages.light) : [],
+    notes: [],
+    ...(request.type === 'app' ? { app: { errors: [], rootEmpty: false, warnings: [], clicks: [] } } : {}),
+  }
   events = own
   const renders: RenderOfOne[] = []
   const pictures: RenderPicture[] = []
@@ -347,7 +454,12 @@ async function runOne(request: RenderCheckRequest): Promise<RenderCheckResult> {
     for (const file of files) rmSync(file, { force: true })
   }
   // A page that never finished at any width is still a result: its notes are console findings
-  return { pictures, findings: lintRenders(renders, own, { drawnByApp: drawnByApp(request.type) }), ms: Date.now() - started }
+  return {
+    pictures,
+    findings: lintRenders(renders, own, { drawnByApp: drawnByApp(request.type) }),
+    ms: Date.now() - started,
+    ...(own.app ? { app: { clicked: own.app.clicked ?? 0 } } : {}),
+  }
 }
 
 /** The check server-core calls (`setArtifactRenderChecker`); one at a time. */

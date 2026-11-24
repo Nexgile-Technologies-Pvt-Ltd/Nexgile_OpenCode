@@ -765,6 +765,119 @@ export const WATCH_REFUSALS = function watchRefusals(key: string): void {
 	)
 }
 
+/** Where an app's page keeps what the check reads (`@nexgile/shared/artifacts/app-check`). */
+export interface AppStateKeys {
+	errors: string
+	warnings: string
+}
+
+/** What an app's page shows and reported, read after it loaded (ART-73, #315). */
+export interface AppState {
+	errors: Array<{ message: string; phase: "render" | "error" | "rejection" }>
+	warnings: string[]
+	/** `#root` holds no element and no text. */
+	rootEmpty: boolean
+}
+
+/**
+ * Reads an app's page (ART-73): the errors its entry kept, the advice its JSX wrapper kept, and
+ * whether `#root` is empty (the app rendered nothing).
+ */
+export const READ_APP_STATE = function readAppState(keys: AppStateKeys): AppState {
+	const page = window as unknown as Record<string, unknown>
+	const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
+	const phases = ["render", "error", "rejection"]
+	const errors = listOf(page[keys.errors]).map((entry) => {
+		const error = (entry ?? {}) as { message?: unknown; phase?: unknown }
+		const phase = phases.includes(String(error.phase)) ? (String(error.phase) as AppState["errors"][number]["phase"]) : "error"
+		return { message: String(error.message ?? entry), phase }
+	})
+	const root = document.getElementById("root")
+	return {
+		errors,
+		warnings: listOf(page[keys.warnings]).map(String),
+		rootEmpty: !!root && root.children.length === 0 && !(root.textContent ?? "").trim(),
+	}
+}
+
+export interface ClickPassOptions {
+	/** Where the page keeps its errors (`APP_ERRORS_KEY`). */
+	errors: string
+	/** At most this many buttons are clicked. */
+	maxButtons: number
+	/** The pass stops clicking after this long. */
+	budgetMs: number
+	/** How long after each click to wait for React's render and effects. */
+	settleMs: number
+}
+
+export interface ClickPassResult {
+	clicked: number
+	skipped: number
+	failures: Array<{ button: string; message: string }>
+}
+
+/**
+ * The app's click pass (ART-73): every `button` the app shows at rest is clicked once, in order,
+ * and each error the page reports after a click is put down to that button. Skipped: a button that
+ * a click before took away, a disabled or hidden one, and one that would submit its form. Run once
+ * in a fresh load; the click pass never draws a picture.
+ */
+export const CLICK_BUTTONS = async function clickButtons(options: ClickPassOptions): Promise<ClickPassResult> {
+	const page = window as unknown as Record<string, unknown>
+	const errors = (): Array<{ message?: unknown }> => {
+		if (!Array.isArray(page[options.errors])) {
+			page[options.errors] = []
+		}
+
+		return page[options.errors] as Array<{ message?: unknown }>
+	}
+	const scope = document.getElementById("root") ?? document.body
+	const buttons = Array.from(scope.querySelectorAll("button"))
+	const nameOf = (button: HTMLButtonElement, index: number) =>
+		(button.getAttribute("aria-label") || button.textContent || button.getAttribute("title") || "")
+			.replace(/\s+/g, " ")
+			.trim()
+			.slice(0, 60) || `button ${index + 1}`
+	const settle = () => new Promise<void>((resolve) => setTimeout(resolve, options.settleMs))
+	const started = performance.now()
+	const result: ClickPassResult = { clicked: 0, skipped: 0, failures: [] }
+
+	for (let index = 0; index < buttons.length; index++) {
+		const button = buttons[index]!
+
+		if (result.clicked >= options.maxButtons || performance.now() - started > options.budgetMs) {
+			result.skipped += buttons.length - index
+			break
+		}
+
+		const submits = !!button.form && button.type === "submit"
+
+		if (!button.isConnected || button.disabled || submits || button.getClientRects().length === 0) {
+			result.skipped++
+			continue
+		}
+
+		const name = nameOf(button, index)
+		const before = errors().length
+
+		try {
+			button.click()
+		} catch (error) {
+			errors().push({ message: error instanceof Error ? error.message : String(error) })
+		}
+
+		result.clicked++
+		await settle()
+
+		for (const error of errors().slice(before)) {
+			result.failures.push({ button: name, message: String(error?.message ?? error) })
+		}
+	}
+
+	return result
+}
+
 /**
  * A function above as a script for the page: its source, called with `arg`
  * (JSON). `__name` is defined first, for a build that names functions with

@@ -31,7 +31,7 @@ function styleOf(name: unknown): DesignStyleId | undefined {
  * a dashboard's `"style"`. Undefined for anything else, and never throws.
  */
 export function designStyleOfContent(type: string, content: string): DesignStyleId | undefined {
-  // An html page names its style with a kit link; an app's `@style` line is not read here (ART-65)
+  // html only: an app's style is not a kit link in its content, so an app never names one here
   if (type === 'html') {
     const match = /kit:styles\/([a-z0-9-]+)\.css/i.exec(content)
     return match ? styleOf(match[1]) : undefined
