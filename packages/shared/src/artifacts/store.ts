@@ -56,6 +56,9 @@ import {
   type ArtifactFieldProblem,
 } from './validation.ts';
 import { ARTIFACT_BUILT_DIRECTORY, builtPageFileName, pageContentOf } from './page-types.ts';
+import { createLogger } from '../utils/debug.ts';
+
+const log = createLogger('artifacts');
 
 export const ARTIFACTS_DIRECTORY_NAME = 'artifacts';
 export const ARTIFACT_CONFIG_FILENAME = 'artifact.json';
@@ -956,17 +959,38 @@ export async function writeArtifactBuiltPage(workspaceRootPath: string, id: stri
   await writeFileAtomic(paths.builtPage(n), html, options);
 }
 
+/** Builds an app's TSX into its page (ART-67), or answers null when it does not build. */
+export type ArtifactPageBuilder = (source: string) => Promise<string | null>;
+
+let pageBuilder: ArtifactPageBuilder | null = null;
+
 /**
- * The page version `n` shows (ART-65): an html version's content, an app version's built page.
- * Throws `ArtifactPageNotBuiltError` for an app version with no built page, and an `Error` for a
- * type that is not a page.
+ * The compiler `readArtifactPageContent` uses for an app version whose built page is missing (an older
+ * build, a restored backup, a pruned file). server-core installs it (ART-67); null removes it.
+ */
+export function setArtifactPageBuilder(builder: ArtifactPageBuilder | null): void {
+  pageBuilder = builder;
+}
+
+/**
+ * The page version `n` shows (ART-65): an html version's content, an app version's built page. An app
+ * version whose built page is missing is built again and kept, when a builder is installed (ART-67).
+ * Throws `ArtifactPageNotBuiltError` for an app version with no built page that cannot be built, and an
+ * `Error` for a type that is not a page.
  */
 export async function readArtifactPageContent(
   workspaceRootPath: string,
   config: Pick<ArtifactConfig, 'id' | 'type'>,
   version: { n: number; content: string },
 ): Promise<string> {
-  const builtPage = config.type === 'app' ? await readArtifactBuiltPage(workspaceRootPath, config.id, version.n) : null;
+  let builtPage = config.type === 'app' ? await readArtifactBuiltPage(workspaceRootPath, config.id, version.n) : null;
+  if (config.type === 'app' && builtPage === null && pageBuilder) {
+    builtPage = await pageBuilder(version.content).catch(() => null);
+    if (builtPage !== null) {
+      log.info(`built page of ${config.id} version ${version.n} was missing; built it again`);
+      await writeArtifactBuiltPage(workspaceRootPath, config.id, version.n, builtPage).catch(() => undefined);
+    }
+  }
   return pageContentOf(config, { ...version, builtPage });
 }
 

@@ -33,6 +33,7 @@ import type { ArtifactsPolicyState } from '@nexgile/shared/artifacts/policy'
 import { ArtifactStaleError, applyTextEdits, artifactPaths, readArtifactPageContent, setArtifactVersionReference } from '@nexgile/shared/artifacts/store'
 import { validateArtifactContent } from '@nexgile/shared/artifacts/content-checks'
 import { isPageType } from '@nexgile/shared/artifacts/page-types'
+import { appBuildErrorText, buildAppArtifact } from './app-build'
 import { artifactQuickstart, leftTemplateText, type ArtifactQuickstartRequest } from '@nexgile/shared/artifacts/guides'
 import { assertNoSecretInData } from '@nexgile/shared/artifacts/secret-check'
 import { isProjectStatusBoard } from '../threads/status-board-id'
@@ -381,6 +382,12 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
     if (form) throw new Error(form)
     const result = await checkContent(type, content)
     if (!result.ok) throw new Error(`${result.message} Nothing was written.`)
+    // ART-67: an app is checked by building it; the errors (line, column, the lines around) go back
+    // to the agent, and the write that follows reuses this build
+    if (type === 'app') {
+      const built = await buildAppArtifact(content)
+      if (!built.ok) throw new Error(`${appBuildErrorText(built.errors)}\nNothing was written: fix these and save the app again.`)
+    }
   }
 
   /** ART-24: only the owner (or anyone, for the person's own artifact) changes an artifact. */
