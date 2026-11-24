@@ -180,8 +180,11 @@ export async function callArtifactCapability(
   }
 
   if (capability === 'artifact' && method === 'publish') {
-    // publish saves HTML as the next version; an app's version is its TSX, so it does not apply (ART-65)
-    if (config.type !== 'html') return capabilityError('unavailable', 'An app cannot save its page as a new version.')
+    // publish saves HTML as the next version; an app's version is its TSX, so it does not apply (ART-65):
+    // an app keeps data in rows (ART-70)
+    if (config.type !== 'html') {
+      return capabilityError('unavailable', 'An app cannot save its page as a new version: keep what people enter in rows (useRows from @nexgile/artifact).')
+    }
     const checked = validatePublishArgs(args)
     if (!checked.ok) return checked
     if (request.base !== config.currentVersion) {

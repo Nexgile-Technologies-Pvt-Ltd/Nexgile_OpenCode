@@ -1811,6 +1811,31 @@ What the runs showed: on main the deck is a designed split title slide where the
 - `apps/electron/e2e/artifacts-app-ui.e2e.ts`
 - `packages/shared/src/artifacts/__tests__/kit-files.test.ts`
 
+## #312 [ART-70] App artifacts keep data: hooks over page capabilities, and rows for apps
+
+**Status:** open (epic #301, wave 3, lane A). Linux only.
+
+**What is on the branch:** `@nexgile/artifact` is a kit module built from `packages/ui/src/artifact-app-hooks/` into `kit:app/nexgile-artifact.mjs` (4.1 KB, imports only `react`) with `kit:app/nexgile-artifact.d.ts`, pinned in the manifest like `@nexgile/ui`. Hooks: `useRows(collection)` (`{ rows, loading, error, readOnly, add, set, update, remove }` over `nexgile.db.watch` and the db writes), `useRow(collection, id)`, `useDownload()` (`{ offer, busy, error }`), `useProjectFiles()` (`{ list, read, readText, available, error }`) and `useCapabilityError()` (`{ code, message, capability, clear }`, the app's last refusal; a closed Save dialog is not kept). They read `window.nexgile` when they run, never at load; writes resolve to `null`/`false` instead of rejecting (an unhandled rejection would show the app's error panel). The compiler (`app-build.ts`) declares the page's `nexgile-capabilities` meta from the hooks the source imports (`appCapabilitiesOf` in `app-source.ts`: `useRows`/`useRow` → `db`, `useDownload` → `downloads`, `useProjectFiles` → `files`; a namespace import or `export *` → all three; only when the build kept the module). `artifact.publish` from an app is refused `unavailable`, pointing at rows. `read_rows`/`write_rows` already took page types (ART-65); their descriptions now name apps. The render check reads the built page, so its rows-on-load note (ART-46) applies to apps with `db`; #315 installs the check's stub for every app page.
+
+| ID | Acceptance criterion or corner | Test |
+|---|---|---|
+| 312.1 | e2e: a to-do app with `useRows` asks once at the first write, keeps rows across reload, shows rows written by `write_rows` | e2e `artifacts-app-data.e2e.ts` (fixture `fixtures/artifacts/app-todo.tsx`; needs the app viewer of #310) |
+| 312.2 | e2e: `useDownload` offers a CSV; `useProjectFiles` lists the folder and never returns `.env` or `keys/` | e2e `artifacts-app-data.e2e.ts`; unit `app-capabilities.test.ts` › refuses artifact.publish with a pointer to rows, and lists files without secrets |
+| 312.3 | Unit: each hook in a page with no `window.nexgile` returns its read-only state | ✅ unit `packages/ui/src/artifact-app-hooks/__tests__/hooks.test.ts` › gives each hook its read-only state… (Chromium; also a bridge with only `db`, as the render check's stub) |
+| 312.4 | Existing ART-45 and ART-46 tests pass unchanged | ✅ e2e `artifacts-capabilities.e2e.ts` (4 tests, Linux, xvfb); unit `rows.test.ts`, `capabilities.test.ts` |
+| 312.5 | The compiler declares capabilities from the hooks imported; none for an app without hooks or with an unused import | ✅ unit `app-capabilities.test.ts` › appCapabilitiesOf…; › the built page declares what the hooks need |
+| 312.6 | The built app with the viewer's real script, in a sandboxed frame offline: rows drawn, nothing written on load, a write and a rows push redraw it; an export draws the kept rows and says read-only | ✅ unit `app-capabilities.test.ts` › the to-do app in a sandboxed frame… |
+| 312.7 | Server: an app's rows are read unasked, written after one consent; `write_rows`/`read_rows` take it; `artifact.publish` refused `unavailable` naming rows; its export keeps rows read-only | ✅ unit `app-capabilities.test.ts` › an app on the server… |
+| 312.8 | A refusal is the hook's `error` and `useCapabilityError()`; a call that works clears it; a watch the viewer refuses is an error, not loading forever | ✅ unit `hooks.test.ts` › makes a refusal the hook's error…; › shows a watch the viewer refused… |
+| 312.9 | The kit module: in the manifest with its sha256, imports only React, answers `@nexgile/artifact` | ✅ unit `kit-files.test.ts` › the app libraries (six modules) |
+
+**Tests that name this issue**
+
+- `packages/ui/src/artifact-app-hooks/__tests__/hooks.test.ts`
+- `packages/server-core/src/artifacts/__tests__/app-capabilities.test.ts`
+- `packages/shared/src/artifacts/__tests__/kit-files.test.ts`
+- `apps/electron/e2e/artifacts-app-data.e2e.ts`
+
 ## Edge-case review of Lane A (ART-04, -07, -08, -10, -13, -14, -19, -20, -23, -24, -26, -31, -36, -37, -45, -46, -49)
 
 **Status:** done on Linux. Inputs a model or a page can really send, beyond each issue's own rows. Units `packages/server-core/src/artifacts/__tests__/edge-cases.test.ts`, `trust.test.ts` and `contract-lint.test.ts`; e2e `apps/electron/e2e/artifacts-render-check-hostile.e2e.ts`. Each row marked **fixed** failed before this review.
