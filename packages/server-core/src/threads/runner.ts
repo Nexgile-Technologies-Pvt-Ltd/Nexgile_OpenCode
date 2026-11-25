@@ -126,6 +126,7 @@ import {
   folderRequestWaitText,
   linksAll,
   normalFolder,
+  threadFolderWait,
   threadOwnFolders,
   threadPullRequests,
   threadReposText,
@@ -1574,9 +1575,9 @@ export class ThreadRunner {
   /** Where a thread works: the project's trusted folder; 'none' only for a Chat thread of a project with none. Null: it cannot start. */
   private workFolder(project: LoadedProject, thread: ThreadRecord): string | null {
     const raw = (thread.folder || project.config.workingDirectory || '').trim()
-    if (!raw) return threadModeSlug(thread.mode) === 'chat' ? 'none' : null
-    const folder = expandPath(raw)
-    return this.host.isFolderTrusted(folder) ? folder : null
+    // The same rule start_thread tells the coordinator by (#337)
+    if (threadFolderWait({ folder: raw, chatMode: threadModeSlug(thread.mode) === 'chat', trusted: f => this.host.isFolderTrusted(expandPath(f)) })) return null
+    return raw ? expandPath(raw) : 'none'
   }
 
   /**

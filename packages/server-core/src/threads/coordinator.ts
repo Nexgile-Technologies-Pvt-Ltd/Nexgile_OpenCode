@@ -88,7 +88,7 @@ import { attemptRunsOn, attemptTaskNote, attemptThreads, attemptTitle, attemptsT
 import { projectThreadSettings, projectThreadsAtOnce, type ProjectModelChoice } from '@nexgile/shared/threads/project-settings'
 import { projectLanding } from '@nexgile/shared/threads/pull-requests'
 import { MAX_BUDGET_USD, newBudget, parseBudget, usd, waitRefusal } from '@nexgile/shared/threads/waits'
-import { threadRepositories } from '@nexgile/shared/threads/folders'
+import { threadFolderWait, threadFolderWaitText, threadRepositories } from '@nexgile/shared/threads/folders'
 import { attemptsOverDailyCap } from '@nexgile/shared/threads/limits'
 import {
   SETUP_RECOMMENDATIONS_MAX,
@@ -1186,13 +1186,17 @@ export class ProjectCoordinator {
     // THR-10: one it waits for failed or was stopped already: it does not start until that one works again.
     const held = now.waitFailed
     const heldBy = held ? readThreadsIndex(root, config.slug).threads.find(th => th.id === held.threadId) : undefined
+    // #337: a thread its folder holds back never starts by itself; say what it waits for
+    const folderWait = state === 'queued'
+      ? threadFolderWait({ folder: now.folder || config.workingDirectory, chatMode: threadModeSlug(now.mode) === 'chat', trusted: raw => this.host.isFolderTrusted(expandPath(raw)) })
+      : null
     return {
       threadId: record.id,
       state,
       message: held
         ? `Thread "${title}" did not start: it waits for "${heldBy?.title ?? held.threadId}" (id ${held.threadId}), which ${held.kind === 'failed' ? `failed: ${held.why}` : held.why}. It starts by itself once that thread works again and finishes.`
         : state === 'queued'
-          ? `Thread "${title}" is Queued: it starts by itself when it gets a place.`
+          ? (folderWait ? threadFolderWaitText(title, folderWait) : `Thread "${title}" is Queued: it starts by itself when it gets a place.`)
           : `Thread "${title}" started.`,
     }
   }
