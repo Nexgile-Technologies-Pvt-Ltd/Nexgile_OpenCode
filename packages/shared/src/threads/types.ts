@@ -411,6 +411,13 @@ export const threadAskSchema = z.object({
   description: z.string().optional(),
   /** The always-ask class (permanent deletion, protected paths): **Allow for this thread** never answers it. */
   alwaysAsk: z.string().optional(),
+  /**
+   * A sub-task's prompt (one it delegated with new_task and waits for): that sub-task's session,
+   * which takes the answer. Absent for the thread's own.
+   */
+  sessionId: z.string().optional(),
+  /** …and its mode's name ("Reviewer"), shown with the ask. */
+  subtask: z.string().optional(),
 })
 export type ThreadAsk = z.infer<typeof threadAskSchema>
 

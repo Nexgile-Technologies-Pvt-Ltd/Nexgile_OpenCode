@@ -2550,7 +2550,7 @@ export class ThreadRunner {
     let asks = this.pendingAsks(sessionId)
     if (thread.allowAll && asks) {
       const covered = asks.filter(askCoveredByAllowForThread)
-      for (const ask of covered) this.host.sessions.respondToPermission?.(sessionId, ask.id, true, false)
+      for (const ask of covered) this.host.sessions.respondToPermission?.(ask.sessionId ?? sessionId, ask.id, true, false)
       asks = asks.filter(ask => !covered.includes(ask))
     }
     const stillWaiting = asks ? asks.length > 0 : waiting
@@ -2568,9 +2568,14 @@ export class ThreadRunner {
     if (stillWaiting) void this.schedule(live.workspaceId, config.id)
   }
 
-  /** THR-22: the session's unanswered permission prompts as a thread's asks; undefined when they cannot be read. */
+  /**
+   * THR-22: the session's unanswered permission prompts as a thread's asks; undefined when they
+   * cannot be read. The prompts of the sub-tasks it waits for (a Reviewer it delegated to with
+   * new_task) are its asks too, named with the sub-task: its turn waits on them as on its own, and
+   * nobody watches a sub-task's chat either.
+   */
   private pendingAsks(sessionId: string): ThreadAsk[] | undefined {
-    const pending = this.host.sessions.pendingPermissionAsks?.(sessionId)
+    const pending = this.host.sessions.pendingPermissionAsks?.(sessionId, { subtasks: true })
     if (!pending) return undefined
     const now = new Date().toISOString()
     return pending.map(request => ({
@@ -2581,6 +2586,7 @@ export class ThreadRunner {
       ...(request.command ? { command: request.command } : {}),
       ...(request.description ? { description: request.description } : {}),
       ...(request.alwaysAsk ? { alwaysAsk: request.alwaysAsk } : {}),
+      ...(request.sessionId && request.sessionId !== sessionId ? { sessionId: request.sessionId, ...(request.subtask ? { subtask: request.subtask } : {}) } : {}),
     }))
   }
 
@@ -2779,13 +2785,14 @@ export class ThreadRunner {
       throw new Error('This was answered already.')
     }
     const allowed = answer !== 'deny'
-    respond.call(this.host.sessions, sessionId, askId, allowed, false)
+    // A sub-task's ask is answered in the sub-task's session, which holds the prompt
+    respond.call(this.host.sessions, ask.sessionId ?? sessionId, askId, allowed, false)
     if (answer === 'allow_thread') {
       updateThreads(root, config.slug, threads => {
         const th = threads.find(t => t.id === threadId)
         if (th) th.allowAll = true
       })
-      for (const other of pending!.filter(a => a.id !== askId && askCoveredByAllowForThread(a))) respond.call(this.host.sessions, sessionId, other.id, true, false)
+      for (const other of pending!.filter(a => a.id !== askId && askCoveredByAllowForThread(a))) respond.call(this.host.sessions, other.sessionId ?? sessionId, other.id, true, false)
     }
     if (this.bySession.has(sessionId)) this.checkWaiting(sessionId)
     this.host.changed(workspaceId, config.id)

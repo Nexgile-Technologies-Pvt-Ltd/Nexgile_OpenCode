@@ -3,7 +3,8 @@
  * chat and its pane: "Approve: run `npm test`", with **Approve** (this once), **Allow for this
  * thread** (until its chat stops) and **Deny**. Only the person answers; the first answer counts,
  * from here or from the thread's own chat. Each is a card like the chat's permission prompt: what it
- * asks, the command (or file) in full width under it, and the answers under that.
+ * asks, the command (or file) in full width under it, and the answers under that. A sub-task's ask
+ * (a Reviewer the thread delegated to and waits for) says so under its first line.
  */
 
 import * as React from 'react'
@@ -68,6 +69,9 @@ function ThreadAskLine({ ask, thread, workspaceId, projectSlug }: { ask: ThreadA
         </div>
         <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md bg-background px-2.5 py-2 font-mono text-label-sm text-foreground inset-ring inset-ring-border">{line.detail}</pre>
       </div>
+      {ask.subtask && (
+        <div className="px-3 pt-1.5 text-label-sm text-secondary" data-testid="thread-ask-subtask">{t('threads.ask.fromSubtask', { mode: ask.subtask })}</div>
+      )}
       <div className="flex flex-wrap items-center gap-1.5 px-3 py-2.5">
         <Button size="sm" variant="primary" disabled={busy} onClick={() => void answer('approve')} data-testid="thread-ask-approve">{t('threads.ask.approve')}</Button>
         {askCoveredByAllowForThread(ask) && (

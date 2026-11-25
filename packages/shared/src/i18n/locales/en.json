@@ -7208,6 +7208,7 @@
   "threads.ask.answerFailed": "Could not answer the thread",
   "threads.ask.approve": "Approve",
   "threads.ask.deny": "Deny",
+  "threads.ask.fromSubtask": "Asked by its {{mode}} sub-task, which the thread waits for",
   "threads.ask.line.admin": "Approve as administrator:",
   "threads.ask.line.edit": "Approve: edit",
   "threads.ask.line.other": "Approve:",
