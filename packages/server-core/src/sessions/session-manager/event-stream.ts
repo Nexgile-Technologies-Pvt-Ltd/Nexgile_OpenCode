@@ -9,6 +9,7 @@ import { type SessionEvent, RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { sessionLog } from './runtime'
 import { DELTA_BATCH_INTERVAL_MS } from './constants'
 import type { SessionManager } from '../SessionManager'
+import { delegatorsOf } from './delegation'
 
 export function sendEvent(this: SessionManager, event: SessionEvent, workspaceId?: string): void {
   if (event.type === 'complete') {
@@ -19,6 +20,12 @@ export function sendEvent(this: SessionManager, event: SessionEvent, workspaceId
         sessionLog.warn('turn-complete listener failed:', error)
       }
     }
+  }
+  // A sub-task's prompt was shown or closed: the chats waiting for its result hear of it, so a
+  // project thread reads its asks again and shows the sub-task's prompt as its own (THR-22).
+  // Without this, a sub-task waiting on the person left its thread Working with nothing to answer.
+  if (event.type === 'permission_request' || event.type === 'permission_answered') {
+    for (const delegator of delegatorsOf(event.sessionId)) this.notifySessionActivity(delegator, { type: 'subtask_ask' })
   }
   if (!this.eventSink) {
     sessionLog.warn('Cannot send event - no event sink')

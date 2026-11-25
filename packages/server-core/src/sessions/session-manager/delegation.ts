@@ -109,6 +109,53 @@ export function pendingDelegationsOf(parentId: string): string[] {
 }
 
 /**
+ * The sub-tasks a session waits for, and the ones they wait for in turn (a sub-task that delegated
+ * again), nearest first, each with the mode it runs in: the sessions whose prompts hold up its
+ * own turn. A project thread shows their prompts as its own asks (THR-22).
+ */
+export function waitedSubtasksOf(parentId: string): Array<{ sessionId: string; modeSlug: string; modeName?: string }> {
+  const out: Array<{ sessionId: string; modeSlug: string; modeName?: string }> = []
+  const seen = new Set<string>([parentId])
+  const queue = [parentId]
+  while (queue.length > 0) {
+    const id = queue.shift()!
+    for (const pending of pendingByParent.get(id) ?? []) {
+      if (seen.has(pending.childId)) continue
+      seen.add(pending.childId)
+      const name = childRecords.get(pending.childId)?.mode?.name
+      out.push({ sessionId: pending.childId, modeSlug: pending.modeSlug, ...(name ? { modeName: name } : {}) })
+      queue.push(pending.childId)
+    }
+  }
+  return out
+}
+
+/**
+ * The sessions waiting for this one's result, up the chain (its delegating chat, that chat's
+ * delegating chat, …): those whose turn its prompts hold up.
+ */
+export function delegatorsOf(childId: string): string[] {
+  const out: string[] = []
+  const seen = new Set<string>([childId])
+  let wave = [childId]
+  while (wave.length > 0) {
+    const next: string[] = []
+    for (const [parentId, set] of pendingByParent) {
+      if (seen.has(parentId)) continue
+      for (const pending of set) {
+        if (!wave.includes(pending.childId)) continue
+        seen.add(parentId)
+        out.push(parentId)
+        next.push(parentId)
+        break
+      }
+    }
+    wave = next
+  }
+  return out
+}
+
+/**
  * The parent was stopped: its waiting children are stopped too, and the delegation answers that
  * they were stopped. Called from `cancelProcessing`.
  */

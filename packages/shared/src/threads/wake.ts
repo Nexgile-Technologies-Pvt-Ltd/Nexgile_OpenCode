@@ -161,7 +161,7 @@ function threadTable(threads: readonly ThreadRecord[]): string {
     if (th.waitFailed) parts.push(`did not start: ${oneLine(cutText(th.waitFailed.why, 200))}`)
     if (th.budget) parts.push(`budget=${usd(th.budget.spentUsd ?? 0)} of ${usd(th.budget.usd)}${th.budget.ask ? ' (waits on the person to approve more)' : ''}`)
     // THR-22: what it waits on the person to approve; only the person answers it.
-    if (th.asks?.length) parts.push(`waits on the person to approve: ${th.asks.map(ask => oneLine(cutText(ask.command ?? ask.tool, 120))).join('; ')}`)
+    if (th.asks?.length) parts.push(`waits on the person to approve: ${th.asks.map(ask => `${oneLine(cutText(ask.command ?? ask.tool, 120))}${ask.subtask ? ` (asked by its ${oneLine(cutText(ask.subtask, 40))} sub-task)` : ''}`).join('; ')}`)
     if (th.pr) parts.push(`pr=#${th.pr.number} (${th.pr.state}${th.pr.checks !== 'none' ? `, checks ${th.pr.checks}` : ''})`)
     if (th.lastReport) parts.push(`last report: ${oneLine(cutText(th.lastReport.report.summary, 300))}`)
     // #343-#345: what the app found of that report, and a check that found the work short.

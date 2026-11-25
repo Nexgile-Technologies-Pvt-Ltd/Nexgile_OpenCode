@@ -106,6 +106,17 @@ describe('a thread that asks', () => {
     } as Parameters<typeof buildCoordinatorWake>[0])
     expect(wake).toContain('waits on the person to approve: npm test')
   })
+
+  it("keeps a sub-task's ask on the record and says the sub-task asked it", () => {
+    const sub = { ...ask(), id: 'req_sub', command: 'cat src/server.ts', sessionId: 'child-1', subtask: 'Reviewer' }
+    expect(threadRecordSchema.parse(thread({ asks: [sub] })).asks).toEqual([sub])
+    const wake = buildCoordinatorWake({
+      project: { name: 'Shop', goal: '', folder: '/repo', folderIsGit: true, folderTrusted: true, openPullRequests: true, maxAtOnce: 3 },
+      instructions: '', memory: '', chat: [], events: [],
+      threads: [thread({ needsYou: true, asks: [ask(), sub] })],
+    } as Parameters<typeof buildCoordinatorWake>[0])
+    expect(wake).toContain('waits on the person to approve: npm test; cat src/server.ts (asked by its Reviewer sub-task)')
+  })
 })
 
 describe('questions from threads (G3)', () => {

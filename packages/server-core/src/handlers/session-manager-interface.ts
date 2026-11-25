@@ -41,6 +41,21 @@ export interface SessionActivityEvent {
   message?: string
 }
 
+/** An unanswered permission prompt (THR-22). */
+export interface PendingPermissionAsk {
+  requestId: string
+  type?: string
+  toolName?: string
+  command?: string
+  description?: string
+  alwaysAsk?: string
+  at?: string
+  /** A sub-task's prompt (`pendingPermissionAsks` with `subtasks`): the sub-task's session, which takes the answer. */
+  sessionId?: string
+  /** …and its mode's name ("Reviewer"). */
+  subtask?: string
+}
+
 export interface ISessionManager {
   /** The desktop app's dev-server host (named terminals); null when headless. Also runs a project's Run command (PRJ-07). */
   devServerHost?: import('@nexgile/shared/dev-servers').DevServerHost | null
@@ -216,8 +231,11 @@ export interface ISessionManager {
   onSessionActivity(sessionId: string, listener: (event?: SessionActivityEvent) => void): () => void
   /** Whether the session waits for someone to answer a permission prompt. */
   isWaitingForPerson(sessionId: string): boolean
-  /** THR-22: the session's unanswered permission prompts, oldest first (a thread's asks). */
-  pendingPermissionAsks(sessionId: string): Array<{ requestId: string; type?: string; toolName?: string; command?: string; description?: string; alwaysAsk?: string; at?: string }>
+  /**
+   * THR-22: the session's unanswered permission prompts, oldest first (a thread's asks). With
+   * `subtasks`, also those of the sub-tasks it waits for, each naming its session and mode.
+   */
+  pendingPermissionAsks(sessionId: string, options?: { subtasks?: boolean }): PendingPermissionAsk[]
   /** Whether computer use can work on this machine (Settings > App > Computer use). */
   getComputerUseStatus(): Promise<{ supported: boolean; reason: string | null }>
   /** THR-06: one plain request on the session's connection (the prompt-hook model), for a check of its work. */

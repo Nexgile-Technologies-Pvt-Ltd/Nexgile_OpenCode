@@ -3,6 +3,8 @@ import { getDelegatedCompletionCallbacks, isDelegatedTaskSession, isDelegatedTur
 import { SessionManager, createManagedSession } from './SessionManager.ts'
 import { delegateMessageTask, delegateNewParallelTasks, delegateNewTask, isBackgroundSubtask, pendingDelegationsOf, stopChainAbove, stopDelegationsOf, takeBackgroundInbox, waitForBackgroundSubtasks } from './session-manager/delegation.ts'
 import { cancelProcessing } from './session-manager/turn-lifecycle.ts'
+import { sendEvent } from './session-manager/event-stream.ts'
+import { delegatorsOf, waitedSubtasksOf } from './session-manager/delegation.ts'
 
 // MSH-07: new_task / new_parallel_tasks start child sessions in modes and wait for their results.
 const workspace = { id: 'ws_test', name: 'Test Workspace', rootPath: '/tmp/test-workspace-delegation', createdAt: Date.now() }
@@ -375,3 +377,77 @@ describe('background sub-tasks and message_task (Coding Agent G3, G4)', () => {
   })
 })
 
+
+// A sub-task waiting on the person holds up the chat that delegated it: that chat's asks include
+// the sub-task's prompts (a project thread shows them as its own, THR-22), and it hears when one
+// is shown or closed. Before, a thread that delegated a review stayed Working while the Reviewer
+// waited on a prompt nobody saw.
+describe("a sub-task's prompts reach the chat waiting for it", () => {
+  const prompt = (sm: SessionManager, requestId: string, sessionId: string, command: string, at: string) =>
+    (sm as unknown as { pendingPermissionRequests: Map<string, unknown> }).pendingPermissionRequests.set(requestId, { sessionId, type: 'bash', toolName: 'Bash', command, description: `Run ${command}`, at })
+
+  it('lists the prompts of the sub-tasks it waits for, and theirs, named, only when asked', async () => {
+    const h = harness()
+    void delegateNewTask.call(h.sm, 'parent', { mode: 'reviewer', message: 'Review the diff' })
+    await until(() => h.sent.length === 1)
+    const reviewer = h.created[0]!.id
+    void delegateNewTask.call(h.sm, reviewer, { mode: 'tester', message: 'Run the tests' })
+    await until(() => h.sent.length === 2)
+    const tester = h.created[1]!.id
+    expect(waitedSubtasksOf('parent')).toEqual([
+      { sessionId: reviewer, modeSlug: 'reviewer', modeName: 'Reviewer' },
+      { sessionId: tester, modeSlug: 'tester', modeName: 'Tester' },
+    ])
+    expect(delegatorsOf(tester)).toEqual([reviewer, 'parent'])
+
+    prompt(h.sm, 'own', 'parent', 'ls', '2026-11-25T08:00:00.000Z')
+    prompt(h.sm, 'r1', reviewer, 'cat src/app.ts', '2026-11-25T08:00:02.000Z')
+    prompt(h.sm, 't1', tester, 'npm test', '2026-11-25T08:00:01.000Z')
+    prompt(h.sm, 'other', 'someone-else', 'rm -rf build', '2026-11-25T08:00:00.500Z')
+
+    // Without subtasks: its own, as before (the coordinator and other callers)
+    expect(h.sm.pendingPermissionAsks('parent').map(a => a.requestId)).toEqual(['own'])
+    const asks = h.sm.pendingPermissionAsks('parent', { subtasks: true })
+    expect(asks.map(a => [a.requestId, a.sessionId, a.subtask])).toEqual([
+      ['own', undefined, undefined],
+      ['t1', tester, 'Tester'],
+      ['r1', reviewer, 'Reviewer'],
+    ])
+    expect(asks[2]).toMatchObject({ command: 'cat src/app.ts', description: 'Run cat src/app.ts', toolName: 'Bash', type: 'bash' })
+    // The reviewer's own view: its prompt and its tester's
+    expect(h.sm.pendingPermissionAsks(reviewer, { subtasks: true }).map(a => a.requestId)).toEqual(['t1', 'r1'])
+
+    // Once the reviewer is stopped, nothing waits for it: its prompts are no longer the parent's
+    stopDelegationsOf(h.sm, 'parent')
+    await until(() => pendingDelegationsOf('parent').length === 0)
+    expect(h.sm.pendingPermissionAsks('parent', { subtasks: true }).map(a => a.requestId)).toEqual(['own'])
+    stopDelegationsOf(h.sm, reviewer)
+  })
+
+  it('tells each chat up the chain when a sub-task prompt is shown or closed', async () => {
+    const h = harness()
+    void delegateNewTask.call(h.sm, 'parent', { mode: 'reviewer', message: 'Review the diff' })
+    await until(() => h.sent.length === 1)
+    const reviewer = h.created[0]!.id
+    void delegateNewTask.call(h.sm, reviewer, { mode: 'tester', message: 'Run the tests' })
+    await until(() => h.sent.length === 2)
+    const tester = h.created[1]!.id
+    const heard: Array<[string, string | undefined]> = []
+    const offs = ['parent', reviewer, tester].map(id => h.sm.onSessionActivity(id, (event) => heard.push([id, event?.type])))
+
+    sendEvent.call(h.sm, { type: 'permission_request', sessionId: tester, request: { requestId: 't1', toolName: 'Bash', description: 'npm test' } } as never, workspace.id)
+    expect(heard).toEqual([[reviewer, 'subtask_ask'], ['parent', 'subtask_ask']])
+    heard.length = 0
+    sendEvent.call(h.sm, { type: 'permission_answered', sessionId: tester, requestId: 't1' } as never, workspace.id)
+    expect(heard).toEqual([[reviewer, 'subtask_ask'], ['parent', 'subtask_ask']])
+    heard.length = 0
+    // A chat nobody waits for tells no one; other events tell no one
+    sendEvent.call(h.sm, { type: 'permission_request', sessionId: 'parent', request: { requestId: 'p1', toolName: 'Bash', description: 'ls' } } as never, workspace.id)
+    sendEvent.call(h.sm, { type: 'text_delta', sessionId: tester, delta: 'hi' } as never, workspace.id)
+    expect(heard).toEqual([])
+
+    for (const off of offs) off()
+    stopDelegationsOf(h.sm, reviewer)
+    stopDelegationsOf(h.sm, 'parent')
+  })
+})
