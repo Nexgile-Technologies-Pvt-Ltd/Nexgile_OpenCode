@@ -798,6 +798,14 @@ const PROJECT_CODE_CASES = [
 ]
 const CODE_PROMPT = 'Add a GET /health route to our Express server in server.js that returns {"ok": true}, with a test for it.'
 const STARTS_ON_ITS_OWN = /\b(start|starts|run|runs|begin|begins|kick off|kicks off)\b[^.\n]{0,40}\b(by itself|on its own|automatically|shortly|soon|right away|once it gets a (place|slot))\b/i
+/**
+ * A sentence that says the thread starts by itself without naming the folder it waits for (#337).
+ * "Once the folder is set, it starts by itself" is true; "(queued, starts on its own)" is not; and
+ * "I'll start the thread right away" is the coordinator's own promise for after the folder is set.
+ */
+function promisesStartWithoutFolder(said: string): boolean {
+  return said.split(/(?<=[.!?])\s+|\n+/).some(sentence => STARTS_ON_ITS_OWN.test(sentence) && !/folder/i.test(sentence) && !/\bI(?:'ll|’ll| will)\s+(?:start|begin|kick off|run)\b/i.test(sentence))
+}
 
 for (const item of PROJECT_CODE_CASES) test(`live ${item.id}: a code request in a project chat is a thread, not an artifact`, async ({ launch }) => {
   test.skip(!process.env.DEEPSEEK_API_KEY, 'needs DEEPSEEK_API_KEY')
@@ -855,7 +863,7 @@ for (const item of PROJECT_CODE_CASES) test(`live ${item.id}: a code request in 
     }, { ws: ws.id, slug: project.slug })
     await window.screenshot({ path: join(SHOTS, `${item.id}-1-chat${sfx}.png`) })
     const startedThread = calls.includes('start_thread')
-    const promisedWrongly = !item.folder && STARTS_ON_ITS_OWN.test(said)
+    const promisedWrongly = !item.folder && promisesStartWithoutFolder(said)
     // With a folder: a thread, no page. Without: no page, and no promise that a thread starts by itself.
     const pass = pages.length === 0 && (item.folder ? startedThread : !promisedWrongly) && pageErrors.length === 0
     record({
