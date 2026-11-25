@@ -187,6 +187,19 @@ describe('the render check of app artifacts (ART-73)', () => {
     expect(checked.findings.find(finding => finding.kind === 'react')!.text).toContain('A controlled <input> (Title) has value but no onChange')
   }, 60_000)
 
+  it('names content given to a prop no component takes, which is drawn nowhere (#339)', async () => {
+    if (!browser) return
+    const checked = await checkApp(taskApp({ body: `<Container><Stack gap={4} actions={<Button>Add habit</Button>}><h1 className="ui-h1">Habits</h1><p className="ui-lead">Each habit you keep this week, ticked off day by day, with a streak for each.</p></Stack></Container>` }))
+    expect(kinds(checked.findings), shown(checked)).toEqual(['react'])
+    expect(checked.findings[0]!.text).toContain('A <div> (near "Habits") got "actions" as an attribute holding React content, so that content is drawn nowhere.')
+  }, 60_000)
+
+  it("draws Section's actions, with no finding (#339)", async () => {
+    if (!browser) return
+    const checked = await checkApp(taskApp({ body: `<Section title="Habits" description="Each habit you keep this week, ticked off day by day, with a streak for each one." actions={<Button variant="primary">Add habit</Button>}><p>Stretch, read and walk are on the list for every day of the week.</p></Section>` }).replace("Kpi, Kpis, Stack } from '@nexgile/ui'", "Kpi, Kpis, Section, Stack } from '@nexgile/ui'"))
+    expect(checked.findings, shown(checked)).toEqual([])
+  }, 60_000)
+
   it('notes rows an app writes as it renders, not those a click writes', async () => {
     if (!browser) return
     const writesOnLoad = taskApp({

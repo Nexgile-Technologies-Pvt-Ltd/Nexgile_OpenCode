@@ -793,9 +793,24 @@ export const READ_APP_STATE = function readAppState(keys: AppStateKeys): AppStat
 		return { message: String(error.message ?? entry), phase }
 	})
 	const root = document.getElementById("root")
+	const warnings = listOf(page[keys.warnings]).map(String)
+	// #339: content given to a prop no component takes (`<Section actions={<Button/>}>` before
+	// Section had one) falls through to an element as an attribute, where React writes it out as
+	// "[object Object]" and draws nothing. Nothing else reports it, so say which element and prop.
+	const lost = new Set<string>()
+	for (const element of Array.from(root?.querySelectorAll("*") ?? [])) {
+		for (const attribute of Array.from(element.attributes)) {
+			if (lost.size >= 10 || !attribute.value.includes("[object Object]")) continue
+			const tag = element.tagName.toLowerCase()
+			const near = (element.getAttribute("aria-label") || element.querySelector("h1, h2, h3, h4")?.textContent || element.textContent || "").replace(/\s+/g, " ").trim().slice(0, 40)
+			lost.add(
+				`A <${tag}>${near ? ` (near "${near}")` : ""} got "${attribute.name}" as an attribute holding React content, so that content is drawn nowhere. The component it was passed to takes no prop named "${attribute.name}": use a prop it has (see its props in @nexgile/ui) or put the content in its children.`,
+			)
+		}
+	}
 	return {
 		errors,
-		warnings: listOf(page[keys.warnings]).map(String),
+		warnings: [...warnings, ...lost],
 		rootEmpty: !!root && root.children.length === 0 && !(root.textContent ?? "").trim(),
 	}
 }
