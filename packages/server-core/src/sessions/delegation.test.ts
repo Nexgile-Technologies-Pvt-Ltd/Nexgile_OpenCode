@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'bun:test'
-import { getDelegatedCompletionCallbacks, isDelegatedTaskSession, isDelegatedTurnCapReached, noteDelegatedModelTurn } from '@nexgile/shared/agent'
+import { getDelegatedCompletionCallbacks, isDelegatedTaskSession, isDelegatedTurnCapReached, noteDelegatedModelTurn, setThreadReportCallbacks } from '@nexgile/shared/agent'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
 import { delegateMessageTask, delegateNewParallelTasks, delegateNewTask, isBackgroundSubtask, pendingDelegationsOf, stopChainAbove, stopDelegationsOf, takeBackgroundInbox, waitForBackgroundSubtasks } from './session-manager/delegation.ts'
 import { cancelProcessing } from './session-manager/turn-lifecycle.ts'
 import { sendEvent } from './session-manager/event-stream.ts'
-import { delegatorsOf, waitedSubtasksOf } from './session-manager/delegation.ts'
+import { delegatorsOf, threadWaitsOn, waitedSubtasksOf } from './session-manager/delegation.ts'
 
 // MSH-07: new_task / new_parallel_tasks start child sessions in modes and wait for their results.
 const workspace = { id: 'ws_test', name: 'Test Workspace', rootPath: '/tmp/test-workspace-delegation', createdAt: Date.now() }
@@ -422,6 +422,29 @@ describe("a sub-task's prompts reach the chat waiting for it", () => {
     await until(() => pendingDelegationsOf('parent').length === 0)
     expect(h.sm.pendingPermissionAsks('parent', { subtasks: true }).map(a => a.requestId)).toEqual(['own'])
     stopDelegationsOf(h.sm, reviewer)
+  })
+
+  it("counts a thread's sub-tasks, at any depth, as sessions the thread waits on (their installs ask the person)", async () => {
+    const h = harness()
+    void delegateNewTask.call(h.sm, 'parent', { mode: 'reviewer', message: 'Review the diff' })
+    await until(() => h.sent.length === 1)
+    const reviewer = h.created[0]!.id
+    void delegateNewTask.call(h.sm, reviewer, { mode: 'tester', message: 'Run the tests' })
+    await until(() => h.sent.length === 2)
+    const tester = h.created[1]!.id
+    // Not a thread: nobody's install asks
+    expect([threadWaitsOn('parent'), threadWaitsOn(reviewer), threadWaitsOn(tester)]).toEqual([false, false, false])
+    setThreadReportCallbacks('parent', {} as never)
+    try {
+      expect([threadWaitsOn('parent'), threadWaitsOn(reviewer), threadWaitsOn(tester), threadWaitsOn('someone-else')]).toEqual([true, true, true, false])
+      // Once the thread no longer waits for them, they are on their own again
+      stopDelegationsOf(h.sm, 'parent')
+      await until(() => pendingDelegationsOf('parent').length === 0)
+      expect(threadWaitsOn(reviewer)).toBe(false)
+    } finally {
+      setThreadReportCallbacks('parent', undefined)
+      stopDelegationsOf(h.sm, reviewer)
+    }
   })
 
   it('tells each chat up the chain when a sub-task prompt is shown or closed', async () => {

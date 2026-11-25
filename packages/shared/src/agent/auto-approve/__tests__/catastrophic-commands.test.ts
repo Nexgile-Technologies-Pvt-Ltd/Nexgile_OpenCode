@@ -373,6 +373,13 @@ describe('detectCatastrophicCommand flags', () => {
   it('reads `~` against the real home directory when none is given', () => {
     expect(detectCatastrophicCommand('rm -rf ~', { cwd: '/srv/app' })).toBeDefined();
   });
+
+  it('reads a glob set JavaScript cannot read without throwing', () => {
+    // `[z-a]` and `[data-task-id]` hold a range out of order
+    expect(() => detectCatastrophicCommand('rm -rf /home/[z-a]*', LINUX)).not.toThrow();
+    expect(() => detectCatastrophicCommand('rm -rf ~/[data-task-id]', LINUX)).not.toThrow();
+    expect(detectCatastrophicCommand('rm -rf build/[tasks-api]', LINUX)).toBeUndefined();
+  });
 });
 
 describe('detectCatastrophicCommand leaves alone', () => {

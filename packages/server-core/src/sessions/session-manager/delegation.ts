@@ -15,7 +15,7 @@
  * - Pure rules and texts: `@nexgile/shared/modes` (`modes/delegation.ts`).
  */
 
-import { clampPermissionMode, getPermissionMode, setDelegatedCompletionCallbacks, setDelegatedTurnCap } from '@nexgile/shared/agent'
+import { clampPermissionMode, getPermissionMode, isThreadSession, setDelegatedCompletionCallbacks, setDelegatedTurnCap } from '@nexgile/shared/agent'
 import {
   ATTEMPT_COMPLETION_ACK,
   ATTEMPT_COMPLETION_NUDGE,
@@ -153,6 +153,15 @@ export function delegatorsOf(childId: string): string[] {
     wave = next
   }
   return out
+}
+
+/**
+ * Whether a project's thread waits on this session: it is the thread, or a sub-task the thread
+ * waits for, at any depth. Its prompts then show on the thread (THR-22), so an install it runs
+ * can ask the person there (`GuardedModeCheck.asksBeforeInstalls`).
+ */
+export function threadWaitsOn(sessionId: string): boolean {
+  return isThreadSession(sessionId) || delegatorsOf(sessionId).some(id => isThreadSession(id))
 }
 
 /**
