@@ -99,7 +99,9 @@ import { shellWordToPath } from './folder-scope.ts';
 import { threadMergeRefusal } from '../../threads/pr-watch.ts';
 import { getSessionScopedToolCallbacks, getThreadApprovals, getThreadFolderAccess, getThreadMergeGrant, isDelegatedTurnCapReached, isThreadSession } from '../session-scoped-tool-callback-registry.ts';
 import { TURN_CAP_TOOL_REFUSAL } from '../../modes/delegated-agent.ts';
-import { threadApprovalRules, threadAutoModeRefusal, threadBackgroundRefusal } from './thread-approval-rules.ts';
+import { threadApprovalRules, threadBackgroundRefusal } from './thread-approval-rules.ts';
+import { threadOwnCleanup } from './thread-own-cleanup.ts';
+import { resolveConfigDir } from '../../config/paths.ts';
 import { threadFolderRefusal } from '../../threads/folders.ts';
 import { mcpServerNamesOf } from '../../sources/server-names.ts';
 import { resolveNexgileProjectRoot } from '../../nexgile-project/paths.ts';
@@ -803,11 +805,8 @@ export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult
   if (isDevServerToolName(ctx.toolName)) return checkDevServerCall(ctx);
   if (isRunJourneysToolName(ctx.toolName)) return checkRunJourneysCall(ctx);
   const result = runChecks(ctx);
-  // THR-22: a thread in auto mode is never left waiting on the person for an approval.
-  if (result.type === 'prompt' && isThreadSession(ctx.sessionId)) {
-    const refused = threadAutoModeRefusal(getThreadApprovals(ctx.sessionId), ctx.permissionMode, result.description || `${ctx.toolName} needs an approval`);
-    if (refused) return refused;
-  }
+  // #342: a thread in auto mode asks the person what it would ask in a chat (Needs you, Approve or
+  // Deny); it is no longer refused at once.
   if (result.type !== 'prompt' || result.promptType === 'admin_approval') return result;
   return withPromptOptions(result, ctx);
 }
@@ -1434,7 +1433,16 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   });
   const protectedLeftToMode = alwaysAsk?.kind === 'protected_path'
     && (effectivePermissionMode === 'guarded' || effectivePermissionMode === 'allow-all');
-  if (alwaysAsk && !protectedLeftToMode) {
+  // #347: a thread deleting only what it made itself (untracked files in its own worktree, its own
+  // temp files) is not asked; the line is still checked below like any other.
+  const ownCleanup = alwaysAsk?.kind === 'deletion' && effectivePermissionMode !== 'safe'
+    && (toolName === 'Bash' || toolName === 'Monitor') && isThreadSession(sessionId)
+    && threadOwnCleanup(String(input.command ?? ''), getThreadApprovals(sessionId), {
+      workingDirectory: workingDirectory ?? workspaceRootPath,
+      protectedFolders: [resolveConfigDir(), workspaceRootPath],
+    });
+  if (ownCleanup) onDebug?.(`Always-ask (deletion) skipped: the thread deletes only what it made (${toolName})`);
+  if (alwaysAsk && !protectedLeftToMode && !ownCleanup) {
     if (effectivePermissionMode === 'safe') {
       const reason = alwaysAskBlockReason(alwaysAsk, PERMISSION_MODE_CONFIG.safe.displayName);
       onDebug?.(`Always-ask (${alwaysAsk.kind}) blocked in Explore: ${toolName}`);

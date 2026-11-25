@@ -9,6 +9,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
+import { getThreadReportCallbacks } from '@nexgile/shared/agent'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -249,6 +250,7 @@ describe('the PR card', () => {
     const started = get(project.slug, th.id)
     commitAndPush(started)
     github.open(started.branch!)
+    await getThreadReportCallbacks('s1')!.report({ outcome: 'finished', summary: 'Opened PR #1.', did: '' })
     sessions.end('s1', 'Opened PR #1.')
     await runner.settled()
     const offers = () => readProjectChat(root, project.slug).filter(e => e.kind === 'event' && e.event === 'insights_offer')

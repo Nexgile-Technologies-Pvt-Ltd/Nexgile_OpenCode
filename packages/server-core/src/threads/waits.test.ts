@@ -61,6 +61,11 @@ class FakeSessions {
   end(sessionId: string, finalText = 'Done.', reason: SessionCompletionEvent['reason'] = 'complete') {
     for (const l of [...this.complete]) l({ sessionId, workspaceId: 'ws', reason, finalText })
   }
+  /** A turn that reports Finished with `report_to_project`, then ends (one with no report is Blocked, #343). */
+  async finish(sessionId: string, finalText = 'Done.') {
+    await getThreadReportCallbacks(sessionId)!.report({ outcome: 'finished', summary: finalText, did: '' })
+    this.end(sessionId, finalText)
+  }
   last(sessionId: string): string {
     return this.sent.get(sessionId)?.at(-1) ?? ''
   }
@@ -174,8 +179,8 @@ describe('waits between threads', () => {
     commit(get(project.slug, a.id), 'api.ts', 'api\n')
     commit(get(project.slug, b.id), 'docs.md', 'docs\n')
     const c = add(project.slug, 'Release', { waitsFor: [a.id, b.id] })
-    sessions.end(get(project.slug, a.id).sessionId!)
-    sessions.end(get(project.slug, b.id).sessionId!)
+    await sessions.finish(get(project.slug, a.id).sessionId!)
+    await sessions.finish(get(project.slug, b.id).sessionId!)
     await runner.schedule('ws', project.id)
     const started = get(project.slug, c.id)
     expect(started.startedFrom).toEqual([get(project.slug, a.id).branch!, get(project.slug, b.id).branch!])
@@ -190,8 +195,8 @@ describe('waits between threads', () => {
     commit(get(project.slug, x.id), 'app.ts', 'export const a = "left"\n')
     commit(get(project.slug, y.id), 'app.ts', 'export const a = "right"\n')
     const z = add(project.slug, 'Both', { waitsFor: [x.id, y.id] })
-    sessions.end(get(project.slug, x.id).sessionId!)
-    sessions.end(get(project.slug, y.id).sessionId!)
+    await sessions.finish(get(project.slug, x.id).sessionId!)
+    await sessions.finish(get(project.slug, y.id).sessionId!)
     await runner.schedule('ws', project.id)
     const refused = get(project.slug, z.id)
     expect(threadState(refused)).toBe('failed')
@@ -394,7 +399,7 @@ describe('messages between threads', () => {
     expect((await send(a, b.id, 'The endpoint is  /items.')).message).toContain('a moment ago')
 
     const sessionA = get(project.slug, a.id).sessionId!
-    sessions.end(sessionA)
+    await sessions.finish(sessionA)
     await runner.schedule('ws', project.id)
     const sessionB = get(project.slug, b.id).sessionId!
     expect(sessions.sent.get(sessionB)![0]).toContain(`A message from the thread "Items API" (id ${a.id})`)
@@ -443,7 +448,7 @@ describe('what threads that wait hear', () => {
     const b = add(project.slug, 'Items UI', { waitsFor: [a.id] })
     await runner.schedule('ws', project.id)
     const sessionA = get(project.slug, a.id).sessionId!
-    sessions.end(sessionA, 'API done.')
+    await sessions.finish(sessionA, 'API done.')
     await runner.schedule('ws', project.id)
     const sessionB = get(project.slug, b.id).sessionId!
     // A's first report started B: nothing more is said about it.
@@ -460,7 +465,7 @@ describe('what threads that wait hear', () => {
     expect(events.filter(e => e.type === 'waiter_not_running')).toEqual([])
 
     // B finished: A's next report does not run it; it waits in B's inbox, and the coordinator is told.
-    sessions.end(sessionB, 'UI done.')
+    await sessions.finish(sessionB, 'UI done.')
     const sentToB = sessions.sent.get(sessionB)!.length
     await runner.sendFromPerson('ws', project.id, a.id, 'And negative prices.')
     sessions.end(sessionA, 'Negative prices too.')
@@ -481,7 +486,7 @@ describe('what threads that wait hear', () => {
     const a = add(project.slug, 'Items API')
     const done = add(project.slug, 'Schema')
     await runner.schedule('ws', project.id)
-    sessions.end(get(project.slug, done.id).sessionId!, 'Schema done.')
+    await sessions.finish(get(project.slug, done.id).sessionId!, 'Schema done.')
     const c = add(project.slug, 'Items UI', { waitsFor: [a.id, done.id] })
     runner.waitStarted('ws', project.id, c)
     await Promise.resolve()

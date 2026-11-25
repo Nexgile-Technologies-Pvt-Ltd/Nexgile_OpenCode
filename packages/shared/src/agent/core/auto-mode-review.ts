@@ -29,6 +29,11 @@ export interface AutoModeHost {
   history(): {
     userTurns: Array<{ text: string; from: 'user' | 'agent_instruction' }>;
     priorToolCalls: Array<{ name: string; input: unknown }>;
+    /**
+     * The person's own request the task started from, when the task's opening instruction is an
+     * agent's (a project thread started by the coordinator, #341): shown first, as `root_user`.
+     */
+    rootRequest?: string;
   };
   /** One request to the reviewer model. */
   ask(systemPrompt: string, prompt: string, signal: AbortSignal): Promise<string>;

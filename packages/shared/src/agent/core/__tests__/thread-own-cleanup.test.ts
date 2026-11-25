@@ -1,0 +1,192 @@
+/**
+ * #347: a thread deletes what it made itself (build output and scratch files in its own worktree,
+ * its own files in the OS temp folder) without an ask; anything else still asks.
+ */
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { threadOwnCleanup } from '../thread-own-cleanup.ts';
+import { cleanupModeState, initializeModeState } from '../../mode-manager.ts';
+import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts';
+import { permissionsConfigCache } from '../../permissions-config.ts';
+import { setThreadApprovals, setThreadReportCallbacks } from '../../session-scoped-tool-callback-registry.ts';
+import { addTrustedFolder, removeTrustedFolder } from '../../../config/trusted-folders.ts';
+
+let worktree: string;
+let outside: string;
+let configDir: string;
+let since: number;
+const originalConfigDir = process.env.NEXGILE_CONFIG_DIR;
+
+function git(...args: string[]): void {
+  execFileSync('git', ['-C', worktree, ...args], { stdio: 'ignore' });
+}
+
+beforeEach(() => {
+  since = Date.now() - 1_000;
+  worktree = realpathSync(mkdtempSync(join(tmpdir(), 'own-cleanup-worktree-')));
+  outside = realpathSync(mkdtempSync(join(tmpdir(), 'own-cleanup-outside-')));
+  configDir = realpathSync(mkdtempSync(join(tmpdir(), 'own-cleanup-config-')));
+  git('init', '-q');
+  git('config', 'user.email', 'test@example.com');
+  git('config', 'user.name', 'Test');
+  mkdirSync(join(worktree, 'src'));
+  writeFileSync(join(worktree, 'src', 'main.go'), 'package main\n');
+  writeFileSync(join(worktree, 'README.md'), '# app\n');
+  git('add', '.');
+  git('commit', '-qm', 'base');
+  // Made by the thread since: build output and a scratch file.
+  mkdirSync(join(worktree, 'bin'));
+  writeFileSync(join(worktree, 'bin', 'app'), 'binary');
+  writeFileSync(join(worktree, 'src', 'scratch.txt'), 'notes');
+});
+
+afterEach(() => {
+  for (const dir of [worktree, outside, configDir]) rmSync(dir, { recursive: true, force: true });
+});
+
+const ctx = (workingDirectory = worktree) => ({ workingDirectory, protectedFolders: [configDir] });
+const grant = () => ({ worktree, since });
+
+describe('threadOwnCleanup: files in its own worktree', () => {
+  it('deletes build output and scratch files git does not track', () => {
+    expect(threadOwnCleanup('rm -rf bin', grant(), ctx())).toBe(true);
+    expect(threadOwnCleanup('rm bin/app src/scratch.txt', grant(), ctx())).toBe(true);
+    expect(threadOwnCleanup(`rm -f ${join(worktree, 'bin', 'app')}`, grant(), ctx('/'))).toBe(true);
+    // Already gone: nothing to lose.
+    expect(threadOwnCleanup('rm -f coverage.out', grant(), ctx())).toBe(true);
+  });
+
+  it('asks for a tracked file, a folder holding one, its root and .git', () => {
+    expect(threadOwnCleanup('rm README.md', grant(), ctx())).toBe(false);
+    expect(threadOwnCleanup('rm -rf src', grant(), ctx())).toBe(false);
+    expect(threadOwnCleanup('rm -rf .', grant(), ctx())).toBe(false);
+    expect(threadOwnCleanup(`rm -rf ${worktree}`, grant(), ctx('/'))).toBe(false);
+    expect(threadOwnCleanup('rm -rf .git', grant(), ctx())).toBe(false);
+    expect(threadOwnCleanup('rm -rf bin README.md', grant(), ctx())).toBe(false);
+  });
+
+  it('asks when the line does not name its files, or runs as another user', () => {
+    for (const command of ['rm -rf bin/*', 'rm -rf $OUT', 'rm -rf `pwd`/bin', 'git clean -fdx', 'echo bin | xargs rm -rf', 'sudo rm -rf bin', 'rm -rf ~/bin']) {
+      expect({ command, own: threadOwnCleanup(command, grant(), ctx()) }).toEqual({ command, own: false });
+    }
+  });
+
+  it('asks for a link, even one inside the worktree', () => {
+    symlinkSync('/etc', join(worktree, 'link'));
+    expect(threadOwnCleanup('rm -rf link', grant(), ctx())).toBe(false);
+    expect(threadOwnCleanup('rm -rf link/hosts', grant(), ctx())).toBe(false);
+  });
+
+  it('reads a relative path from every folder the line changes to, and asks for one it cannot follow', () => {
+    expect(threadOwnCleanup(`cd ${worktree} && rm -rf bin`, grant(), ctx())).toBe(true);
+    expect(threadOwnCleanup('cd /etc && rm -rf bin', grant(), ctx())).toBe(false);
+    // A temp folder of before the thread: its bin is not the thread's.
+    mkdirSync(join(outside, 'bin'));
+    expect(threadOwnCleanup(`cd ${outside} && rm -rf bin`, { worktree, since: Date.now() + 60_000 }, ctx())).toBe(false);
+    expect(threadOwnCleanup('cd src && rm scratch.txt', grant(), ctx())).toBe(false);
+    expect(threadOwnCleanup('cd - && rm -rf bin', grant(), ctx())).toBe(false);
+  });
+
+  it('asks for anything outside the worktree that is not a temp file of its own', () => {
+    expect(threadOwnCleanup('rm -rf /etc/hosts', grant(), ctx())).toBe(false);
+    expect(threadOwnCleanup(`rm -rf ${join(homedir(), 'nexgile-own-cleanup-missing')}`, grant(), ctx())).toBe(false);
+    expect(threadOwnCleanup('rm -rf ../../usr', grant(), ctx())).toBe(false);
+  });
+});
+
+describe('threadOwnCleanup: its own files in the temp folder', () => {
+  it('deletes a file or folder made since the thread was', () => {
+    const dir = join(outside, 'scratch');
+    mkdirSync(dir);
+    writeFileSync(join(dir, 'script.py'), 'print(1)');
+    expect(threadOwnCleanup(`rm ${join(dir, 'script.py')}`, grant(), ctx())).toBe(true);
+    expect(threadOwnCleanup(`rm -rf ${dir}`, grant(), ctx())).toBe(true);
+    expect(threadOwnCleanup(`rm -rf ${join(outside, 'gone')}`, grant(), ctx())).toBe(true);
+  });
+
+  it('asks for a temp file made before the thread was', () => {
+    writeFileSync(join(outside, 'old.txt'), 'x');
+    expect(threadOwnCleanup(`rm ${join(outside, 'old.txt')}`, { worktree, since: Date.now() + 60_000 }, ctx())).toBe(false);
+    expect(threadOwnCleanup(`rm -rf ${outside}`, { worktree, since: Date.now() + 60_000 }, ctx())).toBe(false);
+  });
+
+  it('asks for the temp folder itself, the app\'s folders and a grant with no start time', () => {
+    expect(threadOwnCleanup(`rm -rf ${tmpdir()}`, grant(), ctx())).toBe(false);
+    writeFileSync(join(configDir, 'config.json'), '{}');
+    expect(threadOwnCleanup(`rm -rf ${configDir}`, grant(), ctx())).toBe(false);
+    expect(threadOwnCleanup(`rm -f ${join(configDir, 'config.json')}`, grant(), ctx())).toBe(false);
+    writeFileSync(join(outside, 'new.txt'), 'x');
+    expect(threadOwnCleanup(`rm ${join(outside, 'new.txt')}`, { worktree }, ctx())).toBe(false);
+  });
+
+  it('asks for a temp folder holding a link', () => {
+    const dir = join(outside, 'with-link');
+    mkdirSync(dir);
+    symlinkSync('/etc', join(dir, 'etc'));
+    // The link itself is made since: rm removes the link, not /etc. Its folder is still its own.
+    expect(threadOwnCleanup(`rm -rf ${dir}`, grant(), ctx())).toBe(true);
+    expect(threadOwnCleanup(`rm -rf ${join(dir, 'etc')}`, grant(), ctx())).toBe(false);
+  });
+});
+
+describe('threadOwnCleanup: no grant', () => {
+  it('decides nothing without a worktree or start time', () => {
+    expect(threadOwnCleanup('rm -rf bin', undefined, ctx())).toBe(false);
+    expect(threadOwnCleanup('rm -rf bin', {}, ctx())).toBe(false);
+    expect(threadOwnCleanup('ls', grant(), ctx())).toBe(false);
+  });
+});
+
+describe('A thread deletes its own files without an ask (pre-tool-use step 5h)', () => {
+  const THREAD = 'own-cleanup-thread';
+  const OTHER = 'own-cleanup-chat';
+  beforeEach(() => {
+    mkdirSync(join(configDir, 'permissions'), { recursive: true });
+    writeFileSync(join(configDir, 'permissions', 'default.json'), JSON.stringify({ version: '2026-09-27', allowedBashPatterns: [], allowedMcpPatterns: [], allowedApiEndpoints: [], allowedWritePaths: [], rules: [] }));
+    process.env.NEXGILE_CONFIG_DIR = configDir;
+    permissionsConfigCache.clear();
+    addTrustedFolder(worktree);
+    setThreadReportCallbacks(THREAD, { report: async () => ({ message: 'ok' }) } as never);
+  });
+  afterEach(() => {
+    if (originalConfigDir === undefined) delete process.env.NEXGILE_CONFIG_DIR;
+    else process.env.NEXGILE_CONFIG_DIR = originalConfigDir;
+    permissionsConfigCache.clear();
+    removeTrustedFolder(worktree);
+    setThreadReportCallbacks(THREAD, undefined);
+    setThreadApprovals(THREAD, undefined);
+    cleanupModeState(THREAD);
+    cleanupModeState(OTHER);
+  });
+  const bash = (sessionId: string, command: string, permissionMode: PreToolUseInput['permissionMode']): PreToolUseInput => ({
+    toolName: 'Bash',
+    input: { command },
+    sessionId,
+    permissionMode,
+    workspaceRootPath: configDir,
+    workspaceId: 'ws',
+    workingDirectory: worktree,
+    activeSourceSlugs: [],
+    allSourceSlugs: [],
+    hasSourceActivation: false,
+    permissionManager: { isCommandWhitelisted: () => false, getBaseCommand: (c: string) => c, isDomainWhitelisted: () => false },
+  });
+
+  it('skips the permanent-deletion ask for its own build output, in auto mode and in Bypass', () => {
+    for (const mode of ['guarded', 'allow-all'] as const) {
+      initializeModeState(THREAD, mode);
+      setThreadApprovals(THREAD, { folder: worktree, edits: true, commands: [], autoMode: true, worktree, since });
+      expect({ mode, type: runPreToolUseChecks(bash(THREAD, 'rm -rf bin', mode)).type }).toEqual({ mode, type: 'allow' });
+      // A file git tracks still asks.
+      expect({ mode, type: runPreToolUseChecks(bash(THREAD, 'rm README.md', mode)).type }).toEqual({ mode, type: 'prompt' });
+    }
+  });
+
+  it('still asks in any chat that is not a thread', () => {
+    initializeModeState(OTHER, 'allow-all');
+    expect(runPreToolUseChecks(bash(OTHER, 'rm -rf bin', 'allow-all')).type).toBe('prompt');
+  });
+});
