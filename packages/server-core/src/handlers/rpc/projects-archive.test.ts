@@ -5,6 +5,9 @@ import { join } from 'path'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { createProject, loadProject, updateProject, addProjectContextUrl } from '@nexgile/shared/projects'
+import { writeThreadsIndex } from '@nexgile/shared/threads'
+import type { ThreadRecord } from '@nexgile/shared/threads/types'
+import { createSession, loadSession } from '@nexgile/shared/sessions'
 import type { RpcServer, HandlerFn, RequestContext } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { registerProjectsHandlers } from './projects'
@@ -18,7 +21,41 @@ const WORKSPACE_ID = 'ws-prj04-test'
 const configFile = join(CONFIG_DIR, 'config.json')
 let savedConfig: string | null = null
 
-function harness() {
+/** In-memory sessions as SessionManager keeps them: what the delete reads, deletes and unlinks. */
+interface FakeSession { id: string; projectId?: string; parentSessionId?: string; hidden?: boolean; modeSlug?: string }
+function fakeSessionManager(sessions: FakeSession[], opts: { failDelete?: string } = {}) {
+  const live = new Map(sessions.map(s => [s.id, { ...s }]))
+  const deleted: string[] = []
+  const unlinked: string[] = []
+  const manager = {
+    async waitForSessionsLoaded() {},
+    getSessions: (workspaceId?: string) => {
+      expect(workspaceId).toBe(WORKSPACE_ID)
+      return [...live.values()]
+    },
+    async deleteSession(id: string) {
+      if (id === opts.failDelete) throw new Error('disk full')
+      live.delete(id)
+      deleted.push(id)
+    },
+    async setSessionProjectId(id: string, projectId: string | null) {
+      const s = live.get(id)
+      if (s) s.projectId = projectId ?? undefined
+      unlinked.push(id)
+    },
+  }
+  return { manager: manager as unknown as HandlerDeps['sessionManager'], live, deleted, unlinked }
+}
+
+const AT = '2026-11-25T10:00:00.000Z'
+function thread(id: string, sessionId?: string): ThreadRecord {
+  return {
+    id, title: `Thread ${id}`, task: 'Do it', createdAt: AT, folder: '/repo', isolation: 'worktree',
+    waitsFor: [], doneWhen: [], labels: [], ...(sessionId ? { sessionId } : {}),
+  } as ThreadRecord
+}
+
+function harness(sessionManager: HandlerDeps['sessionManager'] = {} as HandlerDeps['sessionManager']) {
   const handlers = new Map<string, HandlerFn>()
   const pushes: string[] = []
   const server: RpcServer = {
@@ -30,7 +67,7 @@ function harness() {
   }
   const noop = () => {}
   const deps = {
-    sessionManager: {} as HandlerDeps['sessionManager'],
+    sessionManager,
     oauthFlowStore: {} as HandlerDeps['oauthFlowStore'],
     platform: {
       appRootPath: '/', resourcesPath: '/', isPackaged: false, appVersion: '0.0.0-test', isDebugMode: true,
@@ -174,5 +211,94 @@ describe('project archive, unarchive and delete (PRJ-04)', () => {
     await call(RPC_CHANNELS.projects.UNARCHIVE, WORKSPACE_ID, project.slug)
     await call(RPC_CHANNELS.projects.UNARCHIVE, WORKSPACE_ID, project.slug)
     expect(loadProject(root, project.slug)!.config.archivedAt).toBeUndefined()
+  })
+
+  // Workstream recents fix: a deleted workstream takes its threads' and coordinator's chats with it
+  // (nothing else would list them), and its other chats are unlinked in memory as well as on disk.
+  describe('the chats of a deleted workstream', () => {
+    function seedThreads(project: { slug: string }, threads: ThreadRecord[], coordinatorSessionId?: string) {
+      writeThreadsIndex(root, project.slug, { version: 1, threads, ...(coordinatorSessionId ? { coordinatorSessionId } : {}) } as Parameters<typeof writeThreadsIndex>[2])
+    }
+
+    it('deletes thread chats, their helper chats and the coordinator chats, and unlinks the rest', async () => {
+      const { project, other } = seed()
+      seedThreads(project, [thread('t1', 's-thread-1'), thread('t2', 's-thread-2'), thread('t3')], 's-coord')
+      const fake = fakeSessionManager([
+        { id: 's-thread-1', projectId: project.id },
+        { id: 's-helper', parentSessionId: 's-thread-1' },
+        { id: 's-helper-child', parentSessionId: 's-helper' },
+        { id: 's-thread-2', projectId: project.id },
+        { id: 's-coord', projectId: project.id, hidden: true, modeSlug: 'coordinator' },
+        // A coordinator chat an earlier Restart left behind
+        { id: 's-coord-old', projectId: project.id, hidden: true, modeSlug: 'coordinator' },
+        // A plain chat moved into the workstream, and a chat it started
+        { id: 's-plain', projectId: project.id },
+        { id: 's-plain-child', parentSessionId: 's-plain' },
+        // A hidden chat of the workstream that is not a coordinator
+        { id: 's-hidden-other', projectId: project.id, hidden: true, modeSlug: 'chat' },
+        // Another workstream's chat and a chat of none
+        { id: 's-other', projectId: other.id },
+        { id: 's-loose' },
+      ])
+      const { call } = harness(fake.manager)
+
+      await call(RPC_CHANNELS.projects.DELETE, WORKSPACE_ID, project.slug)
+
+      // Children before their parents
+      expect(fake.deleted.indexOf('s-helper-child')).toBeLessThan(fake.deleted.indexOf('s-helper'))
+      expect(fake.deleted.indexOf('s-helper')).toBeLessThan(fake.deleted.indexOf('s-thread-1'))
+      expect([...fake.deleted].sort()).toEqual(['s-coord', 's-coord-old', 's-helper', 's-helper-child', 's-thread-1', 's-thread-2'])
+      expect(fake.unlinked.sort()).toEqual(['s-hidden-other', 's-plain'])
+      expect([...fake.live.keys()].sort()).toEqual(['s-hidden-other', 's-loose', 's-other', 's-plain', 's-plain-child'])
+      expect(fake.live.get('s-plain')!.projectId).toBeUndefined()
+      expect(fake.live.get('s-other')!.projectId).toBe(other.id)
+      expect(loadProject(root, project.slug)).toBeNull()
+    })
+
+    it('deletes the coordinator chat of a workstream that has no thread yet', async () => {
+      const { project } = seed()
+      seedThreads(project, [], 's-coord')
+      const fake = fakeSessionManager([
+        { id: 's-coord', projectId: project.id, hidden: true, modeSlug: 'coordinator' },
+        { id: 's-plain', projectId: project.id },
+      ])
+      const { call } = harness(fake.manager)
+      await call(RPC_CHANNELS.projects.DELETE, WORKSPACE_ID, project.slug)
+      expect(fake.deleted).toEqual(['s-coord'])
+      expect(fake.unlinked).toEqual(['s-plain'])
+    })
+
+    it('without threads deletes no chat and unlinks the workstream\'s chats', async () => {
+      const { project } = seed()
+      const fake = fakeSessionManager([{ id: 's-plain', projectId: project.id }, { id: 's-loose' }])
+      const { call } = harness(fake.manager)
+      await call(RPC_CHANNELS.projects.DELETE, WORKSPACE_ID, project.slug)
+      expect(fake.deleted).toEqual([])
+      expect(fake.unlinked).toEqual(['s-plain'])
+    })
+
+    it('a chat that cannot be deleted does not stop the delete, and is unlinked instead', async () => {
+      const { project } = seed()
+      seedThreads(project, [thread('t1', 's-thread-1'), thread('t2', 's-thread-2')])
+      const fake = fakeSessionManager([
+        { id: 's-thread-1', projectId: project.id },
+        { id: 's-thread-2', projectId: project.id },
+      ], { failDelete: 's-thread-1' })
+      const { call } = harness(fake.manager)
+      await call(RPC_CHANNELS.projects.DELETE, WORKSPACE_ID, project.slug)
+      expect(fake.deleted).toEqual(['s-thread-2'])
+      expect(fake.unlinked).toEqual(['s-thread-1'])
+      expect(fake.live.get('s-thread-1')!.projectId).toBeUndefined()
+    })
+
+    it('unlinks on disk a chat of the workstream that is not loaded', async () => {
+      const { project } = seed()
+      const stored = await createSession(root, { projectId: project.id })
+      expect(loadSession(root, stored.id)?.projectId).toBe(project.id)
+      const fake = fakeSessionManager([])
+      const { call } = harness(fake.manager)
+      await call(RPC_CHANNELS.projects.DELETE, WORKSPACE_ID, project.slug)
+      expect(loadSession(root, stored.id)?.projectId).toBeUndefined()
+    })
   })
 })

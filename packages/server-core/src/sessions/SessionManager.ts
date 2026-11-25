@@ -96,6 +96,8 @@ import * as hookConfirm from './session-manager/hook-confirm'
 import * as skillProposals from './session-manager/skill-proposals'
 import * as promptSuggestions from './session-manager/prompt-suggestions'
 import * as eventStream from './session-manager/event-stream'
+import { waitedSubtasksOf } from './session-manager/delegation'
+import type { PendingPermissionAsk } from '../handlers/session-manager-interface'
 import * as transfer from './session-manager/transfer'
 import * as computerUse from './session-manager/computer-use'
 import * as mcpElicitation from './session-manager/mcp-elicitation'
@@ -1142,15 +1144,31 @@ export class SessionManager implements ISessionManager {
     return false
   }
 
-  /** THR-22: the session's unanswered permission prompts, oldest first (a thread's asks). */
-  pendingPermissionAsks(sessionId: string): Array<{ requestId: string; type?: string; toolName?: string; command?: string; description?: string; alwaysAsk?: string; at?: string }> {
-    const asks: Array<{ requestId: string; type?: string; toolName?: string; command?: string; description?: string; alwaysAsk?: string; at?: string }> = []
+  /**
+   * THR-22: the session's unanswered permission prompts, oldest first (a thread's asks). With
+   * `subtasks`, also those of the sub-tasks it waits for (new_task, new_parallel_tasks, message_task,
+   * and theirs in turn), each with the sub-task's `sessionId` and mode: their prompts hold up its
+   * turn just as its own do, and only the sub-task's session can take the answer.
+   */
+  pendingPermissionAsks(sessionId: string, options?: { subtasks?: boolean }): PendingPermissionAsk[] {
+    const asks: PendingPermissionAsk[] = this.ownPermissionAsks(sessionId)
+    if (options?.subtasks) {
+      for (const subtask of waitedSubtasksOf(sessionId)) {
+        const mode = subtask.modeName ?? subtask.modeSlug
+        for (const ask of this.ownPermissionAsks(subtask.sessionId)) asks.push({ ...ask, sessionId: subtask.sessionId, subtask: mode })
+      }
+    }
+    return asks.sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''))
+  }
+
+  private ownPermissionAsks(sessionId: string): PendingPermissionAsk[] {
+    const asks: PendingPermissionAsk[] = []
     for (const [requestId, request] of this.pendingPermissionRequests) {
       if (request.sessionId !== sessionId) continue
       asks.push({ requestId, type: request.type, toolName: request.toolName, command: request.command, description: request.description, alwaysAsk: request.alwaysAsk, at: request.at })
     }
     asks.push(...computerUse.pendingComputerUseAsks.call(this, sessionId))
-    return asks.sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''))
+    return asks
   }
 
   onSessionActivity(sessionId: string, listener: (event?: SessionActivityEvent) => void): () => void {

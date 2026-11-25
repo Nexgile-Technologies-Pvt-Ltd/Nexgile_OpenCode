@@ -7,11 +7,15 @@
  * - A command listed under Thread approvals (Project settings) runs without asking.
  * - A thread that puts a question to the person shows a question card (Suggested answers, Your
  *   answer, Send) under Needs you; the answer reaches the thread and it goes on.
+ * - A sub-task the thread delegated with new_task (a Reviewer) that asks to run a command: the
+ *   thread waits on it, so the ask is the thread's, under Needs you, saying the sub-task asked;
+ *   Approve reaches the sub-task, which goes on, and the thread reports. Before, the thread stayed
+ *   Working while the Reviewer waited on a prompt only its own hidden chat showed.
  *
  * The fake model plays the coordinator (it starts a thread per request) and each thread: it runs
  * one shell command in the project's folder, then reports.
  */
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
@@ -25,6 +29,37 @@ const THREADS: Record<string, { request: string; command: string }> = {
   'Run checks': { request: 'Check the app', command: "printf 'approved\\n' > approved.txt" },
   'Touch file': { request: 'Touch the file', command: 'touch listed.txt' },
   'Pick provider': { request: 'Set up payments', command: '' },
+  'Review change': { request: 'Review the change', command: '' },
+  'Review and tidy': { request: 'Review and tidy', command: '' },
+}
+
+/** The Reviewer sub-task "Review change" delegates: it writes its notes with one shell command, then hands back its verdict. */
+const REVIEWER_COMMAND = "printf 'looks good\\n' > review-notes.txt"
+/** In auto mode it removes a file the thread did not make: a permanent deletion, which always asks. */
+const REVIEWER_DELETE = 'rm old-notes.txt'
+
+function reviewerSubtask(body: any, bash: string | undefined, complete: string): FakeTurn | undefined {
+  const all = ((body.messages ?? []) as any[]).map(m => messageText(m)).join('\n')
+  if (!all.includes('Review the change in this folder')) return undefined
+  const tools = ((body.messages ?? []) as any[]).filter(m => m.role === 'tool')
+  const command = all.includes('remove old-notes.txt') ? REVIEWER_DELETE : REVIEWER_COMMAND
+  if (lastMessageRole(body) === 'user' && bash && tools.length === 0) return { toolCalls: [{ name: bash, arguments: { command } }] }
+  if (lastMessageRole(body) === 'tool' && tools.length === 1) return { toolCalls: [{ name: complete, arguments: { result: 'Verdict: approve. Notes in review-notes.txt.' } }] }
+  return { content: 'Done.' }
+}
+
+/** "Review change": it delegates the review to a Reviewer sub-task, then reports its verdict. */
+function delegatingThread(body: any, report: string, newTask: string): FakeTurn {
+  const tools = ((body.messages ?? []) as any[]).filter(m => m.role === 'tool')
+  const role = lastMessageRole(body)
+  const tidy = ((body.messages ?? []) as any[]).map(m => messageText(m)).join('\n').includes('"Review and tidy"')
+  const message = tidy ? 'Review the change in this folder, and remove old-notes.txt.' : 'Review the change in this folder and write your notes.'
+  if (role === 'user' && tools.length === 0) return { toolCalls: [{ name: newTask, arguments: { mode: 'reviewer', message } }] }
+  if (role === 'tool' && tools.length === 1) {
+    const result = messageText(tools[0]).slice(0, 300)
+    return { toolCalls: [{ name: report, arguments: { outcome: 'finished', summary: 'Reviewed by a Reviewer sub-task.', did: `Delegated the review. ${result}` } }] }
+  }
+  return { content: 'Reported.' }
 }
 
 /** The thread that asks the person which provider to use, then reports what they answered. */
@@ -58,6 +93,8 @@ function thread(body: any, report: string, bash: string | undefined): FakeTurn |
   const brief = lastUserText(body)
   const all = ((body.messages ?? []) as any[]).map(m => messageText(m)).join('\n')
   if (all.includes('"Pick provider"')) return askingThread(body, report)
+  const newTask = offeredToolName(body, /new_task$/)
+  if ((all.includes('"Review change"') || all.includes('"Review and tidy"')) && newTask) return delegatingThread(body, report, newTask)
   const title = Object.keys(THREADS).find(t => brief.includes(`"${t}"`))
   if (!title) return undefined
   const role = lastMessageRole(body)
@@ -78,6 +115,8 @@ test.beforeEach(async () => {
       if (startThread) return coordinator(body, startThread)
       const report = offeredToolName(body, /report_to_project$/)
       if (report) return thread(body, report, offeredToolName(body, /^bash$/i))
+      const complete = offeredToolName(body, /attempt_completion$/)
+      if (complete) return reviewerSubtask(body, offeredToolName(body, /^bash$/i), complete)
       return undefined
     },
   })
@@ -100,7 +139,7 @@ async function screenshot(window: Page, name: string): Promise<void> {
 const card = (window: Page, title: string) => window.locator('[data-chat-kind="thread-card"]').filter({ hasText: title })
 const reportUnder = (window: Page, title: string) => card(window, title).locator('xpath=following-sibling::li[1]')
 
-async function openProject(app: ElectronApplication, window: Page, home: string): Promise<{ folder: string; projectSlug: string }> {
+async function openProject(app: ElectronApplication, window: Page, home: string, options: { autoMode?: boolean } = {}): Promise<{ folder: string; projectSlug: string }> {
   await completeOnboardingWithFakeLlm(window, llm)
   await window.evaluate(async () => {
     const api = (window as unknown as { electronAPI: any }).electronAPI
@@ -121,15 +160,15 @@ async function openProject(app: ElectronApplication, window: Page, home: string)
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
-  const projectSlug = await window.evaluate(async () => {
+  const projectSlug = await window.evaluate(async (autoMode) => {
     const api = (window as unknown as { electronAPI: any }).electronAPI
     const [workspace] = await api.getWorkspaces()
     const projects = await api.getProjects(workspace.id)
     const slug = projects[0].config.slug as string
-    // Threads ask as the person's own settings say (Ask), and list one command they may run.
-    await api.threads.updateProjectSettings(workspace.id, slug, { approvals: { autoMode: false, commands: ['touch listed.txt'] } })
+    // Threads ask as the person's own settings say (Ask) unless a test turns auto mode on, and list one command they may run.
+    await api.threads.updateProjectSettings(workspace.id, slug, { approvals: { autoMode, commands: ['touch listed.txt'] } })
     return slug
-  })
+  }, options.autoMode ?? false)
 
   return { folder, projectSlug }
 }
@@ -242,5 +281,75 @@ test('a thread that asks the person a question shows Suggested answers, Your ans
     return state.threads.find((t: { title: string }) => t.title === 'Pick provider').lastReport.report.summary
   })
   expect(answered).toBe('Using PayPal.')
+  expect(pageErrors).toEqual([])
+})
+
+test("a sub-task's ask shows on its thread under Needs you, and Approve reaches the sub-task (THR-22)", async ({ launch, profile }) => {
+  test.setTimeout(240_000)
+  const { app, window, pageErrors } = await launch()
+  const { folder } = await openProject(app, window, profile.home)
+
+  const input = window.getByTestId('project-chat-input')
+  await input.fill('Review the change, please.')
+  await input.press('Enter')
+  const cardAsks = card(window, 'Review change').getByTestId('thread-ask')
+
+  // In Ask, the delegation itself is the thread's own ask
+  await expect(cardAsks.first().getByTestId('thread-ask-line')).toContainText('Approve:', { timeout: 60_000 })
+  await expect(cardAsks.first().getByTestId('thread-ask-subtask')).toHaveCount(0)
+  await cardAsks.first().getByRole('button', { name: 'Approve', exact: true }).click()
+
+  // The Reviewer asks to run its command: the thread waits on it, so it is the thread's ask
+  const subtaskAsk = cardAsks.filter({ has: window.getByTestId('thread-ask-subtask') })
+  await expect(subtaskAsk).toHaveCount(1, { timeout: 60_000 })
+  await expect(subtaskAsk.getByTestId('thread-ask-line')).toHaveText(`Approve: run ${REVIEWER_COMMAND}`)
+  await expect(subtaskAsk.getByTestId('thread-ask-subtask')).toHaveText('Asked by its Reviewer sub-task, which the thread waits for')
+  expect(existsSync(join(folder, 'review-notes.txt'))).toBe(false)
+
+  await card(window, 'Review change').getByTestId('thread-card-open').click()
+  const pane = window.getByTestId('thread-pane')
+  await expect(pane.locator('[data-thread-state]').first()).toHaveText('Needs you')
+  await expect(pane.getByTestId('thread-ask-subtask')).toHaveText('Asked by its Reviewer sub-task, which the thread waits for')
+  await screenshot(window, 'thr22-6-subtask-ask-pane')
+
+  // The Threads panel lists it under Waiting on you
+  await closeProjectPanel(window)
+  await openProjectPanel(window, 'threads')
+  const row = window.locator('[data-overview-group="waiting"]').locator('li[data-thread-id]').filter({ hasText: 'Review change' })
+  await expect(row).toHaveAttribute('data-thread-state', 'needs_you')
+  await screenshot(window, 'thr22-7-subtask-ask-row')
+
+  // Approve: the sub-task runs its command, hands back its verdict, and the thread reports
+  await row.getByTestId('thread-ask').getByRole('button', { name: 'Approve', exact: true }).click()
+  await expect(window.getByTestId('threads-panel').locator('li[data-thread-id]').filter({ hasText: 'Review change' })).toHaveAttribute('data-thread-state', 'finished', { timeout: 60_000 })
+  await expect.poll(() => existsSync(join(folder, 'review-notes.txt'))).toBe(true)
+  await closeProjectPanel(window)
+  await expect(reportUnder(window, 'Review change')).toHaveAttribute('data-outcome', 'finished')
+  await expect(card(window, 'Review change').getByTestId('thread-ask')).toHaveCount(0)
+  expect(pageErrors).toEqual([])
+})
+
+test("in auto mode, a sub-task's ask the screen leaves with the person shows on its thread, and Approve reaches it (THR-22)", async ({ launch, profile }) => {
+  test.setTimeout(240_000)
+  const { app, window, pageErrors } = await launch()
+  const { folder } = await openProject(app, window, profile.home, { autoMode: true })
+  writeFileSync(join(folder, 'old-notes.txt'), 'old\n')
+
+  const input = window.getByTestId('project-chat-input')
+  await input.fill('Review and tidy, please.')
+  await input.press('Enter')
+  // A thread in auto mode delegates at once; its Reviewer's deletion asks the person
+  const ask = card(window, 'Review and tidy').getByTestId('thread-ask')
+  await expect(ask).toHaveCount(1, { timeout: 60_000 })
+  await expect(ask.getByTestId('thread-ask-line')).toHaveText(`Approve: run ${REVIEWER_DELETE}`)
+  await expect(ask.getByTestId('thread-ask-subtask')).toHaveText('Asked by its Reviewer sub-task, which the thread waits for')
+  await expect(card(window, 'Review and tidy').locator('[data-thread-state]').first()).toHaveText('Needs you')
+  expect(existsSync(join(folder, 'old-notes.txt'))).toBe(true)
+  await screenshot(window, 'thr22-8-subtask-ask-auto-mode')
+
+  await ask.getByRole('button', { name: 'Approve', exact: true }).click()
+  await expect(reportUnder(window, 'Review and tidy')).toHaveAttribute('data-outcome', 'finished', { timeout: 60_000 })
+  expect(existsSync(join(folder, 'old-notes.txt'))).toBe(false)
+  await expect(card(window, 'Review and tidy').getByTestId('thread-ask')).toHaveCount(0)
   expect(pageErrors).toEqual([])
 })

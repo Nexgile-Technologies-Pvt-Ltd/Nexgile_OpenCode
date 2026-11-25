@@ -21,22 +21,21 @@ describe('project archive rules (PRJ-04)', () => {
     expect(canDeleteProject(archived)).toBe(false)
   })
 
-  it('counts what a delete removes and which sessions are unlinked', () => {
+  it('counts what a delete removes', () => {
     const p = project('p', { contextUrls: [{ id: 'u1', url: 'https://a', addedAt: 1 }, { id: 'u2', url: 'https://b', addedAt: 1 }] })
     const summary = summarizeProjectDelete(p, {
       fileCount: 3,
       automations: [{ projectId: 'p' }, { projectId: 'other' }, {}],
-      sessions: [{ projectId: 'p' }, { projectId: 'p' }, { projectId: 'x' }, {}],
     })
-    expect(summary).toEqual({ files: 3, links: 2, scheduledTasks: 1, secrets: 0, sessions: 2 })
+    expect(summary).toEqual({ files: 3, links: 2, scheduledTasks: 1, secrets: 0 })
   })
 
   it('counts the environment secrets a delete removes (PRJ-07)', () => {
     const p = project('p', { environment: { secretNames: ['API_TOKEN', 'DB_PASSWORD'] } })
-    expect(summarizeProjectDelete(p, { fileCount: 0, automations: [], sessions: [] }).secrets).toBe(2)
+    expect(summarizeProjectDelete(p, { fileCount: 0, automations: [] }).secrets).toBe(2)
   })
 
   it('keeps the file count unknown while it loads', () => {
-    expect(summarizeProjectDelete(project('p'), { fileCount: null, automations: [], sessions: [] }).files).toBeNull()
+    expect(summarizeProjectDelete(project('p'), { fileCount: null, automations: [] }).files).toBeNull()
   })
 })
