@@ -29,11 +29,17 @@ export interface SectionProps extends Omit<HTMLAttributes<HTMLElement>, 'title'>
     description?: ReactNode;
     /** Centre the heading. */
     center?: boolean;
+    /** Buttons or a badge beside the heading (below it when centred), as `Card`'s `actions`. */
+    actions?: ReactNode;
     /** The width of what is inside, as `Container`'s; `full` for edge to edge (no side margins). */
     width?: 'default' | 'narrow' | 'wide' | 'full';
 }
-/** A band of the page with room above and below, an optional heading, and its content at the page's width. */
-export declare function Section({ tone, tight, eyebrow, title, description, center, width, className, children, ...rest }: SectionProps): import("react/jsx-runtime").JSX.Element;
+/**
+ * A band of the page with room above and below, an optional heading, and its content at the page's
+ * width. `actions` sit at the right of the heading, wrapping below it on a narrow screen; with
+ * `center` they go under the heading, centred.
+ */
+export declare function Section({ tone, tight, eyebrow, title, description, center, actions, width, className, children, ...rest }: SectionProps): import("react/jsx-runtime").JSX.Element;
 export interface GridProps extends HTMLAttributes<HTMLDivElement> {
     /** A fixed number of columns: 2 at most under 900 px, 1 under 560 px. */
     cols?: number;

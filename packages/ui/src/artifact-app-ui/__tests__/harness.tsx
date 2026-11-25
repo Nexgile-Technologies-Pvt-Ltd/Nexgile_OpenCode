@@ -134,6 +134,22 @@ const scenarios: Record<string, () => ReactNode> = {
       <p>Body</p>
     </Section>
   ),
+  SectionActions: () => (
+    <>
+      <Section id="beside" title="Habits" actions={<Button>Add habit</Button>}>
+        <p>Body</p>
+      </Section>
+      <Section id="centred" center title="Plans" actions={<Badge tone="good">New</Badge>}>
+        <p>Body</p>
+      </Section>
+      <Section id="alone" actions={<Button>Only actions</Button>}>
+        <p>Body</p>
+      </Section>
+      <Section id="none" title="No actions" actions={false}>
+        <p>Body</p>
+      </Section>
+    </>
+  ),
   Grid: () => (
     <>
       <Grid id="fixed" cols={4} gap={3}>

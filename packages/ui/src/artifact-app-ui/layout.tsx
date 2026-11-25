@@ -29,22 +29,38 @@ export interface SectionProps extends Omit<HTMLAttributes<HTMLElement>, 'title'>
   description?: ReactNode
   /** Centre the heading. */
   center?: boolean
+  /** Buttons or a badge beside the heading (below it when centred), as `Card`'s `actions`. */
+  actions?: ReactNode
   /** The width of what is inside, as `Container`'s; `full` for edge to edge (no side margins). */
   width?: 'default' | 'narrow' | 'wide' | 'full'
 }
 
-/** A band of the page with room above and below, an optional heading, and its content at the page's width. */
-export function Section({ tone, tight, eyebrow, title, description, center, width = 'default', className, children, ...rest }: SectionProps) {
-  const head = eyebrow !== undefined || title !== undefined || description !== undefined
+/**
+ * A band of the page with room above and below, an optional heading, and its content at the page's
+ * width. `actions` sit at the right of the heading, wrapping below it on a narrow screen; with
+ * `center` they go under the heading, centred.
+ */
+export function Section({ tone, tight, eyebrow, title, description, center, actions, width = 'default', className, children, ...rest }: SectionProps) {
+  // #339: apps write `actions` here as on `Card`; before this prop it fell through to the <section>
+  const hasActions = actions !== undefined && actions !== null && actions !== false
+  const text = eyebrow !== undefined || title !== undefined || description !== undefined
+  const bar = hasActions && !center
+  const heading = text || (hasActions && center) ? (
+    <div className={cx('ui-section-head', center && 'ui-section-head--center')} style={bar ? { marginBottom: 0 } : undefined}>
+      {eyebrow !== undefined ? <p className="ui-eyebrow">{eyebrow}</p> : null}
+      {title !== undefined ? <h2 className="ui-h2">{title}</h2> : null}
+      {description !== undefined ? <p className="ui-lead">{description}</p> : null}
+      {hasActions && center ? <div className="ui-row ui-section-actions">{actions}</div> : null}
+    </div>
+  ) : null
   const inner = (
     <>
-      {head ? (
-        <div className={cx('ui-section-head', center && 'ui-section-head--center')}>
-          {eyebrow !== undefined ? <p className="ui-eyebrow">{eyebrow}</p> : null}
-          {title !== undefined ? <h2 className="ui-h2">{title}</h2> : null}
-          {description !== undefined ? <p className="ui-lead">{description}</p> : null}
+      {bar ? (
+        <div className="ui-row ui-row--between ui-section-bar" style={{ alignItems: 'flex-end', marginBottom: 'var(--space-6)' }}>
+          {heading ?? <div />}
+          <div className="ui-row ui-section-actions">{actions}</div>
         </div>
-      ) : null}
+      ) : heading}
       {children}
     </>
   )

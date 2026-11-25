@@ -216,6 +216,41 @@ describe('ProjectCoordinator', () => {
     expect(orderProjectChat(chat).map(e => e.id)).toEqual([message.id, chat[1]!.id])
   })
 
+  it('says what a thread its folder holds back waits for, never that it starts by itself (#337)', async () => {
+    const results: Array<{ state: string; message: string }> = []
+    const run = async (coord: ProjectCoordinator, project: { slug: string; id: string }, mode?: string) => {
+      sessions.script = async (_wake, sessionId) => {
+        results.push(await coord.toolCallbacksFor(sessionId)!.startThread({ title: 'Make the booking app', task: `Make a class booking app artifact (${results.length}).`, ...(mode ? { mode } : {}) }))
+        return { text: COORDINATOR_NO_REPLY }
+      }
+      coord.postMessage('ws', project.slug, `Make an app ${results.length}`)
+      await coord.idle('ws', project.id)
+    }
+    // No folder: a Code thread waits for one; a Chat thread runs without
+    const noFolder = newProject({ workingDirectory: undefined })
+    await run(coordinator, noFolder)
+    await run(coordinator, noFolder, 'chat')
+    // A folder not trusted yet
+    const untrusted = new ProjectCoordinator(
+      { sessions: sessions.api, settings: () => settings, changed: () => {}, isFolderTrusted: () => false },
+      (_ws, slug) => loadProject(root, slug) ?? loadProjectById(root, slug)!,
+    )
+    const withFolder = createProject(root, { name: 'Gym', workingDirectory: folder })
+    await run(untrusted, withFolder)
+    // A trusted folder: only a place holds it
+    const trusted = createProject(root, { name: 'Club', workingDirectory: folder })
+    await run(coordinator, trusted)
+
+    expect(results.map(r => r.state)).toEqual(['queued', 'queued', 'queued', 'queued'])
+    expect(results[0]!.message).toContain('is Queued and cannot start: this project has no folder')
+    expect(results[0]!.message).toContain('Do not tell the person it starts by itself')
+    expect(results[0]!.message).toContain('create_artifact')
+    expect(results[0]!.message).not.toContain('starts by itself when it gets a place')
+    expect(results[1]!.message).toBe('Thread "Make the booking app" is Queued: it starts by itself when it gets a place.')
+    expect(results[2]!.message).toContain('the project\'s folder is not trusted yet')
+    expect(results[3]!.message).toBe('Thread "Make the booking app" is Queued: it starts by itself when it gets a place.')
+  })
+
   it('refuses the same start_thread again within 15 minutes (a turn cut off by the app closing came back)', async () => {
     const project = newProject()
     let refusal = ''
