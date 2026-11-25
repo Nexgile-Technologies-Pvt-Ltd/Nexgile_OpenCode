@@ -5,6 +5,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   NEVER_AUTO_CATEGORIES,
   NEVER_AUTO_CATEGORY_WORDS,
+  installsSoftware,
   neverAutoCategory,
   type NeverAutoAction,
   type NeverAutoCategory,
@@ -1050,5 +1051,86 @@ describe('the plain actions', () => {
     for (const words of Object.values(NEVER_AUTO_CATEGORY_WORDS)) {
       expect(words.trim()).not.toBe('');
     }
+  });
+});
+
+/**
+ * `installsSoftware`: what a project thread's auto mode leaves with the person (a runtime, an SDK or
+ * a system package put on the computer), as opposed to a project's own dependencies, which the
+ * reviewer still decides. Live, PHP missing: `apt-get install php8.3-cli php8.3-sqlite3`.
+ */
+describe('installsSoftware', () => {
+  const installs: Array<[string, NeverAutoContext]> = [
+    ['apt-get install -y php8.3-cli php8.3-sqlite3 2>&1 | tail -20', LINUX],
+    ['DEBIAN_FRONTEND=noninteractive apt-get install -y -q php-cli php-sqlite3 >/tmp/apt.log 2>&1', LINUX],
+    ['cd /home/me/app && apt-get update && apt-get install -y php', LINUX],
+    ['sudo apt install php8.3-cli', LINUX],
+    ['bash -c "dnf install -y php-cli"', LINUX],
+    ['yum install golang', LINUX],
+    ['apk add php83', LINUX],
+    ['pacman -S --noconfirm go', LINUX],
+    ['snap install go --classic', LINUX],
+    ['dpkg -i php8.3-cli.deb', LINUX],
+    ['rpm -ivh php-cli.rpm', LINUX],
+    ['brew install php', MACOS],
+    ['asdf install ruby 3.3.0', MACOS],
+    ['rbenv install 3.3.6', MACOS],
+    ['pyenv install 3.12.4', LINUX],
+    ['nvm install 20', LINUX],
+    ['rustup toolchain install stable', LINUX],
+    ['uv python install 3.12', LINUX],
+    ['sdk install java 21-tem', LINUX],
+    // Live: a thread installed Elixir with apt, then again with Nix, and nobody was asked
+    ['export DEBIAN_FRONTEND=noninteractive; (apt-get update -qq && apt-get install -y -qq elixir 2>&1 | tail -5) || (sudo apt-get install -y elixir)', LINUX],
+    ['export PATH=/nix/var/nix/profiles/default/bin:$PATH; timeout 900 nix profile install nixpkgs#elixir 2>&1 | tail -8', LINUX],
+    ['nix-env -iA nixpkgs.php', LINUX],
+    ['port install php83', MACOS],
+    ['flatpak install flathub org.example.App', LINUX],
+    ['winget install GoLang.Go', WINDOWS],
+    ['choco install php -y', WINDOWS],
+    ['scoop install php', WINDOWS],
+  ];
+  const doesNot: Array<[string, NeverAutoContext]> = [
+    ['npm install express', LINUX],
+    ['npm ci', LINUX],
+    ['pip install -r requirements.txt', LINUX],
+    ['pip install flask', LINUX],
+    ['composer install', LINUX],
+    ['composer require slim/slim', LINUX],
+    ['go get github.com/x/y', LINUX],
+    ['go mod download', LINUX],
+    ['bundle install', MACOS],
+    ['cargo add serde', LINUX],
+    ['dotnet add package xunit', WINDOWS],
+    ['apt-get download php8.3-cli', LINUX],
+    ['apt-get install -s php8.3-cli', LINUX],
+    ['brew install --dry-run php', MACOS],
+    ['apt-cache policy php8.3-cli', LINUX],
+    ['apt list --installed', LINUX],
+    ['dpkg -l | grep php', LINUX],
+    ['dpkg-deb -x php.deb /tmp/root', LINUX],
+    ['rpm -qi php-cli', LINUX],
+    ['brew list', MACOS],
+    ['asdf list', MACOS],
+    ['nvm use 20', LINUX],
+    ['nix profile list', LINUX],
+    ['nix-env -q', LINUX],
+    ['port installed', MACOS],
+    ['echo apt-get install php', LINUX],
+    ['php -v', LINUX],
+  ];
+
+  it.each(installs)('%s installs software', (command, ctx) => {
+    expect(installsSoftware(command, ctx)).toBe(true);
+  });
+
+  it.each(doesNot)('%s does not', (command, ctx) => {
+    expect(installsSoftware(command, ctx)).toBe(false);
+  });
+
+  it('leaves the never-auto categories as they were', () => {
+    expect(neverAutoCategory({ kind: 'command', command: 'apt-get install -y php' }, LINUX)).toBe('package_install');
+    expect(neverAutoCategory({ kind: 'command', command: 'asdf install ruby 3.3.0' }, LINUX)).toBeUndefined();
+    expect(neverAutoCategory({ kind: 'command', command: 'npm install express' }, LINUX)).toBe('package_install');
   });
 });

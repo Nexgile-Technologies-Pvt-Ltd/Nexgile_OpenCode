@@ -878,6 +878,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     managed.agent.guardedModeCheck = {
       reviewer: buildAutoModeHost(managed),
       isAttended: () => isAttendedSession(managed),
+      // A project thread's install of a runtime or system package asks the person, never the reviewer
+      asksBeforeInstalls: () => isThreadSession(managed.id),
     }
     // Subagent model choice (decision model, toggle `subagentModels`): the Claude agent asks it
     // for Agent calls that name no model; no answer leaves the Settings default in charge.

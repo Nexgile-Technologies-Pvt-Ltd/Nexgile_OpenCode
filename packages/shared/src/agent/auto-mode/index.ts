@@ -9,7 +9,7 @@
  * not code in this repository.
  */
 
-export { NEVER_AUTO_CATEGORIES, NEVER_AUTO_CATEGORY_WORDS, neverAutoCategory } from './never-auto.ts';
+export { NEVER_AUTO_CATEGORIES, NEVER_AUTO_CATEGORY_WORDS, installsSoftware, neverAutoCategory } from './never-auto.ts';
 export type { NeverAutoAction, NeverAutoCategory, NeverAutoContext } from './never-auto.ts';
 
 export { isArbitraryExecutionPrefix, isArbitraryExecutionShellRule, isCriticalPathRemoval } from './grants.ts';
