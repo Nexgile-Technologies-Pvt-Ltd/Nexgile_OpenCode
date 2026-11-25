@@ -95,6 +95,7 @@ import { CompactSessionListFilter } from "./CompactSessionListFilter"
 import type { ChatDisplayHandle } from "./ChatDisplay"
 import type { SidebarItem as SidebarNavItem } from "./LeftSidebar"
 import { SidebarPane, type SidebarNavRow } from "./SidebarPane"
+import { useOpenSessionInWorkstream } from "@/components/projects/threads/useOpenSessionInWorkstream"
 import { SidebarHistory, buildHistory, historyBuildOptions, DEFAULT_HISTORY_VIEW, HISTORY_PINNED_GROUP, historySessionItemId, historyProjectItemId, type HistorySessionActions, type HistoryViewOptions } from "./SidebarHistory"
 import { SidebarCustomizeMenu, SidebarMoreMenu } from "./SidebarNavMenus"
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher"
@@ -1506,6 +1507,10 @@ function AppShellContent({
   const activeSessionMetas = useMemo(() => {
     return workspaceSessionMetas.filter(s => !s.isArchived)
   }, [workspaceSessionMetas])
+
+  // Search opens a thread's chat in its workstream's thread pane, any other session as a chat
+  const sessionProjectIdOf = useCallback((sessionId: string) => sessionMetaMap.get(sessionId)?.projectId, [sessionMetaMap])
+  const openSessionFromSearch = useOpenSessionInWorkstream({ workspaceId: activeWorkspaceId, projects, threadsEnabled, projectIdOf: sessionProjectIdOf })
 
   const refreshWorkspaceUnreadMap = useCallback(async () => {
     try {
@@ -3413,7 +3418,7 @@ function AppShellContent({
         artifacts={allArtifacts}
         automations={automations}
         hasPendingPrompt={hasPendingPrompt}
-        onOpenSession={(sessionId) => navigate(routes.view.allSessions(sessionId))}
+        onOpenSession={(sessionId) => { void openSessionFromSearch(sessionId) }}
         onOpenProject={(projectSlug) => navigate(routes.view.projects(projectSlug))}
         onOpenPage={(pageSlug) => navigate(routes.view.pages(pageSlug))}
         onOpenArtifact={(artifactId, beside) => (beside ? openArtifactBeside({ id: artifactId }) : navigate(routes.view.artifacts(artifactId)))}
