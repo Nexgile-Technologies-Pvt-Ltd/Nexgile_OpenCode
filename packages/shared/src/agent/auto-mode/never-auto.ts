@@ -217,12 +217,18 @@ export function neverAutoCategory(action: NeverAutoAction, ctx: NeverAutoContext
  * project and its lock file.
  *
  * A project thread's auto mode leaves such a command with the person (`guarded-mode.ts`): a
- * missing runtime then gets their Approve or Deny instead of a reviewer's guess.
+ * missing runtime then gets their Approve or Deny instead of a reviewer's guess. It never
+ * throws: a command it cannot read counts as no install, and the reviewer decides it as before
+ * (a throw there left the thread's tool call waiting for an answer that never came).
  */
 export function installsSoftware(command: string, ctx: NeverAutoContext): boolean {
-  const reader = new Reader(ctx);
-  reader.command(command, new Set());
-  return reader.installsSoftware;
+  try {
+    const reader = new Reader(ctx);
+    reader.command(command, new Set());
+    return reader.installsSoftware;
+  } catch {
+    return false;
+  }
 }
 
 /** A space-separated list, for the tables below. */

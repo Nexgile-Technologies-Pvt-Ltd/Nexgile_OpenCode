@@ -1128,6 +1128,18 @@ describe('installsSoftware', () => {
     expect(installsSoftware(command, ctx)).toBe(false);
   });
 
+  // Live: a glob set JavaScript cannot read (`[data-task-id]`, a range out of order) threw out of
+  // the reading, and the thread's tool call waited for an answer that never came
+  it('reads a command with a set JavaScript cannot read, and never throws', () => {
+    const commit = "git commit -q -F - <<'EOF'\nAdd the task page\n\nRows carry [data-task-id] for the tests.\nEOF";
+    const log = `python3 - <<'PY'\nerror_log('[tasks-api] ' . $e->getMessage());\nPY`;
+    expect(() => installsSoftware(commit, LINUX)).not.toThrow();
+    expect(installsSoftware(commit, LINUX)).toBe(false);
+    expect(installsSoftware(log, LINUX)).toBe(false);
+    expect(installsSoftware("grep -n '[data-task-id]' public/app.js && apt-get install -y php-cli", LINUX)).toBe(true);
+    expect(() => neverAutoCategory({ kind: 'command', command: commit }, LINUX)).not.toThrow();
+  });
+
   it('leaves the never-auto categories as they were', () => {
     expect(neverAutoCategory({ kind: 'command', command: 'apt-get install -y php' }, LINUX)).toBe('package_install');
     expect(neverAutoCategory({ kind: 'command', command: 'asdf install ruby 3.3.0' }, LINUX)).toBeUndefined();
