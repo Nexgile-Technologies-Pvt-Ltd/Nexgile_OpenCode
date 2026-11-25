@@ -1,0 +1,177 @@
+/**
+ * #347: a thread deleting what it made itself, without an ask.
+ *
+ * Permanent deletion is in the always-ask class (`always-ask.ts`), so in a thread every `rm` asked
+ * the person, or, while threads ran in auto mode, was refused, including the binary `go build`
+ * had just written into the thread's own worktree and a script it wrote to /tmp a minute before.
+ * A shell deletion of a thread's session skips that ask when every file it names is the thread's
+ * own:
+ *
+ * - inside the thread's own worktree (never its root, never `.git`), with no file git tracks at
+ *   or under it: a new worktree holds only tracked files, so anything else was made since it was
+ *   made, by the thread (build output, caches, its scratch files);
+ * - or inside the OS temp folder (`os.tmpdir()`, and `/tmp` off Windows; never the app's own
+ *   folders, the workspace or the worktree), a regular file or folder made after the thread was
+ *   (a folder: every entry, at most `TEMP_ENTRIES_MAX`), or no longer there.
+ *
+ * Anything else still asks: a glob or variable, a deletion the line does not name the files of
+ * (`git clean`, `xargs rm`, inline code), one run as another user, a link, a file git tracks, a
+ * folder change the check cannot follow. The command is still checked as any other call is (rules,
+ * auto mode's reviewer).
+ */
+
+import { execFileSync } from 'node:child_process';
+import { lstatSync, readdirSync, realpathSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { shellDeletionTargets } from './always-ask.ts';
+import { shellPathToNative } from './shell-commands.ts';
+
+/** What a thread's own cleanup is judged against (from its Thread approvals grant). */
+export interface ThreadOwnCleanupGrant {
+  /** The thread's own worktree (its root), when it works in one. */
+  worktree?: string;
+  /** When the thread was made (ms): a temp file made since is its own. */
+  since?: number;
+}
+
+export interface ThreadOwnCleanupContext {
+  /** Where the line runs (the session's working directory). */
+  workingDirectory: string;
+  /** Folders a cleanup never reaches into or contains (the app's config folder, the workspace). */
+  protectedFolders: readonly string[];
+}
+
+/** The OS temp folders: the app's (`os.tmpdir()`) and, off Windows, `/tmp`, which commands name by itself. */
+function tempFolders(): string[] {
+  return [...new Set([real(tmpdir()), ...(process.platform === 'win32' ? [] : [real('/tmp')])])];
+}
+
+/** At most this many entries of a temp folder are looked at; a bigger one asks. */
+const TEMP_ENTRIES_MAX = 2_000;
+
+function real(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
+}
+
+function strictlyInside(base: string, target: string): boolean {
+  const rel = relative(base, target);
+  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
+}
+
+function insideOrSame(base: string, target: string): boolean {
+  const rel = relative(base, target);
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+}
+
+/** The target with its folder's links resolved (the last part kept: `rm` removes a link, not what it points at). */
+function realTarget(target: string): string {
+  return join(real(dirname(target)), target.slice(dirname(target).length + 1));
+}
+
+function expandHome(word: string): string {
+  if (word === '~') return homedir();
+  if (word.startsWith('~/')) return join(homedir(), word.slice(2));
+  return word;
+}
+
+/** Nothing git tracks at or under `target` (inside `worktree`). False when git cannot say. */
+function untracked(worktree: string, target: string): boolean {
+  try {
+    const out = execFileSync('git', ['-C', worktree, 'ls-files', '-z', '--', relative(worktree, target) || '.'], { encoding: 'utf8', timeout: 5_000, stdio: ['ignore', 'pipe', 'ignore'] });
+    return out.length === 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Made after `since`: a missing file, or a file or folder whose every entry was. Links are never. */
+function madeSince(target: string, since: number): boolean {
+  let stat;
+  try {
+    stat = lstatSync(target);
+  } catch {
+    return true;
+  }
+  const made = (s: { birthtimeMs: number; mtimeMs: number }) => (s.birthtimeMs > 0 ? s.birthtimeMs : s.mtimeMs) >= since;
+  if (stat.isSymbolicLink() || !made(stat)) return false;
+  if (!stat.isDirectory()) return stat.isFile();
+  const queue = [target];
+  let seen = 0;
+  while (queue.length) {
+    const dir = queue.shift()!;
+    let names: string[];
+    try {
+      names = readdirSync(dir);
+    } catch {
+      return false;
+    }
+    for (const name of names) {
+      if (++seen > TEMP_ENTRIES_MAX) return false;
+      const path = join(dir, name);
+      let entry;
+      try {
+        entry = lstatSync(path);
+      } catch {
+        return false;
+      }
+      if (!made(entry)) return false;
+      if (entry.isDirectory()) queue.push(path);
+      else if (!entry.isFile() && !entry.isSymbolicLink()) return false;
+    }
+  }
+  return true;
+}
+
+function ownTarget(target: string, grant: ThreadOwnCleanupGrant, ctx: ThreadOwnCleanupContext): boolean {
+  const path = realTarget(target);
+  try {
+    if (lstatSync(path).isSymbolicLink()) return false;
+  } catch {
+    // Not there: nothing to lose, but it must still be one of the places below.
+  }
+  if (path.split(/[\\/]+/).includes('.git')) return false;
+  if (grant.worktree) {
+    const worktree = real(grant.worktree);
+    if (insideOrSame(path, worktree) && !strictlyInside(worktree, path)) return false;
+    if (strictlyInside(worktree, path)) return untracked(worktree, path);
+  }
+  if (grant.since === undefined) return false;
+  if (!tempFolders().some(temp => strictlyInside(temp, path))) return false;
+  const guarded = [...ctx.protectedFolders, ...(grant.worktree ? [grant.worktree] : [])].map(real);
+  if (guarded.some(folder => insideOrSame(folder, path) || insideOrSame(path, folder))) return false;
+  return madeSince(path, grant.since);
+}
+
+/**
+ * Whether a thread's shell line deletes only files it made itself (see the module comment), so
+ * its permanent-deletion ask is skipped. Never throws.
+ */
+export function threadOwnCleanup(command: string, grant: ThreadOwnCleanupGrant | undefined, ctx: ThreadOwnCleanupContext): boolean {
+  if (!grant || (!grant.worktree && grant.since === undefined)) return false;
+  try {
+    const found = shellDeletionTargets(command);
+    if (!found || found.opaque || found.words.length === 0) return false;
+    // A relative path is read from where the line runs, and from each folder it changes to: a
+    // `cd` may run inside a subshell, so the check does not know which one `rm` sees, and every
+    // reading must be the thread's own. A folder change it cannot follow asks.
+    const bases = [ctx.workingDirectory];
+    for (const args of found.folderChanges) {
+      const to = args[0] ? shellPathToNative(expandHome(args[0])) : '';
+      if (!to || !isAbsolute(to)) return false;
+      bases.push(to);
+    }
+    for (const word of found.words) {
+      const native = shellPathToNative(expandHome(word));
+      const targets = isAbsolute(native) ? [resolve(native)] : bases.map(base => resolve(base, native));
+      if (!targets.every(target => ownTarget(target, grant, ctx))) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}

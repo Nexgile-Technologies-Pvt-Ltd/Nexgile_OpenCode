@@ -13,6 +13,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { getThreadReportCallbacks } from '@nexgile/shared/agent'
 import { createProject, loadProject, loadProjectById, type LoadedProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { threadState, withoutRewoundReports } from '@nexgile/shared/threads/state'
@@ -171,6 +172,7 @@ async function twoTurns(isolation: ThreadRecord['isolation'] = 'worktree'): Prom
   writeFileSync(join(place, 'app.ts'), 'export const a = 2\n')
   sh(place, ['commit', '-qam', 'one'])
   writeFileSync(join(place, 'draft.ts'), 'first draft\n')
+  await getThreadReportCallbacks(started.sessionId!)!.report({ outcome: 'finished', summary: 'Made it two.', did: '' })
   sessions.end(started.sessionId!)
   await runner.settled()
   await Bun.sleep(5)
@@ -182,6 +184,7 @@ async function twoTurns(isolation: ThreadRecord['isolation'] = 'worktree'): Prom
   writeFileSync(join(place, 'app.ts'), 'export const a = 33\n')
   writeFileSync(join(place, 'later.ts'), 'from the second turn\n')
   rmSync(join(place, 'draft.ts'))
+  await getThreadReportCallbacks(started.sessionId!)!.report({ outcome: 'finished', summary: 'Made it three.', did: '' })
   sessions.end(started.sessionId!, 'complete', 'Made it three.')
   await runner.settled()
   const second = sessions.messages.get(started.sessionId!)!.filter(m => m.role === 'user')[1]!.id

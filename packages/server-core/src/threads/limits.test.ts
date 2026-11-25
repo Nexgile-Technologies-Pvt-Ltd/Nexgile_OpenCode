@@ -19,6 +19,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { getThreadReportCallbacks } from '@nexgile/shared/agent'
 import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
 import { createProject, loadWorkspaceProjects } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
@@ -217,6 +218,7 @@ describe('Trying again', () => {
       await until(() => sessions.sentTo(sessionId).filter(s => s.hidden).length === i)
     }
     expect(sessions.sentTo(sessionId).at(-1)!.text).toContain('rate or usage limit')
+    await getThreadReportCallbacks(sessionId)!.report({ outcome: 'finished', summary: 'Done.', did: '' })
     sessions.end(sessionId, 'complete', 'Done.')
     const done = record(project.slug, th.id)
     expect(threadState(done)).toBe('finished')

@@ -41,6 +41,9 @@ export {
   getThreadApprovals,
   setThreadFolderAccess,
   getThreadFolderAccess,
+  setThreadReviewRequest,
+  getThreadReviewRequest,
+  type ThreadReviewRequest,
   // Types
   type SessionScopedToolCallbacks,
   type BrowserPaneFns,

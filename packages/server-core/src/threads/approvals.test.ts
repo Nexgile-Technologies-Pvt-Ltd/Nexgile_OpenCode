@@ -187,13 +187,14 @@ describe('approvals from threads', () => {
   it('gives its session the Thread approvals of the project as they are when it starts', async () => {
     await startOne({ approvals: { edits: true, commands: ['npm test'], pushOwnBranch: true } })
     // Not in git: no branch of its own, so no push rule.
-    // Threads run in auto mode is on by default: what would ask the person is refused instead.
-    expect(getThreadApprovals('s1')).toEqual({ folder, edits: true, commands: ['npm test'], autoMode: true })
+    // Threads run in auto mode is on by default: what would ask the person is screened first.
+    // #347: with edits, when it was made: its own temp files it deletes without an ask.
+    expect(getThreadApprovals('s1')).toEqual({ folder, edits: true, commands: ['npm test'], autoMode: true, since: expect.any(Number) })
   })
 
   it('lets threads edit files inside their own folder, in auto mode, unless those are turned off', async () => {
     await startOne()
-    expect(getThreadApprovals('s1')).toEqual({ folder, edits: true, commands: [], autoMode: true })
+    expect(getThreadApprovals('s1')).toEqual({ folder, edits: true, commands: [], autoMode: true, since: expect.any(Number) })
   })
 
   it('gives only auto mode while Thread approvals allows nothing else', async () => {

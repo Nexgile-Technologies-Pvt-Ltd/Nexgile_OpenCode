@@ -173,11 +173,14 @@ async function finish(sessionId: string, extra: Record<string, unknown> = {}) {
 describe('a thread that finishes with nothing left', () => {
   it('is resolved by itself, its worktree removed; one with a change stays for review', async () => {
     const project = createProject(root, { name: 'Shop', workingDirectory: folder })
-    const [quiet, changed] = await startThreads(project.id, [
-      { title: 'Explain checkout', task: 'Say how checkout works.' },
+    const [quiet, changed, claimed] = await startThreads(project.id, [
+      // A mode that changes no file: nothing to review.
+      { title: 'Review checkout', task: 'Say what is wrong with checkout.', mode: 'reviewer' },
       { title: 'Add a footer', task: 'Add a footer.' },
+      // #344: a Code thread that says it finished but changed nothing: flagged, and it stays.
+      { title: 'Add a header', task: 'Add a header.' },
     ])
-    await until(() => !!record(project.slug, quiet!).sessionId && !!record(project.slug, changed!).sessionId)
+    await until(() => [quiet, changed, claimed].every(id => !!record(project.slug, id!).sessionId))
     const quietThread = record(project.slug, quiet!)
     const changedThread = record(project.slug, changed!)
     expect(quietThread.worktree).toBeDefined()
@@ -187,6 +190,7 @@ describe('a thread that finishes with nothing left', () => {
     writeFileSync(join(changedThread.workDir ?? changedThread.worktree!, 'footer.html'), '<footer/>\n')
     await finish(quietThread.sessionId!)
     await finish(changedThread.sessionId!)
+    await finish(record(project.slug, claimed!).sessionId!)
 
     await until(() => !!record(project.slug, quiet!).resolvedAt)
     expect(record(project.slug, quiet!).resolvedBy).toBe('auto')
@@ -198,6 +202,11 @@ describe('a thread that finishes with nothing left', () => {
     await new Promise(r => setTimeout(r, 300))
     expect(record(project.slug, changed!).resolvedAt).toBeUndefined()
     expect(threadState(record(project.slug, changed!))).toBe('finished')
+    expect(record(project.slug, changed!).lastReport?.report.appChecks).toBeUndefined()
+    expect(record(project.slug, claimed!).resolvedAt).toBeUndefined()
+    expect(record(project.slug, claimed!).worktreeRemovedAt).toBeUndefined()
+    expect(record(project.slug, claimed!).lastReport?.report.appChecks).toEqual([{ kind: 'no_change', note: expect.stringContaining('no change since its base') }])
+    expect(record(project.slug, quiet!).lastReport?.report.appChecks).toBeUndefined()
 
     // Reopen brings the resolved one back.
     await service.runner.reopenThread('ws', project.id, quiet!)
@@ -252,8 +261,8 @@ describe('a thread that finishes with nothing left', () => {
     const project = createProject(root, { name: 'Shop', workingDirectory: folder })
     let first = ''
     sessions.script = async (tools) => {
-      first = (await tools.startThread({ title: 'Read the API', task: 'Read it.' })).threadId
-      await tools.startThread({ title: 'Use the API', task: 'Use it.', waits_for: [first] })
+      first = (await tools.startThread({ title: 'Read the API', task: 'Read it.', mode: 'reviewer' })).threadId
+      await tools.startThread({ title: 'Use the API', task: 'Use it.', waits_for: [first], mode: 'reviewer' })
       return COORDINATOR_NO_REPLY
     }
     service.coordinator.postMessage('ws', project.id, 'Read then use the API')

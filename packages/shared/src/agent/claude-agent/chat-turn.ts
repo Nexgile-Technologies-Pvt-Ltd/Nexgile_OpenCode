@@ -206,6 +206,8 @@ export async function* chatTurn(
         memory: currentMemoryPolicy,
         // A project's thread reports with report_to_project (THR-04)
         includeThreadReport: isThreadSession(sessionId),
+        // #346: no one watches a thread: it asks the person with a blocked report, not mid-turn
+        forThread: isThreadSession(sessionId),
         // Agent Teams' team_message / team_tasks: a team's members, and chats that can start one
         includeTeamTools: teamToolsOffered(sessionId, sessionMode),
       }),

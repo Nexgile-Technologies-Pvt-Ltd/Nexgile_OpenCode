@@ -11,6 +11,8 @@
  *
  * A file write outside the session's folders always asks, without a review. In a chat nobody
  * watches (automations, task runs) nothing can ask, so a block or no verdict refuses the action.
+ * A project's thread is watched: what it leaves with the person waits for their Approve or Deny on
+ * the thread's card and pane (#342, as the Coding Agent's 2481af7).
  * Permission rules decide first: an allow rule's call is not reviewed, except a shell rule broad
  * enough to run anything (`*`, `python *`), which auto mode drops as Claude Code does; an ask rule
  * asks. If the mode changes while the reviewer thinks, the call is decided again under the new
@@ -23,8 +25,6 @@ import { applyTurnPermissionCeiling, getPermissionModeDiagnostics, isReadOnlyBas
 import { permissionsConfigCache, type PermissionsContext } from '../permissions-config.ts';
 import { evaluateApiEndpointPolicy } from '../source-policy.ts';
 import { expandToolPaths, runPreToolUseChecks, type PreToolUseCheckResult, type PreToolUseInput } from './pre-tool-use.ts';
-import { threadAutoModeRefusal } from './thread-approval-rules.ts';
-import { getThreadApprovals, isThreadSession } from '../session-scoped-tool-callback-registry.ts';
 import { protectedPathReason } from './always-ask.ts';
 import { isAutoModePaused, reviewWithAutoMode, type AutoModeHost } from './auto-mode-review.ts';
 import { isComputerUseToolName } from '../../computer-use/types.ts';
@@ -234,11 +234,9 @@ export async function applyGuardedModeCheck(
 
   const leave = (risk: GuardedModeRisk, note: string): PreToolUseCheckResult => {
     ctx.onDebug?.(`Auto mode: ${ctx.toolName} left with the person (${note})`);
-    // THR-22: a thread in auto mode is refused at once instead of asking the person.
-    if (isThreadSession(ctx.sessionId)) {
-      const refused = threadAutoModeRefusal(getThreadApprovals(ctx.sessionId), 'guarded', `${note}: ${call!.description}`);
-      if (refused) return refused;
-    }
+    // #342: a thread in auto mode asks the person too (Needs you, Approve or Deny on its card and
+    // pane), as a chat does; it was refused at once, so a paused auto mode refused every command
+    // with nobody asked and nothing to approve that would resume it.
     if (!isAttended(check)) {
       return {
         type: 'block',

@@ -4,7 +4,8 @@
  *
  * - **Finished with nothing left**: a thread that reports Finished and leaves nothing to review or
  *   answer (no change, no pull request or pushed branch, no file or screenshot delivered, no Done
- *   when line unmet, nothing it waits on, no message waiting for it, no open thread waiting for it)
+ *   when line unmet or left unanswered, nothing the app found of its report (#343, #344), nothing
+ *   it waits on, no message waiting for it, no open thread waiting for it)
  *   is resolved as soon as it reports. Whether it changed anything is the runner's to check (its worktree since its base); the
  *   rules here are what its record says.
  * - **Idle for 7 days**: a Finished thread (or one the coordinator stopped) with no pull request
@@ -16,6 +17,7 @@
  */
 
 import { threadState } from './state.ts'
+import { threadLineMet } from './verify.ts'
 import type { ThreadRecord } from './types.ts'
 
 /** Days with no activity after which an idle thread is resolved by itself. */
@@ -52,6 +54,10 @@ export function finishedWithNothingLeft(thread: ThreadRecord, threads: readonly 
   if (!report || report.outcome !== 'finished') return false
   if (report.waitsOn?.trim()) return false
   if (report.doneWhen.some(line => !line.met)) return false
+  // #344: a line of the thread's own its report never answered is not met either.
+  if (thread.doneWhen.some((_, index) => threadLineMet(thread, index) !== true)) return false
+  // #343, #344: the app found the report short of done (no report, no change): the person looks.
+  if (report.appChecks?.length) return false
   if (report.delivered?.length || report.screenshots?.length || report.recordings?.length || report.artifacts?.length) return false
   // A check that found it short of its lines: the person decides.
   if (thread.verification && thread.verification.state !== 'passed') return false

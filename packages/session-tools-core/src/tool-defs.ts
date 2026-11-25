@@ -1951,6 +1951,13 @@ export const OFFICE_TOOLS: ReadonlySet<string> = new Set(['office_list_documents
 /** THR-04 / THR-10 / THR-13 / THR-14: tools offered only to a session that runs a project's thread (`includeThreadReport`). */
 export const THREAD_ONLY_TOOLS: ReadonlySet<string> = new Set(['report_to_project', 'message_project', 'done_when_progress', 'request_folder', 'run_app']);
 
+/**
+ * #346: tools that ask the person mid-turn, never offered to a thread (`forThread`): no
+ * one watches a thread's chat, so they answered themselves "Nobody answered" and the person never
+ * saw the question. A thread asks with a blocked `report_to_project` and its `question` instead.
+ */
+export const NOT_FOR_THREADS_TOOLS: ReadonlySet<string> = new Set(['ask_followup_question', 'ask_questions']);
+
 /** Agent Teams' tools: offered only to a team's members and to chats that can start one (`includeTeamTools`). */
 export const TEAM_TOOLS: ReadonlySet<string> = new Set(['team_message', 'team_tasks']);
 
@@ -1974,6 +1981,12 @@ export interface SessionToolFilterOptions {
   includeComputerUse?: boolean;
   /** Include `report_to_project` (THR-04) and `message_project` (THR-10). Defaults to FALSE: offered only to a session that runs a project's thread. */
   includeThreadReport?: boolean;
+  /**
+   * #346: the session runs a project's thread, which no one watches: {@link NOT_FOR_THREADS_TOOLS}
+   * (the tools that ask the person mid-turn) are dropped. Visibility only: classification
+   * (safe-mode allow lists) leaves it unset.
+   */
+  forThread?: boolean;
   /**
    * Agent Teams' `team_message` and `team_tasks`: on for a session that is a running member of a
    * team (its lead included) and for one whose mode can start a team, so a lead that starts one
@@ -2049,6 +2062,9 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
       return false;
     }
     if (!options?.includeThreadReport && THREAD_ONLY_TOOLS.has(def.name)) {
+      return false;
+    }
+    if (options?.forThread && NOT_FOR_THREADS_TOOLS.has(def.name)) {
       return false;
     }
     if (!options?.includeTeamTools && TEAM_TOOLS.has(def.name)) {
