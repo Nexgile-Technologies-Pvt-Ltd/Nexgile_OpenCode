@@ -49,6 +49,8 @@ interface SidebarPaneProps {
   /** The window edge the sidebar sits on: on the left, its list's scrollbar meets the divider */
   side: "left" | "right"
   width: number
+  /** Collapsed desktop sidebar keeps primary navigation available as an icon rail. */
+  collapsed?: boolean
   /** Sidebar is the active keyboard zone (roving tab stop) */
   focused: boolean
   onKeyDown: React.KeyboardEventHandler<HTMLDivElement>
@@ -82,6 +84,7 @@ export function SidebarPane({
   paneRef,
   side,
   width,
+  collapsed = false,
   focused,
   onKeyDown,
   titleBar,
@@ -107,6 +110,7 @@ export function SidebarPane({
       style={{ width }}
       className="h-full font-sans relative"
       data-focus-zone="sidebar"
+      data-sidebar-collapsed={collapsed ? "true" : "false"}
       tabIndex={focused ? 0 : -1}
       onKeyDown={onKeyDown}
     >
@@ -138,14 +142,15 @@ export function SidebarPane({
                 onClick={(e) => onNewSession(e.metaKey || e.ctrlKey)}
                 data-tutorial="new-chat-button"
                 data-active={newSessionActive}
-                className={NAV_ROW_CLASS}
+                title={collapsed ? newSessionLabel : undefined}
+                className={cn(NAV_ROW_CLASS, collapsed && "justify-center px-0")}
               >
                 <PlusGlyph />
-                <span className="flex-1 min-w-0 truncate text-left">{newSessionLabel}</span>
-                <HotkeyKeycaps
+                <span className={collapsed ? "sr-only" : "flex-1 min-w-0 truncate text-left"}>{newSessionLabel}</span>
+                {!collapsed && <HotkeyKeycaps
                   hotkey={newSessionHotkey}
                   className="opacity-0 transition-opacity duration-micro group-hover:opacity-100 group-hover:duration-instant group-focus-visible:opacity-100"
-                />
+                />}
               </button>
             </ContextMenuTrigger>
             <StyledContextMenuContent>
@@ -158,12 +163,12 @@ export function SidebarPane({
           {navRows.map((row) => row.menu ? (
             <DropdownMenu key={row.id} modal={true}>
               <DropdownMenuTrigger asChild>
-                <button type="button" {...getItemProps?.(row.id)} data-active={row.active} className={NAV_ROW_CLASS} data-tutorial={row.dataTutorial}>
+                <button type="button" {...getItemProps?.(row.id)} data-active={row.active} className={cn(NAV_ROW_CLASS, collapsed && "justify-center px-0")} data-tutorial={row.dataTutorial} title={collapsed ? row.title : undefined}>
                   {row.icon}
-                  <span className="flex-1 min-w-0 truncate text-left">{row.title}</span>
+                  <span className={collapsed ? "sr-only" : "flex-1 min-w-0 truncate text-left"}>{row.title}</span>
                 </button>
               </DropdownMenuTrigger>
-              <StyledDropdownMenuContent align="start" side="right" sideOffset={6} minWidth="min-w-52">
+              <StyledDropdownMenuContent align="start" side={side === "right" ? "left" : "right"} sideOffset={6} minWidth="min-w-52">
                 <DropdownMenuProvider>{row.menu}</DropdownMenuProvider>
               </StyledDropdownMenuContent>
             </DropdownMenu>
@@ -175,16 +180,17 @@ export function SidebarPane({
               onClick={row.onClick}
               data-active={row.active}
               aria-current={row.active ? "page" : undefined}
-              className={NAV_ROW_CLASS}
+              title={collapsed ? row.title : undefined}
+              className={cn(NAV_ROW_CLASS, collapsed && "justify-center px-0")}
               data-tutorial={row.dataTutorial}
             >
               {row.icon}
-              <span className="min-w-0 truncate text-left">{row.title}</span>
-              {row.tag && (
+              <span className={collapsed ? "sr-only" : "min-w-0 truncate text-left"}>{row.title}</span>
+              {!collapsed && row.tag && (
                 <span className="rounded-full border border-border px-1.5 text-caption leading-[16px] text-tertiary">{row.tag}</span>
               )}
-              <span className="flex-1" />
-              {row.hotkey && (
+              {!collapsed && <span className="flex-1" />}
+              {!collapsed && row.hotkey && (
                 <HotkeyKeycaps
                   hotkey={row.hotkey}
                   className="opacity-0 transition-opacity duration-micro group-hover:opacity-100 group-hover:duration-instant group-focus-visible:opacity-100"
@@ -195,15 +201,15 @@ export function SidebarPane({
         </nav>
 
         {/* History */}
-        <div className="pt-2">
+        <div className="pt-2" hidden={collapsed}>
           {history}
         </div>
         </div>
 
         {/* Footer: workspace (avatar · name ⌄), Send feedback and Settings */}
         <div className="shrink-0 border-t border-subtle px-2 py-2">
-          <div className="flex items-center gap-1">
-            <div className="min-w-0 flex-1">{workspaceSwitcher}</div>
+          <div className={cn("flex items-center gap-1", collapsed && "flex-col")}>
+            <div className={collapsed ? "shrink-0" : "min-w-0 flex-1"}>{workspaceSwitcher}</div>
             {onSendFeedback && (
               <Tooltip>
                 <TooltipTrigger asChild>

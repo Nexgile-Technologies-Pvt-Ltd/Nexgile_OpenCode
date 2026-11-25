@@ -52,6 +52,7 @@ export const TITLE_BAR_RIGHT_SIDEBAR_MIN_WIDTH =
 const TRAILING_INSET = `calc(var(--titlebar-right-inset, 0px) + ${ROW_EDGE_PADDING}px)`
 
 interface TitleBarNavProps {
+  collapsed?: boolean
   /** Window edge the sidebar sits on: the row clears the traffic lights (left) or the window actions (right) */
   side?: ShellSide
   appMenu: AppMenuProps
@@ -64,6 +65,7 @@ interface TitleBarNavProps {
 
 /** The sidebar's first row: ☰ app menu · sidebar toggle · back · forward. Draggable. */
 export function TitleBarNav({
+  collapsed = false,
   side = "left",
   appMenu,
   onToggleSidebar,
@@ -75,6 +77,18 @@ export function TitleBarNav({
   const { t } = useTranslation()
   const goBackHotkey = useActionLabel('nav.goBackAlt').hotkey
   const goForwardHotkey = useActionLabel('nav.goForwardAlt').hotkey
+
+  if (collapsed) {
+    return (
+      <div
+        data-titlebar-nav={side}
+        className="titlebar-drag-region flex shrink-0 flex-col items-center justify-end"
+        style={{ height: side === "right" || isMac ? TITLE_BAR_HEIGHT * 2 : TITLE_BAR_HEIGHT, paddingBottom: 10 }}
+      >
+        <SidebarToggleButton onToggleSidebar={onToggleSidebar} side={side} />
+      </div>
+    )
+  }
 
   return (
     <div
