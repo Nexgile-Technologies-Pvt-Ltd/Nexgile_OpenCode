@@ -99,7 +99,7 @@ export function ArtifactChecks({ workspaceId = '', artifactId = '', version }: {
   const check = version.check
   if (!check) {
     return (
-      <div className="flex flex-col items-center gap-1 text-center" data-testid="artifact-checks-empty">
+      <div className="flex h-full min-h-full flex-col items-center justify-center gap-1 text-center" data-testid="artifact-checks-empty">
         <ScanLine className="size-6 text-tertiary" aria-hidden />
         <span className="text-label font-medium text-foreground">{t('artifacts.viewer.noChecksTitle')}</span>
         <span className="text-label-sm text-tertiary">{t('artifacts.viewer.noChecksDescription')}</span>

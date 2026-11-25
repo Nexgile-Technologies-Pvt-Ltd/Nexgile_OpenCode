@@ -128,7 +128,7 @@ function projectSection(p: CoordinatorWakeProject): string {
       lines.push('The folder is not trusted yet: you cannot read it, and no thread can start there until the person clicks Trust folder on the project\'s Chat. Threads you start meanwhile wait as Queued and start on their own once it is trusted.')
     }
   }
-  lines.push(p.startPolicy === 'propose' ? 'Start policy: propose first' : 'Start policy: start without asking')
+  lines.push(p.startPolicy === 'start' ? 'Start policy: start without asking' : 'Start policy: propose first')
   lines.push(`Threads at once: ${p.maxAtOnce}`)
   lines.push(landingLine(p.landing ?? (p.openPullRequests ? 'pr' : 'pr_when_asked')))
   if (p.statusBoard) lines.push(escapeWakeTags(statusBoardWakeLine(p.statusBoard)))

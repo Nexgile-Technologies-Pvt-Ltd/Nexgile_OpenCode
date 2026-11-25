@@ -5,12 +5,26 @@ import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
 import {
   classifyMarkdownLinkTarget,
   describeFileLinkClick,
+  resolveMarkdownFilePath,
   resolveMarkdownLinkTarget,
   type FileLinkClickEvent,
 } from '../link-target'
 import { markdownUrlTransform } from '../url-transform'
 
 describe('resolveMarkdownLinkTarget', () => {
+  it('routes explicit local directories and keeps protocol-relative web links on the web', () => {
+    expect(resolveMarkdownLinkTarget('./docs')).toEqual({ kind: 'file', path: './docs' })
+    expect(resolveMarkdownLinkTarget('/tmp/my%20folder')).toEqual({ kind: 'file', path: '/tmp/my folder' })
+    expect(resolveMarkdownLinkTarget('//example.test/report.pdf')).toEqual({ kind: 'url', url: 'https://example.test/report.pdf' })
+  })
+
+  it('anchors relative files in the current folder and preserves absolute and home paths', () => {
+    expect(resolveMarkdownFilePath('./README.md', '/project/')).toBe('/project/README.md')
+    expect(resolveMarkdownFilePath('index.html', 'C:\\project\\')).toBe('C:\\project/index.html')
+    for (const path of ['/tmp/report.pdf', '~/docs/file.md', 'C:\\project\\file.md', '\\\\server\\share\\file.md']) {
+      expect(resolveMarkdownFilePath(path, '/another-project')).toBe(path)
+    }
+  })
   it('resolves absolute unix file paths as file targets', () => {
     expect(resolveMarkdownLinkTarget('/Users/balintorosz/.nexgile/sessions/abc/image.jpg')).toEqual({
       kind: 'file',

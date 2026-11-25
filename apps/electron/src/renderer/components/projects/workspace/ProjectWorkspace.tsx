@@ -23,6 +23,7 @@
  */
 
 import * as React from 'react'
+import { MarkdownLinkScope } from '@nexgile/ui'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
@@ -345,6 +346,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   }
 
   const paneThread = pane && state ? state.threads.find(th => th.id === pane.threadId) : undefined
+  const threadDirectory = paneThread?.worktreeRemovedAt ? paneThread.folder : paneThread?.workDir || paneThread?.worktree || paneThread?.folder
   const threadsById = useMemo(() => new Map((state?.threads ?? []).map(th => [th.id, th])), [state?.threads])
   const panelOpen = !!compared || !!paneThread || !!panel
   // The open thread's browser (at the right of its chat): the panel takes room for both
@@ -616,6 +618,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
 
   return (
     <ArtifactPanelContext.Provider value={artifactOpener}>
+    <MarkdownLinkScope directory={state?.folder || project.config.workingDirectory || project.folderPath}>
     <div className="flex h-full min-h-0 flex-col" data-testid="project-workspace" data-project-slug={slug}>
       {/* A hairline under the title row, as the session view's when content scrolls under it. */}
       <PanelHeader titleRow={headerTitle} actions={headerActions} className="border-b border-subtle" />
@@ -681,7 +684,9 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
             ) : (
               <ProjectPanelSash panelRef={panelRef} onResize={setPanelWidth} onResized={keepPanelWidth} onReset={() => keepPanelWidth(null)} />
             ))}
-            {panelContent}
+            <MarkdownLinkScope directory={threadDirectory}>
+              {panelContent}
+            </MarkdownLinkScope>
           </aside>
         )}
       </div>
@@ -707,6 +712,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
         placeholder={t('projectsList.createDialogNamePlaceholder')}
       />
     </div>
+    </MarkdownLinkScope>
     </ArtifactPanelContext.Provider>
   )
 }

@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { AlertCircle, X } from 'lucide-react'
 import { PlanPreviewDockContext } from '@nexgile/ui/chat/TurnCard'
-import { FloatingInsetsProvider, ImagePreviewOverlay, insetsAvoiding, type FileLinkClick, type FloatingInsets } from '@nexgile/ui'
+import { FloatingInsetsProvider, ImagePreviewOverlay, MarkdownLinkScope, insetsAvoiding, resolveMarkdownFilePath, type FileLinkClick, type FloatingInsets } from '@nexgile/ui'
 import { ChatDisplay, type ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { BrowserDock } from '@/components/browser/BrowserDock'
 import { SourceControlPanel } from '@/components/source-control/SourceControlPanel'
@@ -595,20 +595,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     async (path: string, click?: FileLinkClick) => {
       // Resolve bare relative paths against session working directory,
       // or workspace root as a fallback when workingDirectory is not set.
-      const resolved = (() => {
-        // Absolute paths (POSIX `/…`, Windows `C:\…`) and `~/…` are used as-is.
-        // Using a cross-platform check here fixes Windows preview failures where a
-        // `C:\…` path was wrongly treated as relative and re-prefixed with the
-        // workspace root, producing a doubled, non-existent path (#922/#875).
-        if (isAbsolutePath(path) || path.startsWith('~/')) return path
-
-        const baseDir = workingDirectory || activeWorkspace?.rootPath
-        if (!baseDir) return path
-
-        const cleanedBase = baseDir.replace(/\/+$/, '')
-        const cleanedPath = path.replace(/^\.\//, '')
-        return `${cleanedBase}/${cleanedPath}`
-      })()
+      const resolved = resolveMarkdownFilePath(path, workingDirectory || activeWorkspace?.rootPath)
 
       // Smart fallback for missing files in AI output:
       // if the exact path doesn't exist, search nearby for same basename
@@ -791,6 +778,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
 
   return (
     <PlanPreviewDockContext.Provider value={planPreviewHost}>
+    <MarkdownLinkScope onFileClick={handleOpenFile} onUrlClick={handleOpenUrl}>
     <OpenSpecPreviewContext.Provider value={specPreviewPath}>
     <ArtifactPanelContext.Provider value={artifactPanel.opener}>
     <SaveAsArtifactProvider>
@@ -956,6 +944,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     </SaveAsArtifactProvider>
     </ArtifactPanelContext.Provider>
     </OpenSpecPreviewContext.Provider>
+    </MarkdownLinkScope>
     </PlanPreviewDockContext.Provider>
   )
 })

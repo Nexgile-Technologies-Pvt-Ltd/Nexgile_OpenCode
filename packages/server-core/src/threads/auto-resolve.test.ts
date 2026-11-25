@@ -149,6 +149,11 @@ const until = async (check: () => boolean, ms = 5000) => {
   }
 }
 
+function createAutoStartProject() {
+  const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+  return updateProject(root, project.slug, { threadSettings: { startPolicy: 'start' } })
+}
+
 /** The coordinator starts the threads the script asks for, for one message of the person. */
 async function startThreads(projectId: string, starts: Array<Parameters<ThreadsToolCallbacks['startThread']>[0]>): Promise<string[]> {
   const ids: string[] = []
@@ -172,7 +177,7 @@ async function finish(sessionId: string, extra: Record<string, unknown> = {}) {
 
 describe('a thread that finishes with nothing left', () => {
   it('is resolved by itself, its worktree removed; one with a change stays for review', async () => {
-    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const project = createAutoStartProject()
     const [quiet, changed, claimed] = await startThreads(project.id, [
       // A mode that changes no file: nothing to review.
       { title: 'Review checkout', task: 'Say what is wrong with checkout.', mode: 'reviewer' },
@@ -214,7 +219,7 @@ describe('a thread that finishes with nothing left', () => {
   })
 
   it('stays when it delivered something, waits on the person, or the project turned it off', async () => {
-    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const project = createAutoStartProject()
     const [delivered, waits] = await startThreads(project.id, [
       { title: 'Write a plan', task: 'Write the plan.' },
       { title: 'Check keys', task: 'Check the keys.' },
@@ -231,7 +236,7 @@ describe('a thread that finishes with nothing left', () => {
     expect(record(project.slug, waits!).resolvedAt).toBeUndefined()
 
     // With the setting off, nothing resolves by itself.
-    updateProject(root, project.slug, { threadSettings: { autoResolve: false } })
+    updateProject(root, project.slug, { threadSettings: { ...project.threadSettings, autoResolve: false } })
     const [kept] = await startThreads(project.id, [{ title: 'Explain tax', task: 'Say how tax works.' }])
     await until(() => !!record(project.slug, kept!).sessionId)
     await finish(record(project.slug, kept!).sessionId!)
@@ -242,7 +247,7 @@ describe('a thread that finishes with nothing left', () => {
 
   it('in the folder itself: a Chat thread is resolved, a Code thread stays (its changes cannot be told apart)', async () => {
     settings = { ...settings, defaultIsolation: 'folder' }
-    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const project = createAutoStartProject()
     const [chat, code] = await startThreads(project.id, [
       { title: 'Answer a question', task: 'What does checkout do?', mode: 'chat' },
       { title: 'Tidy code', task: 'Tidy it.' },
@@ -258,7 +263,7 @@ describe('a thread that finishes with nothing left', () => {
   })
 
   it('a thread that others wait for stays open until they are done, then is resolved with them', async () => {
-    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const project = createAutoStartProject()
     let first = ''
     sessions.script = async (tools) => {
       first = (await tools.startThread({ title: 'Read the API', task: 'Read it.', mode: 'reviewer' })).threadId
@@ -283,7 +288,7 @@ describe('a thread that finishes with nothing left', () => {
 
 describe('idle for 7 days', () => {
   it('a Finished thread is resolved when the project opens; a Blocked one is not', async () => {
-    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const project = createAutoStartProject()
     const old = new Date(Date.now() - 8 * 24 * 60 * 60_000).toISOString()
     const make = (title: string, outcome: 'finished' | 'blocked'): ThreadRecord => ({
       id: newThreadsId('thr'), title, task: 'x', createdAt: old, lastActivityAt: old, folder, isolation: 'folder', waitsFor: [], doneWhen: [], labels: [], sessionId: `old-${title}`,
@@ -303,7 +308,7 @@ describe('idle for 7 days', () => {
 describe('the coordinator\'s follow-up tools', () => {
   it('message_thread runs a finished thread again, reopens one the app resolved, and refuses repeats', async () => {
     settings = { ...settings, defaultIsolation: 'folder' }
-    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const project = createAutoStartProject()
     const [id] = await startThreads(project.id, [{ title: 'Answer', task: 'What is X?', mode: 'chat' }])
     await until(() => !!record(project.slug, id!).sessionId)
     const sessionId = record(project.slug, id!).sessionId!
@@ -344,7 +349,7 @@ describe('the coordinator\'s follow-up tools', () => {
   })
 
   it('stop_thread stops a working thread with its reason; resolve_thread resolves only an idle one', async () => {
-    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const project = createAutoStartProject()
     const [id] = await startThreads(project.id, [{ title: 'Build search', task: 'Build search.' }])
     await until(() => !!record(project.slug, id!).sessionId)
     const results: string[] = []
@@ -368,7 +373,7 @@ describe('the coordinator\'s follow-up tools', () => {
   })
 
   it('a thread made to wait for a failed one is told it did not start; a stopped waiter goes back in the queue with message_thread', async () => {
-    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const project = createAutoStartProject()
     const [api] = await startThreads(project.id, [{ title: 'Backend', task: 'Build the API.' }])
     await until(() => !!record(project.slug, api!).sessionId)
     const apiSession = record(project.slug, api!).sessionId!
@@ -380,6 +385,8 @@ describe('the coordinator\'s follow-up tools', () => {
     const results: string[] = []
     let waiter = ''
     sessions.script = async (tools) => {
+      // Later status updates must not replay the person's stop-and-requeue request.
+      sessions.script = async () => COORDINATOR_NO_REPLY
       const started = await tools.startThread({ title: 'Integrate and test', task: 'Integrate it.', waits_for: [api!] })
       waiter = started.threadId
       results.push(started.message)
@@ -419,7 +426,7 @@ describe('the coordinator\'s follow-up tools', () => {
       }),
     })
     sessions.service = service
-    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const project = createAutoStartProject()
     const [a, b] = await startThreads(project.id, [{ title: 'Backend', task: 'Build it.' }, { title: 'Frontend', task: 'Build it.' }])
     await until(() => !!record(project.slug, a!).sessionId && !!record(project.slug, b!).sessionId)
     const sa = record(project.slug, a!).sessionId!

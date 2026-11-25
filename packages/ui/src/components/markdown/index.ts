@@ -34,3 +34,5 @@ export {
 export { ImageCardStack, type ImageCardStackProps, type ImageCardStackItem } from './ImageCardStack'
 export { TiptapMarkdownEditor, type TiptapMarkdownEditorProps, type MarkdownEngine } from './TiptapMarkdownEditor'
 export { preserveUntouchedBlocks, splitMarkdownBlocks, type MarkdownBlock } from './markdown-roundtrip'
+export { MarkdownLinkScope } from './MarkdownLinkScope'
+export { resolveMarkdownFilePath } from './link-target'

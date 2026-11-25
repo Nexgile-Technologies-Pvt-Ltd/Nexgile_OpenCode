@@ -87,6 +87,7 @@ import { getDefaultStore } from 'jotai'
 import {
   ShikiThemeProvider,
   PlatformProvider,
+  MarkdownLinkScope,
   ImagePreviewOverlay,
   PDFPreviewOverlay,
   CodePreviewOverlay,
@@ -2354,6 +2355,7 @@ export default function App() {
   // Ready state - main app with splash overlay during data loading
   return (
     <PlatformProvider actions={platformActions}>
+    <MarkdownLinkScope directory={workspaces.find(workspace => workspace.id === windowWorkspaceId)?.rootPath}>
     <ShikiThemeProvider shikiTheme={shikiTheme}>
       <ActionRegistryProvider>
       <FocusProvider>
@@ -2451,6 +2453,7 @@ export default function App() {
       </FocusProvider>
       </ActionRegistryProvider>
     </ShikiThemeProvider>
+    </MarkdownLinkScope>
     </PlatformProvider>
   )
 }

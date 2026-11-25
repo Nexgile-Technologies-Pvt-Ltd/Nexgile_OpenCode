@@ -58,6 +58,7 @@ test('file links in a reply open the file, with either path separator (F12)', as
   const bare = window.getByRole('link', { name: /server\.js$/ }).first()
   await expect(bare).toBeVisible()
   await bare.click()
+  await window.getByRole('menuitem', { name: 'Preview here' }).click()
   await expect(window.getByText('server file for the link test').first()).toBeVisible({ timeout: 15_000 })
 
   expect(pageErrors).toEqual([])

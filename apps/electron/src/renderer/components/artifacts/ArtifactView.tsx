@@ -813,7 +813,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
           <ArtifactPermissions workspaceId={activeWorkspaceId ?? ''} artifact={config} declared={declared} />
         </div>
       ) : tab === 'checks' ? (
-        <div className="mx-auto max-w-2xl pt-8" data-testid="artifact-checks">
+        <div className="w-full px-1 pt-8" data-testid="artifact-checks">
           {ChecksPanel && shown ? (
             <ChecksPanel workspaceId={activeWorkspaceId ?? ''} artifact={config} version={shown.version} />
           ) : shown ? (

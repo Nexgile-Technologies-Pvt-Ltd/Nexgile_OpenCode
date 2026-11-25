@@ -45,7 +45,7 @@ export function ArtifactPermissions({ workspaceId, artifact, declared }: { works
   }
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-3 pt-6" data-testid="artifact-permissions">
+    <div className="flex w-full flex-col gap-3 pt-6" data-testid="artifact-permissions">
       <div className="flex items-start gap-2 px-1">
         <ShieldCheck className="mt-0.5 size-4 shrink-0 text-secondary" aria-hidden />
         <div className="flex flex-col gap-0.5">

@@ -35,6 +35,7 @@ import { useCollapsibleMarkdown } from './CollapsibleMarkdownContext'
 import { wrapWithSafeProxy } from './safe-components'
 import { MARKDOWN_MATH_OPTIONS } from './math-options'
 import { markdownUrlTransform } from './url-transform'
+import { useMarkdownLinks } from './MarkdownLinkScope'
 
 /**
  * Names of preview-block code-fence types that recursive `Markdown` callers
@@ -672,8 +673,8 @@ export function Markdown({
   mode = 'minimal',
   className,
   id,
-  onUrlClick,
-  onFileClick,
+  onUrlClick: explicitUrlClick,
+  onFileClick: explicitFileClick,
   collapsible = false,
   hideFirstMermaidExpand = true,
   disablePreviewBlocks,
@@ -681,6 +682,9 @@ export function Markdown({
   headingIdPrefix,
   showMermaidErrors = false,
 }: MarkdownProps) {
+  const links = useMarkdownLinks()
+  const onUrlClick = explicitUrlClick ?? links.onUrlClick
+  const onFileClick = explicitFileClick ?? links.onFileClick
   // Get collapsible context if enabled
   const collapsibleContext = useCollapsibleMarkdown()
 
@@ -756,6 +760,7 @@ export function Markdown({
 export const MemoizedMarkdown = React.memo(
   Markdown,
   (prevProps, nextProps) => {
+    if (prevProps.onFileClick !== nextProps.onFileClick || prevProps.onUrlClick !== nextProps.onUrlClick) return false
     // If id is provided, use it for memoization
     if (prevProps.id && nextProps.id) {
       return (

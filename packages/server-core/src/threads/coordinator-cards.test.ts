@@ -94,9 +94,9 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-function newProject(startPolicy?: 'propose') {
+function newProject(startPolicy: 'start' | 'propose' = 'start') {
   const project = createProject(root, { name: 'Shop', workingDirectory: join(dir, 'shop') })
-  return startPolicy ? updateProject(root, project.slug, { threadSettings: { startPolicy } }) : project
+  return updateProject(root, project.slug, { threadSettings: { startPolicy } })
 }
 
 const chat = (slug: string) => readProjectChat(root, slug)

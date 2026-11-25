@@ -13,6 +13,7 @@
  */
 
 import * as React from 'react'
+import { MarkdownLinkScope } from '@nexgile/ui'
 import { useTranslation } from 'react-i18next'
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { useAtom, useAtomValue } from 'jotai'
@@ -201,7 +202,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
   }
 
   return (
-    <>
+    <MarkdownLinkScope directory={project?.config.workingDirectory || project?.folderPath}>
     <Info_Page
       loading={loading}
       error={error ?? undefined}
@@ -529,7 +530,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
       )}
     </Info_Page>
     {projectActions.deleteDialog}
-    </>
+    </MarkdownLinkScope>
   )
 }
 

@@ -61,7 +61,7 @@ export interface PlatformActions {
    * Open a URL in the default browser (Electron: shell.openExternal)
    * Web: window.open or navigation
    */
-  onOpenUrl?: (url: string) => void
+  onOpenUrl?: (url: string, external?: boolean) => void
 
   /**
    * Open a code preview in a new window (Electron: opens Monaco window)

@@ -14,7 +14,6 @@ import type { Locator } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
-import { openProjectSettings } from './support/project-page'
 import { useExistingFolder } from './support/new-project'
 
 let llm: FakeLlmServer
@@ -55,11 +54,12 @@ test('Project settings has the reference pages and saves thread settings (THR-21
   await window.getByPlaceholder('Workstream name').fill('Shop')
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: 'Shop' })).toBeVisible()
-  await openProjectSettings(window, 'general')
+  await window.getByTestId('project-chat-folder').click()
 
   // The Settings pop-up's menu: the reference's pages as its sections (Instructions are under Memory,
   // Folders under Environment), then Advanced.
   const nav = window.getByRole('navigation', { name: 'Settings pages' })
+  await expect(nav.getByRole('button', { name: 'General', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(nav.getByRole('button')).toHaveText(['General', 'Memory', 'Environment', 'Tools', 'Thread approvals', 'Usage', 'Notifications', 'Advanced'])
 
   // General: the reference's controls, with its defaults.
@@ -72,14 +72,14 @@ test('Project settings has the reference pages and saves thread settings (THR-21
   await expect(general.getByRole('switch', { name: 'Second opinion before review' })).not.toBeChecked()
   await expect(general.getByRole('switch', { name: 'Offer insights when a thread had trouble' })).not.toBeChecked()
   await expect(general.getByRole('radio', { name: /^Open a pull request · A thread/ })).toBeChecked()
-  await expect(general.getByRole('radio', { name: /^Without asking/ })).toBeChecked()
+  await expect(general.getByRole('radio', { name: /^Propose first/ })).toBeChecked()
   await screenshot(general, 'thr21-general')
 
   // A change is saved to the project's thread settings.
   await general.getByRole('switch', { name: 'Verify threads before review' }).click()
   await expect.poll(() => projectConfig(root, 'Shop').threadSettings?.verify).toBe(true)
-  await general.getByRole('radio', { name: /^Propose first/ }).click()
-  await expect.poll(() => projectConfig(root, 'Shop').threadSettings?.startPolicy).toBe('propose')
+  await general.getByRole('radio', { name: /^Without asking/ }).click()
+  await expect.poll(() => projectConfig(root, 'Shop').threadSettings?.startPolicy).toBe('start')
   await general.getByRole('radio', { name: /^Push the branch, no pull request/ }).click()
   await expect.poll(() => projectConfig(root, 'Shop').threadSettings?.landing).toBe('push_branch')
 

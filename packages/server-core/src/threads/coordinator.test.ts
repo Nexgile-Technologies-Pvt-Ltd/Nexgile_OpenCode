@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createProject, loadProject, loadProjectById } from '@nexgile/shared/projects'
+import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
 import { COORDINATOR_NO_REPLY, orderProjectChat, readProjectChat, readThreadsIndex, updateThreadsIndex } from '@nexgile/shared/threads'
 import { normalFolder } from '@nexgile/shared/threads/folders'
@@ -124,7 +124,7 @@ afterEach(() => {
 function newProject(over: { workingDirectory?: string; firstOpen?: boolean } = {}) {
   const project = createProject(root, { name: 'Shop', workingDirectory: 'workingDirectory' in over ? over.workingDirectory : folder })
   if (over.firstOpen !== false) updateThreadsIndex(root, project.slug, index => { index.firstOpenPending = true })
-  return project
+  return updateProject(root, project.slug, { threadSettings: { startPolicy: 'start' } })
 }
 
 describe('ProjectCoordinator', () => {

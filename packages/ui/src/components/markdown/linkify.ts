@@ -29,10 +29,8 @@ const FILE_PATH_TARGET_REGEX = new RegExp(
 
 // Windows absolute paths as anchor targets: `C:\Users\me\spec.md`, `C:/Users/me/spec.md`,
 // `\\server\share\notes.md` (any characters Windows allows in a name, spaces included).
-const WINDOWS_FILE_PATH_TARGET_REGEX = new RegExp(
-  `^(?:[A-Za-z]:[\\\\/]|\\\\\\\\[^\\\\/]+[\\\\/])[^<>"|?*\\n]*\\.(?:${FILE_EXTENSIONS_PATTERN})$`,
-  'i'
-)
+// A drive or UNC root identifies a local target even when it is a folder without an extension.
+const WINDOWS_FILE_PATH_TARGET_REGEX = /^(?:[A-Za-z]:[\\/]|\\\\[^\\/]+[\\/])[^<>:"|?*\r\n]*$/
 
 interface DetectedLink {
   type: 'url' | 'email' | 'file'
@@ -301,5 +299,9 @@ export function hasLinks(text: string): boolean {
  */
 export function isFilePathTarget(target: string): boolean {
   const trimmed = target.trim()
+  // An explicitly linked directory or extensionless file can have an unambiguous path prefix.
+  // Leave protocol-relative web links to URL handling.
+  if (trimmed.startsWith('//')) return false
+  if (/^(?:\/|~\/|\.{1,2}[\\/])/.test(trimmed)) return true
   return FILE_PATH_TARGET_REGEX.test(trimmed) || WINDOWS_FILE_PATH_TARGET_REGEX.test(trimmed)
 }

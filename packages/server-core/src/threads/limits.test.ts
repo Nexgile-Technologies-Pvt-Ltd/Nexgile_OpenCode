@@ -21,7 +21,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getThreadReportCallbacks } from '@nexgile/shared/agent'
 import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
-import { createProject, loadWorkspaceProjects } from '@nexgile/shared/projects'
+import { createProject, loadWorkspaceProjects, updateProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { threadState } from '@nexgile/shared/threads/state'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
@@ -149,6 +149,7 @@ describe('Daily cap', () => {
     addThread(otherRoot, other.slug, { title: 'Today 1' })
     addThread(otherRoot, other.slug, { title: 'Yesterday', createdAt: new Date(Date.now() - 2 * 86_400_000).toISOString() })
     const project = createProject(root, { name: 'Shop' })
+    updateProject(root, project.slug, { threadSettings: { startPolicy: 'start' } })
     addThread(root, project.slug, { title: 'Today 2' })
     expect(service.threadsMadeToday()).toBe(2)
 

@@ -311,7 +311,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
           runningElsewhere={state.runningElsewhere}
           working={state.coordinatorWorking && !state.runningElsewhere}
           onStop={stopCoordinator}
-          leading={state.folder ? <ProjectFolderChip folder={state.folder} onOpen={() => openSettings({ projectSlug, section: 'environment' })} /> : undefined}
+          leading={state.folder ? <ProjectFolderChip folder={state.folder} onOpen={() => openSettings({ projectSlug, section: 'general' })} /> : undefined}
           // As the chat's row: the chat's model chip, then its context meter
           toolbar={project && !state.runningElsewhere ? (
             <CoordinatorModelPicker
