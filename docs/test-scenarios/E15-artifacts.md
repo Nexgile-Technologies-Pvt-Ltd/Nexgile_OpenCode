@@ -2055,3 +2055,20 @@ Observed, not changed: an `update_artifact` whose content equals the current ver
 
 - `apps/electron/e2e/artifacts-app.e2e.ts`
 - `apps/electron/e2e/artifacts-live-acceptance.e2e.ts` (the `app`, `project-chat-app`, `scheduled-app` and `followup-app` cases)
+
+## #336 [ART-78], #337 [ART-79], #339 [ART-80] Fixes found by the ART-75 acceptance
+
+**Status:** fixed on branch `claude/project-thread-154442` (25 Nov 2026), Linux only. The live rows used DeepSeek `deepseek-chat`; results and screenshots are in the project's `art-75-acceptance/fixes-336-337-339/`.
+
+| ID | Acceptance criterion | Test |
+|---|---|---|
+| 336.1 | A plain "Build us a class booking app…" in a project chat makes an app artifact, owned by the coordinator (place `project-chat`), built and running | ✅ live `project-chat-app-plain`: 5/5 (main before: 0/3, and 0/15 in #317) |
+| 336.2 | A code request in a project with a trusted git folder ("Add a GET /health route to server.js…") still starts a thread and makes no page | ✅ live `project-chat-code`: 5/5 (main before: 3/3) |
+| 336.3 | The coordinator's Artifacts section has the app rule (html while `app` is not allowed); the prompt's app-building rule points to it; no other place gets it | ✅ unit `artifacts-section.test.ts` › a small app asked for in the project chat (#336) |
+| 337.1 | `start_thread` in a project with no folder, or an untrusted one, says the thread cannot start and what it waits for; a Chat thread with no folder, and a trusted folder, keep "starts by itself when it gets a place" | ✅ unit `coordinator.test.ts` › says what a thread its folder holds back waits for… (#337) |
+| 337.2 | The runner starts threads by the same rule (`threadFolderWait`) | ✅ unit threads suites (595/595) |
+| 337.3 | Live: in a project with no folder, the coordinator never tells the person a code thread starts by itself without naming the folder it waits for | ✅ live `project-chat-code-nofolder`: 10/10 (main before: 1 of 3 said "(queued, starts on its own)") |
+| 339.1 | `Section` draws `actions` beside the heading, under it when centred, alone without a heading; none for `false`; never as an attribute | ✅ unit `components.test.ts` › SectionActions |
+| 339.2 | The render check names content given to a prop no component takes (an element whose attribute holds `[object Object]`); a Section with actions gives no finding | ✅ unit `artifact-render-check-app.test.ts` › names content given to a prop no component takes…; › draws Section's actions… |
+| 339.3 | The live tracker that lost its "Add habit" button in #317 (round D r1) draws it with the new kit | ✅ drawn in Chromium (before: no button, an `actions` attribute on the `<section>`); live `type:app-tracker` 5/5 |
+| 33x.4 | macOS and Windows | ○ not run here |
