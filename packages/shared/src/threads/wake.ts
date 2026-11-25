@@ -121,7 +121,7 @@ function projectSection(p: CoordinatorWakeProject): string {
   const lines = [`Name: ${oneLine(p.name)}`]
   if (p.goal?.trim()) lines.push(`Goal: ${oneLine(p.goal)}`)
   if (!p.folder) {
-    lines.push('Folders: none yet. A thread that changes code has nowhere to work until the person sets the project\'s folder in its Settings.')
+    lines.push('Folders: none yet. A thread that changes code has nowhere to work until the person sets the project\'s folder in its Settings: it stays Queued until then. An artifact (an app, a page, a document) needs no folder: make it yourself.')
   } else {
     lines.push('Folders:', `- ${oneLine(p.folder)} (${p.folderIsGit ? 'git repository' : 'folder'})`)
     if (p.folderTrusted === false) {

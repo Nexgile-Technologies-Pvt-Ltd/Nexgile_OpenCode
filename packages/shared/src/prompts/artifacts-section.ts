@@ -76,13 +76,20 @@ const RULES = `Rules:
 
 Reference: \`${DOC_REFS.artifacts}\`, type guides in \`${DOC_REFS.artifactTypes}\``;
 
+/**
+ * #336: a small app asked for in the project chat. The coordinator read "build us a booking app" as
+ * a code project (folder, setup, threads) in 15 of 15 live runs, where a chat makes an app artifact;
+ * and once said it would make the artifact and ended its turn with no call.
+ */
+export const COORDINATOR_APP_RULE = 'An app, a tool or a page the person asks for here with no codebase named ("build us a class booking app", "a tracker for the team") is one they will use in this app: make it yourself now as an `app` artifact (an `html` one for a page they only read) with `create_artifact`, in this turn. It needs no folder, no setup and no thread. Treat it as code for threads only when the request names a codebase, a repository or the project\'s folder, a server, database, login or deploy, or the person asks for code. When you say you will make an artifact, call `create_artifact` in the same turn: words alone make nothing.';
+
 /** The paragraph for where the session runs. */
-function placeNote(place: ArtifactPlace): string {
+function placeNote(place: ArtifactPlace, appAllowed: boolean): string {
   switch (place) {
     case 'thread':
       return 'You are a thread of a project. Name every artifact you made or changed in `report_to_project`\'s `artifacts` (their ids): the coordinator points the person to them.';
     case 'project-chat':
-      return 'You coordinate a project: its threads make most deliverables, and a thread\'s report names the artifacts it made by id. Point the person to an artifact by its name (its card opens it) rather than pasting its content. Make one yourself only when the person asks you for it here.';
+      return `You coordinate a project: its threads make most deliverables, and a thread's report names the artifacts it made by id. Point the person to an artifact by its name (its card opens it) rather than pasting its content. Make one yourself only when the person asks you for it here. ${COORDINATOR_APP_RULE.replace('`app` artifact (an `html` one for a page they only read)', appAllowed ? '`app` artifact (an `html` one for a page they only read)' : '`html` artifact')}`;
     case 'scheduled':
     case 'automation':
       return 'No one is watching this run. Make the artifacts the task asks for, and update the same ones on later runs (`list_artifacts` finds them) rather than making new ones. End your final reply with one line per artifact you made or changed, its name, id and version, so the person finds them in the run\'s result.';
@@ -123,7 +130,7 @@ ${ARTIFACTS_OFF_TEXT}`;
   const projectNote = context.place === 'project-chat' && context.projectAutoCreate === false && context.policy === 'on_request'
     ? COORDINATOR_PROJECT_ON_REQUEST_NOTE
     : '';
-  const note = [placeNote(context.place), projectNote].filter(Boolean).join(' ');
+  const note = [placeNote(context.place, appAllowed), projectNote].filter(Boolean).join(' ');
   const typeList = context.allowedTypes?.map((type) => `\`${type}\``).join(', ') || 'none';
   const types = !context.allowedTypes
     ? ''

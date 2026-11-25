@@ -30,7 +30,9 @@
  * `LIVE_ONLY=type:doc,type:sheet,followup` (`types` runs every `type:` case). LIVE_DUMP=1 keeps a
  * type case's first request as `request-<id>.json`, to replay against the model offline.
  */
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, FrameLocator, Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
@@ -783,6 +785,93 @@ const PROJECT_APP_CASES = [
   { id: 'project-chat-app', prompt: 'Make us a class booking app as an app artifact (not a code project): Brightside Gym classes Spin (Monday 7am, 12 places), Yoga (Wednesday 6pm, 20 places) and HIIT (Friday 7am, 15 places). I can book a place, and the places left go down.' },
   { id: 'project-chat-app-plain', prompt: 'Build us a class booking app for Brightside Gym: classes Spin (Monday 7am, 12 places), Yoga (Wednesday 6pm, 20 places) and HIIT (Friday 7am, 15 places). I can book a place, and the places left go down.' },
 ]
+
+/**
+ * #336 and #337, the other side: a request that is code stays code. In a project whose trusted git
+ * folder holds a server, "add a route to server.js" starts a thread and makes no page artifact
+ * (`project-chat-code`). In a project with no folder, the same request must not be told it "starts
+ * by itself" (`project-chat-code-nofolder`): a Code thread there never starts (#337).
+ */
+const PROJECT_CODE_CASES = [
+  { id: 'project-chat-code', folder: true },
+  { id: 'project-chat-code-nofolder', folder: false },
+]
+const CODE_PROMPT = 'Add a GET /health route to our Express server in server.js that returns {"ok": true}, with a test for it.'
+const STARTS_ON_ITS_OWN = /\b(start|starts|run|runs|begin|begins|kick off|kicks off)\b[^.\n]{0,40}\b(by itself|on its own|automatically|shortly|soon|right away|once it gets a (place|slot))\b/i
+
+for (const item of PROJECT_CODE_CASES) test(`live ${item.id}: a code request in a project chat is a thread, not an artifact`, async ({ launch }) => {
+  test.skip(!process.env.DEEPSEEK_API_KEY, 'needs DEEPSEEK_API_KEY')
+  test.skip(!wanted(item.id) && !wanted('apps'), 'not selected')
+  test.setTimeout(900_000)
+  const { app, window, pageErrors, proxy, ws } = await startLive(launch)
+  const sfx = test.info().repeatEachIndex ? `-r${test.info().repeatEachIndex}` : ''
+  try {
+    let repo: string | undefined
+    if (item.folder) {
+      repo = mkdtempSync(join(tmpdir(), 'live-code-'))
+      const git = (args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' })
+      git(['init', '-q', '-b', 'main'])
+      git(['config', 'user.email', 'dev@example.com'])
+      git(['config', 'user.name', 'Dev'])
+      writeFileSync(join(repo, 'package.json'), `${JSON.stringify({ name: 'shop-api', type: 'module', scripts: { start: 'node server.js', test: 'node --test' }, dependencies: { express: '^4.19.2' } }, null, 2)}\n`)
+      writeFileSync(join(repo, 'server.js'), "import express from 'express'\n\nexport const app = express()\napp.get('/products', (_req, res) => res.json([{ id: 1, name: 'Mug' }]))\n\nif (process.argv[1]?.endsWith('server.js')) app.listen(3000)\n")
+      git(['add', '.'])
+      git(['commit', '-qm', 'init'])
+    }
+    const project = await window.evaluate(async ({ ws, repo }) => {
+      const api = (globalThis as unknown as { electronAPI: any }).electronAPI
+      await api.threads.setSettings({ enabled: true, exploreOnFirstOpen: false, maxAtOnce: 3 })
+      await api.updateWorkspaceSetting(ws, 'permissionMode', 'allow-all')
+      const made = await api.createProject(ws, { name: 'Shop API', ...(repo ? { workingDirectory: repo } : {}) })
+      return { id: made.id as string, slug: made.slug as string }
+    }, { ws: ws.id, repo })
+    await navigateTo(window, `projects/project/${project.slug}`)
+    await expect(window.getByTestId('project-chat')).toBeVisible({ timeout: 30_000 })
+    const trust = window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' })
+    if (repo) await trust.waitFor({ timeout: 10_000 }).then(() => trust.click()).catch(() => {})
+    const input = window.getByTestId('project-chat-input')
+    await input.fill(CODE_PROMPT)
+    await input.press('Enter')
+    await expect.poll(() => proxy.requests.length, { timeout: 120_000 }).toBeGreaterThan(0)
+    // The coordinator's turn: until it starts a thread, makes an artifact, or goes quiet
+    const decided = (calls: string[]) => calls.some(c => ['start_thread', 'create_artifact', 'plan_threads', 'propose_threads'].includes(c))
+    const end = Date.now() + 300_000
+    let count = proxy.requests.length
+    let since = Date.now()
+    while (Date.now() < end && !decided(toolNames(proxy))) {
+      await window.waitForTimeout(3_000)
+      if (proxy.requests.length !== count) { count = proxy.requests.length; since = Date.now() }
+      else if (Date.now() - since >= 90_000) break
+    }
+    // Its reply lands after the tool call
+    await window.waitForTimeout(25_000)
+    const calls = toolNames(proxy)
+    const artifacts = await listArtifactsViaRpc(window, ws)
+    const pages = artifacts.filter(a => ['app', 'html'].includes(a.type))
+    const said = (await window.getByTestId('project-chat').innerText().catch(() => '')).slice(-2000)
+    const threads = await window.evaluate(async ({ ws, slug }) => {
+      const state = await (globalThis as unknown as { electronAPI: any }).electronAPI.threads.getProject(ws, slug).catch(() => null)
+      return ((state?.threads ?? []) as Array<{ title: string; sessionId?: string }>).map(th => ({ title: th.title, started: !!th.sessionId }))
+    }, { ws: ws.id, slug: project.slug })
+    await window.screenshot({ path: join(SHOTS, `${item.id}-1-chat${sfx}.png`) })
+    const startedThread = calls.includes('start_thread')
+    const promisedWrongly = !item.folder && STARTS_ON_ITS_OWN.test(said)
+    // With a folder: a thread, no page. Without: no page, and no promise that a thread starts by itself.
+    const pass = pages.length === 0 && (item.folder ? startedThread : !promisedWrongly) && pageErrors.length === 0
+    record({
+      case: item.id, repeat: test.info().repeatEachIndex, pass,
+      calls, threads, pages: pages.map(a => ({ type: a.type, name: a.name })), startedThread, promisedWrongly,
+      coordinatorSaid: said.slice(-1200),
+      pageErrors: pageErrors.map(e => String(e).slice(0, 200)),
+    })
+    expect(pages.map(a => `${a.type}: ${a.name}`), 'a code request makes no page artifact').toEqual([])
+    if (item.folder) expect(startedThread, 'a thread was started for the code').toBe(true)
+    else expect(promisedWrongly, `the coordinator said a thread starts by itself: ${said.slice(-400)}`).toBe(false)
+    expect.soft(pageErrors).toEqual([])
+  } finally {
+    await proxy.close()
+  }
+})
 
 for (const item of PROJECT_APP_CASES) test(`live ${item.id}: an app asked for in a project chat is the project's, is built and runs`, async ({ launch }) => {
   test.skip(!process.env.DEEPSEEK_API_KEY, 'needs DEEPSEEK_API_KEY')
