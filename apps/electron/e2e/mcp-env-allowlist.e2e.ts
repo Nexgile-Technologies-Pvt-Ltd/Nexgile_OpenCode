@@ -116,12 +116,14 @@ test('KR-113: only approved variables expand in MCP config, and the user and age
 
   // Settings: view and edit the list
   await openSettingsPage(window, 'Permissions')
+  await window.getByRole('tab', { name: 'Global permissions', exact: true }).click()
   const list = window.getByRole('list', { name: 'Approved variables' })
-  const input = window.getByRole('textbox', { name: 'Variable names to add' })
+  const input = window.getByRole('textbox', { name: 'Variable name', exact: true })
   const remove = (name: string) => list.getByRole('button', { name: `Remove ${name}`, exact: true })
   await remove('KR113_SECRET').click()
   await expect(remove('KR113_SECRET')).toHaveCount(0)
   await input.fill('1BAD\n*')
+  await input.press('Enter')
   await expect(window.getByText(/"1BAD": use a variable name/)).toBeVisible()
   await expect(window.getByText(/"\*": a lone "\*" would approve every variable/)).toBeVisible()
   await expect(window.getByRole('button', { name: 'Save approved variables' })).toBeDisabled()
@@ -147,6 +149,7 @@ test('KR-113: only approved variables expand in MCP config, and the user and age
 
   // "Use default list" removes the setting
   await openSettingsPage(window, 'Permissions')
+  await window.getByRole('tab', { name: 'Global permissions', exact: true }).click()
   await window.getByRole('button', { name: 'Use default list' }).click()
   await expect.poll(() => 'mcpApprovedEnvVars' in readConfig(profile.configDir)).toBe(false)
   await expect(remove('HOME')).toBeVisible()

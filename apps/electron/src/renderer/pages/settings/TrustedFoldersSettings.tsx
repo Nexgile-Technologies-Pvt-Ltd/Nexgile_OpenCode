@@ -7,13 +7,12 @@
  * may read and write in them without asking about the folder.
  */
 
-import * as React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FolderPlus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { SettingsCard, SettingsCardDivider, SettingsRow, SettingsSection } from '@/components/settings'
+import { SettingsCard, SettingsRow, SettingsSection } from '@/components/settings'
 
 interface TrustedFolder {
   path: string
@@ -60,25 +59,27 @@ export function TrustedFoldersSettings() {
       }
     >
       <div data-testid="trusted-folders">
-        <SettingsCard className="p-0">
+        <SettingsCard className="p-0" divided={false}>
           {folders.length === 0 ? (
             <p className="px-4 py-3 text-label-sm text-tertiary">{t('settings.permissions.trustedFoldersNone')}</p>
           ) : (
-            folders.map((folder, index) => (
-              <React.Fragment key={folder.path}>
-                {index > 0 && <SettingsCardDivider />}
-                <SettingsRow inCard label={<span className="font-mono text-mono-ui break-all">{folder.path}</span>}>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => void handleRemove(folder.path)}
-                    aria-label={t('settings.permissions.trustedFoldersRemove', { path: folder.path })}
-                  >
-                    <X className="size-3.5" />
-                  </Button>
-                </SettingsRow>
-              </React.Fragment>
-            ))
+            // Six 3.5rem rows fit in the viewport; longer lists scroll inside the card.
+            <ul aria-label={t('settings.permissions.trustedFolders')} tabIndex={0} className="max-h-[21rem] overflow-y-auto overscroll-contain -outline-offset-2">
+              {folders.map(folder => (
+                <li key={folder.path} className="h-14 border-b border-separator last:border-b-0">
+                  <SettingsRow inCard className="h-full min-h-0" label={<span className="block truncate font-mono text-mono-ui" title={folder.path}>{folder.path}</span>}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => void handleRemove(folder.path)}
+                      aria-label={t('settings.permissions.trustedFoldersRemove', { path: folder.path })}
+                    >
+                      <X className="size-3.5" />
+                    </Button>
+                  </SettingsRow>
+                </li>
+              ))}
+            </ul>
           )}
         </SettingsCard>
       </div>

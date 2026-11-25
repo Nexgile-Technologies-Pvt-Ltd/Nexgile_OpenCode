@@ -105,12 +105,14 @@ test('the Permissions control names its levels the same on every screen', async 
   await expect(window.getByText('Keep this chat on Plan').first()).toBeVisible()
   await expect(chip(window)).toHaveAccessibleName('Permissions: Plan')
 
-  // Settings: the Permissions page, and Default permissions on the Workspace page
+  // Permission controls now live together on Permissions; Workspace links to it.
   await openLink(app, 'nexgilecode://settings/permissions')
   await expect(window.getByRole('heading', { name: 'Permissions' }).first()).toBeVisible()
-  await openLink(app, 'nexgilecode://settings/workspace')
-  await expect(window.getByText('Default permissions').first()).toBeVisible()
+  await expect(window.getByText('Default permissions for new chats', { exact: true })).toBeVisible()
   await expect(window.getByText('Permissions Cycling').first()).toBeVisible()
+  await openLink(app, 'nexgilecode://settings/workspace')
+  await expect(window.getByRole('button', { name: 'Manage permissions' })).toBeVisible()
+  await expect(window.getByTestId('workspace-permission-defaults')).toHaveCount(0)
   await window.keyboard.press('Escape')
 
   // The skill info page: a Permissions section naming the levels the same way

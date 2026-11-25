@@ -70,9 +70,9 @@ test('NAM-01: Modes are the roles in the / menu, Permissions is the permission c
   await expect(permissions).toHaveAccessibleName('Permissions: Ask')
 
   // Settings: the workspace's default level and the Shift+Tab set are "permissions"
-  await openSettingsPage(window, 'Workspace')
+  await openSettingsPage(window, 'Permissions')
   const settings = window.getByRole('dialog')
-  await expect(settings.getByText('Default permissions', { exact: true })).toBeVisible()
+  await expect(settings.getByText('Default permissions for new chats', { exact: true })).toBeVisible()
   await expect(settings.getByText('Permissions Cycling', { exact: true })).toBeVisible()
   await expect(settings.getByText('Select which permission levels to cycle through with Shift+Tab')).toBeVisible()
   await expect(settings.getByText(/^Default mode$|^Mode Cycling$/)).toHaveCount(0)
