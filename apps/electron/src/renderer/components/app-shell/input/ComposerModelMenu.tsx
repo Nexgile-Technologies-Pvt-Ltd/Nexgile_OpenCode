@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/styled-dropdown'
 import { ConnectionIcon } from '@/components/icons/ConnectionIcon'
 import { ANTHROPIC_MODELS, type ModelDefinition } from '@config/models'
-import { isCompatProvider, modelSupportsImages, type LlmConnectionWithStatus } from '@config/llm-connections'
+import { isCompatProvider, isPiProvider, modelSupportsImages, type LlmConnectionWithStatus } from '@config/llm-connections'
 import { thinkingLevelsForModel, getThinkingLevelNameKey, recommendedThinkingLevel, type ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import { withContext1MEntries } from '@config/context-1m'
 import { useExtendedContext } from '@/hooks/useExtendedContext'
@@ -55,6 +55,8 @@ interface ComposerModelMenuProps {
   contextDisplay: ReturnType<typeof getContextDisplay>
   contextLabels: ReturnType<typeof getContextDisplayLabels>
   isCompacting?: boolean
+  /** A reply is running: a chat that started cannot move to another provider meanwhile */
+  isProcessing?: boolean
   /** The chip's test id (the project chat's chips; the chat's has none) */
   testId?: string
 }
@@ -137,6 +139,7 @@ export function ComposerModelMenu({
   contextDisplay,
   contextLabels,
   isCompacting,
+  isProcessing = false,
   testId,
 }: ComposerModelMenuProps) {
   const {
@@ -166,6 +169,56 @@ export function ComposerModelMenu({
   const recommendedLevel = recommendedThinkingLevel(currentModelEntry ?? currentModel)
   // The 1M context window entries (COW-04), offered while Extended Context (1M) is on
   const extendedContext = useExtendedContext()
+  // A chat that started can move to another provider's model, keeping its conversation: the
+  // other connections, under its own models (the server refuses what cannot move, as these say)
+  const otherConnections = !isEmptySession && !connectionUnavailable && effectiveConnectionDetails
+    ? llmConnections.filter(conn => conn.slug !== effectiveConnection)
+    : []
+
+  /** The other connections, each with its models a click away; those it cannot move to say why. */
+  function renderOtherProviders() {
+    if (otherConnections.length === 0 || !effectiveConnectionDetails) return null
+    return (
+      <div data-testid="model-menu-other-providers">
+        <StyledDropdownMenuSeparator className="my-1" />
+        <div className={MENU_GROUP_LABEL}>{t('chat.modelPicker.otherProviders')}</div>
+        {otherConnections.map((conn) => {
+          // Only between Pi connections: the Claude SDK engine keeps a conversation no other can take
+          const otherEngine = !(isPiProvider(effectiveConnectionDetails.providerType) && isPiProvider(conn.providerType))
+          const why = !conn.isAuthenticated
+            ? t('settings.ai.notAuthenticated')
+            : otherEngine
+              ? t('chat.modelPicker.otherEngine')
+              : isProcessing
+                ? t('chat.modelPicker.switchAfterReply')
+                : null
+          const models = allowedModels.filter(conn.models || ANTHROPIC_MODELS)
+          return (
+            <DropdownMenuSub key={conn.slug}>
+              <StyledDropdownMenuSubTrigger
+                disabled={!!why}
+                className={cn('flex items-center justify-between py-1.5', why && 'text-disabled')}
+                data-testid={`model-menu-provider-${conn.slug}`}
+              >
+                <div className="flex-1 text-left">
+                  <div className={cn(ITEM_NAME, 'flex items-center gap-1.5')}>
+                    <ConnectionIcon connection={conn} size={14} />
+                    {conn.name}
+                  </div>
+                  {why && <div className={cn(ITEM_DESCRIPTION, 'whitespace-normal')}>{why}</div>}
+                </div>
+              </StyledDropdownMenuSubTrigger>
+              {!why && (
+                <StyledDropdownMenuSubContent className={MODEL_CARD} collisionPadding={MODEL_CARD_INSETS}>
+                  {renderModelList(withContext1MEntries(models, conn, extendedContext), conn, conn.slug, countModels(models) > 1)}
+                </StyledDropdownMenuSubContent>
+              )}
+            </DropdownMenuSub>
+          )
+        })}
+      </div>
+    )
+  }
 
   function renderModelList(models: Array<string | ModelDefinition>, connection: LlmConnectionWithStatus | null, slug: string | undefined, showAuto = countModels(models) > 1) {
     const active = slug === effectiveConnection
@@ -226,7 +279,7 @@ export function ComposerModelMenu({
                   {!thinkingDisabled && thinkingLevel && (
                     <span className="shrink-0 text-tertiary">{t(getThinkingLevelNameKey(thinkingLevel))}</span>
                   )}
-                  {pickerMode !== 'locked-single' && <ChevronDown className="size-3.5 shrink-0" />}
+                  {(pickerMode !== 'locked-single' || otherConnections.length > 0) && <ChevronDown className="size-3.5 shrink-0" />}
                 </>
               )}
             </button>
@@ -257,6 +310,7 @@ export function ComposerModelMenu({
               !!effectiveConnectionDetails && isCompatProvider(effectiveConnectionDetails.providerType)
             const visionOn = showVisionToggle && modelSupportsImages(effectiveConnectionDetails!, connectionDefaultModel)
             return (
+              <>
               <StyledDropdownMenuItem
                 disabled
                 className="flex items-center justify-between py-1.5"
@@ -275,6 +329,8 @@ export function ComposerModelMenu({
                   <Check className="size-4 text-secondary" />
                 </div>
               </StyledDropdownMenuItem>
+              {renderOtherProviders()}
+              </>
             )
           })()
         ) : pickerMode === 'switcher' ? (
@@ -298,6 +354,7 @@ export function ComposerModelMenu({
                         isCurrentConnection && 'bg-fill-selected',
                         !isAuthenticated && 'text-disabled',
                       )}
+                      data-testid={`model-menu-connection-${conn.slug}`}
                     >
                       <div className="flex-1 text-left">
                         <div className={cn(ITEM_NAME, 'flex items-center gap-1.5')}>
@@ -336,6 +393,7 @@ export function ComposerModelMenu({
               </>
             )}
             {renderModelList(availableModels, effectiveConnectionDetails, effectiveConnection)}
+            {renderOtherProviders()}
           </>
         )}
 

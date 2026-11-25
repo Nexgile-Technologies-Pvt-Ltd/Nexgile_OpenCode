@@ -11,6 +11,7 @@ import type { HandlerDeps } from '../handler-deps'
 import { requestClientOpenFileDialog } from '@nexgile/server-core/transport'
 import { isValidWorkingDirectory } from '../../utils/path-validation'
 import { rememberModelPick } from './session-choice'
+import { getThreadsService, threadsServiceStarted } from '../../threads/service'
 import { normalizeModeProfiles } from '@nexgile/shared/modes'
 
 export const HANDLED_CHANNELS = [
@@ -309,8 +310,13 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   // Set session-specific model (and optionally connection)
   server.handle(RPC_CHANNELS.sessions.SET_MODEL, async (_ctx, sessionId: string, workspaceId: string, model: string | null, connection?: string) => {
     await deps.sessionManager.updateSessionModel(sessionId, workspaceId, model, connection)
+    const session = await deps.sessionManager.getSession(sessionId)
     // COW-04: the next new chat starts on it; as Claude Code, the model brings back its last effort
-    rememberModelPick(deps.sessionManager, await deps.sessionManager.getSession(sessionId))
+    rememberModelPick(deps.sessionManager, session)
+    // A thread's chat that moved: the thread's profile follows what it runs on now
+    if (connection && session && threadsServiceStarted()) {
+      getThreadsService().followSessionProfile(workspaceId, sessionId, { connection: session.llmConnection, model: session.model })
+    }
     deps.platform.logger.info(`Session ${sessionId} model updated to: ${model}${connection ? ` (connection: ${connection})` : ''}`)
   })
 

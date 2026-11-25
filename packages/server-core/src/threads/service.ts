@@ -1126,6 +1126,37 @@ export class ThreadsService {
   }
 
   /**
+   * A thread's chat moved to another model or provider (the chat's model picker, after it started;
+   * a started thread's profile is otherwise fixed, see setThreadProfile): its profile follows, so
+   * what starts its session again and its cards use what it runs on now. Its effort is kept.
+   * Nothing for a session that is no thread's.
+   */
+  followSessionProfile(workspaceId: string, sessionId: string, profile: { connection?: string | null; model?: string | null }): void {
+    const connection = profile.connection?.trim()
+    const root = this.host.resolveWorkspaceRoot(workspaceId)
+    if (!root || !connection) return
+    const model = profile.model?.trim() ? profile.model.trim().slice(0, 200) : undefined
+    for (const { config } of loadWorkspaceProjects(root)) {
+      let holds = false
+      try {
+        holds = readThreadsIndex(root, config.slug).threads.some(th => th.sessionId === sessionId)
+      } catch {
+        continue
+      }
+      if (!holds) continue
+      let changed = false
+      updateThreads(root, config.slug, threads => {
+        const th = threads.find(t => t.sessionId === sessionId)
+        if (!th || (th.profile?.connection === connection && th.profile?.model === model)) return
+        th.profile = { connection, ...(model ? { model } : {}), ...(th.profile?.effort ? { effort: th.profile.effort } : {}) }
+        changed = true
+      })
+      if (changed) this.changed(workspaceId, config.id)
+      return
+    }
+  }
+
+  /**
    * THR-07: **What went wrong?**: one request with no tools over what the thread left behind, on
    * its own session's model (or the coordinator's, for a thread that never started). The answer is
    * kept on the thread; nothing else changes.
