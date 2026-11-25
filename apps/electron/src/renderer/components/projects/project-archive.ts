@@ -30,8 +30,6 @@ export interface ProjectDeleteSummary {
   scheduledTasks: number
   /** Environment secrets removed from the credential store (PRJ-07). */
   secrets: number
-  /** Sessions that stay and are unlinked from the project. */
-  sessions: number
 }
 
 export function summarizeProjectDelete(
@@ -39,17 +37,13 @@ export function summarizeProjectDelete(
   input: {
     fileCount: number | null
     automations: readonly { projectId?: string }[]
-    sessions: Iterable<{ projectId?: string }>
   },
 ): ProjectDeleteSummary {
   const id = project.config.id
-  let sessions = 0
-  for (const s of input.sessions) if (s.projectId === id) sessions++
   return {
     files: input.fileCount,
     links: project.config.contextUrls?.length ?? 0,
     scheduledTasks: input.automations.filter(a => a.projectId === id).length,
     secrets: project.config.environment?.secretNames?.length ?? 0,
-    sessions,
   }
 }

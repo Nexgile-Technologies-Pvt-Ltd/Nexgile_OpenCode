@@ -4,7 +4,8 @@
  *
  * Archive hides the project and pauses its scheduled tasks; its folder, working directory
  * and sessions are kept. Delete is offered only for a project that is not archived, and its
- * confirmation lists what goes with the project and what stays.
+ * confirmation lists what goes with the project (its threads' and coordinator's chats too) and
+ * what stays (its other chats, unlinked).
  */
 
 import * as React from 'react'
@@ -12,7 +13,6 @@ import { useTranslation } from 'react-i18next'
 import { useAtomValue } from 'jotai'
 import { toast } from 'sonner'
 import { automationsAtom } from '@/atoms/automations'
-import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { artifactsAtom } from '@/atoms/artifacts'
 import { projectIdOf } from '@/components/artifacts/artifact-gallery-model'
 import { Button } from '@/components/ui/button'
@@ -109,7 +109,6 @@ function ProjectDeleteDialog({
 }) {
   const { t } = useTranslation()
   const automations = useAtomValue(automationsAtom)
-  const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
   const [fileCount, setFileCount] = React.useState<number | null>(null)
   const [deleting, setDeleting] = React.useState(false)
   // THR-23: **Also delete worktrees with unpushed work** (off: they are kept and named).
@@ -128,11 +127,7 @@ function ProjectDeleteDialog({
     return () => { cancelled = true }
   }, [workspaceId, project.config.slug])
 
-  const summary = summarizeProjectDelete(project, {
-    fileCount,
-    automations,
-    sessions: sessionMetaMap.values() as Iterable<{ projectId?: string }>,
-  })
+  const summary = summarizeProjectDelete(project, { fileCount, automations })
 
   const handleDelete = async () => {
     setDeleting(true)
@@ -165,9 +160,12 @@ function ProjectDeleteDialog({
     { label: t('projectDelete.memory') },
     // THR-23: its threads' records and their worktrees with nothing unpushed
     ...(project.config.workingDirectory ? [{ label: t('projectDelete.threadWorktrees') }] : []),
+    // Its threads' chats, its coordinator's and the chats they started live only in the workstream
+    { label: t('projectDelete.threadChats') },
   ]
   const kept: { label: string; count?: number }[] = [
-    { label: t('projectDelete.sessionsUnlinked'), count: summary.sessions },
+    // Its other chats (a chat moved into it, one started from its page) go back to Recents
+    { label: t('projectDelete.sessionsUnlinked') },
     ...(project.config.workingDirectory ? [{ label: t('projectDelete.workingDirectoryKept') }, { label: t(deleteUnpushed ? 'projectDelete.branchesKept' : 'projectDelete.unpushedWorktreesKept') }] : []),
   ]
 

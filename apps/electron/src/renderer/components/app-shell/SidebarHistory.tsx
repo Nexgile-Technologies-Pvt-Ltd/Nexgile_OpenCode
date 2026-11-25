@@ -4,7 +4,8 @@
  * - Pinned: pinned projects (hover or right-click: Unpin, Rename, Settings, Archive, Delete), then
  *   pinned (flagged) sessions.
  * - While Threads is on, a project's sessions are listed in the project (its Threads panel), as in
- *   Claude: the history has no project groups, and Recents holds the sessions bound to none.
+ *   Claude: the history has no project groups, and Recents holds the sessions bound to none, an
+ *   archived project's included (`listedInWorkstream`; Search's Recents follows the same rule).
  * - Collapsible groups, by project (default: "Recents" holds sessions bound to none), working
  *   folder or status. Groups follow their latest activity (statuses keep their configured order);
  *   rows are sorted by last update, creation or name; the list can show unread sessions only.
@@ -48,6 +49,7 @@ import type { LabelConfig } from "@nexgile/shared/labels"
 import type { LoadedProject } from "@nexgile/shared/projects/types"
 import { HistorySessionMenu } from "./HistorySessionMenu"
 import { useThreadsEnabled } from "@/hooks/useThreadsSettings"
+import { listedInWorkstream } from "@nexgile/shared/threads/session-placement"
 import type { SessionMenuProjectOption } from "./SessionMenu"
 
 /** Menu wiring shared by every session row (handlers take the row's session id) */
@@ -181,8 +183,10 @@ export function buildHistory(sessions: SessionMeta[], projects: LoadedProject[],
   for (const list of children.values()) list.sort(byRecent)
 
   const pinnedSessions = topLevel.filter(s => s.isFlagged).sort(byRecent)
-  // An archived project has no group: its sessions stay readable under Recents (PRJ-04)
+  // An archived project has no group. With Threads off its sessions stay readable under Recents
+  // (PRJ-04); with Threads on they stay in the archived workstream, as an active one's do.
   const projectById = new Map(projects.filter(p => !p.config.archivedAt).map(p => [p.config.id, p]))
+  const workstreamIds = new Set(projects.map(p => p.config.id))
   const statusIndex = new Map(opts.statuses.map((st, i) => [st.id, i]))
   const groups = new Map<string, HistoryGroup>()
   // Sessions with no project (project grouping) or no folder (folder grouping) go last
@@ -220,7 +224,7 @@ export function buildHistory(sessions: SessionMeta[], projects: LoadedProject[],
 
   for (const s of topLevel) {
     if (s.isFlagged) continue
-    if (opts.sessionsInProjects && s.projectId && projectById.has(s.projectId)) continue
+    if (listedInWorkstream(s, workstreamIds, !!opts.sessionsInProjects)) continue
     if (view.show === "unread" && !hasUnreadMeta(s)) continue
     const group = groupFor(s)
     group.rows.push(s)
