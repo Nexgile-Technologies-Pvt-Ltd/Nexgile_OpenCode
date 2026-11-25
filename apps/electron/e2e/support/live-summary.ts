@@ -36,6 +36,9 @@ function whyFailed(line: Record<string, any>): string {
   if (line.invalid) reasons.push('drawn as invalid')
   if (Array.isArray(line.exports) && line.exports.some((e: { ok?: boolean }) => !e.ok)) reasons.push('an export failed')
   if (Array.isArray(line.pageErrors) && line.pageErrors.length) reasons.push('page errors')
+  if (line.interaction && line.interaction.ok === false) reasons.push(`interaction: ${line.interaction.did}`)
+  if (Array.isArray(line.appErrors) && line.appErrors.length) reasons.push('the app stopped with an error')
+  if (Array.isArray(line.network?.fromFrames) && line.network.fromFrames.length) reasons.push(`requests from the artifact frame: ${line.network.fromFrames.length}`)
   if (line.artifacts?.length && line.case?.startsWith('format:')) reasons.push(`artifact instead: ${line.artifacts.map((a: { type: string }) => a.type).join(', ')}`)
   if (line.usedTool === false && line.madeFile === false) reasons.push('no file made with the tool')
   return reasons.join('; ') || 'failed'

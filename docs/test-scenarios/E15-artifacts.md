@@ -98,7 +98,7 @@ These are the places where an issue describes something that is not on `main`, o
 | #297 | ART-13: the html artifact guide is summarized: it is over the large-response limit, so the model never reads it whole | closed |
 | #299 | [ART-42 defect] A design's rule findings never reach the agent | closed |
 | #300 | [ART-40 defect] Comments cannot be left on a page, SVG, diagram, whiteboard or dashboard | closed |
-| #302 | [ART-60] Artifact pages in the viewer can reach the network: the frame inherits the app window's policy | open (epic #301) |
+| #302 | [ART-60] Artifact pages in the viewer can reach the network: the frame inherits the app window's policy | closed (epic #301) |
 
 ## #234 [ART-01] A document a thread delivers is not shown on its report card
 
@@ -1651,7 +1651,7 @@ What the runs showed: on main the deck is a designed split title slide where the
 
 ## #302 [ART-60] Artifact pages in the viewer can reach the network: the frame inherits the app window's policy
 
-**Status:** open (epic #301). Linux only. Reproduced on `main` at 3b08005 before the fix: the e2e test below saw 15 requests to the network (five from each of the card, the side panel and the viewer).
+**Status:** closed: merged to main in #324 on 24 Nov 2026 (epic #301). Linux only. Reproduced on `main` at 3b08005 before the fix: the e2e test below saw 15 requests to the network (five from each of the card, the side panel and the viewer).
 
 **What changes:** an html artifact's frame is a `srcdoc` frame, so it inherited the app window's policy (`img-src … https:`, `connect-src … https: wss:`). The viewer now puts `ARTIFACT_FRAME_CSP` (`packages/shared/src/artifacts/frame-policy.ts`, listed beside `EXPORT_CSP_*`) first in every frame it draws: `PageFrame` (live pages in the viewer, the side panel and a page's own view) and `HtmlArtifactRenderer`'s frame for older versions and chat cards. It is the document's first element, after the doctype, so it is the head's first child even when the page puts an element before its `<head>` tag. It is added in the renderer after the render lease's digest, so leases and grants stay bound to the stored content. The capability bridge and the page bridge are `postMessage`, which the policy does not touch; `stripCapabilityShim` takes the policy out of what a page saves.
 
@@ -1671,7 +1671,7 @@ What the runs showed: on main the deck is a designed split title slide where the
 
 ## #303 [ART-61] A spreadsheet asked for with no file format becomes an .xlsx instead of a sheet artifact
 
-**Status:** fixed on branch `claude/project-thread-j2npru` (partial fix 6d867ba5 on main). Linux only; real model DeepSeek.
+**Status:** closed: merged to main in #325 on 24 Nov 2026 (partial fix 6d867ba5 on main). Linux only; real model DeepSeek.
 
 **Cause.** The model read `spreadsheets.md`, which taught only `xlsx-tool`, and built an .xlsx. The guide, the Word and PowerPoint guides and the three tools' own `--help` now open with one rule (`prompts/office-routing.ts`): no file format named, make the artifact; the Office tool only when the person names Excel, Word or PowerPoint (or the extension), or for a file they already have.
 
@@ -1687,7 +1687,7 @@ What the runs showed: on main the deck is a designed split title slide where the
 
 ## #304 [ART-62] Live acceptance misses of 23 Nov: an empty turn for a flowchart, and a dashboard that dropped "3.2%"
 
-**Status:** fixed on branch `claude/project-thread-j2npru`. Linux only; real model DeepSeek.
+**Status:** closed: merged to main in #325 on 24 Nov 2026. Linux only; real model DeepSeek.
 
 **Causes.** The flowchart "empty turn" was not TLS: the model answered with a ```mermaid block in the chat (once right after `mermaid_validate`) and made no artifact; the old reply selector matched nothing, so the run logged `reply: ""`. The `ssl_client_socket_impl.cc … net_error -202` line shows in fake-model runs too (Chromium not trusting the test proxy's certificate) and is unrelated. A real empty provider turn, which also ended as a silent finished turn, is now an error with Retry. The dashboard miss: the model left out a figure the person gave ("3.2%"); the dashboard check now names it, as advice.
 
@@ -1707,7 +1707,7 @@ What the runs showed: on main the deck is a designed split title slide where the
 
 ## #308 [ART-66] React in the offline kit: React 18, ReactDOM, lucide-react and Recharts as pinned modules
 
-**Status:** open (epic #301, wave 1, lane C). Linux only.
+**Status:** closed: merged to main in #320 on 24 Nov 2026 (epic #301, wave 1, lane C). Linux only.
 
 **What is on the branch:** four ES modules in the kit, built at build time from the installed packages with esbuild (`scripts/artifact-kit-app.ts`, run by `apps/electron/scripts/copy-assets.ts`), production builds, minified: `kit:app/react.mjs` (React 18.3.1 with `react/jsx-runtime`), `kit:app/react-dom-client.mjs` (ReactDOM 18.3.1: `react-dom/client` and `react-dom`, since Recharts uses `createPortal`), `kit:app/lucide-react.mjs` (Lucide React 0.561.0, every icon) and `kit:app/recharts.mjs` (Recharts 3.10.1 with its 23 dependencies). Each imports only `react` and `react-dom` from outside itself. `ARTIFACT_KIT_APP_LIBRARIES` in `kit-catalog.ts` names each module, its version and the import names it answers (`artifactKitAppModuleOf`); `bun run artifacts:app-kit` writes the manifest's sha256s and sizes and the licence texts. ISC is added to the licences the kit may ship (Lucide, d3).
 
@@ -1732,7 +1732,7 @@ What the runs showed: on main the deck is a designed split title slide where the
 
 ## #307 [ART-65] The app type: added everywhere the app lists types, and one page-type check instead of html-only checks
 
-**Status:** open. Rows are the issue's acceptance criteria and the corners found while building it.
+**Status:** closed: merged to main in #322 on 24 Nov 2026. Rows are the issue's acceptance criteria and the corners found while building it.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
@@ -1753,7 +1753,7 @@ What the runs showed: on main the deck is a designed split title slide where the
 
 ## #309 [ART-67] Compile on save: an app's TSX becomes one sandboxed page, and errors go back to the agent
 
-**Status:** open (epic #301, wave 2, lane A). Linux only.
+**Status:** closed: merged to main in #326 on 24 Nov 2026 (epic #301, wave 2, lane A). Linux only.
 
 **What is on the branch:** `packages/server-core/src/artifacts/app-build.ts` `buildAppArtifact(tsx)` bundles the TSX with esbuild-wasm 0.25.12 in a worker thread (`app-build-worker.ts`; esbuild-wasm's browser entry with `worker: false`, because its Node entry spawns `node`, which a packaged app does not have) against the kit's app modules only (`artifactKitAppModuleOf`, read through the kit store). The source rules are browser-safe in `packages/shared/src/artifacts/app-source.ts`: the allowlist (`react`, `lucide-react`, `recharts`, `@nexgile/ui`, `@nexgile/artifact`, plus `react/jsx-runtime`, `react-dom`, `react-dom/client`), 300 KB of TSX, a default export, `// @style <id>` at the top (default Studio). The page links `kit:styles/<style>.css` and `kit:ui.css`, has `<body class="ui"><div id="root">` and the bundle as one inline script; the entry renders the default export in an error boundary that shows a designed panel, logs to the console and posts `nexgile-app-error/v1` to the parent. `ArtifactService.create`/`update` build before the store is touched (refusal `ArtifactAppBuildError`), check the built page for credentials (ART-23) and write `built/v<n>.html`; restore and duplicate copy the built page; `readArtifactPageContent` builds a missing one again (`setArtifactPageBuilder`). `scripts/build/app-build-worker.ts` writes `app-build-worker.mjs` and `esbuild.wasm` beside `main.cjs` (production and dev builds); packaging fails without them.
 
@@ -1785,7 +1785,7 @@ What the runs showed: on main the deck is a designed split title slide where the
 
 ## #310 [ART-68] Show app artifacts: viewer, side panel, chat card, gallery thumbnail, a Code tab and a runtime error state
 
-**Status:** open (epic #301, wave 2, lane B). Run on Linux only (no CI: the organisation's Actions billing).
+**Status:** closed: merged to main in #333 on 24 Nov 2026 (epic #301, wave 2, lane B). Run on Linux only (no CI: the organisation's Actions billing).
 
 **What is on the branch:** RPC `artifacts:getPage` (`electronAPI.getArtifactPage`) gives the page a version shows: an app's built page (`readArtifactPageContent`, built again when missing) or an html version's content; `{ ok: false, problem }` otherwise (`ArtifactPageResult`, `page-types.ts`). The renderer `AppArtifactRenderer` (apps/electron `renderers/`, registered for `app` with Download as `.tsx`) reads it and hands it to `HtmlArtifactRenderer` with `pageRecord={false}`, so the sandbox, the ART-60 policy, the theme signal, the capability bridge and the form state kept across versions are html's code; the page on screen stays until the next version's is read. A message `nexgile-app-error/v1` from its own frame (`appPageErrorOf`; the source is checked against the box's iframes) shows the error state above the frame (`artifact-app-error`, role alert): the message, **Ask to fix** (the ART-49 RPC with a new selection kind `error`, guard `whole`: nothing held, the turn note `<app_error>` as data with the rule to fix the cause; the coordinator gets the same in words), **Run again** (the frame starts over) and Dismiss; never on a card. A version with no page shows the invalid state with the reason and the TSX. The viewer's header has **Preview / Code** for an app (`artifactSourceLanguage`; icons in the side panel): Code draws the TSX with the code renderer in `tsx`. A Save of the person's edited TSX that does not build keeps the editor and shows the build errors under the edit bar (`artifact-edit-error`); no version is written. `app` is still not a Make something new tile (as the issue says).
 
@@ -1815,7 +1815,7 @@ What the runs showed: on main the deck is a designed split title slide where the
 
 ## #311 [ART-69] `@nexgile/ui`: React components for app artifacts, themed by the twelve design styles
 
-**Status:** open (epic #301). The components live in `packages/ui/src/artifact-app-ui/` and ship as `kit:app/nexgile-ui.mjs` (with `kit:app/nexgile-ui.d.ts`), built by `scripts/artifact-kit-app.ts` like the other app modules and pinned in the manifest. An app imports them as `@nexgile/ui` (`artifactKitAppModuleOf`); they draw the `kit:ui.css` classes, so every design style themes them in light and dark. Recharts stays its own module (`kit:app/recharts.mjs`). `kit:ui.css` gains `ui-popover` and `ui-chart-tip`.
+**Status:** closed: merged to main in #327 on 24 Nov 2026 (epic #301). The components live in `packages/ui/src/artifact-app-ui/` and ship as `kit:app/nexgile-ui.mjs` (with `kit:app/nexgile-ui.d.ts`), built by `scripts/artifact-kit-app.ts` like the other app modules and pinned in the manifest. An app imports them as `@nexgile/ui` (`artifactKitAppModuleOf`); they draw the `kit:ui.css` classes, so every design style themes them in light and dark. Recharts stays its own module (`kit:app/recharts.mjs`). `kit:ui.css` gains `ui-popover` and `ui-chart-tip`.
 
 **Components (38 exports):** layout `Container`, `Section`, `Grid`, `Stack`, `Row`; content `Card`, `Kpi`, `Kpis`, `Badge`, `Callout`, `Table`, `Tabs`, `Accordion`, `Progress`, `Avatar`, `AvatarGroup`, `EmptyState`; inputs `Button`, `Label`, `Field`, `Input`, `Textarea`, `Select`, `Checkbox`, `Switch`, `Slider`, `RadioGroup`; overlays `Dialog`, `Popover`, `Tooltip`, `toast`, `dismissToast`, `useToast`, `Toaster`; charts `LineChart`, `BarChart`, `AreaChart`, `PieChart` (series in `--chart-1…8`).
 
@@ -1843,7 +1843,7 @@ What the runs showed: on main the deck is a designed split title slide where the
 
 ## #312 [ART-70] App artifacts keep data: hooks over page capabilities, and rows for apps
 
-**Status:** open (epic #301, wave 3, lane A). Linux only.
+**Status:** closed: merged to main in #331 on 24 Nov 2026 (epic #301, wave 3, lane A). Linux only.
 
 **What is on the branch:** `@nexgile/artifact` is a kit module built from `packages/ui/src/artifact-app-hooks/` into `kit:app/nexgile-artifact.mjs` (4.1 KB, imports only `react`) with `kit:app/nexgile-artifact.d.ts`, pinned in the manifest like `@nexgile/ui`. Hooks: `useRows(collection)` (`{ rows, loading, error, readOnly, add, set, update, remove }` over `nexgile.db.watch` and the db writes), `useRow(collection, id)`, `useDownload()` (`{ offer, busy, error }`), `useProjectFiles()` (`{ list, read, readText, available, error }`) and `useCapabilityError()` (`{ code, message, capability, clear }`, the app's last refusal; a closed Save dialog is not kept). They read `window.nexgile` when they run, never at load; writes resolve to `null`/`false` instead of rejecting (an unhandled rejection would show the app's error panel). The compiler (`app-build.ts`) declares the page's `nexgile-capabilities` meta from the hooks the source imports (`appCapabilitiesOf` in `app-source.ts`: `useRows`/`useRow` → `db`, `useDownload` → `downloads`, `useProjectFiles` → `files`; a namespace import or `export *` → all three; only when the build kept the module). `artifact.publish` from an app is refused `unavailable`, pointing at rows. `read_rows`/`write_rows` already took page types (ART-65); their descriptions now name apps. The render check reads the built page, so its rows-on-load note (ART-46) applies to apps with `db`; #315 installs the check's stub for every app page.
 
@@ -1868,7 +1868,7 @@ What the runs showed: on main the deck is a designed split title slide where the
 
 ## #313 [ART-71] Tailwind classes in app artifacts (spike, then build)
 
-**Status:** open (epic #301, wave 3, lane C). Linux only.
+**Status:** closed: merged to main in #329 on 24 Nov 2026 (epic #301, wave 3, lane C). Linux only.
 
 **Spike (measured in this container, Tailwind 4.1.18, a 404-line Tailwind-only app):** (a) Tailwind v4's own `compile()` at build time, from the class names in the TSX: 10 to 20 ms per build once warm (40 to 55 ms the first time in a process), 28.9 KB of CSS (4.8 KB gzipped), 32 KB with the reset. (b) A prebuilt subset in the kit: every base utility is 4.6 MB (1.5 MB without the fixed palette); the fixture's own 179 classes with hover, focus-visible, sm, md, lg and dark are 190 KB; and a subset misses every class and arbitrary value it did not ship. Chosen: (a). The `tailwindcss` package is plain JavaScript with no dependencies and is bundled into `app-build-worker.mjs`; Tailwind's native scanner (`@tailwindcss/oxide`) is not used (the compiler reads the candidates from the app's string literals), so nothing is packaged per platform.
 
@@ -1891,7 +1891,7 @@ What the runs showed: on main the deck is a designed split title slide where the
 
 ## #314 [ART-72] The agent makes apps: the app guide, five starter apps, and when to choose app or html
 
-**Status:** open (epic #301). The guide is `apps/electron/resources/docs/artifact-types/app.md` (about 11 KB; the quickstart with its header about 11 KB, under the 25 KB a guide may be). The starters are `artifact-templates/<id>.tsx` (`tool-calculator`, `tool-tracker`, `dashboard-interactive`, `quiz`, `form-wizard`), listed in `packages/shared/src/artifacts/app-starters.ts` and under `apps` in `artifact-templates/catalog.json`; `create_artifact { type: "app", template }` returns one. The when-to table's app row and the rules line say app for a page people use, html for one they read, data for numbers on a schedule; while `app` is not an allowed type both fall back to html. `@nexgile/artifact` (ART-70) is not in the kit yet, so the guide says so and the tracker starter keeps its items in React state.
+**Status:** closed: merged to main in #330 on 24 Nov 2026 (epic #301). The guide is `apps/electron/resources/docs/artifact-types/app.md` (about 11 KB; the quickstart with its header about 11 KB, under the 25 KB a guide may be). The starters are `artifact-templates/<id>.tsx` (`tool-calculator`, `tool-tracker`, `dashboard-interactive`, `quiz`, `form-wizard`), listed in `packages/shared/src/artifacts/app-starters.ts` and under `apps` in `artifact-templates/catalog.json`; `create_artifact { type: "app", template }` returns one. The when-to table's app row and the rules line say app for a page people use, html for one they read, data for numbers on a schedule; while `app` is not an allowed type both fall back to html. `@nexgile/artifact` (ART-70) is not in the kit yet, so the guide says so and the tracker starter keeps its items in React state.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
@@ -1912,7 +1912,7 @@ What the runs showed: on main the deck is a designed split title slide where the
 
 ## #316 [ART-74] Export, share, publish and compare app artifacts
 
-**Status:** open (epic #301). Export of an app (html, pdf, `.tsx`) was on main from ART-65/ART-70; this issue adds Publish to Claude, the built page in a shared copy, the rebuild on a newer kit and the compare previews.
+**Status:** closed: merged to main in #334 on 24 Nov 2026 (epic #301). Export of an app (html, pdf, `.tsx`) was on main from ART-65/ART-70; this issue adds Publish to Claude, the built page in a shared copy, the rebuild on a newer kit and the compare previews.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
@@ -1935,7 +1935,7 @@ What the runs showed: on main the deck is a designed split title slide where the
 
 ## #318 [ART-76] Pages ask the AI model: the `ai` capability, `nexgile.ai.complete` and `useAi()`
 
-**Status:** open (epic #301). `ai` is a fifth page capability (`ARTIFACT_CAPABILITIES`), declared like the others and asked once per artifact. `await nexgile.ai.complete({ prompt, system?, maxTokens? })` answers `{ text }`; the app hook is `useAi()` in `@nexgile/artifact`. The main process asks the model with `queryLlm` only (no tools, files, web or history): on the connection of the chat that made the artifact while it is loaded, else on the workspace's default connection. The page's prompt goes in `<page_request>` and its `system` in `<page_instructions>`, both as data under a fixed system prompt. Limits are in `packages/shared/src/artifacts/ai.ts` (prompt and system together 32 KB, `maxTokens` 4,000, 10 a minute, 200 a day per artifact) and the organisation can set each one (`artifacts.ai.maxPromptBytes`, `.maxTokens`, `.perMinute`, `.perDay`). The day's count and each call's tokens are kept with the artifact (`aiUsage`) and shown in Permissions. Settings → Artifacts → "AI in pages" turns it off (`artifacts.ai`); a managed capability list without `ai` locks it off.
+**Status:** closed: merged to main in #335 on 24 Nov 2026 (epic #301). `ai` is a fifth page capability (`ARTIFACT_CAPABILITIES`), declared like the others and asked once per artifact. `await nexgile.ai.complete({ prompt, system?, maxTokens? })` answers `{ text }`; the app hook is `useAi()` in `@nexgile/artifact`. The main process asks the model with `queryLlm` only (no tools, files, web or history): on the connection of the chat that made the artifact while it is loaded, else on the workspace's default connection. The page's prompt goes in `<page_request>` and its `system` in `<page_instructions>`, both as data under a fixed system prompt. Limits are in `packages/shared/src/artifacts/ai.ts` (prompt and system together 32 KB, `maxTokens` 4,000, 10 a minute, 200 a day per artifact) and the organisation can set each one (`artifacts.ai.maxPromptBytes`, `.maxTokens`, `.perMinute`, `.perDay`). The day's count and each call's tokens are kept with the artifact (`aiUsage`) and shown in Permissions. Settings → Artifacts → "AI in pages" turns it off (`artifacts.ai`); a managed capability list without `ai` locks it off.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
@@ -1996,7 +1996,7 @@ Observed, not changed: an `update_artifact` whose content equals the current ver
 
 ## #315 [ART-73] Render check and lint for app artifacts: runtime errors, an empty root, and one fix pass
 
-**Status:** open (epic #301, wave 3, lane A). Linux only; CI did not run (organisation billing), checks run locally.
+**Status:** closed: merged to main in #332 on 24 Nov 2026 (epic #301, wave 3, lane A). Linux only; CI did not run (organisation billing), checks run locally.
 
 **What is on the branch:** the built page's entry keeps each error it reports in `window.__nexgileAppErrors` as `{ message, phase }` (`render` for the error boundary, `error`, `rejection`); the `nexgile-app-error/v1` message the viewer reads is unchanged (agreed with ART-68, #310). The compiler answers the app's own `react/jsx-runtime` with a small wrapper (`packages/shared/src/artifacts/app-check.ts` `APP_JSX_CHECK_SOURCE`) that gives React's development advice (a list without keys, duplicate keys, a controlled field with no `onChange`) into `window.__nexgileAppWarnings`, a list only the check's window defines, so in the viewer it only calls React. The check's window (`apps/electron/src/main/artifact-render-check.ts`) reads the app after each load (`READ_APP_STATE`), installs the rows stub in every app page, and at 1280 px loads the app once more and clicks each button once (`CLICK_BUTTONS`; at most 60 buttons and 5 s; disabled, hidden and form-submitting buttons skipped), after the row writes are read. The lint (`render-check/lint.ts`) adds `runtime`, `click` and `react` findings, says "Empty app" for an empty `#root`, and drops the console lines an app error already wrote. The page contract lint of an app runs on its TSX (`lintAppContract`: dialogs refuse the write; printing, network, self-started downloads, hash paths and network images are advice); the result's check and render check keep the one fix pass.
 
@@ -2026,3 +2026,32 @@ Observed, not changed: an `update_artifact` whose content equals the current ver
 - `packages/server-core/src/artifacts/__tests__/contract-lint.test.ts`
 - `packages/server-core/src/artifacts/__tests__/tool-callbacks.test.ts`
 - `packages/server-core/src/artifacts/__tests__/app-build.test.ts`
+
+## #317 [ART-75] End-to-end acceptance: app artifacts in every place, with a live model
+
+**Status:** run on Linux (no CI: the organisation's Actions billing), 24 Nov 2026, main 700a82b0 (with #316 and #318) plus this branch. The live model was DeepSeek `deepseek-chat`. Results, screenshots, each app's TSX and every run's `results.jsonl` are in the project folder `art-75-acceptance/` (`results.md` there sums them up).
+
+| ID | Acceptance criterion or case | Test |
+|---|---|---|
+| 317.1 | An app in a chat, a project chat (the coordinator), a thread and a scheduled run. In each, the first try does not build and the model is told the line, the fix is the one version with its built page, the place is recorded, and the viewer runs it (a click). It exports to HTML (offline built page), PDF and `.tsx`, and delete removes it and its built page | ✅ e2e `artifacts-app.e2e.ts` (scripted model; Linux only) |
+| 317.2 | The same run makes no request to the network from an artifact frame, and none that leaves the machine (a probe checks the log works) | ✅ e2e `artifacts-app.e2e.ts` |
+| 317.3 | Viewer, panel, card, Preview/Code, runtime error and Ask to fix | ✅ e2e `artifacts-app-viewer.e2e.ts` (#310) |
+| 317.4 | Rows with consent | ✅ e2e `artifacts-app-data.e2e.ts` (#312) |
+| 317.5 | Export each format, share and import with the build, publish offered, compare with both builds | ✅ e2e `artifacts-app-share.e2e.ts` (#316) |
+| 317.6 | Policy off ("Types allowed" without App) | ✅ e2e `artifacts-app-type.e2e.ts` (#307) |
+| 317.7 | The live `app` case expects type `app` | ✅ live `artifacts-live-acceptance.e2e.ts` › live type: app: 10/10 (rounds C and D) |
+| 317.8 | Live apps, each with one action and its result checked: tip calculator, habit tracker, dashboard with a region filter, quiz, 3-step form | ✅ live › live type: app-calculator 10/10, app-tracker 9/10, app-dashboard 10/10, app-quiz 10/10, app-form 10/10 (rounds C and D, `--repeat-each=5` twice) |
+| 317.9 | AI inside an app (#318): Summarise asks once, allowed, and the model's summary shows | ✅ live › live type: app-ai 10/10 |
+| 317.10 | An app asked for in a project chat is the project's, built, runs and is listed in the project's Creations | ✅ live › live project-chat-app 9/10 (rounds A and B). The miss is #337 |
+| 317.11 | A scheduled run makes an app, built, filed under "A scheduled task", and it runs | ✅ live › live scheduled-app 10/10 |
+| 317.12 | A follow-up makes v2 of the same app; Compare runs both builds; the copy opens in a second profile with its build and runs | ✅ live › live followup-app 10/10 |
+| 317.13 | App live runs: the network is blocked except the model provider, and no request comes from an artifact frame | ✅ live: 209 runs with the log, 0 requests from a frame, 0 others to the network |
+| 317.14 | Corner: a plain "Build us a … app" in a project chat (no "artifact" named) | ❌ live › live project-chat-app-plain 0/15: a code project instead. #336 |
+| 317.15 | Corner: a prop `@nexgile/ui` does not have (`Section actions`) drops the control silently | ❌ 5 of 199 live apps. #339 |
+| 317.16 | Fake-model cases pass on macOS and Windows | Not run (no CI) |
+| 317.17 | ART-64 benchmark before and after | Our side re-run on main; see the epic (#301) comment |
+
+**Tests that name this issue**
+
+- `apps/electron/e2e/artifacts-app.e2e.ts`
+- `apps/electron/e2e/artifacts-live-acceptance.e2e.ts` (the `app`, `project-chat-app`, `scheduled-app` and `followup-app` cases)
