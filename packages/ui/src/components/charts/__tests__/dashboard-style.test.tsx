@@ -58,6 +58,41 @@ describe('KPI variants', () => {
     expect(withKpiUnit('—', '$')).toBe('—')
   })
 
+  // Parity audit, 25 Nov 2026: a clinic dashboard wrote { value: 186500, unit: "£K" } and showed "£187KK"
+  it('writes a magnitude once and keeps the figure the person gave', () => {
+    const [revenue, written, small, millions, target, plainK, words] = kpis(
+      { value: 186500, unit: '£K' },
+      { value: '186.5K', unit: '£K' },
+      { value: 186.5, unit: '£K' },
+      { value: 1_840_000, unit: '$M' },
+      { value: 120_000, target: 200_000, unit: '£K' },
+      { value: 250_000, unit: 'K' },
+      { value: 186_500, unit: 'USD/mo' },
+    )
+    expect(revenue!.value).toBe('186.5K')
+    expect(revenue!.unit).toBe('£')
+    expect(revenue!.number).toBe(186500)
+    expect(written!.value).toBe('186.5K')
+    expect(written!.unit).toBe('£')
+    expect(small!.value).toBe('186.5')
+    expect(small!.unit).toBe('£K')
+    expect(millions!.value).toBe('1.84M')
+    expect(millions!.unit).toBe('$')
+    expect(target!.targetLabel).toBe('£200K')
+    expect(target!.unit).toBe('£')
+    expect(plainK!.value).toBe('250K')
+    expect(plainK!.unit).toBeUndefined()
+    expect(words!.unit).toBe('USD/mo')
+    expect(withKpiUnit('186.5K', '£K')).toBe('£186.5K')
+    expect(withKpiUnit('4k', 'k')).toBe('4k')
+    expect(withKpiUnit('186.5', '£K')).toBe('£186.5K')
+    expect(withKpiUnit('4.6', '%')).toBe('4.6%')
+
+    const html = renderToStaticMarkup(<DataArtifactRenderer content={JSON.stringify({ tiles: [{ kind: 'kpi', label: 'Revenue', value: 186500, unit: '£K' }] })} />)
+    expect(html).toContain('£186.5K')
+    expect(html).not.toContain('KK')
+  })
+
   it('colours a delta by whether it is good news', () => {
     const [up, upBad, down, downGood, flat] = kpis(
       { delta: '+12%' },

@@ -24,6 +24,7 @@ import {
   type ArtifactVisualExportRequest,
 } from '../export'
 import { buildArtifactToolCallbacks } from '../tool-callbacks'
+import { builtKitReader } from '../../../../shared/src/artifacts/__tests__/kit-source'
 
 const DOCX_TOOL = join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'resources', 'scripts', 'docx_tool.py')
 const j = (...parts: string[]) => parts.join('')
@@ -78,6 +79,53 @@ describe('buildArtifactExportFiles', () => {
     expect(html!.name).toBe('Brief.html')
     expect(text).toContain('<h1')
     expect(text).not.toMatch(/<script[^>]+src=|<link[^>]+href="https?:/)
+  })
+
+  // Parity audit, 25 Nov 2026: the HTML download of a doc was system-ui on white, not the viewer's page
+  it("writes a doc's HTML in the viewer's look: its title, byline, contents, the kit's faces inlined, light and dark", async () => {
+    const memo = '# Q4 hiring plan\n\nThree roles before the year ends.\n\n## Why now\n\nTickets rose. See [the roles](#the-roles).\n\n## The roles\n\n| Role | Cost |\n| --- | ---: |\n| Lead | 52,000 |\n\n## The roles\n\nAgain.\n\n<script>alert(1)</script>\n'
+    const [file] = await buildArtifactExportFiles(
+      { type: 'doc', name: 'Hiring plan', content: memo, version: { n: 3, createdAt: '2026-11-26T08:00:00Z', author: 'agent' } },
+      'html',
+      { kit: builtKitReader() },
+    )
+    const text = new TextDecoder().decode(file!.bytes)
+    expect(text).toContain('<title>Q4 hiring plan</title>')
+    expect(text).toContain('<body class="art-document">')
+    expect(text).toContain('<h1 id="doc-title">Q4 hiring plan</h1>')
+    expect(text).toContain('<time datetime="2026-11-26T08:00:00.000Z">26 November 2026</time>')
+    expect(text).toContain('By Nexgile Code')
+    expect(text).toContain('Version 3')
+    // Its own title is not drawn twice, and headings get anchors the doc's own links reach
+    expect(text.match(/Q4 hiring plan<\/h1>/g)).toHaveLength(1)
+    expect(text).toContain('<h2 id="why-now">')
+    expect(text).toContain('<h2 id="the-roles">')
+    expect(text).toContain('<h2 id="the-roles-1">')
+    expect(text).toContain('<a href="#the-roles" rel="noopener noreferrer">the roles</a>')
+    // A contents list beside the page and folded on a narrow window
+    expect(text).toContain('<nav class="doc-contents"')
+    expect(text).toContain('<details class="doc-contents-menu"><summary>Contents</summary>')
+    expect(text).toContain('<div class="doc-table"><table>')
+    // The tokens in light and dark, the viewer's faces as data: fonts, no kit: link or script left
+    expect(text).toContain('--art-paper: #fbfcfb')
+    expect(text).toContain('@media (prefers-color-scheme: dark)')
+    expect(text).toContain('--art-paper: #121716')
+    expect(text).toMatch(/font-family: "Fraunces"[\s\S]*?src: url\("?data:font\/woff2;base64,/)
+    expect(text).toMatch(/font-family: "IBM Plex Sans"/)
+    expect(text).not.toContain('href="kit:')
+    expect(text).not.toMatch(/<script/i)
+    expect(text).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
+    expect(text).toContain("default-src 'none'")
+  })
+
+  it("names a doc without a leading heading by its artifact name, and drops the kit links when there is no kit", async () => {
+    const [file] = await buildArtifactExportFiles({ type: 'doc', name: 'Notes & ideas', content: 'Just a paragraph.' }, 'html', { kit: async () => undefined })
+    const text = new TextDecoder().decode(file!.bytes)
+    expect(text).toContain('<title>Notes &amp; ideas</title>')
+    expect(text).toContain('<h1 id="doc-title">Notes &amp; ideas</h1>')
+    expect(text).not.toContain('class="doc-byline"')
+    expect(text).not.toMatch(/class="doc-contents/)
+    expect(text).not.toContain('kit:fonts')
   })
 
   it('writes DOCX with Word heading styles, a table and code', async () => {
@@ -209,6 +257,16 @@ describe('copyArtifact', () => {
     const svg = await make('svg', 'Team logo', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>')
     expect(await copyArtifact(svg.id, undefined, deps())).toMatchObject({ kind: 'png', width: 1, height: 1 })
     expect(await copyArtifact(svg.id, undefined, deps(), 'source')).toMatchObject({ kind: 'source' })
+  })
+
+  // Parity audit, 25 Nov 2026: a dashboard with KPIs and a table but no chart has no picture to copy
+  it("copies a dashboard with no chart as its text, and one with a chart as the chart's PNG", async () => {
+    const plain = JSON.stringify({ tiles: [{ kind: 'kpi', label: 'Visits', value: 1200 }, { kind: 'table', table: 'weeks' }], data: { tables: { weeks: { columns: ['week', 'visits'], rows: [['W1', 300], ['W2', 900]] } } } })
+    const noChart = await make('data', 'Weekly visits', plain)
+    expect(await copyArtifact(noChart.id, undefined, deps())).toEqual({ kind: 'source', text: plain })
+    const charted = await make('data', 'Weekly chart', JSON.stringify({ tiles: [{ kind: 'chart', table: 'weeks', x: 'week', y: 'visits' }], data: { tables: { weeks: { columns: ['week', 'visits'], rows: [['W1', 300], ['W2', 900]] } } } }))
+    expect(await copyArtifact(charted.id, undefined, deps())).toMatchObject({ kind: 'png' })
+    expect(drawn.at(-1)).toMatchObject({ type: 'data', format: 'png' })
   })
 })
 

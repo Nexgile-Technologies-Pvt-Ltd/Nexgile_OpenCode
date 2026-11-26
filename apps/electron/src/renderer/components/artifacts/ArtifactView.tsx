@@ -697,7 +697,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
 
   // ART-37: the formats the policy offers, and read-only while artifacts are off (or the type is not allowed)
   const policy = useArtifactsPolicy()
-  const exporters = React.useMemo(() => (config ? allowedArtifactExportersFor(config.type, policy, config.language) : []), [config, policy])
+  const exporters = React.useMemo(() => (config ? allowedArtifactExportersFor(config.type, policy, config.language, content) : []), [config, policy, content])
   const canDownload = config ? isExportFormatAllowed(policy, artifactDownloadExtension(config.type, config.language)) : false
   const writable = !!config && policy.enabled && (policy.allowedTypes as string[]).includes(config.type)
   const runExport = React.useCallback(async (id: string, destination: ArtifactExportDestination = 'download') => {

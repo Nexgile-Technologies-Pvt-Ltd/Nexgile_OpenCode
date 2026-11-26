@@ -650,12 +650,25 @@
 	height: 100%;
 }
 
+/* A row of figures; written as a div or as a list (ul/ol, li), so no bullets, numbers or list indent */
 .ui-hero-stats {
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--space-6);
-	padding-top: var(--space-5);
+	margin: 0;
+	padding: var(--space-5) 0 0;
+	list-style: none;
 	border-top: 1px solid var(--rule);
+}
+
+.ui-hero-stats > li {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.ui-hero-stats > li::marker {
+	content: none;
 }
 
 .ui-hero-stats strong {

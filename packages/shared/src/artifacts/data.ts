@@ -203,13 +203,21 @@ export function aggregate(values: readonly (string | number)[], agg: KpiAggregat
   }
 }
 
-function formatKpi(value: number): string {
+/**
+ * A KPI's number, shortened from 100,000 up with its decimals kept (186,500 makes "186.5K", not
+ * "187K"; 1,840,000 makes "1.84M", not "1.8M"), so the figure the person gave still reads true.
+ */
+export function formatKpi(value: number): string {
   const abs = Math.abs(value)
-  if (abs >= 1e9) return `${Number((value / 1e9).toFixed(1))}B`
-  if (abs >= 1e6) return `${Number((value / 1e6).toFixed(1))}M`
-  if (abs >= 1e5) return `${Number((value / 1e3).toFixed(0))}K`
+  if (abs >= 1e9) return `${Number((value / 1e9).toFixed(2))}B`
+  if (abs >= 1e6) return `${Number((value / 1e6).toFixed(2))}M`
+  if (abs >= 1e5) return `${Number((value / 1e3).toFixed(1))}K`
   return Number.isInteger(value) ? value.toLocaleString('en-US') : value.toLocaleString('en-US', { maximumFractionDigits: 2 })
 }
+
+/** A magnitude a value or unit can end in: thousands, millions, billions. */
+const MAGNITUDE = /^(?:[KkMB]|bn)$/
+const ENDS_IN_MAGNITUDE = /\d\s*(?:[KkMB]|bn)$/
 
 /**
  * How a KPI's unit sits around its value: a currency sign leads ("$" makes "$86", "$K" makes
@@ -226,10 +234,22 @@ export function kpiUnitParts(unit: string | undefined): { prefix: string; suffix
   return { prefix, suffix: '', word: rest }
 }
 
-/** A number written with its unit, as a KPI shows it ("$420K", "50 deals"). */
+/**
+ * The unit a KPI keeps once its value is written: a value that already ends in a magnitude
+ * (186,500 shortened to "186.5K", or a written "186.5K") drops the unit's own magnitude, so
+ * "£K" never makes "£186.5KK". Any other unit is kept as given.
+ */
+export function kpiUnitFor(value: string, unit: string | undefined): string | undefined {
+  if (unit === undefined) return undefined
+  const { prefix, suffix } = kpiUnitParts(unit)
+  if (!MAGNITUDE.test(suffix) || !ENDS_IN_MAGNITUDE.test(value.trim())) return unit
+  return prefix || undefined
+}
+
+/** A number written with its unit, as a KPI shows it ("$420K", "50 deals"), its magnitude written once. */
 export function withKpiUnit(value: string, unit: string | undefined): string {
-  const { prefix, suffix, word } = kpiUnitParts(unit)
   if (value === '—') return value
+  const { prefix, suffix, word } = kpiUnitParts(kpiUnitFor(value, unit))
   return `${prefix}${value}${suffix}${word ? ` ${word}` : ''}`
 }
 
@@ -311,9 +331,11 @@ function compileTile(raw: unknown, index: number, tables: Record<string, DataTab
     trend = trend?.slice(-60)
     const progress = variant === 'progress' && target && number !== undefined ? Math.max(0, Math.min(1, number / target)) : undefined
     const targetLabel = target !== undefined ? str(raw.targetLabel, 60) ?? withKpiUnit(formatKpi(target), unit) : undefined
+    // The value may carry its own magnitude ("186.5K"): the unit then keeps only its currency sign
+    const shownUnit = kpiUnitFor(value, unit)
     return {
       kind: 'kpi', id, label, value, variant,
-      ...(number !== undefined && { number }), ...(unit && { unit }), ...(delta && { delta }), ...(tone && { tone }),
+      ...(number !== undefined && { number }), ...(shownUnit && { unit: shownUnit }), ...(delta && { delta }), ...(tone && { tone }),
       ...(goodWhen && { goodWhen }), ...(sentiment && { sentiment }), ...(note && { note }),
       ...(trend && variant === 'sparkline' && { trend }),
       ...(target !== undefined && { target, targetLabel }), ...(progress !== undefined && { progress }),
@@ -668,4 +690,33 @@ export function appendSeriesPoints(content: unknown, name: string, points: reado
   const all = isObject(data.series) ? data.series : {}
   const existing = Array.isArray(all[name]) ? (all[name] as unknown[]) : []
   return { ...content, data: { ...data, series: { ...all, [name]: [...existing, ...points].slice(-max) } } }
+}
+
+/**
+ * What a dashboard's exports have to write (ART-36): PNG and SVG write a file per chart, CSV a file
+ * per table (its named tables, else its table tiles), as the export builds them. A dashboard with
+ * KPIs and a table but no chart has no PNG or SVG to give, so the Export menus leave those out
+ * (parity audit, 25 Nov 2026: Export offered PNG, which failed with "has no chart to export").
+ * Undefined when the content cannot be read: the export itself then says why.
+ */
+export function dataExportParts(content: string, store?: DataStoreSeries): { charts: number; tables: number } | undefined {
+  let compiled: CompiledDataArtifact
+  try {
+    compiled = compileDataArtifact(JSON.parse(content) as unknown, undefined, store)
+  } catch {
+    return undefined
+  }
+  const charts = compiled.tiles.filter(tile => tile.kind === 'chart').length
+  const named = Object.keys(compiled.tables).length
+  const tables = named > 0 ? named : compiled.tiles.filter(tile => tile.kind === 'table').length
+  return { charts, tables }
+}
+
+/** Whether a dashboard export in `format` has anything to write; true when the content cannot be read. */
+export function dataExportHasParts(content: string, format: string, store?: DataStoreSeries): boolean {
+  const parts = dataExportParts(content, store)
+  if (!parts) return true
+  if (format === 'png' || format === 'svg') return parts.charts > 0
+  if (format === 'csv') return parts.tables > 0
+  return true
 }

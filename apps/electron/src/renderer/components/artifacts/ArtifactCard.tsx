@@ -235,7 +235,7 @@ function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, 
 
   // ART-37: the formats the policy offers; read-only while artifacts are off
   const policy = useArtifactsPolicy()
-  const exporters = allowedArtifactExportersFor(type, policy, config?.language)
+  const exporters = allowedArtifactExportersFor(type, policy, config?.language, content)
   const canDownload = isExportFormatAllowed(policy, extension)
   const writable = policy.enabled && (policy.allowedTypes as string[]).includes(type)
   // ART-41: Send a copy… and Publish to Claude, of the version the card shows

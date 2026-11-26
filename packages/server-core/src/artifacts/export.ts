@@ -45,7 +45,7 @@ import type { KitReader } from '@nexgile/shared/artifacts/kit'
 import { checkArtifactVersionSecrets } from '@nexgile/shared/artifacts/secret-check'
 import { artifactProjectId } from '@nexgile/shared/artifacts/retention'
 import { sanitizeSvg } from '@nexgile/shared/artifacts/svg'
-import { compileDataArtifact } from '@nexgile/shared/artifacts/data'
+import { compileDataArtifact, dataExportHasParts } from '@nexgile/shared/artifacts/data'
 import { toCsv } from '@nexgile/shared/artifacts/chart-spec'
 import { csvFileName, parseSheetContent, sheetToCsv } from '@nexgile/shared/artifact-types/sheet'
 import { exportSheetXlsx } from './sheet-xlsx'
@@ -190,8 +190,10 @@ export interface ArtifactExportBuilders {
   xlsx?: (content: string) => Promise<Uint8Array>
   /** An html artifact's offline document (shim, read-only rows, kit inlined, no-network CSP). */
   offlineHtml?: () => Promise<string>
-  /** A doc's offline document. */
+  /** A doc's offline document (default `docExportHtml`). */
   docHtml?: () => Promise<string>
+  /** Where a doc's download reads the kit's faces; the bundled kit by default. */
+  kit?: KitReader
   /** data: the store's series. */
   store?: () => Promise<{ series: Record<string, unknown> } | undefined>
   visual?: ArtifactVisualExporter | null
@@ -202,6 +204,39 @@ export interface ArtifactExportSource {
   name: string
   language?: string
   content: string
+  /** The version exported: a doc's download writes its date, author and number under the title, as the viewer does. */
+  version?: { n: number; createdAt: string; author?: string }
+}
+
+/** "19 November 2026", as the doc viewer writes a version's date (English: an export has no app language). */
+function docExportDate(createdAt: string): { date: string; dateTime: string } | undefined {
+  const when = new Date(createdAt)
+  if (Number.isNaN(when.getTime())) return undefined
+  return { date: new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }).format(when), dateTime: when.toISOString() }
+}
+
+/**
+ * A doc's offline HTML document: the viewer's look (ART-17) from `markdownToArtifactDocument`, with
+ * the kit's faces inlined as `data:` fonts (ART-09). Without a kit the faces fall back to the system
+ * ones, and no `kit:` link is left behind.
+ */
+export async function docExportHtml(source: ArtifactExportSource, kit?: KitReader): Promise<string> {
+  const { markdownToArtifactDocument } = await import('@nexgile/shared/export')
+  const { bundledArtifactKitStore, inlineArtifactKit, kitReaderOf } = await import('@nexgile/shared/artifacts/kit')
+  const version = source.version
+  const when = version ? docExportDate(version.createdAt) : undefined
+  const html = markdownToArtifactDocument(source.content, {
+    title: source.name,
+    ...(version && {
+      byline: {
+        ...when,
+        ...(version.author && { author: version.author === 'user' ? 'By you' : 'By Nexgile Code' }),
+        version: version.n,
+      },
+    }),
+  })
+  const inlined = await inlineArtifactKit(html, kit ?? kitReaderOf(bundledArtifactKitStore()))
+  return inlined.replace(/<link\b[^>]*\bhref="kit:[^"]*"[^>]*>\n?/gi, '')
 }
 
 function parsedJson(content: string, what: string): unknown {
@@ -259,7 +294,7 @@ export async function buildArtifactExportFiles(
         return [textFile(fileName, content, artifactExportMime(ext))]
       case 'html': {
         const html = type === 'doc'
-          ? await (builders.docHtml ?? (async () => (await import('@nexgile/shared/export')).markdownToHtmlDocument(content, { title: name })))()
+          ? await (builders.docHtml ?? (() => docExportHtml(source, builders.kit)))()
           : await pageHtml()
         return [textFile(fileName, html, 'text/html')]
       }
@@ -287,7 +322,7 @@ export async function buildArtifactExportFiles(
   }
   const request: ArtifactVisualExportRequest = { type, name, content, format: format as ArtifactVisualFormat }
   if (format === 'pdf' && type === 'doc') {
-    request.document = await (builders.docHtml ?? (async () => (await import('@nexgile/shared/export')).markdownToHtmlDocument(content, { title: name })))()
+    request.document = await (builders.docHtml ?? (() => docExportHtml(source, builders.kit)))()
   }
   if (format === 'pdf' && isPageType(type)) request.document = await pageHtml()
   if (type === 'data' && builders.store) {
@@ -427,11 +462,12 @@ export async function exportArtifact(request: ExportArtifactRequest, deps: Expor
   }
 
   const files = await buildArtifactExportFiles(
-    { type: config.type, name: config.name, language: config.language, content },
+    { type: config.type, name: config.name, language: config.language, content, version: { n, createdAt: read.version.createdAt, author: read.version.author } },
     request.format,
     {
       offlineHtml: () => offlineHtmlDocument(deps, config, n),
       store: () => dataStore(deps.workspace.rootPath, config.id),
+      ...(deps.kit && { kit: deps.kit }),
       ...deps.builders,
     },
   )
@@ -483,7 +519,9 @@ export async function copyArtifact(
   const { config, content } = read
   const secrets = await checkArtifactVersionSecrets(deps.workspace.rootPath, config.id, read.version.n)
   if (secrets.message) throw new ArtifactExportError('secret', mode === 'source' ? secrets.message : secrets.message.replace('cannot leave the app. Remove it in a new version, then export again.', 'cannot be copied. Remove it in a new version, then copy again.'))
-  const kind = mode === 'source' ? 'source' : artifactCopyKind(config.type)
+  // A dashboard is copied as a picture of its chart; one with no chart has no picture, so its text is copied
+  const noChart = config.type === 'data' && mode !== 'source' && !dataExportHasParts(content, 'png', (await dataStore(deps.workspace.rootPath, config.id)) as never)
+  const kind = mode === 'source' || noChart ? 'source' : artifactCopyKind(config.type)
   if (kind !== 'png') return { kind, text: content }
   const files = await buildArtifactExportFiles(
     { type: config.type, name: config.name, language: config.language, content },
