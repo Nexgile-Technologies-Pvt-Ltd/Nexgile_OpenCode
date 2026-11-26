@@ -8,15 +8,27 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { SettingsRow } from '@/components/settings'
+import { useSplitHeaderTable } from '@/components/ui/split-header-table'
+import { cn } from '@/lib/utils'
 import type { ArtifactKitManifest } from '@nexgile/shared/artifacts/kit-catalog'
 import kitManifest from '../../../../resources/artifact-kit/manifest.json'
 
 const manifest = kitManifest as ArtifactKitManifest
 
+/** The columns: their header's words and the padding after each (the last has none) */
+const COLUMNS = [
+  { key: 'settings.about.licencesComponent', after: 'pr-3' },
+  { key: 'settings.about.licencesVersion', after: 'pr-3' },
+  { key: 'settings.about.licencesLicence', after: 'pr-3' },
+  { key: 'settings.about.licencesFile', after: '' },
+] as const
+
 export function ArtifactKitLicences() {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const entries = manifest.files
+  // The header stays above the rows and their scrollbar starts below it (see useSplitHeaderTable)
+  const split = useSplitHeaderTable(open ? 'open' : 'closed')
 
   return (
     <>
@@ -26,35 +38,52 @@ export function ArtifactKitLicences() {
         </Button>
       </SettingsRow>
       {open && (
-        <div id="artifact-kit-licences" data-testid="artifact-kit-licences" className="max-h-80 overflow-y-auto border-t border-border/50 px-4 py-2">
-          <table className="w-full text-left text-label-sm">
-            <caption className="sr-only">{t('settings.about.licences')}</caption>
-            <thead className="text-tertiary">
-              <tr>
-                <th scope="col" className="py-1 pr-3 font-medium">{t('settings.about.licencesComponent')}</th>
-                <th scope="col" className="py-1 pr-3 font-medium">{t('settings.about.licencesVersion')}</th>
-                <th scope="col" className="py-1 pr-3 font-medium">{t('settings.about.licencesLicence')}</th>
-                <th scope="col" className="py-1 font-medium">{t('settings.about.licencesFile')}</th>
-              </tr>
-            </thead>
-            <tbody className="text-secondary">
-              {entries.map(entry => (
-                <tr key={entry.file} data-kit-file={entry.file} className="border-t border-border/30">
-                  <td className="py-1 pr-3">
-                    {entry.name}
-                    {entry.contains?.length ? (
-                      <div data-kit-contains className="text-tertiary">
-                        {t('settings.about.licencesIncludes', { packages: entry.contains.join(', ') })}
-                      </div>
-                    ) : null}
-                  </td>
-                  <td className="py-1 pr-3 tabular-nums">{entry.version}</td>
-                  <td className="py-1 pr-3">{entry.license}</td>
-                  <td className="py-1 font-mono text-tertiary">kit:{entry.file}</td>
+        <div id="artifact-kit-licences" data-testid="artifact-kit-licences" role="table" aria-label={t('settings.about.licences')} className="border-t border-border/50 text-left text-label-sm">
+          <div ref={split.headerScrollRef} className="overflow-hidden border-b border-border/30 px-4">
+            <table ref={split.headerTableRef} role="presentation" className="table-fixed">
+              <colgroup>
+                {COLUMNS.map(column => <col key={column.key} />)}
+              </colgroup>
+              <thead role="rowgroup" className="text-tertiary">
+                <tr role="row">
+                  {COLUMNS.map(column => (
+                    <th key={column.key} role="columnheader" className={cn('pb-1 pt-3 font-medium', column.after)}>{t(column.key)}</th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+            </table>
+          </div>
+          <div ref={split.bodyScrollRef} className="max-h-80 overflow-y-auto px-4 pb-2">
+            <table ref={split.bodyTableRef} role="presentation" className="w-full">
+              {/* Never seen: makes each column as wide as its header needs */}
+              <thead aria-hidden="true">
+                <tr data-measure-row="" className="invisible">
+                  {COLUMNS.map(column => (
+                    <th key={column.key} className={cn('py-0 font-medium', column.after)}>
+                      <div className="h-0 overflow-hidden">{t(column.key)}</div>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody role="rowgroup" className="text-secondary">
+                {entries.map(entry => (
+                  <tr key={entry.file} role="row" data-kit-file={entry.file} className="border-t border-border/30 first:border-t-0">
+                    <td role="cell" className="py-1 pr-3">
+                      {entry.name}
+                      {entry.contains?.length ? (
+                        <div data-kit-contains className="text-tertiary">
+                          {t('settings.about.licencesIncludes', { packages: entry.contains.join(', ') })}
+                        </div>
+                      ) : null}
+                    </td>
+                    <td role="cell" className="py-1 pr-3 tabular-nums">{entry.version}</td>
+                    <td role="cell" className="py-1 pr-3">{entry.license}</td>
+                    <td role="cell" className="py-1 font-mono text-tertiary">kit:{entry.file}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </>

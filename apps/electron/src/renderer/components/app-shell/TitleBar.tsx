@@ -16,7 +16,7 @@
 
 import * as React from "react"
 import { useTranslation } from "react-i18next"
-import { ChevronLeft, ChevronRight, Code2, GitBranch, Globe, SquareTerminal, TextAlignStart } from "lucide-react"
+import { ChevronLeft, ChevronRight, Copy, Minus, Square, X, Code2, GitBranch, Globe, SquareTerminal, TextAlignStart } from "lucide-react"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@nexgile/ui"
 import { isMac, isWindows } from "@/lib/platform"
 import { useActionLabel } from "@/actions"
@@ -190,147 +190,50 @@ export function TitleBarFloatingToggle({ onToggleSidebar, side = "left", rightOf
   )
 }
 
-/**
- * Resolve CSS colors (oklch, color-mix, …) to #rrggbb via a 1×1 canvas — Electron parses hex
- * reliably. Later colors are painted over the first (alpha-composited), e.g. a scrim over a surface.
- */
-function cssColorToHex(ctx: CanvasRenderingContext2D, ...layers: string[]): string | null {
-  ctx.clearRect(0, 0, 1, 1)
-  for (const color of layers) {
-    ctx.fillStyle = "#000"
-    ctx.fillStyle = color
-    ctx.fillRect(0, 0, 1, 1)
-  }
-  const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data
-  if (a === 0) return null
-  return `#${[r, g, b].map(v => v.toString(16).padStart(2, "0")).join("")}`
-}
-
-const isTransparent = (color: string) => color === "transparent" || /rgba\([^)]*,\s*0\)$/.test(color)
-const isOpaque = (color: string) => color.startsWith("rgb(") || /rgba\([^)]*,\s*1\)$/.test(color)
-
-/** A modal backdrop (dialogs, sheets) that is open or opening */
-const OPEN_SCRIM_SELECTOR = '.bg-scrim:not([data-state="closed"])'
-
-/**
- * The background layers drawn under the caption buttons (top-right of the window), bottom first —
- * whatever screen is showing (shell panel, onboarding canvas). Hit-testing: only valid while no
- * modal is open (a modal turns pointer events off on the page behind it).
- */
-function captionBackgroundLayers(paper: string): string[] {
-  const layers: string[] = []
-  for (const el of document.elementsFromPoint(window.innerWidth - 24, 8)) {
-    // The panel at the window's right edge paints its surface on a non-hit-testable layer (the
-    // sidebar, when it is on the right, sits flush on the canvas: hit-testing finds that)
-    if (el.closest('[data-panel-edge-right]:not([data-panel-role="sidebar"])')) {
-      layers.push(paper)
-      break
-    }
-    const bg = getComputedStyle(el).backgroundColor
-    if (!bg || isTransparent(bg)) continue
-    layers.push(bg)
-    if (isOpaque(bg)) break
-  }
-  return layers.reverse()
-}
-
-/** A CSS color's alpha (0–255), resolved like cssColorToHex */
-function cssColorAlpha(ctx: CanvasRenderingContext2D, color: string): number {
-  ctx.clearRect(0, 0, 1, 1)
-  ctx.fillStyle = "#000"
-  ctx.fillStyle = color
-  ctx.fillRect(0, 0, 1, 1)
-  return ctx.getImageData(0, 0, 1, 1).data[3]
-}
-
-/**
- * Full-screen views without a backdrop (tool, document and setup views, the slide presenter) over
- * the caption buttons: their backgrounds, bottom first, or null when none is open. Found by
- * geometry, not hit-testing: such a modal layer turns its own pointer events on only a render
- * after it mounts (the page's are off by then).
- */
-function captionCoverLayers(ctx: CanvasRenderingContext2D): string[] | null {
-  const x = window.innerWidth - 24
-  const y = 8
-  let layers: string[] = []
-  for (const layer of Array.from(document.querySelectorAll('[role="dialog"][data-state="open"]'))) {
-    const r = layer.getBoundingClientRect()
-    if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue
-    const bg = getComputedStyle(layer).backgroundColor
-    if (!bg || isTransparent(bg)) continue
-    // Later portals stack above earlier ones; an opaque one hides what is below it
-    layers = cssColorAlpha(ctx, bg) === 255 ? [bg] : [...layers, bg]
-  }
-  return layers.length > 0 ? layers : null
-}
-
-/**
- * Windows: keep the native caption buttons (drawn over the hidden title bar) on the colors of
- * whatever is drawn beneath them — the content panel, the onboarding canvas, a modal's dimmed
- * backdrop — as themes and screens change. Themes restyle :root (class, data-* and injected CSS),
- * screens and modals mount in body portals; any change there re-reads the colors, and the main
- * process is only told when they differ. Mounted once at the app root, so every screen syncs.
- * Also publishes the buttons' width as --titlebar-caption-inset on :root, for full-screen views
- * (portalled outside the shell) to keep their top-right controls clear of them.
- */
-export function useWindowsTitleBarOverlaySync() {
+/** Windows-only workspace controls. The file preview owns its own Close action. */
+export function WindowsCaptionButtons() {
+  const { t } = useTranslation()
+  const [state, setState] = React.useState({ maximized: false, fullscreen: false })
+  // Electron collects draggable regions in layout order. The top layer keeps the
+  // buttons' no-drag region after every panel header, including portalled dialogs.
+  const showCaption = React.useCallback((element: HTMLDivElement | null) => {
+    if (element && !element.matches(':popover-open')) element.showPopover()
+  }, [])
   React.useEffect(() => {
     if (!isWindows) return
-    document.documentElement.style.setProperty("--titlebar-caption-inset", `${TITLE_BAR_CAPTION_INSET}px`)
-    const probe = document.createElement("div")
-    probe.setAttribute("aria-hidden", "true")
-    probe.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;background-color:var(--surface-paper);color:var(--text-secondary);border-top:0 solid var(--scrim)"
-    document.body.appendChild(probe)
-    const canvas = document.createElement("canvas")
-    canvas.width = 1
-    canvas.height = 1
-    const ctx = canvas.getContext("2d", { willReadFrequently: true })
-    let last = ""
-    let frame = 0
-    // The screen's own background under the buttons, read while no modal is open
-    let screenLayers: string[] | null = null
-    const sync = () => {
-      frame = 0
-      if (!ctx) return
-      const cs = getComputedStyle(probe)
-      const modalOpen = !!document.querySelector(OPEN_SCRIM_SELECTOR)
-      // Modal layers (dialogs, modal menus) turn pointer events off on the page: hit-testing would miss it
-      const pageHitTestable = getComputedStyle(document.body).pointerEvents !== "none"
-      // A full-screen view covering the page: its own colors (over the page's, if see-through).
-      // The page under it isn't re-read meanwhile — hit-testing would find the view.
-      const cover = modalOpen ? null : captionCoverLayers(ctx)
-      if (!cover && ((!modalOpen && pageHitTestable) || !screenLayers)) {
-        const layers = captionBackgroundLayers(cs.backgroundColor)
-        screenLayers = layers.length > 0 ? layers : [cs.backgroundColor]
-      }
-      const page = screenLayers ?? [cs.backgroundColor]
-      const screen = !cover ? page : cssColorAlpha(ctx, cover[0]) === 255 ? cover : [...page, ...cover]
-      const base = modalOpen ? [...page, cs.borderTopColor] : screen
-      // Translucent layers above the opaque base (a modal's backdrop) dim the glyphs too
-      const above = base.slice(1)
-      const color = cssColorToHex(ctx, ...base)
-      const symbolColor = cssColorToHex(ctx, base[0], cs.color, ...above)
-      if (!color || !symbolColor) return
-      const key = `${color}|${symbolColor}`
-      if (key === last) return
-      last = key
-      void window.electronAPI.menuSetTitleBarOverlay({ color, symbolColor })
+    let revision = 0
+    const refresh = async () => {
+      const request = ++revision
+      const next = await window.electronAPI.menuGetWindowState()
+      if (request === revision) setState(next)
     }
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(sync) }
-    const observer = new MutationObserver(schedule)
-    observer.observe(document.documentElement, { attributes: true })
-    observer.observe(document.head, { childList: true, subtree: true, characterData: true })
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-state"] })
-    window.addEventListener("resize", schedule)
-    sync()
+    void refresh()
+    window.addEventListener('resize', refresh)
     return () => {
-      observer.disconnect()
-      window.removeEventListener("resize", schedule)
-      if (frame) cancelAnimationFrame(frame)
-      probe.remove()
-      document.documentElement.style.removeProperty("--titlebar-caption-inset")
+      ++revision
+      window.removeEventListener('resize', refresh)
     }
   }, [])
+
+  if (!isWindows || state.fullscreen) return null
+  const maximizeLabel = state.maximized ? t('menu.restoreWindow') : t('menu.maximize')
+  const buttonClass = 'flex flex-1 items-center justify-center focus-visible:outline-offset-[-2px]'
+  const neutralButtonClass = buttonClass + ' hover:bg-fill-hover'
+  return (
+    <div ref={showCaption} popover="manual" data-window-caption=""
+      className="titlebar-no-drag pointer-events-auto fixed inset-auto right-0 top-0 m-0 flex overflow-visible border-0 bg-transparent p-0 text-secondary"
+      style={{ width: TITLE_BAR_CAPTION_INSET, height: TITLE_BAR_HEIGHT - 1 }}>
+      <button type="button" className={neutralButtonClass} aria-label={t('menu.minimize')} title={t('menu.minimize')} onClick={() => void window.electronAPI.menuMinimize()}>
+        <Minus size={12} />
+      </button>
+      <button type="button" className={neutralButtonClass} aria-label={maximizeLabel} title={maximizeLabel} onClick={() => void window.electronAPI.menuMaximize()}>
+        {state.maximized ? <Copy size={11} /> : <Square size={11} />}
+      </button>
+      <button type="button" className={buttonClass + ' hover:bg-[#e81123] hover:text-white'} aria-label={t('menu.closeWindow')} title={t('menu.closeWindow')} onClick={() => void window.electronAPI.closeWindow()}>
+        <X size={14} />
+      </button>
+    </div>
+  )
 }
 
 interface TitleBarActionsProps {

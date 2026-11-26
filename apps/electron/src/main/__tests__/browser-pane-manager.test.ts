@@ -115,6 +115,8 @@ function createMockWindow(opts?: { width?: number; height?: number; minWidth?: n
   let contentHeight = opts?.height ?? 900
   const minWidth = opts?.minWidth ?? 0
   const minHeight = opts?.minHeight ?? 0
+  let visible = false
+  let maximized = false
 
   const win = {
     webContents,
@@ -136,8 +138,11 @@ function createMockWindow(opts?: { width?: number; height?: number; minWidth?: n
     isDestroyed: mock(() => false),
     isMinimized: mock(() => false),
     restore: mock(() => {}),
-    show: mock(() => {}),
-    showInactive: mock(() => {}),
+    show: mock(() => { visible = true }),
+    showInactive: mock(() => { visible = true }),
+    isVisible: mock(() => visible),
+    maximize: mock(() => { visible = true; maximized = true }),
+    isMaximized: mock(() => maximized),
     moveTop: mock(() => {}),
     getOpacity: mock(() => 1),
     setOpacity: mock((_opacity: number) => {}),
@@ -149,6 +154,7 @@ function createMockWindow(opts?: { width?: number; height?: number; minWidth?: n
     setAlwaysOnTop: mock((_flag: boolean, _level?: string) => {}),
     setWindowButtonVisibility: mock((_visible: boolean) => {}),
     hide: mock(() => {
+      visible = false
       win._emit('hide')
     }),
     focus: mock(() => {}),
@@ -174,6 +180,7 @@ mock.module('electron', () => ({
     getPath: mock((name: string) => name === 'downloads' ? '/tmp/mock-downloads' : `/tmp/mock-${name}`),
   },
   BrowserWindow: class MockBrowserWindow {
+    static getFocusedWindow = mock((): any => null)
     webContents: any
     constructor(opts?: any) {
       const win = createMockWindow(opts)
@@ -207,6 +214,7 @@ mock.module('electron', () => ({
     shouldUseDarkColors: false,
   },
   screen: {
+    getDisplayMatching: mock(() => ({ id: 1, workArea: { x: 0, y: 0, width: 1920, height: 1040 } })),
     getAllDisplays: mock(() => [
       { bounds: { x: 0, y: 0, width: 1920, height: 1080 } },
       { bounds: { x: 1920, y: 0, width: 2560, height: 1440 } },
@@ -2931,6 +2939,39 @@ describe.skipIf(!throwawayConfigDir)('BrowserPaneManager and the Settings > Brow
     manager.bringBack(id)
     expect(info()?.bringBackRequest).toBe(1)
     expect(events.filter(e => e.id === id).at(-1)?.bringBackRequest).toBe(1)
+  })
+
+  it('BRW-13: a browser window opens full (maximized), on the screen of the app window in front', async () => {
+    const { BrowserWindow, screen } = await import('electron') as any
+    const id = manager.createInstance('own-window', { show: false })
+    const instance = (manager as any).instances.get(id)
+    instance.toolbarReady = true
+    const win = instance.window
+
+    // The app's window is on the second screen; the hidden browser window on the first
+    const appWindow = { isDestroyed: () => false, getBounds: () => ({ x: 2000, y: 100, width: 1400, height: 900 }) }
+    const second = { id: 2, workArea: { x: 1920, y: 0, width: 2560, height: 1400 } }
+    const first = { id: 1, workArea: { x: 0, y: 0, width: 1920, height: 1040 } }
+    BrowserWindow.getFocusedWindow.mockImplementation(() => appWindow)
+    screen.getDisplayMatching.mockImplementation((rect: { x: number }) => (rect.x >= 1920 ? second : first))
+    try {
+      manager.focus(id)
+      expect(win.setBounds).toHaveBeenCalledWith({ x: 1920 + (2560 - 1200) / 2, y: (1400 - 900) / 2, width: 1200, height: 900 })
+      expect(win.maximize).toHaveBeenCalledTimes(1)
+      expect(win.isVisible()).toBe(true)
+
+      // On screen already: it keeps the size the user gave it
+      manager.focus(id)
+      expect(win.maximize).toHaveBeenCalledTimes(1)
+
+      // Hidden and opened again: full again
+      manager.hide(id)
+      manager.focus(id)
+      expect(win.maximize).toHaveBeenCalledTimes(2)
+    } finally {
+      BrowserWindow.getFocusedWindow.mockImplementation(() => null)
+      screen.getDisplayMatching.mockImplementation(() => first)
+    }
   })
 
   describe('take over and give back (BRW-03)', () => {

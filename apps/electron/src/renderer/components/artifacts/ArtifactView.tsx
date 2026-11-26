@@ -70,7 +70,7 @@ import {
 } from './artifact-view-model'
 import { ArtifactViewActionsContext, type ArtifactViewActions } from './artifact-view-context'
 import { artifactTypeIcon } from './artifact-icons'
-import { allowedArtifactExportersFor, checkArtifactMayLeave } from './artifact-exporters'
+import { allowedArtifactExportersFor, checkArtifactMayLeave, downloadExportFormat, runArtifactExport } from './artifact-exporters'
 import { ArtifactExportMenuItems } from './ArtifactExportMenu'
 import { useArtifactShareMenu } from './useArtifactShareMenu'
 import { STYLED_EXPORT_MENU_PARTS, copyArtifactToClipboard } from './artifact-export-ui'
@@ -685,6 +685,12 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
 
   const download = React.useCallback(async () => {
     if (!activeWorkspaceId || !config) return
+    // A page downloads as the offline page, never its kit: source (opened in a browser it had no styles)
+    const asExport = downloadExportFormat(config.type)
+    if (asExport) {
+      await runArtifactExport({ workspaceId: activeWorkspaceId, artifact: config, version: viewing ?? config.currentVersion, format: asExport, destination: 'download' })
+      return
+    }
     try {
       // The version as stored, once it passed the secret check (ART-36)
       const checked = await window.electronAPI.copyArtifact(activeWorkspaceId, config.id, viewing, 'source')
@@ -918,7 +924,8 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   const body = (
     <div
       ref={bodyRef}
-      className={cn('relative min-h-0 flex-1', fullscreen ? 'p-0' : inPanel ? 'p-2 pt-0' : 'p-3')}
+      // In the side panel the artifact keeps the same 8px from the header as from the panel's edges
+      className={cn('relative min-h-0 flex-1', fullscreen ? 'p-0' : inPanel ? 'p-2' : 'p-3')}
       data-artifact-theme={artifactTheme}
     >
       {tabContent ? (
@@ -1265,7 +1272,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
                 parts={STYLED_EXPORT_MENU_PARTS}
                 artifact={config}
                 exporters={exporters}
-                download={canDownload ? { extension: artifactDownloadExtension(config.type, config.language), run: () => void download() } : undefined}
+                download={canDownload && !downloadExportFormat(config.type) ? { extension: artifactDownloadExtension(config.type, config.language), run: () => void download() } : undefined}
                 disabled={content === null}
                 onExport={(id, destination) => void runExport(id, destination)}
                 {...shareMenu}

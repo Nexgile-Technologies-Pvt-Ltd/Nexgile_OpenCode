@@ -5,10 +5,14 @@ import * as Sentry from '@sentry/react'
 import { captureConsoleIntegration } from '@sentry/react'
 import { Provider as JotaiProvider, useAtomValue } from 'jotai'
 import App from './App'
+import { WindowsCaptionButtons } from './components/app-shell/TitleBar'
 import { ThemeProvider } from './context/ThemeContext'
 import { windowWorkspaceIdAtom } from './atoms/sessions'
 import { Toaster } from '@/components/ui/sonner'
 import { ConfirmDialogHost } from '@/components/ui/confirm-dialog'
+import { FloatingInsetsProvider } from '@nexgile/ui'
+import { isWindows } from '@/lib/platform'
+import { TITLE_BAR_HEIGHT } from '../shared/window-chrome'
 import { setupI18n, i18n } from '@nexgile/shared/i18n'
 import { redactSensitiveHeadersInPlace, redactSensitiveKeysInPlace } from '@nexgile/shared/utils/redaction'
 import { initReactI18next } from 'react-i18next'
@@ -108,6 +112,13 @@ function CrashFallback() {
 }
 
 /**
+ * Windows draws its caption buttons over the title row's right end, above the app, so a tooltip
+ * or menu that opened up into the row was cut off under them. Floating layers keep below the row:
+ * a header button's tooltip opens under it instead.
+ */
+const TITLE_ROW_INSETS = isWindows ? { top: TITLE_BAR_HEIGHT } : null
+
+/**
  * Root component - loads workspace ID for theme context and renders App
  * App.tsx handles window mode detection internally (main vs tab-content)
  */
@@ -117,15 +128,18 @@ function Root() {
 
   return (
     <ThemeProvider activeWorkspaceId={workspaceId}>
-      <App />
-      <Toaster />
-      <ConfirmDialogHost />
+      <FloatingInsetsProvider insets={TITLE_ROW_INSETS}>
+        <App />
+        <Toaster />
+        <ConfirmDialogHost />
+      </FloatingInsetsProvider>
     </ThemeProvider>
   )
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
+    <WindowsCaptionButtons />
     <Sentry.ErrorBoundary fallback={<CrashFallback />}>
       <JotaiProvider>
         <Root />

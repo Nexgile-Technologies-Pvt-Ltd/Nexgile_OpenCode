@@ -45,7 +45,7 @@ import {
   StyledDropdownMenuSeparator,
 } from '@/components/ui/styled-dropdown'
 import { artifactTypeIcon, artifactTypeTint } from './artifact-icons'
-import { allowedArtifactExportersFor } from './artifact-exporters'
+import { allowedArtifactExportersFor, downloadExportFormat, runArtifactExport } from './artifact-exporters'
 import { ArtifactExportMenuItems } from './ArtifactExportMenu'
 import { useArtifactShareMenu } from './useArtifactShareMenu'
 import { STYLED_EXPORT_MENU_PARTS, copyArtifactToClipboard } from './artifact-export-ui'
@@ -240,6 +240,12 @@ function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, 
   const extension = artifactDownloadExtension(type, config?.language)
   const download = React.useCallback(async () => {
     if (content === null || !activeWorkspaceId) return
+    // A page downloads as the offline page, never its kit: source (opened in a browser it had no styles)
+    const asExport = downloadExportFormat(type)
+    if (asExport) {
+      await runArtifactExport({ workspaceId: activeWorkspaceId, artifact: { id: card.id, type: type as ArtifactConfig['type'] }, version: card.version, format: asExport, destination: 'download' })
+      return
+    }
     try {
       const checked = await window.electronAPI.copyArtifact(activeWorkspaceId, card.id, card.version, 'source')
       const saved = await window.electronAPI.saveTextFile({
@@ -252,7 +258,7 @@ function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, 
     } catch (err) {
       toast.error(t('artifacts.viewer.downloadFailed'), { description: err instanceof Error ? err.message : String(err) })
     }
-  }, [content, activeWorkspaceId, card.id, card.version, name, extension, t])
+  }, [content, activeWorkspaceId, card.id, card.version, type, name, extension, t])
 
   // ART-37: the formats the policy offers; read-only while artifacts are off
   const policy = useArtifactsPolicy()
@@ -373,7 +379,7 @@ function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, 
                     parts={STYLED_EXPORT_MENU_PARTS}
                     artifact={config}
                     exporters={exporters}
-                    download={canDownload ? { extension, run: () => void download() } : undefined}
+                    download={canDownload && !downloadExportFormat(type) ? { extension, run: () => void download() } : undefined}
                     disabled={content === null}
                     onExport={(id, destination) => void runExport(id, destination)}
                     {...shareMenu}

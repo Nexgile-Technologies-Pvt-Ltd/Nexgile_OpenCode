@@ -40,10 +40,14 @@ const POLICY_TAG = new RegExp(`<meta\\b[^>]*\\s${ARTIFACT_FRAME_POLICY_ATTRIBUTE
  * Added in the renderer, after the render lease's digest (computed on the stored content in the
  * main process), so the lease and grants stay bound to what the agent or the person wrote.
  */
-export function withArtifactFramePolicy(html: string): string {
+export function withArtifactFramePolicy(html: string, options: { scripts?: boolean } = {}): string {
   const page = kitOrigin ? rewriteKitUrls(html, `${kitOrigin}/kit/`) : html;
   const lead = LEADING.exec(page)?.[0] ?? '';
-  return lead + (kitOrigin ? policyMeta(ARTIFACT_FRAME_CSP.replace(/(^|\s)kit:(?=;|\s|$)/g, `$1${kitOrigin}`)) : POLICY_META) + page.slice(lead.length);
+  const rest = page.slice(lead.length);
+  const policy = kitOrigin ? policyMeta(ARTIFACT_FRAME_CSP.replace(/(^|\s)kit:(?=;|\s|$)/g, `$1${kitOrigin}`)) : POLICY_META;
+  return options.scripts === false
+    ? lead + policy + withSrcdocFragmentLinks(rest)
+    : lead + policy + IN_PAGE_LINKS_SCRIPT + rest;
 }
 
 /**
@@ -72,7 +76,40 @@ export function rewriteKitUrls(html: string, kitBase: string): string {
   return html.replace(/(["'(]\s*)kit:\/*/gi, (_m, lead: string) => `${lead}${kitBase}`);
 }
 
+/**
+ * In-page links (`<a href="#pricing">`) in a srcdoc frame. A srcdoc document resolves a relative
+ * address against the app window's address, so `#pricing` named another document and the click
+ * did nothing: a landing page's Pricing link never scrolled. A frame that runs scripts gets this
+ * listener: on the window, so the page's own handlers (tabs, a menu) run first and can still take
+ * the click. It scrolls to the element with that id (or name), as a browser does with the page
+ * opened on its own; `#` or `#top` with no such element goes to the top.
+ */
+export const IN_PAGE_LINKS_SCRIPT =
+  `<script ${ARTIFACT_FRAME_POLICY_ATTRIBUTE}="links">(function () { addEventListener('click', function (e) {` +
+  ` if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;` +
+  ` var a = e.target && e.target.closest ? e.target.closest('a[href^="#"]') : null;` +
+  ` if (!a || (a.target && a.target !== '_self')) return;` +
+  ` var id = a.getAttribute('href').slice(1); try { id = decodeURIComponent(id); } catch (x) {}` +
+  ` var to = id ? document.getElementById(id) || document.getElementsByName(id)[0] : null;` +
+  ` e.preventDefault();` +
+  ` var smooth = !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) ? 'smooth' : 'auto';` +
+  ` if (to) to.scrollIntoView({ behavior: smooth, block: 'start' }); else if (!id || id === 'top') scrollTo({ top: 0, behavior: smooth });` +
+  ` }); })();</script>`;
+
+/**
+ * A frame with no scripts: its in-page links name the srcdoc document itself (`about:srcdoc#id`),
+ * which the browser treats as a jump within the page. Only `href` attributes of `<a>` and `<area>`
+ * that start with `#` change; with no script in the frame, nothing reads them.
+ */
+function withSrcdocFragmentLinks(html: string): string {
+  return html.replace(/(<(?:a|area)\b[^>]*?\shref\s*=\s*)(["'])#/gi, '$1$2about:srcdoc#');
+}
+
+const LINKS_SCRIPT_TAG = new RegExp(`<script ${ARTIFACT_FRAME_POLICY_ATTRIBUTE}="links">[\\s\\S]*?<\\/script>`, 'g');
+
 /** What the page saves (`artifact.publish`), without the viewer's policy. */
 export function stripArtifactFramePolicy(html: string): string {
-  return html.replace(POLICY_TAG, '');
+  const page = html.replace(LINKS_SCRIPT_TAG, '').replace(POLICY_TAG, '');
+  // Open in browser: the kit goes back to the name the page was written with
+  return kitOrigin ? page.split(`${kitOrigin}/kit/`).join('kit:') : page;
 }

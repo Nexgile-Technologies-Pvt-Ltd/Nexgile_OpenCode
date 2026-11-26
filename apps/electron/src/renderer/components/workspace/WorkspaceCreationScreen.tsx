@@ -2,6 +2,7 @@ import { useState, useCallback } from "react"
 import { useTranslation } from "react-i18next"
 import { X } from "lucide-react"
 import { motion } from "motion/react"
+import { TITLE_BAR_CAPTION_INSET } from '../app-shell/TitleBar'
 import { FullscreenOverlayBase } from "@nexgile/ui"
 import { cn } from "@/lib/utils"
 import { overlayTransitionIn } from "@/lib/animations"
@@ -114,7 +115,7 @@ export function WorkspaceCreationScreen({
         {/* Header with drag region and close button (left of the window's caption buttons on Windows) */}
         <header
           className="titlebar-drag-region relative h-[50px] shrink-0 flex items-center justify-end px-6"
-          style={{ paddingRight: 'calc(var(--titlebar-caption-inset, 0px) + 1.5rem)' }}
+          style={{ paddingRight: `calc(${TITLE_BAR_CAPTION_INSET}px + 1.5rem)` }}
         >
           {/* Close button - explicitly no-drag */}
           <motion.button

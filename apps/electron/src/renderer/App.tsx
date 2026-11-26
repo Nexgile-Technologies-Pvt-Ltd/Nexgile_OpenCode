@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useWindowsTitleBarOverlaySync } from '@/components/app-shell/TitleBar'
 import { useTheme } from '@/hooks/useTheme'
 import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
 import { useSetAtom, useStore, useAtomValue, useAtom } from 'jotai'
@@ -336,8 +335,6 @@ function SessionLoadErrorScreen({
 }
 
 export default function App() {
-  // Windows caption buttons follow whatever is drawn under them, on every screen
-  useWindowsTitleBarOverlaySync()
   const { t } = useTranslation()
 
   // Initialize renderer perf tracking early (debug mode = running from source)

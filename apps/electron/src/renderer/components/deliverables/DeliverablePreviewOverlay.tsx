@@ -130,7 +130,7 @@ function HtmlDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'html' 
   )
 
   const headerActions = (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <div role="tablist" aria-label={t('deliverables.viewMode')} className="flex items-center rounded-md bg-foreground/5 p-0.5">
         {(['rendered', 'source'] as const).map(mode => (
           <button
@@ -258,7 +258,7 @@ function OfficeDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'offi
       filePath={filePath}
       subtitle={subtitle}
       headerActions={(
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {onSaveAsArtifact && state.status === 'ready' && (
             <Button type="button" variant="secondary" size="md" disabled={saving} onClick={() => void saveAsArtifact()} data-testid="deliverable-save-artifact">
               <BookmarkPlus className="size-3.5" />

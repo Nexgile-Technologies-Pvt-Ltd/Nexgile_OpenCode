@@ -17,7 +17,7 @@ function contentWidth(el: HTMLElement): number {
  * a narrow window never paints the wide layout first and then reflows into compact (that reflow
  * was the WebUI's cold-load layout shift). Returns 0 only before the element exists.
  */
-export function useContainerWidth(ref: RefObject<HTMLElement | null>): number {
+export function useContainerWidth(ref: RefObject<HTMLElement | null>, deferWhile?: string): number {
   const [width, setWidth] = useState(0)
 
   useLayoutEffect(() => {
@@ -25,12 +25,26 @@ export function useContainerWidth(ref: RefObject<HTMLElement | null>): number {
     if (!el) return
     setWidth(contentWidth(el))
 
+    // Switching shell layouts remounts the panel that owns the portalled preview.
+    // Measure on dismissal if the shell resized while that preview was open.
+    const onDismiss = new MutationObserver(() => {
+      if (deferWhile && document.querySelector(deferWhile)) return
+      onDismiss.disconnect()
+      setWidth(contentWidth(el))
+    })
     const ro = new ResizeObserver(([entry]) => {
+      if (deferWhile && document.querySelector(deferWhile)) {
+        onDismiss.observe(document.body, { childList: true })
+        return
+      }
       setWidth(entry.contentBoxSize[0].inlineSize)
     })
     ro.observe(el)
-    return () => ro.disconnect()
-  }, [ref])
+    return () => {
+      ro.disconnect()
+      onDismiss.disconnect()
+    }
+  }, [ref, deferWhile])
 
   return width
 }

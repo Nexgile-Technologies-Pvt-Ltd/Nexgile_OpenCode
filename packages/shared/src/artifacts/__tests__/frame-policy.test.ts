@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'bun:test'
-import { ARTIFACT_FRAME_CSP, ARTIFACT_FRAME_POLICY_ATTRIBUTE, rewriteKitUrls, setArtifactFrameKitOrigin, stripArtifactFramePolicy, withArtifactFramePolicy } from '../frame-policy'
+import { ARTIFACT_FRAME_CSP, ARTIFACT_FRAME_POLICY_ATTRIBUTE, IN_PAGE_LINKS_SCRIPT, rewriteKitUrls, setArtifactFrameKitOrigin, stripArtifactFramePolicy, withArtifactFramePolicy } from '../frame-policy'
 import { injectCapabilityShim, stripCapabilityShim } from '../capabilities'
 import { ARTIFACT_FRAME_CSP as EXPORTED_FRAME_CSP, EXPORT_CSP_INLINE_SCRIPTS } from '../../export'
 
-const META = `<meta http-equiv="Content-Security-Policy" content="${ARTIFACT_FRAME_CSP}" ${ARTIFACT_FRAME_POLICY_ATTRIBUTE}="">`
+const POLICY = `<meta http-equiv="Content-Security-Policy" content="${ARTIFACT_FRAME_CSP}" ${ARTIFACT_FRAME_POLICY_ATTRIBUTE}="">`
+/** The policy, then the in-page links script a frame that runs scripts gets. */
+const META = POLICY + IN_PAGE_LINKS_SCRIPT
 const PAGE = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>Board</title>\n<script>var mine = 1</script>\n</head>\n<body><p>Hi</p></body>\n</html>\n'
 
 /** The policy's directives, as a map of name to sources. */
@@ -81,8 +83,10 @@ describe('Open in browser: the kit from the app\'s 127.0.0.1 server', () => {
       expect(directives(policy).get('script-src')).toEqual(["'unsafe-inline'", 'http://127.0.0.1:51234'])
       expect(directives(policy).get('font-src')).toEqual(['http://127.0.0.1:51234', 'data:'])
       expect(directives(policy).get('connect-src')).toEqual(["'none'"])
-      // What the page saves loses the policy as before
+      // What the page saves loses the policy as before, and names the kit as it did
       expect(stripArtifactFramePolicy(framed)).not.toContain(ARTIFACT_FRAME_POLICY_ATTRIBUTE)
+      expect(stripArtifactFramePolicy(framed)).toContain('src="kit:chart.js"')
+      expect(stripArtifactFramePolicy(framed)).not.toContain('127.0.0.1')
     } finally {
       setArtifactFrameKitOrigin(null)
     }
@@ -97,5 +101,24 @@ describe('Open in browser: the kit from the app\'s 127.0.0.1 server', () => {
     }
     setArtifactFrameKitOrigin(null)
     expect(rewriteKitUrls('<script src="KIT://chart.js">', 'http://h/kit/')).toBe('<script src="http://h/kit/chart.js">')
+  })
+})
+
+describe('in-page links in a srcdoc frame', () => {
+  const LINKS = '<!doctype html><html><head><title>x</title></head><body><nav><a href="#pricing">Pricing</a><a href="https://example.com/#x">Out</a></nav><section id="pricing"></section></body></html>'
+
+  it('a frame that runs scripts gets the listener after the policy, and the links stay as written', () => {
+    const framed = withArtifactFramePolicy(LINKS)
+    expect(framed.indexOf(POLICY)).toBeLessThan(framed.indexOf(IN_PAGE_LINKS_SCRIPT))
+    expect(framed).toContain('<a href="#pricing">')
+    expect(stripArtifactFramePolicy(framed)).toBe(LINKS)
+  })
+
+  it('a frame with no scripts gets its #links pointed at the srcdoc document, and nothing else changes', () => {
+    const framed = withArtifactFramePolicy(LINKS, { scripts: false })
+    expect(framed).not.toContain(IN_PAGE_LINKS_SCRIPT)
+    expect(framed).toContain('<a href="about:srcdoc#pricing">')
+    expect(framed).toContain('<a href="https://example.com/#x">')
+    expect(framed.startsWith(`<!doctype html>${POLICY}`)).toBe(true)
   })
 })

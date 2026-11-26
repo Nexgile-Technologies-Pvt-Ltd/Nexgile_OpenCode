@@ -2,6 +2,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Minus, Plus, RotateCcw } from 'lucide-react'
 import { cn } from '../../lib/utils'
+import { modShortcut } from '../../lib/shortcut-label'
 
 export interface ZoomControlsProps {
   scale: number
@@ -138,7 +139,7 @@ export function ZoomControls({
             'opacity-70 hover:opacity-100 transition-opacity',
             'disabled:opacity-30 disabled:cursor-not-allowed',
           )}
-          title={t('overlay.zoomOut')}
+          title={t('overlay.zoomOut', { shortcut: modShortcut('−') })}
         >
           <Minus className="w-3.5 h-3.5" />
         </button>
@@ -159,7 +160,7 @@ export function ZoomControls({
             'opacity-70 hover:opacity-100 transition-opacity',
             'disabled:opacity-30 disabled:cursor-not-allowed',
           )}
-          title={t('overlay.zoomIn')}
+          title={t('overlay.zoomIn', { shortcut: modShortcut('+') })}
         >
           <Plus className="w-3.5 h-3.5" />
         </button>
@@ -169,7 +170,7 @@ export function ZoomControls({
         onClick={onReset}
         disabled={resetDisabled}
         className={resetBtnClass}
-        title={t('overlay.zoomReset')}
+        title={t('overlay.zoomReset', { shortcut: modShortcut('0') })}
       >
         <RotateCcw className="w-3.5 h-3.5" />
       </button>

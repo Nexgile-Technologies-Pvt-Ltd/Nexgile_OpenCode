@@ -1295,8 +1295,7 @@ export interface ElectronAPI {
   menuNewWindow(): Promise<void>
   menuMinimize(): Promise<void>
   menuMaximize(): Promise<void>
-  /** Windows: recolor the native caption buttons drawn over the hidden title bar */
-  menuSetTitleBarOverlay(overlay: { color: string; symbolColor: string }): Promise<void>
+  menuGetWindowState(): Promise<{ maximized: boolean; fullscreen: boolean }>
   menuZoomIn(): Promise<void>
   menuZoomOut(): Promise<void>
   menuZoomReset(): Promise<void>
@@ -1716,6 +1715,8 @@ export interface ElectronAPI {
   getArtifactPage(workspaceId: string, id: string, n?: number): Promise<import('@nexgile/shared/artifacts/page-types').ArtifactPageResult>
   /** ART-20: a render check picture of version `n` (`390-light.jpg`…) as a data: URL, or null. */
   getArtifactCheckPicture(workspaceId: string, id: string, n: number, file: string): Promise<string | null>
+  /** Runs the render check on version `n` (one the person wrote); the result arrives as a `checked` change. */
+  runArtifactCheck(workspaceId: string, id: string, n: number): Promise<import('@nexgile/shared/artifacts/render-check').ArtifactRunCheckResult>
   listArtifactVersions(workspaceId: string, id: string): Promise<import('@nexgile/core/types').ArtifactVersion[]>
   /** The person makes an artifact; with `sessionId`, its provenance is that chat's (looked up by the server). */
   createArtifact(workspaceId: string, input: import('@nexgile/core/types').ArtifactCreateRequest): Promise<import('@nexgile/core/types').ArtifactConfig>

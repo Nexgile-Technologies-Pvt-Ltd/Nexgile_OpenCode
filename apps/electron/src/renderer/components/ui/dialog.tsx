@@ -67,7 +67,10 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "motion-dialog fixed top-[50%] left-[50%] z-modal w-full max-w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-xl bg-floating p-5 text-foreground shadow-elev-3 outline-none sm:max-w-lg",
+          // Centred, except that its top never rises above --modal-clear-top (index.css: below the Windows
+          // caption buttons): the Y shift is the smaller of half its height and what keeps the top there.
+          // Tall dialogs then stop 1rem above the bottom.
+          "motion-dialog fixed top-[50%] left-[50%] z-modal w-full max-w-[calc(100%-2rem)] max-h-[calc(100dvh-var(--modal-clear-top,1rem)-1rem)] translate-x-[-50%] translate-y-[max(-50%,calc(var(--modal-clear-top,1rem)-50dvh))] gap-4 rounded-xl bg-floating p-5 text-foreground shadow-elev-3 outline-none sm:max-w-lg",
           scrollBody ? "flex flex-col overflow-hidden" : "grid grid-cols-[minmax(0,1fr)] overflow-y-auto",
           className
         )}

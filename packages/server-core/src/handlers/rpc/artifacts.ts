@@ -45,6 +45,8 @@ import type { HandlerDeps } from '../handler-deps'
 import { getArtifactService, type ArtifactWorkspace, type ArtifactWriter } from '../../artifacts/service'
 import { artifactPaths, readArtifactPageContent, readArtifactVersion } from '@nexgile/shared/artifacts/store'
 import { isPageType, type ArtifactPageResult } from '@nexgile/shared/artifacts/page-types'
+import type { ArtifactRunCheckResult } from '@nexgile/shared/artifacts/render-check'
+import { RENDER_CHECKED_TYPES, runVersionRenderCheck, sheetFormulaFinding } from '../../artifacts/render-check'
 import { isArtifactId } from '@nexgile/shared/artifacts/validation'
 import { turnIdForMessage } from '@nexgile/shared/artifacts/save-from-chat'
 import { isArtifactType } from '@nexgile/core/types'
@@ -97,6 +99,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.GET_VERSION,
   RPC_CHANNELS.artifacts.GET_PAGE,
   RPC_CHANNELS.artifacts.CHECK_PICTURE,
+  RPC_CHANNELS.artifacts.RUN_CHECK,
   RPC_CHANNELS.artifacts.LIST_VERSIONS,
   RPC_CHANNELS.artifacts.CREATE,
   RPC_CHANNELS.artifacts.UPDATE,
@@ -272,6 +275,41 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
     const { readArtifactRenderCheckPicture } = await import('@nexgile/shared/artifacts/store')
     const bytes = await readArtifactRenderCheckPicture(workspaceOf(workspaceId).rootPath, id, n, file)
     return bytes ? `data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}` : null
+  })
+
+  // The render check runs by itself on the agent's writes only: the person runs it on their own
+  // version from the Checks tab. Recorded as the agent's are; the viewer reads it on `checked`.
+  server.handle(RPC_CHANNELS.artifacts.RUN_CHECK, async (_ctx, workspaceId: string, id: string, n: number): Promise<ArtifactRunCheckResult> => {
+    const workspace = workspaceOf(workspaceId)
+    let read
+    try {
+      read = await service.getVersion(workspace, id, n)
+    } catch {
+      return { ok: false, problem: 'not_found' }
+    }
+    if ('error' in read) return { ok: false, problem: 'unreadable' }
+    const { config } = read
+    if (!RENDER_CHECKED_TYPES.has(config.type)) return { ok: false, problem: 'not_checked_type' }
+    let content = read.content
+    // ART-65: an app is drawn from its built page
+    if (config.type === 'app') {
+      const page = await readArtifactPageContent(workspace.rootPath, config, { n: read.version.n, content }).catch(() => null)
+      if (page === null) return { ok: false, problem: 'not_built' }
+      content = page
+    }
+    const formula = config.type === 'sheet' ? sheetFormulaFinding(content) : undefined
+    const outcome = await runVersionRenderCheck({
+      workspaceRootPath: workspace.rootPath,
+      id: config.id,
+      version: read.version.n,
+      type: config.type,
+      name: config.name,
+      content,
+      enabled: getArtifactsPolicyState().renderCheck,
+      ...(formula ? { extraFindings: [formula] } : {}),
+    })
+    service.notifyChecked(workspace, config.id, read.version.n)
+    return { ok: true, status: outcome.record.status, findings: outcome.findings.length }
   })
 
   server.handle(RPC_CHANNELS.artifacts.LIST_VERSIONS, async (_ctx, workspaceId: string, id: string): Promise<ArtifactVersion[]> => {

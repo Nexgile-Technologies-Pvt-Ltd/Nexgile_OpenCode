@@ -108,7 +108,7 @@ function splitPath(filePath: string): { name: string; dir: string } {
 }
 
 const actionButton =
-  'inline-flex items-center gap-1 h-6 px-2 rounded-[6px] text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-default cursor-pointer'
+  'inline-flex shrink-0 whitespace-nowrap items-center gap-1 h-6 px-2 rounded-[6px] text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-default cursor-pointer'
 
 function ReviewButton({
   kind,
@@ -284,18 +284,19 @@ function ReviewFileCard({
       data-review-file={file.filePath}
       className="rounded-xl overflow-hidden bg-background shadow-minimal"
     >
-      <header className="flex items-center gap-2 px-4 py-2.5 border-b border-foreground/5">
-        {file.status === 'added' ? <FilePlus className="w-4 h-4 text-success shrink-0" /> : <FileText className="w-4 h-4 text-foreground/50 shrink-0" />}
-        <button
-          type="button"
-          className="text-[13px] font-semibold text-foreground truncate hover:underline cursor-pointer"
-          title={file.filePath}
-          onClick={() => onOpenFile?.(file.filePath)}
-        >
-          {name}
-        </button>
-        {dir && <span className="text-xs text-foreground/40 truncate min-w-0" title={dir}>{dir}</span>}
-        <span className="ml-auto" />
+      <header className="flex flex-wrap items-center gap-2 px-4 py-2.5 border-b border-foreground/5">
+        <div className="flex min-w-0 flex-[1_1_14rem] items-center gap-2">
+          {file.status === 'added' ? <FilePlus className="w-4 h-4 text-success shrink-0" /> : <FileText className="w-4 h-4 text-foreground/50 shrink-0" />}
+          <button
+            type="button"
+            className="max-w-[calc(100%-1.5rem)] shrink-0 text-[13px] font-semibold text-foreground truncate hover:underline cursor-pointer"
+            title={file.filePath}
+            onClick={() => onOpenFile?.(file.filePath)}
+          >
+            {name}
+          </button>
+          {dir && <span className="text-xs text-foreground/40 truncate min-w-0" title={dir}>{dir}</span>}
+        </div>
         <span className="text-[11px] px-1.5 py-0.5 rounded-[4px] bg-foreground/5 text-foreground/60 shrink-0">
           {pending ? STATUS_LABEL[file.status] : 'Reviewed'}
         </span>
@@ -370,8 +371,8 @@ export function TurnReviewHeaderActions({
   const pendingHunks = review?.pendingHunks ?? 0
   const anyPending = pendingFiles > 0
   return (
-    <div className="flex items-center gap-1.5 mr-1.5">
-      <span className="text-xs text-foreground/50 mr-1" aria-live="polite">
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="whitespace-nowrap text-xs text-foreground/50 mr-1" aria-live="polite">
         {anyPending
           ? `${pendingHunks} change${pendingHunks === 1 ? '' : 's'} to review`
           : 'All changes reviewed'}

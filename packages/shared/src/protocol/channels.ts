@@ -192,7 +192,7 @@ export const RPC_CHANNELS = {
     QUIT: 'menu:quit',
     MINIMIZE: 'menu:minimize',
     MAXIMIZE: 'menu:maximize',
-    SET_TITLE_BAR_OVERLAY: 'menu:setTitleBarOverlay',
+    GET_WINDOW_STATE: 'menu:getWindowState',
     ZOOM_IN: 'menu:zoomIn',
     ZOOM_OUT: 'menu:zoomOut',
     ZOOM_RESET: 'menu:zoomReset',
@@ -1230,6 +1230,8 @@ export const RPC_CHANNELS = {
     GET_PAGE: 'artifacts:getPage',
     /** ART-20: one of a version's render check pictures, as a data: URL */
     CHECK_PICTURE: 'artifacts:checkPicture',
+    /** Runs the render check on a version the person wrote (theirs are not checked on save) */
+    RUN_CHECK: 'artifacts:runCheck',
     LIST_VERSIONS: 'artifacts:listVersions',
     CREATE: 'artifacts:create',
     UPDATE: 'artifacts:update',

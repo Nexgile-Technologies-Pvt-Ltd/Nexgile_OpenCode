@@ -108,7 +108,6 @@ export function layoutDevicePage(this: BrowserPaneManager, instance: BrowserInst
   if (!isMobileBrowserDevice(device)) return false
   const frame = deviceFrame(area, BROWSER_DEVICE_INFO[device].viewport!)
   instance.pageView.setBounds(frame.bounds)
-  instance.pageView.setAutoResize({ width: false, height: false })
   if (frame.scale !== instance.deviceScale) {
     instance.deviceScale = frame.scale
     void this.applyEmulation(instance).catch((error) => {

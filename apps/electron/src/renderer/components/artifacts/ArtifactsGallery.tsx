@@ -71,7 +71,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { artifactTypeIcon } from './artifact-icons'
-import { allowedArtifactExportersFor } from './artifact-exporters'
+import { allowedArtifactExportersFor, downloadExportFormat, runArtifactExport } from './artifact-exporters'
 import { ArtifactExportMenuItems } from './ArtifactExportMenu'
 import { useArtifactShareMenu } from './useArtifactShareMenu'
 import { useSharedArtifactDrop } from './ArtifactShare'
@@ -722,6 +722,12 @@ function GalleryItemMenu({ artifact, workspaceId, onOpen, onRename, onDelete, cl
       .then(copy => toast.success(t('artifacts.viewer.duplicated', { name: copy.name })))
       .catch(fail('artifacts.viewer.duplicateFailed'))
   const download = async () => {
+    // A page downloads as the offline page, never its kit: source (opened in a browser it had no styles)
+    const asExport = downloadExportFormat(artifact.type)
+    if (asExport) {
+      await runArtifactExport({ workspaceId, artifact, version: artifact.currentVersion, format: asExport, destination: 'download' })
+      return
+    }
     try {
       // The version as stored, once it passed the secret check (ART-36)
       await readCurrent()
@@ -790,7 +796,7 @@ function GalleryItemMenu({ artifact, workspaceId, onOpen, onRename, onDelete, cl
               parts={PLAIN_EXPORT_MENU_PARTS}
               artifact={artifact}
               exporters={exporters}
-              download={canDownload ? { extension, run: () => void download() } : undefined}
+              download={canDownload && !downloadExportFormat(artifact.type) ? { extension, run: () => void download() } : undefined}
               onExport={(id, destination) => void runExport(id, destination)}
               {...shareMenu}
             />

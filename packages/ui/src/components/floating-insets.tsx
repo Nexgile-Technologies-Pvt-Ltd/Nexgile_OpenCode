@@ -21,9 +21,33 @@ interface Rect {
 
 const FloatingInsetsContext = React.createContext<FloatingInsets | null>(null)
 
-/** Layers opened inside keep clear of `insets` (none: nothing changes). */
+/**
+ * Layers opened inside keep clear of `insets`, and of every provider's around it (the window's title
+ * row, a browser page beside the chat): the larger inset on each side. None adds nothing.
+ */
 export function FloatingInsetsProvider({ insets, children }: { insets: FloatingInsets | null; children: React.ReactNode }) {
-  return <FloatingInsetsContext.Provider value={insets}>{children}</FloatingInsetsContext.Provider>
+  const outer = React.useContext(FloatingInsetsContext)
+  const value = React.useMemo(() => mergeInsets(outer, insets), [outer, insets])
+  return <FloatingInsetsContext.Provider value={value}>{children}</FloatingInsetsContext.Provider>
+}
+
+const SIDES = ["top", "right", "bottom", "left"] as const
+
+/** The larger of two insets on each side; null when neither has any. */
+export function mergeInsets(a: FloatingInsets | null, b: FloatingInsets | null): FloatingInsets | null {
+  if (!a) return b
+  if (!b) return a
+  const merged: FloatingInsets = {}
+  for (const side of SIDES) {
+    const value = Math.max(a[side] ?? 0, b[side] ?? 0)
+    if (value > 0) merged[side] = value
+  }
+  return merged
+}
+
+/** The insets layers opened here keep clear of (null: none). */
+export function useFloatingInsets(): FloatingInsets | null {
+  return React.useContext(FloatingInsetsContext)
 }
 
 /** A layer's collision padding with the provider's insets added: the larger of the two on each side. */

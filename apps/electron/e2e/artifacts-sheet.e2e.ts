@@ -132,6 +132,14 @@ test('ART-43: formulas, an edit saved as a version on blur, paste, fill down, ci
   await window.keyboard.press('Enter')
   await expect(cell(window, 'B3')).toHaveText('$500.00')
   await expect(cell(window, 'B11')).toHaveText('$2,230.00')
+  // Ctrl+Z takes the edit back and Ctrl+Y (Ctrl+Shift+Z) puts it again, as in a spreadsheet
+  const mod = process.platform === 'darwin' ? 'Meta' : 'Control'
+  await window.keyboard.press(`${mod}+Z`)
+  await expect(cell(window, 'B11')).toHaveText('$2,180.00')
+  await expect(cell(window, 'B3')).not.toHaveText('$500.00')
+  await window.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+Z' : 'Control+Y')
+  await expect(cell(window, 'B3')).toHaveText('$500.00')
+  await expect(cell(window, 'B11')).toHaveText('$2,230.00')
   await expect(window.getByTestId('artifact-version-label')).toHaveText('v1 of 1')
 
   // Paste of a 3×3 TSV range at D2

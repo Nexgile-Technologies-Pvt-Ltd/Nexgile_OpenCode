@@ -117,10 +117,7 @@ export interface PreviewHeaderProps {
 /**
  * PreviewHeader - Header/toolbar for preview windows and overlays
  *
- * Layout:
- * - Left: 70px spacer (for macOS traffic lights in Electron)
- * - Center: Badges row
- * - Right: Close button (if onClose provided) or 70px spacer
+ * Narrow previews place the actions on a second row and keep Close beside the title.
  */
 export function PreviewHeader({
   children,
@@ -132,32 +129,23 @@ export function PreviewHeader({
 }: PreviewHeaderProps) {
   const { t } = useTranslation()
   return (
-    <div
-      className={cn(
-        'shrink-0 flex items-center justify-between px-3',
-        className
-      )}
-      style={{ height, ...style }}
-    >
-      {/* Left side - space for traffic lights on macOS, flex-1 to balance with right side */}
-      <div className="flex-1 min-w-[70px]" />
-
-      {/* Center - badges row. no-drag so badges are clickable in the window drag region. */}
-      <div className="flex items-center gap-2 min-w-0" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-        {children}
-      </div>
-
-      {/* Right side - actions + close button. no-drag so actions are clickable in the window drag region. */}
-      <div className="flex-1 min-w-[70px] flex items-center gap-2 justify-end" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-        {rightActions}
-        {/* Labelled, so it reads as "close this preview" and never as a second copy of the
-            window's own × (Windows' caption buttons sit at the window's corner beside it) */}
+    <div className={cn('@container/preview-header shrink-0', className)} style={style}>
+      <div
+        className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 gap-y-1.5 px-3 py-1.5 @max-[760px]/preview-header:grid-cols-[minmax(0,1fr)_auto]"
+        style={{ minHeight: height, WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+      >
+        <div className="flex min-w-0 max-w-full items-center gap-2 justify-self-center overflow-hidden @max-[760px]/preview-header:justify-self-start">
+          {children}
+        </div>
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 empty:hidden @max-[760px]/preview-header:col-span-full @max-[760px]/preview-header:row-start-2 @max-[760px]/preview-header:justify-start">
+          {rightActions}
+        </div>
         {onClose && (
           <button
             type="button"
             onClick={onClose}
             className={cn(
-              'ml-1 inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 cursor-pointer',
+              'col-start-3 row-start-1 justify-self-end whitespace-nowrap @max-[760px]/preview-header:col-start-2 inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 cursor-pointer',
               'bg-background shadow-minimal text-label-sm font-medium text-foreground',
               'opacity-80 hover:opacity-100 transition-opacity',
               'focus:outline-none focus-visible:ring-1 focus-visible:ring-ring'

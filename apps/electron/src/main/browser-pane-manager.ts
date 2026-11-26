@@ -1190,8 +1190,6 @@ export class BrowserPaneManager implements IBrowserPaneManager {
     const toolbarHeight = this.getToolbarEffectiveHeight(instance)
 
     instance.toolbarView.setBounds({ x: host.x, y: host.y, width: host.width, height: toolbarHeight })
-    // Docked bounds follow the renderer's pane, not the host window
-    instance.toolbarView.setAutoResize({ width: !host.docked, height: false })
   }
 
   showAgentAction(instance: BrowserInstance, visual: overlay.AgentActionVisual): Promise<boolean> {
@@ -1242,7 +1240,6 @@ export class BrowserPaneManager implements IBrowserPaneManager {
     // A phone or tablet (BRW-10): its screen, centred and fitted to the area
     if (!emulationModule.layoutDevicePage.call(this, instance, area)) {
       instance.pageView.setBounds(area)
-      instance.pageView.setAutoResize({ width: !host.docked, height: !host.docked })
     }
     const after = typeof instance.pageView.getBounds === 'function' ? instance.pageView.getBounds() : null
     if (before && after && (before.x !== after.x || before.y !== after.y || before.width !== after.width || before.height !== after.height)) {
@@ -1271,6 +1268,13 @@ export class BrowserPaneManager implements IBrowserPaneManager {
     return this.browserEmulation(sessionId, browserSession, action)
   }
 
+  /**
+   * Place the views on their host: the dock rect, or the whole of the instance's own window, which
+   * calls this on every resize. The views never auto-resize as well: Electron's BrowserView adds the
+   * window's change in size to its bounds from its own `resize` listener, and once docking has moved
+   * the views out and back that listener runs after this one, so a maximized window got views the
+   * size of the change too wide (the page off-centre, the toolbar's close button past the edge).
+   */
   layoutAllViews(instance: BrowserInstance): void {
     this.layoutToolbarView(instance)
     this.layoutPageView(instance)

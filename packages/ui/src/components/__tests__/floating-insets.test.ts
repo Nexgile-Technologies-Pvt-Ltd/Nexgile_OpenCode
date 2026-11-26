@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { insetsAvoiding } from '../floating-insets'
+import { insetsAvoiding, mergeInsets } from '../floating-insets'
 
 // The window from the bug report: 1536×816, chat on the left, the browser's page beside it
 const viewport = { width: 1536, height: 816 }
@@ -27,5 +27,22 @@ describe('insetsAvoiding', () => {
     expect(insetsAvoiding(null, chat, viewport)).toBeNull()
     expect(insetsAvoiding({ x: 869, y: 130, width: 0, height: 0 }, chat, viewport)).toBeNull()
     expect(insetsAvoiding({ x: 500, y: 130, width: 600, height: 600 }, chat, viewport)).toBeNull()
+  })
+})
+
+describe('mergeInsets', () => {
+  it("keeps the window's title row when a browser page beside the chat adds its side", () => {
+    expect(mergeInsets({ top: 48 }, { right: 675 })).toEqual({ top: 48, right: 675 })
+  })
+
+  it('takes the larger inset on a side both have', () => {
+    expect(mergeInsets({ top: 48 }, { top: 404 })).toEqual({ top: 404 })
+    expect(mergeInsets({ top: 48, left: 10 }, { top: 20 })).toEqual({ top: 48, left: 10 })
+  })
+
+  it('a provider with none keeps the one around it, and none around keeps its own', () => {
+    expect(mergeInsets({ top: 48 }, null)).toEqual({ top: 48 })
+    expect(mergeInsets(null, { right: 675 })).toEqual({ right: 675 })
+    expect(mergeInsets(null, null)).toBeNull()
   })
 })

@@ -51,7 +51,9 @@ describe('system prompt guidance', () => {
     // ~200 more for single-quoting PowerShell run from Git Bash (`$_` in double quotes was replaced by bash)
     // ~150 more for the code-file row (DeepSeek wrote "a Python script I can hand to ops … as a file I can download, not in a repo"
     // into the working folder instead of making a code artifact)
-    expect(prompt.length).toBeLessThan(25_150)
+    // ~110 more for the artifacts rule on several at once (11 asked in one message were all written
+    // before the first create_artifact call, so nothing was saved for minutes)
+    expect(prompt.length).toBeLessThan(25_260)
   })
 
   it('includes the inline visuals section in both backends (ART-48)', () => {
@@ -458,7 +460,7 @@ describe('coding agent profile', () => {
     // ~565 more for ## Environment at its longest (see the default prompt's budget)
     // ~280 more for Plan mode's shell-command rule; up to ~100 more for the Windows product name and bash, ~200 for
     // single-quoting PowerShell run from Git Bash (see the default prompt's budget); ~150 more for the code-file row (same)
-    expect(coding().length).toBeLessThan(15_550)
+    expect(coding().length).toBeLessThan(15_660) // ~110 more: the artifacts rule on several at once (see the default prompt's budget)
   })
 
   it('keeps the coding essentials', () => {

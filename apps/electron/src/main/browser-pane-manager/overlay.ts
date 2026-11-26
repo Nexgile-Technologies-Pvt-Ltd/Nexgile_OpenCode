@@ -119,7 +119,6 @@ export function updateNativeOverlayState(this: BrowserPaneManager, instance: Bro
 
   const overlayHeight = Math.max(100, host.height - TOOLBAR_HEIGHT)
   instance.nativeOverlayView.setBounds({ x: host.x, y: host.y + TOOLBAR_HEIGHT, width: host.width, height: overlayHeight })
-  instance.nativeOverlayView.setAutoResize({ width: !host.docked, height: !host.docked })
   host.win.setTopBrowserView(instance.toolbarView)
 
   if (agentActive) {
