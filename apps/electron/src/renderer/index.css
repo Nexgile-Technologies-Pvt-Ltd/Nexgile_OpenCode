@@ -134,6 +134,14 @@ body:has([data-file-preview]) [data-window-caption] {
   [data-window-caption] { display: none; }
 }
 
+/* While the Windows caption buttons are shown (TitleBar.tsx WindowsCaptionButtons: the window's top-right
+   corner, TITLE_BAR_HEIGHT - 1 = 47px tall, in the top layer above every dialog), dialogs keep their top
+   below them with a gap (ui/dialog.tsx), so a large or zoomed-in dialog never runs under the buttons. Zoom
+   scales the buttons and the dialogs alike, so this holds at any zoom. Without them dialogs keep 1rem. */
+:root:has([data-window-caption]):not(:has([data-file-preview])) {
+  --modal-clear-top: calc(47px + 0.5rem);
+}
+
 /* Desktop title bar: the panel at the window's right edge carries the window actions and (Windows)
    the caption buttons in its header row, so its header insets past them. AppShell publishes the
    width as --titlebar-right-inset. Headers are draggable title bar; their controls opt out. */
