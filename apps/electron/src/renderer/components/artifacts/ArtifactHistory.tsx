@@ -58,7 +58,7 @@ export function ArtifactHistory({ artifact, versions, viewing, onOpen, onCompare
   }
 
   if (rows.length === 0) {
-    return <p className="p-6 text-center text-label text-tertiary" data-testid="artifact-history-empty">{t('artifacts.history.empty')}</p>
+    return <p className="pane-empty min-h-full p-6 text-label text-tertiary" data-testid="artifact-history-empty">{t('artifacts.history.empty')}</p>
   }
 
   return (

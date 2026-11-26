@@ -19,7 +19,7 @@ export function ProjectPullRequests({ workspaceId, projectSlug, state }: { works
   const openPane = useOpenThreadPane(workspaceId, projectSlug)
   const rows = pullRequestRows(state.threads)
   if (rows.length === 0) {
-    return <div className="px-3.5 py-6 text-label text-tertiary" data-testid="pull-requests-empty">{t('threads.pullRequests.empty')}</div>
+    return <div className="pane-empty min-h-full px-3.5 py-6 text-label text-tertiary" data-testid="pull-requests-empty">{t('threads.pullRequests.empty')}</div>
   }
   return (
     <ul className="space-y-1" data-testid="pull-requests">

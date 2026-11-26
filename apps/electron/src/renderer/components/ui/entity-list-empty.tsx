@@ -28,7 +28,7 @@ export function EntityListEmptyScreen({
   description,
   docKey,
   children,
-  className = 'flex-1',
+  className,
 }: EntityListEmptyScreenProps) {
   const { t } = useTranslation()
   const hasActions = docKey || children

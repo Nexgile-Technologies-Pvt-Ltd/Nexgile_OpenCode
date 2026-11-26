@@ -612,7 +612,7 @@ export function SessionFilesSection({ sessionId, className, sessionFolderPath, h
       {/* overflow-x-hidden prevents horizontal scroll, forcing truncation */}
       <div className="flex-1 overflow-y-auto overflow-x-hidden pb-2 min-h-0">
         {files.length === 0 ? (
-          <div className="px-4 text-muted-foreground select-none">
+          <div className={cn("px-4 text-muted-foreground select-none", !isLoading && "pane-empty min-h-full")}>
             <p className="text-xs">
               {isLoading ? t('chat.sessionFilesLoading') : t('chat.sessionFilesEmpty')}
             </p>

@@ -526,7 +526,7 @@ export function ArtifactCommentsList({ workspaceId, artifact, shown, besideSessi
       <p className="px-3 pb-2 text-label-sm text-tertiary">{t('artifacts.comments.hint')}</p>
       <ol className="min-h-0 flex-1 overflow-auto px-2" data-tab-scope="local">
         {rows.length === 0 && (
-          <li className="px-1 py-3 text-label-sm text-tertiary">{t('artifacts.comments.empty')}</li>
+          <li className="pane-empty px-1 py-3 text-label-sm text-tertiary">{t('artifacts.comments.empty')}</li>
         )}
         {rows.map(row => (
           <CommentListRow

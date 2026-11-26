@@ -196,11 +196,11 @@ export default function ProblemsView({ root }: SideViewProps) {
 
       <ServerNotices statuses={servers} />
 
-      <div role="status" aria-live="polite" data-testid="problems-status" className="shrink-0 px-3 pb-1.5 text-[12px] text-secondary">
+      <div role="status" aria-live="polite" data-testid="problems-status" className={cn("px-3 text-[12px] text-secondary", shownCount === 0 ? "pane-empty py-2" : "shrink-0 pb-1.5")}>
         {summary}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-2">
+      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-2 empty:hidden">
         {rows.length > 0 && (
           <ul ref={listRef} aria-label={t('problems.list')} data-testid="problems-list">
             {groups.map((group) => {

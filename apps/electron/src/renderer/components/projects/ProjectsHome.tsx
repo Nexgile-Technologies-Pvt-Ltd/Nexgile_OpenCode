@@ -168,7 +168,7 @@ export function ProjectsHome() {
       {/* The window's title row over this panel (draggable; no title — the page has its own) */}
       <PanelHeader />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[960px] px-8 pt-8 pb-16">
+        <div className={cn("mx-auto w-full max-w-[960px] px-8 pt-8", visible.length === 0 ? "flex min-h-full flex-col" : "pb-16")}>
           <div className="flex items-center gap-3">
             <h1 className="min-w-0 flex-1 truncate font-serif text-display text-foreground">{t('sidebar.projects')}</h1>
             <div role="tablist" aria-label={t('projectsPage.viewLabel')} className="flex h-8 shrink-0 items-center gap-0.5 rounded-lg bg-fill-hover p-0.5">
@@ -240,9 +240,9 @@ export function ProjectsHome() {
             </button>
           </div>
 
-          <div className="mt-10 flex flex-col gap-8">
+          <div className={cn("flex flex-col gap-8", visible.length === 0 ? "flex-1" : "mt-10")}>
             {draft && !query.trim() && view === 'active' && (
-              <section>
+              <section className={visible.length === 0 ? "mt-10" : undefined}>
                 <h2 className="mb-3 text-[15px] text-secondary">{t('newProject.drafts')}</h2>
                 <div className="grid grid-cols-1 gap-3 @min-[40rem]/panel:grid-cols-2">
                   <DraftCard
@@ -255,7 +255,7 @@ export function ProjectsHome() {
               </section>
             )}
             {visible.length === 0 ? (
-              <p className="py-16 text-center text-copy text-tertiary">
+              <p className="pane-empty py-4 text-copy text-tertiary">
                 {query.trim() ? t('projectsPage.noMatches') : view === 'archived' ? t('projectsPage.emptyArchived') : t('projectsPage.empty')}
               </p>
             ) : (

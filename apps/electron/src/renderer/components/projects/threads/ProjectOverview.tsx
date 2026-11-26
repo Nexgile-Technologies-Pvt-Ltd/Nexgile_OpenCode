@@ -388,7 +388,7 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
       )}
       <div className="relative min-h-0 flex-1 space-y-5 overflow-y-auto px-3 py-4" data-testid="project-overview">
         {nothing ? (
-          <div className="flex flex-col items-center gap-3 px-2 py-10 text-center text-label text-tertiary" data-testid="project-overview-empty">
+          <div className="pane-empty min-h-full gap-3 px-2 py-4 text-label text-tertiary" data-testid="project-overview-empty">
             {t('threads.overview.empty')}
             {/* A new project's way to its first chat (the Chats group, with New chat, shows once there is one) */}
             {onNewChat && (
@@ -429,7 +429,7 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
             ))}
             {resolved.length > 0 && section('resolved', t('threads.state.resolved'), resolved.length, rows(resolved))}
             {q && waiting.length + pinned.length + working.length + queued.length + idle.length + resolved.length + shownChats.length === 0 && (
-              <div className="px-2 text-label text-tertiary" data-testid="overview-filter-empty">{t('projectWorkspace.noMatches')}</div>
+              <div className="px-2 text-center text-label text-tertiary" data-testid="overview-filter-empty">{t('projectWorkspace.noMatches')}</div>
             )}
           </>
         )}

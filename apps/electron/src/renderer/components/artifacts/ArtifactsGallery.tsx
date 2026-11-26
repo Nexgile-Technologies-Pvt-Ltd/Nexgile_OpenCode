@@ -337,13 +337,13 @@ export function ArtifactsGallery() {
     )
   } else if (artifacts.length === 0) {
     body = (
-      <EntityListEmptyScreen icon={<Layers />} title={t('artifacts.gallery.emptyTitle')} description={t('artifacts.home.empty')}>
+      <EntityListEmptyScreen className="min-h-full" icon={<Layers />} title={t('artifacts.gallery.emptyTitle')} description={t('artifacts.home.empty')}>
         {policy.enabled && <NewArtifactMenu types={makeNewTypes} onStart={startNew} label={t('artifacts.gallery.newArtifact')} />}
       </EntityListEmptyScreen>
     )
   } else if (items.length === 0) {
     body = (
-      <div className="flex h-full flex-col items-center justify-center gap-3 px-gutter text-center" data-testid="artifacts-gallery-no-results">
+      <div className="pane-empty min-h-full gap-3 p-gutter" data-testid="artifacts-gallery-no-results">
         <p className="text-label text-tertiary">
           {narrowed ? t('artifacts.gallery.noResults') : t(`artifacts.gallery.emptyTab.${state.tab}`)}
         </p>

@@ -264,6 +264,7 @@ export function ProjectSchedulesSection({ workspaceId, projectId, projectName, p
     <>
       <Info_Section
         title={t('projectSchedules.title')}
+        className={schedules.length === 0 ? 'flex min-h-full flex-col [&>div:last-child]:flex [&>div:last-child]:flex-1 [&>div:last-child]:flex-col' : undefined}
         hideTitle={inPanel}
         description={threadsEnabled ? t('projectSchedules.hintThreads') : t('projectSchedules.hint')}
         actions={
@@ -294,7 +295,7 @@ export function ProjectSchedulesSection({ workspaceId, projectId, projectName, p
         }
       >
         {schedules.length === 0 ? (
-          <div className="px-3.5 py-6 text-label text-tertiary">{t('projectSchedules.empty')}</div>
+          <div className="pane-empty px-3.5 py-6 text-label text-tertiary">{t('projectSchedules.empty')}</div>
         ) : (
           <ul className="divide-y divide-separator" aria-label={t('projectSchedules.title')}>
             {schedules.map(schedule => (

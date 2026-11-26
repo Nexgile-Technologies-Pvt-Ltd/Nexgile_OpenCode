@@ -215,7 +215,7 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
         </div>
   )
   const body = loaded && entries.length === 0 ? (
-        <div className="px-3.5 py-6 text-label text-tertiary" data-testid="project-library-empty">{t('projectLibrary.empty')}</div>
+        <div className="pane-empty px-3.5 py-6 text-label text-tertiary" data-testid="project-library-empty">{t('projectLibrary.empty')}</div>
       ) : (
         <ul className="divide-y divide-separator" aria-label={listLabel} data-testid="project-library-list">
           {entries.map((entry) => {

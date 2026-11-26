@@ -124,7 +124,7 @@ export function ThreadChanges({ workspaceId, projectSlug, thread, onClose }: {
 
   return (
     <div
-      className="space-y-2"
+      className="space-y-2 has-[.pane-empty]:flex has-[.pane-empty]:flex-1 has-[.pane-empty]:flex-col"
       data-testid="thread-review"
       onKeyDown={(event) => {
         // Esc closes the review, and never stops the thread (the pane's Esc).
@@ -199,9 +199,9 @@ export function ThreadChanges({ workspaceId, projectSlug, thread, onClose }: {
           {t('threads.review.loading')}
         </div>
       ) : changes?.noCommonHistory ? (
-        <div className="px-3 py-2 text-label text-tertiary" data-testid="review-no-history">{t('threads.review.noCommonHistory', { branch: changes.comparedWith ?? '' })}</div>
+        <div className="pane-empty px-3 py-2 text-label text-tertiary" data-testid="review-no-history">{t('threads.review.noCommonHistory', { branch: changes.comparedWith ?? '' })}</div>
       ) : changes && files.length === 0 ? (
-        <div className="px-3 py-2 text-label text-tertiary" data-testid="review-empty">{t('threads.review.empty')}</div>
+        <div className="pane-empty px-3 py-2 text-label text-tertiary" data-testid="review-empty">{t('threads.review.empty')}</div>
       ) : (
         <ul className="space-y-2" data-testid="review-files">
           {shownFiles.map(f => (

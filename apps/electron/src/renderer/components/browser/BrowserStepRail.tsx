@@ -83,7 +83,7 @@ export function BrowserStepRail({ steps, onOpenArtifact, onClose }: BrowserStepR
       </div>
 
       {steps.length === 0 ? (
-        <p className="px-3 py-2 text-[12px] text-secondary">{t('browser.steps.empty')}</p>
+        <p className="pane-empty px-3 py-2 text-[12px] text-secondary">{t('browser.steps.empty')}</p>
       ) : (
         <ol ref={list} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto px-2 py-1.5">
           {dropped > 0 && (

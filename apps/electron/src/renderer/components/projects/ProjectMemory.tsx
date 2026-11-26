@@ -193,7 +193,7 @@ export function ProjectMemorySection({ workspaceId, projectId, projectSlug, proj
         }
       >
         {view.entries.length === 0 ? (
-          <div className="px-3.5 py-6 text-label text-tertiary">{t('projectMemory.empty')}</div>
+          <div className="pane-empty px-3.5 py-6 text-label text-tertiary">{t('projectMemory.empty')}</div>
         ) : (
           <ul aria-label={listLabel} className="divide-y divide-separator">
             {view.entries.map((entry) => {

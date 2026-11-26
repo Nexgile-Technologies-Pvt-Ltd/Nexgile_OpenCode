@@ -136,7 +136,7 @@ export function ProjectArtifactsGrid({ workspaceId, project, threads, reloadKey,
 
   if (!entries) return null
   return (
-    <div className={cn('relative space-y-3', className)} data-testid="project-artifacts" {...sharedDrop.handlers}>
+    <div className={cn('relative space-y-3', shown.length === 0 && 'flex min-h-full flex-col', className)} data-testid="project-artifacts" {...sharedDrop.handlers}>
       {sharedDrop.overlay}
       {artifactsPolicy.enabled && <MakeSomethingNewRow types={makeNewTypesShown(new Set(artifactsPolicy.allowedTypes))} onPick={makeNew.open} />}
       {makeNew.dialog}
@@ -155,11 +155,11 @@ export function ProjectArtifactsGrid({ workspaceId, project, threads, reloadKey,
         </Select>
       )}
       {entries.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-border px-3 py-6 text-center text-label text-tertiary" data-testid="project-artifacts-empty">
+        <div className="pane-empty rounded-lg border border-dashed border-border px-3 py-6 text-label text-tertiary" data-testid="project-artifacts-empty">
           {t('projectArtifacts.empty')}
         </div>
       ) : shown.length === 0 ? (
-        <div className="px-1 text-label text-tertiary" data-testid="project-artifacts-none-shown">{t('projectArtifacts.noneForFilter')}</div>
+        <div className="pane-empty px-1 text-label text-tertiary" data-testid="project-artifacts-none-shown">{t('projectArtifacts.noneForFilter')}</div>
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4" data-testid="project-artifacts-grid">
           {shown.map(({ artifact }) => (

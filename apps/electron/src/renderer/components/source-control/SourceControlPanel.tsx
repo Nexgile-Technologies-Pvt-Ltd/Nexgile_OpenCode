@@ -358,7 +358,7 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
 
           {/* Changed files */}
           <div className="min-h-0 flex-1 overflow-y-auto py-1">
-            {changeCount === 0 && <p className="px-3 py-6 text-center text-label text-tertiary">{t('sourceControl.noChanges')}</p>}
+            {changeCount === 0 && <p className="pane-empty min-h-full px-3 py-6 text-label text-tertiary">{t('sourceControl.noChanges')}</p>}
             {result.status.conflicts.length > 0 && (
               <ChangeGroup
                 title={t('sourceControl.mergeChanges')}

@@ -20,6 +20,22 @@
 @import "../../../../packages/ui/src/styles/tokens.css";
 @import "../../../../packages/ui/src/styles/base.css";
 
+/* Fill the space assigned by the pane while keeping tall messages reachable. */
+@utility pane-empty {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  text-align: center;
+
+  /* A scroll viewport can use normal block layout. Its sole empty child needs
+     the viewport height there; flex growth alone only works in flex panes. */
+  &:only-child {
+    min-block-size: 100%;
+  }
+}
+
 /* CSS Custom Highlight API styles are injected at runtime via ChatDisplay.tsx
    to avoid LightningCSS warnings (::highlight is not yet recognized by the optimizer) */
 
