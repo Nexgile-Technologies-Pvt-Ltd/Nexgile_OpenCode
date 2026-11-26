@@ -33,7 +33,8 @@ export const RENDER_CHECK_STEP_TIMEOUT_MS = 10_000
  * blind to the theme), contrast below WCAG AA, an app that stopped with an error
  * as it loaded (`runtime`) or when a button was clicked (`click`), console
  * errors, loads the check refused, `kit:` files that are not in the kit, a render
- * with nothing on it, React's advice for an app (`react`), and design.
+ * with nothing on it, React's advice for an app (`react`), design, and a sheet's
+ * formulas that show an error (`formula`, read from its content).
  */
 export type RenderFindingKind =
 	| "overflow"
@@ -48,6 +49,7 @@ export type RenderFindingKind =
 	| "empty"
 	| "react"
 	| "design"
+	| "formula"
 
 export const RENDER_FINDING_KINDS: readonly RenderFindingKind[] = [
 	"overflow",
@@ -62,6 +64,7 @@ export const RENDER_FINDING_KINDS: readonly RenderFindingKind[] = [
 	"empty",
 	"react",
 	"design",
+	"formula",
 ]
 
 export interface RenderFinding {

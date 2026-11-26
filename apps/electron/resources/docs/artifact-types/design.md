@@ -1,6 +1,6 @@
 # Design artifacts (`design`)
 
-A `design` artifact is a fixed-size graphic on a pan and zoom canvas: a poster, a social image or a set of them, a banner, a flyer, a card. Its frames export to PNG and SVG, and all frames to a .pptx.
+A `design` artifact is a fixed-size graphic on a pan and zoom canvas: a poster, a social image or a set of them, a banner, a flyer, a card. Its frames export to PNG and SVG, and all frames to a PDF (a page per frame, each its frame's size, for printing) and a .pptx.
 
 A screen is not a design: an app screen, a settings page, a website or landing-page mock-up, a dashboard or a wireframe is an `html` page on a template (built from the kit's components, in light and dark, at 390 and 1280 px), or an `app` when people will click through it. A design places every element as an absolute box, so a screen made as one is slow to lay out and cuts its text off.
 

@@ -19,6 +19,7 @@ import {
   type CellValue,
   type ComputedSheet,
   type Scalar,
+  type SheetErrorCode,
 } from './formula.ts'
 import { cellKey, columnLetter, parseCellKey, SHEET_MAX_COLS, SHEET_MAX_ROWS, type CellAddress, type CellRange } from './refs.ts'
 
@@ -576,6 +577,58 @@ export function describeSheetForAgent(content: SheetContent, maxCells = 2_000): 
     }
   }
   return lines.join('\n')
+}
+
+const FORMULA_ERROR_MEANS: Partial<Record<SheetErrorCode, string>> = {
+  '#VALUE!': 'text where a number is needed',
+  '#REF!': 'a cell or sheet that is not there',
+  '#DIV/0!': 'a division by an empty or zero cell',
+  '#NAME?': 'a function the sheet does not know',
+  '#CIRC!': 'the cell depends on itself',
+}
+
+/** The cells of this sheet a formula names (`B5`, each cell of `F12:F15`; not another sheet's), at most 10,000. */
+function formulaCellsOnSheet(formula: string): string[] {
+  const cells: string[] = []
+  const ref = /(?<![!A-Za-z0-9_.])\$?([A-Za-z]{1,3})\$?(\d{1,6})(?::\$?([A-Za-z]{1,3})\$?(\d{1,6}))?(?![A-Za-z0-9_(!])/g
+  for (const m of formula.matchAll(ref)) {
+    const a = parseCellKey(`${m[1]}${m[2]}`)
+    if (!a) continue
+    const b = m[3] && m[4] ? parseCellKey(`${m[3]}${m[4]}`) : a
+    if (!b) continue
+    for (let row = Math.min(a.row, b.row); row <= Math.max(a.row, b.row) && cells.length < 10_000; row++) {
+      for (let col = Math.min(a.col, b.col); col <= Math.max(a.col, b.col) && cells.length < 10_000; col++) cells.push(cellKey(row, col))
+    }
+  }
+  return cells
+}
+
+/**
+ * The formulas that show an error (`#VALUE!`, `#REF!`, `#DIV/0!`, `#NAME?`, `#CIRC!`; not `#N/A`,
+ * which a lookup may mean), as the render check reports them: the cells where an error starts (none
+ * of the cells their formula names shows one), else every cell that shows one; at most `max`.
+ * Undefined when every formula computes.
+ */
+export function sheetFormulaErrors(content: SheetContent, max = 5): string | undefined {
+  const computed = computeSheetContent(content)
+  const failing: Array<{ sheet: string; key: string; f: string; code: SheetErrorCode; origin: boolean }> = []
+  for (const sheet of content.sheets) {
+    const values = computed.get(sheet.name)
+    for (const [key, cell] of Object.entries(sheet.cells)) {
+      if (cell.f === undefined) continue
+      const value = values?.get(key)
+      if (!isSheetError(value) || value.code === '#N/A') continue
+      const origin = !formulaCellsOnSheet(cell.f).some(ref => isSheetError(values?.get(ref)))
+      failing.push({ sheet: sheet.name, key, f: cell.f, code: value.code, origin })
+    }
+  }
+  if (failing.length === 0) return undefined
+  const origins = failing.filter(each => each.origin)
+  const shown = (origins.length > 0 ? origins : failing).slice(0, max)
+  const where = (each: (typeof failing)[number]) => (content.sheets.length > 1 ? `${each.sheet}!${each.key}` : each.key)
+  const cells = shown.map(each => `${where(each)} =${each.f} shows ${each.code}${FORMULA_ERROR_MEANS[each.code] ? ` (${FORMULA_ERROR_MEANS[each.code]})` : ''}`)
+  const more = failing.length > shown.length ? ` ${failing.length} cells show an error in all.` : ''
+  return `Formula errors: ${cells.join('; ')}.${more} Fix the formula or the cells it names, so the sheet shows numbers, not errors.`
 }
 
 // ── XLSX ─────────────────────────────────────────────────────────────────────

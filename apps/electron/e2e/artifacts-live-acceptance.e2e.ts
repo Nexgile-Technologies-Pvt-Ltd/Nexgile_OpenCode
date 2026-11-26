@@ -98,7 +98,7 @@ const FORMATS: Record<string, string[]> = {
   svg: ['svg', 'png'],
   mermaid: ['svg', 'png', 'mmd'],
   slides: ['pptx', 'pdf', 'png'],
-  design: ['png', 'svg', 'pptx'],
+  design: ['png', 'svg', 'pdf', 'pptx'],
   sheet: ['xlsx', 'csv'],
   data: ['png', 'svg', 'csv'],
   whiteboard: ['png', 'svg', 'pdf'],

@@ -49,16 +49,21 @@ describe('buildVisualExport', () => {
     const [pdf] = await buildVisualExport({ type: 'slides', name: 'Q3 review', content, format: 'pdf' }, host)
     expect(pdf!.mime).toBe('application/pdf')
     expect(calls.print.at(-1)!.cssPageSize).toBe(true)
-    expect(calls.print.at(-1)!.html.match(/<section>/g)).toHaveLength(slides)
+    expect(calls.print.at(-1)!.html.match(/<section class="f0">/g)).toHaveLength(slides)
 
     const pngs = await buildVisualExport({ type: 'slides', name: 'Q3 review', content, format: 'png' }, host)
     expect(pngs.map(f => f.name)).toEqual(Array.from({ length: slides }, (_, i) => `Q3 review - slide ${i + 1}.png`))
     expect(calls.rasterize.at(-1)!.scale).toBe(EXPORT_PNG_SCALE)
   })
 
-  it('design: an SVG and a PNG per frame, and a PPTX', async () => {
+  it('design: an SVG and a PNG per frame, a PDF a page each, and a PPTX', async () => {
     const content = fixture('design.json')
-    const { host } = fakeHost()
+    const { host, calls } = fakeHost()
+    const [pdf] = await buildVisualExport({ type: 'design', name: 'Landing', content, format: 'pdf' }, host)
+    expect(pdf).toMatchObject({ name: 'Landing.pdf', mime: 'application/pdf' })
+    expect(calls.print.at(-1)!.cssPageSize).toBe(true)
+    const frames = (JSON.parse(content) as { frames: unknown[] }).frames.length
+    expect(calls.print.at(-1)!.html.match(/<section class="f\d+">/g)).toHaveLength(frames)
     const svgs = await buildVisualExport({ type: 'design', name: 'Landing', content, format: 'svg' }, host)
     expect(svgs.length).toBeGreaterThan(0)
     for (const file of svgs) expect(new TextDecoder().decode(file.bytes)).toMatch(/^<svg[\s>]/)

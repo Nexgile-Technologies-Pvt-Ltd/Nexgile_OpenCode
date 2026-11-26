@@ -19,7 +19,7 @@ Five finished apps show the structure, the components and the states. Get one's 
 | Starter | Use it for |
 | --- | --- |
 | `tool-calculator` | Inputs that compute results as they change: savings, ROI, pricing, a budget |
-| `tool-tracker` | Items with a status and an owner, added, searched, filtered and changed |
+| `tool-tracker` | Items with a status and an owner, added, searched, filtered and changed, kept in rows (`useRows`) |
 | `dashboard-interactive` | Numbers people slice: filters that change the KPIs, charts and table |
 | `quiz` | A quiz, a self-check or a flashcard round with feedback and a score |
 | `form-wizard` | A sign-up, request or intake form in steps, checked before each step |

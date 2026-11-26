@@ -136,16 +136,24 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
     setView({ scale, x: (size.w - b.w * scale) / 2 - b.x * scale, y: (size.h - b.h * scale) / 2 - b.y * scale })
   }, [size])
 
-  // Fit once the area has its size.
-  const fitted = React.useRef(false)
+  // Fit once the area has its size, and again when it changes size (a panel widened, the viewer
+  // maximised, a phone turned) until the person pans or zooms: then their view is kept.
+  const moved = React.useRef(false)
+  const moveView = React.useCallback((next: React.SetStateAction<View>) => {
+    moved.current = true
+    setView(next)
+  }, [])
   React.useEffect(() => {
-    if (fitted.current || size.w <= 0) return
-    fitted.current = true
+    if (moved.current || size.w <= 0) return
     fit()
   }, [size, fit])
+  const fitAgain = React.useCallback(() => {
+    moved.current = false
+    fit()
+  }, [fit])
 
   const zoomAt = (factor: number, cx = size.w / 2, cy = size.h / 2) => {
-    setView((v) => {
+    moveView((v) => {
       const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, v.scale * factor))
       const r = scale / v.scale
       return { scale, x: cx - r * (cx - v.x), y: cy - r * (cy - v.y) }
@@ -262,7 +270,7 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
   const onPointerMove = (e: React.PointerEvent) => {
     if (!drag) return
     if (drag.kind === 'pan') {
-      setView({ ...drag.view, x: drag.view.x + e.clientX - drag.startX, y: drag.view.y + e.clientY - drag.startY })
+      moveView({ ...drag.view, x: drag.view.x + e.clientX - drag.startX, y: drag.view.y + e.clientY - drag.startY })
     } else if (drag.kind === 'move') {
       const dx = (e.clientX - drag.startX) / view.scale
       const dy = (e.clientY - drag.startY) / view.scale
@@ -309,7 +317,7 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
   const onWheel = (e: React.WheelEvent) => {
     const rect = areaRef.current!.getBoundingClientRect()
     if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.002), e.clientX - rect.left, e.clientY - rect.top)
-    else setView((v) => ({ ...v, x: v.x - e.deltaX, y: v.y - e.deltaY }))
+    else moveView((v) => ({ ...v, x: v.x - e.deltaX, y: v.y - e.deltaY }))
   }
 
   // ── Keyboard ──────────────────────────────────────────────────────────────
@@ -338,7 +346,7 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
     const left = node.x * view.scale + view.x
     const top = node.y * view.scale + view.y
     if (left < 0 || top < 0 || left + node.w * view.scale > size.w || top + node.h * view.scale > size.h) {
-      setView((v) => ({ ...v, x: size.w / 2 - (node.x + node.w / 2) * v.scale, y: size.h / 2 - (node.y + node.h / 2) * v.scale }))
+      moveView((v) => ({ ...v, x: size.w / 2 - (node.x + node.w / 2) * v.scale, y: size.h / 2 - (node.y + node.h / 2) * v.scale }))
     }
   }
 
@@ -529,7 +537,7 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
         <TurnIconButton aria-label={t('whiteboard.zoomOut')} tooltip icon={<Minus />} onClick={() => zoomAt(1 / 1.25)} />
         <span className="w-10 text-center text-[11px] tabular-nums text-tertiary">{Math.round(view.scale * 100)}%</span>
         <TurnIconButton aria-label={t('whiteboard.zoomIn')} tooltip icon={<Plus />} onClick={() => zoomAt(1.25)} />
-        <TurnIconButton aria-label={t('whiteboard.zoomToFit')} tooltip icon={<Maximize />} onClick={fit} />
+        <TurnIconButton aria-label={t('whiteboard.zoomToFit')} tooltip icon={<Maximize />} onClick={fitAgain} />
         {offers('png') && <TurnIconButton aria-label={t('whiteboard.exportPng')} tooltip icon={<Download />} onClick={() => void exportBoard('png')} />}
         {offers('svg') && (
           <button type="button" className="h-6 rounded-sm px-1.5 text-[11px] text-secondary hover:bg-fill-hover" onClick={() => void exportBoard('svg')}>
@@ -614,7 +622,7 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
               const rect = e.currentTarget.getBoundingClientRect()
               const bx = bounds.x + (e.clientX - rect.left) / miniScale
               const by = bounds.y + (e.clientY - rect.top) / miniScale
-              setView((v) => ({ ...v, x: size.w / 2 - bx * v.scale, y: size.h / 2 - by * v.scale }))
+              moveView((v) => ({ ...v, x: size.w / 2 - bx * v.scale, y: size.h / 2 - by * v.scale }))
             }}
           >
             {content.nodes.map((n) => (

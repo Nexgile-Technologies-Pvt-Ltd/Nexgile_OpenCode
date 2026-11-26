@@ -49,7 +49,9 @@ describe('system prompt guidance', () => {
     // ~280 more for Plan mode's shell-command rule (four of six commands of a Plan-mode agent were blocked);
     // up to ~100 more in ## Environment for the Windows product name (~32 here) and a bash found elsewhere than Git's;
     // ~200 more for single-quoting PowerShell run from Git Bash (`$_` in double quotes was replaced by bash)
-    expect(prompt.length).toBeLessThan(25_000)
+    // ~150 more for the code-file row (DeepSeek wrote "a Python script I can hand to ops … as a file I can download, not in a repo"
+    // into the working folder instead of making a code artifact)
+    expect(prompt.length).toBeLessThan(25_150)
   })
 
   it('includes the inline visuals section in both backends (ART-48)', () => {
@@ -455,8 +457,8 @@ describe('coding agent profile', () => {
     // ~440 more for the comparison and spreadsheet rows and the sheet lines in Structured Data and Document Tools (see the default prompt's budget)
     // ~565 more for ## Environment at its longest (see the default prompt's budget)
     // ~280 more for Plan mode's shell-command rule; up to ~100 more for the Windows product name and bash, ~200 for
-    // single-quoting PowerShell run from Git Bash (see the default prompt's budget)
-    expect(coding().length).toBeLessThan(15_400)
+    // single-quoting PowerShell run from Git Bash (see the default prompt's budget); ~150 more for the code-file row (same)
+    expect(coding().length).toBeLessThan(15_550)
   })
 
   it('keeps the coding essentials', () => {

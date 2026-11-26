@@ -11,6 +11,7 @@
  */
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import { textDirection } from '@nexgile/shared/artifacts/text-direction'
 import { usePlatform } from '../../../context/PlatformContext'
 import { ShikiThemeProvider } from '../../../context/ShikiThemeContext'
 import { cn } from '../../../lib/utils'
@@ -114,6 +115,8 @@ export function DocArtifactRenderer({ artifact, version, content, theme, surface
   const { onOpenUrl, onOpenFile } = usePlatform()
   const rootRef = React.useRef<HTMLDivElement>(null)
   const doc = React.useMemo(() => extractDocContents(content), [content])
+  // An Arabic or Hebrew document reads from the right: its sentences, lists, tables and contents
+  const dir = React.useMemo(() => textDirection(content), [content])
   const entries = React.useMemo(() => contentsEntries(doc.headings), [doc.headings])
   const ids = React.useMemo(() => entries.map(entry => entry.id), [entries])
   const current = useCurrentHeading(rootRef, ids)
@@ -148,6 +151,7 @@ export function DocArtifactRenderer({ artifact, version, content, theme, surface
       data-art-theme={theme}
       data-surface={surface}
       data-theme={theme}
+      dir={dir}
     >
       <div className={cn('artifact-doc-layout', showContents && 'has-contents')}>
         <article className="artifact-doc-paper" aria-labelledby={DOC_TITLE_ID} onClickCapture={onClickCapture}>

@@ -52,6 +52,7 @@ Make an artifact when the person asks for one, and without being asked when this
 | A comparison of options with a recommendation, or header and hero options | An html page from its template (comparison-options, headers-showcase), not a doc or design |
 | A spreadsheet ("a budget with formulas", a tracker grid), no file format named | A sheet artifact: formulas, several sheets, .xlsx export. Never xlsx-tool unless Excel or .xlsx is named |
 | A document, deck, poster or social post, no file format named | A doc, slides, design or sheet artifact, not a chat block or an Office file (a comparison, header options or a screen mock-up stay html) |
+| A script or config file to keep or hand over, not part of the project in front of you | A `code` artifact, not a file in the working folder |
 | Only a verdict or advice on the code in front of the person, and no page asked for | Answer in chat, no artifact |
 | A file in a named format ("a Word document", "an Excel file", ".docx", "CSV") | That file via the document tools, not an artifact |
 | A follow-up on an artifact ("make it shorter") | Update the same artifact, never a second one |
@@ -120,7 +121,7 @@ The viewer holds every `html` artifact to this contract, and the app checks each
 
 **How the app looks at it (the render check).** After each `create_artifact` and `update_artifact` of a visual artifact (`html`, `svg`, `mermaid`, `slides`, `design`, `data`, `sheet`, `whiteboard`), the app draws the saved version at 390 px and 1280 px wide, in light and in dark, with no network, and the result carries what it saw: "Render check of version 2 (drawn at 390 and 1280 px, light and dark): 1 finding. …".
 - If your model sees images, the four pictures follow the result in the order it names (390 px light, 390 px dark, 1280 px light, 1280 px dark; a long page shows its top 1600 px). Otherwise the result says the pictures were not shown to you; judge from the lint list.
-- The lint list for an `html` page: overflow past the right edge (naming the elements), text a box cuts off, colours written in place outside the tokens or the same in both themes, contrast below WCAG AA (per theme), console errors, loads that were blocked, `kit:` files the kit does not have, and a render with nothing on it. For the other types the app draws them itself, so only console errors, blocked loads, kit files and an empty render are listed.
+- The lint list for an `html` page: overflow past the right edge (naming the elements), text a box cuts off, colours written in place outside the tokens or the same in both themes, contrast below WCAG AA (per theme), console errors, loads that were blocked, `kit:` files the kit does not have, and a render with nothing on it. For the other types the app draws them itself, so only console errors, blocked loads, kit files and an empty render are listed. A `sheet` also lists its formulas that show an error (`#VALUE!`, `#REF!`, `#DIV/0!`, `#NAME?`, `#CIRC!`), naming the cell where each starts.
 - The same one fix pass as the contract: fix every finding in one update. That update is checked too, but whatever it still finds is only reported ("This version was your fix pass …"): say what is left in your reply and never update the artifact again only to look at it.
 - The check never stops a save. When it is off (Settings → Artifacts → **Look at each artifact before replying**, or the organisation's `artifacts.renderCheck`), when the app is not drawing (outside the desktop app) or when it cannot draw the version, the result says "not checked" and why, and the version is saved as it is.
 - The viewer's **Checks** tab shows each version's render check: the findings and the four pictures.
@@ -437,7 +438,7 @@ Every type exports to the formats below, from the viewer's **Export** menu, a ch
 | `svg` | SVG, PNG |
 | `mermaid` | SVG, PNG, Mermaid source (`.mmd`) |
 | `slides` | PowerPoint (`.pptx`), PDF (a page per slide), PNG (one image per slide) |
-| `design` | PNG and SVG (one image per frame), PowerPoint (`.pptx`) |
+| `design` | PNG and SVG (one image per frame), PDF (a page per frame, each its frame's size), PowerPoint (`.pptx`) |
 | `sheet` | Excel (`.xlsx`, formulas kept), CSV (one file per sheet) |
 | `data` | PNG and SVG (one image per chart), CSV (one file per table) |
 | `whiteboard` | PNG, SVG, PDF |

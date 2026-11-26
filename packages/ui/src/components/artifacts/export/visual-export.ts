@@ -9,7 +9,7 @@
  * | svg | PNG |
  * | mermaid | SVG, PNG (drawn by the kit's Mermaid) |
  * | slides | PPTX (charts and images as pictures), PDF (a page a slide), PNG per slide |
- * | design | PNG and SVG per frame, PPTX |
+ * | design | PNG and SVG per frame, PDF (a page per frame, its size), PPTX |
  * | data | PNG and SVG per chart |
  * | whiteboard | PNG, SVG, PDF (one page the board's size) |
  */

@@ -16,6 +16,7 @@ Artifacts are documents, pages, diagrams, decks, sheets and dashboards the app k
 | A comparison of options with a recommendation, or header and hero options | An html page from its template (comparison-options, headers-showcase), not a doc or design |
 | A spreadsheet ("a budget with formulas", a tracker grid), no file format named | A sheet artifact: formulas, several sheets, .xlsx export. Never xlsx-tool unless Excel or .xlsx is named |
 | A document, deck, poster or social post, no file format named | A doc, slides, design or sheet artifact, not a chat block or an Office file (a comparison, header options or a screen mock-up stay html) |
+| A script or config file to keep or hand over, not part of the project in front of you | A \`code\` artifact, not a file in the working folder |
 | Only a verdict or advice on the code in front of the person, and no page asked for | Answer in chat, no artifact |
 | A file in a named format ("a Word document", "an Excel file", ".docx", "CSV") | That file via the document tools, not an artifact |
 | A follow-up on an artifact ("make it shorter") | Update the same artifact, never a second one |
@@ -71,6 +72,7 @@ Artifacts are documents, pages, diagrams, decks, sheets and dashboards the app k
 | A comparison of options with a recommendation, or header and hero options | An html page from its template (comparison-options, headers-showcase), not a doc or design |
 | A spreadsheet ("a budget with formulas", a tracker grid), no file format named | A sheet artifact: formulas, several sheets, .xlsx export. Never xlsx-tool unless Excel or .xlsx is named |
 | A document, deck, poster or social post, no file format named | A doc, slides, design or sheet artifact, not a chat block or an Office file (a comparison, header options or a screen mock-up stay html) |
+| A script or config file to keep or hand over, not part of the project in front of you | A \`code\` artifact, not a file in the working folder |
 | Only a verdict or advice on the code in front of the person, and no page asked for | Answer in chat, no artifact |
 | A file in a named format ("a Word document", "an Excel file", ".docx", "CSV") | That file via the document tools, not an artifact |
 | A follow-up on an artifact ("make it shorter") | Update the same artifact, never a second one |
@@ -106,6 +108,7 @@ Artifacts are documents, pages, diagrams, decks, sheets and dashboards the app k
 | A comparison of options with a recommendation, or header and hero options | An html page from its template (comparison-options, headers-showcase), not a doc or design |
 | A spreadsheet ("a budget with formulas", a tracker grid), no file format named | A sheet artifact: formulas, several sheets, .xlsx export. Never xlsx-tool unless Excel or .xlsx is named |
 | A document, deck, poster or social post, no file format named | A doc, slides, design or sheet artifact, not a chat block or an Office file (a comparison, header options or a screen mock-up stay html) |
+| A script or config file to keep or hand over, not part of the project in front of you | A \`code\` artifact, not a file in the working folder |
 | Only a verdict or advice on the code in front of the person, and no page asked for | Answer in chat, no artifact |
 | A file in a named format ("a Word document", "an Excel file", ".docx", "CSV") | That file via the document tools, not an artifact |
 | A follow-up on an artifact ("make it shorter") | Update the same artifact, never a second one |
@@ -141,6 +144,7 @@ Artifacts are documents, pages, diagrams, decks, sheets and dashboards the app k
 | A comparison of options with a recommendation, or header and hero options | An html page from its template (comparison-options, headers-showcase), not a doc or design |
 | A spreadsheet ("a budget with formulas", a tracker grid), no file format named | A sheet artifact: formulas, several sheets, .xlsx export. Never xlsx-tool unless Excel or .xlsx is named |
 | A document, deck, poster or social post, no file format named | A doc, slides, design or sheet artifact, not a chat block or an Office file (a comparison, header options or a screen mock-up stay html) |
+| A script or config file to keep or hand over, not part of the project in front of you | A \`code\` artifact, not a file in the working folder |
 | Only a verdict or advice on the code in front of the person, and no page asked for | Answer in chat, no artifact |
 | A file in a named format ("a Word document", "an Excel file", ".docx", "CSV") | That file via the document tools, not an artifact |
 | A follow-up on an artifact ("make it shorter") | Update the same artifact, never a second one |

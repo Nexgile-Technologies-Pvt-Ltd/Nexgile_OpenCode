@@ -11,7 +11,7 @@
  * | svg | SVG, PNG |
  * | mermaid | SVG, PNG, `.mmd` |
  * | slides | PPTX, PDF, PNG per slide |
- * | design | PNG, SVG (per frame), PPTX |
+ * | design | PNG, SVG (per frame), PDF (a page per frame, its size), PPTX |
  * | sheet | XLSX (formulas kept), CSV (per sheet) |
  * | data | PNG, SVG per chart, CSV per table |
  * | whiteboard | PNG, SVG, PDF |
@@ -33,7 +33,7 @@ export const ARTIFACT_EXPORTS: Readonly<Record<ArtifactType, readonly ArtifactEx
   svg: ['svg', 'png'],
   mermaid: ['svg', 'png', 'mmd'],
   slides: ['pptx', 'pdf', 'png'],
-  design: ['png', 'svg', 'pptx'],
+  design: ['png', 'svg', 'pdf', 'pptx'],
   sheet: ['xlsx', 'csv'],
   data: ['png', 'svg', 'csv'],
   whiteboard: ['png', 'svg', 'pdf'],
