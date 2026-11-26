@@ -14,7 +14,7 @@
 
 import type { ArtifactConfig } from '@nexgile/core/types'
 import { isClaudePublishableType } from '@nexgile/shared/artifacts/bundle'
-import { compileDataArtifact } from '@nexgile/shared/artifacts/data'
+import { compileDataArtifact, withKpiUnit } from '@nexgile/shared/artifacts/data'
 import { escapeHtml } from '@nexgile/shared/export'
 import {
   ArtifactExportError,
@@ -89,6 +89,7 @@ export async function artifactStandaloneHtml(deps: StandaloneHtmlDeps, config: A
   const source = { type: config.type, name: config.name, language: config.language, content }
   const builders: ArtifactExportBuilders = {
     store: () => dataStore(deps.workspace.rootPath, config.id),
+    ...(deps.kit && { kit: deps.kit }),
     ...deps.builders,
   }
   switch (config.type) {
@@ -118,7 +119,7 @@ export async function artifactStandaloneHtml(deps: StandaloneHtmlDeps, config: A
         throw new ArtifactExportError('invalid', `The dashboard cannot be read: ${error instanceof Error ? error.message : String(error)}`)
       }
       const kpis = compiled.tiles.flatMap((tile) => (tile.kind === 'kpi'
-        ? [`<div class="kpi"><div class="label">${escapeHtml(tile.label)}</div><div class="value">${escapeHtml(tile.value)}${tile.unit ? ` ${escapeHtml(tile.unit)}` : ''}</div>${tile.delta ? `<div class="label">${escapeHtml(tile.delta)}</div>` : ''}</div>`]
+        ? [`<div class="kpi"><div class="label">${escapeHtml(tile.label)}</div><div class="value">${escapeHtml(withKpiUnit(tile.value, tile.unit))}</div>${tile.delta ? `<div class="label">${escapeHtml(tile.delta)}</div>` : ''}</div>`]
         : []))
       const hasCharts = compiled.tiles.some((tile) => tile.kind === 'chart')
       const charts = hasCharts ? (await buildArtifactExportFiles(source, 'svg', builders)).map((file) => `<figure>${asText(file)}</figure>`) : []

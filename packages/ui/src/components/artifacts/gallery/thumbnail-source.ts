@@ -20,7 +20,7 @@ import { canvasFontCss } from '../../canvas/canvas-fonts'
 import { renderChartSvg } from '../../charts/chart-svg'
 import { ARTIFACT_COLOR_TOKENS, ARTIFACT_STATIC_TOKENS } from '@nexgile/shared/artifacts/design-tokens'
 import { CHART_INK, CHART_PAPER, chartPalette } from '../../charts/chart-palette'
-import { compileDataArtifact, dashboardRows } from '../../charts/data-artifact'
+import { compileDataArtifact, dashboardRows, kpiUnitParts } from '../../charts/data-artifact'
 import { columnLetter, computeSheetContent, formatCellValue, parseSheetContent, sheetExtent } from '@nexgile/shared/artifact-types/sheet'
 
 /** The page size a thumbnail is captured at (16:10, as page thumbnails). */
@@ -79,11 +79,12 @@ function dataPage(content: string, scheme: ThumbnailScheme): string {
   const card = `border:1px solid ${ink.grid};border-radius:12px;padding:18px 20px`
   const kpiHtml = kpis
     .slice(0, 4)
-    .map(tile =>
-      tile.kind === 'kpi'
-        ? `<div style="${card};flex:1;min-width:0"><div style="font-size:17px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(tile.label)}</div><div style="font-size:40px;font-weight:600;margin-top:6px">${escapeHtml(tile.value)}${tile.unit ? `<span style="font-size:18px;opacity:.7;margin-left:6px">${escapeHtml(tile.unit)}</span>` : ''}</div></div>`
-        : '',
-    )
+    .map(tile => {
+      if (tile.kind !== 'kpi') return ''
+      // A currency sign leads and a magnitude joins the number, as the dashboard shows them; a word sits after
+      const unit = tile.value === '—' ? { prefix: '', suffix: '', word: '' } : kpiUnitParts(tile.unit)
+      return `<div style="${card};flex:1;min-width:0"><div style="font-size:17px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(tile.label)}</div><div style="font-size:40px;font-weight:600;margin-top:6px">${escapeHtml(`${unit.prefix}${tile.value}${unit.suffix}`)}${unit.word ? `<span style="font-size:18px;opacity:.7;margin-left:6px">${escapeHtml(unit.word)}</span>` : ''}</div></div>`
+    })
     .join('')
   let chartHtml = ''
   if (chart?.kind === 'chart') {

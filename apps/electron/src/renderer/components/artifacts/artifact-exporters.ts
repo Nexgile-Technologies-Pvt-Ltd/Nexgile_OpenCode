@@ -22,6 +22,7 @@ import i18n from 'i18next'
 import { toast } from 'sonner'
 import type { ArtifactConfig, ArtifactVersion } from '@nexgile/core/types'
 import { isExportFormatAllowed, type ArtifactsPolicyState } from '@nexgile/shared/artifacts/policy'
+import { dataExportHasParts } from '@nexgile/shared/artifacts/data'
 import {
   ARTIFACT_EXPORTS,
   artifactExportExtension,
@@ -76,12 +77,17 @@ export function artifactExporterFormat(exporter: Pick<ArtifactExporter, 'id' | '
   return (exporter.format ?? exporter.id.split('-').pop() ?? exporter.id).toLowerCase()
 }
 
-/** The export formats for `type` the policy offers (ART-37: `artifacts.export.enabled` and `.formats`). */
-export function allowedArtifactExportersFor(type: string, policy: ArtifactsPolicyState, language?: string): ArtifactExporter[] {
+/**
+ * The export formats for `type` the policy offers (ART-37: `artifacts.export.enabled` and `.formats`).
+ * With the version's `content`, a format with nothing to write is left out too: a dashboard with no
+ * chart offers no PNG or SVG, one with no table no CSV (`dataExportHasParts`).
+ */
+export function allowedArtifactExportersFor(type: string, policy: ArtifactsPolicyState, language?: string, content?: string | null): ArtifactExporter[] {
   return artifactExportersFor(type).filter((exporter) => {
     // A code artifact's own file is named by its extension, as Download is
     const format = exporter.format === 'file' ? artifactExportExtension('file', artifactFileLanguage(type, language)) : artifactExporterFormat(exporter)
-    return isExportFormatAllowed(policy, format)
+    if (!isExportFormatAllowed(policy, format)) return false
+    return type !== 'data' || content == null || dataExportHasParts(content, format)
   })
 }
 

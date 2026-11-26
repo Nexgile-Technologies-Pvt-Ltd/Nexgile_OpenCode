@@ -4,8 +4,11 @@ export {
   EXPORT_CSP_NO_SCRIPTS,
   escapeHtml,
   exportBaseName,
+  ARTIFACT_DOCUMENT_FONT_LINKS,
+  markdownToArtifactDocument,
   markdownToHtmlDocument,
   renderExportMarkdown,
+  type ArtifactDocumentOptions,
   type MarkdownDocumentOptions,
 } from './html-document.ts';
 export {

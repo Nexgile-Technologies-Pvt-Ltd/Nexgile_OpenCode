@@ -686,7 +686,18 @@ function GalleryItemMenu({ artifact, workspaceId, onOpen, onRename, onDelete, cl
   const openArtifactInChat = useOpenArtifactInChat(workspaceId)
   const sessionId = artifact.savedFrom?.sessionId || artifact.provenance?.sessionId
   const policy = useArtifactsPolicy()
-  const exporters = allowedArtifactExportersFor(artifact.type, policy, artifact.language)
+  // A dashboard's formats depend on what it holds (no chart: no PNG or SVG), so its current version is read when the menu opens
+  const [partsContent, setPartsContent] = React.useState<{ version: number; content: string } | null>(null)
+  const readParts = (open: boolean) => {
+    if (!open || artifact.type !== 'data' || partsContent?.version === artifact.currentVersion) return
+    window.electronAPI.getArtifactVersion(workspaceId, artifact.id, artifact.currentVersion)
+      .then(result => {
+        if (!('error' in result)) setPartsContent({ version: artifact.currentVersion, content: result.content })
+      })
+      .catch(() => {})
+  }
+  const shownContent = partsContent?.version === artifact.currentVersion ? partsContent.content : null
+  const exporters = allowedArtifactExportersFor(artifact.type, policy, artifact.language, shownContent)
   const extension = artifactDownloadExtension(artifact.type, artifact.language)
   const canDownload = isExportFormatAllowed(policy, extension)
   // ART-41: Send a copy… and Publish to Claude, of the current version
@@ -737,7 +748,7 @@ function GalleryItemMenu({ artifact, workspaceId, onOpen, onRename, onDelete, cl
   }
 
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={readParts}>
       <DropdownMenuTrigger asChild>
         <IconButton icon={<MoreHorizontal />} aria-label={t('artifacts.card.more', { name: artifact.name })} size="sm" className={className} data-testid="artifacts-gallery-item-menu" />
       </DropdownMenuTrigger>
