@@ -17,7 +17,7 @@ import * as React from 'react'
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { AlertTriangle, Copy, Download, FolderOpen, Maximize2, MoreHorizontal, Pencil, Pin, PinOff } from 'lucide-react'
+import { AlertTriangle, Copy, Download, FolderOpen, Globe, Maximize2, MoreHorizontal, Pencil, Pin, PinOff } from 'lucide-react'
 import type { ArtifactConfig, ArtifactVersion } from '@nexgile/core/types'
 import type { TurnArtifactCard } from '@nexgile/ui'
 import { artifactDownloadExtension, useArtifactRenderer } from '@nexgile/ui/artifacts/registry'
@@ -53,7 +53,7 @@ import type { ArtifactExportDestination } from '@nexgile/shared/artifacts/export
 import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
 import { isExportFormatAllowed } from '@nexgile/shared/artifacts/policy'
 import { artifactFileName, cardLeftFindings } from './artifact-view-model'
-import { ArtifactPanelContext, openArtifact, openArtifactPage } from './artifact-open'
+import { ArtifactPanelContext, openArtifact, openArtifactInBrowser, openArtifactPage } from './artifact-open'
 
 /** The version a card shows, read once per artifact and version, and again when a fix pass replaced it. */
 type CardContent =
@@ -359,6 +359,11 @@ function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, 
                 <IconButton icon={<MoreHorizontal />} aria-label={t('artifacts.card.more', { name })} />
               </DropdownMenuTrigger>
               <StyledDropdownMenuContent align="end">
+                {/* The card's version in its own browser-view window (the latest is followed) */}
+                <StyledDropdownMenuItem onClick={() => void openArtifactInBrowser(activeWorkspaceId, { id: card.id, ...(newer ? { version: card.version } : {}), name })}>
+                  <Globe />
+                  {t('artifacts.browser.open')}
+                </StyledDropdownMenuItem>
                 <StyledDropdownMenuItem disabled={content === null} onClick={() => void copy()}>
                   <Copy />
                   {t('artifacts.viewer.copy')}

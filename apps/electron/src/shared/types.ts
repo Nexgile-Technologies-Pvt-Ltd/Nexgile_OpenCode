@@ -507,6 +507,13 @@ export interface ElectronAPI {
   getWindowMode(): Promise<string | null>
   openWorkspace(workspaceId: string): Promise<void>
   openSessionInNewWindow(workspaceId: string, sessionId: string): Promise<void>
+  /**
+   * Open in browser: the creation in its own browser-view window (a version, or the latest
+   * followed). A window already showing it is brought forward instead of opening another.
+   */
+  openArtifactWindow(workspaceId: string, artifactId: string, options?: { version?: number; name?: string }): Promise<void>
+  /** From a creation's browser-view window: show `route` in an app window of the same workspace. */
+  showInMainWindow(route: string): Promise<void>
   switchWorkspace(workspaceId: string): Promise<void>
   closeWindow(): Promise<void>
   confirmCloseWindow(): Promise<void>

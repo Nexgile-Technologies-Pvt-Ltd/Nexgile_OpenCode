@@ -13,6 +13,8 @@ import { generateMessageId } from '../shared/types'
 import { useEventProcessor } from './event-processor'
 import type { AgentEvent, Effect } from './event-processor'
 import { AppShell } from '@/components/app-shell/AppShell'
+import { ArtifactBrowserWindow } from '@/components/artifacts/ArtifactBrowserWindow'
+import { ARTIFACT_WINDOW } from '@/lib/artifact-window'
 import { AppShellProvider, type AppShellContextType } from '@/context/AppShellContext'
 import { ReauthScreen } from '@/components/onboarding/ReauthScreen'
 import { ResetConfirmationDialog } from '@/components/ResetConfirmationDialog'
@@ -2401,6 +2403,11 @@ export default function App() {
                   message={sessionLoadError}
                   onRetry={() => { void loadSessionsFromServer() }}
                 />
+              ) : ARTIFACT_WINDOW ? (
+                // Open in browser: this window is one creation's browser view, without the app's sidebars
+                <AppShellProvider value={appShellContextValue}>
+                  <ArtifactBrowserWindow target={ARTIFACT_WINDOW} />
+                </AppShellProvider>
               ) : (
                 <AppShell
                   contextValue={appShellContextValue}

@@ -11,6 +11,7 @@ import {
   Download,
   Eye,
   FileQuestion,
+  Globe,
   History,
   Maximize2,
   MessageSquare,
@@ -86,16 +87,23 @@ import { ArtifactCommentCapture, ArtifactCommentPins, ArtifactCommentsList, Arti
 import { ArtifactEditor } from './ArtifactEditor'
 import { artifactEditorKind, draftAction, editAfterNewVersion, editIsDirty, type ArtifactEdit } from './artifact-edit-model'
 import { merge3 } from '@nexgile/shared/artifacts/merge3'
+import { openArtifactInBrowser } from './artifact-open'
+import { ArtifactBrowserToolbar, type BrowserThemeChoice } from './ArtifactBrowserToolbar'
+import { ArtifactPreviewStage } from './ArtifactPreviewStage'
+import { compareChoices, comparePair, restoreState, versionChoices, versionCaption, type PreviewWidth } from './artifact-browser-model'
+import { openCommentCount } from './artifact-comments-model'
 
 export interface ArtifactViewProps {
   artifactId: string
   /** The version the route names (`artifacts/<id>/v/<n>`); absent follows the latest. */
   version?: number
   /**
-   * `panel`: beside a chat (ART-22): a compact header (name, versions, Copy, Download, Open full
-   * page, Close), no toolbar, the renderer told it draws in the panel.
+   * `panel`: beside a chat (ART-22): a compact header (name, versions, Copy, Download, Open in
+   * browser, Open full page, Close), no toolbar, the renderer told it draws in the panel.
+   * `browser`: the creation's own window (Open in browser), with the Coding Agent's browser
+   * toolbar (`ArtifactBrowserToolbar`) and its preview widths (`ArtifactPreviewStage`).
    */
-  surface?: 'viewer' | 'panel'
+  surface?: 'viewer' | 'panel' | 'browser'
   /** The panel's Close */
   onClose?: () => void
   /** What the view shows now (name and version), for the composer's "Looking at" chip */
@@ -123,6 +131,7 @@ interface LoadedVersion {
  */
 export function ArtifactView({ artifactId, version: routeVersion, surface = 'viewer', onClose, onShown, besideSessionId }: ArtifactViewProps) {
   const inPanel = surface === 'panel'
+  const inBrowser = surface === 'browser'
   const { activeWorkspaceId } = useAppShellContext()
   const { t } = useTranslation()
   const { navigate } = useNavigation()
@@ -146,6 +155,8 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   // Re-read the record on every push for it (a rename or new version also reaches the atom; the
   // direct read covers a window whose list has not loaded yet).
   const [changeStamp, setChangeStamp] = React.useState(0)
+  // The browser view's Reload: the record, versions and content read again, the content drawn anew
+  const [reloadStamp, setReloadStamp] = React.useState(0)
   // What the agent's passes left was recorded on a version (its Checks tab and byline read it again)
   const [checkedStamp, setCheckedStamp] = React.useState(0)
   React.useEffect(() => {
@@ -168,7 +179,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
       .then(loaded => { if (!stale) setDirect({ id: artifactId, config: loaded ?? null }) })
       .catch(() => { if (!stale) setDirect({ id: artifactId, config: null }) })
     return () => { stale = true }
-  }, [activeWorkspaceId, artifactId, changeStamp, deleted])
+  }, [activeWorkspaceId, artifactId, changeStamp, reloadStamp, deleted])
 
   const current = config?.currentVersion ?? 0
   // The agent's fix pass replaces the current version in place: its time says the content changed
@@ -190,7 +201,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
       .then(list => { if (!stale) setVersions({ id: artifactId, list }) })
       .catch(() => { if (!stale) setVersions({ id: artifactId, list: [] }) })
     return () => { stale = true }
-  }, [activeWorkspaceId, artifactId, current, revisedAt, checkedStamp, Boolean(config)])
+  }, [activeWorkspaceId, artifactId, current, revisedAt, checkedStamp, reloadStamp, Boolean(config)])
   const versionList = versions?.id === artifactId ? versions.list : []
   const versionMeta = versionList.find(v => v.n === viewing) ?? null
 
@@ -217,7 +228,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         if (!stale) setLoaded({ artifactId, version: { n: viewing } as ArtifactVersion, content: null, unreadable: true })
       })
     return () => { stale = true }
-  }, [activeWorkspaceId, artifactId, viewing, Boolean(config), deleted, current, revisedAt, checkedStamp])
+  }, [activeWorkspaceId, artifactId, viewing, Boolean(config), deleted, current, revisedAt, checkedStamp, reloadStamp])
 
   const shown = loaded?.artifactId === artifactId ? loaded : null
   const shownIsViewing = shown?.version.n === viewing
@@ -270,6 +281,8 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     }
   }
   const [tab, setTab] = React.useState<'preview' | 'history' | 'checks' | 'permissions'>('preview')
+  // The browser view's Preview width (Mobile, Tablet, Desktop, Phone + desktop, Fit)
+  const [previewWidth, setPreviewWidth] = React.useState<PreviewWidth>('fit')
   // ART-68: an app's Preview / Code switch (the built page, or its TSX)
   const [view, setView] = React.useState<'preview' | 'code'>('preview')
   React.useEffect(() => { setView('preview') }, [artifactId])
@@ -491,6 +504,31 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     setView('preview')
     setCompare(null)
   }, [])
+  // The browser view's Comment ⌄ (as the Coding Agent's): Show all comments, Comment on all of it
+  const [commentListOpen, setCommentListOpen] = React.useState(true)
+  const startComments = React.useCallback(() => {
+    setCommentMode(true)
+    setTab('preview')
+    setView('preview')
+    setCompare(null)
+  }, [])
+  const toggleCommentList = React.useCallback(() => {
+    if (!commentMode) {
+      startComments()
+      setCommentListOpen(true)
+    } else {
+      setCommentListOpen(open => !open)
+    }
+  }, [commentMode, startComments])
+  const commentOnWhole = React.useCallback(() => {
+    if (commentMode) {
+      setWholeRequest(n => n + 1)
+      return
+    }
+    startComments()
+    // After the comment layer is drawn: it starts empty, then takes the request
+    requestAnimationFrame(() => setWholeRequest(n => n + 1))
+  }, [commentMode, startComments])
   const chooseView = React.useCallback((next: 'preview' | 'code') => {
     setView(next)
     setTab('preview')
@@ -779,6 +817,11 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
             <Button type="button" variant="secondary" onClick={onClose}>
               <X /> {t('common.close')}
             </Button>
+          ) : inBrowser ? (
+            // The browser view is its own window: nothing else to show in it
+            <Button type="button" variant="secondary" onClick={() => void window.electronAPI.closeWindow()}>
+              <X /> {t('artifacts.browser.closeWindow')}
+            </Button>
           ) : (
             <Button type="button" variant="secondary" onClick={goToGallery}>
               <ArrowLeft /> {t('artifacts.viewer.backToGallery')}
@@ -845,6 +888,33 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     tabContent = <ArtifactPermissions workspaceId={activeWorkspaceId ?? ''} artifact={config} declared={declared} />
   }
 
+  // The browser view draws the page at the Preview width chosen; Phone + desktop adds the desktop
+  // beside it, scaled to fit (read-only: comments and edits are made on the phone's copy)
+  const stagePaper = (paper: React.ReactElement, version: ArtifactVersion, text: string): React.ReactNode => {
+    if (!inBrowser || fullscreen || !Renderer || showCode) return paper
+    return (
+      <ArtifactPreviewStage
+        width={previewWidth}
+        theme={artifactTheme}
+        desktop={previewWidth === 'both' ? (
+          <Renderer
+            key={`desktop-${reloadStamp}`}
+            workspaceId={activeWorkspaceId ?? ''}
+            artifact={config}
+            version={version}
+            content={text}
+            theme={artifactTheme}
+            zoom={zoom}
+            surface="viewer"
+            isLatest={version.n === current}
+          />
+        ) : null}
+      >
+        {paper}
+      </ArtifactPreviewStage>
+    )
+  }
+
   const body = (
     <div
       ref={bodyRef}
@@ -893,7 +963,8 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         </div>
       ) : state.kind === 'ready' && Renderer && shown && content !== null ? (
         <>
-        <div
+        {stagePaper(<div
+          key={reloadStamp}
           ref={contentRef}
           className={cn(
             'artifact-paper relative h-full w-full overflow-auto bg-[var(--art-paper)] text-[var(--art-ink)]',
@@ -938,7 +1009,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
           {commentMode && (
             <ArtifactCommentPins artifact={config} shown={shown.version.n} contentRef={contentRef} focused={focusedComment} onFocus={focusComment} />
           )}
-        </div>
+        </div>, shown.version, content)}
         {commentMode ? (
           <ArtifactCommentCapture
             workspaceId={activeWorkspaceId ?? ''}
@@ -968,7 +1039,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   )
 
   // Comment mode: the list beside the content (below it in the narrow panel)
-  const withComments = commentMode && tab === 'preview' ? (
+  const withComments = commentMode && tab === 'preview' && (!inBrowser || commentListOpen) ? (
     <div className={cn('flex min-h-0 flex-1', inPanel ? 'flex-col' : 'flex-row')}>
       {body}
       <ArtifactCommentsList
@@ -979,15 +1050,115 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         focused={focusedComment}
         onFocus={focusComment}
         onCommentWhole={() => setWholeRequest(n => n + 1)}
-        onClose={() => setCommentMode(false)}
+        // The browser view's list closes by itself, leaving the pins (Show all comments brings it back)
+        onClose={() => (inBrowser ? setCommentListOpen(false) : setCommentMode(false))}
         surface={inPanel ? 'panel' : 'viewer'}
       />
     </div>
   ) : body
 
+  const nameControl = (
+    nameDraft !== null ? (
+      <Input
+        autoFocus
+        value={nameDraft}
+        onChange={e => setNameDraft(e.target.value)}
+        onBlur={() => void commitRename()}
+        onKeyDown={e => {
+          if (e.key === 'Enter') void commitRename()
+          else if (e.key === 'Escape') { e.preventDefault(); setNameDraft(null) }
+        }}
+        aria-label={t('artifacts.viewer.rename')}
+        className="h-control flex-1 px-2 text-label-lg font-semibold md:text-label-lg"
+      />
+    ) : (
+      <button
+        type="button"
+        className="titlebar-no-drag min-w-8 truncate rounded px-1 text-left text-label-lg font-semibold hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        title={t('artifacts.viewer.rename')}
+        aria-label={t('artifacts.viewer.renameNamed', { name: config.name })}
+        onClick={() => { if (writable) setNameDraft(config.name) }}
+        disabled={!writable}
+        data-testid="artifact-name"
+      >
+        {config.name}
+      </button>
+    )
+  )
+
+  const openInBrowser = () => void openArtifactInBrowser(activeWorkspaceId, { id: config.id, ...(chosen ? { version: chosen } : {}), name: config.name })
+
   return (
     <div className="flex h-full min-w-0 flex-col" data-testid="artifact-view" data-surface={surface} data-tab-scope="local" data-artifact-id={config.id} data-renderer={renderer ? 'registered' : 'none'}>
-      {/* Header: back, icon, name, versions, byline, actions */}
+      {/* Header: back, icon, name, versions, byline, actions (the browser view: its own toolbar) */}
+      {inBrowser ? (
+        <ArtifactBrowserToolbar
+          title={(
+            <>
+              <TypeIcon className="size-4 shrink-0 text-secondary" aria-hidden />
+              {nameControl}
+              {sourceLanguage && <ArtifactSourceSwitch view={view} onChange={chooseView} disabled={editing} />}
+            </>
+          )}
+          versions={{
+            choices: versionChoices(versionList, current, viewing, t),
+            viewing,
+            onPick: (n) => { setCompare(null); setTab('preview'); goToVersion(n) },
+            disabled: editing,
+          }}
+          comments={{
+            available: writable,
+            active: commentMode,
+            count: openCommentCount(config, viewing),
+            listOpen: commentListOpen,
+            disabled: editing,
+            onToggle: toggleComments,
+            onToggleList: toggleCommentList,
+            onWhole: commentOnWhole,
+          }}
+          edit={{ available: canEdit, onEdit: startEditing }}
+          exportItems={(canDownload || exporters.length > 0) ? (
+            <ArtifactExportMenuItems
+              parts={STYLED_EXPORT_MENU_PARTS}
+              artifact={config}
+              exporters={exporters}
+              download={canDownload ? { extension: artifactDownloadExtension(config.type, config.language), run: () => void download() } : undefined}
+              disabled={content === null}
+              onExport={(id, destination) => void runExport(id, destination)}
+              {...shareMenu}
+            />
+          ) : null}
+          theme={{
+            value: (themeOverride ?? 'follow') as BrowserThemeChoice,
+            onChange: (value) => setThemeOverride(value === 'follow' ? null : value),
+          }}
+          width={{ value: previewWidth, onChange: (value) => { setPreviewWidth(value); setTab('preview') }, disabled: showCode }}
+          compare={{
+            choices: compareChoices(versionList, viewing).map(n => {
+              const version = versionList.find(v => v.n === n)
+              return { n, label: version ? versionCaption(version, current, t) : t('artifacts.browser.versionOption', { n }) }
+            }),
+            onCompare: (n) => { setChosen(null); setCompare(comparePair(viewing, n)); setTab('history') },
+          }}
+          restore={{ state: restoreState(viewing, current, writable), busy: restoring !== null, onRestore: () => void restore(viewing) }}
+          tab={{
+            current: tab,
+            permissions: declared.length > 0,
+            disabled: editing,
+            onChange: (next) => { setCompare(null); setTab(next) },
+          }}
+          tools={{
+            onCopy: () => void copyContent(),
+            copyDisabled: content === null,
+            ...(canDownload ? { onDownload: () => void download() } : {}),
+            ...(sessionId ? { onOpenInChat: openInChat } : {}),
+            pinned: Boolean(config.pinned),
+            onTogglePin: () => void togglePin(),
+            onFullscreen: () => void enterFullscreen(),
+          }}
+          onReload={() => { setChangeStamp(n => n + 1); setReloadStamp(n => n + 1) }}
+        />
+      ) : (
       <div
         data-panel-header=""
         className={cn('flex shrink-0 items-center px-2.5 @max-mobile/shell:px-1.5', inPanel ? 'h-11 gap-1 border-b border-subtle' : 'h-12 gap-1.5')}
@@ -997,32 +1168,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
       >
         {!inPanel && <IconButton icon={<ArrowLeft />} aria-label={t('artifacts.viewer.backToGallery')} tooltip onClick={goToGallery} />}
         <TypeIcon className="size-4 shrink-0 text-secondary" aria-hidden />
-        {nameDraft !== null ? (
-          <Input
-            autoFocus
-            value={nameDraft}
-            onChange={e => setNameDraft(e.target.value)}
-            onBlur={() => void commitRename()}
-            onKeyDown={e => {
-              if (e.key === 'Enter') void commitRename()
-              else if (e.key === 'Escape') { e.preventDefault(); setNameDraft(null) }
-            }}
-            aria-label={t('artifacts.viewer.rename')}
-            className="h-control flex-1 px-2 text-label-lg font-semibold md:text-label-lg"
-          />
-        ) : (
-          <button
-            type="button"
-            className="titlebar-no-drag min-w-8 truncate rounded px-1 text-left text-label-lg font-semibold hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            title={t('artifacts.viewer.rename')}
-            aria-label={t('artifacts.viewer.renameNamed', { name: config.name })}
-            onClick={() => { if (writable) setNameDraft(config.name) }}
-            disabled={!writable}
-            data-testid="artifact-name"
-          >
-            {config.name}
-          </button>
-        )}
+        {nameControl}
 
         {/* Versions: arrows move between them; the arrow keys too while the control has focus */}
         <div
@@ -1088,6 +1234,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
             )}
             <IconButton icon={<Copy />} aria-label={t('artifacts.viewer.copy')} tooltip disabled={content === null} onClick={() => void copyContent()} />
             {canDownload && <IconButton icon={<Download />} aria-label={t('artifacts.viewer.download')} tooltip onClick={() => void download()} />}
+            <IconButton icon={<Globe />} aria-label={t('artifacts.browser.open')} tooltip onClick={openInBrowser} data-testid="artifact-open-in-browser" />
             <IconButton
               icon={<Maximize2 />}
               aria-label={t('artifacts.card.openFullPage')}
@@ -1126,6 +1273,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
             </StyledDropdownMenuContent>
           </DropdownMenu>
           )}
+          <IconButton icon={<Globe />} aria-label={t('artifacts.browser.open')} tooltip onClick={openInBrowser} data-testid="artifact-open-in-browser" />
           {sessionId && (
             <IconButton icon={<MessageSquare />} aria-label={t('artifacts.viewer.openInChat')} tooltip onClick={openInChat} />
           )}
@@ -1163,9 +1311,22 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         </div>
         )}
       </div>
+      )}
+
+      {/* The browser view's History, Checks or Permissions: named, with the way back to the creation */}
+      {inBrowser && tab !== 'preview' && (
+        <div className="flex h-9 shrink-0 items-center gap-2 px-3" data-testid="artifact-browser-tab-bar">
+          <Button type="button" variant="ghost" className="h-7 px-2 text-label-sm" onClick={() => { setCompare(null); setTab('preview') }}>
+            <ArrowLeft /> {t('artifacts.browser.backToCreation')}
+          </Button>
+          <span className="text-label-sm font-medium text-foreground" role="heading" aria-level={2}>
+            {tab === 'history' ? t('artifacts.history.tab') : tab === 'permissions' ? t('artifacts.capabilities.tab') : t('artifacts.viewer.checksTab')}
+          </span>
+        </div>
+      )}
 
       {/* Toolbar: Preview / Checks, theme, zoom, fullscreen (the full page only) */}
-      {!inPanel && (
+      {!inPanel && !inBrowser && (
       <div className="flex h-10 shrink-0 items-center gap-1 px-3">
         <div role="tablist" aria-label={t('artifacts.viewer.viewTabs')} className="flex items-center gap-0.5">
           {(declared.length > 0 ? (['preview', 'history', 'checks', 'permissions'] as const) : (['preview', 'history', 'checks'] as const)).map(id => (

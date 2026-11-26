@@ -22,6 +22,7 @@ import {
   ArrowUpDown,
   Copy,
   ExternalLink,
+  Globe,
   FolderInput,
   LayoutGrid,
   Layers,
@@ -42,6 +43,7 @@ import { ARTIFACT_TYPES, type ArtifactConfig, type ArtifactType } from '@nexgile
 import { LoadingIndicator } from '@nexgile/ui'
 import { useArtifactTypeLabel } from '@nexgile/ui/artifacts'
 import { artifactDownloadExtension } from '@nexgile/ui/artifacts/registry'
+import { openArtifactInBrowser } from './artifact-open'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useCompensateForStoplight } from '@/context/StoplightContext'
 import { useNavigation } from '@/contexts/NavigationContext'
@@ -755,6 +757,9 @@ function GalleryItemMenu({ artifact, workspaceId, onOpen, onRename, onDelete, cl
       <DropdownMenuContent align="start" className="w-52">
         <DropdownMenuItem onSelect={() => onOpen(artifact)}>
           <ExternalLink /> {t('artifacts.gallery.open')}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void openArtifactInBrowser(workspaceId, { id: artifact.id, name: artifact.name })}>
+          <Globe /> {t('artifacts.browser.open')}
         </DropdownMenuItem>
         {sessionId && (
           <DropdownMenuItem onSelect={openInChat}>

@@ -16,6 +16,12 @@ import { RPC_CHANNELS, type WindowCloseRequestSource } from '../shared/types'
 import type { SavedWindow } from './window-state'
 import { TITLE_BAR_OVERLAY_HEIGHT } from '../shared/window-chrome'
 import { shouldRecoverRendererLoad } from './renderer-load-recovery'
+import {
+  ARTIFACT_WINDOW_SIZE,
+  artifactWindowQuery,
+  artifactWindowTitle,
+  type ArtifactWindowTarget,
+} from '../shared/artifact-window'
 
 // Vite dev server URL for hot reload
 const VITE_DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL
@@ -58,11 +64,22 @@ export interface CreateWindowOptions {
   initialDeepLink?: string
   /** Full URL to restore from saved state (preserves route/query params) */
   restoreUrl?: string
+  /**
+   * Open in browser: the window shows only this creation, in its browser view
+   * (`shared/artifact-window.ts`). Such a window is not restored at the next launch.
+   */
+  artifactWindow?: ArtifactWindowTarget & { name?: string }
+}
+
+/** A browser-view window's creation, and the name its title shows */
+interface ArtifactWindowEntry extends ArtifactWindowTarget {
+  name?: string
 }
 
 export class WindowManager {
   private windows: Map<number, ManagedWindow> = new Map()  // webContents.id → ManagedWindow
   private focusedModeWindows: Set<number> = new Set()  // webContents.id of windows in focused mode
+  private artifactWindows: Map<number, ArtifactWindowEntry> = new Map()  // webContents.id → the creation a browser-view window shows
   private pendingCloseTimeouts: Map<number, NodeJS.Timeout> = new Map()  // Fallback timeouts for window close
   private eventSink: ((channel: string, target: import('@nexgile/shared/protocol').PushTarget, ...args: any[]) => void) | null = null
   private clientResolver: ((wcId: number) => string | undefined) | null = null
@@ -187,6 +204,12 @@ export class WindowManager {
     const showWorkspaceName = this.windows.size > 1
     for (const { window, workspaceId } of this.windows.values()) {
       if (window.isDestroyed()) continue
+      // A creation's browser-view window is named after the creation
+      const artifact = this.artifactWindows.get(window.webContents.id)
+      if (artifact) {
+        window.setTitle(artifactWindowTitle(artifact.name, defaultTitle))
+        continue
+      }
       let title = defaultTitle
       if (showWorkspaceName && workspaceId) {
         try {
@@ -205,7 +228,7 @@ export class WindowManager {
    * @param options - Window creation options
    */
   createWindow(options: CreateWindowOptions): BrowserWindow {
-    const { workspaceId, focused = false, initialDeepLink, restoreUrl } = options
+    const { workspaceId, focused = false, initialDeepLink, restoreUrl, artifactWindow } = options
 
     // Load platform-specific app icon
     // In packaged app, resources are at dist/resources/ (same level as __dirname)
@@ -228,8 +251,9 @@ export class WindowManager {
     }
 
     // Use smaller window size for focused mode (single session view)
-    const windowWidth = focused ? 900 : 1400
-    const windowHeight = focused ? 700 : 900
+    // A creation's browser view opens wide enough for its Desktop width
+    const windowWidth = artifactWindow ? ARTIFACT_WINDOW_SIZE.width : focused ? 900 : 1400
+    const windowHeight = artifactWindow ? ARTIFACT_WINDOW_SIZE.height : focused ? 700 : 900
 
     // Platform-specific window options
     const isMac = process.platform === 'darwin'
@@ -241,8 +265,9 @@ export class WindowManager {
     const window = new BrowserWindow({
       width: windowWidth,
       height: windowHeight,
-      minWidth: 800,
-      minHeight: 600,
+      // A browser view can be narrowed to look at a page the way a phone shows it
+      minWidth: artifactWindow ? 480 : 800,
+      minHeight: artifactWindow ? 400 : 600,
       show: false, // Don't show until ready-to-show event (faster perceived startup)
       title: '',
       icon: iconExists ? iconPath : undefined,
@@ -356,6 +381,10 @@ export class WindowManager {
     if (focused) {
       this.focusedModeWindows.add(webContentsId)
     }
+    if (artifactWindow) {
+      this.artifactWindows.set(webContentsId, { ...artifactWindow })
+      this.refreshWindowTitles()
+    }
 
     // Load the renderer - use restoreUrl if provided, otherwise build from options
     if (restoreUrl) {
@@ -390,8 +419,8 @@ export class WindowManager {
       }
     } else {
       // Build URL from options
-      const query: Record<string, string> = { workspaceId }
-      if (focused) {
+      const query: Record<string, string> = artifactWindow ? artifactWindowQuery(workspaceId, artifactWindow) : { workspaceId }
+      if (focused && !artifactWindow) {
         query.focused = 'true' // Open in focused mode (no sidebars)
       }
 
@@ -415,15 +444,18 @@ export class WindowManager {
         return
       }
       windowLog.warn('Failed to load renderer:', errorCode, errorDescription)
+      // A creation's browser view reloads as that browser view, never as an app window
+      const artifact = this.artifactWindows.get(webContentsId)
+      const recoveryQuery = artifact ? artifactWindowQuery(workspaceId, artifact) : { workspaceId }
       if (VITE_DEV_SERVER_URL && failLoadRetries < 5) {
         failLoadRetries++
         windowLog.info(`Retrying Vite dev server (attempt ${failLoadRetries}/5)...`)
         setTimeout(() => {
-          const params = new URLSearchParams({ workspaceId }).toString()
+          const params = new URLSearchParams(recoveryQuery).toString()
           window.loadURL(`${VITE_DEV_SERVER_URL}?${params}`)
         }, 1000)
       } else {
-        window.loadFile(join(__dirname, 'renderer/index.html'), { query: { workspaceId } })
+        window.loadFile(join(__dirname, 'renderer/index.html'), { query: recoveryQuery })
       }
     })
 
@@ -538,6 +570,7 @@ export class WindowManager {
       nativeTheme.removeListener('updated', themeHandler)
       this.windows.delete(webContentsId)
       this.focusedModeWindows.delete(webContentsId)
+      this.artifactWindows.delete(webContentsId)
       // Re-apply window-title policy — surviving windows revert from workspace
       // name back to app name when the count drops from 2 → 1.
       this.refreshWindowTitles()
@@ -724,7 +757,8 @@ export class WindowManager {
    * Used by window-state.ts to save/restore windows
    */
   getWindowStates(): SavedWindow[] {
-    return this.getAllWindows().map(managed => {
+    // A creation's browser view is not reopened at the next launch (it is opened from the app)
+    return this.getAllWindows().filter(managed => !this.artifactWindows.has(managed.window.webContents.id)).map(managed => {
       const webContentsId = managed.window.webContents.id
       const isFocused = this.focusedModeWindows.has(webContentsId)
       const url = managed.window.webContents.getURL()
@@ -736,6 +770,85 @@ export class WindowManager {
         ...(url && { url }),
       }
     })
+  }
+
+  /**
+   * The focused app window, else the first app window, never a creation's browser view (which
+   * shows only its creation); a browser view only when no app window is open.
+   */
+  getLastActiveAppWindow(): BrowserWindow | null {
+    const focused = this.getFocusedWindow()
+    if (focused && !this.artifactWindows.has(focused.webContents.id)) return focused
+    const app = this.getAllWindows().find(m => !this.artifactWindows.has(m.window.webContents.id))
+    return app?.window ?? this.getLastActiveWindow()
+  }
+
+  /** The creation a window shows in its browser view, or null for an app window. */
+  getArtifactWindowTarget(webContentsId: number): ArtifactWindowTarget | null {
+    const entry = this.artifactWindows.get(webContentsId)
+    return entry ? { artifactId: entry.artifactId, ...(entry.version ? { version: entry.version } : {}) } : null
+  }
+
+  /**
+   * Open in browser: brings forward the window that already shows this creation (moved to the
+   * version asked for), else opens one.
+   */
+  openArtifactWindow(workspaceId: string, target: ArtifactWindowTarget, name?: string): BrowserWindow {
+    for (const [wcId, entry] of this.artifactWindows) {
+      const managed = this.windows.get(wcId)
+      if (!managed || managed.window.isDestroyed() || managed.workspaceId !== workspaceId || entry.artifactId !== target.artifactId) continue
+      const window = managed.window
+      if (name && name !== entry.name) {
+        entry.name = name
+        this.refreshWindowTitles()
+      }
+      if (entry.version !== target.version) {
+        entry.version = target.version
+        this.loadRenderer(window, artifactWindowQuery(workspaceId, target))
+      }
+      if (window.isMinimized()) window.restore()
+      window.show()
+      window.focus()
+      return window
+    }
+    return this.createWindow({ workspaceId, artifactWindow: { ...target, ...(name ? { name } : {}) } })
+  }
+
+  /**
+   * From a creation's browser view: shows `route` (a chat, the gallery…) in an app window of the
+   * same workspace, never in a browser view. With none open, a new app window shows it.
+   */
+  showInMainWindow(fromWebContentsId: number, route: string): BrowserWindow | null {
+    const workspaceId = this.getWorkspaceForWindow(fromWebContentsId)
+    if (!workspaceId || typeof route !== 'string' || !route) return null
+    const candidates = this.getAllWindows().filter(m => m.workspaceId === workspaceId && !this.artifactWindows.has(m.window.webContents.id))
+    const navigation = { view: route }
+    if (candidates.length === 0) {
+      const created = this.createWindow({ workspaceId })
+      void import('./deep-link').then(({ deliverDeepLinkNavigation }) => {
+        if (created.isDestroyed()) return
+        deliverDeepLinkNavigation(created.webContents, navigation, () => this.pushToWindow(created, RPC_CHANNELS.deeplink.NAVIGATE, navigation))
+      })
+      return created
+    }
+    const window = candidates[0]!.window
+    if (window.isMinimized()) window.restore()
+    window.show()
+    window.focus()
+    void import('./deep-link').then(({ deliverDeepLinkNavigation }) => {
+      if (window.isDestroyed()) return
+      deliverDeepLinkNavigation(window.webContents, navigation, () => this.pushToWindow(window, RPC_CHANNELS.deeplink.NAVIGATE, navigation))
+    })
+    return window
+  }
+
+  /** Loads the renderer with `query`, from the dev server or the built files. */
+  private loadRenderer(window: BrowserWindow, query: Record<string, string>): void {
+    if (VITE_DEV_SERVER_URL) {
+      void window.loadURL(`${VITE_DEV_SERVER_URL}?${new URLSearchParams(query).toString()}`)
+    } else {
+      void window.loadFile(join(__dirname, 'renderer/index.html'), { query })
+    }
   }
 
   /**
