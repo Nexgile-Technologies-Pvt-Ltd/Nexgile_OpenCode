@@ -195,12 +195,12 @@ export function ImagePreviewOverlay({
   const menuStyle = { zIndex: 'var(--z-floating-menu, 400)' }
   const header = (
     <div className="@container/image-preview shrink-0">
-    <div data-testid="image-preview-toolbar" className="flex h-12 min-w-0 items-center gap-2 border-b border-foreground/5 bg-background px-3">
+    <div data-testid="image-preview-toolbar" className="flex min-h-12 min-w-0 items-center gap-2 py-1 border-b border-foreground/5 bg-background px-3">
       <div className="flex min-w-0 flex-1 items-center gap-2 @max-[520px]/image-preview:hidden" title={displayName}>
         <span className={`${buttonClass} pointer-events-none`}><Image className="size-4" /><span className="@max-[520px]/image-preview:sr-only">Image</span></span>
         <span className={`min-w-0 truncate text-label-sm text-secondary ${inPanel ? 'hidden' : '@max-[700px]/image-preview:hidden'}`}>{displayName}</span>
       </div>
-      <div className="flex shrink-0 items-center gap-2 @max-[520px]/image-preview:gap-1" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
+      <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 @max-[520px]/image-preview:gap-1" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
         <div className="flex shrink-0 items-center rounded-full bg-foreground/5">
         <button type="button" className={cn(buttonClass, 'w-6 rounded-r-none bg-transparent px-0 @max-[520px]/image-preview:px-0')} aria-label={t('overlay.zoomOut')} title={t('overlay.zoomOut')} disabled={!activeDataUrl || scale <= 0.01} onClick={() => zoomByStep('out')}><Minus className="size-4" /></button>
         <DropdownMenu>

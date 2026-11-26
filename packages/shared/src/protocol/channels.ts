@@ -188,7 +188,7 @@ export const RPC_CHANNELS = {
     QUIT: 'menu:quit',
     MINIMIZE: 'menu:minimize',
     MAXIMIZE: 'menu:maximize',
-    SET_TITLE_BAR_OVERLAY: 'menu:setTitleBarOverlay',
+    GET_WINDOW_STATE: 'menu:getWindowState',
     ZOOM_IN: 'menu:zoomIn',
     ZOOM_OUT: 'menu:zoomOut',
     ZOOM_RESET: 'menu:zoomReset',

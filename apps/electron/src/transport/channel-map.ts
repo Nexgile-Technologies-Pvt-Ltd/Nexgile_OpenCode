@@ -708,7 +708,7 @@ export const CHANNEL_MAP = {
   menuNewWindow: invoke(RPC_CHANNELS.menu.NEW_WINDOW),
   menuMinimize: invoke(RPC_CHANNELS.menu.MINIMIZE),
   menuMaximize: invoke(RPC_CHANNELS.menu.MAXIMIZE),
-  menuSetTitleBarOverlay: invoke(RPC_CHANNELS.menu.SET_TITLE_BAR_OVERLAY),
+  menuGetWindowState: invoke(RPC_CHANNELS.menu.GET_WINDOW_STATE),
   menuZoomIn: invoke(RPC_CHANNELS.menu.ZOOM_IN),
   menuZoomOut: invoke(RPC_CHANNELS.menu.ZOOM_OUT),
   menuZoomReset: invoke(RPC_CHANNELS.menu.ZOOM_RESET),

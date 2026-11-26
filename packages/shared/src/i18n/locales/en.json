@@ -2848,6 +2848,8 @@
   "menu.installUpdateVersion": "Install Update (v{{version}})…",
   "menu.keyboardShortcuts": "Keyboard Shortcuts",
   "menu.learnSpelling": "Learn Spelling",
+  "menu.closeWindow": "Close window",
+  "menu.restoreWindow": "Restore window",
   "menu.maximize": "Maximize",
   "menu.minimize": "Minimize",
   "menu.moveEditorLeft": "Move Editor Left",

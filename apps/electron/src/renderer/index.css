@@ -125,6 +125,15 @@ html[data-scenic] .field-surface {
   app-region: no-drag;
 }
 
+[data-window-caption]::backdrop,
+body:has([data-file-preview]) [data-window-caption] {
+  display: none;
+}
+
+@media (display-mode: fullscreen) {
+  [data-window-caption] { display: none; }
+}
+
 /* Desktop title bar: the panel at the window's right edge carries the window actions and (Windows)
    the caption buttons in its header row, so its header insets past them. AppShell publishes the
    width as --titlebar-right-inset. Headers are draggable title bar; their controls opt out. */

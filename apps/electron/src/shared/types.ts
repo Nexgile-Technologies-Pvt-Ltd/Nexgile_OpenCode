@@ -1288,8 +1288,7 @@ export interface ElectronAPI {
   menuNewWindow(): Promise<void>
   menuMinimize(): Promise<void>
   menuMaximize(): Promise<void>
-  /** Windows: recolor the native caption buttons drawn over the hidden title bar */
-  menuSetTitleBarOverlay(overlay: { color: string; symbolColor: string }): Promise<void>
+  menuGetWindowState(): Promise<{ maximized: boolean; fullscreen: boolean }>
   menuZoomIn(): Promise<void>
   menuZoomOut(): Promise<void>
   menuZoomReset(): Promise<void>

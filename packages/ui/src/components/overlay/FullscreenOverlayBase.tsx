@@ -13,19 +13,7 @@
  *   Callers can override via className (twMerge resolves conflicts)
  * - Optional structured header with badges (typeBadge, filePath, title, subtitle)
  * - Optional built-in copy button (copyContent prop)
- * - Full-viewport scroll container with edge-to-edge gradient fade mask (iOS-style contentInset).
- *   The scroll area covers the entire viewport — content scrolls behind the floating header.
- *   A CSS mask gradient fades content at both edges (top and bottom, starting from y=0).
- *   The header floats on top and covers content behind it.
- *   Content padding clears the header at rest so nothing is clipped initially.
- *
- * Layout:
- *   Dialog.Content (fixed inset-0, relative)
- *   ├── Masked area (absolute inset-0, CSS mask gradient)
- *   │   └── Scroll container (h-full, overflow-y-auto, paddingTop = header + fade)
- *   │       └── {error banner}
- *   │       └── {children}
- *   └── Header (absolute top-0, z-10, floating on top of scroll content)
+ * - A fixed header row above the independently scrollable, edge-faded content.
  *
  * Used by: PreviewOverlay, DocumentFormattedMarkdownOverlay, WorkspaceCreationScreen
  */
@@ -42,13 +30,9 @@ import { OverlayErrorBanner, type OverlayErrorBannerProps } from './OverlayError
 // Uses CSS variable when available, falls back to hardcoded value
 const Z_FULLSCREEN = 'var(--z-fullscreen, 350)'
 
-// HEADER_HEIGHT must match PreviewHeader's height prop (48px).
-// FADE_SIZE is the transition zone where content fades in/out at edges.
-const HEADER_HEIGHT = 48
 const FADE_SIZE = 24
 
 // Edge-to-edge gradient fade mask — starts at y=0, fades over FADE_SIZE at both edges.
-// The floating header covers content behind it; the mask just provides the smooth fade.
 const FADE_MASK = `linear-gradient(to bottom, transparent 0px, black ${FADE_SIZE}px, black calc(100% - ${FADE_SIZE}px), transparent 100%)`
 
 export interface FullscreenOverlayBaseProps {
@@ -139,15 +123,13 @@ export function FullscreenOverlayBase({
     return () => onSetTrafficLightsVisible?.(true)
   }, [isOpen, onSetTrafficLightsVisible])
 
-  // Content padding clears the floating header at rest (when present).
-  // Without a header, just the fade zone inset.
-  const contentPaddingTop = hasHeader ? HEADER_HEIGHT + FADE_SIZE : FADE_SIZE
-
   return (
     <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
         <Dialog.Content
+          data-file-preview={hasHeader ? '' : undefined}
           className={cn(
+            hasHeader && 'flex flex-col',
             'fixed inset-0 overflow-hidden outline-none',
             'bg-foreground-3 fullscreen-overlay-background',
             className
@@ -165,16 +147,27 @@ export function FullscreenOverlayBase({
           {/* Visually hidden title for accessibility - required by Radix Dialog */}
           <Dialog.Title className="sr-only">{accessibleTitle}</Dialog.Title>
 
-          {/* Full-viewport masked scroll area — covers the entire dialog including behind the header.
-              The CSS mask gradient fades content at both edges (starting from y=0).
-              Content padding clears the header at rest. */}
+          {hasHeader && (
+            <div className="relative z-10 shrink-0">
+              {header ?? <FullscreenOverlayBaseHeader
+                onClose={onClose}
+                typeBadge={typeBadge}
+                filePath={filePath}
+                title={title}
+                onTitleClick={onTitleClick}
+                subtitle={subtitle}
+                headerActions={headerActions}
+                copyContent={copyContent}
+              />}
+            </div>
+          )}
           <div
-            className="absolute inset-0"
+            className={hasHeader ? 'min-h-0 flex-1' : 'absolute inset-0'}
             style={{ maskImage: FADE_MASK, WebkitMaskImage: FADE_MASK }}
           >
             <div
               className="h-full overflow-y-auto"
-              style={{ paddingTop: contentPaddingTop, paddingBottom: FADE_SIZE, scrollPaddingTop: contentPaddingTop }}
+              style={{ paddingTop: FADE_SIZE, paddingBottom: FADE_SIZE, scrollPaddingTop: FADE_SIZE }}
             >
               {/* Centering wrapper — error + content move together as a unit.
                   min-h-full ensures centering when content is small; content can grow beyond. */}
@@ -189,24 +182,6 @@ export function FullscreenOverlayBase({
               </div>
             </div>
           </div>
-
-          {/* Floating header — rendered after scroll area so it's visually on top (DOM order).
-              Positioned absolutely at the top of the viewport, above the scroll content.
-              Insets past the window's caption buttons (Windows desktop app; 0 elsewhere). */}
-          {hasHeader && (
-            <div className="absolute top-0 left-0 right-0 z-10" style={{ paddingRight: 'var(--titlebar-caption-inset, 0px)' }}>
-              {header ?? <FullscreenOverlayBaseHeader
-                onClose={onClose}
-                typeBadge={typeBadge}
-                filePath={filePath}
-                title={title}
-                onTitleClick={onTitleClick}
-                subtitle={subtitle}
-                headerActions={headerActions}
-                copyContent={copyContent}
-              />}
-            </div>
-          )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

@@ -5,6 +5,7 @@ import * as Sentry from '@sentry/react'
 import { captureConsoleIntegration } from '@sentry/react'
 import { Provider as JotaiProvider, useAtomValue } from 'jotai'
 import App from './App'
+import { WindowsCaptionButtons } from './components/app-shell/TitleBar'
 import { ThemeProvider } from './context/ThemeContext'
 import { windowWorkspaceIdAtom } from './atoms/sessions'
 import { Toaster } from '@/components/ui/sonner'
@@ -126,6 +127,7 @@ function Root() {
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
+    <WindowsCaptionButtons />
     <Sentry.ErrorBoundary fallback={<CrashFallback />}>
       <JotaiProvider>
         <Root />

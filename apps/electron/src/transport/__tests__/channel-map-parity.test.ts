@@ -26,6 +26,7 @@ type ApiToChannelMapKeys = Exclude<
   | 'submitOAuthCode' // hands a pasted code to performOAuth's running sign-in in the preload
   | 'getTransportConnectionState'
   | 'getRuntimeEnvironment'
+  | 'revealSessionPopup' // direct IPC from the preload to the native popup window
   | 'showBrowserPanelMenu' // direct IPC to the native menu in this app window
   | 'setConfirmDialogHandler' // the page's own confirmation dialog, kept in the preload
   | 'onTransportConnectionStateChanged'
