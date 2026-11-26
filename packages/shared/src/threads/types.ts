@@ -23,6 +23,7 @@ import { z } from 'zod'
 import { THREAD_ISOLATIONS } from './settings.ts'
 import { projectModelChoiceSchema } from './project-settings.ts'
 import { THINKING_LEVEL_IDS } from '../agent/thinking-levels.ts'
+import { REPLY_QUOTE_MAX } from '../sessions/reply-to.ts'
 
 /** The version of `threads.json`; a newer one is refused, never half-read or overwritten. */
 export const THREADS_STATE_VERSION = 1
@@ -806,6 +807,16 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     deletedAt: isoTime.optional(),
     /** Emoji reactions on it: the person's, and the coordinator's own. */
     reactions: chatReactions,
+    /**
+     * A reply to an earlier message of the chat (`sessions/reply-to.ts`): the entry it answers,
+     * who wrote it (`assistant`: the coordinator) and the quoted words, kept as they were.
+     */
+    inReplyTo: z.object({
+      messageId: nonEmpty,
+      role: z.enum(['user', 'assistant']),
+      text: nonEmpty.max(REPLY_QUOTE_MAX),
+      partial: z.boolean().optional(),
+    }).optional(),
   }),
   entry('coordinator_message', {
     text: z.string(),

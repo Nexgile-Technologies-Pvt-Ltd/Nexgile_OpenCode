@@ -39,14 +39,14 @@ import { ProjectCoordinator, type CoordinatorSessions } from './coordinator'
 const sh = (cwd: string, args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
 
 class FakeSessions {
-  readonly sent = new Map<string, Array<{ text: string; sender?: string; turnNote?: string }>>()
+  readonly sent = new Map<string, Array<{ text: string; sender?: string; turnNote?: string; replyTo?: unknown }>>()
   private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
   private readonly activity = new Map<string, (event: unknown) => void>()
   private count = 0
   readonly api = {
     createSession: async (_ws: string, _options?: CreateSessionOptions) => ({ id: `s${++this.count}` }) as never,
-    sendMessage: async (sessionId: string, message: string, _a?: unknown, _b?: unknown, options?: { sender?: string; turnNote?: string }) => {
-      this.sent.set(sessionId, [...(this.sent.get(sessionId) ?? []), { text: message, ...(options?.sender ? { sender: options.sender } : {}), ...(options?.turnNote ? { turnNote: options.turnNote } : {}) }])
+    sendMessage: async (sessionId: string, message: string, _a?: unknown, _b?: unknown, options?: { sender?: string; turnNote?: string; replyTo?: unknown }) => {
+      this.sent.set(sessionId, [...(this.sent.get(sessionId) ?? []), { text: message, ...(options?.sender ? { sender: options.sender } : {}), ...(options?.turnNote ? { turnNote: options.turnNote } : {}), ...(options?.replyTo ? { replyTo: options.replyTo } : {}) }])
     },
     onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => {
       this.complete.add(listener)
@@ -146,6 +146,20 @@ describe("the person's words in a thread's pane", () => {
     expect(wake).toContain('the person last wrote to it in its pane')
     expect(wake).toContain('"What is left?"')
     expect(wake).toContain('checklist: 1 of 2 met, now on: "History shows the last 5 conversions"')
+  })
+
+  it('a reply in its pane goes to its chat with the message it answers; one to a queued thread is added to its task with the quote', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Converter')
+    await runner.schedule('ws', project.id)
+    const sessionId = get(project.slug, th.id).sessionId!
+    const replyTo = { messageId: 'msg-x', role: 'assistant' as const, text: 'I used kilometres.' }
+    expect(await runner.sendFromPerson('ws', project.id, th.id, 'Use miles here.', { replyTo })).toBe('steered')
+    expect(sessions.sent.get(sessionId)!.at(-1)).toEqual({ text: 'Use miles here.', replyTo })
+
+    const queued = add(project.slug, 'Later', { waitsFor: [th.id] })
+    expect(await runner.sendFromPerson('ws', project.id, queued.id, 'Also add feet.', { replyTo })).toBe('added')
+    expect(get(project.slug, queued.id).task).toContain('The person added (replying to: "I used kilometres."):\nAlso add feet.')
   })
 
   it("what waited for a thread goes with the turn the person's words start, never into their bubble", async () => {

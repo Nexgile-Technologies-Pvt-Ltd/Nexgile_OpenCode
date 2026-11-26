@@ -17,6 +17,7 @@
 
 import { COORDINATOR_WAKE_TAGS as T } from '../modes/prompts/coordinator-prompt.ts'
 import type { ProjectChatEntry } from './types.ts'
+import { buildReplyRef, parseReplyRef } from '../sessions/reply-to.ts'
 
 type PersonEntry = Extract<ProjectChatEntry, { kind: 'user_message' }>
 
@@ -92,7 +93,7 @@ export function deleteChatMessage(
 ): { entries: ProjectChatEntry[]; deleted: PersonEntry } | null {
   const message = personMessage(entries, entryId)
   if (message.deletedAt) return null
-  const { command: _command, editedAt: _edited, reactions: _reactions, ...rest } = message
+  const { command: _command, editedAt: _edited, reactions: _reactions, inReplyTo: _reply, ...rest } = message
   const deleted: PersonEntry = { ...rest, text: '', files: [], deletedAt: at }
   return { entries: entries.map(entry => (entry.id === entryId ? deleted : entry)), deleted }
 }
@@ -149,3 +150,24 @@ export const PROJECT_SIDE_QUESTION_SYSTEM_PROMPT = [
   '- You cannot change anything: you start, stop and message no thread, and nothing you write reaches the coordinator or a thread. When the person asks for work or an action, say that this side question changed nothing, and that they can ask the coordinator by writing in the project chat without /btw.',
   '- Reply in the language of the question, clearly and concisely.',
 ].join('\n')
+
+/**
+ * A reply in the project chat (`sessions/reply-to.ts`): the reference the app keeps for a person's
+ * message that answers `value`'s entry, or null when that entry is not one of the chat's messages
+ * (gone, deleted, or a card or event). Who wrote it comes from the chat, never from the request:
+ * the person's message is `user`, the coordinator's reply `assistant`. A reply to the whole message
+ * quotes the message as the chat has it; a reply to a selected part keeps the part.
+ */
+export function projectChatReplyRef(entries: readonly ProjectChatEntry[], value: unknown): NonNullable<PersonEntry['inReplyTo']> | null {
+  const ref = parseReplyRef(value)
+  if (!ref) return null
+  const entry = entries.find(candidate => candidate.id === ref.messageId)
+  if (!entry) return null
+  if (entry.kind === 'user_message' && !entry.deletedAt) {
+    return buildReplyRef({ messageId: entry.id, role: 'user', content: entry.text, ...(ref.partial ? { selection: ref.text } : {}) })
+  }
+  if (entry.kind === 'coordinator_message') {
+    return buildReplyRef({ messageId: entry.id, role: 'assistant', content: entry.text, ...(ref.partial ? { selection: ref.text } : {}) })
+  }
+  return null
+}

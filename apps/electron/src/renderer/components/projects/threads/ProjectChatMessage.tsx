@@ -9,6 +9,9 @@
  * - **Delete** asks first, then takes the message out of the chat ("You deleted this message").
  *
  * Neither undoes anything: threads already started for the message go on, as the box says.
+ *
+ * A message that replies to another shows the quote at its top (a click brings the original into
+ * view), and **Reply** under it starts a reply to this one.
  */
 
 import * as React from 'react'
@@ -16,7 +19,8 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileText, Terminal, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { UserMessageAction, UserMessageBubble, type UserMessageEdit } from '@nexgile/ui'
+import { ChatReplyContext, ReplyQuote, UserMessageAction, UserMessageBubble, type UserMessageEdit } from '@nexgile/ui'
+import { buildReplyRef } from '@nexgile/shared/sessions/reply-to'
 import { Button } from '@/components/ui/button'
 import type { ProjectChatEntry } from '@nexgile/shared/threads/types'
 import { parseBtwQuestion } from '@nexgile/shared/threads/chat-edits'
@@ -41,6 +45,7 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
   // Emoji reactions: the person's own, and the coordinator's
   const toggleReaction = useToggleChatReaction(workspaceId, projectSlug)
   const addReaction = (emoji: string) => { if (!personGave(entry.reactions, emoji)) toggleReaction(entry.id, emoji) }
+  const replier = React.useContext(ChatReplyContext)
 
   const remove = async () => {
     setBusy(true)
@@ -132,6 +137,11 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
             align="end"
           />
         ) : undefined}
+        replyQuote={entry.inReplyTo ? <ReplyQuote replyTo={entry.inReplyTo} /> : undefined}
+        onReply={replier && entry.text.trim() ? () => {
+          const ref = buildReplyRef({ messageId: entry.id, role: 'user', content: entry.text })
+          if (ref) replier.reply(ref)
+        } : undefined}
         actions={(
           <UserMessageAction
             icon={<Trash2 aria-hidden />}

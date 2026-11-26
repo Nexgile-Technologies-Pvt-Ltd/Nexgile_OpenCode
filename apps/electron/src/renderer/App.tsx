@@ -61,6 +61,7 @@ import {
 } from '@/atoms/sessions'
 import { sourcesAtom } from '@/atoms/sources'
 import { artifactPanelBySessionAtom, lookingAtArtifact } from '@/atoms/artifact-panel'
+import { replyDraftsAtom, takeOutgoingReply, withReplyDraft } from '@/atoms/reply-drafts'
 import { skillsAtom } from '@/atoms/skills'
 import {
   showBackgroundFinishedChipAtom,
@@ -991,6 +992,10 @@ export default function App() {
             if (taken.text || taken.attachments.length > 0) {
               store.set(queuedMessagesAtom, taken.state)
               if (taken.text) restoreToInput(sessionId, taken.text)
+              // ...with the reply it was, unless the box already replies to another message
+              if (taken.replyTo && !store.get(replyDraftsAtom)[sessionId]) {
+                store.set(replyDraftsAtom, drafts => withReplyDraft(drafts, sessionId, taken.replyTo!))
+              }
               if (taken.attachments.length > 0) {
                 window.dispatchEvent(new CustomEvent('craft:add-attachments', { detail: { sessionId, attachments: taken.attachments } }))
               }
@@ -1430,7 +1435,9 @@ export default function App() {
     window.electronAPI.sessionCommand(sessionId, { type: 'rename', name })
   }, [updateSessionById])
 
-  const handleSendMessage = useCallback(async (sessionId: string, rawMessage: string, attachments?: FileAttachment[], skillSlugs?: string[], rawExternalBadges?: ContentBadge[], sendOptions?: Pick<SendMessageOptions, 'intent'>) => {
+  const handleSendMessage = useCallback(async (sessionId: string, rawMessage: string, attachments?: FileAttachment[], skillSlugs?: string[], rawExternalBadges?: ContentBadge[], sendOptions?: Pick<SendMessageOptions, 'intent' | 'replyTo'>) => {
+    // A reply the box handed over (taken before any await, so no other send can carry it)
+    const replyTo = sendOptions?.replyTo ?? takeOutgoingReply(sessionId)
     try {
       // Step 0: Attach chat context — editor selections added with Cmd/Ctrl+L and `#code`,
       // `#current`… tokens — as collapsed `<context>` blocks at the end of the message.
@@ -1590,6 +1597,7 @@ export default function App() {
         badges: badges.length > 0 ? badges : undefined,
         isPending: true,  // Optimistic - will be confirmed by backend
         isQueued: sendingMidStream,
+        ...(replyTo ? { replyTo } : {}),
       }
 
       // Optimistic UI update - add user message and set processing state
@@ -1607,6 +1615,7 @@ export default function App() {
         optimisticMessageId: userMessage.id,
         ...(specType ? { specType } : {}),
         ...(sendOptions?.intent ? { intent: sendOptions.intent } : {}),
+        ...(replyTo ? { replyTo } : {}),
         // The artifact open beside the chat, unless its chip was removed (ART-22)
         ...(openArtifact ? { openArtifact } : {}),
       })
@@ -1629,7 +1638,7 @@ export default function App() {
   // Sends a message queued with Ctrl+Enter once its chat's turn completes (the event handler above
   // is set up once, so it reaches the current send through this ref)
   sendQueuedMessageRef.current = (sessionId: string, message: QueuedMessage) =>
-    handleSendMessage(sessionId, message.text, message.attachments, message.skills)
+    handleSendMessage(sessionId, message.text, message.attachments, message.skills, undefined, message.replyTo ? { replyTo: message.replyTo } : undefined)
 
   /**
    * Unified handler for all session option changes.

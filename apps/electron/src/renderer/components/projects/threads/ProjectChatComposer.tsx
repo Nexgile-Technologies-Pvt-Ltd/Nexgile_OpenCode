@@ -7,6 +7,8 @@
  * message). While the coordinator answers, Send becomes **Stop** (the box empty)
  * and Esc twice stops it, as in a chat (the first says "Press Esc again"). It is the chat's box
  * (ComposerCard): the row under it has the project's folder and the coordinator's profile and effort.
+ * A reply shows "Replying to …" at the top of the box (X or Esc cancels it) and goes with the next
+ * message sent to the coordinator.
  */
 
 import * as React from 'react'
@@ -14,6 +16,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { FileText, X } from 'lucide-react'
 import { toast } from 'sonner'
+import { useAtom } from 'jotai'
+import { ReplyComposerBar } from '@nexgile/ui'
+import { replyDraftsAtom, withReplyDraft } from '@/atoms/reply-drafts'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { ComposerAttachButton, ComposerCard, ComposerTextarea } from '@/components/app-shell/input/ComposerCard'
@@ -47,7 +52,7 @@ function readAsBase64(file: File): Promise<string> {
   })
 }
 
-export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTrusted, onSideQuestion, onCommand, paused, runningElsewhere, leading, toolbar, working, onStop }: {
+export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTrusted, onSideQuestion, onCommand, paused, runningElsewhere, leading, toolbar, working, onStop, replyKey }: {
   workspaceId: string
   projectSlug: string
   folder: string | null
@@ -70,6 +75,8 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
   paused?: boolean
   /** THR-23: another window runs the project: nothing typed here is sent until that window closes. */
   runningElsewhere?: boolean
+  /** Where this box's reply is kept (`projectReplyKey`); no reply without it. */
+  replyKey?: string
 }) {
   const { t } = useTranslation()
   const locked = !!paused || !!runningElsewhere
@@ -80,6 +87,15 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
   const [commandIndex, setCommandIndex] = useState(0)
   const [commandsDismissed, setCommandsDismissed] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const [replyDrafts, setReplyDrafts] = useAtom(replyDraftsAtom)
+  const replyTo = replyKey ? replyDrafts[replyKey] : undefined
+  const cancelReply = () => {
+    if (replyKey) setReplyDrafts(drafts => withReplyDraft(drafts, replyKey, null))
+  }
+  // A new reply puts the caret in the box, ready for the answer
+  useEffect(() => {
+    if (replyTo) inputRef.current?.focus()
+  }, [replyTo])
   // `@` mentions files and folders of a trusted folder only (the coordinator cannot read others).
   const basePath = folder && folderTrusted ? folder : undefined
   const mention = useInlineMention({ inputRef, skills: NO_SKILLS, sources: NO_SOURCES, basePath, onSelect: () => {}, workspaceId })
@@ -196,11 +212,14 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
       }
     }
     setSending(true)
+    // The reply goes with this message; the bar goes once it is in the chat, so a refused send keeps it
+    const reply = replyTo
     try {
-      await window.electronAPI.threads.sendMessage(workspaceId, projectSlug, message, files)
+      await window.electronAPI.threads.sendMessage(workspaceId, projectSlug, message, files, reply)
       setText('')
       setFiles([])
       setCommandsDismissed(false)
+      if (reply && replyKey) setReplyDrafts(drafts => (drafts[replyKey] === reply ? withReplyDraft(drafts, replyKey, null) : drafts))
     } catch (err) {
       toast.error(t('threads.chat.sendFailed'), { description: err instanceof Error ? err.message : String(err) })
     } finally {
@@ -242,6 +261,13 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
         setCommandsDismissed(true)
         return
       }
+    }
+    // Esc takes a reply away first, as in the chat's box
+    if (event.key === 'Escape' && replyTo) {
+      event.preventDefault()
+      event.stopPropagation()
+      cancelReply()
+      return
     }
     // As in a chat: Esc twice stops the reply (menus above took it first).
     if (event.key === 'Escape' && working && onStop) {
@@ -324,6 +350,11 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
           </div>
         )}
       >
+        {replyTo && (
+          <div className="px-1.5 pt-2.5">
+            <ReplyComposerBar replyTo={replyTo} onCancel={cancelReply} />
+          </div>
+        )}
         {/* Attached files above the message, in the card, as the chat's attachments */}
         {files.length > 0 && (
           <ul className="flex flex-wrap gap-1.5 px-1.5 pt-2.5" aria-label={t('threads.chat.attachedFiles')} data-testid="project-chat-files">

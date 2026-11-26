@@ -33,6 +33,8 @@ import {
   type DiffViewerSettings,
   type FileOpenHandler,
   RunCommandProvider,
+  ChatReplyContext,
+  type ChatReply,
   currentActivity,
   describeActivityNow,
   turnFileChanges,
@@ -68,6 +70,8 @@ import { MemoizedAuthRequestCard } from "@/components/chat/AuthRequestCard"
 import { ArtifactCards } from "@/components/artifacts/ArtifactCard"
 import { savedArtifactCards, withSavedCards } from "@/components/artifacts/save-as-artifact-model"
 import { artifactsAtom } from "@/atoms/artifacts"
+import { replyDraftsAtom, withReplyDraft } from "@/atoms/reply-drafts"
+import { dispatchFocusInputEvent } from "./input/focus-input-events"
 import { chatScrollTargetAtom } from "@/atoms/artifact-panel"
 import { ChatInputZone, type StructuredInputState, type StructuredResponse, type PermissionResponse, type AdminApprovalResponse } from "./input"
 import { pendingElicitationsAtom, removePendingElicitationAtom } from "@/atoms/mcp-elicitation"
@@ -1744,6 +1748,31 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     return () => clearTimeout(timer)
   }, [scrolledTo])
 
+  // Reply to a message: Reply puts it above the box (focused); a reply's quote brings the original
+  // back into view and rings it, as Open in chat does
+  const setReplyDrafts = useSetAtom(replyDraftsAtom)
+  const replySessionId = session?.id
+  const chatReply = useMemo<ChatReply | null>(() => {
+    if (!replySessionId || compactMode) return null
+    return {
+      reply: (ref) => {
+        setReplyDrafts(drafts => withReplyDraft(drafts, replySessionId, ref))
+        dispatchFocusInputEvent({ sessionId: replySessionId })
+      },
+      openOriginal: (messageId) => {
+        const index = allTurns.findIndex(turn =>
+          (turn.type === 'user' && (turn.message.id === messageId || turn.message.serverId === messageId)) ||
+          (turn.type === 'assistant' && turn.response?.messageId === messageId))
+        if (index < 0) {
+          toast.info(t('chat.reply.originalGone'))
+          return
+        }
+        scrollToTurnIndex(index)
+        setScrolledTo(messageId)
+      },
+    }
+  }, [replySessionId, compactMode, setReplyDrafts, allTurns, scrollToTurnIndex, t])
+
   const handleFollowUpChipClick = useCallback((item: {
     messageId: string
     annotationId: string
@@ -1807,6 +1836,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
 
   return (
     <RunCommandProvider value={session ? handleRunCommand : null}>
+    <ChatReplyContext.Provider value={chatReply}>
     {/* flex-1: in a column it takes the room left (ChatPage's terminal panel keeps its own height until the chat is down to its chat box) */}
     <div ref={zoneRef} className="flex h-full flex-1 flex-col min-w-0" data-focus-zone="chat">
       {session ? (
@@ -1894,7 +1924,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                           key={turnKey}
                           turnKey={turnKey}
                           registerRef={registerTurnRef}
-                          isCurrentMatch={isCurrentMatch}
+                          isCurrentMatch={isCurrentMatch || (!!scrolledTo && (scrolledTo === turn.message.id || scrolledTo === turn.message.serverId))}
                           isAnyMatch={isAnyMatch}
                           className={CHAT_LAYOUT.userMessagePadding}
                         >
@@ -2520,6 +2550,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
         )
       )}
     </div>
+    </ChatReplyContext.Provider>
     </RunCommandProvider>
   )
 })

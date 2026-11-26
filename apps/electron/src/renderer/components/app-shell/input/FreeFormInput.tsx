@@ -114,6 +114,8 @@ import { ComposerModelMenu } from './ComposerModelMenu'
 import { ComposerModeChip } from './ComposerModeChip'
 import { ContextUsageChip } from './ContextUsageChip'
 import { FollowUpChips } from './FollowUpChips'
+import { ReplyComposerBar } from '@nexgile/ui'
+import { handOffReply, replyDraftsAtom, withReplyDraft } from '@/atoms/reply-drafts'
 import { ChatContextChips } from './ChatContextChips'
 import { getPendingContexts, listContextProviders } from '@/lib/chat-context'
 import { SendButton } from './SendButton'
@@ -1452,6 +1454,13 @@ export function FreeFormInput({
 
     const attachmentSnapshot = attachments
 
+    // A reply: the send takes it from here, and the bar goes with the words
+    const replyTo = sessionId ? jotaiStore.get(replyDraftsAtom)[sessionId] : undefined
+    if (sessionId && replyTo) {
+      handOffReply(sessionId, replyTo)
+      jotaiStore.set(replyDraftsAtom, drafts => withReplyDraft(drafts, sessionId, null))
+    }
+
     onSubmit(
       text.trim(),
       attachmentSnapshot.length > 0 ? attachmentSnapshot : undefined,
@@ -1514,6 +1523,13 @@ export function FreeFormInput({
     onStop?.(silent)
   }
 
+  // Reply to a message: the bar above the box, until sent or cancelled (X or Esc)
+  const replyDraft = useAtomValue(replyDraftsAtom)[sessionId ?? '']
+  const setReplyDrafts = useSetAtom(replyDraftsAtom)
+  const cancelReply = React.useCallback(() => {
+    if (sessionId) setReplyDrafts(drafts => withReplyDraft(drafts, sessionId, null))
+  }, [sessionId, setReplyDrafts])
+
   // Messages queued with Ctrl+Enter for after the running turn (as in Claude Code): kept per chat
   // outside the box, sent by the turn's `complete` (App), put back in the box by a Stop
   const queuedState = useAtomValue(queuedMessagesAtom)
@@ -1548,15 +1564,18 @@ export function FreeFormInput({
       text,
       ...(attachments.length > 0 ? { attachments } : {}),
       ...(mentions.skills.length > 0 ? { skills: mentions.skills } : {}),
+      ...(replyDraft ? { replyTo: replyDraft } : {}),
     }
     setQueuedState(state => enqueueMessage(state, sessionId, item))
+    if (replyDraft) setReplyDrafts(drafts => withReplyDraft(drafts, sessionId, null))
     clearComposer()
     return true
-  }, [input, attachments, sessionId, disabled, disableSend, submitMessage, showAttachmentSizeProblem, skills, sources, setQueuedState, clearComposer])
+  }, [input, attachments, sessionId, disabled, disableSend, submitMessage, showAttachmentSizeProblem, skills, sources, setQueuedState, clearComposer, replyDraft, setReplyDrafts])
 
   const handleQueuedSendNow = React.useCallback((item: QueuedMessage) => {
     if (!sessionId) return
     setQueuedState(state => withoutQueuedMessage(state, sessionId, item.id))
+    if (item.replyTo) handOffReply(sessionId, item.replyTo)
     onSubmit(item.text, item.attachments, item.skills)
   }, [sessionId, setQueuedState, onSubmit])
 
@@ -1568,8 +1587,9 @@ export function FreeFormInput({
     setInput(text)
     syncToParent(text)
     if (item.attachments?.length) setAttachments(prev => [...prev, ...item.attachments!])
+    if (item.replyTo) setReplyDrafts(drafts => withReplyDraft(drafts, sessionId, item.replyTo!))
     requestAnimationFrame(() => richInputRef.current?.focus())
-  }, [sessionId, setQueuedState, syncToParent, richInputRef])
+  }, [sessionId, setQueuedState, syncToParent, richInputRef, setReplyDrafts])
 
   const handleQueuedRemove = React.useCallback((item: QueuedMessage) => {
     if (sessionId) setQueuedState(state => withoutQueuedMessage(state, sessionId, item.id))
@@ -1765,6 +1785,13 @@ export function FreeFormInput({
         else sendOrSendSuggestion()
       }
       // Plain Enter is allowed to pass through (adds newline)
+    }
+    // Esc cancels a reply first (the box keeps focus and its words)
+    if (e.key === 'Escape' && replyDraft && !hasOpenOverlay()) {
+      e.preventDefault()
+      e.stopPropagation()
+      cancelReply()
+      return
     }
     if (e.key === 'Escape') {
       // Skip blur if a popover/overlay is open — let the overlay handle ESC instead.
@@ -2205,6 +2232,13 @@ export function FreeFormInput({
           disabled={disabled}
           loadingCount={loadingCount}
         />
+
+        {/* Replying to a message: who, its words on one line, X to cancel */}
+        {replyDraft && (
+          <div className="px-2.5 pt-2.5">
+            <ReplyComposerBar replyTo={replyDraft} onCancel={cancelReply} />
+          </div>
+        )}
 
         {/* Follow-up context chips */}
         <FollowUpChips

@@ -38,6 +38,7 @@ import {
   MESSAGE_DELETED_EVENT,
   messageDeletedEventText,
   parseBtwQuestion,
+  projectChatReplyRef,
   unansweredMessages,
   writeProjectChat,
   CARD_DECIDED_EVENT,
@@ -317,7 +318,7 @@ export class ProjectCoordinator {
   }
 
   /** The person's message in the project chat: recorded, then the coordinator is woken for it. */
-  postMessage(workspaceId: string, projectIdOrSlug: string, text: string, files: string[] = []): ProjectChatEntry {
+  postMessage(workspaceId: string, projectIdOrSlug: string, text: string, files: string[] = [], replyTo?: unknown): ProjectChatEntry {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
     const trimmed = text.trim()
@@ -335,6 +336,9 @@ export class ProjectCoordinator {
     const goal = command ? null : goalConditionOf(trimmed)
     const goalTooLong = goal === null ? null : goalConditionTooLong(goal)
     if (goalTooLong) throw new Error(goalTooLong)
+    // A reply: to a message of this chat that is still there; who wrote it is the chat's, not the request's
+    const inReplyTo = replyTo == null ? undefined : projectChatReplyRef(readProjectChat(root, config.slug), replyTo)
+    if (replyTo != null && !inReplyTo) throw new Error('The message you replied to is no longer in this chat.')
     const entry = appendProjectChatEntry(root, config.slug, {
       id: newThreadsId('msg'),
       at: new Date().toISOString(),
@@ -342,6 +346,7 @@ export class ProjectCoordinator {
       text: trimmed,
       files,
       ...(command ? { command } : {}),
+      ...(inReplyTo ? { inReplyTo } : {}),
     })
     // The person wrote first: the project takes no first look of its own.
     const index = readThreadsIndex(root, config.slug)
@@ -1106,7 +1111,7 @@ export class ProjectCoordinator {
     }
     const text = coordinatorFollowUpText({
       message,
-      ...(person?.kind === 'user_message' && !relayedFrom ? { personMessage: personMessageText(person) } : {}),
+      ...(person?.kind === 'user_message' && !relayedFrom ? { personMessage: personMessageText(person, 'thread') } : {}),
       ...(relayedFrom ? { relayedFrom } : {}),
     })
     const delivery = this.host.messageThread(binding.workspaceId, project, thread.id, text, { runStopped: !!binding.replyTo && !relayedFrom, sender: 'coordinator' }) ?? 'ran'

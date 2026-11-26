@@ -57,6 +57,7 @@ import { loadEffectiveSteeringFiles } from '@nexgile/shared/steering'
 import { sourcesOnForSession, sourceSlugsOnForSession, skillCheckForSession } from './project-tools'
 import { resolve } from 'path'
 import { openArtifactTurnNote } from '@nexgile/shared/artifacts/open-artifact'
+import { parseReplyRef, replyTurnNote } from '@nexgile/shared/sessions/reply-to'
 import { releaseSelectionGuardUnless } from '../../artifacts/selection-guards'
 import { artifactQuickstartTurnNote } from '@nexgile/shared/artifacts/quickstart-note'
 import { expandPromptCommand, promptCommandWithoutFolder } from './prompt-commands'
@@ -66,6 +67,13 @@ import { personReactionsTurnNote } from './reactions'
  * End a message's turn before it reaches the model, with an error row saying why (a project at its
  * cost limit, a command that cannot run in this chat). The message itself stays in the transcript.
  */
+/** A person's reply to an earlier message: the checked reference stored on their message (never on a hidden or app message). */
+function replyToOf(options?: SendMessageOptions): { replyTo?: Message['replyTo'] } {
+  if (options?.hidden || options?.sender) return {}
+  const replyTo = parseReplyRef(options?.replyTo)
+  return replyTo ? { replyTo } : {}
+}
+
 async function refuseTurn(this: SessionManager, managed: ManagedSession, content: string, errorTitle: string): Promise<void> {
   const errorMessage: Message = {
     id: generateMessageId(),
@@ -214,6 +222,7 @@ export async function sendMessage(
       ...(options?.hidden ? { hidden: true } : {}),
       ...(options?.sender ? { sender: options.sender } : {}),
       ...(options?.hidden && options.shownAs ? { shownAs: options.shownAs } : {}),
+      ...replyToOf(options),
     }
     managed.messages.push(userMessage)
 
@@ -303,6 +312,7 @@ export async function sendMessage(
       ...(options?.hidden ? { hidden: true } : {}),
       ...(options?.sender ? { sender: options.sender } : {}),
       ...(options?.hidden && options.shownAs ? { shownAs: options.shownAs } : {}),
+      ...replyToOf(options),
     }
     managed.messages.push(userMessage)
 
@@ -783,6 +793,9 @@ export async function sendMessage(
     // The person's emoji reactions since their previous message: feedback for the agent
     const reactionsNote = isCompactCommand ? null : personReactionsTurnNote(managed, userMessage)
     if (reactionsNote) turnContext.push(reactionsNote)
+    // A reply to an earlier message: which message (or part) the person answers
+    const replyNote = isCompactCommand ? null : replyTurnNote(replyToOf(options).replyTo)
+    if (replyNote) turnContext.push(replyNote)
     // The artifact open beside the chat (ART-22): "make this shorter" applies to it
     const openArtifactNote = isCompactCommand ? null : openArtifactTurnNote(options?.openArtifact)
     if (openArtifactNote) turnContext.push(openArtifactNote)

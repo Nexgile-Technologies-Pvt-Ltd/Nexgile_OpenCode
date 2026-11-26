@@ -1,6 +1,6 @@
 import * as React from 'react'
 import * as ReactDOM from 'react-dom'
-import { CornerDownRight } from 'lucide-react'
+import { CornerDownRight, Reply } from 'lucide-react'
 import {
   Island,
   IslandContentView,
@@ -26,6 +26,8 @@ export interface AnnotationIslandMenuProps {
   draft: string
   onDraftChange: (next: string) => void
   onOpenFollowUp: () => void
+  /** Reply to the selection: a Reply button before Follow-up; none without it */
+  onReply?: () => void
   onCancel: () => void
   onRequestBack?: () => boolean
   onRequestEdit: () => void
@@ -50,6 +52,7 @@ export function AnnotationIslandMenu({
   draft,
   onDraftChange,
   onOpenFollowUp,
+  onReply,
   onCancel,
   onRequestBack,
   onRequestEdit,
@@ -121,6 +124,21 @@ export function AnnotationIslandMenu({
       >
         <IslandContentView id="compact" anchorX="center" anchorY="bottom">
           <div className="p-1 flex items-center gap-1">
+            {onReply && (
+              <button
+                type="button"
+                onClick={onReply}
+                data-testid="selection-reply"
+                className={cn(
+                  'h-[30px] px-2.5 rounded-[8px] text-[13px] font-medium inline-flex items-center gap-1.5',
+                  'text-foreground/85 hover:text-foreground hover:bg-foreground/5',
+                  'focus:outline-none focus-visible:ring-1 focus-visible:ring-ring'
+                )}
+              >
+                <Reply className="h-3.5 w-3.5" />
+                <span>{t('chat.reply.action')}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenFollowUp}
