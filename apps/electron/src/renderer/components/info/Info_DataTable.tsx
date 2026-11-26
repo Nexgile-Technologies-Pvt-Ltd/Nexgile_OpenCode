@@ -115,43 +115,51 @@ export function Info_DataTable<TData, TValue>({
     )
   }
 
+  // Column content pads 6px (cell) + 10px (content); the first column trims its cell to 4px so
+  // the first column lands on the card inset (14px), like Info_Table rows and settings rows.
+  const table = (
+    <DataTable
+      columns={columns}
+      data={data}
+      globalFilter={searchConfig?.column ? undefined : searchValue}
+      filterColumn={searchConfig?.column}
+      filterValue={searchConfig?.column ? searchValue : undefined}
+      emptyContent={emptyContent}
+      getSubRows={getSubRows}
+      bodyMaxHeight={maxHeight}
+      noBorder
+      noWrapper
+    />
+  )
+  const firstColumnInset = '[&_th:first-child]:pl-1 [&_td:first-child]:pl-1'
+
+  if (maxHeight) {
+    // The header stays above the rows, which scroll under it within maxHeight, so their scrollbar starts
+    // below the header (DataTable bodyMaxHeight). The floating action sits over the header's right end.
+    return (
+      <div className={cn('relative', firstColumnInset, className)}>
+        {floatingAction && (
+          <div className="absolute top-2.5 right-1.5 z-20">
+            {floatingAction}
+          </div>
+        )}
+        {table}
+      </div>
+    )
+  }
+
+  // No height of its own (a fullscreen overlay): the page scrolls it, and the table scrolls sideways alone.
   return (
-    <div
-      className={cn(
-        // overflow-x-hidden on outer container so the sticky floating action
-        // doesn't scroll horizontally with table content. The inner wrapper
-        // handles horizontal overflow independently.
-        maxHeight && 'overflow-y-auto overflow-x-hidden',
-        className
-      )}
-      style={maxHeight ? { maxHeight } : undefined}
-    >
-      {/* Floating action - sticky positioned to stay at top-right while scrolling.
-          Uses sticky + float instead of absolute because parent SettingsCard has
-          overflow-hidden which clips absolute elements. Sticky respects overflow containers.
+    <div className={className}>
+      {/* Floating action - sticky positioned to stay at top-right while the page scrolls.
           Height 0 ensures it doesn't add vertical space to the layout. */}
       {floatingAction && (
         <div className="sticky top-2.5 float-right mr-1.5 z-20 h-0">
           {floatingAction}
         </div>
       )}
-
-      {/* Inner wrapper handles horizontal overflow independently so the table
-          can scroll horizontally without dragging the floating action along.
-          Column content pads 6px (cell) + 10px (content); the first column trims its cell to 4px so
-          the first column lands on the card inset (14px), like Info_Table rows and settings rows. */}
-      <div className="overflow-x-auto [&_th:first-child]:pl-1 [&_td:first-child]:pl-1">
-        <DataTable
-          columns={columns}
-          data={data}
-          globalFilter={searchConfig?.column ? undefined : searchValue}
-          filterColumn={searchConfig?.column}
-          filterValue={searchConfig?.column ? searchValue : undefined}
-          emptyContent={emptyContent}
-          getSubRows={getSubRows}
-          noBorder
-          noWrapper
-        />
+      <div className={cn('overflow-x-auto', firstColumnInset)}>
+        {table}
       </div>
     </div>
   )

@@ -8,6 +8,7 @@ import type {
   PaginationState,
   ExpandedState,
   Column,
+  Header,
   Row,
   Table as TableInstance,
 } from '@tanstack/react-table'
@@ -29,6 +30,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { useSplitHeaderTable } from '@/components/ui/split-header-table'
 import { cn } from '@/lib/utils'
 
 interface DataTableProps<TData, TValue> {
@@ -61,7 +63,21 @@ interface DataTableProps<TData, TValue> {
   getSubRows?: (row: TData) => TData[] | undefined
   /** Initial expanded state (default: all expanded when getSubRows is provided) */
   defaultExpanded?: boolean
+  /**
+   * The rows scroll within this height under a header that stays above them, so the scrollbar starts
+   * below the header (and the header follows the rows sideways).
+   */
+  bodyMaxHeight?: number
 }
+
+interface ColumnMeta {
+  fillWidth?: boolean
+  truncate?: boolean
+  maxWidth?: string
+}
+
+/** The classes of `Table`'s <table>, for split mode's two tables */
+const TABLE_CLASS = 'caption-bottom text-sm border-separate border-spacing-0'
 
 export function DataTable<TData, TValue>({
   columns,
@@ -78,6 +94,7 @@ export function DataTable<TData, TValue>({
   pageSize = 50,
   getSubRows,
   defaultExpanded = true,
+  bodyMaxHeight,
 }: DataTableProps<TData, TValue>) {
   const [sorting, setSorting] = React.useState<SortingState>([])
   const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>([])
@@ -153,101 +170,138 @@ export function DataTable<TData, TValue>({
     onTableReady?.(table)
   }, [table, onTableReady])
 
-  const tableContent = (
-    <Table noWrapper={noWrapper}>
-      <TableHeader>
-        {table.getHeaderGroups().map((headerGroup) => (
-          <TableRow key={headerGroup.id}>
-            {headerGroup.headers.map((header) => {
-              const meta = header.column.columnDef.meta as
-                | { fillWidth?: boolean; truncate?: boolean; maxWidth?: string }
-                | undefined
-              const minSize = header.column.columnDef.minSize
-              const currentSize = header.getSize()
-              // Only apply explicit width if user has resized or there's a minSize
-              const hasResized = columnSizing[header.id] !== undefined
+  // Split mode: the header sits above a body that scrolls on its own (see useSplitHeaderTable). The two
+  // <table>s are presentation only; the roles below make them one table for assistive technology.
+  const split = bodyMaxHeight !== undefined
+  const role = (name: string) => (split ? name : undefined)
+  const leafColumns = table.getVisibleLeafColumns()
+  const splitRefs = useSplitHeaderTable(leafColumns.map(column => column.id).join('|'))
+
+  const headerCellStyle = (header: Header<TData, unknown>): React.CSSProperties => {
+    const meta = header.column.columnDef.meta as ColumnMeta | undefined
+    // Only apply explicit width if user has resized or there's a minSize
+    const hasResized = columnSizing[header.id] !== undefined
+    return {
+      width: hasResized ? header.getSize() : undefined,
+      minWidth: header.column.columnDef.minSize,
+      maxWidth: meta?.maxWidth,
+    }
+  }
+  const headerContent = (header: Header<TData, unknown>, resizable: boolean) => (
+    <div className="flex items-center">
+      <div className="flex-1">
+        {header.isPlaceholder
+          ? null
+          : flexRender(
+              header.column.columnDef.header,
+              header.getContext()
+            )}
+      </div>
+      {resizable && header.column.getCanResize() && (
+        <div
+          onMouseDown={header.getResizeHandler()}
+          onTouchStart={header.getResizeHandler()}
+          className={cn(
+            'absolute right-0 top-0 h-full w-1 cursor-col-resize select-none touch-none',
+            'opacity-0 hover:opacity-100 transition-opacity',
+            'bg-border',
+            header.column.getIsResizing() && 'opacity-100 bg-accent'
+          )}
+        />
+      )}
+    </div>
+  )
+
+  const headerRows = table.getHeaderGroups().map((headerGroup) => (
+    <TableRow key={headerGroup.id} role={role('row')}>
+      {headerGroup.headers.map((header) => {
+        const meta = header.column.columnDef.meta as ColumnMeta | undefined
+        return (
+          <TableHead
+            key={header.id}
+            role={role('columnheader')}
+            className={cn(meta?.fillWidth && 'w-full')}
+            style={headerCellStyle(header)}
+          >
+            {headerContent(header, true)}
+          </TableHead>
+        )
+      })}
+    </TableRow>
+  ))
+
+  // Split mode: the body's own copy of the header row, never seen, so each column is as wide as its
+  // header needs (same content and side padding as TableHead, no height).
+  const lastHeaderGroup = table.getHeaderGroups().at(-1)
+  const measureRow = split && lastHeaderGroup && (
+    <tr data-measure-row="" className="invisible">
+      {lastHeaderGroup.headers.map((header) => {
+        const meta = header.column.columnDef.meta as ColumnMeta | undefined
+        return (
+          <th
+            key={header.id}
+            className={cn('px-1.5 py-0 text-left align-middle font-medium whitespace-nowrap [&:has([role=checkbox])]:pr-0', meta?.fillWidth && 'w-full')}
+            style={headerCellStyle(header)}
+          >
+            <div className="h-0 overflow-hidden">{headerContent(header, false)}</div>
+          </th>
+        )
+      })}
+    </tr>
+  )
+
+  const tableBody = (
+    <TableBody role={role('rowgroup')}>
+      {table.getRowModel().rows?.length ? (
+        table.getRowModel().rows.map((row) => (
+          <TableRow
+            key={row.id}
+            role={role('row')}
+            data-state={row.getIsSelected() && 'selected'}
+          >
+            {row.getVisibleCells().map((cell) => {
+              const meta = cell.column.columnDef.meta as ColumnMeta | undefined
+              const minSize = cell.column.columnDef.minSize
+              const currentSize = cell.column.getSize()
+              const hasResized = columnSizing[cell.column.id] !== undefined
               return (
-                <TableHead
-                  key={header.id}
-                  className={cn(meta?.fillWidth && 'w-full')}
+                <TableCell
+                  key={cell.id}
+                  role={role('cell')}
+                  className={cn(
+                    meta?.fillWidth && 'w-full',
+                    meta?.truncate && 'overflow-hidden'
+                  )}
                   style={{
                     width: hasResized ? currentSize : undefined,
                     minWidth: minSize,
                     maxWidth: meta?.maxWidth,
                   }}
                 >
-                  <div className="flex items-center">
-                    <div className="flex-1">
-                      {header.isPlaceholder
-                        ? null
-                        : flexRender(
-                            header.column.columnDef.header,
-                            header.getContext()
-                          )}
-                    </div>
-                    {header.column.getCanResize() && (
-                      <div
-                        onMouseDown={header.getResizeHandler()}
-                        onTouchStart={header.getResizeHandler()}
-                        className={cn(
-                          'absolute right-0 top-0 h-full w-1 cursor-col-resize select-none touch-none',
-                          'opacity-0 hover:opacity-100 transition-opacity',
-                          'bg-border',
-                          header.column.getIsResizing() && 'opacity-100 bg-accent'
-                        )}
-                      />
-                    )}
-                  </div>
-                </TableHead>
+                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                </TableCell>
               )
             })}
           </TableRow>
-        ))}
-      </TableHeader>
-      <TableBody>
-        {table.getRowModel().rows?.length ? (
-          table.getRowModel().rows.map((row) => (
-            <TableRow
-              key={row.id}
-              data-state={row.getIsSelected() && 'selected'}
-            >
-              {row.getVisibleCells().map((cell) => {
-                const meta = cell.column.columnDef.meta as
-                  | { fillWidth?: boolean; truncate?: boolean; maxWidth?: string }
-                  | undefined
-                const minSize = cell.column.columnDef.minSize
-                const currentSize = cell.column.getSize()
-                const hasResized = columnSizing[cell.column.id] !== undefined
-                return (
-                  <TableCell
-                    key={cell.id}
-                    className={cn(
-                      meta?.fillWidth && 'w-full',
-                      meta?.truncate && 'overflow-hidden'
-                    )}
-                    style={{
-                      width: hasResized ? currentSize : undefined,
-                      minWidth: minSize,
-                      maxWidth: meta?.maxWidth,
-                    }}
-                  >
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </TableCell>
-                )
-              })}
-            </TableRow>
-          ))
-        ) : (
-          <TableRow>
-            <TableCell
-              colSpan={columns.length}
-              className="h-24 text-center"
-            >
-              {emptyContent ?? 'No results.'}
-            </TableCell>
-          </TableRow>
-        )}
-      </TableBody>
+        ))
+      ) : (
+        <TableRow role={role('row')}>
+          <TableCell
+            role={role('cell')}
+            colSpan={columns.length}
+            className="h-24 text-center"
+          >
+            {emptyContent ?? 'No results.'}
+          </TableCell>
+        </TableRow>
+      )}
+    </TableBody>
+  )
+
+  const tableContent = (
+    <Table noWrapper={noWrapper}>
+      <TableHeader>{headerRows}</TableHeader>
+      {tableBody}
     </Table>
   )
 
@@ -279,6 +333,34 @@ export function DataTable<TData, TValue>({
       </div>
     </div>
   )
+
+  if (split) {
+    return (
+      <div role="table" className={cn('w-full', className)}>
+        {/* The line under the header runs the full width, over the body's scrollbar too */}
+        <div ref={splitRefs.headerScrollRef} className="overflow-hidden shadow-bottom-border">
+          <table ref={splitRefs.headerTableRef} role="presentation" className={cn(TABLE_CLASS, 'table-fixed')}>
+            <colgroup>
+              {leafColumns.map(column => <col key={column.id} />)}
+            </colgroup>
+            <TableHeader role="rowgroup">{headerRows}</TableHeader>
+          </table>
+        </div>
+        <div
+          ref={splitRefs.bodyScrollRef}
+          data-table-body-scroll=""
+          className="overflow-auto"
+          style={{ maxHeight: bodyMaxHeight }}
+        >
+          <table ref={splitRefs.bodyTableRef} role="presentation" className={cn(TABLE_CLASS, 'w-full')}>
+            <thead aria-hidden="true">{measureRow}</thead>
+            {tableBody}
+          </table>
+        </div>
+        {paginationControls}
+      </div>
+    )
+  }
 
   if (noBorder) {
     return (
