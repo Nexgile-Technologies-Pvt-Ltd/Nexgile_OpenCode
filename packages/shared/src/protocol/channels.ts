@@ -88,6 +88,10 @@ export const RPC_CHANNELS = {
     GET_MODE: 'window:getMode',
     OPEN_WORKSPACE: 'window:openWorkspace',
     OPEN_SESSION_IN_NEW_WINDOW: 'window:openSessionInNewWindow',
+    /** Open in browser: a creation in the person's default browser, served from 127.0.0.1 */
+    OPEN_ARTIFACT_IN_BROWSER: 'window:openArtifactInBrowser',
+    /** From a creation open in the browser: show a route in an app window of its workspace */
+    SHOW_IN_MAIN_WINDOW: 'window:showInMainWindow',
     SWITCH_WORKSPACE: 'window:switchWorkspace',
     CLOSE: 'window:close',
     CLOSE_REQUESTED: 'window:closeRequested',

@@ -52,6 +52,7 @@ import {
 import { routes, type Route, type ViewRoute } from '../../shared/routes'
 import { parsePermissionMode } from '@nexgile/shared/agent/mode-types'
 import { NAVIGATE_EVENT, type NavigateOptions } from '../lib/navigate'
+import { ARTIFACT_WINDOW, staysInArtifactWindow } from '../lib/artifact-window'
 import { normalizePanelRouteForReconcile } from './navigation-reconcile'
 import { buildSemanticHistoryKey, canRunInitialRestore, shouldFollowNewSession, shouldOpenDefaultRoute } from './navigation-history'
 import * as storage from '@/lib/local-storage'
@@ -326,7 +327,8 @@ export function NavigationProvider({
     }
 
     // Persist per-workspace URL for workspace switch restoration
-    if (workspaceSlug) {
+    // A creation's browser view never becomes the URL an app window restores for the workspace
+    if (workspaceSlug && !ARTIFACT_WINDOW) {
       storage.set(storage.KEYS.workspaceUrl, url.search, workspaceSlug)
     }
   }, [store, workspaceSlug, updateCanGoBackForward])
@@ -898,6 +900,13 @@ export function NavigationProvider({
       const parsed = parseRoute(route)
       if (!parsed) {
         console.warn('[Navigation] Invalid route:', route)
+        return
+      }
+
+      // A creation's browser view (Open in browser) shows only that creation: a chat, the gallery or
+      // an action it leads to opens in an app window of the workspace instead
+      if (ARTIFACT_WINDOW && !staysInArtifactWindow(ARTIFACT_WINDOW, route)) {
+        void window.electronAPI.showInMainWindow(route).catch(err => console.warn('[Navigation] Could not show in the app window:', err))
         return
       }
 

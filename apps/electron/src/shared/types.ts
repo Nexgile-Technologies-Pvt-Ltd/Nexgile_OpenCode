@@ -507,6 +507,13 @@ export interface ElectronAPI {
   getWindowMode(): Promise<string | null>
   openWorkspace(workspaceId: string): Promise<void>
   openSessionInNewWindow(workspaceId: string, sessionId: string): Promise<void>
+  /**
+   * Open in browser: the creation in the person's default browser (Chrome, Edge…), served by the
+   * app from 127.0.0.1 (`main/artifact-web-server.ts`): a version, or the latest, followed.
+   */
+  openArtifactInBrowser(workspaceId: string, artifactId: string, options?: { version?: number }): Promise<void>
+  /** From a creation open in the browser: show `route` in an app window of the same workspace. */
+  showInMainWindow(route: string): Promise<void>
   switchWorkspace(workspaceId: string): Promise<void>
   closeWindow(): Promise<void>
   confirmCloseWindow(): Promise<void>

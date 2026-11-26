@@ -5,6 +5,8 @@
  */
 
 import * as React from 'react'
+import { toast } from 'sonner'
+import i18n from 'i18next'
 import { navigate, routes } from '@/lib/navigate'
 
 export interface ArtifactOpenTarget {
@@ -30,4 +32,18 @@ export function openArtifactPage(target: ArtifactOpenTarget): void {
 export function openArtifact(target: ArtifactOpenTarget, panel: ArtifactPanelOpener | null): void {
   if (panel) panel.open(target)
   else openArtifactPage(target)
+}
+
+/**
+ * **Open in browser**: the artifact in the person's default browser (Chrome, Edge…), the way the
+ * Coding Agent opens one (the tab shows it with Comment, Edit, Export and the ⋯ menu). `version`:
+ * that version, else the latest, followed as it changes.
+ */
+export async function openArtifactInBrowser(workspaceId: string | null | undefined, target: ArtifactOpenTarget & { name?: string }): Promise<void> {
+  if (!workspaceId) return
+  try {
+    await window.electronAPI.openArtifactInBrowser(workspaceId, target.id, target.version ? { version: target.version } : undefined)
+  } catch (err) {
+    toast.error(i18n.t('artifacts.browser.openFailed'), { description: err instanceof Error ? err.message : String(err) })
+  }
 }

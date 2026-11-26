@@ -33,6 +33,11 @@ export function commentRows(config: Pick<ArtifactConfig, 'comments'>, shown: num
 }
 
 /** How many wait to be sent. */
+/** The comments still waiting on an answer for the version shown (the Comments button's count). */
+export function openCommentCount(config: Pick<ArtifactConfig, 'comments'>, shown: number): number {
+  return commentRows(config, shown).filter(row => row.status === 'held' || row.status === 'sent' || row.status === 'left-open').length
+}
+
 export function heldCount(rows: readonly CommentRow[]): number {
   return rows.filter(row => row.status === 'held').length
 }
