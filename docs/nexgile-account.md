@@ -25,7 +25,7 @@ within 10 minutes stops by itself.
 - The ID token is checked against the account server's published keys (signature, issuer,
   audience, expiry and the sign-in's nonce) before the app uses anything in it.
 - The access and refresh tokens are stored in the app's encrypted credential store. The account
-  details and the last license check are kept in `~/.nexgile/account.json` (no tokens), so the
+  details and the last license check are kept in `~/.nexgile-opencode/account.json` (no tokens), so the
   page can show them without a network connection.
 - The license is checked when the app starts, every 12 hours, and when you click **Check
   license**. An expired access token is renewed with the refresh token. If the account server

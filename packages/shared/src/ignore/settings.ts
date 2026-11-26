@@ -8,7 +8,7 @@
  * - `agentIgnoreFiles` lists file names (or paths relative to the project root,
  *   e.g. `.git/info/exclude`) read from the project root. Default: `[".nexgileignore"]`.
  *   An empty list means no project ignore file is honoured.
- * - `agentIgnoreGlobalFile` turns the global ignore file (`~/.nexgile/nexgileignore`,
+ * - `agentIgnoreGlobalFile` turns the global ignore file (`~/.nexgile-opencode/nexgileignore`,
  *   or `$NEXGILE_CONFIG_DIR/nexgileignore`) on or off. Default: on.
  *
  * Files listed later take precedence over earlier ones, and every project file

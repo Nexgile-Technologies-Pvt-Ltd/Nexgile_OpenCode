@@ -113,7 +113,7 @@ describe('system prompt guidance', () => {
     const prompt = getMiniAgentSystemPrompt('/tmp/workspace')
 
     expect(prompt).toContain('MCP tool calls require _displayName and _intent metadata')
-    expect(prompt).toContain('read the matching local doc in ~/.nexgile/docs/')
+    expect(prompt).toContain('read the matching local doc in ~/.nexgile-opencode/docs/')
   })
 
   it('keeps automations defined as a first-class feature area', () => {
@@ -121,7 +121,7 @@ describe('system prompt guidance', () => {
 
     expect(prompt).toContain('## Automations')
     expect(prompt).toContain('Automations run prompts, webhooks, or workspace-local scripts')
-    expect(prompt).toContain('Read `~/.nexgile/docs/automations.md` before creating or modifying automations.')
+    expect(prompt).toContain('Read `~/.nexgile-opencode/docs/automations.md` before creating or modifying automations.')
     expect(prompt).toContain('Script actions run workspace-local scripts, not arbitrary shell snippets.')
   })
 

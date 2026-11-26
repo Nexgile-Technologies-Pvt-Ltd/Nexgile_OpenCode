@@ -58,7 +58,7 @@ Series are ascending by `t`, capped at the newest 1000 points per series. The st
 
 ## Authoring page HTML
 
-How a page **looks** (page contract, design guide, light and dark tokens, phone width, the bundled kit, diagrams, accessibility) is in the artifacts guide, `~/.nexgile/docs/artifacts.md`: read it before writing page HTML. This section covers what makes pages **work** everywhere (the app's sandbox AND exported copies):
+How a page **looks** (page contract, design guide, light and dark tokens, phone width, the bundled kit, diagrams, accessibility) is in the artifacts guide, `~/.nexgile-opencode/docs/artifacts.md`: read it before writing page HTML. This section covers what makes pages **work** everywhere (the app's sandbox AND exported copies):
 
 1. **One full standalone HTML document.** Inline your own CSS and JS. No external requests of any kind — the app and exported copies block all network access, so CDN scripts, Google Fonts or fetch() calls would break them. For charts, maths, diagrams, code highlighting and fonts, load the bundled kit by name (`kit:chart.js`, `kit:fonts/fraunces.css`; see **The offline kit** below): the app serves it offline and an export puts it into the file.
 2. **Data arrives via the bridge, not fetch.** The host injects the data snapshot through `postMessage`; `live` pages get replacement snapshots automatically whenever the data changes.
@@ -67,7 +67,7 @@ How a page **looks** (page contract, design guide, light and dark tokens, phone 
 
 ### The offline kit
 
-Charts, maths, diagrams, highlighted code and fonts come from the kit bundled with the app, loaded by name (`<script src="kit:chart.js">`, `<link rel="stylesheet" href="kit:fonts/fraunces.css">`). The whole list, each library's version and the font stacks are in **The bundled kit** of `~/.nexgile/docs/artifacts.md`; use only names written there.
+Charts, maths, diagrams, highlighted code and fonts come from the kit bundled with the app, loaded by name (`<script src="kit:chart.js">`, `<link rel="stylesheet" href="kit:fonts/fraunces.css">`). The whole list, each library's version and the font stacks are in **The bundled kit** of `~/.nexgile-opencode/docs/artifacts.md`; use only names written there.
 
 ### Bridge snippet (copy-paste)
 
@@ -231,7 +231,7 @@ CREATE TABLE IF NOT EXISTS timeseries (series TEXT NOT NULL, t INTEGER NOT NULL,
 
 ## Design: the look
 
-Treatment, palette, typography and the looks to avoid are in **Design: the look** of `~/.nexgile/docs/artifacts.md`, the same rules UI Designer follows. Read it before writing a page.
+Treatment, palette, typography and the looks to avoid are in **Design: the look** of `~/.nexgile-opencode/docs/artifacts.md`, the same rules UI Designer follows. Read it before writing a page.
 
 ## Sharing
 
@@ -239,7 +239,7 @@ Pages are not published online. Users export a page from its **Export** button, 
 
 ## Starter template
 
-Start from the closest of the eighteen designed templates in `~/.nexgile/docs/artifact-templates/` (dashboards: `dashboard-analytics.html`, `dashboard-executive.html`, `dashboard-operations.html`; `kpi-cards.html`; the rest are listed in the artifacts guide under "Design styles and templates"). Each is built on a design style and `kit:ui.css` and keeps the page contract in light and dark at phone and desktop width; replace its content with the request's, as the artifacts guide says. To feed a page from its data store, add the bridge snippet above and render from the snapshot.
+Start from the closest of the eighteen designed templates in `~/.nexgile-opencode/docs/artifact-templates/` (dashboards: `dashboard-analytics.html`, `dashboard-executive.html`, `dashboard-operations.html`; `kpi-cards.html`; the rest are listed in the artifacts guide under "Design styles and templates"). Each is built on a design style and `kit:ui.css` and keeps the page contract in light and dark at phone and desktop width; replace its content with the request's, as the artifacts guide says. To feed a page from its data store, add the bridge snippet above and render from the snapshot.
 
 ## Recipes
 

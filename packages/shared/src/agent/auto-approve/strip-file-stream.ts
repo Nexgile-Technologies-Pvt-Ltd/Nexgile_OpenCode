@@ -7,7 +7,7 @@
  * relative, symlinks, 8.3 short names) still ends in the real filename; this one
  * does not. So a comparison that does not strip it lets one extra character
  * walk a write straight past a guard: `*.env` stopped matching, and so did the
- * hard deny on `~/.nexgile/permissions.json`.
+ * hard deny on `~/.nexgile-opencode/permissions.json`.
  *
  * Only the LAST segment is examined, and a drive specifier is left alone: in
  * `C:/repo/.env::$DATA` the drive colon must survive and the stream colon must

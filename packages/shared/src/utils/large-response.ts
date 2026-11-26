@@ -139,7 +139,7 @@ export function tokenLimitFor(contextWindow: number | undefined): number {
 
 /**
  * The app's own guides are read whole: the artifacts guide, a type's guide (`create_artifact` with
- * only a type) and the other bundled docs (`~/.nexgile/docs/…`). They are instructions, so a
+ * only a type) and the other bundled docs (`~/.nexgile-opencode/docs/…`). They are instructions, so a
  * summary of one drops the rules the model was sent to read (the design guide is ~13k tokens, over
  * the 12k cap). They get a larger cap, still bounded by the model's window.
  */

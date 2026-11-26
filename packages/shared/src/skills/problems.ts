@@ -5,7 +5,7 @@
  * the one place a person sees them.
  *
  * The folders are the ones `loadAllSkills` reads: enabled plugins, global (`~/.agents/skills`, then
- * `~/.nexgile/skills`), the workspace's `skills`, and the folder's `.agents/skills`, then
+ * `~/.nexgile-opencode/skills`), the workspace's `skills`, and the folder's `.agents/skills`, then
  * `.nexgile/skills` (trusted folders only, NAM-06).
  */
 

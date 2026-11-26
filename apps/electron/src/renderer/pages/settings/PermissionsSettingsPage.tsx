@@ -2,10 +2,10 @@
  * PermissionsSettingsPage
  *
  * Unified workspace permission defaults and rules, plus clearly scoped application settings.
- * Shows both default patterns (from ~/.nexgile/permissions/default.json)
+ * Shows both default patterns (from ~/.nexgile-opencode/permissions/default.json)
  * and custom workspace additions (from workspace permissions.json).
  *
- * Default patterns can be edited by the user in ~/.nexgile/permissions/default.json.
+ * Default patterns can be edited by the user in ~/.nexgile-opencode/permissions/default.json.
  * Custom patterns can be edited via workspace permissions.json file.
  */
 
@@ -67,7 +67,7 @@ function PermissionScopeSummary({ scope, workspaceName }: { scope: 'workspace' |
 }
 
 /**
- * Build default permissions data from ~/.nexgile/permissions/default.json.
+ * Build default permissions data from ~/.nexgile-opencode/permissions/default.json.
  * These are the Explore mode patterns that can be customized by the user.
  * Patterns can include comments which are displayed in the table.
  *
@@ -175,7 +175,7 @@ export default function PermissionsSettingsPage() {
   const [defaultPermissionsPath, setDefaultPermissionsPath] = useState<string | null>(null)
   const [customConfig, setCustomConfig] = useState<PermissionsConfigFile | null>(null)
 
-  // Build default permissions data from ~/.nexgile/permissions/default.json
+  // Build default permissions data from ~/.nexgile-opencode/permissions/default.json
   const defaultPermissionsData = useMemo(() => buildDefaultPermissionsData(defaultConfig), [defaultConfig])
 
   // Fallback labels for custom permissions (translated)

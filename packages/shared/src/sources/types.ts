@@ -5,7 +5,7 @@
  * They replace the old "connections" concept with a more flexible, folder-based architecture.
  *
  * File structure:
- * ~/.nexgile/workspaces/{workspaceId}/sources/{sourceSlug}/
+ * ~/.nexgile-opencode/workspaces/{workspaceId}/sources/{sourceSlug}/
  *   ├── config.json   - Source settings
  *   └── guide.md      - Usage guidelines + cached data (in YAML frontmatter)
  */
@@ -520,7 +520,7 @@ export interface FolderSourceConfig {
   // Claude Code MCP server (~/.claude.json) this source is synced from (#65)
   claudeCode?: string;
 
-  // mcp.json server this source is built from (#69): the user file (~/.nexgile/mcp.json) or the
+  // mcp.json server this source is built from (#69): the user file (~/.nexgile-opencode/mcp.json) or the
   // workspace file ({workspace}/mcp.json). Edit the file to change it; removing the entry removes the source.
   mcpJson?: { scope: 'user' | 'workspace'; name: string; disabled?: boolean };
 
@@ -572,7 +572,7 @@ export interface LoadedSource {
   /** Absolute path to source folder (for resolving relative icon paths) */
   folderPath: string;
 
-  /** Absolute path to workspace folder (e.g., ~/.nexgile/workspaces/xxx) */
+  /** Absolute path to workspace folder (e.g., ~/.nexgile-opencode/workspaces/xxx) */
   workspaceRootPath: string;
 
   /**

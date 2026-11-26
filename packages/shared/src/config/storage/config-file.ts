@@ -226,7 +226,7 @@ export function syncConfigDefaults(): void {
 }
 
 /**
- * Load config defaults from ~/.nexgile/config-defaults.json
+ * Load config defaults from ~/.nexgile-opencode/config-defaults.json
  * This file is synced from bundled assets on every launch.
  */
 export function loadConfigDefaults(): ConfigDefaults {
@@ -315,7 +315,7 @@ export function ensureConfigDir(): void {
   // Snapshot an existing config.json (dated, keep last 3) before anything can
   // mutate or — in a failure path — overwrite the workspace registry.
   backupConfigFile();
-  // Initialize bundled docs (creates ~/.nexgile/docs/ with sources.md, agents.md, permissions.md)
+  // Initialize bundled docs (creates ~/.nexgile-opencode/docs/ with sources.md, agents.md, permissions.md)
   initializeDocs();
 
   // Initialize config defaults
@@ -424,7 +424,7 @@ export async function clearAllConfig(): Promise<void> {
 export const TOOL_ICONS_DIR_NAME = 'tool-icons';
 
 /**
- * Returns the path to the tool-icons directory: ~/.nexgile/tool-icons/
+ * Returns the path to the tool-icons directory: ~/.nexgile-opencode/tool-icons/
  */
 export function getToolIconsDir(): string {
   return join(CONFIG_DIR, TOOL_ICONS_DIR_NAME);

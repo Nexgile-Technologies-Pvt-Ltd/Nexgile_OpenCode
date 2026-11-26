@@ -87,7 +87,7 @@ function detectInstance(): void {
     process.env.NEXGILE_INSTANCE_NUMBER = instanceNum;
     process.env.NEXGILE_VITE_PORT = `${instanceNum}173`;
     process.env.NEXGILE_APP_NAME = `Craft Agents [${instanceNum}]`;
-    process.env.NEXGILE_CONFIG_DIR = join(process.env.HOME || "", `.nexgile-${instanceNum}`);
+    process.env.NEXGILE_CONFIG_DIR = join(process.env.HOME || "", `.nexgile-opencode-${instanceNum}`);
     process.env.NEXGILE_DEEPLINK_SCHEME = `nexgilecode${instanceNum}`;
     console.log(`🔢 Instance ${instanceNum} detected: port=${process.env.NEXGILE_VITE_PORT}, config=${process.env.NEXGILE_CONFIG_DIR}`);
   }

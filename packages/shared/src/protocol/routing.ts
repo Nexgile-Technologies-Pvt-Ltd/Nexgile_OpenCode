@@ -757,7 +757,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   // steeringDocs — writes .nexgile/steering on the workspace's server (E6-2)
   RPC_CHANNELS.steeringDocs.GENERATE,
 
-  // customAgents — .nexgile/agents and ~/.nexgile/agents on the workspace's server (E9-7)
+  // customAgents — .nexgile/agents and ~/.nexgile-opencode/agents on the workspace's server (E9-7)
   RPC_CHANNELS.customAgents.LIST,
   RPC_CHANNELS.customAgents.CREATE,
   RPC_CHANNELS.customAgents.SET_DEFAULT,

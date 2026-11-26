@@ -1,6 +1,6 @@
 /**
  * Live updates for skill folders (SKL-10): watches the global skill folders (`~/.agents/skills`,
- * `~/.nexgile/skills`) and, for each folder whose skills were listed, its `.agents/skills` and
+ * `~/.nexgile-opencode/skills`) and, for each folder whose skills were listed, its `.agents/skills` and
  * `.nexgile/skills`, and tells that workspace's clients when a skill there changes, as the Coding
  * Agent's SkillsManager does. The workspace's own `skills/` folder is watched by ConfigWatcher.
  *

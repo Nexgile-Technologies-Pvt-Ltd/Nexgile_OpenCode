@@ -79,7 +79,7 @@ export async function checkMermaid(source: string): Promise<ArtifactContentCheck
     if (isUndrawnMermaidType(code)) {
       return { ok: false, message: `The app does not draw this Mermaid diagram type (${message.split('\n')[0]?.trim()}). It draws flowchart (graph), sequenceDiagram, stateDiagram-v2, classDiagram, erDiagram and xychart-beta: use one of those (a schedule as a flowchart LR of phases with dates in the labels).` }
     }
-    return { ok: false, message: `The Mermaid diagram does not parse: ${message.split('\n')[0]?.trim() || 'unknown error'}. Check it with mermaid_validate and the syntax in ~/.nexgile/docs/mermaid.md.` }
+    return { ok: false, message: `The Mermaid diagram does not parse: ${message.split('\n')[0]?.trim() || 'unknown error'}. Check it with mermaid_validate and the syntax in ~/.nexgile-opencode/docs/mermaid.md.` }
   }
 }
 
@@ -90,14 +90,14 @@ export function checkDataArtifact(content: string): ArtifactContentCheck {
     raw = JSON.parse(content)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    return { ok: false, message: `The data artifact is not valid JSON: ${message}. Write it in the format in ~/.nexgile/docs/artifact-types/data.md.` }
+    return { ok: false, message: `The data artifact is not valid JSON: ${message}. Write it in the format in ~/.nexgile-opencode/docs/artifact-types/data.md.` }
   }
   try {
     compileDataArtifact(raw)
     return { ok: true }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    return { ok: false, message: `The data artifact does not compile: ${message}. See the format in ~/.nexgile/docs/artifact-types/data.md.` }
+    return { ok: false, message: `The data artifact does not compile: ${message}. See the format in ~/.nexgile-opencode/docs/artifact-types/data.md.` }
   }
 }
 
@@ -105,7 +105,7 @@ export function checkDataArtifact(content: string): ArtifactContentCheck {
 export function checkSheetArtifact(content: string): ArtifactContentCheck {
   const parsed = parseSheetContent(content)
   if (!parsed.ok) {
-    return { ok: false, message: `The sheet is not in the sheet format: ${parsed.error}. See ~/.nexgile/docs/artifact-types/sheet.md.` }
+    return { ok: false, message: `The sheet is not in the sheet format: ${parsed.error}. See ~/.nexgile-opencode/docs/artifact-types/sheet.md.` }
   }
   for (const sheet of parsed.content.sheets) {
     for (const [key, cell] of Object.entries(sheet.cells)) {
@@ -122,13 +122,13 @@ export function checkSheetArtifact(content: string): ArtifactContentCheck {
 /** Reads a `design` artifact; one that does not read comes back with the problem. */
 export function checkDesignArtifact(content: string): ArtifactContentCheck {
   const parsed = parseDesignContent(content)
-  return parsed.ok ? { ok: true } : { ok: false, message: `The design is not in the design format: ${parsed.error}. See ~/.nexgile/docs/artifact-types/design.md.` }
+  return parsed.ok ? { ok: true } : { ok: false, message: `The design is not in the design format: ${parsed.error}. See ~/.nexgile-opencode/docs/artifact-types/design.md.` }
 }
 
 /** Reads a `whiteboard` artifact (either form the guide gives); one that does not read comes back with the problem. */
 export function checkWhiteboardArtifact(content: string): ArtifactContentCheck {
   const parsed = parseWhiteboardContent(content)
-  return parsed.ok ? { ok: true } : { ok: false, message: `The board is not in the whiteboard format: ${parsed.error}. See ~/.nexgile/docs/artifact-types/whiteboard.md.` }
+  return parsed.ok ? { ok: true } : { ok: false, message: `The board is not in the whiteboard format: ${parsed.error}. See ~/.nexgile-opencode/docs/artifact-types/whiteboard.md.` }
 }
 
 export async function validateArtifactContent(type: ArtifactType, content: string): Promise<ArtifactContentCheck> {

@@ -2,7 +2,7 @@
  * The designed templates (ART-53, #290): eighteen finished pages in twelve categories, each built on
  * a design style (`design-styles.ts`) and the kit's components (`kit:ui.css`). The files live in
  * `apps/electron/resources/docs/artifact-templates/<id>.html` and are synced to
- * `~/.nexgile/docs/artifact-templates/` with the other docs.
+ * `~/.nexgile-opencode/docs/artifact-templates/` with the other docs.
  *
  * The agent gets a template's source from `create_artifact { type: "html", template: "<id>" }` and
  * re-does its content (and, when it fits the subject better, its style). The gallery's template
@@ -121,7 +121,7 @@ export function designTemplatesBriefMarkdown(): string {
   return ['| Template | Use it for | Layout |', '| --- | --- | --- |', ...rows].join('\n')
 }
 
-/** Where the catalog file lives beside the templates (`~/.nexgile/docs/artifact-templates/catalog.json`). */
+/** Where the catalog file lives beside the templates (`~/.nexgile-opencode/docs/artifact-templates/catalog.json`). */
 export const DESIGN_TEMPLATES_CATALOG_FILE = 'artifact-templates/catalog.json'
 
 /**

@@ -6,7 +6,7 @@ A screen is not a design: an app screen, a settings page, a website or landing-p
 
 ## Content format
 
-Design JSON, the same shape as the app's `design` block (full reference in `~/.nexgile/docs/slides-and-designs.md`): a `title` and `frames`, each frame with a `name`, a `preset` (`mobile` 390 × 844, `desktop` 1440 × 900, `social-square` 1080 × 1080 …) or `width` and `height`, and positioned `elements` (`text`, `shape`, `image`, `chart`, `table`) in px from the frame's top-left corner.
+Design JSON, the same shape as the app's `design` block (full reference in `~/.nexgile-opencode/docs/slides-and-designs.md`): a `title` and `frames`, each frame with a `name`, a `preset` (`mobile` 390 × 844, `desktop` 1440 × 900, `social-square` 1080 × 1080 …) or `width` and `height`, and positioned `elements` (`text`, `shape`, `image`, `chart`, `table`) in px from the frame's top-left corner.
 
 Give every frame an `id` (letters, digits, `-` and `_`, unique in the design: `post-1`, `checkout`) and name the elements you will change later (`"name": "headline"`). A frame without an `id` is `frame-1`, `frame-2` … by its place. At most 50 frames; HTML is refused.
 

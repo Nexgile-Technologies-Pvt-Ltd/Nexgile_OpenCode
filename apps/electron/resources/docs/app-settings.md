@@ -1,6 +1,6 @@
 # App Settings and Preferences
 
-App-wide settings live in `~/.nexgile/config.json`. Personal preferences live in `~/.nexgile/preferences.json`. Both are edited from **Settings**; edit the files directly only when the app is closed or when asked by the agent.
+App-wide settings live in `~/.nexgile-opencode/config.json`. Personal preferences live in `~/.nexgile-opencode/preferences.json`. Both are edited from **Settings**; edit the files directly only when the app is closed or when asked by the agent.
 
 ## config.json
 
@@ -68,7 +68,7 @@ $env:NEXGILE_VERSION = "0.15.7"; irm https://code.nexgile.com/install-app.ps1 | 
 
 ## Preferences
 
-`~/.nexgile/preferences.json` holds details that help the agent personalize its answers:
+`~/.nexgile-opencode/preferences.json` holds details that help the agent personalize its answers:
 
 ```json
 {

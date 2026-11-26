@@ -5,8 +5,8 @@
  * Light mode is default, with optional dark mode overrides.
  *
  * Storage locations:
- * - App override:   ~/.nexgile/theme.json
- * - Preset themes:  ~/.nexgile/themes/*.json
+ * - App override:   ~/.nexgile-opencode/theme.json
+ * - Preset themes:  ~/.nexgile-opencode/themes/*.json
  */
 
 import {

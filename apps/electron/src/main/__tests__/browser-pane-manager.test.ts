@@ -2770,7 +2770,7 @@ function writeAppConfig(extra: Record<string, unknown> = {}): void {
   nodeFs.writeFileSync(nodePath.join(dir, 'config.json'), JSON.stringify({ workspaces: [], activeWorkspaceId: null, activeSessionId: null, ...extra }))
 }
 
-// Never written into a real ~/.nexgile: these run only with the test preload's config dir.
+// Never written into a real ~/.nexgile-opencode: these run only with the test preload's config dir.
 describe.skipIf(!throwawayConfigDir)('BrowserPaneManager and the project .nexgile/browser.json', () => {
   let manager: InstanceType<typeof BrowserPaneManager>
   let folder: string

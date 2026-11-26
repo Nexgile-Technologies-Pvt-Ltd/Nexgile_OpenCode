@@ -6,7 +6,7 @@
  *
  *   seed   — NEXGILE_CONFIG_DIR=<home>/.craft-agent: writes data with the real
  *            storage code, the way a pre-rename install laid it out.
- *   verify — default config dir (<home>/.nexgile): runs the migration, then
+ *   verify — default config dir (<home>/.nexgile-opencode): runs the migration, then
  *            reads everything back through the same storage code.
  *
  * Prints one JSON line with the results.

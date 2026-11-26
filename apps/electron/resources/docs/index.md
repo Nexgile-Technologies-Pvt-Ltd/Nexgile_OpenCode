@@ -1,6 +1,6 @@
 # Nexgile Code Documentation
 
-Nexgile Code is a desktop app for working with an AI agent across your files, tools and data sources. These pages ship with the app, so they work offline. The app keeps a copy in `~/.nexgile/docs/`, and the agent reads the same files when it needs product guidance.
+Nexgile Code is a desktop app for working with an AI agent across your files, tools and data sources. These pages ship with the app, so they work offline. The app keeps a copy in `~/.nexgile-opencode/docs/`, and the agent reads the same files when it needs product guidance.
 
 ## Getting around
 
@@ -47,8 +47,8 @@ Nexgile Code is a desktop app for working with an AI agent across your files, to
 
 | Path | Contents |
 |---|---|
-| `~/.nexgile/config.json` | App settings, LLM connections, workspace list |
-| `~/.nexgile/preferences.json` | Your name, timezone, language and other personal preferences |
-| `~/.nexgile/workspaces/<workspace>/` | A workspace: sources, skills, sessions, statuses, labels, automations |
-| `~/.nexgile/docs/` | These docs (rewritten from the app bundle on every launch) |
-| `~/.nexgile/themes/` | Preset themes |
+| `~/.nexgile-opencode/config.json` | App settings, LLM connections, workspace list |
+| `~/.nexgile-opencode/preferences.json` | Your name, timezone, language and other personal preferences |
+| `~/.nexgile-opencode/workspaces/<workspace>/` | A workspace: sources, skills, sessions, statuses, labels, automations |
+| `~/.nexgile-opencode/docs/` | These docs (rewritten from the app bundle on every launch) |
+| `~/.nexgile-opencode/themes/` | Preset themes |

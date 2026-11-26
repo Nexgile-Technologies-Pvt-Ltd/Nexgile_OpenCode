@@ -3,7 +3,7 @@
  *
  * CRUD operations for workspaces.
  * Workspaces can be stored anywhere on disk via rootPath.
- * Default location: ~/.nexgile/workspaces/
+ * Default location: ~/.nexgile-opencode/workspaces/
  */
 
 import {
@@ -22,7 +22,7 @@ import { randomUUID } from 'crypto';
 import { expandPath, toPortablePath } from '../utils/paths.ts';
 import { WORKSPACE_DATA_DIR } from '../utils/workspace-slug.ts';
 import { atomicWriteFileSync, readJsonFileSync } from '../utils/files.ts';
-import { CONFIG_DIR, DEFAULT_CONFIG_DIR_NAME } from '../config/paths.ts';
+import { CONFIG_DIR, PREVIOUS_CONFIG_DIR_NAME } from '../config/paths.ts';
 import { getDefaultStatusConfig, saveStatusConfig, ensureDefaultIconFiles } from '../statuses/storage.ts';
 import { getDefaultLabelConfig, saveLabelConfig } from '../labels/storage.ts';
 import { loadConfigDefaults } from '../config/storage.ts';
@@ -38,9 +38,11 @@ import type {
 const DEFAULT_WORKSPACES_DIR = join(CONFIG_DIR, 'workspaces');
 
 // One-time migration: upstream v0.13.5 always stored workspaces in the default
-// config dir (<home>/<DEFAULT_CONFIG_DIR_NAME>/workspaces) even when the config-dir
-// env override was set. Copy on first access so the workspace list survives.
-const LEGACY_WORKSPACES_DIR = join(homedir(), DEFAULT_CONFIG_DIR_NAME, 'workspaces');
+// config dir (then <home>/<PREVIOUS_CONFIG_DIR_NAME>/workspaces) even when the config-dir
+// env override was set. Copy on first access so the workspace list survives. This
+// names the old default on purpose: the current one (~/.nexgile-opencode) is never
+// where that version wrote.
+const LEGACY_WORKSPACES_DIR = join(homedir(), PREVIOUS_CONFIG_DIR_NAME, 'workspaces');
 function migrateWorkspacesIfNeeded(): void {
   if (DEFAULT_WORKSPACES_DIR === LEGACY_WORKSPACES_DIR) return;
   if (existsSync(DEFAULT_WORKSPACES_DIR) || !existsSync(LEGACY_WORKSPACES_DIR)) return;
@@ -56,7 +58,7 @@ function migrateWorkspacesIfNeeded(): void {
 // ============================================================
 
 /**
- * Get the default workspaces directory (~/.nexgile/workspaces/)
+ * Get the default workspaces directory (~/.nexgile-opencode/workspaces/)
  */
 export function getDefaultWorkspacesDir(): string {
   return DEFAULT_WORKSPACES_DIR;
@@ -304,7 +306,7 @@ export function generateSlug(name: string): string {
  * E.g., "my-workspace", "my-workspace-2", "my-workspace-3", ...
  *
  * @param name - Display name to derive the slug from
- * @param baseDir - Parent directory where workspace folders live (e.g., ~/.nexgile/workspaces/)
+ * @param baseDir - Parent directory where workspace folders live (e.g., ~/.nexgile-opencode/workspaces/)
  * @returns Full path to a unique, non-existing folder
  */
 export function generateUniqueWorkspacePath(name: string, baseDir: string): string {
@@ -441,7 +443,7 @@ export function renameWorkspaceFolder(rootPath: string, newName: string): boolea
 
 /**
  * Discover workspace folders in the default location that have valid config.json
- * Returns paths to valid workspaces found in ~/.nexgile/workspaces/
+ * Returns paths to valid workspaces found in ~/.nexgile-opencode/workspaces/
  */
 export function discoverWorkspacesInDefaultLocation(): string[] {
   const discovered: string[] = [];

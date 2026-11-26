@@ -9,7 +9,7 @@
  * - the app's own folders: the workspace (session files, plans, data) and the
  *   config folder, plus the system temp folder (on Windows in its short and long names,
  *   and the user's temp folder `%LOCALAPPDATA%\Temp`), and for reads ~/.agents/skills,
- *   the app docs (~/.nexgile/docs) and the files the app ships for its modes
+ *   the app docs (~/.nexgile-opencode/docs) and the files the app ships for its modes
  *   (the Mermaid runtime, the spec audit script).
  *
  * Outside them:
@@ -156,7 +156,7 @@ export function isInFolderScope(absPath: string, access: ScopeAccess, ctx: Folde
   // Reads: only the user's own files are confined; system folders stay readable.
   const home = normalizeFolderPath(homedir());
   if (!isPathInside(home, target)) return true;
-  // Shared skills, and the app docs the system prompt points to (~/.nexgile/docs)
+  // Shared skills, and the app docs the system prompt points to (~/.nexgile-opencode/docs)
   const readable = [resolve(homedir(), '.agents', 'skills'), resolve(homedir(), DEFAULT_CONFIG_DIR_NAME, 'docs')];
   if (readable.some(folder => isPathInside(normalizeFolderPath(folder), target))) return true;
   // The files the app ships for its modes to use (the Mermaid runtime Code Architect copies)

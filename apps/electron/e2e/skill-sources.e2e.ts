@@ -62,7 +62,7 @@ test('SKL-06: subfolder skills wait for their files, organisation skills sync, b
   mkdirSync(join(project, 'apps', 'api'), { recursive: true })
   writeFileSync(join(project, 'apps', 'web', 'src', 'page.tsx'), 'export const Page = () => null\n')
   writeFileSync(join(project, 'apps', 'api', 'server.ts'), 'export const server = 1\n')
-  // A skill of yours named as a built-in one: ~/.nexgile/skills/wcag-audit
+  // A skill of yours named as a built-in one: ~/.nexgile-opencode/skills/wcag-audit
   writeSkill(join(profile.configDir, 'skills'), 'wcag-audit', 'Our own accessibility checklist.')
   const org = makeOrgRepository(profile.home)
 

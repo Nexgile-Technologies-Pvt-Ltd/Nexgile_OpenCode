@@ -34,7 +34,7 @@ function guidePath(slug: string): string {
 }
 
 function browserDocPath(): string {
-  return resolve(join(process.env.NEXGILE_CONFIG_DIR || join(homedir(), '.nexgile'), 'docs', 'browser-tools.md'));
+  return resolve(join(process.env.NEXGILE_CONFIG_DIR || join(homedir(), '.nexgile-opencode'), 'docs', 'browser-tools.md'));
 }
 
 /** `path` as Bash takes it: on Windows (Git Bash) with forward slashes, since a bare `\` escapes what follows. */

@@ -1,12 +1,12 @@
 # HTML artifacts (`html`)
 
-An `html` artifact is a page: a report, a comparison, an explainer, a small tool, a tracker, a dashboard drawn by hand. It runs in a sandboxed frame with no network, follows the reader's light or dark theme, and must work at phone width. The artifacts guide (`~/.nexgile/docs/artifacts.md`) has the rest: the design guide, the process, the kit.
+An `html` artifact is a page: a report, a comparison, an explainer, a small tool, a tracker, a dashboard drawn by hand. It runs in a sandboxed frame with no network, follows the reader's light or dark theme, and must work at phone width. The artifacts guide (`~/.nexgile-opencode/docs/artifacts.md`) has the rest: the design guide, the process, the kit.
 
 ## Content format
 
 One complete, standalone HTML document with its CSS and JavaScript inline. Libraries and fonts come from the bundled kit (`kit:` addresses); images are `data:` URIs. At most 5 MB.
 
-A page that needs data that changes (a live dashboard, a tracker fed by a schedule) reads it from the page's data store through the data bridge described in `~/.nexgile/docs/pages.md`.
+A page that needs data that changes (a live dashboard, a tracker fed by a schedule) reads it from the page's data store through the data bridge described in `~/.nexgile-opencode/docs/pages.md`.
 
 ## Rules
 

@@ -13,11 +13,11 @@
  * tool's files are never changed.
  *
  * Targets (project / `--user`):
- * - rules → `.nexgile/steering/` / `~/.nexgile/steering/` (steering files; the tool's front
+ * - rules → `.nexgile/steering/` / `~/.nexgile-opencode/steering/` (steering files; the tool's front
  *   matter becomes `inclusion`);
- * - skills → `.nexgile/skills/` / `~/.nexgile/skills/` (NAM-06);
+ * - skills → `.nexgile/skills/` / `~/.nexgile-opencode/skills/` (NAM-06);
  * - commands → `.nexgile/commands/` / the global commands folder;
- * - agents → `.nexgile/agents/` / `~/.nexgile/agents/` (Markdown or JSON, kept as is);
+ * - agents → `.nexgile/agents/` / `~/.nexgile-opencode/agents/` (Markdown or JSON, kept as is);
  * - MCP servers → `.nexgile/mcp.json` / the user mcp.json, written turned off (`"disabled": true`,
  *   as the Coding Agent writes them), so none runs until the user turns it on.
  *

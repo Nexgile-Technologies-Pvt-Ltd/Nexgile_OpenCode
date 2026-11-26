@@ -930,7 +930,7 @@ export interface ElectronAPI {
   /** Install anyway ('accept') or decline a Claude Code item held for a security review (#66) */
   reviewClaudeCodeSyncItem(workspaceId: string, key: string, decision: 'accept' | 'decline', contentHash: string): Promise<ClaudeCodeSyncStatus>
   onClaudeCodeSyncChanged(callback: (workspaceId: string, status: ClaudeCodeSyncStatus) => void): () => void
-  // Custom agents (E9-7): built-in, user (~/.nexgile/agents) and workspace (.nexgile/agents)
+  // Custom agents (E9-7): built-in, user (~/.nexgile-opencode/agents) and workspace (.nexgile/agents)
   listCustomAgents(workspaceId: string, workingDirectory?: string): Promise<CustomAgentsListing>
   createCustomAgent(workspaceId: string, workingDirectory: string | undefined, input: NewCustomAgentInput): Promise<string>
   setDefaultCustomAgent(workspaceId: string, agentId: string): Promise<void>

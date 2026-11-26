@@ -14,7 +14,7 @@
  *              scoreAutoMatch); otherwise listed so the model can load it
  *
  * `#steering` (or `[steering:*]`) lists every steering file with its path.
- * The global `~/.nexgile/AGENTS.md` and the project root's AGENTS.md are always
+ * The global `~/.nexgile-opencode/AGENTS.md` and the project root's AGENTS.md are always
  * included; an AGENTS.md in a subfolder is included when a file below that
  * subfolder is involved.
  *
@@ -537,7 +537,7 @@ export function buildSteeringContext(input: SteeringTurnInput): SteeringTurnResu
   if (refs.listAll && files.length > 0) {
     listing = `<steering_files requested="true">\nAll steering files (workspace files override global ones with the same name). Read one with the Read tool when it is relevant; the user references one with #name.\n${files.map(formatListingLine).join('\n')}\n</steering_files>`;
   } else if (refs.listAll) {
-    listing = '<steering_files requested="true">\nThere are no steering files yet. They live in .nexgile/steering/ (workspace) and ~/.nexgile/steering/ (global).\n</steering_files>';
+    listing = '<steering_files requested="true">\nThere are no steering files yet. They live in .nexgile/steering/ (workspace) and ~/.nexgile-opencode/steering/ (global).\n</steering_files>';
   } else {
     const available = files.filter(f => !includedPaths.has(resolve(f.path)));
     if (available.length > 0) {

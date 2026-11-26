@@ -26,6 +26,7 @@ test.describe('first launch', () => {
 
     // State goes to NEXGILE_CONFIG_DIR, never to a default or upstream folder in the home directory.
     await expect.poll(() => existsSync(join(profile.configDir, 'config.json'))).toBe(true)
+    expect(existsSync(join(profile.home, '.nexgile-opencode'))).toBe(false)
     expect(existsSync(join(profile.home, '.nexgile'))).toBe(false)
     expect(existsSync(join(profile.home, '.craft-agent'))).toBe(false)
 

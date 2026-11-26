@@ -105,7 +105,7 @@ A folder you open is **untrusted** until you trust it. In an untrusted folder:
 - project skills (`.agents/skills`), project context files (`AGENTS.md`, `CLAUDE.md`) and the project's `.nexgile/` steering, hooks and agents are not loaded;
 - the chat shows a banner with **Trust folder**.
 
-Trust a folder from the banner, or under **Settings → Permissions → Trusted folders** (add or remove). The list is saved in `trusted-folders.json` in the config folder (`~/.nexgile`). The agent can never edit that file; changing it always asks.
+Trust a folder from the banner, or under **Settings → Permissions → Trusted folders** (add or remove). The list is saved in `trusted-folders.json` in the config folder (`~/.nexgile-opencode`). The agent can never edit that file; changing it always asks.
 
 ## Folder confinement
 
@@ -122,8 +122,8 @@ Explore is a read-only permission level that blocks potentially destructive oper
 Custom permission rules let you allow specific operations that would otherwise be blocked.
 
 Permission files are located at:
-- Workspace: `~/.nexgile/workspaces/{slug}/permissions.json`
-- Source: `~/.nexgile/workspaces/{slug}/sources/{source}/permissions.json`
+- Workspace: `~/.nexgile-opencode/workspaces/{slug}/permissions.json`
+- Source: `~/.nexgile-opencode/workspaces/{slug}/sources/{source}/permissions.json`
 
 ## Auto-Scoping for Source Permissions
 
@@ -160,7 +160,7 @@ The system converts it to `mcp__<sourceSlug>__.*list` internally. This means:
   ],
   "allowedWritePaths": [
     "/tmp/**",
-    "~/.nexgile/**"
+    "~/.nexgile-opencode/**"
   ],
   "blockedCommandHints": [
     {
@@ -256,7 +256,7 @@ Glob patterns for directories where writes are allowed. Applies in **Explore** a
 {
   "allowedWritePaths": [
     "/tmp/**",
-    "~/.nexgile/**",
+    "~/.nexgile-opencode/**",
     "/path/to/project/output/**"
   ]
 }

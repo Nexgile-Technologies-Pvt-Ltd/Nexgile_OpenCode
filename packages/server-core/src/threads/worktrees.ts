@@ -4,7 +4,7 @@
  * A thread that changes code in a git repository works in a worktree of its own, on a branch of
  * its own, so threads never change each other's files or the person's checkout:
  *
- *   ~/.nexgile/worktrees/thread-<repo>-<thread8>/     the thread's worktree
+ *   ~/.nexgile-opencode/worktrees/thread-<repo>-<thread8>/     the thread's worktree
  *     on nexgile/thread-<project8>/<slug>             its branch, from the base branch
  *
  * - The base is the repository's default branch (`origin/HEAD`, fetched first when the network
@@ -139,9 +139,9 @@ interface WorktreeEntry {
 }
 
 export interface ThreadWorktreesOptions {
-  /** Where thread worktrees go: `~/.nexgile/worktrees` by default. */
+  /** Where thread worktrees go: `~/.nexgile-opencode/worktrees` by default. */
   base?: string
-  /** Where threads' hook folders go: `~/.nexgile/thread-hooks` by default. */
+  /** Where threads' hook folders go: `~/.nexgile-opencode/thread-hooks` by default. */
   hooksBase?: string
   /** Max Worktrees per repository (20). */
   maxPerRepo?: number
@@ -414,7 +414,7 @@ export class ThreadWorktrees {
 
   // ─── The commit trailer ───────────────────────────────────────────────────
 
-  /** One thread's hook folder: `~/.nexgile/thread-hooks/<thread8>/`. */
+  /** One thread's hook folder: `~/.nexgile-opencode/thread-hooks/<thread8>/`. */
   hooksDir(threadId: string): string {
     return join(this.hooksBase, threadIdKey(threadId))
   }

@@ -337,7 +337,7 @@ export { isIconUrl } from '../utils/icon.ts';
 
 /**
  * Load complete source with all files
- * @param workspaceRootPath - Absolute path to workspace folder (e.g., ~/.nexgile/workspaces/xxx)
+ * @param workspaceRootPath - Absolute path to workspace folder (e.g., ~/.nexgile-opencode/workspaces/xxx)
  * @param sourceSlug - Source folder name
  */
 export function loadSource(workspaceRootPath: string, sourceSlug: string): LoadedSource | null {
@@ -567,7 +567,7 @@ export async function createSource(
   }
 
   // Create guide.md with skeleton template
-  // (bundled guides removed - service-specific guidance lives in ~/.nexgile/docs/source-guides.md)
+  // (bundled guides removed - service-specific guidance lives in ~/.nexgile-opencode/docs/source-guides.md)
   const guideContent = `# ${input.name}
 
 ## Guidelines

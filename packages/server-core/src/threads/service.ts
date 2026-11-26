@@ -130,7 +130,7 @@ export interface ThreadsServiceHost {
   workspaceRoots?: () => string[]
   /** The `threads.*` settings as they are now. */
   settings?: () => ThreadsSettings
-  /** THR-05: where thread worktrees go (tests); default `~/.nexgile/worktrees`. */
+  /** THR-05: where thread worktrees go (tests); default `~/.nexgile-opencode/worktrees`. */
   worktrees?: ThreadWorktrees
   /** THR-14: the desktop app's dev-server host, which runs threads' apps (absent or null: none here). */
   devServers?: () => DevServerHost | null

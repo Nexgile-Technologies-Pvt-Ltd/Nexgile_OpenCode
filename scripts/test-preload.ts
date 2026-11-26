@@ -3,7 +3,7 @@
  *
  * Points the app's config directory at a fresh temporary folder for the whole
  * run. Without this, the suite reads and writes the developer's real
- * `~/.nexgile` (config.json, backups, workspaces, logs), and tests that resolve
+ * `~/.nexgile-opencode` (config.json, backups, workspaces, logs), and tests that resolve
  * LLM connections pass or fail depending on what that person has configured.
  *
  * It must run before anything imports `packages/shared/src/config/paths.ts`,

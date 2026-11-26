@@ -10,7 +10,7 @@
  *   carries its tool's badge and is never deleted from here.
  *
  * Platform translation: the VS Code "workspace" is this chat's working folder ("Folder", NAM-05),
- * whose `.nexgile/commands/` holds its commands. Global commands live in `~/.nexgile/commands/`.
+ * whose `.nexgile/commands/` holds its commands. Global commands live in `~/.nexgile-opencode/commands/`.
  */
 
 import * as React from 'react'

@@ -1,7 +1,7 @@
 /**
  * mcp.json files and install links (#69, KR-110 / KR-116).
  *
- * KR-110: servers in the user's mcp.json (~/.nexgile/mcp.json) and the workspace's mcp.json
+ * KR-110: servers in the user's mcp.json (~/.nexgile-opencode/mcp.json) and the workspace's mcp.json
  * (Kiro / Claude Code format) become workspace sources and follow edits while the app runs;
  * "Edit Global MCP" / "Open Workspace MCP Config" in the command palette open them in the
  * editor (creating them when missing).

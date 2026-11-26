@@ -112,7 +112,7 @@ function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string 
     const p = mapPath(dir);
     if (under(p, '/tmp')) args.push('--ro-bind-try', p, p);
   }
-  // Mounts apply in order, so go from shallow to deep: hiding ~/.nexgile and then
+  // Mounts apply in order, so go from shallow to deep: hiding ~/.nexgile-opencode and then
   // binding the session folder inside it works, and so does binding the home
   // folder as the working directory and then hiding ~/.ssh inside it.
   type Mount = { path: string; rank: number; args: string[] };

@@ -1,5 +1,5 @@
 /**
- * AgentsSettingsPage — Settings → Agents: the person's own agents (`~/.nexgile/agents`, for every
+ * AgentsSettingsPage — Settings → Agents: the person's own agents (`~/.nexgile-opencode/agents`, for every
  * workspace, and the folder's `.nexgile/agents`), each opened as its file, "New agent", and the
  * agent new chats start with (KR-28).
  *

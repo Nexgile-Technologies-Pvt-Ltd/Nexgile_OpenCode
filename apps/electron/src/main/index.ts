@@ -1,4 +1,4 @@
-// Copy the pre-rename config dir (~/.craft-agent -> ~/.nexgile) and Electron
+// Copy the earlier config dir (~/.nexgile or ~/.craft-agent -> ~/.nexgile-opencode) and Electron
 // userData dir (@craft-agent/electron -> @nexgile/electron) before any other
 // module reads or creates them. Must stay the first import.
 import { legacyConfigMigrationResult, legacyUserDataMigrationResult } from './legacy-config-migration'
@@ -524,10 +524,10 @@ app.whenReady().then(async () => {
   // Ensure default permissions file exists (copies bundled default.json on first run)
   ensureDefaultPermissions()
 
-  // Seed tool icons to ~/.nexgile/tool-icons/ (copies bundled SVGs on first run)
+  // Seed tool icons to ~/.nexgile-opencode/tool-icons/ (copies bundled SVGs on first run)
   ensureToolIcons()
 
-  // Seed preset themes to ~/.nexgile/themes/ (copies bundled theme JSONs on first run)
+  // Seed preset themes to ~/.nexgile-opencode/themes/ (copies bundled theme JSONs on first run)
   ensurePresetThemes()
 
   // Register thumbnail:// protocol handler (scheme was registered earlier, before app.whenReady)

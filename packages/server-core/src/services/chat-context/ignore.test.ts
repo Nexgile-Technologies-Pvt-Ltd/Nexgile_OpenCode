@@ -263,7 +263,7 @@ describe('#codebase with rules the index does not know (global file, agentIgnore
     // Stands in for a global-file rule: the index itself only reads .gitignore / .nexgileignore.
     const ignore: ContextIgnore = {
       active: true,
-      check: path => (path.endsWith('app.ts') ? { relativePath: 'src/app.ts', pattern: 'app.ts', source: '~/.nexgile/nexgileignore' } : null),
+      check: path => (path.endsWith('app.ts') ? { relativePath: 'src/app.ts', pattern: 'app.ts', source: '~/.nexgile-opencode/nexgileignore' } : null),
       checkRead(path) { return this.check(path, false) },
       withRoot() { return this },
     }

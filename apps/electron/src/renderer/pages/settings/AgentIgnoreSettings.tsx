@@ -4,7 +4,7 @@
  * Settings for the agent ignore files, shown on the Permissions page:
  * - the ignore file names the agent honours in the project root
  *   (`agentIgnoreFiles`, default `.nexgileignore`), with add / remove;
- * - whether the global ignore file (`~/.nexgile/nexgileignore`) applies, and an
+ * - whether the global ignore file (`~/.nexgile-opencode/nexgileignore`) applies, and an
  *   editor for it (save, or open it in the default editor).
  */
 

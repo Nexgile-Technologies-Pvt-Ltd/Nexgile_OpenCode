@@ -1,6 +1,6 @@
 # Artifacts guide
 
-Read this before you make or change an artifact: a page, a doc, code, a diagram, a deck, a design, a sheet, a dashboard or a whiteboard. The rules here are why an artifact looks finished instead of generated. Each type has its own short guide (see [Types](#types)) and pages start from twelve design styles and eighteen designed templates (see [Design styles and templates](#design-styles-and-templates); the catalog is also `~/.nexgile/docs/artifact-templates/catalog.json`).
+Read this before you make or change an artifact: a page, a doc, code, a diagram, a deck, a design, a sheet, a dashboard or a whiteboard. The rules here are why an artifact looks finished instead of generated. Each type has its own short guide (see [Types](#types)) and pages start from twelve design styles and eighteen designed templates (see [Design styles and templates](#design-styles-and-templates); the catalog is also `~/.nexgile-opencode/docs/artifact-templates/catalog.json`).
 
 An artifact is kept in the app, outside the person's project folder, and opens in the app's viewer. It is private to this computer until the person exports it.
 
@@ -245,7 +245,7 @@ Load a library only when it does real work for the page; most pages need none. N
 
 The app draws its own artifacts (the paper around a doc, code, pictures, diagrams, the header and the states) from one token set, the `--art-*` tokens, in light and dark. The same names and values are in the kit as `kit:artifact-theme.css`, so a page can use them too.
 
-When a design system is in force (the folder's `.nexgile/design-system/`, its code's tokens, or the person's default; see `~/.nexgile/docs/design-systems.md`), its colours, fonts, radius and spacing are the page's tokens: use its names and values and add only what is missing.
+When a design system is in force (the folder's `.nexgile/design-system/`, its code's tokens, or the person's default; see `~/.nexgile-opencode/docs/design-systems.md`), its colours, fonts, radius and spacing are the page's tokens: use its names and values and add only what is missing.
 
 Otherwise a page takes one of two routes:
 
@@ -316,10 +316,10 @@ Pick the style for the subject and the reader, not the one used last and not the
 
 <!-- generated:styles:end -->
 
-**A template** is a complete page on a style, with real example content. Start from the one closest to the request: `create_artifact { type: "html", template: "<template>" }` returns its source (or read `~/.nexgile/docs/artifact-templates/<template>.html`). Keep its structure, components and rhythm; replace every word and number with the request's own; drop sections the request has no content for and add ones it needs. Change the style link when another style suits the subject better: the markup works on all twelve. Never ship a template's example content.
+**A template** is a complete page on a style, with real example content. Start from the one closest to the request: `create_artifact { type: "html", template: "<template>" }` returns its source (or read `~/.nexgile-opencode/docs/artifact-templates/<template>.html`). Keep its structure, components and rhythm; replace every word and number with the request's own; drop sections the request has no content for and add ones it needs. Change the style link when another style suits the subject better: the markup works on all twelve. Never ship a template's example content.
 
 <!-- generated:templates:start -->
-<!-- Written from @nexgile/shared/artifacts/design-templates (DESIGN_TEMPLATES), the files in ~/.nexgile/docs/artifact-templates/. Do not edit by hand: run `bun run scripts/sync-artifacts-guide.ts`. -->
+<!-- Written from @nexgile/shared/artifacts/design-templates (DESIGN_TEMPLATES), the files in ~/.nexgile-opencode/docs/artifact-templates/. Do not edit by hand: run `bun run scripts/sync-artifacts-guide.ts`. -->
 
 | Category | Template | Use it for | Shown in | Layout |
 | --- | --- | --- | --- | --- |
@@ -344,7 +344,7 @@ Pick the style for the subject and the reader, not the one used last and not the
 
 <!-- generated:templates:end -->
 
-The components (`kit:ui.css`, every class listed in `~/.nexgile/docs/artifact-types/html.md`): layout (`ui-container`, `ui-section`, `ui-grid` with `--cols`, `ui-grid-auto` with `--min`, `ui-split`, `ui-sidebar-layout`, `ui-stack`, `ui-row`), type (`ui-eyebrow`, `ui-display`, `ui-h1` … `ui-h4`, `ui-lead`, `ui-muted`, `ui-gradient-text`, `ui-highlight`, `ui-prose`), navigation and heroes (`ui-nav` with `--bar`, `--floating`, `--inverse`; `ui-hero` with `--center`, `--banner`, `--inverse`; `ui-hero-media`, `ui-hero-stats`), surfaces (`ui-card` with `--raised`, `--flat`, `--tinted`, `--well`, `--glass`, `--accent`, `--hero`), KPIs (`ui-kpis`, `ui-kpi` with `--accent`, `--tinted`, `--bar`, `--hero`, `--ring`; `ui-kpi-label`, `ui-kpi-value`, `ui-kpi-foot`, `ui-delta` with `data-trend` and `data-tone`, `ui-spark`, `ui-ring`, `ui-progress`, `ui-stat-band`, `ui-bars`), content (`ui-feature`, `ui-steps`, `ui-timeline`, `ui-roadmap`, `ui-pricing`, `ui-price-card`, `ui-checklist` and `--cons`, `ui-quote`, `ui-faq`, `ui-callout`), data (`ui-table-wrap`, `ui-table`, `ui-chart`, `ui-legend`, `ui-figure`) and controls (`ui-btn` with `--primary`, `--soft`, `--ghost`, `--inverse`, `--sm`; `ui-badge` with `data-tone`; `ui-chip`, `ui-icon`, `ui-avatar`). Charts in the templates are drawn by a small inline script from a JSON block (`<div class="ui-chart" data-chart><script type="application/json">{…}</script></div>`, types `bar`, `line`, `area`, `donut`): copy the script with the template and change only the JSON. Forms, choices, feedback and overlays have their own classes too: see the next section.
+The components (`kit:ui.css`, every class listed in `~/.nexgile-opencode/docs/artifact-types/html.md`): layout (`ui-container`, `ui-section`, `ui-grid` with `--cols`, `ui-grid-auto` with `--min`, `ui-split`, `ui-sidebar-layout`, `ui-stack`, `ui-row`), type (`ui-eyebrow`, `ui-display`, `ui-h1` … `ui-h4`, `ui-lead`, `ui-muted`, `ui-gradient-text`, `ui-highlight`, `ui-prose`), navigation and heroes (`ui-nav` with `--bar`, `--floating`, `--inverse`; `ui-hero` with `--center`, `--banner`, `--inverse`; `ui-hero-media`, `ui-hero-stats`), surfaces (`ui-card` with `--raised`, `--flat`, `--tinted`, `--well`, `--glass`, `--accent`, `--hero`), KPIs (`ui-kpis`, `ui-kpi` with `--accent`, `--tinted`, `--bar`, `--hero`, `--ring`; `ui-kpi-label`, `ui-kpi-value`, `ui-kpi-foot`, `ui-delta` with `data-trend` and `data-tone`, `ui-spark`, `ui-ring`, `ui-progress`, `ui-stat-band`, `ui-bars`), content (`ui-feature`, `ui-steps`, `ui-timeline`, `ui-roadmap`, `ui-pricing`, `ui-price-card`, `ui-checklist` and `--cons`, `ui-quote`, `ui-faq`, `ui-callout`), data (`ui-table-wrap`, `ui-table`, `ui-chart`, `ui-legend`, `ui-figure`) and controls (`ui-btn` with `--primary`, `--soft`, `--ghost`, `--inverse`, `--sm`; `ui-badge` with `data-tone`; `ui-chip`, `ui-icon`, `ui-avatar`). Charts in the templates are drawn by a small inline script from a JSON block (`<div class="ui-chart" data-chart><script type="application/json">{…}</script></div>`, types `bar`, `line`, `area`, `donut`): copy the script with the template and change only the JSON. Forms, choices, feedback and overlays have their own classes too: see the next section.
 
 ## Forms, interaction and icons
 
@@ -389,21 +389,21 @@ Each type has a guide with its content format, its rules and three good examples
 
 | Type | Guide |
 | --- | --- |
-| `doc` | `~/.nexgile/docs/artifact-types/doc.md` |
-| `code` | `~/.nexgile/docs/artifact-types/code.md` |
-| `html` | `~/.nexgile/docs/artifact-types/html.md` |
-| `svg` | `~/.nexgile/docs/artifact-types/svg.md` |
-| `mermaid` | `~/.nexgile/docs/artifact-types/mermaid.md` |
-| `slides` | `~/.nexgile/docs/artifact-types/slides.md` |
-| `design` | `~/.nexgile/docs/artifact-types/design.md` |
-| `sheet` | `~/.nexgile/docs/artifact-types/sheet.md` |
-| `data` | `~/.nexgile/docs/artifact-types/data.md` |
-| `whiteboard` | `~/.nexgile/docs/artifact-types/whiteboard.md` |
-| `app` | `~/.nexgile/docs/artifact-types/app.md` |
+| `doc` | `~/.nexgile-opencode/docs/artifact-types/doc.md` |
+| `code` | `~/.nexgile-opencode/docs/artifact-types/code.md` |
+| `html` | `~/.nexgile-opencode/docs/artifact-types/html.md` |
+| `svg` | `~/.nexgile-opencode/docs/artifact-types/svg.md` |
+| `mermaid` | `~/.nexgile-opencode/docs/artifact-types/mermaid.md` |
+| `slides` | `~/.nexgile-opencode/docs/artifact-types/slides.md` |
+| `design` | `~/.nexgile-opencode/docs/artifact-types/design.md` |
+| `sheet` | `~/.nexgile-opencode/docs/artifact-types/sheet.md` |
+| `data` | `~/.nexgile-opencode/docs/artifact-types/data.md` |
+| `whiteboard` | `~/.nexgile-opencode/docs/artifact-types/whiteboard.md` |
+| `app` | `~/.nexgile-opencode/docs/artifact-types/app.md` |
 
 **UI Designer mode** makes its design of a screen or component as one `html` artifact (several options are several artifacts), never as a file: it writes nothing in your folder or the chat's own folder. It reads the check in each save's result and makes one fix pass, and each change you ask for is a new version of the same artifact. To keep a copy in your folder, open the artifact full page, open its **Export** menu and choose **Save to folder…**, then **HTML page, works offline**. Chats from before this change keep their previews as files, with their **Preview** button.
 
-Until the artifact tools are available in a session, an `html` artifact is made with the Pages tools (`create_page`, `update_page`): read `~/.nexgile/docs/pages.md` for the data bridge, grants and scheduled refresh, and this guide for everything about how the page looks.
+Until the artifact tools are available in a session, an `html` artifact is made with the Pages tools (`create_page`, `update_page`): read `~/.nexgile-opencode/docs/pages.md` for the data bridge, grants and scheduled refresh, and this guide for everything about how the page looks.
 
 ## Opening a delivered file
 

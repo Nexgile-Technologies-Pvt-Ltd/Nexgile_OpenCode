@@ -1,7 +1,7 @@
 /**
  * The starter apps (ART-72, #314): five finished `app` artifacts the agent starts from, as the designed
  * templates are for `html` pages (`design-templates.ts`). Each is one TSX module in
- * `apps/electron/resources/docs/artifact-templates/<id>.tsx`, synced to `~/.nexgile/docs/` with the
+ * `apps/electron/resources/docs/artifact-templates/<id>.tsx`, synced to `~/.nexgile-opencode/docs/` with the
  * other docs, and listed in `artifact-templates/catalog.json` under `apps`.
  *
  * `create_artifact { type: "app", template: "<id>" }` returns a starter's source; the agent keeps its
