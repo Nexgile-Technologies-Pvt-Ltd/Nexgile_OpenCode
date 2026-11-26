@@ -226,9 +226,22 @@ describe('fonts and pages', () => {
   it('prints one page a slide, the page the slide size, loading nothing', () => {
     const canvas = compileCanvasSpec(DECK, 'slides')
     const html = buildCanvasPrintHtml(canvas)
-    expect(html.match(/<section>/g)).toHaveLength(3)
+    expect(html.match(/<section class="f0">/g)).toHaveLength(3)
     expect(html).toContain('@page{size:13.333in 7.500in;margin:0}')
+    expect(html.match(/@page f\d/g)).toHaveLength(1)
     expect(html).toContain("default-src 'none'; img-src data:")
     expect(html).not.toContain('<script')
+  })
+
+  it("prints a design's frames each on a page its own size", () => {
+    const canvas = compileCanvasSpec({ title: 'Book swap', frames: [
+      { id: 'poster', width: 1240, height: 1754, elements: [{ type: 'text', x: 80, y: 80, w: 800, h: 120, text: 'Book Swap' }] },
+      { id: 'square', preset: 'social-square', elements: [{ type: 'text', x: 80, y: 80, w: 800, h: 120, text: 'Book Swap' }] },
+      { id: 'poster-2', width: 1240, height: 1754, elements: [] },
+    ] }, 'design')
+    const html = buildCanvasPrintHtml(canvas)
+    expect(html).toContain('@page f0{size:12.917in 18.271in;margin:0}section.f0{page:f0;width:12.917in;height:18.271in}')
+    expect(html).toContain('@page f1{size:11.250in 11.250in;margin:0}section.f1{page:f1;width:11.250in;height:11.250in}')
+    expect(html.match(/<section class="f\d">/g)).toEqual(['<section class="f0">', '<section class="f1">', '<section class="f0">'])
   })
 })

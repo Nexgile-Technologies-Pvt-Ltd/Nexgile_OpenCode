@@ -10,6 +10,7 @@ import {
   formatCellValue,
   parseSheetContent,
   parseTsv,
+  sheetFormulaErrors,
   pasteTsv,
   rangeToTsv,
   sheetToCsv,
@@ -197,4 +198,28 @@ describe('the sheet content check', () => {
   function content(): SheetContent {
     return { sheets: [{ name: 'Budget', cells: { A1: { v: 1 }, A2: { f: 'A1*2' } } }] }
   }
+})
+
+describe('sheetFormulaErrors', () => {
+  const sheet = (cells: Record<string, unknown>, more: Array<{ name: string; cells: Record<string, unknown> }> = []) => {
+    const parsed = parseSheetContent({ sheets: [{ name: 'Budget', cells }, ...more] })
+    if (!parsed.ok) throw new Error(parsed.error)
+    return parsed.content
+  }
+
+  it('is undefined when every formula computes, and ignores #N/A', () => {
+    expect(sheetFormulaErrors(sheet({ A1: { v: 2 }, A2: { f: 'A1*3' }, A3: { f: '#N/A' } }))).toBeUndefined()
+  })
+
+  it('names the cell where an error starts, not the cells it spreads to, ranges included', () => {
+    const text = sheetFormulaErrors(sheet({ A1: { v: 'Fixed' }, A2: { v: 4 }, B1: { f: 'A1/A2' }, B2: { f: 'A2*2' }, B3: { f: 'SUM(B1:B2)' }, B4: { f: 'B3+1' } }))
+    expect(text).toBe('Formula errors: B1 =A1/A2 shows #VALUE! (text where a number is needed). 3 cells show an error in all. Fix the formula or the cells it names, so the sheet shows numbers, not errors.')
+  })
+
+  it('reports a missing reference, a division by zero and an unknown function, with the sheet name when there are several', () => {
+    const text = sheetFormulaErrors(sheet({ A1: { v: 0 }, B1: { f: 'Other!A1/A1' }, B2: { f: 'NOPE(1)' }, B3: { f: 'Missing!A1' } }, [{ name: 'Other', cells: { A1: { v: 5 } } }]))!
+    expect(text).toContain('Budget!B1 =Other!A1/A1 shows #DIV/0! (a division by an empty or zero cell)')
+    expect(text).toContain('Budget!B2 =NOPE(1) shows #NAME? (a function the sheet does not know)')
+    expect(text).toContain('Budget!B3 =Missing!A1 shows #REF! (a cell or sheet that is not there)')
+  })
 })

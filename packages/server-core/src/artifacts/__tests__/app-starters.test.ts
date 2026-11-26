@@ -30,6 +30,7 @@ type Page = import('playwright').Page
 const REPO = path.join(import.meta.dir, '..', '..', '..', '..', '..')
 const DOCS = path.join(REPO, 'apps', 'electron', 'resources', 'docs')
 const TYPES = path.join(REPO, 'apps', 'electron', 'resources', 'artifact-kit', 'app', 'nexgile-ui.d.ts')
+const HOOK_TYPES = path.join(REPO, 'apps', 'electron', 'resources', 'artifact-kit', 'app', 'nexgile-artifact.d.ts')
 const SHOTS = process.env.NEXGILE_APP_STARTER_SHOTS
 const WIDTHS = [390, 1280] as const
 const THEMES = ['light', 'dark'] as const
@@ -96,7 +97,7 @@ describe('the starter apps (ART-72)', () => {
     }
   })
 
-  it('type-check against kit:app/nexgile-ui.d.ts', () => {
+  it('type-check against kit:app/nexgile-ui.d.ts and kit:app/nexgile-artifact.d.ts', () => {
     const files = APP_STARTERS.map(starter => path.join(DOCS, ...appStarterFile(starter.id).split('/')))
     const options: ts.CompilerOptions = {
       jsx: ts.JsxEmit.ReactJSX,
@@ -109,7 +110,7 @@ describe('the starter apps (ART-72)', () => {
       skipLibCheck: true,
       types: [],
       baseUrl: REPO,
-      paths: { '@nexgile/ui': [TYPES] },
+      paths: { '@nexgile/ui': [TYPES], '@nexgile/artifact': [HOOK_TYPES] },
     }
     const host = ts.createCompilerHost(options)
     const program = ts.createProgram(files, options, host)
@@ -184,11 +185,12 @@ describe('the app guide\'s first example (ART-72)', () => {
 })
 
 /** Opens a starter's built page at 1280 px for an interaction test; null when no Chromium. */
-async function open(id: string): Promise<{ page: Page; errors: string[]; close: () => Promise<void> } | null> {
+async function open(id: string, options: { rows?: boolean } = {}): Promise<{ page: Page; errors: string[]; close: () => Promise<void> } | null> {
   const html = await builtPage(sourceOf(id))
   if (!browser) return null
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, offline: true })
   const page = await context.newPage()
+  if (options.rows) await page.evaluate(ROWS_BRIDGE)
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   page.on('console', message => {
@@ -219,30 +221,58 @@ describe('the starter apps work when used (ART-72)', () => {
     }
   }, 60_000)
 
-  it('tool-tracker: the add dialog checks its title, adds the item, search and the status filter narrow the table', async () => {
-    const app = await open('tool-tracker')
+  it('tool-tracker: the add dialog checks its title; the first item replaces the examples and is kept in rows; status, search, filter and remove work', async () => {
+    const app = await open('tool-tracker', { rows: true })
     if (!app) return
     const { page } = app
     try {
       const rows = page.locator('tbody tr')
-      const before = await rows.count()
+      expect(await rows.count()).toBe(5)
+      expect(await page.getByRole('combobox', { name: 'Status of Book the venue' }).isDisabled()).toBe(true)
+      const addItem = async (title: string) => {
+        await page.getByRole('button', { name: 'Add item' }).first().click()
+        const dialog = page.getByRole('dialog')
+        await dialog.getByRole('textbox', { name: 'Title' }).fill(title)
+        await dialog.getByRole('button', { name: 'Add item' }).click()
+        expect(await settled(() => page.getByRole('dialog').count(), 0)).toBe(0)
+      }
       await page.getByRole('button', { name: 'Add item' }).first().click()
       const dialog = page.getByRole('dialog')
       await dialog.getByRole('button', { name: 'Add item' }).click()
       expect(await dialog.getByText('Give the item a title.').count()).toBe(1)
-      await dialog.getByRole('textbox', { name: 'Title' }).fill('Write the release notes')
-      await dialog.getByRole('button', { name: 'Add item' }).click()
-      expect(await page.getByRole('dialog').count()).toBe(0)
-      expect(await rows.count()).toBe(before + 1)
+      await dialog.getByRole('button', { name: 'Cancel' }).click()
+      await addItem('Write the release notes')
+      expect(await settled(() => rows.count(), 1)).toBe(1)
+      await addItem('Plan the retro')
+      expect(await settled(() => rows.count(), 2)).toBe(2)
+      const saved = await page.evaluate(() => (globalThis as unknown as { nexgile: { db: { list(name: string): Promise<{ data: { title: string } }[]> } } }).nexgile.db.list('items'))
+      expect(saved.map(row => row.data.title)).toEqual(['Write the release notes', 'Plan the retro'])
+      expect(await page.getByText('What you add is kept with this tracker.').count()).toBe(1)
+      await page.getByRole('combobox', { name: 'Status of Plan the retro' }).selectOption('done')
       await page.getByRole('searchbox', { name: 'Search' }).fill('release notes')
-      expect(await rows.count()).toBe(1)
+      expect(await settled(() => rows.count(), 1)).toBe(1)
       await page.getByRole('searchbox', { name: 'Search' }).fill('no item has this')
       expect(await page.getByText('Nothing matches').count()).toBe(1)
       await page.getByRole('searchbox', { name: 'Search' }).fill('')
       await page.getByRole('combobox', { name: 'Status', exact: true }).selectOption('done')
-      const done = await rows.count()
-      expect(done).toBeGreaterThan(0)
-      expect(done).toBeLessThan(before + 1)
+      expect(await settled(() => rows.count(), 1)).toBe(1)
+      await page.getByRole('combobox', { name: 'Status', exact: true }).selectOption('all')
+      await page.getByRole('button', { name: 'Remove Write the release notes' }).click()
+      expect(await settled(() => rows.count(), 1)).toBe(1)
+      expect(app.errors).toEqual([])
+    } finally {
+      await app.close()
+    }
+  }, 60_000)
+
+  it('tool-tracker without a viewer (an export): the examples show, adding is off and the page says why', async () => {
+    const app = await open('tool-tracker')
+    if (!app) return
+    const { page } = app
+    try {
+      expect(await page.locator('tbody tr').count()).toBe(5)
+      expect(await page.getByRole('button', { name: 'Add item' }).first().isDisabled()).toBe(true)
+      expect(await page.getByText('This copy is read-only. Open the tracker in the app to add items.').count()).toBe(1)
       expect(app.errors).toEqual([])
     } finally {
       await app.close()
@@ -325,3 +355,61 @@ describe('the starter apps work when used (ART-72)', () => {
     }
   }, 60_000)
 })
+
+/**
+ * An in-memory `window.nexgile.db`, the viewer's rows bridge as the hooks call it: `watch` draws the
+ * rows now and after every write, `add` answers `{ id }`.
+ */
+const ROWS_BRIDGE = `(() => {
+  const collections = {}
+  const watchers = {}
+  let next = 0
+  const rows = name => (collections[name] = collections[name] || [])
+  const draw = name => (watchers[name] || []).forEach(fn => fn(rows(name).map(row => ({ ...row, data: { ...row.data } }))))
+  window.nexgile = {
+    db: {
+      watch: async (name, fn) => {
+        (watchers[name] = watchers[name] || []).push(fn)
+        fn(rows(name).slice())
+        return () => { watchers[name] = watchers[name].filter(each => each !== fn) }
+      },
+      list: async name => rows(name).slice(),
+      get: async (name, id) => rows(name).find(row => row.id === id) || null,
+      add: async (name, data) => {
+        const row = { id: 'row-' + ++next, data, updatedAt: Date.now(), by: 'viewer' }
+        rows(name).push(row)
+        draw(name)
+        return { id: row.id }
+      },
+      set: async (name, id, data) => {
+        const found = rows(name).find(row => row.id === id)
+        if (found) found.data = data
+        else rows(name).push({ id, data, updatedAt: Date.now(), by: 'viewer' })
+        draw(name)
+        return true
+      },
+      update: async (name, id, fields) => {
+        const found = rows(name).find(row => row.id === id)
+        if (!found) return false
+        found.data = { ...found.data, ...fields }
+        draw(name)
+        return true
+      },
+      delete: async (name, id) => {
+        collections[name] = rows(name).filter(row => row.id !== id)
+        draw(name)
+        return true
+      },
+    },
+  }
+})()`
+
+/** `read()` once it answers `want`, or its last answer after 5 s (so the assertion shows it). */
+async function settled<T>(read: () => Promise<T>, want: T): Promise<T> {
+  const end = Date.now() + 5_000
+  for (;;) {
+    const value = await read()
+    if (value === want || Date.now() > end) return value
+    await new Promise(resolve => setTimeout(resolve, 50))
+  }
+}

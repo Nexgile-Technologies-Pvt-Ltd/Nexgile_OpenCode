@@ -25,6 +25,7 @@ import {
 } from '@nexgile/shared/artifacts/render-check'
 import type { ArtifactCheckPass } from '@nexgile/shared/artifacts/fix-passes'
 import { recordArtifactRenderCheck } from '@nexgile/shared/artifacts/store'
+import { parseSheetContent, sheetFormulaErrors } from '@nexgile/shared/artifact-types/sheet'
 
 /** The types the render check draws: everything the viewer draws as a picture (not doc or code). */
 export const RENDER_CHECKED_TYPES: ReadonlySet<ArtifactType> = new Set<ArtifactType>([
@@ -39,6 +40,17 @@ export const RENDER_CHECKED_TYPES: ReadonlySet<ArtifactType> = new Set<ArtifactT
   // ART-65: an app is drawn from its built page, as an html page is
   'app',
 ])
+
+/**
+ * A sheet's formulas that show an error, read from its content: the drawing shows `#VALUE!` in a
+ * cell as text, so nothing the renders measure would find it. Undefined when every formula computes.
+ */
+export function sheetFormulaFinding(content: string): RenderFinding | undefined {
+  const parsed = parseSheetContent(content)
+  if (!parsed.ok) return undefined
+  const text = sheetFormulaErrors(parsed.content)
+  return text ? { kind: 'formula', text } : undefined
+}
 
 export interface ArtifactRenderCheckRequest {
   type: ArtifactType

@@ -112,6 +112,7 @@
     "./memory": "./src/memory/index.ts",
     "./artifacts/design-guide": "./src/artifacts/design-guide.ts",
     "./artifacts/design-tokens": "./src/artifacts/design-tokens.ts",
+    "./artifacts/text-direction": "./src/artifacts/text-direction.ts",
     "./artifacts/design-samples": "./src/artifacts/design-samples.ts",
     "./artifacts/design-styles": "./src/artifacts/design-styles.ts",
     "./artifacts/design-templates": "./src/artifacts/design-templates.ts",

@@ -145,7 +145,7 @@ export function CanvasExportMenu({ canvas, images, frameIndex, variant = 'block'
           <Presentation />
           {t('canvas.downloadPptx')}
         </StyledDropdownMenuItem>
-        {slides && onSavePdf && (
+        {onSavePdf && (
           <StyledDropdownMenuItem onSelect={() => run(() => exportCanvasPdf(canvas, onSavePdf, images))}>
             <FileText />
             {t('canvas.downloadPdf')}

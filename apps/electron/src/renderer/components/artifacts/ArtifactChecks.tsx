@@ -94,14 +94,28 @@ function RenderSection({ workspaceId, artifactId, version, render }: { workspace
   )
 }
 
-export function ArtifactChecks({ workspaceId = '', artifactId = '', version }: { workspaceId?: string; artifactId?: string; version?: ArtifactVersion }) {
+/**
+ * Why a version has no check: a document or code is never drawn, so nothing will look at it; a
+ * version the person wrote is not looked at either (the render check runs after the agent's
+ * writes); otherwise its check has not come in yet.
+ */
+export function noChecksReason(type: string | undefined, version: ArtifactVersion | undefined): 'notDrawn' | 'byYou' | 'pending' {
+  if (type === 'doc' || type === 'code') return 'notDrawn'
+  if (version?.author === 'user') return 'byYou'
+  return 'pending'
+}
+
+export function ArtifactChecks({ workspaceId = '', artifactId = '', type, version }: { workspaceId?: string; artifactId?: string; type?: string; version?: ArtifactVersion }) {
   const { t } = useTranslation()
   if (!version?.check) {
+    const reason = noChecksReason(type, version)
     return (
-      <div className="pane-empty gap-1" data-testid="artifact-checks-empty">
+      <div className="pane-empty gap-1" data-testid="artifact-checks-empty" data-reason={reason}>
         <ScanLine className="size-6 text-tertiary" aria-hidden />
-        <span className="text-label font-medium text-foreground">{t('artifacts.viewer.noChecksTitle')}</span>
-        <span className="text-label-sm text-tertiary">{t('artifacts.viewer.noChecksDescription')}</span>
+        <span className="text-label font-medium text-foreground">{t(reason === 'pending' ? 'artifacts.viewer.noChecksTitle' : 'artifacts.viewer.noChecksNotDrawnTitle')}</span>
+        <span className="text-label-sm text-tertiary">
+          {t(reason === 'notDrawn' ? 'artifacts.viewer.noChecksNotDrawn' : reason === 'byYou' ? 'artifacts.viewer.noChecksByYou' : 'artifacts.viewer.noChecksDescription')}
+        </span>
       </div>
     )
   }

@@ -7,7 +7,7 @@ This guide covers the `slides` and `design` blocks: slide decks and design canva
 | Block | Best for | What the user can do |
 |-------|----------|----------------------|
 | **`slides`** | Presentations, briefings, pitch decks, lesson decks | Page through slides, view fullscreen with speaker notes, **Present** full-window, download as PowerPoint (.pptx), PDF (one page a slide), or a slide as PNG or SVG |
-| **`design`** | Posters, social images, banners, flyers, cards (a screen, mock-up or wireframe is an html page) | See every frame side by side, open a pan/zoom canvas, download frames as PNG or SVG, or all frames as a .pptx |
+| **`design`** | Posters, social images, banners, flyers, cards (a screen, mock-up or wireframe is an html page) | See every frame side by side, open a pan/zoom canvas, download frames as PNG or SVG, or all frames as a PDF (each page its frame's size, for printing) or a .pptx |
 
 Use these instead of HTML when the user asks for slides, a deck, a presentation, a poster, a social image, a banner or a flyer. The PowerPoint download has native, editable text boxes, shapes and tables; charts and images become pictures.
 

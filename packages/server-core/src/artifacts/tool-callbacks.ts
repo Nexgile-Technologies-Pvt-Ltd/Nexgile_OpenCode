@@ -51,7 +51,8 @@ import { commentReference } from '@nexgile/shared/artifacts/comments'
 import { contractCheckText, contractRefusalText, isBlockingFinding, lintAppContract, lintPageContract, templateTextFinding } from './contract-lint'
 import { getArtifactService, type ArtifactService, type ArtifactWorkspace } from './service'
 import { exportArtifact } from './export'
-import { RENDER_CHECKED_TYPES, runVersionRenderCheck, type ArtifactRenderChecker } from './render-check'
+import { RENDER_CHECKED_TYPES, runVersionRenderCheck, sheetFormulaFinding, type ArtifactRenderChecker } from './render-check'
+import type { RenderFinding } from '@nexgile/shared/artifacts/render-check'
 import { applyCanvasEdits, CANVAS_THEMES, CanvasEditError, checkDeck, compileCanvasSpec, deckCheckText, designCheckText, measureDesignCanvas } from '@nexgile/ui/canvas/deck-tools'
 import { dashboardBrandNote, deckThemeNote, designSystemGuide, lookUpArtifactDesignSystem, offSystemRenderFinding, withDesignSystemDashboardBrand, withDesignSystemDeckTheme } from './design-system'
 import type { DesignSystemLookup } from '@nexgile/shared/design-system'
@@ -536,6 +537,9 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
     }
     // ART-32: colours outside the design system in force, read from the content
     const offSystem = offSystemRenderFinding(config.type, text, designSystem())
+    // A sheet whose formulas show #VALUE!, #REF! … looks drawn and fine: its errors are read from its content
+    const formula = config.type === 'sheet' ? sheetFormulaFinding(text) : undefined
+    const extraFindings = [offSystem, formula].filter((finding): finding is RenderFinding => !!finding)
     const outcome = await runVersionRenderCheck({
       workspaceRootPath: deps.workspace.rootPath,
       id: config.id,
@@ -547,7 +551,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       seesImages: options.seesImages?.(),
       pass,
       ...(options.checker !== undefined ? { checker: options.checker } : {}),
-      ...(offSystem ? { extraFindings: [offSystem] } : {}),
+      ...(extraFindings.length > 0 ? { extraFindings } : {}),
     })
     return { renderCheck: outcome.text, findings: outcome.findings, ...(outcome.images.length > 0 ? { images: outcome.images } : {}) }
   }

@@ -112,11 +112,23 @@ export function buildCanvasPrintHtml(canvas: CompiledCanvas, images?: ImageDataM
   if (!first) throw new Error('Nothing to export: the canvas has no frames')
   const inches = (px: number) => `${(px / PX_PER_INCH).toFixed(3)}in`
   const opts = renderOptions(canvas, images)
+  // Each frame prints on a page its own size (a design's A4 poster beside its square social image):
+  // a named page per frame size, so a deck's slides share one
+  const sizes: string[] = []
+  const pageOf = (frame: CanvasFrame) => {
+    const size = `${inches(frame.width)} ${inches(frame.height)}`
+    if (!sizes.includes(size)) sizes.push(size)
+    return `f${sizes.indexOf(size)}`
+  }
   const pages = canvas.frames
-    .map(frame => `<section><img alt="" src="${svgDataUrl(renderFrameSvg(frame, opts))}"></section>`)
+    .map(frame => `<section class="${pageOf(frame)}"><img alt="" src="${svgDataUrl(renderFrameSvg(frame, opts))}"></section>`)
     .join('')
+  const pageRules = sizes.map((size, i) => {
+    const [width, height] = size.split(' ')
+    return `@page f${i}{size:${size};margin:0}section.f${i}{page:f${i};width:${width};height:${height}}`
+  }).join('')
   const title = canvas.title.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${title}</title><style>@page{size:${inches(first.width)} ${inches(first.height)};margin:0}html,body{margin:0;padding:0;background:#fff}section{width:${inches(first.width)};height:${inches(first.height)};page-break-after:always;break-after:page;overflow:hidden}section:last-child{page-break-after:auto;break-after:auto}img{display:block;width:100%;height:100%;object-fit:contain}</style></head><body>${pages}</body></html>`
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${title}</title><style>@page{size:${inches(first.width)} ${inches(first.height)};margin:0}html,body{margin:0;padding:0;background:#fff}section{page-break-after:always;break-after:page;overflow:hidden}section:last-child{page-break-after:auto;break-after:auto}${pageRules}img{display:block;width:100%;height:100%;object-fit:contain}</style></head><body>${pages}</body></html>`
 }
 
 /** Saves the canvas as a PDF, one page a frame, through the platform's printer. */

@@ -180,8 +180,9 @@ def cli() -> None:
 @click.option("--text", type=str, default=None, help="Direct text content (supports basic markdown).")
 @click.option("--title", type=str, default=None, help="Document title.")
 @click.option("--font-size", type=float, default=11, help="Base font size in points (default: 11).")
+@click.option("--rtl", is_flag=True, default=False, help="Right-to-left document (Arabic, Hebrew): paragraphs, runs and tables read from the right.")
 @click.option("-o", "--output", type=click.Path(), required=True, help="Output .docx file path.")
-def create(from_file: str | None, text: str | None, title: str | None, font_size: float, output: str) -> None:
+def create(from_file: str | None, text: str | None, title: str | None, font_size: float, output: str, rtl: bool = False) -> None:
     """Create a new Word document from text or markdown.
 
     Provide content via --from-file (reads a .txt/.md file) or --text (inline string).
@@ -207,12 +208,55 @@ def create(from_file: str | None, text: str | None, title: str | None, font_size
             content = text or ""
 
         markdown_to_docx(content, doc)
+        if rtl:
+            _make_rtl(doc)
 
         doc.save(output)
         click.echo(f"Document created: {output}", err=True)
     except Exception as e:
         click.echo(f"Error: {e}", err=True)
         sys.exit(1)
+
+
+def _make_rtl(doc) -> None:
+    """Every paragraph, run and table of `doc` reads from the right (w:bidi, w:rtl, w:bidiVisual)."""
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+
+    # Word refuses a file whose properties are out of the schema's order: each flag goes before
+    # the first of the elements the schema puts after it
+    after = {
+        "w:bidi": ["w:adjustRightInd", "w:snapToGrid", "w:spacing", "w:ind", "w:contextualSpacing", "w:mirrorIndents",
+                   "w:suppressOverlap", "w:jc", "w:textDirection", "w:textAlignment", "w:textboxTightWrap",
+                   "w:outlineLvl", "w:divId", "w:cnfStyle", "w:rPr", "w:sectPr", "w:pPrChange"],
+        "w:rtl": ["w:cs", "w:em", "w:lang", "w:eastAsianLayout", "w:specVanish", "w:oMath"],
+        "w:bidiVisual": ["w:tblStyleRowBandSize", "w:tblStyleColBandSize", "w:tblW", "w:jc", "w:tblCellSpacing",
+                         "w:tblInd", "w:tblBorders", "w:shd", "w:tblLayout", "w:tblCellMar", "w:tblLook",
+                         "w:tblCaption", "w:tblDescription"],
+    }
+
+    def flag(parent, tag: str) -> None:
+        if parent.find(qn(tag)) is not None:
+            return
+        element = OxmlElement(tag)
+        later = {qn(name) for name in after[tag]}
+        for index, child in enumerate(parent):
+            if child.tag in later:
+                parent.insert(index, element)
+                return
+        parent.append(element)
+
+    body = doc.element.body
+    for p in body.iter(qn("w:p")):
+        flag(p.get_or_add_pPr(), "w:bidi")
+        for r in p.iter(qn("w:r")):
+            flag(r.get_or_add_rPr(), "w:rtl")
+    for tbl in body.iter(qn("w:tbl")):
+        tblPr = tbl.find(qn("w:tblPr"))
+        if tblPr is None:
+            tblPr = OxmlElement("w:tblPr")
+            tbl.insert(0, tblPr)
+        flag(tblPr, "w:bidiVisual")
 
 
 @cli.command()

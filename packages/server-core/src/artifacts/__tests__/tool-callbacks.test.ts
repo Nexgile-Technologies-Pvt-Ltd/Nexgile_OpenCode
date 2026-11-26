@@ -1129,6 +1129,23 @@ describe('the render check of a visual artifact (ART-20)', () => {
     expect(saved.version.check?.left).toBeUndefined()
   })
 
+  it("a sheet whose formula shows #VALUE! gets a formula finding the drawing cannot see", async () => {
+    const renderCheck = { enabled: () => true, seesImages: () => false, checker: async () => ({ pictures, findings: [], ms: 3 }) }
+    const ctx = ctxFor(chat, { renderCheck })
+    const broken = JSON.stringify({ sheets: [{ name: 'Budget', cells: {
+      A1: { v: 'People' }, B1: { v: 12 }, A2: { v: 'Basis' }, B2: { v: 'Fixed' },
+      B3: { f: 'ROUND(B2/B1,2)' }, B4: { f: 'B3*2' }, B5: { f: 'B1*3' },
+    } }] })
+    const v1 = await raw(ctx, 'create_artifact', { type: 'sheet', name: 'Offsite budget', description: 'A budget.', icon: 'table', content: broken })
+    expect(v1.json.renderCheck).toContain('Formula errors: B3 =ROUND(B2/B1,2) shows #VALUE! (text where a number is needed). 2 cells show an error in all.')
+    const saved = await service.getVersion(workspace, v1.json.id, 1)
+    if ('error' in saved) throw new Error('unreadable')
+    expect(saved.version.check?.render?.findings.map(f => f.kind)).toEqual(['formula'])
+    const fixed = broken.replace('ROUND(B2/B1,2)', 'ROUND(B5/B1,2)')
+    const v2 = await raw(ctx, 'update_artifact', { id: v1.json.id, base: 1, content: fixed, changeNote: 'Fix the formula' })
+    expect(v2.json.renderCheck).not.toContain('Formula errors')
+  })
+
   it('a model that cannot see images gets the lint list and no pictures', async () => {
     const { renderCheck } = checking(() => [overflow], false)
     const v1 = await raw(ctxFor(chat, { renderCheck }), 'create_artifact', { type: 'html', name: 'Wide page', description: 'A wide page.', icon: 'page', content: wide })

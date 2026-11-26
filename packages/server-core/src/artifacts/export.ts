@@ -41,6 +41,7 @@ import {
 } from '@nexgile/shared/artifacts/export-formats'
 import { isExportFormatAllowed, type ArtifactsPolicyState } from '@nexgile/shared/artifacts/policy'
 import { isPageType } from '@nexgile/shared/artifacts/page-types'
+import { textDirection } from '@nexgile/shared/artifacts/text-direction'
 import type { KitReader } from '@nexgile/shared/artifacts/kit'
 import { checkArtifactVersionSecrets } from '@nexgile/shared/artifacts/secret-check'
 import { artifactProjectId } from '@nexgile/shared/artifacts/retention'
@@ -176,7 +177,8 @@ export async function exportDocDocx(markdown: string, options: { script?: string
     const source = join(dir, 'doc.md')
     const out = join(dir, 'doc.docx')
     await writeFile(source, markdown, 'utf8')
-    const result = await run(runtime.command, [...runtime.argsPrefix, script, 'create', '--from-file', source, '-o', out], options.timeoutMs ?? DOCX_TIMEOUT_MS)
+    const rtl = textDirection(markdown) === 'rtl' ? ['--rtl'] : []
+    const result = await run(runtime.command, [...runtime.argsPrefix, script, 'create', '--from-file', source, ...rtl, '-o', out], options.timeoutMs ?? DOCX_TIMEOUT_MS)
     if (result.code !== 0) throw new ArtifactExportError('failed', result.output.trim() || `docx_tool exited with ${result.code}`)
     return new Uint8Array(await readFile(out))
   } finally {

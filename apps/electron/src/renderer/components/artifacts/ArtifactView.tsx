@@ -817,7 +817,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   if (tab === 'checks') {
     tabContent = ChecksPanel && shown
       ? <ChecksPanel workspaceId={activeWorkspaceId ?? ''} artifact={config} version={shown.version} />
-      : <ArtifactChecks workspaceId={activeWorkspaceId ?? ''} artifactId={config.id} version={shown?.version} />
+      : <ArtifactChecks workspaceId={activeWorkspaceId ?? ''} artifactId={config.id} type={config.type} version={shown?.version} />
   } else if (tab === 'history') {
     tabContent = compare ? (
       <ArtifactCompare
