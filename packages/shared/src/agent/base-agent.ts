@@ -600,14 +600,20 @@ export abstract class BaseAgent implements AgentBackend {
   }
 
   /**
-   * Whether the session's model sees images (BRW-15): a custom endpoint's model can have image
-   * input off; every other provider's models are taken to see them.
+   * Whether the session's model sees images (BRW-15): the profile's "Supports images" wins, then a
+   * built-in provider's catalog (DeepSeek V4 Pro is text-only), then a custom endpoint's model
+   * setting; any other model is taken to see them. Browser screenshots and the artifact render
+   * check read this, so a text-only model is told it was not shown the pictures instead of being
+   * told they are attached (the Pi SDK drops them for such a model).
    */
   modelSeesImages(): boolean {
     try {
       const connection = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug) : null;
       if (!connection) return true;
       const id = this._model;
+      const profile = connection.modelSettings?.customModelInfo?.supportsImages;
+      if (typeof profile === 'boolean') return profile;
+      if (catalogModelSupportsImages(connection, id) === false) return false;
       const bare = id.startsWith('pi/') ? id.slice(3) : id;
       const listed = (model: string) => connection.models?.some(entry => (typeof entry === 'string' ? entry : entry.id) === model);
       return modelSupportsImages(connection, listed(id) ? id : bare);
@@ -624,20 +630,15 @@ export abstract class BaseAgent implements AgentBackend {
   computerUseModelSupport(): ComputerUseModelSupport {
     const id = this._model;
     const model = id.startsWith('pi/') ? id.slice(3) : id;
-    let info: { supportsImages?: boolean; supportsComputerUse?: boolean } | undefined;
-    let catalog: boolean | undefined;
+    let info: { supportsComputerUse?: boolean } | undefined;
     try {
       const connection = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug) : null;
       info = connection?.modelSettings?.customModelInfo;
-      // A built-in provider's catalog knows text-only models (DeepSeek V4 Pro); modelSeesImages assumes images there.
-      catalog = connection ? catalogModelSupportsImages(connection, id) : undefined;
     } catch {
       info = undefined;
-      catalog = undefined;
     }
     if (info?.supportsComputerUse === false) return { supported: false, model, reason: 'profile-off' };
-    const seesImages = typeof info?.supportsImages === 'boolean' ? info.supportsImages : catalog === false ? false : this.modelSeesImages();
-    return seesImages ? { supported: true, model } : { supported: false, model, reason: 'no-images' };
+    return this.modelSeesImages() ? { supported: true, model } : { supported: false, model, reason: 'no-images' };
   }
 
   /** The model, as a browser screenshot's result sees it (BRW-15). */

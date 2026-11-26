@@ -2,7 +2,8 @@
  * SheetGrid: the editable grid of a sheet artifact (ART-43, #276).
  *
  * Column letters, row numbers, frozen header rows, selection (click, drag, Shift+arrows),
- * typing, a formula bar, copy and paste of ranges as TSV, fill down (Ctrl/⌘+D), sort by
+ * typing, a formula bar, copy and paste of ranges as TSV, fill down (Ctrl/⌘+D), undo and redo
+ * (Ctrl/⌘+Z, Ctrl+Y or Ctrl/⌘+Shift+Z), sort by
  * column, number formats, sheet tabs, and rows rendered virtually so a 5,000-row sheet
  * scrolls without long tasks. Formulas compute with the shared engine
  * (`@nexgile/shared/artifact-types/sheet`).
@@ -55,6 +56,8 @@ const EXTRA_ROWS = 20
 const EXTRA_COLS = 4
 const MIN_COLS = 8
 const COMMIT_DEBOUNCE_MS = 400
+/** The grid's changes Undo can take back. */
+const UNDO_LIMIT = 100
 
 /** Every cell's classes; the rest are appended as plain strings (thousands of cells per frame). */
 const CELL_CLASS = 'absolute top-0 h-full truncate border-b border-r border-subtle px-1.5 text-[13px] leading-[25px]'
@@ -241,14 +244,51 @@ export function SheetGrid({
 
   // ── Editing ────────────────────────────────────────────────────────────────
 
-  const change = React.useCallback(
+  // Undo and redo (Ctrl/⌘+Z, Ctrl+Y or Ctrl/⌘+Shift+Z): the grid's own changes, at most UNDO_LIMIT,
+  // kept while the content is what the grid last gave (its saved version reads back the same) and
+  // dropped when other content arrives (the agent's version, another window's).
+  const undoStack = React.useRef<SheetContent[]>([])
+  const redoStack = React.useRef<SheetContent[]>([])
+  const emitted = React.useRef<SheetContent | null>(null)
+  if (emitted.current !== null && content !== emitted.current) {
+    if (JSON.stringify(content) === JSON.stringify(emitted.current)) {
+      emitted.current = content
+    } else {
+      undoStack.current = []
+      redoStack.current = []
+      emitted.current = null
+    }
+  }
+  const emit = React.useCallback(
     (next: SheetContent) => {
       if (!onChange) return
       dirty.current = true
+      emitted.current = next
       onChange(next)
     },
     [onChange],
   )
+  const change = React.useCallback(
+    (next: SheetContent) => {
+      if (!onChange || next === latest.current) return
+      undoStack.current = [...undoStack.current.slice(-(UNDO_LIMIT - 1)), latest.current]
+      redoStack.current = []
+      emit(next)
+    },
+    [onChange, emit],
+  )
+  const undo = React.useCallback(() => {
+    const previous = undoStack.current.pop()
+    if (!previous) return
+    redoStack.current.push(latest.current)
+    emit(previous)
+  }, [emit])
+  const redo = React.useCallback(() => {
+    const next = redoStack.current.pop()
+    if (!next) return
+    undoStack.current.push(latest.current)
+    emit(next)
+  }, [emit])
 
   const commitTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const scheduleCommit = React.useCallback(() => {
@@ -357,6 +397,14 @@ export function SheetGrid({
         if (readOnly) return
         e.preventDefault()
         return change(clearRange(content, activeIndex, selection))
+    }
+    if (mod && !readOnly && ((e.key.toLowerCase() === 'z' && e.shiftKey) || (e.key.toLowerCase() === 'y' && !e.shiftKey))) {
+      e.preventDefault()
+      return redo()
+    }
+    if (mod && !readOnly && e.key.toLowerCase() === 'z') {
+      e.preventDefault()
+      return undo()
     }
     if (mod && e.key.toLowerCase() === 'd' && !readOnly) {
       e.preventDefault()

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import {
+  initialWhiteboardView,
+  WHITEBOARD_READABLE_SCALE,
   applyWhiteboardEdits,
   autoLayout,
   createVersionDebouncer,
@@ -232,5 +234,22 @@ describe('version debounce', () => {
     d.cancel()
     d.flush()
     expect(saves).toEqual([3, 4])
+  })
+})
+
+describe('the view a board opens with', () => {
+  it('shows the whole board, centred, when it fits at a readable scale', () => {
+    const view = initialWhiteboardView({ x: -40, y: -40, w: 1000, h: 600 }, { w: 1100, h: 760 })
+    expect(view.scale).toBeCloseTo(1.1, 5)
+    expect(view.x).toBeCloseTo((1100 - 1000 * 1.1) / 2 + 40 * 1.1, 5)
+  })
+
+  it('opens a board too wide to read when fitted (four retro columns) at a readable scale, from its left edge', () => {
+    // 2360 × 608 fitted into a 1100 px area is 0.47: notes about 75 px wide with 6 px text
+    const view = initialWhiteboardView({ x: -40, y: -40, w: 2360, h: 608 }, { w: 1100, h: 760 })
+    expect(view.scale).toBe(WHITEBOARD_READABLE_SCALE)
+    expect(view.x).toBeCloseTo(40 * WHITEBOARD_READABLE_SCALE, 5)
+    // It fits down, so it is centred that way
+    expect(view.y).toBeCloseTo((760 - 608 * WHITEBOARD_READABLE_SCALE) / 2 + 40 * WHITEBOARD_READABLE_SCALE, 5)
   })
 })

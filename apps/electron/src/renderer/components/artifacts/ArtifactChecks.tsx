@@ -8,7 +8,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, CheckCircle2, ScanLine } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Loader2, ScanLine } from 'lucide-react'
 import type { ArtifactLintFinding, ArtifactRenderCheck, ArtifactRenderPicture, ArtifactVersion } from '@nexgile/core/types'
 
 /** A finding's area ("Themes") and what it says, split at its first colon. */
@@ -105,6 +105,41 @@ export function noChecksReason(type: string | undefined, version: ArtifactVersio
   return 'pending'
 }
 
+/**
+ * The person's own version has no render check until they run one (the check runs by itself after
+ * the agent's writes only). The result is recorded on the version and comes back as a `checked`
+ * change, which the viewer reads again.
+ */
+function RunCheckButton({ workspaceId, artifactId, version }: { workspaceId: string; artifactId: string; version: number }) {
+  const { t } = useTranslation()
+  const [state, setState] = React.useState<'idle' | 'running' | 'failed'>('idle')
+  const run = React.useCallback(async () => {
+    setState('running')
+    try {
+      const result = await window.electronAPI.runArtifactCheck(workspaceId, artifactId, version)
+      setState(result.ok ? 'idle' : 'failed')
+    } catch {
+      setState('failed')
+    }
+  }, [workspaceId, artifactId, version])
+  if (!workspaceId || !artifactId) return null
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <button
+        type="button"
+        data-testid="artifact-checks-run"
+        disabled={state === 'running'}
+        onClick={() => void run()}
+        className="mt-2 inline-flex h-7 items-center gap-1.5 rounded-md border border-subtle bg-background px-2.5 text-label-sm text-foreground hover:bg-foreground/5 disabled:opacity-60"
+      >
+        {state === 'running' ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <ScanLine className="size-3.5" aria-hidden />}
+        {t(state === 'running' ? 'artifacts.checks.running' : 'artifacts.checks.run')}
+      </button>
+      {state === 'failed' && <span className="text-label-sm text-warning" role="status">{t('artifacts.checks.runFailed')}</span>}
+    </div>
+  )
+}
+
 export function ArtifactChecks({ workspaceId = '', artifactId = '', type, version }: { workspaceId?: string; artifactId?: string; type?: string; version?: ArtifactVersion }) {
   const { t } = useTranslation()
   if (!version?.check) {
@@ -116,6 +151,7 @@ export function ArtifactChecks({ workspaceId = '', artifactId = '', type, versio
         <span className="text-label-sm text-tertiary">
           {t(reason === 'notDrawn' ? 'artifacts.viewer.noChecksNotDrawn' : reason === 'byYou' ? 'artifacts.viewer.noChecksByYou' : 'artifacts.viewer.noChecksDescription')}
         </span>
+        {reason === 'byYou' && <RunCheckButton workspaceId={workspaceId} artifactId={artifactId} version={version!.n} />}
       </div>
     )
   }
@@ -143,6 +179,12 @@ export function ArtifactChecks({ workspaceId = '', artifactId = '', type, versio
       )}
       {check.render ? (
         <RenderSection workspaceId={workspaceId} artifactId={artifactId} version={version.n} render={check.render} />
+      ) : problems.length === 0 && noChecksReason(type, version) === 'byYou' ? (
+        <section data-testid="artifact-checks-render-none">
+          <h3 className="mb-1 text-label font-medium text-foreground">{t('artifacts.checks.renderTitle', { n: version.n })}</h3>
+          <p className="text-label-sm text-tertiary">{t('artifacts.viewer.noChecksByYou')}</p>
+          <div className="flex"><RunCheckButton workspaceId={workspaceId} artifactId={artifactId} version={version.n} /></div>
+        </section>
       ) : problems.length > 0 && (
         <section aria-labelledby="artifact-checks-render" data-testid="artifact-checks-render">
           <h3 id="artifact-checks-render" className="mb-1 text-label font-medium text-foreground">{t('artifacts.checks.renderTitle', { n: version.n })}</h3>

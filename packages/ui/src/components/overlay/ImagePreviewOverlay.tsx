@@ -13,6 +13,7 @@ import { useRichBlockInteractions } from './useRichBlockInteractions'
 import { usePlatform } from '../../context/PlatformContext'
 import { cn } from '../../lib/utils'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '../ui/StyledDropdown'
+import { modShortcut } from '../../lib/shortcut-label'
 
 interface PreviewItem {
   src: string
@@ -202,7 +203,7 @@ export function ImagePreviewOverlay({
       </div>
       <div className="flex shrink-0 items-center gap-2 @max-[520px]/image-preview:gap-1" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
         <div className="flex shrink-0 items-center rounded-full bg-foreground/5">
-        <button type="button" className={cn(buttonClass, 'w-6 rounded-r-none bg-transparent px-0 @max-[520px]/image-preview:px-0')} aria-label={t('overlay.zoomOut')} title={t('overlay.zoomOut')} disabled={!activeDataUrl || scale <= 0.01} onClick={() => zoomByStep('out')}><Minus className="size-4" /></button>
+        <button type="button" className={cn(buttonClass, 'w-6 rounded-r-none bg-transparent px-0 @max-[520px]/image-preview:px-0')} aria-label={t('overlay.zoomOut', { shortcut: modShortcut('−') })} title={t('overlay.zoomOut', { shortcut: modShortcut('−') })} disabled={!activeDataUrl || scale <= 0.01} onClick={() => zoomByStep('out')}><Minus className="size-4" /></button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button type="button" className={cn(buttonClass, 'rounded-none bg-transparent px-2')} aria-label={t('overlay.zoomPresets')}>
@@ -211,8 +212,8 @@ export function ImagePreviewOverlay({
           </DropdownMenuTrigger>
           <StyledDropdownMenuContent align="end" style={menuStyle}>
             <StyledDropdownMenuItem onSelect={() => zoomToFit(activeDimensions ?? null)}>{t('overlay.zoomToFit')}</StyledDropdownMenuItem>
-            <StyledDropdownMenuItem onSelect={() => zoomByStep('in')}>{t('overlay.zoomIn')}</StyledDropdownMenuItem>
-            <StyledDropdownMenuItem onSelect={() => zoomByStep('out')}>{t('overlay.zoomOut')}</StyledDropdownMenuItem>
+            <StyledDropdownMenuItem onSelect={() => zoomByStep('in')}>{t('overlay.zoomIn', { shortcut: modShortcut('+') })}</StyledDropdownMenuItem>
+            <StyledDropdownMenuItem onSelect={() => zoomByStep('out')}>{t('overlay.zoomOut', { shortcut: modShortcut('−') })}</StyledDropdownMenuItem>
             {RICH_BLOCK_DEFAULTS.zoomPresets.map(preset => (
               <StyledDropdownMenuItem key={preset} onSelect={() => zoomToPreset(preset)}>
                 <span className="flex-1">{preset}%</span>{Math.round(scale * 100) === preset && <Check className="size-4" />}
@@ -220,7 +221,7 @@ export function ImagePreviewOverlay({
             ))}
           </StyledDropdownMenuContent>
         </DropdownMenu>
-        <button type="button" className={cn(buttonClass, 'w-6 rounded-l-none bg-transparent px-0 @max-[520px]/image-preview:px-0')} aria-label={t('overlay.zoomIn')} title={t('overlay.zoomIn')} disabled={!activeDataUrl || scale >= RICH_BLOCK_DEFAULTS.maxScale} onClick={() => zoomByStep('in')}><Plus className="size-4" /></button>
+        <button type="button" className={cn(buttonClass, 'w-6 rounded-l-none bg-transparent px-0 @max-[520px]/image-preview:px-0')} aria-label={t('overlay.zoomIn', { shortcut: modShortcut('+') })} title={t('overlay.zoomIn', { shortcut: modShortcut('+') })} disabled={!activeDataUrl || scale >= RICH_BLOCK_DEFAULTS.maxScale} onClick={() => zoomByStep('in')}><Plus className="size-4" /></button>
         </div>
         <button type="button" className={cn(buttonClass, 'w-8 px-0 @max-[520px]/image-preview:px-0')} aria-label="Reset to 100%" title="Reset to 100%" disabled={!activeDataUrl || (scale === 1 && translate.x === 0 && translate.y === 0)} onClick={reset}><RotateCcw className="size-4" /></button>
         <div className="flex shrink-0 items-center rounded-full bg-foreground/5">

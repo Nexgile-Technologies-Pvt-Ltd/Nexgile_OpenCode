@@ -7,7 +7,8 @@
  * (`nexgile-render-check`): no node, no preload, no permissions, no new windows or navigation.
  * NOTHING LOADS FROM OUTSIDE THE PAGE, three ways over:
  *  - the page arrives as text: an `html` artifact with its `kit:` files inlined (as an export
- *    has them), any other type as the page the gallery's thumbnail draws it with;
+ *    has them), a dashboard and a whiteboard as the viewer lays them out (`artifactCheckPage`), any
+ *    other type as the page the gallery's thumbnail draws it with;
  *  - the session cancels every request but the page itself (a data: or blob: address, or its own
  *    temporary file), and each one it cancels is a blocked load;
  *  - a Content-Security-Policy that allows only inline code and `data:` pictures and fonts is
@@ -63,7 +64,7 @@ import {
   type ClickPassResult,
 } from '@nexgile/ui/artifacts/render-check-measure'
 import { APP_ERRORS_KEY, APP_WARNINGS_KEY } from '@nexgile/shared/artifacts/app-check'
-import { artifactThumbnailPage } from '@nexgile/ui/artifacts/thumbnail-source'
+import { artifactCheckPage } from '@nexgile/ui/artifacts/thumbnail-source'
 import { capabilitiesInContent } from '@nexgile/shared/artifacts/capabilities'
 import { isPageType } from '@nexgile/shared/artifacts/page-types'
 
@@ -248,7 +249,7 @@ async function pagesFor(request: RenderCheckRequest): Promise<Record<RenderTheme
   const fit = `<style>html, body { width: auto !important; height: auto !important; min-height: 100% !important; overflow: visible !important; }${natural}</style>`
   const out = {} as Record<RenderTheme, string>
   for (const theme of RENDER_CHECK_THEMES) {
-    const page = artifactThumbnailPage(request.type as Parameters<typeof artifactThumbnailPage>[0], request.content, theme)
+    const page = artifactCheckPage(request.type as Parameters<typeof artifactCheckPage>[0], request.content, theme)
     if (!page) throw new Error(`A ${request.type} artifact has no page to draw.`)
     const withKit = request.type === 'mermaid' ? await inlineArtifactKit(page, kit) : page
     out[theme] = sealPage(withKit.replace(/<\/head>/i, `${fit}</head>`))

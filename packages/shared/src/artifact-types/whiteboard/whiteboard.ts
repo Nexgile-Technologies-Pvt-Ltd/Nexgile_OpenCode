@@ -254,6 +254,31 @@ export function whiteboardBounds(content: WhiteboardContent, padding = 0): Box {
   return { x: x0 - padding, y: y0 - padding, w: x1 - x0 + padding * 2, h: y1 - y0 + padding * 2 }
 }
 
+/** The least scale the board opens at: a sticky's text stays readable (about 10 px and up). */
+export const WHITEBOARD_READABLE_SCALE = 0.8
+
+/**
+ * The view a board opens with in an area of `area` px. The whole board when it fits at a readable
+ * scale (`WHITEBOARD_READABLE_SCALE` or more, at most `max`), centred. A board too wide or tall for
+ * that (four retro columns in a side panel fitted at 0.25, its notes unreadable, with most of the
+ * area left empty) opens at the readable scale from its top-left corner instead; Fit, zoom and the
+ * minimap reach the rest.
+ */
+export function initialWhiteboardView(bounds: Box, area: { w: number; h: number }, max = 4): { scale: number; x: number; y: number } {
+  const fitScale = Math.min(max, area.w / bounds.w, area.h / bounds.h)
+  if (fitScale >= WHITEBOARD_READABLE_SCALE) {
+    return { scale: fitScale, x: (area.w - bounds.w * fitScale) / 2 - bounds.x * fitScale, y: (area.h - bounds.h * fitScale) / 2 - bounds.y * fitScale }
+  }
+  const scale = Math.min(max, WHITEBOARD_READABLE_SCALE)
+  const fitsAcross = bounds.w * scale <= area.w
+  const fitsDown = bounds.h * scale <= area.h
+  return {
+    scale,
+    x: fitsAcross ? (area.w - bounds.w * scale) / 2 - bounds.x * scale : -bounds.x * scale,
+    y: fitsDown ? (area.h - bounds.h * scale) / 2 - bounds.y * scale : -bounds.y * scale,
+  }
+}
+
 export interface Point {
   x: number
   y: number

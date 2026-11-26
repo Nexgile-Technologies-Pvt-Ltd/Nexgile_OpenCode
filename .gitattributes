@@ -1,2 +1,5 @@
 # The artifact kit is checked by sha256 (ART-09): never convert its line endings
 apps/electron/resources/artifact-kit/** -text
+# The artifact guides are read by section ("\n## <heading>\n"): keep them LF on every checkout.
+# guides.ts also normalises CRLF, for a checkout made before this line.
+apps/electron/resources/docs/** text eol=lf
