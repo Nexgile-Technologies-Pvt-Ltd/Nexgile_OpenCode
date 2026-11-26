@@ -127,7 +127,7 @@ export function PageFrame({ workspaceId, page, lease, content, snapshot, theme, 
   const pageSlug = page.config.slug
   const kind = page.config.kind
   // The page with the no-network policy first (ART-60)
-  const framed = React.useMemo(() => withArtifactFramePolicy(content), [content])
+  const framed = React.useMemo(() => withArtifactFramePolicy(content, { scripts: kind !== 'static' }), [content, kind])
 
   // ------------------------------------------------------------------
   // Grants (usable = bound to the rendered digest and not expired).

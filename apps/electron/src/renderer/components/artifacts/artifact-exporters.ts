@@ -169,6 +169,16 @@ export async function runArtifactExport(input: {
   }
 }
 
+/**
+ * The export Download runs instead of saving the stored text, or null. An html artifact's source
+ * names its styles, fonts and libraries as `kit:` files that only the app can serve, so the saved
+ * source opened in a browser was plain unstyled text. Its Download is the offline page (Export →
+ * HTML page): every kit file inlined, as the viewer shows it. An app's Download stays its TSX file.
+ */
+export function downloadExportFormat(type: string): ArtifactExportFormat | null {
+  return type === 'html' ? 'html' : null
+}
+
 /** Registers every type's formats (ART-36's table). Returns an unregister. */
 export function registerAppArtifactExporters(): () => void {
   const offs: Array<() => void> = []

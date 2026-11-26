@@ -22,6 +22,7 @@ import { Download, Maximize, Minus, Plus, Shapes, StickyNote, Trash2, Workflow }
 import {
   autoLayout,
   createVersionDebouncer,
+  initialWhiteboardView,
   edgeRoute,
   routeMidpoint,
   whiteboardBounds,
@@ -136,19 +137,25 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
     setView({ scale, x: (size.w - b.w * scale) / 2 - b.x * scale, y: (size.h - b.h * scale) / 2 - b.y * scale })
   }, [size])
 
-  // Fit once the area has its size, and again when it changes size (a panel widened, the viewer
-  // maximised, a phone turned) until the person pans or zooms: then their view is kept.
+  // Placed once the area has its size, and again when it changes size (a panel widened, the viewer
+  // maximised, a phone turned) until the person pans, zooms or fits: then their view is kept.
   const moved = React.useRef(false)
+  const fitted = React.useRef(false)
   const moveView = React.useCallback((next: React.SetStateAction<View>) => {
     moved.current = true
+    fitted.current = false
     setView(next)
   }, [])
+  // The first view: the whole board while it reads, else its top-left at a readable scale. After
+  // Fit, a resize fits again.
   React.useEffect(() => {
     if (moved.current || size.w <= 0) return
-    fit()
+    if (fitted.current) fit()
+    else setView(initialWhiteboardView(whiteboardBounds(latest.current, 40), size, MAX_SCALE))
   }, [size, fit])
   const fitAgain = React.useCallback(() => {
     moved.current = false
+    fitted.current = true
     fit()
   }, [fit])
 

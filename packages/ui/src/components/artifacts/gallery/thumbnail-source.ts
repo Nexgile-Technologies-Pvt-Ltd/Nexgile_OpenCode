@@ -22,6 +22,8 @@ import { ARTIFACT_COLOR_TOKENS, ARTIFACT_STATIC_TOKENS } from '@nexgile/shared/a
 import { CHART_INK, CHART_PAPER, chartPalette } from '../../charts/chart-palette'
 import { compileDataArtifact, dashboardRows, kpiUnitParts } from '../../charts/data-artifact'
 import { columnLetter, computeSheetContent, formatCellValue, parseSheetContent, sheetExtent } from '@nexgile/shared/artifact-types/sheet'
+import { parseWhiteboardContent } from '@nexgile/shared/artifact-types/whiteboard'
+import { renderWhiteboardSvg, WHITEBOARD_PALETTES } from '../whiteboard/whiteboard-svg'
 
 /** The page size a thumbnail is captured at (16:10, as page thumbnails). */
 export const THUMBNAIL_PAGE = { width: 1000, height: 625 } as const
@@ -192,4 +194,109 @@ export function artifactThumbnailPage(type: ArtifactType, content: string, schem
     default:
       return undefined
   }
+}
+
+// ── The render check's pages ─────────────────────────────────────────────────
+
+/**
+ * A page that takes the window's width, for the render check (ART-20): the check pictures it at 390
+ * and 1280 px, so it must lay out as the viewer does at that width, not as a 1000 px thumbnail.
+ */
+function checkPage(body: string, scheme: ThumbnailScheme, css = ''): string {
+  const paper = CHART_PAPER[scheme]
+  const ink = CHART_INK[scheme]
+  return `<!doctype html>
+<html lang="en" style="color-scheme: ${scheme}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'none'">
+<style>
+  html, body { margin: 0; background: ${paper}; color: ${ink.text}; font-family: ${FONT}; }
+  * { box-sizing: border-box; }
+  ${css}
+</style>
+</head>
+<body>${body}</body>
+</html>`
+}
+
+/**
+ * A dashboard as the viewer lays it out (DataArtifactRenderer): every tile in order, KPI cards in a
+ * grid of at least 150 px a card (`kpiColumns`), each chart and table at the page's width. The old
+ * check drew the gallery thumbnail (one KPI row in a fixed flex row, its labels cut with an
+ * ellipsis, the first chart only), so at 390 px the labels were cut and the numbers ran out of their
+ * cards while the check said nothing, and a problem lower on the dashboard was never pictured.
+ */
+function dataCheckPage(content: string, scheme: ThumbnailScheme): string {
+  const data = compileDataArtifact(JSON.parse(content))
+  const ink = CHART_INK[scheme]
+  const paper = CHART_PAPER[scheme]
+  const tokens = ARTIFACT_COLOR_TOKENS[scheme]
+  const palette = chartPalette(scheme)
+  const parts: string[] = []
+  if (data.description) parts.push(`<p class="lead">${escapeHtml(data.description)}</p>`)
+  for (const row of dashboardRows(data.tiles)) {
+    const first = row[0]!
+    if (first.kind === 'kpi') {
+      const cards = row.map(tile => {
+        if (tile.kind !== 'kpi') return ''
+        const unit = tile.value === '—' ? { prefix: '', suffix: '', word: '' } : kpiUnitParts(tile.unit)
+        return `<div class="card kpi"><div class="label">${escapeHtml(tile.label)}</div><div class="value"><span class="number">${escapeHtml(`${unit.prefix}${tile.value}${unit.suffix}`)}</span>${unit.word ? `<span class="word">${escapeHtml(unit.word)}</span>` : ''}</div>${tile.delta || tile.note ? `<div class="label">${escapeHtml([tile.delta, tile.note].filter(Boolean).join(' '))}</div>` : ''}</div>`
+      })
+      parts.push(`<div class="kpis">${cards.join('')}</div>`)
+    } else if (first.kind === 'chart') {
+      // Drawn for a wide and a narrow card, as the viewer draws a chart at its card's width: one
+      // drawing scaled down to a phone made its axis text unreadably small
+      const drawn = (w: number, h: number, size: string) => {
+        const render = renderChartSvg({ ...first.spec, title: undefined }, { x: 0, y: 0, w, h }, { fontFamily: FONT, fontSize: 13, textColor: ink.text, gridColor: ink.grid, palette, slicesFromPalette: true, ground: paper }, { legend: true })
+        return `<img class="${size}" src="${svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${render.svg}</svg>`)}" alt="">`
+      }
+      parts.push(`<div class="card">${first.spec.title ? `<div class="title">${escapeHtml(first.spec.title)}</div>` : ''}${drawn(920, 340, 'wide')}${drawn(330, 260, 'narrow')}</div>`)
+    } else if (first.kind === 'table') {
+      const { columns, rows } = first.table
+      parts.push(`<div class="card scroll">${first.title ? `<div class="title">${escapeHtml(first.title)}</div>` : ''}<table><thead><tr>${columns.map(c => `<th>${escapeHtml(String(c))}</th>`).join('')}</tr></thead><tbody>${rows.slice(0, 12).map(r => `<tr>${r.map(v => `<td>${escapeHtml(String(v))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`)
+    }
+  }
+  const css = `
+  body { padding: 20px 16px; background: ${tokens.well}; }
+  .lead { margin: 0 0 12px; font-size: 15px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .card { background: ${paper}; border: 1px solid ${ink.grid}; border-radius: 8px; padding: 14px 16px; margin-bottom: 12px; min-width: 0; }
+  .kpis .card { margin: 0; }
+  .label { font-size: 13px; font-weight: 500; color: ${tokens['ink-muted']}; overflow-wrap: anywhere; }
+  .value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; margin-top: 6px; color: ${tokens.ink}; }
+  .number { font-size: 28px; line-height: 34px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .word { font-size: 14px; color: ${tokens['ink-muted']}; }
+  .title { font-size: 15px; font-weight: 600; color: ${tokens.ink}; margin-bottom: 8px; }
+  img { display: block; width: 100%; height: auto; }
+  img.narrow { display: none; }
+  @media (max-width: 640px) { img.wide { display: none; } img.narrow { display: block; } }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; font-size: 13px; color: ${tokens.ink}; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid ${ink.grid}; white-space: nowrap; }`
+  return checkPage(parts.join('\n'), scheme, css)
+}
+
+/**
+ * A whiteboard drawn by the renderer its PNG, SVG and PDF use (`renderWhiteboardSvg`): its frames,
+ * notes in their colours, shapes and connectors where the board has them, at the page's width as the
+ * viewer's Fit shows it. The old check drew the gallery thumbnail (a grid of plain notes, no frames,
+ * no connectors, other colours), so it said nothing of the board the person sees.
+ */
+function whiteboardCheckPage(content: string, scheme: ThumbnailScheme): string {
+  const parsed = parseWhiteboardContent(JSON.parse(content))
+  if (!parsed.ok) throw new Error(parsed.error)
+  const { svg } = renderWhiteboardSvg(parsed.content, WHITEBOARD_PALETTES[scheme])
+  return checkPage(`<img src="${svgDataUrl(svg)}" alt="">`, scheme, 'img { display: block; width: 100%; height: auto; }')
+}
+
+/**
+ * The page the render check (ART-20) pictures for a type the app draws: a dashboard and a whiteboard
+ * as the viewer shows them (above), any other type as its gallery thumbnail.
+ */
+export function artifactCheckPage(type: ArtifactType, content: string, scheme: ThumbnailScheme): string | undefined {
+  if (type === 'data') return dataCheckPage(content, scheme)
+  if (type === 'whiteboard') return whiteboardCheckPage(content, scheme)
+  return artifactThumbnailPage(type, content, scheme)
 }
