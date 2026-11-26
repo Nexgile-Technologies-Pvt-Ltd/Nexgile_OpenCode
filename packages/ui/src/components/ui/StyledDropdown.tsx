@@ -15,6 +15,7 @@ import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu'
 import { ChevronRightIcon } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { useCollisionPadding } from '../floating-insets'
+import { PopupPortalContainer } from '../popup-portal'
 
 const SUPPORTED_HOVER_PREFIXES = ['bg-', 'text-', 'border-', 'ring-', 'opacity-']
 
@@ -107,7 +108,7 @@ export const StyledDropdownMenuContent = React.forwardRef<
   React.ComponentRef<typeof DropdownMenuPrimitive.Content>,
   StyledDropdownMenuContentProps
 >(({ className, minWidth = 'min-w-40', light = false, sideOffset = 4, collisionPadding, ...props }, ref) => (
-  <DropdownMenuPrimitive.Portal>
+  <DropdownMenuPrimitive.Portal container={React.useContext(PopupPortalContainer)}>
     <DropdownMenuPrimitive.Content
       ref={ref}
       sideOffset={sideOffset}
@@ -199,7 +200,7 @@ export const StyledDropdownMenuSubContent = React.forwardRef<
   React.ComponentRef<typeof DropdownMenuPrimitive.SubContent>,
   StyledDropdownMenuSubContentProps
 >(({ className, minWidth = 'min-w-36', sideOffset = -4, collisionPadding, ...props }, ref) => (
-  <DropdownMenuPrimitive.Portal>
+  <DropdownMenuPrimitive.Portal container={React.useContext(PopupPortalContainer)}>
     <DropdownMenuPrimitive.SubContent
       ref={ref}
       sideOffset={sideOffset}

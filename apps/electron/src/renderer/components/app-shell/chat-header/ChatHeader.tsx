@@ -11,6 +11,8 @@
  */
 
 import * as React from 'react'
+import { PopupPortalContainer } from '@nexgile/ui'
+import { useSessionHeaderPopup } from './useSessionHeaderPopup'
 import { useAtom, useAtomValue } from 'jotai'
 import { browserDockSessionsAtom } from '@/atoms/browser-dock'
 import { btwPaneSessionsAtom } from '@/atoms/editor-commands'
@@ -148,6 +150,7 @@ export const ChatHeader = React.memo(function ChatHeader({
   } = useAppShellContext()
   const compact = !!isCompactMode
   const browserDockOpen = useAtomValue(browserDockSessionsAtom).has(sessionId)
+  const popup = useSessionHeaderPopup(browserDockOpen && !compact, sessionId)
   const btwPaneOpen = useAtomValue(btwPaneSessionsAtom).has(sessionId)
   const sourceControlOpen = useAtomValue(sourceControlDockSessionsAtom).has(sessionId)
   // The session details panel (as in Claude Code): its toggle sits with the chat's buttons
@@ -351,12 +354,14 @@ export const ChatHeader = React.memo(function ChatHeader({
         <SessionInfoPopover
           sessionId={sessionId}
           sessionFolderPath={sessionFolderPath}
+          open={popup.card === 'info'}
+          onOpenChange={open => popup.change('info', open)}
           side="bottom"
           align="end"
           trigger={<PanelHeaderCenterButton icon={<Info className="h-4 w-4" />} aria-label={t('chat.sessionInfo')} />}
         />
       )}
-      {item && !compact && <ChatExportMenu item={item} />}
+      {item && !compact && <ChatExportMenu item={item} open={popup.card === 'export'} onOpenChange={open => popup.change('export', open)} />}
       {item && !compact && (
         <PanelHeaderCenterButton
           icon={<List className="h-4 w-4" />}
@@ -367,11 +372,11 @@ export const ChatHeader = React.memo(function ChatHeader({
         />
       )}
       {item && !compact && (
-        <DropdownMenu>
+        <DropdownMenu open={popup.card === 'actions'} onOpenChange={open => popup.change('actions', open)}>
           <DropdownMenuTrigger asChild>
             <PanelHeaderCenterButton icon={<MoreHorizontal className="h-4 w-4" />} aria-label={moreLabel} />
           </DropdownMenuTrigger>
-          <StyledDropdownMenuContent align="end" sideOffset={8}>
+          <StyledDropdownMenuContent data-session-header-popup="" align="end" sideOffset={8}>
             <SessionMenu
               item={item}
               sessionStatuses={sessionStatuses}
@@ -406,7 +411,7 @@ export const ChatHeader = React.memo(function ChatHeader({
     <>
       <PanelHeader
         titleRow={titleRow}
-        actions={actions}
+        actions={<PopupPortalContainer.Provider value={popup.container}>{actions}</PopupPortalContainer.Provider>}
         leadingAction={leadingAction}
         rightSidebarButton={compact && leadingAction ? undefined : rightSidebarButton}
         // Desktop, a side pane or preview open: a hairline closes the title row (the pane starts under
