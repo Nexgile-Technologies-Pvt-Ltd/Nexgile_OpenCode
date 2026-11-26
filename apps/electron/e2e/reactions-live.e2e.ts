@@ -6,13 +6,14 @@
  * REACTIONS_OUT/results.json and screenshots. Not part of CI: needs DEEPSEEK_API_KEY.
  */
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { allMessagesText, lastUserText } from './support/fake-llm-server'
 import { sendPrompt } from './support/chat'
 import { startLive, turnEnds } from './support/live-model'
+import { currentWorkspace } from './support/artifacts'
 import { normalizeReactionEmoji } from '@nexgile/shared/reactions'
 
 const OUT = process.env.REACTIONS_OUT ?? join(process.cwd(), 'reactions-out')
@@ -31,6 +32,18 @@ const MESSAGES = [
 const personMessage = (window: Page, text: string) =>
   window.locator('.group\\/user-message').filter({ has: window.getByText(text, { exact: true }) }).first()
 const chipsOf = (scope: Locator) => scope.locator('[data-testid="reaction-chip"]')
+
+/**
+ * A bug report can make the agent ask the person a question (it has no folder here), which
+ * replaces the composer: answer it in words so the chat goes on.
+ */
+async function answerQuestions(window: Page): Promise<void> {
+  const own = window.getByRole('textbox', { name: 'Type your own answer' })
+  if (!(await own.isVisible().catch(() => false))) return
+  await own.fill('No folder for this one, just answer here in the chat.')
+  await window.getByRole('button', { name: 'Send', exact: true }).click()
+  await turnEnds(window)
+}
 
 async function agentEmojiOn(scope: Locator, timeout = 30_000): Promise<string | null> {
   const agentChip = scope.locator('[data-testid="reaction-chip"][data-by-agent="true"]')
@@ -55,6 +68,7 @@ test('live: the agent reacts as the model decides, and the person\'s reactions r
     const started = Date.now()
     await sendPrompt(window, message)
     await turnEnds(window)
+    await answerQuestions(window)
     const turnSeconds = Math.round((Date.now() - started) / 1000)
     await expect.poll(() => reactionAnswers().length, { timeout: 60_000 }).toBe(asked + 1)
     const bubble = personMessage(window, message)
@@ -118,6 +132,29 @@ async function createProjectWithFolder(app: ElectronApplication, window: Page, f
   await expect(window.getByTestId('project-chat')).toBeVisible()
 }
 
+/**
+ * The coordinator's answers to its wakes so far, from its hidden chat's file: its final words of
+ * each turn (`NO_REPLY` when it chose to post nothing), so a missing reply can be told apart from
+ * a turn that never ended.
+ */
+function coordinatorAnswers(root: string, slug: string): string[] {
+  const index = join(root, 'projects', slug, 'threads', 'threads.json')
+  if (!existsSync(index)) return []
+  const id = (JSON.parse(readFileSync(index, 'utf8')) as { coordinatorSessionId?: string }).coordinatorSessionId
+  const file = id ? join(root, 'sessions', id, 'session.jsonl') : ''
+  if (!file || !existsSync(file)) return []
+  const lines = readFileSync(file, 'utf8').split('\n').slice(1).filter(Boolean)
+  const messages = lines.map(line => { try { return JSON.parse(line) } catch { return null } }).filter(Boolean) as { type?: string; content?: string; isIntermediate?: boolean }[]
+  const answers: string[] = []
+  let last: string | null = null
+  for (const m of messages) {
+    if (m.type === 'user') { if (last !== null) answers.push(last); last = '' }
+    else if (m.type === 'assistant' && !m.isIntermediate && typeof m.content === 'string') last = m.content
+  }
+  if (last) answers.push(last)
+  return answers
+}
+
 test('live: the Coordinator reacts in a workstream chat and reads the person\'s reactions', async ({ launch, profile }) => {
   test.skip(!process.env.DEEPSEEK_API_KEY, 'needs DEEPSEEK_API_KEY')
   test.setTimeout(900_000)
@@ -146,8 +183,22 @@ test('live: the Coordinator reacts in a workstream chat and reads the person\'s 
   await input.fill(second)
   await input.press('Enter')
   await expect.poll(() => proxy.requests.some(r => lastUserText(r.body).includes(second) && lastUserText(r.body).includes('[reactions: the person 👍]')), { timeout: 300_000 }).toBe(true)
-  await expect(entries.locator('[data-chat-kind="coordinator"]').nth(1)).toBeVisible({ timeout: 300_000 })
+  // Its second turn ends with a reply in the chat, or with NO_REPLY (it judged it had nothing to
+  // add): either is the coordinator's choice; a turn that never ends fails here
+  const { rootPath } = await currentWorkspace(window)
+  await expect.poll(async () => (await entries.locator('[data-chat-kind="coordinator"]').count()) >= 2 || coordinatorAnswers(rootPath, 'shop').length >= 2, { timeout: 300_000 }).toBe(true)
+  const secondEmoji = await agentEmojiOn(entries.locator('[data-chat-kind="user"]').filter({ hasText: second }), 5_000)
+  const secondReply = (await entries.locator('[data-chat-kind="coordinator"]').count()) >= 2
+    ? (await entries.locator('[data-chat-kind="coordinator"]').nth(1).innerText()).slice(0, 400)
+    : `(no post) ${coordinatorAnswers(rootPath, 'shop')[1]?.slice(0, 400)}`
+  await window.screenshot({ path: join(OUT, 'workstream-after.png') })
 
-  writeFileSync(join(OUT, 'workstream.json'), `${JSON.stringify({ coordinatorReaction: coordinatorEmoji ?? 'none', reply: (await reply.innerText()).slice(0, 400) }, null, 2)}\n`)
+  writeFileSync(join(OUT, 'workstream.json'), `${JSON.stringify({
+    coordinatorReaction: coordinatorEmoji ?? 'none',
+    reply: (await reply.innerText()).slice(0, 400),
+    personReaction: '👍',
+    coordinatorReactionToSecond: secondEmoji ?? 'none',
+    secondReply,
+  }, null, 2)}\n`)
   expect(pageErrors).toEqual([])
 })

@@ -1,6 +1,7 @@
 /**
  * The emoji picker's catalog: Unicode's emoji from emojibase-data (MIT), grouped as Unicode groups
- * them, with English names and search words. Loaded on first use (its own chunk, ~0.8 MB).
+ * them, with English names, search words and GitHub's shortcodes (`heart`, `tada`, `+1`), which
+ * messaging apps search by. Loaded on first use (its own chunk, ~0.8 MB).
  *
  * Only emoji up to `MAX_EMOJI_VERSION` are offered: newer ones may not draw on the person's
  * system yet (an empty box), and the server's check (`normalizeReactionEmoji`) must accept every
@@ -13,6 +14,7 @@ export const MAX_EMOJI_VERSION = 15
 /** One entry of emojibase-data's `data.json` (only the fields used here). */
 export interface EmojibaseEntry {
   emoji: string
+  hexcode?: string
   label: string
   group?: number
   order?: number
@@ -25,6 +27,8 @@ export interface PickerEmoji {
   emoji: string
   label: string
   tags: readonly string[]
+  /** Shortcodes without colons (`heart`, `thumbsup`), lowercase */
+  shortcodes?: readonly string[]
   /** The emoji in skin tones 1-5 (index 0 = tone 1), when it has all five */
   skins?: readonly string[]
 }
@@ -56,15 +60,26 @@ function skinsOf(entry: EmojibaseEntry, maxVersion: number): string[] | undefine
   return byTone.filter(Boolean).length === 5 ? byTone : undefined
 }
 
-/** The picker's groups from emojibase's entries. */
-export function buildEmojiCatalog(entries: readonly EmojibaseEntry[], maxVersion = MAX_EMOJI_VERSION): PickerGroup[] {
+/** emojibase's shortcode files: hexcode → one shortcode or several. */
+export type EmojibaseShortcodes = Record<string, string | string[]>
+
+/** The picker's groups from emojibase's entries (and, when given, its shortcodes by hexcode). */
+export function buildEmojiCatalog(entries: readonly EmojibaseEntry[], maxVersion = MAX_EMOJI_VERSION, shortcodes: EmojibaseShortcodes = {}): PickerGroup[] {
   const groups = new Map<number, PickerEmoji[]>()
   const sorted = [...entries].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
   for (const entry of sorted) {
     if (entry.group === undefined || entry.group === 2 || entry.version > maxVersion) continue
     const list = groups.get(entry.group) ?? []
     const skins = skinsOf(entry, maxVersion)
-    list.push({ emoji: entry.emoji, label: entry.label, tags: entry.tags ?? [], ...(skins ? { skins } : {}) })
+    const codes = entry.hexcode ? shortcodes[entry.hexcode] : undefined
+    const codeList = (Array.isArray(codes) ? codes : codes ? [codes] : []).map(c => c.toLowerCase())
+    list.push({
+      emoji: entry.emoji,
+      label: entry.label,
+      tags: entry.tags ?? [],
+      ...(codeList.length ? { shortcodes: codeList } : {}),
+      ...(skins ? { skins } : {}),
+    })
     groups.set(entry.group, list)
   }
   return [...groups.entries()]
@@ -79,12 +94,17 @@ export function withSkinTone(item: PickerEmoji, tone: number): string {
 }
 
 /**
- * Emoji whose name or search words match `query`, best first: a name that starts with it, then a
- * search word that is it, then one that starts with it, then a name that contains it.
+ * Emoji whose name, search words or shortcodes match `query`, best first. The emoji whose
+ * shortcode is the query (`heart` → ❤️, `fire` → 🔥, `+1` → 👍, `:tada:` too), then the one whose
+ * whole name it is (`party popper`); then, word by word: a name that starts with it, a search word
+ * or shortcode that is it, one that starts with it, then a name that contains it. Ties keep
+ * Unicode's order, so Enter picks what a person typing that word means.
  */
 export function searchEmoji(groups: readonly PickerGroup[], query: string, limit = 120): PickerEmoji[] {
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const words = query.trim().toLowerCase().replace(/^:+|:+$/g, '').split(/\s+/).filter(Boolean)
   if (words.length === 0) return []
+  const asShortcode = words.join('_')
+  const asName = words.join(' ')
   const scored: { item: PickerEmoji; score: number; order: number }[] = []
   let order = 0
   for (const group of groups) {
@@ -92,14 +112,15 @@ export function searchEmoji(groups: readonly PickerGroup[], query: string, limit
       order++
       const label = item.label.toLowerCase()
       const labelWords = label.split(/[\s:,-]+/)
-      let total = 0
+      const codes = item.shortcodes ?? []
+      let total = codes.includes(asShortcode) ? 100 : label === asName ? 50 : 0
       for (const word of words) {
         let score = 0
         if (label.startsWith(word)) score = 4
-        else if (item.tags.includes(word)) score = 3
-        else if (labelWords.some(w => w.startsWith(word)) || item.tags.some(tag => tag.startsWith(word))) score = 2
+        else if (item.tags.includes(word) || codes.includes(word)) score = 3
+        else if (labelWords.some(w => w.startsWith(word)) || item.tags.some(tag => tag.startsWith(word)) || codes.some(c => c.startsWith(word))) score = 2
         else if (label.includes(word)) score = 1
-        if (score === 0) { total = 0; break }
+        if (score === 0 && total < 50) { total = 0; break }
         total += score
       }
       if (total > 0) scored.push({ item, score: total, order })
@@ -112,8 +133,12 @@ let catalog: Promise<PickerGroup[]> | null = null
 
 /** The catalog, loaded once. */
 export function loadEmojiCatalog(): Promise<PickerGroup[]> {
-  catalog ??= import('emojibase-data/en/data.json')
-    .then(module => buildEmojiCatalog((module.default ?? module) as unknown as EmojibaseEntry[]))
+  catalog ??= Promise.all([import('emojibase-data/en/data.json'), import('emojibase-data/en/shortcodes/github.json')])
+    .then(([data, codes]) => buildEmojiCatalog(
+      (data.default ?? data) as unknown as EmojibaseEntry[],
+      MAX_EMOJI_VERSION,
+      (codes.default ?? codes) as unknown as EmojibaseShortcodes,
+    ))
     .catch(error => {
       catalog = null
       throw error
