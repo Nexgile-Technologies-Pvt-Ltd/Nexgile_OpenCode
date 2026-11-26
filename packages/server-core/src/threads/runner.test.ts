@@ -196,7 +196,7 @@ describe('ThreadRunner', () => {
     await runner.schedule('ws', project.id)
     expect(states(project.slug).Five).toBe('working')
 
-    // A project's own Threads at once wins over Settings → Threads'.
+    // A project's own Threads at once wins over Settings → Workstreams'.
     const other = createProject(root, { name: 'Blog', workingDirectory: folder })
     updateProject(root, other.slug, { threadSettings: { threadsAtOnce: 2 } } as never)
     addThreads(other.slug, ['A', 'B', 'C'])

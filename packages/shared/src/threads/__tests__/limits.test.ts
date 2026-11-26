@@ -62,7 +62,7 @@ describe('daily cap', () => {
   it('refuses at the cap with the reason, and names both numbers when the cap was lowered', () => {
     expect(dailyCapRefusal(3, 2)).toBeNull()
     expect(dailyCapRefusal(3, 3)).toContain('The daily cap is reached: 3 new threads a day')
-    expect(dailyCapRefusal(3, 3)).toContain('Settings → Threads → Daily cap')
+    expect(dailyCapRefusal(3, 3)).toContain('Settings → Workstreams → Daily cap')
     expect(dailyCapRefusal(3, 5)).toContain('5 threads were started today, over the cap of 3')
   })
 })

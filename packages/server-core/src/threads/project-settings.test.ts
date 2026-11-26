@@ -132,14 +132,14 @@ const states = (slug: string) => Object.fromEntries(readThreadsIndex(root, slug)
 const sessionOf = (slug: string, title: string) => readThreadsIndex(root, slug).threads.find(th => th.title === title)!.sessionId!
 
 describe('Threads at once (THR-21)', () => {
-  it('uses the project\'s own number over Settings → Threads', async () => {
+  it('uses the project\'s own number over Settings → Workstreams', async () => {
     const project = projectWith({ threadsAtOnce: 1 })
     addThreads(project.slug, ['One', 'Two'])
     await runner.schedule('ws', project.id)
     expect(states(project.slug)).toEqual({ One: 'working', Two: 'queued' })
   })
 
-  it('falls back to Settings → Threads when the project chose none', async () => {
+  it('falls back to Settings → Workstreams when the project chose none', async () => {
     settings = { ...settings, maxAtOnce: 2 }
     const project = projectWith()
     addThreads(project.slug, ['One', 'Two', 'Three'])

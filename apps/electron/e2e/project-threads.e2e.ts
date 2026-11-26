@@ -2,7 +2,7 @@
  * THR-01 (issue #142): the Threads foundation.
  *
  * - With `threads.enabled` on (the default) a project's page has Chat, Threads and Overview, and
- *   the command palette has the Threads commands; turned off in Settings → Threads, they are gone
+ *   the command palette has the Threads commands; turned off in Settings → Workstreams, they are gone
  *   and the rest of the project works as before.
  * - Thread records live under the project folder (`projects/{slug}/threads/`) and go with it.
  * - App start-up does not change with 10 projects that have thread records (measured).
@@ -117,8 +117,8 @@ test('Chat, Threads and Overview show with Threads on, and hide with their comma
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await screenshot(window, 'thr01-3-command')
 
-  // Settings → Threads: the reference's settings and defaults; turn Threads off.
-  await openSettingsPage(window, 'Threads')
+  // Settings → Workstreams: the reference's settings and defaults; turn Threads off.
+  await openSettingsPage(window, 'Workstreams')
   const dialog = window.getByRole('dialog')
   await expect(dialog.getByText('Threads at once')).toBeVisible()
   await expect(dialog.getByText('Daily cap')).toBeVisible()

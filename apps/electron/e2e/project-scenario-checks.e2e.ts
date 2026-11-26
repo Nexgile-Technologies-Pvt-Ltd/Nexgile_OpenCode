@@ -135,7 +135,7 @@ test('project chat: spaces are not sent, a very long message is, and Threads off
   await input.fill('')
 
   // THR-01-03: Threads off, then on again with no restart: the project chat, its panels and commands come back.
-  await openSettingsPage(window, 'Threads')
+  await openSettingsPage(window, 'Workstreams')
   const dialog = window.getByRole('dialog')
   const toggle = dialog.getByRole('switch', { name: /^Threads in workstreams/ })
   await toggle.click()
@@ -146,7 +146,7 @@ test('project chat: spaces are not sent, a very long message is, and Threads off
   await expect(tab(window, 'Sessions')).toBeVisible()
   for (const name of ['Chat', 'Threads', 'Overview']) await expect(tab(window, name)).toHaveCount(0)
 
-  await openSettingsPage(window, 'Threads')
+  await openSettingsPage(window, 'Workstreams')
   await dialog.getByRole('switch', { name: /^Threads in workstreams/ }).click()
   await expect.poll(() => JSON.parse(readFileSync(join(profile.configDir, 'config.json'), 'utf-8')).threads?.enabled).toBe(true)
   await closeSettings(window)
@@ -351,7 +351,7 @@ test('the project tabs move with the arrow keys, Home and End (THR-01-19)', asyn
   await createProject(app, window, profile.home, 'Keys')
   // With Threads on, the project opens as its chat and has no tabs; with it off, its page has them.
   await expect(window.getByTestId('project-tabs')).toHaveCount(0)
-  await openSettingsPage(window, 'Threads')
+  await openSettingsPage(window, 'Workstreams')
   await window.getByRole('dialog').getByRole('switch', { name: /^Threads in workstreams/ }).click()
   await closeSettings(window)
   const tabs = window.getByTestId('project-tabs')

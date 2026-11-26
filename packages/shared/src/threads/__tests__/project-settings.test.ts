@@ -80,7 +80,7 @@ describe('projectThreadSettings (THR-21)', () => {
     expect(threadLanding({ threadsOpenPullRequests: false, threadSettings: { landing: 'push_branch' } })).toBe('push_branch')
   })
 
-  it('takes Threads at once from the project, else from Settings → Threads', () => {
+  it('takes Threads at once from the project, else from Settings → Workstreams', () => {
     expect(projectThreadsAtOnce({}, 3)).toBe(3)
     expect(projectThreadsAtOnce({ threadSettings: { threadsAtOnce: 1 } }, 3)).toBe(1)
   })

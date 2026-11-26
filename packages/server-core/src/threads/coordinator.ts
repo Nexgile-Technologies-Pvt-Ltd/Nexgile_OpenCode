@@ -1533,7 +1533,7 @@ export class ProjectCoordinator {
     if (mode && threadModeSlug(mode) !== mode) throw new Error(`There is no mode "${mode}" a thread can run in`)
     if (mode === 'chat') throw new Error('Attempts change files, each in a worktree of its own: a chat thread changes none')
     const raw = config.workingDirectory?.trim()
-    if (!raw) throw new Error('Attempts need a git folder, so that each works in a worktree of its own, and this project has no folder. Add one in Project settings.')
+    if (!raw) throw new Error('Attempts need a git folder, so that each works in a worktree of its own, and this workstream has no folder. Add one in Workstream settings > Environment.')
     const folder = expandPath(raw)
     if (!existsSync(folder) || findGitRoot(folder) === null) throw new Error(`${folder} is a plain folder. Attempts need a git folder, so that each works in a worktree of its own.`)
     const settings = projectThreadSettings(config).threads
@@ -1870,7 +1870,7 @@ export class ProjectCoordinator {
     if (!isFolder) throw new Error(`There is no folder ${folder}: ask the person to check the path`)
     const current = config.workingDirectory?.trim()
     if (current && sameFolder(current, folder)) return { message: `${folder} is the project's folder already.` }
-    if (current) throw new Error(`The project's folder is ${current}, and a project has one folder for now: tell the person to change it in Project settings > Folders`)
+    if (current) throw new Error(`The project's folder is ${current}, and a project has one folder for now: tell the person to change it in Workstream settings > Environment > Folders`)
     updateProject(root, config.slug, { workingDirectory: folder })
     this.host.projectChanged?.(binding.workspaceId)
     appendProjectChatEntry(root, config.slug, {

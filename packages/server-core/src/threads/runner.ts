@@ -1555,7 +1555,7 @@ export class ThreadRunner {
       this.costLimitSaid.delete(config.id)
     }
 
-    // THR-21: the project's own Threads at once, else Settings → Threads'.
+    // THR-21: the project's own Threads at once, else Settings → Workstreams'.
     const max = projectThreadsAtOnce(config, this.host.settings().maxAtOnce)
     for (;;) {
       const threads = readThreadsIndex(root, config.slug).threads

@@ -67,7 +67,7 @@ export function normalizeThreadsSettings(stored: unknown): ThreadsSettings {
 }
 
 /**
- * A patch from Settings → Threads merged into `current`. Throws on a field that is not valid
+ * A patch from Settings → Workstreams merged into `current`. Throws on a field that is not valid
  * (a number out of range, an unknown isolation), so a bad value is never saved.
  */
 export function applyThreadsSettingsPatch(current: ThreadsSettings, patch: unknown): ThreadsSettings {

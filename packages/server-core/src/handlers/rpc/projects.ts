@@ -92,7 +92,7 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
     }
     const { createProjectWithContext } = await import('@nexgile/shared/projects')
     const project = createProjectWithContext(workspace.rootPath, {
-      name: input.name?.trim() || 'New Project',
+      name: input.name?.trim() || 'New Workstream',
       description: input.description,
       workingDirectory,
       details: input.details?.trim() || undefined,

@@ -130,7 +130,7 @@ const atOnce = z.number().int().min(THREADS_SETTING_LIMITS.maxAtOnce.min).max(TH
 
 /** `config.json` `threadSettings`, as stored: every field optional. */
 export const projectThreadSettingsSchema = z.object({
-  /** **Threads at once** for this project. Absent: Settings → Threads' `maxAtOnce`. */
+  /** **Threads at once** for this project. Absent: Settings → Workstreams' `maxAtOnce`. */
   threadsAtOnce: atOnce.optional(),
   /**
    * THR-16: **Check pull requests every (minutes)** for this project's threads. Absent: Settings →
@@ -183,9 +183,9 @@ export type StoredProjectThreadSettings = z.infer<typeof projectThreadSettingsSc
 
 /** A project's thread settings with every default filled in. */
 export interface ProjectThreadSettings {
-  /** Null: Settings → Threads' `maxAtOnce` (the project chose none). */
+  /** Null: Settings → Workstreams' `maxAtOnce` (the project chose none). */
   threadsAtOnce: number | null
-  /** THR-16: null: Settings → Threads' `prPollMinutes` (the project chose none). */
+  /** THR-16: null: Settings → Workstreams' `prPollMinutes` (the project chose none). */
   prPollMinutes: number | null
   startPolicy: ThreadStartPolicy
   verify: boolean

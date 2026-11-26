@@ -280,13 +280,13 @@ export class ThreadWorktrees {
   async namedBase(repoRoot: string, name: string): Promise<string> {
     const branch = name.trim().replace(/^origin\//, '')
     const valid = await git(repoRoot, ['check-ref-format', '--branch', branch])
-    if (!branch || branch.startsWith('-') || !valid.ok) throw new Error(`"${name}" is not a branch name: change the base branch in Project settings > Folders`)
+    if (!branch || branch.startsWith('-') || !valid.ok) throw new Error(`"${name}" is not a branch name: change the base branch in Workstream settings > Environment > Folders`)
     await git(repoRoot, ['fetch', '--quiet', 'origin', branch], { timeoutMs: FETCH_TIMEOUT_MS })
     for (const ref of [`origin/${branch}`, branch]) {
       const found = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])
       if (found.ok && found.stdout.trim()) return ref
     }
-    throw new Error(`The base branch "${branch}" is not in ${repoRoot}, locally or on origin: change it in Project settings > Folders`)
+    throw new Error(`The base branch "${branch}" is not in ${repoRoot}, locally or on origin: change it in Workstream settings > Environment > Folders`)
   }
 
   /** THR-05: what the **Base branch** picker offers: the default branch threads start from, and every local and `origin` branch by name. */

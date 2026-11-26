@@ -428,7 +428,7 @@ export class ThreadsService {
   }
 
   /**
-   * THR-04: Settings → Threads' Threads at once changed: each open project's Queued threads start
+   * THR-04: Settings → Workstreams' Threads at once changed: each open project's Queued threads start
    * if they now have a place (a project with its own Threads at once keeps it).
    */
   scheduleOpenProjects(): void {

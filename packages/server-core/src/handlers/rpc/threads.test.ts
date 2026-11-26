@@ -163,7 +163,7 @@ describe('threads channel (THR-01)', () => {
     await expect(async () => call(RPC_CHANNELS.threads.SET_SETTINGS, { maxAtOnce: 0 })).toThrow()
   })
 
-  // THR-04-14: raising Settings → Threads' Threads at once starts the open projects' Queued threads
+  // THR-04-14: raising Settings → Workstreams' Threads at once starts the open projects' Queued threads
   // then, not only once a thread stops.
   it('schedules the open projects again when Threads at once changes, and only then', async () => {
     const fake = fakeSessionManager('ok')

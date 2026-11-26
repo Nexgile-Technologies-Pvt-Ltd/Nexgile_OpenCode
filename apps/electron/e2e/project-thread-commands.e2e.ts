@@ -2,7 +2,7 @@
  * THR-24 (issue #165): the Threads commands, Continue This Chat as a Project, Pause / Resume and
  * the daily cap. (Move This Chat to a Thread is THR-11's: project-thread-review.e2e.ts.)
  *
- * - The command palette lists every Threads command under "Threads"; they are gone while Threads
+ * - The command palette lists every Threads command under "Workstreams"; they are gone while Threads
  *   is turned off.
  * - **Continue This Chat as a Project** makes a project named after the chat, with the chat's
  *   folder; its coordinator reads the chat's transcript.
@@ -133,12 +133,12 @@ test('Threads commands: Continue a chat as a project, Pause / Resume, and the da
   await expect(transcriptMessage(window, 'Login page added.')).toBeVisible({ timeout: 90_000 })
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible({ timeout: 30_000 })
 
-  // ── The palette lists every Threads command under "Threads" ──
+  // ── The palette lists every Threads command under "Workstreams" ──
   await window.keyboard.press(`${MOD}+Shift+P`)
-  await window.keyboard.type('threads')
+  await window.keyboard.type('workstreams')
   for (const id of THREADS_COMMANDS) {
     await expect(commands(window).locator(`[data-action-id="${id}"]`)).toHaveCount(1)
-    await expect(commands(window).locator(`[data-action-id="${id}"]`)).toContainText('Threads')
+    await expect(commands(window).locator(`[data-action-id="${id}"]`)).toContainText('Workstreams')
   }
   await screenshot(window, 'thr24-1-palette')
   await window.keyboard.press('Escape')
@@ -215,7 +215,7 @@ test('Threads commands: Continue a chat as a project, Pause / Resume, and the da
   await input.fill('Start a thread to add more tests.')
   await input.press('Enter')
   await expect(window.locator('[data-event="daily_cap"]')).toContainText('Daily cap reached: no new thread starts until midnight (the cap is 1 a day).', { timeout: 60_000 })
-  await expect.poll(() => coordinatorToolResults.join('\n'), { timeout: 60_000 }).toContain('The daily cap is reached: 1 new thread a day (Settings → Threads → Daily cap)')
+  await expect.poll(() => coordinatorToolResults.join('\n'), { timeout: 60_000 }).toContain('The daily cap is reached: 1 new thread a day (Settings → Workstreams → Daily cap)')
   await expect(window.locator('[data-chat-kind="thread-card"]')).toHaveCount(1)
   await screenshot(window, 'thr24-5-daily-cap')
 
@@ -225,7 +225,7 @@ test('Threads commands: Continue a chat as a project, Pause / Resume, and the da
     await api.threads.setSettings({ enabled: false })
   })
   await window.keyboard.press(`${MOD}+Shift+P`)
-  await window.keyboard.type('threads')
+  await window.keyboard.type('workstreams')
   await expect(commands(window).locator('[data-action-id^="threads."]')).toHaveCount(0)
   await screenshot(window, 'thr24-6-threads-off')
   await window.keyboard.press('Escape')

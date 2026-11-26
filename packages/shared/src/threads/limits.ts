@@ -39,8 +39,8 @@ export function threadsMadeSince(threads: ReadonlyArray<Pick<ThreadRecord, 'crea
 export function dailyCapRefusal(cap: number, made: number): string | null {
   if (made < cap) return null
   return made > cap
-    ? `The daily cap is reached: ${made} threads were started today, over the cap of ${cap} (Settings → Threads → Daily cap). No new thread starts until midnight, or until the cap is raised.`
-    : `The daily cap is reached: ${cap} new ${cap === 1 ? 'thread' : 'threads'} a day (Settings → Threads → Daily cap). No new thread starts until midnight, or until the cap is raised.`
+    ? `The daily cap is reached: ${made} threads were started today, over the cap of ${cap} (Settings → Workstreams → Daily cap). No new thread starts until midnight, or until the cap is raised.`
+    : `The daily cap is reached: ${cap} new ${cap === 1 ? 'thread' : 'threads'} a day (Settings → Workstreams → Daily cap). No new thread starts until midnight, or until the cap is raised.`
 }
 
 /**
@@ -49,7 +49,7 @@ export function dailyCapRefusal(cap: number, made: number): string | null {
  * all at once or not at all.
  */
 export function attemptsOverDailyCap(of: number, left: number, cap: number): string {
-  return `These ${of} attempts would pass the daily cap: only ${left} more ${left === 1 ? 'thread' : 'threads'} can start today (a cap of ${cap}, Settings → Threads → Daily cap). Attempts start together, so none was started. Try fewer attempts, or raise the cap.`
+  return `These ${of} attempts would pass the daily cap: only ${left} more ${left === 1 ? 'thread' : 'threads'} can start today (a cap of ${cap}, Settings → Workstreams → Daily cap). Attempts start together, so none was started. Try fewer attempts, or raise the cap.`
 }
 
 // ─── Trying again ───────────────────────────────────────────────────────────

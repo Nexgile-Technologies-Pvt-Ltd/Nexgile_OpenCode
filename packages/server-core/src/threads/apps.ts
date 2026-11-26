@@ -136,7 +136,7 @@ export class ThreadApps {
   private async startNow(input: Parameters<ThreadApps['start']>[0]): Promise<ThreadAppStart> {
     const host = this.hostOrThrow()
     const command = threadAppCommand(input.config)
-    if (!command) throw new Error('The project has no run command (Project settings > Environment).')
+    if (!command) throw new Error('The workstream has no run command (Workstream settings > Environment).')
     const threadId = input.thread.id
     const owner = threadAppOwner(threadId)
     const current = await this.running(host, threadId)

@@ -305,7 +305,7 @@ function ModelSetting({ which, value, onSave }: {
   )
 }
 
-/** **Threads at once**: the project's own number, or Settings → Threads' when left empty. */
+/** **Threads at once**: the project's own number, or Settings → Workstreams' when left empty. */
 function ThreadsAtOnceSetting({ value, onSave }: { value: number | null; onSave: (next: number | null) => Promise<boolean> }) {
   const { t } = useTranslation()
   const { settings } = useThreadsSettings()
@@ -329,7 +329,7 @@ function ThreadsAtOnceSetting({ value, onSave }: { value: number | null; onSave:
   )
 }
 
-/** THR-16: **Check pull requests every (minutes)**: empty uses Settings → Threads' interval. */
+/** THR-16: **Check pull requests every (minutes)**: empty uses Settings → Workstreams' interval. */
 function PrPollSetting({ value, onSave }: { value: number | null; onSave: (next: number | null) => Promise<boolean> }) {
   const { t } = useTranslation()
   const { settings } = useThreadsSettings()
