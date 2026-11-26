@@ -91,6 +91,7 @@ export function SessionInfoPopover({
         </PopoverTrigger>
       )}
       <PopoverContent
+        data-session-header-popup=""
         className={contentClassName ?? DEFAULT_POPOVER_CONTENT_CLASS}
         side={side}
         align={align}

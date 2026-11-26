@@ -37,6 +37,96 @@ const stored = (window: Page, key: string) => window.evaluate(k => localStorage.
 const dockedViewWidths = (app: ElectronApplication) => app.evaluate(({ BrowserWindow }) =>
   BrowserWindow.getAllWindows().filter(w => w.isVisible()).flatMap(w => w.getBrowserViews().map(v => v.getBounds().width)))
 
+test('Session header cards overlap the live browser without moving its page or address bar', async ({ launch }) => {
+  test.setTimeout(180_000)
+  llm = await startFakeLlmServer({ reply: 'Done.' })
+  const { app, window } = await launch()
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1440, 900))
+  await setUpCustomEndpoint(window, llm.baseUrl)
+  await sendMessage(window, 'Hello')
+  await expect(window.getByRole('paragraph').filter({ hasText: 'Done.' }).first()).toBeVisible()
+  await window.getByRole('button', { name: 'Session info', exact: true }).click()
+  const inlineCard = window.locator('[data-session-header-popup][data-state="open"]')
+  await expect(inlineCard).toBeVisible()
+  await window.keyboard.press('Escape')
+  await expect(inlineCard).toHaveCount(0)
+  await window.getByRole('button', { name: 'Browser', exact: true }).click()
+  const area = window.locator('[data-browser-dock]')
+  const nativeViews = () => app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows().filter(w => w.isVisible()).flatMap(w => w.getBrowserViews()
+      .map(v => ({ id: v.webContents.id, ...v.getBounds() })).filter(v => v.width > 0 && v.height > 0)))
+  await expect.poll(async () => (await nativeViews()).length).toBe(2)
+
+  const header = window.locator('[data-panel-header]').filter({ has: window.getByRole('button', { name: 'Session info' }) })
+
+  for (const layout of ['docked', 'expanded', 'stacked']) {
+    if (layout === 'expanded') await window.getByRole('button', { name: 'Expand', exact: true }).click()
+    if (layout === 'stacked') {
+      await window.locator('[data-browser-tab-row]').getByRole('button', { name: 'Collapse', exact: true }).click()
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => w.isVisible())!.setSize(860, 760))
+      await expect(window.getByRole('separator', { name: 'Resize Browser panel' })).toBeHidden()
+    }
+    await expect.poll(async () => Math.max(...(await nativeViews()).map(v => v.width))).toBe(await widthOf(area))
+    const original = await nativeViews()
+    for (const name of ['Session info', 'Export', /^Actions for /]) {
+      await test.step(`${layout} browser with ${name}`, async () => {
+        const button = header.getByRole('button', { name, exact: true })
+        const anchor = (await button.boundingBox())!
+        // Hold the first card offscreen to separate native window creation from
+        // Radix placement. An early show here flashes the entire app on Windows.
+        const holdPlacement = layout === 'docked' && name === 'Session info'
+        const heldStyle = holdPlacement ? await window.addStyleTag({ content:
+          '[data-session-header-popup] { transform: translate(-200vw, -200vh) !important; animation: none !important }',
+        }) : null
+        if (heldStyle) await heldStyle.evaluate(el => { el.id = 'hold-popup-placement' })
+        const [overlay] = await Promise.all([
+          app.waitForEvent('window', page => page.evaluate(() => globalThis.name.startsWith('session-header-')).catch(() => false)),
+          button.click(),
+        ])
+        const card = overlay.locator('[data-session-header-popup][data-state="open"]')
+        const nativeVisible = () => app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows().find(w => w.getParentWindow() && w.webContents.getURL() === 'about:blank')?.isVisible())
+        if (heldStyle) {
+          await card.waitFor({ state: 'attached' })
+          await overlay.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+          expect(await nativeVisible()).toBe(false)
+          await overlay.locator('#hold-popup-placement').evaluate(el => el.remove())
+          await heldStyle.evaluate(el => el.remove())
+        }
+        await expect.poll(nativeVisible).toBe(true)
+        await expect(card).toBeVisible()
+        const backgroundAlpha = await app.evaluate(async ({ BrowserWindow }) => {
+          const child = BrowserWindow.getAllWindows().find(w => w.getParentWindow() && w.webContents.getURL() === 'about:blank')!
+          const pixel = await child.webContents.capturePage({ x: 8, y: 8, width: 1, height: 1 })
+          return pixel.toBitmap()[3]
+        })
+        expect(backgroundAlpha).toBeLessThanOrEqual(2)
+        await expect.poll(async () => {
+          const box = (await card.boundingBox())!
+          return Math.abs(box.x + box.width - anchor.x - anchor.width)
+        }).toBeLessThan(3)
+        const box = (await card.boundingBox())!
+        const dockBox = (await area.boundingBox())!
+        expect(box.y + box.height).toBeGreaterThan(dockBox.y)
+        expect(box.x + box.width).toBeGreaterThan(dockBox.x)
+        expect(box.x).toBeLessThan(dockBox.x + dockBox.width)
+        expect(await nativeViews()).toEqual(original)
+        if (name === 'Session info') {
+          const title = card.getByRole('textbox').first()
+          await title.fill('Browser overlay test')
+          await expect(header.getByText('Browser overlay test', { exact: true }).first()).toBeVisible()
+        } else if (typeof name !== 'string') {
+          await card.getByRole('menuitem', { name: 'Status', exact: true }).click()
+          await expect(overlay.getByRole('menu')).toHaveCount(2)
+          expect(await nativeViews()).toEqual(original)
+        }
+        await Promise.all([overlay.waitForEvent('close'), name === 'Export' ? overlay.keyboard.press('Escape') : overlay.mouse.click(12, 12)])
+        await expect.poll(nativeViews).toEqual(original)
+      })
+    }
+  }
+})
+
 test('the Plan column and the Browser panel resize from their edge; the plan has its header lines', async ({ launch }) => {
   test.setTimeout(180_000)
   llm = await startFakeLlmServer({ reply: 'Done.', respond: toolCallsOnPrompt({ PLAN_IT: [{ name: 'update_todo_list', arguments: { todos: CHECKLIST } }] }) })

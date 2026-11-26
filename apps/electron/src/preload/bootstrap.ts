@@ -16,6 +16,7 @@ import '@sentry/electron/preload'
 // (main/preload-bridge.ts). Keep Node built-ins out of this bundle; the
 // preload-sandbox test checks it.
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { SESSION_POPUP_ARG, SESSION_POPUP_READY } from '../shared/session-popup'
 import { WsRpcClient, type TransportConnectionState } from '../transport/client'
 import { buildClientApi } from '../transport/build-api'
 import { CHANNEL_MAP } from '../transport/channel-map'
@@ -350,6 +351,8 @@ async function runSourceOAuth(args: SourceOAuthArgs, signal: AbortSignal): Promi
 // Native window material, passed by the main process as a launch argument (window-manager.ts).
 // Read synchronously so the first paint already knows whether the canvas may be translucent.
 const WINDOW_VIBRANCY_ARG = '--craft-window-vibrancy='
+;(api as ElectronAPI).sessionPopupName = process.argv.find(arg => arg.startsWith(SESSION_POPUP_ARG))?.slice(SESSION_POPUP_ARG.length)
+;(api as ElectronAPI).revealSessionPopup = name => ipcRenderer.send(SESSION_POPUP_READY, name)
 ;(api as ElectronAPI).getWindowVibrancy = () => {
   const value = process.argv.find(arg => arg.startsWith(WINDOW_VIBRANCY_ARG))?.slice(WINDOW_VIBRANCY_ARG.length)
   return value === 'under-window' || value === 'mica' ? value : null

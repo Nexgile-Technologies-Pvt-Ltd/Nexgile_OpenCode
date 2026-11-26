@@ -2,6 +2,9 @@ import { BrowserWindow, clipboard, shell, nativeTheme, Menu, app } from 'electro
 import { i18n } from '@nexgile/shared/i18n'
 import { windowLog } from './logger'
 import { buildContextMenuTemplate } from './context-menu'
+import { randomUUID } from 'node:crypto'
+import { SESSION_POPUP_ARG } from '../shared/session-popup'
+import { attachSessionPopup, sessionPopupOptions } from './session-popup'
 import { applyDefaultZoom, registerWindowZoom } from './zoom'
 import { join, resolve, sep } from 'path'
 import { existsSync } from 'fs'
@@ -233,6 +236,7 @@ export class WindowManager {
     const isWindows = process.platform === 'win32'
     const windowsBackgroundMaterial = getWindowsBackgroundMaterial()
     const windowVibrancy = isMac ? 'under-window' : windowsBackgroundMaterial
+    const popupName = `session-header-${randomUUID()}`
 
     const window = new BrowserWindow({
       width: windowWidth,
@@ -280,7 +284,7 @@ export class WindowManager {
         sandbox: true,
         webviewTag: false, // Browser integration uses WebContentsView, not <webview>
         // Tell the renderer which native material sits behind the window (ThemeContext data-vibrancy)
-        additionalArguments: windowVibrancy ? [`--craft-window-vibrancy=${windowVibrancy}`] : [],
+        additionalArguments: [SESSION_POPUP_ARG + popupName, ...(windowVibrancy ? [`--craft-window-vibrancy=${windowVibrancy}`] : [])],
       }
     })
 
@@ -297,8 +301,14 @@ export class WindowManager {
     // schemes directly to shell.openExternal. Markdown normal-clicks go through
     // OPEN_URL; middle-clicks/window.open/top-navigation land here.
     window.webContents.setWindowOpenHandler((details) => {
+      if (details.url === 'about:blank' && details.frameName.startsWith(popupName + ':') && this.isRendererAppUrl(window.webContents.getURL())) {
+        return { action: 'allow', overrideBrowserWindowOptions: sessionPopupOptions(window) }
+      }
       this.openExternalFromRenderer(details.url, 'window-open', window)
       return { action: 'deny' }
+    })
+    window.webContents.on('did-create-window', (popup, details) => {
+      if (details.frameName.startsWith(popupName + ':')) attachSessionPopup(window, popup, details.frameName)
     })
 
     // Handle external navigation attempts from renderer WebContents

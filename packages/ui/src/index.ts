@@ -128,6 +128,7 @@ export {
 } from './components/markdown'
 
 // UI primitives
+export { PopupPortalContainer } from './components/popup-portal'
 export {
   Spinner,
   StarSpinner,

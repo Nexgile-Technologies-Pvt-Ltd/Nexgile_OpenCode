@@ -1,6 +1,6 @@
 import * as React from "react"
 import * as PopoverPrimitive from "@radix-ui/react-popover"
-import { useCollisionPadding } from "@nexgile/ui"
+import { PopupPortalContainer, useCollisionPadding } from "@nexgile/ui"
 
 import { cn } from "@/lib/utils"
 
@@ -24,7 +24,7 @@ function PopoverContent({
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
   return (
-    <PopoverPrimitive.Portal>
+    <PopoverPrimitive.Portal container={React.useContext(PopupPortalContainer)}>
       <PopoverPrimitive.Content
         data-slot="popover-content"
         align={align}

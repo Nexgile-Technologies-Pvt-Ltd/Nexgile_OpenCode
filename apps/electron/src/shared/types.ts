@@ -413,6 +413,8 @@ export type WindowVibrancy = 'under-window' | 'mica'
 export type BrowserPanelMenuAction = 'reload' | 'copyLink' | 'openExternal' | 'importCookies'
 
 export interface ElectronAPI {
+  sessionPopupName?: string
+  revealSessionPopup(name: string): void
   showBrowserPanelMenu(x: number, y: number, hasTab: boolean, hasUrl: boolean): Promise<BrowserPanelMenuAction | null>
   // Session management
   getSessions(): Promise<Session[]>
