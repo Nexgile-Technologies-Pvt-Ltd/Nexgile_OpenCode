@@ -314,7 +314,7 @@ export function openSharedArtifactFile(
   sink?: EventSink,
   resolveClientId?: (webContentsId: number) => string | undefined,
 ): boolean {
-  const window = windowManager.getLastActiveAppWindow()
+  const window = windowManager.getFocusedWindow() ?? windowManager.getLastActiveWindow()
   if (!window || window.isDestroyed()) return false
   if (window.isMinimized()) window.restore()
   window.focus()
@@ -422,8 +422,7 @@ export async function handleDeepLink(
     window = windowManager.focusOrCreateWindow(target.workspaceId)
   } else {
     // No workspace - use focused window or last active
-    // A creation's browser view shows only its creation: a link goes to an app window
-    window = windowManager.getLastActiveAppWindow()
+    window = windowManager.getFocusedWindow() ?? windowManager.getLastActiveWindow()
 
     if (!window) {
       // No windows at all - can't navigate without a workspace

@@ -35,17 +35,14 @@ export function openArtifact(target: ArtifactOpenTarget, panel: ArtifactPanelOpe
 }
 
 /**
- * **Open in browser**: the artifact in its own browser-view window, the way the Coding Agent opens
- * one in a browser tab (the window shows it with Comment, Edit, Export and the ⋯ menu). `version`:
- * that version, else the latest, followed as it changes. A window already showing it comes forward.
+ * **Open in browser**: the artifact in the person's default browser (Chrome, Edge…), the way the
+ * Coding Agent opens one (the tab shows it with Comment, Edit, Export and the ⋯ menu). `version`:
+ * that version, else the latest, followed as it changes.
  */
 export async function openArtifactInBrowser(workspaceId: string | null | undefined, target: ArtifactOpenTarget & { name?: string }): Promise<void> {
   if (!workspaceId) return
   try {
-    await window.electronAPI.openArtifactWindow(workspaceId, target.id, {
-      ...(target.version ? { version: target.version } : {}),
-      ...(target.name ? { name: target.name } : {}),
-    })
+    await window.electronAPI.openArtifactInBrowser(workspaceId, target.id, target.version ? { version: target.version } : undefined)
   } catch (err) {
     toast.error(i18n.t('artifacts.browser.openFailed'), { description: err instanceof Error ? err.message : String(err) })
   }

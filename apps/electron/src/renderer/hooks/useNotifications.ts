@@ -13,7 +13,6 @@ import type { NotificationKind } from '@nexgile/shared/config/notification-types
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { useTranslation } from 'react-i18next'
 import { navigate, routes } from '@/lib/navigate'
-import { ARTIFACT_WINDOW } from '@/lib/artifact-window'
 
 /**
  * Draw a badge onto an icon image using Canvas
@@ -243,8 +242,6 @@ export function useNotifications({
   const showSessionNotification = useCallback((session: Session, messagePreview: string | undefined, kind: NotificationKind) => {
     // Don't show notification if disabled in settings
     if (!enabled) return
-    // A creation's browser view leaves notifications to the app window (one each, not two)
-    if (ARTIFACT_WINDOW) return
     // Don't show notification if window is focused
     if (isWindowFocused) return
     // Don't show if no workspace

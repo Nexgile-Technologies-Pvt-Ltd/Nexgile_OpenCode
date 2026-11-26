@@ -41,8 +41,35 @@ const POLICY_TAG = new RegExp(`<meta\\b[^>]*\\s${ARTIFACT_FRAME_POLICY_ATTRIBUTE
  * main process), so the lease and grants stay bound to what the agent or the person wrote.
  */
 export function withArtifactFramePolicy(html: string): string {
-  const lead = LEADING.exec(html)?.[0] ?? '';
-  return lead + POLICY_META + html.slice(lead.length);
+  const page = kitOrigin ? rewriteKitUrls(html, `${kitOrigin}/kit/`) : html;
+  const lead = LEADING.exec(page)?.[0] ?? '';
+  return lead + (kitOrigin ? policyMeta(ARTIFACT_FRAME_CSP.replace(/(^|\s)kit:(?=;|\s|$)/g, `$1${kitOrigin}`)) : POLICY_META) + page.slice(lead.length);
+}
+
+/**
+ * Where the kit comes from when the viewer is not the app's window: Open in browser serves the
+ * creation to the person's browser from 127.0.0.1 (apps/electron `main/artifact-web-server.ts`),
+ * which has no `kit:` protocol. Set there to the server's origin, the frames load the kit from
+ * `<origin>/kit/<file>` and their policy allows that origin where it allowed `kit:`. Null (the app)
+ * leaves pages as they are.
+ */
+let kitOrigin: string | null = null;
+
+export function setArtifactFrameKitOrigin(origin: string | null): void {
+  kitOrigin = origin && /^https?:\/\/[^/\s"';]+$/.test(origin) ? origin : null;
+}
+
+function policyMeta(policy: string): string {
+  return `<meta http-equiv="Content-Security-Policy" content="${policy}" ${ARTIFACT_FRAME_POLICY_ATTRIBUTE}="">`;
+}
+
+/**
+ * A page with the kit it names (`kit:chart.js`) loaded from `kitBase` instead. Only where a URL
+ * stands: after a quote or `url(`, the way a page writes `<script src="kit:…">`, `href='kit:…'`,
+ * `@import "kit:…"` and `url(kit:…)`.
+ */
+export function rewriteKitUrls(html: string, kitBase: string): string {
+  return html.replace(/(["'(]\s*)kit:\/*/gi, (_m, lead: string) => `${lead}${kitBase}`);
 }
 
 /** What the page saves (`artifact.publish`), without the viewer's policy. */

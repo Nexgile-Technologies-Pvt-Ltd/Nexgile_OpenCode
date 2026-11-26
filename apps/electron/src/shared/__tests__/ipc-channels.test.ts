@@ -843,7 +843,7 @@ const EXPECTED_CHANNELS: string[] = [
   'window:getFocusState',
   'window:getMode',
   'window:getWorkspace',
-  'window:openArtifactWindow',
+  'window:openArtifactInBrowser',
   'window:openSessionInNewWindow',
   'window:openWorkspace',
   'window:setTrafficLights',

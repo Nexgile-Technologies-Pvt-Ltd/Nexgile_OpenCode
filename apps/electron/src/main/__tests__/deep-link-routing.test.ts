@@ -35,7 +35,6 @@ describe('handleDeepLink routing', () => {
       focusOrCreateWindow: () => targetWindow,
       getFocusedWindow: () => targetWindow,
       getLastActiveWindow: () => targetWindow,
-      getLastActiveAppWindow: () => targetWindow,
       getWorkspaceForWindow: (webContentsId: number) => webContentsId === 22 ? 'ws-target' : 'ws-other',
     } as unknown as WindowManager
 
@@ -64,7 +63,6 @@ describe('handleDeepLink routing', () => {
       focusOrCreateWindow: () => targetWindow,
       getFocusedWindow: () => targetWindow,
       getLastActiveWindow: () => targetWindow,
-      getLastActiveAppWindow: () => targetWindow,
       getWorkspaceForWindow: () => 'ws-target',
     } as unknown as WindowManager
 
@@ -92,7 +90,6 @@ describe('handleDeepLink routing', () => {
       focusOrCreateWindow: () => targetWindow,
       getFocusedWindow: () => targetWindow,
       getLastActiveWindow: () => targetWindow,
-      getLastActiveAppWindow: () => targetWindow,
       getWorkspaceForWindow: () => 'ws-target',
     } as unknown as WindowManager
 
@@ -121,7 +118,6 @@ describe('handleDeepLink before the window listens (cold launch)', () => {
       focusOrCreateWindow: () => targetWindow,
       getFocusedWindow: () => targetWindow,
       getLastActiveWindow: () => targetWindow,
-      getLastActiveAppWindow: () => targetWindow,
       getWorkspaceForWindow: () => 'ws-target',
     } as unknown as WindowManager
     const sent: unknown[][] = []
@@ -169,7 +165,6 @@ describe('ART-41: a shared artifact file the system opened the app with', () => 
     const windowManager = {
       getFocusedWindow: () => window,
       getLastActiveWindow: () => window,
-      getLastActiveAppWindow: () => window,
     } as unknown as WindowManager
     const sent: Array<{ channel: string; target: unknown; args: unknown[] }> = []
     const sink: EventSink = (channel, target, ...args) => { sent.push({ channel, target, args }) }
@@ -182,7 +177,7 @@ describe('ART-41: a shared artifact file the system opened the app with', () => 
   })
 
   it('waits when there is no window', () => {
-    const windowManager = { getFocusedWindow: () => null, getLastActiveWindow: () => null, getLastActiveAppWindow: () => null } as unknown as WindowManager
+    const windowManager = { getFocusedWindow: () => null, getLastActiveWindow: () => null } as unknown as WindowManager
     expect(openSharedArtifactFile('/tmp/a.nexgile-artifact', windowManager)).toBe(false)
   })
 

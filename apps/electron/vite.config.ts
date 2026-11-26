@@ -51,6 +51,8 @@ export default defineConfig({
         playground: resolve(__dirname, 'src/renderer/playground.html'),
         'browser-toolbar': resolve(__dirname, 'src/renderer/browser-toolbar.html'),
         'browser-empty-state': resolve(__dirname, 'src/renderer/browser-empty-state.html'),
+        // Open in browser: a creation in the person's default browser (main/artifact-web-server.ts)
+        'artifact-web': resolve(__dirname, 'src/renderer/artifact-web.html'),
       }
     }
   },

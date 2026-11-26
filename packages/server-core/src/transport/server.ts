@@ -119,7 +119,15 @@ export interface WsRpcServerOptions {
    * Must use Node.js HTTP callback signature (IncomingMessage, ServerResponse).
    */
   httpHandler?: (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => void
+  /**
+   * Optional check of a WebSocket upgrade request before the connection is taken (its Origin and
+   * fetch metadata, for a server a browser tab connects to). False refuses the upgrade (HTTP 403).
+   */
+  verifyUpgrade?: (req: import('node:http').IncomingMessage) => boolean
 }
+
+/** Sees every event the server pushes (`WsRpcServer.onPush`). */
+export type PushListener = (channel: string, target: PushTarget, args: any[]) => void
 
 const transportLog = createLogger('ws-rpc-server')
 
@@ -155,6 +163,8 @@ export class WsRpcServer implements RpcServer {
   private readonly onClientConnected: WsRpcServerOptions['onClientConnected']
   private readonly onClientDisconnected: WsRpcServerOptions['onClientDisconnected']
   private readonly httpHandler: WsRpcServerOptions['httpHandler']
+  private readonly verifyUpgrade: WsRpcServerOptions['verifyUpgrade']
+  private readonly pushListeners = new Set<PushListener>()
 
   constructor(opts?: WsRpcServerOptions) {
     this.host = opts?.host ?? '127.0.0.1'
@@ -169,6 +179,7 @@ export class WsRpcServer implements RpcServer {
     this.onClientConnected = opts?.onClientConnected
     this.onClientDisconnected = opts?.onClientDisconnected
     this.httpHandler = opts?.httpHandler
+    this.verifyUpgrade = opts?.verifyUpgrade
   }
 
   /** The actual port the server is listening on (available after listen()). */
@@ -197,7 +208,29 @@ export class WsRpcServer implements RpcServer {
     this.handlers.set(channel, handler)
   }
 
+  /** The handler registered for `channel`, if any: for a second server that serves some of this one's channels. */
+  getHandler(channel: string): HandlerFn | undefined {
+    return this.handlers.get(channel)
+  }
+
+  /** Sees every event this server pushes, after its own clients got it. Returns the way to stop. */
+  onPush(listener: PushListener): () => void {
+    this.pushListeners.add(listener)
+    return () => { this.pushListeners.delete(listener) }
+  }
+
   push(channel: string, target: PushTarget, ...args: any[]): void {
+    this.pushToClients(channel, target, args)
+    for (const listener of this.pushListeners) {
+      try {
+        listener(channel, target, args)
+      } catch (err) {
+        transportLog.warn('Push listener failed', { channel, error: err instanceof Error ? err.message : String(err) })
+      }
+    }
+  }
+
+  private pushToClients(channel: string, target: PushTarget, args: any[]): void {
     const timestamp = Date.now()
 
     for (const client of this.clients.values()) {
@@ -290,7 +323,7 @@ export class WsRpcServer implements RpcServer {
           this.httpHandler,
         )
 
-        this.wss = new WebSocketServer({ server: this.httpsServer, maxPayload: NODE_WS_MAX_MESSAGE_BYTES })
+        this.wss = new WebSocketServer({ server: this.httpsServer, maxPayload: NODE_WS_MAX_MESSAGE_BYTES, ...this.upgradeCheck() })
 
         this.httpsServer.on('error', (err) => reject(err))
 
@@ -306,7 +339,7 @@ export class WsRpcServer implements RpcServer {
         // Plain WS + HTTP handler: create an HTTP server for both.
         this._protocol = 'ws'
         this.httpServer = createHttpServer(this.httpHandler)
-        this.wss = new WebSocketServer({ server: this.httpServer, maxPayload: NODE_WS_MAX_MESSAGE_BYTES })
+        this.wss = new WebSocketServer({ server: this.httpServer, maxPayload: NODE_WS_MAX_MESSAGE_BYTES, ...this.upgradeCheck() })
 
         this.httpServer.on('error', (err) => reject(err))
 
@@ -325,6 +358,7 @@ export class WsRpcServer implements RpcServer {
           host: this.host,
           port: this.requestedPort,
           maxPayload: NODE_WS_MAX_MESSAGE_BYTES,
+          ...this.upgradeCheck(),
         })
 
         this.wss.on('listening', () => {
@@ -345,6 +379,21 @@ export class WsRpcServer implements RpcServer {
         this.onConnection(ws, req.headers.cookie ?? null)
       })
     })
+  }
+
+  /** `verifyClient` for the WebSocketServer when `verifyUpgrade` is set. */
+  private upgradeCheck(): { verifyClient?: (info: { req: import('node:http').IncomingMessage }) => boolean } {
+    const verify = this.verifyUpgrade
+    if (!verify) return {}
+    return {
+      verifyClient: ({ req }) => {
+        try {
+          return verify(req)
+        } catch {
+          return false
+        }
+      },
+    }
   }
 
   close(): void {
