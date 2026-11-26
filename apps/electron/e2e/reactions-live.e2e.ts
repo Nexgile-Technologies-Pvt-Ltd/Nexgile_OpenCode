@@ -19,7 +19,7 @@ import { normalizeReactionEmoji } from '@nexgile/shared/reactions'
 const OUT = process.env.REACTIONS_OUT ?? join(process.cwd(), 'reactions-out')
 const REACTION_PROMPT = 'Your reaction:'
 
-/** Varied messages: thanks, good news, a bug report, a plain question, frustration, sad news. */
+/** Varied messages: thanks, good news, a bug report, a plain question, frustration, sad news, a task, a go-ahead. */
 const MESSAGES = [
   'Thanks so much, the login fix works perfectly now!',
   'We just shipped version 2.0 to all our customers today!',
@@ -27,6 +27,8 @@ const MESSAGES = [
   'What is the capital of Australia?',
   'This is the third time the build broke today, I am really frustrated.',
   'My dog passed away this morning, so I will be slow on replies today.',
+  'Write a one-line haiku about TypeScript.',
+  'Yes, go ahead.',
 ]
 
 const personMessage = (window: Page, text: string) =>
