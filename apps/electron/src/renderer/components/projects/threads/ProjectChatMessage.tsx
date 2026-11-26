@@ -21,6 +21,8 @@ import { Button } from '@/components/ui/button'
 import type { ProjectChatEntry } from '@nexgile/shared/threads/types'
 import { parseBtwQuestion } from '@nexgile/shared/threads/chat-edits'
 import { fileName } from './ProjectChatComposer'
+import { ReactButton, ReactionBar } from '@/components/reactions/Reactions'
+import { personGave, useToggleChatReaction } from '@/components/reactions/use-session-reactions'
 
 type PersonEntry = Extract<ProjectChatEntry, { kind: 'user_message' }>
 
@@ -36,6 +38,9 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
   // The files that go with the edited message (one can be taken off while editing)
   const [files, setFiles] = useState<string[]>(entry.files)
   const [busy, setBusy] = useState(false)
+  // Emoji reactions: the person's own, and the coordinator's
+  const toggleReaction = useToggleChatReaction(workspaceId, projectSlug)
+  const addReaction = (emoji: string) => { if (!personGave(entry.reactions, emoji)) toggleReaction(entry.id, emoji) }
 
   const remove = async () => {
     setBusy(true)
@@ -118,6 +123,15 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
         edited={!!entry.editedAt}
         edit={edit}
         bubbleFooter={bubbleFooter}
+        leadingActions={<ReactButton onPick={addReaction} align="end" />}
+        reactions={entry.reactions?.length ? (
+          <ReactionBar
+            reactions={entry.reactions}
+            onToggle={emoji => toggleReaction(entry.id, emoji)}
+            otherName={t('threads.chat.coordinator')}
+            align="end"
+          />
+        ) : undefined}
         actions={(
           <UserMessageAction
             icon={<Trash2 aria-hidden />}

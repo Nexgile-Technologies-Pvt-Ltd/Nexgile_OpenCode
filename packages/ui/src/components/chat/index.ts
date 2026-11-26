@@ -8,7 +8,7 @@ export * from './follow-up-helpers'
 export { currentActivity, describeActivityNow, summarizeWorkLog, turnFileChanges, type TurnFileChange, type WorkLogSummary } from './turn/work-log-summary'
 
 // Components
-export { TurnCard, ResponseCard, SIZE_CONFIG, ActivityStatusIcon, type TurnCardProps, type ResponseCardProps, type ActivityItem, type ActivityStatus, type ResponseContent, type TodoItem } from './TurnCard'
+export { TurnCard, ResponseCard, SIZE_CONFIG, ActivityStatusIcon, type TurnCardProps, type ResponseCardProps, type ResponseReactionsSlot, type ActivityItem, type ActivityStatus, type ResponseContent, type TodoItem } from './TurnCard'
 export { InlineExecution, mapToolEventToActivity, type InlineExecutionProps, type InlineExecutionStatus, type InlineActivityItem } from './InlineExecution'
 export { TurnCardActionsMenu, type TurnCardActionsMenuProps } from './TurnCardActionsMenu'
 export { SessionViewer, type SessionViewerProps, type SessionViewerMode } from './SessionViewer'

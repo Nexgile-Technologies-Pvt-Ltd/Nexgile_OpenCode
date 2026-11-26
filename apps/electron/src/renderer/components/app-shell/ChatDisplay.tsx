@@ -93,6 +93,7 @@ import { isMarkdownReviewPath } from "@/lib/markdown-review"
 import { HookConfirmCard } from "./chat-display/HookConfirmCard"
 import { SkillProposalCard } from "./chat-display/SkillProposalCard"
 import { MemoizedMessageBubble } from "./chat-display/MessageBubble"
+import { useResponseReactions, useToggleSessionReaction } from "@/components/reactions/use-session-reactions"
 import { ProcessingIndicator } from "./chat-display/ProcessingIndicator"
 import { ScrollOnMount } from "./chat-display/ScrollOnMount"
 import { TurnFrame } from "./chat-display/TurnFrame"
@@ -387,6 +388,9 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   connectionUnavailable = false,
 }, ref) {
   const { t } = useTranslation()
+  // Emoji reactions: the person's on any message, the agent's on the person's
+  const toggleReaction = useToggleSessionReaction(session?.id)
+  const renderReactions = useResponseReactions(session?.id)
 
   // Panel focus state (for multi-panel auto-scroll behavior)
   const appShellContext = useAppShellContext()
@@ -1900,6 +1904,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             onOpenUrl={onOpenUrl}
                             sessionId={session?.id}
                             compactMode={compactMode}
+                            onToggleReaction={toggleReaction}
                             // Edit and Restore sit beside Copy, under the bubble. They work while a reply
                             // runs (the server stops it first); only a message the server has not taken
                             // in yet has nothing to rewind to.
@@ -2031,6 +2036,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                         compactMode={compactMode}
                         sendMessageKey={sendMessageKey}
                         openAnnotationRequest={openAnnotationRequest}
+                        renderReactions={renderReactions}
                         onAddAnnotation={async (messageId, annotation) => {
                           if (!session) return
                           try {

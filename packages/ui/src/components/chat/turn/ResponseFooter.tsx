@@ -32,6 +32,8 @@ export interface ResponseFooterProps {
   trailing?: React.ReactNode
   /** Save as artifact (ART-31): in the answer's menu; no menu without it */
   onSaveAsArtifact?: () => void
+  /** Before Copy: the app's own action (the emoji React button) */
+  leading?: React.ReactNode
 }
 
 /** Response footer (spec §7.4 "Turn footer"): Copy and the time, and a closed plan's Open preview. */
@@ -43,6 +45,7 @@ export function ResponseFooter({
   variant,
   trailing,
   onSaveAsArtifact,
+  leading,
 }: ResponseFooterProps) {
   const { t } = useTranslation()
   const copyLabel = copied ? t('common.copied') : t('common.copy')
@@ -58,6 +61,7 @@ export function ResponseFooter({
           : 'border-t border-subtle px-2 py-1.5'
       )}
     >
+      {leading}
       <TurnIconButton
         aria-label={copyLabel}
         tooltip

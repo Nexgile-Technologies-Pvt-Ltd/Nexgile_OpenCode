@@ -63,6 +63,7 @@ import type { PendingDelta, SessionCompletionEvent } from './session-manager/tur
 import * as decisionLayer from './session-manager/decision-layer'
 import * as autoModel from './session-manager/auto-model'
 import * as miniCompletion from './session-manager/mini-completion'
+import * as reactions from './session-manager/reactions'
 import * as automations from './session-manager/automations'
 import * as tasks from './session-manager/tasks'
 import * as browserClients from './session-manager/browser-clients'
@@ -1058,6 +1059,16 @@ export class SessionManager implements ISessionManager {
 
   listCheckpointTurnFiles(sessionId: string, turnId: string): Promise<CheckpointFileEntry[]> {
     return checkpoints.listCheckpointTurnFiles.call(this, sessionId, turnId)
+  }
+
+  /** The person adds an emoji reaction to a message, or takes back one they gave */
+  toggleMessageReaction(sessionId: string, messageId: string, emoji: string): Promise<void> {
+    return reactions.toggleMessageReaction.call(this, sessionId, messageId, emoji)
+  }
+
+  /** The agent's emoji reaction to the person's message, picked by the utility model (never awaited by the turn) */
+  reactToPersonMessage(managed: ManagedSession, message: Message, optimisticMessageId?: string): Promise<void> {
+    return reactions.reactToPersonMessage.call(this, managed, message, optimisticMessageId)
   }
 
   addMessageAnnotation(sessionId: string, messageId: string, annotation: NonNullable<Message['annotations']>[number]): void {

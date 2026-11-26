@@ -1,0 +1,146 @@
+/**
+ * Emoji reactions under a message, as a messaging app has them:
+ * - `ReactButton`: the smiley-plus in a message's hover actions; it opens the quick reactions and
+ *   the emoji picker.
+ * - `ReactionBar`: the reactions given, one chip per emoji with its count. A click on a chip adds
+ *   the person's own reaction, or takes it back. More are added from the message's React button.
+ */
+
+import * as React from 'react'
+import { useTranslation } from 'react-i18next'
+import { SmilePlus } from 'lucide-react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
+import type { MessageReaction } from '@nexgile/core/types'
+import { summarizeReactions } from '@nexgile/shared/reactions'
+import { cn } from '@/lib/utils'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { EmojiPicker, noteEmojiPicked, readRecentEmoji } from './EmojiPicker'
+import { quickReactions } from './emoji-catalog'
+
+/** Same look as the transcript's other small icon buttons (Copy). */
+const ICON_BUTTON = 'motion-press inline-grid size-control-sm flex-none place-items-center rounded-sm text-secondary hover:bg-fill-hover hover:text-foreground active:bg-fill-pressed data-[state=open]:bg-fill-hover data-[state=open]:text-foreground [&_svg]:size-3.5'
+
+export interface ReactButtonProps {
+  /** The person picked `emoji` for the message */
+  onPick: (emoji: string) => void
+  /** Where the picker opens from the button */
+  align?: 'start' | 'end'
+  className?: string
+}
+
+export function ReactButton({ onPick, align = 'start', className }: ReactButtonProps) {
+  const { t } = useTranslation()
+  const [open, setOpen] = React.useState(false)
+  const quick = React.useMemo(() => (open ? quickReactions(readRecentEmoji()) : []), [open])
+
+  const pick = (emoji: string) => {
+    setOpen(false)
+    onPick(emoji)
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label={t('reactions.add')}
+              data-slot="icon-button"
+              data-testid="react-button"
+              className={cn(ICON_BUTTON, 'select-none', className)}
+            >
+              <SmilePlus aria-hidden />
+            </button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        {!open && <TooltipContent>{t('reactions.add')}</TooltipContent>}
+      </Tooltip>
+      <PopoverContent
+        align={align}
+        side="top"
+        className="w-auto p-0"
+        onClick={e => e.stopPropagation()}
+        data-testid="react-popover"
+      >
+        <div className="flex items-center gap-0.5 border-b border-subtle px-2 py-1.5" role="group" aria-label={t('reactions.recent')}>
+          {quick.map(emoji => (
+            <button
+              key={emoji}
+              type="button"
+              aria-label={emoji}
+              onClick={() => { noteEmojiPicked(emoji); pick(emoji) }}
+              className="motion-press grid size-8 place-items-center rounded-md text-[20px] leading-none hover:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              data-testid="quick-reaction"
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+        <EmojiPicker onPick={pick} />
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+export interface ReactionBarProps {
+  reactions: readonly MessageReaction[] | undefined
+  /** The person adds or takes back their own `emoji`; chips are read-only without it */
+  onToggle?: (emoji: string) => void
+  /** Who the non-person reactions are from, as the chat names them ("Agent", "Coordinator") */
+  otherName: string
+  /** Right-align the chips (under the person's own bubble) */
+  align?: 'start' | 'end'
+  className?: string
+}
+
+export function ReactionBar({ reactions, onToggle, otherName, align = 'start', className }: ReactionBarProps) {
+  const { t } = useTranslation()
+  const summaries = React.useMemo(() => summarizeReactions(reactions), [reactions])
+  if (summaries.length === 0) return null
+
+  return (
+    <div
+      role="group"
+      aria-label={t('reactions.label')}
+      data-testid="reaction-bar"
+      className={cn('flex flex-wrap items-center gap-1', align === 'end' && 'justify-end', className)}
+    >
+      {summaries.map(summary => {
+        const who = summary.byPerson && summary.byAgent
+          ? t('reactions.by.youAndOther', { name: otherName, emoji: summary.emoji })
+          : summary.byPerson
+            ? t('reactions.by.you', { emoji: summary.emoji })
+            : t('reactions.by.other', { name: otherName, emoji: summary.emoji })
+        return (
+          <Tooltip key={summary.emoji}>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-pressed={summary.byPerson}
+                aria-label={who}
+                disabled={!onToggle}
+                onClick={() => onToggle?.(summary.emoji)}
+                data-testid="reaction-chip"
+                data-emoji={summary.emoji}
+                data-by-person={summary.byPerson ? 'true' : undefined}
+                data-by-agent={summary.byAgent ? 'true' : undefined}
+                className={cn(
+                  'motion-press inline-flex h-6 select-none items-center gap-1 rounded-full border px-2 text-label-sm tabular-nums transition-colors duration-micro',
+                  summary.byPerson
+                    ? 'border-accent/40 bg-accent/10 text-foreground hover:bg-accent/15'
+                    : 'border-subtle bg-transparent text-secondary hover:bg-fill-hover',
+                  'disabled:cursor-default disabled:hover:bg-transparent'
+                )}
+              >
+                <span aria-hidden className="text-[14px] leading-none">{summary.emoji}</span>
+                {summary.count > 1 && <span aria-hidden>{summary.count}</span>}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>{who}</TooltipContent>
+          </Tooltip>
+        )
+      })}
+    </div>
+  )
+}

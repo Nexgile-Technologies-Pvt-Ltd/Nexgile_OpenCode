@@ -493,6 +493,8 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         return sessionManager.removeMessageAnnotation(sessionId, command.messageId, command.annotationId)
       case 'updateAnnotation':
         return sessionManager.updateMessageAnnotation(sessionId, command.messageId, command.annotationId, command.patch)
+      case 'toggleReaction':
+        return sessionManager.toggleMessageReaction(sessionId, command.messageId, command.emoji)
       case 'listCheckpoints':
         return sessionManager.listSessionCheckpoints(sessionId)
       case 'previewCheckpointRestore':

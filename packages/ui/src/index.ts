@@ -73,6 +73,7 @@ export {
   type TurnCardProps,
   type TurnCardActionsMenuProps,
   type ResponseCardProps,
+  type ResponseReactionsSlot,
   type UserMessageBubbleProps,
   type UserMessageActionProps,
   type UserMessageEdit,

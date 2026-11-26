@@ -67,6 +67,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.SET_VIEWING,
   RPC_CHANNELS.threads.EDIT_MESSAGE,
   RPC_CHANNELS.threads.DELETE_MESSAGE,
+  RPC_CHANNELS.threads.TOGGLE_REACTION,
   RPC_CHANNELS.threads.RETRY_COORDINATOR,
   RPC_CHANNELS.threads.ASK_SIDE_QUESTION,
   RPC_CHANNELS.threads.STOP_SIDE_QUESTION,
@@ -632,6 +633,12 @@ export function registerThreadsProjectSettingsHandlers(server: RpcServer): void 
   server.handle(RPC_CHANNELS.threads.DELETE_MESSAGE, async (_ctx, workspaceId: string, projectIdOrSlug: string, entryId: string) => {
     const workspace = workspaceOf(workspaceId)
     getThreadsService().coordinator.deleteMessage(workspace.id, projectIdOrSlug, entryId)
+  })
+  // Emoji reactions in the project chat: the person's own, added or taken back.
+  server.handle(RPC_CHANNELS.threads.TOGGLE_REACTION, async (_ctx, workspaceId: string, projectIdOrSlug: string, entryId: string, emoji: unknown) => {
+    const workspace = workspaceOf(workspaceId)
+    if (typeof emoji !== 'string') throw new Error('A reaction needs an emoji')
+    return getThreadsService().coordinator.toggleReaction(workspace.id, projectIdOrSlug, entryId, emoji)
   })
   // THR-09: Retry on a coordinator turn that failed.
   server.handle(RPC_CHANNELS.threads.RETRY_COORDINATOR, async (_ctx, workspaceId: string, projectIdOrSlug: string) => {

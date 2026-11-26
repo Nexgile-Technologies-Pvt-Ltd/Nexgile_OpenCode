@@ -60,6 +60,8 @@ export {
   setSpellCheck,
   getPromptSuggestionsEnabled,
   setPromptSuggestionsEnabled,
+  getAgentReactionsEnabled,
+  setAgentReactionsEnabled,
   getKeepAwakeWhileRunning,
   setKeepAwakeWhileRunning,
   getCrashReportingConsent,

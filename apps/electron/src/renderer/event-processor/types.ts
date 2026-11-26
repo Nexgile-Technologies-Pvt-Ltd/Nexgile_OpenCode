@@ -17,6 +17,8 @@ export type MessagesTruncatedEvent = Extract<SessionEvent, { type: 'messages_tru
 export type MessagesRestoredEvent = Extract<SessionEvent, { type: 'messages_restored' }>
 /** An "Auto" session's turn was routed to a model. */
 export type TurnModelRoutedEvent = Extract<SessionEvent, { type: 'turn_model_routed' }>
+/** A message's emoji reactions changed. */
+export type MessageReactionsUpdatedEvent = Extract<SessionEvent, { type: 'message_reactions_updated' }>
 
 /**
  * Streaming state for a session - replaces streamingTextRef
@@ -673,6 +675,7 @@ export type AgentEvent =
   | MessageAnnotationsUpdatedEvent
   | UserMessageIntentEvent
   | TurnModelRoutedEvent
+  | MessageReactionsUpdatedEvent
   | SessionSharedEvent
   | SessionUnsharedEvent
   | AuthRequestEvent

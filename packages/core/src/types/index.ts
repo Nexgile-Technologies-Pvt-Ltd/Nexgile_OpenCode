@@ -41,6 +41,8 @@ export type {
   AnnotationV1,
   Message,
   MessageIntent,
+  MessageReaction,
+  MessageReactionAuthor,
   StoredMessage,
   TurnModelRoute,
   TurnModelTier,

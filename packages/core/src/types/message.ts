@@ -346,6 +346,21 @@ export interface SkillCommandsRan {
   }>;
 }
 
+/** Who added an emoji reaction to a message: the person, or the agent the chat runs. */
+export type MessageReactionAuthor = 'person' | 'agent';
+
+/**
+ * One emoji reaction on a message (shown under it, like a messaging app). One per emoji and
+ * author: the person toggles theirs; the agent may add one to the person's message.
+ */
+export interface MessageReaction {
+  /** One emoji (RGI sequence), skin tone included. */
+  emoji: string;
+  by: MessageReactionAuthor;
+  /** When it was added (ms). */
+  at: number;
+}
+
 /** Who sent a user-role message that is not the person's (see `Message.sender`). */
 export type MessageSender = 'github' | 'coordinator' | 'thread' | 'app';
 
@@ -385,6 +400,8 @@ export interface Message {
   modelRoute?: TurnModelRoute;
   /** Annotation payloads for this message */
   annotations?: AnnotationV1[];
+  /** Emoji reactions on this message, oldest first */
+  reactions?: MessageReaction[];
   isError?: boolean;
   isStreaming?: boolean;
   // Pending: streaming text where we don't yet know if it's intermediate
@@ -526,6 +543,8 @@ export interface StoredMessage {
   modelRoute?: TurnModelRoute;
   /** Annotations persisted at message level */
   annotations?: AnnotationV1[];
+  /** Emoji reactions persisted at message level (see Message.reactions) */
+  reactions?: MessageReaction[];
   /** Smart intent detection: the user message was read as a question (see Message.intent). */
   intent?: MessageIntent;
   // Turn grouping - critical for TurnCard rendering after reload

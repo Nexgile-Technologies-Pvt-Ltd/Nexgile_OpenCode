@@ -39,6 +39,10 @@ export const KEYS = {
   // Theme
   theme: 'theme',
 
+  // Emoji reactions: the person's latest picks (most recent first) and skin tone (0 = none, 1-5)
+  recentEmoji: 'recent-emoji',
+  emojiSkinTone: 'emoji-skin-tone',
+
   // Panel layouts (dynamic key suffix)
   panelLayout: 'panel-layout', // Used as: panelLayout:${key}
 

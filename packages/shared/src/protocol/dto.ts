@@ -12,6 +12,7 @@ import type {
   ContentBadge,
   ToolDisplayMeta,
   AnnotationV1,
+  MessageReaction,
   ContextUsageSnapshot,
   PermissionRequest as BasePermissionRequest,
   TurnModelRoute,
@@ -677,6 +678,8 @@ export type SessionEvent =
   | { type: 'source_activated'; sessionId: string; sourceSlug: string; originalMessage: string }
   | { type: 'usage_update'; sessionId: string; tokenUsage: Pick<NonNullable<Session['tokenUsage']>, 'inputTokens' | 'contextWindow' | 'contextUsage'> }
   | { type: 'message_annotations_updated'; sessionId: string; messageId: string; annotations: AnnotationV1[] }
+  /** A message's emoji reactions changed (the person's or the agent's); `optimisticMessageId` as for turn_model_routed */
+  | { type: 'message_reactions_updated'; sessionId: string; messageId: string; optimisticMessageId?: string; reactions: MessageReaction[] }
   | { type: 'user_message_intent'; sessionId: string; messageId: string; optimisticMessageId?: string; intent: 'question' }
   // An "Auto" session's turn was routed to a model (also stored as the user message's modelRoute)
   // optimisticMessageId: the renderer keeps its optimistic id for the bubble (see handleUserMessage)
@@ -823,6 +826,8 @@ export type SessionCommand =
   | { type: 'addAnnotation'; messageId: string; annotation: AnnotationV1 }
   | { type: 'removeAnnotation'; messageId: string; annotationId: string }
   | { type: 'updateAnnotation'; messageId: string; annotationId: string; patch: Partial<AnnotationV1> }
+  /** The person adds an emoji reaction to a message, or takes back one they gave */
+  | { type: 'toggleReaction'; messageId: string; emoji: string }
   /** Per-prompt checkpoints of edited files (KR-107/108). Returns `SessionCheckpoint[]`. */
   | { type: 'listCheckpoints' }
   /** What restoring the checkpoint of this user message would change. Returns `CheckpointRestorePreview`. */
