@@ -7,9 +7,9 @@ This guide covers the `slides` and `design` blocks: slide decks and design canva
 | Block | Best for | What the user can do |
 |-------|----------|----------------------|
 | **`slides`** | Presentations, briefings, pitch decks, lesson decks | Page through slides, view fullscreen with speaker notes, **Present** full-window, download as PowerPoint (.pptx), PDF (one page a slide), or a slide as PNG or SVG |
-| **`design`** | Posters, social images, landing-page mockups, banners, one-pagers, wireframes | See every frame side by side, open a pan/zoom canvas, download frames as PNG or SVG, or all frames as a .pptx |
+| **`design`** | Posters, social images, banners, flyers, cards (a screen, mock-up or wireframe is an html page) | See every frame side by side, open a pan/zoom canvas, download frames as PNG or SVG, or all frames as a .pptx |
 
-Use these instead of HTML when the user asks for slides, a deck, a presentation, a poster, a mockup, a banner or a "design". The PowerPoint download has native, editable text boxes, shapes and tables; charts and images become pictures.
+Use these instead of HTML when the user asks for slides, a deck, a presentation, a poster, a social image, a banner or a flyer. The PowerPoint download has native, editable text boxes, shapes and tables; charts and images become pictures.
 
 **Which to use.** No file format named ("a 6-slide deck", "a presentation"): make a `slides` artifact with `create_artifact`, not a .pptx. It exports to PowerPoint. Use `pptx-tool` only when the person names PowerPoint or .pptx, for a .pptx they already have, or when `create_artifact` is not offered. Inside an answer, a `slides` block illustrates a deck; Save as artifact keeps it.
 

@@ -31,7 +31,7 @@ import {
   PAGE_QUICKSTART_MAX_BYTES,
   withGeneratedGuideBlocks,
 } from '../guides.ts';
-import { designGuideMarkdown } from '../design-guide.ts';
+import { AI_LOOKS_TO_AVOID, designGuideMarkdown, lookRulesFor } from '../design-guide.ts';
 import { DESIGN_STYLE_IDS } from '../design-styles.ts';
 import { DESIGN_TEMPLATE_CATEGORIES, DESIGN_TEMPLATES, DESIGN_TEMPLATES_CATALOG_FILE, designTemplatesCatalogJson } from '../design-templates.ts';
 import { ARTIFACT_COLOR_TOKEN_NAMES, ARTIFACT_COLOR_TOKENS, ARTIFACT_STATIC_TOKENS, artifactThemeCss } from '../design-tokens.ts';
@@ -132,6 +132,50 @@ describe('type guides and quickstart', () => {
       expect(artifactQuickstart(type, options)).not.toContain('## The page contract');
       expect(artifactQuickstart(type, options)).toContain('~/.nexgile/docs/artifacts.md');
     }
+  });
+
+  it('carries the design guide\'s palette rule and looks to avoid into every visual quickstart', () => {
+    // The audit found no quickstart with the palette rule and only design with one of the nine looks to avoid
+    for (const type of ['slides', 'design', 'app'] as const) {
+      const out = artifactQuickstart(type, options);
+      expect(out, type).toContain(lookRulesFor(type));
+      for (const look of AI_LOOKS_TO_AVOID) expect(out, `${type}: ${look}`).toContain(look);
+      expect(out, type).toMatch(/Palette: the person's colours first|Palette: the `\/\/ @style` line/);
+    }
+    // A dashboard's layout is the app's: only its style choice is the model's
+    expect(artifactQuickstart('data', options)).toContain(lookRulesFor('data'));
+    expect(lookRulesFor('data')).not.toContain('Avoid the AI look');
+    for (const type of ['doc', 'code', 'sheet', 'mermaid'] as const) expect(artifactQuickstart(type, options), type).not.toContain('THE LOOK');
+    // The html quickstart has them in its brief instead, with the subject's own accent tokens
+    const brief = artifactDesignBrief();
+    for (const look of AI_LOOKS_TO_AVOID) expect(brief, look).toContain(look);
+    expect(brief).toContain("Make the style this subject's own: set --accent, --accent-2, --accent-soft, --accent-ink and --chart-1 to 3");
+    expect(brief).toContain('name the palette in one line of your reply');
+  });
+
+  it('keeps every figure the person did not give off a dashboard (delta, target, comparison, trend)', () => {
+    // Live runs showed "+3% vs September", "above the 6.8% target" and "+8.9% vs Q2" from figures given with no comparison
+    expect(artifactDesignBrief()).toContain('no delta, target, comparison or trend unless given');
+    expect(getArtifactTypeGuide('data', options)).toContain('**No delta, target, comparison or trend the person did not give**');
+    expect(getArtifactTypeGuide('app', options)).toContain('**No figure the person did not give.**');
+    expect(artifactQuickstart('html', { ...options, template: 'dashboard-analytics' })).toContain('drop a delta, target or comparison the request does not give');
+    expect(artifactQuickstart('app', { ...options, template: 'dashboard-interactive' })).toContain('drop a delta or target the person did not give');
+  });
+
+  it('sends figures given once to html or app and screens to html, so the type does not change from run to run', () => {
+    // DeepSeek made the same dashboard request a data artifact in one run and html in the next, and a phone screen a design
+    const data = getArtifactTypeGuide('data', options);
+    expect(data).toContain('Figures given once (in the message, a pasted table) are not a `data` artifact, even when the request says "dashboard"');
+    expect(data).toContain('template: "dashboard-interactive"');
+    const design = getArtifactTypeGuide('design', options);
+    expect(design).toContain('A screen is not a design');
+    expect(design).not.toContain('screens of an app');
+    expect(design).not.toContain('### 1. A phone app screen');
+    expect(artifactDesignBrief()).toContain('an app screen or any other page to look at: html on a template');
+  });
+
+  it('asks for a memo\'s header lines as a list, so they do not run together', () => {
+    expect(getArtifactTypeGuide('doc', options)).toContain("A memo's or letter's header lines (To, From, Date, Subject) as a list");
   });
 
   it('leads a page quickstart with the design brief, which lists every style and template', () => {

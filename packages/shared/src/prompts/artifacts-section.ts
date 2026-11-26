@@ -37,10 +37,10 @@ const TOOLS = 'Tools: `create_artifact`, `update_artifact`, `read_artifact`, `li
 
 /**
  * Where an app, a tool or a page asked for in chat goes (ART-72, #314): `app` for state, views, inputs
- * and tools, `html` for a page to read, `data` for numbers on a schedule. `APP_OFF_ROW` replaces it when
+ * and tools, `html` for a page to read (a dashboard of given figures too), `data` for numbers that refresh. `APP_OFF_ROW` replaces it when
  * `app` is not among the allowed types, so the agent falls back to html.
  */
-const APP_ROW = '| An app, a tool or a page asked for in chat with no codebase named ("build me a habit tracker", "a landing page for my studio") | An artifact, never files and a local server (files only for a codebase): `app` if people use it (state, steps, inputs that change it: a tracker, calculator, quiz, form, filtered dashboard); `html` if they read it; `data` if its numbers refresh on a schedule |';
+const APP_ROW = '| An app, a tool or a page asked for in chat with no codebase named ("build me a habit tracker", "a landing page for my studio") | An artifact, never files and a local server: `app` if people use it (state, steps, inputs that change it: a tracker, calculator, quiz, form, filtered dashboard); `html` if they read it (a dashboard of given figures too); `data` only if its numbers refresh from a source |';
 const APP_OFF_ROW = '| An app, a tool or a page asked for in chat with no codebase named ("build me a habit tracker", "a landing page for my studio") | An html artifact, never files and a local server; files only when they point at a codebase |';
 
 /** Claude's rules for making one without being asked (auto-create on); the artifacts guide has the same table. */
@@ -53,8 +53,8 @@ export const WHEN_TABLE = `| Situation | What to do |
 ${APP_ROW}
 | A diagram asked for ("draw how X flows", an architecture or sequence diagram) | A mermaid artifact, not a Mermaid block in chat |
 | A comparison of options with a recommendation, or header and hero options | An html page from its template (comparison-options, headers-showcase), not a doc or design |
-| A spreadsheet ("a budget with formulas", a tracker grid), no file format named | A sheet artifact: formulas, totals, several sheets, exports to .xlsx. Never xlsx-tool unless Excel or .xlsx is named |
-| A document, deck, poster or social post, no file format named | A doc, slides, design or sheet artifact, not a chat block or an Office file (a comparison or web header options stay html) |
+| A spreadsheet ("a budget with formulas", a tracker grid), no file format named | A sheet artifact: formulas, several sheets, .xlsx export. Never xlsx-tool unless Excel or .xlsx is named |
+| A document, deck, poster or social post, no file format named | A doc, slides, design or sheet artifact, not a chat block or an Office file (a comparison, header options or a screen mock-up stay html) |
 | Only a verdict or advice on the code in front of the person, and no page asked for | Answer in chat, no artifact |
 | A file in a named format ("a Word document", "an Excel file", ".docx", "CSV") | That file via the document tools, not an artifact |
 | A follow-up on an artifact ("make it shorter") | Update the same artifact, never a second one |`;
@@ -68,7 +68,7 @@ const PAGES_OFF_RULE = 'Pages are html artifacts; the page tools are aliases kep
 
 const RULES = `Rules:
 - One artifact per deliverable. After making or changing one, reply in one line naming it (its card opens it); never paste its content. Never make one to try something out (a kit file, a font, a layout): each lands in the person's gallery. Never serve or open a page yourself to check it (local server, browser): make it; the render check in the result lists what to fix.
-- First of a type here: read its guide (\`create_artifact\` with only \`type\`); pages start from a \`template\`'s structure on a \`style\` chosen for the subject, not the style the template is shown in (catalogs in its guide).
+- First of a type here: read its guide (\`create_artifact\` with only \`type\`); pages start from a \`template\`'s structure on a \`style\` chosen for the subject, not the style the template is shown in.
 - To change one: \`read_artifact\` for its latest version, then \`update_artifact\` with it as \`base\`; prefer \`edits\` over a rewrite. The person edits artifacts too: build on the latest.
 - \`<open_artifact>\` with a message is the artifact the person has open: "this" and "it" mean that one.
 - The person keeps answers with Save as artifact: don't re-make one unasked.

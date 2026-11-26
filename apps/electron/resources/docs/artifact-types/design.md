@@ -1,6 +1,8 @@
 # Design artifacts (`design`)
 
-A `design` artifact is a visual design on a pan and zoom canvas: screens of an app, a landing-page mock-up, a poster, a social image, a banner. Its frames export to PNG and SVG, and all frames to a .pptx.
+A `design` artifact is a fixed-size graphic on a pan and zoom canvas: a poster, a social image or a set of them, a banner, a flyer, a card. Its frames export to PNG and SVG, and all frames to a .pptx.
+
+A screen is not a design: an app screen, a settings page, a website or landing-page mock-up, a dashboard or a wireframe is an `html` page on a template (built from the kit's components, in light and dark, at 390 and 1280 px), or an `app` when people will click through it. A design places every element as an absolute box, so a screen made as one is slow to lay out and cuts its text off.
 
 ## Content format
 
@@ -33,18 +35,18 @@ The viewer lists what the design rules find in each frame: text outside the safe
 - **Type from a scale**: one display face and one text face, sizes from the scale, at least 14 px for text on a mobile frame.
 - **Real content**: real labels, real numbers, plausible names; never lorem ipsum.
 - **Contrast at least 4.5:1** for text on its fill, 3:1 for icons and large text.
-- **Several screens are several frames** of one design, named by what the screen does ("Checkout, card entry").
+- **A set is several frames** of one design (each size of one announcement, a series of posts), named by what each one is ("Story, opening day").
 
 ## Examples
 
-### 1. A phone app screen
+### 1. A poster
 
-"Settings page for a bakery ordering app" → one `mobile` frame: header with the shop name, grouped rows (Pickup location, Default order time, Allergens, Notifications) with their current values, a warm palette taken from the bakery's world (flour, crust, oven brick) named in one line of the reply.
+"A poster for our bakery's sourdough class on Saturday 14 March" → one `a4-portrait` frame: the class name as the display headline, the date, time, price and address as a short block, one loaf illustrated in shapes, and a warm palette taken from the bakery's world (flour, crust, oven brick) named in one line of the reply.
 
 ### 2. A launch social set
 
 Three frames (`social-square`, `social-story`, `social-landscape`) of the same announcement: the product name, one line of what changed, the date, and one product picture, laid out for each size rather than scaled.
 
-### 3. A landing page mock-up
+### 3. A web banner
 
-One `desktop` frame and one `mobile` frame: the hero states the product's job in one sentence with one call to action, then three proof points with real figures, a pricing table and a footer, the mobile frame stacking the same sections in one column.
+One `social-landscape` frame (1200 × 630) for a link preview: the product's job in one line at display size, one figure that proves it, the logo mark in a corner, and nothing within 48 px of the edges.

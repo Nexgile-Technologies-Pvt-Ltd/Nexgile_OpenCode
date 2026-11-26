@@ -609,3 +609,16 @@ export function designStylesCatalogMarkdown(): string {
     ...DESIGN_STYLES.map(s => `| \`${s.id}\` | ${s.mood} | ${s.useFor} | ${s.fonts.display === s.fonts.text ? s.fonts.text : `${s.fonts.display} / ${s.fonts.text}`} |`),
   ].join('\n')
 }
+
+/**
+ * The styles as the html design brief lists them: what each feels like and is for, without its fonts
+ * (the style's card, `create_artifact { type: "html", style }`, has them), so the brief has room for
+ * its palette and figures rules under `PAGE_QUICKSTART_MAX_BYTES`.
+ */
+export function designStylesBriefMarkdown(): string {
+  return [
+    '| Style | Feel | Use it for |',
+    '| --- | --- | --- |',
+    ...DESIGN_STYLES.map(s => `| \`${s.id}\` | ${s.mood} | ${s.useFor} |`),
+  ].join('\n')
+}

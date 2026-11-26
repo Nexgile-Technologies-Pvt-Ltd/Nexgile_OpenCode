@@ -92,3 +92,26 @@ ${TYPOGRAPHY_RULE}
 ${AVOID_CHECKLIST}
 `
 }
+
+/** The visual types whose quickstart carries `lookRulesFor` (html has the design brief instead). */
+export type LookRulesType = 'slides' | 'design' | 'app' | 'data'
+
+/** How each visual type takes its colours: the same order as `PALETTE_RULE`, in that type's own terms. */
+const TYPE_PALETTE_RULES: Readonly<Record<LookRulesType, string>> = {
+  slides: 'Palette: the person\'s colours first, then the project\'s design system, then the subject. Pick the theme whose world fits the subject and the audience, never the one used last; no theme is the default. Make it this deck\'s own with a custom theme (`"theme": { "base": "<style>", "accent": "#…", "surface": "#…", "palette": [...] }`) in colours from the subject\'s world (a museum\'s night sky, a bakery\'s crust), each at 4.5:1 against what it sits on, and name the palette in one line of your reply, without hex values.',
+  design: 'Palette: the person\'s colours first, then the project\'s design system, then the subject: three to five colours from its world (a bakery\'s flour, crust and oven brick; a clinic\'s calm), text at 4.5:1 on its fill. Name the palette in one line of your reply, without hex values. There is no default palette: never slate or zinc with one indigo or violet accent.',
+  app: 'Palette: the `// @style` line is the app\'s whole palette. Pick the style whose world fits the subject and the reader, never the one a starter is shown in or the one used last, and name it in one line of your reply. Colours come only through its tokens.',
+  data: 'Palette: the `style` is the dashboard\'s whole palette (a design system in force wins). Pick the one whose world fits the subject and the reader (`executive` for a board, `terminal` for CI), never the one used last or by habit.',
+}
+
+/**
+ * The look rules the quickstart of a visual type other than html carries (ART-06): its palette rule and,
+ * where the model lays the content out itself, the looks to avoid, so the guide read before making one says
+ * what the artifacts guide's "Design: the look" says. The html quickstart leads with the design brief instead.
+ */
+export function lookRulesFor(type: LookRulesType): string {
+  const lines = [`THE LOOK (from the artifacts guide's "Design: the look")`, `- ${TYPE_PALETTE_RULES[type]}`]
+  // A data artifact is drawn by the app: its layout is fixed, so the looks to avoid are not the model's to make
+  if (type !== 'data') lines.push(`- Avoid the AI look unless the person asked for it: ${AI_LOOKS_TO_AVOID_TEXT}. Depth, gradients and colour are right when they come from the chosen style.`)
+  return lines.join('\n')
+}
