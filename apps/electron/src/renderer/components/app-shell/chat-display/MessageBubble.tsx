@@ -10,6 +10,8 @@ import { Markdown, CollapsibleMarkdownProvider, StreamingMarkdown, type RenderMo
 import type { Message } from "../../../../shared/types"
 import { ErrorMessage } from "./ErrorMessage"
 import { RestoreCheckpointAction, useCheckpointEdit } from "./Checkpoints"
+import { ReactButton, ReactionBar } from "@/components/reactions/Reactions"
+import { personGave } from "@/components/reactions/use-session-reactions"
 
 /**
  * MessageBubble - Renders a single message based on its role
@@ -46,6 +48,8 @@ export interface MessageBubbleProps {
   followedUp?: boolean
   /** A user message with a checkpoint: Edit and Restore beside Copy under the bubble */
   restore?: { sessionId: string; messageId: string; disabled?: boolean }
+  /** Emoji reactions on the person's message: React beside Copy, the chips under the bubble (by the server's message id) */
+  onToggleReaction?: (messageId: string, emoji: string) => void
 }
 
 /** Info-level notices: icon shape + role color per level (status never by color alone). */
@@ -67,6 +71,7 @@ export function MessageBubble({
   onRetry,
   followedUp,
   restore,
+  onToggleReaction,
 }: MessageBubbleProps) {
   const { t } = useTranslation()
   // Edit (as in Claude): back to before the message, then the edited words in its place
@@ -74,6 +79,11 @@ export function MessageBubble({
 
   // === USER MESSAGE: Right-aligned bubble with attachments above, its time above it ===
   if (message.role === 'user') {
+    // A message the server has not taken in yet has no id to react to
+    const reactionTarget = onToggleReaction && !message.isPending ? (message.serverId ?? message.id) : undefined
+    const addReaction = (emoji: string) => {
+      if (reactionTarget && !personGave(message.reactions, emoji)) onToggleReaction!(reactionTarget, emoji)
+    }
     const bubble = (
       <UserMessageBubble
         content={message.content}
@@ -86,6 +96,15 @@ export function MessageBubble({
         compactMode={compactMode}
         timestamp={message.timestamp}
         edit={edit}
+        leadingActions={reactionTarget && !compactMode ? <ReactButton onPick={addReaction} align="end" /> : undefined}
+        reactions={message.reactions?.length ? (
+          <ReactionBar
+            reactions={message.reactions}
+            onToggle={reactionTarget ? emoji => onToggleReaction!(reactionTarget, emoji) : undefined}
+            otherName={t('reactions.agent')}
+            align="end"
+          />
+        ) : undefined}
         actions={restore && (
           <RestoreCheckpointAction sessionId={restore.sessionId} messageId={restore.messageId} disabled={restore.disabled} />
         )}
@@ -248,7 +267,7 @@ function TurnModelRouteNote({ route }: { route: NonNullable<Message['modelRoute'
  * This wrapper skips re-renders for messages that haven't changed,
  * significantly improving performance for long conversations.
  */
-type MemoProps = Pick<MessageBubbleProps, 'message' | 'sessionId' | 'compactMode' | 'restore' | 'followedUp'>
+type MemoProps = Pick<MessageBubbleProps, 'message' | 'sessionId' | 'compactMode' | 'restore' | 'followedUp' | 'onToggleReaction'>
 
 export function messageBubblePropsEqual(prev: MemoProps, next: MemoProps): boolean {
   // Always re-render streaming messages (content is changing)
@@ -263,6 +282,10 @@ export function messageBubblePropsEqual(prev: MemoProps, next: MemoProps): boole
     prev.message.content === next.message.content &&
     prev.message.role === next.message.role &&
     prev.message.modelRoute === next.message.modelRoute &&
+    // Emoji reactions come and go on a settled message
+    prev.message.reactions === next.message.reactions &&
+    prev.message.serverId === next.message.serverId &&
+    prev.onToggleReaction === next.onToggleReaction &&
     prev.message.isQueued === next.message.isQueued &&
     prev.message.isPending === next.message.isPending &&
     prev.sessionId === next.sessionId &&

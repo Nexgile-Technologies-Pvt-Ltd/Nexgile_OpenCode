@@ -60,6 +60,7 @@ import { openArtifactTurnNote } from '@nexgile/shared/artifacts/open-artifact'
 import { releaseSelectionGuardUnless } from '../../artifacts/selection-guards'
 import { artifactQuickstartTurnNote } from '@nexgile/shared/artifacts/quickstart-note'
 import { expandPromptCommand, promptCommandWithoutFolder } from './prompt-commands'
+import { personReactionsTurnNote } from './reactions'
 
 /**
  * End a message's turn before it reaches the model, with an error row saying why (a project at its
@@ -251,6 +252,8 @@ export async function sendMessage(
       status: delivery.shouldQueue ? 'queued' : 'accepted',
       optimisticMessageId: options?.optimisticMessageId
     }, managed.workspace.id)
+    // The agent's emoji reaction to the person's message (in the background)
+    if (!_isAuthRetry && !activationResend) void this.reactToPersonMessage(managed, userMessage, options?.optimisticMessageId)
 
     if (delivery.shouldQueue) {
       // Push for FIFO replay on next onProcessingStopped tick. Same shape
@@ -324,6 +327,8 @@ export async function sendMessage(
       status: 'accepted',
       optimisticMessageId: options?.optimisticMessageId
     }, managed.workspace.id)
+    // The agent's emoji reaction to the person's message (in the background)
+    if (!_isAuthRetry && !activationResend) void this.reactToPersonMessage(managed, userMessage, options?.optimisticMessageId)
 
     // If this is the first user message and no title exists, set one immediately
     // AI generation will enhance it later, but we always have a title from the start
@@ -775,6 +780,9 @@ export async function sendMessage(
     if (intentReminder) turnContext.push(intentReminder)
     const turnNote = isCompactCommand ? '' : options?.turnNote?.trim()
     if (turnNote) turnContext.push(turnNote)
+    // The person's emoji reactions since their previous message: feedback for the agent
+    const reactionsNote = isCompactCommand ? null : personReactionsTurnNote(managed, userMessage)
+    if (reactionsNote) turnContext.push(reactionsNote)
     // The artifact open beside the chat (ART-22): "make this shorter" applies to it
     const openArtifactNote = isCompactCommand ? null : openArtifactTurnNote(options?.openArtifact)
     if (openArtifactNote) turnContext.push(openArtifactNote)

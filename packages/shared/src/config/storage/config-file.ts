@@ -47,6 +47,7 @@ export interface StoredConfig {
   autoCapitalisation?: boolean;  // Auto-capitalize first letter when typing (default: false: a coding chat keeps commands such as "git status" as typed)
   sendMessageKey?: 'enter' | 'cmd-enter';  // Key to send messages (default: 'enter')
   spellCheck?: boolean;  // Enable spell check in input (default: false)
+  agentReactions?: boolean;  // Settings → Input → Agent reacts to your messages: the agent reacts to the person's message with one emoji its utility model picks, or none (default: true, unset)
   promptSuggestions?: boolean;  // Settings → Input → Suggest next message: after a reply the empty message box shows a guess at the next message (default: true, unset)
   // Power settings
   keepAwakeWhileRunning?: boolean;  // Prevent screen sleep while sessions are running (default: false)

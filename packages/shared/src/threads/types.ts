@@ -771,6 +771,19 @@ export const attemptsCostBasisSchema = z.object({
 })
 export type AttemptsCostBasis = z.infer<typeof attemptsCostBasisSchema>
 
+/**
+ * An emoji reaction on a person's or the coordinator's message (`by`: the person, or the
+ * coordinator as `agent`). See `@nexgile/shared/reactions`.
+ */
+export const chatReactionSchema = z.object({
+  emoji: nonEmpty.max(32),
+  by: z.enum(['person', 'agent']),
+  at: z.number().finite(),
+})
+
+/** A message's reactions; a malformed list is dropped, never the line. */
+const chatReactions = z.array(chatReactionSchema).max(40).optional().catch(undefined)
+
 const entry = <K extends string, S extends z.ZodRawShape>(kind: K, shape: S) =>
   z.object({ id: nonEmpty, at: isoTime, kind: z.literal(kind), ...shape })
 
@@ -791,6 +804,8 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     command: z.object({ name: nonEmpty, prompt: z.string() }).optional(),
     editedAt: isoTime.optional(),
     deletedAt: isoTime.optional(),
+    /** Emoji reactions on it: the person's, and the coordinator's own. */
+    reactions: chatReactions,
   }),
   entry('coordinator_message', {
     text: z.string(),
@@ -798,6 +813,8 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     replyTo: nonEmpty.optional(),
     /** The artifacts the coordinator made or changed in the turn, each at the last version it wrote (cards under the reply). */
     artifacts: z.array(z.object({ id: nonEmpty, version: z.number().int().positive(), name: nonEmpty, type: z.string().optional() })).max(50).optional().catch(undefined),
+    /** The person's emoji reactions on it. */
+    reactions: chatReactions,
   }),
   /** A started thread, under the person's message. Title and state are read live. */
   entry('thread_card', {

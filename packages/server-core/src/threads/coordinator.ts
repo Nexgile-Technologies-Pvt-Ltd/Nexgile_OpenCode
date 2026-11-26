@@ -59,6 +59,9 @@ import {
   type ThreadReport,
 } from '@nexgile/shared/threads'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
+import { setCoordinatorChatReaction, toggleChatReaction } from '@nexgile/shared/threads/chat-reactions'
+import { buildAgentReactionPrompt, parseAgentReaction, wantsAgentReaction } from '@nexgile/shared/reactions'
+import { getAgentReactionsEnabled } from '@nexgile/shared/config/storage'
 import {
   cardDecidedEventText,
   cardDecisions,
@@ -152,8 +155,13 @@ import { coordinatorTurnArtifacts } from './coordinator-artifacts'
 /** THR-20: a thread the Daily cap refused to start: a scheduled run is skipped with the reason, not failed. */
 export class ThreadStartRefusal extends Error {}
 
+/** How long the coordinator's reaction waits for its chat to start (a project's first message). */
+const REACTION_SESSION_WAIT_MS = 10_000
+
 /** What the coordinator needs of the session manager. */
 export type CoordinatorSessions = Pick<ISessionManager, 'createSession' | 'getSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity'>
+  // The coordinator's emoji reaction to the person's message: one small request to its utility model
+  & Partial<Pick<ISessionManager, 'runSessionMiniCompletion'>>
   // THR-21: Coordinator effort on each turn, and Restart coordinator. A prompt in its hidden chat
   // is refused; a folder trusted after its chat started becomes that chat's folder.
   // Its model, chosen in the project chat's model chip as a chat's, applies to a running chat too.
@@ -348,7 +356,55 @@ export class ProjectCoordinator {
     // message, and works under the goal; the coordinator hears of it from the thread's reports
     if (goal !== null && entry.kind === 'user_message' && this.startGoalThread(workspaceId, project, goal, entry.id)) return entry
     if (entry.kind === 'user_message') this.enqueue(workspaceId, project, { kind: 'person', entry })
+    if (entry.kind === 'user_message') void this.reactToPersonMessage(workspaceId, project, entry.id, trimmed)
     return entry
+  }
+
+  /**
+   * The person adds an emoji reaction to one of their messages or the coordinator's, or takes back
+   * one they gave. It wakes nobody: the coordinator sees it beside the message in its next wake.
+   * Returns the entry as it is now, or null when nothing changed.
+   */
+  toggleReaction(workspaceId: string, projectIdOrSlug: string, entryId: string, emoji: string): ProjectChatEntry | null {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const result = toggleChatReaction(readProjectChat(root, config.slug), entryId, emoji, Date.now())
+    if (!result) return null
+    writeProjectChat(root, config.slug, result.entries)
+    this.host.changed(workspaceId, config.id)
+    return result.entry
+  }
+
+  /**
+   * The coordinator reacts to the person's message with one emoji its utility model picks from the
+   * message and its reply before it, or none. In the background; a failure only means no reaction.
+   */
+  private async reactToPersonMessage(workspaceId: string, project: LoadedProject, entryId: string, text: string): Promise<void> {
+    const run = this.host.sessions.runSessionMiniCompletion
+    if (!run || !wantsAgentReaction(text) || !getAgentReactionsEnabled()) return
+    const { workspaceRootPath: root, config } = project
+    try {
+      const chat = readProjectChat(root, config.slug)
+      const at = chat.findIndex(e => e.id === entryId)
+      const previous = chat.slice(0, at < 0 ? chat.length : at).reverse().find(e => e.kind === 'coordinator_message')
+      const prompt = buildAgentReactionPrompt(text, previous?.kind === 'coordinator_message' ? previous.text : undefined)
+      // Its chat starts with the turn this message wakes (a project's first message)
+      let sessionId = readThreadsIndex(root, config.slug).coordinatorSessionId
+      for (let waited = 0; !sessionId && waited < REACTION_SESSION_WAIT_MS; waited += 200) {
+        await new Promise(resolve => setTimeout(resolve, 200))
+        sessionId = readThreadsIndex(root, config.slug).coordinatorSessionId
+      }
+      if (!sessionId) return
+      const emoji = parseAgentReaction(await run.call(this.host.sessions, sessionId, prompt, 'reaction'))
+      if (!emoji || !getAgentReactionsEnabled()) return
+      // Read again: the chat moved on while the model answered
+      const result = setCoordinatorChatReaction(readProjectChat(root, config.slug), entryId, emoji, Date.now())
+      if (!result) return
+      writeProjectChat(root, config.slug, result.entries)
+      this.host.changed(workspaceId, config.id)
+    } catch (error) {
+      this.host.log?.warn(`[threads] ${config.slug}: no reaction to message ${entryId}: ${error instanceof Error ? error.message : String(error)}`)
+    }
   }
 
   /**

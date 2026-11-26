@@ -31,6 +31,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.input.SET_SPELL_CHECK,
   RPC_CHANNELS.input.GET_PROMPT_SUGGESTIONS,
   RPC_CHANNELS.input.SET_PROMPT_SUGGESTIONS,
+  RPC_CHANNELS.input.GET_AGENT_REACTIONS,
+  RPC_CHANNELS.input.SET_AGENT_REACTIONS,
   RPC_CHANNELS.input.GET_VOICE_ENGINES,
   RPC_CHANNELS.input.TRANSCRIBE_VOICE,
   RPC_CHANNELS.power.GET_KEEP_AWAKE,
@@ -548,6 +550,17 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   server.handle(RPC_CHANNELS.input.SET_PROMPT_SUGGESTIONS, async (_ctx, enabled: boolean) => {
     const { setPromptSuggestionsEnabled } = await import('@nexgile/shared/config/storage')
     setPromptSuggestionsEnabled(enabled)
+  })
+
+  // Agent reactions: the agent reacts to the person's messages with one emoji
+  server.handle(RPC_CHANNELS.input.GET_AGENT_REACTIONS, async () => {
+    const { getAgentReactionsEnabled } = await import('@nexgile/shared/config/storage')
+    return getAgentReactionsEnabled()
+  })
+
+  server.handle(RPC_CHANNELS.input.SET_AGENT_REACTIONS, async (_ctx, enabled: boolean) => {
+    const { setAgentReactionsEnabled } = await import('@nexgile/shared/config/storage')
+    setAgentReactionsEnabled(enabled)
   })
 
   // Voice input: the connections that can transcribe speech (the mic's menu)

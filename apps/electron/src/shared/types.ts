@@ -1029,6 +1029,9 @@ export interface ElectronAPI {
   /** Suggest next message: after a reply the empty message box shows a guess at the next message */
   getPromptSuggestions(): Promise<boolean>
   setPromptSuggestions(enabled: boolean): Promise<void>
+  /** Agent reactions: the agent reacts to the person's messages with one emoji its utility model picks */
+  getAgentReactions(): Promise<boolean>
+  setAgentReactions(enabled: boolean): Promise<void>
   /** Voice input: the connections that can transcribe speech, the default connection first. */
   getVoiceEngines(): Promise<import('@nexgile/server-core/services').VoiceEngine[]>
   /** Voice input: one recording to text, through a connection's speech-to-text endpoint. */
@@ -1464,6 +1467,8 @@ export interface ElectronAPI {
     editMessage(workspaceId: string, projectIdOrSlug: string, entryId: string, text: string, files?: string[]): Promise<import('@nexgile/shared/threads/types').ProjectChatEntry | null>
     /** THR-09: Delete one of the person's messages. */
     deleteMessage(workspaceId: string, projectIdOrSlug: string, entryId: string): Promise<void>
+    /** An emoji reaction from the person on a project chat message, added or taken back: the entry as it is now, or null when nothing changed. */
+    toggleReaction(workspaceId: string, projectIdOrSlug: string, entryId: string, emoji: string): Promise<import('@nexgile/shared/threads/types').ProjectChatEntry | null>
     /** THR-09: Retry on "The coordinator could not answer". */
     retryCoordinator(workspaceId: string, projectIdOrSlug: string): Promise<void>
     /** THR-09: a /btw side question about the project; resolves with its finished exchange. */

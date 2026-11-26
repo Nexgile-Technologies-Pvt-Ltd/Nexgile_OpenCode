@@ -2,7 +2,7 @@ import * as React from 'react'
 import { createPortal } from 'react-dom'
 import { useMemo, useEffect, useRef, useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ToolDisplayMeta, AnnotationV1 } from '@nexgile/core'
+import type { ToolDisplayMeta, AnnotationV1, MessageReaction } from '@nexgile/core'
 import { isParentTaskTool } from '@nexgile/shared/utils/toolNames'
 import { motion, AnimatePresence } from 'motion/react'
 import { FileDiff, ListTodo } from 'lucide-react'
@@ -179,6 +179,16 @@ export interface ResponseContent {
   annotations?: AnnotationV1[]
   /** When the reply was given (shown beside its Copy) */
   timestamp?: number
+  /** Emoji reactions on the reply message */
+  reactions?: MessageReaction[]
+}
+
+/** What an app shows for a reply's emoji reactions: a React button in its footer, and the reactions under it. */
+export interface ResponseReactionsSlot {
+  /** In the footer, before Copy (revealed with it on hover) */
+  button?: React.ReactNode
+  /** Under the reply, always shown while it has reactions */
+  bar?: React.ReactNode
 }
 
 // ============================================================================
@@ -282,6 +292,8 @@ export interface TurnCardProps {
   openAnnotationRequest?: OpenAnnotationRequest | null
   /** Annotation interaction mode (viewer uses tooltip-only to suppress the island) */
   annotationInteractionMode?: AnnotationInteractionMode
+  /** Emoji reactions on a settled reply (the app's picker and chips); none without it */
+  renderReactions?: (messageId: string, reactions: MessageReaction[] | undefined) => ResponseReactionsSlot
 }
 
 // ============================================================================
@@ -495,6 +507,8 @@ export interface ResponseCardProps {
   annotationInteractionMode?: AnnotationInteractionMode
   /** Shown between the answer and its footer (the turn's changed files, as in Claude Code) */
   beforeFooter?: React.ReactNode
+  /** Emoji reactions: the React button for the footer and the reactions under the answer */
+  reactions?: ResponseReactionsSlot
 }
 
 function clearAnnotationMarks(root: HTMLElement): void {
@@ -698,6 +712,7 @@ export function ResponseCard({
   openAnnotationRequest,
   annotationInteractionMode = 'interactive',
   beforeFooter,
+  reactions,
 }: ResponseCardProps) {
   const { t } = useTranslation()
   // Blocks fade in only once the card is on screen: a card that mounts mid-stream (session
@@ -1542,6 +1557,7 @@ export function ResponseCard({
       onCopy={handleCopy}
       timestamp={timestamp}
       onSaveAsArtifact={saveAnswer}
+      leading={reactions?.button}
       onOpenPreview={isPlan && !isPreviewOpen ? () => {
         if (planExitActive && !planPreviewDock) setPlanReviewOpen(true)
         if (messageId && planPreviewDock) planPreviewDock.open(messageId)
@@ -1643,6 +1659,7 @@ export function ResponseCard({
             <span className="font-medium text-foreground">{t('turnCard.plan')}</span>
           </div>
           {body}
+          {isSettled && reactions?.bar && <div className="px-4 pb-2">{reactions.bar}</div>}
           {footer}
           {compactFooter}
           {!isPreviewOpen && planExitBelow}
@@ -1651,6 +1668,7 @@ export function ResponseCard({
         <div className="group/answer flex min-w-0 flex-col gap-2">
           {body}
           {isSettled && beforeFooter}
+          {isSettled && reactions?.bar}
           {footer}
         </div>
       )}
@@ -1740,6 +1758,7 @@ export const TurnCard = React.memo(function TurnCard({
   hasActiveFollowUpAnnotations = false,
   openAnnotationRequest,
   annotationInteractionMode = 'interactive',
+  renderReactions,
 }: TurnCardProps) {
   const { t } = useTranslation()
   // Use local state if no controlled state provided
@@ -1896,6 +1915,7 @@ export const TurnCard = React.memo(function TurnCard({
   const renderResponse = (resp: ResponseContent, beforeFooter?: React.ReactNode) => (
     <ResponseCard
       beforeFooter={beforeFooter}
+      reactions={renderReactions && resp.messageId && !resp.isStreaming ? renderReactions(resp.messageId, resp.reactions) : undefined}
       text={resp.text}
       isStreaming={resp.isStreaming}
       streamStartTime={resp.streamStartTime}
@@ -2125,6 +2145,9 @@ export const TurnCard = React.memo(function TurnCard({
 
   // Re-render when response object changes (e.g., annotation updates)
   if (prev.response !== next.response) return false
+
+  // The app's reactions renderer (stable per chat; a new one re-renders the chips)
+  if (prev.renderReactions !== next.renderReactions) return false
 
   // Re-render when external annotation-open requests change
   if (prev.openAnnotationRequest !== next.openAnnotationRequest) return false

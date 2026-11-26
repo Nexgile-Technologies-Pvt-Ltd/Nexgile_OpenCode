@@ -92,7 +92,7 @@ export function deleteChatMessage(
 ): { entries: ProjectChatEntry[]; deleted: PersonEntry } | null {
   const message = personMessage(entries, entryId)
   if (message.deletedAt) return null
-  const { command: _command, editedAt: _edited, ...rest } = message
+  const { command: _command, editedAt: _edited, reactions: _reactions, ...rest } = message
   const deleted: PersonEntry = { ...rest, text: '', files: [], deletedAt: at }
   return { entries: entries.map(entry => (entry.id === entryId ? deleted : entry)), deleted }
 }

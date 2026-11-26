@@ -388,6 +388,10 @@ export interface UserMessageBubbleProps {
   edit?: UserMessageEdit
   /** Inside the bubble, after the words (the project chat's command and files) */
   bubbleFooter?: ReactNode
+  /** Under the bubble, right-aligned: the message's emoji reactions (always shown while it has some) */
+  reactions?: ReactNode
+  /** In the action row before Copy, revealed with it on hover (the emoji React button) */
+  leadingActions?: ReactNode
 }
 
 /** Minimum visible duration of the "Queued" chip. Both backends ack
@@ -410,6 +414,8 @@ export function UserMessageBubble({
   edited,
   edit,
   bubbleFooter,
+  reactions,
+  leadingActions,
 }: UserMessageBubbleProps) {
   const { t } = useTranslation()
   const { copied, copy } = useCopyToClipboard()
@@ -627,14 +633,17 @@ export function UserMessageBubble({
         </div>
       </div>
 
+      {reactions && <div className="flex justify-end" data-testid="user-message-reactions">{reactions}</div>}
+
       {/* Actions under the bubble, right-aligned: Copy, Edit, then the host's own (Restore, Delete).
           -mt-1.5 sits the row 2px under the bubble, as the Restore row did. */}
       {!compactMode && (
         <div className="-mt-1.5 flex items-center justify-end gap-0.5">
           <div
             data-touch-reveal="true"
-            className={cn(HOVER_REVEAL, "group-hover/user-message:opacity-100 group-hover/user-message:duration-instant")}
+            className={cn(HOVER_REVEAL, "flex items-center gap-0.5 group-hover/user-message:opacity-100 group-hover/user-message:duration-instant")}
           >
+            {leadingActions}
             <TurnIconButton
               aria-label={copied ? t('common.copied') : t('common.copy')}
               tooltip

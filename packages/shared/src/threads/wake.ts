@@ -12,6 +12,7 @@
  * Pure: the coordinator (server-core `threads/coordinator.ts`) gathers the input.
  */
 
+import { chatReactionsNote } from './chat-reactions.ts'
 import { COORDINATOR_CARD_DECIDED_EVENT, COORDINATOR_NO_REPLY, COORDINATOR_SETUP_EVENTS, COORDINATOR_WAKE_TAGS as T } from '../modes/prompts/coordinator-prompt.ts'
 
 /** The coordinator's reply that posts nothing in the chat. */
@@ -197,9 +198,9 @@ function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, 
   switch (entry.kind) {
     case 'user_message':
       if (entry.deletedAt) return null
-      return `[${at}] person (entry="${entry.id}"): ${oneLine(cutText(entry.text, WAKE_LIMITS.chatEntry))}${goalConditionOf(entry.text) !== null ? GOAL_MESSAGE_NOTE : ''}`
+      return `[${at}] person (entry="${entry.id}"): ${oneLine(cutText(entry.text, WAKE_LIMITS.chatEntry))}${goalConditionOf(entry.text) !== null ? GOAL_MESSAGE_NOTE : ''}${chatReactionsNote(entry.reactions)}`
     case 'coordinator_message':
-      return `[${at}] you: ${oneLine(cutText(entry.text, WAKE_LIMITS.chatEntry))}`
+      return `[${at}] you: ${oneLine(cutText(entry.text, WAKE_LIMITS.chatEntry))}${chatReactionsNote(entry.reactions)}`
     case 'thread_card':
       return `[${at}] thread started: “${oneLine(titles.get(entry.threadId) ?? entry.title)}” (id=${entry.threadId})`
     case 'thread_report':

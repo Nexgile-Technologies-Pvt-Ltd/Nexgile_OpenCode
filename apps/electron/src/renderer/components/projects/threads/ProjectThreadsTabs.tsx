@@ -16,7 +16,6 @@ import { AlertTriangle, ChevronDown, ChevronRight, CircleCheck, CircleDashed, Ci
 import { toast } from 'sonner'
 import { Info_Alert, Info_Badge } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
-import { Markdown } from '@/components/markdown'
 import { cn } from '@/lib/utils'
 import { CHAT_LAYOUT } from '@/config/layout'
 import type { ProjectChatEntry, ProjectThreadsState, ThreadAppCheck, ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
@@ -44,6 +43,7 @@ import { ThreadRewoundLine } from './ThreadRewind'
 import { OVERVIEW_ASKS_SHOWN } from '@nexgile/shared/threads/approvals'
 import { ReportPictures, ThreadAppLine, ThreadAppsProvider } from './ThreadApp'
 import { ReportArtifacts } from '@/components/projects/ProjectArtifacts'
+import { CoordinatorChatMessage } from './CoordinatorChatMessage'
 import { DeliveredFiles } from '@/components/deliverables/DeliveredFiles'
 import { CoordinatorModelPicker, ProjectFolderChip } from './ComposerSelect'
 import { useSetAtom } from 'jotai'
@@ -444,13 +444,8 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
       // THR-09: the time it was sent, Edit and Delete.
       return <ProjectChatMessage entry={entry} workspaceId={workspaceId} projectSlug={projectSlug} threadsStarted={startedFor.get(entry.id) ?? 0} />
     case 'coordinator_message':
-      return (
-        <li className="px-1 py-1 text-label" data-chat-kind="coordinator" data-reply-to={entry.replyTo} aria-label={t('threads.chat.coordinator')}>
-          <Markdown mode="minimal">{entry.text}</Markdown>
-          {/* The artifacts it made or changed in that turn, as a chat shows them */}
-          <ReportArtifacts report={entry} className="mt-2" />
-        </li>
-      )
+      // Its words and artifacts, its reactions, and React and Copy on hover
+      return <CoordinatorChatMessage entry={entry} workspaceId={workspaceId} projectSlug={projectSlug} />
     case 'thread_card':
       return (
         <li

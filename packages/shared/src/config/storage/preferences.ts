@@ -175,6 +175,22 @@ export function setPromptSuggestionsEnabled(enabled: boolean): void {
 }
 
 /**
+ * Whether the agent reacts to the person's messages with an emoji its utility model picks
+ * (Settings → Input → Agent reactions). On unless set to false.
+ */
+export function getAgentReactionsEnabled(): boolean {
+  return loadStoredConfig()?.agentReactions !== false;
+}
+
+/** Turn the agent's emoji reactions on or off. The next message the person sends picks it up. */
+export function setAgentReactionsEnabled(enabled: boolean): void {
+  const config = loadStoredConfig();
+  if (!config) return;
+  config.agentReactions = !!enabled;
+  saveConfig(config);
+}
+
+/**
  * Get whether screen should stay awake while sessions are running.
  * Defaults to false if not set.
  */

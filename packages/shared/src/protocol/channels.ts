@@ -654,6 +654,9 @@ export const RPC_CHANNELS = {
     /** Suggest next message (config.json `promptSuggestions`): the grey guess in the empty message box after a reply */
     GET_PROMPT_SUGGESTIONS: 'input:getPromptSuggestions',
     SET_PROMPT_SUGGESTIONS: 'input:setPromptSuggestions',
+    /** Agent reactions (config.json `agentReactions`): the agent reacts to the person's messages with an emoji */
+    GET_AGENT_REACTIONS: 'input:getAgentReactions',
+    SET_AGENT_REACTIONS: 'input:setAgentReactions',
     /** Voice input: the connections that can transcribe, and one recording to text. */
     GET_VOICE_ENGINES: 'input:getVoiceEngines',
     TRANSCRIBE_VOICE: 'input:transcribeVoice',
@@ -1171,6 +1174,8 @@ export const RPC_CHANNELS = {
     EDIT_MESSAGE: 'threads:editMessage',
     /** THR-09: Delete one of the person's messages in the project chat. */
     DELETE_MESSAGE: 'threads:deleteMessage',
+    /** An emoji reaction from the person on a message in the project chat (added, or taken back). */
+    TOGGLE_REACTION: 'threads:toggleReaction',
     /** THR-09: Retry on a coordinator turn that failed. */
     RETRY_COORDINATOR: 'threads:retryCoordinator',
     /** THR-09: a /btw side question about the project. */

@@ -539,6 +539,8 @@ export const CHANNEL_MAP = {
   setSpellCheck: invoke(RPC_CHANNELS.input.SET_SPELL_CHECK),
   getPromptSuggestions: invoke(RPC_CHANNELS.input.GET_PROMPT_SUGGESTIONS),
   setPromptSuggestions: invoke(RPC_CHANNELS.input.SET_PROMPT_SUGGESTIONS),
+  getAgentReactions: invoke(RPC_CHANNELS.input.GET_AGENT_REACTIONS),
+  setAgentReactions: invoke(RPC_CHANNELS.input.SET_AGENT_REACTIONS),
   getVoiceEngines: invoke(RPC_CHANNELS.input.GET_VOICE_ENGINES),
   transcribeVoice: invoke(RPC_CHANNELS.input.TRANSCRIBE_VOICE),
 
@@ -915,6 +917,7 @@ export const CHANNEL_MAP = {
   'threads.setViewing': invoke(RPC_CHANNELS.threads.SET_VIEWING),
   'threads.editMessage': invoke(RPC_CHANNELS.threads.EDIT_MESSAGE),
   'threads.deleteMessage': invoke(RPC_CHANNELS.threads.DELETE_MESSAGE),
+  'threads.toggleReaction': invoke(RPC_CHANNELS.threads.TOGGLE_REACTION),
   'threads.retryCoordinator': invoke(RPC_CHANNELS.threads.RETRY_COORDINATOR),
   'threads.askSideQuestion': invoke(RPC_CHANNELS.threads.ASK_SIDE_QUESTION),
   'threads.stopSideQuestion': invoke(RPC_CHANNELS.threads.STOP_SIDE_QUESTION),

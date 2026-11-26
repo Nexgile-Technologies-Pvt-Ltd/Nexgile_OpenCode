@@ -45,6 +45,8 @@ export default function InputSettingsPage() {
 
   // Suggest next message (default on)
   const [promptSuggestions, setPromptSuggestions] = useState(true)
+  // Agent reacts to your messages with an emoji (default on)
+  const [agentReactions, setAgentReactions] = useState(true)
   const setPromptSuggestionState = useSetAtom(promptSuggestionsAtom)
 
   // Load settings on mount
@@ -54,6 +56,7 @@ export default function InputSettingsPage() {
       try {
         const suggestionsEnabled = await window.electronAPI.getPromptSuggestions()
         setPromptSuggestions(suggestionsEnabled)
+        setAgentReactions(await window.electronAPI.getAgentReactions())
       } catch (error) {
         console.error('Failed to load input settings:', error)
       }
@@ -77,6 +80,15 @@ export default function InputSettingsPage() {
     if (!enabled) setPromptSuggestionState({})
     await window.electronAPI.setPromptSuggestions(enabled)
   }, [setPromptSuggestionState])
+
+  const handleAgentReactionsChange = useCallback(async (enabled: boolean) => {
+    setAgentReactions(enabled)
+    try { await window.electronAPI.setAgentReactions(enabled) }
+    catch (error) {
+      setAgentReactions(!enabled)
+      toast.error(String(error))
+    }
+  }, [])
 
   const handleSendMessageKeyChange = useCallback(async (value: string) => {
     const key = value as 'enter' | 'cmd-enter'
@@ -126,6 +138,12 @@ export default function InputSettingsPage() {
             description={t("settings.input.promptSuggestionsDesc")}
             checked={promptSuggestions}
             onCheckedChange={handlePromptSuggestionsChange}
+          />
+          <SettingsToggle
+            label={t("settings.input.agentReactions")}
+            description={t("settings.input.agentReactionsDesc")}
+            checked={agentReactions}
+            onCheckedChange={handleAgentReactionsChange}
           />
         </SettingsCard>
       </SettingsSection>

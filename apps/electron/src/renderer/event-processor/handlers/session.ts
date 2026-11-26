@@ -46,6 +46,7 @@ import type {
   MessageAnnotationsUpdatedEvent,
   UserMessageIntentEvent,
   TurnModelRoutedEvent,
+  MessageReactionsUpdatedEvent,
   SessionSharedEvent,
   SessionUnsharedEvent,
   AuthRequestEvent,
@@ -737,6 +738,37 @@ export function handleTurnModelRouted(
             ? { ...m, modelRoute: event.route }
             : m
         ),
+      },
+      streaming,
+    },
+    effects: [],
+  }
+}
+
+/**
+ * Handle message_reactions_updated - the emoji reactions under a message (the person's or the agent's).
+ */
+export function handleMessageReactionsUpdated(
+  state: SessionState,
+  event: MessageReactionsUpdatedEvent
+): ProcessResult {
+  const { session, streaming } = state
+  // The person's bubble may still carry its optimistic id, with the server's id as serverId (handleUserMessage).
+  const matches = (m: Message) => m.id === event.messageId
+    || m.serverId === event.messageId
+    || (!!event.optimisticMessageId && m.id === event.optimisticMessageId)
+  if (!session.messages.some(matches)) return { state, effects: [] }
+
+  return {
+    state: {
+      session: {
+        ...session,
+        messages: session.messages.map(m => {
+          if (!matches(m)) return m
+          if (event.reactions.length > 0) return { ...m, reactions: event.reactions }
+          const { reactions: _removed, ...rest } = m
+          return rest
+        }),
       },
       streaming,
     },
