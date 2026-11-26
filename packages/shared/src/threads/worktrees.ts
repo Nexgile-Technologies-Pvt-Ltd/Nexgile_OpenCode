@@ -4,7 +4,7 @@
  * thread is done with its worktree", "Limits" in its `docs/THREADS.md`).
  *
  * ```
- * ~/.nexgile/worktrees/thread-<repo>-<thread8>/     the thread's worktree
+ * ~/.nexgile-opencode/worktrees/thread-<repo>-<thread8>/     the thread's worktree
  *   on nexgile/thread-<project8>/<title slug>       its branch, from the base branch
  * ```
  *

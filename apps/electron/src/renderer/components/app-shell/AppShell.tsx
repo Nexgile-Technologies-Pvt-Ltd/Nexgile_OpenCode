@@ -1439,7 +1439,7 @@ function AppShellContent({
   const [workspaceUnreadMap, setWorkspaceUnreadMap] = useState<Record<string, boolean>>({})
 
   // Reload skills when active session's workingDirectory changes (for project-level skills)
-  // Skills are loaded from: global (~/.nexgile/skills/ and ~/.agents/skills/), workspace, and the folder ({workingDirectory}/.nexgile/skills/ and .agents/skills/)
+  // Skills are loaded from: global (~/.nexgile-opencode/skills/ and ~/.agents/skills/), workspace, and the folder ({workingDirectory}/.nexgile/skills/ and .agents/skills/)
   const activeSessionWorkingDirectory = session.selected
     ? sessionMetaMap.get(session.selected)?.workingDirectory
     : undefined

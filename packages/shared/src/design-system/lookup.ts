@@ -13,7 +13,7 @@ import { machineDesignSystemDir, projectDesignSystemDir, userDesignSystemDir } f
  * 2. the project's `.nexgile/design-system/`;
  * 3. the tokens the project's code defines (Tailwind config, CSS variables,
  *    theme files), read as `extractDesignSystem` reads them;
- * 4. the person's default, `~/.nexgile/design-system/`;
+ * 4. the person's default, `~/.nexgile-opencode/design-system/`;
  * 5. the machine default an administrator sets.
  *
  * The first level that has one is the design system in force; the levels

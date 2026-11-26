@@ -301,7 +301,7 @@ export const pbtResultSchema = z.object({
 })
 export type PbtResult = z.infer<typeof pbtResultSchema>
 
-/** `~/.nexgile/projects/<slug>/pbt/<spec>.json`. */
+/** `~/.nexgile-opencode/projects/<slug>/pbt/<spec>.json`. */
 export const pbtResultsFileSchema = z.object({
 	version: z.literal(1),
 	spec: z.string(),
@@ -351,7 +351,7 @@ export const pbtFixRecordSchema = z.object({
 })
 export type PbtFixRecord = z.infer<typeof pbtFixRecordSchema>
 
-/** `~/.nexgile/projects/<slug>/pbt/.fixes.json`: the fix chats of a workspace folder, the latest first. */
+/** `~/.nexgile-opencode/projects/<slug>/pbt/.fixes.json`: the fix chats of a workspace folder, the latest first. */
 export const pbtFixRecordsFileSchema = z.object({
 	version: z.literal(1),
 	fixes: z.array(pbtFixRecordSchema),

@@ -5,7 +5,7 @@ Artifacts (documents, decks, dashboards, pages, designs) look like your project 
 1. **Your words.** A colour, font or look you name in the message wins for what it names.
 2. **The folder's design system:** `.nexgile/design-system/` in the chat's folder (a project's folder, a thread's worktree).
 3. **The tokens the folder's code defines:** its Tailwind config, CSS custom properties and theme files (`theme.ts`, `tokens.json`, `*.tokens.json`, MUI themes). These are the app's own look: they are used for a page or design that shows the app. A report, deck or dashboard uses the next design system when there is one.
-4. **Your default:** `design-system/` in the app's config folder (`~/.nexgile/design-system/`, `%USERPROFILE%\.nexgile\design-system\` on Windows).
+4. **Your default:** `design-system/` in the app's config folder (`~/.nexgile-opencode/design-system/`, `%USERPROFILE%\.nexgile-opencode\design-system\` on Windows).
 5. **The machine default** an administrator sets: `/etc/nexgile/design-system/` on Linux, `/Library/Application Support/Nexgile/design-system/` on macOS, `%PROGRAMDATA%\Nexgile\design-system\` on Windows.
 
 With none of these, the agent picks a look for the subject (see the artifacts guide).

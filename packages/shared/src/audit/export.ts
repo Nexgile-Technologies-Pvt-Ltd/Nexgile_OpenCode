@@ -43,7 +43,7 @@ export const AUDIT_MAX_CONTENT_CHARS = 100_000
 
 export interface AuditSources {
   workspaces: Pick<Workspace, 'id' | 'name' | 'rootPath'>[]
-  /** ~/.nexgile/logs/privileged-actions.jsonl */
+  /** ~/.nexgile-opencode/logs/privileged-actions.jsonl */
   privilegedActionsLog?: string
   app: { name: string; version: string }
   account?: { id: string; email?: string }

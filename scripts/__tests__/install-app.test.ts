@@ -63,7 +63,7 @@ describe.skipIf(!linuxX64)('install-app.sh', () => {
       expect(output).toContain('Checksum verified')
       expect(exitCode).toBe(0)
       expect(requests).toEqual(['/releases/latest/latest-linux.yml', `/releases/latest/${APPIMAGE}`])
-      expect(readFileSync(join(home, '.nexgile', 'app', APPIMAGE), 'utf-8')).toContain('0.15.8')
+      expect(readFileSync(join(home, '.nexgile-opencode', 'app', APPIMAGE), 'utf-8')).toContain('0.15.8')
       const launcher = readFileSync(join(home, '.local', 'bin', 'nexgile-code'), 'utf-8')
       expect(launcher).toContain(`.nexgile/app/${APPIMAGE}`)
       expect(launcher).toContain('https://code.nexgile.com/install-app.sh')
@@ -79,7 +79,7 @@ describe.skipIf(!linuxX64)('install-app.sh', () => {
       expect(exitCode).toBe(0)
       expect(output).toContain('Version: 0.15.7')
       expect(requests).toEqual(['/releases/0.15.7/latest-linux.yml', `/releases/0.15.7/${APPIMAGE}`])
-      expect(readFileSync(join(home, '.nexgile', 'app', APPIMAGE), 'utf-8')).toContain('0.15.7')
+      expect(readFileSync(join(home, '.nexgile-opencode', 'app', APPIMAGE), 'utf-8')).toContain('0.15.7')
     } finally {
       rmSync(home, { recursive: true, force: true })
     }
@@ -90,7 +90,7 @@ describe.skipIf(!linuxX64)('install-app.sh', () => {
     try {
       expect(exitCode).not.toBe(0)
       expect(output).toContain('/releases/9.9.9/latest-linux.yml')
-      expect(existsSync(join(home, '.nexgile', 'app', APPIMAGE))).toBe(false)
+      expect(existsSync(join(home, '.nexgile-opencode', 'app', APPIMAGE))).toBe(false)
     } finally {
       rmSync(home, { recursive: true, force: true })
     }

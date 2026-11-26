@@ -2,7 +2,7 @@
  * Installing MCP servers from the marketplace (MCP-02, #167).
  *
  * A server is installed **to** a file:
- * - Global: the user mcp.json (`~/.nexgile/mcp.json`, #69), so every workspace has it;
+ * - Global: the user mcp.json (`~/.nexgile-opencode/mcp.json`, #69), so every workspace has it;
  * - This project: the project folder's `.nexgile/mcp.json` (MCP-03). The app wrote that
  *   change itself, so the folder's approval carries over (as for edits in the app).
  *

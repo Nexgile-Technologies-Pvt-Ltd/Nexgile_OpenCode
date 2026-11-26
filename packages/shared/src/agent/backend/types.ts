@@ -228,7 +228,7 @@ export interface CoreBackendConfig {
   /**
    * The session's agent (agents/builtin.ts): `spec` appends the Spec agent's section to the
    * system prompt. Undefined/`default` adds nothing. Any id that is not
-   * reserved names a custom agent (E9-7: `~/.nexgile/agents`, `.nexgile/agents`, plugins).
+   * reserved names a custom agent (E9-7: `~/.nexgile-opencode/agents`, `.nexgile/agents`, plugins).
    */
   agentId?: string;
 

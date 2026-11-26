@@ -126,7 +126,7 @@ function nestedProblem(problem: NestedSearchProblem): SkillProblem {
 
 /** The folder skills of a location are kept in, or null when it has none (no trusted folder). */
 export function skillLocationDir(location: SkillCreateLocation, workspaceRoot: string, projectRoot?: string): string | null {
-  // New skills go to the Coding Agent's locations (NAM-06): ~/.nexgile/skills, <folder>/.nexgile/skills
+  // New skills go to the Coding Agent's layout (NAM-06): <config dir>/skills (~/.nexgile-opencode/skills), <folder>/.nexgile/skills
   if (location === 'global') return globalNexgileSkillsDir();
   if (location === 'workspace') return getWorkspaceSkillsPath(workspaceRoot);
   if (!projectRoot || !isFolderTrusted(projectRoot)) return null;

@@ -20,7 +20,7 @@ import { z } from "zod"
  * 1. the project's `.nexgile/design-system/`;
  * 2. no folder: the tokens the project's code defines, read from its Tailwind
  *    config, CSS variables and theme files (nothing written);
- * 3. the person's default, `~/.nexgile/design-system/`;
+ * 3. the person's default, `~/.nexgile-opencode/design-system/`;
  * 4. the machine default an administrator sets, `design-system/` in the
  *    machine Nexgile folder beside the managed catalog (`%PROGRAMDATA%\Nexgile\`,
  *    `/Library/Application Support/Nexgile/`, `/etc/nexgile/`).

@@ -338,6 +338,7 @@ export function ImagePreviewOverlay({
     <FullscreenOverlayBase
       isOpen={isOpen}
       onClose={onClose}
+      align="center"
       className={`bg-background ${theme === 'dark' ? 'dark' : ''}`}
       accessibleTitle="Image preview"
       error={error ? { label: 'Load Failed', message: error } : undefined}

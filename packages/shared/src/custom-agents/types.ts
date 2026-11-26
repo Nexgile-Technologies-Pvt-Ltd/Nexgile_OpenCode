@@ -6,7 +6,7 @@
  * welcome message. Agents come from three places:
  *
  * - **Built-in**: shipped with the app (`agents/builtin.ts`).
- * - **User**: `~/.nexgile/agents/*.md|json`, available in every workspace.
+ * - **User**: `~/.nexgile-opencode/agents/*.md|json`, available in every workspace.
  * - **Workspace**: `<project>/.nexgile/agents/*.md|json`, for one project.
  *
  * A workspace agent overrides a user agent with the same id, and both override

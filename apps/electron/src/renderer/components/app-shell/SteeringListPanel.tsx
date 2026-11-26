@@ -2,7 +2,7 @@
  * SteeringListPanel — the Steering navigator (E6-1, KR-18).
  *
  * Lists the steering files of the active project (`.nexgile/steering/`, grouped
- * as "Workspace") and the global ones (`~/.nexgile/steering/`, "Global"), plus the
+ * as "Workspace") and the global ones (`~/.nexgile-opencode/steering/`, "Global"), plus the
  * organization's read-only team steering from managed settings ("Team", #79), with
  * each file's inclusion mode. `NewSteeringFileButton` is the "+" in the panel
  * header: it creates a file (scope, name, inclusion, pattern/description).

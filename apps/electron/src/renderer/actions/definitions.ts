@@ -58,7 +58,7 @@ export const actions = {
   'mcp.openUserConfig': {
     id: 'mcp.openUserConfig',
     label: 'Edit Global MCP',
-    description: 'Open ~/.nexgile/mcp.json (MCP servers for every workspace) in the editor',
+    description: 'Open ~/.nexgile-opencode/mcp.json (MCP servers for every workspace) in the editor',
     defaultHotkey: null,
     category: 'General',
   },

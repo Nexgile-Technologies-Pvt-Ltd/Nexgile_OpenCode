@@ -10,7 +10,7 @@
  *   <projectRoot>/.nexgileignore                                (E6-4)
  *
  * Global (user-level) counterparts live in the app's config folder
- * (`~/.nexgile/`, or NEXGILE_CONFIG_DIR): `steering/`, `agents/`, `hooks/` and
+ * (`~/.nexgile-opencode/`, or NEXGILE_CONFIG_DIR): `steering/`, `agents/`, `hooks/` and
  * the global ignore file `nexgileignore`.
  *
  * The project root is the folder the user works in: the session's working
@@ -53,7 +53,7 @@ function isDirectory(path: string | undefined): path is string {
 }
 
 export interface ProjectRootInput {
-  /** Workspace folder (`~/.nexgile/workspaces/<slug>`). */
+  /** Workspace folder (`~/.nexgile-opencode/workspaces/<slug>`). */
   workspaceRootPath: string;
   /** Session (or caller-chosen) working directory, when there is one. */
   workingDirectory?: string | null;
@@ -94,7 +94,7 @@ export function getProjectIgnoreFile(projectRoot: string): string {
   return join(projectRoot, NEXGILE_IGNORE_FILE_NAME);
 }
 
-/** The global config folder (`~/.nexgile`, or NEXGILE_CONFIG_DIR). */
+/** The global config folder (`~/.nexgile-opencode`, or NEXGILE_CONFIG_DIR). */
 export function getGlobalNexgileDir(): string {
   return CONFIG_DIR;
 }

@@ -37,7 +37,7 @@ export interface AgentDefinition {
   builtin: boolean;
   /**
    * Picker group (the composer's agent picker lists entries by group: built-in first, then user
-   * agents from ~/.nexgile/agents, then workspace agents from .nexgile/agents)
+   * agents from ~/.nexgile-opencode/agents, then workspace agents from .nexgile/agents)
    */
   group?: 'builtin' | 'custom' | 'user' | 'workspace';
   /** Emoji shown instead of the icon (custom agents' `icon`) */

@@ -5,11 +5,11 @@
  * Uses recursive directory watching for simplicity and reliability.
  *
  * Watched paths:
- * - ~/.nexgile/config.json - Main app configuration
- * - ~/.nexgile/preferences.json - User preferences
- * - ~/.nexgile/theme.json - App-level theme overrides
- * - ~/.nexgile/themes/*.json - Preset theme files (app-level)
- * - ~/.nexgile/workspaces/{slug}/ - Workspace directory (recursive)
+ * - ~/.nexgile-opencode/config.json - Main app configuration
+ * - ~/.nexgile-opencode/preferences.json - User preferences
+ * - ~/.nexgile-opencode/theme.json - App-level theme overrides
+ * - ~/.nexgile-opencode/themes/*.json - Preset theme files (app-level)
+ * - ~/.nexgile-opencode/workspaces/{slug}/ - Workspace directory (recursive)
  *   - sources/{slug}/config.json, guide.md, permissions.json
  *   - skills/{slug}/SKILL.md, icon.*
  *   - sessions/{id}/session.jsonl (header metadata only)
@@ -141,7 +141,7 @@ export interface ConfigWatcherCallbacks {
   // Plugin callbacks
   /** Called when anything under plugins/ changes (plugin files or install state); caches are already invalidated */
   onPluginsChange?: () => void;
-  /** Called when the user (~/.nexgile/mcp.json) or workspace mcp.json changes (#69) */
+  /** Called when the user (~/.nexgile-opencode/mcp.json) or workspace mcp.json changes (#69) */
   onMcpConfigChange?: (scope: 'user' | 'workspace') => void;
 
   /**
@@ -153,7 +153,7 @@ export interface ConfigWatcherCallbacks {
   confirmConfigChange?: (source: ConfigChangeSource, file: string) => Promise<boolean>;
 
   // Permissions callbacks
-  /** Called when app-level default permissions change (~/.nexgile/permissions/default.json) */
+  /** Called when app-level default permissions change (~/.nexgile-opencode/permissions/default.json) */
   onDefaultPermissionsChange?: () => void;
   /** Called when workspace permissions.json changes */
   onWorkspacePermissionsChange?: (workspaceId: string) => void;
@@ -1097,7 +1097,7 @@ export class ConfigWatcher {
   }
 
   /**
-   * Watch app-level themes directory (~/.nexgile/themes/)
+   * Watch app-level themes directory (~/.nexgile-opencode/themes/)
    */
   private watchAppThemesDir(): void {
     const themesDir = getAppThemesDir();
@@ -1126,7 +1126,7 @@ export class ConfigWatcher {
   }
 
   /**
-   * Watch app-level permissions directory (~/.nexgile/permissions/)
+   * Watch app-level permissions directory (~/.nexgile-opencode/permissions/)
    * Watches for changes to default.json which contains the default read-only patterns
    */
   private watchAppPermissionsDir(): void {

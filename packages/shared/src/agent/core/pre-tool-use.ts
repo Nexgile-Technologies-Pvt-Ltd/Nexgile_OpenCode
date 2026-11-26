@@ -258,7 +258,7 @@ export function expandToolPaths(
  * read from `.claude-plugin/plugin.json` `name` field. Skills can live in 3 tiers:
  *   1. Workspace: {workspaceRoot}/skills/{slug}/ → plugin name from plugin.json
  *   2. Project:   {workingDir}/.nexgile/skills/{slug}/ or .agents/skills/{slug}/ → plugin name = ".agents"
- *   3. Global:    ~/.nexgile/skills/{slug}/ or ~/.agents/skills/{slug}/ → plugin name = ".agents"
+ *   3. Global:    ~/.nexgile-opencode/skills/{slug}/ or ~/.agents/skills/{slug}/ → plugin name = ".agents"
  *
  * This function resolves the bare slug to the correct plugin prefix by checking
  * which directory actually contains the skill. It also handles re-qualifying
@@ -332,7 +332,7 @@ function resolveSkillPlugin(
     return `${workspaceSlug}:${bareSlug}`;
   }
 
-  // 3. Global: ~/.nexgile/skills/{slug}/SKILL.md or ~/.agents/skills (NAM-06)
+  // 3. Global: ~/.nexgile-opencode/skills/{slug}/SKILL.md or ~/.agents/skills (NAM-06)
   if (withModeSkillsDirs(globalSkillsDirs()).some(({ dir }) => existsSync(join(dir, bareSlug, 'SKILL.md')))) {
     return `${AGENTS_PLUGIN_NAME}:${bareSlug}`;
   }

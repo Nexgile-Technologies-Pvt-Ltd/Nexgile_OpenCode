@@ -182,8 +182,8 @@ describe('folder confinement (CW-41)', () => {
     expect(getFolderScopeViolation('Bash', { command: 'npm test && cat src/a.ts > out.txt 2>/dev/null' }, ctx)).toBeNull();
     expect(getFolderScopeViolation('Bash', { command: 'git commit -m "fix src/a.ts"' }, ctx)).toBeNull();
     // The app docs the system prompt points to stay readable, even with another config folder
-    expect(getFolderScopeViolation('Bash', { command: 'cat ~/.nexgile/docs/permissions.md' }, ctx)).toBeNull();
-    expect(getFolderScopeViolation('Read', { file_path: join(homedir(), '.nexgile', 'credentials.enc') }, ctx)).not.toBeNull();
+    expect(getFolderScopeViolation('Bash', { command: 'cat ~/.nexgile-opencode/docs/permissions.md' }, ctx)).toBeNull();
+    expect(getFolderScopeViolation('Read', { file_path: join(homedir(), '.nexgile-opencode', 'credentials.enc') }, ctx)).not.toBeNull();
   });
 
   // API Tester wrote its disposable data file to %LOCALAPPDATA%\Temp, by its long name, where TEMP was

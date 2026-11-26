@@ -223,13 +223,13 @@ Nexgile Code uses two agent backends:
 
 ## Configuration
 
-Configuration is stored at `~/.nexgile/` (override with `NEXGILE_CONFIG_DIR`).
+Configuration is stored at `~/.nexgile-opencode/` (override with `NEXGILE_CONFIG_DIR`).
 
-**Upgrading from a build that used `~/.craft-agent/`:** on first launch the app copies `~/.craft-agent/` to `~/.nexgile/` (workspaces, sessions, sources, credentials, skills, automations, projects), rewrites stored paths to the new folder, and renames `$CRAFT_*` variable references in `automations.json` to `$NEXGILE_*`. Electron's own data folder (built-in browser cookies and logins, window storage, logs) moves with the package rename from `@craft-agent/electron` to `@nexgile/electron` under the OS app-data folder, and is copied the same way (caches excepted). The old folders are left untouched, so you can delete them yourself once you are happy. The copy is skipped when `NEXGILE_CONFIG_DIR` is set or `~/.nexgile/` already holds a `config.json`, and `~/.nexgile/.migrated-from-craft-agent.json` records when it ran. Environment variables now use the `NEXGILE_` prefix instead of `CRAFT_` (webhook secrets exported as `CRAFT_WH_*` are still accepted), and deep links use `nexgilecode://` instead of `craftagents://`.
+**Upgrading from a build that used `~/.nexgile/` or `~/.craft-agent/`:** on first launch the app copies the old folder to `~/.nexgile-opencode/` (`~/.nexgile/` first, and only when it holds the app's `config.json`, since the Nexgile Code editor extension keeps its own files there; else `~/.craft-agent/`) (workspaces, sessions, sources, credentials, skills, automations, projects), rewrites stored paths to the new folder, and renames `$CRAFT_*` variable references in `automations.json` to `$NEXGILE_*`. Electron's own data folder (built-in browser cookies and logins, window storage, logs) moves with the package rename from `@craft-agent/electron` to `@nexgile/electron` under the OS app-data folder, and is copied the same way (caches excepted). The old folders are left untouched, so you can delete them yourself once you are happy. The copy is skipped when `NEXGILE_CONFIG_DIR` is set or `~/.nexgile-opencode/` already holds a `config.json`, and `~/.nexgile-opencode/.migrated-from-craft-agent.json` records when it ran. Environment variables now use the `NEXGILE_` prefix instead of `CRAFT_` (webhook secrets exported as `CRAFT_WH_*` are still accepted), and deep links use `nexgilecode://` instead of `craftagents://`.
 
 
 ```
-~/.nexgile/
+~/.nexgile-opencode/
 ├── config.json              # Main config (workspaces, LLM connections)
 ├── credentials.enc          # Encrypted credentials (OS keychain via safeStorage; machine-key AES-256-GCM fallback)
 ├── preferences.json         # User preferences
@@ -255,7 +255,7 @@ Automations let you automate workflows by triggering actions when events happen 
 - "Track permission mode changes and summarise them"
 - "Every Friday at 5pm, summarise this week's completed tasks"
 
-Or configure manually in `~/.nexgile/workspaces/{id}/automations.json`:
+Or configure manually in `~/.nexgile-opencode/workspaces/{id}/automations.json`:
 
 ```json
 {
@@ -385,7 +385,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Settings > App > Sandbox. Off by default; once on, commands cannot change anything outside the session's working directory, even when you approve them.
 
-- Each session's shell commands (the Pi `bash` tool and the Claude `Bash` tool) run in an isolated environment: the computer's files are read-only, only the session's working directory, its session folder and package caches (`~/.npm`, `~/.cache`, …) are writable, `/tmp` is private to the session, and credential folders (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.nexgile`, the OS keyring, …) are hidden.
+- Each session's shell commands (the Pi `bash` tool and the Claude `Bash` tool) run in an isolated environment: the computer's files are read-only, only the session's working directory, its session folder and package caches (`~/.npm`, `~/.cache`, …) are writable, `/tmp` is private to the session, and credential folders (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.nexgile-opencode`, the OS keyring, …) are hidden.
 - Network for those commands: **Blocked** (no network), **Limited** (only hosts on the allow-list, enforced by a per-session proxy) or **Open**. This is separate from the app's proxy under Network; allowed traffic still goes through that proxy.
 - Optionally, local (stdio) MCP servers start inside the same sandbox.
 - If no sandbox is available, commands run on the computer and Settings says so, unless "Never run commands outside the sandbox" is on.

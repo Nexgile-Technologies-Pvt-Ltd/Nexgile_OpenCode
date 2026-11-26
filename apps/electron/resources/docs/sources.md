@@ -8,7 +8,7 @@ When a user wants to add a new source, follow this conversational setup process 
 
 ### 0. Check for a Specialized Source Guide (REQUIRED FIRST STEP)
 
-**Before doing anything else**, read [source-guides.md](./source-guides.md) (`~/.nexgile/docs/source-guides.md`) for a service-specific setup guide.
+**Before doing anything else**, read [source-guides.md](./source-guides.md) (`~/.nexgile-opencode/docs/source-guides.md`) for a service-specific setup guide.
 
 **Available guides:** GitHub, Linear, Slack, Gmail, Google Calendar, Google Drive, Google Docs, Google Sheets, Outlook, Microsoft Calendar, Teams, SharePoint, Craft, Filesystem, Brave Search, Memory
 
@@ -200,7 +200,7 @@ Concrete examples tailored to the user's workflow:
 ```
 User: I want to add Linear
 
-Agent: [FIRST: Reads the Linear section of ~/.nexgile/docs/source-guides.md]
+Agent: [FIRST: Reads the Linear section of ~/.nexgile-opencode/docs/source-guides.md]
 
 Agent: I found the Linear setup guide! A few questions:
 1. What will you primarily use Linear for? (issue tracking, sprint planning, reporting?)
@@ -233,7 +233,7 @@ Would you like me to show you what issues are currently open?
 ## Overview
 
 Sources are stored as folders under:
-- `~/.nexgile/workspaces/{workspaceId}/sources/{sourceSlug}/`
+- `~/.nexgile-opencode/workspaces/{workspaceId}/sources/{sourceSlug}/`
 
 Each source folder contains:
 - `config.json` - Source configuration (required)
@@ -817,7 +817,7 @@ The `config.icon` field controls the source icon. Resolution follows this priori
 ## Provider Domain Cache
 
 For favicon resolution, a cache maps provider names to their canonical domains at:
-`~/.nexgile/provider-domains.json`
+`~/.nexgile-opencode/provider-domains.json`
 
 **Format:**
 ```json
@@ -886,7 +886,7 @@ Technical steps:
 
 1. Create the source folder:
    ```bash
-   mkdir -p ~/.nexgile/workspaces/{ws}/sources/my-source
+   mkdir -p ~/.nexgile-opencode/workspaces/{ws}/sources/my-source
    ```
 
 2. Write `config.json` with appropriate settings (see schemas above)

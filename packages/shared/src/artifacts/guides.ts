@@ -2,7 +2,7 @@
  * The artifacts guide, the type guides and the starter templates (ART-15, #248).
  *
  * The text lives in files the agent can also read on disk, synced to
- * `~/.nexgile/docs/` with the other bundled docs (`docs/index.ts`):
+ * `~/.nexgile-opencode/docs/` with the other bundled docs (`docs/index.ts`):
  *
  * - `resources/docs/artifacts.md`: the page contract, the design guide, the
  *   process, diagrams, accessibility, the kit and the tokens.
@@ -195,7 +195,7 @@ export const ARTIFACTS_GUIDE_GENERATED_BLOCKS: Record<string, { source: string; 
   kit: { source: '@nexgile/shared/artifacts/kit-catalog (ARTIFACT_KIT_GUIDANCE), the list the kit is checked against', text: () => ARTIFACT_KIT_GUIDANCE.trimEnd() },
   tokens: { source: '@nexgile/shared/artifacts/design-tokens (ARTIFACT_COLOR_TOKENS, ARTIFACT_STATIC_TOKENS), the tokens kit:artifact-theme.css and the app\'s renderers use', text: artifactTokensGuideMarkdown },
   styles: { source: '@nexgile/shared/artifacts/design-styles (DESIGN_STYLES), the styles the kit ships as kit:styles/<id>.css', text: designStylesCatalogMarkdown },
-  templates: { source: '@nexgile/shared/artifacts/design-templates (DESIGN_TEMPLATES), the files in ~/.nexgile/docs/artifact-templates/', text: designTemplatesCatalogMarkdown },
+  templates: { source: '@nexgile/shared/artifacts/design-templates (DESIGN_TEMPLATES), the files in ~/.nexgile-opencode/docs/artifact-templates/', text: designTemplatesCatalogMarkdown },
 };
 
 /** `text` with every generated block rewritten from its source. Throws when a block's markers are missing. */
@@ -239,7 +239,7 @@ export function artifactsGuideSection(guide: string, heading: string, until?: st
 }
 
 /** Where the rest of the artifacts guide is, for a page quickstart: it is reference, not pasted (ART-54). */
-const ARTIFACTS_GUIDE_REFERENCE = `The rest of the artifacts guide is reference: read ~/.nexgile/docs/artifacts.md when you need one of its sections: Fundamentals for every page (complete at rest, real content, numbers), The process (plan, build, look once), Diagrams, Accessibility, The bundled kit (charts, maths, diagrams, code highlighting and fonts with their kit: addresses), Design tokens (the --art-* set), Design styles and templates, the viewer, export, versions, editing, comments, page capabilities and policy. The templates' own files are in ~/.nexgile/docs/artifact-templates/ (catalog.json lists them).`;
+const ARTIFACTS_GUIDE_REFERENCE = `The rest of the artifacts guide is reference: read ~/.nexgile-opencode/docs/artifacts.md when you need one of its sections: Fundamentals for every page (complete at rest, real content, numbers), The process (plan, build, look once), Diagrams, Accessibility, The bundled kit (charts, maths, diagrams, code highlighting and fonts with their kit: addresses), Design tokens (the --art-* set), Design styles and templates, the viewer, export, versions, editing, comments, page capabilities and policy. The templates' own files are in ~/.nexgile-opencode/docs/artifact-templates/ (catalog.json lists them).`;
 
 /**
  * What `create_artifact` returns when it is called with only a type: the
@@ -264,7 +264,7 @@ export function artifactQuickstart(type: ArtifactGuideType, options: ArtifactGui
     header,
     typeGuide,
     ...(LOOK_RULES_TYPES.has(type) ? [lookRulesFor(type as LookRulesType)] : []),
-    'The artifacts guide (~/.nexgile/docs/artifacts.md) holds the rules every type shares: name, description and icon, the design guide, diagrams and accessibility.',
+    'The artifacts guide (~/.nexgile-opencode/docs/artifacts.md) holds the rules every type shares: name, description and icon, the design guide, diagrams and accessibility.',
   ].join('\n\n');
 }
 
@@ -302,7 +302,7 @@ Choosing:
 Styles (kit:styles/<style>.css, then kit:ui.css, <body class="ui">):
 ${designStylesBriefMarkdown()}
 
-Templates (~/.nexgile/docs/artifact-templates/<template>.html):
+Templates (~/.nexgile-opencode/docs/artifact-templates/<template>.html):
 ${designTemplatesBriefMarkdown()}`;
 }
 

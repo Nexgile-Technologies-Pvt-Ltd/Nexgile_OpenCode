@@ -236,7 +236,7 @@ export interface ThreadRunnerHost {
   /** THR-06: the model a check asks, for a thread's session (absent: the session's prompt-hook model). */
   ask?(sessionId: string): ThreadCheckAsk | undefined
   log?: { info(message: string): void; warn(message: string): void }
-  /** THR-05: thread worktrees (default: under `~/.nexgile/worktrees`). */
+  /** THR-05: thread worktrees (default: under `~/.nexgile-opencode/worktrees`). */
   worktrees?: ThreadWorktrees
   /** THR-05: the variables and secrets (and PORT) a worktree's setup command runs with. */
   setupEnv?(workspaceId: string, project: LoadedProject): Promise<Record<string, string>>

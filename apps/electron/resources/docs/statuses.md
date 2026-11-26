@@ -4,8 +4,8 @@ Session statuses represent workflow states. Each workspace has its own status co
 
 ## Storage Locations
 
-- Config: `~/.nexgile/workspaces/{id}/statuses/config.json`
-- Icons: `~/.nexgile/workspaces/{id}/statuses/icons/`
+- Config: `~/.nexgile-opencode/workspaces/{id}/statuses/config.json`
+- Icons: `~/.nexgile-opencode/workspaces/{id}/statuses/icons/`
 
 ## Default Statuses
 

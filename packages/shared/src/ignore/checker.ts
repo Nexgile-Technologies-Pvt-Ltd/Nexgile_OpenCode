@@ -30,7 +30,7 @@ import { matchIgnoreRules, parseIgnoreFile, type IgnoreRule } from './matcher.ts
 
 /** One ignore file's content, as captured in a snapshot. */
 export interface IgnoreSourceSnapshot {
-  /** Display label used in messages, e.g. `.nexgileignore` or `~/.nexgile/nexgileignore`. */
+  /** Display label used in messages, e.g. `.nexgileignore` or `~/.nexgile-opencode/nexgileignore`. */
   label: string;
   /** The global (user-level) ignore file. */
   global: boolean;

@@ -2,7 +2,7 @@
  * Credentials in the OS keychain through Electron safeStorage (issue #10).
  *
  * Registers an OsSecretProtector for the shared credential store, so
- * ~/.nexgile/credentials.enc is encrypted with a key held by the OS:
+ * ~/.nexgile-opencode/credentials.enc is encrypted with a key held by the OS:
  * macOS Keychain, Windows DPAPI, or on Linux the Secret Service (GNOME
  * Keyring, KWallet). Must run after `app.whenReady()` (Linux needs it).
  *

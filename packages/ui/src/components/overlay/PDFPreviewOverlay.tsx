@@ -126,6 +126,7 @@ export function PDFPreviewOverlay({
     <PreviewOverlay
       isOpen={isOpen}
       onClose={onClose}
+      align="center"
       theme={theme}
       typeBadge={{
         icon: FileText,

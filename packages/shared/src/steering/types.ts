@@ -3,7 +3,7 @@
  *
  * A steering file is a Markdown file with YAML front matter in
  * `<projectRoot>/.nexgile/steering/` (workspace scope) or in the global
- * `~/.nexgile/steering/` (global scope):
+ * `~/.nexgile-opencode/steering/` (global scope):
  *
  *   ---
  *   inclusion: fileMatch            # always (default) | fileMatch | manual | auto

@@ -1,6 +1,6 @@
 /**
  * NewCustomAgentDialog — create a custom agent file (E9-7, KR-123) from the
- * agent picker: `.nexgile/agents/<id>.md` (workspace) or `~/.nexgile/agents/<id>.md`
+ * agent picker: `.nexgile/agents/<id>.md` (workspace) or `~/.nexgile-opencode/agents/<id>.md`
  * (user). The file is written from a template that lists every supported field
  * (model, tools, permissions, resources, MCP servers, hooks, welcome message)
  * as comments, so the rest is set by editing it.

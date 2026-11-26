@@ -18,7 +18,7 @@ export const APP_THEME_FILE = join(CONFIG_DIR, 'theme.json');
 export const APP_THEMES_DIR = join(CONFIG_DIR, 'themes');
 
 /**
- * Get the path to the app-level theme override file (~/.nexgile/theme.json).
+ * Get the path to the app-level theme override file (~/.nexgile-opencode/theme.json).
  */
 export function getAppThemePath(): string {
   return APP_THEME_FILE;
@@ -29,7 +29,7 @@ export let presetsInitialized = false;
 
 /**
  * Get the app-level themes directory.
- * Preset themes are stored at ~/.nexgile/themes/
+ * Preset themes are stored at ~/.nexgile-opencode/themes/
  */
 export function getAppThemesDir(): string {
   return APP_THEMES_DIR;

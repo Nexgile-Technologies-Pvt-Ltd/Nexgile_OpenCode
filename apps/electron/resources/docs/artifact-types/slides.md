@@ -6,7 +6,7 @@ When nothing says what the deck is about ("make me a deck"), ask the person what
 
 ## Content format
 
-Deck JSON, the same shape as the app's `slides` block (full field reference in `~/.nexgile/docs/slides-and-designs.md`):
+Deck JSON, the same shape as the app's `slides` block (full field reference in `~/.nexgile-opencode/docs/slides-and-designs.md`):
 
 ```json
 {
@@ -21,7 +21,7 @@ Deck JSON, the same shape as the app's `slides` block (full field reference in `
 }
 ```
 
-Layouts: `title`, `section`, `bullets`, `two-column`, `image`, `chart`, `quote`, `stats`, `big-number`, `agenda`, `cards`, `timeline`, `comparison`, `table`, `closing`, `blank` (fields in `~/.nexgile/docs/slides-and-designs.md`). Every slide may have `notes` and a `kicker` (a short line above its title). A title slide takes a `composition`: `editorial` (default), `split` (a colour or `image` panel), `full-bleed` or `center`. Bullets can be numbered cards (`"style": "cards"`).
+Layouts: `title`, `section`, `bullets`, `two-column`, `image`, `chart`, `quote`, `stats`, `big-number`, `agenda`, `cards`, `timeline`, `comparison`, `table`, `closing`, `blank` (fields in `~/.nexgile-opencode/docs/slides-and-designs.md`). Every slide may have `notes` and a `kicker` (a short line above its title). A title slide takes a `composition`: `editorial` (default), `split` (a colour or `image` panel), `full-bleed` or `center`. Bullets can be numbered cards (`"style": "cards"`).
 
 **Themes are the design styles**: `studio`, `editorial`, `executive`, `midnight`, `aurora`, `bold`, `paper`, `terminal`, `botanical`, `sunset`, `nordic`, `mono`, and each with `-dark`. Each brings its own fonts (drawn exactly in the app, the PDF and the images), card style, title gradient and decoration (grid, rules, bands, glow, mesh or dots). Pick the one that suits the subject and the audience, not the same one every time.
 

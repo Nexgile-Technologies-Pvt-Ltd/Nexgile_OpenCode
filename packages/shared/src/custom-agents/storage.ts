@@ -1,7 +1,7 @@
 /**
  * Load, list and create custom agents.
  *
- * User agents:      `~/.nexgile/agents/*.md|json`
+ * User agents:      `~/.nexgile-opencode/agents/*.md|json`
  * Workspace agents: `<projectRoot>/.nexgile/agents/*.md|json`
  *
  * Files are read on every call (they are small and few), so edits apply to the

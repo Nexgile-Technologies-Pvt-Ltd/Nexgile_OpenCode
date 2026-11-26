@@ -92,6 +92,7 @@ test('KR-36: accept and reject agent edits per hunk, per file and for the whole 
   await window.getByRole('button', { name: /^See all/ }).first().click()
   await expect(window.getByText('Review changes in 2 files')).toBeVisible()
   await expect(window.getByText('3 changes to review')).toBeVisible()
+  await window.screenshot({ path: test.info().outputPath('review-overlay.png') })
 
   const nativeWindow = await app.browserWindow(window)
   const closePreview = window.getByRole('button', { name: 'Close (Esc)', exact: true })

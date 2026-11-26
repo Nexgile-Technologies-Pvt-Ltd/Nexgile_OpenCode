@@ -17,7 +17,7 @@
  *
  * Arguments:
  *   --session-id: Unique session identifier
- *   --workspace-root: Path to workspace folder (~/.nexgile/workspaces/{id})
+ *   --workspace-root: Path to workspace folder (~/.nexgile-opencode/workspaces/{id})
  *   --plans-folder: Path to session's plans folder
  */
 
@@ -215,8 +215,8 @@ function createCodexContext(config: SessionConfig): SessionToolContext {
     // Preferences: write directly to preferences.json
     updatePreferences: (updates: Record<string, unknown>) => {
       // Resolve preferences path from config dir (parent of workspaces dir)
-      // workspaceRootPath = ~/.nexgile/workspaces/{id}
-      // preferencesPath = ~/.nexgile/preferences.json
+      // workspaceRootPath = ~/.nexgile-opencode/workspaces/{id}
+      // preferencesPath = ~/.nexgile-opencode/preferences.json
       const configDir = join(workspaceRootPath, '..', '..');
       const prefsPath = join(configDir, 'preferences.json');
       try {

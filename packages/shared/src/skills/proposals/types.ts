@@ -29,7 +29,7 @@ export const SKILL_PROPOSAL_LIMITS = {
   TURN_MESSAGE_WINDOW: 24,
 } as const;
 
-/** Where Save writes: the open folder's `.nexgile/skills`, the workspace's skills, or the person's `~/.nexgile/skills`. */
+/** Where Save writes: the open folder's `.nexgile/skills`, the workspace's skills, or the person's `~/.nexgile-opencode/skills`. */
 export type SkillProposalScope = SkillProposalCard['saveTo'][number];
 
 /** The card's buttons. Review reads the draft (and, for an update, the skill as it is now); nothing else writes but Save. */

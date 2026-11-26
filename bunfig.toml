@@ -2,7 +2,7 @@ preload = ["./packages/shared/src/unified-network-interceptor.ts"]
 
 # `bun test` ignores the top-level preload above and uses this one instead.
 # It gives the run a throwaway config dir so tests never read or write the
-# developer's real ~/.nexgile.
+# developer's real ~/.nexgile-opencode.
 [test]
 preload = ["./scripts/test-preload.ts"]
 
