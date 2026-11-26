@@ -30,6 +30,7 @@ import {
   boxFrom,
   commentNeedsLayer,
   commentRows,
+  openCommentCount,
   commentStatusLabel,
   cssPath,
   heldCount,
@@ -73,7 +74,7 @@ export function ArtifactCommentsToggle({ artifact, shown, active, onToggle, disa
   disabled?: boolean
 }) {
   const { t } = useTranslation()
-  const open = commentRows(artifact, shown).filter(row => row.status === 'held' || row.status === 'sent' || row.status === 'left-open').length
+  const open = openCommentCount(artifact, shown)
   const label = open > 0 ? t('artifacts.comments.toggleCount', { count: open }) : t('artifacts.comments.toggle')
   return (
     <span className="relative inline-flex">

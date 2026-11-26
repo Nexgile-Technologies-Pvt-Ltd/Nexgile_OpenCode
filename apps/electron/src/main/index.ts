@@ -859,6 +859,11 @@ app.whenReady().then(async () => {
       sessionManager = instance.sessionManager
       oauthFlowStore = instance.oauthFlowStore
       moduleSink = instance.wsServer.push.bind(instance.wsServer)
+      // Open in browser: the browser view's own server calls this server's handlers (artifact-web-server.ts)
+      {
+        const { setArtifactWebHost } = await import('./artifact-web-server')
+        setArtifactWebHost({ server: instance.wsServer, windowManager })
+      }
       moduleClientResolver = resolveClientId
 
       // IPC handlers — preload uses sendSync to get WS connection details
@@ -1200,6 +1205,10 @@ async function performQuitCleanup(): Promise<void> {
   // Clean up power manager (release power blocker)
   const { cleanup: cleanupPowerManager } = await import('./power-manager')
   cleanupPowerManager()
+
+  // Stop serving creations to the browser (Open in browser)
+  const { stopArtifactWebServer } = await import('./artifact-web-server')
+  await stopArtifactWebServer()
 
   // Remove the tray / menu-bar icon
   destroyAppTray()

@@ -71,6 +71,8 @@ export interface PreviewOverlayProps {
 
   /** Custom class names for the overlay container (e.g., to override bg-background) */
   className?: string
+  /** Content from the top (default), or centred in the height when short (a picture, a diagram) */
+  align?: 'center' | 'top'
 }
 
 export function PreviewOverlay({
@@ -87,6 +89,7 @@ export function PreviewOverlay({
   children,
   embedded = false,
   className,
+  align = 'top',
 }: PreviewOverlayProps) {
   // Use custom className if provided, otherwise fall back to default bg
   const bgClass = className || OVERLAY_BG
@@ -146,7 +149,7 @@ export function PreviewOverlay({
         style={{ paddingTop: FADE_SIZE, paddingBottom: FADE_SIZE, scrollPaddingTop: FADE_SIZE }}
       >
         {/* Centering wrapper — error + content are vertically centered together when small */}
-        <div className="min-h-full flex flex-col justify-center">
+        <div className={`min-h-full flex flex-col ${align === 'top' ? 'justify-start' : 'justify-center'}`}>
           {errorBanner}
           {children}
         </div>
@@ -178,6 +181,7 @@ export function PreviewOverlay({
         subtitle={subtitle}
         headerActions={headerActions}
         error={error}
+        align={align}
       >
         {children}
       </FullscreenOverlayBase>

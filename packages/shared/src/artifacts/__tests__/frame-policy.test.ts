@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { ARTIFACT_FRAME_CSP, ARTIFACT_FRAME_POLICY_ATTRIBUTE, IN_PAGE_LINKS_SCRIPT, stripArtifactFramePolicy, withArtifactFramePolicy } from '../frame-policy'
+import { ARTIFACT_FRAME_CSP, ARTIFACT_FRAME_POLICY_ATTRIBUTE, IN_PAGE_LINKS_SCRIPT, rewriteKitUrls, setArtifactFrameKitOrigin, stripArtifactFramePolicy, withArtifactFramePolicy } from '../frame-policy'
 import { injectCapabilityShim, stripCapabilityShim } from '../capabilities'
 import { ARTIFACT_FRAME_CSP as EXPORTED_FRAME_CSP, EXPORT_CSP_INLINE_SCRIPTS } from '../../export'
 
@@ -62,6 +62,45 @@ describe('the no-network policy of an html artifact frame (ART-60)', () => {
     const framed = withArtifactFramePolicy(own)
     expect(framed).toContain('content="img-src *"')
     expect(framed.indexOf(META)).toBeLessThan(framed.indexOf('content="img-src *"'))
+  })
+})
+
+describe('Open in browser: the kit from the app\'s 127.0.0.1 server', () => {
+  const KIT_PAGE = '<!doctype html><html><head><script src="kit:chart.js"></script><link rel="stylesheet" href=\'kit:/fonts/fraunces.css\'><style>@import "kit:styles/editorial.css"; .x { background: url( kit:img.png) }</style></head><body><p>See kit: docs</p></body></html>'
+
+  it('loads the kit from the server and allows that origin where the policy allowed kit:', () => {
+    setArtifactFrameKitOrigin('http://127.0.0.1:51234')
+    try {
+      const framed = withArtifactFramePolicy(KIT_PAGE)
+      expect(framed).toContain('src="http://127.0.0.1:51234/kit/chart.js"')
+      expect(framed).toContain("href='http://127.0.0.1:51234/kit/fonts/fraunces.css'")
+      expect(framed).toContain('@import "http://127.0.0.1:51234/kit/styles/editorial.css"')
+      expect(framed).toContain('url( http://127.0.0.1:51234/kit/img.png)')
+      // Words that are no URL stay as written
+      expect(framed).toContain('<p>See kit: docs</p>')
+      const policy = /content="([^"]+)"/.exec(framed)![1]!
+      expect(policy).not.toMatch(/(^|\s)kit:/)
+      expect(directives(policy).get('script-src')).toEqual(["'unsafe-inline'", 'http://127.0.0.1:51234'])
+      expect(directives(policy).get('font-src')).toEqual(['http://127.0.0.1:51234', 'data:'])
+      expect(directives(policy).get('connect-src')).toEqual(["'none'"])
+      // What the page saves loses the policy as before, and names the kit as it did
+      expect(stripArtifactFramePolicy(framed)).not.toContain(ARTIFACT_FRAME_POLICY_ATTRIBUTE)
+      expect(stripArtifactFramePolicy(framed)).toContain('src="kit:chart.js"')
+      expect(stripArtifactFramePolicy(framed)).not.toContain('127.0.0.1')
+    } finally {
+      setArtifactFrameKitOrigin(null)
+    }
+    // The app's own window: the page as it was
+    expect(withArtifactFramePolicy(KIT_PAGE)).toContain('src="kit:chart.js"')
+  })
+
+  it('takes only an http(s) origin', () => {
+    for (const bad of ['javascript:alert(1)', 'http://127.0.0.1:1/path', 'http://a b', 'http://x" onload="y']) {
+      setArtifactFrameKitOrigin(bad)
+      expect(withArtifactFramePolicy(KIT_PAGE)).toContain('src="kit:chart.js"')
+    }
+    setArtifactFrameKitOrigin(null)
+    expect(rewriteKitUrls('<script src="KIT://chart.js">', 'http://h/kit/')).toBe('<script src="http://h/kit/chart.js">')
   })
 })
 

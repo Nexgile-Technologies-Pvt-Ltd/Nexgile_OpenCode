@@ -731,6 +731,28 @@ export class WindowManager {
   }
 
   /**
+   * Open in browser (`artifact-web-server.ts`): what leaves the creation in the browser tab (a chat,
+   * the gallery…) shows in an app window of the creation's workspace, brought forward. With none
+   * open, a new window of the workspace shows it.
+   */
+  showRouteInWorkspace(workspaceId: string, route: string): BrowserWindow | null {
+    if (!workspaceId || typeof route !== 'string' || !route) return null
+    const existing = this.getAllWindows().find(m => m.workspaceId === workspaceId && !m.window.isDestroyed())
+    const window = existing?.window ?? this.createWindow({ workspaceId })
+    if (existing) {
+      if (window.isMinimized()) window.restore()
+      window.show()
+      window.focus()
+    }
+    const navigation = { view: route }
+    void import('./deep-link').then(({ deliverDeepLinkNavigation }) => {
+      if (window.isDestroyed()) return
+      deliverDeepLinkNavigation(window.webContents, navigation, () => this.pushToWindow(window, RPC_CHANNELS.deeplink.NAVIGATE, navigation))
+    })
+    return window
+  }
+
+  /**
    * Check if any windows are open
    */
   hasWindows(): boolean {

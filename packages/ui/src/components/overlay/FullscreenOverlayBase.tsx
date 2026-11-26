@@ -69,6 +69,8 @@ export interface FullscreenOverlayBaseProps {
 
   /** Optional error banner — rendered between header and children */
   error?: OverlayErrorBannerProps
+  /** Content from the top (default: cards, files, changes), or centred in the height when short (a picture, a form) */
+  align?: 'center' | 'top'
 }
 
 export function handleFullscreenEscapeWithStack(): boolean {
@@ -92,6 +94,7 @@ export function FullscreenOverlayBase({
   header,
   copyContent,
   error,
+  align = 'top',
 }: FullscreenOverlayBaseProps) {
   const { onSetTrafficLightsVisible } = usePlatform()
 
@@ -171,7 +174,7 @@ export function FullscreenOverlayBase({
             >
               {/* Centering wrapper — error + content move together as a unit.
                   min-h-full ensures centering when content is small; content can grow beyond. */}
-              <div className="min-h-full flex flex-col justify-center">
+              <div className={cn('min-h-full flex flex-col', align === 'top' ? 'justify-start' : 'justify-center')}>
                 {/* Error banner — inside centering flow, above content */}
                 {error && (
                   <div className="px-6 pb-4">
