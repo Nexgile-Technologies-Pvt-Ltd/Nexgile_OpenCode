@@ -17,6 +17,7 @@ import { getAgentReactionsEnabled } from '@nexgile/shared/config/storage'
 import {
   buildAgentReactionPrompt,
   parseAgentReaction,
+  reactionRefusalText,
   reactionsTurnNote,
   setAgentReaction,
   toggleReaction,
@@ -42,27 +43,22 @@ function sendReactionsUpdated(this: SessionManager, managed: ManagedSession, mes
 }
 
 /**
- * The person adds `emoji` to a message, or takes it back when they already gave it. Ignored when
- * the message is unknown, `emoji` is not one emoji, or the message already carries the most
- * different emoji it can.
+ * The person adds `emoji` to a message, or takes it back when they already gave it. Throws (the
+ * window shows it) when the chat or message is gone, `emoji` is not one emoji, or the message
+ * already carries the most different emoji it can.
  */
 export async function toggleMessageReaction(this: SessionManager, sessionId: string, messageId: string, emoji: string): Promise<void> {
   const managed = this.sessions.get(sessionId)
   if (!managed) {
-    sessionLog.warn(`Cannot react: session ${sessionId} not found`)
-    return
+    throw new Error('This chat no longer exists.')
   }
   await this.ensureMessagesLoaded(managed)
   const message = managed.messages.find(m => m.id === messageId)
   if (!message) {
-    sessionLog.warn(`Cannot react: message ${messageId} not found in session ${sessionId}`)
-    return
+    throw new Error('This message is no longer in the chat.')
   }
   const result = toggleReaction(message.reactions, emoji, 'person', Date.now())
-  if (!result) {
-    sessionLog.warn(`Cannot react: not one emoji, or message ${messageId} is full`)
-    return
-  }
+  if (!result) throw new Error(reactionRefusalText(message.reactions, emoji))
   message.reactions = result.reactions
   if (message.reactions.length === 0) delete message.reactions
   this.persistSession(managed)

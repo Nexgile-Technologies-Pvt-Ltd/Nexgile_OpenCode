@@ -62,13 +62,21 @@ describe('the person\'s reactions', () => {
     expect(persisted()).toBe(2)
   })
 
-  it('ignores an unknown session or message and a non-emoji', async () => {
-    const { manager, reply, events } = setup()
-    await toggleMessageReaction.call(manager as never, 'nope', reply.id, '🎉')
-    await toggleMessageReaction.call(manager as never, 's1', 'nope', '🎉')
-    await toggleMessageReaction.call(manager as never, 's1', reply.id, 'party')
+  it('refuses an unknown session or message, a non-emoji and one emoji too many, saying why', async () => {
+    const { manager, reply, events, persisted } = setup()
+    const toggle = (session: string, id: string, emoji: string) => toggleMessageReaction.call(manager as never, session, id, emoji)
+    await expect(toggle('nope', reply.id, '🎉')).rejects.toThrow('no longer exists')
+    await expect(toggle('s1', 'nope', '🎉')).rejects.toThrow('no longer in the chat')
+    for (const bad of ['party', '', '🏽', '👍👍', 'a👍']) await expect(toggle('s1', reply.id, bad)).rejects.toThrow('exactly one emoji')
     expect(events).toEqual([])
     expect(reply.reactions).toBeUndefined()
+    const many = ['😀', '😁', '😂', '🤣', '😃', '😄', '😅', '😆', '😉', '😊', '😋', '😎', '😍', '😘', '🥰', '😗', '😙', '🥲', '😚', '🙂']
+    for (const emoji of many) await toggle('s1', reply.id, emoji)
+    await expect(toggle('s1', reply.id, '🎉')).rejects.toThrow('at most 20 different emoji')
+    expect(reply.reactions).toHaveLength(20)
+    await toggle('s1', reply.id, '🙂')
+    expect(reply.reactions).toHaveLength(19)
+    expect(persisted()).toBe(21)
   })
 })
 

@@ -59,8 +59,8 @@ import {
   type ThreadReport,
 } from '@nexgile/shared/threads'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
-import { setCoordinatorChatReaction, toggleChatReaction } from '@nexgile/shared/threads/chat-reactions'
-import { buildAgentReactionPrompt, parseAgentReaction, wantsAgentReaction } from '@nexgile/shared/reactions'
+import { isReactableEntry, setCoordinatorChatReaction, toggleChatReaction } from '@nexgile/shared/threads/chat-reactions'
+import { buildAgentReactionPrompt, parseAgentReaction, reactionRefusalText, wantsAgentReaction } from '@nexgile/shared/reactions'
 import { getAgentReactionsEnabled } from '@nexgile/shared/config/storage'
 import {
   cardDecidedEventText,
@@ -363,13 +363,19 @@ export class ProjectCoordinator {
   /**
    * The person adds an emoji reaction to one of their messages or the coordinator's, or takes back
    * one they gave. It wakes nobody: the coordinator sees it beside the message in its next wake.
-   * Returns the entry as it is now, or null when nothing changed.
+   * Returns the entry as it is now; throws (the window shows it) when the message is gone or takes
+   * no reactions, `emoji` is not one emoji, or the message is full.
    */
-  toggleReaction(workspaceId: string, projectIdOrSlug: string, entryId: string, emoji: string): ProjectChatEntry | null {
+  toggleReaction(workspaceId: string, projectIdOrSlug: string, entryId: string, emoji: string): Extract<ProjectChatEntry, { kind: 'user_message' | 'coordinator_message' }> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
-    const result = toggleChatReaction(readProjectChat(root, config.slug), entryId, emoji, Date.now())
-    if (!result) return null
+    const chat = readProjectChat(root, config.slug)
+    const result = toggleChatReaction(chat, entryId, emoji, Date.now())
+    if (!result) {
+      const target = chat.find(e => e.id === entryId)
+      if (!target || !isReactableEntry(target)) throw new Error('This message is no longer in the chat, or takes no reactions.')
+      throw new Error(reactionRefusalText(target.reactions, emoji))
+    }
     writeProjectChat(root, config.slug, result.entries)
     this.host.changed(workspaceId, config.id)
     return result.entry

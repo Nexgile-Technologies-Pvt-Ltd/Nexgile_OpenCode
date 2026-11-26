@@ -169,9 +169,14 @@ describe('project chat reactions', () => {
     const entry = c.postMessage('ws', project.slug, 'Hello')
     await c.idle('ws', project.id)
     await sessions.settled(1)
-    expect(c.toggleReaction('ws', project.slug, entry.id, 'yay')).toBeNull()
-    expect(c.toggleReaction('ws', project.slug, 'msg_missing', '👍')).toBeNull()
+    expect(() => c.toggleReaction('ws', project.slug, entry.id, 'yay')).toThrow('exactly one emoji')
+    expect(() => c.toggleReaction('ws', project.slug, 'msg_missing', '👍')).toThrow('no longer in the chat')
+    // A message full of different emoji takes no new one, but its own can still be taken back
+    const many = ['😀', '😁', '😂', '🤣', '😃', '😄', '😅', '😆', '😉', '😊', '😋', '😎', '😍', '😘', '🥰', '😗', '😙', '🥲', '😚', '🙂']
+    for (const emoji of many) c.toggleReaction('ws', project.slug, entry.id, emoji)
+    expect(() => c.toggleReaction('ws', project.slug, entry.id, '🎉')).toThrow('at most 20 different emoji')
+    expect(c.toggleReaction('ws', project.slug, entry.id, '🙂').reactions).toHaveLength(19)
     c.deleteMessage('ws', project.slug, entry.id)
-    expect(c.toggleReaction('ws', project.slug, entry.id, '👍')).toBeNull()
+    expect(() => c.toggleReaction('ws', project.slug, entry.id, '👍')).toThrow('no longer in the chat')
   })
 })

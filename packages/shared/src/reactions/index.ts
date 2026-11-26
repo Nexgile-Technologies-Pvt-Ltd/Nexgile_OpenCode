@@ -71,6 +71,13 @@ export function toggleReaction(
   return { reactions: [...list, { emoji, by, at: now }], added: true }
 }
 
+/** Why `toggleReaction` refused a person's emoji: not one emoji, or one different emoji too many. */
+export function reactionRefusalText(reactions: readonly MessageReaction[] | undefined, rawEmoji: string): string {
+  return normalizeReactionEmoji(rawEmoji)
+    ? `A message takes at most ${MAX_REACTIONS_PER_MESSAGE} different emoji.`
+    : 'A reaction must be exactly one emoji.'
+}
+
 /**
  * The agent's reaction set to `emoji` (it has at most one per message), or taken off with null.
  * Returns the list unchanged when `emoji` is not one emoji or the message is full.
