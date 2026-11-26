@@ -126,7 +126,8 @@ test('an app in the panel, the card and the viewer: Code, Copy and Download, for
 
   // Copy and Download give the .tsx source
   await view.getByRole('button', { name: 'Copy', exact: true }).click()
-  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(APP_COUNTER)
+  // (Windows' clipboard gives the lines back with CRLF ends)
+  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText().replace(/\r\n/g, '\n'))).toBe(APP_COUNTER)
   const folder = await stubNextSave(app, mkdtempSync(join(tmpdir(), 'art68-')))
   await view.getByRole('button', { name: 'Download', exact: true }).click()
   const saved = await waitForSavedFile(folder, '.tsx')
@@ -178,7 +179,8 @@ test('an app in the panel, the card and the viewer: Code, Copy and Download, for
 
   // Edit opens the TSX; a Save that does not build shows the errors there and writes no version
   await page.getByTestId('artifact-view-preview').click()
-  await page.getByTestId('artifact-edit').click()
+  await page.getByTestId('artifact-more-actions').click()
+  await window.getByTestId('artifact-edit-by-hand').click()
   const source = page.getByTestId('artifact-source-editor')
   await expect(source.locator('.monaco-editor')).toBeVisible({ timeout: 30_000 })
   await expect(source.locator('.view-lines')).toContainText('Counter v2')

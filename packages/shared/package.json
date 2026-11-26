@@ -141,6 +141,7 @@
     "./artifacts/capabilities": "./src/artifacts/capabilities.ts",
     "./artifacts/ai": "./src/artifacts/ai.ts",
     "./artifacts/frame-policy": "./src/artifacts/frame-policy.ts",
+    "./artifacts/page-pick": "./src/artifacts/page-pick.ts",
     "./artifacts/policy": "./src/artifacts/policy.ts",
     "./artifacts/retention": "./src/artifacts/retention.ts",
     "./artifacts/code-extensions": "./src/artifacts/code-extensions.ts",

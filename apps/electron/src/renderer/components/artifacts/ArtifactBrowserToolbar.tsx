@@ -1,7 +1,9 @@
 /**
  * The toolbar of a creation's browser view (Open in browser), laid out as the Nexgile Coding
- * Agent's artifact viewer in a browser tab: on the left the type, the name and the version picker;
- * on the right Comment (with its ⌄ options), Edit, Export, and ⋯, whose panel holds View (the
+ * Agent's artifact viewer in a browser tab, in its look (a 56px bar; 32px controls, 8px corners):
+ * on the left the type in its tinted tile, the name and the version picker (a pill); on the right
+ * Comment (with its open count, and its ⌄ options), Edit, Export (the one solid button), and ⋯,
+ * whose panel holds View (the
  * creation's theme), Preview width, Versions (Compare with…, Restore) and Reload, then the
  * app's own extras (History, Checks, Permissions, Copy, Download, Open in chat, Favorite, Full
  * screen).
@@ -12,11 +14,11 @@ import {
   ChevronDown,
   Copy,
   Download,
+  FilePen,
   History,
   ListChecks,
   Maximize2,
   MessageSquare,
-  MessageSquarePlus,
   MoreHorizontal,
   PenLine,
   Pin,
@@ -37,6 +39,16 @@ import {
 } from '@/components/ui/styled-dropdown'
 import { cn } from '@/lib/utils'
 import { PREVIEW_WIDTHS, type PreviewWidth } from './artifact-browser-model'
+import { CommentSplit, type CommentSplitTestIds } from './ArtifactComments'
+
+/** The browser view's own test ids for Comment and its ⌄ */
+const BROWSER_COMMENT_SPLIT_IDS: CommentSplitTestIds = {
+  toggle: 'artifact-browser-comment',
+  count: 'artifact-browser-comment-count',
+  options: 'artifact-browser-comment-options',
+  showAll: 'artifact-browser-show-all-comments',
+  whole: 'artifact-browser-comment-whole',
+}
 
 export type BrowserThemeChoice = 'follow' | 'light' | 'dark'
 export type BrowserTab = 'preview' | 'history' | 'checks' | 'permissions'
@@ -61,7 +73,8 @@ export interface ArtifactBrowserToolbarProps {
     onToggleList: () => void
     onWhole: () => void
   }
-  edit: { available: boolean; onEdit: () => void }
+  /** Edit in place (edit mode on and off), and Edit by hand (the editor) in ⋯ when the creation has one */
+  edit: { available: boolean; active: boolean; onToggle: () => void; byHand?: () => void }
   /** The Export menu's items (formats, Download, Send a copy…), or null when nothing can leave */
   exportItems: React.ReactNode | null
   theme: { value: BrowserThemeChoice; onChange: (value: BrowserThemeChoice) => void }
@@ -82,10 +95,14 @@ export interface ArtifactBrowserToolbarProps {
 }
 
 const selectClass =
-  'titlebar-no-drag h-7 min-w-0 rounded-md border border-default bg-background px-2 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
+  'titlebar-no-drag h-8 min-w-0 rounded-lg border border-foreground/[0.13] bg-background px-2 text-[13px] font-medium text-foreground outline-none transition-colors hover:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
 
 const barButton =
-  'titlebar-no-drag inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-label-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0'
+  'titlebar-no-drag inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0'
+
+/** A plain bar button: the text's colour, a hover fill */
+const plainButton = 'text-foreground hover:bg-fill-hover active:bg-fill-pressed'
+
 
 export function ArtifactBrowserToolbar(props: ArtifactBrowserToolbarProps) {
   const { t } = useTranslation()
@@ -99,16 +116,16 @@ export function ArtifactBrowserToolbar(props: ArtifactBrowserToolbarProps) {
       data-panel-header=""
       role="toolbar"
       aria-label={t('artifacts.browser.toolbar')}
-      className="flex h-12 shrink-0 items-center gap-2 px-3"
+      className="flex min-h-14 shrink-0 items-center gap-3 border-b border-foreground/[0.1] bg-background py-2 pl-4 pr-3 [&_[data-testid=artifact-name]]:text-[15px] [&_[data-testid=artifact-name]]:font-semibold [&_[data-testid=artifact-name]]:tracking-[-0.01em]"
       data-testid="artifact-browser-toolbar"
     >
-      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+      <div className="flex min-w-0 flex-1 items-center gap-2.5">
         {title}
         {versions.choices.length > 0 && (
           <select
             aria-label={t('artifacts.browser.versionShown')}
             title={t('artifacts.browser.versionShown')}
-            className={cn(selectClass, 'max-w-[min(22rem,40vw)] truncate')}
+            className={cn(selectClass, 'h-7 max-w-[min(20rem,40vw)] truncate rounded-full px-3 text-[12px] text-secondary')}
             value={versions.viewing}
             disabled={versions.disabled}
             onChange={event => versions.onPick(Number(event.target.value))}
@@ -123,65 +140,27 @@ export function ArtifactBrowserToolbar(props: ArtifactBrowserToolbarProps) {
         )}
       </div>
 
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1">
         {comments.available && (
-          <span className="titlebar-no-drag inline-flex items-center rounded-md border border-default" data-testid="artifact-browser-comment-split">
-            <button
-              type="button"
-              aria-pressed={comments.active}
-              disabled={comments.disabled}
-              onClick={comments.onToggle}
-              title={t('artifacts.browser.commentTitle')}
-              className={cn(barButton, 'rounded-r-none', comments.active ? 'bg-foreground/8 text-foreground' : 'text-secondary hover:text-foreground hover:bg-foreground/5')}
-              data-testid="artifact-browser-comment"
-            >
-              <MessageSquarePlus aria-hidden />
-              {t('artifacts.browser.comment')}
-              {comments.count > 0 && (
-                <span className="rounded-full bg-accent px-1.5 text-[10px] font-semibold leading-4 text-background tabular-nums" data-testid="artifact-browser-comment-count">
-                  {comments.count}
-                </span>
-              )}
-            </button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  aria-label={t('artifacts.browser.commentOptions')}
-                  title={t('artifacts.browser.commentOptions')}
-                  disabled={comments.disabled}
-                  className={cn(barButton, 'rounded-l-none border-l border-default px-1.5 text-secondary hover:bg-foreground/5 hover:text-foreground')}
-                  data-testid="artifact-browser-comment-options"
-                >
-                  <ChevronDown aria-hidden />
-                </button>
-              </DropdownMenuTrigger>
-              <StyledDropdownMenuContent align="end" className="min-w-56">
-                <StyledDropdownMenuItem
-                  role="menuitemcheckbox"
-                  aria-checked={comments.active && comments.listOpen}
-                  onSelect={comments.onToggleList}
-                  data-testid="artifact-browser-show-all-comments"
-                >
-                  <MessageSquare />
-                  <span className="flex-1">{t('artifacts.browser.showAllComments')}</span>
-                  {comments.active && comments.listOpen && <span aria-hidden className="text-accent">✓</span>}
-                </StyledDropdownMenuItem>
-                <StyledDropdownMenuItem onSelect={comments.onWhole} data-testid="artifact-browser-comment-whole">
-                  <MessageSquarePlus />
-                  {t('artifacts.comments.whole')}
-                </StyledDropdownMenuItem>
-              </StyledDropdownMenuContent>
-            </DropdownMenu>
-          </span>
+          <CommentSplit
+            active={comments.active}
+            count={comments.count}
+            listOpen={comments.listOpen}
+            disabled={comments.disabled}
+            onToggle={comments.onToggle}
+            onToggleList={comments.onToggleList}
+            onWhole={comments.onWhole}
+            ids={BROWSER_COMMENT_SPLIT_IDS}
+          />
         )}
 
         {edit.available && (
           <button
             type="button"
-            onClick={edit.onEdit}
+            aria-pressed={edit.active}
+            onClick={edit.onToggle}
             title={t('artifacts.browser.editTitle')}
-            className={cn(barButton, 'text-secondary hover:bg-foreground/5 hover:text-foreground')}
+            className={cn(barButton, edit.active ? 'bg-accent-tint text-accent hover:bg-accent-tint' : plainButton)}
             data-testid="artifact-edit"
           >
             <PenLine aria-hidden />
@@ -194,7 +173,7 @@ export function ArtifactBrowserToolbar(props: ArtifactBrowserToolbarProps) {
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                className={cn(barButton, 'bg-foreground text-background hover:bg-foreground/85')}
+                className={cn(barButton, 'pl-3.5 pr-2.5 bg-foreground text-background hover:opacity-90 data-[state=open]:opacity-90')}
                 title={t('artifacts.browser.exportTitle')}
                 data-testid="artifact-export-menu"
               >
@@ -213,13 +192,13 @@ export function ArtifactBrowserToolbar(props: ArtifactBrowserToolbarProps) {
               type="button"
               aria-label={t('artifacts.browser.more')}
               title={t('artifacts.browser.moreTitle')}
-              className={cn(barButton, 'px-1.5 text-secondary hover:bg-foreground/5 hover:text-foreground data-[state=open]:bg-foreground/8')}
+              className={cn(barButton, 'w-8 justify-center px-0 data-[state=open]:bg-fill-pressed', plainButton)}
               data-testid="artifact-browser-more"
             >
-              <MoreHorizontal aria-hidden className="!size-4" />
+              <MoreHorizontal aria-hidden className="!size-[18px]" />
             </button>
           </PopoverTrigger>
-          <PopoverContent align="end" className="w-80 p-2" data-testid="artifact-browser-more-panel" aria-label={t('artifacts.browser.more')}>
+          <PopoverContent align="end" className="w-80 rounded-[14px] p-1.5" data-testid="artifact-browser-more-panel" aria-label={t('artifacts.browser.more')}>
             <Section heading={t('artifacts.browser.view')}>
               <select
                 aria-label={t('artifacts.browser.theme')}
@@ -323,6 +302,12 @@ export function ArtifactBrowserToolbar(props: ArtifactBrowserToolbarProps) {
                   {t('artifacts.capabilities.tab')}
                 </button>
               )}
+              {edit.byHand && (
+                <button type="button" onClick={choose(edit.byHand)} className={menuRow} data-testid="artifact-edit-by-hand">
+                  <FilePen aria-hidden />
+                  {t('artifacts.edit.byHand')}
+                </button>
+              )}
               <button type="button" disabled={tools.copyDisabled} onClick={choose(tools.onCopy)} className={menuRow}>
                 <Copy aria-hidden />
                 {t('artifacts.viewer.copy')}
@@ -349,7 +334,7 @@ export function ArtifactBrowserToolbar(props: ArtifactBrowserToolbarProps) {
               </button>
             </Section>
 
-            <div className="border-t border-subtle pt-2">
+            <div className="border-t border-foreground/[0.1] p-2">
               <Button type="button" variant="ghost" className="h-8 w-full justify-center text-label-sm" onClick={choose(onReload)} data-testid="artifact-browser-reload">
                 <RotateCw aria-hidden />
                 {t('artifacts.browser.reload')}
@@ -367,8 +352,8 @@ const menuRow =
 
 function Section({ heading, children }: { heading?: string; children: React.ReactNode }) {
   return (
-    <div className="px-1 pb-2" role={heading ? 'group' : undefined} aria-label={heading}>
-      {heading && <p className="mb-1.5 mt-1 text-[11px] font-semibold uppercase tracking-wide text-tertiary">{heading}</p>}
+    <div className="p-2 [&+&]:border-t [&+&]:border-foreground/[0.1]" role={heading ? 'group' : undefined} aria-label={heading}>
+      {heading && <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.04em] text-tertiary">{heading}</p>}
       <div className="flex flex-col gap-1">{children}</div>
     </div>
   )

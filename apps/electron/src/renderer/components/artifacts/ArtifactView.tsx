@@ -10,6 +10,7 @@ import {
   CopyPlus,
   Download,
   Eye,
+  FilePen,
   FileQuestion,
   Globe,
   History,
@@ -69,7 +70,8 @@ import {
   artifactSourceLanguage,
 } from './artifact-view-model'
 import { ArtifactViewActionsContext, type ArtifactViewActions } from './artifact-view-context'
-import { artifactTypeIcon } from './artifact-icons'
+import { artifactTypeIcon, artifactTypeTint } from './artifact-icons'
+import { selectionKindFor } from '@nexgile/shared/artifacts/selection'
 import { allowedArtifactExportersFor, checkArtifactMayLeave, downloadExportFormat, runArtifactExport } from './artifact-exporters'
 import { ArtifactExportMenuItems } from './ArtifactExportMenu'
 import { useArtifactShareMenu } from './useArtifactShareMenu'
@@ -83,7 +85,7 @@ import { DeleteArtifactDialog } from './DeleteArtifactDialog'
 import { ArtifactPermissions } from './ArtifactPermissions'
 import { declaredCapabilities } from '@nexgile/shared/artifacts/capabilities'
 import { ArtifactAskToChange, ArtifactChangeBar } from './ArtifactAskToChange'
-import { ArtifactCommentCapture, ArtifactCommentPins, ArtifactCommentsList, ArtifactCommentsToggle } from './ArtifactComments'
+import { APP_COMMENT_SPLIT_IDS, ArtifactCommentCapture, ArtifactCommentPins, ArtifactCommentsList, CommentSplit } from './ArtifactComments'
 import { ArtifactEditor } from './ArtifactEditor'
 import { artifactEditorKind, draftAction, editAfterNewVersion, editIsDirty, type ArtifactEdit } from './artifact-edit-model'
 import { merge3 } from '@nexgile/shared/artifacts/merge3'
@@ -129,6 +131,42 @@ interface LoadedVersion {
  * latest version the new one replaces the content in place (the scroll container stays mounted,
  * so its position is kept); when they chose an older one, a banner offers the newer version.
  */
+/** The app bar's ⋯ while the creation can be edited by hand: **Edit by hand** (the editor) */
+/**
+ * A menu item that opens an editor keeps the keyboard there: the menu, closing, would otherwise
+ * give the focus back to its ⋯ button, and the first keys typed in the editor would go to it.
+ * Escape and a click outside still give it back.
+ */
+function useKeepFocusAfter(): { chose: () => void; onCloseAutoFocus: (event: Event) => void } {
+  const chosen = React.useRef(false)
+  return React.useMemo(() => ({
+    chose: () => { chosen.current = true },
+    onCloseAutoFocus: (event: Event) => {
+      if (!chosen.current) return
+      chosen.current = false
+      event.preventDefault()
+    },
+  }), [])
+}
+
+function EditByHandMenu({ onEditByHand }: { onEditByHand: () => void }) {
+  const { t } = useTranslation()
+  const keepFocus = useKeepFocusAfter()
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton icon={<MoreHorizontal />} aria-label={t('artifacts.browser.more')} tooltip data-testid="artifact-more-actions" />
+      </DropdownMenuTrigger>
+      <StyledDropdownMenuContent align="end" onCloseAutoFocus={keepFocus.onCloseAutoFocus}>
+        <StyledDropdownMenuItem onSelect={() => { keepFocus.chose(); onEditByHand() }} data-testid="artifact-edit-by-hand">
+          <FilePen />
+          {t('artifacts.edit.byHand')}
+        </StyledDropdownMenuItem>
+      </StyledDropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 export function ArtifactView({ artifactId, version: routeVersion, surface = 'viewer', onClose, onShown, besideSessionId }: ArtifactViewProps) {
   const inPanel = surface === 'panel'
   const inBrowser = surface === 'browser'
@@ -491,15 +529,31 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   const [commentMode, setCommentMode] = React.useState(false)
   const [focusedComment, setFocusedComment] = React.useState<string | null>(null)
   const [wholeRequest, setWholeRequest] = React.useState(0)
+  // Edit in place (the bar's Edit, as the Coding Agent's): pick a part, type the change (ART-49)
+  const [editMode, setEditMode] = React.useState(false)
   React.useEffect(() => {
     setCommentMode(false)
+    setEditMode(false)
     setFocusedComment(null)
   }, [artifactId])
   React.useEffect(() => {
-    if (editing) setCommentMode(false)
+    if (!editing) return
+    setCommentMode(false)
+    setEditMode(false)
   }, [editing])
+  const toggleEditMode = React.useCallback(() => {
+    setEditMode(on => !on)
+    setCommentMode(false)
+    setTab('preview')
+    setView('preview')
+    setCompare(null)
+  }, [])
   const toggleComments = React.useCallback(() => {
-    setCommentMode(on => !on)
+    setCommentMode(on => {
+      if (!on) setCommentListOpen(true)
+      return !on
+    })
+    setEditMode(false)
     setTab('preview')
     setView('preview')
     setCompare(null)
@@ -508,6 +562,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   const [commentListOpen, setCommentListOpen] = React.useState(true)
   const startComments = React.useCallback(() => {
     setCommentMode(true)
+    setEditMode(false)
     setTab('preview')
     setView('preview')
     setCompare(null)
@@ -563,6 +618,8 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     return () => { stale = true }
   }, [afterNewVersion, editsCurrent, revisedAt, current, readVersionText])
 
+  // The viewer's ⋯ menu: Edit by hand keeps the keyboard in the editor it opens
+  const keepMenuFocus = useKeepFocusAfter()
   const startEditing = React.useCallback(() => {
     if (content === null || shownVersionN !== current) return
     setTab('preview')
@@ -799,6 +856,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   const shareMenu = useArtifactShareMenu(activeWorkspaceId, config, shownVersionN ?? viewing)
   const viewActions = React.useMemo((): ArtifactViewActions => ({ writable, besideSessionId }), [writable, besideSessionId])
   const canEdit = writable && Boolean(editorKind) && !edit && tab === 'preview' && state.kind === 'ready' && content !== null && shownVersionN === current && viewing === current
+  const canEditInPlace = writable && Boolean(selectionKindFor(config?.type ?? '')) && !edit && tab === 'preview' && state.kind === 'ready' && content !== null && shownVersionN === current && viewing === current
 
   // Blank Doc (ART-29) opens straight into editing, once
   const [editOnOpen, setEditOnOpen] = useAtom(artifactEditOnOpenAtom)
@@ -1036,6 +1094,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
             contentRef={contentRef}
             boundsRef={bodyRef}
             besideSessionId={besideSessionId}
+            active={editMode && canEditInPlace}
           />
         )}
         </>
@@ -1045,9 +1104,10 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     </div>
   )
 
-  // Comment mode: the list beside the content (below it in the narrow panel)
-  const withComments = commentMode && tab === 'preview' && (!inBrowser || commentListOpen) ? (
-    <div className={cn('flex min-h-0 flex-1', inPanel ? 'flex-col' : 'flex-row')}>
+  // Comment mode: All comments, a card over the content's top right on every surface (as the Coding
+  // Agent's), so the creation never moves; × hides it, Comment's ⌄ → Show all comments brings it back
+  const withComments = commentMode && tab === 'preview' && commentListOpen ? (
+    <div className="relative flex min-h-0 flex-1">
       {body}
       <ArtifactCommentsList
         workspaceId={activeWorkspaceId ?? ''}
@@ -1056,10 +1116,8 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         besideSessionId={besideSessionId}
         focused={focusedComment}
         onFocus={focusComment}
-        onCommentWhole={() => setWholeRequest(n => n + 1)}
-        // The browser view's list closes by itself, leaving the pins (Show all comments brings it back)
-        onClose={() => (inBrowser ? setCommentListOpen(false) : setCommentMode(false))}
-        surface={inPanel ? 'panel' : 'viewer'}
+        // The list closes by itself, leaving the pins (Show all comments brings it back)
+        onClose={() => setCommentListOpen(false)}
       />
     </div>
   ) : body
@@ -1102,7 +1160,16 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         <ArtifactBrowserToolbar
           title={(
             <>
-              <TypeIcon className="size-4 shrink-0 text-secondary" aria-hidden />
+              {/* The type in its tinted tile, as on the creation's card */}
+              <span
+                aria-hidden
+                data-art-theme={isDark ? 'dark' : 'light'}
+                className="grid size-8 shrink-0 place-items-center rounded-lg"
+                style={{ color: artifactTypeTint(config.type), background: `color-mix(in oklab, ${artifactTypeTint(config.type)} 14%, transparent)` }}
+                data-testid="artifact-browser-type"
+              >
+                <TypeIcon className="size-[18px]" />
+              </span>
               {nameControl}
               {sourceLanguage && <ArtifactSourceSwitch view={view} onChange={chooseView} disabled={editing} />}
             </>
@@ -1123,7 +1190,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
             onToggleList: toggleCommentList,
             onWhole: commentOnWhole,
           }}
-          edit={{ available: canEdit, onEdit: startEditing }}
+          edit={{ available: canEditInPlace, active: editMode, onToggle: toggleEditMode, ...(canEdit ? { byHand: startEditing } : {}) }}
           exportItems={(canDownload || exporters.length > 0) ? (
             <ArtifactExportMenuItems
               parts={STYLED_EXPORT_MENU_PARTS}
@@ -1216,11 +1283,30 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         {inPanel ? (
           <div className="ml-auto flex shrink-0 items-center gap-0.5">
             {writable && (
-              <ArtifactCommentsToggle artifact={config} shown={viewing} active={commentMode} onToggle={toggleComments} disabled={editing} />
+<CommentSplit
+                active={commentMode}
+                count={openCommentCount(config, viewing)}
+                listOpen={commentListOpen}
+                disabled={editing}
+                label={false}
+                onToggle={toggleComments}
+                onToggleList={toggleCommentList}
+                onWhole={commentOnWhole}
+                ids={APP_COMMENT_SPLIT_IDS}
+              />
             )}
-            {canEdit && (
-              <IconButton icon={<PenLine />} aria-label={t('artifacts.edit.edit')} tooltip onClick={startEditing} data-testid="artifact-edit" />
+            {canEditInPlace && (
+              <IconButton
+                icon={<PenLine />}
+                aria-label={t('artifacts.edit.edit')}
+                aria-pressed={editMode}
+                tooltip
+                onClick={toggleEditMode}
+                className={cn(editMode && 'bg-accent-tint text-accent hover:bg-accent-tint')}
+                data-testid="artifact-edit"
+              />
             )}
+            {canEdit && <EditByHandMenu onEditByHand={startEditing} />}
             <IconButton
               icon={<History />}
               aria-label={t('artifacts.history.tab')}
@@ -1252,13 +1338,33 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
           </div>
         ) : (
         <div className="ml-auto flex shrink-0 items-center gap-1">
-          {canEdit && (
-            <Button type="button" variant="secondary" className="h-7 px-2.5 text-label-sm" onClick={startEditing} data-testid="artifact-edit">
-              <PenLine /> {t('artifacts.edit.edit')}
-            </Button>
+          {canEditInPlace && (
+            <button
+              type="button"
+              aria-pressed={editMode}
+              title={t('artifacts.browser.editTitle')}
+              onClick={toggleEditMode}
+              className={cn(
+                'titlebar-no-drag inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4',
+                editMode ? 'bg-accent-tint text-accent hover:bg-accent-tint' : 'text-foreground hover:bg-fill-hover',
+              )}
+              data-testid="artifact-edit"
+            >
+              <PenLine aria-hidden /> {t('artifacts.edit.edit')}
+            </button>
           )}
           {writable && (
-            <ArtifactCommentsToggle artifact={config} shown={viewing} active={commentMode} onToggle={toggleComments} disabled={editing} />
+<CommentSplit
+              active={commentMode}
+              count={openCommentCount(config, viewing)}
+              listOpen={commentListOpen}
+              disabled={editing}
+              label={true}
+              onToggle={toggleComments}
+              onToggleList={toggleCommentList}
+              onWhole={commentOnWhole}
+              ids={APP_COMMENT_SPLIT_IDS}
+            />
           )}
           <IconButton icon={<Copy />} aria-label={t('artifacts.viewer.copy')} tooltip disabled={content === null} onClick={() => void copyContent()} />
           {canDownload && <IconButton icon={<Download />} aria-label={t('artifacts.viewer.download')} tooltip onClick={() => void download()} />}
@@ -1293,9 +1399,15 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
           />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <IconButton icon={<MoreHorizontal />} aria-label={t('common.more')} />
+              <IconButton icon={<MoreHorizontal />} aria-label={t('common.more')} data-testid="artifact-more-actions" />
             </DropdownMenuTrigger>
-            <StyledDropdownMenuContent align="end">
+            <StyledDropdownMenuContent align="end" onCloseAutoFocus={keepMenuFocus.onCloseAutoFocus}>
+              {canEdit && (
+                <StyledDropdownMenuItem onClick={() => { keepMenuFocus.chose(); startEditing() }} data-testid="artifact-edit-by-hand">
+                  <FilePen />
+                  {t('artifacts.edit.byHand')}
+                </StyledDropdownMenuItem>
+              )}
               {writable && (
                 <StyledDropdownMenuItem onClick={() => setNameDraft(config.name)}>
                   <Pencil />

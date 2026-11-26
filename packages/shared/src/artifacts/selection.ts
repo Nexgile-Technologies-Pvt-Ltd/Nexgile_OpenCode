@@ -12,6 +12,10 @@
  *   on to the new version (so a second edit in the same turn is held to the same part).
  * - `selectionTurnNote` / `selectionMessageText`: what the agent reads and what the chat shows.
  *
+ * A page (html) is pointed at in its frame (`page-pick.ts`): an element, or words in one, named by
+ * its tag, its text and which such element it is. The page's HTML needs a parser to find it, so the
+ * server hands `locateSelection` a `locateElement`; the guard is the element's characters, as text's.
+ *
  * An app that stops with an error in the viewer (ART-68, #310) is asked to be fixed the same way:
  * the "selection" is the error, the part is the whole app (no guard narrows the edits), and the note
  * gives the agent the error as data with the rule to fix its cause.
@@ -32,6 +36,12 @@ export type ArtifactSelection =
   | { kind: 'cells'; sheet?: string; range: string }
   /** A frame of a design, by id. */
   | { kind: 'frame'; frameId: string }
+  /**
+   * An element of a page (html), as its frame names it: its tag, its text (white space squeezed, at
+   * most 300 characters), which element of that tag with that text it is, and the words selected in
+   * it, if any.
+   */
+  | { kind: 'element'; tag: string; text: string; occurrence?: number; words?: string }
   /** ART-68: the error an app stopped with in the viewer (Ask to fix); the whole app may change. */
   | { kind: 'error'; message: string }
 
@@ -42,6 +52,7 @@ export const SELECTION_KIND_BY_TYPE: Readonly<Record<string, ArtifactSelection['
   slides: 'slide',
   sheet: 'cells',
   design: 'frame',
+  html: 'element',
 }
 
 export function selectionKindFor(type: string): ArtifactSelection['kind'] | null {
@@ -86,6 +97,15 @@ export function parseArtifactSelection(value: unknown): ArtifactSelection | null
     case 'frame': {
       if (typeof value.frameId !== 'string' || !value.frameId.trim() || value.frameId.length > 100) return null
       return { kind: 'frame', frameId: value.frameId.trim() }
+    }
+    case 'element': {
+      if (typeof value.tag !== 'string' || !/^[a-z][a-z0-9-]{0,39}$/.test(value.tag)) return null
+      if (typeof value.text !== 'string' || value.text.length > 300) return null
+      const occurrence = typeof value.occurrence === 'number' && Number.isInteger(value.occurrence) && value.occurrence >= 0 ? value.occurrence : undefined
+      const words = typeof value.words === 'string' && value.words.trim() ? value.words.trim().slice(0, SELECTION_MAX_CHARS) : undefined
+      // Something to find it by: its text, or the words in it, or at least which of its tag it is
+      if (!value.text.trim() && !words && occurrence === undefined) return null
+      return { kind: 'element', tag: value.tag, text: value.text, ...(occurrence !== undefined ? { occurrence } : {}), ...(words ? { words } : {}) }
     }
     case 'error': {
       if (typeof value.message !== 'string' || !value.message.trim()) return null
@@ -311,8 +331,20 @@ function clip(text: string, max = 80): string {
   return one.length > max ? `${one.slice(0, max - 1)}…` : one
 }
 
+/**
+ * Finds a page's element in its HTML: the characters [start, end) from its opening tag to the end of
+ * its closing one, of the `occurrence`-th element named `tag` whose text (white space squeezed, its
+ * first 300 characters) is `text`; null when there is none. Needs an HTML parser, so the server
+ * provides it (server-core `artifacts/page-elements.ts`).
+ */
+export type PageElementLocator = (content: string, tag: string, text: string, occurrence: number) => { start: number; end: number } | null
+
+export interface LocateOptions {
+  locateElement?: PageElementLocator
+}
+
 /** Where the person's selection is in `content` (a version of an artifact of `type`). */
-export function locateSelection(type: string, content: string, selection: ArtifactSelection): LocateResult {
+export function locateSelection(type: string, content: string, selection: ArtifactSelection, options: LocateOptions = {}): LocateResult {
   const kind = selection.kind === 'error' ? (ERROR_SELECTION_TYPES.includes(type) ? 'error' : null) : selectionKindFor(type)
   if (kind !== selection.kind) {
     if (selection.kind === 'error') return { ok: false, error: `Ask to fix applies to an app's error, not to a ${type} artifact.` }
@@ -391,6 +423,24 @@ export function locateSelection(type: string, content: string, selection: Artifa
           guard: { kind: 'frame', frameId: selection.frameId, index },
           part: JSON.stringify(frames[index], null, 2),
           where: `frame ${index + 1} (id "${selection.frameId}")`,
+        },
+      }
+    }
+    case 'element': {
+      if (!options.locateElement) return { ok: false, error: 'A part of a page is found by the app; this place cannot find it.' }
+      const found = options.locateElement(content, selection.tag, selection.text, selection.occurrence ?? 0)
+      if (!found || found.end <= found.start) {
+        return { ok: false, error: 'The part you picked is not in this version of the page as written (a script may draw it). Pick another part, or say what to change in the chat.' }
+      }
+      const named = selection.text.trim() ? ` "${clip(selection.text, 60)}"` : ''
+      return {
+        ok: true,
+        located: {
+          guard: { kind: 'range', start: found.start, end: found.end },
+          part: content.slice(found.start, found.end),
+          // What the chat quotes: the words picked, else the element's text (its HTML is the part)
+          ...(selection.words ?? selection.text.trim() ? { highlighted: selection.words ?? selection.text } : {}),
+          where: `the <${selection.tag}>${named} (line ${lineOf(content, found.start)})`,
         },
       }
     }

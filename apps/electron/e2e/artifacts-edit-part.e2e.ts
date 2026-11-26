@@ -7,6 +7,8 @@
  * - Undo restores v1's text as v3.
  * - A scripted edit touching a paragraph outside the selection is refused, and nothing is written.
  * - Selecting slide 2's title in a deck sends `slideId` and the change applies to slide 2 only.
+ * - A page (html): with Edit on, the element under the pointer gets the teal box in the page; a
+ *   click on the heading opens the edit card for it, and the change applies to that heading only.
  *
  * Set ART49_SHOTS to a folder to keep screenshots.
  */
@@ -28,15 +30,31 @@ const DECK = JSON.stringify({
   ],
 }, null, 2)
 
+const PAGE_HTML = [
+  '<!doctype html>',
+  '<html><head><meta charset="utf-8"><title>Spec</title></head>',
+  '<body>',
+  '<h1>Audit tracking</h1>',
+  '<p>Replace the spreadsheet with one platform.</p>',
+  '<h2>Modules</h2>',
+  '<p>Three modules.</p>',
+  '</body></html>',
+  '',
+].join('\n')
+
 let llm: FakeLlmServer
 let docId = ''
 let deckId = ''
+let pageId = ''
 /** The selection notes the agent was sent, in order. */
 let notes: string[] = []
 
 function onUserMessage(text: string): FakeToolCall[] | undefined {
   if (text.includes('MAKE_NOTES')) {
     return [{ name: T('create_artifact'), arguments: { type: 'doc', name: 'Release notes', description: 'Notes for the 2.0 release.', icon: 'doc', content: NOTES } }]
+  }
+  if (text.includes('MAKE_PAGE')) {
+    return [{ name: T('create_artifact'), arguments: { type: 'html', name: 'Audit spec', description: 'The audit tracking spec.', icon: 'doc', content: PAGE_HTML } }]
   }
   if (text.includes('MAKE_DECK')) {
     return [{ name: T('create_artifact'), arguments: { type: 'slides', name: 'Quarterly review', description: 'The Q3 review deck.', icon: 'slides', content: DECK } }]
@@ -50,6 +68,9 @@ function onUserMessage(text: string): FakeToolCall[] | undefined {
   if (text.includes('Also fix setup')) {
     // Touches the Setup paragraph, outside the selected one: refused
     return [{ name: T('update_artifact'), arguments: { id: docId, base, edits: [{ old: 'faster sync', new: 'quicker sync' }, { old: 'Install the app', new: 'Download the app' }], changeNote: 'Two changes' } }]
+  }
+  if (text.includes('Call it Audit hub')) {
+    return [{ name: T('update_artifact'), arguments: { id: pageId, base, edits: [{ old: '<h1>Audit tracking</h1>', new: '<h1>Audit hub</h1>' }], changeNote: 'Renamed the heading' } }]
   }
   if (text.includes('Say Q1 roadmap')) {
     const spec = JSON.parse(DECK)
@@ -75,6 +96,7 @@ function responder(body: any): FakeTurn | undefined {
 test.beforeEach(async () => {
   docId = ''
   deckId = ''
+  pageId = ''
   notes = []
   llm = await startFakeLlmServer({ reply: 'Noted.', respond: responder })
 })
@@ -110,7 +132,6 @@ async function versionText(window: Page, id: string, n: number): Promise<string>
 async function askToChange(window: Page, instruction: string): Promise<void> {
   const bar = panel(window).getByTestId('artifact-ask-bar')
   await expect(bar).toBeVisible({ timeout: 10_000 })
-  await bar.getByTestId('artifact-ask-change').click()
   await bar.getByTestId('artifact-ask-input').fill(instruction)
   await bar.getByTestId('artifact-ask-send').click()
   await expect(bar).toBeHidden()
@@ -130,7 +151,10 @@ test('ART-49: ask to change a heading, undo it, and a scripted edit outside the 
   await expect(view.getByTestId('artifact-version-label')).toHaveText('v1 of 1')
   await expect(transcriptMessage(window, 'Done, only that part changed.')).toBeVisible({ timeout: 30_000 })
 
-  // 1. Select the heading "Introduction" and ask for new wording
+  // 1. Edit on (the hint says what to do), then select the heading "Introduction" and ask for new wording
+  await view.getByTestId('artifact-edit').click()
+  await expect(view.getByTestId('artifact-edit')).toHaveAttribute('aria-pressed', 'true')
+  await expect(panel(window).getByTestId('artifact-edit-hint')).toBeVisible()
   const heading = view.locator('.artifact-doc-body h2', { hasText: 'Introduction' })
   await heading.dblclick({ position: { x: 24, y: 12 } })
   const bar = panel(window).getByTestId('artifact-ask-bar')
@@ -229,8 +253,9 @@ test("ART-49: selecting slide 2's title sends its slideId and changes slide 2 on
   await expect(deck).toBeVisible({ timeout: 30_000 })
   await expect(transcriptMessage(window, 'Done, only that part changed.')).toBeVisible({ timeout: 30_000 })
 
-  // Go to slide 2, pick its title. In the side panel (under 640 px) the filmstrip gives way to
+  // Edit on, then go to slide 2, pick its title. In the side panel (under 640 px) the filmstrip gives way to
   // the row of slides under the stage, so click whichever of the two is showing.
+  await view.getByTestId('artifact-edit').click()
   await deck.getByRole('button', { name: 'Slide 2: Roadmap' }).filter({ visible: true }).click()
   await expect(deck).toHaveAttribute('data-current-slide-id', 's2')
   const bar = panel(window).getByTestId('artifact-ask-bar')
@@ -252,5 +277,56 @@ test("ART-49: selecting slide 2's title sends its slideId and changes slide 2 on
   await expect(view.getByTestId('artifact-change-bar')).toContainText('Changed slide 2 (id "s2"), its title in v2')
   await shot(window, 'art49-slide-changed')
 
+  expect(running.pageErrors).toEqual([])
+})
+
+test('ART-49 on a page: Edit, the teal box under the pointer, a click on the heading, and only that heading changes', async ({ launch }) => {
+  test.setTimeout(240_000)
+  const running = await launch()
+  const { app, window } = running
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.setSize(1440, 900) })
+  await setUpFakeModel(window, llm)
+
+  await send(window, 'Write the audit spec page MAKE_PAGE')
+  await expect(panel(window)).toBeVisible({ timeout: 90_000 })
+  pageId = (await panel(window).getAttribute('data-artifact-id'))!
+  const view = panel(window).getByTestId('artifact-view')
+  const page = view.frameLocator('iframe').first()
+  await expect(page.locator('h1')).toHaveText('Audit tracking', { timeout: 30_000 })
+  await expect(transcriptMessage(window, 'Done, only that part changed.')).toBeVisible({ timeout: 30_000 })
+
+  // Edit on: the tip says what to do; the element under the pointer gets the teal box in the page
+  await view.getByTestId('artifact-edit').click()
+  await expect(view.getByTestId('artifact-edit')).toHaveAttribute('aria-pressed', 'true')
+  await expect(panel(window).getByTestId('artifact-edit-hint')).toBeVisible()
+  await page.locator('h1').hover()
+  await expect(page.locator('[data-nexgile-pick-marker]')).toBeVisible()
+
+  // A click on the heading: the card names it, in the Coding Agent's words
+  await page.locator('h1').click()
+  const bar = panel(window).getByTestId('artifact-ask-bar')
+  await expect(bar).toBeVisible({ timeout: 10_000 })
+  await expect(bar).toHaveAttribute('data-selection-kind', 'element')
+  await expect(bar.getByTestId('artifact-ask-part')).toHaveText('<h1> “Audit tracking”')
+  await expect(bar.getByTestId('artifact-ask-send')).toHaveText('Make the change')
+  await expect(panel(window).getByTestId('artifact-edit-hint')).toHaveCount(0)
+  await shot(window, 'art49-page-card')
+  await bar.getByTestId('artifact-ask-input').fill('Call it Audit hub')
+  await bar.getByTestId('artifact-ask-send').click()
+  await expect(bar).toBeHidden()
+
+  // The agent was given that heading as the part, and only it changed in v2
+  await expect(view.getByTestId('artifact-version-label')).toHaveText('v2 of 2', { timeout: 60_000 })
+  expect(notes).toHaveLength(1)
+  expect(notes[0]).toContain('Audit tracking')
+  expect(notes[0]).toContain('&lt;h1&gt;')
+  expect(await versionText(window, pageId, 2)).toBe(PAGE_HTML.replace('<h1>Audit tracking</h1>', '<h1>Audit hub</h1>'))
+  await expect(view.frameLocator('iframe').first().locator('h1')).toHaveText('Audit hub', { timeout: 30_000 })
+
+  // Edit off: the page is a page again (no box under the pointer)
+  await view.getByTestId('artifact-edit').click()
+  await expect(view.getByTestId('artifact-edit')).toHaveAttribute('aria-pressed', 'false')
+  await view.frameLocator('iframe').first().locator('p').first().hover()
+  await expect(view.frameLocator('iframe').first().locator('[data-nexgile-pick-marker]')).toHaveCount(0)
   expect(running.pageErrors).toEqual([])
 })

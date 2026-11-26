@@ -193,7 +193,8 @@ test("the person's edits during the agent's turn keep their version: the fix pas
   await expect(view).toContainText('Intro paragraph about the beta.')
 
   // The person edits version 1 while the agent's fix pass is held; the draft is written
-  await view.getByTestId('artifact-edit').click()
+  await view.getByTestId('artifact-more-actions').click()
+  await window.getByTestId('artifact-edit-by-hand').click()
   const editor = view.getByTestId('artifact-doc-editor')
   await expect(editor).toBeVisible()
   await expect(view.getByTestId('artifact-edit-status')).toHaveText('Editing version 1')

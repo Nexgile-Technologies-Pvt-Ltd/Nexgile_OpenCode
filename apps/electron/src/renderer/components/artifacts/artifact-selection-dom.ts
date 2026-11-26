@@ -99,6 +99,12 @@ export function selectionLabel(selection: ArtifactSelection): string {
     case 'slide': return selection.slideId
     case 'cells': return selection.range
     case 'frame': return selection.frameId
+    case 'element': {
+      // A page's element: its tag, and its words (the ones selected in it, else its text)
+      const one = collapse(selection.words ?? selection.text)
+      const words = one ? ` “${one.length > 40 ? `${one.slice(0, 39)}…` : one}”` : ''
+      return `<${selection.tag}>${words}`
+    }
     case 'error': {
       const one = collapse(selection.message)
       return one.length > 48 ? `${one.slice(0, 47)}…` : one
@@ -108,8 +114,10 @@ export function selectionLabel(selection: ArtifactSelection): string {
 
 /** The quote "Ask agent" puts in the composer. */
 export function selectionQuote(selection: ArtifactSelection, artifactName: string, where: string): string {
-  if (selection.kind === 'text') {
-    const lines = selection.text.trim().split('\n').slice(0, 12)
+  // Text, or a page's element with words: quoted as they read
+  const quoted = selection.kind === 'text' ? selection.text : selection.kind === 'element' ? (selection.words ?? selection.text) : ''
+  if (quoted.trim()) {
+    const lines = quoted.trim().split('\n').slice(0, 12)
     return `${lines.map(line => `> ${line}`).join('\n')}\n\n(from “${artifactName}”) `
   }
   return `About ${where} of “${artifactName}”: `

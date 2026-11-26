@@ -1,6 +1,7 @@
 /**
- * No network from an html artifact's frame (ART-60, #302). Browser-safe, no imports: the viewer
- * and the tests share it, and `export/html-document.ts` lists it beside the export policies.
+ * No network from an html artifact's frame (ART-60, #302). Browser-safe, importing only the pure
+ * edit-in-place script (`page-pick.ts`, added beside the in-page links script): the viewer and the
+ * tests share it, and `export/html-document.ts` lists it beside the export policies.
  *
  * A `srcdoc` frame inherits the policy of the window that holds it, and the app window's allows
  * `https:` images and `https:`/`wss:` connections (its own fonts and services). So the viewer puts
@@ -13,6 +14,8 @@
  * data) are `postMessage` to the viewer, which no policy touches: the viewer makes those requests
  * from the main process, never the frame.
  */
+
+import { PAGE_PICK_SCRIPT, PAGE_PICK_SCRIPT_TAG } from './page-pick.ts';
 
 /** What an html artifact's frame may load: its own code, the kit, `data:`/`blob:` pictures and media. */
 export const ARTIFACT_FRAME_CSP =
@@ -47,7 +50,7 @@ export function withArtifactFramePolicy(html: string, options: { scripts?: boole
   const policy = kitOrigin ? policyMeta(ARTIFACT_FRAME_CSP.replace(/(^|\s)kit:(?=;|\s|$)/g, `$1${kitOrigin}`)) : POLICY_META;
   return options.scripts === false
     ? lead + policy + withSrcdocFragmentLinks(rest)
-    : lead + policy + IN_PAGE_LINKS_SCRIPT + rest;
+    : lead + policy + IN_PAGE_LINKS_SCRIPT + PAGE_PICK_SCRIPT + rest;
 }
 
 /**
@@ -109,7 +112,7 @@ const LINKS_SCRIPT_TAG = new RegExp(`<script ${ARTIFACT_FRAME_POLICY_ATTRIBUTE}=
 
 /** What the page saves (`artifact.publish`), without the viewer's policy. */
 export function stripArtifactFramePolicy(html: string): string {
-  const page = html.replace(LINKS_SCRIPT_TAG, '').replace(POLICY_TAG, '');
+  const page = html.replace(LINKS_SCRIPT_TAG, '').replace(PAGE_PICK_SCRIPT_TAG, '').replace(POLICY_TAG, '');
   // Open in browser: the kit goes back to the name the page was written with
   return kitOrigin ? page.split(`${kitOrigin}/kit/`).join('kit:') : page;
 }

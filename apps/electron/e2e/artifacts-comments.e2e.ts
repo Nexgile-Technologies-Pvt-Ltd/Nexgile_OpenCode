@@ -3,7 +3,7 @@
  *
  * - In a chat's side panel: two comments on selected headings are held (numbered pins, Held in the
  *   list); a comment holding a key is refused by the secret check and nothing is kept. After a
- *   restart the held comments are still there; **Send all** sends them as one message to the chat
+ *   restart the held comments are still there; **Send the review** sends them as one message to the chat
  *   that made the doc, naming both references, the id and the version; the scripted update
  *   resolves both and the pins show resolved on v2 (and sent on v1).
  * - A comment on a thread's artifact goes to that thread (which updates it), not the project chat.
@@ -105,11 +105,12 @@ test('ART-40: held comments survive a restart, go to the chat as one message, an
     await expect(pins).toHaveCount(2)
     await expect(pins.nth(0)).toHaveAttribute('data-status', 'held')
     await expect(pins.nth(1)).toHaveAttribute('data-comment-number', '2')
-    await expect(panel.getByTestId('artifact-comments-send-all')).toHaveText(/Send all \(2\)/)
+    await expect(panel.getByTestId('artifact-comments-send-all')).toHaveText(/Send the review \(2\)/)
     await expect(panel.getByTestId('artifact-comments-count')).toHaveText('2')
 
     // A comment holding a key is refused, and nothing is kept
-    await panel.getByTestId('artifact-comment-whole').click()
+    await panel.getByTestId('artifact-comments-options').click()
+    await first.window.getByTestId('artifact-comment-whole').click()
     const box = panel.getByTestId('artifact-comment-composer')
     await box.getByTestId('artifact-comment-input').fill(`Use the key ${KEY} in the setup`)
     await box.getByTestId('artifact-comment-send').click()
@@ -120,7 +121,7 @@ test('ART-40: held comments survive a restart, go to the chat as one message, an
     expect(llm.requests.some(r => JSON.stringify(r.body).includes(KEY))).toBe(false)
     await first.app.close()
 
-    // ── After a restart: still held; Send all sends them together ──
+    // ── After a restart: still held; Send the review sends them together ──
     const { app, window, pageErrors } = await launch()
     await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.setSize(1440, 900) })
     // The window restores what was open first; then the viewer
@@ -159,7 +160,7 @@ test('ART-40: held comments survive a restart, go to the chat as one message, an
     await expect(view.getByTestId('artifact-version-label')).toHaveText('v2 of 2', { timeout: 60_000 })
     await expect(rows.nth(0)).toHaveAttribute('data-status', 'resolved', { timeout: 30_000 })
     await expect(rows.nth(1)).toHaveAttribute('data-status', 'resolved')
-    await expect(rows.nth(0).getByTestId('artifact-comment-status')).toHaveText('Resolved in v2')
+    await expect(rows.nth(0).getByTestId('artifact-comment-status')).toHaveText('Resolved in version 2')
     const v2Pins = view.getByTestId('artifact-comment-pin')
     await expect(v2Pins).toHaveCount(2)
     await expect(v2Pins.nth(0)).toHaveAttribute('data-status', 'resolved')
@@ -278,7 +279,8 @@ test("ART-40: a comment on a thread's artifact goes to that thread, not the proj
     // Comment on it from the viewer: Send now
     const view = await openArtifactPage(window, id)
     await view.getByTestId('artifact-comments-toggle').click()
-    await view.getByTestId('artifact-comment-whole').click()
+    await view.getByTestId('artifact-comments-options').click()
+    await window.getByTestId('artifact-comment-whole').click()
     const box = view.getByTestId('artifact-comment-composer')
     await box.getByTestId('artifact-comment-input').fill('Drop Globex, we no longer track it')
     const before = llm.requests.length
@@ -432,7 +434,7 @@ test('ART-51 (284.7): a comment on a chart is sent, the agent updates it and the
     await expect(panel.getByTestId('artifact-version-label')).toHaveText('v2 of 2', { timeout: 60_000 })
     const row = panel.getByTestId('artifact-comment-row')
     await expect(row).toHaveAttribute('data-status', 'resolved', { timeout: 30_000 })
-    await expect(row.getByTestId('artifact-comment-status')).toHaveText('Resolved in v2')
+    await expect(row.getByTestId('artifact-comment-status')).toHaveText('Resolved in version 2')
     await expect(panel.getByTestId('data-chart-tile').getByRole('img', { name: /^Build time per run chart with 4 values/ })).toBeVisible()
     for (const theme of ['light', 'dark'] as const) {
       await setTheme(app, window, theme)
