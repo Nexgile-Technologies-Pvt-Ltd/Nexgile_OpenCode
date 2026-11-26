@@ -253,7 +253,7 @@ nsis:
   # Program Files, elevates once). Silent installs pick with /S /currentuser or
   # /S /allusers. Updates reinstall in the mode that was chosen (electron-updater
   # elevates for a per-machine install). The app writes only to the user's own folders
-  # (~/.nexgile, %APPDATA%), never next to its executable, so a read-only Program Files
+  # (~/.nexgile-opencode, %APPDATA%), never next to its executable, so a read-only Program Files
   # install works (checked on Linux, where /opt is read-only for the user too).
   oneClick: false
   perMachine: false

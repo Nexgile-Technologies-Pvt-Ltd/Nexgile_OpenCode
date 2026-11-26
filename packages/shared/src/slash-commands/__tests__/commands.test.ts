@@ -62,7 +62,7 @@ describe('discoverCommandFiles (MSH-10)', () => {
     expect(byName(files, 'tidy')).toMatchObject({ origin: 'cursor' });
     expect(byName(files, 'component')).toMatchObject({ origin: 'copilot', tools: ['codebase', 'editFiles'] });
     expect(files.some(f => f.name === 'not-a-prompt')).toBe(false);
-    expect(byName(files, 'standup', 'global')).toMatchObject({ displayPath: '~/.nexgile/commands/standup.md' });
+    expect(byName(files, 'standup', 'global')).toMatchObject({ displayPath: '~/.nexgile-opencode/commands/standup.md' });
   });
 
   it('applies precedence: built-in > project > global, with the reason for each unused file', () => {

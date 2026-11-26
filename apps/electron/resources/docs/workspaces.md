@@ -6,11 +6,11 @@ A workspace is a separate setup for one context, such as personal projects or a 
 
 - Use the workspace switcher in the sidebar footer to switch, create or rename workspaces.
 - Each window shows one workspace. **File > New Window** opens another window, which can show a different workspace.
-- The workspace list and the active workspace are stored in `~/.nexgile/config.json` (`workspaces`, `activeWorkspaceId`).
+- The workspace list and the active workspace are stored in `~/.nexgile-opencode/config.json` (`workspaces`, `activeWorkspaceId`).
 
 ## Folder layout
 
-Each workspace is a folder, by default under `~/.nexgile/workspaces/<slug>/`:
+Each workspace is a folder, by default under `~/.nexgile-opencode/workspaces/<slug>/`:
 
 | Path | Contents |
 |---|---|

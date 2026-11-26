@@ -3,7 +3,7 @@
  *
  * - A skill in a repo's `.nexgile/skills` is listed as a folder ("project") skill, and an existing
  *   `.agents/skills` skill still loads.
- * - Skills added to the folder's `.nexgile/skills` or to the global `~/.nexgile/skills` while the
+ * - Skills added to the folder's `.nexgile/skills` or to the global `~/.nexgile-opencode/skills` while the
  *   app runs show up without a restart (the Coding Agent watches its skill folders too).
  */
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'

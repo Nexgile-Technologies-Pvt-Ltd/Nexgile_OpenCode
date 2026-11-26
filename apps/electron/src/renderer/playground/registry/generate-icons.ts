@@ -10,7 +10,7 @@ import { fileURLToPath } from 'url'
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 
-const TOOL_ICONS_DIR = path.join(process.env.HOME!, '.nexgile/tool-icons')
+const TOOL_ICONS_DIR = path.join(process.env.HOME!, '.nexgile-opencode/tool-icons')
 const SOURCES_DIR = path.join(
   process.env.HOME!,
   '.nexgile/workspaces/046a02d0-6521-98eb-8756-95ec4bb8c41f/sources'
@@ -113,7 +113,7 @@ function generateIconsFile() {
  * DO NOT EDIT MANUALLY
  */
 
-// Native tool icons (from ~/.nexgile/tool-icons/)
+// Native tool icons (from ~/.nexgile-opencode/tool-icons/)
 export const nativeToolIcons = {
 ${Object.entries(nativeIcons)
   .map(([name, data]) => `  ${name}: '${data}',`)

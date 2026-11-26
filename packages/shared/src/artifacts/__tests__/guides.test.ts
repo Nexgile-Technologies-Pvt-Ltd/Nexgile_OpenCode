@@ -124,13 +124,13 @@ describe('type guides and quickstart', () => {
     expect(contract).toContain('**How the app checks it.**');
     expect(contract).not.toContain('render check');
     expect(html).toContain(contract);
-    expect(html).toContain('~/.nexgile/docs/artifacts.md');
+    expect(html).toContain('~/.nexgile-opencode/docs/artifacts.md');
     // Order: what to do first, then the type, then the contract
     expect(html.indexOf('DESIGN BRIEF')).toBeLessThan(html.indexOf('# HTML artifacts'));
     expect(html.indexOf('# HTML artifacts')).toBeLessThan(html.indexOf('## The page contract'));
     for (const type of ['data', 'doc', 'slides', 'design'] as const) {
       expect(artifactQuickstart(type, options)).not.toContain('## The page contract');
-      expect(artifactQuickstart(type, options)).toContain('~/.nexgile/docs/artifacts.md');
+      expect(artifactQuickstart(type, options)).toContain('~/.nexgile-opencode/docs/artifacts.md');
     }
   });
 
@@ -245,10 +245,10 @@ describe('type guides and quickstart', () => {
 
   it('the artifacts guide links every type guide and template it ships with', () => {
     const guide = getArtifactsGuide(options);
-    for (const type of ARTIFACT_GUIDE_TYPES) expect(guide).toContain(`~/.nexgile/docs/${artifactTypeGuideFile(type)}`);
+    for (const type of ARTIFACT_GUIDE_TYPES) expect(guide).toContain(`~/.nexgile-opencode/docs/${artifactTypeGuideFile(type)}`);
     for (const name of ARTIFACT_TEMPLATE_NAMES) expect(guide).toContain(`\`${name}\``);
-    expect(guide).toContain('~/.nexgile/docs/artifact-templates/<template>.html');
-    expect(DOC_REFS.artifacts).toBe('~/.nexgile/docs/artifacts.md');
+    expect(guide).toContain('~/.nexgile-opencode/docs/artifact-templates/<template>.html');
+    expect(DOC_REFS.artifacts).toBe('~/.nexgile-opencode/docs/artifacts.md');
   });
 
   it('the guide names the contract checks: 390 and 1280 px, both dark blocks, 5 MB, kit only', () => {

@@ -181,9 +181,9 @@ describe("where design systems live", () => {
 		expect(machineDesignSystemDir("win32", {})).toBe("C:\\ProgramData\\Nexgile\\design-system")
 	})
 
-	it("the person's default on Windows: %USERPROFILE%\\.nexgile\\design-system", () => {
+	it("the person's default on Windows: %USERPROFILE%\\.nexgile-opencode\\design-system", () => {
 		expect(userDesignSystemDir(resolveConfigDir({}, "C:\\Users\\ana").replace(/\//g, "\\"), "win32")).toBe(
-			"C:\\Users\\ana\\.nexgile\\design-system",
+			"C:\\Users\\ana\\.nexgile-opencode\\design-system",
 		)
 		expect(userDesignSystemDir("C:\\Users\\ana\\.nexgile", "win32")).toBe("C:\\Users\\ana\\.nexgile\\design-system")
 		expect(userDesignSystemDir("/home/ana/.nexgile", "linux")).toBe("/home/ana/.nexgile/design-system")

@@ -12,11 +12,14 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'fs';
+import { execFileSync } from 'child_process';
 import { createHash } from 'crypto';
 import { tmpdir } from 'os';
 import { join, relative } from 'path';
 import {
   LEGACY_MIGRATION_MARKER_FILE,
+  PREVIOUS_MIGRATION_MARKER_FILE,
+  holdsAppConfig,
   migrateLegacyConfigDir,
   rewriteLegacyConfigPaths,
   rewriteLegacyEnvReferences,
@@ -82,6 +85,24 @@ describe('rewriteLegacyConfigPaths', () => {
     const odd = '/home/a+b (c)/.craft-agent';
     expect(rewriteLegacyConfigPaths(`${odd}/x`, odd, '/home/a+b (c)/.nexgile')).toBe('/home/a+b (c)/.nexgile/x');
   });
+
+  it("rewrites the previous default ~/.nexgile, never a folder's own .nexgile or a similar name", () => {
+    const previous = '/Users/alice/.nexgile';
+    const next = '/Users/alice/.nexgile-opencode';
+    expect(rewriteLegacyConfigPaths('{"rootPath":"~/.nexgile/workspaces/w1/.nexgile"}', previous, next)).toBe(
+      '{"rootPath":"~/.nexgile-opencode/workspaces/w1/.nexgile"}',
+    );
+    expect(rewriteLegacyConfigPaths('/Users/alice/.nexgile/docs/skills.md', previous, next)).toBe(
+      '/Users/alice/.nexgile-opencode/docs/skills.md',
+    );
+    const untouched = '~/code/app/.nexgile/rules /Users/alice/code/.nexgile ~/.nexgile-code/x /Users/alice/.nexgile-opencode/y';
+    expect(rewriteLegacyConfigPaths(untouched, previous, next)).toBe(untouched);
+    const winJson = JSON.stringify({ p: 'C:\\Users\\alice\\.nexgile\\workspaces\\w1', q: '~\\.nexgile\\themes' });
+    expect(JSON.parse(rewriteLegacyConfigPaths(winJson, 'C:\\Users\\alice\\.nexgile', 'C:\\Users\\alice\\.nexgile-opencode'))).toEqual({
+      p: 'C:\\Users\\alice\\.nexgile-opencode\\workspaces\\w1',
+      q: '~\\.nexgile-opencode\\themes',
+    });
+  });
 });
 
 describe('rewriteLegacyEnvReferences', () => {
@@ -136,7 +157,7 @@ describe('migrateLegacyConfigDir', () => {
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), 'nexgile-migration-'));
     legacy = join(home, '.craft-agent');
-    target = join(home, '.nexgile');
+    target = join(home, '.nexgile-opencode');
   });
 
   afterEach(() => {
@@ -171,12 +192,12 @@ describe('migrateLegacyConfigDir', () => {
 
     // Paths now point at the new directory.
     const config = JSON.parse(readFileSync(join(target, 'config.json'), 'utf-8'));
-    expect(config.workspaces[0].rootPath).toBe('~/.nexgile/workspaces/w1');
+    expect(config.workspaces[0].rootPath).toBe('~/.nexgile-opencode/workspaces/w1');
     const [header, message] = readFileSync(join(target, 'workspaces/w1/sessions/260101-a/session.jsonl'), 'utf-8')
       .trim()
       .split('\n')
       .map((line) => JSON.parse(line));
-    expect(header.workspaceRootPath).toBe('~/.nexgile/workspaces/w1');
+    expect(header.workspaceRootPath).toBe('~/.nexgile-opencode/workspaces/w1');
     expect(message.content).toBe(`see ${join(target, 'docs', 'sources.md')}`);
 
     // Automation variables renamed in automations.json only.
@@ -195,7 +216,7 @@ describe('migrateLegacyConfigDir', () => {
     expect(marker.from).toBe(legacy);
     expect(marker.filesRewritten).toBe(3);
     expect(result.filesRewritten).toBe(3);
-    expect(readdirSync(home).sort()).toEqual(['.craft-agent', '.nexgile']);
+    expect(readdirSync(home).sort()).toEqual(['.craft-agent', '.nexgile-opencode']);
   });
 
   it('runs only once', () => {
@@ -241,10 +262,10 @@ describe('migrateLegacyConfigDir', () => {
     expect(readFileSync(join(target, 'logs', 'main.log'), 'utf-8')).toBe('early log line');
     expect(readFileSync(join(target, 'preferences.json'), 'utf-8')).toBe('{"name":"Already here"}');
     expect(JSON.parse(readFileSync(join(target, 'config.json'), 'utf-8')).workspaces[0].rootPath).toBe(
-      '~/.nexgile/workspaces/w1',
+      '~/.nexgile-opencode/workspaces/w1',
     );
     expect(readFileSync(join(target, 'credentials.enc')).equals(credentialBytes)).toBe(true);
-    expect(readdirSync(home).sort()).toEqual(['.craft-agent', '.nexgile']);
+    expect(readdirSync(home).sort()).toEqual(['.craft-agent', '.nexgile-opencode']);
   });
 
   it('skips when the new directory is the legacy directory (symlinked)', () => {
@@ -252,6 +273,132 @@ describe('migrateLegacyConfigDir', () => {
     symlinkSync(legacy, target);
     expect(migrateLegacyConfigDir({ env, home })).toMatchObject({ status: 'skipped', reason: 'same-directory' });
     expect(statSync(target).isDirectory()).toBe(true);
+  });
+});
+
+describe('migrateLegacyConfigDir from the previous default ~/.nexgile', () => {
+  let home: string;
+  let previous: string;
+  let legacy: string;
+  let target: string;
+  const env = {} as NodeJS.ProcessEnv;
+
+  /** The app's own state, as a build with the default ~/.nexgile left it. */
+  function seedPrevious(): void {
+    write(
+      join(previous, 'config.json'),
+      JSON.stringify(
+        {
+          workspaces: [
+            { id: 'w1', name: 'Mine', rootPath: '~/.nexgile/workspaces/w1/.nexgile' },
+            { id: 'w2', name: 'Folder', rootPath: '~/code/app/.nexgile' },
+          ],
+        },
+        null,
+        2,
+      ),
+    );
+    write(join(previous, 'credentials.enc'), Buffer.from([0x01, 0x02, 0xff]));
+    write(
+      join(previous, 'workspaces', 'w1', '.nexgile', 'sessions', '261101-a', 'session.jsonl'),
+      JSON.stringify({ id: '261101-a', sdkCwd: join(previous, 'workspaces', 'w1', '.nexgile', 'sessions', '261101-a') }) + '\n',
+    );
+    write(join(previous, '.server.lock'), '{"pid":1}');
+  }
+
+  /** What the Nexgile Code editor extension keeps in ~/.nexgile: no config.json with workspaces. */
+  function seedExtensionOnly(): void {
+    write(join(previous, 'license.json'), '{"key":"x"}');
+    write(join(previous, 'skills', 'review', 'SKILL.md'), '---\nname: review\n---\n');
+  }
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'nexgile-previous-'));
+    previous = join(home, '.nexgile');
+    legacy = join(home, '.craft-agent');
+    target = join(home, '.nexgile-opencode');
+  });
+
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  it("copies the app's state from ~/.nexgile, rewrites its paths and leaves ~/.nexgile untouched", () => {
+    seedPrevious();
+    const before = snapshotTree(previous);
+
+    const result = migrateLegacyConfigDir({ env, home });
+
+    expect(result).toMatchObject({ status: 'migrated', from: previous, to: target, filesRewritten: 2, worktreesRepaired: 0 });
+    expect(snapshotTree(previous)).toEqual(before);
+    const config = JSON.parse(readFileSync(join(target, 'config.json'), 'utf-8'));
+    expect(config.workspaces.map((w: { rootPath: string }) => w.rootPath)).toEqual([
+      '~/.nexgile-opencode/workspaces/w1/.nexgile',
+      '~/code/app/.nexgile',
+    ]);
+    const header = JSON.parse(
+      readFileSync(join(target, 'workspaces', 'w1', '.nexgile', 'sessions', '261101-a', 'session.jsonl'), 'utf-8').trim(),
+    );
+    expect(header.sdkCwd).toBe(join(target, 'workspaces', 'w1', '.nexgile', 'sessions', '261101-a'));
+    expect(readFileSync(join(target, 'credentials.enc')).equals(Buffer.from([0x01, 0x02, 0xff]))).toBe(true);
+    expect(existsSync(join(target, '.server.lock'))).toBe(false);
+    expect(JSON.parse(readFileSync(join(target, PREVIOUS_MIGRATION_MARKER_FILE), 'utf-8')).from).toBe(previous);
+    expect(migrateLegacyConfigDir({ env, home })).toMatchObject({ status: 'skipped', reason: 'already-migrated' });
+  });
+
+  it('prefers ~/.nexgile over ~/.craft-agent when both hold the app', () => {
+    seedPrevious();
+    write(join(legacy, 'config.json'), JSON.stringify({ workspaces: [{ id: 'old', rootPath: '~/.craft-agent/workspaces/old' }] }));
+
+    expect(migrateLegacyConfigDir({ env, home })).toMatchObject({ status: 'migrated', from: previous });
+    expect(JSON.parse(readFileSync(join(target, 'config.json'), 'utf-8')).workspaces[0].id).toBe('w1');
+  });
+
+  it("leaves a ~/.nexgile that holds only another tool's files alone", () => {
+    seedExtensionOnly();
+    expect(holdsAppConfig(previous)).toBe(false);
+
+    expect(migrateLegacyConfigDir({ env, home })).toMatchObject({ status: 'skipped', reason: 'not-app-data' });
+    expect(existsSync(target)).toBe(false);
+  });
+
+  it("copies ~/.craft-agent when ~/.nexgile is another tool's", () => {
+    seedExtensionOnly();
+    write(join(legacy, 'config.json'), JSON.stringify({ workspaces: [{ id: 'old', rootPath: '~/.craft-agent/workspaces/old' }] }));
+
+    expect(migrateLegacyConfigDir({ env, home })).toMatchObject({ status: 'migrated', from: legacy });
+    expect(JSON.parse(readFileSync(join(target, 'config.json'), 'utf-8')).workspaces[0].rootPath).toBe(
+      '~/.nexgile-opencode/workspaces/old',
+    );
+    expect(existsSync(join(target, 'license.json'))).toBe(false);
+    expect(existsSync(join(target, LEGACY_MIGRATION_MARKER_FILE))).toBe(true);
+  });
+
+  it("points a copied thread worktree's repository at the copy", () => {
+    seedPrevious();
+    const repo = join(home, 'repo');
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=T', ...args], { cwd, encoding: 'utf-8' });
+    mkdirSync(repo);
+    git(repo, 'init', '-q');
+    writeFileSync(join(repo, 'a.txt'), 'a');
+    git(repo, 'add', 'a.txt');
+    git(repo, 'commit', '-q', '-m', 'a');
+    const oldWorktree = join(previous, 'worktrees', 'thread-repo-01234567');
+    git(repo, 'worktree', 'add', '-q', '-b', 'nexgile/thread-x', oldWorktree);
+
+    const result = migrateLegacyConfigDir({ env, home });
+
+    expect(result).toMatchObject({ status: 'migrated', worktreesRepaired: 1 });
+    const listed = git(repo, 'worktree', 'list', '--porcelain')
+      .split('\n')
+      .filter((line) => line.startsWith('worktree '))
+      .map((line) => line.slice('worktree '.length).replaceAll('\\', '/'));
+    // Compared by the end: on Windows git may spell the temp folder in its long or short form.
+    expect(listed.some((path) => path.endsWith('/.nexgile-opencode/worktrees/thread-repo-01234567'))).toBe(true);
+    expect(listed.some((path) => path.endsWith('/.nexgile/worktrees/thread-repo-01234567'))).toBe(false);
+    const newWorktree = join(target, 'worktrees', 'thread-repo-01234567');
+    expect(git(newWorktree, 'rev-parse', '--abbrev-ref', 'HEAD').trim()).toBe('nexgile/thread-x');
   });
 });
 
@@ -285,7 +432,7 @@ describe('migrateLegacyConfigDir end-to-end with the real storage code', () => {
     return JSON.parse(lastLine ?? 'null');
   }
 
-  it('workspaces, sessions and credentials written under ~/.craft-agent are readable from ~/.nexgile', () => {
+  it('workspaces, sessions and credentials written under ~/.craft-agent are readable from ~/.nexgile-opencode', () => {
     const legacy = join(home, '.craft-agent');
     const seeded = run('seed', { NEXGILE_CONFIG_DIR: legacy });
     expect(seeded.configDir).toBe(legacy);
@@ -298,9 +445,9 @@ describe('migrateLegacyConfigDir end-to-end with the real storage code', () => {
 
     const verified = run('verify', {});
 
-    expect(verified.configDir).toBe(join(home, '.nexgile'));
+    expect(verified.configDir).toBe(join(home, '.nexgile-opencode'));
     expect(verified.migration.status).toBe('migrated');
-    expect(verified.workspaceRootPath).toBe(join(home, '.nexgile', 'workspaces', 'e2e-ws', '.nexgile'));
+    expect(verified.workspaceRootPath).toBe(join(home, '.nexgile-opencode', 'workspaces', 'e2e-ws', '.nexgile'));
     expect(verified.sessionIds).toEqual([seeded.sessionId]);
     expect(verified.credentialValue).toBe('sk-e2e-secret');
     expect(snapshotTree(legacy)).toEqual(legacyBefore);

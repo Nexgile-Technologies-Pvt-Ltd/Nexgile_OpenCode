@@ -13,7 +13,7 @@
  * - Install writes exactly what was previewed (the pinned commit).
  * - Update and uninstall refuse to discard local edits (`modified_locally`) unless forced.
  *
- * Scopes: Global = `~/.nexgile/skills/<name>`, Project = `<project>/.nexgile/skills/<name>` (NAM-06).
+ * Scopes: Global = `~/.nexgile-opencode/skills/<name>`, Project = `<project>/.nexgile/skills/<name>` (NAM-06).
  * Installs made before into `~/.agents/skills` and `<project>/.agents/skills` are still listed,
  * updated and uninstalled where they are.
  * (a trusted folder only), the folders the skill loader reads (NAM-06 may rename them).
@@ -195,7 +195,7 @@ export interface InstallerContext extends ResolvePreviewOptions {
   /** The session's folder: the target of a Project install (a trusted folder only) */
   projectRoot?: string;
   /**
-   * Tests: the skills folders to use instead of `~/.nexgile/skills` and `<project>/.nexgile/skills`,
+   * Tests: the skills folders to use instead of `~/.nexgile-opencode/skills` and `<project>/.nexgile/skills`,
    * and the older folders still read (`~/.agents/skills`, `<project>/.agents/skills`). With
    * `global`/`project` set and no `legacy*`, no older folder is read.
    */

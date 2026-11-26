@@ -18,7 +18,7 @@ export function buildGeneratorPrompt(goal: string, title?: string): string {
     '- Make nodes parallel (no `depends_on` between them) ONLY when the steps are genuinely independent.',
     '- To place an upstream result at a specific point in a prompt, write ${nodes.<id>.output} there (the reply is then not added again).',
     '- Every ${nodes.<id>.output} reference MUST point to an `id` that you actually declare under `nodes`. Never reference a node you did not create. Verify each reference resolves before emitting the YAML.',
-    '- Only when the goal needs it, a node may use control flow (documented in ~/.nexgile/docs/workflows.md): `kind: map` + `for_each` to fan out over a list, `kind: aggregate` to combine replies, `loop: { until, max }` to repeat until a check passes, `kind: approval` for a human checkpoint, `kind: route` to branch. Otherwise keep plain session nodes.',
+    '- Only when the goal needs it, a node may use control flow (documented in ~/.nexgile-opencode/docs/workflows.md): `kind: map` + `for_each` to fan out over a list, `kind: aggregate` to combine replies, `loop: { until, max }` to repeat until a check passes, `kind: approval` for a human checkpoint, `kind: route` to branch. Otherwise keep plain session nodes.',
     '- Add `acceptance_criteria`: a short, checkable rubric for the FINISHED task (what "done and correct" means). It is what you will grade the result against when the run finishes — make it concrete and testable, not a restatement of the goal.',
     '',
     'Schema:',

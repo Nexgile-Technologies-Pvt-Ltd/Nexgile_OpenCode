@@ -42,26 +42,28 @@ import {
 // Agent Skills Paths (Issue #171)
 // ============================================================
 
-/** Global agent skills directory: ~/.agents/skills/ (read; new skills go to ~/.nexgile/skills, NAM-06) */
+/** Global agent skills directory: ~/.agents/skills/ (read; new skills go to ~/.nexgile-opencode/skills, NAM-06) */
 export const GLOBAL_AGENT_SKILLS_DIR = join(homedir(), '.agents', 'skills');
 
 /** Project-level agent skills relative directory name (read; new skills go to .nexgile/skills, NAM-06) */
 export const PROJECT_AGENT_SKILLS_DIR = '.agents/skills';
 
 // Skill locations (NAM-06, SKL-10): the Coding Agent keeps skills in `~/.nexgile/skills` and a
-// folder's `.nexgile/skills`. OpenCode reads those and the `.agents` ones it used before; within a
-// level the `.nexgile` skill wins a name. New skills (Settings, the marketplace, /create-skill,
-// /import, /migrate-to-skills) are written to the `.nexgile` locations.
+// folder's `.nexgile/skills`. OpenCode reads a folder's `.nexgile/skills` and its own global
+// `skills` under the config dir (`~/.nexgile-opencode/skills` since 2026-11; until then the
+// default config dir was `~/.nexgile`, so the global folder was the Coding Agent's too), plus
+// the `.agents` ones it used before; within a level the `.nexgile` skill wins a name. New skills
+// (Settings, the marketplace, /create-skill, /import, /migrate-to-skills) are written there.
 
 /** Folder-level Nexgile skills relative directory name: `<folder>/.nexgile/skills` */
 export const PROJECT_NEXGILE_SKILLS_DIR = '.nexgile/skills';
 
-/** Global Nexgile skills: `~/.nexgile/skills` (follows NEXGILE_CONFIG_DIR) */
+/** Global Nexgile skills: `~/.nexgile-opencode/skills` (follows NEXGILE_CONFIG_DIR) */
 export function globalNexgileSkillsDir(): string {
   return join(resolveConfigDir(), 'skills');
 }
 
-/** The global skill folders, lowest priority first: `~/.agents/skills`, then `~/.nexgile/skills` */
+/** The global skill folders, lowest priority first: `~/.agents/skills`, then `~/.nexgile-opencode/skills` */
 export function globalSkillsDirs(): string[] {
   return [GLOBAL_AGENT_SKILLS_DIR, globalNexgileSkillsDir()];
 }
@@ -468,7 +470,7 @@ export function loadAllSkills(workspaceRoot: string, projectRoot?: string): Load
     skillsBySlug.set(skill.slug, skill);
   }
 
-  // 1. Global skills: ~/.agents/skills/, then ~/.nexgile/skills/ (wins a name)
+  // 1. Global skills: ~/.agents/skills/, then ~/.nexgile-opencode/skills/ (wins a name)
   //    …each followed by its `skills-<mode>` folders (SKL-09)
   for (const entry of withModeSkillsDirs(globalSkillsDirs())) {
     for (const skill of loadSkillsFromDirEntry(entry, 'global')) {

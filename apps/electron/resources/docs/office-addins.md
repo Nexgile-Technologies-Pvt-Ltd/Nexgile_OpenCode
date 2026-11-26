@@ -5,7 +5,7 @@ Nexgile Code has add-ins for **Excel** and **PowerPoint**. They connect to the d
 ## Setup (the user does this once)
 
 1. **Settings → Office add-ins → Turn on Office add-ins.** The app starts a local HTTPS server at `https://localhost:47318` (the port can be changed). Only this computer can reach it.
-2. **Trust the certificate.** Office loads add-ins only over HTTPS. The app creates its own certificate authority on this computer (`~/.nexgile/office-addins/ca.pem`) and a localhost certificate it signs. "Trust certificate" adds the authority to the macOS login keychain or the Windows user certificate store. On Linux it adds it to the browser NSS database with `certutil` (for Office on the web in Chrome/Chromium).
+2. **Trust the certificate.** Office loads add-ins only over HTTPS. The app creates its own certificate authority on this computer (`~/.nexgile-opencode/office-addins/ca.pem`) and a localhost certificate it signs. "Trust certificate" adds the authority to the macOS login keychain or the Windows user certificate store. On Linux it adds it to the browser NSS database with `certutil` (for Office on the web in Chrome/Chromium).
 3. **Install the add-ins.** On macOS and Windows, "Install" sideloads both add-ins into desktop Office. Restart Excel and PowerPoint, then open **Home → Nexgile**. In Office on the web, upload the manifest file instead: **Home → Add-ins → More Add-ins → Upload My Add-in**.
 4. **Pair.** The task pane asks for the 6-digit pairing code shown in Settings. Each code works once and expires after 10 minutes. After pairing, the add-in stays connected in every document of that Office app.
 

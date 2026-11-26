@@ -107,7 +107,7 @@ describe('workspace slug extraction', () => {
   })
 
   it('handles Windows paths with tilde and backslashes', () => {
-    expect(extractWorkspaceSlug('~\\.nexgile\\workspaces\\my-workspace', fallback)).toBe('my-workspace')
+    expect(extractWorkspaceSlug('~\\.nexgile-opencode\\workspaces\\my-workspace', fallback)).toBe('my-workspace')
   })
 
   it('handles hyphenated workspace names', () => {

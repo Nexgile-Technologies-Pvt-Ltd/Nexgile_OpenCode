@@ -56,9 +56,9 @@ export function skillMdCandidates(
   return candidates;
 }
 
-/** The app's config folder, as shared `config/paths.ts` resolves it (`NEXGILE_CONFIG_DIR`, else `~/.nexgile`) */
+/** The app's config folder, as shared `config/paths.ts` resolves it (`NEXGILE_CONFIG_DIR`, else `~/.nexgile-opencode`) */
 function globalConfigDir(): string {
-  return process.env.NEXGILE_CONFIG_DIR?.trim() || join(homedir(), '.nexgile');
+  return process.env.NEXGILE_CONFIG_DIR?.trim() || join(homedir(), '.nexgile-opencode');
 }
 
 /** The first SKILL.md that exists, or null. */

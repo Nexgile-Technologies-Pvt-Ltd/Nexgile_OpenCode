@@ -1,6 +1,6 @@
 /**
  * Steering storage: read, write and delete steering files in the workspace
- * (`<projectRoot>/.nexgile/steering/`) and global (`~/.nexgile/steering/`)
+ * (`<projectRoot>/.nexgile/steering/`) and global (`~/.nexgile-opencode/steering/`)
  * folders, plus the agent-maintained folder instructions file.
  */
 

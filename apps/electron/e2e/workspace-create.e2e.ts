@@ -1,6 +1,6 @@
 /**
  * Add Workspace > Create new: the default location is the app's own workspaces folder,
- * which follows NEXGILE_CONFIG_DIR (the e2e profile sets it), not ~/.nexgile/workspaces.
+ * which follows NEXGILE_CONFIG_DIR (the e2e profile sets it), not ~/.nexgile-opencode/workspaces.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'

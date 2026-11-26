@@ -1,7 +1,7 @@
 /**
  * Secure Storage Backend
  *
- * Stores credentials in an encrypted file at ~/.nexgile/credentials.enc
+ * Stores credentials in an encrypted file at ~/.nexgile-opencode/credentials.enc
  * Uses AES-256-GCM for authenticated encryption.
  *
  * Two ways to protect the file (issue #10):
@@ -52,7 +52,7 @@ import { join, dirname } from 'path';
 import type { CredentialBackend } from './types.ts';
 import type { CredentialId, StoredCredential } from '../types.ts';
 import { credentialIdToAccount, accountToCredentialId } from '../types.ts';
-import { CONFIG_DIR, DEFAULT_CONFIG_DIR_NAME } from '../../config/paths.ts';
+import { CONFIG_DIR, PREVIOUS_CONFIG_DIR_NAME } from '../../config/paths.ts';
 import { getOsSecretProtector, getOsProtectionUnavailableReason, onOsSecretProtectorChange, type OsProtectionUnavailableReason } from '../os-protection.ts';
 import { debug } from '../../utils/debug.ts';
 
@@ -60,9 +60,12 @@ import { debug } from '../../utils/debug.ts';
 const CREDENTIALS_FILE = join(CONFIG_DIR, 'credentials.enc');
 
 // One-time migration: upstream v0.13.5 always stored credentials in the default
-// config dir (<home>/<DEFAULT_CONFIG_DIR_NAME>) even when the config-dir env
-// override was set. Copy on first start so credentials survive.
-const LEGACY_CREDENTIALS_FILE = join(homedir(), DEFAULT_CONFIG_DIR_NAME, 'credentials.enc');
+// config dir (then <home>/<PREVIOUS_CONFIG_DIR_NAME>) even when the config-dir env
+// override was set. Copy on first start so credentials survive. This names the old
+// default on purpose: the current one (~/.nexgile-opencode) is never where that
+// version wrote, and reading it would copy the person's real credentials into every
+// other config dir (a test's, a second instance's).
+const LEGACY_CREDENTIALS_FILE = join(homedir(), PREVIOUS_CONFIG_DIR_NAME, 'credentials.enc');
 function migrateCredentialsIfNeeded(): void {
   if (CREDENTIALS_FILE === LEGACY_CREDENTIALS_FILE) return;
   if (existsSync(CREDENTIALS_FILE) || !existsSync(LEGACY_CREDENTIALS_FILE)) return;

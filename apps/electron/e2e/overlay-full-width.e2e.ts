@@ -17,12 +17,9 @@ test.afterEach(async () => {
 
 /** The width of each card in `overlay` whose title bar reads one of `titles`, and the row it sits in. */
 const cardWidths = (overlay: Locator, titles: string[]) => overlay.evaluate((dialog, names) =>
-  Array.from(dialog.querySelectorAll('div'))
-    .filter(el => el.children.length === 0 && names.includes(el.textContent ?? ''))
-    .map((title) => {
-      const card = title.parentElement!.parentElement!
-      return { card: Math.round(card.getBoundingClientRect().width), row: card.parentElement!.parentElement!.clientWidth }
-    }), titles)
+  Array.from(dialog.querySelectorAll<HTMLElement>('[data-content-frame]'))
+    .filter(card => names.includes(card.querySelector('[data-content-frame-title]')?.textContent ?? ''))
+    .map(card => ({ card: Math.round(card.getBoundingClientRect().width), row: card.parentElement!.parentElement!.clientWidth })), titles)
 
 test("a command's cards take the overlay's whole width", async ({ launch }) => {
   test.setTimeout(180_000)

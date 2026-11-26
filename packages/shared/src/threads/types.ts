@@ -499,7 +499,7 @@ export const threadRecordSchema = z.object({
   /** The project folder it works in. */
   folder: z.string(),
   isolation: z.enum(THREAD_ISOLATIONS),
-  /** THR-05: `~/.nexgile/worktrees/thread-<repo>-<thread8>/`, absent until it is made (or when it works in the folder). */
+  /** THR-05: `~/.nexgile-opencode/worktrees/thread-<repo>-<thread8>/`, absent until it is made (or when it works in the folder). */
   worktree: nonEmpty.optional(),
   /** THR-05: the folder its session works in inside the worktree (the project folder's place in the repository). */
   workDir: nonEmpty.optional(),

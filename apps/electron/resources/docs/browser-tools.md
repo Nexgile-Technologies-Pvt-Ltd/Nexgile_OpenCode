@@ -308,7 +308,7 @@ Record what you do when the user asks for a demo, a bug reproduction or proof th
 - While the user has taken over the browser (or you asked them to), nothing is recorded: the recording goes on when they give it back. The user can stop your recording from the Browser panel; `stop-video` then tells you where it was saved.
 - `start-tracing` keeps every later step with a picture of the page, with the network requests and console messages. `stop-tracing` writes a folder with `index.html` (a viewer that replays the steps), `trace.har` (HAR 1.2), `steps.json`, `console.json` and the pictures. This is OpenCode's equivalent of a Playwright trace: there is no Playwright trace zip.
 
-Recordings and traces are saved under `~/.nexgile/browser/artifacts/<session>/`.
+Recordings and traces are saved under `~/.nexgile-opencode/browser/artifacts/<session>/`.
 
 ### Mocks: `route`, `route-list`, `unroute`
 Check an error, empty or offline state the requirement describes without changing the app.
@@ -372,7 +372,7 @@ Output is deterministic JSON (`href`, `protocol`, `host`, `hostname`, `pathname`
 ## Behavior notes
 
 - Browser tools are allowed in **Explore/Safe mode** by default.
-- Before first browser tool usage, the agent must read this guide (`~/.nexgile/docs/browser-tools.md`).
+- Before first browser tool usage, the agent must read this guide (`~/.nexgile-opencode/docs/browser-tools.md`).
 - Closing browser UI via OS controls may hide the window; use `browser_tool close` for explicit teardown.
 
 ---

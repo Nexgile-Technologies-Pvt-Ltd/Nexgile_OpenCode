@@ -86,7 +86,7 @@ export async function handleMermaidValidate(
           error: errorMessage,
           suggestion: UNDRAWN_TYPES.includes(normalizeMermaidSource(code).split(/\s/, 1)[0] ?? '')
             ? UNSUPPORTED_TYPE_SUGGESTION
-            : 'Check the syntax against ~/.nexgile/docs/mermaid.md',
+            : 'Check the syntax against ~/.nexgile-opencode/docs/mermaid.md',
         }, null, 2),
       }],
       isError: true,

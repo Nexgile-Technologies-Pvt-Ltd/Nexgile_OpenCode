@@ -280,7 +280,7 @@ export default function AppearanceSettingsPage() {
           window.electronAPI.getHomeDir(),
         ])
         setToolIcons(mappings)
-        setToolIconsJsonPath(`${homeDir}/.nexgile/tool-icons/tool-icons.json`)
+        setToolIconsJsonPath(`${homeDir}/.nexgile-opencode/tool-icons/tool-icons.json`)
       } catch (error) {
         console.error('Failed to load tool icon mappings:', error)
       }

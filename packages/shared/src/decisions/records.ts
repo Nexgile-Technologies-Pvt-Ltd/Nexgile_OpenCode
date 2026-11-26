@@ -1,7 +1,7 @@
 /**
  * Decision layer — decision records.
  *
- * Every decision call appends one JSON line to `~/.nexgile/logs/decisions.jsonl`
+ * Every decision call appends one JSON line to `~/.nexgile-opencode/logs/decisions.jsonl`
  * (same pattern as the pages action audit log). A record holds what is needed to
  * replay and audit the decision — question keys/types, pinned and reported model,
  * probabilities, latency, usage, failure kind — and NEVER the state text: only its

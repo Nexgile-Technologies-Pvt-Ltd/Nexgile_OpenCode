@@ -2,7 +2,8 @@
  * Runs the one-time copies that follow the namespace rename, before anything
  * else in the main process touches the directories involved:
  *
- * 1. The app config dir: ~/.craft-agent -> ~/.nexgile
+ * 1. The app config dir: ~/.nexgile (the default until 2026-11), else
+ *    ~/.craft-agent -> ~/.nexgile-opencode
  *    (see @nexgile/shared/config/legacy-config-migration).
  * 2. Electron's userData dir: <appData>/@craft-agent/electron ->
  *    <appData>/@nexgile/electron (see ./legacy-user-data-migration).

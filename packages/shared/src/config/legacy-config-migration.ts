@@ -1,24 +1,34 @@
 /**
- * One-time migration from the upstream Craft Agents config directory.
+ * One-time migration from an earlier config directory.
  *
- * Nexgile Code started as a fork of Craft Agents and, until the namespace split,
- * kept its state in `~/.craft-agent` (the same directory Craft Agents uses).
- * It now uses `~/.nexgile` (see `paths.ts`). On the first launch after the
- * upgrade this module copies the legacy directory to the new one so workspaces,
- * sessions, sources, credentials, skills, automations and projects carry over.
+ * The app keeps its state in `~/.nexgile-opencode` (see `paths.ts`). Earlier
+ * versions used other folders, and on the first launch with the new default
+ * this module copies the newest one that holds the app's state so workspaces,
+ * sessions, sources, credentials, skills, automations and projects carry over:
+ *
+ * 1. `~/.nexgile`: the default until 2026-11. The Nexgile Code editor extension
+ *    keeps its own files in that folder too (rules, commands, skills, worktrees),
+ *    so it is copied only when it holds this app's `config.json` (a `workspaces`
+ *    list); a folder with only the extension's files is left alone.
+ * 2. `~/.craft-agent`: before the namespace split the app (a fork of Craft
+ *    Agents) kept its state in the same directory Craft Agents uses.
  *
  * Design decisions:
- * - **Copy, never move.** `~/.craft-agent` may still belong to an installed
- *   Craft Agents app, and keeping it intact means nothing can be lost if the
- *   copy is interrupted. The legacy directory is never modified.
+ * - **Copy, never move.** The old directory may still belong to another app
+ *   (Craft Agents, the Nexgile Code extension), and keeping it intact means
+ *   nothing can be lost if the copy is interrupted. It is never modified.
  * - **Staged.** The copy is written to a sibling staging directory, rewritten,
  *   and then renamed into place, so a crash mid-copy never leaves a half-filled
- *   `~/.nexgile` that would stop the migration from retrying on the next launch.
+ *   new directory that would stop the migration from retrying on the next launch.
  * - **Path rewriting.** Persisted files store paths such as
- *   `~/.craft-agent/workspaces/<id>` (config.json `rootPath`, session headers,
+ *   `~/.nexgile/workspaces/<id>` (config.json `rootPath`, session headers,
  *   project and source configs). Those are rewritten to the new directory in
  *   text files (`.json`, `.jsonl`, `.md`, ...), otherwise the app would keep
- *   reading and writing the legacy directory.
+ *   reading and writing the old directory. A project folder's own `.nexgile`
+ *   (`~/code/app/.nexgile`) is not the old directory and is left as it is.
+ * - **Thread worktrees.** Git worktrees under `worktrees/` are copied as plain
+ *   folders; `git worktree repair` in each copy points its repository at the new
+ *   place, so resolving a thread can still remove it.
  * - **Automation variables.** Automation commands and webhook templates
  *   reference `$CRAFT_*` variables, which are now exported as `$NEXGILE_*`.
  *   References in `automations.json` are rewritten to the new prefix.
@@ -29,6 +39,7 @@
  * runs it before any other module touches `CONFIG_DIR`.
  */
 
+import { execFileSync } from 'child_process';
 import {
   cpSync,
   existsSync,
@@ -43,7 +54,9 @@ import {
 } from 'fs';
 import { homedir } from 'os';
 import { basename, extname, join } from 'path';
-import { DEFAULT_CONFIG_DIR_NAME, resolveConfigDir } from './paths.ts';
+import { DEFAULT_CONFIG_DIR_NAME, PREVIOUS_CONFIG_DIR_NAME, resolveConfigDir } from './paths.ts';
+
+export { PREVIOUS_CONFIG_DIR_NAME };
 
 /** Config directory name used before the namespace split (inherited from Craft Agents). */
 export const LEGACY_CONFIG_DIR_NAME = '.craft-agent';
@@ -54,8 +67,11 @@ export const LEGACY_ENV_PREFIX = 'CRAFT_';
 /** Environment variable prefix used now. */
 export const ENV_PREFIX = 'NEXGILE_';
 
-/** Written into the new config dir once the migration has completed. */
+/** Written into the new config dir once a copy of `~/.craft-agent` has completed. */
 export const LEGACY_MIGRATION_MARKER_FILE = '.migrated-from-craft-agent.json';
+
+/** Written into the new config dir once a copy of `~/.nexgile` has completed. */
+export const PREVIOUS_MIGRATION_MARKER_FILE = '.migrated-from-nexgile.json';
 
 /** File extensions whose contents are rewritten (path and env-prefix references). */
 const TEXT_EXTENSIONS = new Set(['.json', '.jsonl', '.md', '.markdown', '.txt', '.yaml', '.yml', '.toml']);
@@ -63,7 +79,9 @@ const TEXT_EXTENSIONS = new Set(['.json', '.jsonl', '.md', '.markdown', '.txt', 
 /** Files larger than this are copied but not rewritten (they cannot be held as one string safely). */
 const MAX_REWRITE_BYTES = 512 * 1024 * 1024;
 
-const LEGACY_NAME_BYTES = Buffer.from(LEGACY_CONFIG_DIR_NAME, 'utf-8');
+/** How long one `git worktree repair` may take. */
+const WORKTREE_REPAIR_TIMEOUT_MS = 15_000;
+
 const LEGACY_ENV_BYTES = Buffer.from(LEGACY_ENV_PREFIX, 'utf-8');
 
 export type LegacyConfigMigrationStatus = 'migrated' | 'skipped' | 'failed';
@@ -74,6 +92,7 @@ export interface LegacyConfigMigrationResult {
   reason?:
     | 'config-dir-overridden'
     | 'no-legacy-dir'
+    | 'not-app-data'
     | 'same-directory'
     | 'already-migrated'
     | 'target-has-data';
@@ -83,7 +102,9 @@ export interface LegacyConfigMigrationResult {
   filesRewritten?: number;
   /** Text files that were copied but too large to rewrite. */
   skippedLargeFiles?: string[];
-  /** Error message (status `failed`). The legacy directory is untouched in that case. */
+  /** Copied git worktrees whose repository now points at the copy. */
+  worktreesRepaired?: number;
+  /** Error message (status `failed`). The old directory is untouched in that case. */
   error?: string;
 }
 
@@ -94,20 +115,39 @@ export interface LegacyConfigMigrationOptions {
   now?: () => Date;
 }
 
+/** A directory the app may have kept its state in, newest first. */
+interface MigrationSource {
+  dir: string;
+  marker: string;
+  /** Copy only when the folder holds this app's config.json (it may be another tool's folder). */
+  onlyWithAppConfig: boolean;
+}
+
+function migrationSources(home: string): MigrationSource[] {
+  return [
+    { dir: join(home, PREVIOUS_CONFIG_DIR_NAME), marker: PREVIOUS_MIGRATION_MARKER_FILE, onlyWithAppConfig: true },
+    { dir: join(home, LEGACY_CONFIG_DIR_NAME), marker: LEGACY_MIGRATION_MARKER_FILE, onlyWithAppConfig: false },
+  ];
+}
+
+const MIGRATION_MARKERS = [PREVIOUS_MIGRATION_MARKER_FILE, LEGACY_MIGRATION_MARKER_FILE];
+
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /**
- * Rewrite references to the legacy config directory inside a text blob.
+ * Rewrite references to an old config directory inside a text blob.
  *
  * Handles the absolute path (as written, JSON-escaped for Windows backslashes,
- * and with forward slashes), and the home-relative forms `~/.craft-agent`,
- * `$HOME/.craft-agent` and `${HOME}/.craft-agent`. A match must end at a path
- * boundary, so `~/.craft-agent-1` (a separate dev instance) is left alone.
+ * and with forward slashes), and the home-relative forms `~/<name>`,
+ * `$HOME/<name>` and `${HOME}/<name>`, where `<name>` is the old directory's
+ * name. A match must end at a path boundary, so `~/.craft-agent-1` (a separate
+ * dev instance) or `~/.nexgile-code` is left alone.
  */
 export function rewriteLegacyConfigPaths(text: string, legacyDir: string, targetDir: string): string {
-  if (!text.includes(LEGACY_CONFIG_DIR_NAME)) return text;
+  const legacyName = basename(legacyDir);
+  if (!text.includes(legacyName)) return text;
 
   const boundary = '(?![A-Za-z0-9_-])';
   let result = text;
@@ -127,7 +167,7 @@ export function rewriteLegacyConfigPaths(text: string, legacyDir: string, target
 
   const targetName = basename(targetDir);
   result = result.replace(
-    new RegExp(`(~|\\$HOME|\\$\\{HOME\\})([/\\\\]+)${escapeRegExp(LEGACY_CONFIG_DIR_NAME)}${boundary}`, 'g'),
+    new RegExp(`(~|\\$HOME|\\$\\{HOME\\})([/\\\\]+)${escapeRegExp(legacyName)}${boundary}`, 'g'),
     (_match, home: string, sep: string) => `${home}${sep}${targetName}`,
   );
 
@@ -164,7 +204,7 @@ function rewriteFile(filePath: string, legacyDir: string, targetDir: string, sta
   }
 
   const raw = readFileSync(filePath);
-  const mentionsLegacyDir = raw.includes(LEGACY_NAME_BYTES);
+  const mentionsLegacyDir = raw.includes(Buffer.from(basename(legacyDir), 'utf-8'));
   const mentionsLegacyEnv = automations && raw.includes(LEGACY_ENV_BYTES);
   if (!mentionsLegacyDir && !mentionsLegacyEnv) return;
 
@@ -196,7 +236,9 @@ function rewriteTree(dir: string, legacyDir: string, targetDir: string, stats: R
 function isCopyable(source: string): boolean {
   try {
     const stat = lstatSync(source);
-    return stat.isFile() || stat.isDirectory() || stat.isSymbolicLink();
+    if (!stat.isFile() && !stat.isDirectory() && !stat.isSymbolicLink()) return false;
+    // The running server's lock belongs to the old directory's process.
+    return basename(source) !== '.server.lock';
   } catch {
     return false;
   }
@@ -210,42 +252,95 @@ function safeRealpath(path: string): string {
   }
 }
 
+function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** True when `dir/config.json` is this app's config (it lists workspaces). */
+export function holdsAppConfig(dir: string): boolean {
+  try {
+    const config = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf-8')) as { workspaces?: unknown };
+    return Array.isArray(config?.workspaces);
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Copy `~/.craft-agent` to `~/.nexgile` once. Never throws: failures are
- * returned with status `failed` and leave the legacy directory untouched.
+ * Point each copied thread worktree's repository at the copy (`git worktree
+ * repair` run inside it). Best effort: no git, or a repository that is gone,
+ * leaves the copy as it is.
+ */
+function repairCopiedWorktrees(targetDir: string): number {
+  const base = join(targetDir, 'worktrees');
+  let names: string[];
+  try {
+    names = readdirSync(base);
+  } catch {
+    return 0;
+  }
+  let repaired = 0;
+  for (const name of names) {
+    const worktree = join(base, name);
+    try {
+      // A linked worktree has a `.git` file (`gitdir: ...`), not a folder.
+      if (!lstatSync(join(worktree, '.git')).isFile()) continue;
+      execFileSync('git', ['worktree', 'repair'], {
+        cwd: worktree,
+        stdio: 'ignore',
+        timeout: WORKTREE_REPAIR_TIMEOUT_MS,
+        windowsHide: true,
+      });
+      repaired++;
+    } catch {
+      // ignore: the copy still has its files
+    }
+  }
+  return repaired;
+}
+
+/**
+ * Copy the newest earlier config directory (`~/.nexgile`, else
+ * `~/.craft-agent`) to the default one once. Never throws: failures are
+ * returned with status `failed` and leave the old directory untouched.
  */
 export function migrateLegacyConfigDir(options: LegacyConfigMigrationOptions = {}): LegacyConfigMigrationResult {
   const env = options.env ?? process.env;
   const home = options.home ?? homedir();
   const now = options.now ?? (() => new Date());
 
-  const legacyDir = join(home, LEGACY_CONFIG_DIR_NAME);
+  const sources = migrationSources(home);
+  const existing = sources.filter((source) => isDirectory(source.dir));
   const defaultTarget = join(home, DEFAULT_CONFIG_DIR_NAME);
   const targetDir = resolveConfigDir(env, home);
-  const base = { from: legacyDir, to: targetDir };
+  const fallbackFrom = (existing[0] ?? sources[sources.length - 1]!).dir;
 
-  if (targetDir !== defaultTarget) return { ...base, status: 'skipped', reason: 'config-dir-overridden' };
+  if (targetDir !== defaultTarget) return { from: fallbackFrom, to: targetDir, status: 'skipped', reason: 'config-dir-overridden' };
+  if (existing.length === 0) return { from: fallbackFrom, to: targetDir, status: 'skipped', reason: 'no-legacy-dir' };
 
-  let legacyIsDir = false;
-  try {
-    legacyIsDir = statSync(legacyDir).isDirectory();
-  } catch {
-    legacyIsDir = false;
+  if (existsSync(targetDir)) {
+    const targetReal = safeRealpath(targetDir);
+    const same = existing.find((source) => safeRealpath(source.dir) === targetReal);
+    if (same) return { from: same.dir, to: targetDir, status: 'skipped', reason: 'same-directory' };
   }
-  if (!legacyIsDir) return { ...base, status: 'skipped', reason: 'no-legacy-dir' };
-
-  const legacyReal = safeRealpath(legacyDir);
-  if (existsSync(targetDir) && safeRealpath(targetDir) === legacyReal) {
-    return { ...base, status: 'skipped', reason: 'same-directory' };
-  }
-  if (existsSync(join(targetDir, LEGACY_MIGRATION_MARKER_FILE))) {
-    return { ...base, status: 'skipped', reason: 'already-migrated' };
+  if (MIGRATION_MARKERS.some((marker) => existsSync(join(targetDir, marker)))) {
+    return { from: fallbackFrom, to: targetDir, status: 'skipped', reason: 'already-migrated' };
   }
   // The app has already been used with the new directory: never overwrite it.
   if (existsSync(join(targetDir, 'config.json'))) {
-    return { ...base, status: 'skipped', reason: 'target-has-data' };
+    return { from: fallbackFrom, to: targetDir, status: 'skipped', reason: 'target-has-data' };
   }
 
+  const source = existing.find((candidate) => !candidate.onlyWithAppConfig || holdsAppConfig(candidate.dir));
+  if (!source) return { from: fallbackFrom, to: targetDir, status: 'skipped', reason: 'not-app-data' };
+
+  const legacyDir = source.dir;
+  const legacyReal = safeRealpath(legacyDir);
+  const base = { from: legacyDir, to: targetDir };
   const staging = `${targetDir}.migrating-${process.pid}-${now().getTime()}`;
   const stats: RewriteStats = { filesRewritten: 0, skippedLargeFiles: [] };
 
@@ -275,8 +370,10 @@ export function migrateLegacyConfigDir(options: LegacyConfigMigrationOptions = {
       rmSync(staging, { recursive: true, force: true });
     }
 
+    const worktreesRepaired = repairCopiedWorktrees(targetDir);
+
     writeFileSync(
-      join(targetDir, LEGACY_MIGRATION_MARKER_FILE),
+      join(targetDir, source.marker),
       JSON.stringify(
         {
           from: legacyDir,
@@ -284,6 +381,7 @@ export function migrateLegacyConfigDir(options: LegacyConfigMigrationOptions = {
           migratedAt: now().toISOString(),
           filesRewritten: stats.filesRewritten,
           skippedLargeFiles: stats.skippedLargeFiles,
+          worktreesRepaired,
         },
         null,
         2,
@@ -291,7 +389,13 @@ export function migrateLegacyConfigDir(options: LegacyConfigMigrationOptions = {
       'utf-8',
     );
 
-    return { ...base, status: 'migrated', filesRewritten: stats.filesRewritten, skippedLargeFiles: stats.skippedLargeFiles };
+    return {
+      ...base,
+      status: 'migrated',
+      filesRewritten: stats.filesRewritten,
+      skippedLargeFiles: stats.skippedLargeFiles,
+      worktreesRepaired,
+    };
   } catch (error) {
     try {
       rmSync(staging, { recursive: true, force: true });

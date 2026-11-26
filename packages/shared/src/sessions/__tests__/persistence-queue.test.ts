@@ -5,7 +5,7 @@ import { getHeaderMetadataSignature, mergeHeaderWithExternalMetadata } from '../
 function makeHeader(overrides: Partial<SessionHeader> = {}): SessionHeader {
   return {
     id: 's1',
-    workspaceRootPath: '~/.nexgile/workspaces/ws',
+    workspaceRootPath: '~/.nexgile-opencode/workspaces/ws',
     createdAt: 1,
     lastUsedAt: 2,
     messageCount: 0,

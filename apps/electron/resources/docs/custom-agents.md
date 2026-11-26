@@ -11,7 +11,7 @@ chat.
 | Group in the picker | Location | Available in |
 |---------------------|----------|--------------|
 | Built-in | shipped with the app (Default, Spec, Bug Fix) | every workspace |
-| User | `~/.nexgile/agents/<id>.md` or `<id>.json` | every workspace |
+| User | `~/.nexgile-opencode/agents/<id>.md` or `<id>.json` | every workspace |
 | Workspace | `<project root>/.nexgile/agents/<id>.md` or `<id>.json` | chats working in that project |
 
 The **project root** is the chat's working directory; without one, the
@@ -114,6 +114,6 @@ what the chat itself runs as.
 ## Creating an agent as the agent
 
 When the user asks for a custom agent, write `.nexgile/agents/<id>.md` (or
-`~/.nexgile/agents/<id>.md` for every workspace) with the front matter above, and
+`~/.nexgile-opencode/agents/<id>.md` for every workspace) with the front matter above, and
 keep the instructions short and specific. Tell the user to pick it from the Agent
 chip or type `/<id>`.

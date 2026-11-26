@@ -2,7 +2,7 @@
  * Source Guides System
  *
  * Provides parsing utilities for source guides.
- * Setup guidance lives in the bundled docs (~/.nexgile/docs/source-guides.md).
+ * Setup guidance lives in the bundled docs (~/.nexgile-opencode/docs/source-guides.md).
  *
  * The agent should consult the product docs for setup guidance when creating sources.
  */
@@ -189,7 +189,7 @@ export function extractDomainFromSource(source: {
 
 /**
  * @deprecated Bundled guides have been removed.
- * Setup guides live in the bundled docs (~/.nexgile/docs/source-guides.md).
+ * Setup guides live in the bundled docs (~/.nexgile-opencode/docs/source-guides.md).
  */
 export function getSourceGuideForDomain(_domain: string): ParsedSourceGuide | null {
   // Bundled guides removed - guides now live in the product docs
@@ -198,7 +198,7 @@ export function getSourceGuideForDomain(_domain: string): ParsedSourceGuide | nu
 
 /**
  * @deprecated Bundled guides have been removed.
- * Setup guides live in the bundled docs (~/.nexgile/docs/source-guides.md).
+ * Setup guides live in the bundled docs (~/.nexgile-opencode/docs/source-guides.md).
  */
 export function getSourceGuide(_source: {
   type?: string;
@@ -212,7 +212,7 @@ export function getSourceGuide(_source: {
 
 /**
  * @deprecated Bundled guides have been removed.
- * Setup guides live in the bundled docs (~/.nexgile/docs/source-guides.md).
+ * Setup guides live in the bundled docs (~/.nexgile-opencode/docs/source-guides.md).
  */
 export function getSourceKnowledge(_source: {
   type?: string;

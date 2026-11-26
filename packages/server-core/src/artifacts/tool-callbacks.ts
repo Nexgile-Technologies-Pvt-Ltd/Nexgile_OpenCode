@@ -176,7 +176,7 @@ export async function defaultArtifactQuickstart(type: ArtifactType, docsDir?: st
       `GUIDE FOR A ${type.toUpperCase()} ARTIFACT (type "${type}")`,
       `Nothing is made yet. Call create_artifact again with type "${type}", a name of 2 to 4 words, a one-sentence description, a one-word icon and the content (or src, a file you wrote).`,
       `At most ${ARTIFACT_LIMITS.maxVersionBytes / (1024 * 1024)} MB per version. Change it later with update_artifact (base plus edits).`,
-      `The app could not load the full ${type} guide (${error instanceof Error ? error.message : String(error)}). Read ~/.nexgile/docs/artifact-types/${type}.md and ~/.nexgile/docs/artifacts.md before you write it, and tell the person the guide did not load.`,
+      `The app could not load the full ${type} guide (${error instanceof Error ? error.message : String(error)}). Read ~/.nexgile-opencode/docs/artifact-types/${type}.md and ~/.nexgile-opencode/docs/artifacts.md before you write it, and tell the person the guide did not load.`,
     ].join('\n')
   }
 }
@@ -199,12 +199,12 @@ export function checkSlidesContent(content: string): { ok: true } | { ok: false;
   try {
     spec = JSON.parse(content)
   } catch (error) {
-    return { ok: false, message: `The deck is not deck JSON (${error instanceof Error ? error.message : String(error)}). Write it in the format of ~/.nexgile/docs/artifact-types/slides.md.` }
+    return { ok: false, message: `The deck is not deck JSON (${error instanceof Error ? error.message : String(error)}). Write it in the format of ~/.nexgile-opencode/docs/artifact-types/slides.md.` }
   }
   try {
     compileCanvasSpec(spec, 'slides')
   } catch (error) {
-    return { ok: false, message: `The deck does not compile: ${error instanceof Error ? error.message : String(error)}. See ~/.nexgile/docs/artifact-types/slides.md.` }
+    return { ok: false, message: `The deck does not compile: ${error instanceof Error ? error.message : String(error)}. See ~/.nexgile-opencode/docs/artifact-types/slides.md.` }
   }
   return { ok: true }
 }

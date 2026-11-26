@@ -80,7 +80,7 @@ export interface McpServersView {
   /** Load tools when needed, Call MCP tools as code, Enable MCP Server Creation (MCP-09). */
   toolSettings: McpToolSettings
   servers: McpServerRow[]
-  /** `~/.nexgile/mcp.json` */
+  /** `~/.nexgile-opencode/mcp.json` */
   userConfigPath: string
   /** The project folder Edit Project MCP opens (`<folder>/.nexgile/mcp.json`). */
   projectRoot: string

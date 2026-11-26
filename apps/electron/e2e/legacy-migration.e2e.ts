@@ -2,7 +2,7 @@
  * Issue #6 (namespace rename): a user upgrading from the upstream app keeps everything.
  *
  * The first launch plays the old app: its data lives in ~/.craft-agent (the app is pointed there).
- * The user sets up a model and chats. Then the app starts on its own default folder, ~/.nexgile,
+ * The user sets up a model and chats. Then the app starts on its own default folder, ~/.nexgile-opencode,
  * and must copy the old data over once: the user is not asked to set up again, the chat is listed
  * and opens, the model works with the saved key, the old folder is left untouched, and a later
  * start does not copy again (nothing is overwritten).
@@ -26,7 +26,7 @@ test.afterEach(async () => {
 test('upgrading from ~/.craft-agent keeps setup, chats and the saved key, once (#6)', async ({ launch, profile }) => {
   llm = await startFakeLlmServer({ reply: REPLY })
   const legacyDir = join(profile.home, '.craft-agent')
-  const newDir = join(profile.home, '.nexgile')
+  const newDir = join(profile.home, '.nexgile-opencode')
 
   // The old app: data in ~/.craft-agent
   const old = await launch({ env: { NEXGILE_CONFIG_DIR: legacyDir } })

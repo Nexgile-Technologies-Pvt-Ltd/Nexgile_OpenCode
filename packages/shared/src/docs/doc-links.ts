@@ -3,7 +3,7 @@
  * Summaries provide quick context; "Learn more" opens the full docs.
  *
  * Every page is a Markdown file bundled with the app in
- * apps/electron/resources/docs/ and synced to ~/.nexgile/docs/ on launch, so
+ * apps/electron/resources/docs/ and synced to ~/.nexgile-opencode/docs/ on launch, so
  * the docs work offline. Doc URLs use the Nexgile docs site
  * (`<site>/docs/<page>#<anchor>`, built from the same files by
  * scripts/build-nexgile-site.ts); the desktop app intercepts them and opens the
@@ -102,13 +102,13 @@ export const DOCS: Record<DocFeature, DocInfo> = {
     path: '/app-settings',
     title: 'App Settings',
     summary:
-      'Configure global app settings like your default model, authentication method, and workspace list. Settings are stored in ~/.nexgile/config.json.',
+      'Configure global app settings like your default model, authentication method, and workspace list. Settings are stored in ~/.nexgile-opencode/config.json.',
   },
   preferences: {
     path: '/app-settings#preferences',
     title: 'Preferences',
     summary:
-      'Personal preferences like your name, timezone, and language that help the agent personalize responses. Stored in ~/.nexgile/preferences.json.',
+      'Personal preferences like your name, timezone, and language that help the agent personalize responses. Stored in ~/.nexgile-opencode/preferences.json.',
   },
   automations: {
     path: '/automations',
@@ -139,7 +139,7 @@ export function getDocsIndexUrl(): string {
   return `${getNexgileDocsUrl()}/${DOCS_INDEX_PAGE}`
 }
 
-/** A page of the bundled docs: `<file>` in ~/.nexgile/docs/, with an optional heading anchor. */
+/** A page of the bundled docs: `<file>` in ~/.nexgile-opencode/docs/, with an optional heading anchor. */
 export interface DocTarget {
   /** File name in the docs folder, e.g. `sources.md` */
   file: string

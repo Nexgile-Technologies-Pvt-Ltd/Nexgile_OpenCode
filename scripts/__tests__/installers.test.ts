@@ -444,10 +444,10 @@ describe.skipIf(process.platform !== 'linux')('install-app.sh with every Linux f
         expect(output).toContain('Checksum verified')
         expect(exitCode).toBe(0)
         expect(requests).toEqual([`/releases/latest/${linuxFeedFileName(arch)}`, `/releases/latest/Nexgile-Code-${arch}.AppImage`])
-        const appImage = join(home, '.nexgile', 'app', `Nexgile-Code-${arch}.AppImage`)
+        const appImage = join(home, '.nexgile-opencode', 'app', `Nexgile-Code-${arch}.AppImage`)
         expect(readFileSync(appImage, 'utf-8')).toContain(`Nexgile-Code-${arch}.AppImage`)
         const launcher = readFileSync(join(home, '.local', 'bin', 'nexgile-code'), 'utf-8')
-        expect(launcher).toContain(`APPIMAGE_PATH="$HOME/.nexgile/app/Nexgile-Code-${arch}.AppImage"`)
+        expect(launcher).toContain(`APPIMAGE_PATH="$HOME/.nexgile-opencode/app/Nexgile-Code-${arch}.AppImage"`)
         expect(output).toContain(`Nexgile-Code-${arch}.deb (Ubuntu, Debian, Mint)`)
         expect(existsSync(appImage)).toBe(true)
       } finally {

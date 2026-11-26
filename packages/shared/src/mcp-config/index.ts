@@ -3,7 +3,7 @@
  *
  * Two files configure MCP servers, in the format Kiro, Claude Code and Cursor use
  * (`{ "mcpServers": { "<name>": { "command", "args", "env" } | { "url", "headers" } } }`):
- * - the user file, `~/.nexgile/mcp.json`: servers for every workspace;
+ * - the user file, `~/.nexgile-opencode/mcp.json`: servers for every workspace;
  * - the workspace file, `{workspace}/mcp.json`: servers for one workspace. A server
  *   here replaces a user server of the same name.
  *
@@ -101,7 +101,7 @@ function managedFields(config: FolderSourceConfig): string {
 
 /**
  * Brings the workspace's mcp.json sources in line with the user and workspace files.
- * @param options.userConfigPath - override for tests (default ~/.nexgile/mcp.json)
+ * @param options.userConfigPath - override for tests (default ~/.nexgile-opencode/mcp.json)
  */
 export function syncMcpJsonSources(workspaceRoot: string, options: { userConfigPath?: string } = {}): McpJsonSyncResult {
   const files: Record<McpConfigScope, McpConfigFileState> = {
@@ -145,7 +145,7 @@ export function syncMcpJsonSources(workspaceRoot: string, options: { userConfigP
     saveSourceConfig(workspaceRoot, next)
     if (!current) {
       saveSourceGuide(workspaceRoot, slug, {
-        raw: `# ${name}\n\nMCP server from the ${scope === 'user' ? 'user' : 'workspace'} mcp.json (${scope === 'user' ? '~/.nexgile/mcp.json' : '{workspace}/mcp.json'}). Edit that file to change it.\n`,
+        raw: `# ${name}\n\nMCP server from the ${scope === 'user' ? 'user' : 'workspace'} mcp.json (${scope === 'user' ? '~/.nexgile-opencode/mcp.json' : '{workspace}/mcp.json'}). Edit that file to change it.\n`,
       })
       result.created.push(slug)
     } else {

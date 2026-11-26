@@ -2,7 +2,7 @@
  * Custom agents (E9-7), end to end.
  *
  * KR-123  Agents defined in `.nexgile/agents/*.json|md` (workspace) and
- *         `~/.nexgile/agents` (user) bring their instructions, resources, tools,
+ *         `~/.nexgile-opencode/agents` (user) bring their instructions, resources, tools,
  *         permissions, hooks and welcome message to the session.
  * KR-28   Settings → Agents lists the User and Workspace agents, sets the default
  *         for new chats, and "New agent" creates an agent file. (The composer has

@@ -77,6 +77,7 @@ export function MermaidPreviewOverlay({
     <PreviewOverlay
       isOpen={isOpen}
       onClose={onClose}
+      align="center"
       typeBadge={{
         icon: GitGraph,
         label: 'Diagram',

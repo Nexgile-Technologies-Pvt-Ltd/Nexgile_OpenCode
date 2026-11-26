@@ -3,7 +3,7 @@
  *
  * - Two threads edit the same file without conflict in the person's checkout.
  * - Branch and path names match `nexgile/thread-<project8>/<slug>` and
- *   `~/.nexgile/worktrees/thread-<repo>-<thread8>`.
+ *   `~/.nexgile-opencode/worktrees/thread-<repo>-<thread8>`.
  * - A worktree with an unpushed commit is not removed when the thread is resolved; a clean one is,
  *   its changes saved, and Reopen brings it back.
  *

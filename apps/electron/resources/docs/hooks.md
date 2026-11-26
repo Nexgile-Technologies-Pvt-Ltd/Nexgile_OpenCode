@@ -15,7 +15,7 @@ One file per scope:
 
 | File | Scope | Runs |
 |------|-------|------|
-| `~/.nexgile/hooks.json` | Your machine | In every workspace |
+| `~/.nexgile-opencode/hooks.json` | Your machine | In every workspace |
 | `<project root>/.nexgile/hooks.json` | One project | Only once the folder is trusted |
 
 ```jsonc
@@ -363,7 +363,7 @@ other hooks; a skill of your own needs nothing more than its use.
 | Scope | File | Applies to |
 |-------|------|------------|
 | Project (shown as "Workspace") | `<project root>/.nexgile/hooks.json` | Sessions working in that project |
-| Global | `~/.nexgile/hooks.json` | Every workspace |
+| Global | `~/.nexgile-opencode/hooks.json` | Every workspace |
 
 The **project root** is the session's working directory; without one, the
 workspace's default working directory; without that, the workspace folder.
@@ -401,7 +401,7 @@ stops asking.
   decisions; running chats stop its hooks at their next event.
 - Hooks created or edited in the app are approved as they are saved. Global
   hooks are the user's own and need no approval.
-- Decisions live in `~/.nexgile/hook-approvals.json` on this computer; it is
+- Decisions live in `~/.nexgile-opencode/hook-approvals.json` on this computer; it is
   never exported, and the agent can't change it without asking.
 - A project hook can block a step, but never approve one: it cannot answer
   "allow" for a tool call or a permission request.
@@ -412,7 +412,7 @@ runs.
 ## Older hook files (migrated once)
 
 Before `hooks.json`, OpenCode kept one hook per file, `.nexgile/hooks/<id>.json`
-and `~/.nexgile/hooks/<id>.json`, with a `trigger`, a `matcher` and a `shell` or
+and `~/.nexgile-opencode/hooks/<id>.json`, with a `trigger`, a `matcher` and a `shell` or
 `agent` action. The app moves those files into the scope's `hooks.json` once,
 when it starts and whenever it loads a folder's hooks:
 

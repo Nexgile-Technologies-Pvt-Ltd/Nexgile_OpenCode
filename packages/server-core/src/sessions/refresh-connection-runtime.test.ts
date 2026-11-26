@@ -201,7 +201,7 @@ describe('refreshConnectionRuntime', () => {
   describe('with a pi_compat connection in the app config', () => {
     // The test run's config dir is a throwaway folder (scripts/test-preload.ts),
     // so this writes a real config.json there and restores it afterwards.
-    // Before, this test only passed on machines whose own ~/.nexgile happened to
+    // Before, this test only passed on machines whose own ~/.nexgile-opencode happened to
     // have a default connection.
     const configFile = join(CONFIG_DIR, 'config.json')
     let previousConfig: string | null = null

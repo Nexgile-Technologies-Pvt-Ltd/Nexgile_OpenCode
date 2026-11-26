@@ -326,7 +326,7 @@ export interface SessionHeader {
   id: string;
   /** SDK session ID (captured after first message) */
   sdkSessionId?: string;
-  /** Workspace root path (stored as portable path, e.g., ~/.nexgile/...) */
+  /** Workspace root path (stored as portable path, e.g., ~/.nexgile-opencode/...) */
   workspaceRootPath: string;
   /** Optional user-defined name */
   name?: string;

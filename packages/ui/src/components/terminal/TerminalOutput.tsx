@@ -32,6 +32,8 @@ export interface TerminalOutputProps {
   theme?: 'light' | 'dark'
   /** Additional class names */
   className?: string
+  /** Only the output text: the frame around it shows the command, exit code and copy */
+  bare?: boolean
 }
 
 /**
@@ -45,6 +47,7 @@ export function TerminalOutput({
   description,
   theme = 'light',
   className,
+  bare = false,
 }: TerminalOutputProps) {
   const { t } = useTranslation()
   const [copied, setCopied] = useState<'command' | 'output' | null>(null)
@@ -94,7 +97,7 @@ export function TerminalOutput({
       style={{ fontFamily: '"JetBrains Mono", monospace' }}
     >
       {/* Command section */}
-      <div className="mb-4">
+      {!bare && <div className="mb-4">
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-2 text-xs" style={{ color: mutedColor }}>
             <Terminal className="w-3 h-3" />
@@ -118,11 +121,11 @@ export function TerminalOutput({
         <div className="overflow-x-auto">
           <code className="text-foreground">{command}</code>
         </div>
-      </div>
+      </div>}
 
       {/* Output section */}
       <div>
-        <div className="flex items-center justify-between mb-2">
+        {!bare && <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-2 text-xs" style={{ color: mutedColor }}>
             <Terminal className="w-3 h-3" />
             <span>{t('terminal.output')}</span>
@@ -152,7 +155,7 @@ export function TerminalOutput({
               <Copy className="h-3.5 w-3.5" style={{ color: mutedColor }} />
             )}
           </button>
-        </div>
+        </div>}
         <pre
           className="overflow-auto"
           style={{ color: textColor }}

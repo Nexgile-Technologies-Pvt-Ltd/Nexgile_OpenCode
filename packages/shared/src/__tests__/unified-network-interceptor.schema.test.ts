@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { writeFileSync, unlinkSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 // The config file the interceptor actually reads (under NEXGILE_CONFIG_DIR, which
-// the test preload points at a throwaway folder), not the developer's ~/.nexgile.
+// the test preload points at a throwaway folder), not the developer's ~/.nexgile-opencode.
 import { CONFIG_FILE } from '../interceptor-common.ts';
 
 let injectMetadataIntoToolSchema: typeof import('../unified-network-interceptor.ts').injectMetadataIntoToolSchema;

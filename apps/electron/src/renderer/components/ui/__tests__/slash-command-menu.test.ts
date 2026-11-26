@@ -184,7 +184,7 @@ describe('slash menu sections (E8-6, MSH-18)', () => {
   it('lists command files under Commands with hint and origin, unused ones with the reason, and MCP prompts by server', () => {
     const files: SlashInvocation[] = [
       { kind: 'file', name: 'deploy-notes', label: 'deploy-notes', description: 'Release notes', argumentHint: '<version>', path: '/p/.nexgile/commands/deploy-notes.md', commandFile: { scope: 'project', origin: 'nexgile', displayPath: '.nexgile/commands/deploy-notes.md', disableModelInvocation: false } },
-      { kind: 'file', name: 'review', label: 'review', path: '/g/review.md', commandFile: { scope: 'global', origin: 'nexgile', displayPath: '~/.nexgile/commands/review.md', disableModelInvocation: false } },
+      { kind: 'file', name: 'review', label: 'review', path: '/g/review.md', commandFile: { scope: 'global', origin: 'nexgile', displayPath: '~/.nexgile-opencode/commands/review.md', disableModelInvocation: false } },
       { kind: 'file', name: 'api-style', label: 'api-style', path: '/p/.claude/commands/api-style.md', commandFile: { scope: 'project', origin: 'claude', displayPath: '.claude/commands/api-style.md', disableModelInvocation: false } },
       { kind: 'file', name: 'btw', label: 'btw', path: '/p/.nexgile/commands/btw.md', commandFile: { scope: 'project', origin: 'nexgile', displayPath: '.nexgile/commands/btw.md', disableModelInvocation: false, unused: { code: 'reserved', by: 'btw' } } },
     ]

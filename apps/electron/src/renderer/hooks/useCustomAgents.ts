@@ -18,7 +18,7 @@ export interface UseCustomAgentsResult {
 }
 
 /**
- * Built-in, user (`~/.nexgile/agents`) and workspace (`.nexgile/agents`) agents
+ * Built-in, user (`~/.nexgile-opencode/agents`) and workspace (`.nexgile/agents`) agents
  * for a workspace and working directory (E9-7). Re-reads when the window
  * regains focus, so agent files edited outside the app show up.
  */

@@ -24,11 +24,11 @@ An artifact opens in its own view, with Copy, Download, the version, and a light
 
 ## How the agent designs a page
 
-When you ask for a page, a report, a dashboard or a diagram, the agent first reads the artifacts guide that ships with the app (`~/.nexgile/docs/artifacts.md`, refreshed at every start). It tells the agent to:
+When you ask for a page, a report, a dashboard or a diagram, the agent first reads the artifacts guide that ships with the app (`~/.nexgile-opencode/docs/artifacts.md`, refreshed at every start). It tells the agent to:
 
 - **Follow your look first.** Your own words decide the look, then your project's design tokens (a Tailwind config, CSS variables, a theme file), and only then the agent's own choice for the subject. It names the palette it chose in one line of its reply.
 - **Keep the page contract.** One self-contained page that works offline, follows light and dark mode, and fits a phone (390 px) as well as a desktop window (1280 px), with readable contrast.
 - **Use the bundled kit.** Charts, maths, diagrams, highlighted code and twelve open-licence font families come with the app (Settings > App > About lists them with their licences), so a page never loads anything from the internet.
-- **Start from a template.** Eighteen designed pages in twelve categories (dashboards, KPI cards, landing pages, headers, reports, proposals, case studies, comparisons, pricing, tools, roadmaps and articles), each on one of twelve design styles, sit in `~/.nexgile/docs/artifact-templates/`. You can open them in a browser to see the kind of page to expect.
+- **Start from a template.** Eighteen designed pages in twelve categories (dashboards, KPI cards, landing pages, headers, reports, proposals, case studies, comparisons, pricing, tools, roadmaps and articles), each on one of twelve design styles, sit in `~/.nexgile-opencode/docs/artifact-templates/`. You can open them in a browser to see the kind of page to expect.
 
-Each kind of artifact (doc, code, page, SVG, Mermaid diagram, slides, design, sheet, data, whiteboard) has its own short guide in `~/.nexgile/docs/artifact-types/`.
+Each kind of artifact (doc, code, page, SVG, Mermaid diagram, slides, design, sheet, data, whiteboard) has its own short guide in `~/.nexgile-opencode/docs/artifact-types/`.

@@ -10,7 +10,7 @@
  * 2. Project command files, only in a trusted folder: `.nexgile/commands/*.md`, then the other
  *    tools' folders read in place (never written): `.claude/commands/*.md`,
  *    `.cursor/commands/*.md` and Copilot prompt files `.github/prompts/*.prompt.md`.
- * 3. Global command files: `<config>/commands/*.md` (`~/.nexgile/commands`).
+ * 3. Global command files: `<config>/commands/*.md` (`~/.nexgile-opencode/commands`).
  * 4. Bundles (plugins: `/plugin:command`) and skills.
  *
  * Sub-folders and symlinks are followed up to 5 levels; a command is named after its file.
@@ -64,7 +64,7 @@ export interface CommandFileInfo {
   origin: CommandFileOrigin;
   /** Absolute path */
   path: string;
-  /** Path to show: relative to the project, or `~/.nexgile/commands/…` style for global ones */
+  /** Path to show: relative to the project, or `~/.nexgile-opencode/commands/…` style for global ones */
   displayPath: string;
   description?: string;
   argumentHint?: string;
@@ -282,7 +282,7 @@ export function discoverCommandFiles(options: CommandDiscoveryOptions = {}): Com
       }
     }
   }
-  all.push(...loadFolder(globalDir, { dir: '', origin: 'nexgile', ext: '.md' }, 'global', path => toDisplay(path, globalDir, '~/.nexgile/commands/')));
+  all.push(...loadFolder(globalDir, { dir: '', origin: 'nexgile', ext: '.md' }, 'global', path => toDisplay(path, globalDir, '~/.nexgile-opencode/commands/')));
 
   const taken = new Map<string, CommandFile>();
   for (const file of all) {

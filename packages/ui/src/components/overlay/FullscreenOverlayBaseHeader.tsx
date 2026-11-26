@@ -1,8 +1,9 @@
 /**
  * FullscreenOverlayBaseHeader - Header component for fullscreen overlays
  *
- * Builds a badge row from structured props (typeBadge, filePath, title, subtitle).
- * The file path badge has a dual-trigger menu:
+ * A title bar from structured props: the kind's icon in a tinted tile, the title (the file, else
+ * the title, else the kind) with the kind and subtitle under it, actions and Close (Esc) on the right.
+ * The file path title has a dual-trigger menu:
  * - Left-click → Radix DropdownMenu with "Open" / "Reveal in {file manager}"
  * - Right-click → Radix ContextMenu with the same items
  *
@@ -10,11 +11,11 @@
  * onOpenFileExternal and onRevealInFinder come from PlatformContext — no per-overlay callbacks.
  */
 
-import { useState, useCallback, type ReactNode } from 'react'
+import { useState, useCallback, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import * as ContextMenu from '@radix-ui/react-context-menu'
-import { Check, Copy, ExternalLink, FolderOpen, type LucideIcon } from 'lucide-react'
-import { PreviewHeader, PreviewHeaderBadge, type PreviewBadgeVariant } from '../ui/PreviewHeader'
+import { Check, ChevronDown, Copy, ExternalLink, FolderOpen, X, type LucideIcon } from 'lucide-react'
+import type { PreviewBadgeVariant } from '../ui/PreviewHeader'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -64,6 +65,9 @@ function displayPath(filePath: string): string {
   }
   return name
 }
+
+/** The overlay's title: one line, truncated */
+const TITLE_CLASS = 'truncate font-sans text-[14px] font-semibold leading-5 text-foreground'
 
 // ============================================================================
 // Shared context menu styling — matches StyledDropdown's popover-styled look
@@ -150,7 +154,7 @@ function FilePathBadge({ filePath }: FilePathBadgeProps) {
 
   // If no menu items available (e.g. web viewer), just show a static badge
   if (!hasMenuItems) {
-    return <PreviewHeaderBadge label={display} title={filePath} shrinkable />
+    return <span className={TITLE_CLASS} title={filePath}>{display}</span>
   }
 
   // Wrap: ContextMenu (right-click) wraps DropdownMenu (left-click) wraps the badge
@@ -162,14 +166,13 @@ function FilePathBadge({ filePath }: FilePathBadgeProps) {
             {/* Badge that responds to left-click (dropdown) and right-click (context menu) */}
             <button
               className={cn(
-                'flex items-center gap-1.5 h-[26px] px-2.5 rounded-[6px]',
-                'font-sans text-[13px] font-medium text-foreground/70',
-                'bg-background shadow-minimal',
-                'min-w-0 cursor-pointer group'
+                '-mx-1.5 flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-md px-1.5',
+                'hover:bg-fill-hover focus:outline-none focus-visible:ring-1 focus-visible:ring-ring',
               )}
               title={filePath}
             >
-              <span className="truncate group-hover:underline">{display}</span>
+              <span className={TITLE_CLASS}>{display}</span>
+              <ChevronDown className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />
             </button>
           </DropdownMenuTrigger>
           <StyledDropdownMenuContent sideOffset={6} align="center" style={{ zIndex: 'var(--z-floating-menu, 400)' }}>
@@ -214,41 +217,74 @@ export function FullscreenOverlayBaseHeader({
     }
   }, [copyContent])
 
-  // Built-in copy button + any custom header actions, rendered in PreviewHeader's right actions area
-  const rightActions = (
-    <>
-      {copyContent != null && (
-        <button
-          onClick={handleCopy}
-          className={cn(
-            'p-1.5 rounded-[6px] bg-background shadow-minimal cursor-pointer',
-            'opacity-70 hover:opacity-100 transition-opacity',
-            'focus:outline-none focus-visible:ring-1 focus-visible:ring-ring'
-          )}
-          title={copied ? t('common.copied') : t('common.copyAll')}
-        >
-          {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-        </button>
-      )}
-      {headerActions}
-    </>
-  )
+  const Icon = typeBadge?.icon
+  // The title line: the file, else the title, else the kind of view
+  const heading = filePath
+    ? <FilePathBadge filePath={filePath} />
+    : title
+      ? onTitleClick
+        ? (
+          <button type="button" onClick={onTitleClick} className="-mx-1.5 min-w-0 max-w-full rounded-md px-1.5 text-left hover:bg-fill-hover" title={title}>
+            <span className={cn(TITLE_CLASS, 'block')}>{title}</span>
+          </button>
+        )
+        : <span className={TITLE_CLASS} title={title}>{title}</span>
+      : typeBadge ? <span className={TITLE_CLASS}>{typeBadge.label}</span> : null
+  // Under it: the kind of view (when the title is something else) and the subtitle
+  const kind = typeBadge && (filePath || title) ? typeBadge.label : null
 
   return (
-    <PreviewHeader onClose={onClose} height={48} rightActions={rightActions}>
-      {typeBadge && (
-        <PreviewHeaderBadge
-          icon={typeBadge.icon}
-          label={typeBadge.label}
-          variant={typeBadge.variant}
-        />
+    <div
+      className="@container/overlay-header flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-foreground/[0.07] bg-background py-2 pl-4 pr-3"
+      style={{ WebkitAppRegion: 'no-drag' } as CSSProperties}
+    >
+      {Icon && (
+        <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent-tint text-accent">
+          <Icon className="size-4" aria-hidden="true" />
+        </div>
       )}
-      {filePath ? (
-        <FilePathBadge filePath={filePath} />
-      ) : title ? (
-        <PreviewHeaderBadge label={title} onClick={onTitleClick} shrinkable />
-      ) : null}
-      {subtitle && <PreviewHeaderBadge label={subtitle} />}
-    </PreviewHeader>
+      <div className="flex min-w-0 flex-1 flex-col justify-center">
+        <div className="flex min-w-0 items-center">{heading}</div>
+        {(kind || subtitle) && (
+          <div className="flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-tertiary">
+            {kind && <span className="shrink-0">{kind}</span>}
+            {kind && subtitle && <span aria-hidden="true">·</span>}
+            {subtitle && <span className="truncate">{subtitle}</span>}
+          </div>
+        )}
+      </div>
+      <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-1.5 empty:hidden @max-[760px]/overlay-header:order-last @max-[760px]/overlay-header:w-full @max-[760px]/overlay-header:justify-start">
+        {copyContent != null && (
+          <button
+            type="button"
+            onClick={handleCopy}
+            className={cn(
+              'flex size-8 items-center justify-center rounded-md text-secondary transition-colors hover:bg-fill-hover hover:text-foreground',
+              'focus:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+              copied && 'text-success hover:text-success',
+            )}
+            title={copied ? t('common.copied') : t('common.copyAll')}
+            aria-label={copied ? t('common.copied') : t('common.copyAll')}
+          >
+            {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+          </button>
+        )}
+        {headerActions}
+      </div>
+      {(copyContent != null || headerActions) && <div className="h-5 w-px shrink-0 bg-foreground/10 @max-[760px]/overlay-header:hidden" aria-hidden="true" />}
+      <button
+        type="button"
+        onClick={onClose}
+        className={cn(
+          'ml-auto inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-md pl-2 pr-1.5 text-secondary transition-colors',
+          'hover:bg-fill-hover hover:text-foreground focus:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+        )}
+        aria-label={t('common.closeEsc')}
+        title={t('common.closeEsc')}
+      >
+        <kbd className="rounded border border-foreground/15 px-1 font-sans text-[11px] font-medium leading-4 text-tertiary">Esc</kbd>
+        <X className="size-4" aria-hidden="true" />
+      </button>
+    </div>
   )
 }

@@ -7,7 +7,7 @@
  * Where the list comes from:
  * - the managed policy's `skillsPolicy.skillsRepositories` (an administrator's: cannot be
  *   removed; `[]` turns the feature off), or, only when the policy sets none,
- * - the person's own entries, `~/.nexgile/org-skills/repositories.json`, which
+ * - the person's own entries, `~/.nexgile-opencode/org-skills/repositories.json`, which
  *   Settings → Skills → Organisation skills edits.
  *
  * How it is fetched: the person's own `git`, which brings its credential helper and SSH agent;
@@ -22,7 +22,7 @@
  *   plain files, into `checkouts/<sha>/`. A sync that fails at any step keeps the last good
  *   copy and records why.
  *
- * Layout under `~/.nexgile/org-skills/`:
+ * Layout under `~/.nexgile-opencode/org-skills/`:
  *   repositories.json          the person's own entries
  *   .no-hooks/                 the empty hooks folder every call points at
  *   <id>/git/                  the bare repository (id: a hash of URL, ref, path)
@@ -71,7 +71,7 @@ const err = (code: OrgSkillsError['code'], values?: Record<string, string>): Org
 
 /* --------------------------------------------------------------- entries */
 
-/** Where everything lives: `~/.nexgile/org-skills`. */
+/** Where everything lives: `~/.nexgile-opencode/org-skills`. */
 export function orgSkillsRoot(configDir: string = resolveConfigDir()): string {
   return path.join(configDir, ORG_SKILLS_FOLDER);
 }
@@ -394,7 +394,7 @@ async function changeBetween(previous: string | undefined, next: string, from: s
 /* ---------------------------------------------------------------- sync */
 
 export interface OrgSkillsEnvironment {
-  /** `~/.nexgile/org-skills`. */
+  /** `~/.nexgile-opencode/org-skills`. */
   root: string;
   /** The home folder `~/` in `allowedSigners` stands for. */
   home: string;

@@ -69,7 +69,7 @@ test('ART-54: the html quickstart reaches the model whole, and a template comes 
     for (const id of DESIGN_STYLE_IDS) expect(guide).toContain(`\`${id}\``)
     for (const t of DESIGN_TEMPLATES) expect(guide).toContain(`\`${t.id}\``)
     expect(guide).toContain('## The page contract')
-    expect(guide).toContain('~/.nexgile/docs/artifacts.md')
+    expect(guide).toContain('~/.nexgile-opencode/docs/artifacts.md')
 
     // The template: its source exactly as the file has it
     expect(template).toContain('TEMPLATE dashboard-analytics (Analytics dashboard, style studio). Nothing is made yet.')

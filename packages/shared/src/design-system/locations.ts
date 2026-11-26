@@ -15,7 +15,7 @@ export function projectDesignSystemDir(projectRoot: string): string {
 
 /**
  * The person's default: `design-system/` in the app's config folder
- * (`CONFIG_DIR`: `~/.nexgile/design-system/`, `%USERPROFILE%\.nexgile\design-system\`
+ * (`CONFIG_DIR`: `~/.nexgile-opencode/design-system/`, `%USERPROFILE%\.nexgile-opencode\design-system\`
  * on Windows, or under `NEXGILE_CONFIG_DIR` when that is set), where global
  * rules and skills already live.
  */

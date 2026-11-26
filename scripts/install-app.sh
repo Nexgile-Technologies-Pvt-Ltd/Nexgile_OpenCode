@@ -18,7 +18,7 @@ VERSIONS_URL="${NEXGILE_RELEASES_URL:-https://code.nexgile.com/releases}"
 VERSIONS_URL="${VERSIONS_URL%/}"
 REQUESTED_VERSION="${1:-${NEXGILE_VERSION:-latest}}"
 REQUESTED_VERSION="${REQUESTED_VERSION#v}"
-DOWNLOAD_DIR="$HOME/.nexgile/downloads"
+DOWNLOAD_DIR="$HOME/.nexgile-opencode/downloads"
 
 # Colors for output
 RED='\033[0;31m'
@@ -328,7 +328,7 @@ else
     appimage_path="$installer_path"
 
     # New paths
-    APP_DIR="$HOME/.nexgile/app"
+    APP_DIR="$HOME/.nexgile-opencode/app"
     WRAPPER_PATH="$INSTALL_DIR/nexgile-code"
     APPIMAGE_INSTALL_PATH="$APP_DIR/$APP_NAME"
 
@@ -357,7 +357,7 @@ else
 #!/bin/bash
 # Nexgile Code launcher - handles Linux-specific AppImage issues
 
-APPIMAGE_PATH="$HOME/.nexgile/app/__APPIMAGE_NAME__"
+APPIMAGE_PATH="$HOME/.nexgile-opencode/app/__APPIMAGE_NAME__"
 ELECTRON_CACHE="$HOME/.config/@nexgile"
 ELECTRON_CACHE_ALT="$HOME/.cache/@nexgile"
 
