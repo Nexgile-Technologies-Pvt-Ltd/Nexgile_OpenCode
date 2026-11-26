@@ -118,6 +118,13 @@ test('ART-22: the artifact panel beside the chat', async ({ launch }) => {
   for (const name of ['Copy', 'Download', 'Open full page', 'Close creation']) {
     await expect(view.locator('[data-panel-header]').getByRole('button', { name, exact: true })).toBeVisible()
   }
+  // The artifact sits 8px below the panel's header, as from the panel's edges (it touched the header)
+  const gap = await view.evaluate((el) => {
+    const header = el.querySelector('[data-panel-header]')!.getBoundingClientRect()
+    const content = el.querySelector('[data-artifact-theme]')!.firstElementChild!.getBoundingClientRect()
+    return content.top - header.bottom
+  })
+  expect(Math.abs(gap - 8)).toBeLessThan(0.5)
   await expect(transcriptMessage(window, 'Done. The artifact is beside the chat.')).toBeVisible({ timeout: 30_000 })
   await expect(chip(window)).toHaveText('Looking at: Launch plan v1')
   await shot(window, 'art22-panel-light')

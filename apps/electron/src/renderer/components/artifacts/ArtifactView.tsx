@@ -854,7 +854,8 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   const body = (
     <div
       ref={bodyRef}
-      className={cn('relative min-h-0 flex-1', fullscreen ? 'p-0' : inPanel ? 'p-2 pt-0' : 'p-3')}
+      // In the side panel the artifact keeps the same 8px from the header as from the panel's edges
+      className={cn('relative min-h-0 flex-1', fullscreen ? 'p-0' : inPanel ? 'p-2' : 'p-3')}
       data-artifact-theme={artifactTheme}
     >
       {tabContent ? (
