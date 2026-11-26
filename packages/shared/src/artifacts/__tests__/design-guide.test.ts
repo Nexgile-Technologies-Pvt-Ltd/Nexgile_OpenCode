@@ -14,6 +14,7 @@ import {
   PALETTE_RULE,
   TYPOGRAPHY_RULE,
   designGuideMarkdown,
+  lookRulesFor,
 } from '../design-guide.ts'
 import { SPECIALIST_MODES } from '../../modes/specialist-modes.ts'
 
@@ -69,5 +70,18 @@ describe('design guide constant (ART-06)', () => {
     // The mode imports the constant rather than holding a copy
     const source = readFileSync(join(import.meta.dir, '..', '..', 'modes', 'specialist-modes.ts'), 'utf8')
     expect(source).toContain("import { DESIGN_LOOK_RULES } from '../artifacts/design-guide.ts'")
+  })
+
+  it('gives each visual type its own palette rule, in the design guide\'s order, and never a default palette', () => {
+    for (const type of ['slides', 'design', 'app', 'data'] as const) {
+      const rules = lookRulesFor(type)
+      expect(rules.startsWith('THE LOOK'), type).toBe(true)
+      expect(rules, type).toMatch(/the one used last|There is no default palette/)
+    }
+    // The person, then the project, then the subject, as PALETTE_RULE says
+    expect(lookRulesFor('slides')).toContain("the person's colours first, then the project's design system, then the subject")
+    expect(lookRulesFor('design')).toContain('never slate or zinc with one indigo or violet accent')
+    for (const type of ['slides', 'design', 'app'] as const) expect(lookRulesFor(type), type).toContain(AI_LOOKS_TO_AVOID_TEXT)
+    expect(lookRulesFor('data')).not.toContain(AI_LOOKS_TO_AVOID_TEXT)
   })
 })

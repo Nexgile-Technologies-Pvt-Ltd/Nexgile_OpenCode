@@ -2,7 +2,7 @@
 
 A `data` artifact is a dashboard of numbers to watch: build times, costs, test results, sales. It shows KPIs, charts and tables drawn from data, and can stay live: its numbers update when its data store is written by a schedule or by the agent.
 
-Choose `data` when the numbers will change: a source the dashboard is refreshed from, a file the person keeps, or data the agent keeps writing. A dashboard or KPI cards from figures given once (in the message, a pasted table) look better as an `html` page on a designed template (`create_artifact { type: "html", template: "dashboard-analytics" }`, or `dashboard-executive`, `dashboard-operations`, `kpi-cards`).
+Choose `data` only when the numbers will change: a source the dashboard is refreshed from, a file the person keeps, or data the agent keeps writing ("I will update it every Monday"). Figures given once (in the message, a pasted table) are not a `data` artifact, even when the request says "dashboard": make an `html` page on a designed template (`create_artifact { type: "html", template: "dashboard-analytics" }`, or `dashboard-executive`, `dashboard-operations`, `kpi-cards`), or an `app` when the person will filter or change what it shows (`create_artifact { type: "app", template: "dashboard-interactive" }`).
 
 ## Content format
 
@@ -47,6 +47,7 @@ Dashboard JSON. The app draws it: KPI tiles, charts with values on hover, legend
 ## Rules
 
 - **Every number comes from a source you ran or read in this task**: a command, a file or a tool result. Never write a number you estimated, remembered or made up, and no example data in a dashboard of the person's own figures.
+- **No delta, target, comparison or trend the person did not give**: "+3% vs September", "above the 6.8% target" or "vs Q2" needs that figure from the request or a source; without one, leave `delta`, `target` and `trend` out. A takeaway says only what is true of every number shown ("rose every week" only if no week fell).
 - **Every figure the person gave is on the dashboard**, as given: a KPI, a table row or a chart point for each one ("conversion rate 3.2%" is a KPI or a row, not left out because the others filled the row).
 - **A number worked out from other numbers** (a total, a rate, an average) is worked out by a command over the source, or by a KPI's `agg` over the table, not in your head.
 - **Say where each number comes from and when**: `source` and `asOf` on each KPI group, chart and table.

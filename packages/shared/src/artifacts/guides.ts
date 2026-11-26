@@ -24,10 +24,10 @@ import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { ARTIFACT_TYPES, isArtifactType, type ArtifactType } from '@nexgile/core/types';
 import { getBundledAssetsDir } from '../utils/paths.ts';
-import { designGuideMarkdown } from './design-guide.ts';
+import { AI_LOOKS_TO_AVOID_TEXT, designGuideMarkdown, lookRulesFor, type LookRulesType } from './design-guide.ts';
 import { ARTIFACT_KIT_GUIDANCE } from './kit-catalog.ts';
-import { DESIGN_STYLE_IDS, designStylesCatalogMarkdown, getDesignStyle, type DesignStyle } from './design-styles.ts';
-import { DESIGN_TEMPLATES, designTemplatesCatalogMarkdown, getDesignTemplate } from './design-templates.ts';
+import { DESIGN_STYLE_IDS, designStylesBriefMarkdown, designStylesCatalogMarkdown, getDesignStyle, type DesignStyle } from './design-styles.ts';
+import { DESIGN_TEMPLATES, designTemplatesBriefMarkdown, designTemplatesCatalogMarkdown, getDesignTemplate } from './design-templates.ts';
 import { APP_STARTERS, appStarterFile, getAppStarter } from './app-starters.ts';
 import {
   ARTIFACT_CHART_PALETTE_SIZE,
@@ -254,9 +254,13 @@ export function artifactQuickstart(type: ArtifactGuideType, options: ArtifactGui
   return [
     header,
     typeGuide,
+    ...(LOOK_RULES_TYPES.has(type) ? [lookRulesFor(type as LookRulesType)] : []),
     'The artifacts guide (~/.nexgile/docs/artifacts.md) holds the rules every type shares: name, description and icon, the design guide, diagrams and accessibility.',
   ].join('\n\n');
 }
+
+/** The visual types whose quickstart carries the design guide's palette rule and looks to avoid (html: the brief). */
+const LOOK_RULES_TYPES: ReadonlySet<ArtifactGuideType> = new Set<LookRulesType>(['slides', 'design', 'app', 'data']);
 
 /**
  * The design brief (ART-54, #291): what a page artifact's quickstart says first, short enough to read
@@ -268,11 +272,11 @@ The bar: the page should look like a finished product from a design team, as goo
 - Hierarchy: eyebrow, display headline, lead, then sections; one thing per section is the loudest.
 - Spacing: the style's scale (--space-1 to --space-9), generous sections, never an ad-hoc gap.
 - Surfaces and depth: cards, panels and wells on the paper with the style's radii and shadows; alternate section grounds (ui-section--alt, --accent).
-- Colour: the accent for the one action and the key figure, chart colours for data, soft tints for highlights, always through tokens.
+- Colour: the accent for the one action and the key figure, chart colours for data, soft tints for highlights, always through tokens. Make the style this subject's own: set --accent, --accent-2, --accent-soft, --accent-ink and --chart-1 to 3 from the subject's world (a kayak firm's tide blue and gorse) on :root and in both dark blocks, every text 4.5:1 on its ground (--accent-ink on --accent too); name the palette in one line of your reply. Colours the person named win.
 - Imagery: inline SVG illustrations, diagrams and sparklines, and the style's gradients (--hero, --mesh, --glow); nothing from the network.
 - Icons: Lucide from kit:icons.js (<i data-lucide="name">), in a ui-icon or beside words; never emoji.
 - Controls: the kit's inputs, toggle groups, tabs, modal and toasts (kit:ui.css, kit:ui.js), never your own input CSS.
-- Data as components (KPI cards, charts, tables, timelines), never paragraphs of numbers.
+- Data as components (KPI cards, charts, tables, timelines), never paragraphs of numbers. Only figures the request or a source gives: no delta, target, comparison or trend unless given (drop the template's slot), and a takeaway true of every given number.
 
 Steps:
 1. Pick the template closest to the request (table below) and get its source: create_artifact { type: "html", template: "<template>" }. Nothing is made by that call.
@@ -281,16 +285,16 @@ Steps:
 4. Make it: create_artifact with type "html", a name of 2 to 4 words, a one-sentence description, an icon and the content. Look at the render check once.
 
 Choosing:
-- A dashboard, KPI cards, a header or hero, a landing page, a report page or any other page to look at: html on a template, even when the numbers were given in the message. A data artifact is only for numbers that refresh from a source or a file the person keeps.
+- A dashboard, KPI cards, a header or hero, a landing page, a report page, an app screen or any other page to look at: html on a template, even when the numbers were given in the message. A data artifact is only for numbers that refresh from a source or a file the person keeps.
 - Several design options (headers, heroes, cards, layouts): one page, each option in its own framed panel labelled A, B, C, each with a different layout and treatment (headers-showcase does this).
 - Variety: two requests in a chat get different templates or styles unless the person asked for the same look.
-- Never: plain paragraphs and bullet lists for something meant to be designed, every section the same card grid, a colour written in place, a font or script from the network.
+- Never: plain paragraphs and bullet lists for something meant to be designed, every section the same card grid, a colour written in place, a font or script from the network, the AI look (${AI_LOOKS_TO_AVOID_TEXT}).
 
 Styles (kit:styles/<style>.css, then kit:ui.css, <body class="ui">):
-${designStylesCatalogMarkdown()}
+${designStylesBriefMarkdown()}
 
 Templates (~/.nexgile/docs/artifact-templates/<template>.html):
-${designTemplatesCatalogMarkdown()}`;
+${designTemplatesBriefMarkdown()}`;
 }
 
 /**
@@ -310,7 +314,7 @@ export function artifactTemplateQuickstart(type: ArtifactGuideType, name: string
   return [
     `TEMPLATE ${template.id} (${template.name}, style ${template.style}). Nothing is made yet.`,
     `Use it for: ${template.useFor}. Layout: ${template.layout}.`,
-    'Make the page from it: keep the structure, components and the chart script; replace every word, number and name with the request\'s own (never ship this example content); remove sections the request has nothing for and add what it needs; link the style that suits this subject and reader (the "' + template.style + '" link is only the example it is shown in, and any of the twelve works with this markup). Keep the contract: <title> of 2 to 4 words, the description meta, `body { background: var(--paper); }`, no colour written in place. Then call create_artifact with type "html", a name, a description, an icon and the content.',
+    'Make the page from it: keep the structure, components and the chart script; replace every word, number and name with the request\'s own (never ship this example content, and drop a delta, target or comparison the request does not give); remove sections the request has nothing for and add what it needs; link the style that suits this subject and reader (the "' + template.style + '" link is only the example it is shown in, and any of the twelve works with this markup). Keep the contract: <title> of 2 to 4 words, the description meta, `body { background: var(--paper); }`, no colour written in place. Then call create_artifact with type "html", a name, a description, an icon and the content.',
     '',
     getArtifactTemplate(template.id, options),
   ].join('\n');
@@ -323,7 +327,7 @@ export function appStarterQuickstart(name: string, options: ArtifactGuideOptions
   return [
     `STARTER APP ${starter.id} (${starter.name}). Nothing is made yet.`,
     `Use it for: ${starter.useFor}. Layout: ${starter.layout}.`,
-    `Make the app from it: keep the structure, the components and the states (empty, error, done); replace every word, number, name and example row with the request's own (never ship this example content, and mark data you make up as example); drop parts the request has no use for and add what it needs. Change the first line to the style that suits this subject and reader: "${starter.style}" is only the example it is shown in. Then call create_artifact with type "app", a name, a description, an icon and the content.`,
+    `Make the app from it: keep the structure, the components and the states (empty, error, done); replace every word, number, name and example row with the request's own (never ship this example content, mark data you make up as example, and drop a delta or target the person did not give); drop parts the request has no use for and add what it needs. Change the first line to the style that suits this subject and reader: "${starter.style}" is only the example it is shown in. Then call create_artifact with type "app", a name, a description, an icon and the content.`,
     '',
     getAppStarterSource(starter.id, options),
   ].join('\n');

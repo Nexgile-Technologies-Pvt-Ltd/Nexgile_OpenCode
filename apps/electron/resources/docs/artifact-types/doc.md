@@ -10,6 +10,7 @@ GitHub-flavoured Markdown, nothing else: no HTML, no front matter.
 
 - `# Title` on the first line, then one line of summary in italics under it.
 - `##` headings for sections and `###` under them; the contents list is built from these.
+- A memo's or letter's header lines (To, From, Date, Subject) as a list, one per item (`- **To:** Leadership team`): lines in one paragraph run together.
 - Short paragraphs, lists where the content really is a list, and pipe tables with a header row where something is compared.
 - Inside a doc you may use the app's fenced blocks: ` ```mermaid ` for a diagram, `$$…$$` or ` ```latex ` for maths, ` ```datatable ` for a sortable table, and code fences with a language.
 

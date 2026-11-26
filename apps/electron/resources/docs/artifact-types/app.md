@@ -160,6 +160,7 @@ export default function App() {
 
 - **Complete at rest.** The first view shows the real thing: example rows, a filled calculator, the first question. Never a blank page waiting for input. Every list has an empty state that says what to do.
 - **Example data is marked.** Data you made up to show the tool (not the person's) carries a `Badge` "Example data" or "Example items", and a tracker offers a way to clear it.
+- **No figure the person did not give.** When the person gave the numbers, a delta, target, comparison or trend ("+8.9% vs Q2", "above target") appears only if they or a source gave it: leave the starter's delta and target out. A total or share worked out from their numbers is fine.
 - **Inputs are checked where they are.** A `Field`'s `error` says what is wrong and how to fix it ("Write an email address, like ana@example.com"); results that need a valid value hide behind a `Callout` until it is fixed. Never `alert`, `confirm` or `prompt`: say what happened with `toast()` or a `Callout`, and ask in a `Dialog`.
 - **Phone width.** It works at 390 px and 1280 px with no sideways scroll: use `Section`, `Grid`, `Row` and `Kpis`, which fold; give a flexible box `minWidth: 0`; nothing fixed wider than 390 px. Only a `Table` scrolls sideways, in its own box.
 - **No network, no storage.** No `fetch`, `XMLHttpRequest`, `WebSocket`, `localStorage` or `indexedDB`; pictures only as `data:` URIs. Nothing is written as the page loads.

@@ -109,6 +109,18 @@ export function designTemplatesCatalogMarkdown(): string {
   return ['| Category | Template | Use it for | Shown in | Layout |', '| --- | --- | --- | --- | --- |', ...rows].join('\n')
 }
 
+/**
+ * The catalog as the html design brief lists it: no category (the id says it) and no style it is shown in
+ * (the style is chosen for the subject; the template call names its example style), so the brief has room
+ * for its palette and figures rules under `PAGE_QUICKSTART_MAX_BYTES`.
+ */
+export function designTemplatesBriefMarkdown(): string {
+  const rows = DESIGN_TEMPLATE_CATEGORIES.flatMap(category =>
+    DESIGN_TEMPLATES.filter(t => t.category === category.id).map(t => `| \`${t.id}\` | ${t.useFor} | ${t.layout} |`),
+  )
+  return ['| Template | Use it for | Layout |', '| --- | --- | --- |', ...rows].join('\n')
+}
+
 /** Where the catalog file lives beside the templates (`~/.nexgile/docs/artifact-templates/catalog.json`). */
 export const DESIGN_TEMPLATES_CATALOG_FILE = 'artifact-templates/catalog.json'
 

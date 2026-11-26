@@ -49,7 +49,7 @@ describe('the Artifacts section', () => {
 
   it('an app or tool asked for is an app when it is used, html when it is read, data when it refreshes; html while app is not allowed (ART-72)', () => {
     const auto = getArtifactsPromptSection({ policy: 'auto', place: 'chat' })
-    expect(auto).toContain('`app` if people use it (state, steps, inputs that change it: a tracker, calculator, quiz, form, filtered dashboard); `html` if they read it; `data` if its numbers refresh on a schedule |')
+    expect(auto).toContain('`app` if people use it (state, steps, inputs that change it: a tracker, calculator, quiz, form, filtered dashboard); `html` if they read it (a dashboard of given figures too); `data` only if its numbers refresh from a source |')
     expect(auto).toContain('A page people use is an `app` artifact, one they read `html`')
     expect(getArtifactsPromptSection({ policy: 'on_request', place: 'chat' })).toContain('A page people use is an `app` artifact')
     expect(getArtifactsPromptSection({ policy: 'auto', place: 'chat', allowedTypes: ['doc', 'html', 'app'] })).toContain('`app` if people use it')

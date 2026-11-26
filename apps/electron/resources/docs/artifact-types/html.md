@@ -1,6 +1,6 @@
 # HTML artifacts (`html`)
 
-An `html` artifact is a page: a report, a comparison, an explainer, a small tool, a tracker, a dashboard drawn by hand. It runs in a sandboxed frame with no network, follows the reader's light or dark theme, and must work at phone width. Its quickstart carries the design brief, this guide and the page contract; the artifacts guide (`~/.nexgile/docs/artifacts.md`) has the rest: the design guide, the process, the kit.
+An `html` artifact is a page: a report, a comparison, an explainer, a small tool, a tracker, a dashboard drawn by hand. It runs in a sandboxed frame with no network, follows the reader's light or dark theme, and must work at phone width. The artifacts guide (`~/.nexgile/docs/artifacts.md`) has the rest: the design guide, the process, the kit.
 
 ## Content format
 
@@ -11,8 +11,8 @@ A page that needs data that changes (a live dashboard, a tracker fed by a schedu
 ## Rules
 
 - Keep the page contract: tokens in light and dark, an explicit body background, a 16 px side gutter, nothing wider than 390 px except in its own scrolling box, nothing from the network, no dialogs, no printing.
-- Start from the closest designed template (`create_artifact { type: "html", template: "<template>" }` returns it; the list is in the artifacts guide under "Design styles and templates") on the design style that suits the subject, and replace every word and number with the request's own.
-- On a design style the page's own `<style>` holds only its layout: the style sets every token. Override a token only when the subject needs it, on `:root` with its value for dark in both dark blocks. A page without a style writes its design plan as the `:root` block first.
+- Start from the closest designed template (`create_artifact { type: "html", template: "<template>" }`) on the style that suits the subject, and replace every word and number with the request's own.
+- On a design style the page's own `<style>` holds its layout and the subject's accent tokens: on `:root` and in both dark blocks, under the style's own names (`--accent`, `--rule`, `--ink-muted`; a name of your own changes nothing). A page without a style writes its design plan as the `:root` block first.
 - Complete at rest: everything meant to be read shows once loaded, without a click, a hover or a scroll.
 - A page without scripts is static. Add JavaScript only when the reader does something with the page (filters, inputs, a chart drawn by a kit library).
 - After the app's one look, fix every finding in one update. No second look.
