@@ -1226,6 +1226,8 @@ export const RPC_CHANNELS = {
     GET_PAGE: 'artifacts:getPage',
     /** ART-20: one of a version's render check pictures, as a data: URL */
     CHECK_PICTURE: 'artifacts:checkPicture',
+    /** Runs the render check on a version the person wrote (theirs are not checked on save) */
+    RUN_CHECK: 'artifacts:runCheck',
     LIST_VERSIONS: 'artifacts:listVersions',
     CREATE: 'artifacts:create',
     UPDATE: 'artifacts:update',

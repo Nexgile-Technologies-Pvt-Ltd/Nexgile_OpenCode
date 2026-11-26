@@ -523,3 +523,28 @@ describe('the template example text left on a page', () => {
     expect(leftTemplateText('<p>Status for the steering group, Friday 20 November 2026.</p>', { docsDir: join(tmpdir(), 'no-such-docs') })).toEqual([]);
   });
 });
+
+describe('docs checked out with CRLF line ends (Git for Windows core.autocrlf)', () => {
+  /** A copy of the bundled docs with every line ending in CRLF, as a Windows checkout writes them. */
+  function crlfDocs(): string {
+    const dir = mkdtempSync(join(tmpdir(), 'nexgile-crlf-docs-'));
+    const copy = (from: string, to: string) => {
+      mkdirSync(to, { recursive: true });
+      for (const name of readdirSync(from, { withFileTypes: true })) {
+        if (name.isDirectory()) copy(join(from, name.name), join(to, name.name));
+        else writeFileSync(join(to, name.name), readFileSync(join(from, name.name), 'utf-8').replace(/\n/g, '\r\n'));
+      }
+    };
+    copy(DOCS_DIR, dir);
+    return dir;
+  }
+
+  it('reads the same guides, so the html quickstart is the whole guide, not the short note', () => {
+    const docsDir = crlfDocs();
+    for (const type of ARTIFACT_GUIDE_TYPES) {
+      expect(artifactQuickstart(type, { docsDir })).toBe(artifactQuickstart(type, options));
+    }
+    expect(artifactQuickstart('html', { docsDir }).length).toBeGreaterThan(20_000);
+    expect(getArtifactTemplate('landing-product', { docsDir })).not.toContain('\r');
+  });
+});

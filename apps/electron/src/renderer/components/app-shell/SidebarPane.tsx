@@ -121,13 +121,14 @@ export function SidebarPane({
             scrolled) so the list never moves when it shows. Its scrollbar is the app's one (base.css);
             no fade mask: it faded the scrollbar's end. */}
         {/* On the left the list reaches across the gap to the divider, so its scrollbar meets the
-            divider (the sidebar's resize grab starts there); the padding keeps the rows' width. */}
+            divider (the sidebar's resize grab starts there); the padding keeps the rows' width.
+            It starts 1px up so its line is the title row's last pixel, level with the panel headers'. */}
         <div
           data-sidebar-scroll=""
           onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
           style={side === "left" ? { marginRight: -PANEL_GAP, paddingRight: PANEL_GAP } : undefined}
           className={cn(
-            "flex-1 overflow-y-auto min-h-0 pb-4 border-t transition-[border-color] duration-micro",
+            "flex-1 overflow-y-auto min-h-0 pb-4 -mt-px border-t transition-[border-color] duration-micro",
             scrolled ? "border-subtle" : "border-transparent",
           )}
         >

@@ -332,8 +332,8 @@ function createComponents(
       table: ({ children }) => (
         <table className="my-2 font-mono text-sm">{children}</table>
       ),
-      th: ({ children }) => <th className="text-left pr-4">{children}</th>,
-      td: ({ children }) => <td className="pr-4">{children}</td>,
+      th: ({ children }) => <th className="text-start pe-4">{children}</th>,
+      td: ({ children }) => <td className="pe-4">{children}</td>,
     }
   }
 
@@ -443,7 +443,7 @@ function createComponents(
         </ul>
       ),
       ol: ({ children, className }) => (
-        <ol className={cn('my-2 space-y-1 pl-6 list-decimal', className)}>{children}</ol>
+        <ol className={cn('my-2 space-y-1 ps-6 list-decimal', className)}>{children}</ol>
       ),
       li: ({ children, className }) => (
         <li className={cn(className?.includes('task-list-item') && 'list-none')}>{children}</li>
@@ -455,7 +455,7 @@ function createComponents(
               type="checkbox"
               checked={checked}
               readOnly
-              className="mr-2 rounded border-control align-middle"
+              className="me-2 rounded border-control align-middle"
             />
           )
         }
@@ -469,7 +469,7 @@ function createComponents(
       ),
       thead: ({ children, node }) => (isEmptyTableHead(node) ? null : <thead className="border-b">{children}</thead>),
       th: ({ children }) => (
-        <th className="text-left py-2 px-3 font-semibold text-secondary">{children}</th>
+        <th className="text-start py-2 px-3 font-semibold text-secondary">{children}</th>
       ),
       td: ({ children }) => (
         <td className="py-2 px-3 border-b border-subtle">{children}</td>
@@ -480,7 +480,7 @@ function createComponents(
       h3: ({ children, id }) => <h3 id={id} className="font-sans text-copy-lg leading-6 font-semibold mt-4 mb-1.5">{children}</h3>,
       // Blockquotes
       blockquote: ({ children }) => (
-        <blockquote className="border-l-2 border-strong pl-3 my-2 text-secondary italic">
+        <blockquote className="border-s-2 border-strong ps-3 my-2 text-secondary italic">
           {children}
         </blockquote>
       ),
@@ -591,7 +591,7 @@ function createComponents(
       </ul>
     ),
     ol: ({ children, className }) => (
-      <ol className={cn('my-3 space-y-1.5 pl-6 list-decimal', className)}>{children}</ol>
+      <ol className={cn('my-3 space-y-1.5 ps-6 list-decimal', className)}>{children}</ol>
     ),
     li: ({ children, className }) => (
       <li className={cn('leading-relaxed', className?.includes('task-list-item') && 'list-none')}>{children}</li>
@@ -605,7 +605,7 @@ function createComponents(
     thead: ({ children, node }) => (isEmptyTableHead(node) ? null : <thead className="bg-fill-hover">{children}</thead>),
     tbody: ({ children }) => <tbody className="divide-y divide-border">{children}</tbody>,
     th: ({ children }) => (
-      <th className="text-left py-3 px-4 font-semibold text-label-lg">{children}</th>
+      <th className="text-start py-3 px-4 font-semibold text-label-lg">{children}</th>
     ),
     td: ({ children }) => (
       <td className="py-3 px-4 text-label-lg">{children}</td>
@@ -628,7 +628,7 @@ function createComponents(
     ),
     // Styled blockquotes
     blockquote: ({ children }) => (
-      <blockquote className="border-l-4 border-strong bg-fill-hover pl-4 pr-3 py-2 my-3 rounded-r-md">
+      <blockquote className="border-s-4 border-strong bg-fill-hover ps-4 pe-3 py-2 my-3 rounded-e-md">
         {children}
       </blockquote>
     ),
@@ -640,7 +640,7 @@ function createComponents(
             type="checkbox"
             checked={checked}
             readOnly
-            className="mr-2 rounded border-control"
+            className="me-2 rounded border-control"
           />
         )
       }

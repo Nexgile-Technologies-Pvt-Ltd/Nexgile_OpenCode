@@ -70,6 +70,15 @@ export function renderCheckReport(result: RenderCheckResult, options: { seesImag
 /** Why a version was not checked. */
 export type RenderCheckSkip = "off" | "unavailable" | "failed"
 
+/**
+ * What running the check on a version the person wrote answered (RPC `artifacts:runCheck`). The
+ * render check runs by itself only on the agent's writes; the person's own version is checked when
+ * they ask, from the Checks tab. `status` is the recorded check's (`checked`, or why it was not).
+ */
+export type ArtifactRunCheckResult =
+	| { ok: true; status: "checked" | RenderCheckSkip; findings: number }
+	| { ok: false; problem: "not_found" | "unreadable" | "not_checked_type" | "not_built" }
+
 /** "390 and 1280 px". */
 function widthsLine(): string {
 	const widths = [...RENDER_CHECK_WIDTHS]

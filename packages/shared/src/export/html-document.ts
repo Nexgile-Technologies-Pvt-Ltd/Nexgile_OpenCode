@@ -10,6 +10,7 @@
 
 import { Marked, type Tokens } from 'marked';
 import { ARTIFACT_COLOR_TOKENS, ARTIFACT_FONT_FILES, artifactThemeCss } from '../artifacts/design-tokens.ts';
+import { textDirection } from '../artifacts/text-direction.ts';
 
 /** No network at all; inline styles, data: images and fonts only. */
 export const EXPORT_CSP_NO_SCRIPTS =
@@ -63,8 +64,8 @@ pre, code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospac
 pre { background: var(--code); padding: 12px; border-radius: 6px; overflow-x: auto; white-space: pre-wrap; }
 :not(pre) > code { background: var(--code); padding: 1px 4px; border-radius: 4px; }
 table { border-collapse: collapse; display: block; overflow-x: auto; }
-th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
-blockquote { margin: 0; padding-left: 12px; border-left: 3px solid var(--line); color: var(--muted); }
+th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: start; vertical-align: top; }
+blockquote { margin: 0; padding-inline-start: 12px; border-inline-start: 3px solid var(--line); color: var(--muted); }
 details { margin: 8px 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; }
 summary { cursor: pointer; color: var(--muted); }
 img { max-width: 100%; }
@@ -118,6 +119,14 @@ function exportMarked(onHeading?: (depth: number, html: string) => string): Mark
   return marked;
 }
 
+/**
+ * The document's opening tag: English left to right, or, for a document written in a right-to-left
+ * script, `dir="rtl"` and no language claimed (Arabic, Persian and Urdu share the script).
+ */
+function htmlOpenTag(markdown: string): string {
+  return textDirection(markdown) === 'rtl' ? '<html dir="rtl">' : '<html lang="en">';
+}
+
 /** Render Markdown to HTML. Raw HTML in the text is shown as text (except tool-call blocks). */
 export function renderExportMarkdown(markdown: string): string {
   return exportMarked().parse(markdown, { async: false }) as string;
@@ -128,7 +137,7 @@ export function markdownToHtmlDocument(markdown: string, options: MarkdownDocume
   const body = renderExportMarkdown(markdown);
   const footer = options.footer ? `\n<footer>${escapeHtml(options.footer)}</footer>` : '';
   return `<!doctype html>
-<html lang="en">
+${htmlOpenTag(markdown)}
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${EXPORT_CSP_NO_SCRIPTS}">
@@ -178,17 +187,17 @@ body.art-document { margin: 0; font-size: var(--art-size-3); line-height: 1.65; 
 .doc-body h1, .doc-body h2 { font: 600 var(--art-size-2) / 1.3 var(--art-font-display); margin: 40px 0 12px; }
 .doc-body h3 { font: 600 var(--art-size-3) / 1.4 var(--art-font-text); margin: 28px 0 8px; }
 .doc-body h4, .doc-body h5, .doc-body h6 { font: 600 var(--art-size-4) / 1.4 var(--art-font-text); margin: 20px 0 6px; }
-.doc-body ul, .doc-body ol { margin: 12px 0 16px; padding-left: 24px; }
-.doc-body ul { padding-left: 18px; }
+.doc-body ul, .doc-body ol { margin: 12px 0 16px; padding-inline-start: 24px; }
+.doc-body ul { padding-inline-start: 18px; }
 .doc-body li { line-height: 1.65; }
 .doc-body li + li { margin-top: 6px; }
 .doc-body li > p { margin: 0 0 6px; }
 .doc-body li::marker { color: var(--art-ink-muted); }
-.doc-body li:has(> input[type="checkbox"]) { list-style: none; margin-left: -18px; }
-.doc-body input[type="checkbox"] { margin: 0 8px 0 0; accent-color: var(--art-accent); }
+.doc-body li:has(> input[type="checkbox"]) { list-style: none; margin-inline-start: -18px; }
+.doc-body input[type="checkbox"] { margin-block: 0; margin-inline: 0 8px; accent-color: var(--art-accent); }
 .doc-body a { color: var(--art-accent); text-decoration: underline; text-underline-offset: 2px; }
 .doc-body strong { font-weight: 600; }
-.doc-body blockquote { margin: 12px 0 16px; padding: 8px 12px 8px 16px; background: color-mix(in srgb, var(--art-ink) 4.5%, transparent); border-left: 4px solid color-mix(in srgb, var(--art-ink) 16%, transparent); border-radius: 0 var(--art-radius-md) var(--art-radius-md) 0; color: var(--art-ink); }
+.doc-body blockquote { margin: 12px 0 16px; padding-block: 8px; padding-inline: 16px 12px; background: color-mix(in srgb, var(--art-ink) 4.5%, transparent); border-inline-start: 4px solid color-mix(in srgb, var(--art-ink) 16%, transparent); border-start-end-radius: var(--art-radius-md); border-end-end-radius: var(--art-radius-md); color: var(--art-ink); }
 .doc-body blockquote > :last-child { margin-bottom: 0; }
 .doc-body hr { border: 0; border-top: 1px solid var(--art-rule); margin: 32px 0; }
 .doc-body pre { margin: 8px 0 16px; white-space: pre-wrap; line-height: 1.55; }
@@ -196,7 +205,7 @@ body.art-document { margin: 0; font-size: var(--art-size-3); line-height: 1.65; 
 .doc-table { margin: 16px 0; overflow-x: auto; border: 1px solid var(--art-rule); border-radius: var(--art-radius-md); }
 .doc-table table { min-width: 100%; border-collapse: collapse; font-size: var(--art-size-4); }
 .doc-table thead { background: color-mix(in srgb, var(--art-ink) 4.5%, transparent); }
-.doc-table th, .doc-table td { padding: 12px 16px; text-align: left; vertical-align: top; }
+.doc-table th, .doc-table td { padding: 12px 16px; text-align: start; vertical-align: top; }
 .doc-table th { font-weight: 600; }
 .doc-table tr + tr td, .doc-table tbody tr:first-child td { border-top: 1px solid var(--art-rule); }
 .doc-table th[align="right"], .doc-table td[align="right"] { text-align: right; font-variant-numeric: tabular-nums; }
@@ -208,9 +217,9 @@ body.art-document { margin: 0; font-size: var(--art-size-3); line-height: 1.65; 
 .doc-contents-label { margin: 0 0 8px; font-size: var(--art-size-5); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--art-ink-muted); }
 .doc-contents-list { list-style: none; margin: 0; padding: 0; }
 .doc-contents-list li { margin: 0; }
-.doc-contents-list li[data-depth="1"] { padding-left: 12px; }
-.doc-contents-list a { display: block; padding: 4px 0 4px 10px; border-left: 2px solid transparent; color: var(--art-ink-muted); text-decoration: none; line-height: 1.4; }
-.doc-contents-list a:hover { color: var(--art-ink); border-left-color: var(--art-accent); }
+.doc-contents-list li[data-depth="1"] { padding-inline-start: 12px; }
+.doc-contents-list a { display: block; padding-block: 4px; padding-inline: 10px 0; border-inline-start: 2px solid transparent; color: var(--art-ink-muted); text-decoration: none; line-height: 1.4; }
+.doc-contents-list a:hover { color: var(--art-ink); border-inline-start-color: var(--art-accent); }
 .doc-contents-menu { margin: -16px 0 28px; font-size: var(--art-size-4); }
 .doc-contents-menu > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px; border: 1px solid var(--art-rule); border-radius: var(--art-radius-md); color: var(--art-ink); cursor: pointer; list-style: none; }
 .doc-contents-menu > summary::-webkit-details-marker { display: none; }
@@ -321,7 +330,7 @@ export function markdownToArtifactDocument(markdown: string, options: ArtifactDo
   const byline = parts.length > 0 ? `\n<p class="doc-byline">${parts.join('<span aria-hidden="true"> · </span>')}</p>` : '';
 
   return `<!doctype html>
-<html lang="en">
+${htmlOpenTag(markdown)}
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${EXPORT_CSP_NO_SCRIPTS}">

@@ -360,9 +360,9 @@ test('design artifacts: three frames side by side, design rules, PNG per frame, 
       return row && fits
     }
     await expect.poll(insideCanvas).toBe(true)
-    await design.getByTitle('Zoom in (⌘+)').click()
-    await design.getByTitle('Zoom in (⌘+)').click()
-    await design.getByTitle('Zoom in (⌘+)').click()
+    await design.getByTitle(process.platform === 'darwin' ? 'Zoom in (⌘+)' : 'Zoom in (Ctrl++)').click()
+    await design.getByTitle(process.platform === 'darwin' ? 'Zoom in (⌘+)' : 'Zoom in (Ctrl++)').click()
+    await design.getByTitle(process.platform === 'darwin' ? 'Zoom in (⌘+)' : 'Zoom in (Ctrl++)').click()
     await expect.poll(insideCanvas).toBe(false)
     await design.getByTitle('Zoom presets').click()
     await design.getByRole('button', { name: 'Zoom to Fit' }).click()

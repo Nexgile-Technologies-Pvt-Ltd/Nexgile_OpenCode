@@ -36,7 +36,7 @@ export const APP_STARTERS: readonly AppStarter[] = [
   {
     id: 'tool-tracker',
     name: 'Tracker',
-    useFor: 'Items with a status and an owner, added, searched, filtered and changed',
+    useFor: 'Items with a status and an owner, added, searched, filtered and changed, kept in rows (`useRows`)',
     layout: 'counts by status, search and status filter, sortable table with status badges and row actions, add dialog with checks, empty state',
     style: 'studio',
   },

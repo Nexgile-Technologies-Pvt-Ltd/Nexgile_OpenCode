@@ -51,7 +51,8 @@ import { commentReference } from '@nexgile/shared/artifacts/comments'
 import { contractCheckText, contractRefusalText, isBlockingFinding, lintAppContract, lintPageContract, templateTextFinding } from './contract-lint'
 import { getArtifactService, type ArtifactService, type ArtifactWorkspace } from './service'
 import { exportArtifact } from './export'
-import { RENDER_CHECKED_TYPES, runVersionRenderCheck, type ArtifactRenderChecker } from './render-check'
+import { RENDER_CHECKED_TYPES, runVersionRenderCheck, sheetFormulaFinding, type ArtifactRenderChecker } from './render-check'
+import type { RenderFinding } from '@nexgile/shared/artifacts/render-check'
 import { applyCanvasEdits, CANVAS_THEMES, CanvasEditError, checkDeck, compileCanvasSpec, deckCheckText, designCheckText, measureDesignCanvas } from '@nexgile/ui/canvas/deck-tools'
 import { dashboardBrandNote, deckThemeNote, designSystemGuide, lookUpArtifactDesignSystem, offSystemRenderFinding, withDesignSystemDashboardBrand, withDesignSystemDeckTheme } from './design-system'
 import type { DesignSystemLookup } from '@nexgile/shared/design-system'
@@ -168,11 +169,14 @@ export async function defaultArtifactQuickstart(type: ArtifactType, docsDir?: st
   }
   try {
     return artifactQuickstart(type, docsDir ? { docsDir } : {})
-  } catch {
+  } catch (error) {
+    // Said out loud: a silent fallback hid a guide that never loaded (CRLF docs on Windows)
+    console.error(`[artifacts] The ${type} guide could not be read, so create_artifact answered with the short note:`, error instanceof Error ? error.message : error)
     return [
       `GUIDE FOR A ${type.toUpperCase()} ARTIFACT (type "${type}")`,
       `Nothing is made yet. Call create_artifact again with type "${type}", a name of 2 to 4 words, a one-sentence description, a one-word icon and the content (or src, a file you wrote).`,
       `At most ${ARTIFACT_LIMITS.maxVersionBytes / (1024 * 1024)} MB per version. Change it later with update_artifact (base plus edits).`,
+      `The app could not load the full ${type} guide (${error instanceof Error ? error.message : String(error)}). Read ~/.nexgile/docs/artifact-types/${type}.md and ~/.nexgile/docs/artifacts.md before you write it, and tell the person the guide did not load.`,
     ].join('\n')
   }
 }
@@ -536,6 +540,9 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
     }
     // ART-32: colours outside the design system in force, read from the content
     const offSystem = offSystemRenderFinding(config.type, text, designSystem())
+    // A sheet whose formulas show #VALUE!, #REF! … looks drawn and fine: its errors are read from its content
+    const formula = config.type === 'sheet' ? sheetFormulaFinding(text) : undefined
+    const extraFindings = [offSystem, formula].filter((finding): finding is RenderFinding => !!finding)
     const outcome = await runVersionRenderCheck({
       workspaceRootPath: deps.workspace.rootPath,
       id: config.id,
@@ -547,7 +554,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       seesImages: options.seesImages?.(),
       pass,
       ...(options.checker !== undefined ? { checker: options.checker } : {}),
-      ...(offSystem ? { extraFindings: [offSystem] } : {}),
+      ...(extraFindings.length > 0 ? { extraFindings } : {}),
     })
     return { renderCheck: outcome.text, findings: outcome.findings, ...(outcome.images.length > 0 ? { images: outcome.images } : {}) }
   }

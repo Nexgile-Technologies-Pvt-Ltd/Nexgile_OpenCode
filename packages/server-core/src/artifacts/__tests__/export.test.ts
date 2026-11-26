@@ -143,6 +143,28 @@ describe('buildArtifactExportFiles', () => {
     expect(xml).toContain('const x = 1')
   })
 
+  it('writes an Arabic doc right to left: the HTML page, and the DOCX paragraphs, runs and tables', async () => {
+    const content = '# ترحيب بالطلاب\n\nتبدأ الدروس يوم الثلاثاء 5 يناير 2027.\n\n| البيان | التفاصيل |\n| --- | --- |\n| الغرفة | 12 |\n'
+    const [html] = await buildArtifactExportFiles({ type: 'doc', name: 'Welcome', content }, 'html', { kit: async () => undefined })
+    const page = new TextDecoder().decode(html!.bytes)
+    expect(page).toContain('<html dir="rtl">')
+    expect(page).toContain('.doc-table th, .doc-table td { padding: 12px 16px; text-align: start;')
+    expect(page).toContain('border-inline-start: 4px solid')
+    const [docx] = await buildArtifactExportFiles({ type: 'doc', name: 'Welcome', content }, 'docx', { docx: (markdown) => exportDocDocx(markdown, { script: DOCX_TOOL }) })
+    const xml = strFromU8(unzipSync(docx!.bytes)['word/document.xml']!)
+    expect(xml).toContain('<w:bidi/>')
+    expect(xml).toContain('<w:rtl/>')
+    expect(xml).toContain('<w:bidiVisual/>')
+    // In the schema's order: after the style, before the table's width
+    expect(xml).toMatch(/<w:pStyle w:val="Heading1"\/><w:bidi\/>/)
+    expect(xml).toMatch(/<w:bidiVisual\/><w:tblW /)
+    // An English doc is unchanged
+    const [en] = await buildArtifactExportFiles({ type: 'doc', name: 'Report', content: '# Title\n\nText.' }, 'docx', { docx: (markdown) => exportDocDocx(markdown, { script: DOCX_TOOL }) })
+    expect(strFromU8(unzipSync(en!.bytes)['word/document.xml']!)).not.toContain('w:bidi')
+    const [enHtml] = await buildArtifactExportFiles({ type: 'doc', name: 'Report', content: '# Title\n\nText.' }, 'html', { kit: async () => undefined })
+    expect(new TextDecoder().decode(enHtml!.bytes)).toContain('<html lang="en">')
+  })
+
   it('writes a CSV per sheet with a BOM, and code as its own file', async () => {
     const sheet = JSON.stringify({ sheets: [{ name: 'Costs', cells: { A1: { v: 'item' }, B1: { v: 'cost' }, A2: { v: 'pens' }, B2: { v: 3 } } }, { name: 'Notes', cells: { A1: { v: 'x' } } }] })
     const csv = await buildArtifactExportFiles({ type: 'sheet', name: 'Budget', content: sheet }, 'csv')

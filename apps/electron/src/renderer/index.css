@@ -167,9 +167,15 @@ body:has([data-file-preview]) [data-window-caption] {
   display: none;
 }
 
+/* Desktop: every panel's title row ends with a hairline, so what scrolls beneath it stays apart from
+   the header. It is the row's last pixel (the Windows caption strip stops 1px short to let it run
+   under the buttons, window-chrome.ts; the sidebar's line, once its list scrolls, is on it too).
+   1px on top balances it: the controls stay centred on the row, level with the title-bar buttons. */
 [data-shell-desktop] [data-panel-header] {
   -webkit-app-region: drag;
   app-region: drag;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-top: 1px;
 }
 [data-shell-desktop] [data-panel-header] :is(button, a, input, [role="button"], [data-radix-collection-item]) {
   -webkit-app-region: no-drag;

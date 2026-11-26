@@ -166,7 +166,7 @@ function KpiCard({ tile, span }: { tile: KpiTile; span?: number }) {
       data-tile-id={tile.id}
       data-variant={tile.variant}
     >
-      <span className={cn('truncate text-label-sm font-medium', muted)} title={tile.label}>{tile.label}</span>
+      <span className={cn('line-clamp-2 break-words text-label-sm font-medium', muted)} title={tile.label}>{tile.label}</span>
       <span className={cn('flex min-w-0 flex-wrap items-baseline gap-x-1.5 tabular-nums', accent ? 'text-[var(--art-accent-ink)]' : 'text-[var(--art-ink)]')}>
         <span className={cn('text-[28px] font-semibold leading-[34px] tracking-[-0.01em]', TITLE_FONT)}>{unit.prefix}{tile.value}{unit.suffix}</span>
         {unit.word && <span className={cn('text-label font-medium', muted)}>{unit.word}</span>}

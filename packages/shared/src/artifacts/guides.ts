@@ -82,10 +82,19 @@ function docsDirOf(options: ArtifactGuideOptions): string {
   return dir;
 }
 
+/**
+ * A guide file's text with LF line ends. A checkout made with Git's `core.autocrlf` (the default of Git
+ * for Windows) writes the docs with CRLF, and the sections are found by `\n## <heading>\n`: with CRLF the
+ * html quickstart failed and the agent got the short fallback instead of the 25 KB guide.
+ */
+export function normalizeGuideText(text: string): string {
+  return text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+}
+
 function readDoc(relativePath: string, options: ArtifactGuideOptions): string {
   const path = join(docsDirOf(options), ...relativePath.split('/'));
   if (!existsSync(path)) throw new Error(`The artifacts guide file ${relativePath} is missing from the app.`);
-  return readFileSync(path, 'utf-8');
+  return normalizeGuideText(readFileSync(path, 'utf-8'));
 }
 
 /** The whole artifacts guide (`artifacts.md`). */
