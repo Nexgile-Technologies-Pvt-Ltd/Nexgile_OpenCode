@@ -1,8 +1,8 @@
 /**
  * ContentFrame - Shared terminal-style card frame for all preview overlays
  *
- * Provides the "app window" look: rounded card with a centered title bar,
- * centered on a bg-foreground-3 background. Supports optional left and right sidebars
+ * Provides the "app window" look: rounded card with a title bar (icon, title, a status or
+ * count, actions on the right), centered on a bg-foreground-3 background. Supports optional left and right sidebars
  * rendered outside the card (e.g., file navigation in MultiDiffPreviewOverlay).
  *
  * The card is always centered in the viewport. Sidebars are positioned absolutely
@@ -32,10 +32,19 @@
  */
 
 import type { ReactNode } from 'react'
+import type { LucideIcon } from 'lucide-react'
 
 export interface ContentFrameProps {
-  /** Title bar label displayed centered in the title bar */
+  /** Title bar label, at the bar's left */
   title: string
+  /** Icon before the title */
+  icon?: LucideIcon
+  /** Beside the title: a status or a count (e.g. "Failed", "2 fields") */
+  meta?: ReactNode
+  /** At the title bar's right end (e.g. a copy button) */
+  actions?: ReactNode
+  /** Least height of the card: 320 by default (a window), 0 to fit its content */
+  minHeight?: number
   /** Most the card may take (default: the overlay's whole width). Sidebars are outside it. */
   maxWidth?: number
   /** Optional content rendered to the left of the card (e.g., sidebar navigation) */
@@ -48,6 +57,10 @@ export interface ContentFrameProps {
 
 export function ContentFrame({
   title,
+  icon: Icon,
+  meta,
+  actions,
+  minHeight = 320,
   maxWidth,
   leftSidebar,
   rightSidebar,
@@ -69,12 +82,19 @@ export function ContentFrame({
         )}
 
         {/* Main card — grows to fit content, no internal scrolling */}
-        <div className="flex flex-col rounded-2xl overflow-hidden backdrop-blur-sm shadow-strong bg-background min-h-[320px]">
-          {/* Title bar */}
-          <div className="flex justify-center items-center px-4 py-3 border-b border-foreground/7 select-none shrink-0">
-            <div className="text-xs font-semibold tracking-wider text-foreground/30">
+        <div
+          data-content-frame=""
+          className="flex flex-col rounded-xl overflow-hidden backdrop-blur-sm shadow-strong bg-background ring-1 ring-foreground/[0.06]"
+          style={{ minHeight }}
+        >
+          {/* Title bar: icon, title and its status on the left, actions on the right */}
+          <div className="flex h-11 shrink-0 items-center gap-2 border-b border-foreground/[0.07] bg-foreground/[0.018] pl-4 pr-2 select-none">
+            {Icon && <Icon className="size-4 shrink-0 text-tertiary" aria-hidden="true" />}
+            <div data-content-frame-title="" className="truncate text-[13px] font-semibold text-foreground/80">
               {title}
             </div>
+            {meta}
+            {actions && <div className="ml-auto flex shrink-0 items-center gap-0.5">{actions}</div>}
           </div>
 
           {/* Content area — grows naturally with content, no scroll constraint */}

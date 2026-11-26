@@ -103,6 +103,7 @@ export function WorkspaceCreationScreen({
     <FullscreenOverlayBase
       isOpen={true}
       onClose={handleClose}
+      align="center"
       className={cn("z-splash flex flex-col bg-background", className)}
     >
       <motion.div
