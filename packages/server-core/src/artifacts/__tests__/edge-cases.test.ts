@@ -155,13 +155,27 @@ describe('writes that race or come late', () => {
   it('two updates on the same base: one makes v2, the other is stale; nothing is lost silently', async () => {
     const ctx = ctxFor()
     const { id } = await made(ctx)
+    // A later request, so neither write folds into the version this turn made
+    const later = ctxFor({ ...chat, turnId: 'msg-2' })
+    const [a, b] = await Promise.all([
+      call(later, 'update_artifact', { id, base: 1, content: '# Plan\n\nA.\n', changeNote: 'A' }),
+      call(later, 'update_artifact', { id, base: 1, content: '# Plan\n\nB.\n', changeNote: 'B' }),
+    ])
+    expect([a.isError, b.isError].sort()).toEqual([false, true])
+    expect((a.isError ? a : b).text).toMatch(/stale|version 2/i)
+    expect(versionsOf(id)).toEqual(['0001', '0002'])
+  })
+
+  it('two updates of one turn on the same base: one folds into the version, the other is stale; nothing is lost silently', async () => {
+    const ctx = ctxFor()
+    const { id } = await made(ctx)
     const [a, b] = await Promise.all([
       call(ctx, 'update_artifact', { id, base: 1, content: '# Plan\n\nA.\n', changeNote: 'A' }),
       call(ctx, 'update_artifact', { id, base: 1, content: '# Plan\n\nB.\n', changeNote: 'B' }),
     ])
     expect([a.isError, b.isError].sort()).toEqual([false, true])
-    expect((a.isError ? a : b).text).toMatch(/stale|version 2/i)
-    expect(versionsOf(id)).toEqual(['0001', '0002'])
+    expect((a.isError ? a : b).text).toMatch(/stale/i)
+    expect(versionsOf(id)).toEqual(['0001'])
   })
 
   it('ten creates at once each get their own id', async () => {

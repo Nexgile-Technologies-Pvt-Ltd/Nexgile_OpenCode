@@ -96,6 +96,13 @@ export interface ArtifactVersion {
   /** Set when this version is a Restore of an earlier one. */
   restoredFrom?: number;
   /**
+   * How many later writes of the same agent turn were folded into this version (the fix passes, a
+   * deck written over several updates): one message makes one version. Absent: written once.
+   */
+  passes?: number;
+  /** When the last of those folded writes replaced the content (`createdAt` stays the first's). */
+  revisedAt?: string;
+  /**
    * Set by the version list when the version's content file is gone (ART-38): listed, but it
    * cannot be opened or restored. Never stored.
    */
@@ -112,6 +119,11 @@ export interface ArtifactVersionCheck {
   lint?: ArtifactLintFinding[];
   /** The render check's look (ART-20): its findings and the four pictures, or why it did not look. */
   render?: ArtifactRenderCheck;
+  /**
+   * What the person would see wrong and the agent's passes left: contrast under WCAG AA, cut-off or
+   * overflowing text, from the render check and the design and deck rules. Its card shows them.
+   */
+  left?: ArtifactLintFinding[];
 }
 
 /**
@@ -127,7 +139,7 @@ export interface ArtifactRenderCheck {
   /** Same shape as the contract lint's: kind ("overflow", "contrast"…) and the line the agent read. */
   findings: ArtifactLintFinding[];
   pictures: ArtifactRenderPicture[];
-  /** This version was the agent's one fix pass: its findings were reported, not sent back. */
+  /** This version was one of the agent's fix passes: its findings were reported, not sent back for another. */
   fixPass?: boolean;
   /** Why it could not draw (`failed`). */
   detail?: string;
@@ -167,6 +179,11 @@ export interface ArtifactConfig {
   updatedAt: string;
   /** The latest version's number. */
   currentVersion: number;
+  /**
+   * When a later write of the same agent turn last replaced the current version's content (its
+   * `revisedAt`): views of that version read it again. Absent once a new version is written.
+   */
+  currentRevisedAt?: string;
   provenance: ArtifactProvenance;
   owner: ArtifactOwner;
   origin: 'imported' | 'local';
@@ -400,7 +417,8 @@ export interface ArtifactVersionContent {
 /** 'permissions' = the person allowed, refused or reset one of the page's capabilities (ART-45). */
 /** 'rows' = the rows the page keeps changed (ART-46, `db.json`; no new version). */
 /** 'comments' = the person's comments changed, or their watching (ART-40; no new version). */
-export type ArtifactChangeKind = 'created' | 'updated' | 'deleted' | 'renamed' | 'pinned' | 'data' | 'permissions' | 'rows' | 'comments';
+/** `checked`: what the agent's passes left on a version (`ArtifactVersionCheck.left`) was recorded after its write; no new content. */
+export type ArtifactChangeKind = 'created' | 'updated' | 'deleted' | 'renamed' | 'pinned' | 'data' | 'permissions' | 'rows' | 'comments' | 'checked';
 
 /** Payload of the `artifacts:changed` push (ART-08). */
 export interface ArtifactChangedEvent {
@@ -478,6 +496,12 @@ export interface ArtifactSaveFromChatResult {
 /** Input of `artifacts:update` from the app (the person's own edit). */
 export interface ArtifactUpdateRequest {
   base: number;
+  /**
+   * The digest of the content the edit was made on. The agent's fix pass replaces its version in
+   * place (`ArtifactVersion.passes`), so `base` alone cannot tell that version from what the person
+   * saw: with this, a save on what was replaced meanwhile is refused as stale.
+   */
+  baseDigest?: string;
   content?: string;
   edits?: { old: string; new: string }[];
   changeNote?: string;

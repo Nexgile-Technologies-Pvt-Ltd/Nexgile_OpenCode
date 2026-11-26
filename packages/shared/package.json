@@ -118,6 +118,7 @@
     "./artifacts/design-variety": "./src/artifacts/design-variety.ts",
     "./artifacts/kit": "./src/artifacts/kit.ts",
     "./artifacts/render-check": "./src/artifacts/render-check/index.ts",
+    "./artifacts/fix-passes": "./src/artifacts/fix-passes.ts",
     "./artifacts/kit-catalog": "./src/artifacts/kit-catalog.ts",
     "./artifacts/icons": "./src/artifacts/icons.ts",
     "./pages": "./src/pages/index.ts",

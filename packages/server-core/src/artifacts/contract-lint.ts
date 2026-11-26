@@ -1021,7 +1021,7 @@ export const FIX_PASS_FINDINGS_STAY =
   "This version is your one fix pass for the person's message, so leave these findings as they are: do not update the artifact again only for them."
 
 export interface CheckTextOptions {
-  /** An earlier version of this artifact was saved in this turn: this one is the fix pass. */
+  /** An earlier write of this artifact was made in this turn: this one is a fix pass. */
   fixPass?: boolean
 }
 
@@ -1037,7 +1037,7 @@ export function contractCheckText(version: number, findings: readonly ContractFi
     ...findings.map((finding) => `- ${finding.text}`),
     options.fixPass
       ? FIX_PASS_FINDINGS_STAY
-      : 'Fix them in one update of this artifact, and keep what the person asked for in so many words. That update is the one fix pass: if a finding remains after it, leave it, and never update the artifact again only for these findings.',
+      : 'Fix them in one update of this artifact, and keep what the person asked for in so many words. That update is the one fix pass: if a contract finding remains after it, leave it, and never update the artifact again only for these findings.',
   ].join('\n')
 }
 

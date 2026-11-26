@@ -66,6 +66,9 @@ const SAMPLE: Record<Exclude<ArtifactType, 'app'>, string> = {
 }
 
 const chat: ArtifactSessionFacts = { sessionId: 'chat-1', turnId: 'msg-1' }
+/** The same chat at an earlier and a later message: one message makes one version, so each makes its own. */
+const earlier: ArtifactSessionFacts = { ...chat, turnId: 'msg-0' }
+const later = (n = 2): ArtifactSessionFacts => ({ ...chat, turnId: `msg-${n}` })
 
 // ART-67: apps build against the kit's app modules, built from source for this run
 beforeAll(() => setAppBuildKit(builtKitReader()))
@@ -139,7 +142,7 @@ describe('create_artifact', () => {
     expect(axios.text).toContain('"react", "lucide-react", "recharts", "@nexgile/ui", "@nexgile/artifact"')
     expect((await service.listVersions(workspace, parsed.id)).length).toBe(1)
 
-    const edited = await call(ctx, 'update_artifact', { id: parsed.id, base: 1, edits: [{ old: '{n}</button>', new: 'Clicked {n}</button>' }], changeNote: 'Label the count' })
+    const edited = await call(ctxFor(later()), 'update_artifact', { id: parsed.id, base: 1, edits: [{ old: '{n}</button>', new: 'Clicked {n}</button>' }], changeNote: 'Label the count' })
     expect(edited.isError ? edited.text : false).toBe(false)
     expect(JSON.parse(edited.text)).toMatchObject({ version: 2, type: 'app' })
     expect(await readArtifactBuiltPage(workspace.rootPath, parsed.id, 2)).toContain('Clicked ')
@@ -281,7 +284,7 @@ describe('create_artifact', () => {
     expect(broken.isError).toBe(true)
     expect(broken.text).toContain('does not parse')
     expect((await service.get(workspace, id))?.currentVersion).toBe(1)
-    const fine = await call(ctx, 'update_artifact', { id, base: 1, edits: [{ old: 'A --> B', new: 'A --> C' }], changeNote: 'Point at C' })
+    const fine = await call(ctxFor(later()), 'update_artifact', { id, base: 1, edits: [{ old: 'A --> B', new: 'A --> C' }], changeNote: 'Point at C' })
     expect(JSON.parse(fine.text)).toMatchObject({ version: 2 })
   })
 
@@ -302,8 +305,9 @@ describe('create_artifact', () => {
 })
 
 describe('update_artifact', () => {
-  async function seed(ctx: SessionToolContext): Promise<string> {
-    const result = await call(ctx, 'create_artifact', { type: 'doc', name: 'Project brief', description: 'A one-page brief.', icon: 'file', content: '# Brief\n\nThe intro is long and rambling.\n\nThe end.' })
+  /** Made for an earlier message, so the test's updates (this message) write version 2. */
+  async function seed(_ctx: SessionToolContext): Promise<string> {
+    const result = await call(ctxFor(earlier), 'create_artifact', { type: 'doc', name: 'Project brief', description: 'A one-page brief.', icon: 'file', content: '# Brief\n\nThe intro is long and rambling.\n\nThe end.' })
     return JSON.parse(result.text).id
   }
 
@@ -328,7 +332,8 @@ describe('update_artifact', () => {
     expect(stale.text).toContain('Fin.')
     expect(stale.text).toContain('base 2')
     const retry = await call(ctx, 'update_artifact', { id, base: 2, edits: [{ old: 'The intro is long and rambling.', new: 'Short.' }], changeNote: 'Intro' })
-    expect(JSON.parse(retry.text)).toMatchObject({ version: 3 })
+    // The same message's second write folds into its version 2
+    expect(JSON.parse(retry.text)).toMatchObject({ version: 2 })
     const read = await service.getVersion(workspace, id)
     expect('content' in read && read.content).toBe('# Brief\n\nShort.\n\nFin.')
   })
@@ -369,8 +374,8 @@ describe('sheet artifacts (ART-43)', () => {
     ],
   })
 
-  async function seedSheet(ctx: SessionToolContext): Promise<string> {
-    const result = await call(ctx, 'create_artifact', { type: 'sheet', name: 'Monthly budget', description: 'Spending by item.', icon: 'table', content: BUDGET })
+  async function seedSheet(_ctx: SessionToolContext): Promise<string> {
+    const result = await call(ctxFor(earlier), 'create_artifact', { type: 'sheet', name: 'Monthly budget', description: 'Spending by item.', icon: 'table', content: BUDGET })
     expect(result.isError).toBe(false)
     return JSON.parse(result.text).id
   }
@@ -443,8 +448,8 @@ describe('design artifacts (ART-42)', () => {
   })
   const DESIGN = JSON.stringify({ title: 'Launch posts', frames: [frame('post-1', 'One'), frame('post-2', 'Two'), frame('post-3', 'Three')] })
 
-  async function seedDesign(ctx: SessionToolContext): Promise<string> {
-    const result = await call(ctx, 'create_artifact', { type: 'design', name: 'Launch posts', description: 'Three posts.', icon: 'palette', content: DESIGN })
+  async function seedDesign(_ctx: SessionToolContext): Promise<string> {
+    const result = await call(ctxFor(earlier), 'create_artifact', { type: 'design', name: 'Launch posts', description: 'Three posts.', icon: 'palette', content: DESIGN })
     expect(result.isError).toBe(false)
     return JSON.parse(result.text).id
   }
@@ -482,8 +487,8 @@ describe('design artifacts (ART-42)', () => {
     expect(changedDesignFrames(v1, v2)).toEqual(['post-2'])
     expect((v2.frames as { elements: { fontSize: number }[] }[])[1]!.elements[0]!.fontSize).toBe(96)
 
-    // Add one frame and remove another in one version
-    const more = await call(ctx, 'update_artifact', {
+    // Add one frame and remove another in one version (a later message's)
+    const more = await call(ctxFor(later()), 'update_artifact', {
       id, base: 2, changeNote: 'Swap post 3 for post 4',
       edits: [{ old: 'frames.post-3', new: '' }, { old: 'frames.post-4', new: JSON.stringify(frame('ignored', 'Four')) }],
     })
@@ -608,7 +613,7 @@ describe('the dashboard check of a data artifact (ART-34)', () => {
     expect(created.check).toStartWith('Dashboard check of version 1: 2 KPIs, 0 charts, 0 tables, no findings.')
 
     // Six KPIs in one row: the version is saved, and the check says what to fix.
-    const updated = await call(ctx, 'update_artifact', { id: created.id, base: 1, content: board(6), changeNote: 'More KPIs' })
+    const updated = await call(ctxFor(later()), 'update_artifact', { id: created.id, base: 1, content: board(6), changeNote: 'More KPIs' })
     expect(updated.isError).toBe(false)
     const parsed = JSON.parse(updated.text)
     expect(parsed).toMatchObject({ version: 2, action: 'updated' })
@@ -616,8 +621,14 @@ describe('the dashboard check of a data artifact (ART-34)', () => {
     expect(parsed.check).toContain('[kpis k5]')
 
     // Edits are checked as saved.
-    const edited = JSON.parse((await call(ctx, 'update_artifact', { id: created.id, base: 2, edits: [{ old: '"title":"Sales"', new: '"title":"Sales this week"' }], changeNote: 'Title' })).text)
+    const edited = JSON.parse((await call(ctxFor(later(3)), 'update_artifact', { id: created.id, base: 2, edits: [{ old: '"title":"Sales"', new: '"title":"Sales this week"' }], changeNote: 'Title' })).text)
     expect(edited.check).toContain('version 3')
+    expect(edited.check).toContain('fix these in one update')
+    // The same message's next write is its fix pass: folded into version 3, and its findings stay
+    const fix = JSON.parse((await call(ctxFor(later(3)), 'update_artifact', { id: created.id, base: 3, edits: [{ old: '"title":"Sales this week"', new: '"title":"Sales, this week"' }], changeNote: 'Title' })).text)
+    expect(fix.version).toBe(3)
+    expect(fix.check).toContain('Dashboard check of version 3 (6 KPIs, 0 charts, 0 tables): 1 finding. The version is saved.')
+    expect(fix.check).toContain('These findings stay on this fix pass')
 
     const doc = JSON.parse((await call(ctx, 'create_artifact', { type: 'doc', name: 'Short brief', description: 'A short brief.', icon: 'file', content: '# Brief' })).text)
     expect(doc.check).toBeUndefined()
@@ -643,7 +654,7 @@ describe('the dashboard check of a data artifact (ART-34)', () => {
     // 12,480 is the sum the Orders KPI works out; $46 and 1.1% are KPI values; the weeks are chart points
     expect(first.check).not.toContain('12,480')
 
-    const fixed = JSON.parse((await call(ctx, 'update_artifact', { id: first.id, base: 1, content: board([{ kind: 'kpi', id: 'conv', label: 'Conversion', value: 0.032, unit: '%' }]), changeNote: 'Conversion rate' })).text)
+    const fixed = JSON.parse((await call(ctxFor(later(), { requestText: () => request }), 'update_artifact', { id: first.id, base: 1, content: board([{ kind: 'kpi', id: 'conv', label: 'Conversion', value: 0.032, unit: '%' }]), changeNote: 'Conversion rate' })).text)
     expect(fixed.check).toStartWith('Dashboard check of version 2: 4 KPIs, 1 charts, 0 tables, no findings.')
 
     // Without the request (the side panel's own checks), nothing is asked of figures
@@ -903,7 +914,7 @@ describe('chat card version references (ART-21)', () => {
     const ref = artifactRefFromToolResult('mcp__session__create_artifact', JSON.stringify(created), false)!
     expect(await referenceArtifactCardVersion(workspace.rootPath, 'chat-1', 'tool-msg-1', ref)).toBe(true)
     for (let n = 1; n <= 3; n++) {
-      const r = await call(ctx, 'update_artifact', { id: created.id, base: n, content: `v${n + 1}`, changeNote: 'next' })
+      const r = await call(ctxFor(later(n + 1)), 'update_artifact', { id: created.id, base: n, content: `v${n + 1}`, changeNote: 'next' })
       expect(r.text).toContain('"version"')
     }
     // A card on v2 too
@@ -935,16 +946,21 @@ describe('the page contract lint of an html artifact (ART-19)', () => {
     const stored = (await service.listVersions(workspace, v1.id))[0]!
     expect(stored.check).toMatchObject({ ok: false, lint: [{ kind: 'darkOnly' }] })
 
-    // The scripted fix, in the same turn: v2 has no finding
+    // The scripted fix, in the same turn: it replaces version 1, which now has no finding
     const fixed = JSON.parse((await call(ctx, 'update_artifact', { id: v1.id, base: 1, edits: [{ old: '.banner{', new: ':root{--banner:#b3261e}.banner{' }], changeNote: 'Light value for the banner' })).text)
-    expect(fixed.check).toBe('Page contract check of version 2: no findings.')
-    expect((await service.listVersions(workspace, v1.id))[1]!.check).toMatchObject({ ok: true, lint: [] })
+    expect(fixed.version).toBe(1)
+    expect(fixed.check).toBe('Page contract check of version 1: no findings.')
+    const versions = await service.listVersions(workspace, v1.id)
+    expect(versions).toHaveLength(1)
+    expect(versions[0]!.check).toMatchObject({ ok: true, lint: [] })
+    expect(versions[0]!.passes).toBe(1)
 
-    // A version that still has findings in the same turn is the fix pass: the findings stay
-    const again = JSON.parse((await call(ctx, 'update_artifact', { id: v1.id, base: 2, content: page(`${TOKENS}a{color:#333}`), changeNote: 'Link colour' })).text)
+    // A write that still has findings in the same turn is a fix pass: the findings stay
+    const again = JSON.parse((await call(ctx, 'update_artifact', { id: v1.id, base: 1, content: page(`${TOKENS}a{color:#333}`), changeNote: 'Link colour' })).text)
     expect(again.check).toContain('This version is your one fix pass')
-    // A new turn asks for a fix again
-    const next = JSON.parse((await call(ctxFor({ ...chat, turnId: 'msg-2' }), 'update_artifact', { id: v1.id, base: 3, content: page(`${TOKENS}a{color:#444}`), changeNote: 'Link colour' })).text)
+    // A new turn makes version 2 and asks for a fix again
+    const next = JSON.parse((await call(ctxFor({ ...chat, turnId: 'msg-2' }), 'update_artifact', { id: v1.id, base: 1, content: page(`${TOKENS}a{color:#444}`), changeNote: 'Link colour' })).text)
+    expect(next.version).toBe(2)
     expect(next.check).toContain('Fix them in one update')
   })
 
@@ -1023,7 +1039,7 @@ describe('the render check of a visual artifact (ART-20)', () => {
   const wide = '<!doctype html><html><head><title>Wide</title></head><body><div class="wide" style="width:600px">Wide</div></body></html>'
   const fitted = '<!doctype html><html><head><title>Wide</title></head><body><div class="wide" style="max-width:100%">Wide</div></body></html>'
 
-  it('finds the overflow on v1, the fix is v2 with no finding, and its own findings are never sent back again', async () => {
+  it('finds the overflow on v1; the fix replaces v1 with no finding; a later message makes v2', async () => {
     const { asked, renderCheck } = checking((content) => (content.includes('600px') ? [overflow] : []))
     const ctx = ctxFor(chat, { renderCheck })
     const v1 = await raw(ctx, 'create_artifact', { type: 'html', name: 'Wide page', description: 'A wide page.', icon: 'page', content: wide })
@@ -1039,18 +1055,78 @@ describe('the render check of a visual artifact (ART-20)', () => {
     expect(saved1.version.check?.render?.findings).toEqual([overflow])
     expect(saved1.version.check?.render?.pictures.map((p) => p.file)).toEqual(['390-light.jpg', '390-dark.jpg', '1280-light.jpg', '1280-dark.jpg'])
     expect(saved1.version.check?.ok).toBe(false)
+    expect(saved1.version.check?.left).toEqual([overflow])
     expect(existsSync(join(workspace.rootPath, 'artifacts', v1.json.id, 'versions'))).toBe(true)
 
-    const v2 = await raw(ctx, 'update_artifact', { id: v1.json.id, base: 1, content: fitted, changeNote: 'Fit the phone width' })
-    expect(v2.json.renderCheck).toBe(
-      'Render check of version 2 (drawn at 390 and 1280 px, light and dark): no findings.\nThe pictures are attached after this text, in this order: 1. 390 px, light; 2. 390 px, dark; 3. 1280 px, light; 4. 1280 px, dark.\nLint list: no findings (overflow, cut-off text, colors outside the tokens or blind to the theme, contrast below WCAG AA, console errors, blocked loads, kit files, an empty render, a plain or unfinished design).',
+    // The fix pass of the same message replaces version 1: the person gets one version, fixed
+    const fix = await raw(ctx, 'update_artifact', { id: v1.json.id, base: 1, content: fitted, changeNote: 'Fit the phone width' })
+    expect(fix.json.version).toBe(1)
+    expect(fix.json.versionNote).toBe('Your earlier write of this artifact in this turn was replaced, not kept as another version: the person gets version 1 for this message. Use base 1 for any further update.')
+    expect(fix.json.renderCheck).toBe(
+      'Render check of version 1 (drawn at 390 and 1280 px, light and dark): no findings.\nThe pictures are attached after this text, in this order: 1. 390 px, light; 2. 390 px, dark; 3. 1280 px, light; 4. 1280 px, dark.\nLint list: no findings (overflow, cut-off text, colors outside the tokens or blind to the theme, contrast below WCAG AA, console errors, blocked loads, kit files, an empty render, a plain or unfinished design).',
     )
+    const versions = await service.listVersions(workspace, v1.json.id)
+    expect(versions).toHaveLength(1)
+    expect(versions[0]).toMatchObject({ n: 1, passes: 1, changeNote: 'Fit the phone width', check: { render: { findings: [] } } })
+    expect(versions[0]!.revisedAt).toBeString()
+    expect(versions[0]!.check?.left).toBeUndefined()
+    const shown = await service.getVersion(workspace, v1.json.id, 1)
+    expect('content' in shown && shown.content).toBe(fitted)
 
-    // A third write in the same turn that still finds something is the fix pass: reported, not sent back.
-    const v3 = await raw(ctx, 'update_artifact', { id: v1.json.id, base: 2, content: wide, changeNote: 'Back' })
-    expect(v3.json.renderCheck).toContain('This version was your fix pass, so these are reported and not sent back')
-    expect(v3.json.renderCheck).not.toContain('That update is the one fix pass')
+    // A later message's change is a version of its own, and asks for a fix again
+    const v2 = await raw(ctxFor(later(), { renderCheck }), 'update_artifact', { id: v1.json.id, base: 1, content: wide, changeNote: 'Back' })
+    expect(v2.json.version).toBe(2)
+    expect(v2.json.versionNote).toBeUndefined()
+    expect(v2.json.renderCheck).toContain('That update is the one fix pass')
     expect(asked).toEqual(['html', 'html', 'html'])
+  })
+
+  it('overflow the fix pass leaves gets one more pass; what the last pass leaves is reported and kept for the card', async () => {
+    const { asked, renderCheck } = checking((content) => (content.includes('600px') ? [overflow] : []))
+    const ctx = ctxFor(chat, { renderCheck })
+    const v1 = await raw(ctx, 'create_artifact', { type: 'html', name: 'Wide page', description: 'A wide page.', icon: 'page', content: wide })
+    // The fix pass misses it: one more pass, for that finding only
+    const fix = await raw(ctx, 'update_artifact', { id: v1.json.id, base: 1, content: wide.replace('>Wide<', '>Still wide<'), changeNote: 'Words' })
+    expect(fix.json.version).toBe(1)
+    expect(fix.json.renderCheck).toContain('This version was your fix pass, and it still has overflow the person would see.')
+    expect(fix.json.renderCheck).toContain('Fix only that finding in one more update of this artifact: it is your last pass')
+    // The last pass misses it too: reported, never sent back, and kept on the version for its card
+    const last = await raw(ctx, 'update_artifact', { id: v1.json.id, base: 1, content: wide.replace('>Wide<', '>Wider<'), changeNote: 'Words' })
+    expect(last.json.version).toBe(1)
+    expect(last.json.renderCheck).toContain('This version was your fix pass, so these are reported and not sent back')
+    expect(last.json.renderCheck).toContain("shown on the artifact's card")
+    expect(last.json.renderCheck).not.toContain('one more update')
+    // Any later write of the same message is reported the same way
+    const more = await raw(ctx, 'update_artifact', { id: v1.json.id, base: 1, content: wide.replace('>Wide<', '>Widest<'), changeNote: 'Words' })
+    expect(more.json.renderCheck).toContain('so these are reported and not sent back')
+    const saved = await service.getVersion(workspace, v1.json.id, 1)
+    if ('error' in saved) throw new Error('unreadable')
+    expect(saved.version.passes).toBe(3)
+    expect(saved.version.check?.render?.fixPass).toBe(true)
+    expect(saved.version.check?.left).toEqual([overflow])
+    expect(asked).toHaveLength(4)
+    // Each record of what is left is pushed after its write, so cards and viewers read the version again
+    const kinds = events.filter(e => e.id === v1.json.id).map(e => e.change)
+    expect(kinds.filter(k => k === 'checked').length).toBe(4)
+    expect(kinds.lastIndexOf('checked')).toBeGreaterThan(kinds.lastIndexOf('updated'))
+  })
+
+  it('a fix pass that leaves only findings of another kind gets no second pass', async () => {
+    const consoleError = { kind: 'console' as const, text: 'Console error: x is not defined.' }
+    const renderCheck = {
+      enabled: () => true,
+      seesImages: () => false,
+      checker: async () => ({ pictures, findings: [consoleError], ms: 3 }),
+    }
+    const ctx = ctxFor(chat, { renderCheck })
+    const v1 = await raw(ctx, 'create_artifact', { type: 'html', name: 'Broken page', description: 'A page.', icon: 'page', content: fitted })
+    expect(v1.json.renderCheck).toContain('That update is the one fix pass')
+    const fix = await raw(ctx, 'update_artifact', { id: v1.json.id, base: 1, content: fitted.replace('Wide', 'Fitted'), changeNote: 'Fix' })
+    expect(fix.json.renderCheck).toContain('This version was your fix pass, so these are reported and not sent back')
+    const saved = await service.getVersion(workspace, v1.json.id, 1)
+    if ('error' in saved) throw new Error('unreadable')
+    // A console error is not something the person sees on the card
+    expect(saved.version.check?.left).toBeUndefined()
   })
 
   it('a model that cannot see images gets the lint list and no pictures', async () => {
@@ -1115,18 +1191,24 @@ describe('the render check of a visual artifact (ART-20)', () => {
     const saved = await service.getVersion(workspace, v1.json.id, 1)
     if ('error' in saved) throw new Error('unreadable')
     expect(saved.version.check?.lint?.map((finding) => finding.kind)).toEqual(['fetch'])
+    const firstPage = await readArtifactBuiltPage(workspace.rootPath, v1.json.id, 1)
 
-    // The fix in the same turn is the one pass: what it still finds is reported, not sent back
+    // The fix in the same turn is the one pass, folded into version 1: what it still finds is reported, not sent back
     const v2 = await raw(ctx, 'update_artifact', { id: v1.json.id, base: 1, content: tsx, changeNote: 'Keep the network out' })
-    expect(v2.json.check).toBe('Page contract check of version 2: no findings.')
+    expect(v2.json.version).toBe(1)
+    expect(v2.json.check).toBe('Page contract check of version 1: no findings.')
     expect(v2.json.renderCheck).toContain('This version was your fix pass, so these are reported and not sent back')
+    // Its built page follows the folded source: the same page the source builds into now
+    expect(await readArtifactBuiltPage(workspace.rootPath, v1.json.id, 1)).not.toBe(firstPage)
 
-    // Clean: the no-findings line says the buttons were clicked
-    const v3 = await raw(ctx, 'update_artifact', { id: v1.json.id, base: 2, content: tsx.replace("throw new Error('No archive')", 'return'), changeNote: 'Archive quietly' })
+    // Clean, in a later message: the no-findings line says the buttons were clicked
+    const next = ctxFor(later(), { renderCheck })
+    const v3 = await raw(next, 'update_artifact', { id: v1.json.id, base: 1, content: tsx.replace("throw new Error('No archive')", 'return'), changeNote: 'Archive quietly' })
+    expect(v3.json.version).toBe(2)
     expect(v3.json.renderCheck).toContain('an error as the app loaded or on a click (1 button clicked once each)')
 
     // A dialog in the app's own code refuses the write, as on a page
-    await expect(raw(ctx, 'update_artifact', { id: v1.json.id, base: 3, content: tsx.replace("throw new Error('No archive')", "confirm('Sure?')"), changeNote: 'Ask first' })).rejects.toThrow('the app calls confirm() on line 2')
-    expect((await service.listVersions(workspace, v1.json.id)).length).toBe(3)
+    await expect(raw(next, 'update_artifact', { id: v1.json.id, base: 2, content: tsx.replace("throw new Error('No archive')", "confirm('Sure?')"), changeNote: 'Ask first' })).rejects.toThrow('the app calls confirm() on line 2')
+    expect((await service.listVersions(workspace, v1.json.id)).length).toBe(2)
   }, 60_000)
 })

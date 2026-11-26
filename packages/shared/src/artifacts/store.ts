@@ -456,11 +456,27 @@ export interface UpdateArtifactInput {
   changeNote?: string;
   /** What the checks found for the new version (the page contract lint, ART-19). */
   check?: ArtifactVersionCheck;
+  /**
+   * Fold this write into the current version when that version is the same agent's write of the
+   * same turn (same session and turn id; no comment made on it): one message makes one version, so
+   * its fix passes and a deck written over several updates never show as versions 2 to 8. The
+   * version keeps its number and `createdAt`, gets the new content and check, and counts the write
+   * in `passes`. Otherwise (another author, turn or session) the next version is written as usual.
+   */
+  fold?: boolean;
+  /**
+   * The digest of the content the writer built on. A folded version keeps its number, so `base`
+   * alone cannot tell two writes on it apart: when the current version's digest is not this one,
+   * the write is refused as stale, as two writes on one base always were.
+   */
+  baseDigest?: string;
 }
 
 export interface ArtifactWriteResult {
   config: ArtifactConfig;
   version: ArtifactVersion;
+  /** The write replaced the current version's content instead of making the next version (`fold`). */
+  folded?: boolean;
 }
 
 /**
@@ -684,9 +700,65 @@ async function writeNextVersion(
   await writeVersionFolder(workspaceRootPath, config.id, version, content, options);
 
   const next: ArtifactConfig = { ...config, currentVersion: n, updatedAt: now };
+  // A new version has not been revised yet (`fold`)
+  delete next.currentRevisedAt;
   await writeConfig(workspaceRootPath, next, options);
   await pruneVersions(workspaceRootPath, next, Math.min(options.maxVersions ?? ARTIFACT_LIMITS.maxVersions, ARTIFACT_LIMITS.maxVersions));
   return { config: next, version };
+}
+
+/** Whether `update` folds into `latest`, the current version: the same agent's write in the same turn. */
+function foldsInto(config: ArtifactConfig, latest: ArtifactVersion | null, update: UpdateArtifactInput): latest is ArtifactVersion {
+  if (!update.fold || update.author !== 'agent' || !update.sessionId || !update.turnId) return false;
+  if (!latest || latest.n !== config.currentVersion || latest.author !== 'agent') return false;
+  if (latest.sessionId !== update.sessionId || latest.turnId !== update.turnId) return false;
+  // A comment pinned to this version (ART-40) was made on what it showed: keep that version as it is
+  const comments = Array.isArray(config.comments) ? config.comments : [];
+  return !comments.some((comment) => !!comment && typeof comment === 'object' && (comment as { version?: unknown }).version === latest.n);
+}
+
+/**
+ * Whether the person has unsaved edits made on version `n` (ART-39's `draft.json`, read here, not
+ * through drafts.ts, which imports this file): their editor holds that version's text, so it is
+ * kept and the write becomes the next version, which the editor shows as a conflict to merge.
+ */
+async function personEditsVersion(workspaceRootPath: string, id: string, n: number): Promise<boolean> {
+  try {
+    const draft: unknown = JSON.parse(await fs.readFile(nodePath.join(artifactPaths(workspaceRootPath, id).folder, 'draft.json'), 'utf8'));
+    return !!draft && typeof draft === 'object' && (draft as { base?: unknown }).base === n;
+  } catch {
+    return false;
+  }
+}
+
+/** Replaces version `latest.n`'s content and check in place (`fold`): its number and first time stay. */
+async function foldIntoVersion(
+  workspaceRootPath: string,
+  config: ArtifactConfig,
+  latest: ArtifactVersion,
+  content: string,
+  fields: { author: ArtifactAuthor; sessionId?: string; turnId?: string; changeNote?: string; check?: ArtifactVersionCheck },
+  options: StoreWriteOptions,
+): Promise<ArtifactWriteResult> {
+  const size = validateArtifactContentSize(content);
+  if (size) throw invalid([size]);
+  const now = options.now?.() ?? new Date().toISOString();
+  const version = makeVersion(latest.n, content, {
+    createdAt: latest.createdAt,
+    author: fields.author,
+    sessionId: fields.sessionId,
+    turnId: fields.turnId,
+    // The version's own note says what it is; a fix pass's note says only what the pass fixed
+    changeNote: latest.changeNote ?? fields.changeNote,
+    ...(fields.check ? { check: fields.check } : {}),
+  });
+  version.passes = (latest.passes ?? 0) + 1;
+  version.revisedAt = now;
+  // The folder is written whole again: the earlier write's render check pictures go with it
+  await writeVersionFolder(workspaceRootPath, config.id, version, content, options);
+  const next: ArtifactConfig = { ...config, updatedAt: now, currentRevisedAt: now };
+  await writeConfig(workspaceRootPath, next, options);
+  return { config: next, version, folded: true };
 }
 
 async function currentContent(workspaceRootPath: string, config: ArtifactConfig): Promise<{ version: ArtifactVersion; content: string }> {
@@ -700,6 +772,7 @@ async function currentContent(workspaceRootPath: string, config: ArtifactConfig)
  * artifact, so of two updates built on one version the second is refused
  * (`ArtifactStaleError`, with the current content). `edits` apply to the base
  * content, each `old` exactly once, or nothing is written (`ArtifactEditError`).
+ * With `fold`, the same agent's later write in its turn replaces the current version instead.
  */
 export async function updateArtifact(
   workspaceRootPath: string,
@@ -727,6 +800,10 @@ export async function updateArtifact(
       const current = await currentContent(workspaceRootPath, config);
       throw new ArtifactStaleError(update.base, current.version, current.content);
     }
+    if (update.baseDigest !== undefined) {
+      const current = await currentContent(workspaceRootPath, config);
+      if (current.version.digest !== update.baseDigest) throw new ArtifactStaleError(update.base, current.version, current.content);
+    }
 
     let content: string;
     if (update.edits !== undefined) {
@@ -738,13 +815,14 @@ export async function updateArtifact(
       content = update.content as string;
     }
 
-    return writeNextVersion(
-      workspaceRootPath,
-      config,
-      content,
-      { author: update.author, sessionId: update.sessionId, turnId: update.turnId, changeNote: update.changeNote, ...(update.check ? { check: update.check } : {}) },
-      options,
-    );
+    const fields = { author: update.author, sessionId: update.sessionId, turnId: update.turnId, changeNote: update.changeNote, ...(update.check ? { check: update.check } : {}) };
+    if (update.fold) {
+      const latest = await readVersionMeta(workspaceRootPath, id, config.currentVersion);
+      if (foldsInto(config, latest, update) && !(await personEditsVersion(workspaceRootPath, id, latest.n))) {
+        return foldIntoVersion(workspaceRootPath, config, latest, content, fields, options);
+      }
+    }
+    return writeNextVersion(workspaceRootPath, config, content, fields, options);
   });
 }
 
@@ -930,6 +1008,37 @@ export async function recordArtifactRenderCheck(
       render,
     };
     if (render.findings.length === 0) delete check.problems;
+    const next: ArtifactVersion = { ...meta, check };
+    await writeFileAtomic(paths.version(n).meta, JSON.stringify(next, null, 2));
+    return next;
+  });
+}
+
+/**
+ * Keeps on version `n` what the agent's passes left for the person to see (`ArtifactVersionCheck.left`:
+ * contrast, cut-off or overflowing text, `fix-passes.ts`), which its card shows. Written after each
+ * of the agent's writes, from that write's checks, so it always describes the content as it is now.
+ * An empty list removes it. A version no longer kept is left alone.
+ */
+export async function recordArtifactCheckLeft(
+  workspaceRootPath: string,
+  id: string,
+  n: number,
+  left: ReadonlyArray<{ kind: string; text: string }>,
+  now: () => string = () => new Date().toISOString(),
+): Promise<ArtifactVersion | null> {
+  const paths = artifactPaths(workspaceRootPath, id);
+  return serializeArtifactWrite(paths.folder, async () => {
+    const meta = await readVersionMeta(workspaceRootPath, id, n);
+    if (!meta) return null;
+    if (left.length === 0 && !meta.check?.left) return meta;
+    const check: ArtifactVersionCheck = { ...(meta.check ?? { ok: true, checkedAt: now() }) };
+    if (left.length > 0) {
+      check.left = left.map((finding) => ({ kind: finding.kind, text: finding.text }));
+      check.ok = false;
+    } else {
+      delete check.left;
+    }
     const next: ArtifactVersion = { ...meta, check };
     await writeFileAtomic(paths.version(n).meta, JSON.stringify(next, null, 2));
     return next;

@@ -17,7 +17,7 @@ import * as React from 'react'
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Copy, Download, FolderOpen, Maximize2, MoreHorizontal, Pencil, Pin, PinOff } from 'lucide-react'
+import { AlertTriangle, Copy, Download, FolderOpen, Maximize2, MoreHorizontal, Pencil, Pin, PinOff } from 'lucide-react'
 import type { ArtifactConfig, ArtifactVersion } from '@nexgile/core/types'
 import type { TurnArtifactCard } from '@nexgile/ui'
 import { artifactDownloadExtension, useArtifactRenderer } from '@nexgile/ui/artifacts/registry'
@@ -52,10 +52,10 @@ import { STYLED_EXPORT_MENU_PARTS, copyArtifactToClipboard } from './artifact-ex
 import type { ArtifactExportDestination } from '@nexgile/shared/artifacts/export-formats'
 import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
 import { isExportFormatAllowed } from '@nexgile/shared/artifacts/policy'
-import { artifactFileName } from './artifact-view-model'
+import { artifactFileName, cardLeftFindings } from './artifact-view-model'
 import { ArtifactPanelContext, openArtifact, openArtifactPage } from './artifact-open'
 
-/** The version a card shows, read once per artifact and version. */
+/** The version a card shows, read once per artifact and version, and again when a fix pass replaced it. */
 type CardContent =
   | { status: 'loading' }
   | { status: 'ready'; version: ArtifactVersion; content: string }
@@ -65,12 +65,25 @@ type CardContent =
 /** First lines a text preview keeps. */
 const PREVIEW_LINES = 8
 
-function useCardContent(workspaceId: string | null | undefined, id: string, version: number, deleted: boolean): CardContent {
+function useCardContent(workspaceId: string | null | undefined, id: string, version: number, deleted: boolean, revisedAt?: string | null): CardContent {
   const [state, setState] = React.useState<CardContent>({ status: 'loading' })
+  const shownKey = React.useRef<string | null>(null)
+  // What the agent's passes left is recorded just after the write: read the version again then
+  const [checked, setChecked] = React.useState(0)
+  React.useEffect(() => {
+    if (!workspaceId || deleted) return
+    const off = window.electronAPI.onArtifactsChanged((_ws, event) => {
+      if (event.id === id && event.version === version && event.change === 'checked') setChecked(n => n + 1)
+    })
+    return () => { if (typeof off === 'function') off() }
+  }, [workspaceId, id, version, deleted])
   React.useEffect(() => {
     if (!workspaceId || deleted) return
     let stale = false
-    setState({ status: 'loading' })
+    // A fix pass folded into the version: the old preview stays until the new one is read
+    const key = `${workspaceId}:${id}:${version}`
+    if (shownKey.current !== key) setState({ status: 'loading' })
+    shownKey.current = key
     window.electronAPI
       .getArtifactVersion(workspaceId, id, version)
       .then(result => {
@@ -84,7 +97,7 @@ function useCardContent(workspaceId: string | null | undefined, id: string, vers
     return () => {
       stale = true
     }
-  }, [workspaceId, id, version, deleted])
+  }, [workspaceId, id, version, deleted, revisedAt, checked])
   return state
 }
 
@@ -167,12 +180,14 @@ function WritingArtifactCard({ card }: { card: Extract<TurnArtifactCard, { kind:
 }
 
 function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, { kind: 'ref' }>; compact?: boolean }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   useArtifactTheme()
   const { activeWorkspaceId } = useAppShellContext()
   const config = useCardArtifact(activeWorkspaceId, card.id)
   const deleted = config === null
-  const shown = useCardContent(activeWorkspaceId, card.id, card.version, deleted)
+  // The card follows its version's fix passes, which replace it in place (`currentRevisedAt`)
+  const revisedAt = config && config.currentVersion === card.version ? config.currentRevisedAt ?? null : null
+  const shown = useCardContent(activeWorkspaceId, card.id, card.version, deleted, revisedAt)
   const gone = deleted || shown.status === 'gone'
   const unreadable = !gone && shown.status === 'unreadable'
 
@@ -182,6 +197,12 @@ function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, 
   const current = config?.currentVersion ?? card.version
   const newer = !gone && current > card.version ? current : null
   const content = shown.status === 'ready' ? shown.content : null
+  const left = gone ? null : cardLeftFindings(shown.status === 'ready' ? shown.version : null)
+  const leftText = left
+    ? t('artifacts.card.left', {
+        kinds: new Intl.ListFormat(i18n.language || 'en', { type: 'conjunction' }).format(left.labels.map(label => t(`artifacts.card.leftKind.${label}`))),
+      })
+    : null
 
   const versionText = gone
     ? t('artifacts.card.deleted')
@@ -304,6 +325,17 @@ function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, 
           {!compact && !gone && config?.description && (
             <div className="mt-0.5 truncate text-label-sm text-secondary" title={config.description} data-testid="artifact-card-description">
               {config.description}
+            </div>
+          )}
+          {leftText && left && (
+            <div
+              className="mt-0.5 flex min-w-0 items-center gap-1 text-label-sm text-warning"
+              title={left.lines.join('\n')}
+              data-testid="artifact-card-left"
+              data-left-kinds={left.labels.join(' ')}
+            >
+              <AlertTriangle className="size-3 shrink-0" aria-hidden />
+              <span className="truncate">{leftText}</span>
             </div>
           )}
         </div>

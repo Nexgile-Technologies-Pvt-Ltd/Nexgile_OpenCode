@@ -8,7 +8,8 @@
  * - The same page on a connection whose key the provider refuses: `failed`, with none of the
  *   provider's words and no key in the frame.
  * - An app saved with an error as it loads (ART-73, #315): the real model reads the render check and
- *   makes one fix pass, whose own check finds no runtime error, and stops there.
+ *   makes one fix pass, whose own check finds no runtime error, and stops there. The fix pass is in
+ *   the same turn, so it replaces version 1 (one message, one version: `passes: 1`).
  * - An app that imports a library the kit does not have (ART-67, #309): refused with nothing written,
  *   and the real model saves it again without that import.
  *
@@ -187,14 +188,16 @@ test.describe('artifact edge cases with a real model', () => {
       await openArtifactPage(window, made)
       await window.screenshot({ path: test.info().outputPath('order-total.png') })
 
-      expect(report[0]!.runtime, 'v1 stops with an error as it loads').toBe(true)
-      expect(report[0]!.content).toContain('total as unknown as string')
-      expect([...new Set(toolResults)].some(t => /Objects are not valid as a React child/.test(t)), 'the model read the error in words').toBe(true)
+      // The first write stopped with an error as it loaded: its check said so, in words
+      expect([...new Set(toolResults)].some(t => /Render check of version 1/.test(t) && /Objects are not valid as a React child/.test(t)), 'the model read the error in words').toBe(true)
       expect(toolResults.some(t => /Minified React error|error-decoder/.test(t)), 'no minified React text reached the model').toBe(false)
-      expect(report.length, 'one fix pass, then it stops').toBe(2)
-      expect(report[1]!.runtime, 'the fix pass draws').toBe(false)
+      // One fix pass in the same turn, folded into version 1, then it stops
+      expect(report.length, 'one version for the message').toBe(1)
+      expect(report[0]!.passes, 'one fix pass, then it stops').toBe(1)
+      expect(report[0]!.content).not.toContain('total as unknown as string')
+      expect(report[0]!.runtime, 'the fix pass draws').toBe(false)
       // `fixPass` is kept only on a fix pass that still has findings (render-check.ts); this one has none
-      expect(report[1]!.findings).toEqual([])
+      expect(report[0]!.findings).toEqual([])
 
       // 2. An import the kit does not have: refused with nothing written, then saved without it
       const AXIOS = "import axios from 'axios'; import { useEffect, useState } from 'react'; export default function App() { const [count, setCount] = useState(0); useEffect(() => { void axios }, []); return <main className=\"ui-container\"><h1 className=\"ui-h1\">Tap counter</h1><button className=\"ui-btn\" onClick={() => setCount(count + 1)}>Tapped {count}</button></main> }"
@@ -248,6 +251,7 @@ function versionsReport(ws: WorkspaceRef, id: string) {
     const findings = render?.findings ?? []
     return {
       n,
+      passes: version.meta.passes ?? 0,
       status: render?.status,
       fixPass: render?.fixPass ?? false,
       runtime: findings.some(f => f.kind === 'runtime'),

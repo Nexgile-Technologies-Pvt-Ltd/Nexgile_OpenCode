@@ -46,8 +46,9 @@ async function call(ctx: SessionToolContext, tool: string, args: Record<string, 
   return { isError: !!result.isError, text }
 }
 
+/** Made for an earlier message: Ask to change is the person's next one (`chat`'s turn). */
 async function create(type: string, content: string): Promise<string> {
-  const result = await call(ctxFor(chat), 'create_artifact', { type, name: `Sample ${type}`, description: 'A sample.', icon: 'doc', content })
+  const result = await call(ctxFor({ ...chat, turnId: 'msg-0' }), 'create_artifact', { type, name: `Sample ${type}`, description: 'A sample.', icon: 'doc', content })
   expect(result.isError).toBe(false)
   return (JSON.parse(result.text) as { id: string }).id
 }
@@ -120,8 +121,10 @@ describe('update_artifact under a selected heading', () => {
     await hold(id, { kind: 'text', text: 'Introduction' })
     const ctx = ctxFor(chat)
     expect((await call(ctx, 'update_artifact', { id, base: 1, edits: [{ old: 'Introduction', new: 'What is new' }], changeNote: 'a' })).isError).toBe(false)
+    // The request's second write folds into version 2 (one message, one version) and is held all the same
     expect((await call(ctx, 'update_artifact', { id, base: 2, edits: [{ old: 'What is new', new: 'What is new in 2.0' }], changeNote: 'b' })).isError).toBe(false)
-    const outside = await call(ctx, 'update_artifact', { id, base: 3, edits: [{ old: 'sign in', new: 'log in' }], changeNote: 'c' })
+    expect((await service.get(workspace, id))?.currentVersion).toBe(2)
+    const outside = await call(ctx, 'update_artifact', { id, base: 2, edits: [{ old: 'sign in', new: 'log in' }], changeNote: 'c' })
     expect(outside.isError).toBe(true)
     expect(await content(id)).toContain('## What is new in 2.0\n')
   })

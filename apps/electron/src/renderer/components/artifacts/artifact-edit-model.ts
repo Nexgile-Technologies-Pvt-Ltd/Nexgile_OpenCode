@@ -50,6 +50,8 @@ export interface ArtifactEdit {
   base: number
   /** The base version's text */
   baseText: string
+  /** Its digest: a save is refused as stale when the agent's fix pass replaced that text meanwhile */
+  baseDigest?: string
   /** The text the editor was given: the base's, a draft's or a merge's */
   start: string
   /** The text now */

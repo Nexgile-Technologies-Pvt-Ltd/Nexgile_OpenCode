@@ -20,6 +20,7 @@
 
 import type { CanvasElement, CanvasFrame, CompiledCanvas, ShapeElement, TextElement } from './canvas-spec'
 import { primaryFontName } from './canvas-spec'
+import { fixPassText, type ArtifactCheckPass } from '@nexgile/shared/artifacts/fix-passes'
 
 export type DesignRuleKind = 'safe-area' | 'text-size' | 'text-fit' | 'contrast' | 'fonts' | 'alt'
 
@@ -278,9 +279,16 @@ export function designCheckHeader(version: number): string {
 /**
  * The words the artifact tool adds to its result for version `version` of a design: the
  * frames it measured, or what breaks the rules and the one fix pass to make. The version is
- * saved either way; on the fix pass's own version the findings only stay (no second pass).
+ * saved either way. On the fix pass's own version (`pass` "fix") only contrast and cut-off text
+ * (`text-fit`) get one more pass; on a later one (or `fixPass`) the findings only stay.
  */
-export function designCheckText(version: number, canvas: CompiledCanvas, findings: readonly DesignRuleFinding[], options: { fixPass?: boolean } = {}): string {
+export function designCheckText(
+  version: number,
+  canvas: CompiledCanvas,
+  findings: readonly DesignRuleFinding[],
+  options: { fixPass?: boolean; pass?: ArtifactCheckPass } = {},
+): string {
+  const pass = options.pass ?? (options.fixPass ? 'last' : 'first')
   const frames = `${canvas.frames.length} frame${canvas.frames.length === 1 ? '' : 's'}`
   if (findings.length === 0) {
     const sizes = [...new Set(canvas.frames.map((f) => `${f.width}×${f.height}`))].join(', ')
@@ -289,8 +297,10 @@ export function designCheckText(version: number, canvas: CompiledCanvas, finding
   return [
     `${designCheckHeader(version)} ${frames}, ${findings.length} finding${findings.length === 1 ? '' : 's'}. Version ${version} is saved as it is; nothing was blocked.`,
     ...findings.map((f) => `- ${f.text}`),
-    options.fixPass
-      ? 'These findings stay on this fix pass: tell the person about them in one line instead of another update.'
-      : "Fix them in your next update of this design, in one pass, editing only the frames they name (by id), and keep what the person asked for in so many words.",
+    pass === 'first'
+      ? "Fix them in your next update of this design, in one pass, editing only the frames they name (by id), and keep what the person asked for in so many words."
+      : pass === 'fix' && findings.some((f) => f.kind === 'contrast' || f.kind === 'text-fit')
+        ? fixPassText(findings)
+        : "These findings stay on this fix pass: tell the person about them in one line instead of another update. Contrast or cut-off text left here is shown on the design's card.",
   ].join('\n')
 }

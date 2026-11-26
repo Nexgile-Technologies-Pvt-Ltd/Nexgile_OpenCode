@@ -20,6 +20,8 @@ export interface UseArtifactsResult {
 /** The list after `event`, or null when the event does not carry enough to patch it (re-read). */
 export function applyArtifactChange(list: ArtifactConfig[], event: ArtifactChangedEvent): ArtifactConfig[] | null {
   if (event.change === 'deleted') return list.filter(a => a.id !== event.id)
+  // A version's check was recorded: the record is as it was (cards and the viewer read the version)
+  if (event.change === 'checked') return list
   const next = event.artifact
   if (!next) return null
   const index = list.findIndex(a => a.id === next.id)

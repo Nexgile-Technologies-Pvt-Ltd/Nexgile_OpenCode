@@ -1,5 +1,6 @@
 import type { RenderCheckResult, RenderPicture } from "./types"
 import { RENDER_CHECK_WIDTHS } from "./types"
+import { passInstruction, type ArtifactCheckPass } from "../fix-passes"
 
 /**
  * The render check as a model reads it (ART-20, #253; the Coding Agent's AR-4
@@ -8,9 +9,10 @@ import { RENDER_CHECK_WIDTHS } from "./types"
  * and is told the pictures were not shown to it.
  *
  * `renderCheckText` is the line a create or update of an artifact returns: the
- * check of that version, and the one fix pass. A version written as that fix
- * is checked too, but its findings are reported, never sent back for another
- * pass, so the check never loops (scheduled runs included).
+ * check of that version, and the fix pass (`../fix-passes.ts`). A version
+ * written as that fix is checked too; only contrast or cut-off text it still
+ * has gets one more pass, and what the pass after it finds is reported, never
+ * sent back, so the check never loops (scheduled runs included).
  */
 
 function pictureName(picture: RenderPicture): string {
@@ -91,13 +93,15 @@ export function renderCheckSkippedText(version: number, why: RenderCheckSkip, de
 }
 
 /**
- * The result's words for a checked version: what the look found, and the one fix pass. `fixPass`:
- * this version is itself the fix, so its findings are reported and nothing more is asked.
+ * The result's words for a checked version: what the look found, and the fix pass. `pass` is which
+ * of the turn's writes of the artifact this version is (`checkPassOf`): the first is asked to fix
+ * everything once, the fix pass only its contrast or cut-off text, and a later one nothing.
+ * `fixPass` (the older flag) is a later pass.
  */
 export function renderCheckText(
 	version: number,
 	result: RenderCheckResult,
-	options: { seesImages: boolean; fixPass?: boolean },
+	options: { seesImages: boolean; fixPass?: boolean; pass?: ArtifactCheckPass },
 ): RenderCheckReport {
 	const report = renderCheckReport(result, { seesImages: options.seesImages })
 	const head = `${renderCheckHeader(version)} (drawn at ${widthsLine()}, light and dark):`
@@ -106,15 +110,7 @@ export function renderCheckText(
 		count === 0
 			? "no findings."
 			: `${count} ${count === 1 ? "finding" : "findings"}. Version ${version} is saved as it is.`
-	const next =
-		count === 0
-			? []
-			: options.fixPass
-				? [
-						"This version was your fix pass, so these are reported and not sent back: say in your reply what is left, and never update the artifact again only for them.",
-					]
-				: [
-						"Fix them in one update of this artifact, and keep what the person asked for in so many words. That update is the one fix pass: it is checked too, but whatever it still finds is only reported. Never update the artifact again only to look at it.",
-					]
-	return { text: [`${head} ${verdict}`, report.text, ...next].join("\n"), images: report.images }
+	const pass = options.pass ?? (options.fixPass ? "last" : "first")
+	const next = passInstruction(pass, result.findings)
+	return { text: [`${head} ${verdict}`, report.text, ...(next ? [next] : [])].join("\n"), images: report.images }
 }

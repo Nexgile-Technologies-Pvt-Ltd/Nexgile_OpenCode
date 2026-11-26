@@ -32,7 +32,7 @@ export function LiveArtifactGalleryCard({ workspaceId, artifact, onOpen, classNa
       .then(result => { if (!stale && !('error' in result)) setContent(result.content) })
       .catch(() => {})
     return () => { stale = true }
-  }, [workspaceId, artifact.id, artifact.currentVersion, kind])
+  }, [workspaceId, artifact.id, artifact.currentVersion, artifact.currentRevisedAt, kind])
 
   React.useEffect(() => {
     if (kind !== 'thumbnail') return

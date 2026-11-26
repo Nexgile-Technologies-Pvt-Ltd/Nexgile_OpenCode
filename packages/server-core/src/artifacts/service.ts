@@ -562,11 +562,14 @@ export class ArtifactService {
     return { config: written.config, version: written.version.n, created: true };
   }
 
-  /** Writes the next version: whole `content` or `edits` against `base`. Refused with `stale_base` when `base` is not current. */
+  /**
+   * Writes the next version: whole `content` or `edits` against `base`. Refused with `stale_base` when `base` is not current.
+   * `fold` (the agent's tools): a later write of the same agent turn replaces its version instead (`updateArtifact`).
+   */
   async update(
     workspace: ArtifactWorkspace,
     id: string,
-    input: { base: number; content?: string; edits?: readonly ArtifactTextEdit[]; changeNote?: string; check?: ArtifactVersionCheck; shippedPage?: ShippedAppPage },
+    input: { base: number; content?: string; edits?: readonly ArtifactTextEdit[]; changeNote?: string; check?: ArtifactVersionCheck; shippedPage?: ShippedAppPage; fold?: boolean; baseDigest?: string },
     writer: ArtifactWriter,
   ): Promise<ArtifactWriteResult & { shippedPage?: ShippedAppPageOutcome }> {
     assertArtifactId(id);
@@ -595,6 +598,8 @@ export class ArtifactService {
       turnId: writer.facts?.turnId || undefined,
       changeNote: input.changeNote,
       ...(input.check ? { check: input.check } : {}),
+      ...(input.fold && writer.kind === 'agent' ? { fold: true } : {}),
+      ...(input.baseDigest !== undefined ? { baseDigest: input.baseDigest } : {}),
     }, this.storeOptions());
     if (built) await writeArtifactBuiltPage(workspace.rootPath, id, written.version.n, built.html);
     this.emit(workspace.id, id, written.version.n, 'updated', written.config);
@@ -875,6 +880,11 @@ export class ArtifactService {
   private async copyBuiltPage(workspace: ArtifactWorkspace, fromId: string, fromN: number, toId: string, toN: number): Promise<void> {
     const html = await readArtifactBuiltPage(workspace.rootPath, fromId, fromN);
     if (html !== null) await writeArtifactBuiltPage(workspace.rootPath, toId, toN, html).catch(() => undefined);
+  }
+
+  /** Tells open views and cards that version `version`'s check now says what the agent's passes left (`check.left`). */
+  notifyChecked(workspace: ArtifactWorkspace, id: string, version: number): void {
+    this.emit(workspace.id, id, version, 'checked');
   }
 
   /** Tells open views an html or data artifact's live data changed (write_artifact_data); no new version. */

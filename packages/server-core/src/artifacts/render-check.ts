@@ -8,8 +8,9 @@
  * (`recordArtifactRenderCheck`: the Checks tab shows them) and go back in the tool's result: the
  * findings for every model, the pictures only for one that sees images.
  *
- * One look per version, and one fix pass: a version the agent writes as that fix is checked too,
- * but its findings are only reported (`renderCheckText` with `fixPass`), so the check never loops.
+ * One look per write, and the fix passes of `@nexgile/shared/artifacts/fix-passes`: the first write's
+ * findings go back once; the fix pass is checked too, and only its contrast or cut-off text gets one
+ * more pass; what the pass after that finds is only reported, so the check never loops.
  * With the check off (Settings → Artifacts, or the organisation's `artifacts.renderCheck`), with no
  * host drawing, or when the drawing fails, the version is saved and the result says "not checked".
  */
@@ -22,6 +23,7 @@ import {
   type RenderFinding,
   type RenderCheckSkip,
 } from '@nexgile/shared/artifacts/render-check'
+import type { ArtifactCheckPass } from '@nexgile/shared/artifacts/fix-passes'
 import { recordArtifactRenderCheck } from '@nexgile/shared/artifacts/store'
 
 /** The types the render check draws: everything the viewer draws as a picture (not doc or code). */
@@ -69,8 +71,10 @@ export interface VersionRenderCheckInput {
   enabled: boolean
   /** The session's model sees images (absent: unknown, so it gets them). */
   seesImages?: boolean
-  /** This version is the agent's one fix pass. */
+  /** This version is the agent's one fix pass (a later pass); `pass` says which, and wins. */
   fixPass?: boolean
+  /** Which of the turn's writes of the artifact this is (`checkPassOf`). */
+  pass?: ArtifactCheckPass
   /** For tests; else the installed checker. */
   checker?: ArtifactRenderChecker | null
   /**
@@ -83,6 +87,8 @@ export interface VersionRenderCheckInput {
 export interface VersionRenderCheckOutcome {
   /** The result's line(s). */
   text: string
+  /** What the drawing found (empty when it was not drawn). */
+  findings: readonly RenderFinding[]
   images: Array<{ data: string; mimeType: string }>
   record: ArtifactRenderCheck
 }
@@ -103,7 +109,7 @@ export async function runVersionRenderCheck(input: VersionRenderCheckInput): Pro
       ...(detail ? { detail } : {}),
     }
     await recordArtifactRenderCheck(input.workspaceRootPath, input.id, input.version, record).catch(() => null)
-    return { text: renderCheckSkippedText(input.version, why, detail), images: [], record }
+    return { text: renderCheckSkippedText(input.version, why, detail), findings: [], images: [], record }
   }
 
   if (!input.enabled) return skipped('off')
@@ -116,6 +122,7 @@ export async function runVersionRenderCheck(input: VersionRenderCheckInput): Pro
     return skipped('failed', error instanceof Error ? error.message.split('\n')[0] : String(error))
   }
   if (input.extraFindings?.length) result = { ...result, findings: [...result.findings, ...input.extraFindings] }
+  const pass: ArtifactCheckPass = input.pass ?? (input.fixPass ? 'last' : 'first')
 
   const record: ArtifactRenderCheck = {
     status: 'checked',
@@ -129,7 +136,7 @@ export async function runVersionRenderCheck(input: VersionRenderCheckInput): Pro
       height: picture.height,
       pageHeight: picture.pageHeight,
     })),
-    ...(input.fixPass && result.findings.length > 0 ? { fixPass: true } : {}),
+    ...(pass !== 'first' && result.findings.length > 0 ? { fixPass: true } : {}),
   }
   await recordArtifactRenderCheck(
     input.workspaceRootPath,
@@ -138,6 +145,6 @@ export async function runVersionRenderCheck(input: VersionRenderCheckInput): Pro
     record,
     result.pictures.map((picture) => ({ file: pictureFile(picture.width, picture.theme), bytes: Buffer.from(picture.data, 'base64') })),
   ).catch(() => null)
-  const report = renderCheckText(input.version, result, { seesImages: input.seesImages !== false, fixPass: input.fixPass })
-  return { text: report.text, images: report.images, record }
+  const report = renderCheckText(input.version, result, { seesImages: input.seesImages !== false, pass })
+  return { text: report.text, findings: result.findings, images: report.images, record }
 }

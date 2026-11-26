@@ -2,7 +2,8 @@
  * ART-20 (#253): the render check, the agent's one look at an artifact before it replies.
  *
  * - A page 600 px wide is drawn at 390 and 1280 px, light and dark; the overflow at 390 px comes
- *   back naming the element, the agent's fix makes v2 with no finding, and nothing asks for a third.
+ *   back naming the element, the agent's fix in the same turn is folded into version 1 (one message,
+ *   one version) with no finding, and nothing asks for a third.
  * - Grey-on-grey text that reads in light is a contrast finding in dark only.
  * - The check makes no network request: a picture from a local server is a blocked load, and the
  *   server is never asked.
@@ -10,7 +11,7 @@
  * - With the check off in Settings, the result says "not checked" and the version is saved.
  * - The viewer's Checks tab shows the four pictures and the findings (screenshots, light and dark).
  * - ART-57 (#294): a plain page (the browser's font, one size, no surface, all grey) gets the design
- *   findings; its fix pass, a page made from an ART-53 template, gets none. Each of the eighteen
+ *   findings; its fix pass, a page made from an ART-53 template and folded into version 1, gets none. Each of the eighteen
  *   templates, made with create_artifact, gets no design finding from the real render check.
  *
  * Set ART20_SHOTS to a folder to keep screenshots.
@@ -190,15 +191,17 @@ test('ART-20: each visual artifact is drawn at 390 and 1280 px in light and dark
   expect(results[0]).not.toContain('Overflow at 1280 px')
   expect(results[0]).toContain('That update is the one fix pass')
   expect(results[0]).toContain('Your model cannot see images: the 4 pictures were not shown to you')
-  expect(results[1]).toContain('Render check of version 2 (drawn at 390 and 1280 px, light and dark): no findings.')
+  // The fix pass of the same turn replaced version 1: the person gets one version for the message
+  expect(results[1]).toContain('Render check of version 1 (drawn at 390 and 1280 px, light and dark): no findings.')
+  expect(results[1]).toContain('the person gets version 1 for this message')
   expect(withPictures).toEqual([0, 0])
   const wide = await byName('Release plan page')
-  expect(wide.currentVersion).toBe(2)
+  expect(wide.currentVersion).toBe(1)
   const v1 = await record(wide.id, 1)
   expect(v1?.status).toBe('checked')
-  expect(v1?.findings.map(f => f.kind)).toContain('overflow')
+  expect(v1?.findings).toEqual([])
   expect(v1?.pictures.map(p => `${p.width}-${p.theme}`)).toEqual(['390-light', '390-dark', '1280-light', '1280-dark'])
-  expect((await record(wide.id, 2))?.findings).toEqual([])
+  expect((await call<Array<{ n: number; passes?: number }>>(window, 'listArtifactVersions', ws, wide.id)).map(v => [v.n, v.passes])).toEqual([[1, 1]])
 
   // 2. Grey on grey: reads in light, a contrast finding in dark only
   results = await ask(window, 'RC_DARK', 'Make the release notes page')
@@ -251,19 +254,16 @@ test('ART-20: each visual artifact is drawn at 390 and 1280 px in light and dark
   expect(results[0]).toContain('The pictures are attached after this text, in this order: 1. 390 px, light; 2. 390 px, dark; 3. 1280 px, light; 4. 1280 px, dark.')
   expect(withPictures.slice(seenFrom)).toEqual([4])
 
-  // 7. The Checks tab of v1 shows the four pictures and the overflow
-  await go(window, `artifacts/${wide.id}`)
-  await expect(viewer(window).getByTestId('artifact-version-label')).toHaveText('v2 of 2')
-  await viewer(window).getByRole('tab', { name: 'History' }).click()
-  await window.locator('[data-testid="artifact-history-row"][data-version="1"]').getByTestId('artifact-history-open').click()
-  await expect(viewer(window).getByTestId('artifact-version-label')).toHaveText('v1 of 2')
+  // 7. The Checks tab shows the four pictures and the finding left on the version (the dark page's contrast)
+  await go(window, `artifacts/${(await byName('Release notes page')).id}`)
+  await expect(viewer(window).getByTestId('artifact-version-label')).toHaveText('v1 of 1')
   await viewer(window).getByRole('tab', { name: 'Checks' }).click()
   const render = window.getByTestId('artifact-checks-render')
   await expect(render).toHaveAttribute('data-status', 'checked')
   const pictures = window.getByTestId('artifact-check-picture')
   await expect(pictures).toHaveCount(4)
   for (let i = 0; i < 4; i++) await expect(pictures.nth(i)).toHaveAttribute('data-loaded', 'true')
-  await expect(render.locator('[data-testid="artifact-check-finding"][data-kind="overflow"]')).toContainText('div.wide')
+  await expect(render.locator('[data-testid="artifact-check-finding"][data-kind="contrast"]').first()).toContainText('Small print about the release')
   await shot(window, 'art20-checks-v1-light')
   let violations = await scanAccessibility(window, '[data-testid="artifact-checks"]')
   expect(violations, formatViolations(violations)).toEqual([])
@@ -299,14 +299,15 @@ test('ART-57: a plain page gets the design findings, and its fix pass from a tem
   expect(results).toHaveLength(2)
   for (const finding of ['Plain type:', 'Flat type:', 'Flat page:', 'Monotone:', 'Long lines:']) expect(results[0]).toContain(finding)
   expect(results[0]).toContain('kit:styles/<style>.css')
-  expect(results[1]).toContain('Render check of version 2')
+  // The fix pass of the same turn is folded into version 1
+  expect(results[1]).toContain('Render check of version 1')
   expect(results[1]).not.toMatch(DESIGN_FINDING)
   // The finding never blocks the save: version 1 is saved with them
   expect(results[0]).toMatch(/"version": 1/)
 
   const made = (await call<Listed[]>(window, 'listArtifacts', ws)).find(a => a.name === 'Quarter summary page')!
-  expect((await record(made.id, 1))?.findings.filter(f => f.kind === 'design').length).toBe(5)
-  expect((await record(made.id, 2))?.findings.filter(f => f.kind === 'design')).toEqual([])
+  expect(made.currentVersion).toBe(1)
+  expect((await record(made.id, 1))?.findings.filter(f => f.kind === 'design')).toEqual([])
 
   // Cards that touch, on an otherwise designed page: Cramped and nothing else of the design kind
   const cramped = await ask(window, 'RC_CRAMPED', 'Make a regions page')
@@ -314,29 +315,23 @@ test('ART-57: a plain page gets the design findings, and its fix pass from a tem
   expect(cramped[0]).toMatch(/Cramped: section#first-card(\.ui-card)? and section#second-card/)
   expect(cramped[0]!.replace(/Cramped:/, '')).not.toMatch(DESIGN_FINDING)
 
-  // The viewer's Checks tab lists the design findings of v1, and none for v2
+  // The viewer's Checks tab has no design finding for the folded version 1, and lists Cramped for the regions page
   await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.setSize(1440, 900) })
   await go(window, `artifacts/${made.id}`)
-  await expect(viewer(window).getByTestId('artifact-version-label')).toHaveText('v2 of 2')
+  await expect(viewer(window).getByTestId('artifact-version-label')).toHaveText('v1 of 1')
   await viewer(window).getByRole('tab', { name: 'Checks' }).click()
   const render = window.getByTestId('artifact-checks-render')
   await expect(render).toHaveAttribute('data-status', 'checked')
   await expect(render.locator('[data-testid="artifact-check-finding"][data-kind="design"]')).toHaveCount(0)
-  await shot(window, 'art57-checks-v2-template')
-  await viewer(window).getByRole('tab', { name: 'History' }).click()
-  await window.locator('[data-testid="artifact-history-row"][data-version="1"]').getByTestId('artifact-history-open').click()
-  await expect(viewer(window).getByTestId('artifact-version-label')).toHaveText('v1 of 2')
-  await viewer(window).getByRole('tab', { name: 'Checks' }).click()
-  await expect(render.locator('[data-testid="artifact-check-finding"][data-kind="design"]')).toHaveCount(5)
-  await expect(render.locator('[data-testid="artifact-check-finding"][data-kind="design"]').first()).toContainText('Plain type')
-  await shot(window, 'art57-checks-v1-plain')
-  await viewer(window).getByRole('tab', { name: 'Preview' }).click()
-  await shot(window, 'art57-v1-plain-page')
-  await viewer(window).getByRole('tab', { name: 'History' }).click()
-  await window.locator('[data-testid="artifact-history-row"][data-version="2"]').getByTestId('artifact-history-open').click()
+  await shot(window, 'art57-checks-v1-template')
   await viewer(window).getByRole('tab', { name: 'Preview' }).click()
   await window.waitForTimeout(1500)
-  await shot(window, 'art57-v2-template-page')
+  await shot(window, 'art57-v1-template-page')
+  await go(window, `artifacts/${(await call<Listed[]>(window, 'listArtifacts', ws)).find(a => a.name === 'Regions page')!.id}`)
+  await viewer(window).getByRole('tab', { name: 'Checks' }).click()
+  await expect(render.locator('[data-testid="artifact-check-finding"][data-kind="design"]')).toHaveCount(1)
+  await expect(render.locator('[data-testid="artifact-check-finding"][data-kind="design"]').first()).toContainText('Cramped')
+  await shot(window, 'art57-checks-cramped')
   expect(running.pageErrors).toEqual([])
 })
 

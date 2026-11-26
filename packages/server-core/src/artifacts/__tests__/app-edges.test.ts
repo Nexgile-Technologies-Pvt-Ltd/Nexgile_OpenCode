@@ -260,9 +260,17 @@ describe('update_artifact of an app', () => {
   }, 60_000)
   it('a style change through an edit rebuilds the page with the new style', async () => {
     const { id } = await made()
-    const r = await call(ctxFor(), 'update_artifact', { id, base: 1, changeNote: 'Edit.', content: `// @style midnight\n${COUNTER}` })
+    // A later message's change: a version of its own, built again
+    const r = await call(ctxFor({ facts: () => ({ ...chat, turnId: 'msg-2' }) }), 'update_artifact', { id, base: 1, changeNote: 'Edit.', content: `// @style midnight\n${COUNTER}` })
     expect(r.isError, r.text).toBe(false)
     expect(await readArtifactBuiltPage(workspace.rootPath, id, 2)).toContain('kit:styles/midnight.css')
+  }, 60_000)
+  it('the same message\'s style change folds into its version, and the built page follows it', async () => {
+    const { id } = await made()
+    const r = await call(ctxFor(), 'update_artifact', { id, base: 1, changeNote: 'Edit.', content: `// @style midnight\n${COUNTER}` })
+    expect(r.isError, r.text).toBe(false)
+    expect(JSON.parse(r.text).version).toBe(1)
+    expect(await readArtifactBuiltPage(workspace.rootPath, id, 1)).toContain('kit:styles/midnight.css')
   }, 60_000)
 })
 

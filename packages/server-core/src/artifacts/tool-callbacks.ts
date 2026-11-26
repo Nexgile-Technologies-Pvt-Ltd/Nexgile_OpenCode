@@ -30,7 +30,8 @@ import type {
   UpdateArtifactToolInput,
 } from '@nexgile/session-tools-core'
 import type { ArtifactsPolicyState } from '@nexgile/shared/artifacts/policy'
-import { ArtifactStaleError, applyTextEdits, artifactPaths, readArtifactPageContent, setArtifactVersionReference } from '@nexgile/shared/artifacts/store'
+import { ArtifactStaleError, applyTextEdits, artifactPaths, readArtifactPageContent, recordArtifactCheckLeft, setArtifactVersionReference } from '@nexgile/shared/artifacts/store'
+import { checkPassOf, foldedVersionNote, stickyFindings, type ArtifactCheckPass } from '@nexgile/shared/artifacts/fix-passes'
 import { validateArtifactContent } from '@nexgile/shared/artifacts/content-checks'
 import { isPageType } from '@nexgile/shared/artifacts/page-types'
 import { appBuildErrorText, buildAppArtifact } from './app-build'
@@ -285,11 +286,11 @@ function slideEdits(content: string, edits: readonly { old: string; new: string;
  * The deck check (ART-33) of a `slides` version: the deck rules' findings as the result's `check`,
  * or null for a deck that is not canvas JSON (a Markdown deck) or does not compile.
  */
-export function deckCheck(type: string, version: number, content: string): string | null {
+export function deckCheck(type: string, version: number, content: string, pass: ArtifactCheckPass = 'first'): string | null {
   if (type !== 'slides') return null
   try {
     const spec = JSON.parse(content)
-    return deckCheckText(version, checkDeck(spec, compileCanvasSpec(spec, 'slides')))
+    return deckCheckText(version, checkDeck(spec, compileCanvasSpec(spec, 'slides')), { pass })
   } catch {
     return null
   }
@@ -302,17 +303,40 @@ export function deckCheck(type: string, version: number, content: string): strin
  * drawn on the app's light or dark canvas, so it is measured on both and each finding named once.
  * On the one fix pass (`fixPass`) the findings are only reported.
  */
-export function designCheck(type: string, version: number, content: string, fixPass = false): string | null {
+export function designCheck(type: string, version: number, content: string, pass: ArtifactCheckPass | boolean = 'first'): string | null {
   if (type !== 'design') return null
   try {
     const spec = JSON.parse(content)
     const light = compileCanvasSpec(spec, 'design', undefined, { defaultTheme: CANVAS_THEMES.light! })
-    const dark = compileCanvasSpec(spec, 'design', undefined, { defaultTheme: CANVAS_THEMES.dark! })
-    const seen = new Set<string>()
-    const findings = [...measureDesignCanvas(light), ...measureDesignCanvas(dark)].filter((finding) => !seen.has(finding.text) && !!seen.add(finding.text))
-    return designCheckText(version, light, findings, { fixPass })
+    return designCheckText(version, light, designRuleFindings(spec), { pass: typeof pass === 'boolean' ? (pass ? 'last' : 'first') : pass })
   } catch {
     return null
+  }
+}
+
+/** A design's rule findings, measured on the app's light and dark canvas, each line once (ART-42). */
+function designRuleFindings(spec: unknown) {
+  const light = compileCanvasSpec(spec, 'design', undefined, { defaultTheme: CANVAS_THEMES.light! })
+  const dark = compileCanvasSpec(spec, 'design', undefined, { defaultTheme: CANVAS_THEMES.dark! })
+  const seen = new Set<string>()
+  return [...measureDesignCanvas(light), ...measureDesignCanvas(dark)].filter((finding) => !seen.has(finding.text) && !!seen.add(finding.text))
+}
+
+/**
+ * The deck and design rules' findings of a version as kinds and lines, for what the passes left
+ * (`fix-passes.ts`): a deck's contrast, a design's contrast and cut-off text. None for other types.
+ */
+export function ruleFindings(type: string, content: string): Array<{ kind: string; text: string }> {
+  if (type !== 'slides' && type !== 'design') return []
+  try {
+    const spec = JSON.parse(content)
+    if (type === 'design') return designRuleFindings(spec).map((finding) => ({ kind: finding.kind, text: finding.text }))
+    return checkDeck(spec, compileCanvasSpec(spec, 'slides')).findings.map((finding) => ({
+      kind: finding.rule,
+      text: `${finding.slideId ? `${finding.slideId}: ` : ''}${finding.message}`,
+    }))
+  } catch {
+    return []
   }
 }
 
@@ -444,12 +468,35 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
     return { check: contractCheckText(version, versionCheck.lint as Parameters<typeof contractCheckText>[1], { fixPass }) }
   }
 
-  /** The agent already wrote a version of this artifact in this turn: the next one is the one fix pass. */
-  async function wroteThisTurn(id: string): Promise<boolean> {
+  /**
+   * Which of this turn's writes of the artifact the next one is (`checkPassOf`): the agent's earlier
+   * writes in this turn, each version it wrote plus the writes folded into it (`passes`).
+   */
+  async function passThisTurn(id: string): Promise<ArtifactCheckPass> {
     const turnId = deps.facts().turnId
-    if (!turnId) return false
+    if (!turnId) return 'first'
     const versions = await service.listVersions(deps.workspace, id)
-    return versions.some((v) => v.author === 'agent' && v.turnId === turnId)
+    const writes = versions
+      .filter((v) => v.author === 'agent' && v.turnId === turnId)
+      .reduce((sum, v) => sum + 1 + (v.passes ?? 0), 0)
+    return checkPassOf(writes)
+  }
+
+  /**
+   * Keeps on the version what the person would see wrong and the passes left (contrast, cut-off or
+   * overflowing text from the render check and the deck and design rules): the card shows it.
+   */
+  async function keepWhatIsLeft(config: ArtifactConfig, version: number, content: string | undefined, rendered: readonly { kind: string; text: string }[]): Promise<void> {
+    if (!RENDER_CHECKED_TYPES.has(config.type)) return
+    let text = content
+    if (text === undefined && (config.type === 'slides' || config.type === 'design')) {
+      const saved = await service.getVersion(deps.workspace, config.id, version)
+      text = 'content' in saved ? saved.content : undefined
+    }
+    const left = stickyFindings([...rendered, ...(text !== undefined ? ruleFindings(config.type, text) : [])])
+    const recorded = await recordArtifactCheckLeft(deps.workspace.rootPath, config.id, version, left).catch(() => null)
+    // Recorded after the write was pushed: the card and the viewer read the version again
+    if (recorded && left.length > 0) service.notifyChecked(deps.workspace, config.id, version)
   }
 
   /**
@@ -460,20 +507,31 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
     config: ArtifactConfig,
     version: number,
     content: string | undefined,
-    fixPass: boolean,
+    pass: ArtifactCheckPass,
   ): Promise<{ renderCheck?: string; images?: Array<{ data: string; mimeType: string }> }> {
+    const seen = await lookOnce(config, version, content, pass)
+    await keepWhatIsLeft(config, version, content, seen.findings)
+    return { ...(seen.renderCheck ? { renderCheck: seen.renderCheck } : {}), ...(seen.images ? { images: seen.images } : {}) }
+  }
+
+  async function lookOnce(
+    config: ArtifactConfig,
+    version: number,
+    content: string | undefined,
+    pass: ArtifactCheckPass,
+  ): Promise<{ renderCheck?: string; images?: Array<{ data: string; mimeType: string }>; findings: readonly { kind: string; text: string }[] }> {
     const options = deps.renderCheck
-    if (!options || !RENDER_CHECKED_TYPES.has(config.type)) return {}
+    if (!options || !RENDER_CHECKED_TYPES.has(config.type)) return { findings: [] }
     let text = content
     if (text === undefined) {
       const saved = await service.getVersion(deps.workspace, config.id, version)
-      if ('error' in saved) return {}
+      if ('error' in saved) return { findings: [] }
       text = saved.content
     }
     // ART-65: an app is drawn from its built page; a version with none has nothing to look at yet
     if (config.type === 'app') {
       const page = await readArtifactPageContent(deps.workspace.rootPath, config, { n: version, content: text }).catch(() => null)
-      if (page === null) return {}
+      if (page === null) return { findings: [] }
       text = page
     }
     // ART-32: colours outside the design system in force, read from the content
@@ -487,11 +545,11 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       content: text,
       enabled: options.enabled(),
       seesImages: options.seesImages?.(),
-      fixPass,
+      pass,
       ...(options.checker !== undefined ? { checker: options.checker } : {}),
       ...(offSystem ? { extraFindings: [offSystem] } : {}),
     })
-    return { renderCheck: outcome.text, ...(outcome.images.length > 0 ? { images: outcome.images } : {}) }
+    return { renderCheck: outcome.text, findings: outcome.findings, ...(outcome.images.length > 0 ? { images: outcome.images } : {}) }
   }
 
   /**
@@ -576,12 +634,19 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
         dashboardCheck(written.config.type, written.config.name, written.version.n, content, deps.requestText?.()) ??
         deckCheck(written.config.type, written.version.n, content) ??
         designCheck(written.config.type, written.version.n, content)
-      const seen = await look(written.config, written.version.n, content, false)
+      const seen = await look(written.config, written.version.n, content, 'first')
       return advice ? { ...result, check: advice, ...seen } : { ...result, ...lintText(written.version.n, versionCheck), ...seen }
     },
 
     async update(input: UpdateArtifactToolInput) {
       try {
+        // First, before any other wait: what the base holds now. A later write of this turn folds
+        // into its version and keeps its number, so a write that started on the same base meanwhile
+        // is told apart by this digest and comes back as stale_base (`updateArtifact`'s `baseDigest`)
+        const baseDigest = await service
+          .getVersion(deps.workspace, input.id, input.base)
+          .then((read) => ('content' in read ? read.version.digest : undefined))
+          .catch(() => undefined)
         const current = await service.get(deps.workspace, input.id)
         // A sheet's edits address cells (ART-43), a design's target frames by id (ART-42): applied
         // to the base version here and written as its content on that base, so the version changes
@@ -611,25 +676,26 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
           }
           await check(current.type, applied.content)
           const guarded = await guardSelection(current, input.base, applied.content)
-          const structuredFixPass = RENDER_CHECKED_TYPES.has(current.type) && !!deps.renderCheck ? await wroteThisTurn(input.id) : false
+          const structuredPass = await passThisTurn(input.id)
           const written = await service.update(
             deps.workspace,
             input.id,
-            { base: input.base, content: applied.content, changeNote: input.changeNote },
+            { base: input.base, content: applied.content, changeNote: input.changeNote, fold: true, ...(baseDigest ? { baseDigest } : {}) },
             { kind: 'agent', facts: deps.facts() },
           )
           guarded?.(written.version.n)
           const answered = await answerComments(written.config.id, written.version.n, input.unanswered)
-          const structuredSeen = await look(written.config, written.version.n, applied.content, structuredFixPass)
+          const structuredSeen = await look(written.config, written.version.n, applied.content, structuredPass)
           const structuredCheck =
-            deckCheck(written.config.type, written.version.n, applied.content) ??
-            designCheck(written.config.type, written.version.n, applied.content, structuredFixPass)
+            deckCheck(written.config.type, written.version.n, applied.content, structuredPass) ??
+            designCheck(written.config.type, written.version.n, applied.content, structuredPass)
           return {
             id: written.config.id,
             version: written.version.n,
             type: written.config.type,
             name: written.config.name,
             action: 'updated' as const,
+            ...(written.folded ? { versionNote: foldedVersionNote(written.version.n) } : {}),
             ...answered,
             ...(structuredCheck ? { check: structuredCheck } : {}),
             ...structuredSeen,
@@ -637,7 +703,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
         }
         let guarded: ((version: number) => void) | null = null
         let versionCheck: ArtifactVersionCheck | undefined
-        let fixPass = false
+        let pass: ArtifactCheckPass = 'first'
         let deckNote: string | undefined
         if (current) {
           assertMayChange(current)
@@ -662,10 +728,8 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
             // ART-49: edits held to a selected part (the content path is checked above)
             if (input.content === undefined) guarded = await guardSelection(current, input.base, next)
           }
-          if (versionCheck || (deps.renderCheck && RENDER_CHECKED_TYPES.has(current.type))) {
-            // The agent already wrote a version of this artifact in this turn: this update is the one fix pass
-            fixPass = await wroteThisTurn(input.id)
-          }
+          // The agent already wrote this artifact in this turn: this update is a fix pass (`fix-passes.ts`)
+          pass = await passThisTurn(input.id)
         }
         const written = await service.update(
           deps.workspace,
@@ -676,6 +740,8 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
             ...(input.edits !== undefined ? { edits: input.edits } : {}),
             changeNote: input.changeNote,
             ...(versionCheck ? { check: versionCheck } : {}),
+            fold: true,
+            ...(baseDigest ? { baseDigest } : {}),
           },
           { kind: 'agent', facts: deps.facts() },
         )
@@ -687,19 +753,20 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
           type: written.config.type,
           name: written.config.name,
           action: 'updated' as const,
+          ...(written.folded ? { versionNote: foldedVersionNote(written.version.n) } : {}),
           ...answered,
           ...(deckNote ? { designSystem: deckNote } : {}),
         }
-        const seen = await look(written.config, written.version.n, undefined, fixPass)
+        const seen = await look(written.config, written.version.n, undefined, pass)
         // The contract lint's words, for html and app (ART-73) alike (see `lint`)
-        if (isPageType(written.config.type)) return { ...result, ...lintText(written.version.n, versionCheck, fixPass), ...seen }
+        if (isPageType(written.config.type)) return { ...result, ...lintText(written.version.n, versionCheck, pass !== 'first'), ...seen }
         if (written.config.type !== 'data' && written.config.type !== 'slides' && written.config.type !== 'design') return { ...result, ...seen }
         const saved = await service.getVersion(deps.workspace, written.config.id, written.version.n)
         const advice =
           'content' in saved
-            ? (dashboardCheck(written.config.type, written.config.name, written.version.n, saved.content, deps.requestText?.()) ??
-              deckCheck(written.config.type, written.version.n, saved.content) ??
-              designCheck(written.config.type, written.version.n, saved.content, fixPass))
+            ? (dashboardCheck(written.config.type, written.config.name, written.version.n, saved.content, deps.requestText?.(), pass) ??
+              deckCheck(written.config.type, written.version.n, saved.content, pass) ??
+              designCheck(written.config.type, written.version.n, saved.content, pass))
             : null
         return advice ? { ...result, check: advice, ...seen } : { ...result, ...seen }
       } catch (error) {
@@ -900,11 +967,11 @@ export function artifactRefFromToolResult(toolName: string, result: string, isEr
  * as advice for the agent. Null for other types, or when the content does not compile. With the
  * person's request, a figure it gives that the dashboard does not show is a finding (ART-62).
  */
-export function dashboardCheck(type: string, name: string, version: number, content: string, request?: string): string | null {
+export function dashboardCheck(type: string, name: string, version: number, content: string, request?: string, pass: ArtifactCheckPass = 'first'): string | null {
   if (type !== 'data') return null
   try {
     const compiled = compileDataArtifact(JSON.parse(content), name)
-    return dashboardCheckText(version, compiled, checkDashboard(compiled, request))
+    return dashboardCheckText(version, compiled, checkDashboard(compiled, request), { fixPass: pass !== 'first' })
   } catch {
     return null
   }
