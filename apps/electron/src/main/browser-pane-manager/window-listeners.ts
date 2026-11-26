@@ -22,6 +22,9 @@ import { pageCardState } from './page-cards'
 import { signInInfo } from './sign-ins'
 import { PAGE_SPEED_SCRIPT, consoleDiagnostic, notePageSpeedSignal } from './diagnostics'
 import type { BrowserInstance, BrowserConsoleEntry } from './types'
+
+/** How long after a window's last resize its views are laid out once more (see the resize listener) */
+const RESIZE_SETTLE_MS = 150
 import { setupEnvironmentNetwork } from './environment-network'
 import type { BrowserPaneManager } from '../browser-pane-manager'
 import { WORKFLOW_SIGNAL_PREFIX } from '../browser-workflow-recorder/capture-script'
@@ -62,8 +65,17 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
     }
   })
 
+  // Laid out again once the size has settled: maximized at 125% on Windows, the content area was
+  // 815px high at every event (resize, move, maximize) and 816px a moment later, with no event for
+  // that, so the page stopped a pixel short of the window's bottom edge.
+  let settle: ReturnType<typeof setTimeout> | null = null
   instance.window.on('resize', () => {
     this.layoutAllViews(instance)
+    if (settle) clearTimeout(settle)
+    settle = setTimeout(() => {
+      settle = null
+      if (this.instances.get(instance.id) === instance && !instance.window.isDestroyed()) this.layoutAllViews(instance)
+    }, RESIZE_SETTLE_MS)
   })
 
   toolbarWc.on('did-finish-load', () => {

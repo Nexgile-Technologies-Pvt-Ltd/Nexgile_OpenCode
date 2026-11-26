@@ -5,6 +5,7 @@
  * `this: BrowserPaneManager` are the bodies of BrowserPaneManager methods; the class delegates to them.
  */
 
+import { BrowserWindow, screen } from 'electron'
 import { mainLog } from '../logger'
 import type { BrowserPaneManager } from '../browser-pane-manager'
 import { ERR_BLOCKED_BY_CLIENT, SitePolicyBlockedError } from './site-policy'
@@ -102,12 +103,36 @@ export function focus(this: BrowserPaneManager, id: string): void {
     return
   }
 
-  if (win.isMinimized()) win.restore()
-  win.show()
-  win.focus()
+  showOwnWindow(win)
 
   instance.isVisible = true
   this.emitStateChange(instance)
+}
+
+/**
+ * Show a browser's own window and bring it to the front. Opened from hidden (Open window, Show
+ * window, a session the agent opens in a window), it fills the screen the app is on: maximized, as
+ * a browser window. One already on screen keeps the size the user gave it.
+ */
+export function showOwnWindow(win: BrowserWindow): void {
+  if (win.isMinimized()) win.restore()
+  if (!win.isVisible()) {
+    // Onto the screen of the app's window in front, if it is on another one
+    const app = BrowserWindow.getFocusedWindow()
+    if (app && app !== win && !app.isDestroyed()) {
+      const display = screen.getDisplayMatching(app.getBounds())
+      const { workArea } = display
+      const bounds = win.getBounds()
+      if (screen.getDisplayMatching(bounds).id !== display.id) {
+        const width = Math.min(bounds.width, workArea.width)
+        const height = Math.min(bounds.height, workArea.height)
+        win.setBounds({ x: workArea.x + Math.round((workArea.width - width) / 2), y: workArea.y + Math.round((workArea.height - height) / 2), width, height })
+      }
+    }
+    win.maximize()
+  }
+  win.show()
+  win.focus()
 }
 
 export function hide(this: BrowserPaneManager, id: string): void {

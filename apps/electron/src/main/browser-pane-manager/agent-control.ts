@@ -9,6 +9,7 @@ import { normalizeBrowserSessionName } from '@nexgile/shared/protocol'
 import { mainLog } from '../logger'
 import type { BrowserInstance } from './types'
 import type { BrowserPaneManager } from '../browser-pane-manager'
+import { showOwnWindow } from './navigation'
 
 export function markToolbarReady(this: BrowserPaneManager, instance: BrowserInstance, reason: string): void {
   if (instance.toolbarReady || instance.window.isDestroyed()) return
@@ -25,8 +26,7 @@ export function markToolbarReady(this: BrowserPaneManager, instance: BrowserInst
   if (instance.window.isDestroyed()) return
   if (instance.pendingShowToken !== tokenAtReady) return
 
-  instance.window.show()
-  instance.window.focus()
+  showOwnWindow(instance.window)
   instance.isVisible = true
   this.emitStateChange(instance)
 

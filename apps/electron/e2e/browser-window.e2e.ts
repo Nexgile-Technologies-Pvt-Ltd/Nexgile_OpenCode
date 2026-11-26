@@ -424,3 +424,76 @@ test('with the inline Browser panel off, a session the agent opens shows in its 
   await expect(window.getByText('Opened in its window.').first()).toBeVisible({ timeout: 60_000 })
   expect(pageErrors).toEqual([])
 })
+
+test("Open window: maximized, restored or resized, the window's toolbar and page fill it (BRW-13)", async ({ launch }) => {
+  test.setTimeout(180_000)
+  fake = await startFakeLlmServer({ reply: 'ok' })
+  const { app, window, pageErrors } = await launch()
+  await setUpFakeModel(window, fake)
+  await startNewSession(window)
+  const appWindows = await visibleWindowIds(app)
+
+  // Shown in the panel first, then in a window of its own
+  await window.getByRole('button', { name: 'Browser', exact: true }).click()
+  await expect(window.getByRole('tablist', { name: 'Browser panel' }).getByRole('tab')).toHaveCount(1)
+  await window.getByRole('button', { name: 'Open window', exact: true }).click()
+  await expect.poll(() => visibleBrowserWindows(app, appWindows)).toBe(1)
+
+  /** Where the window's toolbar and page miss its content area (none when they fill it). */
+  const misfit = () => app.evaluate(({ BrowserWindow }, keep) => {
+    const win = BrowserWindow.getAllWindows().find(w => !keep.includes(w.id) && w.isVisible())
+    if (!win) return ['no window']
+    const [width, height] = win.getContentSize()
+    const views = win.getBrowserViews()
+    const toolbar = views.find(v => v.webContents.getURL().includes('browser-toolbar.html'))?.getBounds()
+    const page = views.find(v => v.webContents.getURL().includes('browser-empty-state'))?.getBounds()
+    if (!toolbar || !page) return ['no views']
+    const window = `window ${width}×${height}`
+    return [
+      toolbar.x !== 0 || toolbar.width !== width ? `${window}, toolbar ${JSON.stringify(toolbar)}` : '',
+      page.x !== 0 || page.width !== width || page.y !== 48 || page.y + page.height !== height ? `${window}, page ${JSON.stringify(page)}` : '',
+    ].filter(Boolean)
+  }, appWindows)
+  const browserWindow = (op: 'maximize' | 'unmaximize' | 'resize') => app.evaluate(({ BrowserWindow }, { keep, op }) => {
+    const win = BrowserWindow.getAllWindows().find(w => !keep.includes(w.id) && w.isVisible())!
+    if (op === 'maximize') win.maximize()
+    else if (op === 'unmaximize') win.unmaximize()
+    else win.setSize(900, 640)
+  }, { keep: appWindows, op })
+
+  // The toolbar's close button (its window menu) stays inside the window, at its right edge
+  const toolbar = await toolbarPage(app)
+  const closeButtonGap = async () => {
+    const width = await app.evaluate(({ BrowserWindow }, keep) =>
+      BrowserWindow.getAllWindows().find(w => !keep.includes(w.id) && w.isVisible())?.getContentSize()[0] ?? 0, appWindows)
+    const right = await toolbar.evaluate(() => document.querySelector('button[aria-label="Browser window options"]')?.getBoundingClientRect().right ?? Infinity)
+    return width - right
+  }
+  const fits = async () => {
+    await expect.poll(misfit).toEqual([])
+    await expect.poll(closeButtonGap).toBeGreaterThan(0)
+    expect(await closeButtonGap()).toBeLessThan(40)
+  }
+
+  // It opens full: maximized, filling the screen
+  const maximized = () => app.evaluate(({ BrowserWindow }, keep) => BrowserWindow.getAllWindows().some(w => !keep.includes(w.id) && w.isVisible() && w.isMaximized()), appWindows)
+  await expect.poll(maximized).toBe(true)
+  await fits()
+  await toolbar.screenshot({ path: test.info().outputPath('maximized-toolbar.png') })
+  await browserWindow('unmaximize')
+  await fits()
+  await browserWindow('resize')
+  await fits()
+  await browserWindow('maximize')
+  await expect.poll(maximized).toBe(true)
+  await fits()
+  // Back in the panel and out again: full again, its views the window's size
+  await window.locator('[data-browser-in-window]').getByRole('button', { name: 'Bring back' }).click()
+  await expect.poll(() => visibleBrowserWindows(app, appWindows)).toBe(0)
+  await browserWindow('unmaximize').catch(() => {})
+  await window.getByRole('button', { name: 'Open window', exact: true }).click()
+  await expect.poll(() => visibleBrowserWindows(app, appWindows)).toBe(1)
+  await expect.poll(maximized).toBe(true)
+  await fits()
+  expect(pageErrors).toEqual([])
+})
