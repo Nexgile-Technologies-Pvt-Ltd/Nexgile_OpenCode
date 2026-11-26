@@ -73,7 +73,22 @@ export function IslandFollowUpContentView({
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null)
   const measureTextareaRef = React.useRef<HTMLTextAreaElement | null>(null)
   const isViewMode = mode === 'view'
-  const isEmpty = !isViewMode && value.trim().length === 0
+  // The box keeps its own text. While the island switches views its content can render once more
+  // with the previous draft, which put the box back a keystroke and lost a letter typed then; a
+  // draft this box wrote is never taken back, any other one (another note opened) replaces it.
+  const [text, setText] = React.useState(value)
+  const written = React.useRef(new Set<string>([value]))
+  React.useEffect(() => {
+    if (written.current.has(value)) return
+    written.current = new Set([value])
+    setText(value)
+  }, [value])
+  const changeText = (next: string) => {
+    written.current.add(next)
+    setText(next)
+    onValueChange(next)
+  }
+  const isEmpty = !isViewMode && text.trim().length === 0
   const canSubmitAndSend = !isViewMode && !!onSubmitAndSend
   const minInputHeight = isViewMode ? 20 : 44
   const [inputHeight, setInputHeight] = React.useState(minInputHeight)
@@ -103,14 +118,14 @@ export function IslandFollowUpContentView({
     const measure = measureTextareaRef.current
     if (!measure) return
 
-    measure.value = value
+    measure.value = text
     const measured = measure.scrollHeight
     const nextHeight = Math.min(Math.max(measured, minInputHeight), maxInputHeight)
     const nextOverflow = measured > maxInputHeight
 
     setInputHeight((prev) => (prev === nextHeight ? prev : nextHeight))
     setInputOverflow((prev) => (prev === nextOverflow ? prev : nextOverflow))
-  }, [value, maxInputHeight, minInputHeight])
+  }, [text, maxInputHeight, minInputHeight])
 
   React.useEffect(() => {
     if (isViewMode || typeof window === 'undefined') return
@@ -147,18 +162,18 @@ export function IslandFollowUpContentView({
             tabIndex={-1}
             readOnly
             rows={isViewMode ? 1 : 2}
-            value={value}
+            value={text}
             className="pointer-events-none absolute left-0 right-0 top-1 resize-none overflow-hidden bg-transparent text-sm leading-5 opacity-0 pl-[4px]"
           />
 
           <textarea
             ref={textareaRef}
-            value={value}
+            value={text}
             readOnly={isViewMode}
             tabIndex={isViewMode ? -1 : 0}
             onChange={(event) => {
               if (isViewMode) return
-              onValueChange(event.target.value)
+              changeText(event.target.value)
             }}
             onKeyDown={(event) => {
               if (isViewMode) return
@@ -171,18 +186,20 @@ export function IslandFollowUpContentView({
 
               if (event.nativeEvent.isComposing) return
 
-              const trimmedEmpty = value.trim().length === 0
+              // What the box shows now (Enter right after the last letter)
+              const current = event.currentTarget.value
+              const trimmedEmpty = current.trim().length === 0
 
               if (sendMessageKey === 'enter') {
                 if (event.key === 'Enter' && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
                   event.preventDefault()
-                  if (!trimmedEmpty) onSubmit(value)
+                  if (!trimmedEmpty) onSubmit(current)
                   return
                 }
 
                 if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
                   event.preventDefault()
-                  if (!trimmedEmpty) onSubmit(value)
+                  if (!trimmedEmpty) onSubmit(current)
                 }
 
                 return
@@ -190,7 +207,7 @@ export function IslandFollowUpContentView({
 
               if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
                 event.preventDefault()
-                if (!trimmedEmpty) onSubmit(value)
+                if (!trimmedEmpty) onSubmit(current)
               }
             }}
             placeholder={placeholder}
@@ -227,7 +244,7 @@ export function IslandFollowUpContentView({
                 <button
                   type="button"
                   disabled={isEmpty}
-                  onClick={() => onSubmit(value)}
+                  onClick={() => onSubmit(text)}
                   className="h-8 px-3 text-sm text-foreground inline-flex items-center cursor-pointer hover:bg-foreground/2 disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent"
                 >
                   {submitLabel}
@@ -258,7 +275,7 @@ export function IslandFollowUpContentView({
                     <StyledDropdownMenuItem
                       onSelect={() => {
                         setSubmitMenuOpen(false)
-                        onSubmitAndSend?.(value)
+                        onSubmitAndSend?.(text)
                       }}
                     >
                       <Send className="h-3.5 w-3.5" />
@@ -277,7 +294,7 @@ export function IslandFollowUpContentView({
                     return
                   }
 
-                  onSubmit(value)
+                  onSubmit(text)
                 }}
                 className="h-8 px-3 rounded-[8px] text-sm bg-background shadow-minimal text-foreground inline-flex items-center cursor-pointer hover:bg-foreground/2 disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent"
               >

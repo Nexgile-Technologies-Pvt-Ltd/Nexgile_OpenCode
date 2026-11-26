@@ -75,6 +75,7 @@ describe('sendMessage turn context', () => {
 
   it('tells the model which message a reply answers, and keeps the reply with the stored message', async () => {
     const { managed, calls } = await sessionWithAgent('reply')
+    managed.messages.push({ id: 'msg-a1', role: 'assistant', content: 'Option A: a cron job. Option B: a queue', timestamp: 1 })
     const replyTo = { messageId: 'msg-a1', role: 'assistant' as const, text: 'Option B: a queue', partial: true }
     await sm.sendMessage(managed.id, 'why this one?', [], [], { replyTo })
     // The person's words reach the model unchanged; the quote is turn context
@@ -87,6 +88,15 @@ describe('sendMessage turn context', () => {
     // The next message without a reply carries none
     await sm.sendMessage(managed.id, 'thanks')
     expect(calls[1]!.options).toBeUndefined()
+  })
+
+  it('sends a reply to a message the conversation no longer has as a plain message', async () => {
+    // Reply was chosen, then a Restore took the answer away: the model never wrote it here now
+    const { managed, calls } = await sessionWithAgent('reply-gone')
+    await sm.sendMessage(managed.id, 'and this?', [], [], { replyTo: { messageId: 'msg-gone', role: 'assistant', text: 'Option B' } })
+    expect(calls[0]!.message).toBe('and this?')
+    expect(calls[0]!.options).toBeUndefined()
+    expect(managed.messages.find(m => m.content === 'and this?')?.replyTo).toBeUndefined()
   })
 
   it('drops a malformed reply, and gives none to hidden or app messages', async () => {

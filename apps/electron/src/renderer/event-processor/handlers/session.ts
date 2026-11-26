@@ -389,9 +389,12 @@ export function handleInterrupted(
   // stops. Silent redirects keep the bubble in chat and rely on the backend's
   // auto-replay (#616).
   if (isUserInitiated && event.queuedMessages && event.queuedMessages.length > 0) {
+    // ...replying as the first of them that was a reply (the box holds one reply)
+    const replyTo = session.messages.find(m => m.isQueued && m.replyTo)?.replyTo
     effects.push({
       type: 'restore_input',
       text: event.queuedMessages.join('\n\n'),
+      ...(replyTo ? { replyTo } : {}),
     })
   }
   // The person's Stop: what they queued with Ctrl+Enter (kept in the app) goes back into the box too
@@ -659,8 +662,11 @@ export function handleUserMessage(
         messages: updatedMessages,
         lastMessageAt: Date.now(),
         lastMessageRole: 'user',  // Clear plan badge when user responds
-        // Set isProcessing when message is accepted/processing (enables multi-window sync)
-        isProcessing: status === 'accepted' || status === 'processing',
+        // Every status means the chat is working (enables multi-window sync): 'accepted' and
+        // 'processing' run the message, and 'queued' waits behind the turn that is still running
+        // (it used to read as idle there: the box lost its Stop while a reply, a file or a skill
+        // sent mid-turn waited)
+        isProcessing: true,
       },
       streaming,
     },

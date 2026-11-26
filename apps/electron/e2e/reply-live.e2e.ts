@@ -91,6 +91,45 @@ test('a real model answers about the part of its message the person replied to, 
   }
 })
 
+test('a real model answers a reply and a follow-up sent together, each about its own words', async ({ launch }) => {
+  test.skip(!apiKey, 'needs DEEPSEEK_API_KEY')
+  test.setTimeout(600_000)
+  const proxy = await startRealModelProxy({ apiKey: apiKey! })
+  try {
+    const { window, pageErrors } = await launch()
+    await setUpFakeModel(window, proxy, DEEPSEEK_MODEL)
+
+    await typeAndSend(window, 'Reply with exactly these three words on one line, separated by commas, and nothing else: harbor, lantern, meadow')
+    await turnEnds(window)
+    const list = answers(window).last()
+    await expect(list).toContainText(/meadow/i)
+
+    // A follow-up on one word (its note asks the question), a reply to another
+    await dragSelect(window, list, 'meadow')
+    await window.getByRole('button', { name: 'Follow-up' }).click()
+    await window.locator('textarea:not([aria-hidden])').last().fill('Write this word in capital letters.')
+    await window.keyboard.press('Enter')
+    await expect(window.getByTestId('follow-up-chip')).toHaveCount(1)
+    await dragSelect(window, list, 'lantern')
+    await window.getByTestId('selection-reply').click()
+    await expect(window.getByTestId('reply-composer-preview')).toHaveText(/lantern/i)
+    await typeAndSend(window, 'First: how many letters does the word I am replying to have? Then answer the follow-up. Write only the number and the word in capitals, on two lines.')
+    await turnEnds(window)
+    const answer = await answers(window).last().innerText()
+    expect(answer).toContain('7')
+    expect(answer).toContain('MEADOW')
+    expect(answer).not.toContain('LANTERN')
+    // What the model was given: the follow-up in the message, the reply's quote as data
+    const sent = lastUserText(agentTurnRequests(proxy.requests, 'Then answer the follow-up').at(-1)!.body)
+    expect(sent).toMatch(/\*\*Follow-ups\*\*\n\n> \[#1\] meadow\n→ Write this word in capital letters\./i)
+    expect(sent).toMatch(/<quoted_message from="assistant" part="selected">\nlantern\n<\/quoted_message>/i)
+    await screenshot(window, 'reply-live-3-followup')
+    expect(pageErrors).toEqual([])
+  } finally {
+    await proxy.close()
+  }
+})
+
 const answerOpenDialog = (app: ElectronApplication, paths: string[]) =>
   app.evaluate(({ dialog }, filePaths) => {
     dialog.showOpenDialog = (async () => ({ canceled: false, filePaths })) as typeof dialog.showOpenDialog
@@ -117,7 +156,7 @@ test('the coordinator answers about the part of its message the person replied t
     await window.getByRole('dialog').getByRole('button', { name: 'Create', exact: true }).click()
     await expect(window.getByTestId('project-chat')).toBeVisible()
     await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
-  await expect(window.getByTestId('threads-untrusted-folder')).toHaveCount(0)
+    await expect(window.getByTestId('threads-untrusted-folder')).toHaveCount(0)
 
     const input = window.getByTestId('project-chat-input')
     await input.fill('No thread is needed for this. Reply in the chat with exactly these three words separated by commas and nothing else: copper, violet, saffron')

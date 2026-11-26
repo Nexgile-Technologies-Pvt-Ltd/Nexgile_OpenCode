@@ -1426,8 +1426,10 @@ export function ResponseCard({
       return true
     }
 
-    return false
-  }, [selectionMenuView, handleCancelFollowUp])
+    // Esc on the menu itself (Reply / Follow-up) closes it: its cancel only went back to it
+    closeSelectionMenu()
+    return true
+  }, [selectionMenuView, handleCancelFollowUp, closeSelectionMenu])
 
   useAnnotationIslandEvents({
     enabled: allowAnnotationIsland && hasAnnotationInteraction(interactionState) && isSelectionMenuVisible,

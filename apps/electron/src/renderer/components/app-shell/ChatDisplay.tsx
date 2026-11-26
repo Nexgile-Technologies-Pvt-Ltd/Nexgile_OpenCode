@@ -70,7 +70,7 @@ import { MemoizedAuthRequestCard } from "@/components/chat/AuthRequestCard"
 import { ArtifactCards } from "@/components/artifacts/ArtifactCard"
 import { savedArtifactCards, withSavedCards } from "@/components/artifacts/save-as-artifact-model"
 import { artifactsAtom } from "@/atoms/artifacts"
-import { replyDraftsAtom, withReplyDraft } from "@/atoms/reply-drafts"
+import { handOffReply, replyDraftsAtom, withReplyDraft } from "@/atoms/reply-drafts"
 import { dispatchFocusInputEvent } from "./input/focus-input-events"
 import { chatScrollTargetAtom } from "@/atoms/artifact-panel"
 import { ChatInputZone, type StructuredInputState, type StructuredResponse, type PermissionResponse, type AdminApprovalResponse } from "./input"
@@ -1772,6 +1772,14 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       },
     }
   }, [replySessionId, compactMode, setReplyDrafts, allTurns, scrollToTurnIndex, t])
+  // A reply to a message the chat no longer has (a Restore took it away) goes with it
+  const replyDraft = useAtomValue(replyDraftsAtom)[replySessionId ?? '']
+  const sessionMessages = session?.messages
+  useEffect(() => {
+    if (!replyDraft || !replySessionId || messagesLoading || !sessionMessages?.length) return
+    if (sessionMessages.some(m => m.id === replyDraft.messageId || m.serverId === replyDraft.messageId)) return
+    setReplyDrafts(drafts => drafts[replySessionId] === replyDraft ? withReplyDraft(drafts, replySessionId, null) : drafts)
+  }, [replyDraft, replySessionId, messagesLoading, sessionMessages, setReplyDrafts])
 
   const handleFollowUpChipClick = useCallback((item: {
     messageId: string
@@ -1998,6 +2006,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                               const errorIdx = msgs.findIndex(m => m.id === turn.message.id)
                               const lastUserMsg = msgs.slice(0, errorIdx).findLast(m => m.role === 'user')
                               if (lastUserMsg) {
+                                // A reply is retried as the same reply: its words alone would lose what "this" means
+                                if (lastUserMsg.replyTo && session) handOffReply(session.id, lastUserMsg.replyTo)
                                 onSendMessage(lastUserMsg.content)
                               }
                             } : undefined}

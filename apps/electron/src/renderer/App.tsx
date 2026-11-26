@@ -984,6 +984,13 @@ export default function App() {
             // Queued messages removed from chat on abort (added after the draft), or a restored
             // checkpoint's prompt (in place of the draft)
             restoreToInput(sessionId, effect.text, effect.replace)
+            // ...replying as it did. A restored prompt takes the box's place, its reply (or none)
+            // too; queued messages never take the place of a reply the box already has.
+            if (effect.replace) {
+              store.set(replyDraftsAtom, drafts => withReplyDraft(drafts, sessionId, effect.replyTo ?? null))
+            } else if (effect.replyTo && !store.get(replyDraftsAtom)[sessionId]) {
+              store.set(replyDraftsAtom, drafts => withReplyDraft(drafts, sessionId, effect.replyTo!))
+            }
             break
           }
           case 'stopped_by_user': {

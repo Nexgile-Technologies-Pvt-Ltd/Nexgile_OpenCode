@@ -42,6 +42,7 @@ export function FollowUpChips({ items, animateLayout, onItemClick, onIndexClick 
             <motion.button
               key={item.id}
               type="button"
+              data-testid="follow-up-chip"
               layout={animateLayout}
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
