@@ -682,7 +682,7 @@ export function ProjectFoldersSection({ workspaceId, project, threadsEnabled, re
             </div>
           </div>
         ) : (
-          <div className="px-3.5 py-4 text-label text-tertiary">{t('projectSettings.folders.empty')}</div>
+          <div className="pane-empty px-3.5 py-4 text-label text-tertiary">{t('projectSettings.folders.empty')}</div>
         )}
         {threadsEnabled && (
           <div className="divide-y divide-separator border-t border-separator">

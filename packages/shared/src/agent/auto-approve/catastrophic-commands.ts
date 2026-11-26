@@ -1125,7 +1125,10 @@ export function globSegmentPattern(segment: string): RegExp | undefined {
       const body = segment.slice(i + 1, end);
       const negated = body.startsWith('!') || body.startsWith('^');
 
-      source += `[${negated ? '^' : ''}${(negated ? body.slice(1) : body).replace(/[\\\]^]/g, '\\$&')}]`;
+      const set = `[${negated ? '^' : ''}${(negated ? body.slice(1) : body).replace(/[\\\]^]/g, '\\$&')}]`;
+      // A set JavaScript cannot read (a range out of order, `[tasks-api]`, `[data-task-id]`) stands
+      // for any one character, which errs towards matching, instead of throwing out of the check
+      source += isValidPattern(set) ? set : '.';
       glob = true;
       i = end;
     } else {
@@ -1134,6 +1137,16 @@ export function globSegmentPattern(segment: string): RegExp | undefined {
   }
 
   return glob ? new RegExp(`^${source}$`, 'i') : undefined;
+}
+
+/** Whether JavaScript reads `source` as a regular expression. */
+function isValidPattern(source: string): boolean {
+  try {
+    new RegExp(source);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** How many words a brace expansion may make before it is read as too many to check. */

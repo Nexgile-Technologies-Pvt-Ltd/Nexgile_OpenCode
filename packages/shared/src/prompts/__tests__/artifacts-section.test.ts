@@ -5,7 +5,8 @@ import { describe, expect, it } from 'bun:test'
 import type { ArtifactPlace } from '@nexgile/core/types'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { WHEN_TABLE, artifactsSectionAutoCreates, getArtifactsPromptSection, type ArtifactsPolicy } from '../artifacts-section.ts'
+import { COORDINATOR_APP_RULE, WHEN_TABLE, artifactsSectionAutoCreates, getArtifactsPromptSection, type ArtifactsPolicy } from '../artifacts-section.ts'
+import { COORDINATOR_PROMPT } from '../../modes/prompts/coordinator-prompt.ts'
 import { getSystemPrompt } from '../system.ts'
 
 const POLICIES: ArtifactsPolicy[] = ['auto', 'on_request', 'off']
@@ -71,6 +72,28 @@ describe('the Artifacts section', () => {
     expect(coordinator).not.toContain('| Situation |')
     expect(getArtifactsPromptSection({ policy: 'auto', place: 'scheduled' })).toContain('End your final reply with one line per artifact')
     expect(getArtifactsPromptSection({ policy: 'auto', place: 'chat' })).not.toMatch(/report_to_project|final reply with one line/)
+  })
+})
+
+describe('a small app asked for in the project chat (#336)', () => {
+  it('the coordinator makes it itself as an app artifact, in the turn, needing no folder or thread', () => {
+    const coordinator = getArtifactsPromptSection({ policy: 'on_request', place: 'project-chat' })
+    expect(coordinator).toContain(COORDINATOR_APP_RULE)
+    expect(coordinator).toContain('make it yourself now as an `app` artifact')
+    expect(coordinator).toContain('It needs no folder, no setup and no thread.')
+    expect(coordinator).toContain('call `create_artifact` in the same turn')
+    // Only the coordinator gets it
+    for (const place of PLACES.filter(p => p !== 'project-chat')) expect(getArtifactsPromptSection({ policy: 'auto', place })).not.toContain(COORDINATOR_APP_RULE)
+  })
+
+  it('names html instead while app is not an allowed type', () => {
+    const coordinator = getArtifactsPromptSection({ policy: 'on_request', place: 'project-chat', allowedTypes: ['doc', 'html'] })
+    expect(coordinator).toContain('make it yourself now as an `html` artifact with `create_artifact`')
+    expect(coordinator).not.toContain('`app` artifact')
+  })
+
+  it('is in the coordinator\'s prompt, whose app-building rule points to it', () => {
+    expect(COORDINATOR_PROMPT).toContain('Building an app as code is several pieces of work, not one change (an app the person will use here, with no codebase, server or deploy named, is an artifact you make yourself: see ## Artifacts)')
   })
 })
 

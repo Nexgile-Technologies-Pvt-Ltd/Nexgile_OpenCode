@@ -806,8 +806,8 @@
 			"licenseFile": "licenses/nexgile-ui.txt",
 			"source": "nexgile-code packages/ui/src/artifact-app-ui",
 			"builtFrom": "@nexgile/ui",
-			"bytes": 25440,
-			"sha256": "0784a41d36212c0cb5d91887495609f9414e22a9ab93f6571d5a608323d31186"
+			"bytes": 25802,
+			"sha256": "daca91fa44d9ecf5a55a8d452dc9e102253efc064701da35882933fd2ec5ada0"
 		},
 		{
 			"file": "app/nexgile-ui.d.ts",
@@ -816,7 +816,7 @@
 			"license": "Apache-2.0",
 			"licenseFile": "licenses/nexgile-ui.txt",
 			"source": "nexgile-code packages/ui/src/artifact-app-ui (tsc declarations)",
-			"sha256": "ca18c8464d1a99c5addc668c5890b7d483502e8263aca24eb4cdf95edefef3df"
+			"sha256": "d7e429f627f4a8e69a8ae96271fb1b2d8dab67100b83bab5ed10b2f930e44c90"
 		},
 		{
 			"file": "app/nexgile-artifact.mjs",

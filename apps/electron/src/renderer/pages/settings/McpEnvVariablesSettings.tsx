@@ -6,16 +6,15 @@
  * says which variable to approve. Expansion rules: packages/shared/src/config/mcp-env-expansion.ts.
  */
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { X } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Info_Badge } from '@/components/info/Info_Badge'
+import { ChevronDown, List, Plus, Search, SquarePen, X } from 'lucide-react'
+import { Button, IconButton } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Spinner } from '@nexgile/ui'
 import {
   findInvalidApprovedEnvVars,
-  normalizeApprovedEnvVarList,
   splitApprovedEnvVarText,
 } from '@nexgile/shared/config/mcp-env-expansion'
 import type { McpApprovedEnvVarSettings } from '../../../shared/types'
@@ -33,28 +32,36 @@ export function notifyMcpApprovedEnvVarsChanged(settings: McpApprovedEnvVarSetti
   window.dispatchEvent(new CustomEvent(MCP_APPROVED_ENV_VARS_CHANGED, { detail: settings }))
 }
 
+const toText = (variables: readonly string[]) => variables.join('\n')
+
 export function McpEnvVariablesSettings() {
   const { t } = useTranslation()
   const [settings, setSettings] = useState<McpApprovedEnvVarSettings | null>(null)
-  const [variables, setVariables] = useState<string[]>([])
-  const [draft, setDraft] = useState('')
-  const inputRef = useRef<HTMLTextAreaElement>(null)
-  const fieldId = useId()
+  const [text, setText] = useState('')
   const [saveError, setSaveError] = useState<string | undefined>()
   const [isSaving, setIsSaving] = useState(false)
   const [justSaved, setJustSaved] = useState(false)
+  const [bulkEditing, setBulkEditing] = useState(false)
+  const [query, setQuery] = useState('')
+  const [newVariable, setNewVariable] = useState('')
+  const [addError, setAddError] = useState<string | undefined>()
+  const [loadFailed, setLoadFailed] = useState(false)
+  const editorId = useId()
+  const inputRef = useRef<HTMLTextAreaElement>(null)
 
   const apply = useCallback((next: McpApprovedEnvVarSettings) => {
     setSettings(next)
-    setVariables(next.variables)
-    setDraft('')
+    setText(toText(next.variables))
+    setNewVariable('')
+    setAddError(undefined)
+    setLoadFailed(false)
   }, [])
 
   useEffect(() => {
     let cancelled = false
     window.electronAPI.getMcpApprovedEnvVars()
       .then((loaded) => { if (!cancelled) apply(loaded) })
-      .catch((error) => console.error('Failed to load MCP config variables:', error))
+      .catch(() => { if (!cancelled) setLoadFailed(true) })
     const onChanged = (event: Event) => {
       const detail = (event as CustomEvent<McpApprovedEnvVarSettings>).detail
       if (detail) apply(detail)
@@ -66,20 +73,47 @@ export function McpEnvVariablesSettings() {
     }
   }, [apply])
 
-  const pending = splitApprovedEnvVarText(draft)
-  const entries = normalizeApprovedEnvVarList([...variables, ...pending])
-  const invalid = findInvalidApprovedEnvVars(entries)
-  const isDirty = settings !== null && entries.join('\n') !== settings.variables.join('\n')
-  const editingDisabled = isSaving || !settings
+  useEffect(() => {
+    if (!justSaved) return
+    const timer = setTimeout(() => setJustSaved(false), 3000)
+    return () => clearTimeout(timer)
+  }, [justSaved])
+
+  const entries = useMemo(() => splitApprovedEnvVarText(text), [text])
+  const invalid = useMemo(() => findInvalidApprovedEnvVars(entries), [entries])
+  const savedText = settings ? toText(settings.variables) : ''
+  const isDirty = settings !== null && toText(entries) !== savedText
+  const filteredEntries = useMemo(() => entries.filter(entry => entry.toLowerCase().includes(query.trim().toLowerCase())), [entries, query])
   const errorText = invalid.length === 0
     ? undefined
     : invalid.map((e) => t('settings.mcpEnvVars.invalidEntry', { entry: e.entry, error: e.error })).join('\n')
 
-  const addVariables = () => {
-    if (editingDisabled || !pending.length || invalid.length) return
-    setVariables(entries)
-    setDraft('')
+  const edit = (value: string) => {
+    setText(value)
     setSaveError(undefined)
+    setJustSaved(false)
+  }
+
+  const addVariables = () => {
+    const additions = splitApprovedEnvVarText(newVariable)
+    const errors = findInvalidApprovedEnvVars(additions)
+    if (errors.length > 0) {
+      setAddError(errors.map(e => t('settings.mcpEnvVars.invalidEntry', { entry: e.entry, error: e.error })).join('\n'))
+      return
+    }
+    if (additions.length === 0) {
+      setAddError(t('settings.mcpEnvVars.enterName'))
+      return
+    }
+    const next = splitApprovedEnvVarText(toText([...entries, ...additions]))
+    if (next.length === entries.length) {
+      setAddError(t('settings.mcpEnvVars.alreadyAdded'))
+      return
+    }
+    edit(toText(next))
+    setNewVariable('')
+    setAddError(undefined)
+    setQuery('')
     inputRef.current?.focus()
   }
 
@@ -91,7 +125,6 @@ export function McpEnvVariablesSettings() {
       apply(saved)
       notifyMcpApprovedEnvVarsChanged(saved)
       setJustSaved(true)
-      setTimeout(() => setJustSaved(false), 3000)
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : String(error))
     } finally {
@@ -105,69 +138,97 @@ export function McpEnvVariablesSettings() {
       description={t('settings.mcpEnvVars.description')}
     >
       <SettingsCard>
-        <div className={`${settingsUI.cardPadding} space-y-2`}>
-          <div>
-            <h3 id={fieldId} className={settingsUI.label}>{t('settings.mcpEnvVars.listLabel')}</h3>
-            <p className={settingsUI.description}>{t(settings?.isDefault && !isDirty ? 'settings.mcpEnvVars.listDescDefault' : 'settings.mcpEnvVars.listDesc')}</p>
-          </div>
-          {variables.length > 0 && (
-            <ul aria-labelledby={fieldId} className="flex flex-wrap gap-x-1.5 gap-y-1">
-              {variables.map(name => (
-                <li key={name} className="flex min-w-0 max-w-full">
-                  <Info_Badge className="gap-0.5 pr-0 font-normal">
-                    <span className="truncate font-mono" title={name}>{name}</span>
-                    <button type="button" aria-label={t('settings.mcpEnvVars.remove', { name })} disabled={editingDisabled}
-                      className="grid size-5 shrink-0 place-items-center rounded-xs text-secondary hover:bg-accent/10 hover:text-accent focus-visible:outline-2 focus-visible:outline-ring"
-                      onClick={() => {
-                        setVariables(current => current.filter(entry => entry !== name))
-                        setSaveError(undefined)
-                        inputRef.current?.focus()
-                      }}>
-                      <X className="size-3" aria-hidden />
-                    </button>
-                  </Info_Badge>
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="flex items-start gap-1.5">
-            <Textarea ref={inputRef} rows={1} value={draft} disabled={editingDisabled}
-              className="min-h-control-sm max-h-24 min-w-0 flex-1 resize-none rounded-sm py-1 text-label-sm leading-4 md:text-label-sm"
-              aria-label={t('settings.mcpEnvVars.addLabel')} placeholder={t('settings.mcpEnvVars.placeholder')}
-              aria-invalid={!!errorText} aria-describedby={errorText ? `${fieldId}-error` : undefined}
-              autoCapitalize="none" autoCorrect="off" spellCheck={false}
-              onChange={event => setDraft(event.target.value)}
-              onKeyDown={event => {
-                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-                  event.preventDefault()
-                  addVariables()
-                }
-              }}
-            />
-            <Button type="button" variant="secondary" size="sm" disabled={editingDisabled || !pending.length || !!errorText} onClick={addVariables}>
-              {t('settings.mcpEnvVars.add')}
+        <div className={`${settingsUI.cardPadding} space-y-4`} data-testid="mcp-approved-variables">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h4 id={`${editorId}-label`} className={settingsUI.label}>{t('settings.mcpEnvVars.listLabel')}</h4>
+                {settings && <span className="rounded-full bg-fill-hover px-2 py-0.5 text-label-sm tabular-nums text-secondary">{t('settings.mcpEnvVars.count', { count: entries.length })}</span>}
+              </div>
+              <p className={settingsUI.description}>{t('settings.mcpEnvVars.compactDesc')}</p>
+            </div>
+            <Button variant="ghost" size="sm" disabled={!settings || isSaving} onClick={() => { setBulkEditing(!bulkEditing); setNewVariable(''); setAddError(undefined) }}>
+              {bulkEditing ? <List aria-hidden /> : <SquarePen aria-hidden />}
+              {t(bulkEditing ? 'settings.mcpEnvVars.showList' : 'settings.mcpEnvVars.editList')}
             </Button>
           </div>
-          {errorText && <p id={`${fieldId}-error`} className="whitespace-pre-line text-label-sm text-destructive">{errorText}</p>}
+          {loadFailed ? (
+            <p role="alert" className="text-label-sm text-destructive">{t('settings.mcpEnvVars.loadFailed')}</p>
+          ) : !settings ? (
+            <div className="flex items-center gap-2 text-label-sm text-secondary"><Spinner />{t('common.loading')}</div>
+          ) : bulkEditing ? (
+            <div className="space-y-2">
+              <Textarea
+                id={editorId}
+                aria-labelledby={`${editorId}-label`}
+                aria-describedby={`${editorId}-bulk-help${errorText ? ` ${editorId}-error` : ''}`}
+                aria-invalid={!!errorText}
+                value={text}
+                onChange={event => edit(event.target.value)}
+                placeholder={'HOME\nPATH\nMY_SERVER_*'}
+                rows={7}
+                disabled={isSaving}
+                spellCheck={false}
+                className="field-sizing-fixed h-48 min-h-32 max-h-64 resize-y overflow-y-auto font-mono text-label-sm leading-6"
+              />
+              <p id={`${editorId}-bulk-help`} className={settingsUI.descriptionSmall}>{t('settings.mcpEnvVars.bulkHelp')}</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-tertiary" aria-hidden />
+                <Input type="search" aria-label={t('settings.mcpEnvVars.search')} placeholder={t('settings.mcpEnvVars.search')} value={query} onChange={event => setQuery(event.target.value)} className="h-control pl-8" />
+              </div>
+              <div role="region" aria-labelledby={`${editorId}-list-title`} className="overflow-hidden rounded-lg border border-border">
+                <div className="border-b border-border bg-fill-hover px-3 py-2">
+                  <h5 id={`${editorId}-list-title`} className="text-label-sm font-medium text-secondary">{t('settings.mcpEnvVars.approvedList')}</h5>
+                </div>
+                <ul aria-label={t('settings.mcpEnvVars.listLabel')} className="flex max-h-52 flex-wrap content-start gap-2 overflow-y-auto p-3">
+                  {filteredEntries.map(entry => (
+                    <li key={entry} className="inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-background py-0.5 pl-2.5 pr-0.5">
+                      <code className="break-all text-label-sm" title={entry}>{entry}</code>
+                      <IconButton size="sm" aria-label={t('settings.mcpEnvVars.remove', { name: entry })} icon={<X className="size-3" />} disabled={isSaving} onClick={() => { edit(toText(entries.filter(value => value !== entry))); inputRef.current?.focus() }} />
+                    </li>
+                  ))}
+                  {filteredEntries.length === 0 && <li className="py-3 text-label-sm text-secondary">{t(query.trim() ? 'settings.mcpEnvVars.noMatches' : 'settings.mcpEnvVars.empty')}</li>}
+                </ul>
+              </div>
+              <form onSubmit={event => { event.preventDefault(); addVariables() }} className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <Textarea ref={inputRef} rows={1} aria-label={t('settings.mcpEnvVars.variableName')} aria-invalid={!!addError} aria-describedby={addError ? `${editorId}-add-error` : `${editorId}-add-help`} placeholder={t('settings.mcpEnvVars.addPlaceholder')} value={newVariable} onChange={event => { setNewVariable(event.target.value); setAddError(undefined) }} onKeyDown={event => {
+                    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                      event.preventDefault()
+                      addVariables()
+                    }
+                  }} disabled={isSaving} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} className="min-h-control max-h-24 min-w-0 flex-1 resize-none font-mono text-label-sm" />
+                  <Button type="submit" variant="secondary" size="md" disabled={isSaving || !newVariable.trim()}><Plus aria-hidden />{t('settings.mcpEnvVars.add')}</Button>
+                </div>
+                {addError ? <p id={`${editorId}-add-error`} role="alert" className="whitespace-pre-line text-label-sm text-destructive">{addError}</p> : <p id={`${editorId}-add-help`} className={settingsUI.descriptionSmall}>{t('settings.mcpEnvVars.addHelp')}</p>}
+              </form>
+            </div>
+          )}
+          {errorText && <p id={`${editorId}-error`} role="alert" className="whitespace-pre-line text-label-sm text-destructive">{errorText}</p>}
+          <details className="group text-label-sm text-secondary">
+            <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-sm py-1 hover:text-foreground [&::-webkit-details-marker]:hidden"><ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden />{t('settings.mcpEnvVars.formatHelpLabel')}</summary>
+            <p className="mt-2 whitespace-pre-line leading-relaxed">{t('settings.mcpEnvVars.formatHelp')}</p>
+          </details>
         </div>
-        <p className={`${settingsUI.cardPadding} ${settingsUI.descriptionSmall} whitespace-pre-line`}>
-          {t('settings.mcpEnvVars.formatHelp')}
-        </p>
-        <SettingsCardFooter>
-          {saveError && <span className="mr-auto text-label-sm text-destructive">{saveError}</span>}
+        <SettingsCardFooter className="flex-wrap">
+          {saveError && <span className="mr-auto text-label-sm text-destructive" role="alert">{saveError}</span>}
           {!saveError && justSaved && !isDirty && (
             <span className="mr-auto text-label-sm text-secondary" role="status">{t('settings.mcpEnvVars.saved')}</span>
           )}
+          {!saveError && (!justSaved || isDirty) && settings && <span className="mr-auto text-label-sm text-secondary">{t(isDirty ? 'settings.mcpEnvVars.unsaved' : settings.isDefault ? 'settings.mcpEnvVars.defaultList' : 'settings.mcpEnvVars.customList')}</span>}
           <Button
             variant="ghost"
             size="md"
             onClick={() => void save(null)}
-            disabled={isSaving || !settings || settings.isDefault}
+            disabled={isSaving || !settings || (settings.isDefault && !isDirty)}
           >
             {t('settings.mcpEnvVars.useDefaults')}
           </Button>
-          {settings && (isDirty || draft.trim()) && (
-            <Button variant="ghost" size="md" onClick={() => { apply(settings); setSaveError(undefined) }} disabled={isSaving}>
+          {isDirty && (
+            <Button variant="ghost" size="md" onClick={() => { if (settings) apply(settings); setSaveError(undefined); setJustSaved(false) }} disabled={isSaving}>
               {t('common.reset')}
             </Button>
           )}
@@ -175,7 +236,7 @@ export function McpEnvVariablesSettings() {
             variant="primary"
             size="md"
             onClick={() => void save(entries)}
-            disabled={!isDirty || isSaving || invalid.length > 0}
+            disabled={!isDirty || isSaving || invalid.length > 0 || newVariable.trim().length > 0}
             aria-label={t('settings.mcpEnvVars.save')}
           >
             {isSaving ? (

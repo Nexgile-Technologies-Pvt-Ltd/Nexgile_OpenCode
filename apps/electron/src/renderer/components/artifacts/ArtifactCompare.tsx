@@ -69,7 +69,7 @@ export function ArtifactCompare({ workspaceId, artifact, versions, from, to, onC
   return (
     <section
       aria-label={t('artifacts.compare.label', { from, to })}
-      className="mx-auto flex h-full w-full max-w-5xl flex-col gap-2 py-2"
+      className="flex h-full w-full flex-col gap-2 py-2"
       data-testid="artifact-compare"
       data-from={from}
       data-to={to}

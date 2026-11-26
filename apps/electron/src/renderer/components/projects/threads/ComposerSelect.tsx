@@ -27,7 +27,7 @@ import { useProjectThreadSettings } from '../ProjectThreadSettings'
 /**
  * The project's folder in the row under the box: the chat's folder chip itself (its icon, the
  * folder's name and a chevron), the whole path as its tooltip; a click opens Project settings >
- * Environment, where its folders change.
+ * General.
  */
 export function ProjectFolderChip({ folder, onOpen }: { folder: string; onOpen: () => void }) {
   const name = folder.split(/[\\/]/).filter(Boolean).at(-1) ?? folder

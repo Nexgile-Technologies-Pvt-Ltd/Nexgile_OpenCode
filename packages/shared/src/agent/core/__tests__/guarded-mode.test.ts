@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { cleanupModeState, initializeModeState } from '../../mode-manager.ts';
 import { runPreToolUseChecks } from '../pre-tool-use.ts';
 import { permissionsConfigCache } from '../../permissions-config.ts';
-import { applyGuardedModeCheck, getGuardedModeCall, needsGuardedModeCheck, type GuardedModeCheck } from '../guarded-mode.ts';
+import { applyGuardedModeCheck, getGuardedModeCall, INSTALLS_SOFTWARE_NOTE, needsGuardedModeCheck, type GuardedModeCheck } from '../guarded-mode.ts';
 import { forgetAutoMode, isAutoModePaused, resumeAutoMode, type AutoModeHost } from '../auto-mode-review.ts';
 import type { PreToolUseCheckResult, PreToolUseInput } from '../pre-tool-use.ts';
 import { addTrustedFolder } from '../../../config/trusted-folders.ts';
@@ -199,6 +199,53 @@ describe('applyGuardedModeCheck (Auto: Claude Code auto mode, Cowork Automatical
     expect(await applyGuardedModeCheck(allow, ctx('Bash', { command: 'ls -la' }), guardOf(reviewerOf(BLOCK, asked)))).toBe(allow);
     expect(await applyGuardedModeCheck(allow, ctx('Edit', { file_path: '/repo/src/a.ts', old_string: 'a', new_string: 'b' }), guardOf(reviewerOf(BLOCK, asked)))).toBe(allow);
     expect(asked).toEqual([]);
+  });
+
+  // A missing runtime in a project thread: the person's Approve or Deny, never the reviewer's guess
+  it('in a project thread, leaves an install of software on the computer with the person, without the reviewer', async () => {
+    const asked: string[] = [];
+    const thread: GuardedModeCheck = { ...guardOf(reviewerOf(ALLOW, asked)), asksBeforeInstalls: () => true };
+    for (const command of [
+      'apt-get install -y php8.3-cli php8.3-sqlite3 2>&1 | tail -20',
+      'DEBIAN_FRONTEND=noninteractive apt-get install -y php-cli php-sqlite3',
+      'brew install php',
+      'winget install GoLang.Go',
+      'asdf install ruby 3.3.0',
+    ]) {
+      const result = await applyGuardedModeCheck(allow, ctx('Bash', { command }), thread);
+      expect(result).toMatchObject({ type: 'prompt', promptType: 'bash', command, autoModeRisk: 'outside_workspace' });
+      expect(result.type === 'prompt' && result.description).toStartWith(`Auto (${INSTALLS_SOFTWARE_NOTE}) · Execute: `);
+    }
+    expect(asked).toEqual([]);
+    // Nobody watching: refused, as any call Auto leaves with the person
+    expect((await applyGuardedModeCheck(allow, ctx('Bash', { command: 'brew install php' }), { ...thread, isAttended: () => false })).type).toBe('block');
+    // Never a pause: an ask is no block
+    expect(isAutoModePaused(SESSION)).toBe(false);
+  });
+
+  it('in a project thread, still reviews a project\'s own dependencies and commands that only look', async () => {
+    const asked: string[] = [];
+    const thread: GuardedModeCheck = { ...guardOf(reviewerOf(ALLOW, asked)), asksBeforeInstalls: () => true };
+    for (const command of ['npm install express', 'pip install -r requirements.txt', 'composer install', 'apt-get download php8.3-cli', 'apt-get install -s php8.3-cli']) {
+      expect(await applyGuardedModeCheck(allow, ctx('Bash', { command }), thread)).toBe(allow);
+    }
+    expect(asked).toHaveLength(5);
+  });
+
+  it('outside a project thread, the reviewer still decides an install, as before', async () => {
+    const asked: string[] = [];
+    expect(await applyGuardedModeCheck(allow, ctx('Bash', { command: 'apt-get install -y php8.3-cli' }), guardOf(reviewerOf(ALLOW, asked)))).toBe(allow);
+    expect(await applyGuardedModeCheck(allow, ctx('Bash', { command: 'apt-get install -y php8.3-cli' }), { ...guardOf(reviewerOf(ALLOW, asked)), asksBeforeInstalls: () => false })).toBe(allow);
+    expect(asked).toHaveLength(2);
+  });
+
+  it('runs an install the person\'s own allow rule covers, unasked (their thread approvals)', async () => {
+    writeFileSync(join(workspaceRootPath, 'permissions.json'), JSON.stringify({ rules: [{ capability: 'shell', match: 'apt-get install *', effect: 'allow' }] }));
+    permissionsConfigCache.clear();
+    const install = ctx('Bash', { command: 'apt-get install -y php8.3-cli' });
+    const ruled = runPreToolUseChecks(install);
+    expect(ruled.type === 'allow' && ruled.byRule).toBeTruthy();
+    expect(await applyGuardedModeCheck(ruled, install, { ...guardOf(reviewerOf(BLOCK)), asksBeforeInstalls: () => true })).toBe(ruled);
   });
 
   it('drops a shell allow rule broad enough to run anything, so the reviewer decides (as Claude Code does)', async () => {

@@ -134,7 +134,7 @@ export function ProjectSidePane({ side, onClose }: {
         </button>
       </div>
       <div ref={listRef} className="relative min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3 text-label" data-testid="project-side-exchanges">
-        {exchanges.length === 0 && <div className="text-tertiary">{t('threads.side.empty')}</div>}
+        {exchanges.length === 0 && <div className="pane-empty only:min-h-full text-tertiary">{t('threads.side.empty')}</div>}
         {loadError && <div className="text-destructive" role="alert">{loadError}</div>}
         {exchanges.map(exchange => (
           <div key={exchange.id} className="space-y-1" data-side-exchange={exchange.id} data-status={exchange.status}>

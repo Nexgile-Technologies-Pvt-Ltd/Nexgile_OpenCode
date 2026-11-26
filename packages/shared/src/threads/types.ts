@@ -66,6 +66,21 @@ export const threadDeliveredCopySchema = z.object({
 })
 export type ThreadDeliveredCopy = z.infer<typeof threadDeliveredCopySchema>
 
+/**
+ * What the app itself found about a report, never the thread's words (#343, #344, #345):
+ * - `no_report`: its turn ended without `report_to_project` (the report is the app's, Blocked);
+ * - `no_change`: it reported Finished, but its worktree has no change since its base;
+ * - `not_verified`: Verify threads found its work short of its "Done when" lines after its last
+ *   round (it reported Finished; the app records it Blocked).
+ */
+export const THREAD_APP_CHECK_KINDS = ['no_report', 'no_change', 'not_verified'] as const
+export const threadAppCheckSchema = z.object({
+  kind: z.enum(THREAD_APP_CHECK_KINDS),
+  /** What was found, in a sentence or two (for the coordinator and the card). */
+  note: z.string(),
+})
+export type ThreadAppCheck = z.infer<typeof threadAppCheckSchema>
+
 /** A thread's report: how it ended first, then what it did (the reference's `threadReportSchema`, its core fields). */
 export const threadReportSchema = z.object({
   outcome: threadOutcomeSchema,
@@ -116,6 +131,13 @@ export const threadReportSchema = z.object({
    * report was recorded (an id no artifact has is left out).
    */
   artifacts: z.array(z.object({ id: nonEmpty, version: z.number().int().positive(), name: nonEmpty, /** ART-25: its type, for the card's icon. */ type: z.string().optional() })).max(50).optional().catch(undefined),
+  /** What the app found about the report itself (set by the runner, never by the thread). */
+  appChecks: z.array(threadAppCheckSchema).max(5).optional().catch(undefined),
+  /**
+   * The outcome the thread reported, when the app records another (`outcome`): a Finished
+   * report whose verification failed is recorded Blocked.
+   */
+  reportedOutcome: threadOutcomeSchema.optional().catch(undefined),
 })
 export type ThreadReport = z.infer<typeof threadReportSchema>
 
@@ -389,6 +411,13 @@ export const threadAskSchema = z.object({
   description: z.string().optional(),
   /** The always-ask class (permanent deletion, protected paths): **Allow for this thread** never answers it. */
   alwaysAsk: z.string().optional(),
+  /**
+   * A sub-task's prompt (one it delegated with new_task and waits for): that sub-task's session,
+   * which takes the answer. Absent for the thread's own.
+   */
+  sessionId: z.string().optional(),
+  /** …and its mode's name ("Reviewer"), shown with the ask. */
+  subtask: z.string().optional(),
 })
 export type ThreadAsk = z.infer<typeof threadAskSchema>
 

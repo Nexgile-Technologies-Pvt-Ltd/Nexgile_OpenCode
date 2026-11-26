@@ -73,7 +73,7 @@ import { buildBackendRuntimeSignature, buildRestartRequiredSignature } from '../
 import { validateArchiveTarget } from '../archive-guards'
 import { spawnedSessionOptions } from '../spawn-options'
 import { settleSpecApprovalAnswer, settleSpecWorkflowChoice } from './spec-request'
-import { delegateMessageTask, delegateNewParallelTasks, delegateNewTask, isBackgroundSubtask, waitForBackgroundSubtasks } from './delegation'
+import { delegateMessageTask, delegateNewParallelTasks, delegateNewTask, isBackgroundSubtask, threadWaitsOn, waitForBackgroundSubtasks } from './delegation'
 import { startBatchWorkers } from './batch'
 import { teamToolCallbacksFor } from './agent-teams'
 import { branchStartTotals } from '../turn-usage'
@@ -878,6 +878,9 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     managed.agent.guardedModeCheck = {
       reviewer: buildAutoModeHost(managed),
       isAttended: () => isAttendedSession(managed),
+      // A project thread's install of a runtime or system package asks the person, never the
+      // reviewer; so does a sub-task's the thread waits for, whose asks show on the thread (THR-22)
+      asksBeforeInstalls: () => threadWaitsOn(managed.id),
     }
     // Subagent model choice (decision model, toggle `subagentModels`): the Claude agent asks it
     // for Agent calls that name no model; no answer leaves the Settings default in charge.

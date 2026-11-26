@@ -226,6 +226,43 @@ function protectedWriteInCommand(cmd: ShellCommand, ctx: AlwaysAskContext, found
   }
 }
 
+/** Shell builtins that change the folder the rest of a line runs in. */
+const FOLDER_CHANGES = new Set(['cd', 'pushd', 'popd', 'chdir', 'set-location', 'sl']);
+
+/**
+ * The files a shell line deletes, as written (#347), for a caller that decides some deletions
+ * need no ask: `words` are the path words of the line's deleting commands, `opaque` says a
+ * deleting command names no path the line shows (`git clean`, `xargs rm`, inline code, a word with
+ * a glob or variable in it), and `folderChanges` holds the argument words of each `cd`-like
+ * command of the line (an empty list for one without an argument). Null when the line deletes
+ * nothing. Never throws.
+ */
+export function shellDeletionTargets(command: string): { words: string[]; opaque: boolean; folderChanges: string[][] } | null {
+  try {
+    const commands = collectShellCommands(command);
+    const words: string[] = [];
+    const folderChanges: string[][] = [];
+    let deletes = false;
+    let opaque = false;
+    for (const cmd of commands) {
+      const { wrappers, argv } = unwrapCommand(cmd.argv);
+      const name = argv.length ? commandBaseName(argv[0]!) : '';
+      if (FOLDER_CHANGES.has(name)) folderChanges.push(argv.slice(1).filter(a => !a.startsWith('-') || a === '-'));
+      const before = words.length;
+      if (!deletionInCommand(cmd, words)) continue;
+      deletes = true;
+      // Only rm-like commands, find and git rm name what they delete; anything else is opaque, and
+      // so is a deletion run as another user or through xargs.
+      if (words.length === before || wrappers.some(w => ['sudo', 'doas', 'pkexec', 'su', 'run0', 'xargs'].includes(w))) opaque = true;
+    }
+    if (!deletes) return null;
+    if (words.some(word => /[*?[\]{}$`]/.test(word) || !word.trim())) opaque = true;
+    return { words, opaque, folderChanges };
+  } catch {
+    return { words: [], opaque: true, folderChanges: [] };
+  }
+}
+
 function describeTargets(targets: string[]): string {
   const shown = targets.slice(0, 3).join(', ');
   return targets.length > 3 ? `${shown} and ${targets.length - 3} more` : shown;

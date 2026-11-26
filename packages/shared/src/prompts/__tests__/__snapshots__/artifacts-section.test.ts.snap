@@ -52,7 +52,7 @@ Rules:
 
 Reference: \`~/.nexgile/docs/artifacts.md\`, type guides in \`~/.nexgile/docs/artifact-types/\`
 
-You coordinate a project: its threads make most deliverables, and a thread's report names the artifacts it made by id. Point the person to an artifact by its name (its card opens it) rather than pasting its content. Make one yourself only when the person asks you for it here."
+You coordinate a project: its threads make most deliverables, and a thread's report names the artifacts it made by id. Point the person to an artifact by its name (its card opens it) rather than pasting its content. Make one yourself only when the person asks you for it here. An app, a tool or a page the person asks for here with no codebase named ("build us a class booking app", "a tracker for the team") is one they will use in this app: make it yourself now as an \`app\` artifact (an \`html\` one for a page they only read) with \`create_artifact\`, in this turn. It needs no folder, no setup and no thread. Treat it as code for threads only when the request names a codebase, a repository or the project's folder, a server, database, login or deploy, or the person asks for code. When you say you will make an artifact, call \`create_artifact\` in the same turn: words alone make nothing."
 `;
 
 exports[`the Artifacts section auto in thread 1`] = `
@@ -199,7 +199,7 @@ Rules:
 
 Reference: \`~/.nexgile/docs/artifacts.md\`, type guides in \`~/.nexgile/docs/artifact-types/\`
 
-You coordinate a project: its threads make most deliverables, and a thread's report names the artifacts it made by id. Point the person to an artifact by its name (its card opens it) rather than pasting its content. Make one yourself only when the person asks you for it here."
+You coordinate a project: its threads make most deliverables, and a thread's report names the artifacts it made by id. Point the person to an artifact by its name (its card opens it) rather than pasting its content. Make one yourself only when the person asks you for it here. An app, a tool or a page the person asks for here with no codebase named ("build us a class booking app", "a tracker for the team") is one they will use in this app: make it yourself now as an \`app\` artifact (an \`html\` one for a page they only read) with \`create_artifact\`, in this turn. It needs no folder, no setup and no thread. Treat it as code for threads only when the request names a codebase, a repository or the project's folder, a server, database, login or deploy, or the person asks for code. When you say you will make an artifact, call \`create_artifact\` in the same turn: words alone make nothing."
 `;
 
 exports[`the Artifacts section on_request in thread 1`] = `

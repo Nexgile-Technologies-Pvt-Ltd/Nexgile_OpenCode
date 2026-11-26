@@ -6,7 +6,8 @@
  * grant (`setThreadApprovals`); pre-tool-use adds these rules after the person's own (app,
  * workspace, source), so a deny or ask rule of theirs still wins, and an allow here approves the
  * call before Guarded mode screens it, as any allow rule does. The always-ask class (permanent
- * deletion, protected paths) still asks.
+ * deletion, protected paths) still asks, except the thread's cleanup of what it made itself
+ * (`threadOwnCleanup`, #347).
  *
  * Never covered, whatever the list says: merging, force-pushing, deleting a branch
  * (`threadCommandNeverCovered`), and a write outside the thread's folder. For a shell line with
@@ -30,23 +31,31 @@ export interface ThreadApprovalGrant {
   /** Its own branch, while **Push the thread's own branch** is on. */
   branch?: string;
   /**
-   * **Threads run in auto mode**: what would ask the person is refused at once instead, as auto
-   * mode's decision (`threadAutoModeRefusal`), so the thread carries on without it.
+   * #347: its own worktree (the root), when it works in one and edits its folder without asking
+   * (`edits`): untracked files there are its own to delete without an ask (`threadOwnCleanup`).
+   */
+  worktree?: string;
+  /** #347: when the thread was made (ms), with `edits` too: a temp file made since is its own to delete. */
+  since?: number;
+  /**
+   * **Threads run in auto mode**: the thread's session runs in auto mode. What auto mode leaves
+   * with the person waits for their Approve or Deny on the thread's card and pane (#342); only a
+   * computer-use prompt, which no thread card shows, is refused at once (`threadAutoModeRefusal`).
    */
   autoMode?: boolean;
 }
 
 /**
- * THR-22: with **Threads run in auto mode** on (and the thread's session still Guarded), a call
- * that would ask the person is refused at once, labelled as auto mode's decision: the thread
- * carries on without it and names it under could_not_reach. A thread then waits on the person
- * only when it asks a question in its report.
+ * A computer-use prompt of a thread in auto mode (and the thread's session still Guarded): no
+ * thread card shows one, so it is refused at once, labelled as auto mode's decision, and the
+ * thread carries on without it and names it under could_not_reach. Every other prompt of a thread
+ * asks the person (#342; before, they were all refused here, so a paused auto mode deadlocked it).
  */
 export function threadAutoModeRefusal(grant: Pick<ThreadApprovalGrant, 'autoMode'> | undefined, permissionMode: string, why: string): { type: 'block'; reason: string } | undefined {
   if (!grant?.autoMode || permissionMode !== 'guarded') return undefined;
   return {
     type: 'block',
-    reason: `Auto mode refused this (auto mode's decision, not the person's): ${why}. Nobody is asked while threads run in auto mode. Carry on without it and name it under could_not_reach in your report; if your whole task needs it, report blocked.`,
+    reason: `Auto mode refused this (auto mode's decision, not the person's): ${why}. A thread cannot ask the person for this. Carry on without it and name it under could_not_reach in your report; if your whole task needs it, report blocked.`,
   };
 }
 

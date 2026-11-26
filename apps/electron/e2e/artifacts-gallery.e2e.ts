@@ -121,6 +121,38 @@ async function seedTwelve(window: Page, ws: WorkspaceRef) {
   }
 }
 
+test('empty Creations stays centered below the quick-start tiles as the window resizes', async ({ launch }) => {
+  const { app, window } = await launch()
+  await enterWithoutConnection(window)
+  await navigateTo(window, 'artifacts')
+  const pane = window.getByTestId('artifacts-gallery-scroll')
+  const header = pane.locator('[data-slot="empty-header"]')
+  const action = pane.getByRole('button', { name: 'New creation' })
+  await expect(action).toBeVisible()
+
+  async function expectCentered() {
+    await expect.poll(async () => {
+      const [area, top, bottom] = await Promise.all([pane.boundingBox(), header.boundingBox(), action.boundingBox()])
+      if (!area || !top || !bottom) return Infinity
+      const centerX = area.x + area.width / 2
+      return Math.max(
+        Math.abs(top.x + top.width / 2 - centerX),
+        Math.abs(bottom.x + bottom.width / 2 - centerX),
+        Math.abs((top.y + bottom.y + bottom.height) / 2 - (area.y + area.height / 2)),
+      )
+    }).toBeLessThanOrEqual(2)
+  }
+
+  await resizeWindow(app, 1280, 860)
+  await expectCentered()
+  await resizeWindow(app, 820, 700)
+  await expectCentered()
+  await window.getByTestId('artifacts-make-new-toggle').click()
+  await expectCentered()
+  await action.click()
+  await expect(window.getByRole('menuitem', { name: 'Docs' })).toBeVisible()
+})
+
 test('ART-27: the Artifacts gallery: tabs, filter, search, sort, list view, card menu, delete, layout', async ({ launch }) => {
   test.setTimeout(240_000)
   const { app, window, pageErrors } = await launch()

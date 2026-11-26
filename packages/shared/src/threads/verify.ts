@@ -22,7 +22,9 @@ import {
   THREADS_MAX_DONE_WHEN,
   THREAD_VERIFY_ROUNDS,
   type SecondOpinionFinding,
+  type ThreadAppCheck,
   type ThreadRecord,
+  type ThreadReport,
   type ThreadSecondOpinion,
   type ThreadVerification,
 } from './types.ts'
@@ -95,6 +97,37 @@ export function threadLineMet(thread: Pick<ThreadRecord, 'doneWhen' | 'lastRepor
 /** Its last report says every one of its "Done when" lines is met (false with no lines or no report). */
 export function lastReportMetEveryLine(thread: Pick<ThreadRecord, 'doneWhen' | 'lastReport' | 'doneWhenSetAt'>): boolean {
   return thread.doneWhen.length > 0 && thread.doneWhen.every((_, index) => threadLineMet(thread, index) === true)
+}
+
+// ─── What the app found of a report (#343, #344, #345) ──────────────────────
+
+/** How a "Done when" line its report never answered reads on that report. */
+export const DONE_WHEN_UNANSWERED = 'Not answered in its report.'
+
+/**
+ * #344: a report's "Done when" with each of the thread's lines it does not answer added, not met,
+ * so a line the report leaves out is never taken as met and its "Done when n/m" counts every line.
+ */
+export function withUnansweredLines(lines: readonly string[], reported: ThreadReport['doneWhen']): ThreadReport['doneWhen'] {
+  const missing = lines.filter((line, index) => line.trim() && !reportedDoneWhen(lines, index, reported))
+  return [...reported, ...missing.map(line => ({ line: line.trim(), met: false, how: DONE_WHEN_UNANSWERED }))]
+}
+
+/** A report with what the app found added (one check of each kind: the newest). */
+export function withAppCheck(report: ThreadReport, check: ThreadAppCheck): ThreadReport {
+  return { ...report, appChecks: [...(report.appChecks ?? []).filter(c => c.kind !== check.kind), check].slice(-5) }
+}
+
+/** #343: a turn that ended without `report_to_project`. */
+export const NO_REPORT_CHECK_NOTE = 'It ended its turn without calling report_to_project, so nothing it said marks the work done. Its last message is the summary.'
+
+/** #344: a Finished report of a thread that edits files, with no change in its worktree. */
+export const NO_CHANGE_CHECK_NOTE = 'It reported Finished, but its worktree holds no change since its base: no file was added, changed or removed.'
+
+/** #345: a Finished report that Verify threads still found short of its lines after its last round. */
+export function notVerifiedCheckNote(note: string | undefined): string {
+  const found = note?.trim()
+  return `It reported Finished, but Verify threads found its work short of its "Done when" lines after its last round${found ? `: ${found}` : '.'}`
 }
 
 /** What the thread is told when the person changes its lines (model-facing). */

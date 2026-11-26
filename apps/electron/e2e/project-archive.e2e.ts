@@ -130,7 +130,7 @@ test('archives a project, pauses its schedule, unarchives it and deletes it safe
   await window.getByRole('button', { name: 'Delete Workstream' }).click()
   const confirm = window.getByTestId('project-delete-dialog')
   await expect(confirm.getByText(`Delete ${PROJECT}?`)).toBeVisible()
-  for (const item of ['Files', 'Links', 'Scheduled tasks', 'Workstream memory', 'Sessions, unlinked from the workstream']) {
+  for (const item of ['Files', 'Links', 'Scheduled tasks', 'Workstream memory', "Its threads' chats, the coordinator's chat, and chats they started", 'Other chats, unlinked from the workstream']) {
     await expect(confirm.getByText(item, { exact: true })).toBeVisible()
   }
   const unpushed = confirm.getByRole('checkbox', { name: 'Also delete worktrees with unpushed work' })

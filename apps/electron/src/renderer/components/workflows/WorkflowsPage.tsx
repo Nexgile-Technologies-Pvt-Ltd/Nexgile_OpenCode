@@ -128,7 +128,7 @@ export function WorkflowsPage({ selected }: { selected: { workflowSlug: string; 
         {/* Workflows, their runs, and recipes */}
         <div className="flex w-80 shrink-0 flex-col gap-4 overflow-y-auto" aria-label={t('workflows.title')} role="region">
           {workflows.length === 0 && (
-            <p className="text-label text-tertiary">{query.trim() ? t('workflows.noMatches') : t('workflows.noWorkflows')}</p>
+            <p className="text-center text-label text-tertiary only:pane-empty">{query.trim() ? t('workflows.noMatches') : t('workflows.noWorkflows')}</p>
           )}
           {workflows.map((wf) => (
             <WorkflowCard

@@ -10,6 +10,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
+import { getThreadReportCallbacks } from '@nexgile/shared/agent'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -418,7 +419,10 @@ describe('ThreadRunner with worktrees', () => {
     writeFileSync(join(k.worktree!, 'app.ts'), 'export const a = 11\n')
     sh(k.worktree!, ['commit', '-qam', 'eleven'])
     writeFileSync(join(c.worktree!, 'notes.md'), 'draft\n')
-    for (const s of sessions.created) sessions.end(s.id)
+    for (const s of sessions.created) {
+      await getThreadReportCallbacks(s.id)!.report({ outcome: 'finished', summary: 'Done.', did: '' })
+      sessions.end(s.id)
+    }
 
     const resolvedKept = await runner.resolveThread('ws', project.id, kept.id)
     expect(resolvedKept.resolvedAt).toBeDefined()

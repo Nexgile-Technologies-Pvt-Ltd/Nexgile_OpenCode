@@ -308,13 +308,13 @@ export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideVie
       </div>
 
       {!root && (
-        <p className="p-4 text-xs text-muted-foreground">{t('workbench.explorer.noFolder')}</p>
+        <p className="pane-empty p-4 text-xs text-muted-foreground">{t('workbench.explorer.noFolder')}</p>
       )}
       {root && rootState && rootState !== 'loading' && 'error' in rootState && (
         <p role="alert" className="p-4 text-xs text-destructive break-words">{t('workbench.explorer.readFailed', { error: rootState.error })}</p>
       )}
       {root && rootState && rootState !== 'loading' && !('error' in rootState) && rows.length === 0 && (
-        <p className="p-4 text-xs text-muted-foreground">{t('workbench.explorer.emptyFolder')}</p>
+        <p className="pane-empty p-4 text-xs text-muted-foreground">{t('workbench.explorer.emptyFolder')}</p>
       )}
 
       {rows.length > 0 && (

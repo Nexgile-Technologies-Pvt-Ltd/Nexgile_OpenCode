@@ -136,7 +136,7 @@ test.describe('models, permission mode, team steering and update channel', () =>
     await expect(channel).toHaveAttribute('data-channel', 'beta')
     await expect(channel).toHaveAttribute('data-managed', 'true')
     await expect(window.getByText('Set by your organization (managed settings).', { exact: true })).toBeVisible()
-    await switchSettingsPage(window, 'Workspace')
+    await switchSettingsPage(window, 'Permissions')
     await expect(window.getByText('Set by your organization (managed settings). New chats start with these permissions.')).toBeVisible()
     await closeSettings(window)
 

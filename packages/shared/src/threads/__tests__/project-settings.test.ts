@@ -24,7 +24,7 @@ describe('projectThreadSettings (THR-21)', () => {
     expect(settings).toEqual({
       threadsAtOnce: null,
       prPollMinutes: null,
-      startPolicy: 'start',
+      startPolicy: 'propose',
       verify: false,
       secondOpinion: false,
       offerInsights: false,
@@ -58,7 +58,7 @@ describe('projectThreadSettings (THR-21)', () => {
       threadSettings: {
         verify: true,
         keepAwake: false,
-        startPolicy: 'propose',
+        startPolicy: 'start',
         threadsAtOnce: 999, // out of range: dropped
         coordinator: { connection: 'anthropic', effort: 'high' },
         notifications: { threadTurns: true },
@@ -67,7 +67,7 @@ describe('projectThreadSettings (THR-21)', () => {
     })
     expect(settings.verify).toBe(true)
     expect(settings.keepAwake).toBe(false)
-    expect(settings.startPolicy).toBe('propose')
+    expect(settings.startPolicy).toBe('start')
     expect(settings.threadsAtOnce).toBeNull()
     expect(settings.coordinator).toEqual({ connection: 'anthropic', effort: 'high' })
     expect(settings.notifications).toEqual({ ...DEFAULT_PROJECT_NOTIFICATIONS, threadTurns: true })

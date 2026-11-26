@@ -11,6 +11,10 @@
  *
  * A file write outside the session's folders always asks, without a review. In a chat nobody
  * watches (automations, task runs) nothing can ask, so a block or no verdict refuses the action.
+ * A project's thread is watched: what it leaves with the person waits for their Approve or Deny on
+ * the thread's card and pane (#342, as the Coding Agent's 2481af7). In a thread, a command that
+ * installs software on the computer (a runtime, an SDK, a system package) is always left with the
+ * person, as the Coding Agent's never-auto list leaves installs: the reviewer never decides it.
  * Permission rules decide first: an allow rule's call is not reviewed, except a shell rule broad
  * enough to run anything (`*`, `python *`), which auto mode drops as Claude Code does; an ask rule
  * asks. If the mode changes while the reviewer thinks, the call is decided again under the new
@@ -23,10 +27,9 @@ import { applyTurnPermissionCeiling, getPermissionModeDiagnostics, isReadOnlyBas
 import { permissionsConfigCache, type PermissionsContext } from '../permissions-config.ts';
 import { evaluateApiEndpointPolicy } from '../source-policy.ts';
 import { expandToolPaths, runPreToolUseChecks, type PreToolUseCheckResult, type PreToolUseInput } from './pre-tool-use.ts';
-import { threadAutoModeRefusal } from './thread-approval-rules.ts';
-import { getThreadApprovals, isThreadSession } from '../session-scoped-tool-callback-registry.ts';
 import { protectedPathReason } from './always-ask.ts';
 import { isAutoModePaused, reviewWithAutoMode, type AutoModeHost } from './auto-mode-review.ts';
+import { installsSoftware } from '../auto-mode/never-auto.ts';
 import { isComputerUseToolName } from '../../computer-use/types.ts';
 import { isDevServerToolName } from '../../dev-servers/types.ts';
 import { devServerStartCommand } from '../../dev-servers/tool.ts';
@@ -69,6 +72,15 @@ export interface GuardedModeCheck {
    * (automations, task runs), a call that would ask is refused instead. Default: attended.
    */
   isAttended?(): boolean;
+  /**
+   * A command that installs software on the computer (a runtime, an SDK, a system package:
+   * `installsSoftware`) is left with the person, never decided by the reviewer. Set for a
+   * project's threads: a missing runtime then reaches the person as one Approve or Deny in the
+   * thread that needs it. The reviewer had allowed one thread's `apt-get install php` and blocked
+   * another's, so a person who answered nothing had PHP installed anyway, and the blocked threads
+   * unpacked copies of their own.
+   */
+  asksBeforeInstalls?(): boolean;
 }
 
 export interface GuardedModeCheckOptions {
@@ -201,6 +213,17 @@ export function needsGuardedModeCheck(
   return applyTurnPermissionCeiling(ctx.sessionId, getPermissionModeDiagnostics(ctx.sessionId).permissionMode) === 'guarded';
 }
 
+/** What an install's ask says Auto left with the person for (`asksBeforeInstalls`). */
+export const INSTALLS_SOFTWARE_NOTE = 'installs software on this computer';
+
+function asksBeforeInstalls(check: GuardedModeCheck | null | undefined): boolean {
+  try {
+    return check?.asksBeforeInstalls?.() === true;
+  } catch {
+    return false;
+  }
+}
+
 function isAttended(check: GuardedModeCheck | null | undefined): boolean {
   if (!check?.isAttended) return true;
   try {
@@ -234,11 +257,9 @@ export async function applyGuardedModeCheck(
 
   const leave = (risk: GuardedModeRisk, note: string): PreToolUseCheckResult => {
     ctx.onDebug?.(`Auto mode: ${ctx.toolName} left with the person (${note})`);
-    // THR-22: a thread in auto mode is refused at once instead of asking the person.
-    if (isThreadSession(ctx.sessionId)) {
-      const refused = threadAutoModeRefusal(getThreadApprovals(ctx.sessionId), 'guarded', `${note}: ${call!.description}`);
-      if (refused) return refused;
-    }
+    // #342: a thread in auto mode asks the person too (Needs you, Approve or Deny on its card and
+    // pane), as a chat does; it was refused at once, so a paused auto mode refused every command
+    // with nobody asked and nothing to approve that would resume it.
     if (!isAttended(check)) {
       return {
         type: 'block',
@@ -257,6 +278,13 @@ export async function applyGuardedModeCheck(
   };
 
   if (call.alwaysAsk) return leave(call.alwaysAsk, RISK_LABELS[call.alwaysAsk]);
+  if (call.promptType === 'bash' && asksBeforeInstalls(check) && installsSoftware(call.command, {
+    platform: process.platform,
+    cwd: call.workingDirectory ?? ctx.workspaceRootPath,
+    homeDir: homedir(),
+  })) {
+    return leave('outside_workspace', INSTALLS_SOFTWARE_NOTE);
+  }
   if (isAutoModePaused(ctx.sessionId)) return leave('unchecked', 'auto mode is paused after repeated blocks; approving resumes it');
   const reviewer = check?.reviewer;
   if (!reviewer) return leave('unchecked', RISK_LABELS.unchecked);

@@ -1,7 +1,7 @@
 /**
  * PermissionsSettingsPage
  *
- * Displays permissions configuration for Explore mode.
+ * Unified workspace permission defaults and rules, plus clearly scoped application settings.
  * Shows both default patterns (from ~/.nexgile/permissions/default.json)
  * and custom workspace additions (from workspace permissions.json).
  *
@@ -13,6 +13,7 @@ import * as React from 'react'
 import { useState, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Spinner } from '@nexgile/ui'
 import { useAppShellContext, useActiveWorkspace } from '@/context/AppShellContext'
 import { type PermissionsConfigFile, type PermissionPreset } from '@nexgile/shared/agent/modes'
@@ -39,10 +40,30 @@ import { getDocUrl } from '@nexgile/shared/docs/doc-links'
 import { routes } from '@/lib/navigate'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import { AgentIgnoreSettings } from './AgentIgnoreSettings'
+import { WorkspacePermissionSettings } from './WorkspacePermissionSettings'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
   slug: 'permissions',
+}
+
+const scopeTabClassName =
+  'px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent'
+
+function PermissionScopeSummary({ scope, workspaceName }: { scope: 'workspace' | 'global'; workspaceName?: string }) {
+  const { t } = useTranslation()
+  const isWorkspace = scope === 'workspace'
+
+  return (
+    <div className="space-y-1.5" data-testid={`${scope}-permissions-summary`}>
+      <h3 className="break-words text-title font-semibold text-foreground">
+        {isWorkspace ? (workspaceName || t('settings.permissions.workspaceTab')) : t('settings.permissions.allWorkspaces')}
+      </h3>
+      <p className="text-label leading-relaxed text-secondary">
+        {t(isWorkspace ? 'settings.permissions.workspaceSummary' : 'settings.permissions.globalSummary')}
+      </p>
+    </div>
+  )
 }
 
 /**
@@ -145,6 +166,8 @@ export default function PermissionsSettingsPage() {
   const { t } = useTranslation()
   const { activeWorkspaceId } = useAppShellContext()
   const activeWorkspace = useActiveWorkspace()
+  const [permissionScope, setPermissionScope] = useState<'workspace' | 'global'>('workspace')
+  const scopeDescriptionId = React.useId()
 
   // Loading and data state
   const [isLoading, setIsLoading] = useState(true)
@@ -192,6 +215,7 @@ export default function PermissionsSettingsPage() {
 
   // Load both default and workspace permissions configs
   useEffect(() => {
+    let cancelled = false
     const loadPermissions = async () => {
       if (!window.electronAPI) {
         setIsLoading(false)
@@ -201,33 +225,36 @@ export default function PermissionsSettingsPage() {
       setIsLoading(true)
       try {
         // Load default permissions (app-level) - returns both config and path
-        const { config: defaults, path: defaultsPath } = await window.electronAPI.getDefaultPermissionsConfig()
+        const [{ config: defaults, path: defaultsPath }, workspace] = await Promise.all([
+          window.electronAPI.getDefaultPermissionsConfig(),
+          activeWorkspaceId ? window.electronAPI.getWorkspacePermissionsConfig(activeWorkspaceId) : Promise.resolve(null),
+        ])
+        if (cancelled) return
         setDefaultConfig(defaults)
         setDefaultPermissionsPath(defaultsPath)
-
-        // Load workspace permissions if we have an active workspace
-        if (activeWorkspaceId) {
-          const workspace = await window.electronAPI.getWorkspacePermissionsConfig(activeWorkspaceId)
-          setCustomConfig(workspace)
-        }
+        setCustomConfig(workspace)
       } catch (error) {
         console.error('Failed to load permissions:', error)
       } finally {
-        setIsLoading(false)
+        if (!cancelled) setIsLoading(false)
       }
     }
 
     loadPermissions()
+    return () => { cancelled = true }
   }, [activeWorkspaceId])
 
   // Re-read the workspace permissions.json when it changes on disk ("Always Deny"
   // on a prompt, a hand edit, Remove in Saved rules)
   useEffect(() => {
     if (!activeWorkspaceId || !window.electronAPI?.onWorkspacePermissionsChanged) return
-    return window.electronAPI.onWorkspacePermissionsChanged(async (workspaceId) => {
+    let cancelled = false
+    const unsubscribe = window.electronAPI.onWorkspacePermissionsChanged(async (workspaceId) => {
       if (workspaceId !== activeWorkspaceId) return
-      setCustomConfig(await window.electronAPI.getWorkspacePermissionsConfig(activeWorkspaceId))
+      const config = await window.electronAPI.getWorkspacePermissionsConfig(activeWorkspaceId)
+      if (!cancelled) setCustomConfig(config)
     })
+    return () => { cancelled = true; unsubscribe() }
   }, [activeWorkspaceId])
 
   // Listen for default permissions changes (file watcher)
@@ -255,6 +282,160 @@ export default function PermissionsSettingsPage() {
         </div>
       ) : (
         <>
+          <Tabs
+            value={activeWorkspaceId ? permissionScope : 'global'}
+            onValueChange={value => setPermissionScope(value as 'workspace' | 'global')}
+          >
+            <TabsList aria-label={t('settings.permissions.scopeSelector')} className="max-w-full">
+              <TabsTrigger value="workspace" disabled={!activeWorkspaceId} aria-label={t('settings.permissions.workspaceTab')} aria-describedby={`${scopeDescriptionId}-workspace`} className={scopeTabClassName}>
+                {t('settings.permissions.workspaceTabShort')}
+                <span id={`${scopeDescriptionId}-workspace`} className="sr-only">{t('settings.permissions.workspaceTabHint')}</span>
+              </TabsTrigger>
+              <TabsTrigger value="global" aria-label={t('settings.permissions.globalTab')} aria-describedby={`${scopeDescriptionId}-global`} className={scopeTabClassName}>
+                {t('settings.permissions.globalTabShort')}
+                <span id={`${scopeDescriptionId}-global`} className="sr-only">{t('settings.permissions.globalTabHint')}</span>
+              </TabsTrigger>
+            </TabsList>
+            {activeWorkspaceId && (
+              <TabsContent value="workspace" forceMount className="mt-6 data-[state=inactive]:hidden">
+                <div role="region" aria-label={t('settings.permissions.workspaceScope', { name: activeWorkspace?.name ?? '' })} data-testid="workspace-permissions-scope">
+                  <div className="space-y-6">
+                    <PermissionScopeSummary scope="workspace" workspaceName={activeWorkspace?.name} />
+                    <WorkspacePermissionSettings key={activeWorkspaceId} workspaceId={activeWorkspaceId} />
+                    {/* Preset (issue #13) */}
+                    {activeWorkspaceId && (
+                      <SettingsSection title={t('settings.permissions.preset')} description={t('settings.permissions.presetDesc')}>
+                        <SettingsCard>
+                          <div data-testid="permission-preset" data-state={presetValue || 'none'}>
+                            <SettingsMenuSelectRow
+                              inCard
+                              label={t('settings.permissions.presetLabel')}
+                              value={presetValue}
+                              onValueChange={(value) => void handlePresetChange(value)}
+                              options={presetOptions}
+                              menuWidth={320}
+                            />
+                          </div>
+                        </SettingsCard>
+                      </SettingsSection>
+                    )}
+
+                    {/* Saved rules, e.g. from "Always Deny" on a prompt (issue #13) */}
+                    {activeWorkspaceId && (
+                      <SavedPermissionRules
+                        workspaceId={activeWorkspaceId}
+                        rules={customConfig?.rules ?? []}
+                        onChanged={async () => setCustomConfig(await window.electronAPI.getWorkspacePermissionsConfig(activeWorkspaceId))}
+                      />
+                    )}
+
+                    {/* Per-tool connector permissions (issue #13) */}
+                    {activeWorkspaceId && <ConnectorToolPermissions workspaceId={activeWorkspaceId} />}
+                    {/* Custom Permissions Section */}
+                    <SettingsSection
+                      title={t("settings.permissions.workspaceCustomizations")}
+                      description={t("settings.permissions.workspaceCustomizationsDesc")}
+                      action={
+                        (() => {
+                          // Get centralized edit config - all strings defined in EditPopover.tsx
+                          const { context, example, displayLabel } = getEditConfig('workspace-permissions', activeWorkspace?.rootPath || '')
+                          return (
+                            <EditPopover
+                              trigger={<EditButton />}
+                              example={example}
+                              context={context}
+                              displayLabel={displayLabel}
+                              secondaryAction={activeWorkspace ? {
+                                label: t("common.editFile"),
+                                filePath: `${activeWorkspace.rootPath}/permissions.json`,
+                              } : undefined}
+                            />
+                          )
+                        })()
+                      }
+                    >
+                      <SettingsCard className="p-0">
+                        {customPermissionsData.length > 0 ? (
+                          <PermissionsDataTable
+                            data={customPermissionsData}
+                            searchable
+                            maxHeight={350}
+                            fullscreen
+                            fullscreenTitle={t("settings.permissions.workspaceCustomizations")}
+                          />
+                        ) : (
+                          <div className="px-6 py-8 text-center">
+                            <p className="text-label text-secondary">{t("settings.permissions.noCustomPermissions")}</p>
+                            <p className="mt-1 text-label-sm text-tertiary">
+                              {t("settings.permissions.noCustomPermissionsDesc")}
+                            </p>
+                          </div>
+                        )}
+                      </SettingsCard>
+                    </SettingsSection>
+                  </div>
+                </div>
+              </TabsContent>
+            )}
+            <TabsContent value="global" forceMount className="mt-6 data-[state=inactive]:hidden">
+              <div role="region" aria-label={t('settings.permissions.applicationScope')} data-testid="application-permissions-scope">
+                <div className="space-y-6">
+                  <PermissionScopeSummary scope="global" />
+                  {/* Always allow mode switch / sub-tasks (the Coding Agent's auto-approve settings) */}
+                  <AutoModeSettings />
+                  <DelegationApprovalSettings />
+
+                  {/* Trusted folders (issue #15) */}
+                  <TrustedFoldersSettings />
+
+                  {/* Agent ignore files (.nexgileignore, global nexgileignore) */}
+                  <AgentIgnoreSettings />
+
+                  {/* Approved variables for ${VAR} in MCP source config (issue #17); app-wide */}
+                  <McpEnvVariablesSettings />
+
+                  {/* Default Permissions Section */}
+                  <SettingsSection
+                    title={t("settings.permissions.defaultPermissions")}
+                    description={t("settings.permissions.defaultPermissionsDesc")}
+                    action={
+                      // EditPopover for AI-assisted default permissions editing
+                      defaultPermissionsPath ? (
+                        <EditPopover
+                          trigger={<EditButton />}
+                          {...getEditConfig('default-permissions', defaultPermissionsPath)}
+                          secondaryAction={{
+                            label: t("common.editFile"),
+                            filePath: defaultPermissionsPath,
+                          }}
+                        />
+                      ) : null
+                    }
+                  >
+                    <SettingsCard className="p-0">
+                      {defaultPermissionsData.length > 0 ? (
+                        <PermissionsDataTable
+                          data={defaultPermissionsData}
+                          searchable
+                          maxHeight={350}
+                          fullscreen
+                          fullscreenTitle={t("settings.permissions.defaultPermissions")}
+                        />
+                      ) : (
+                        <div className="px-6 py-8 text-center">
+                          <p className="text-label text-secondary">{t("settings.permissions.noDefaultPermissions")}</p>
+                          <p className="mt-1 text-label-sm text-tertiary">
+                            {t("settings.permissions.noDefaultPermissionsDesc")}
+                          </p>
+                        </div>
+                      )}
+                    </SettingsCard>
+                  </SettingsSection>
+
+                </div>
+              </div>
+            </TabsContent>
+          </Tabs>
           {/* About Section */}
           <SettingsSection title={t("settings.permissions.aboutPermissions")}>
             <SettingsCard className="px-3.5 py-3">
@@ -278,128 +459,6 @@ export default function PermissionsSettingsPage() {
             </SettingsCard>
           </SettingsSection>
 
-          {/* Preset (issue #13) */}
-          {activeWorkspaceId && (
-            <SettingsSection title={t('settings.permissions.preset')} description={t('settings.permissions.presetDesc')}>
-              <SettingsCard>
-                <div data-testid="permission-preset" data-state={presetValue || 'none'}>
-                  <SettingsMenuSelectRow
-                    inCard
-                    label={t('settings.permissions.presetLabel')}
-                    value={presetValue}
-                    onValueChange={(value) => void handlePresetChange(value)}
-                    options={presetOptions}
-                    menuWidth={320}
-                  />
-                </div>
-              </SettingsCard>
-            </SettingsSection>
-          )}
-
-          {/* Always allow mode switch / sub-tasks (the Coding Agent's auto-approve settings) */}
-          <AutoModeSettings />
-          <DelegationApprovalSettings />
-
-          {/* Saved rules, e.g. from "Always Deny" on a prompt (issue #13) */}
-          {activeWorkspaceId && (
-            <SavedPermissionRules
-              workspaceId={activeWorkspaceId}
-              rules={customConfig?.rules ?? []}
-              onChanged={async () => setCustomConfig(await window.electronAPI.getWorkspacePermissionsConfig(activeWorkspaceId))}
-            />
-          )}
-
-          {/* Trusted folders (issue #15) */}
-          <TrustedFoldersSettings />
-
-          {/* Per-tool connector permissions (issue #13) */}
-          {activeWorkspaceId && <ConnectorToolPermissions workspaceId={activeWorkspaceId} />}
-          {/* Agent ignore files (.nexgileignore, global nexgileignore) */}
-          <AgentIgnoreSettings />
-
-          {/* Approved variables for ${VAR} in MCP source config (issue #17); app-wide */}
-          <McpEnvVariablesSettings />
-
-          {/* Default Permissions Section */}
-          <SettingsSection
-            title={t("settings.permissions.defaultPermissions")}
-            description={t("settings.permissions.defaultPermissionsDesc")}
-            action={
-              // EditPopover for AI-assisted default permissions editing
-              defaultPermissionsPath ? (
-                <EditPopover
-                  trigger={<EditButton />}
-                  {...getEditConfig('default-permissions', defaultPermissionsPath)}
-                  secondaryAction={{
-                    label: t("common.editFile"),
-                    filePath: defaultPermissionsPath,
-                  }}
-                />
-              ) : null
-            }
-          >
-            <SettingsCard className="p-0">
-              {defaultPermissionsData.length > 0 ? (
-                <PermissionsDataTable
-                  data={defaultPermissionsData}
-                  searchable
-                  maxHeight={350}
-                  fullscreen
-                  fullscreenTitle={t("settings.permissions.defaultPermissions")}
-                />
-              ) : (
-                <div className="px-6 py-8 text-center">
-                  <p className="text-label text-secondary">{t("settings.permissions.noDefaultPermissions")}</p>
-                  <p className="mt-1 text-label-sm text-tertiary">
-                    {t("settings.permissions.noDefaultPermissionsDesc")}
-                  </p>
-                </div>
-              )}
-            </SettingsCard>
-          </SettingsSection>
-
-          {/* Custom Permissions Section */}
-          <SettingsSection
-            title={t("settings.permissions.workspaceCustomizations")}
-            description={t("settings.permissions.workspaceCustomizationsDesc")}
-            action={
-              (() => {
-                // Get centralized edit config - all strings defined in EditPopover.tsx
-                const { context, example, displayLabel } = getEditConfig('workspace-permissions', activeWorkspace?.rootPath || '')
-                return (
-                  <EditPopover
-                    trigger={<EditButton />}
-                    example={example}
-                    context={context}
-                    displayLabel={displayLabel}
-                    secondaryAction={activeWorkspace ? {
-                      label: t("common.editFile"),
-                      filePath: `${activeWorkspace.rootPath}/permissions.json`,
-                    } : undefined}
-                  />
-                )
-              })()
-            }
-          >
-            <SettingsCard className="p-0">
-              {customPermissionsData.length > 0 ? (
-                <PermissionsDataTable
-                  data={customPermissionsData}
-                  searchable
-                  maxHeight={350}
-                  fullscreen
-                  fullscreenTitle={t("settings.permissions.workspaceCustomizations")}
-                />
-              ) : (
-                <div className="px-6 py-8 text-center">
-                  <p className="text-label text-secondary">{t("settings.permissions.noCustomPermissions")}</p>
-                  <p className="mt-1 text-label-sm text-tertiary">
-                    {t("settings.permissions.noCustomPermissionsDesc")}
-                  </p>
-                </div>
-              )}
-            </SettingsCard>
-          </SettingsSection>
         </>
       )}
     </SettingsPage>

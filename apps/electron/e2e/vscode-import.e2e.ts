@@ -135,13 +135,15 @@ test('imports VS Code settings and keybindings, and they apply in the editor, te
   await expect(dialog.getByText(/Unknown command/)).toHaveCount(0)
   await closeSettings(window)
 
-  // ... and works: the imported key hides and shows the sidebar
+  // ... and works: the imported key collapses and expands the sidebar
   const sidebar = window.locator('[data-panel-role="sidebar"]')
   await expect(sidebar).toBeVisible()
   await window.keyboard.press(`${MOD}+Alt+j`)
-  await expect(sidebar).toBeHidden()
+  await expect(sidebar.locator('[data-sidebar-collapsed]')).toHaveAttribute('data-sidebar-collapsed', 'true')
+  await expect(sidebar.getByRole('button', { name: 'Search', exact: true })).toBeVisible()
   await window.keyboard.press(`${MOD}+Alt+j`)
   await expect(sidebar).toBeVisible()
+  await expect(sidebar.locator('[data-sidebar-collapsed]')).toHaveAttribute('data-sidebar-collapsed', 'false')
 
   // Open a session file in the code editor
   const [sessionDir] = findSessionDirs(profile.configDir)

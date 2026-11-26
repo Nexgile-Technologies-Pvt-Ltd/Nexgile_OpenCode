@@ -50,6 +50,7 @@ import { ThreadFolderGrants, ThreadFolderRequest, ThreadFoldersLine } from './Th
 import { RewindToHere, ThreadRewoundLine } from './ThreadRewind'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
 import { ThreadChanges } from './ThreadChanges'
+import { ThreadHelperChats } from './ThreadHelperChats'
 import { ThreadResumeLine } from './ThreadLifecycle'
 import { setProjectPaused } from './ThreadLimitLines'
 import { useThreadFolderActions } from './thread-folder-actions'
@@ -228,6 +229,8 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threadsConnection
       {thread.movedToFolderAt && (
         <div className="text-label text-secondary" data-testid="thread-moved-to-folder">{t('threads.moveBack.paneNote')}</div>
       )}
+      {/* The chats it started (spawn_session): they belong to the thread, not to Recents. */}
+      <ThreadHelperChats sessionId={thread.sessionId} />
       {/* ART-25: every artifact it made or changed (kept when its worktree goes). */}
       <ThreadArtifacts workspaceId={workspaceId} projectSlug={projectSlug} threadId={thread.id} reloadKey={thread.lastReport?.at} />
       {/* ART-01: what its latest report delivered, each with Open. */}
@@ -381,11 +384,11 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threadsConnection
         </div>
       ) : (
         <>
-          <div className="relative min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
+          <div className="relative min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3 has-[.pane-empty]:flex has-[.pane-empty]:flex-col">
             {view !== 'chat' && (
               <button
                 type="button"
-                className="-ml-1 flex items-center gap-1 rounded-sm px-1 text-label-sm text-secondary hover:bg-fill-hover hover:text-foreground"
+                className="-ml-1 flex self-start items-center gap-1 rounded-sm px-1 text-label-sm text-secondary hover:bg-fill-hover hover:text-foreground"
                 onClick={() => setView('chat')}
                 data-testid="thread-pane-back-to-chat"
               >

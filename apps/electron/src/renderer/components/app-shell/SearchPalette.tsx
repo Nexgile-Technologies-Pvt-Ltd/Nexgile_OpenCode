@@ -7,7 +7,9 @@
  * and description and show their type, project and when they changed.
  *
  * Empty query: Needs attention (sessions waiting on the user) · Pinned (pinned artifacts) · Recents
- * · Actions (New session).
+ * · Actions (New session). Recents follows the sidebar's rule: while Threads is on, a workstream's
+ * sessions (its threads, their helper chats, its plain chats) are not in it (`listedInWorkstream`).
+ * They are still found by a query, labelled with their workstream; a thread opens in its pane there.
  * With a query: Pinned (pinned artifacts that match) · Results (title match, newest first) ·
  * Actions (start a session with the query).
  *
@@ -40,13 +42,15 @@ import { artifactTime } from "@/components/artifacts/artifact-view-model"
 import { formatShortAge } from "@/utils/session"
 import type { AutomationListItem } from "@/components/automations/types"
 import { HistorySessionMenu } from "./HistorySessionMenu"
+import { useThreadsEnabled } from "@/hooks/useThreadsSettings"
+import { listedInWorkstream } from "@nexgile/shared/threads/session-placement"
 import type { HistorySessionActions } from "./SidebarHistory"
 
 type PaletteTab = "all" | "pages" | "artifacts" | "sessions" | "code" | "projects" | "scheduled"
 const TABS: PaletteTab[] = ["all", "pages", "artifacts", "sessions", "code", "projects", "scheduled"]
 
 type PaletteItem =
-  | { kind: "session"; key: string; title: string; ts: number; meta: SessionMeta; needsYou: boolean }
+  | { kind: "session"; key: string; title: string; ts: number; meta: SessionMeta; needsYou: boolean; workstream?: string }
   | { kind: "project"; key: string; title: string; ts: number; project: LoadedProject }
   | { kind: "page"; key: string; title: string; ts: number; page: LoadedPage }
   | { kind: "artifact"; key: string; title: string; ts: number; artifact: ArtifactConfig; projectName?: string }
@@ -118,6 +122,7 @@ function SearchPaletteBody({
   sessionActions,
 }: SearchPaletteProps) {
   const { t } = useTranslation()
+  const threadsEnabled = useThreadsEnabled()
   const [query, setQuery] = React.useState("")
   const [tab, setTab] = React.useState<PaletteTab>("all")
   const [activeIndex, setActiveIndex] = React.useState(0)
@@ -138,7 +143,10 @@ function SearchPaletteBody({
   // Everything searchable, newest first
   const items = React.useMemo((): PaletteItem[] => {
     const result: PaletteItem[] = []
+    const workstreamNames = new Map(projects.map(p => [p.config.id, p.config.name]))
+    const workstreamIds = new Set(workstreamNames.keys())
     for (const s of sessions) {
+      const workstream = listedInWorkstream(s, workstreamIds, threadsEnabled) ? workstreamNames.get(s.projectId!) : undefined
       result.push({
         kind: "session",
         key: `session:${s.id}`,
@@ -146,6 +154,7 @@ function SearchPaletteBody({
         ts: s.lastMessageAt ?? s.createdAt ?? 0,
         meta: s,
         needsYou: !s.isArchived && hasPendingPrompt(s.id),
+        ...(workstream !== undefined ? { workstream } : {}),
       })
     }
     for (const p of projects) {
@@ -172,7 +181,7 @@ function SearchPaletteBody({
       result.push({ kind: "scheduled", key: `scheduled:${a.id}`, title: a.name, ts: 0, automation: a })
     }
     return result.sort((a, b) => b.ts - a.ts)
-  }, [sessions, projects, pages, artifacts, automations, hasPendingPrompt])
+  }, [sessions, projects, pages, artifacts, automations, hasPendingPrompt, threadsEnabled])
 
   const inTab = React.useCallback((item: PaletteItem): boolean => {
     switch (tab) {
@@ -199,7 +208,8 @@ function SearchPaletteBody({
       if (attention.length > 0) out.push({ id: "attention", title: t("searchPalette.needsAttention"), items: attention })
       const pinned = scoped.filter(isPinned)
       if (pinned.length > 0) out.push({ id: "pinned", title: t("artifacts.gallery.pinned"), items: pinned })
-      const recents = scoped.filter(i => !isPinned(i) && !(i.kind === "session" && (i.needsYou || i.meta.isArchived)))
+      // A workstream's sessions live in the workstream, as in the sidebar's Recents
+      const recents = scoped.filter(i => !isPinned(i) && !(i.kind === "session" && (i.needsYou || i.meta.isArchived || i.workstream !== undefined)))
       const limited = recents.slice(0, tab === "all" ? RECENTS_LIMIT_ALL : LIST_LIMIT)
       if (limited.length > 0) out.push({ id: "recents", title: t("sidebar.recents"), items: limited })
       if (sessionTab) {
@@ -443,6 +453,9 @@ function PaletteRow({
           )}
         </span>
         <span className="min-w-0 flex-1 truncate">{item.title}</span>
+        {item.kind === "session" && item.workstream !== undefined && (
+          <span className="max-w-40 shrink-0 truncate text-label-sm text-tertiary" data-testid="search-palette-session-workstream">{item.workstream}</span>
+        )}
         {item.kind === "session" && item.meta.isArchived && (
           <span className="shrink-0 text-label-sm text-tertiary">{t("sidebar.archived")}</span>
         )}

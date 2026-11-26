@@ -14,10 +14,11 @@
  */
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join, normalize } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
-import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
+import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, systemPromptText, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
 import { trustFolder } from './support/trust'
 import { closeProjectPanel, openProjectPanel } from './support/project-page'
@@ -32,14 +33,22 @@ function wokenFor(body: any): string {
   return at < 0 ? '' : text.slice(at)
 }
 
-test.beforeEach(async () => {
+test.beforeEach(async ({ profile }) => {
   llm = await startFakeLlmServer({
     reply: 'ok',
     respond: (body) => {
+      if (systemPromptText(body).includes('You answer side questions the person asks about their project')) {
+        return { content: 'See [the instructions](./README.md).' }
+      }
       const startThread = offeredToolName(body, /start_thread$/)
       if (!startThread) return undefined // not the coordinator
       const event = wokenFor(body)
       if (event.includes('What does this project do?')) return { content: ANSWER, delayMs: 800 }
+      if (event.includes('Show the calculator files')) {
+        const folder = join(profile.home, 'code', 'calculator')
+        const folderLink = process.platform === 'win32' ? folder : pathToFileURL(folder).href
+        return { content: `[index.html](<${join(folder, 'index.html')}>) in [project folder](<${folderLink}>). [README.md](<${join(folder, 'README.md')}>). Run index.html.` }
+      }
       if (event.includes('Add a health endpoint')) {
         if (lastMessageRole(body) === 'user') {
           return { toolCalls: [{ name: startThread, arguments: { title: 'Add a health endpoint', task: 'Add GET /health that returns 200 with {"ok":true}, with a test.' } }] }
@@ -148,6 +157,54 @@ test('the coordinator answers a question in the chat and starts a thread for a p
   expect(lastUserText(coordinatorRequests[0]!.body)).toContain('<project>')
   expect(llm.requests.filter(r => offeredToolName(r.body, /start_thread$/) === undefined && Array.isArray(r.body?.tools) && r.body.tools.length > 0)).toEqual([])
   expect(pageErrors).toEqual([])
+})
+
+test('calculator file and folder links in a coordinator reply open from the chat', async ({ launch, profile }) => {
+  const { app, window } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  await setExploreOnFirstOpen(window, false)
+  const folder = repo(profile.home, 'calculator')
+  writeFileSync(join(folder, 'index.html'), '<title>Calculator</title>')
+  writeFileSync(join(folder, 'README.md'), '# Calculator instructions')
+  await trustFolder(window, folder)
+  await createProjectWithFolder(app, window, folder, 'calculator')
+
+  await app.evaluate(({ shell }) => {
+    const opened: string[] = []
+    ;(globalThis as { openedProjectLinks?: string[] }).openedProjectLinks = opened
+    shell.openPath = async path => { opened.push(path); return '' }
+    shell.openExternal = async url => { opened.push(url) }
+  })
+  const input = window.getByTestId('project-chat-input')
+  await input.fill('Show the calculator files. See index.html and https://example.test/help')
+  await input.press('Enter')
+  const reply = window.locator('[data-chat-kind="coordinator"]').filter({ hasText: 'project folder' })
+  const htmlLinks = reply.getByRole('link', { name: 'index.html', exact: true })
+  const userMessage = window.locator('[data-chat-kind="user"]').last()
+  await userMessage.getByRole('link', { name: 'index.html' }).click()
+  await window.getByRole('menuitem', { name: 'Open in browser' }).click()
+  await userMessage.getByRole('link', { name: 'https://example.test/help' }).click({ modifiers: ['ControlOrMeta'] })
+  await expect(htmlLinks).toHaveCount(2)
+  for (const link of await htmlLinks.all()) {
+    await link.click()
+    await window.getByRole('menuitem', { name: 'Open in browser' }).click()
+  }
+  await reply.getByRole('link', { name: 'project folder' }).click()
+  await window.getByRole('menu', { name: basename(folder) }).getByRole('menuitem', { name: 'Open in default app' }).click()
+  await expect.poll(async () => {
+    const opened = await app.evaluate(() => (globalThis as { openedProjectLinks: string[] }).openedProjectLinks)
+    return opened.map(target => target.startsWith('https://') ? target : normalize(target))
+  }).toEqual([join(folder, 'index.html'), 'https://example.test/help', join(folder, 'index.html'), join(folder, 'index.html'), folder])
+
+  await reply.getByRole('link', { name: 'README.md' }).click()
+  await window.getByRole('menuitem', { name: 'Preview here' }).click()
+  await expect(window.getByRole('heading', { name: 'Calculator instructions' })).toBeVisible()
+  await window.keyboard.press('Escape')
+  await input.fill('/btw where are the instructions?')
+  await input.press('Enter')
+  await window.getByTestId('project-side-answer').getByRole('link', { name: 'the instructions' }).click()
+  await window.getByRole('menuitem', { name: 'Preview here' }).click()
+  await expect(window.getByRole('heading', { name: 'Calculator instructions' })).toBeVisible()
 })
 
 test('a new project takes a first look when Explore on first open is on, and not when it is off (THR-03)', async ({ launch, profile }) => {

@@ -5,7 +5,7 @@
  *
  * Settings:
  * - Identity (Name, Icon)
- * - Permissions (Default mode, Mode cycling)
+ * - Shortcut to the unified Permissions settings
  * - Advanced (Working directory, Local MCP servers)
  *
  * Note: AI settings (model, thinking, connection) have been moved to AiSettingsPage.
@@ -14,20 +14,16 @@
 import * as React from 'react'
 import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AnimatedCollapsibleContent } from '@nexgile/ui'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { useAppShellContext, WORKSPACE_SETTINGS_CHANGED_EVENT } from '@/context/AppShellContext'
 import { cn } from '@/lib/utils'
-import { routes } from '@/lib/navigate'
+import { navigate, routes } from '@/lib/navigate'
 import { Spinner } from '@nexgile/ui'
 import { RenameDialog } from '@/components/ui/rename-dialog'
-import type { PermissionMode, WorkspaceSettings, LoadedSource } from '../../../shared/types'
+import type { WorkspaceSettings, LoadedSource } from '../../../shared/types'
 import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
-import { useAvailablePermissionModes } from '@/hooks/useAvailablePermissionModes'
-import { useManagedSettings } from '@/hooks/useManagedSettings'
 import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
-import { DEFAULT_NEW_SESSION_PERMISSION_MODE, DEFAULT_PERMISSION_MODES, PERMISSION_MODE_CONFIG, PERMISSION_MODE_ORDER } from '@nexgile/shared/agent/mode-types'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import { SourceAvatar } from '@/components/ui/source-avatar'
 import { toast } from 'sonner'
@@ -39,7 +35,6 @@ import {
   SettingsCard,
   SettingsRow,
   SettingsToggle,
-  SettingsMenuSelectRow,
 } from '@/components/settings'
 
 export const meta: DetailsPageMeta = {
@@ -65,7 +60,6 @@ export default function WorkspaceSettingsPage() {
   const [renameDialogOpen, setRenameDialogOpen] = useState(false)
   const [wsIconUrl, setWsIconUrl] = useState<string | null>(null)
   const [isUploadingIcon, setIsUploadingIcon] = useState(false)
-  const [permissionMode, setPermissionMode] = useState<PermissionMode>(DEFAULT_NEW_SESSION_PERMISSION_MODE)
   const [workingDirectory, setWorkingDirectory] = useState('')
   const [localMcpEnabled, setLocalMcpEnabled] = useState(true)
   const [codingModeDefault, setCodingModeDefault] = useState(false)
@@ -75,15 +69,6 @@ export default function WorkspaceSettingsPage() {
   // Default sources state
   const [availableSources, setAvailableSources] = useState<LoadedSource[]>([])
   const [enabledSourceSlugs, setEnabledSourceSlugs] = useState<string[]>([])
-
-  // Mode cycling state
-  const [enabledModes, setEnabledModes] = useState<PermissionMode[]>(DEFAULT_PERMISSION_MODES)
-  const [modeCyclingError, setModeCyclingError] = useState<string | null>(null)
-  // All four modes (Explore, Ask to Edit, Guarded, Execute) are always offered
-  const defaultModeOptions = useAvailablePermissionModes(permissionMode)
-  // The organization's managed default (issue #79) wins over the workspace's: shown locked
-  const managedDefaultMode = useManagedSettings().settings.defaultPermissionMode
-  const cyclingModeOptions = defaultModeOptions
 
   // Load workspace settings when active workspace changes
   useEffect(() => {
@@ -99,16 +84,10 @@ export default function WorkspaceSettingsPage() {
         if (settings) {
           setWsName(settings.name || '')
           setWsNameEditing(settings.name || '')
-          setPermissionMode(settings.permissionMode || DEFAULT_NEW_SESSION_PERMISSION_MODE)
           setWorkingDirectory(settings.workingDirectory || '')
           setLocalMcpEnabled(settings.localMcpEnabled ?? true)
           setCodingModeDefault(settings.codingMode === true)
           setWorkflowsEnabled(settings.workflowsEnabled ?? true)
-          // Load cyclable permission modes from workspace settings
-          if (settings.cyclablePermissionModes && settings.cyclablePermissionModes.length >= 2) {
-            setEnabledModes(settings.cyclablePermissionModes)
-          }
-
           // Load default source slugs
           const savedSlugs = settings.enabledSourceSlugs ?? []
 
@@ -254,14 +233,6 @@ export default function WorkspaceSettingsPage() {
   }, [activeWorkspaceId, onRefreshWorkspaces])
 
   // Workspace settings handlers
-  const handlePermissionModeChange = useCallback(
-    async (newMode: PermissionMode) => {
-      setPermissionMode(newMode)
-      await updateWorkspaceSetting('permissionMode', newMode)
-    },
-    [updateWorkspaceSetting]
-  )
-
   const handleWorkingDirectorySelected = useCallback(async (selectedPath: string) => {
     const saved = await updateWorkspaceSetting('workingDirectory', selectedPath)
     if (saved) {
@@ -324,36 +295,6 @@ export default function WorkspaceSettingsPage() {
       await updateWorkspaceSetting('enabledSourceSlugs', newSlugs)
     },
     [enabledSourceSlugs, updateWorkspaceSetting]
-  )
-
-  const handleModeToggle = useCallback(
-    async (mode: PermissionMode, checked: boolean) => {
-      if (!window.electronAPI) return
-
-      // Calculate what the new modes would be
-      // Keep the cycle in strictness order (Explore → Ask → Guarded → Execute)
-      const newModes = PERMISSION_MODE_ORDER.filter((m) => (m === mode ? checked : enabledModes.includes(m)))
-
-      // Validate: at least 2 modes required
-      if (newModes.length < 2) {
-        setModeCyclingError(t('settings.workspace.atLeast2Modes'))
-        // Auto-dismiss after 2 seconds
-        setTimeout(() => {
-          setModeCyclingError(null)
-        }, 2000)
-        return
-      }
-
-      // Update state and persist
-      setEnabledModes(newModes)
-      setModeCyclingError(null)
-      try {
-        await updateWorkspaceSetting('cyclablePermissionModes', newModes)
-      } catch (error) {
-        console.error('Failed to save mode cycling settings:', error)
-      }
-    },
-    [enabledModes, updateWorkspaceSetting, t]
   )
 
   const headerActions = <HeaderMenu route={routes.view.settings('workspace')} helpFeature="workspaces" />
@@ -435,6 +376,15 @@ export default function WorkspaceSettingsPage() {
               )}
             </div>
           </SettingsRow>
+          <SettingsRow
+            label={t('settings.permissions.title')}
+            description={t('settings.workspace.permissionsLinkDesc')}
+            action={
+              <Button variant="secondary" size="md" onClick={() => navigate(routes.view.settings('permissions'))}>
+                {t('settings.workspace.managePermissions')}
+              </Button>
+            }
+          />
         </SettingsCard>
 
         <RenameDialog
@@ -454,63 +404,6 @@ export default function WorkspaceSettingsPage() {
           }}
           placeholder={t("settings.workspace.enterWorkspaceName")}
         />
-      </SettingsSection>
-
-      {/* Permissions */}
-      <SettingsSection title={t("settings.workspace.permissionsSection")}>
-        <SettingsCard>
-          <SettingsMenuSelectRow
-            label={t("settings.workspace.defaultMode")}
-            description={managedDefaultMode ? t("settings.workspace.defaultModeManaged") : t("settings.workspace.defaultModeDesc")}
-            value={managedDefaultMode ?? permissionMode}
-            onValueChange={(v) => handlePermissionModeChange(v as PermissionMode)}
-            disabled={!!managedDefaultMode}
-            options={(managedDefaultMode && !defaultModeOptions.includes(managedDefaultMode) ? [...defaultModeOptions, managedDefaultMode] : defaultModeOptions).map((m) => {
-              const option: Record<PermissionMode, { label: string; description: string }> = {
-                'safe': { label: t("mode.explore"), description: t("mode.exploreDesc") },
-                'ask': { label: t("mode.ask"), description: t("mode.askDesc") },
-                'accept-edits': { label: t("mode.acceptEdits"), description: t("mode.acceptEditsDesc") },
-                'guarded': { label: t("mode.guarded"), description: t("mode.guardedDesc") },
-                'allow-all': { label: t("mode.execute"), description: t("mode.executeDesc") },
-              }
-              return { value: m, ...option[m] }
-            })}
-          />
-        </SettingsCard>
-      </SettingsSection>
-
-      {/* Mode Cycling */}
-      <SettingsSection
-        title={t("settings.workspace.modeCycling")}
-        description={t("settings.workspace.modeCyclingDesc")}
-      >
-        <SettingsCard>
-          {cyclingModeOptions.map((m) => {
-            const modeTranslations: Record<PermissionMode, { label: string; desc: string }> = {
-              'safe': { label: t("mode.explore"), desc: t("mode.exploreFullDesc") },
-              'ask': { label: t("mode.askToEdit"), desc: t("mode.askFullDesc") },
-              'accept-edits': { label: t("mode.acceptEdits"), desc: t("mode.acceptEditsFullDesc") },
-              'guarded': { label: t("mode.guarded"), desc: t("mode.guardedFullDesc") },
-              'allow-all': { label: t("mode.execute"), desc: t("mode.executeFullDesc") },
-            }
-            const isEnabled = enabledModes.includes(m)
-            return (
-              <SettingsToggle
-                key={m}
-                label={modeTranslations[m].label}
-                description={modeTranslations[m].desc}
-                checked={isEnabled}
-                onCheckedChange={(checked) => handleModeToggle(m, checked)}
-              />
-            )
-          })}
-        </SettingsCard>
-        {/* Appears in place (fade + 4px drop, no height animation) */}
-        <AnimatedCollapsibleContent isOpen={!!modeCyclingError}>
-          <p role="status" className="mt-1 text-label-sm text-destructive">
-            {modeCyclingError}
-          </p>
-        </AnimatedCollapsibleContent>
       </SettingsSection>
 
       {/* Default Sources */}

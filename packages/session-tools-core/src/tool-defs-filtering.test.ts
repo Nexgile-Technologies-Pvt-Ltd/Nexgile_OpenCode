@@ -11,6 +11,7 @@ import {
   CODING_ONLY_TOOLS,
   OFFICE_TOOLS,
   THREAD_ONLY_TOOLS,
+  NOT_FOR_THREADS_TOOLS,
   TEAM_TOOLS,
   ARTIFACT_SURFACE_TOOLS,
 } from './tool-defs.ts';
@@ -133,6 +134,17 @@ describe('session tool filtering helpers', () => {
       expect(names()).not.toContain('run_app');
       expect(names({ includeThreadReport: true })).toContain('run_app');
       expect(SESSION_TOOL_DEFS.find(d => d.name === 'run_app')?.safeMode).toBe('block');
+      // #346: no one watches a thread, so it is not offered the tools that ask the person mid-turn
+      // (it asks with a blocked report and its question); classification (forThread unset) keeps them.
+      expect([...NOT_FOR_THREADS_TOOLS]).toEqual(['ask_followup_question', 'ask_questions']);
+      expect(names({ includeThreadReport: true, forThread: true })).toContain('report_to_project');
+      for (const profile of [undefined, 'coding'] as const) {
+        const thread = names({ profile, includeThreadReport: true, forThread: true });
+        expect(thread).not.toContain('ask_followup_question');
+        expect(thread).not.toContain('ask_questions');
+        expect(names({ profile })).toContain('ask_followup_question');
+      }
+      expect(getSessionSafeAllowedToolNames({ includeThreadReport: true })).toContain('ask_followup_question');
       for (const name of CODING_ONLY_TOOLS) {
         expect(names()).not.toContain(name);
         expect(CODING_PROFILE_TOOLS[name]).toBe('always'); // offered in every Coding session instead

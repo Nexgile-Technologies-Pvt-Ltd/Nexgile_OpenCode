@@ -4,6 +4,12 @@ export type ResolvedMarkdownLinkTarget =
   | { kind: 'file'; path: string }
   | { kind: 'url'; url: string }
 
+/** Anchor relative file links in the directory of the view that displayed them. */
+export function resolveMarkdownFilePath(path: string, directory?: string | null): string {
+  if (!directory || /^(?:\/|~\/|[A-Za-z]:[\\/]|\\\\)/.test(path)) return path
+  return directory.replace(/[\\/]+$/, '') + '/' + path.replace(/^\.[\\/]/, '')
+}
+
 function normalizeFileUrlPath(path: string): string {
   return /^\/[A-Za-z]:\//.test(path) ? path.slice(1) : path
 }
@@ -58,6 +64,8 @@ export function resolveMarkdownLinkTarget(target: string): ResolvedMarkdownLinkT
   if (fileUrlPath) {
     return { kind: 'file', path: fileUrlPath }
   }
+
+  if (trimmed.startsWith('//')) return { kind: 'url', url: 'https:' + trimmed }
 
   if (isFilePathTarget(trimmed)) {
     return { kind: 'file', path: decodeFilePath(trimmed) }

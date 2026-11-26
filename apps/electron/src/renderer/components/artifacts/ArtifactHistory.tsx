@@ -58,11 +58,11 @@ export function ArtifactHistory({ artifact, versions, viewing, onOpen, onCompare
   }
 
   if (rows.length === 0) {
-    return <p className="p-6 text-center text-label text-tertiary" data-testid="artifact-history-empty">{t('artifacts.history.empty')}</p>
+    return <p className="pane-empty min-h-full p-6 text-label text-tertiary" data-testid="artifact-history-empty">{t('artifacts.history.empty')}</p>
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 py-2" data-testid="artifact-history">
+    <div className="flex w-full flex-col gap-2 py-2" data-testid="artifact-history">
       <p className="px-1 text-label-sm text-tertiary">{t('artifacts.history.hint')}</p>
       <ul aria-label={t('artifacts.history.label', { name: artifact.name })} className="flex flex-col gap-1">
         {rows.map((row, index) => {

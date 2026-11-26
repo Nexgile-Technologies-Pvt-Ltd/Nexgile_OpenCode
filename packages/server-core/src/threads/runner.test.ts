@@ -106,6 +106,12 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
+/** A turn that reports Finished with `report_to_project`, then ends. */
+async function finishTurn(sessionId: string, summary: string): Promise<void> {
+  await getThreadReportCallbacks(sessionId)!.report({ outcome: 'finished', summary, did: '' })
+  sessions.end(sessionId, 'complete', summary)
+}
+
 let clock = 0
 function addThreads(slug: string, titles: string[], over: Partial<ThreadRecord> = {}): ThreadRecord[] {
   const made = titles.map(title => ({
@@ -211,7 +217,7 @@ describe('ThreadRunner', () => {
     await runner.schedule('ws', project.id)
     const [done, stuck, broken, halted] = sessions.created.map(s => s.id)
 
-    // No report: the turn's last message is the result.
+    // No report (#343): Blocked, never Finished; the turn's last message is its summary.
     sessions.end(done!, 'complete', 'Added GET /health; the test passes.')
     // report_to_project
     await getThreadReportCallbacks(stuck!)!.report({ outcome: 'blocked', summary: 'Needs the API key.', did: 'Read the client.', waits_on: 'The STRIPE_KEY secret' })
@@ -220,8 +226,9 @@ describe('ThreadRunner', () => {
     await runner.stop('ws', project.id, thread(project.slug, 'Halted').id)
     await runner.schedule('ws', project.id)
 
-    expect(states(project.slug)).toEqual({ Done: 'finished', Stuck: 'blocked', Broken: 'failed', Halted: 'stopped' })
-    expect(thread(project.slug, 'Done').lastReport?.report.summary).toBe('Added GET /health; the test passes.')
+    expect(states(project.slug)).toEqual({ Done: 'blocked', Stuck: 'blocked', Broken: 'failed', Halted: 'stopped' })
+    expect(thread(project.slug, 'Done').lastReport?.report).toMatchObject({ summary: 'Added GET /health; the test passes.', appChecks: [{ kind: 'no_report' }] })
+    expect(thread(project.slug, 'Stuck').lastReport?.report.appChecks).toBeUndefined()
     expect(thread(project.slug, 'Stuck').lastReport?.report).toMatchObject({ outcome: 'blocked', waitsOn: 'The STRIPE_KEY secret', asked: 'Do Stuck' })
     expect(halted).toBeDefined()
 
@@ -232,7 +239,7 @@ describe('ThreadRunner', () => {
       const at = chat.findIndex(e => e.kind === 'thread_card' && e.threadId === id)
       expect(chat[at + 1]).toMatchObject({ kind: 'thread_report', threadId: id })
     }
-    expect(reports.map(r => `${r.title}:${r.outcome}`).sort()).toEqual(['Broken:failed', 'Done:finished', 'Halted:stopped', 'Stuck:blocked'])
+    expect(reports.map(r => `${r.title}:${r.outcome}`).sort()).toEqual(['Broken:failed', 'Done:blocked', 'Halted:stopped', 'Stuck:blocked'])
   })
 
   it('runs a thread started in Chat mode in Chat, and an unknown mode in Code', async () => {
@@ -312,7 +319,9 @@ describe('reports', () => {
   })
 
   it('falls back by how the turn ended', () => {
-    expect(fallbackReport(th, { reason: 'complete', finalText: 'All done.' }, false)).toMatchObject({ outcome: 'finished', summary: 'All done.' })
+    // #343: a turn that ended without a report is never Finished, whatever its last message says.
+    expect(fallbackReport(th, { reason: 'complete', finalText: 'All done.' }, false)).toMatchObject({ outcome: 'blocked', summary: 'All done.', appChecks: [{ kind: 'no_report' }] })
+    expect(fallbackReport(th, { reason: 'complete' }, false)).toMatchObject({ outcome: 'blocked', summary: 'Ended without a report or a last message.' })
     expect(fallbackReport(th, { reason: 'interrupted' }, false).outcome).toBe('stopped')
     expect(fallbackReport(th, { reason: 'complete' }, true).outcome).toBe('stopped')
     expect(fallbackReport(th, { reason: 'error' }, false).outcome).toBe('failed')
@@ -365,7 +374,7 @@ describe('checks (THR-06)', () => {
     await runner.schedule('ws', project.id)
     expect(sessions.sent.get('s1')).toContain('a separate check')
 
-    sessions.end('s1', 'complete', 'Fixed the tests.')
+    await finishTurn('s1', 'Fixed the tests.')
     await until(() => sessions.sent.get('s1')?.includes('sent it back (1 of 2)') ?? false)
     expect(sessions.sent.get('s1')).toContain('sum.test.js still expects 3.')
     expect(asked[0]).toContain('1. npm test passes')
@@ -374,7 +383,7 @@ describe('checks (THR-06)', () => {
     expect(threadState(thread(project.slug, 'Fix tests'))).toBe('working')
     expect(thread(project.slug, 'Fix tests').lastReport).toBeUndefined()
 
-    sessions.end('s1', 'complete', 'Fixed sum.test.js too.')
+    await finishTurn('s1', 'Fixed sum.test.js too.')
     await until(() => thread(project.slug, 'Fix tests').lastReport !== undefined)
     expect(thread(project.slug, 'Fix tests').verification).toMatchObject({ state: 'passed', rounds: 1 })
     expect(verificationLine(thread(project.slug, 'Fix tests'))?.key).toBe('threads.verify.verified')
@@ -388,14 +397,20 @@ describe('checks (THR-06)', () => {
     const project = createProject(root, { name: 'Shop', workingDirectory: folder })
     addThreads(project.slug, ['Stubborn'], { doneWhen: ['npm test passes'] })
     await runner.schedule('ws', project.id)
-    sessions.end('s1', 'complete', 'Done.')
+    await finishTurn('s1', 'Done.')
     await until(() => sessions.sent.get('s1')?.includes('(1 of 2)') ?? false)
-    sessions.end('s1', 'complete', 'Done again.')
+    await finishTurn('s1', 'Done again.')
     await until(() => sessions.sent.get('s1')?.includes('(2 of 2)') ?? false)
-    sessions.end('s1', 'complete', 'Done a third time.')
+    await finishTurn('s1', 'Done a third time.')
     await until(() => thread(project.slug, 'Stubborn').lastReport !== undefined)
     expect(thread(project.slug, 'Stubborn').verification).toMatchObject({ state: 'failed', rounds: 2 })
     expect(verificationLine(thread(project.slug, 'Stubborn'))).toEqual({ key: 'threads.verify.notVerified', values: { note: 'npm test fails.' } })
+    // #345: it reported Finished, but the check still failed: recorded Blocked, with the check's note.
+    expect(thread(project.slug, 'Stubborn').lastReport?.report).toMatchObject({
+      outcome: 'blocked', reportedOutcome: 'finished', summary: 'Done a third time.',
+      appChecks: [{ kind: 'not_verified', note: 'It reported Finished, but Verify threads found its work short of its "Done when" lines after its last round: npm test fails.' }],
+    })
+    expect(threadState(thread(project.slug, 'Stubborn'))).toBe('blocked')
   })
 
   checkIt('finishes a thread with no "Done when" lines unchecked, and says when the check reached no verdict', async () => {
@@ -405,10 +420,10 @@ describe('checks (THR-06)', () => {
     addThreads(project.slug, ['No lines'])
     addThreads(project.slug, ['Mute check'], { doneWhen: ['GET /health returns 200'] })
     await runner.schedule('ws', project.id)
-    sessions.end('s1', 'complete', 'Done.')
+    await finishTurn('s1', 'Done.')
     expect(thread(project.slug, 'No lines').verification).toBeUndefined()
     expect(threadState(thread(project.slug, 'No lines'))).toBe('finished')
-    sessions.end('s2', 'complete', 'Done.')
+    await finishTurn('s2', 'Done.')
     await until(() => thread(project.slug, 'Mute check').lastReport !== undefined)
     expect(asked).toHaveLength(7)
     expect(verificationLine(thread(project.slug, 'Mute check'))).toEqual({ key: 'threads.verify.unchecked', values: { note: 'the check reached no verdict.' } })
@@ -428,13 +443,13 @@ describe('checks (THR-06)', () => {
     const project = createProject(root, { name: 'Shop', workingDirectory: folder })
     addThreads(project.slug, ['Health'], { doneWhen: ['GET /health returns 200'] })
     await runner.schedule('ws', project.id)
-    sessions.end('s1', 'complete', 'Added it.')
+    await finishTurn('s1', 'Added it.')
     await until(() => sessions.sent.get('s1')?.includes('Returns 500, not 200.') ?? false)
     expect(asked[1]).toContain('health.ts')
     expect(thread(project.slug, 'Health').secondOpinion).toMatchObject({ state: 'sent', findings: [{ file: 'health.ts', severity: 'high' }] })
 
     writeFileSync(join(folder, 'health.ts'), 'export const health = () => 200\n')
-    sessions.end('s1', 'complete', 'Fixed it.')
+    await finishTurn('s1', 'Fixed it.')
     await until(() => thread(project.slug, 'Health').lastReport !== undefined)
     expect(asked).toHaveLength(3) // verified again; not reviewed a second time
     expect(thread(project.slug, 'Health').secondOpinion).toMatchObject({ state: 'settled', addressed: 1 })
@@ -454,7 +469,7 @@ describe('the thread pane (THR-07)', () => {
     expect(await runner.sendFromPerson('ws', project.id, thread(project.slug, 'Busy').id, 'Also update the README.')).toBe('steered')
     expect(sessions.sent.get('s1')).toBe('Also update the README.')
 
-    sessions.end('s1', 'complete', 'Done.')
+    await finishTurn('s1', 'Done.')
     expect(states(project.slug).Busy).toBe('finished')
     updateThreads(root, project.slug, threads => { threads[0]!.verification = { state: 'passed', rounds: 0, at: new Date().toISOString() } })
     expect(await runner.sendFromPerson('ws', project.id, thread(project.slug, 'Busy').id, 'One more thing: the footer.')).toBe('resumed')
@@ -482,7 +497,7 @@ describe('the thread pane (THR-07)', () => {
     await runner.schedule('ws', project.id)
     const broken = sessions.created.find(s => s.name === 'Broken again')!.id
     sessions.end(broken, 'error')
-    sessions.end('s2', 'complete', 'Done.')
+    await finishTurn('s2', 'Done.')
     const offers = readProjectChat(root, project.slug).filter(e => e.kind === 'event' && e.event === 'insights_offer')
     expect(offers).toEqual([expect.objectContaining({ threadId: thread(project.slug, 'Broken again').id, reason: 'failed' })])
     // Under its card, after its report.

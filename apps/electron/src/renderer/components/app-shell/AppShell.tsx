@@ -95,6 +95,7 @@ import { CompactSessionListFilter } from "./CompactSessionListFilter"
 import type { ChatDisplayHandle } from "./ChatDisplay"
 import type { SidebarItem as SidebarNavItem } from "./LeftSidebar"
 import { SidebarPane, type SidebarNavRow } from "./SidebarPane"
+import { useOpenSessionInWorkstream } from "@/components/projects/threads/useOpenSessionInWorkstream"
 import { SidebarHistory, buildHistory, historyBuildOptions, DEFAULT_HISTORY_VIEW, HISTORY_PINNED_GROUP, historySessionItemId, historyProjectItemId, type HistorySessionActions, type HistoryViewOptions } from "./SidebarHistory"
 import { SidebarCustomizeMenu, SidebarMoreMenu } from "./SidebarNavMenus"
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher"
@@ -321,6 +322,7 @@ function AppShellContent({
   // then still widens by 120px, or its minimum would be its maximum and it could not be resized)
   const maxSidebarWidth = Math.max(400, minSidebarWidth + 120)
   const sidebarWidth = Math.min(Math.max(sidebarWidthSetting, minSidebarWidth), maxSidebarWidth)
+  const displayedSidebarWidth = isSidebarVisible ? sidebarWidth : Math.max(56, TITLE_BAR_STOPLIGHT_INSET)
   // Desktop title bar: width of the top-right window actions (+ Windows caption buttons) that the
   // header of the panel at the window's right edge insets past (TitleBarActions reports it)
   const [titleBarRightInset, setTitleBarRightInset] = React.useState(0)
@@ -470,26 +472,27 @@ function AppShellContent({
   const shellLayout = React.useMemo(() => computeShellLayout({
     sidebarPosition,
     editorPosition,
-    hasSidebar: !effectiveSidebarAndNavigatorHidden && isSidebarVisible,
+    // A narrow right rail cannot host the window controls: the adjacent header clears them.
+    hasSidebar: !effectiveSidebarAndNavigatorHidden && (isSidebarVisible || !sidebarOnRight),
     hasNavigator: !effectiveSidebarAndNavigatorHidden && !isNavigatorCollapsed,
     editorOpen: editorVisible,
-  }), [sidebarPosition, editorPosition, effectiveSidebarAndNavigatorHidden, isSidebarVisible, isNavigatorCollapsed, editorVisible])
+  }), [sidebarPosition, sidebarOnRight, editorPosition, effectiveSidebarAndNavigatorHidden, isSidebarVisible, isNavigatorCollapsed, editorVisible])
   // Something sits at the window's top-left that the leftmost header must clear: the floating
   // sidebar toggle (sidebar hidden on the left) or the macOS traffic lights
   const leadingTitleBarInset = !sidebarOnRight || TITLE_BAR_STOPLIGHT_INSET > 0
-  const floatingSidebarToggle = !isSidebarVisible || effectiveSidebarAndNavigatorHidden
+  const floatingSidebarToggle = effectiveSidebarAndNavigatorHidden
   // The rightmost header clears the window actions / caption buttons, and the floating sidebar
   // toggle when the hidden sidebar belongs on the right
   const titleBarTrailingInset = (showTitleBarActions ? titleBarRightInset : TITLE_BAR_CAPTION_INSET)
     + (sidebarOnRight && floatingSidebarToggle ? titleBarFloatingToggleWidth(showTitleBarActions) : 0)
   // Leave the chat at least a panel's minimum width beside the sidebar and list.
   const editorMaxWidth = Math.max(320, shellWidth
-    - (effectiveSidebarAndNavigatorHidden ? 0 : (isSidebarVisible ? sidebarWidth : 0) + (isNavigatorCollapsed ? 0 : sessionListWidth))
+    - (effectiveSidebarAndNavigatorHidden ? 0 : displayedSidebarWidth + (isNavigatorCollapsed ? 0 : sessionListWidth))
     - PANEL_MIN_WIDTH - 3 * PANEL_GAP)
   const workbenchWidthSetting = useAtomValue(workbenchStateAtom).width
   const editorPaneWidth = editorVisible ? getWorkbenchPaneWidth(workbenchWidthSetting, editorMaxWidth) : 0
   // Popovers opened from sidebar rows anchor just inside the content, beside the sidebar
-  const sidebarPopoverAnchorX: React.CSSProperties = sidebarOnRight ? { right: sidebarWidth + 20 } : { left: sidebarWidth + 20 }
+  const sidebarPopoverAnchorX: React.CSSProperties = sidebarOnRight ? { right: displayedSidebarWidth + 20 } : { left: displayedSidebarWidth + 20 }
 
   // Derive source filter from navigation state (only when in sources navigator)
   const sourceFilter: SourceFilter | null = isSourcesNavigation(navState) ? navState.filter ?? null : null
@@ -1376,7 +1379,7 @@ function AppShellContent({
           setSidebarHandleY(e.clientY - rect.top)
         }
       } else if (isResizing === 'session-list') {
-        const offset = isSidebarVisible ? sidebarWidth : 0
+        const offset = displayedSidebarWidth
         const newWidth = Math.min(Math.max(fromEdge(e.clientX) - offset, 240), 480)
         setSessionListWidth(newWidth)
         if (sessionListHandleRef.current) {
@@ -1407,6 +1410,7 @@ function AppShellContent({
   }, [
     isResizing,
     sidebarWidth,
+    displayedSidebarWidth,
     sessionListWidth,
     isSidebarVisible,
     sidebarOnRight,
@@ -1503,6 +1507,10 @@ function AppShellContent({
   const activeSessionMetas = useMemo(() => {
     return workspaceSessionMetas.filter(s => !s.isArchived)
   }, [workspaceSessionMetas])
+
+  // Search opens a thread's chat in its workstream's thread pane, any other session as a chat
+  const sessionProjectIdOf = useCallback((sessionId: string) => sessionMetaMap.get(sessionId)?.projectId, [sessionMetaMap])
+  const openSessionFromSearch = useOpenSessionInWorkstream({ workspaceId: activeWorkspaceId, projects, threadsEnabled, projectIdOf: sessionProjectIdOf })
 
   const refreshWorkspaceUnreadMap = useCallback(async () => {
     try {
@@ -2260,6 +2268,10 @@ function AppShellContent({
       { id: 'nav:customize', type: 'nav', action: clickItem('nav:customize') },
       { id: 'nav:more', type: 'nav', action: clickItem('nav:more') },
     ]
+    if (!isSidebarVisible) {
+      result.push({ id: 'nav:settings', type: 'nav', action: () => handleSettingsClick() })
+      return result
+    }
     const { pinnedProjects, pinnedSessions, groups } = sidebarHistoryLayout
     const pushSession = (sessionId: string) =>
       result.push({ id: historySessionItemId(sessionId), type: 'nav', action: () => navigate(routes.view.allSessions(sessionId)) })
@@ -2275,7 +2287,7 @@ function AppShellContent({
     }
     result.push({ id: 'nav:settings', type: 'nav', action: () => handleSettingsClick() })
     return result
-  }, [handleNewChat, handleProjectsClick, handleArtifactsClick, sidebarHistoryLayout, isExpanded, handleSettingsClick])
+  }, [handleNewChat, handleProjectsClick, handleArtifactsClick, sidebarHistoryLayout, isExpanded, handleSettingsClick, isSidebarVisible])
 
   // Toggle folder expanded state
   const handleToggleFolder = React.useCallback((path: string) => {
@@ -2371,8 +2383,9 @@ function AppShellContent({
   React.useEffect(() => {
     if (sidebarFocused && unifiedSidebarItems.length > 0) {
       // Set focused item if not already set
-      const itemId = focusedSidebarItemId || unifiedSidebarItems[0].id
-      if (!focusedSidebarItemId) {
+      const itemId = unifiedSidebarItems.some(item => item.id === focusedSidebarItemId)
+        ? focusedSidebarItemId! : unifiedSidebarItems[0].id
+      if (itemId !== focusedSidebarItemId) {
         setFocusedSidebarItemId(itemId)
       }
       // Actually focus the DOM element
@@ -2691,6 +2704,7 @@ function AppShellContent({
               side={sidebarPosition}
               titleBar={
                 <TitleBarNav
+                  collapsed={!isSidebarVisible}
                   side={sidebarPosition}
                   appMenu={{
                     onNewChat: () => handleNewChat(),
@@ -2709,7 +2723,8 @@ function AppShellContent({
                   canGoForward={canGoForward}
                 />
               }
-              width={sidebarWidth}
+              width={displayedSidebarWidth}
+              collapsed={!isSidebarVisible}
               focused={sidebarFocused}
               onKeyDown={handleSidebarKeyDown}
               getItemProps={getSidebarItemProps}
@@ -2722,6 +2737,7 @@ function AppShellContent({
               workspaceSwitcher={
                 <WorkspaceSwitcher
                   variant="sidebar"
+                  isCollapsed={!isSidebarVisible}
                   workspaces={workspaces}
                   activeWorkspaceId={activeWorkspaceId}
                   onSelect={onSelectWorkspace}
@@ -2735,14 +2751,14 @@ function AppShellContent({
               onSendFeedback={() => setFeedbackDialogOpen(true)}
             />
           }
-          sidebarWidth={effectiveSidebarAndNavigatorHidden ? 0 : (isSidebarVisible ? sidebarWidth : 0)}
+          sidebarWidth={effectiveSidebarAndNavigatorHidden ? 0 : displayedSidebarWidth}
           navigatorSlot={
             <div
               style={{ width: isAutoCompact ? '100%' : sessionListWidth }}
               className="h-full flex flex-col min-w-0 relative z-panel"
             >
             <PanelHeader
-              title={isSidebarVisible ? listTitle : undefined}
+              title={listTitle}
               compensateForStoplight={shellLayout.leftmost === 'navigator' && leadingTitleBarInset}
               badge={automationFilter?.automationType === 'scheduled' ? (
                 <Tooltip>
@@ -3095,7 +3111,7 @@ function AppShellContent({
 
         {/* Seam handles (absolute, hidden in focused mode) — instant, never animated. Measured from
             the edge the sidebar sits on. */}
-        {!effectiveSidebarAndNavigatorHidden && (
+        {!effectiveSidebarAndNavigatorHidden && isSidebarVisible && (
           <ShellResizeHandle
             handleRef={resizeHandleRef}
             from={sidebarPosition}
@@ -3115,7 +3131,7 @@ function AppShellContent({
           <ShellResizeHandle
             handleRef={sessionListHandleRef}
             from={sidebarPosition}
-            offset={(isSidebarVisible ? sidebarWidth + PANEL_GAP : PANEL_EDGE_INSET) + sessionListWidth - PANEL_SASH_HALF_HIT_WIDTH}
+            offset={displayedSidebarWidth + PANEL_GAP + sessionListWidth - PANEL_SASH_HALF_HIT_WIDTH}
             hoverY={sessionListHandleY}
             onHoverYChange={setSessionListHandleY}
             keepHoverOnLeave={isResizing === 'session-list'}
@@ -3402,7 +3418,7 @@ function AppShellContent({
         artifacts={allArtifacts}
         automations={automations}
         hasPendingPrompt={hasPendingPrompt}
-        onOpenSession={(sessionId) => navigate(routes.view.allSessions(sessionId))}
+        onOpenSession={(sessionId) => { void openSessionFromSearch(sessionId) }}
         onOpenProject={(projectSlug) => navigate(routes.view.projects(projectSlug))}
         onOpenPage={(pageSlug) => navigate(routes.view.pages(pageSlug))}
         onOpenArtifact={(artifactId, beside) => (beside ? openArtifactBeside({ id: artifactId }) : navigate(routes.view.artifacts(artifactId)))}

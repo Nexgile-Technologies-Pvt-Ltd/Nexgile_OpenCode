@@ -29,7 +29,12 @@ import { sessionLog } from './runtime'
 import { applyModeProfile, rememberModeProfile, type ModeProfileOutcome } from './mode-profiles'
 import { resolveSessionCustomAgent, withAgentSources } from './custom-agent-settings'
 import { buildServersFromSources, sourcesForSession } from './source-servers'
-import { hasConversationStarted, resolveSupportsBranching } from './managed-session'
+import { hasConversationStarted, resolveSupportsBranching, type ManagedSession } from './managed-session'
+import { connectionModelWindow, connectionSwitchRefusal } from './connection-switch'
+import { translated } from './project-usage'
+import { getModelContextWindow, getModelDisplayName } from '@nexgile/shared/config/models'
+import { generateMessageId } from '@nexgile/shared/protocol'
+import type { Message } from '@nexgile/core/types'
 import type { SessionManager } from '../SessionManager'
 import { isAutoModel, withoutAutoModel } from '@nexgile/shared/agent/model-router'
 import { getManagedSettings, isModelAllowed, modelNotAllowedMessage } from '@nexgile/shared/managed-settings'
@@ -387,6 +392,12 @@ export async function updateSessionModel(this: SessionManager, sessionId: string
       loadWorkspaceConfig(managed.workspace.rootPath)?.defaults?.defaultLlmConnection)?.slug
     const connectionChanged = !!connection && connection !== managed.llmConnection && !managed.connectionLocked
     const recovering = !!connection && !!managed.llmConnection && !getLlmConnection(managed.llmConnection)
+    // A chat that started moves to another provider's model in place, keeping its conversation
+    // (between Pi connections; connection-switch.ts)
+    if (connection && managed.connectionLocked && !recovering && managed.llmConnection && connection !== managed.llmConnection) {
+      await switchSessionConnection.call(this, managed, connection, model)
+      return
+    }
     if (connection && (recovering || !managed.connectionLocked)) {
       const target = getLlmConnection(connection)
       if (!target) throw new Error(`LLM connection "${connection}" not found`)
@@ -462,6 +473,75 @@ export async function updateSessionModel(this: SessionManager, sessionId: string
     this.sendEvent({ type: 'session_model_changed', sessionId, model }, managed.workspace.id)
     sessionLog.info(`Session ${sessionId} model updated to: ${model ?? '(global config)'}`)
   }
+}
+
+/**
+ * Moves a chat that started to `connection`, another provider's model, in place (see
+ * connection-switch.ts): refused across engines, while a reply runs, and when the conversation is
+ * larger than the new model's window. The running agent is closed: the chat's next message starts a
+ * process on the new connection, which reloads the same conversation from the chat's folder. A
+ * notice in the chat says which model answers from here.
+ */
+async function switchSessionConnection(this: SessionManager, managed: ManagedSession, connection: string, model: string | null): Promise<void> {
+  const target = getLlmConnection(connection)
+  if (!target) throw new Error(`LLM connection "${connection}" not found`)
+  assertAllowedInEdition(target, model ?? target.defaultModel)
+  const current = managed.llmConnection ? getLlmConnection(managed.llmConnection) : null
+  // "Auto" picks per request: the connection's default stands in for the window check
+  const checkedModel = withoutAutoModel(model ?? undefined) ?? target.defaultModel
+  const usage = managed.tokenUsage?.contextUsage
+  const usedTokens = usage && usage.usedTokens !== null && !usage.isStale ? usage.usedTokens : undefined
+  const targetWindow = checkedModel ? (connectionModelWindow(target, checkedModel) ?? getModelContextWindow(checkedModel)) : undefined
+  const refusal = connectionSwitchRefusal({
+    current,
+    target,
+    processing: !!(managed.isProcessing || managed.agent?.isProcessing()),
+    usedTokens,
+    targetWindow,
+  })
+  if (refusal) throw new Error(refusal)
+
+  await this.ensureMessagesLoaded(managed)
+  // The next message starts a process on the new connection, which reloads this conversation
+  await this.disposeManagedAgentRuntime(managed, 'switching to another connection')
+  const { getProfileReasoningEffort } = await import('@nexgile/shared/config/profile-settings')
+  const effort = getProfileReasoningEffort(target)
+  if (effort) managed.thinkingLevel = effort
+  const from = managed.llmConnection
+  managed.llmConnection = connection
+  managed.model = model ?? target.defaultModel
+  rememberModeProfile.call(this, managed, connection)
+
+  // Which model answers from here, in the chat, named as the model chip names it
+  // (useModelPickerState): its listed name, a bare id as written, else the catalog's name
+  const withoutPiPrefix = (value: string) => (value.startsWith('pi/') ? value.slice(3) : value)
+  const listed = managed.model ? (target.models ?? []).find(m => (typeof m === 'string' ? m : m.id) === managed.model) : undefined
+  const shownModel = !managed.model
+    ? target.name
+    : isAutoModel(managed.model)
+      ? 'Auto'
+      : listed === undefined
+        ? withoutPiPrefix(getModelDisplayName(managed.model))
+        : typeof listed === 'string'
+          ? withoutPiPrefix(listed)
+          : listed.name ?? withoutPiPrefix(listed.id)
+  const content = translated('chat.modelSwitched', `Switched to ${shownModel} (${target.name}).`, { model: shownModel, connection: target.name })
+  const notice: Message = {
+    id: generateMessageId(),
+    role: 'info',
+    content,
+    timestamp: this.monotonic(),
+    infoLevel: 'info',
+  }
+  managed.messages.push(notice)
+  this.setMetadataWriteGuard(managed)
+  this.persistSession(managed)
+  await this.flushSession(managed.id)
+  sessionLog.info(`[updateSessionModel] Session ${managed.id} moved from connection "${from}" to "${connection}" (model ${managed.model ?? '(default)'})`)
+  this.sendEvent({ type: 'connection_changed', sessionId: managed.id, connectionSlug: connection,
+    supportsBranching: resolveSupportsBranching(managed), thinkingLevel: managed.thinkingLevel }, managed.workspace.id)
+  this.sendEvent({ type: 'session_model_changed', sessionId: managed.id, model: managed.model ?? null }, managed.workspace.id)
+  this.sendEvent({ type: 'info', sessionId: managed.id, message: content, level: 'info', timestamp: notice.timestamp }, managed.workspace.id)
 }
 
 export async function deleteSession(this: SessionManager, sessionId: string): Promise<void> {

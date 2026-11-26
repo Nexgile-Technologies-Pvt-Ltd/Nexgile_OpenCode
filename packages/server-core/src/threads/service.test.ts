@@ -248,6 +248,34 @@ describe('the thread pane and What went wrong? (THR-07)', () => {
     expect(() => withModel().setThreadProfile('ws', project.id, started.id, { connection: 'cheap' })).toThrow('fixed once it has started')
     expect(() => withModel().setThreadProfile('ws', project.id, started.id, { effort: 'huge' as never })).toThrow('Unknown effort')
   })
+
+  it("follows a started thread's chat that moved to another provider's model, keeping its effort", () => {
+    const project = createProject(root, { name: 'Shop' })
+    const moved = addThread(project.slug, { sessionId: 's-moved', profile: { connection: 'deepseek', model: 'deepseek-v4-pro', effort: 'high' } })
+    const other = addThread(project.slug, { sessionId: 's-other' })
+    changes = 0
+    service().followSessionProfile('ws', 's-moved', { connection: 'chatgpt', model: 'gpt-6-astra' })
+    const after = readThreadsIndex(root, project.slug).threads
+    expect(after.find(t => t.id === moved.id)!.profile).toEqual({ connection: 'chatgpt', model: 'gpt-6-astra', effort: 'high' })
+    expect(after.find(t => t.id === other.id)!.profile).toBeUndefined()
+    expect(changes).toBe(1)
+    // The same again changes nothing; a model left to the connection's default drops the model
+    service().followSessionProfile('ws', 's-moved', { connection: 'chatgpt', model: 'gpt-6-astra' })
+    expect(changes).toBe(1)
+    service().followSessionProfile('ws', 's-moved', { connection: 'chatgpt', model: null })
+    expect(readThreadsIndex(root, project.slug).threads.find(t => t.id === moved.id)!.profile).toEqual({ connection: 'chatgpt', effort: 'high' })
+  })
+
+  it('leaves every thread alone for a chat that is no thread\'s, or with no connection named', () => {
+    const project = createProject(root, { name: 'Shop' })
+    addThread(project.slug, { sessionId: 's1' })
+    const before = readThreadsIndex(root, project.slug)
+    changes = 0
+    service().followSessionProfile('ws', 'not-a-thread', { connection: 'chatgpt', model: 'gpt-6-astra' })
+    service().followSessionProfile('ws', 's1', { connection: null, model: 'gpt-6-astra' })
+    expect(readThreadsIndex(root, project.slug)).toEqual(before)
+    expect(changes).toBe(0)
+  })
 })
 
 describe("threads keep their project's modes", () => {

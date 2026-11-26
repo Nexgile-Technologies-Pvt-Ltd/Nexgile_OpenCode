@@ -21,7 +21,6 @@ import {
   PenLine,
   Pin,
   PinOff,
-  ScanLine,
   ShieldCheck,
   Sun,
   Trash2,
@@ -777,54 +776,57 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   ].filter(Boolean).join(' · ')
 
   const Renderer = renderer?.component
+  const hasCheckResults = tab === 'checks' && Boolean(shown && (ChecksPanel || shown.version.check))
+  // The detail tabs share a scroll viewport sized by the space below the toolbar.
+  // Empty states fill it; long results and version lists scroll inside it.
+  let tabContent: React.ReactNode
+  if (tab === 'checks') {
+    tabContent = ChecksPanel && shown
+      ? <ChecksPanel workspaceId={activeWorkspaceId ?? ''} artifact={config} version={shown.version} />
+      : <ArtifactChecks workspaceId={activeWorkspaceId ?? ''} artifactId={config.id} version={shown?.version} />
+  } else if (tab === 'history') {
+    tabContent = compare ? (
+      <ArtifactCompare
+        workspaceId={activeWorkspaceId ?? ''}
+        artifact={config}
+        versions={versionList}
+        from={compare.from}
+        to={compare.to}
+        onChange={setCompare}
+        onBack={() => setCompare(null)}
+        theme={artifactTheme}
+      />
+    ) : (
+      <ArtifactHistory
+        artifact={config}
+        versions={versionList}
+        viewing={viewing}
+        onOpen={(n) => { goToVersion(n); setTab('preview') }}
+        onCompare={openCompare}
+        onRestore={writable ? (n) => void restore(n) : undefined}
+        restoring={restoring}
+      />
+    )
+  } else if (tab === 'permissions' && declared.length > 0) {
+    tabContent = <ArtifactPermissions workspaceId={activeWorkspaceId ?? ''} artifact={config} declared={declared} />
+  }
+
   const body = (
     <div
       ref={bodyRef}
       className={cn('relative min-h-0 flex-1', fullscreen ? 'p-0' : inPanel ? 'p-2 pt-0' : 'p-3')}
       data-artifact-theme={artifactTheme}
     >
-      {tab === 'history' ? (
-        <div className="h-full overflow-auto px-1" data-tab-scope="local">
-          {compare ? (
-            <ArtifactCompare
-              workspaceId={activeWorkspaceId ?? ''}
-              artifact={config}
-              versions={versionList}
-              from={compare.from}
-              to={compare.to}
-              onChange={setCompare}
-              onBack={() => setCompare(null)}
-              theme={artifactTheme}
-            />
-          ) : (
-            <ArtifactHistory
-              artifact={config}
-              versions={versionList}
-              viewing={viewing}
-              onOpen={(n) => { goToVersion(n); setTab('preview') }}
-              onCompare={openCompare}
-              onRestore={writable ? (n) => void restore(n) : undefined}
-              restoring={restoring}
-            />
-          )}
-        </div>
-      ) : tab === 'permissions' && declared.length > 0 ? (
-        <div className="h-full overflow-auto px-1" data-tab-scope="local">
-          <ArtifactPermissions workspaceId={activeWorkspaceId ?? ''} artifact={config} declared={declared} />
-        </div>
-      ) : tab === 'checks' ? (
-        <div className="mx-auto max-w-2xl pt-8" data-testid="artifact-checks">
-          {ChecksPanel && shown ? (
-            <ChecksPanel workspaceId={activeWorkspaceId ?? ''} artifact={config} version={shown.version} />
-          ) : shown ? (
-            <ArtifactChecks workspaceId={activeWorkspaceId ?? ''} artifactId={config.id} version={shown.version} />
-          ) : (
-            <div className="flex flex-col items-center gap-1 text-center">
-              <ScanLine className="size-6 text-tertiary" aria-hidden />
-              <span className="text-label font-medium text-foreground">{t('artifacts.viewer.noChecksTitle')}</span>
-              <span className="text-label-sm text-tertiary">{t('artifacts.viewer.noChecksDescription')}</span>
-            </div>
-          )}
+      {tabContent ? (
+        <div
+          className={cn('h-full overflow-auto px-1', hasCheckResults && 'pt-8')}
+          role={hasCheckResults ? 'region' : undefined}
+          aria-label={hasCheckResults ? t('artifacts.viewer.checksTab') : undefined}
+          tabIndex={hasCheckResults ? 0 : undefined}
+          data-testid={tab === 'checks' ? 'artifact-checks' : undefined}
+          data-tab-scope={tab === 'checks' ? undefined : 'local'}
+        >
+          {tabContent}
         </div>
       ) : state.kind === 'loading' ? (
         <div className="flex h-full items-center justify-center">

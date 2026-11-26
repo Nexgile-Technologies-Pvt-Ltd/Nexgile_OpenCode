@@ -384,7 +384,7 @@ export function PanelStackContainer({
 
   // === DESKTOP BRANCH ===
   const flipEnabled = animateLayout && !isResizing
-  const layoutKey = `${hasSidebar ? 1 : 0}:${hasNavigator ? 1 : 0}`
+  const layoutKey = `${hasSidebar ? 1 : 0}:${hasNavigator ? 1 : 0}:${sidebarWidth}`
   const { order } = layout
   // A collapsed column cancels the flex gap on its inner side (towards the content)
   const collapseMargin = sidebarOnRight ? 'marginLeft' : 'marginRight'

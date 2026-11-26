@@ -360,6 +360,7 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
               files: t('search.fileCount', { count: totalFiles }),
             }))
           : ''
+  const emptyResults = rows.length === 0 && (!root || (query && result?.totalMatches === 0 && !failure))
   const limitNote = result?.limitHit === 'timeout' ? t('search.timedOut') : result?.limitHit ? t('search.limitHit') : ''
 
   let rowIndex = -1
@@ -479,12 +480,12 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
         </div>
       </div>
 
-      <div role="status" aria-live="polite" data-testid="search-status" className={cn('shrink-0 px-3 pb-1.5 text-[12px]', failure ? 'text-destructive whitespace-pre-wrap break-words' : 'text-secondary')}>
+      <div role="status" aria-live="polite" data-testid="search-status" className={cn('px-3 text-[12px]', emptyResults ? 'pane-empty py-2' : 'shrink-0 pb-1.5', failure ? 'text-destructive whitespace-pre-wrap break-words' : 'text-secondary')}>
         {status}
         {limitNote && <span className="block text-secondary">{limitNote}</span>}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-2">
+      <div className={cn("min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-2", emptyResults && "hidden")}>
         {rows.length > 0 && (
           <ul ref={listRef} aria-label={t('search.results')} data-testid="search-results">
             {(result?.files ?? []).map((file, i, files) => {

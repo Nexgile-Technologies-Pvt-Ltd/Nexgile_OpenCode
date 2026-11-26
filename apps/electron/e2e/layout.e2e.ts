@@ -93,6 +93,9 @@ test('moves the sidebar, panels and the editor, and keeps the layout after a res
   await expect(window.locator('[data-shell-desktop][data-sidebar-position="right"]')).toBeVisible()
 
   // Mirrored: the sidebar is flush with the window's right edge and the chat sits left of it.
+  // The side preference commits before the panel's transform animation has settled.
+  await expect.poll(async () => right(await box(contentPanels(window).first())) - (await box(sidebar(window))).x).toBeLessThanOrEqual(1)
+  await expect.poll(async () => (await box(contentPanels(window).first())).x).toBeLessThanOrEqual(0.5)
   sidebarBox = await box(sidebar(window))
   chatBox = await box(contentPanels(window).first())
   expect(Math.abs(right(sidebarBox) - viewportWidth)).toBeLessThanOrEqual(1)
@@ -145,11 +148,12 @@ test('moves the sidebar, panels and the editor, and keeps the layout after a res
   expect(Math.abs(right(sidebarBox) - viewportWidth)).toBeLessThanOrEqual(1)
   const resizedWidth = Math.round(sidebarBox.width)
 
-  // Hidden on the right, its toggle floats at the top-right and brings it back on that side.
+  // Collapsed on the right, navigation remains in an icon rail and expands on that side.
   await window.keyboard.press(`${MOD}+b`)
-  await expect(window.locator('[data-titlebar-floating-toggle="right"]')).toBeVisible()
+  await expect(sidebar(window).locator('[data-sidebar-collapsed]')).toHaveAttribute('data-sidebar-collapsed', 'true')
+  await expect(sidebar(window).getByRole('button', { name: 'Search', exact: true })).toBeVisible()
   await expectTitleBarClear(window)
-  await window.locator('[data-titlebar-floating-toggle="right"] button').click()
+  await sidebar(window).getByRole('button', { name: 'Toggle Sidebar', exact: true }).click()
   await expect(window.locator('[data-titlebar-floating-toggle]')).toHaveCount(0)
   await expect.poll(async () => Math.round(right(await box(sidebar(window))))).toBe(viewportWidth)
 

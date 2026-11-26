@@ -315,6 +315,32 @@ export function getThreadApprovals(sessionId: string): import('./core/thread-app
   return threadApprovals.get(sessionId);
 }
 
+/**
+ * What a thread's session was started for, as auto mode's reviewer is shown it (#341): the
+ * person's own message (`person`, word for word, absent when the coordinator started the thread
+ * on its own) and the coordinator's task (`task`, an agent's instruction, never the person's).
+ * The thread's brief carries both, but it is sent hidden, and the reviewer reads no hidden message.
+ */
+export interface ThreadReviewRequest {
+  person?: string;
+  task: string;
+  /** What the person wrote to the thread before its chat started (its record's `personSaid`). */
+  personSaid?: readonly string[];
+}
+
+const threadReviewRequests = new Map<string, ThreadReviewRequest>();
+
+/** Set (or, with undefined, clear) what a thread's session was started for. */
+export function setThreadReviewRequest(sessionId: string, request: ThreadReviewRequest | undefined): void {
+  if (request) threadReviewRequests.set(sessionId, request);
+  else threadReviewRequests.delete(sessionId);
+}
+
+/** What a thread's session was started for; undefined for any other session. */
+export function getThreadReviewRequest(sessionId: string): ThreadReviewRequest | undefined {
+  return threadReviewRequests.get(sessionId);
+}
+
 // The desktop app's Office bridge is app-wide (one set of connected documents for every session).
 let officeToolCallbacks: import('@nexgile/session-tools-core').OfficeToolCallbacks | undefined;
 

@@ -283,3 +283,28 @@ export function threadPullRequests(thread: Pick<ThreadRecord, 'pr' | 'repos'>): 
   }
   return out
 }
+
+/**
+ * #337: why a Queued thread cannot start on its own: the project has no folder (and the thread is
+ * not a Chat thread, the one kind that runs without one), or its folder is not trusted. Null: the
+ * folder does not hold it back. The runner starts threads by the same rule (`workFolder`).
+ */
+export type ThreadFolderWait = 'no_folder' | 'not_trusted'
+
+export function threadFolderWait(input: { folder: string | undefined; chatMode: boolean; trusted: (folder: string) => boolean }): ThreadFolderWait | null {
+  const raw = (input.folder ?? '').trim()
+  if (!raw) return input.chatMode ? null : 'no_folder'
+  return input.trusted(raw) ? null : 'not_trusted'
+}
+
+/**
+ * What `start_thread` tells the coordinator about a thread its folder holds back, so it never tells
+ * the person the thread "starts by itself" (#337). Work that needs no folder (an artifact, an answer)
+ * it can do itself, or give a Chat thread.
+ */
+export function threadFolderWaitText(title: string, wait: ThreadFolderWait): string {
+  const why = wait === 'no_folder'
+    ? 'this project has no folder, and a thread that is not a Chat thread needs one to work in. It starts only after the person sets the project\'s folder in Project settings'
+    : 'the project\'s folder is not trusted yet. It starts only after the person trusts the folder'
+  return `Thread "${title}" is Queued and cannot start: ${why}. Do not tell the person it starts by itself: tell them what it waits for. Work that needs no folder, such as an artifact (create_artifact) or an answer, you can do yourself now, or give to a thread with mode "chat", which runs without a folder.`
+}

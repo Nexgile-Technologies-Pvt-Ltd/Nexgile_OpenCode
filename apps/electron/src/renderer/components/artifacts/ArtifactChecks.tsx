@@ -94,18 +94,18 @@ function RenderSection({ workspaceId, artifactId, version, render }: { workspace
   )
 }
 
-export function ArtifactChecks({ workspaceId = '', artifactId = '', version }: { workspaceId?: string; artifactId?: string; version: ArtifactVersion }) {
+export function ArtifactChecks({ workspaceId = '', artifactId = '', version }: { workspaceId?: string; artifactId?: string; version?: ArtifactVersion }) {
   const { t } = useTranslation()
-  const check = version.check
-  if (!check) {
+  if (!version?.check) {
     return (
-      <div className="flex flex-col items-center gap-1 text-center" data-testid="artifact-checks-empty">
+      <div className="pane-empty gap-1" data-testid="artifact-checks-empty">
         <ScanLine className="size-6 text-tertiary" aria-hidden />
         <span className="text-label font-medium text-foreground">{t('artifacts.viewer.noChecksTitle')}</span>
         <span className="text-label-sm text-tertiary">{t('artifacts.viewer.noChecksDescription')}</span>
       </div>
     )
   }
+  const check = version.check
   const lint = check.lint
   const problems = check.problems ?? []
   return (

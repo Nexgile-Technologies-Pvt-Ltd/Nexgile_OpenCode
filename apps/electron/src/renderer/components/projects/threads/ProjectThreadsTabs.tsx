@@ -19,7 +19,7 @@ import { Button, IconButton } from '@/components/ui/button'
 import { Markdown } from '@/components/markdown'
 import { cn } from '@/lib/utils'
 import { CHAT_LAYOUT } from '@/config/layout'
-import type { ProjectChatEntry, ProjectThreadsState, ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
+import type { ProjectChatEntry, ProjectThreadsState, ThreadAppCheck, ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 import { THREAD_STATE_LABEL_KEYS, orderProjectChat, threadState, type ThreadState } from '@nexgile/shared/threads/state'
 import { ThreadColorStripe, ThreadStateIcon } from './ProjectOverview'
 import { setupBlocksStart } from '@nexgile/shared/threads/worktrees'
@@ -311,7 +311,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
           runningElsewhere={state.runningElsewhere}
           working={state.coordinatorWorking && !state.runningElsewhere}
           onStop={stopCoordinator}
-          leading={state.folder ? <ProjectFolderChip folder={state.folder} onOpen={() => openSettings({ projectSlug, section: 'environment' })} /> : undefined}
+          leading={state.folder ? <ProjectFolderChip folder={state.folder} onOpen={() => openSettings({ projectSlug, section: 'general' })} /> : undefined}
           // As the chat's row: the chat's model chip, then its context meter
           toolbar={project && !state.runningElsewhere ? (
             <CoordinatorModelPicker
@@ -683,6 +683,13 @@ function UpdateFromBaseLine({ entry, thread }: { entry: Extract<ProjectChatEntry
  * Show more gives the whole summary, then, as the Coding Agent's report does, what it did, assumed
  * and could not reach, and each line with how it was checked.
  */
+/** The label of each thing the app found of a report (#343-#345). */
+const APP_CHECK_LABEL_KEYS: Record<ThreadAppCheck['kind'], string> = {
+  no_report: 'threads.report.appCheck.noReport',
+  no_change: 'threads.report.appCheck.noChange',
+  not_verified: 'threads.report.appCheck.notVerified',
+}
+
 function ThreadReportItem({ entry, workspaceId, projectSlug }: {
   entry: Extract<ProjectChatEntry, { kind: 'thread_report' }>
   workspaceId: string
@@ -736,6 +743,19 @@ function ThreadReportItem({ entry, workspaceId, projectSlug }: {
         >
           {reportCardText(report.summary, open).text}
         </div>
+        {/* #343-#345: what the app itself found of the report, never folded away. */}
+        {report.appChecks?.map(check => (
+          <div key={check.kind} className="flex items-start gap-1.5 text-label-sm" data-testid="thread-report-app-check" data-kind={check.kind}>
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden="true" />
+            <div className="min-w-0 break-words">
+              <span className="font-medium">{t(APP_CHECK_LABEL_KEYS[check.kind])}</span>
+              {report.reportedOutcome && check.kind === 'not_verified' && (
+                <span className="text-secondary"> · {t('threads.report.reportedOutcome', { outcome: t(THREAD_STATE_LABEL_KEYS[report.reportedOutcome]) })}</span>
+              )}
+              <div className="text-secondary">{check.note}</div>
+            </div>
+          </div>
+        ))}
         {open && did && (
           <ReportSection label={t('threads.report.did')} testId="thread-report-did">
             <div className="whitespace-pre-wrap break-words">{did}</div>

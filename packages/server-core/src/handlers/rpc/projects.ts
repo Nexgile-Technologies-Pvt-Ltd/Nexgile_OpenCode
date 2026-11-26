@@ -42,6 +42,56 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
     pushTyped(server, RPC_CHANNELS.projects.CHANGED, { to: 'workspace', workspaceId }, workspaceId, projects)
   }
 
+  /**
+   * A workstream being deleted: its threads' chats, its coordinator's chats (the current one and
+   * any earlier one a restart left) and every chat started under one of them are deleted, children
+   * first; its other chats are unlinked in memory too, so a loaded chat does not write the old
+   * workstream back to disk and every window hears it left (`project_id_changed`).
+   */
+  async function settleWorkstreamSessions(
+    workspaceId: string,
+    projectId: string,
+    threadChats: readonly string[],
+    coordinatorChat: string | undefined,
+  ): Promise<{ deletedChats: number; unlinkedChats: number }> {
+    const sessions = deps.sessionManager
+    if (typeof sessions?.getSessions !== 'function') return { deletedChats: 0, unlinkedChats: 0 }
+    await sessions.waitForSessionsLoaded?.().catch(() => undefined)
+    const { COORDINATOR_MODE_SLUG } = await import('@nexgile/shared/modes')
+    const { sessionsDeletedWithWorkstream } = await import('@nexgile/shared/threads/session-placement')
+    const all = sessions.getSessions(workspaceId)
+    const roots = new Set<string>([...threadChats, ...(coordinatorChat ? [coordinatorChat] : [])])
+    for (const s of all) {
+      if (s.projectId === projectId && s.hidden && s.modeSlug === COORDINATOR_MODE_SLUG) roots.add(s.id)
+    }
+    let deletedChats = 0
+    const deleted = new Set<string>()
+    if (typeof sessions.deleteSession === 'function') {
+      for (const id of sessionsDeletedWithWorkstream(all, roots)) {
+        try {
+          await sessions.deleteSession(id)
+          deleted.add(id)
+          deletedChats++
+        } catch (error) {
+          log.warn(`Could not delete chat ${id} of project ${projectId}: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+    }
+    let unlinkedChats = 0
+    if (typeof sessions.setSessionProjectId === 'function') {
+      for (const s of all) {
+        if (s.projectId !== projectId || deleted.has(s.id)) continue
+        try {
+          await sessions.setSessionProjectId(s.id, null)
+          unlinkedChats++
+        } catch (error) {
+          log.warn(`Could not unlink chat ${s.id} from project ${projectId}: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+    }
+    return { deletedChats, unlinkedChats }
+  }
+
   // Usage (PRJ-10): the project's spend (the sum of its sessions' cost) by session, model and
   // day, and its cost limit. The limit itself is saved with UPDATE (`costLimitUsd`).
   server.handle(RPC_CHANNELS.projects.GET_USAGE, async (_ctx, workspaceId: string, projectIdOrSlug: string) => {
@@ -238,7 +288,10 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
 
   // Delete a project (PRJ-04): only an unarchived one. Removes its folder (files, links,
   // memory), its scheduled tasks, and unbinds projectId from sessions and pages that
-  // referenced it (the sessions themselves are kept).
+  // referenced it (those sessions are kept).
+  // Its threads' chats and its coordinator's chats are deleted with it, and every chat started
+  // under one of them (a thread's helper chats): they live only in the workstream, so once it is
+  // gone nothing would list them but Recents.
   // THR-23: its thread worktrees go too, but those with unpushed work (returned, so the app names them).
   // THR-23: `options.unpushed`: **Also delete worktrees with unpushed work** was ticked.
   // ART-37: `options.artifacts`: its artifacts are kept (the default, marked "Project deleted") or deleted.
@@ -260,9 +313,16 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
     if (threadsServiceStarted()) getThreadsService().refuseElsewhere(workspace.id, project.config.id, ctx.clientId)
     let keptWorktrees: string[] = []
     const { readThreadsIndex } = await import('@nexgile/shared/threads')
+    // Read before the threads are let go of: the chats that go with the workstream
+    const threadChats: string[] = []
+    let coordinatorChat: string | undefined
     let hasThreads = false
     try {
-      hasThreads = readThreadsIndex(workspace.rootPath, project.config.slug).threads.length > 0
+      const index = readThreadsIndex(workspace.rootPath, project.config.slug)
+      for (const thread of index.threads) if (thread.sessionId) threadChats.push(thread.sessionId)
+      coordinatorChat = index.coordinatorSessionId
+      // A coordinator with no thread yet is paused there too
+      hasThreads = index.threads.length > 0 || !!coordinatorChat
     } catch {
       hasThreads = false
     }
@@ -279,8 +339,10 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
       const removed = removeProjectAutomations(config, project.config.id)
       return { changed: removed > 0, result: removed }
     })
+    const { deletedChats, unlinkedChats } = await settleWorkstreamSessions(workspace.id, project.config.id, threadChats, coordinatorChat)
     const { unbindProjectFromSessions } = await import('@nexgile/shared/sessions')
-    const touched = await unbindProjectFromSessions(workspace.rootPath, project.config.id)
+    // Chats not loaded in this window's sessions are unlinked on disk
+    const touched = unlinkedChats + await unbindProjectFromSessions(workspace.rootPath, project.config.id)
     const { unbindProjectFromPages } = await import('@nexgile/shared/pages')
     const touchedPages = unbindProjectFromPages(workspace.rootPath, project.config.id)
     // Its secrets leave the credential store, and a running app is stopped (PRJ-07)
@@ -309,7 +371,7 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
     }
     deleteProject(workspace.rootPath, projectSlug)
     await broadcastChanged(workspaceId, workspace.rootPath)
-    log.info(`Deleted project ${projectSlug} (unbound ${touched} sessions, ${touchedPages} pages; removed ${removedSchedules} scheduled tasks; ${options?.artifacts === 'delete' ? 'deleted' : 'kept'} ${artifacts} artifacts; kept ${keptWorktrees.length} thread worktrees)`)
+    log.info(`Deleted project ${projectSlug} (deleted ${deletedChats} thread and coordinator chats; unbound ${touched} sessions, ${touchedPages} pages; removed ${removedSchedules} scheduled tasks; ${options?.artifacts === 'delete' ? 'deleted' : 'kept'} ${artifacts} artifacts; kept ${keptWorktrees.length} thread worktrees)`)
     return { keptWorktrees }
   })
 

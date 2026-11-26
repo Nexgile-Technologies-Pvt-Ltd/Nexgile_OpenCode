@@ -18,13 +18,15 @@ import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ThreadRunner, type ThreadRunnerSessions } from './runner'
 
-interface Pending { requestId: string; type?: string; toolName?: string; command?: string; description?: string; alwaysAsk?: string; at?: string }
+interface Pending { requestId: string; type?: string; toolName?: string; command?: string; description?: string; alwaysAsk?: string; at?: string; sessionId?: string; subtask?: string }
 
 class FakeSessions {
   readonly created: Array<CreateSessionOptions & { id: string }> = []
   readonly sent = new Map<string, string>()
   readonly answers: Array<{ sessionId: string; requestId: string; allowed: boolean }> = []
   readonly pending = new Map<string, Pending[]>()
+  /** The sub-tasks each session waits for (new_task), with their mode's name. */
+  readonly subtasks = new Map<string, Array<{ id: string; mode: string }>>()
   private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
   private readonly activity = new Map<string, () => void>()
   private readonly turns = new Map<string, () => void>()
@@ -49,7 +51,11 @@ class FakeSessions {
     },
     cancelProcessing: async (sessionId: string) => { this.end(sessionId, 'interrupted') },
     isWaitingForPerson: (sessionId: string) => (this.pending.get(sessionId)?.length ?? 0) > 0,
-    pendingPermissionAsks: (sessionId: string) => [...(this.pending.get(sessionId) ?? [])],
+    // As SessionManager: with `subtasks`, the prompts of the sub-tasks it waits for, named
+    pendingPermissionAsks: (sessionId: string, options?: { subtasks?: boolean }) => [
+      ...(this.pending.get(sessionId) ?? []),
+      ...(options?.subtasks ? (this.subtasks.get(sessionId) ?? []).flatMap(sub => (this.pending.get(sub.id) ?? []).map(p => ({ ...p, sessionId: sub.id, subtask: sub.mode }))) : []),
+    ],
     respondToPermission: (sessionId: string, requestId: string, allowed: boolean) => {
       const list = this.pending.get(sessionId) ?? []
       if (!list.some(p => p.requestId === requestId)) return false
@@ -63,6 +69,17 @@ class FakeSessions {
   ask(sessionId: string, request: Pending) {
     this.pending.set(sessionId, [...(this.pending.get(sessionId) ?? []), { at: '2026-11-10T10:00:00.000Z', ...request }])
     this.activity.get(sessionId)?.()
+  }
+
+  /** The app announces activity on the session (a sub-task's prompt closed: subtask_ask). */
+  notify(sessionId: string) {
+    this.activity.get(sessionId)?.()
+  }
+
+  /** A sub-task the thread waits for asks the person: the app tells the thread's session (subtask_ask). */
+  subtaskAsk(parentId: string, childId: string, request: Pending) {
+    this.pending.set(childId, [...(this.pending.get(childId) ?? []), { at: '2026-11-10T10:00:00.000Z', ...request }])
+    this.activity.get(parentId)?.()
   }
 
   end(sessionId: string, reason: SessionCompletionEvent['reason'] = 'complete', finalText?: string) {
@@ -184,16 +201,83 @@ describe('approvals from threads', () => {
     expect(thread(project.slug, 'Tests').asks?.map(a => a.id)).toEqual(['req_5'])
   })
 
+  // A thread delegated a review with new_task; the Reviewer sub-task asks to read a file. Its turn
+  // waits on the sub-task, which waits on the person: the thread must show the ask (Needs you), not
+  // stay Working with nothing to answer.
+  it("shows a sub-task's ask as the thread's own, under Needs you, and answers it in the sub-task's session", async () => {
+    const project = await startOne({ approvals: { autoMode: false } })
+    sessions.subtasks.set('s1', [{ id: 'child-1', mode: 'Reviewer' }])
+    sessions.subtaskAsk('s1', 'child-1', { requestId: 'req_sub', type: 'bash', toolName: 'Bash', command: 'cat src/server.ts', description: 'Read src/server.ts' })
+    await settle()
+    const asking = thread(project.slug, 'Tests')
+    expect(threadState(asking)).toBe('needs_you')
+    expect(asking.asks).toEqual([{ id: 'req_sub', at: '2026-11-10T10:00:00.000Z', kind: 'bash', tool: 'Bash', command: 'cat src/server.ts', description: 'Read src/server.ts', sessionId: 'child-1', subtask: 'Reviewer' }])
+    // Waiting on the person frees its place, as for its own asks
+    await runner.schedule('ws', project.id)
+    expect(threadState(thread(project.slug, 'Next'))).toBe('working')
+
+    const answered = runner.answerAsk('ws', project.slug, asking.id, 'req_sub', 'approve')
+    expect(sessions.answers).toEqual([{ sessionId: 'child-1', requestId: 'req_sub', allowed: true }])
+    expect(answered.asks).toBeUndefined()
+    expect(threadState(answered)).toBe('working')
+  })
+
+  it("Deny refuses a sub-task's ask in the sub-task's session", async () => {
+    const project = await startOne({ approvals: { autoMode: false } })
+    sessions.subtasks.set('s1', [{ id: 'child-1', mode: 'Reviewer' }])
+    sessions.subtaskAsk('s1', 'child-1', { requestId: 'req_sub', type: 'bash', toolName: 'Bash', command: 'npm test' })
+    await settle()
+    runner.answerAsk('ws', project.slug, thread(project.slug, 'Tests').id, 'req_sub', 'deny')
+    expect(sessions.answers).toEqual([{ sessionId: 'child-1', requestId: 'req_sub', allowed: false }])
+    expect(threadState(thread(project.slug, 'Tests'))).toBe('working')
+  })
+
+  it("lists its own asks and its sub-tasks' together, oldest first, each answered where it waits", async () => {
+    const project = await startOne({ approvals: { autoMode: false } })
+    sessions.subtasks.set('s1', [{ id: 'child-1', mode: 'Reviewer' }, { id: 'child-2', mode: 'Tester' }])
+    sessions.subtaskAsk('s1', 'child-1', { requestId: 'req_a', type: 'bash', toolName: 'Bash', command: 'git diff', at: '2026-11-10T10:00:01.000Z' })
+    sessions.subtaskAsk('s1', 'child-2', { requestId: 'req_b', type: 'bash', toolName: 'Bash', command: 'npm test', at: '2026-11-10T10:00:02.000Z' })
+    await settle()
+    expect(thread(project.slug, 'Tests').asks!.map(a => [a.id, a.sessionId, a.subtask])).toEqual([['req_a', 'child-1', 'Reviewer'], ['req_b', 'child-2', 'Tester']])
+
+    // Allow for this thread approves both, each in its own sub-task's session, and later ones too
+    runner.answerAsk('ws', project.slug, thread(project.slug, 'Tests').id, 'req_a', 'allow_thread')
+    expect(sessions.answers).toEqual([
+      { sessionId: 'child-1', requestId: 'req_a', allowed: true },
+      { sessionId: 'child-2', requestId: 'req_b', allowed: true },
+    ])
+    sessions.subtaskAsk('s1', 'child-2', { requestId: 'req_c', type: 'bash', toolName: 'Bash', command: 'npm run lint' })
+    await settle()
+    expect(sessions.answers.at(-1)).toEqual({ sessionId: 'child-2', requestId: 'req_c', allowed: true })
+    expect(threadState(thread(project.slug, 'Tests'))).toBe('working')
+  })
+
+  it("a sub-task's ask answered in its own chat leaves the thread Working again at its next look", async () => {
+    const project = await startOne({ approvals: { autoMode: false } })
+    sessions.subtasks.set('s1', [{ id: 'child-1', mode: 'Reviewer' }])
+    sessions.subtaskAsk('s1', 'child-1', { requestId: 'req_sub', type: 'bash', toolName: 'Bash', command: 'npm test' })
+    await settle()
+    expect(threadState(thread(project.slug, 'Tests'))).toBe('needs_you')
+    // Answered where the sub-task runs: its prompt closes and the thread hears of it (subtask_ask)
+    sessions.api.respondToPermission!('child-1', 'req_sub', true, false)
+    sessions.notify('s1')
+    await settle()
+    expect(thread(project.slug, 'Tests').asks).toBeUndefined()
+    expect(threadState(thread(project.slug, 'Tests'))).toBe('working')
+    expect(() => runner.answerAsk('ws', project.slug, thread(project.slug, 'Tests').id, 'req_sub', 'approve')).toThrow('This was answered already.')
+  })
+
   it('gives its session the Thread approvals of the project as they are when it starts', async () => {
     await startOne({ approvals: { edits: true, commands: ['npm test'], pushOwnBranch: true } })
     // Not in git: no branch of its own, so no push rule.
-    // Threads run in auto mode is on by default: what would ask the person is refused instead.
-    expect(getThreadApprovals('s1')).toEqual({ folder, edits: true, commands: ['npm test'], autoMode: true })
+    // Threads run in auto mode is on by default: what would ask the person is screened first.
+    // #347: with edits, when it was made: its own temp files it deletes without an ask.
+    expect(getThreadApprovals('s1')).toEqual({ folder, edits: true, commands: ['npm test'], autoMode: true, since: expect.any(Number) })
   })
 
   it('lets threads edit files inside their own folder, in auto mode, unless those are turned off', async () => {
     await startOne()
-    expect(getThreadApprovals('s1')).toEqual({ folder, edits: true, commands: [], autoMode: true })
+    expect(getThreadApprovals('s1')).toEqual({ folder, edits: true, commands: [], autoMode: true, since: expect.any(Number) })
   })
 
   it('gives only auto mode while Thread approvals allows nothing else', async () => {

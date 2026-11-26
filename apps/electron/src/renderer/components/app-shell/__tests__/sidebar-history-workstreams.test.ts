@@ -1,0 +1,60 @@
+import { describe, expect, it, mock } from 'bun:test'
+import type { LoadedProject } from '@nexgile/shared/projects/types'
+import type { SessionMeta } from '@/atoms/sessions'
+
+// The theme context reads bundled themes with Vite's import.meta.glob, which bun test lacks
+mock.module('@/context/ThemeContext', () => ({ ThemeProvider: () => null, useTheme: () => ({}) }))
+const { buildHistory, historyProjectGroupId, HISTORY_RECENTS_GROUP } = await import('../SidebarHistory')
+
+// The sidebar's Recents with Threads on: a workstream's sessions live in it, archived or not
+// (PRJ-04); with Threads off, a workstream is a plain project and its sessions are grouped under it.
+
+const project = (id: string, archivedAt?: number) => ({
+  config: { id, slug: id, name: `Workstream ${id}`, createdAt: 1, ...(archivedAt ? { archivedAt } : {}) },
+}) as unknown as LoadedProject
+
+const session = (id: string, over: Partial<SessionMeta> = {}) => ({ id, createdAt: 1, lastMessageAt: 1, ...over }) as SessionMeta
+
+const opts = (sessionsInProjects: boolean) => ({
+  view: { groupBy: 'project', sortBy: 'updated', show: 'all' } as Parameters<typeof buildHistory>[2]['view'],
+  recentsTitle: 'Recents',
+  noFolderTitle: 'No folder',
+  statuses: [],
+  statusTitle: () => '',
+  sessionsInProjects,
+})
+
+const rowsOf = (result: ReturnType<typeof buildHistory>) =>
+  Object.fromEntries(result.groups.map(g => [g.id, g.rows.map(r => r.id).sort()]))
+
+describe('sidebar Recents and workstreams', () => {
+  const projects = [project('active'), project('archived', 5)]
+  const sessions = [
+    session('thread', { projectId: 'active' }),
+    session('helper', { parentSessionId: 'thread' }),
+    session('archived-thread', { projectId: 'archived' }),
+    session('gone', { projectId: 'deleted-workstream' }),
+    session('loose'),
+  ]
+
+  it('with Threads on lists only sessions bound to no workstream (or one that no longer exists)', () => {
+    const result = buildHistory(sessions, projects, opts(true))
+    expect(rowsOf(result)).toEqual({ [HISTORY_RECENTS_GROUP]: ['gone', 'loose'] })
+    // The helper hangs off its thread, which is not listed
+    expect(result.children.get('thread')?.map(s => s.id)).toEqual(['helper'])
+  })
+
+  it('with Threads off groups an active workstream\'s sessions under it and an archived one\'s in Recents', () => {
+    const result = buildHistory(sessions, projects, opts(false))
+    expect(rowsOf(result)).toEqual({
+      [historyProjectGroupId('active')]: ['thread'],
+      [HISTORY_RECENTS_GROUP]: ['archived-thread', 'gone', 'loose'],
+    })
+  })
+
+  it('keeps a pinned session in Pinned whatever its workstream', () => {
+    const result = buildHistory([session('pinned-thread', { projectId: 'active', isFlagged: true })], projects, opts(true))
+    expect(result.pinnedSessions.map(s => s.id)).toEqual(['pinned-thread'])
+    expect(result.groups).toEqual([])
+  })
+})

@@ -53,8 +53,9 @@ import { saveThreadDeliveriesToLibrary, saveThreadScreenshotsToLibrary } from '@
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getSessionPath as sessionFolderOf } from '@nexgile/shared/sessions'
 import type { SendMessageOptions } from '@nexgile/shared/protocol'
-import { setThreadApprovals, setThreadCommandEnv, setThreadFolderAccess, setThreadMergeGrant, setThreadReportCallbacks } from '@nexgile/shared/agent'
+import { setThreadApprovals, setThreadCommandEnv, setThreadFolderAccess, setThreadMergeGrant, setThreadReportCallbacks, setThreadReviewRequest } from '@nexgile/shared/agent'
 import type { ThreadApprovalGrant } from '@nexgile/shared/agent/core/thread-approval-rules'
+import type { ThreadReviewRequest } from '@nexgile/shared/agent'
 import { conversationRewoundNote, REWIND_MAX_POINTS, RewindRefusal, rewindRefusalNow, rewindPointsByMessage, rewindsFiles, type RewindMessage } from '@nexgile/shared/threads/rewind'
 import type { ThreadRewindMode } from '@nexgile/shared/threads/types'
 import { askCoveredByAllowForThread, sameAsks, THREAD_QUESTION_SUGGESTIONS_MAX, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
@@ -88,10 +89,15 @@ import {
   doneWhenOverLimit,
   lastReportMetEveryLine,
   nextVerification,
+  NO_CHANGE_CHECK_NOTE,
+  NO_REPORT_CHECK_NOTE,
+  notVerifiedCheckNote,
   threadLineMet,
   secondOpinionMessage,
   verifyRoundsLeft,
   verifySentBackMessage,
+  withAppCheck,
+  withUnansweredLines,
 } from '@nexgile/shared/threads/verify'
 import { THREAD_VERIFY_ROUNDS, THREADS_DONE_WHEN_MAX, THREADS_MAX_DONE_WHEN, type ThreadPr } from '@nexgile/shared/threads/types'
 import {
@@ -126,6 +132,7 @@ import {
   folderRequestWaitText,
   linksAll,
   normalFolder,
+  threadFolderWait,
   threadOwnFolders,
   threadPullRequests,
   threadReposText,
@@ -318,8 +325,13 @@ export function threadModeSlug(mode: string | undefined): string {
   return mode!
 }
 
-/** The report a turn that ended without `report_to_project` leaves. */
-export function fallbackReport(thread: Pick<ThreadRecord, 'task'>, evt: Pick<SessionCompletionEvent, 'reason' | 'finalText'>, stoppedByPerson: boolean): ThreadReport {
+/**
+ * The report a turn that ended without `report_to_project` leaves. One that ended normally is
+ * Blocked, never Finished (#343): nothing the thread said marks the work done, so the person
+ * looks. Only a later turn of a thread that already reported Finished (it answered the person's
+ * question in its pane, say) keeps Finished, with its last message, as before.
+ */
+export function fallbackReport(thread: Pick<ThreadRecord, 'task'> & Partial<Pick<ThreadRecord, 'lastReport'>>, evt: Pick<SessionCompletionEvent, 'reason' | 'finalText'>, stoppedByPerson: boolean): ThreadReport {
   const text = evt.finalText?.trim() ?? ''
   const base = { asked: cutText(thread.task, 300), assumed: [], couldNotReach: [], doneWhen: [] }
   if (evt.reason === 'interrupted' || stoppedByPerson) {
@@ -328,7 +340,13 @@ export function fallbackReport(thread: Pick<ThreadRecord, 'task'>, evt: Pick<Ses
   if (evt.reason === 'error' || evt.reason === 'timeout') {
     return { ...base, outcome: 'failed', summary: evt.reason === 'timeout' ? 'Its turn timed out before it reported.' : 'Its turn failed before it reported.', did: text ? cutText(text, SUMMARY_MAX) : '' }
   }
-  return { ...base, outcome: 'finished', summary: text ? cutText(text, SUMMARY_MAX) : 'Finished without a summary.', did: '' }
+  if (thread.lastReport?.report.outcome === 'finished') {
+    return { ...base, outcome: 'finished', summary: text ? cutText(text, SUMMARY_MAX) : 'Finished without a summary.', did: '' }
+  }
+  return withAppCheck(
+    { ...base, outcome: 'blocked', summary: text ? cutText(text, SUMMARY_MAX) : 'Ended without a report or a last message.', did: '' },
+    { kind: 'no_report', note: NO_REPORT_CHECK_NOTE },
+  )
 }
 
 /** A `report_to_project` call as a thread report. */
@@ -932,9 +950,15 @@ export class ThreadRunner {
         const report = reportFromTool(thread, input)
         // ART-14: the artifacts it names, as they are now; an id no artifact has is left out.
         const { found, unknown } = await this.reportedArtifacts(live, input.artifacts)
-        live.report = found.length ? { ...report, artifacts: found } : report
+        const named = found.length ? { ...report, artifacts: found } : report
+        // #344: a Finished report of a thread that edits files, with no change in its worktree.
+        const flagged = named.outcome === 'finished' && !named.nothingNew ? await this.flagNoChangeOf(live, thread.id, named) : named
+        live.report = flagged
         const missing = unknown.length ? ` No artifact has the id ${unknown.map(id => `"${id}"`).join(', ')}, so the report leaves it out.` : ''
-        return { message: `Report recorded (${live.report.outcome}).${missing} It shows under your thread's card when your turn ends. End your turn now.` }
+        const unchanged = flagged.appChecks?.some(c => c.kind === 'no_change')
+          ? ' The app found no change in your worktree since its base, so this Finished report shows the person "Finished, but changed no file" and stays open for them. If your task needed a change, make it and call report_to_project again before you end your turn.'
+          : ''
+        return { message: `Report recorded (${flagged.outcome}).${missing}${unchanged} It shows under your thread's card when your turn ends.${unchanged ? '' : ' End your turn now.'}` }
       },
       message: async (input) => this.messageProject(sessionId, input),
       progress: async (input) => this.doneWhenProgress(sessionId, input),
@@ -1500,6 +1524,7 @@ export class ThreadRunner {
     setThreadReportCallbacks(sessionId, undefined)
     setThreadCommandEnv(sessionId, undefined)
     setThreadApprovals(sessionId, undefined)
+    setThreadReviewRequest(sessionId, undefined)
     setThreadFolderAccess(sessionId, undefined)
   }
 
@@ -1574,9 +1599,9 @@ export class ThreadRunner {
   /** Where a thread works: the project's trusted folder; 'none' only for a Chat thread of a project with none. Null: it cannot start. */
   private workFolder(project: LoadedProject, thread: ThreadRecord): string | null {
     const raw = (thread.folder || project.config.workingDirectory || '').trim()
-    if (!raw) return threadModeSlug(thread.mode) === 'chat' ? 'none' : null
-    const folder = expandPath(raw)
-    return this.host.isFolderTrusted(folder) ? folder : null
+    // The same rule start_thread tells the coordinator by (#337)
+    if (threadFolderWait({ folder: raw, chatMode: threadModeSlug(thread.mode) === 'chat', trusted: f => this.host.isFolderTrusted(expandPath(f)) })) return null
+    return raw ? expandPath(raw) : 'none'
   }
 
   /**
@@ -1863,12 +1888,38 @@ export class ThreadRunner {
     // THR-15: a thread with a branch, taken up again, still signs its commits.
     if (thread.branch) setThreadCommandEnv(sessionId, this.worktrees.commandEnv(config.id, thread.id))
     // THR-22: Thread approvals, as they are when it starts or is taken up again.
-    setThreadApprovals(sessionId, threadApprovalGrant(config, thread, folder))
+    // Read again: a thread starting has just been given its worktree (#347 reads it from the grant).
+    const current = readThreadsIndex(project.workspaceRootPath, config.slug).threads.find(t => t.id === thread.id) ?? thread
+    setThreadApprovals(sessionId, threadApprovalGrant(config, current, folder))
+    // #341: auto mode's reviewer judges its calls against the person's request, which its hidden brief carries.
+    setThreadReviewRequest(sessionId, this.reviewRequestOf(project, thread))
     this.host.setSessionTools?.(sessionId, config.tools ?? null)
     if (projectThreadSettings(config).keepAwake) this.setAwake(sessionId, true)
     this.setCallbacks(sessionId, live, thread)
     live.offActivity = this.host.sessions.onSessionActivity(sessionId, (event) => this.activity(sessionId, event))
     return live
+  }
+
+  /**
+   * #341: what a thread was started for, as auto mode's reviewer reads it: the person's message it
+   * was started for (from the project chat, or passed on by another thread), its task in the
+   * coordinator's words, and what the person added before its chat started.
+   */
+  private reviewRequestOf(project: LoadedProject, thread: ThreadRecord): ThreadReviewRequest {
+    const { workspaceRootPath: root, config } = project
+    let person: string | undefined
+    try {
+      const entry = thread.fromEntryId ? readProjectChat(root, config.slug).find(e => e.id === thread.fromEntryId) : undefined
+      if (entry?.kind === 'user_message' && !entry.deletedAt) person = personMessageText(entry)
+    } catch {
+      // An unreadable chat leaves the reviewer the task and the thread's own messages.
+    }
+    person ??= thread.askedBy?.personWords?.trim() || undefined
+    return {
+      task: thread.task,
+      ...(person ? { person } : {}),
+      ...(thread.personSaid?.length ? { personSaid: thread.personSaid.map(said => said.text) } : {}),
+    }
   }
 
   /**
@@ -2499,7 +2550,7 @@ export class ThreadRunner {
     let asks = this.pendingAsks(sessionId)
     if (thread.allowAll && asks) {
       const covered = asks.filter(askCoveredByAllowForThread)
-      for (const ask of covered) this.host.sessions.respondToPermission?.(sessionId, ask.id, true, false)
+      for (const ask of covered) this.host.sessions.respondToPermission?.(ask.sessionId ?? sessionId, ask.id, true, false)
       asks = asks.filter(ask => !covered.includes(ask))
     }
     const stillWaiting = asks ? asks.length > 0 : waiting
@@ -2517,9 +2568,14 @@ export class ThreadRunner {
     if (stillWaiting) void this.schedule(live.workspaceId, config.id)
   }
 
-  /** THR-22: the session's unanswered permission prompts as a thread's asks; undefined when they cannot be read. */
+  /**
+   * THR-22: the session's unanswered permission prompts as a thread's asks; undefined when they
+   * cannot be read. The prompts of the sub-tasks it waits for (a Reviewer it delegated to with
+   * new_task) are its asks too, named with the sub-task: its turn waits on them as on its own, and
+   * nobody watches a sub-task's chat either.
+   */
   private pendingAsks(sessionId: string): ThreadAsk[] | undefined {
-    const pending = this.host.sessions.pendingPermissionAsks?.(sessionId)
+    const pending = this.host.sessions.pendingPermissionAsks?.(sessionId, { subtasks: true })
     if (!pending) return undefined
     const now = new Date().toISOString()
     return pending.map(request => ({
@@ -2530,6 +2586,7 @@ export class ThreadRunner {
       ...(request.command ? { command: request.command } : {}),
       ...(request.description ? { description: request.description } : {}),
       ...(request.alwaysAsk ? { alwaysAsk: request.alwaysAsk } : {}),
+      ...(request.sessionId && request.sessionId !== sessionId ? { sessionId: request.sessionId, ...(request.subtask ? { subtask: request.subtask } : {}) } : {}),
     }))
   }
 
@@ -2728,13 +2785,14 @@ export class ThreadRunner {
       throw new Error('This was answered already.')
     }
     const allowed = answer !== 'deny'
-    respond.call(this.host.sessions, sessionId, askId, allowed, false)
+    // A sub-task's ask is answered in the sub-task's session, which holds the prompt
+    respond.call(this.host.sessions, ask.sessionId ?? sessionId, askId, allowed, false)
     if (answer === 'allow_thread') {
       updateThreads(root, config.slug, threads => {
         const th = threads.find(t => t.id === threadId)
         if (th) th.allowAll = true
       })
-      for (const other of pending!.filter(a => a.id !== askId && askCoveredByAllowForThread(a))) respond.call(this.host.sessions, sessionId, other.id, true, false)
+      for (const other of pending!.filter(a => a.id !== askId && askCoveredByAllowForThread(a))) respond.call(this.host.sessions, other.sessionId ?? sessionId, other.id, true, false)
     }
     if (this.bySession.has(sessionId)) this.checkWaiting(sessionId)
     this.host.changed(workspaceId, config.id)
@@ -2787,7 +2845,10 @@ export class ThreadRunner {
         return
       }
     }
-    const report = live.report && !stoppedByPerson ? live.report : fallbackReport(thread, evt, stoppedByPerson)
+    // #344: its own report answers each of its "Done when" lines; one it left out is on it, not met.
+    const report = live.report && !stoppedByPerson
+      ? { ...live.report, doneWhen: withUnansweredLines(thread.doneWhen, live.report.doneWhen) }
+      : fallbackReport(thread, evt, stoppedByPerson)
     live.report = undefined
     live.stopping = undefined
     // THR-14: a finished report that lists no screenshots after the thread changed what a page
@@ -2817,6 +2878,26 @@ export class ThreadRunner {
       return
     }
     this.reportOrCheck(evt, live, project, thread, report, stopReason)
+  }
+
+  /** `flagNoChange` for a thread's live session: never fails the report. */
+  private async flagNoChangeOf(live: ThreadSession, threadId: string, report: ThreadReport): Promise<ThreadReport> {
+    try {
+      const project = this.resolve(live.workspaceId, live.projectId)
+      const thread = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(t => t.id === threadId)
+      return thread ? await this.flagNoChange(project, thread, report) : report
+    } catch {
+      return report
+    }
+  }
+
+  /** #344: a Finished report flagged `no_change` when the thread edits files and its worktree holds no change since its base. */
+  private async flagNoChange(project: LoadedProject, thread: ThreadRecord, report: ThreadReport): Promise<ThreadReport> {
+    const mode = getModeBySlug(threadModeSlug(thread.mode))
+    if (!mode || !modeGroupNames(mode).has('edit') || !this.workBaseOf(thread)) return report
+    if (!(await this.changedNothing(project, thread))) return report
+    this.host.log?.info(`[threads] ${project.config.slug}: thread ${thread.id} reported finished with no change in its worktree: flagged`)
+    return withAppCheck(report, { kind: 'no_change', note: NO_CHANGE_CHECK_NOTE })
   }
 
   /** A turn's report: checked first when the project asks (THR-06), else recorded. */
@@ -2852,7 +2933,7 @@ export class ThreadRunner {
         })
       return
     }
-    this.finish(live.workspaceId, project, thread.id, report, report.outcome === 'stopped' ? stopReason : undefined)
+    this.finish(live.workspaceId, project, thread.id, this.notVerified(project, thread.id, report), report.outcome === 'stopped' ? stopReason : undefined)
     void this.schedule(live.workspaceId, project.config.id)
   }
 
@@ -3409,8 +3490,21 @@ export class ThreadRunner {
       }
     }
     if (stoppedNow()) return undefined
-    this.finish(live.workspaceId, project, thread.id, report)
+    // #345: Blocked when its last round of Verify still found it short of its lines.
+    this.finish(live.workspaceId, project, thread.id, this.notVerified(project, thread.id, report))
     return undefined
+  }
+
+  /**
+   * #345: a Finished report of a thread whose Verify threads check still fails after its last
+   * round (it is not checked again) is recorded Blocked, with what the check found, so neither the
+   * card nor the coordinator takes it for done. Any other report as it is.
+   */
+  private notVerified(project: LoadedProject, threadId: string, report: ThreadReport): ThreadReport {
+    if (report.outcome !== 'finished' || !this.host.checks?.(project)?.verify) return report
+    const verification = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(t => t.id === threadId)?.verification
+    if (verification?.state !== 'failed') return report
+    return withAppCheck({ ...report, outcome: 'blocked', reportedOutcome: 'finished' }, { kind: 'not_verified', note: notVerifiedCheckNote(verification.note) })
   }
 
   /** Records a thread's report: on the thread, and under its card in the chat. */
@@ -3538,14 +3632,20 @@ export class ThreadRunner {
 }
 
 /** THR-22: a thread session's Thread approvals (Project settings), as they are now. */
-export function threadApprovalGrant(config: LoadedProject['config'], thread: Pick<ThreadRecord, 'branch'>, folder: string | undefined): ThreadApprovalGrant | undefined {
+export function threadApprovalGrant(config: LoadedProject['config'], thread: Pick<ThreadRecord, 'branch'> & Partial<Pick<ThreadRecord, 'worktree' | 'worktreeRemovedAt' | 'createdAt'>>, folder: string | undefined): ThreadApprovalGrant | undefined {
   const approvals = projectThreadSettings(config).approvals
+  const since = thread.createdAt ? Date.parse(thread.createdAt) : NaN
+  const edits = threadEditsApproved(approvals) && !!folder
   const grant: ThreadApprovalGrant = {
     folder: folder ?? '',
-    edits: threadEditsApproved(approvals) && !!folder,
+    edits,
     commands: approvals.commands ?? [],
     ...(approvals.pushOwnBranch === true && thread.branch ? { branch: thread.branch } : {}),
     ...(threadsRunInAutoMode(approvals) ? { autoMode: true } : {}),
+    // #347: a thread that edits its own folder without asking also deletes, without an ask, what
+    // it made itself: untracked files in its own worktree, temp files made since it was.
+    ...(edits && thread.worktree && !thread.worktreeRemovedAt ? { worktree: thread.worktree } : {}),
+    ...(edits && Number.isFinite(since) ? { since } : {}),
   }
   return grant.edits || grant.commands.length > 0 || grant.branch || grant.autoMode ? grant : undefined
 }

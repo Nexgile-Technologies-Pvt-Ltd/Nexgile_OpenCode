@@ -98,6 +98,7 @@ test('untrusted folders ask before commands until trusted, and the agent stays i
 
   // Settings lists the trusted folder, and it can be removed (and added back).
   await openSettingsPage(window, 'Permissions')
+  await window.getByRole('tab', { name: 'Global permissions', exact: true }).click()
   const list = window.getByTestId('trusted-folders')
   await expect(list.getByText(project)).toBeVisible()
   await list.getByRole('button', { name: `Stop trusting ${project}` }).click()
@@ -108,6 +109,7 @@ test('untrusted folders ask before commands until trusted, and the agent stays i
   }, privateDir)
   await closeSettings(window)
   await openSettingsPage(window, 'Permissions')
+  await window.getByRole('tab', { name: 'Global permissions', exact: true }).click()
   await expect(window.getByTestId('trusted-folders').getByText(privateDir)).toBeVisible()
   await closeSettings(window)
 

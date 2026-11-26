@@ -12,7 +12,7 @@
  */
 
 import { createBackendFromConnection } from '@nexgile/shared/agent/backend'
-import type { AutoModeHost } from '@nexgile/shared/agent'
+import { getThreadReviewRequest, type AutoModeHost, type ThreadReviewRequest } from '@nexgile/shared/agent'
 import { getActiveWorkspace, getLlmConnection, getWorkspaces } from '@nexgile/shared/config'
 import { getAutoModeSettings } from '@nexgile/shared/config/storage'
 import { acquireSessionMiniAgent } from './mini-completion'
@@ -63,19 +63,38 @@ async function askReviewer(managed: ManagedSession, systemPrompt: string, prompt
   }
 }
 
+type HistoryMessage = Pick<ManagedSession['messages'][number], 'role' | 'hidden' | 'content' | 'sender' | 'toolName' | 'toolInput'>
+
+/**
+ * The chat as the reviewer is shown it. A thread's brief is sent hidden, so a thread's request
+ * comes from what the runner set for its session (#341): the person's own message as the
+ * request the task started from (`rootRequest`, shown as `root_user`), the coordinator's task as
+ * an agent's instruction (`parent_agent`), and what the person wrote to it before its chat began.
+ * Without it the reviewer saw `(none)` in every thread and blocked installs the person had named.
+ */
+export function autoModeHistory(messages: readonly HistoryMessage[], thread: ThreadReviewRequest | undefined): ReturnType<AutoModeHost['history']> {
+  const visible = messages
+    .filter(m => m.role === 'user' && !m.hidden && typeof m.content === 'string' && m.content.trim())
+    .map(m => ({ text: m.content, from: m.sender ? 'agent_instruction' as const : 'user' as const }))
+  const shown = new Set(visible.filter(t => t.from === 'user').map(t => t.text.trim()))
+  const userTurns = thread
+    ? [
+      ...(thread.task.trim() ? [{ text: thread.task, from: 'agent_instruction' as const }] : []),
+      ...(thread.personSaid ?? []).filter(words => words.trim() && !shown.has(words.trim())).map(words => ({ text: words, from: 'user' as const })),
+      ...visible,
+    ]
+    : visible
+  const priorToolCalls = messages
+    .filter(m => m.role === 'tool' && typeof m.toolName === 'string')
+    .slice(-40)
+    .map(m => ({ name: m.toolName!, input: m.toolInput ?? {} }))
+  const rootRequest = thread?.person?.trim()
+  return { userTurns, priorToolCalls, ...(rootRequest ? { rootRequest } : {}) }
+}
+
 export function buildAutoModeHost(managed: ManagedSession): AutoModeHost {
   return {
-    history: () => {
-      const messages = managed.messages ?? []
-      const userTurns = messages
-        .filter(m => m.role === 'user' && !m.hidden && typeof m.content === 'string' && m.content.trim())
-        .map(m => ({ text: m.content, from: m.sender ? 'agent_instruction' as const : 'user' as const }))
-      const priorToolCalls = messages
-        .filter(m => m.role === 'tool' && typeof m.toolName === 'string')
-        .slice(-40)
-        .map(m => ({ name: m.toolName!, input: m.toolInput ?? {} }))
-      return { userTurns, priorToolCalls }
-    },
+    history: () => autoModeHistory(managed.messages ?? [], getThreadReviewRequest(managed.id)),
     ask: (systemPrompt, prompt, signal) => askReviewer(managed, systemPrompt, prompt, signal),
     facts: () => {
       const notes = getAutoModeSettings().environmentNotes.slice(0, 2_000)

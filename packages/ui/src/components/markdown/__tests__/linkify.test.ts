@@ -269,8 +269,12 @@ describe('isFilePathTarget', () => {
     expect(isFilePathTarget('\\\\server\\share\\docs\\plan.md')).toBe(true)
   })
 
-  it('rejects Windows-looking targets that are not files', () => {
-    expect(isFilePathTarget('C:\\Users\\me\\project')).toBe(false)
+  it('accepts explicit Windows folder links', () => {
+    expect(isFilePathTarget('C:\\Users\\me\\project')).toBe(true)
+    expect(isFilePathTarget('\\\\server\\share\\project')).toBe(true)
+  })
+
+  it('rejects invalid or drive-relative Windows paths', () => {
     expect(isFilePathTarget('C:\\Users\\me\\what?.md')).toBe(false)
     expect(isFilePathTarget('c:spec.md')).toBe(false)
   })

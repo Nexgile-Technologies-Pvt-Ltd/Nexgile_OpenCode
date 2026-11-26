@@ -214,7 +214,7 @@ export default function OutputSettingsPage() {
           className="h-[360px] overflow-auto rounded-md bg-raised shadow-elev-1 p-2 font-mono text-[11.5px] leading-[18px] select-text"
         >
           {visible.length === 0 ? (
-            <p className="p-2 text-secondary font-sans text-label">
+            <p className="pane-empty min-h-full p-2 text-secondary font-sans text-label">
               {!loaded
                 ? t('common.loading')
                 : channelLines.length === 0

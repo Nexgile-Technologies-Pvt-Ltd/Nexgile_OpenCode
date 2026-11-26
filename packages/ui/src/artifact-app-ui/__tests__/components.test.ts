@@ -75,6 +75,16 @@ describe('@nexgile/ui layout (ART-69)', () => {
     expect(await page.locator('#section > .ui-container > *').evaluateAll(nodes => nodes.map(node => node.className))).toEqual(['ui-section-head', ''])
     expect(await page.locator('#section .ui-section-head > *').evaluateAll(nodes => nodes.map(node => `${node.tagName}.${node.className}`))).toEqual(['P.ui-eyebrow', 'H2.ui-h2', 'P.ui-lead'])
   })
+  scenario('SectionActions', 'draws actions beside the heading, under it when centred, and never as an attribute (#339)', async page => {
+    expect(await page.locator('#beside > .ui-container > .ui-section-bar > *').evaluateAll(nodes => nodes.map(node => node.className))).toEqual(['ui-section-head', 'ui-row ui-section-actions'])
+    expect(await page.locator('#beside .ui-section-actions button').textContent()).toBe('Add habit')
+    expect(await page.locator('#centred .ui-section-head > *').evaluateAll(nodes => nodes.map(node => `${node.tagName}.${node.className}`))).toEqual(['H2.ui-h2', 'DIV.ui-row ui-section-actions'])
+    expect(await page.locator('#centred .ui-section-actions .ui-badge').textContent()).toBe('New')
+    expect(await page.locator('#alone .ui-section-actions button').textContent()).toBe('Only actions')
+    expect(await page.locator('#none .ui-section-actions').count()).toBe(0)
+    expect(await page.locator('#none .ui-section-head > *').count()).toBe(1)
+    for (const id of ['beside', 'centred', 'alone', 'none']) expect(await attr(page, `#${id}`, 'actions')).toBeNull()
+  })
   scenario('Grid', 'sets columns or a minimum width, and the gap from the style', async page => {
     expect(await attr(page, '#fixed', 'class')).toBe('ui-grid')
     expect(await attr(page, '#fixed', 'style')).toBe('--cols: 4; --gap: var(--space-3);')

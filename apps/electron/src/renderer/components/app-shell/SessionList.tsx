@@ -931,7 +931,7 @@ export function SessionList({
         }
         emptyState={
           isSearchMode && !isSearchingContent ? (
-            <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
+            <div className="pane-empty p-4">
               <p className="text-label text-secondary">{t("session.noSessionsFound")}</p>
               <p className="text-label-sm text-tertiary mt-0.5">
                 {t("session.noSessionsFoundDesc")}

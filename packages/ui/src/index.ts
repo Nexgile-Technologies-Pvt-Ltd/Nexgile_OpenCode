@@ -92,6 +92,8 @@ export {
 export {
   Markdown,
   MemoizedMarkdown,
+  MarkdownLinkScope,
+  resolveMarkdownFilePath,
   CodeBlock,
   InlineCode,
   CollapsibleMarkdownProvider,

@@ -25,7 +25,7 @@ import { THREADS_SETTING_LIMITS } from './settings.ts'
 
 // ─── Choices and limits ─────────────────────────────────────────────────────
 
-/** **Start threads**: without asking (the default), or propose them first on a Suggested threads card (THR-08). */
+/** **Start threads**: propose them first on a Suggested threads card (the default), or start without asking. */
 export const THREAD_START_POLICIES = ['start', 'propose'] as const
 export type ThreadStartPolicy = (typeof THREAD_START_POLICIES)[number]
 
@@ -256,7 +256,7 @@ export function projectThreadSettings(config: SettingsSource): ProjectThreadSett
   return {
     threadsAtOnce: stored.threadsAtOnce ?? null,
     prPollMinutes: stored.prPollMinutes ?? null,
-    startPolicy: stored.startPolicy ?? 'start',
+    startPolicy: stored.startPolicy ?? 'propose',
     verify: stored.verify ?? false,
     secondOpinion: stored.secondOpinion ?? false,
     offerInsights: stored.offerInsights ?? false,

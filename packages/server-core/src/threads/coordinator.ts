@@ -88,7 +88,7 @@ import { attemptRunsOn, attemptTaskNote, attemptThreads, attemptTitle, attemptsT
 import { projectThreadSettings, projectThreadsAtOnce, type ProjectModelChoice } from '@nexgile/shared/threads/project-settings'
 import { projectLanding } from '@nexgile/shared/threads/pull-requests'
 import { MAX_BUDGET_USD, newBudget, parseBudget, usd, waitRefusal } from '@nexgile/shared/threads/waits'
-import { threadRepositories } from '@nexgile/shared/threads/folders'
+import { threadFolderWait, threadFolderWaitText, threadRepositories } from '@nexgile/shared/threads/folders'
 import { attemptsOverDailyCap } from '@nexgile/shared/threads/limits'
 import {
   SETUP_RECOMMENDATIONS_MAX,
@@ -128,6 +128,8 @@ import { coordinatorFollowUpText, followUpDeliveredMessage, REPEAT_WINDOW_MS, re
 import { personMessageText } from '@nexgile/shared/threads/wake'
 import { personWordsFromThread, threadTookWorkNote } from '@nexgile/shared/threads'
 import type { ISessionManager } from '../handlers/session-manager-interface'
+import { getLlmConnection } from '@nexgile/shared/config'
+import { sameEngine } from '../sessions/session-manager/connection-switch'
 import { findGitRoot } from '../services/project-folder-check'
 import { threadModeSlug } from './runner'
 
@@ -822,6 +824,26 @@ export class ProjectCoordinator {
     this.host.changed(workspaceId, config.id)
   }
 
+  /**
+   * Moves the coordinator's chat from one profile to another on the same engine (Pi), in place,
+   * through the chat's own switch (session-state `updateSessionModel`). False when the two are on
+   * different engines or the switch was refused: a fresh coordinator chat takes over, as before.
+   */
+  private async moveCoordinatorChat(workspaceId: string, slug: string, sessionId: string, from: string, to: string, model: string | undefined): Promise<boolean> {
+    const fromConnection = getLlmConnection(from)
+    const toConnection = getLlmConnection(to)
+    const update = this.host.sessions.updateSessionModel
+    if (!fromConnection || !toConnection || !update || !sameEngine(fromConnection.providerType, toConnection.providerType)) return false
+    try {
+      await update.call(this.host.sessions, sessionId, workspaceId, model ?? null, to)
+      this.host.log?.info(`[threads] ${slug}: the coordinator moved from ${from} to ${to}, keeping its conversation`)
+      return true
+    } catch (error) {
+      this.host.log?.warn(`[threads] ${slug}: the coordinator could not move to ${to}, a new coordinator chat takes over: ${error instanceof Error ? error.message : String(error)}`)
+      return false
+    }
+  }
+
   /** The project's coordinator session: the one on record while it exists, else a new one. */
   private async ensureSession(workspaceId: string, project: LoadedProject): Promise<string> {
     const { workspaceRootPath: root, config } = project
@@ -835,10 +857,14 @@ export class ProjectCoordinator {
     const recorded = readThreadsIndex(root, config.slug).coordinatorSessionId
     const existing = recorded ? await this.host.sessions.getSession(recorded) : null
     const folder = config.workingDirectory?.trim() ? expandPath(config.workingDirectory.trim()) : null
-    // A chat keeps its connection once it started: another profile takes a fresh coordinator chat.
-    if (recorded && existing && (!connection || existing.llmConnection === connection)) {
-      if (effort && existing.thinkingLevel !== effort) this.host.sessions.setSessionThinkingLevel?.(recorded, effort)
-      if (model && existing.model !== model) {
+    // Another profile on the same engine (Pi): the coordinator's chat moves to it in place, keeping
+    // its own conversation (connection-switch.ts)
+    const moved = !!recorded && !!existing && !!connection && !!existing.llmConnection && existing.llmConnection !== connection
+      && await this.moveCoordinatorChat(workspaceId, config.slug, recorded, existing.llmConnection, connection, model)
+    // Across engines, or when it could not move, another profile takes a fresh coordinator chat.
+    if (recorded && existing && (!connection || existing.llmConnection === connection || moved)) {
+      if (effort && (moved || existing.thinkingLevel !== effort)) this.host.sessions.setSessionThinkingLevel?.(recorded, effort)
+      if (!moved && model && existing.model !== model) {
         await this.host.sessions.updateSessionModel?.(recorded, workspaceId, model, existing.llmConnection ?? undefined)
           .catch(error => this.host.log?.warn(`[threads] ${config.slug}: could not set the coordinator's model ${model}: ${error instanceof Error ? error.message : String(error)}`))
       }
@@ -1186,13 +1212,17 @@ export class ProjectCoordinator {
     // THR-10: one it waits for failed or was stopped already: it does not start until that one works again.
     const held = now.waitFailed
     const heldBy = held ? readThreadsIndex(root, config.slug).threads.find(th => th.id === held.threadId) : undefined
+    // #337: a thread its folder holds back never starts by itself; say what it waits for
+    const folderWait = state === 'queued'
+      ? threadFolderWait({ folder: now.folder || config.workingDirectory, chatMode: threadModeSlug(now.mode) === 'chat', trusted: raw => this.host.isFolderTrusted(expandPath(raw)) })
+      : null
     return {
       threadId: record.id,
       state,
       message: held
         ? `Thread "${title}" did not start: it waits for "${heldBy?.title ?? held.threadId}" (id ${held.threadId}), which ${held.kind === 'failed' ? `failed: ${held.why}` : held.why}. It starts by itself once that thread works again and finishes.`
         : state === 'queued'
-          ? `Thread "${title}" is Queued: it starts by itself when it gets a place.`
+          ? (folderWait ? threadFolderWaitText(title, folderWait) : `Thread "${title}" is Queued: it starts by itself when it gets a place.`)
           : `Thread "${title}" started.`,
     }
   }

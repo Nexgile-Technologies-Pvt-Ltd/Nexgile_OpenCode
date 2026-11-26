@@ -121,14 +121,14 @@ function projectSection(p: CoordinatorWakeProject): string {
   const lines = [`Name: ${oneLine(p.name)}`]
   if (p.goal?.trim()) lines.push(`Goal: ${oneLine(p.goal)}`)
   if (!p.folder) {
-    lines.push('Folders: none yet. A thread that changes code has nowhere to work until the person sets the project\'s folder in its Settings.')
+    lines.push('Folders: none yet. A thread that changes code has nowhere to work until the person sets the project\'s folder in its Settings: it stays Queued until then. An artifact (an app, a page, a document) needs no folder: make it yourself.')
   } else {
     lines.push('Folders:', `- ${oneLine(p.folder)} (${p.folderIsGit ? 'git repository' : 'folder'})`)
     if (p.folderTrusted === false) {
       lines.push('The folder is not trusted yet: you cannot read it, and no thread can start there until the person clicks Trust folder on the project\'s Chat. Threads you start meanwhile wait as Queued and start on their own once it is trusted.')
     }
   }
-  lines.push(p.startPolicy === 'propose' ? 'Start policy: propose first' : 'Start policy: start without asking')
+  lines.push(p.startPolicy === 'start' ? 'Start policy: start without asking' : 'Start policy: propose first')
   lines.push(`Threads at once: ${p.maxAtOnce}`)
   lines.push(landingLine(p.landing ?? (p.openPullRequests ? 'pr' : 'pr_when_asked')))
   if (p.statusBoard) lines.push(escapeWakeTags(statusBoardWakeLine(p.statusBoard)))
@@ -161,9 +161,12 @@ function threadTable(threads: readonly ThreadRecord[]): string {
     if (th.waitFailed) parts.push(`did not start: ${oneLine(cutText(th.waitFailed.why, 200))}`)
     if (th.budget) parts.push(`budget=${usd(th.budget.spentUsd ?? 0)} of ${usd(th.budget.usd)}${th.budget.ask ? ' (waits on the person to approve more)' : ''}`)
     // THR-22: what it waits on the person to approve; only the person answers it.
-    if (th.asks?.length) parts.push(`waits on the person to approve: ${th.asks.map(ask => oneLine(cutText(ask.command ?? ask.tool, 120))).join('; ')}`)
+    if (th.asks?.length) parts.push(`waits on the person to approve: ${th.asks.map(ask => `${oneLine(cutText(ask.command ?? ask.tool, 120))}${ask.subtask ? ` (asked by its ${oneLine(cutText(ask.subtask, 40))} sub-task)` : ''}`).join('; ')}`)
     if (th.pr) parts.push(`pr=#${th.pr.number} (${th.pr.state}${th.pr.checks !== 'none' ? `, checks ${th.pr.checks}` : ''})`)
     if (th.lastReport) parts.push(`last report: ${oneLine(cutText(th.lastReport.report.summary, 300))}`)
+    // #343-#345: what the app found of that report, and a check that found the work short.
+    if (th.lastReport?.report.appChecks?.length) parts.push(`app checks: ${th.lastReport.report.appChecks.map(c => c.kind).join(', ')}`)
+    if (th.verification?.state === 'failed') parts.push(`verification failed (round ${th.verification.rounds})${th.verification.note ? `: ${oneLine(cutText(th.verification.note, 200))}` : ''}`)
     // What you last told it, what the person last wrote to it in its pane, and its checklist.
     if (th.coordinatorSaid) parts.push(`you last told it (${th.coordinatorSaid.at}): "${oneLine(cutText(th.coordinatorSaid.text, WAKE_LIMITS.said))}"`)
     const wrote = th.personSaid?.at(-1)
@@ -200,7 +203,7 @@ function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, 
     case 'thread_card':
       return `[${at}] thread started: “${oneLine(titles.get(entry.threadId) ?? entry.title)}” (id=${entry.threadId})`
     case 'thread_report':
-      return `[${at}] thread “${oneLine(titles.get(entry.threadId) ?? entry.threadId)}” reported ${entry.report.outcome}: ${oneLine(cutText(entry.report.summary, 300))}`
+      return `[${at}] thread “${oneLine(titles.get(entry.threadId) ?? entry.threadId)}” reported ${entry.report.outcome}${entry.report.appChecks?.length ? ` (app checks: ${entry.report.appChecks.map(c => c.kind).join(', ')})` : ''}: ${oneLine(cutText(entry.report.summary, 300))}`
     // THR-08: a card says what the person did on it; their decisions are no lines of their own.
     case 'suggested_threads':
     case 'plan_card':
@@ -264,7 +267,16 @@ function eventSection(event: CoordinatorWakeEvent): string {
 
 /** A thread's report as the coordinator reads it (THR-04): how it ended first, then what it did. */
 export function threadReportEventText(thread: Pick<ThreadRecord, 'id' | 'title'>, report: ThreadReport): string {
-  const lines = [`Thread "${thread.title}" (id ${thread.id}) reported ${report.outcome}.`, `Summary: ${report.summary}`]
+  const checks = report.appChecks ?? []
+  // #343, #345: what the app records when it is not what the thread said (or it said nothing).
+  const how = checks.some(c => c.kind === 'no_report')
+    ? `ended its turn without a report; the app records it ${report.outcome}`
+    : report.reportedOutcome && report.reportedOutcome !== report.outcome
+      ? `reported ${report.reportedOutcome}; the app records it ${report.outcome}`
+      : `reported ${report.outcome}`
+  const lines = [`Thread "${thread.title}" (id ${thread.id}) ${how}.`, `Summary: ${report.summary}`]
+  for (const check of checks) lines.push(`App check (${check.kind}): ${check.note}`)
+  if (checks.length) lines.push('The app\'s checks above are facts, not the thread\'s words: do not tell the person the work is done. Say what the app found and what is left for them to look at.')
   if (report.asked) lines.push(`Asked: ${report.asked}`)
   if (report.did) lines.push(`Did: ${report.did}`)
   if (report.assumed.length) lines.push(`Assumed: ${report.assumed.join('; ')}`)

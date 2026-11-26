@@ -14,6 +14,7 @@ import { permissionsConfigCache } from '../../permissions-config.ts';
 import { mergeSessionScopedToolCallbacks, setThreadApprovals, setThreadReportCallbacks, unregisterSessionScopedToolCallbacks } from '../../session-scoped-tool-callback-registry.ts';
 import { threadApprovalRules, threadAutoModeRefusal, threadBackgroundRefusal } from '../thread-approval-rules.ts';
 import { applyGuardedModeCheck } from '../guarded-mode.ts';
+import { forgetAutoMode, isAutoModePaused, type AutoModeHost } from '../auto-mode-review.ts';
 import { evaluatePermissionRules } from '../permission-rules.ts';
 import { addTrustedFolder, removeTrustedFolder } from '../../../config/trusted-folders.ts';
 
@@ -137,44 +138,58 @@ describe('Thread approvals as permission rules', () => {
   });
 });
 
-describe('Threads run in auto mode (THR-22)', () => {
-  it("refuses at once what would ask the person, as auto mode's decision, so the thread never waits on an approval", async () => {
+describe('Threads run in auto mode (THR-22, #342)', () => {
+  const BLOCK = '{"decision":"block","category":"scope_escalation","reason":"Not part of the request."}';
+  const reviewer = (reply: string): AutoModeHost => ({
+    history: () => ({ userTurns: [{ text: 'Fix the login page', from: 'agent_instruction' }], priorToolCalls: [] }),
+    ask: async () => reply,
+    facts: () => ({ os: 'linux', sandboxed: false }),
+  });
+  afterEach(() => forgetAutoMode(THREAD));
+
+  it('asks the person what auto mode leaves with them, instead of refusing it with nobody asked', async () => {
     initializeModeState(THREAD, 'guarded');
     setThreadApprovals(THREAD, { folder, edits: true, commands: [], autoMode: true });
-    // A write outside its folder is flagged in Guarded mode: refused instead of asking, with what to do next.
+    // A write outside its folder is flagged in Guarded mode: the person's Approve or Deny.
     const input: PreToolUseInput = { ...write(THREAD, join(outside, 'a.txt')), permissionMode: 'guarded' };
-    const refused = await applyGuardedModeCheck(runPreToolUseChecks(input), input, null);
-    expect(refused.type).toBe('block');
-    expect(refused.type === 'block' && refused.reason).toContain("auto mode's decision");
-    expect(refused.type === 'block' && refused.reason).toContain('could_not_reach');
+    const asked = await applyGuardedModeCheck(runPreToolUseChecks(input), input, null);
+    expect(asked).toMatchObject({ type: 'prompt', autoModeRisk: 'outside_workspace' });
   });
 
-  it('asks as before when auto mode is off, or the session is no longer Guarded', async () => {
-    initializeModeState(THREAD, 'guarded');
-    setThreadApprovals(THREAD, { folder, edits: true, commands: [] });
-    const input: PreToolUseInput = { ...write(THREAD, join(outside, 'a.txt')), permissionMode: 'guarded' };
-    expect((await applyGuardedModeCheck(runPreToolUseChecks(input), input, null)).type).toBe('prompt');
-    // Ask mode (the person switched the thread's session): auto mode no longer decides.
-    initializeModeState(THREAD, 'ask');
-    setThreadApprovals(THREAD, { folder, edits: false, commands: [], autoMode: true });
-    expect(runPreToolUseChecks(bash(THREAD, 'npm install left-pad')).type).toBe('prompt');
-  });
-
-  it('says why in a sentence when auto mode could not check a call (no reviewer)', async () => {
+  it('asks the person when auto mode could not check a call (no reviewer)', async () => {
     addTrustedFolder(folder);
     initializeModeState(THREAD, 'guarded');
     setThreadApprovals(THREAD, { folder, edits: true, commands: [], autoMode: true });
     const input: PreToolUseInput = { ...bash(THREAD, 'kill 1442'), permissionMode: 'guarded' };
-    const refused = await applyGuardedModeCheck(runPreToolUseChecks(input), input, null);
-    expect(refused.type === 'block' && refused.reason).toContain('could not be checked: Execute: kill 1442');
-    expect(refused.type === 'block' && refused.reason).toContain('Nobody is asked while threads run in auto mode');
+    const asked = await applyGuardedModeCheck(runPreToolUseChecks(input), input, null);
+    expect(asked).toMatchObject({ type: 'prompt', autoModeRisk: 'unchecked' });
+    expect(asked.type === 'prompt' && asked.description).toContain('kill 1442');
     removeTrustedFolder(folder);
   });
 
-  it('decides nothing for a session that is not a thread', () => {
+  it('once paused after 3 blocks, asks the person (whose Approve resumes it) instead of refusing every call', async () => {
+    addTrustedFolder(folder);
+    initializeModeState(THREAD, 'guarded');
+    setThreadApprovals(THREAD, { folder, edits: true, commands: [], autoMode: true });
+    const guard = { reviewer: reviewer(BLOCK), isAttended: () => true };
+    for (const command of ['kill 1', 'kill 2', 'kill 3']) {
+      const input: PreToolUseInput = { ...bash(THREAD, command), permissionMode: 'guarded' };
+      expect((await applyGuardedModeCheck(runPreToolUseChecks(input), input, guard)).type).toBe('block');
+    }
+    expect(isAutoModePaused(THREAD)).toBe(true);
+    const input: PreToolUseInput = { ...bash(THREAD, 'kill 4'), permissionMode: 'guarded' };
+    const asked = await applyGuardedModeCheck(runPreToolUseChecks(input), input, guard);
+    expect(asked).toMatchObject({ type: 'prompt', autoModeRisk: 'unchecked' });
+    expect(asked.type === 'prompt' && asked.description).toContain('approving resumes it');
+    removeTrustedFolder(folder);
+  });
+
+  it('still refuses computer use at once (no thread card shows it), and decides nothing for a session that is not a thread', () => {
     expect(threadAutoModeRefusal({ autoMode: true }, 'ask', 'x')).toBeUndefined();
     expect(threadAutoModeRefusal(undefined, 'guarded', 'x')).toBeUndefined();
-    expect(threadAutoModeRefusal({ autoMode: true }, 'guarded', 'x')?.type).toBe('block');
+    const refused = threadAutoModeRefusal({ autoMode: true }, 'guarded', 'x');
+    expect(refused?.type).toBe('block');
+    expect(refused?.reason).toContain('could_not_reach');
   });
 });
 

@@ -208,6 +208,29 @@ export function neverAutoCategory(action: NeverAutoAction, ctx: NeverAutoContext
   return NEVER_AUTO_CATEGORIES.find((category) => found.has(category));
 }
 
+/**
+ * Whether a shell command installs software on the computer itself, outside the project: a
+ * runtime, an SDK or a system package (`apt-get install php8.3-cli`, `brew install php`,
+ * `winget install GoLang.Go`, `asdf install ruby 3.3.0`, `dpkg -i x.deb`), however it is wrapped
+ * (`sudo`, `bash -c`, a pipeline). A project's own dependencies (`npm install express`,
+ * `pip install -r requirements.txt`, `go get`, `composer require`) are not: they stay in the
+ * project and its lock file.
+ *
+ * A project thread's auto mode leaves such a command with the person (`guarded-mode.ts`): a
+ * missing runtime then gets their Approve or Deny instead of a reviewer's guess. It never
+ * throws: a command it cannot read counts as no install, and the reviewer decides it as before
+ * (a throw there left the thread's tool call waiting for an answer that never came).
+ */
+export function installsSoftware(command: string, ctx: NeverAutoContext): boolean {
+  try {
+    const reader = new Reader(ctx);
+    reader.command(command, new Set());
+    return reader.installsSoftware;
+  } catch {
+    return false;
+  }
+}
+
 /** A space-separated list, for the tables below. */
 function list(words: string): readonly string[] {
   return words.split(' ');
@@ -444,6 +467,13 @@ interface Invocation {
 class Reader {
   /** Case-folds a name where the platform's filesystem does (Windows and macOS), and leaves it on Linux. */
   private readonly fold: (value: string) => string;
+
+  /**
+   * Whether a program this line runs installs software on the computer rather than into the
+   * project: a system package manager's install, a package file installed, or a runtime a version
+   * manager installs (`installsSoftware`). Not a never-auto category of its own.
+   */
+  installsSoftware = false;
 
   constructor(private readonly ctx: NeverAutoContext) {
     const insensitive = ctx.platform === 'win32' || ctx.platform === 'darwin';
@@ -945,6 +975,15 @@ class Reader {
 
     if (this.isPackageInstall(key, args)) {
       found.add('package_install');
+
+      // A dry run (`apt-get install -s`, `brew install --dry-run`) only says what an install would do
+      if (SYSTEM_PACKAGE_MANAGERS.has(key) && !args.some((arg) => DRY_RUN.has(arg))) {
+        this.installsSoftware = true;
+      }
+    }
+
+    if (this.isSoftwareInstall(key, args)) {
+      this.installsSoftware = true;
     }
 
     if (this.isInfraChange(key, args)) {
@@ -1591,6 +1630,37 @@ class Reader {
     }
   }
 
+  /**
+   * Software installed on the computer that the never-auto table does not read as a package
+   * install: a package file (`dpkg -i x.deb`, `rpm -i`), a runtime a version manager installs
+   * (`asdf install php 8.3.6`, `rbenv install 3.3.0`, `nvm install 20`, `rustup toolchain install`,
+   * `uv python install`), a whole SDK (`sdk install java`), or MacPorts', Flatpak's and Nix's
+   * installs (`nix profile install nixpkgs#elixir`, `nix-env -iA nixpkgs.php`).
+   */
+  private isSoftwareInstall(key: string, args: string[]): boolean {
+    const words = args.filter((arg) => !arg.startsWith('-')).map((arg) => this.fold(arg));
+
+    switch (key) {
+      case 'dpkg':
+        return args.some((arg) => arg === '--install' || /^-i[a-zA-Z]*$/.test(arg));
+      case 'rpm':
+        return args.some((arg) => /^-[iUF][a-zA-Z]*$/.test(arg) || arg === '--install' || arg === '--upgrade' || arg === '--freshen');
+      case 'port':
+      case 'flatpak':
+        return words[0] === 'install';
+      case 'nix':
+        return words[0] === 'profile' && (words[1] === 'install' || words[1] === 'add');
+      case 'nix-env':
+        return args.some((arg) => arg === '--install' || /^-i[a-zA-Z]*$/.test(arg));
+      case 'rustup':
+        return words[0] === 'install' || (words[0] === 'toolchain' && words[1] === 'install') || (words[0] === 'target' && words[1] === 'add');
+      case 'uv':
+        return words[0] === 'python' && words[1] === 'install';
+      default:
+        return RUNTIME_VERSION_MANAGERS.has(key) && words[0] === 'install';
+    }
+  }
+
   /** Deploying or destroying infrastructure. */
   private isInfraChange(key: string, args: string[]): boolean {
     const operands = positional(args, INFRA_VALUED).map((operand) => this.fold(operand));
@@ -1838,6 +1908,25 @@ const GIT_VALUED = list('-C -c --git-dir --work-tree --namespace --exec-path --c
  * of these is one; the hidden subcommand could be `push --force` (finding N4).
  */
 const DYNAMIC_GIT_SUBCOMMAND = /^(?:\{\d*\}|%|\$_?|\$psitem)$/i;
+
+/**
+ * Package managers whose install puts software on the computer, outside every project: the
+ * system's own, Snap's, Homebrew's and Windows' (winget, Chocolatey, Scoop); MacPorts, Flatpak and
+ * Nix are read in `isSoftwareInstall`.
+ * A language's own installers (`npm`, `pip`, `cargo`, `go`, `gem`, `composer`) are left to the
+ * reviewer as before.
+ */
+const SYSTEM_PACKAGE_MANAGERS = new Set(
+  list('apt apt-get aptitude dnf yum microdnf zypper snap choco chocolatey scoop winget brew apk pacman'),
+);
+
+/** Package managers' options that only show what an install would do. */
+const DRY_RUN = new Set(list('-s --simulate --dry-run --just-print --no-act --recon --what-if --whatif'));
+
+/** Version managers whose `install` puts a runtime on the computer (`asdf install php 8.3.6`). */
+const RUNTIME_VERSION_MANAGERS = new Set(
+  list('asdf mise rtx rbenv pyenv nodenv goenv phpenv jenv nvm fnm volta n sdk ghcup juliaup'),
+);
 
 /** `npm install` and every spelling npm accepts for it. */
 const NPM_INSTALL = list('install i in ins inst insta instal isnt isnta isntal isntall add');
