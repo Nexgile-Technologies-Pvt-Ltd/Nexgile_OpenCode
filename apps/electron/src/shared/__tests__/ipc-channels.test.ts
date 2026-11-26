@@ -66,6 +66,7 @@ const EXPECTED_CHANNELS: string[] = [
   'artifacts:publishClaude',
   'artifacts:rename',
   'artifacts:restoreVersion',
+  'artifacts:runCheck',
   'artifacts:saveDraft',
   'artifacts:saveFromChat',
   'artifacts:sendComments',
