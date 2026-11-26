@@ -24,6 +24,7 @@ import {
   type CompiledCanvas,
   type SlideLayout,
 } from './canvas-spec'
+import { fixPassText, type ArtifactCheckPass } from '@nexgile/shared/artifacts/fix-passes'
 
 /** The most font faces one deck uses (reference `SLIDE_MAX_FACES`). */
 export const DECK_MAX_FACES = 4
@@ -384,11 +385,23 @@ export function checkDeck(spec: unknown, compiled: CompiledCanvas = compileCanva
   }
 }
 
-/** What the agent is told with the version (reference `deckCheckText`). */
-export function deckCheckText(version: number, check: DeckCheck): string {
+/**
+ * What the agent is told with the version (reference `deckCheckText`). `pass` is which of the
+ * turn's writes of the deck this is: the first is asked for one fixing update; the fix pass only
+ * for its contrast findings (one more pass); a later write's findings only stay, so a deck no
+ * longer reaches version 8 chasing its own check (the audit's board review).
+ */
+export function deckCheckText(version: number, check: DeckCheck, options: { pass?: ArtifactCheckPass } = {}): string {
   if (check.findings.length === 0) {
     return `Deck check of version ${version}: ${check.slides} slides, no findings (${check.faces.length} font faces${check.lowestContrast !== undefined ? `, lowest contrast ${check.lowestContrast}:1` : ''}). Do not check the deck further unless the person asks.`
   }
   const lines = check.findings.map(finding => `- [${finding.rule}${finding.slideId ? ` ${finding.slideId}` : ''}] ${finding.message}`)
-  return `Deck check of version ${version}: ${check.findings.length} finding${check.findings.length === 1 ? '' : 's'}. The version is saved; fix these in one update:\n${lines.join('\n')}`
+  const count = `${check.findings.length} finding${check.findings.length === 1 ? '' : 's'}`
+  const pass = options.pass ?? 'first'
+  if (pass === 'first') return `Deck check of version ${version}: ${count}. The version is saved; fix these in one update:\n${lines.join('\n')}`
+  const kinds = check.findings.map(finding => ({ kind: finding.rule }))
+  const next = pass === 'fix' && kinds.some(finding => finding.kind === 'contrast')
+    ? fixPassText(kinds)
+    : 'These findings stay on this fix pass: tell the person about them in one line instead of another update, and never update the deck again only for them.'
+  return `Deck check of version ${version}: ${count}. The version is saved.\n${lines.join('\n')}\n${next}`
 }

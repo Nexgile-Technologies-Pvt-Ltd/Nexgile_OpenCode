@@ -675,12 +675,16 @@ export function missingRequestFigures(request: string, compiled: CompiledDataArt
 }
 
 /** What the agent is told with the version. */
-export function dashboardCheckText(version: number, compiled: CompiledDataArtifact, findings: readonly DashboardFinding[]): string {
+export function dashboardCheckText(version: number, compiled: CompiledDataArtifact, findings: readonly DashboardFinding[], options: { fixPass?: boolean } = {}): string {
   const counts = { kpi: 0, chart: 0, table: 0 }
   for (const tile of compiled.tiles) counts[tile.kind]++
   const summary = `${counts.kpi} KPIs, ${counts.chart} charts, ${counts.table} tables`
   if (findings.length === 0) return `Dashboard check of version ${version}: ${summary}, no findings. Do not check the dashboard further unless the person asks.`
-  return `Dashboard check of version ${version} (${summary}): ${findings.length} finding${findings.length === 1 ? '' : 's'}. The version is saved; fix these in one update:\n${findings.map(f => `- [${f.rule}${f.tileId ? ` ${f.tileId}` : ''}] ${f.message}`).join('\n')}`
+  const lines = findings.map(f => `- [${f.rule}${f.tileId ? ` ${f.tileId}` : ''}] ${f.message}`).join('\n')
+  const count = `${findings.length} finding${findings.length === 1 ? '' : 's'}`
+  // A fix pass's own findings stay: a check that asked again would chain versions made only to pass it
+  if (options.fixPass) return `Dashboard check of version ${version} (${summary}): ${count}. The version is saved.\n${lines}\nThese findings stay on this fix pass: tell the person about them in one line instead of another update.`
+  return `Dashboard check of version ${version} (${summary}): ${count}. The version is saved; fix these in one update:\n${lines}`
 }
 
 /** Appends points to a data-store series (what `write_artifact_data` does to a `data` artifact), keeping the newest `max`. */

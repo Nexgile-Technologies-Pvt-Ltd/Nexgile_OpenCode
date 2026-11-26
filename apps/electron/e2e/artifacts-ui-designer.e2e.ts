@@ -5,10 +5,10 @@
  * - UI Designer is told to make a page artifact: no edit tools are offered, no `<session_folder>` is
  *   given, and the instructions name `create_artifact`, the RENDER CHECK and the Export menu.
  * - A design turn makes an html artifact (v1). The tool result holds the page contract check's
- *   finding, and the scripted agent's one fix pass makes v2 with no findings.
+ *   finding, and the scripted agent's one fix pass, folded into v1, leaves no findings.
  * - A card under the reply opens the page in the viewer, drawn with its kit font.
  * - Nothing is written in the person's folder (`git status` stays clean) or in the session's folder.
- * - A follow-up updates the same artifact (v3), never a second one.
+ * - A follow-up updates the same artifact (v2), never a second one.
  * - **Save to folder…** → **HTML page** writes the page in the folder only after the click.
  *
  * Old chats whose previews were files keep their Preview button: ui-preview-session-folder.e2e.ts.
@@ -89,7 +89,7 @@ function responder(body: any): FakeTurn | undefined {
     if (text.includes('Page contract check of version 1: 1 finding')) {
       return { toolCalls: [{ name: T('update_artifact'), arguments: { id: pageId, base: 1, edits: [{ old: '.card{', new: ':root{--card:#ffffff}.card{' }], changeNote: 'Light value for the card' } }] }
     }
-    if (text.includes('Page contract check of version 3')) return { content: 'Login Screen now has Remember me.' }
+    if (text.includes('Page contract check of version 2')) return { content: 'Login Screen now has Remember me.' }
     return { content: 'Login Screen: the sign-in page for returning customers. Palette: the project\'s teal tokens.' }
   }
   if (last?.role !== 'user') return undefined
@@ -98,7 +98,7 @@ function responder(body: any): FakeTurn | undefined {
     return { toolCalls: [{ name: T('create_artifact'), arguments: { type: 'html', name: 'Login Screen', description: 'The sign-in screen for returning customers.', icon: 'layout', content: V1 } }] }
   }
   if (prompt.includes('ADD_REMEMBER')) {
-    return { toolCalls: [{ name: T('update_artifact'), arguments: { id: pageId, base: 2, edits: [{ old: '<button type="submit">', new: '<label><input type="checkbox" id="remember" checked> Remember me</label>\n<button type="submit">' }], changeNote: 'Remember me' } }] }
+    return { toolCalls: [{ name: T('update_artifact'), arguments: { id: pageId, base: 1, edits: [{ old: '<button type="submit">', new: '<label><input type="checkbox" id="remember" checked> Remember me</label>\n<button type="submit">' }], changeNote: 'Remember me' } }] }
   }
   return undefined
 }
@@ -184,7 +184,7 @@ test('ART-26: UI Designer makes an html artifact, fixes the check once, updates 
   await setPermission(window, 'Manual')
   await pickMode(window, 'ui-designer')
 
-  // 1. The design turn: v1 with the check's finding, then the one fix pass (v2, no findings)
+  // 1. The design turn: v1 with the check's finding, then the one fix pass (folded into v1, no findings)
   await sendPrompt(window, 'design the login screen DESIGN_LOGIN')
   const designTurn = await agentRequest('DESIGN_LOGIN')
   const prompt = systemPromptText(designTurn.body)
@@ -205,13 +205,14 @@ test('ART-26: UI Designer makes an html artifact, fixes the check once, updates 
   await expect(window.getByRole('button', { name: 'Yes', exact: true })).toHaveCount(0)
   expect(toolResults[0]).toContain('Page contract check of version 1: 1 finding. Version 1 is saved as it is.')
   expect(toolResults[0]).toContain('--card')
-  expect(toolResults[1]).toContain('Page contract check of version 2: no findings.')
+  expect(toolResults[1]).toContain('Page contract check of version 1: no findings.')
+  expect(toolResults[1]).toContain('the person gets version 1 for this message')
 
   const [workspace] = await call<Array<{ id: string }>>(window, 'getWorkspaces')
   const ws = workspace!.id
   let list = await call<Listed[]>(window, 'listArtifacts', ws)
   expect(list).toHaveLength(1)
-  expect(list[0]).toMatchObject({ id: pageId, type: 'html', name: 'Login Screen', currentVersion: 2 })
+  expect(list[0]).toMatchObject({ id: pageId, type: 'html', name: 'Login Screen', currentVersion: 1 })
 
   // Nothing in the person's folder, and no preview file in the session's folder
   expect(git('status', '--porcelain', '-uall')).toBe('')
@@ -223,35 +224,35 @@ test('ART-26: UI Designer makes an html artifact, fixes the check once, updates 
   await expect(window.locator('[data-ui-preview]')).toHaveCount(0)
 
   // 2. The card opens the page in the viewer beside the chat, drawn with its kit font
-  const card = window.locator(`[data-testid="artifact-card"][data-artifact-id="${pageId}"][data-artifact-version="2"]`)
+  const card = window.locator(`[data-testid="artifact-card"][data-artifact-id="${pageId}"][data-artifact-version="1"]`)
   await expect(card).toBeVisible({ timeout: 30_000 })
   await expect(card.getByTestId('artifact-card-name')).toHaveText('Login Screen')
   await shot(window, 'art26-design-turn')
   await card.getByRole('button', { name: 'Open Login Screen' }).click()
   const view = window.getByTestId('artifact-view')
   await expect(view).toHaveAttribute('data-artifact-id', pageId)
-  await expect(window.getByTestId('artifact-version-label')).toHaveText('v2 of 2')
+  await expect(window.getByTestId('artifact-version-label')).toHaveText('v1 of 1')
   const frame = view.frameLocator('[data-artifact-html] iframe')
   await expect(frame.locator('#title')).toHaveText('Welcome back', { timeout: 30_000 })
   await expect.poll(() => frame.locator('body').evaluate(() => document.fonts.check('16px "Public Sans"')), { timeout: 15_000 }).toBe(true)
   await window.waitForTimeout(400) // for the screenshot only
   await shot(window, 'art26-viewer')
 
-  // 3. A follow-up updates the same artifact: v3, still one artifact
+  // 3. A follow-up updates the same artifact: v2, still one artifact
   await sendPrompt(window, 'add a remember me checkbox ADD_REMEMBER')
   await expect(transcriptMessage(window, 'Login Screen now has Remember me.')).toBeVisible({ timeout: 90_000 })
-  expect(toolResults.at(-1)).toContain('Page contract check of version 3: no findings.')
+  expect(toolResults.at(-1)).toContain('Page contract check of version 2: no findings.')
   list = await call<Listed[]>(window, 'listArtifacts', ws)
   expect(list).toHaveLength(1)
-  expect(list[0]).toMatchObject({ id: pageId, currentVersion: 3 })
-  const v3 = await call<{ content: string }>(window, 'getArtifactVersion', ws, pageId, 3)
-  expect(v3.content).toContain('id="remember"')
-  await expect(window.locator(`[data-testid="artifact-card"][data-artifact-id="${pageId}"][data-artifact-version="3"]`)).toBeVisible({ timeout: 30_000 })
+  expect(list[0]).toMatchObject({ id: pageId, currentVersion: 2 })
+  const v2 = await call<{ content: string }>(window, 'getArtifactVersion', ws, pageId, 2)
+  expect(v2.content).toContain('id="remember"')
+  await expect(window.locator(`[data-testid="artifact-card"][data-artifact-id="${pageId}"][data-artifact-version="2"]`)).toBeVisible({ timeout: 30_000 })
   expect(git('status', '--porcelain', '-uall')).toBe('')
 
-  // 4. Save to folder… → HTML page: written in the folder only now, the page as v3
-  await window.locator(`[data-testid="artifact-card"][data-artifact-version="3"]`).getByRole('button', { name: 'Open Login Screen' }).click()
-  await expect(window.getByTestId('artifact-version-label')).toHaveText('v3 of 3')
+  // 4. Save to folder… → HTML page: written in the folder only now, the page as v2
+  await window.locator(`[data-testid="artifact-card"][data-artifact-version="2"]`).getByRole('button', { name: 'Open Login Screen' }).click()
+  await expect(window.getByTestId('artifact-version-label')).toHaveText('v2 of 2')
   await expect(view.frameLocator('[data-artifact-html] iframe').locator('#remember')).toBeChecked({ timeout: 30_000 })
   const target = join(project, 'agent_generated', 'ui-preview')
   mkdirSync(target, { recursive: true })

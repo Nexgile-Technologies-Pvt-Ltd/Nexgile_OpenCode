@@ -85,6 +85,7 @@ import { ArtifactAskToChange, ArtifactChangeBar } from './ArtifactAskToChange'
 import { ArtifactCommentCapture, ArtifactCommentPins, ArtifactCommentsList, ArtifactCommentsToggle } from './ArtifactComments'
 import { ArtifactEditor } from './ArtifactEditor'
 import { artifactEditorKind, draftAction, editAfterNewVersion, editIsDirty, type ArtifactEdit } from './artifact-edit-model'
+import { merge3 } from '@nexgile/shared/artifacts/merge3'
 
 export interface ArtifactViewProps {
   artifactId: string
@@ -145,12 +146,15 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   // Re-read the record on every push for it (a rename or new version also reaches the atom; the
   // direct read covers a window whose list has not loaded yet).
   const [changeStamp, setChangeStamp] = React.useState(0)
+  // What the agent's passes left was recorded on a version (its Checks tab and byline read it again)
+  const [checkedStamp, setCheckedStamp] = React.useState(0)
   React.useEffect(() => {
     if (!activeWorkspaceId) return
     const off = window.electronAPI.onArtifactsChanged((_ws, event) => {
       // A row change (ART-46) leaves the record as it is; the page hears of it itself
       if (event.id !== artifactId || event.change === 'rows') return
-      if (event.change === 'deleted') setDeleted(true)
+      if (event.change === 'checked') setCheckedStamp(n => n + 1)
+      else if (event.change === 'deleted') setDeleted(true)
       else setChangeStamp(n => n + 1)
     })
     return () => { if (typeof off === 'function') off() }
@@ -167,6 +171,8 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   }, [activeWorkspaceId, artifactId, changeStamp, deleted])
 
   const current = config?.currentVersion ?? 0
+  // The agent's fix pass replaces the current version in place: its time says the content changed
+  const revisedAt = config?.currentRevisedAt ?? null
 
   // ------------------------------------------------------------------
   // Which version: the route's, the person's choice from the arrows, or the latest.
@@ -184,7 +190,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
       .then(list => { if (!stale) setVersions({ id: artifactId, list }) })
       .catch(() => { if (!stale) setVersions({ id: artifactId, list: [] }) })
     return () => { stale = true }
-  }, [activeWorkspaceId, artifactId, current, Boolean(config)])
+  }, [activeWorkspaceId, artifactId, current, revisedAt, checkedStamp, Boolean(config)])
   const versionList = versions?.id === artifactId ? versions.list : []
   const versionMeta = versionList.find(v => v.n === viewing) ?? null
 
@@ -211,7 +217,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         if (!stale) setLoaded({ artifactId, version: { n: viewing } as ArtifactVersion, content: null, unreadable: true })
       })
     return () => { stale = true }
-  }, [activeWorkspaceId, artifactId, viewing, Boolean(config), deleted, current])
+  }, [activeWorkspaceId, artifactId, viewing, Boolean(config), deleted, current, revisedAt, checkedStamp])
 
   const shown = loaded?.artifactId === artifactId ? loaded : null
   const shownIsViewing = shown?.version.n === viewing
@@ -364,10 +370,16 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   // The person's edit in the renderer (ART-39 rules): written as a version by the person, built on
   // the version shown, so an edit made while another version was written is refused, not merged blind.
   const shownVersionN = shown?.version.n
+  const shownDigest = shown?.version.digest
   const editArtifact = React.useCallback(async (next: string) => {
     if (!activeWorkspaceId || !config || shownVersionN === undefined || next === content) return
     try {
-      await window.electronAPI.updateArtifact(activeWorkspaceId, config.id, { base: shownVersionN, content: next })
+      await window.electronAPI.updateArtifact(activeWorkspaceId, config.id, {
+        base: shownVersionN,
+        // A fix pass that replaced the shown version meanwhile makes this stale, not overwritten
+        ...(shownDigest ? { baseDigest: shownDigest } : {}),
+        content: next,
+      })
       setChosen(null)
       setChangeStamp(n => n + 1)
     } catch (err) {
@@ -380,7 +392,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         toast.error(t('artifacts.viewer.editFailed'), { description: message })
       }
     }
-  }, [activeWorkspaceId, config, shownVersionN, content, t])
+  }, [activeWorkspaceId, config, shownVersionN, shownDigest, content, t])
 
   // ------------------------------------------------------------------
   // Editing in place (ART-39): the editor's text, written as a draft every few seconds (it
@@ -408,10 +420,11 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     setConfirmingCancel(false)
   }, [artifactId])
 
-  const readVersionText = React.useCallback(async (n: number): Promise<string> => {
+  /** Version `n`'s text and its digest (the edit's `baseDigest`) */
+  const readVersionText = React.useCallback(async (n: number): Promise<{ text: string; digest: string }> => {
     const result = await window.electronAPI.getArtifactVersion(activeWorkspaceId ?? '', artifactId, n)
     if ('error' in result) throw new Error(t('artifacts.viewer.unreadableTitle', { n }))
-    return result.content
+    return { text: result.content, digest: result.version.digest }
   }, [activeWorkspaceId, artifactId, t])
 
   // A draft left from before (a restart, another window): the editor opens on it
@@ -423,13 +436,13 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
       try {
         const state = await window.electronAPI.getArtifactDraft(activeWorkspaceId, artifactId)
         if (stale || !state || editRef.current) return
-        const baseText = await readVersionText(state.draft.base)
+        const base = await readVersionText(state.draft.base)
         if (stale || editRef.current) return
         lastDraft.current = state.draft.content
         setDraftSavedAt(Date.parse(state.draft.savedAt) || Date.now())
         setChosen(null)
         setTab('preview')
-        setEdit({ base: state.draft.base, baseText, start: state.draft.content, text: state.draft.content, stamp: Date.now() })
+        setEdit({ base: state.draft.base, baseText: base.text, baseDigest: base.digest, start: state.draft.content, text: state.draft.content, stamp: Date.now() })
         toast.info(t('artifacts.edit.resumed'))
       } catch {
         // No draft to resume
@@ -500,23 +513,25 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
 
   // A version written while editing: untouched, the editor moves to it; changed, the banner shows
   const afterNewVersion = editAfterNewVersion(edit, current)
+  // An untouched editor on the current version also follows a fix pass that replaced it
+  const editsCurrent = edit !== null && edit.base === current && !editIsDirty(edit)
   React.useEffect(() => {
-    if (afterNewVersion !== 'follow') return
+    if (afterNewVersion !== 'follow' && !(editsCurrent && revisedAt)) return
     let stale = false
-    void readVersionText(current).then(text => {
+    void readVersionText(current).then(({ text, digest }) => {
       if (stale) return
-      setEdit(e => (e && !editIsDirty(e) ? { base: current, baseText: text, start: text, text, stamp: e.stamp + 1 } : e))
+      setEdit(e => (e && !editIsDirty(e) && (e.base !== current || e.baseDigest !== digest) ? { base: current, baseText: text, baseDigest: digest, start: text, text, stamp: e.stamp + 1 } : e))
     }).catch(() => {})
     return () => { stale = true }
-  }, [afterNewVersion, current, readVersionText])
+  }, [afterNewVersion, editsCurrent, revisedAt, current, readVersionText])
 
   const startEditing = React.useCallback(() => {
     if (content === null || shownVersionN !== current) return
     setTab('preview')
     setChosen(null)
     setConfirmingCancel(false)
-    setEdit({ base: current, baseText: content, start: content, text: content, stamp: Date.now() })
-  }, [content, shownVersionN, current])
+    setEdit({ base: current, baseText: content, baseDigest: shownDigest, start: content, text: content, stamp: Date.now() })
+  }, [content, shownVersionN, shownDigest, current])
 
   const onEditorChange = React.useCallback((text: string) => {
     setEdit(e => (e ? { ...e, text } : e))
@@ -542,14 +557,33 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     setEditBusy(true)
     setEditError(null)
     try {
-      const written = await window.electronAPI.updateArtifact(activeWorkspaceId, config.id, { base, content: now.text })
+      const written = await window.electronAPI.updateArtifact(activeWorkspaceId, config.id, {
+        base,
+        // Built on the text the editor started from: a fix pass that replaced it meanwhile is stale
+        ...(base === now.base && now.baseDigest ? { baseDigest: now.baseDigest } : {}),
+        content: now.text,
+      })
       lastDraft.current = lastDraft.current ?? ''
       await leaveEditing()
       setChangeStamp(n => n + 1)
       toast.success(t('artifacts.edit.saved', { n: written.version.n }))
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
-      if (message.includes('stale_base')) {
+      if (message.includes('stale_base') && base === now.base && currentRef.current === now.base) {
+        // The agent's fix pass replaced this version meanwhile (same number, other text): merge the
+        // edits onto it here, from the text the editor started on, for the person to look at and save
+        const theirs = await readVersionText(now.base).catch(() => null)
+        if (theirs) {
+          const merged = merge3(now.baseText, now.text, theirs.text, { mine: t('artifacts.edit.mergeMine'), theirs: t('artifacts.edit.mergeTheirs', { n: now.base }) })
+          const next: ArtifactEdit = { base: now.base, baseText: theirs.text, baseDigest: theirs.digest, start: merged.text, text: merged.text, stamp: now.stamp + 1 }
+          editRef.current = next
+          setEdit(next)
+          await writeDraft()
+          if (merged.conflicts > 0) toast.warning(t('artifacts.edit.mergedConflicts', { count: merged.conflicts }))
+          else toast.success(t('artifacts.edit.merged', { n: now.base }))
+        }
+        setChangeStamp(n => n + 1)
+      } else if (message.includes('stale_base')) {
         // The agent saved meanwhile: keep the edits as the draft, and the banner takes over
         await writeDraft()
         setChangeStamp(n => n + 1)
@@ -560,7 +594,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     } finally {
       setEditBusy(false)
     }
-  }, [activeWorkspaceId, config, leaveEditing, writeDraft, t])
+  }, [activeWorkspaceId, config, leaveEditing, writeDraft, readVersionText, t])
 
   const saveEdit = React.useCallback(async () => {
     const now = editRef.current
@@ -585,10 +619,10 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         mine: t('artifacts.edit.mergeMine'),
         theirs: t('artifacts.edit.mergeTheirs', { n: currentRef.current }),
       })
-      const baseText = await readVersionText(merged.current)
+      const base = await readVersionText(merged.current)
       lastDraft.current = merged.text
       setDraftSavedAt(Date.now())
-      setEdit(e => ({ base: merged.current, baseText, start: merged.text, text: merged.text, stamp: (e?.stamp ?? 0) + 1 }))
+      setEdit(e => ({ base: merged.current, baseText: base.text, baseDigest: base.digest, start: merged.text, text: merged.text, stamp: (e?.stamp ?? 0) + 1 }))
       if (merged.conflicts > 0) toast.warning(t('artifacts.edit.mergedConflicts', { count: merged.conflicts }))
       else toast.success(t('artifacts.edit.merged', { n: merged.current }))
     } catch (err) {

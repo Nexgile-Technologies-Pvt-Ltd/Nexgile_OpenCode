@@ -46,6 +46,9 @@ afterEach(() => {
 /** A lookup on `folder` with this test's config folder (the person's default lives there). */
 const lookupIn = (folder: string) => () => lookUpDesignSystem({ cwd: folder, configDir: config, machineDir: join(root, 'machine') })
 
+/** The same chat at a later message: its writes make versions of their own (one message, one version). */
+const laterCtx = (folder: string) => ctxFor(folder, { facts: () => ({ ...chat, turnId: 'msg-2' }) })
+
 function ctxFor(folder: string, overrides: Partial<ArtifactToolDeps> = {}): SessionToolContext {
   const artifacts = buildArtifactToolCallbacks({
     workspace,
@@ -131,7 +134,7 @@ describe('a deck without a theme (ART-32)', () => {
     const compiled = compileCanvasSpec(JSON.parse(saved.content), 'slides')
     expect(compiled.theme.accent).toBe('#0F766E')
     // A slide edit written against the agent's own text still applies
-    const v2 = JSON.parse(await call(ctx, 'update_artifact', { id: result.id, base: 1, edits: [{ old: '"Highlights"', new: '"What we shipped"' }], changeNote: 'Retitled slide 2.' }))
+    const v2 = JSON.parse(await call(laterCtx(project), 'update_artifact', { id: result.id, base: 1, edits: [{ old: '"Highlights"', new: '"What we shipped"' }], changeNote: 'Retitled slide 2.' }))
     expect(v2.version).toBe(2)
   })
 
@@ -183,7 +186,7 @@ describe('a dashboard without a brand (ART-56, #293)', () => {
     expect(compiled.style).toBe('midnight')
     expect(compiled.brand?.light).toEqual({ accent: '#0f766e', paper: '#fffdf8', ink: '#1c1917' })
     // An edit written against the agent's own text still applies, and the brand stays
-    const v2 = JSON.parse(await call(ctx, 'update_artifact', { id: result.id, base: 1, edits: [{ old: '"$4.2M"', new: '"$4.4M"' }], changeNote: 'New figure.' }))
+    const v2 = JSON.parse(await call(laterCtx(project), 'update_artifact', { id: result.id, base: 1, edits: [{ old: '"$4.2M"', new: '"$4.4M"' }], changeNote: 'New figure.' }))
     expect(v2.version).toBe(2)
     const second = await service.getVersion(workspace, result.id, 2)
     if ('error' in second) throw new Error('unreadable')
@@ -193,7 +196,7 @@ describe('a dashboard without a brand (ART-56, #293)', () => {
   it('a whole new version without a brand gets it again', async () => {
     const ctx = ctxFor(project)
     const result = JSON.parse(await call(ctx, 'create_artifact', { type: 'data', name: 'Revenue this quarter', description: 'Revenue this quarter.', icon: 'chart', content: dashboard }))
-    const v2 = JSON.parse(await call(ctx, 'update_artifact', { id: result.id, base: 1, content: dashboard.replace('$4.2M', '$4.5M'), changeNote: 'New figure.' }))
+    const v2 = JSON.parse(await call(laterCtx(project), 'update_artifact', { id: result.id, base: 1, content: dashboard.replace('$4.2M', '$4.5M'), changeNote: 'New figure.' }))
     expect(v2.designSystem).toContain('"brand"')
     const second = await service.getVersion(workspace, result.id, 2)
     if ('error' in second) throw new Error('unreadable')

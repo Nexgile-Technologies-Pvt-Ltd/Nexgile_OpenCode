@@ -38,13 +38,16 @@ const SIX_FACES = JSON.stringify({
 let workspace: ArtifactWorkspace
 let service: ArtifactService
 let ctx: SessionToolContext
+/** The person's message the chat is answering: a later one makes versions of its own. */
+let turnId = 'msg-1'
 
 beforeEach(() => {
+  turnId = 'msg-1'
   workspace = { id: 'ws-1', rootPath: mkdtempSync(join(tmpdir(), 'artifact-slides-')) }
   service = new ArtifactService()
   const artifacts = buildArtifactToolCallbacks({
     workspace,
-    facts: () => chat,
+    facts: () => ({ ...chat, turnId }),
     workingDirectory: () => undefined,
     isAttended: () => true,
     confirm: async () => true,
@@ -82,6 +85,7 @@ describe('slides through create_artifact and update_artifact (ART-33)', () => {
 
   it("\"Change slide 2's title\" as a slide edit writes v2 that changes only that slide, with its deck check", async () => {
     const v1 = await create(DECK)
+    turnId = 'msg-2'
     const result = await call('update_artifact', { id: v1.id, base: 1, edits: [{ slide: 'slide-2', old: 'Highlights', new: 'What we shipped' }], changeNote: "Slide 2's title" })
     expect(result.isError).toBe(false)
     const v2 = JSON.parse(result.text)
@@ -107,6 +111,7 @@ describe('slides through create_artifact and update_artifact (ART-33)', () => {
 
   it('a slide edit on a stale base comes back as stale_base', async () => {
     const v1 = await create(DECK)
+    turnId = 'msg-2'
     await call('update_artifact', { id: v1.id, base: 1, edits: [{ old: 'Nexgile', new: 'Nexgile Code' }], changeNote: 'Footer' })
     const stale = await call('update_artifact', { id: v1.id, base: 1, edits: [{ slide: 'slide-2', old: 'Highlights', new: 'Shipped' }], changeNote: 'Title' })
     expect(stale.text).toContain('stale_base')
@@ -116,10 +121,33 @@ describe('slides through create_artifact and update_artifact (ART-33)', () => {
     const v1 = await create(SIX_FACES)
     expect(v1.check).toContain('[faces')
     expect(v1.check).toContain('The deck uses 6 font faces')
-    const v2 = JSON.parse((await call('update_artifact', { id: v1.id, base: 1, edits: [{ old: '"Too many"', new: '"Still too many"' }], changeNote: 'Subtitle' })).text)
-    expect(v2.check).toContain('Deck check of version 2: 1 finding')
+    // The same message's next update is its fix pass, folded into version 1: the finding stays
+    const fix = JSON.parse((await call('update_artifact', { id: v1.id, base: 1, edits: [{ old: '"Too many"', new: '"Still too many"' }], changeNote: 'Subtitle' })).text)
+    expect(fix.version).toBe(1)
+    expect(fix.check).toContain('Deck check of version 1: 1 finding. The version is saved.')
+    expect(fix.check).toContain('These findings stay on this fix pass')
+    expect(fix.check).not.toContain('fix these in one update')
+    // A later message's edit is a version of its own, asked to fix again
+    turnId = 'msg-2'
+    const v2 = JSON.parse((await call('update_artifact', { id: v1.id, base: 1, edits: [{ old: '"Still too many"', new: '"Far too many"' }], changeNote: 'Subtitle' })).text)
+    expect(v2.check).toContain('Deck check of version 2: 1 finding. The version is saved; fix these in one update')
     const v3 = JSON.parse((await call('update_artifact', { id: v1.id, base: 2, content: DECK, changeNote: 'Rewrite' })).text)
-    expect(v3.check).toStartWith('Deck check of version 3: 3 slides, no findings')
+    expect(v3.version).toBe(2)
+    expect(v3.check).toStartWith('Deck check of version 2: 3 slides, no findings')
+  })
+
+  it('a deck written over several updates for one message is one version: the person never sees version 8', async () => {
+    const v1 = await create(DECK)
+    for (const [index, title] of ['Wins', 'What shipped', 'Shipped this month', 'Highlights of the month'].entries()) {
+      const before = index === 0 ? 'Highlights' : ['Wins', 'What shipped', 'Shipped this month'][index - 1]!
+      const result = JSON.parse((await call('update_artifact', { id: v1.id, base: 1, edits: [{ slide: 'slide-2', old: before, new: title }], changeNote: `Title ${index}` })).text)
+      expect(result.version).toBe(1)
+      expect(result.versionNote).toContain('Use base 1 for any further update.')
+    }
+    const versions = await service.listVersions(workspace, v1.id)
+    expect(versions).toHaveLength(1)
+    expect(versions[0]!.passes).toBe(4)
+    expect(JSON.parse(await contentOf(v1.id, 1)).slides[1].title).toBe('Highlights of the month')
   })
 
   it('a deck the viewer cannot draw is refused, and nothing is stored', async () => {

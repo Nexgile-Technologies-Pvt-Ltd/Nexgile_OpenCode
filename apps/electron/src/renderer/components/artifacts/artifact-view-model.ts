@@ -4,6 +4,9 @@
  * version arrows and the byline.
  */
 
+import type { ArtifactVersion } from '@nexgile/core/types'
+import { stickyFindingLabel, type StickyFindingLabel } from '@nexgile/shared/artifacts/fix-passes'
+
 /** A version larger than this shows "too large to show" with Download (the store's own limit, ART-07). */
 export const ARTIFACT_VIEW_MAX_BYTES = 5 * 1024 * 1024
 
@@ -107,4 +110,18 @@ export function artifactSourceLanguage(type: string | undefined): string | null 
 export function readableIpcError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error)
   return message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+}
+
+const LEFT_LABELS: readonly StickyFindingLabel[] = ['contrast', 'cutOff', 'overflow']
+
+/**
+ * What the agent's last pass left on the version (`check.left`: contrast, cut-off or overflowing
+ * text the person would see), as the card's words: the kinds, and each finding for the tooltip.
+ */
+export function cardLeftFindings(version: ArtifactVersion | null): { labels: StickyFindingLabel[]; lines: string[] } | null {
+  const left = version?.check?.left
+  if (!left || left.length === 0) return null
+  const labels = LEFT_LABELS.filter(label => left.some(finding => stickyFindingLabel(finding.kind) === label))
+  if (labels.length === 0) return null
+  return { labels, lines: [...new Set(left.map(finding => finding.text))] }
 }

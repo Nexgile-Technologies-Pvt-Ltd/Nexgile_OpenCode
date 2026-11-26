@@ -2,8 +2,9 @@
  * ART-19 (#252): the page contract, linted on every create and update of an html artifact.
  *
  * - A page with a colour defined only in the dark block is saved as v1 with that finding; the
- *   agent hears it and fixes it in the same turn (v2, no findings).
- * - The viewer's Checks tab shows the finding for v1 and "No findings" for v2.
+ *   agent hears it and fixes it in the same turn, which is folded into v1 (no findings, one version).
+ * - The viewer's Checks tab shows "No findings" for that version, and the finding for a page whose
+ *   agent left it.
  * - A page that loads a script from the network, or calls alert(), is refused: nothing is stored.
  * - axe passes on the Checks tab, light and dark.
  *
@@ -43,7 +44,7 @@ function responder(body: any): FakeTurn | undefined {
     const text = toolText(last)
     toolResults.push(text)
     // The scripted fix pass: the finding comes back, the agent adds the light value
-    if (text.includes('--banner is defined only in a dark block')) {
+    if (text.includes('--banner is defined only in a dark block') && !lastUserText(body).includes('LINT_KEEP')) {
       const id = /"id":\s*"([^"]+)"/.exec(text)?.[1] ?? pageId
       pageId = id
       const fix: FakeToolCall = { name: T('update_artifact'), arguments: { id, base: 1, edits: [{ old: '.banner{', new: ':root{--banner:#fde7e4}.banner{' }], changeNote: 'Light value for the banner' } }
@@ -55,7 +56,7 @@ function responder(body: any): FakeTurn | undefined {
   if (last?.role !== 'user') return undefined
   const prompt = lastUserText(body)
   const create = (content: string): FakeTurn => ({ toolCalls: [{ name: T('create_artifact'), arguments: { type: 'html', name: 'Service status page', description: 'Status of the services.', icon: 'page', content } }] })
-  if (prompt.includes('LINT_DARK')) return create(page(DARK_ONLY))
+  if (prompt.includes('LINT_DARK') || prompt.includes('LINT_KEEP')) return create(page(DARK_ONLY))
   if (prompt.includes('LINT_REMOTE')) return create(page(TOKENS, undefined, '<script src="https://cdn.example.com/x.js"></script>\n'))
   if (prompt.includes('LINT_ALERT')) return create(page(TOKENS, "<h1>Service status</h1>\n<script>\nalert('hi')\n</script>"))
   return undefined
@@ -98,32 +99,39 @@ test('ART-19: a dark-only colour is a finding the agent fixes; remote scripts an
   const [workspace] = await call<Array<{ id: string }>>(window, 'getWorkspaces')
   const ws = workspace!.id
 
-  // 1. A dark-only colour: v1 is kept with the finding, and the agent's fix makes v2
+  // 1. A dark-only colour: v1 is saved with the finding, and the agent's fix in the same turn is folded into it
   await sendPrompt(window, 'Make a service status page LINT_DARK')
   await expect(transcriptMessage(window, 'Done with the page.')).toBeVisible({ timeout: 90_000 })
   expect(toolResults[0]).toContain('Page contract check of version 1: 1 finding. Version 1 is saved as it is.')
   expect(toolResults[0]).toContain('light value is missing')
-  expect(toolResults[1]).toContain('Page contract check of version 2: no findings.')
+  expect(toolResults[1]).toContain('Page contract check of version 1: no findings.')
+  expect(toolResults[1]).toContain('the person gets version 1 for this message')
   const sessionId = (await call<Array<{ id: string; hidden?: boolean }>>(window, 'getSessions')).find(s => !s.hidden)!.id
   let list = await call<Listed[]>(window, 'listArtifacts', ws)
   expect(list).toHaveLength(1)
   pageId = list[0]!.id
-  expect(list[0]!.currentVersion).toBe(2)
-  const v1 = await call<{ version: { check?: { ok: boolean; lint?: Array<{ kind: string }> } } }>(window, 'getArtifactVersion', ws, pageId, 1)
-  expect(v1.version.check).toMatchObject({ ok: false, lint: [{ kind: 'darkOnly' }] })
+  expect(list[0]!.currentVersion).toBe(1)
+  const v1 = await call<{ version: { passes?: number; check?: { ok: boolean; lint?: Array<{ kind: string }> } } }>(window, 'getArtifactVersion', ws, pageId, 1)
+  expect(v1.version.passes).toBe(1)
+  expect(v1.version.check?.lint ?? []).toEqual([])
 
-  // 2. Checks: v2 has none, v1 shows the finding
+  // 2. Checks: the folded version has none
   await go(window, `artifacts/${pageId}`)
-  await expect(viewer(window).getByTestId('artifact-version-label')).toHaveText('v2 of 2')
+  await expect(viewer(window).getByTestId('artifact-version-label')).toHaveText('v1 of 1')
   await viewer(window).getByRole('tab', { name: 'Checks' }).click()
-  await expect(window.getByTestId('artifact-checks-results')).toHaveAttribute('data-version', '2')
+  await expect(window.getByTestId('artifact-checks-results')).toHaveAttribute('data-version', '1')
   await expect(window.getByTestId('artifact-checks-lint')).toHaveAttribute('data-count', '0')
   await expect(window.getByTestId('artifact-checks-lint')).toContainText('No findings')
-  await shot(window, 'art19-checks-v2-light')
+  await shot(window, 'art19-checks-folded-light')
 
-  await viewer(window).getByRole('tab', { name: 'History' }).click()
-  await window.locator('[data-testid="artifact-history-row"][data-version="1"]').getByTestId('artifact-history-open').click()
-  await expect(viewer(window).getByTestId('artifact-version-label')).toHaveText('v1 of 2')
+  // A page whose agent left the finding: v1 keeps it, and the Checks tab shows it
+  await go(window, `allSessions/session/${sessionId}`)
+  await sendPrompt(window, 'Make another service status page LINT_KEEP')
+  await expect.poll(async () => (await call<Listed[]>(window, 'listArtifacts', ws)).length, { timeout: 90_000 }).toBe(2)
+  const kept = (await call<Listed[]>(window, 'listArtifacts', ws)).find(a => a.id !== pageId)!
+  await expect.poll(async () => (await call<{ version: { check?: { lint?: Array<{ kind: string }> } } }>(window, 'getArtifactVersion', ws, kept.id, 1)).version.check?.lint?.map(f => f.kind), { timeout: 30_000 }).toEqual(['darkOnly'])
+  await go(window, `artifacts/${kept.id}`)
+  await expect(viewer(window).getByTestId('artifact-version-label')).toHaveText('v1 of 1')
   await viewer(window).getByRole('tab', { name: 'Checks' }).click()
   await expect(window.getByTestId('artifact-checks-results')).toHaveAttribute('data-version', '1')
   const finding = window.getByTestId('artifact-check-finding')
@@ -148,7 +156,7 @@ test('ART-19: a dark-only colour is a finding the agent fixes; remote scripts an
   await sendPrompt(window, 'Make the status page say hi LINT_ALERT')
   await expect.poll(() => toolResults.find(t => t.includes('alert()')) ?? '', { timeout: 90_000 }).toContain('alert() on line')
   list = await call<Listed[]>(window, 'listArtifacts', ws)
-  expect(list).toHaveLength(1)
-  expect(list[0]!.currentVersion).toBe(2)
+  expect(list).toHaveLength(2)
+  expect(list.map(a => a.currentVersion)).toEqual([1, 1])
   expect(running.pageErrors).toEqual([])
 })

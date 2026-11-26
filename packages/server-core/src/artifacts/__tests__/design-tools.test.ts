@@ -79,20 +79,51 @@ describe('the design check reaches the agent (ART-42)', () => {
     expect(v1.check).toContain('Fix them in your next update of this design, in one pass')
   })
 
-  it('the fix pass in the same turn is checked again, and what is left is only reported', async () => {
+  it('the fix pass in the same turn is checked again, folded into the same version, and what is left is only reported', async () => {
     const v1 = JSON.parse((await call('create_artifact', { type: 'design', name: 'Header options', description: 'Three headers.', icon: 'design', content: LOUD })).text)
     // A whole-content update that still leaves the size too small: reported, no second pass
     const halfFixed = LOUD.replace('"x": 10,', '"x": 120,').replace('"y": 20,', '"y": 120,').replace('"color": "#C9B9A6"', '"color": "#5A4632"')
     const v2 = JSON.parse((await call('update_artifact', { id: v1.id, base: 1, content: halfFixed, changeNote: 'Moved the kicker in' })).text)
-    expect(v2.version).toBe(2)
-    expect(v2.check).toStartWith('Design check of version 2: 1 frame, 1 finding.')
+    // One message makes one version: the fix pass replaces version 1
+    expect(v2.version).toBe(1)
+    expect(v2.versionNote).toContain('the person gets version 1 for this message')
+    expect(v2.check).toStartWith('Design check of version 1: 1 frame, 1 finding.')
     expect(v2.check).toContain('"MEET THE FALL HARVEST" at 12 px')
     expect(v2.check).toContain('These findings stay on this fix pass')
-    // A later turn's frame edit that fixes it: no findings
+    // A later turn's frame edit that fixes it: no findings, and a version of its own
     turnId = 'msg-2'
-    const v3 = JSON.parse((await call('update_artifact', { id: v1.id, base: 2, content: QUIET, changeNote: 'Larger kicker' })).text)
-    expect(v3.check).toBe('Design check of version 3: 1 frame (1440×900), no findings. Do not check the design further unless the person asks.')
+    const v3 = JSON.parse((await call('update_artifact', { id: v1.id, base: 1, content: QUIET, changeNote: 'Larger kicker' })).text)
+    expect(v3.version).toBe(2)
+    expect(v3.check).toBe('Design check of version 2: 1 frame (1440×900), no findings. Do not check the design further unless the person asks.')
   })
+
+  it('contrast left by the fix pass gets one more pass, and what the last pass leaves is kept for the card', async () => {
+    const v1 = JSON.parse((await call('create_artifact', { type: 'design', name: 'Header options', description: 'Three headers.', icon: 'design', content: LOUD })).text)
+    expect(v1.check).toContain('Contrast: under WCAG AA')
+    // The fix pass fixes the margin and the size, not the pale colour
+    const sizeOnly = LOUD.replace('"x": 10,', '"x": 120,').replace('"y": 20,', '"y": 120,').replace('"fontSize": 12,', '"fontSize": 18,')
+    const fix = JSON.parse((await call('update_artifact', { id: v1.id, base: 1, content: sizeOnly, changeNote: 'Bigger kicker' })).text)
+    expect(fix.version).toBe(1)
+    expect(fix.check).toContain('This version was your fix pass, and it still has contrast the person would see.')
+    expect(fix.check).toContain('Fix only that finding in one more update of this artifact: it is your last pass')
+    // The last pass still leaves it: reported, and kept on the version for the card
+    const last = JSON.parse((await call('update_artifact', { id: v1.id, base: 1, content: sizeOnly.replace('"text": "MEET THE FALL HARVEST"', '"text": "MEET THE HARVEST"'), changeNote: 'Shorter kicker' })).text)
+    expect(last.version).toBe(1)
+    expect(last.check).toContain("These findings stay on this fix pass")
+    expect(last.check).toContain("shown on the design's card")
+    const saved = await service.getVersion(workspace, v1.id, 1)
+    if ('error' in saved) throw new Error('unreadable')
+    expect(saved.version.passes).toBe(2)
+    expect(saved.version.check?.left?.map((finding) => finding.kind)).toEqual(['contrast'])
+    expect(saved.version.check?.ok).toBe(false)
+    // A clean version has nothing left
+    turnId = 'msg-2'
+    await call('update_artifact', { id: v1.id, base: 1, content: QUIET, changeNote: 'Darker kicker' })
+    const clean = await service.getVersion(workspace, v1.id, 2)
+    if ('error' in clean) throw new Error('unreadable')
+    expect(clean.version.check?.left).toBeUndefined()
+  })
+
 
   it('frame edits by id get the check too', async () => {
     const v1 = JSON.parse((await call('create_artifact', { type: 'design', name: 'Header options', description: 'Three headers.', icon: 'design', content: QUIET })).text)

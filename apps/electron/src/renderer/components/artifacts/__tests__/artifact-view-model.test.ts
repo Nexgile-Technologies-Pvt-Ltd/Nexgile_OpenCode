@@ -10,6 +10,7 @@ import {
   formatArtifactBytes,
   newerVersionBanner,
   stepVersion,
+  cardLeftFindings,
 } from '../artifact-view-model'
 import { applyArtifactChange } from '../../../hooks/useArtifacts'
 import type { ArtifactConfig } from '@nexgile/core/types'
@@ -74,6 +75,8 @@ describe('the artifacts list follows the artifacts:changed push', () => {
     expect(applyArtifactChange(list, { id: 'three', version: 1, change: 'created', artifact: a('three') })?.map(x => x.id)).toEqual(['three', 'one', 'two'])
     expect(applyArtifactChange(list, { id: 'one', version: 1, change: 'deleted' })?.map(x => x.id)).toEqual(['two'])
     expect(applyArtifactChange(list, { id: 'one', version: 2, change: 'updated' })).toBeNull()
+    // A check recorded on a version changes no record: the list stays, and nothing is read again
+    expect(applyArtifactChange(list, { id: 'one', version: 1, change: 'checked' })).toBe(list)
   })
 })
 
@@ -88,5 +91,28 @@ describe('the Code view and errors the main process gives (ART-68)', () => {
     expect(readableIpcError(new Error(`Error invoking remote method 'artifacts:update': Error: ${build}`))).toBe(build)
     expect(readableIpcError(new Error('stale_base'))).toBe('stale_base')
     expect(readableIpcError('plain')).toBe('plain')
+  })
+})
+
+describe("the card's line for what the fix passes left (design parity audit P1)", () => {
+  const version = (left?: { kind: string; text: string }[]) =>
+    ({ n: 2, digest: 'd', sizeBytes: 1, createdAt: '', author: 'agent', ...(left ? { check: { ok: false, left } } : {}) }) as unknown as import('@nexgile/core/types').ArtifactVersion
+
+  it('nothing without a version, a check or anything left', () => {
+    expect(cardLeftFindings(null)).toBeNull()
+    expect(cardLeftFindings(version())).toBeNull()
+    expect(cardLeftFindings(version([]))).toBeNull()
+    expect(cardLeftFindings(version([{ kind: 'console', text: 'TypeError' }]))).toBeNull()
+  })
+
+  it('names each kind once in a fixed order, text-fit as cut-off text, and keeps each finding once for the tooltip', () => {
+    const left = cardLeftFindings(version([
+      { kind: 'overflow', text: 'The table is wider than the page.' },
+      { kind: 'text-fit', text: 'Frame "Hero": the title does not fit.' },
+      { kind: 'contrast', text: 'Light: "Q3" is 1.0:1.' },
+      { kind: 'contrast', text: 'Light: "Q3" is 1.0:1.' },
+    ]))
+    expect(left?.labels).toEqual(['contrast', 'cutOff', 'overflow'])
+    expect(left?.lines).toEqual(['The table is wider than the page.', 'Frame "Hero": the title does not fit.', 'Light: "Q3" is 1.0:1.'])
   })
 })
