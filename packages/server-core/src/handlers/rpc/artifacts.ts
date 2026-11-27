@@ -477,12 +477,11 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       threads.refuseElsewhere(workspace.id, destination.projectId, clientId)
       const thread = threads.getProjectState(workspace.id, destination.projectId).threads.find(th => th.id === destination.threadId)
       if (!thread) throw new Error(`The thread that made "${config.name}" is no longer there, so it cannot take the comments.`)
-      if (thread.resolvedAt) {
-        if (thread.resolvedBy === 'person') {
-          throw new Error(`You resolved the thread that made "${config.name}". Reopen it to send it comments.`)
-        }
-        await threads.runner.reopenThread(workspace.id, destination.projectId, destination.threadId)
+      if (thread.resolvedAt && thread.resolvedBy === 'person') {
+        throw new Error(`You resolved the thread that made "${config.name}". Reopen it to send it comments.`)
       }
+      // One the app or the coordinator resolved is reopened by the send itself, its worktree back
+      // and set up before it reads them (THR-07)
       await threads.sendToThread(workspace.id, destination.projectId, destination.threadId, text)
       sentTo = { kind: 'thread', sessionId: destination.sessionId, projectId: destination.projectId, threadId: destination.threadId }
     } else if (destination.kind === 'coordinator') {

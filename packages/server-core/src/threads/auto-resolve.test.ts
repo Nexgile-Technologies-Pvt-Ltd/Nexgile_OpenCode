@@ -378,6 +378,119 @@ describe('the person\'s message to a resolved thread (as Claude\'s project threa
     expect(threadState(record(project.slug, merged!))).toBe('working')
     await until(() => sessions.sentTo(header.sessionId!).some(text => text.includes('One more thing.')))
   })
+
+  /** A finished reviewer thread the app resolved, its worktree removed; `log` records each message as it reaches it. */
+  async function resolvedReviewer(setupCommand?: string) {
+    const project = createAutoStartProject()
+    const [id] = await startThreads(project.id, [{ title: 'Review checkout', task: 'Say what is wrong with checkout.', mode: 'reviewer' }])
+    await until(() => !!record(project.slug, id!).sessionId)
+    const started = record(project.slug, id!)
+    const sessionId = started.sessionId!
+    const workDir = started.workDir ?? started.worktree!
+    await finish(sessionId)
+    await until(() => !!record(project.slug, id!).worktreeRemovedAt)
+    expect(record(project.slug, id!).resolvedBy).toBe('auto')
+    if (setupCommand) updateProject(root, project.slug, { environment: { setupCommand } })
+    const log: string[] = []
+    const send = sessions.api.sendMessage
+    sessions.api.sendMessage = (async (to: string, text: string) => {
+      if (to === sessionId) log.push(`${setupCommand ? (existsSync(join(workDir, '.setup-ran')) ? 'set up: ' : 'NOT SET UP: ') : ''}${text}`)
+      return send(to, text)
+    }) as typeof send
+    return { project, id: id!, sessionId, workDir, log }
+  }
+  const slowSetup = process.platform === 'win32' ? 'ping -n 2 127.0.0.1 > nul && echo set > .setup-ran' : 'sleep 0.5 && echo set > .setup-ran'
+
+  it('two messages written while its worktree is set up again reach it in the order written, both after the setup', async () => {
+    const { project, id, log } = await resolvedReviewer(slowSetup)
+    expect(await service.sendToThread('ws', project.id, id, 'First words.')).toBe('resumed')
+    expect(await service.sendToThread('ws', project.id, id, 'Second words.')).toBe('steered')
+    await until(() => log.length === 2, 10_000)
+    expect(log).toEqual(['set up: First words.', 'set up: Second words.'])
+  }, 15_000)
+
+  it('with Max Worktrees reached by working threads the send is refused and changes nothing; once one is free it goes', async () => {
+    ;(service.runner.worktrees as unknown as { maxPerRepo: number }).maxPerRepo = 2
+    const { project, id, sessionId, log } = await resolvedReviewer()
+    const [b, c] = await startThreads(project.id, [{ title: 'Add a footer', task: 'Add a footer.' }, { title: 'Add a header', task: 'Add a header.' }])
+    await until(() => !!record(project.slug, b!).sessionId && !!record(project.slug, c!).sessionId)
+    const sentBefore = sessions.sentTo(sessionId).length
+
+    await expect(service.sendToThread('ws', project.id, id, 'Words with no room.')).rejects.toThrow(/Max Worktrees is reached/)
+    const kept = record(project.slug, id)
+    expect(kept.resolvedBy).toBe('auto')
+    expect(threadState(kept)).toBe('resolved')
+    expect(kept.running).toBeUndefined()
+    expect(kept.retry).toBeUndefined()
+    expect(sessions.sentTo(sessionId)).toHaveLength(sentBefore)
+
+    // The footer thread reports and is idle: its worktree can go (saved for it) to make room.
+    await finish(record(project.slug, b!).sessionId!)
+    await until(() => !record(project.slug, b!).running)
+    expect(await service.sendToThread('ws', project.id, id, 'Words with room.')).toBe('resumed')
+    expect(record(project.slug, b!).worktreeRemovedAt).toBeDefined()
+    expect(record(project.slug, c!).worktreeRemovedAt).toBeUndefined()
+    await until(() => log.length === 1)
+    expect(log).toEqual(['Words with room.'])
+    expect(record(project.slug, id).worktreeRemovedAt).toBeUndefined()
+    expect(threadState(record(project.slug, id))).toBe('working')
+  }, 20_000)
+
+  it('carried on, it is resolved by itself again when it finishes with nothing left', async () => {
+    const { project, id, sessionId, log } = await resolvedReviewer()
+    expect(await service.sendToThread('ws', project.id, id, 'And the cart?')).toBe('resumed')
+    await until(() => log.length === 1)
+    await getThreadReportCallbacks(sessionId)!.report({ outcome: 'finished', summary: 'The cart is fine.', did: 'Looked at it.' })
+    sessions.end(sessionId, 'complete', 'Reported.')
+    await until(() => !!record(project.slug, id).resolvedAt && !!record(project.slug, id).worktreeRemovedAt)
+    expect(record(project.slug, id).resolvedBy).toBe('auto')
+    expect(record(project.slug, id).lastReport?.report.summary).toBe('The cart is fine.')
+  })
+
+  it('at its budget it is reopened and the words wait for Approve; then its worktree comes back and they go', async () => {
+    const { project, id, sessionId, log } = await resolvedReviewer()
+    updateThreads(root, project.slug, threads => {
+      const th = threads.find(t => t.id === id)
+      if (th) th.budget = { usd: 1, base: 1 }
+    })
+    sessions.api.getSessionSnapshot = ((sid: string) => ({ id: sid, tokenUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd: 1.5 } })) as never
+    expect(await service.sendToThread('ws', project.id, id, 'Budget words.')).toBe('budget')
+    const held = record(project.slug, id)
+    expect(held.resolvedAt).toBeUndefined()
+    expect(threadState(held)).toBe('needs_you')
+    expect(held.pendingNotes).toEqual(['Budget words.'])
+    expect(log).toEqual([])
+    await service.runner.answerBudget('ws', project.id, id, true)
+    await until(() => log.length === 1)
+    expect(log[0]).toContain('Budget words.')
+    expect(record(project.slug, id).worktreeRemovedAt).toBeUndefined()
+    expect(threadState(record(project.slug, id))).toBe('working')
+  })
+
+  it('Reopen and then words at once: the turn waits for the setup Reopen started', async () => {
+    const { project, id, log } = await resolvedReviewer(slowSetup)
+    await service.runner.reopenThread('ws', project.id, id)
+    expect(record(project.slug, id).setup).toMatchObject({ state: 'running' })
+    expect(await service.sendToThread('ws', project.id, id, 'Right after Reopen.')).toBe('resumed')
+    await until(() => log.length === 1, 10_000)
+    expect(log).toEqual(['set up: Right after Reopen.'])
+  }, 15_000)
+
+  it("the coordinator's message to it waits for the setup too, and the person's words written meanwhile go after it", async () => {
+    const { project, id, log } = await resolvedReviewer(slowSetup)
+    sessions.script = async (tools) => {
+      await tools.messageThread!({ thread_id: id, message: 'Also check the totals.' })
+      return COORDINATOR_NO_REPLY
+    }
+    service.coordinator.postMessage('ws', project.id, 'Ask it about the totals')
+    await service.coordinator.idle('ws', project.id)
+    sessions.script = async () => COORDINATOR_NO_REPLY
+    expect(threadState(record(project.slug, id))).toBe('working')
+    expect(await service.sendToThread('ws', project.id, id, 'And the taxes.')).toBe('steered')
+    await until(() => log.length === 2, 10_000)
+    expect(log[0]).toMatch(/^set up: [\s\S]*Also check the totals\./)
+    expect(log[1]).toBe('set up: And the taxes.')
+  }, 15_000)
 })
 
 describe('the coordinator\'s follow-up tools', () => {
