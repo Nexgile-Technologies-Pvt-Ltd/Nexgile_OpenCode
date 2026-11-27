@@ -278,7 +278,9 @@ describe('folder confinement (CW-41)', () => {
       const read = await decide('Read', { file_path: join(homeOutside, 'notes.txt') }, mode);
       expect({ mode, type: read.type }).toEqual({ mode, type: 'prompt' });
     }
-    expect((await decide('Read', { file_path: join(homeOutside, 'notes.txt') }, 'safe')).type).toBe('block');
+    // Plan asks too (as Claude Code's plan mode does), and refuses only where nobody can answer
+    expect((await decide('Read', { file_path: join(homeOutside, 'notes.txt') }, 'safe')).type).toBe('prompt');
+    expect(runPreToolUseChecks({ ...input('Read', { file_path: join(homeOutside, 'notes.txt') }, 'safe'), canAsk: () => false }).type).toBe('block');
     // Inside the project nothing changes in Execute
     expect((await decide('Write', { file_path: join(project, 'a.ts'), content: 'x' }, 'allow-all')).type).toBe('allow');
     expect((await decide('Read', { file_path: join(project, 'a.ts') }, 'allow-all')).type).toBe('allow');
@@ -352,7 +354,7 @@ describe('multi-root sessions (E2-10)', () => {
     expect((await decideWith('Write', { file_path: join(systemOutside, 'a.ts'), content: 'x' }, 'guarded', [extra])).type).toBe('prompt');
     // Not a session folder: confined as before
     expect((await decideWith('Read', { file_path: join(extra, 'notes.txt') }, 'allow-all')).type).toBe('prompt');
-    expect((await decideWith('Read', { file_path: join(extra, 'notes.txt') }, 'safe')).type).toBe('block');
+    expect((await decideWith('Read', { file_path: join(extra, 'notes.txt') }, 'safe')).type).toBe('prompt');
   });
 });
 

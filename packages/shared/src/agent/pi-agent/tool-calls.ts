@@ -16,7 +16,7 @@ import { forceHookPermissionPrompt, runPreToolUseChecks, type PreToolUseInput } 
 import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
 import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
 import { runSupervisedReview, SUPERVISED_REVIEW_PERMISSION_TYPE, SUPERVISED_REVIEW_TOOL_NAME, type SupervisedReviewPrompt } from '../core/supervised-review.ts'
-import { applyGuardedModeCheck, needsGuardedModeCheck } from '../core/guarded-mode.ts'
+import { applyGuardedModeCheck, isAttended, needsGuardedModeCheck } from '../core/guarded-mode.ts'
 import { buildPiIgnoreResultFilter } from '../core/ignore-guard.ts'
 import { getRtkPath } from '../core/rtk-detector.ts'
 import { getRtkEnabled, getRtkExcludeCommands, getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
@@ -187,6 +187,8 @@ export async function handlePreToolUseRequest(
     commandTimeout,
     // Pi runs bash through the profile itself (pi-agent-server/src/profile-shell.ts).
     shellProfile: this.shellProfile ? { profile: this.shellProfile, wrapBash: false } : undefined,
+    // Plan asks only where someone can answer (automations and task runs refuse instead)
+    canAsk: () => isAttended(this.guardedModeCheck),
     onDebug: (msg: string) => this.debug(`PreToolUse(sessionId=${sessionId}): ${msg}`),
   });
 

@@ -267,7 +267,7 @@ describe('the session host', () => {
     rmSync(workspaceRootPath, { recursive: true, force: true });
   });
 
-  function host(mode: PermissionMode, opts: { answer?: boolean; hookRewrite?: string } = {}) {
+  function host(mode: PermissionMode, opts: { answer?: boolean; hookRewrite?: string; unattended?: boolean } = {}) {
     cleanupModeState(SESSION);
     initializeModeState(SESSION, mode);
     const seen = { cards: [] as Array<Record<string, unknown>>, ran: [] as Array<{ command: string; cwd: string }> };
@@ -285,6 +285,7 @@ describe('the session host', () => {
         hasSourceActivation: false,
         permissionManager: { isCommandWhitelisted: () => false, getBaseCommand: (c: string) => c, isDomainWhitelisted: () => false } as never,
         prerequisiteManager: { checkPrerequisites: () => ({ allowed: true }), checkBashPrerequisites: () => ({ allowed: true }) } as never,
+        ...(opts.unattended ? { canAsk: () => false } : {}),
       }) as PreToolUseInput,
       guardedModeCheck: null,
       askPermission: async (request) => {
@@ -320,11 +321,16 @@ describe('the session host', () => {
     expect(seen.ran).toEqual([{ command: 'git status', cwd: '/work' }]);
   });
 
-  it('refuses what Explore refuses a Bash call', async () => {
-    const { shell, seen } = host('safe');
-    const outcome = await shell.runCommand(ownSkill, 'rm -rf build', false);
+  it('refuses what Plan refuses a Bash call where nobody can answer, and asks where someone can', async () => {
+    const unwatched = host('safe', { unattended: true });
+    const outcome = await unwatched.shell.runCommand(ownSkill, 'rm -rf build', false);
     expect('refused' in outcome).toBe(true);
-    expect(seen.ran).toEqual([]);
+    expect(unwatched.seen.ran).toEqual([]);
+    // As Claude Code's plan mode: a command off the read-only list asks the person
+    const watched = host('safe', { answer: false });
+    expect(await watched.shell.runCommand(ownSkill, 'rm -rf build', false)).toEqual({ notRun: 'approval' });
+    expect(watched.seen.cards).toHaveLength(1);
+    expect(watched.seen.ran).toEqual([]);
   });
 
   it("asks for a folder's skill's whole list on one card, whatever the mode, that cannot be remembered", async () => {
@@ -349,7 +355,7 @@ describe('the session host', () => {
   });
 
   it('still refuses what a rule refuses after the card was approved', async () => {
-    const { shell, seen } = host('safe');
+    const { shell, seen } = host('safe', { unattended: true });
     expect('refused' in await shell.runCommand(folderSkill, 'rm -rf build', true)).toBe(true);
     expect(seen.ran).toEqual([]);
   });

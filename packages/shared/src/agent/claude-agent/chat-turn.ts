@@ -35,7 +35,7 @@ import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
 import { runSupervisedReview } from '../core/supervised-review.ts'
 import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
 import { memoryWriteBlockedForSubagent } from '../../memory/subagent.ts'
-import { applyGuardedModeCheck, needsGuardedModeCheck } from '../core/guarded-mode.ts'
+import { applyGuardedModeCheck, isAttended, needsGuardedModeCheck } from '../core/guarded-mode.ts'
 import { getRtkPath } from '../core/rtk-detector.ts'
 import { getPromptSuggestionsEnabled, getRtkEnabled, getRtkExcludeCommands, getSubagentModel, getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
 import { chooseSubagentModel } from '../core/subagent-model.ts'
@@ -630,6 +630,8 @@ export async function* chatTurn(
               shellProfile: this.shellProfile ? { profile: this.shellProfile, wrapBash: true } : undefined,
               // Variables hooks keep for the agent's commands (CLAUDE_ENV_FILE)
               hookEnvDir: this.hooksJson.envFileDir(),
+              // Plan asks only where someone can answer (automations and task runs refuse instead)
+              canAsk: () => isAttended(this.guardedModeCheck),
               onDebug: (msg) => this.onDebug?.(msg),
             };
             let baseResult = runPreToolUseChecks(preToolUseInput);

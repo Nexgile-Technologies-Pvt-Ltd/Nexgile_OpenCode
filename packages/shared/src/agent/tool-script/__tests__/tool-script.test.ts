@@ -234,7 +234,7 @@ describe('the check of a nested call', () => {
     rmSync(workspaceRootPath, { recursive: true, force: true })
   })
 
-  function deps(mode: PermissionMode, overrides: Partial<ScriptCallCheckDeps> & { asked?: string[]; answer?: boolean | string } = {}): ScriptCallCheckDeps {
+  function deps(mode: PermissionMode, overrides: Partial<ScriptCallCheckDeps> & { asked?: string[]; answer?: boolean | string; unattended?: boolean } = {}): ScriptCallCheckDeps {
     cleanupModeState(SESSION)
     initializeModeState(SESSION, mode)
     return {
@@ -251,6 +251,7 @@ describe('the check of a nested call', () => {
         hasSourceActivation: false,
         permissionManager: { isCommandWhitelisted: () => false, getBaseCommand: (c: string) => c, isDomainWhitelisted: () => false } as never,
         prerequisiteManager: { checkPrerequisites: () => ({ allowed: true }), checkBashPrerequisites: () => ({ allowed: true }) } as never,
+        ...(overrides.unattended ? { canAsk: () => false } : {}),
       }) as PreToolUseInput,
       guardedModeCheck: null,
       askPermission: async (request) => {
@@ -263,13 +264,17 @@ describe('the check of a nested call', () => {
   }
   const signal = new AbortController().signal
 
-  it('Explore runs reads and refuses writes, without asking', async () => {
+  it('Plan runs reads; a write asks on the card, and is refused where nobody can answer', async () => {
     const asked: string[] = []
     expect(await checkScriptedToolCall(deps('safe', { asked }), 'mcp__issues__list_issues', {}, signal)).toEqual({ allowed: true, input: {} })
-    const write = await checkScriptedToolCall(deps('safe', { asked }), 'mcp__issues__create_issue', { title: 'x' }, signal)
-    expect(write.allowed).toBe(false)
-    expect(write.allowed ? '' : write.reason).toContain('blocked')
     expect(asked).toEqual([])
+    // As Claude Code's plan mode: a call it does not run by itself asks the person
+    expect(await checkScriptedToolCall(deps('safe', { asked, answer: false }), 'mcp__issues__create_issue', { title: 'x' }, signal)).toEqual({ allowed: false, reason: 'permission denied by user' })
+    expect(asked).toEqual(['mcp__issues__create_issue'])
+    const unwatched = await checkScriptedToolCall(deps('safe', { asked, unattended: true }), 'mcp__issues__create_issue', { title: 'x' }, signal)
+    expect(unwatched.allowed).toBe(false)
+    expect(unwatched.allowed ? '' : unwatched.reason).toContain('blocked')
+    expect(asked).toEqual(['mcp__issues__create_issue'])
   })
 
   it('Ask shows the approval card for a write and follows the answer', async () => {

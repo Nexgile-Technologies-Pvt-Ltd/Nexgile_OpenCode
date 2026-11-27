@@ -68,9 +68,12 @@ describe('default terminal profile in the PreToolUse pipeline (#32)', () => {
     expect(command).toContain('-EncodedCommand');
   }, FAKE_RTK_SETUP_MS);
 
-  it('is judged on the agent\'s own command: a blocked command stays blocked', () => {
+  it('is judged on the agent\'s own command: a blocked command stays blocked, an asked one shows that command', () => {
     initializeModeState(SESSION, 'safe');
-    const result = check('rm -rf build', { permissionMode: 'safe', shellProfile: { profile: zsh, wrapBash: true, platform: 'linux' } });
-    expect(result.type).toBe('block');
+    const profile = { profile: zsh, wrapBash: true, platform: 'linux' as const };
+    // Plan where nobody can answer refuses it
+    expect(check('rm -rf build', { permissionMode: 'safe', canAsk: () => false, shellProfile: profile }).type).toBe('block');
+    // Plan where someone can asks, about the command the agent wrote (not the profile's wrapper)
+    expect(check('rm -rf build', { permissionMode: 'safe', shellProfile: profile })).toMatchObject({ type: 'prompt', command: 'rm -rf build' });
   });
 });

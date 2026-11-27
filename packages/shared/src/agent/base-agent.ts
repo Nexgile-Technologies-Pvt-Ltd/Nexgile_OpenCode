@@ -60,7 +60,7 @@ import type { Workspace } from '../config/storage.ts';
 
 // Core modules
 import { PermissionManager } from './core/permission-manager.ts';
-import type { GuardedModeCheck } from './core/guarded-mode.ts';
+import { isAttended, type GuardedModeCheck } from './core/guarded-mode.ts';
 import type { SubagentModelPicker } from './core/subagent-model.ts';
 import { SourceManager } from './core/source-manager.ts';
 import { PromptBuilder } from './core/prompt-builder.ts';
@@ -1304,6 +1304,8 @@ export abstract class BaseAgent implements AgentBackend {
         isSkillAllowed: this.config.isSkillAllowed,
         permissionManager: this.permissionManager,
         prerequisiteManager: this.prerequisiteManager,
+        // Plan asks only where someone can answer (automations and task runs refuse instead)
+        canAsk: () => isAttended(this.guardedModeCheck),
         onDebug: (message: string) => this.debug(`ToolScript(sessionId=${sessionId}): ${message}`),
       }),
       guardedModeCheck: this.guardedModeCheck,

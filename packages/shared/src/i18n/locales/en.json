@@ -5621,7 +5621,7 @@
   "settings.permissions.customMcpPattern": "Custom MCP pattern",
   "settings.permissions.customRule": "Permission rule",
   "settings.permissions.defaultPermissions": "Global Plan-mode rules",
-  "settings.permissions.defaultPermissionsDesc": "Patterns shared by all workspaces in Plan mode. Commands not on this list are blocked there.",
+  "settings.permissions.defaultPermissionsDesc": "Patterns shared by all workspaces in Plan mode. Commands on this list run there without asking; any other command asks first.",
   "settings.permissions.delegation": "Mode switches and sub-tasks",
   "settings.permissions.delegationDesc": "The agent asks before it switches this chat to another mode or starts sub-tasks, unless you allow it here. Bypass permissions never asks.",
   "settings.permissions.description": "Choose workspace or global permissions to manage the right settings.",

@@ -18,7 +18,7 @@
  * - a read (Read / Glob / Grep, or a path argument of a read-only command) asks
  *   when the path is in the user's home folder. System folders (/usr, /etc, …)
  *   stay readable.
- * Explore never asks, so it blocks instead.
+ * Plan (Explore) asks too, and blocks only in a session nobody is watching.
  *
  * The user widens the scope by trusting the folder, by `allowedWritePaths`
  * (writes), by an allow permission rule, or by "Always Allow" on the prompt,
@@ -304,7 +304,7 @@ export function folderScopePromptDescription(violation: FolderScopeViolation, de
 
 export function folderScopeBlockReason(violation: FolderScopeViolation, modeName: string): string {
   return [
-    `${violation.access === 'write' ? 'Writing' : 'Reading'} ${violation.paths.join(', ')} is outside the folders connected to this session, and ${modeName} mode never asks.`,
+    `${violation.access === 'write' ? 'Writing' : 'Reading'} ${violation.paths.join(', ')} is outside the folders connected to this session, and nobody is watching this ${modeName}-mode session to approve it.`,
     'Work inside the session\'s folder, or ask the user to add the folder under Settings → Permissions → Trusted folders.',
   ].join('\n');
 }

@@ -1035,7 +1035,7 @@ export function getPermissionModesSection(): string {
 |------|-------------|
 | **${PERMISSION_MODE_CONFIG['ask'].displayName}** | Reads and read-only commands run; edits, other commands, web fetches/searches and connector changes ask first. |
 | **${PERMISSION_MODE_CONFIG['accept-edits'].displayName}** | As ${PERMISSION_MODE_CONFIG['ask'].displayName}, but edits and mkdir/touch/mv/cp/sed inside the session's folders run. |
-| **${PERMISSION_MODE_CONFIG['safe'].displayName}** | Read-only. Writes only to \`plansFolderPath\` / \`dataFolderPath\`; edits wait for an approved plan. |
+| **${PERMISSION_MODE_CONFIG['safe'].displayName}** | Read-only. Writes only to \`plansFolderPath\` / \`dataFolderPath\`; edits wait for an approved plan; other commands ask first. |
 | **${PERMISSION_MODE_CONFIG['guarded'].displayName}** | Reads and edits in the session's folders run; a reviewer model checks other actions and blocks unsafe ones. Never work around a block: find a safer approach or ask. |
 | **${PERMISSION_MODE_CONFIG['allow-all'].displayName}** | Everything runs without asking. |
 

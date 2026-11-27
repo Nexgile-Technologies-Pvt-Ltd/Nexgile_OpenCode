@@ -223,7 +223,11 @@ function asksBeforeInstalls(check: GuardedModeCheck | null | undefined): boolean
   }
 }
 
-function isAttended(check: GuardedModeCheck | null | undefined): boolean {
+/**
+ * Whether anyone can answer a prompt in the session (automations, task runs and hidden sessions
+ * cannot). Also Plan's `PreToolUseInput.canAsk`: it asks only when someone can.
+ */
+export function isAttended(check: GuardedModeCheck | null | undefined): boolean {
   if (!check?.isAttended) return true;
   try {
     return check.isAttended();
