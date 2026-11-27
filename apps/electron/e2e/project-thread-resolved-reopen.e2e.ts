@@ -7,13 +7,15 @@
  *   itself again.
  * - Resolved by the person with Resolve: the same, and a send the app refuses puts the words back
  *   in the box instead of losing them.
+ * - With a setup command that takes a moment: two messages written one after the other, while its
+ *   worktree comes back and is set up again, reach the thread after the setup, in that order.
  * - live (needs DEEPSEEK_API_KEY): a real thread, once resolved, answers a follow-up that only makes
  *   sense with its earlier answer.
  *
  * The fake model plays the coordinator (start_thread) and the threads (report_to_project).
  */
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
@@ -39,9 +41,26 @@ function coordinator(body: any, startThread: string): FakeTurn {
   return { content: 'NO_REPLY' }
 }
 
+/** How many setup runs had finished when the thread got each follow-up (the setup test's marker file). */
+let setupMarker: string | undefined
+const setupRunsAt: Record<string, number> = {}
+
 function thread(body: any, report: string): FakeTurn {
   const text = lastUserText(body)
+  for (const words of ['Check the tests too.', 'And the changelog.']) {
+    if (setupMarker && text.includes(words) && !(words in setupRunsAt)) {
+      setupRunsAt[words] = existsSync(setupMarker) ? readFileSync(setupMarker, 'utf8').split('\n').filter(Boolean).length : 0
+    }
+  }
   if (lastMessageRole(body) === 'tool') return { content: 'Reported.' }
+  // The second message (steered into the first's turn, or its own turn after it) is answered last
+  if (text.includes('And the changelog.')) {
+    return { toolCalls: [{ name: report, arguments: { outcome: 'finished', summary: 'The tests pass and the changelog is up to date.', did: 'Read both.' } }] }
+  }
+  if (text.includes('Check the tests too.')) {
+    // Slow enough for the second message to come in while it works
+    return { toolCalls: [{ name: report, arguments: { outcome: 'finished', summary: 'The tests pass.', did: 'Read the tests.' } }], delayMs: 4_000 }
+  }
   if (text.includes('Also check the licence')) {
     // Slow enough to see it Working again
     return { toolCalls: [{ name: report, arguments: { outcome: 'finished', summary: 'The licence is MIT.', did: 'Read LICENSE.' } }], delayMs: 3_000 }
@@ -223,6 +242,57 @@ test('a thread the person resolved reopens on their words; a send the app refuse
   expect(sent.length).toBeGreaterThan(0)
   expect(allMessagesText(sent[0]!.body)).toContain('Tidy README.md.')
   await screenshot(app, window, 'resolved-reopen-5-resolved-by-person-reopened')
+  expect(pageErrors).toEqual([])
+})
+
+test('two messages written while its worktree is set up again reach the thread after the setup, in that order', async ({ launch, profile }) => {
+  test.setTimeout(240_000)
+  const { app, window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  const folder = repo(profile.home, 'cart', '# cart\n\nThe shop\'s cart.\n')
+  await readyProject(app, window, folder, 'cart')
+  // Each run of the setup command adds a line to the marker once it is done (a few seconds)
+  setupMarker = join(profile.home, 'setup-runs.txt')
+  const setupCommand = process.platform === 'win32'
+    ? `ping -n 4 127.0.0.1 > nul && echo done >> "${setupMarker}"`
+    : `sleep 3 && echo done >> '${setupMarker}'`
+  await window.evaluate(async (setupCommand) => {
+    const api = (window as any).electronAPI
+    const workspaces = await api.getWorkspaces()
+    await api.saveProjectEnvironment(workspaces[0].id, 'cart', { setupCommand })
+  }, setupCommand)
+
+  await askCoordinator(window, 'Review the README, please.')
+  const review = card(window, 'Review the README')
+  await expect(review.locator('[data-thread-state]')).toHaveAttribute('data-thread-state', 'resolved', { timeout: 90_000 })
+  expect(readFileSync(setupMarker, 'utf8').split('\n').filter(Boolean)).toHaveLength(1)
+  await review.locator('[data-thread-state]').click()
+  const pane = window.getByTestId('thread-pane')
+  await expect(paneState(window)).toHaveText('Resolved by itself')
+
+  // Both at once, while its worktree comes back and the setup runs again
+  await writeInPane(window, 'Check the tests too.')
+  await writeInPane(window, 'And the changelog.')
+  await expect(paneState(window)).toHaveText('Working', { timeout: 15_000 })
+  await screenshot(app, window, 'resolved-reopen-6-two-messages-while-set-up')
+
+  await expect.poll(() => Object.keys(setupRunsAt).length, { message: 'the thread got both messages', timeout: 60_000 }).toBe(2)
+  // Neither reached it before the setup it came back with was done
+  expect(setupRunsAt).toEqual({ 'Check the tests too.': 2, 'And the changelog.': 2 })
+  // In the order written, in the same chat
+  const last = llm.requests.filter(r => offeredToolName(r.body, /report_to_project$/) && allMessagesText(r.body).includes('And the changelog.')).at(-1)!
+  const all = allMessagesText(last.body)
+  expect(all.indexOf('Check the tests too.')).toBeGreaterThan(all.indexOf('Say what README.md is about.'))
+  expect(all.indexOf('And the changelog.')).toBeGreaterThan(all.indexOf('Check the tests too.'))
+  const bubbles = pane.getByText(/^(Check the tests too\.|And the changelog\.)$/)
+  await expect(bubbles).toHaveCount(2)
+  await expect(bubbles.nth(0)).toHaveText('Check the tests too.')
+  await expect(bubbles.nth(1)).toHaveText('And the changelog.')
+
+  await expect(paneState(window)).toHaveText('Resolved by itself', { timeout: 60_000 })
+  await expect(window.getByTestId('project-chat')).toContainText('The tests pass and the changelog is up to date.')
+  await screenshot(app, window, 'resolved-reopen-7-both-answered')
+  setupMarker = undefined
   expect(pageErrors).toEqual([])
 })
 

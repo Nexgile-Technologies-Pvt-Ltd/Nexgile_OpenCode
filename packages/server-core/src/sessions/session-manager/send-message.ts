@@ -110,6 +110,14 @@ function parseSessionAgentCommand(managed: { workspace: { rootPath: string }; wo
   }
 }
 
+/**
+ * The message each session is taking in now (by session id): from the call until it is queued or
+ * steered, its turn started, or it was refused. A message sent meanwhile waits for it, so two sent
+ * one after the other are taken in that order and never both start a turn (each one's own awaits,
+ * file writes among them, can end in either order).
+ */
+const takingIn = new Map<string, Promise<void>>()
+
 export async function sendMessage(
   this: SessionManager,
   sessionId: string,
@@ -121,6 +129,36 @@ export async function sendMessage(
   _isAuthRetry?: boolean,
   onAck?: (messageId: string) => void,
   rpcContext?: { callerClientId?: string },
+): Promise<void> {
+  if (!this.sessions.get(sessionId)) {
+    throw new Error(`Session ${sessionId} not found`)
+  }
+  const before = takingIn.get(sessionId)
+  let taken!: () => void
+  const mine = new Promise<void>(resolve => { taken = resolve })
+  takingIn.set(sessionId, mine)
+  try {
+    if (before) await before
+    return await takeMessage.call(this, sessionId, message, attachments, storedAttachments, options, existingMessageId, _isAuthRetry, onAck, rpcContext, taken)
+  } finally {
+    taken()
+    if (takingIn.get(sessionId) === mine) takingIn.delete(sessionId)
+  }
+}
+
+async function takeMessage(
+  this: SessionManager,
+  sessionId: string,
+  message: string,
+  attachments: FileAttachment[] | undefined,
+  storedAttachments: StoredAttachment[] | undefined,
+  options: SendMessageOptions | undefined,
+  existingMessageId: string | undefined,
+  _isAuthRetry: boolean | undefined,
+  onAck: ((messageId: string) => void) | undefined,
+  rpcContext: { callerClientId?: string } | undefined,
+  /** Lets the next message to this session be taken in (see `takingIn`). */
+  taken: () => void,
 ): Promise<void> {
   const managed = this.sessions.get(sessionId)
   if (!managed) {
@@ -139,6 +177,8 @@ export async function sendMessage(
 
   // `/workflow-run <id> key="value"` starts a workflow instead of reaching the model.
   if (this.workflowCommandHandler && !options?.hidden && !existingMessageId && !_isAuthRetry && isWorkflowRunCommand(message)) {
+    // A workflow runs as long as it takes: the next message does not wait for it
+    taken()
     await handleWorkflowRunMessage.call(this, managed, message.trim(), options, onAck)
     return
   }
@@ -442,6 +482,8 @@ export async function sendMessage(
 
   managed.lastMessageAt = Date.now()
   this.setProcessing(managed, true)
+  // Its turn started: a message sent from now on finds the session processing (steered or queued)
+  taken()
   managed.streamingText = ''
   managed.streamingTurnId = undefined
   managed.processingGeneration++
