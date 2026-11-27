@@ -33,6 +33,17 @@ describe('editing and deleting (THR-09)', () => {
     expect(() => editChatMessage(chat, 'nope', { text: 'x' }, 'now')).toThrow('no longer in the project chat')
   })
 
+  it('new words take off the coordinator\'s reaction and keep the person\'s; a files-only edit keeps both', () => {
+    const reacted = [person('m1', '2026-11-10T10:00:00.000Z', 'Thanks!', {
+      files: ['/a.txt', '/b.txt'],
+      reactions: [{ emoji: '😊', by: 'agent', at: 1 }, { emoji: '👍', by: 'person', at: 2 }],
+    })]
+    expect(editChatMessage(reacted, 'm1', { text: 'Fix the cart' }, 'later')!.edited.reactions).toEqual([{ emoji: '👍', by: 'person', at: 2 }])
+    expect(editChatMessage(reacted, 'm1', { text: 'Thanks!', files: ['/a.txt'] }, 'later')!.edited.reactions).toHaveLength(2)
+    const onlyAgent = [person('m1', '2026-11-10T10:00:00.000Z', 'Thanks!', { reactions: [{ emoji: '😊', by: 'agent', at: 1 }] })]
+    expect(editChatMessage(onlyAgent, 'm1', { text: 'Fix the cart' }, 'later')!.edited).not.toHaveProperty('reactions')
+  })
+
   it('a deleted message keeps its place with nothing in it', () => {
     const result = deleteChatMessage(chat, 'm1', '2026-11-10T11:00:00.000Z')!
     expect(result.deleted).toEqual({ id: 'm1', at: '2026-11-10T10:00:00.000Z', kind: 'user_message', text: '', files: [], deletedAt: '2026-11-10T11:00:00.000Z' })

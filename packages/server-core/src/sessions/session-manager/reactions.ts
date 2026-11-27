@@ -140,6 +140,7 @@ export function personReactionsTurnNote(managed: ManagedSession, message: Messag
   }
   const reacted = managed.messages
     .filter(m => m !== message && (m.role === 'assistant' || m.role === 'user') && m.reactions?.length)
-    .map(m => ({ content: m.content, author: m.role === 'assistant' ? 'agent' as const : 'person' as const, reactions: m.reactions }))
+    // A message drawn with other words (a thread's brief shows the person's words) is quoted as drawn
+    .map(m => ({ content: m.shownAs?.trim() || m.content, author: m.role === 'assistant' ? 'agent' as const : 'person' as const, reactions: m.reactions }))
   return reactionsTurnNote(reacted, since)
 }

@@ -162,6 +162,63 @@ describe('project chat reactions', () => {
     expect(c.toggleReaction('ws', project.slug, reply.id, '🎉')).not.toHaveProperty('reactions')
   })
 
+  it('an edited message loses the coordinator\'s old reaction and gets one for its new words', async () => {
+    sessions.reaction = '😊'
+    const c = coordinator()
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const entry = c.postMessage('ws', project.slug, 'Thanks, that worked!')
+    await c.idle('ws', project.id)
+    await sessions.settled(1)
+    c.toggleReaction('ws', project.slug, entry.id, '👍')
+    expect(readProjectChat(root, project.slug).find(e => e.id === entry.id)).toMatchObject({ reactions: [{ emoji: '😊', by: 'agent' }, { emoji: '👍', by: 'person' }] })
+
+    sessions.reaction = 'NONE'
+    c.editMessage('ws', project.slug, entry.id, 'Now the cart page crashes')
+    // At once: the old reaction is off, the person's stays
+    expect(readProjectChat(root, project.slug).find(e => e.id === entry.id)).toMatchObject({ reactions: [{ emoji: '👍', by: 'person' }] })
+    await c.idle('ws', project.id)
+    await sessions.settled(2)
+    expect(sessions.reactionPrompts[1]!.prompt).toContain('Now the cart page crashes')
+    expect(readProjectChat(root, project.slug).find(e => e.id === entry.id)).toMatchObject({ reactions: [{ emoji: '👍', by: 'person' }] })
+
+    sessions.reaction = '🎉'
+    c.editMessage('ws', project.slug, entry.id, 'We shipped it!')
+    await c.idle('ws', project.id)
+    await sessions.settled(3)
+    expect(readProjectChat(root, project.slug).find(e => e.id === entry.id)!).toMatchObject({ reactions: [{ emoji: '👍', by: 'person' }, { emoji: '🎉', by: 'agent' }] })
+
+    // Only the files changed, or nothing did: no new reaction is asked for
+    c.editMessage('ws', project.slug, entry.id, 'We shipped it!')
+    await c.idle('ws', project.id)
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(sessions.reactionPrompts).toHaveLength(3)
+  })
+
+  it('a reaction to the old words that lands after an edit is dropped', async () => {
+    const c = coordinator()
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    c.postMessage('ws', project.slug, 'Hello')
+    await c.idle('ws', project.id)
+    await sessions.settled(1)
+    // The model answers the next reaction only after the edit
+    let answer!: (value: string) => void
+    const slow = new Promise<string>(resolve => { answer = resolve })
+    const run = (sessions.api as unknown as { runSessionMiniCompletion: (...a: unknown[]) => Promise<unknown> })
+    const original = run.runSessionMiniCompletion
+    let calls = 0
+    run.runSessionMiniCompletion = (...args: unknown[]) => (++calls === 1 ? (sessions.reactionPrompts.push({ sessionId: 's', prompt: String(args[1]), purpose: 'reaction' }), slow) : original(...args))
+    const entry = c.postMessage('ws', project.slug, 'Thanks!')
+    await c.idle('ws', project.id)
+    for (let waited = 0; calls < 1 && waited < 3000; waited += 20) await new Promise(resolve => setTimeout(resolve, 20))
+    sessions.reaction = 'NONE'
+    c.editMessage('ws', project.slug, entry.id, 'The cart page crashes')
+    await c.idle('ws', project.id)
+    answer('🎉')
+    await sessions.settled(3)
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(readProjectChat(root, project.slug).find(e => e.id === entry.id)).not.toHaveProperty('reactions')
+  })
+
   it('refuses a reaction on a deleted message, an unknown one, or a non-emoji', async () => {
     sessions.reaction = 'NONE'
     const c = coordinator()

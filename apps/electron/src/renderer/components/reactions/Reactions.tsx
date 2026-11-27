@@ -21,8 +21,11 @@ import { quickReactions } from './emoji-catalog'
 const ICON_BUTTON = 'motion-press inline-grid size-control-sm flex-none place-items-center rounded-sm text-secondary hover:bg-fill-hover hover:text-foreground active:bg-fill-pressed data-[state=open]:bg-fill-hover data-[state=open]:text-foreground [&_svg]:size-3.5'
 
 export interface ReactButtonProps {
-  /** The person picked `emoji` for the message */
-  onPick: (emoji: string) => void
+  /**
+   * The person picked `emoji` for the message. It becomes a recent pick only once it is on the
+   * message: when this resolves true (false: refused), or returns nothing (already there).
+   */
+  onPick: (emoji: string) => Promise<boolean> | void
   /** Where the picker opens from the button */
   align?: 'start' | 'end'
   className?: string
@@ -35,7 +38,9 @@ export function ReactButton({ onPick, align = 'start', className }: ReactButtonP
 
   const pick = (emoji: string) => {
     setOpen(false)
-    onPick(emoji)
+    const added = onPick(emoji)
+    if (!added) noteEmojiPicked(emoji)
+    else void added.then(ok => { if (ok) noteEmojiPicked(emoji) })
   }
 
   return (
@@ -69,7 +74,7 @@ export function ReactButton({ onPick, align = 'start', className }: ReactButtonP
               key={emoji}
               type="button"
               aria-label={emoji}
-              onClick={() => { noteEmojiPicked(emoji); pick(emoji) }}
+              onClick={() => pick(emoji)}
               className="motion-press grid size-8 place-items-center rounded-md text-[20px] leading-none hover:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               data-testid="quick-reaction"
             >
