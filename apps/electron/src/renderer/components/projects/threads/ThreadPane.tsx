@@ -33,6 +33,7 @@ import { toast } from 'sonner'
 import { Info_Badge } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
 import { Markdown } from '@/components/markdown'
+import { takeOutgoingReply } from '@/atoms/reply-drafts'
 import type { ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { AppShellProvider, useAppShellContext, type AppShellContextType } from '@/context/AppShellContext'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
@@ -444,7 +445,9 @@ function ThreadChat({ workspaceId, projectSlug, thread, readOnly, top }: { works
     onChatMatchInfoChange: undefined,
     // As Claude shows a turn: the model's words between its steps, not folded into "N steps"
     showTurnCommentary: true,
-    onSendMessage: (_sessionId, message, attachments) => {
+    onSendMessage: (sessionId, message, attachments) => {
+      // A reply the box handed over goes with the words (taken first, whatever happens next)
+      const replyTo = takeOutgoingReply(sessionId)
       if (readOnly) {
         toast.error(t('threads.windows.placeholder'))
         return
@@ -452,7 +455,7 @@ function ThreadChat({ workspaceId, projectSlug, thread, readOnly, top }: { works
       const words = message.trim()
       if (!words) return
       if (attachments?.length) toast.info(t('threads.pane.noAttachments'))
-      void window.electronAPI.threads.sendToThread(workspaceId, projectSlug, threadId, words)
+      void window.electronAPI.threads.sendToThread(workspaceId, projectSlug, threadId, words, replyTo)
         .catch((err: unknown) => toast.error(t('threads.pane.sendFailed'), { description: errorText(err) }))
     },
   }), [parent, workspaceId, projectSlug, threadId, readOnly, t])

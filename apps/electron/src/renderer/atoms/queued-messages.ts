@@ -16,6 +16,8 @@ export interface QueuedMessage {
   attachments?: FileAttachment[]
   /** Skills the text mentions (`@skill`), as the send passes them */
   skills?: string[]
+  /** The message it replies to, taken from the box when it was queued */
+  replyTo?: import('@nexgile/shared/sessions/reply-to').MessageReplyRef
 }
 
 /** Queued messages per session, oldest first */
@@ -44,14 +46,17 @@ export function takeQueuedMessage(state: Record<string, QueuedMessage[]>, sessio
 }
 
 /** All of the session's queued messages as one text (a Stop puts them back in the box) and the state without them */
-export function takeAllQueuedText(state: Record<string, QueuedMessage[]>, sessionId: string): { text: string; attachments: FileAttachment[]; state: Record<string, QueuedMessage[]> } {
+export function takeAllQueuedText(state: Record<string, QueuedMessage[]>, sessionId: string): { text: string; attachments: FileAttachment[]; replyTo?: QueuedMessage['replyTo']; state: Record<string, QueuedMessage[]> } {
   const queue = state[sessionId] ?? []
   if (queue.length === 0) return { text: '', attachments: [], state }
+  // The box holds one reply: the first queued message's
+  const replyTo = queue.find(m => m.replyTo)?.replyTo
   const next = { ...state }
   delete next[sessionId]
   return {
     text: queue.map(m => m.text).filter(Boolean).join('\n\n'),
     attachments: queue.flatMap(m => m.attachments ?? []),
+    ...(replyTo ? { replyTo } : {}),
     state: next,
   }
 }

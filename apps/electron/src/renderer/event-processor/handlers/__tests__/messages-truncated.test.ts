@@ -28,6 +28,14 @@ describe('messages_truncated', () => {
     expect(result.effects).toEqual([{ type: 'restore_input', text: 'second', replace: true }])
   })
 
+  it('puts a restored reply back replying to the message it answered', () => {
+    const replyTo = { messageId: 'a1', role: 'assistant' as const, text: 'one' }
+    const result = processEvent(makeState([...messages.slice(0, 2), { id: 'u2', role: 'user', content: 'why?', timestamp: 3, replyTo }]), {
+      type: 'messages_truncated', sessionId: 'session-1', fromMessageId: 'u2', restoredPrompt: 'why?',
+    })
+    expect(result.effects).toEqual([{ type: 'restore_input', text: 'why?', replace: true, replyTo }])
+  })
+
   it('ignores an unknown message', () => {
     const state = makeState(messages)
     const result = processEvent(state, { type: 'messages_truncated', sessionId: 'session-1', fromMessageId: 'nope' })

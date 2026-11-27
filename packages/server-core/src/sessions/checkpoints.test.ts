@@ -178,6 +178,21 @@ describe('session checkpoints', () => {
     expect(existsSync(file('b.txt'))).toBe(false)
   })
 
+  it('an edited reply stays a reply to the same message', async () => {
+    const managed = await session('edit-reply')
+    await sm.sendMessage(managed.id, 'write a.txt one')
+    const answer = managed.messages.find(m => m.role === 'assistant')!
+    const replyTo = { messageId: answer.id, role: 'assistant' as const, text: 'done 1' }
+    await sm.sendMessage(managed.id, 'write a.txt two', [], [], { replyTo })
+    const second = userIds(managed)[1]!
+    expect(managed.messages.find(m => m.id === second)?.replyTo).toEqual(replyTo)
+
+    await sm.editCheckpointMessage(managed.id, second, 'write a.txt TWO')
+    for (let i = 0; i < 50 && managed.messages.length < 4; i++) await new Promise(resolve => setTimeout(resolve, 20))
+    const edited = managed.messages.find(m => m.role === 'user' && m.content === 'write a.txt TWO')
+    expect(edited?.replyTo).toEqual(replyTo)
+  })
+
   it('seeds a fresh backend session when the remaining reply has no turn anchor', async () => {
     const managed = await session('seeded')
     await sm.sendMessage(managed.id, 'write a.txt one')

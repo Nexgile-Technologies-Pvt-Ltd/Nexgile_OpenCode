@@ -79,6 +79,7 @@
     "./projects/colors": "./src/projects/colors.ts",
     "./projects/usage": "./src/projects/usage.ts",
     "./sessions/spinner-verbs": "./src/sessions/spinner-verbs.ts",
+    "./sessions/reply-to": "./src/sessions/reply-to.ts",
     "./projects/deliverables": "./src/projects/deliverables.ts",
     "./threads": "./src/threads/index.ts",
     "./threads/settings": "./src/threads/settings.ts",

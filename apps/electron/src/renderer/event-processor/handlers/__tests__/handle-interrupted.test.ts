@@ -48,6 +48,24 @@ describe('handleInterrupted (#616)', () => {
       expect(next.state.session.isProcessing).toBe(false)
     })
 
+    it('puts a queued reply back replying to its message', () => {
+      // A reply sent while the agent works waits in the queue (a reply is never steered in)
+      const replyTo = { messageId: 'a-1', role: 'assistant' as const, text: 'Use Postgres' }
+      const state = makeState([
+        { id: 'msg-1', role: 'user', content: 'first' },
+        { id: 'a-1', role: 'assistant', content: 'Use Postgres' },
+        { id: 'msg-2', role: 'user', content: 'plain', isQueued: true },
+        { id: 'msg-3', role: 'user', content: 'why this one?', isQueued: true, replyTo },
+      ])
+      const next = handleInterrupted(state, {
+        type: 'interrupted',
+        sessionId: 'session-1',
+        message: { id: 'info-1', role: 'info', content: 'Response interrupted', timestamp: 0 } as any,
+        queuedMessages: ['plain', 'why this one?'],
+      })
+      expect(next.effects[0]).toEqual({ type: 'restore_input', text: 'plain\n\nwhy this one?', replyTo })
+    })
+
     it('still works when no queued bubbles exist', () => {
       const state = makeState([
         { id: 'msg-1', role: 'user', content: 'first' },

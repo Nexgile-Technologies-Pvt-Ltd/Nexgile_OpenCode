@@ -53,6 +53,7 @@ import { saveThreadDeliveriesToLibrary, saveThreadScreenshotsToLibrary } from '@
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getSessionPath as sessionFolderOf } from '@nexgile/shared/sessions'
 import type { SendMessageOptions } from '@nexgile/shared/protocol'
+import { replyPreviewText } from '@nexgile/shared/sessions/reply-to'
 import { setThreadApprovals, setThreadCommandEnv, setThreadFolderAccess, setThreadMergeGrant, setThreadReportCallbacks, setThreadReviewRequest } from '@nexgile/shared/agent'
 import type { ThreadApprovalGrant } from '@nexgile/shared/agent/core/thread-approval-rules'
 import type { ThreadReviewRequest } from '@nexgile/shared/agent'
@@ -182,6 +183,8 @@ export interface PersonMessageExtra {
   turnNote?: string
   /** The selection guard the thread's edits are held to (`SendMessageOptions.artifactSelectionId`). */
   artifactSelectionId?: string
+  /** A reply to a message of the thread's chat (`SendMessageOptions.replyTo`). */
+  replyTo?: SendMessageOptions['replyTo']
 }
 
 export interface ThreadChecks {
@@ -1820,7 +1823,7 @@ export class ThreadRunner {
         port: threadAppPort(config, thread.id, all),
         command: runCommand,
         // Only the person's own words or the project instructions ask for accessibility.
-        accessibilityAsked: accessibilityAsked([personMessage?.kind === 'user_message' ? personMessageText(personMessage) : passedOn, config.details]),
+        accessibilityAsked: accessibilityAsked([personMessage?.kind === 'user_message' ? personMessageText(personMessage, 'thread') : passedOn, config.details]),
       })
       : undefined
     // A task that starts with /goal (the person's /goal in the project chat, or the coordinator's): the
@@ -1830,7 +1833,7 @@ export class ThreadRunner {
       projectName: config.name,
       title: thread.title,
       task: goal ? buildGoalDirective(goal) : thread.task,
-      personMessage: personMessage?.kind === 'user_message' ? personMessageText(personMessage) : passedOn,
+      personMessage: personMessage?.kind === 'user_message' ? personMessageText(personMessage, 'thread') : passedOn,
       ...(askedIn ? { personMessageIn: askedIn.title } : {}),
       instructions: config.details,
       folder: place.dir === 'none' ? '' : place.dir,
@@ -1910,7 +1913,7 @@ export class ThreadRunner {
     let person: string | undefined
     try {
       const entry = thread.fromEntryId ? readProjectChat(root, config.slug).find(e => e.id === thread.fromEntryId) : undefined
-      if (entry?.kind === 'user_message' && !entry.deletedAt) person = personMessageText(entry)
+      if (entry?.kind === 'user_message' && !entry.deletedAt) person = personMessageText(entry, 'thread')
     } catch {
       // An unreadable chat leaves the reviewer the task and the thread's own messages.
     }
@@ -1950,7 +1953,7 @@ export class ThreadRunner {
       updateThreads(root, config.slug, threads => {
         const th = threads.find(t => t.id === threadId)
         if (!th) return
-        th.task = `${th.task.trimEnd()}\n\nThe person added:\n${words}`
+        th.task = `${th.task.trimEnd()}\n\nThe person added${extra?.replyTo ? ` (replying to: "${replyPreviewText(extra.replyTo.text, 300)}")` : ''}:\n${words}`
         th.personSaid = said
       })
       this.host.changed(workspaceId, config.id)
@@ -2005,7 +2008,11 @@ export class ThreadRunner {
     // bubble shows only their words: what waited for the thread goes in that note too.
     // ART-49: an Ask to change carries its selection note and the id its edits are held under; with
     // them a message to a working thread waits for the turn's end instead of being steered in.
-    const selection = extra?.artifactSelectionId ? { artifactSelectionId: extra.artifactSelectionId } : {}
+    const selection = {
+      ...(extra?.artifactSelectionId ? { artifactSelectionId: extra.artifactSelectionId } : {}),
+      // A reply waits for the turn's end too: its note goes with its own turn
+      ...(extra?.replyTo ? { replyTo: extra.replyTo } : {}),
+    }
     const options = working
       ? { person: 'steer' as const, ...selection, ...(extra?.turnNote ? { turnNote: extra.turnNote } : {}) }
       : { person: 'turn' as const, ...selection, turnNote: [personMessageTurnNote(thread.doneWhen ?? []), extra?.turnNote].filter(Boolean).join('\n\n') }
@@ -3380,7 +3387,7 @@ export class ThreadRunner {
    * a turn they start (`turn`) carries the waiting notes in its turn note, which the model reads and
    * the chat does not show; words that go into a running turn (`steer`) leave them waiting.
    */
-  private sendToThread(root: string, slug: string, threadId: string, sessionId: string, text: string, options?: Pick<SendMessageOptions, 'hidden' | 'sender' | 'turnNote' | 'artifactSelectionId'> & { person?: 'turn' | 'steer' }): Promise<void> {
+  private sendToThread(root: string, slug: string, threadId: string, sessionId: string, text: string, options?: Pick<SendMessageOptions, 'hidden' | 'sender' | 'turnNote' | 'artifactSelectionId' | 'replyTo'> & { person?: 'turn' | 'steer' }): Promise<void> {
     const { person, ...rest } = options ?? {}
     const sendOptions = Object.keys(rest).length > 0 ? rest : undefined
     const send = (message: string, opts = sendOptions) => opts ? this.host.sessions.sendMessage(sessionId, message, undefined, undefined, opts) : this.host.sessions.sendMessage(sessionId, message)
@@ -3471,7 +3478,7 @@ export class ThreadRunner {
           const found = await runSecondOpinion(ask, {
             asked: thread.task,
             doneWhen: thread.doneWhen,
-            ...(person?.kind === 'user_message' ? { personMessage: personMessageText(person) } : {}),
+            ...(person?.kind === 'user_message' ? { personMessage: personMessageText(person, 'thread') } : {}),
             files: changes.files,
             diff: changes.diff,
           }, base.folder)

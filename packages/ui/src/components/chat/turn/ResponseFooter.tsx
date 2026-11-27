@@ -11,6 +11,7 @@ import { cn } from '../../../lib/utils'
 import { MessageTime } from '../MessageTime'
 import { TurnIconButton } from './TurnIconButton'
 import { HOVER_REVEAL } from './turn-classes'
+import { ReplyButton } from '../reply'
 
 export interface ResponseFooterProps {
   /** Whether the copy action just succeeded (shows ✓ for 2s) */
@@ -34,9 +35,11 @@ export interface ResponseFooterProps {
   onSaveAsArtifact?: () => void
   /** Before Copy: the app's own action (the emoji React button) */
   leading?: React.ReactNode
+  /** Reply to this answer: the Reply button before Copy; none without it */
+  onReply?: () => void
 }
 
-/** Response footer (spec §7.4 "Turn footer"): Copy and the time, and a closed plan's Open preview. */
+/** Response footer (spec §7.4 "Turn footer"): Reply, Copy and the time, and a closed plan's Open preview. */
 export function ResponseFooter({
   copied,
   onCopy,
@@ -46,6 +49,7 @@ export function ResponseFooter({
   trailing,
   onSaveAsArtifact,
   leading,
+  onReply,
 }: ResponseFooterProps) {
   const { t } = useTranslation()
   const copyLabel = copied ? t('common.copied') : t('common.copy')
@@ -62,6 +66,7 @@ export function ResponseFooter({
       )}
     >
       {leading}
+      {onReply && <ReplyButton onReply={onReply} />}
       <TurnIconButton
         aria-label={copyLabel}
         tooltip

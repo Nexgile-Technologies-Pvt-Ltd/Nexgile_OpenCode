@@ -106,6 +106,8 @@ describe('mid-stream queue runtime invariants', () => {
     expect(canSteerTextPayload(undefined, undefined, { hidden: true })).toBe(false)
     // Who it is from only changes how the chat shows it: GitHub's news still reaches a working thread
     expect(canSteerTextPayload(undefined, undefined, { sender: 'github' })).toBe(true)
+    // A reply waits for its own turn: a steer would give the model the words without their quote
+    expect(canSteerTextPayload(undefined, undefined, { replyTo: { messageId: 'm1', role: 'assistant', text: 'x' } })).toBe(false)
     expect(canSteerTextPayload(undefined, undefined, { futureOption: false } as any)).toBe(false)
     expect(canSteerTextPayload(undefined, [{ id: 'stored' }] as any)).toBe(false)
   })

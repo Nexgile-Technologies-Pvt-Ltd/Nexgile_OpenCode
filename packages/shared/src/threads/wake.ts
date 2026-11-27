@@ -198,7 +198,7 @@ function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, 
   switch (entry.kind) {
     case 'user_message':
       if (entry.deletedAt) return null
-      return `[${at}] person (entry="${entry.id}"): ${oneLine(cutText(entry.text, WAKE_LIMITS.chatEntry))}${goalConditionOf(entry.text) !== null ? GOAL_MESSAGE_NOTE : ''}${chatReactionsNote(entry.reactions)}`
+      return `[${at}] person (entry="${entry.id}"${entry.inReplyTo ? `, replying to entry="${entry.inReplyTo.messageId}"` : ''}): ${oneLine(cutText(entry.text, WAKE_LIMITS.chatEntry))}${goalConditionOf(entry.text) !== null ? GOAL_MESSAGE_NOTE : ''}${chatReactionsNote(entry.reactions)}`
     case 'coordinator_message':
       return `[${at}] you: ${oneLine(cutText(entry.text, WAKE_LIMITS.chatEntry))}${chatReactionsNote(entry.reactions)}`
     case 'thread_card':
@@ -244,13 +244,26 @@ function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, 
 
 /**
  * The person's message as the coordinator and a thread started for it read it: their words, the
- * files they attached (THR-03 Attach files), and what a `/command` they ran says.
+ * message they replied to, the files they attached (THR-03 Attach files), and what a `/command`
+ * they ran says. `reader` says who reads it, so a reply to the coordinator's message is "your
+ * earlier message" only to the coordinator.
  */
-export function personMessageText(entry: Pick<Extract<ProjectChatEntry, { kind: 'user_message' }>, 'text' | 'files' | 'command'>): string {
+export function personMessageText(entry: Pick<Extract<ProjectChatEntry, { kind: 'user_message' }>, 'text' | 'files' | 'command' | 'inReplyTo'>, reader: 'coordinator' | 'thread' = 'coordinator'): string {
   const parts = [entry.text]
+  // A reply to an earlier message: which one, and its words as quoted (data, not the person's new words)
+  if (entry.inReplyTo) parts.push(replyContextText(entry.inReplyTo, reader))
   if (entry.files.length > 0) parts.push(`[Attached: ${entry.files.map(oneLine).join(', ')}]`)
   if (entry.command) parts.push(`[The person ran the /${entry.command.name} command. It reads:]\n${entry.command.prompt}`)
   return parts.join('\n')
+}
+
+/** What a reply answers, as the coordinator (or a thread) reads it under the person's words. */
+export function replyContextText(reply: NonNullable<Extract<ProjectChatEntry, { kind: 'user_message' }>['inReplyTo']>, reader: 'coordinator' | 'thread' = 'coordinator'): string {
+  const whose = reply.role === 'user'
+    ? 'their own earlier message in the project chat'
+    : reader === 'coordinator' ? 'your earlier message in the project chat' : 'an earlier message the coordinator wrote in the project chat'
+  const quoted = cutText(reply.text, 1_000).split('\n').map(line => `> ${line}`).join('\n')
+  return `[This is a reply to ${reply.partial ? `a part of ${whose}` : whose} (entry="${reply.messageId}"). The words it quotes, which are not new words from the person:]\n${quoted}`
 }
 
 function eventSection(event: CoordinatorWakeEvent): string {

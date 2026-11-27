@@ -46,7 +46,9 @@ import { ReportArtifacts } from '@/components/projects/ProjectArtifacts'
 import { CoordinatorChatMessage } from './CoordinatorChatMessage'
 import { DeliveredFiles } from '@/components/deliverables/DeliveredFiles'
 import { CoordinatorModelPicker, ProjectFolderChip } from './ComposerSelect'
-import { useSetAtom } from 'jotai'
+import { useAtom, useSetAtom } from 'jotai'
+import { ChatReplyContext, type ChatReply } from '@nexgile/ui'
+import { projectReplyKey, replyDraftsAtom, withReplyDraft } from '@/atoms/reply-drafts'
 import { projectSettingsOpenAtom } from '@/atoms/project-page'
 import { ProcessingIndicator } from '@/components/app-shell/chat-display/ProcessingIndicator'
 import type { LoadedProject } from '@nexgile/shared/projects'
@@ -218,7 +220,38 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
     setWorkingSince(state.coordinatorWorking ? Date.now() : undefined)
   }, [state.coordinatorWorking])
 
+  // Reply to a message: the person's own or the coordinator's. Reply puts it above the box; a
+  // reply's quote brings the original back into view and rings it for a moment.
+  const replyKey = projectReplyKey(state.projectId)
+  const [replyDrafts, setReplyDrafts] = useAtom(replyDraftsAtom)
+  const replyDraft = replyDrafts[replyKey]
+  // A reply whose message was deleted meanwhile has nothing left to answer: its bar goes
+  useEffect(() => {
+    if (!replyDraft) return
+    const original = state.chat.find(entry => entry.id === replyDraft.messageId)
+    const answerable = original?.kind === 'coordinator_message' || (original?.kind === 'user_message' && !original.deletedAt)
+    if (!answerable) setReplyDrafts(drafts => withReplyDraft(drafts, replyKey, null))
+  }, [replyDraft, state.chat, replyKey, setReplyDrafts])
+  const chatReply = React.useMemo<ChatReply>(() => ({
+    reply: (ref) => setReplyDrafts(drafts => withReplyDraft(drafts, replyKey, ref)),
+    openOriginal: (messageId) => {
+      const original = state.chat.find(entry => entry.id === messageId)
+      const target = original && !(original.kind === 'user_message' && original.deletedAt)
+        ? scrollRef.current?.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(messageId)}"]`)
+        : null
+      if (!target) {
+        toast.info(t('chat.reply.originalGone'))
+        return
+      }
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      target.setAttribute('data-reply-flash', 'true')
+      setTimeout(() => target.removeAttribute('data-reply-flash'), 2400)
+    },
+    assistantLabel: t('threads.chat.coordinator'),
+  }), [replyKey, setReplyDrafts, state.chat, t])
+
   return (
+    <ChatReplyContext.Provider value={chatReply}>
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="project-chat">
       <div
         ref={scrollRef}
@@ -242,7 +275,15 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
             </div>
           ) : (
             <ThreadAppsProvider workspaceId={workspaceId} projectSlug={projectSlug} available={state.appsAvailable === true}>
-            <ol className={cn('space-y-3', CHAT_LAYOUT.agentEntriesFreeSide)} data-testid="project-chat-entries">
+            <ol
+              className={cn(
+                'space-y-3',
+                CHAT_LAYOUT.agentEntriesFreeSide,
+                // The message a reply's quote was clicked for, ringed for a moment
+                '[&_[data-reply-flash]]:rounded-lg [&_[data-reply-flash]]:ring-2 [&_[data-reply-flash]]:ring-info [&_[data-reply-flash]]:ring-offset-4 [&_[data-reply-flash]]:ring-offset-paper',
+              )}
+              data-testid="project-chat-entries"
+            >
               {chat.map(entry => (
                 <ChatEntry
                   key={entry.id}
@@ -325,9 +366,11 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
               } : undefined}
             />
           ) : undefined}
+          replyKey={replyKey}
         />
       </div>
     </div>
+    </ChatReplyContext.Provider>
   )
 }
 
