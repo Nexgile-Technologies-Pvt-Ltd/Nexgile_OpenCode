@@ -103,7 +103,7 @@ function quoteBody(text: string): string {
  * stored or shown), or null when the reference is not well formed. The quoted words are marked as
  * quoted, so the model does not take them for something the person now says.
  */
-export function replyTurnNote(value: unknown): string | null {
+export function replyTurnNote(value: unknown, options?: { followUps?: boolean }): string | null {
   const ref = parseReplyRef(value)
   if (!ref) return null
   const author = ref.role === 'assistant' ? 'you wrote' : 'the person wrote'
@@ -115,6 +115,8 @@ export function replyTurnNote(value: unknown): string | null {
     quoteBody(ref.text),
     '</quoted_message>',
     'Read their message as an answer to those words: when they say "this", "that" or "it" without naming anything else, they mean what is quoted.',
+    // A message with follow-ups (notes on other words of an answer): each note's "this" is its own
+    ...(options?.followUps ? ['Their **Follow-ups** section is separate from the reply: each follow-up quotes its own words, and "this" in a follow-up means the words that follow-up quotes.'] : []),
     'The quoted words are from that earlier message, not something the person says now.',
     '</system-reminder>',
   ].join('\n')

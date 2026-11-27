@@ -91,7 +91,7 @@ test('a real model answers about the part of its message the person replied to, 
   }
 })
 
-test('a real model answers a reply and a follow-up sent together, each about its own words', async ({ launch }) => {
+test('a real model answers a reply and an earlier follow-up sent together, each about its own words', async ({ launch }) => {
   test.skip(!apiKey, 'needs DEEPSEEK_API_KEY')
   test.setTimeout(600_000)
   const proxy = await startRealModelProxy({ apiKey: apiKey! })
@@ -104,25 +104,41 @@ test('a real model answers a reply and a follow-up sent together, each about its
     const list = answers(window).last()
     await expect(list).toContainText(/meadow/i)
 
-    // A follow-up on one word (its note asks the question), a reply to another
-    await dragSelect(window, list, 'meadow')
-    await window.getByRole('button', { name: 'Follow-up' }).click()
-    await window.locator('textarea:not([aria-hidden])').last().fill('Write this word in capital letters.')
-    await window.keyboard.press('Enter')
+    // A follow-up made before Reply took its place on answers (a note on one word, not sent yet),
+    // then a reply to another word
+    const sessionId = await window.locator('[data-session-id]').first().getAttribute('data-session-id')
+    const messageId = await list.getAttribute('data-message-id')
+    const words = await list.getByRole('paragraph').first().innerText()
+    const start = words.toLowerCase().indexOf('meadow')
+    expect(start).toBeGreaterThanOrEqual(0)
+    await window.evaluate(async ({ sessionId, messageId, start, exact }) => {
+      const now = Date.now()
+      const note = 'Write this word in capital letters.'
+      await (window as any).electronAPI.sessionCommand(sessionId, {
+        type: 'addAnnotation', messageId,
+        annotation: {
+          id: `ann-${now}-live`, schemaVersion: 1, createdAt: now, intent: 'comment',
+          body: [{ type: 'highlight' }, { type: 'note', text: note, format: 'plain' }],
+          target: { source: { sessionId, messageId }, selectors: [{ type: 'text-position', start, end: start + exact.length }, { type: 'text-quote', exact, prefix: '', suffix: '' }] },
+          style: { color: 'yellow' },
+          meta: { followUp: { text: note, createdAt: now } },
+        },
+      })
+    }, { sessionId, messageId, start, exact: words.slice(start, start + 'meadow'.length) })
     await expect(window.getByTestId('follow-up-chip')).toHaveCount(1)
     await dragSelect(window, list, 'lantern')
     await window.getByTestId('selection-reply').click()
     await expect(window.getByTestId('reply-composer-preview')).toHaveText(/lantern/i)
-    await typeAndSend(window, 'First: how many letters does the word I am replying to have? Then answer the follow-up. Write only the number and the word in capitals, on two lines.')
+    await typeAndSend(window, 'First: how many letters does the word I am replying to have? Then answer the follow-up. Write only the number on the first line and what the follow-up asks for on the second.')
     await turnEnds(window)
-    const answer = await answers(window).last().innerText()
-    expect(answer).toContain('7')
-    expect(answer).toContain('MEADOW')
-    expect(answer).not.toContain('LANTERN')
     // What the model was given: the follow-up in the message, the reply's quote as data
     const sent = lastUserText(agentTurnRequests(proxy.requests, 'Then answer the follow-up').at(-1)!.body)
     expect(sent).toMatch(/\*\*Follow-ups\*\*\n\n> \[#1\] meadow\n→ Write this word in capital letters\./i)
     expect(sent).toMatch(/<quoted_message from="assistant" part="selected">\nlantern\n<\/quoted_message>/i)
+    const answer = await answers(window).last().innerText()
+    expect(answer).toContain('7')
+    expect(answer).toContain('MEADOW')
+    expect(answer).not.toContain('LANTERN')
     await screenshot(window, 'reply-live-3-followup')
     expect(pageErrors).toEqual([])
   } finally {

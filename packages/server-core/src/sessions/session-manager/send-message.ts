@@ -803,7 +803,7 @@ export async function sendMessage(
     const reactionsNote = isCompactCommand ? null : personReactionsTurnNote(managed, userMessage)
     if (reactionsNote) turnContext.push(reactionsNote)
     // A reply to an earlier message: which message (or part) the person answers
-    const replyNote = isCompactCommand ? null : replyTurnNote(userMessage.replyTo)
+    const replyNote = isCompactCommand ? null : replyTurnNote(userMessage.replyTo, { followUps: /^\*\*Follow-ups\*\*$/m.test(userMessage.content) })
     if (replyNote) turnContext.push(replyNote)
     // The artifact open beside the chat (ART-22): "make this shorter" applies to it
     const openArtifactNote = isCompactCommand ? null : openArtifactTurnNote(options?.openArtifact)

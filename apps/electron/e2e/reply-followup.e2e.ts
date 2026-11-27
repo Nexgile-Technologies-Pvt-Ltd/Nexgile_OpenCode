@@ -1,12 +1,11 @@
 /**
- * Reply and Follow-up together, and a reply through every way a message is sent again:
+ * Reply is the one action on selected words in an answer (as in Claude; plans and reviews keep
+ * their notes), and a reply goes again as the same reply whenever its message is sent again:
  *
- * - Selecting words offers Reply next to Follow-up. A follow-up (a note on some words, a chip above
- *   the box) and a reply (the bar above the box) go with the same message, each as itself: the
- *   follow-ups in the message's **Follow-ups** section, the reply as the quote the model reads as
- *   data. Neither takes the other's words.
- * - A message of follow-ups only (nothing typed) still goes as the reply.
- * - Esc closes an open follow-up first; the reply stays until Esc in the box.
+ * - Selecting words offers Reply alone. A follow-up made before still shows highlighted, its note
+ *   opens, and it goes with a reply in the same message, each as itself: the follow-up in the
+ *   message's **Follow-ups** section, the reply as the quote the model reads as data.
+ * - Esc closes the selection's menu first; the reply stays until Esc in the box.
  * - Retry after an error sends the reply again as a reply.
  * - Restore at a reply puts its words back in the box replying to the same message, and a reply to
  *   a message a Restore took away goes with it.
@@ -108,83 +107,91 @@ async function firstAnswer(window: Page): Promise<Locator> {
   return answer
 }
 
-/** Follow-up on `words` of the answer, with `note`, saved with Enter: a chip above the box. */
-async function followUp(window: Page, answer: Locator, words: string, note: string): Promise<void> {
-  await dragSelect(window, answer.getByRole('paragraph').first(), words)
-  await window.getByRole('button', { name: 'Follow-up' }).click()
-  const noteBox = window.locator('textarea:not([aria-hidden])').last()
-  await expect(noteBox).toBeFocused()
-  await window.keyboard.type(note)
-  await window.keyboard.press('Enter')
-  await expect(noteBox).toBeHidden()
+/**
+ * A follow-up as one made before Reply took its place on answers: a note on `words`, not sent yet
+ * (stored on the answer as the Follow-up button stored it).
+ */
+async function earlierFollowUp(window: Page, answer: Locator, words: string, note: string): Promise<void> {
+  const sessionId = await window.locator('[data-session-id]').first().getAttribute('data-session-id')
+  const messageId = await answer.getAttribute('data-message-id')
+  const start = FIRST_ANSWER.indexOf(words)
+  await window.evaluate(async ({ sessionId, messageId, start, words, note }) => {
+    const now = Date.now()
+    await (window as any).electronAPI.sessionCommand(sessionId, {
+      type: 'addAnnotation',
+      messageId,
+      annotation: {
+        id: `ann-${now}-e2e`, schemaVersion: 1, createdAt: now, intent: 'comment',
+        body: [{ type: 'highlight' }, { type: 'note', text: note, format: 'plain' }],
+        target: {
+          source: { sessionId, messageId },
+          selectors: [
+            { type: 'text-position', start, end: start + words.length },
+            { type: 'text-quote', exact: words, prefix: '', suffix: '' },
+          ],
+        },
+        style: { color: 'yellow' },
+        meta: { followUp: { text: note, createdAt: now } },
+      },
+    })
+  }, { sessionId, messageId, start, words, note })
 }
 
-test('a reply and follow-ups go together, each as itself', async ({ launch }) => {
+test('selected words offer Reply alone; a follow-up made before still shows and goes with a reply', async ({ launch }) => {
   test.setTimeout(300_000)
   const { app, window, pageErrors } = await launch()
   await setUpFakeModel(window, llm)
   await sendPrompt(window, FIRST_PROMPT)
   const answer = await firstAnswer(window)
 
-  // A follow-up on one part, a reply to another part
-  await followUp(window, answer, 'Postgres for the orders', 'use version 16')
-  const chips = window.getByTestId('follow-up-chip').filter({ hasText: 'use version 16' })
-  await expect(chips.first()).toBeVisible()
+  // One action on selected words, as in Claude: Reply (no Follow-up beside it)
   await dragSelect(window, answer.getByRole('paragraph').first(), 'SQLite for the tests')
-  await expect(window.getByRole('button', { name: 'Follow-up' })).toBeVisible()
+  await expect(window.getByTestId('selection-reply')).toBeVisible()
+  await expect(window.getByRole('button', { name: 'Follow-up' })).toHaveCount(0)
+  await screenshot(app, window, 'reply-only-1-selection')
+  // Esc closes the menu
+  await window.keyboard.press('Escape')
+  await expect(window.getByTestId('selection-reply')).toHaveCount(0)
+  // (the words stay selected, as Esc leaves them: a click elsewhere lets go of them)
+  await window.mouse.click(700, 500)
+
+  // A follow-up made before: still highlighted in the answer, its note opens, its chip waits
+  await earlierFollowUp(window, answer, 'Postgres for the orders', 'use version 16')
+  const chips = window.getByTestId('follow-up-chip').filter({ hasText: 'use version 16' })
+  await expect(chips).toHaveCount(1)
+  await answer.getByRole('button', { name: '1', exact: true }).click()
+  await expect(window.locator('textarea:not([aria-hidden])').last()).toHaveValue('use version 16')
+  await window.keyboard.press('Escape')
+  await expect(window.locator('textarea:not([aria-hidden])')).toHaveCount(0)
+
+  // ...and goes with a reply, each as itself
+  await dragSelect(window, answer.getByRole('paragraph').first(), 'SQLite for the tests')
   await window.getByTestId('selection-reply').click()
   await expect(bar(window)).toContainText('Replying to part of a message from Assistant')
   await expect(window.getByTestId('reply-composer-preview')).toHaveText('SQLite for the tests')
-  await expect(chips.first()).toBeVisible()
-  await screenshot(app, window, 'reply-followup-1-both')
-
+  await expect(chips).toHaveCount(1)
+  await screenshot(app, window, 'reply-only-2-earlier-follow-up')
   await sendPrompt(window, 'Is this right?')
   await expect(transcriptMessage(window, 'Yes, both hold.')).toBeVisible({ timeout: 90_000 })
   await expect(bar(window)).toHaveCount(0)
   await expect(chips).toHaveCount(0)
-
-  // The model reads the words, the follow-up in the message, the reply as data after it
   const sent = lastUserText(requestsWith('Is this right?').at(-1)!.body)
   expect(sent).toMatch(/Is this right\?\n\n---\n\n\*\*Follow-ups\*\*\n\n> \[#1\] Postgres for the orders\n→ use version 16/)
   expect(sent).toContain('<quoted_message from="assistant" part="selected">\nSQLite for the tests\n</quoted_message>')
-  // Neither carries the other's words
   const quote = sent.slice(sent.indexOf('<quoted_message'))
   expect(quote).not.toContain('Postgres for the orders')
-  expect(sent.slice(sent.indexOf('Is this right?'), sent.indexOf('<quoted_message'))).not.toContain('SQLite for the tests')
-  // The bubble: the reply's quote at its top, then the words and the follow-up
   const sentBubble = ownMessage(window, 'Is this right?').last()
   await expect(sentBubble.getByTestId('reply-quote')).toContainText('SQLite for the tests')
   await expect(sentBubble).toContainText('use version 16')
-  await screenshot(app, window, 'reply-followup-2-sent')
 
-  // Follow-ups only, nothing typed: the message still goes as the reply
-  await answer.hover()
-  await answer.getByTestId('message-reply').click()
-  await expect(bar(window)).toContainText('Replying to Assistant')
-  await followUp(window, answer, 'SQLite for the tests', 'Why the second?')
-  await expect(bar(window)).toBeVisible()
-  await window.getByRole('button', { name: 'Send message' }).click()
-  await expect(transcriptMessage(window, 'Tests need no server.')).toBeVisible({ timeout: 90_000 })
-  const onlyFollowUps = lastUserText(requestsWith('Why the second?').at(-1)!.body)
-  expect(onlyFollowUps).toMatch(/\*\*Follow-ups\*\*\n\n> \[#1\] SQLite for the tests\n→ Why the second\?/)
-  expect(onlyFollowUps).toContain(`<quoted_message from="assistant">\n${FIRST_ANSWER}\n</quoted_message>`)
-  await expect(bar(window)).toHaveCount(0)
-
-  // Esc closes an open follow-up first; the reply stays until Esc in the box
+  // Esc order: the menu first, then (in the box) the reply
   await answer.hover()
   await answer.getByTestId('message-reply').click()
   await expect(bar(window)).toBeVisible()
-  // (on words no follow-up has yet: a click on those opens their note)
   await dragSelect(window, answer.getByRole('paragraph').first(), 'Use')
-  await window.getByRole('button', { name: 'Follow-up' }).click()
-  const noteBox = window.locator('textarea:not([aria-hidden])').last()
-  await expect(noteBox).toBeFocused()
+  await expect(window.getByTestId('selection-reply')).toBeVisible()
   await window.keyboard.press('Escape')
-  await expect(noteBox).toBeHidden()
-  await expect(bar(window)).toBeVisible()
-  // The next Esc closes the selection's menu, still not the reply
-  await window.keyboard.press('Escape')
-  await expect(window.getByRole('button', { name: 'Follow-up' })).toHaveCount(0)
+  await expect(window.getByTestId('selection-reply')).toHaveCount(0)
   await expect(bar(window)).toBeVisible()
   await composer(window).click()
   await expect(composer(window)).toBeFocused()
