@@ -822,6 +822,11 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     text: z.string(),
     /** The person's message it answers. */
     replyTo: nonEmpty.optional(),
+    /**
+     * The thread whose report or message the turn answered, when no person's message woke it: the
+     * post is shown with that thread's card, after its report (`orderProjectChat`).
+     */
+    aboutThread: nonEmpty.optional(),
     /** The artifacts the coordinator made or changed in the turn, each at the last version it wrote (cards under the reply). */
     artifacts: z.array(z.object({ id: nonEmpty, version: z.number().int().positive(), name: nonEmpty, type: z.string().optional() })).max(50).optional().catch(undefined),
     /** The person's emoji reactions on it. */

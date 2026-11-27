@@ -238,6 +238,13 @@ const DEFAULT_IDLE_MS = 15 * 60_000
 /** THR-09: "The coordinator hasn't responded in over 5 minutes". */
 export const COORDINATOR_SILENT_MS = 5 * 60_000
 
+/**
+ * Told with each thread `start_thread` makes: the chat shows the coordinator's reply above the
+ * thread's card, as Claude Code shows its line above the thread ("Starting on …", then the thread).
+ * Untold, the reply restated the title, "queued" and the task the card already shows.
+ */
+export const START_THREAD_REPLY_NOTE = 'Its card, under your reply in the chat, shows the person its title, its state (queued or working) and its checks: about this thread write only one short sentence saying what you are starting, as "Starting on …", and nothing about its state or its task.'
+
 /** The turn running now for a project: its session, what it answers, and what changed meanwhile. */
 interface CurrentTurn {
   sessionId?: string
@@ -853,6 +860,9 @@ export class ProjectCoordinator {
       if (reply && reply !== COORDINATOR_NO_REPLY) {
         // A message the person deleted meanwhile takes no reply under it.
         const answers = persons.filter(e => !turn.deleted.has(e.entry.id)).at(-1)?.entry.id
+        // Woken by a thread's report or message, not the person: the post is shown after it, with its card.
+        const aboutThread = persons.length ? undefined
+          : events.filter((e): e is Extract<CoordinatorWakeEvent, { kind: 'thread' }> => e.kind === 'thread').at(-1)?.threadId
         // What it made or changed this turn shows as cards under its reply, as in any chat.
         const artifacts = await coordinatorTurnArtifacts(root, sessionId, turnStartedAt)
         appendProjectChatEntry(root, config.slug, {
@@ -861,6 +871,7 @@ export class ProjectCoordinator {
           kind: 'coordinator_message',
           text: reply,
           ...(answers ? { replyTo: answers } : {}),
+          ...(aboutThread ? { aboutThread } : {}),
           ...(artifacts.length ? { artifacts } : {}),
         })
       }
@@ -1077,7 +1088,8 @@ export class ProjectCoordinator {
         this.host.log?.warn(`[threads] ${config.slug}: could not tell thread ${asking.id} of thread ${result.threadId}: ${error instanceof Error ? error.message : String(error)}`)
       }
     }
-    return asking ? { ...result, message: `${result.message} "${asking.title}" is told this thread took the work it asked for.` } : result
+    const told = { ...result, message: `${result.message} ${START_THREAD_REPLY_NOTE}` }
+    return asking ? { ...told, message: `${told.message} "${asking.title}" is told this thread took the work it asked for.` } : told
   }
 
   /** One of the project's threads, by the id a tool was given; refused like an unknown id otherwise. */

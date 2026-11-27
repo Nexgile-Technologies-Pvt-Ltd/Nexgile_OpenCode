@@ -440,7 +440,25 @@ describe('BrowserCDP', () => {
       expect(resolveCdpKey('a', true)).toMatchObject({ key: 'A', code: 'KeyA', keyCode: 65, text: 'A' })
       expect(resolveCdpKey('7')).toMatchObject({ code: 'Digit7', text: '7' })
       expect(resolveCdpKey('F5')).toMatchObject({ key: 'F5', keyCode: 116 })
-      expect(resolveCdpKey('?')).toBeNull()
+      expect(resolveCdpKey('Media')).toBeNull()
+    })
+
+    // A calculator's operator keys never reached the page: they went the native way
+    it('types symbols as text, like letters and digits', async () => {
+      expect(resolveCdpKey('-')).toEqual({ key: '-', code: 'Minus', keyCode: 189, text: '-' })
+      expect(resolveCdpKey('+')).toEqual({ key: '+', code: 'Equal', keyCode: 187, text: '+' })
+      expect(resolveCdpKey('*')).toMatchObject({ key: '*', code: 'Digit8', text: '*' })
+      expect(resolveCdpKey('?')).toMatchObject({ key: '?', code: 'Slash', text: '?' })
+      expect(resolveCdpKey('Minus')).toMatchObject({ key: '-', text: '-' })
+      expect(resolveCdpKey('Plus')).toMatchObject({ key: '+', text: '+' })
+
+      const page = createPage()
+      const cdp = new BrowserCDP(page.wc as any)
+      expect(await cdp.pressKey('/')).toBe(true)
+      expect(page.keys()).toEqual([
+        expect.objectContaining({ type: 'keyDown', key: '/', code: 'Slash', text: '/', windowsVirtualKeyCode: 191 }),
+        expect.objectContaining({ type: 'keyUp', key: '/' }),
+      ])
     })
   })
 

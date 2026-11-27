@@ -213,14 +213,28 @@ export function orderProjectChat(input: readonly ProjectChatEntry[]): ProjectCha
   const present = new Set(entries.map(keyOf))
   const children = new Map<string, ProjectChatEntry[]>()
   const roots: ProjectChatEntry[] = []
+  // The top-level entry each entry is shown under, and the latest one so far
+  const groupOf = new Map<string, string>()
+  let lastGroup: string | undefined
   for (const entry of entries) {
-    const parent = chatParentKey(entry)
+    let parent = chatParentKey(entry)
+    // What the coordinator wrote about a thread's report or message goes after it, under the thread's
+    // card, while that card's group is still the latest; once the person has written again it stays
+    // at the end, where it is seen. At the end, "Logic and interface start next" read as news after
+    // every thread had reported.
+    if (!parent && entry.kind === 'coordinator_message' && entry.aboutThread) {
+      const card = `card:${entry.aboutThread}`
+      if (lastGroup !== undefined && groupOf.get(card) === lastGroup) parent = card
+    }
     if (parent && parent !== keyOf(entry) && present.has(parent)) {
       const list = children.get(parent) ?? []
       list.push(entry)
       children.set(parent, list)
+      groupOf.set(keyOf(entry), groupOf.get(parent) ?? parent)
     } else {
       roots.push(entry)
+      groupOf.set(keyOf(entry), keyOf(entry))
+      lastGroup = keyOf(entry)
     }
   }
   const out: ProjectChatEntry[] = []
@@ -229,7 +243,14 @@ export function orderProjectChat(input: readonly ProjectChatEntry[]): ProjectCha
     if (seen.has(entry.id)) return
     seen.add(entry.id)
     out.push(entry)
-    for (const child of children.get(keyOf(entry)) ?? []) visit(child)
+    const kids = children.get(keyOf(entry)) ?? []
+    // As Claude Code shows a turn: under the person's message the coordinator's words come first, then
+    // the threads and cards it started. A card is written when its tool runs and the words when the
+    // turn ends, so the words showed under the thread card (found comparing the two apps).
+    const ordered = entry.kind === 'user_message'
+      ? [...kids.filter(kid => kid.kind === 'coordinator_message'), ...kids.filter(kid => kid.kind !== 'coordinator_message')]
+      : kids
+    for (const child of ordered) visit(child)
   }
   for (const entry of roots) visit(entry)
   // A cycle (never written by the app) leaves entries unvisited: show them as written.

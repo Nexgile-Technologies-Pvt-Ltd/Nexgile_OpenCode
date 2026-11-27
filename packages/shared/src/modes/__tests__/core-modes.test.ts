@@ -111,6 +111,8 @@ describe('core built-in modes (MSH-02)', () => {
     expect(COORDINATOR_PROMPT).not.toMatch(/more than three threads|three threads or fewer|is three threads/);
     expect(COORDINATOR_PROMPT).not.toContain('Parts of one message that wait for each other are no threads to start');
     expect(COORDINATOR_PROMPT).toContain('RESOLVING A THREAD');
+    // A thread's server usually stops when it finishes: no "Open the app" link to a dead localhost
+    expect(COORDINATOR_PROMPT).toContain('The app stops a thread\'s dev servers when it reports, so a local address it used (http://localhost:…) leads nowhere afterwards');
     expect(COORDINATOR_PROMPT).toContain('never start another thread for the same work on your own');
     expect(COORDINATOR_PROMPT).toContain('leave the waiting thread as it is: never stop it, and never start another thread for its step');
     expect(COORDINATOR_PROMPT).toContain("pass that thread's id as start_thread's for_thread");

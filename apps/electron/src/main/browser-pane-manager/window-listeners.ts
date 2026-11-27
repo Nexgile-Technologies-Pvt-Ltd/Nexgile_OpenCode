@@ -133,7 +133,7 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
   })
 
   pageWc.on('before-input-event', (_event, _input) => {
-    if (instance.lockState.active) {
+    if (instance.lockState.active && !instance.lockState.agentKeys) {
       _event.preventDefault()
     }
   })

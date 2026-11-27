@@ -16,7 +16,7 @@ import { normalFolder } from '@nexgile/shared/threads/folders'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
-import { ProjectCoordinator, type CoordinatorSessions } from './coordinator'
+import { ProjectCoordinator, START_THREAD_REPLY_NOTE, type CoordinatorSessions } from './coordinator'
 
 /** What the fake coordinator model does with one wake. */
 type Script = (wake: string, sessionId: string) => Promise<{ text?: string; reason?: SessionCompletionEvent['reason'] }>
@@ -246,9 +246,9 @@ describe('ProjectCoordinator', () => {
     expect(results[0]!.message).toContain('Do not tell the person it starts by itself')
     expect(results[0]!.message).toContain('create_artifact')
     expect(results[0]!.message).not.toContain('starts by itself when it gets a place')
-    expect(results[1]!.message).toBe('Thread "Make the booking app" is Queued: it starts by itself when it gets a place.')
+    expect(results[1]!.message).toBe(`Thread "Make the booking app" is Queued: it starts by itself when it gets a place. ${START_THREAD_REPLY_NOTE}`)
     expect(results[2]!.message).toContain('the project\'s folder is not trusted yet')
-    expect(results[3]!.message).toBe('Thread "Make the booking app" is Queued: it starts by itself when it gets a place.')
+    expect(results[3]!.message).toBe(`Thread "Make the booking app" is Queued: it starts by itself when it gets a place. ${START_THREAD_REPLY_NOTE}`)
   })
 
   it('refuses the same start_thread again within 15 minutes (a turn cut off by the app closing came back)', async () => {
@@ -486,6 +486,9 @@ describe('ProjectCoordinator', () => {
     })
     await coordinator.idle('ws', project.id)
     expect(sessions.wakes.at(-1)).toContain('source="thread" kind="thread_report" thread="thr_1"')
-    expect(readProjectChat(root, project.slug).at(-1)).toMatchObject({ kind: 'coordinator_message', text: '“Health” needs the STRIPE_KEY secret from you.' })
+    // Its post answers the thread, not the person: it is shown after that thread's report (orderProjectChat)
+    const post = readProjectChat(root, project.slug).at(-1)
+    expect(post).toMatchObject({ kind: 'coordinator_message', text: '“Health” needs the STRIPE_KEY secret from you.', aboutThread: 'thr_1' })
+    expect(post).not.toHaveProperty('replyTo')
   })
 })

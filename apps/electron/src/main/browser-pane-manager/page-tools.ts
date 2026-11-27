@@ -146,20 +146,27 @@ export async function sendKey(this: BrowserPaneManager, id: string, args: Browse
 
   const modifiers = (args.modifiers ?? []) as Array<'shift' | 'control' | 'alt' | 'meta'>
 
-  // CDP needs no window focus (agent windows are usually hidden); unknown keys and Ctrl/Cmd
-  // shortcuts stay on the native path.
-  if (await instance.cdp.pressKey(key, modifiers)) return
+  // The interaction lock stops the person's keys while the agent works, never the agent's own
+  // (before-input-event runs while each event is dispatched, so the count covers it)
+  instance.lockState.agentKeys = (instance.lockState.agentKeys ?? 0) + 1
+  try {
+    // CDP needs no window focus (agent windows are usually hidden); unknown keys and Ctrl/Cmd
+    // shortcuts stay on the native path.
+    if (await instance.cdp.pressKey(key, modifiers)) return
 
-  instance.pageView.webContents.sendInputEvent({
-    type: 'keyDown',
-    keyCode: key,
-    modifiers,
-  } as any)
-  instance.pageView.webContents.sendInputEvent({
-    type: 'keyUp',
-    keyCode: key,
-    modifiers,
-  } as any)
+    instance.pageView.webContents.sendInputEvent({
+      type: 'keyDown',
+      keyCode: key,
+      modifiers,
+    } as any)
+    instance.pageView.webContents.sendInputEvent({
+      type: 'keyUp',
+      keyCode: key,
+      modifiers,
+    } as any)
+  } finally {
+    instance.lockState.agentKeys = (instance.lockState.agentKeys ?? 1) - 1
+  }
 }
 
 export async function getDownloads(this: BrowserPaneManager, id: string, options?: BrowserDownloadOptions): Promise<BrowserDownloadEntry[]> {

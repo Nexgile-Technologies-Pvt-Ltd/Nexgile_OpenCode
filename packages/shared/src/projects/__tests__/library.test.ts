@@ -21,6 +21,7 @@ import {
   saveArtifactExportToLibrary,
   saveSessionOutputToLibrary,
   saveThreadDeliveriesToLibrary,
+  saveThreadScreenshotsToLibrary,
 } from '../library.ts';
 import { buildProjectPromptContext, createProject, getProjectAssetsPath, loadProject, uploadProjectAsset } from '../storage.ts';
 
@@ -267,6 +268,33 @@ describe('THR-19: files a thread delivers', () => {
     expect(saveThreadDeliveriesToLibrary(workspaceRoot, slug, { ...input, threadId: 'thr_bbb', files: ['out/report.pdf'] }).copied[0]!.name).toBe('report (2).pdf');
     // Replace is for the person's own files.
     expect(() => replaceProjectLibraryItem(workspaceRoot, slug, report.id)).toThrow('report.pdf was delivered by a thread: its next report of the file adds a new version, and earlier versions are kept.');
+  });
+
+  // Live, a thread saved its two screenshots with project_library_save and listed them in its report:
+  // each picture was in the Library twice. Another thread took one picture twice, as desktop and phone.
+  it('keeps one copy of a file the thread or its session already has, under any name', () => {
+    const { slug } = createProject(workspaceRoot, { name: 'Acme' });
+    const shots = join(tempDir, 'browser', 'screenshots');
+    const sessionDir = join(tempDir, 'sessions', 's1');
+    write(join(shots, '2026-desktop.jpg'), 'desktop-picture');
+    write(join(sessionDir, 'data', 'desktop.jpg'), 'desktop-picture');
+    const saved = saveSessionOutputToLibrary(workspaceRoot, slug, { path: 'data/desktop.jpg', baseDir: sessionDir, allowedRoots: [sessionDir], sessionId: 's1', sessionName: 'Verify' });
+
+    const result = saveThreadScreenshotsToLibrary(workspaceRoot, slug, { threadId: 'thr_aaa', threadTitle: 'Verify', sessionId: 's1', where: shots, files: ['2026-desktop.jpg'] });
+    expect(result.copied).toEqual([{ file: '2026-desktop.jpg', copy: saved.entry.absolutePath }]);
+    expect(listProjectLibrary(workspaceRoot, slug)).toHaveLength(1);
+
+    // The same picture twice from one thread: one copy
+    write(join(shots, 'phone.jpg'), 'same-picture');
+    write(join(shots, 'desktop-again.jpg'), 'same-picture');
+    const twice = saveThreadScreenshotsToLibrary(workspaceRoot, slug, { threadId: 'thr_bbb', threadTitle: 'UI', where: shots, files: ['desktop-again.jpg', 'phone.jpg'] });
+    expect(twice.copied.map(c => c.copy)).toEqual([join(getProjectAssetsPath(workspaceRoot, slug), 'desktop-again.jpg'), join(getProjectAssetsPath(workspaceRoot, slug), 'desktop-again.jpg')]);
+    expect(listProjectLibrary(workspaceRoot, slug)).toHaveLength(2);
+
+    // Another thread's identical file is its own copy (the row names the thread that made it)
+    const other = saveThreadScreenshotsToLibrary(workspaceRoot, slug, { threadId: 'thr_ccc', threadTitle: 'Other', where: shots, files: ['phone.jpg'] });
+    expect(other.copied[0]!.copy).not.toBe(twice.copied[0]!.copy);
+    expect(listProjectLibrary(workspaceRoot, slug)).toHaveLength(3);
   });
 
   it('skips a file outside where the thread works, a link, a folder and one over 480 MB', () => {

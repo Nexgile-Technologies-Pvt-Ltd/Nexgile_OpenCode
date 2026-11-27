@@ -680,6 +680,32 @@ describe('BrowserPaneManager', () => {
       expect(byId[main].agentControlActive).toBe(false)
     })
 
+    // While the agent worked, a calculator's Backspace, Escape and "-" never reached the page
+    it('the interaction lock stops the person\'s keys, never the keys the agent sends', async () => {
+      const id = manager.createForSession('sess-keys')
+      const instance = (manager as any).instances.get(id)
+      instance.lockState.active = true
+      const keyReachesPage = () => {
+        let prevented = false
+        for (const cb of instance.pageView.webContents._listeners['before-input-event'] || []) {
+          cb({ preventDefault: () => { prevented = true } }, { type: 'keyDown', key: 'Backspace' })
+        }
+        return !prevented
+      }
+      expect(keyReachesPage()).toBe(false)
+
+      const reached: boolean[] = []
+      instance.cdp.pressKey = async () => { reached.push(keyReachesPage()); return true }
+      await manager.sendKey(id, { key: 'Backspace' })
+      // A key CDP leaves to the native way
+      instance.cdp.pressKey = async () => false
+      instance.pageView.webContents.sendInputEvent = mock(() => { reached.push(keyReachesPage()) })
+      await manager.sendKey(id, { key: 'MediaPlayPause' })
+
+      expect(reached).toEqual([true, true, true])
+      expect(keyReachesPage()).toBe(false)
+    })
+
     it('Close this session ends the session, and the next call is told once', () => {
       const admin = manager.createForSession('sess-close', { browserSession: 'admin' })
       const removed: string[] = []

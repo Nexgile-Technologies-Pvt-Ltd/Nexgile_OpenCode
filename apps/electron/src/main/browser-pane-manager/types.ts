@@ -17,6 +17,13 @@ export interface AgentControlState {
 export interface AgentControlLockState {
   active: boolean
   previousResizable: boolean
+  /**
+   * Key presses the agent is sending this moment (`sendKey`): the lock keeps the person's keys off
+   * the page, not the agent's own. Electron raises before-input-event for key-downs with no text
+   * (Backspace, Escape, Tab, arrows) and for native key events, so while locked only the agent's
+   * Enter, letters and digits reached the page.
+   */
+  agentKeys?: number
 }
 
 export interface BrowserInstance {

@@ -1003,24 +1003,55 @@ export interface ThreadDeliveriesInput {
   roots?: readonly string[];
   /** THR-14: the files it takes (others are skipped), and why one is not taken. */
   accept?: { pattern: RegExp; reason: string };
+  /** The thread's session: what it already saved to the Library (`project_library_save`) is not copied again. */
+  sessionId?: string;
+}
+
+/**
+ * The copy of the thread's (or its session's) that already holds exactly this file, under any
+ * name: live, a thread saved its two screenshots with project_library_save and listed them in its
+ * report too, and the Library showed each picture twice.
+ */
+function sameContentCopy(dir: string, items: readonly LibraryItem[], file: string, size: number, owner: { threadId: string; sessionId?: string }): LibraryItem | undefined {
+  let digest: string | undefined;
+  for (const item of items) {
+    if (item.kind !== 'file' || item.origin !== 'produced') continue;
+    if (item.threadId !== owner.threadId && !(owner.sessionId && item.sessionId === owner.sessionId)) continue;
+    const copy = join(dir, item.name);
+    const current = item.versions?.[item.versions.length - 1];
+    let copySize: number;
+    try {
+      copySize = current?.size ?? lstatSync(copy).size;
+    } catch {
+      continue;
+    }
+    if (copySize !== size || !existsSync(copy)) continue;
+    digest ??= fileDigest(file);
+    if ((current?.digest ?? fileDigest(copy)) === digest) return item;
+  }
+  return undefined;
 }
 
 /**
  * THR-19: the files a thread delivered in its report (`report_to_project` `delivered`), copied into
  * the Library with the thread's id and title. The thread's next report of the same file adds a
- * new version of that copy (ART-03), and the same content again adds none. A file outside where it works, a link, or one over 480 MB is skipped, with why.
+ * new version of that copy (ART-03), and the same content again adds none. A file the thread or its
+ * session already has in the Library, byte for byte, keeps that copy (`files` names it). A file
+ * outside where it works, a link, or one over 480 MB is skipped, with why.
  */
 export function saveThreadDeliveriesToLibrary(
   workspaceRootPath: string,
   projectSlug: string,
   input: ThreadDeliveriesInput,
-): { copied: LibraryItem[]; skipped: { file: string; reason: string }[] } {
+): { copied: LibraryItem[]; files: { file: string; item: LibraryItem }[]; skipped: { file: string; reason: string }[] } {
   const where = resolve(input.where);
   const roots = (input.roots?.length ? input.roots : [input.where]).map((root) => resolve(root));
   const files = [...new Set(input.files.map((file) => resolve(where, file)))];
   const copied: LibraryItem[] = [];
+  // Each file taken, by its full path, with the copy that holds it
+  const kept: { file: string; item: LibraryItem }[] = [];
   const skipped: { file: string; reason: string }[] = [];
-  if (files.length === 0) return { copied, skipped };
+  if (files.length === 0) return { copied, files: kept, skipped };
   const { dir, library } = settled(workspaceRootPath, projectSlug);
   for (const file of files) {
     if (!roots.some((root) => inside(root, file))) {
@@ -1049,6 +1080,11 @@ export function saveThreadDeliveriesToLibrary(
       const earlier = library.items.find(
         (item) => item.origin === 'produced' && item.threadId === input.threadId && item.source === file,
       );
+      const same = earlier ? undefined : sameContentCopy(dir, library.items, file, stat.size, input);
+      if (same) {
+        kept.push({ file, item: same });
+        continue;
+      }
       const item: LibraryItem = earlier ?? {
         id: newId(),
         name: freeName(dir, copyName(file)),
@@ -1063,12 +1099,13 @@ export function saveThreadDeliveriesToLibrary(
       addVersion(workspaceRootPath, projectSlug, dir, item, file, { threadId: input.threadId });
       if (!earlier) library.items.push(item);
       copied.push(item);
+      kept.push({ file, item });
     } catch (error) {
       skipped.push({ file, reason: error instanceof Error ? error.message : String(error) });
     }
   }
   if (copied.length > 0) writeLibrary(workspaceRootPath, projectSlug, library);
-  return { copied, skipped };
+  return { copied, files: kept, skipped };
 }
 
 /** THR-14: the files a thread's report may list as screenshots, and its recordings' videos. */
@@ -1088,12 +1125,12 @@ export function saveThreadScreenshotsToLibrary(
   const accept = input.videos
     ? { pattern: VIDEO_FILES, reason: 'it is not a video' }
     : { pattern: SCREENSHOT_FILES, reason: 'it is not a picture' };
-  const { copied, skipped } = saveThreadDeliveriesToLibrary(workspaceRootPath, projectSlug, { ...input, accept });
+  const { files, skipped } = saveThreadDeliveriesToLibrary(workspaceRootPath, projectSlug, { ...input, accept });
   const dir = getProjectAssetsPath(workspaceRootPath, projectSlug);
   const where = resolve(input.where);
   const byResolved = new Map(input.files.map((file) => [resolve(where, file), file]));
   return {
-    copied: copied.map((item) => ({ file: byResolved.get(item.source ?? '') ?? item.source ?? '', copy: join(dir, item.name) })),
+    copied: files.map(({ file, item }) => ({ file: byResolved.get(file) ?? file, copy: join(dir, item.name) })),
     skipped,
   };
 }

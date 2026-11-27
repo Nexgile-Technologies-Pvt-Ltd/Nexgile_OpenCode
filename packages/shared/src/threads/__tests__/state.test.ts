@@ -76,7 +76,9 @@ describe('orderProjectChat (THR-03)', () => {
   const done = (id: string, threadId: string): ProjectChatEntry => ({ id, at, kind: 'thread_report', threadId, report: report('finished').report })
   const ids = (entries: ProjectChatEntry[]) => orderProjectChat(entries).map(e => e.id)
 
-  it('puts each card and answer under the message it answers, and each report under its card', () => {
+  // As Claude Code shows a turn: the coordinator's words, then the threads it started (a card is
+  // written mid-turn, the words when the turn ends, so the words used to show under the card)
+  it('puts each answer, then each card, under the message it answers, and each report under its card', () => {
     expect(ids([
       msg('m1'),
       msg('m2'),
@@ -84,7 +86,43 @@ describe('orderProjectChat (THR-03)', () => {
       answer('a2', 'm2'),
       done('r1', 'thr_1'),
       answer('a1', 'm1'),
-    ])).toEqual(['m1', 'c1', 'r1', 'a1', 'm2', 'a2'])
+    ])).toEqual(['m1', 'a1', 'c1', 'r1', 'm2', 'a2'])
+  })
+
+  it('keeps the words and the threads of one message each in the order they were written', () => {
+    expect(ids([
+      msg('m1'),
+      card('c1', 'thr_1', 'm1'),
+      card('c2', 'thr_2', 'm1'),
+      answer('a1', 'm1'),
+      answer('a1b', 'm1'),
+    ])).toEqual(['m1', 'a1', 'a1b', 'c1', 'c2'])
+  })
+
+  // Live, "Logic and interface start next" (written after the first report) showed at the end,
+  // under every later report, and read as news once all four threads had finished
+  it('shows what the coordinator wrote about a thread after its report, while that group is the latest', () => {
+    const about = (id: string, threadId: string): ProjectChatEntry => ({ id, at, kind: 'coordinator_message', text: id, aboutThread: threadId })
+    expect(ids([
+      msg('m1'),
+      card('c1', 'thr_1', 'm1'),
+      card('c2', 'thr_2', 'm1'),
+      answer('a1', 'm1'),
+      done('r1', 'thr_1'),
+      about('p1', 'thr_1'),
+      done('r2', 'thr_2'),
+      about('p2', 'thr_2'),
+    ])).toEqual(['m1', 'a1', 'c1', 'r1', 'p1', 'c2', 'r2', 'p2'])
+    // Once the person wrote again, it stays at the end, where it is seen
+    expect(ids([
+      msg('m1'),
+      card('c1', 'thr_1', 'm1'),
+      msg('m2'),
+      done('r1', 'thr_1'),
+      about('p1', 'thr_1'),
+    ])).toEqual(['m1', 'c1', 'r1', 'm2', 'p1'])
+    // A thread with no card in the chat: as written
+    expect(ids([msg('m1'), about('p9', 'thr_9')])).toEqual(['m1', 'p9'])
   })
 
   it('leaves entries whose message is gone where they were written', () => {

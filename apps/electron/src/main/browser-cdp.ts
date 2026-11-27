@@ -142,10 +142,39 @@ const NAMED_KEYS: Record<string, CdpKeyDefinition> = {
   end: { key: 'End', code: 'End', keyCode: 35 },
   pageup: { key: 'PageUp', code: 'PageUp', keyCode: 33 },
   pagedown: { key: 'PageDown', code: 'PageDown', keyCode: 34 },
+  // Electron accelerator names of two symbols; models also write them ("key Minus")
+  plus: { key: '+', code: 'Equal', keyCode: 187, text: '+' },
+  minus: { key: '-', code: 'Minus', keyCode: 189, text: '-' },
+}
+
+/**
+ * The other printable characters, on a US layout (Puppeteer's), sent with their text like letters
+ * and digits. They used to go the native way, where nothing typed them and the interaction lock
+ * dropped them: a calculator's "-", "+", "*" and "/" never reached the page.
+ */
+const SYMBOL_KEYS: Record<string, { code: string; keyCode: number }> = {
+  '-': { code: 'Minus', keyCode: 189 }, '_': { code: 'Minus', keyCode: 189 },
+  '=': { code: 'Equal', keyCode: 187 }, '+': { code: 'Equal', keyCode: 187 },
+  '[': { code: 'BracketLeft', keyCode: 219 }, '{': { code: 'BracketLeft', keyCode: 219 },
+  ']': { code: 'BracketRight', keyCode: 221 }, '}': { code: 'BracketRight', keyCode: 221 },
+  '\\': { code: 'Backslash', keyCode: 220 }, '|': { code: 'Backslash', keyCode: 220 },
+  ';': { code: 'Semicolon', keyCode: 186 }, ':': { code: 'Semicolon', keyCode: 186 },
+  "'": { code: 'Quote', keyCode: 222 }, '"': { code: 'Quote', keyCode: 222 },
+  ',': { code: 'Comma', keyCode: 188 }, '<': { code: 'Comma', keyCode: 188 },
+  '.': { code: 'Period', keyCode: 190 }, '>': { code: 'Period', keyCode: 190 },
+  '/': { code: 'Slash', keyCode: 191 }, '?': { code: 'Slash', keyCode: 191 },
+  '`': { code: 'Backquote', keyCode: 192 }, '~': { code: 'Backquote', keyCode: 192 },
+  '!': { code: 'Digit1', keyCode: 49 }, '@': { code: 'Digit2', keyCode: 50 },
+  '#': { code: 'Digit3', keyCode: 51 }, '$': { code: 'Digit4', keyCode: 52 },
+  '%': { code: 'Digit5', keyCode: 53 }, '^': { code: 'Digit6', keyCode: 54 },
+  '&': { code: 'Digit7', keyCode: 55 }, '*': { code: 'Digit8', keyCode: 56 },
+  '(': { code: 'Digit9', keyCode: 57 }, ')': { code: 'Digit0', keyCode: 48 },
 }
 
 /** CDP key fields for a key name agents send (Electron accelerator names included); null = unknown. */
 export function resolveCdpKey(name: string, shift = false): CdpKeyDefinition | null {
+  const symbol = SYMBOL_KEYS[name]
+  if (symbol) return { key: name, ...symbol, text: name }
   const trimmed = name.trim()
   if (/^[a-z]$/i.test(trimmed)) {
     const upper = trimmed.toUpperCase()

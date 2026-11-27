@@ -2271,9 +2271,10 @@ export class ThreadRunner {
       const where = roots[0] ?? root
       const out: ThreadReport = { ...report }
       if (report.screenshots?.length) {
-        const { copied, skipped } = saveThreadScreenshotsToLibrary(root, config.slug, { threadId, threadTitle: thread.title, where, roots, files: report.screenshots })
+        const { copied, skipped } = saveThreadScreenshotsToLibrary(root, config.slug, { threadId, threadTitle: thread.title, where, roots, files: report.screenshots, ...(thread.sessionId ? { sessionId: thread.sessionId } : {}) })
         for (const s of skipped) this.host.log?.warn(`[threads] ${config.slug}: thread ${threadId} screenshot ${s.file} not kept: ${s.reason}`)
-        out.screenshots = report.screenshots.map(file => copied.find(c => c.file === file)?.copy ?? file)
+        // Two screenshots with the same picture are one copy, shown once
+        out.screenshots = [...new Set(report.screenshots.map(file => copied.find(c => c.file === file)?.copy ?? file))]
       }
       if (out.recordings?.length) {
         const videos = out.recordings.flatMap(r => (r.video ? [r.video] : []))
@@ -3712,13 +3713,14 @@ export class ThreadRunner {
         ? (thread.workDir ?? thread.worktree)
         : expandPath((thread.folder || config.workingDirectory || '').trim())
       if (!where || where === 'none') return []
-      const { copied, skipped } = saveThreadDeliveriesToLibrary(root, config.slug, { threadId, threadTitle: thread.title, where, files })
+      const { copied, files: kept, skipped } = saveThreadDeliveriesToLibrary(root, config.slug, { threadId, threadTitle: thread.title, where, files, ...(thread.sessionId ? { sessionId: thread.sessionId } : {}) })
       for (const s of skipped) this.host.log?.warn(`[threads] ${config.slug}: thread ${threadId} delivered ${s.file}, not copied into the Library: ${s.reason}`)
       if (copied.length) this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} delivered ${copied.length} file(s) into the Library`)
-      // Each copy by the delivered path it came from, as the report wrote it.
+      // Each copy by the delivered path it came from, as the report wrote it (a file the thread had
+      // already saved to the Library keeps that copy).
       const byResolved = new Map(files.map(file => [resolvePath(where, file), file]))
-      return copied.flatMap(item => {
-        const file = byResolved.get(item.source ?? '')
+      return kept.flatMap(({ file: full, item }) => {
+        const file = byResolved.get(full)
         const version = item.versions?.at(-1)?.n
         return file ? [{ file, libraryId: item.id, ...(version ? { version } : {}) }] : []
       })

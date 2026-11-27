@@ -45,6 +45,13 @@ describe('Done when lines', () => {
     expect(doneWhenChangedNote([])).toContain('removed')
   })
 
+  // A report said its server was "left running", the app stopped it at the report, and the
+  // coordinator linked the dead address
+  it('tells every thread its dev servers stop when it reports', () => {
+    expect(threadReportRules()).toContain('are stopped when you report')
+    expect(threadReportRules()).toContain('never write that one is left running')
+  })
+
   it('tells a thread with lines that a separate check reads its work, only when Verify is on', () => {
     expect(threadReportRules(['npm test passes'], true)).toContain('a separate check reads your changes')
     expect(threadReportRules(['npm test passes'], false)).not.toContain('a separate check')

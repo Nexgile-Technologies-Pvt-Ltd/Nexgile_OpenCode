@@ -215,8 +215,9 @@ describe('A plan for a big ask', () => {
     expect(plan).toMatchObject({ summary: 'Items feature, end to end', replyTo: message.id })
     expect(plan!.threads.find(t => t.key === 'docs')).toMatchObject({ waitsFor: ['api', 'ui'] })
     expect(plan!.threads[0]).toMatchObject({ doneWhen: ['GET /items returns 200'] })
-    // The plan, its card and the threads it starts sit under the person's message.
-    expect(orderProjectChat(chat(project.slug)).map(e => e.kind).slice(0, 2)).toEqual(['user_message', 'thread_card'])
+    // The plan, its card and the threads it starts sit under the person's message, after the
+    // coordinator's words (as Claude Code shows a turn: its words, then the threads it started).
+    expect(orderProjectChat(chat(project.slug)).map(e => e.kind).slice(0, 3)).toEqual(['user_message', 'coordinator_message', 'thread_card'])
   })
 
   it('Start starts the plan as the person edited it, once, each thread waiting for its own', async () => {
