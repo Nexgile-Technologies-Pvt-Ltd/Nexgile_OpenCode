@@ -13,12 +13,17 @@
  * - In edit mode the element under the pointer gets the Coding Agent's teal box; a click picks it,
  *   and words selected in the page pick the element they are in (with the words). Links and buttons
  *   do nothing while picking. Escape says `{ cancel: true }`.
- * - As the page scrolls, the picked element's new box is said (`{ moved: rect }`), so the card
- *   follows it.
- * - A pick says `{ picked: { tag, text, occurrence, words?, rect } }`: the element's tag, its text
- *   (white space squeezed, at most 300 characters), which element of that tag with that text it is
- *   in the document, and its box in the frame's view. The server finds the same element in the
- *   version's HTML by these (`locateSelection` with a page locator) and holds the agent's edits to it.
+ * - `{ mode: 'comment' }` is the Coding Agent's comment mode (AR-9): the element under the pointer
+ *   gets the same teal box, a click picks it (never words: a drag is an area), a drag over the page
+ *   picks a region (`{ region: rect }`), and the page's own clicks, links and forms do nothing. The
+ *   part picked stays boxed until the viewer says `{ clear: true }`.
+ * - As the page scrolls, the picked element's (or region's) new box is said (`{ moved: rect }`), so
+ *   the card follows it.
+ * - A pick says `{ picked: { tag, text, occurrence, selector, words?, rect } }`: the element's tag,
+ *   its text (white space squeezed, at most 300 characters), which element of that tag with that
+ *   text it is in the document, a short CSS path to it, and its box in the frame's view. The server
+ *   finds the same element in the version's HTML by these (`locateSelection` with a page locator)
+ *   and holds the agent's edits to it.
  *
  * Browser-safe and pure (the script is a string).
  */
@@ -38,12 +43,15 @@ const SCRIPT_BODY = `(function () {
   var mode = 'off';
   var marker = null;
   var chosen = null;
+  var region = null;
+  var dragging = null;
+  function picking() { return mode === 'edit' || mode === 'comment'; }
   function dark() {
     try { return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (e) { return false; }
   }
   function squeeze(text) { return String(text || '').replace(/\\s+/g, ' ').trim(); }
   function send(message) { message.type = TYPE; try { parent.postMessage(message, '*'); } catch (e) {} }
-  function mark(element) {
+  function markBox(rect) {
     if (!marker) {
       marker = document.createElement('div');
       marker.setAttribute('data-nexgile-pick-marker', '');
@@ -51,14 +59,15 @@ const SCRIPT_BODY = `(function () {
     var teal = dark() ? '#03d6c6' : '#017a71';
     marker.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;box-sizing:border-box;margin:0;padding:0;' +
       'border-radius:4px;border:2px solid ' + teal + ';background:' + (dark() ? 'rgba(3,214,198,0.14)' : 'rgba(1,122,113,0.1)');
-    var rect = element.getBoundingClientRect();
     marker.style.left = rect.left + 'px';
     marker.style.top = rect.top + 'px';
     marker.style.width = Math.max(1, rect.width) + 'px';
     marker.style.height = Math.max(1, rect.height) + 'px';
     if (!marker.parentNode && document.documentElement) document.documentElement.appendChild(marker);
   }
+  function mark(element) { markBox(element.getBoundingClientRect()); }
   function unmark() { if (marker && marker.parentNode) marker.parentNode.removeChild(marker); }
+  function drop() { chosen = null; region = null; dragging = null; unmark(); }
   function elementOf(node) {
     while (node && node.nodeType !== 1) node = node.parentNode;
     if (!node || node === document.documentElement || node === document.body || node === marker || node === document.head) return null;
@@ -73,50 +82,119 @@ const SCRIPT_BODY = `(function () {
     }
     return n;
   }
+  function selectorOf(element) {
+    var steps = [];
+    for (var node = element; node && node.nodeType === 1 && node !== document.documentElement && steps.length < 8; node = node.parentElement) {
+      var tag = node.nodeName.toLowerCase();
+      var id = node.getAttribute('id');
+      if (id && /^[A-Za-z][A-Za-z0-9_-]{0,60}$/.test(id)) { steps.unshift(tag + '#' + id); break; }
+      var parent = node.parentElement;
+      var same = 0;
+      var at = 0;
+      if (parent) {
+        for (var i = 0; i < parent.children.length; i++) {
+          if (parent.children[i].nodeName === node.nodeName) { same++; if (parent.children[i] === node) at = same; }
+        }
+      }
+      steps.unshift(same > 1 ? tag + ':nth-of-type(' + at + ')' : tag);
+    }
+    return steps.join(' > ').slice(0, 500);
+  }
+  function viewBox(rect) { return { x: rect.left, y: rect.top, width: rect.width, height: rect.height }; }
   function pick(element, words) {
     var tag = element.nodeName.toLowerCase();
-    var text = squeeze(element.textContent).slice(0, MAX);
+    var text = element.nodeName === 'IMG' ? squeeze(element.getAttribute('alt')).slice(0, MAX) : squeeze(element.textContent).slice(0, MAX);
     var rect = element.getBoundingClientRect();
     chosen = element;
+    region = null;
     mark(element);
-    var picked = { tag: tag, text: text, occurrence: occurrenceOf(element, tag, text), rect: { x: rect.left, y: rect.top, width: rect.width, height: rect.height } };
+    var picked = { tag: tag, text: text, occurrence: occurrenceOf(element, tag, text), selector: selectorOf(element), rect: viewBox(rect) };
     if (words) picked.words = words;
     send({ picked: picked });
   }
+  // A region in the document's pixels, from where a drag started to where the pointer is
+  function regionTo(start, event) {
+    var x = event.clientX + window.scrollX;
+    var y = event.clientY + window.scrollY;
+    return { x: Math.min(start.x, x), y: Math.min(start.y, y), width: Math.abs(x - start.x), height: Math.abs(y - start.y) };
+  }
+  function regionInView(r) { return { left: r.x - window.scrollX, top: r.y - window.scrollY, width: r.width, height: r.height }; }
   addEventListener('message', function (event) {
     if (event.source !== parent || !event.data || event.data.type !== TYPE) return;
-    if (event.data.mode === 'edit' || event.data.mode === 'off') {
-      mode = event.data.mode;
-      if (mode === 'off') { chosen = null; unmark(); }
+    var next = event.data.mode;
+    if (next === 'edit' || next === 'comment' || next === 'off') {
+      if (next !== mode) drop();
+      mode = next;
     }
-    if (event.data.clear) { chosen = null; unmark(); }
+    if (event.data.clear) drop();
   });
+  addEventListener('mousedown', function (event) {
+    if (mode !== 'comment' || event.button !== 0) return;
+    // Comment mode: a click picks an element, a drag an area; the page gets neither, nor selects words
+    event.preventDefault();
+    event.stopPropagation();
+    dragging = { x: event.clientX + window.scrollX, y: event.clientY + window.scrollY, target: event.target, moved: false };
+  }, true);
   addEventListener('mousemove', function (event) {
-    if (mode !== 'edit' || chosen) return;
+    if (!picking()) return;
+    if (dragging) {
+      if (Math.abs(event.clientX + window.scrollX - dragging.x) > 6 || Math.abs(event.clientY + window.scrollY - dragging.y) > 6) dragging.moved = true;
+      if (dragging.moved) markBox(regionInView(regionTo(dragging, event)));
+      event.preventDefault();
+      return;
+    }
+    // While the card stands beside a part, that part stays boxed
+    if (chosen || region) return;
     var element = elementOf(event.target);
     if (element) mark(element); else unmark();
   }, true);
-  document.addEventListener('mouseleave', function () { if (!chosen) unmark(); });
+  document.addEventListener('mouseleave', function () { if (!chosen && !region && !dragging) unmark(); });
   addEventListener('mouseup', function (event) {
-    if (mode !== 'edit' || event.button !== 0) return;
+    if (!picking() || event.button !== 0) return;
+    if (mode === 'comment') {
+      var from = dragging;
+      dragging = null;
+      if (!from) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (from.moved) {
+        region = regionTo(from, event);
+        chosen = null;
+        var inView = regionInView(region);
+        markBox(inView);
+        send({ region: viewBox(inView) });
+        return;
+      }
+      var element = elementOf(from.target);
+      if (element) pick(element, '');
+      return;
+    }
     var selection = window.getSelection ? window.getSelection() : null;
     var words = selection && !selection.isCollapsed ? squeeze(selection.toString()).slice(0, 4000) : '';
-    var element = words && selection.rangeCount ? elementOf(selection.getRangeAt(0).commonAncestorContainer) : elementOf(event.target);
-    if (element) pick(element, words);
+    var target = words && selection.rangeCount ? elementOf(selection.getRangeAt(0).commonAncestorContainer) : elementOf(event.target);
+    if (target) pick(target, words);
   }, true);
-  addEventListener('click', function (event) {
-    if (mode !== 'edit') return;
+  function swallow(event) {
+    if (!picking()) return;
     event.preventDefault();
     event.stopPropagation();
-  }, true);
+  }
+  addEventListener('click', swallow, true);
+  addEventListener('auxclick', function (event) { if (mode === 'comment') swallow(event); }, true);
+  addEventListener('dblclick', function (event) { if (mode === 'comment') swallow(event); }, true);
+  addEventListener('submit', swallow, true);
   addEventListener('keydown', function (event) {
-    if (mode === 'edit' && event.key === 'Escape') { chosen = null; unmark(); send({ cancel: true }); }
+    if (picking() && event.key === 'Escape') { drop(); send({ cancel: true }); }
   }, true);
   function follow() {
-    if (!chosen) return;
-    mark(chosen);
-    var rect = chosen.getBoundingClientRect();
-    send({ moved: { x: rect.left, y: rect.top, width: rect.width, height: rect.height } });
+    if (chosen) {
+      mark(chosen);
+      send({ moved: viewBox(chosen.getBoundingClientRect()) });
+    } else if (region) {
+      var inView = regionInView(region);
+      markBox(inView);
+      send({ moved: viewBox(inView) });
+    }
   }
   addEventListener('scroll', follow, true);
   addEventListener('resize', follow);
@@ -134,9 +212,14 @@ export interface PagePick {
   tag: string
   text: string
   occurrence: number
+  /** A short CSS path to the element (comment mode keeps it with the comment). */
+  selector?: string
   words?: string
-  rect: { x: number; y: number; width: number; height: number }
+  rect: PageRect
 }
+
+/** A box in the frame's view, in its pixels. */
+export interface PageRect { x: number; y: number; width: number; height: number }
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 
@@ -149,11 +232,21 @@ export function parsePagePick(value: unknown): PagePick | null {
   const rect = v.rect as Record<string, unknown> | undefined
   if (!rect || !finite(rect.x) || !finite(rect.y) || !finite(rect.width) || !finite(rect.height)) return null
   const words = typeof v.words === 'string' && v.words.trim() ? v.words.trim().slice(0, 4000) : undefined
+  const selector = typeof v.selector === 'string' && v.selector.trim() ? v.selector.trim().slice(0, 500) : undefined
   return {
     tag: v.tag,
     text: v.text,
     occurrence: v.occurrence,
+    ...(selector ? { selector } : {}),
     ...(words ? { words } : {}),
     rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
   }
+}
+
+/** A box the frame said (a region picked, or where the picked part moved to), checked. */
+export function parsePageRect(value: unknown): PageRect | null {
+  if (typeof value !== 'object' || value === null) return null
+  const v = value as Record<string, unknown>
+  if (!finite(v.x) || !finite(v.y) || !finite(v.width) || !finite(v.height) || v.width < 0 || v.height < 0) return null
+  return { x: v.x, y: v.y, width: v.width, height: v.height }
 }

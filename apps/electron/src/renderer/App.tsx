@@ -2548,6 +2548,8 @@ function FilePreviewRenderer({
           error={state.error}
           onOpenExternal={onOpenExternal}
           theme={theme}
+          // Comments on the page go to the focused chat, or a new one (as Markdown Review's)
+          onSendToAgent={onSendReviewMessage}
         />
       )
 

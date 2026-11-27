@@ -1,11 +1,11 @@
 /**
  * Comments on artifacts (ART-40, #273), in the viewer and the side panel.
  *
- * **Comments** in the header turns comment mode on. Then the person points at what is wrong:
- * selects text in a doc or code; clicks a slide, a range of cells or a design frame; clicks an
- * element or drags a region of a page, a drawing, a board or a dashboard (over a layer that
- * catches the pointer, since a page is drawn in its own frame). A card asks for the comment, in
- * the Nexgile Coding Agent's look (the person's initial, the field, what it is on): the round
+ * **Comment** in the header turns comment mode on, as the Nexgile Coding Agent's (AR-9): the part
+ * under the pointer is boxed in teal, a click picks it and a drag picks an area, and the creation's
+ * own clicks do nothing meanwhile (a page or an app through its frame's pick script, anything else
+ * in the viewer). A card beside what was picked asks for the comment, in the Coding Agent's look
+ * (the person's initial, the field, what it is on: `<p> “its words”`, "A region, 300 × 120"): the round
  * **Send now** sends it at once, **Add to the review** keeps it for **Send the review**, which sends
  * the held ones together as one message (`artifacts:addComment` / `artifacts:sendComments`), to
  * whoever may change the artifact.
@@ -19,7 +19,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ArrowUp, Check, ChevronDown, Eye, EyeOff, List, ListFilter, MessageCircle, MessageSquarePlus, Send, Trash2, X } from 'lucide-react'
+import { ArrowUp, Check, ChevronDown, Eye, EyeOff, List, ListFilter, MessageCircle, Send, Trash2, X } from 'lucide-react'
 import type { ArtifactChangedEvent, ArtifactCommentRect, ArtifactCommentTarget, ArtifactConfig } from '@nexgile/core/types'
 import { commentTargetLabel, type ArtifactCommentsSent } from '@nexgile/shared/artifacts/comments'
 import { Button, IconButton } from '@/components/ui/button'
@@ -32,11 +32,12 @@ import {
 import { cn } from '@/lib/utils'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
-import { readPartSelection, readTextSelection, textRoot } from './artifact-selection-dom'
+import { PAGE_PICK_MESSAGE, parsePagePick, parsePageRect, type PageRect } from '@nexgile/shared/artifacts/page-pick'
+import { getDismissibleLayerBridge } from '@/lib/dismissible-layer-bridge'
 import {
   DRAG_THRESHOLD,
   boxFrom,
-  commentNeedsLayer,
+  commentInFrame,
   commentRows,
   commentStatusLabel,
   cssPath,
@@ -121,7 +122,6 @@ export interface CommentSplitTestIds {
   count: string
   options: string
   showAll: string
-  whole: string
 }
 
 export const APP_COMMENT_SPLIT_IDS: CommentSplitTestIds = {
@@ -129,18 +129,17 @@ export const APP_COMMENT_SPLIT_IDS: CommentSplitTestIds = {
   count: 'artifact-comments-count',
   options: 'artifact-comments-options',
   showAll: 'artifact-comments-show-all',
-  whole: 'artifact-comment-whole',
 }
 
 /**
  * **Comment** and its ⌄, as the Nexgile Coding Agent's (one control in the app and the browser
  * view): Comment turns comment mode on and off and carries the open comments' count; the ⌄ holds
- * **Show all comments** and **Comment on all of it**. `label` off (a narrow bar) keeps the icon
+ * only **Show all comments**. `label` off (a narrow bar) keeps the icon
  * and the count. `crowded` does the same in a bar whose room changes (the app's title row): classes
  * that, by its container queries, give Comment the narrow padding and take its label out of sight,
  * the label still naming it.
  */
-export function CommentSplit({ active, count, listOpen, disabled, label = true, crowded, onToggle, onToggleList, onWhole, ids }: {
+export function CommentSplit({ active, count, listOpen, disabled, label = true, crowded, onToggle, onToggleList, ids }: {
   active: boolean
   count: number
   listOpen: boolean
@@ -149,7 +148,6 @@ export function CommentSplit({ active, count, listOpen, disabled, label = true, 
   crowded?: { toggle: string; label: string }
   onToggle: () => void
   onToggleList: () => void
-  onWhole: () => void
   ids: CommentSplitTestIds
 }) {
   const { t } = useTranslation()
@@ -203,10 +201,6 @@ export function CommentSplit({ active, count, listOpen, disabled, label = true, 
             <List />
             <span className="flex-1">{t('artifacts.browser.showAllComments')}</span>
             {active && listOpen && <Check className="size-4 text-accent" aria-hidden />}
-          </StyledDropdownMenuItem>
-          <StyledDropdownMenuItem onSelect={onWhole} data-testid={ids.whole}>
-            <MessageSquarePlus />
-            {t('artifacts.comments.whole')}
           </StyledDropdownMenuItem>
         </StyledDropdownMenuContent>
       </DropdownMenu>
@@ -273,13 +267,15 @@ export function ArtifactCommentPins({ artifact, shown, contentRef, focused, onFo
 
 interface Pick {
   target: ArtifactCommentTarget
-  at?: ArtifactCommentRect & { viewWidth: number }
-  /** Where the box opens, in the bounds' pixels. */
-  box: { top: number; left: number }
+  /** The element's tag, for the card's `<p> “…”` */
+  tag?: string
+  /** The part picked, in the content's own pixels (scrolled parts included): its box, the card's place, the pin */
+  at: ArtifactCommentRect
 }
 
 const COMPOSER_WIDTH = 330
-const INTERACTIVE = 'button, a, input, select, textarea, [role="button"], [role="tab"], [contenteditable="true"]'
+const COMPOSER_HEIGHT = 160
+const PIN = '[data-testid="artifact-comment-pin"]'
 
 /** A point in the content's own pixels (scrolled parts included). */
 function contentPoint(root: HTMLElement, clientX: number, clientY: number): { x: number; y: number } {
@@ -287,7 +283,59 @@ function contentPoint(root: HTMLElement, clientX: number, clientY: number): { x:
   return { x: clientX - rect.left + root.scrollLeft, y: clientY - rect.top + root.scrollTop }
 }
 
-export function ArtifactCommentCapture({ workspaceId, artifact, version, contentRef, boundsRef, besideSessionId, wholeRequest }: {
+/** An element's box in the content's own pixels. */
+function contentBox(root: HTMLElement, rect: DOMRect | { left: number; top: number; width: number; height: number }): ArtifactCommentRect {
+  const a = contentPoint(root, rect.left, rect.top)
+  return { x: Math.round(a.x), y: Math.round(a.y), width: Math.round(rect.width), height: Math.round(rect.height) }
+}
+
+/**
+ * Where the card stands beside a box (both in the bounds' pixels), as the Coding Agent's: right of
+ * it, else left of it, else under or over it; always inside.
+ */
+export function placeBeside(
+  box: { left: number; top: number; width: number; height: number },
+  room: { width: number; height: number },
+  card: { width: number; height: number } = { width: COMPOSER_WIDTH, height: COMPOSER_HEIGHT },
+): { left: number; top: number } {
+  const width = Math.min(card.width, room.width - 16)
+  const right = box.left + box.width
+  const bottom = box.top + box.height
+  let x = right + 10
+  let y = box.top
+  if (x + width > room.width - 8) x = box.left - width - 10
+  if (x < 8) {
+    x = Math.min(Math.max(8, box.left), room.width - width - 8)
+    y = bottom + 8 + card.height <= room.height - 8 ? bottom + 8 : box.top - card.height - 8
+  }
+  y = Math.max(8, Math.min(y, room.height - card.height - 8))
+  return { left: Math.round(Math.max(8, x)), top: Math.round(y) }
+}
+
+/** The pick script's message to every page frame drawn in `root` (`page-pick.ts`). */
+function tellFrames(root: HTMLElement | null, message: Record<string, unknown>): void {
+  if (!root) return
+  for (const frame of Array.from(root.querySelectorAll('iframe'))) {
+    try { frame.contentWindow?.postMessage({ type: PAGE_PICK_MESSAGE, ...message }, '*') } catch { /* a frame going away */ }
+  }
+}
+
+/** The element a pointer event is on, inside `root` (never `root` itself, a pin or the app's own parts). */
+function pickableAt(root: HTMLElement, target: EventTarget | null): Element | null {
+  const node = target as Node | null
+  const element = node && node.nodeType === 1 ? (node as Element) : node?.parentElement ?? null
+  if (!element || element === root || !root.contains(element) || element.closest(PIN)) return null
+  return element
+}
+
+/**
+ * Comment mode, as the Nexgile Coding Agent's (AR-9): the part under the pointer is boxed in teal, a
+ * click picks it (the card says `<p> “its words”`), a drag picks an area ("A region, 300 × 120"),
+ * and the creation's own clicks do nothing meanwhile. A page or an app is drawn in its own frame, so
+ * there its pick script does the pointing (`{ mode: 'comment' }`); anything else is drawn here. The
+ * card stands beside what was picked, which stays boxed until the card closes.
+ */
+export function ArtifactCommentCapture({ workspaceId, artifact, version, contentRef, boundsRef, besideSessionId, focused, onFocus }: {
   workspaceId: string
   artifact: ArtifactConfig
   /** The version shown: comments are made on it. */
@@ -295,179 +343,200 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
   contentRef: React.RefObject<HTMLElement | null>
   boundsRef: React.RefObject<HTMLElement | null>
   besideSessionId?: string
-  /** Bumped by the list's "Comment on the whole artifact" */
-  wholeRequest: number
+  /** The comment whose pin (or row in All comments) was chosen: its card stands beside it */
+  focused: string | null
+  onFocus: (id: string | null) => void
 }) {
   const { t } = useTranslation()
   const sentToast = useSentToast()
   const [pick, setPick] = React.useState<Pick | null>(null)
+  const [hover, setHover] = React.useState<ArtifactCommentRect | null>(null)
   const [text, setText] = React.useState('')
   const [busy, setBusy] = React.useState(false)
-  const layer = commentNeedsLayer(artifact.type)
+  // Redraws the boxes and the card as the content scrolls or changes size
+  const [, setTick] = React.useState(0)
+  const inFrame = commentInFrame(artifact.type)
   const pickRef = React.useRef(pick)
   pickRef.current = pick
-
-  const boxAt = React.useCallback((clientX: number, clientY: number) => {
-    const bounds = boundsRef.current?.getBoundingClientRect()
-    if (!bounds) return { top: 8, left: 8 }
-    const left = Math.max(8, Math.min(clientX - bounds.left, bounds.width - COMPOSER_WIDTH - 8))
-    const below = clientY - bounds.top + 14
-    const top = below + 170 > bounds.height ? Math.max(8, clientY - bounds.top - 180) : below
-    return { top, left }
-  }, [boundsRef])
+  const actions = useCommentActions(workspaceId, artifact.id, besideSessionId)
+  const focusedRow = focused ? commentRows(artifact, version).find(row => row.comment.id === focused) ?? null : null
+  const onFocusRef = React.useRef(onFocus)
+  onFocusRef.current = onFocus
+  // Something picked on the creation: a pin's card gives way to the new comment's
+  React.useEffect(() => {
+    if (pick) onFocusRef.current(null)
+  }, [pick])
 
   const viewWidth = () => contentRef.current?.clientWidth ?? 0
 
-  // A doc, code, deck, sheet or design: what the person selected or clicked, read after the
-  // renderer answered the click. In text, a second click soon after (a double click selecting a
-  // word) replaces the first, so a word selected that way is not first taken for a point.
-  React.useEffect(() => {
-    if (layer) return
-    const root = contentRef.current
-    if (!root) return
-    const text = artifact.type === 'doc' || artifact.type === 'code'
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const onDown = () => clearTimeout(timer)
-    const onUp = (e: PointerEvent) => {
-      if (pickRef.current || e.button !== 0) return
-      const el = e.target as Element | null
-      if (el?.closest(INTERACTIVE) && !el.closest('[data-sheet-range]')) return
-      const { clientX, clientY } = e
-      clearTimeout(timer)
-      timer = setTimeout(() => {
-        const content = contentRef.current
-        if (!content || pickRef.current) return
-        const selected = readTextSelection(textRoot(content))
-        if (selected) {
-          // The last line of the selection (a selection can start at the end of the block before it)
-          const lines = Array.from(selected.range.getClientRects()).filter(r => r.width > 0 && r.height > 0)
-          const rect = lines.at(-1) ?? selected.range.getBoundingClientRect()
-          const a = contentPoint(content, rect.left, rect.top)
-          setPick({
-            target: { kind: 'part', selection: selected.selection },
-            at: { x: a.x, y: a.y, width: rect.width, height: rect.height, viewWidth: viewWidth() },
-            box: boxAt(rect.left, rect.bottom),
-          })
-          return
-        }
-        const point = contentPoint(content, clientX, clientY)
-        const part = readPartSelection(artifact.type, content)
-        setPick({
-          target: part ? { kind: 'part', selection: part } : { kind: 'region' },
-          at: { x: point.x, y: point.y, width: 0, height: 0, viewWidth: viewWidth() },
-          box: boxAt(clientX, clientY),
-        })
-      }, text ? 280 : 60)
-    }
-    root.addEventListener('pointerdown', onDown)
-    root.addEventListener('pointerup', onUp)
-    return () => {
-      clearTimeout(timer)
-      root.removeEventListener('pointerdown', onDown)
-      root.removeEventListener('pointerup', onUp)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layer, contentRef, artifact.type, boxAt])
-
-  // A page, drawing, board or dashboard: a layer over the content catches a click or a drag
-  const [layerBox, setLayerBox] = React.useState<{ top: number; left: number; width: number; height: number } | null>(null)
-  React.useLayoutEffect(() => {
-    if (!layer) return
-    let observer: ResizeObserver | undefined
-    let frame = 0
-    const attach = () => {
-      const root = contentRef.current
-      const bounds = boundsRef.current
-      // The bounds are an ancestor: when comment mode mounts them anew with this layer, React sets
-      // their ref only after this effect ran, so look again on the next frame (the layer never
-      // showed in the side panel, so a dashboard or page could not be commented on).
-      if (!root || !bounds) {
-        frame = requestAnimationFrame(attach)
-        return
-      }
-      const update = () => {
-        const r = root.getBoundingClientRect()
-        const b = bounds.getBoundingClientRect()
-        setLayerBox({ top: r.top - b.top, left: r.left - b.left, width: r.width, height: r.height })
-      }
-      update()
-      observer = new ResizeObserver(update)
-      observer.observe(root)
-      observer.observe(bounds)
-    }
-    attach()
-    return () => {
-      cancelAnimationFrame(frame)
-      observer?.disconnect()
-    }
-  }, [layer, contentRef, boundsRef])
-
-  const drag = React.useRef<{ start: { x: number; y: number }; client: { x: number; y: number } } | null>(null)
-  const [dragBox, setDragBox] = React.useState<ArtifactCommentRect | null>(null)
-  const layerRef = React.useRef<HTMLDivElement>(null)
-
-  const onLayerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    const root = contentRef.current
-    if (!root || e.button !== 0 || pick) return
-    e.currentTarget.setPointerCapture(e.pointerId)
-    drag.current = { start: contentPoint(root, e.clientX, e.clientY), client: { x: e.clientX, y: e.clientY } }
-  }
-  const onLayerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const root = contentRef.current
-    if (!root || !drag.current) return
-    const now = contentPoint(root, e.clientX, e.clientY)
-    const box = boxFrom(drag.current.start, now)
-    setDragBox(box.width > DRAG_THRESHOLD || box.height > DRAG_THRESHOLD ? box : null)
-  }
-  const onLayerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    const root = contentRef.current
-    const started = drag.current
-    drag.current = null
-    setDragBox(null)
-    if (!root || !started) return
-    const end = contentPoint(root, e.clientX, e.clientY)
-    const box = boxFrom(started.start, end)
-    if (box.width > DRAG_THRESHOLD || box.height > DRAG_THRESHOLD) {
-      setPick({ target: { kind: 'region' }, at: { ...box, viewWidth: viewWidth() }, box: boxAt(Math.min(started.client.x, e.clientX), Math.max(started.client.y, e.clientY)) })
-      return
-    }
-    // A click: the element under it, when the drawing is in this page (a page's frame is its own: a point there)
-    const overlay = layerRef.current
-    if (overlay) overlay.style.pointerEvents = 'none'
-    const under = document.elementFromPoint(e.clientX, e.clientY)
-    if (overlay) overlay.style.pointerEvents = ''
-    const inside = under && under !== root && root.contains(under) && under.tagName !== 'IFRAME' ? under : null
-    if (inside) {
-      const rect = inside.getBoundingClientRect()
-      const a = contentPoint(root, rect.left, rect.top)
-      setPick({
-        target: { kind: 'element', selector: cssPath(inside, root), text: (inside.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 300) },
-        at: { x: a.x, y: a.y, width: Math.min(rect.width, root.clientWidth), height: rect.height, viewWidth: viewWidth() },
-        box: boxAt(e.clientX, e.clientY),
-      })
-      return
-    }
-    setPick({ target: { kind: 'region' }, at: { x: end.x, y: end.y, width: 0, height: 0, viewWidth: viewWidth() }, box: boxAt(e.clientX, e.clientY) })
-  }
-
-  // Comment on the whole artifact (from the list)
-  React.useEffect(() => {
-    if (wholeRequest === 0) return
-    const bounds = boundsRef.current?.getBoundingClientRect()
-    setPick({ target: { kind: 'whole' }, box: { top: 12, left: bounds ? Math.max(8, bounds.width - COMPOSER_WIDTH - 12) : 8 } })
-  }, [wholeRequest, boundsRef])
+  const cancel = React.useCallback(() => {
+    setPick(null)
+    setHover(null)
+    setText('')
+    tellFrames(contentRef.current, { clear: true })
+  }, [contentRef])
 
   // Another version or artifact: start over
   React.useEffect(() => {
     setPick(null)
+    setHover(null)
     setText('')
   }, [artifact.id, version])
 
-  const cancel = React.useCallback(() => {
-    setPick(null)
-    setText('')
-    window.getSelection()?.removeAllRanges()
-  }, [])
+  // A pin (or a row of All comments) chosen: its card opens, and a comment being written gives way
+  React.useEffect(() => {
+    if (focused && pickRef.current) cancel()
+  }, [focused, cancel])
+
+  // Escape closes a pin's card before anything else
+  React.useEffect(() => {
+    if (!focusedRow) return
+    return getDismissibleLayerBridge()?.registerLayer({ id: 'artifact-comment-card', type: 'custom', priority: 200, close: () => onFocusRef.current(null) })
+  }, [focusedRow])
+
+  // The content scrolls or changes size: the boxes and the card move with it
+  React.useEffect(() => {
+    const root = contentRef.current
+    if (!root) return
+    const redraw = () => setTick(n => n + 1)
+    root.addEventListener('scroll', redraw, { passive: true })
+    const observer = new ResizeObserver(redraw)
+    observer.observe(root)
+    return () => {
+      root.removeEventListener('scroll', redraw)
+      observer.disconnect()
+    }
+  }, [contentRef])
+
+  // ── A page or an app: its frame's pick script points ──
+  React.useEffect(() => {
+    if (!inFrame) return
+    const root = contentRef.current
+    tellFrames(root, { mode: 'comment' })
+    const frameOf = (source: MessageEventSource | null) =>
+      Array.from(contentRef.current?.querySelectorAll('iframe') ?? []).find(frame => frame.contentWindow === source) ?? null
+    // A box in a frame's view, in the content's own pixels (the frame may be drawn zoomed)
+    const fromFrame = (frame: HTMLIFrameElement, rect: PageRect): ArtifactCommentRect | null => {
+      const content = contentRef.current
+      if (!content) return null
+      const box = frame.getBoundingClientRect()
+      const scale = frame.offsetWidth ? box.width / frame.offsetWidth : 1
+      return contentBox(content, { left: box.left + rect.x * scale, top: box.top + rect.y * scale, width: rect.width * scale, height: rect.height * scale })
+    }
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as Record<string, unknown> | null
+      if (!data || data.type !== PAGE_PICK_MESSAGE) return
+      const frame = frameOf(event.source)
+      if (!frame) return
+      if (data.hello) {
+        try { frame.contentWindow?.postMessage({ type: PAGE_PICK_MESSAGE, mode: 'comment' }, '*') } catch { /* a frame going away */ }
+        return
+      }
+      if (data.cancel) {
+        setPick(null)
+        setText('')
+        return
+      }
+      const moved = parsePageRect(data.moved)
+      if (moved) {
+        const at = fromFrame(frame, moved)
+        if (at) setPick(current => (current ? { ...current, at } : current))
+        return
+      }
+      const region = parsePageRect(data.region)
+      if (region) {
+        const at = fromFrame(frame, region)
+        if (at) setPick({ target: { kind: 'region' }, at })
+        return
+      }
+      const picked = parsePagePick(data.picked)
+      if (!picked) return
+      const at = fromFrame(frame, picked.rect)
+      if (!at) return
+      setPick({
+        target: { kind: 'element', selector: picked.selector ?? picked.tag, text: picked.text },
+        tag: picked.tag,
+        at,
+      })
+    }
+    window.addEventListener('message', onMessage)
+    return () => {
+      window.removeEventListener('message', onMessage)
+      tellFrames(root, { mode: 'off' })
+    }
+  }, [inFrame, contentRef])
+
+  // ── Anything else: drawn here, so the pointer is read here, before the creation gets it ──
+  React.useEffect(() => {
+    if (inFrame) return
+    const root = contentRef.current
+    if (!root) return
+    let drag: { start: { x: number; y: number }; element: Element | null; moved: boolean } | null = null
+
+    const swallow = (e: Event) => {
+      if ((e.target as Element | null)?.closest?.(PIN)) return
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    const onMove = (e: PointerEvent) => {
+      if (drag) {
+        const now = contentPoint(root, e.clientX, e.clientY)
+        const box = boxFrom(drag.start, now)
+        if (box.width > DRAG_THRESHOLD || box.height > DRAG_THRESHOLD) drag.moved = true
+        if (drag.moved) setHover(box)
+        return
+      }
+      // While the card stands beside a part, that part stays boxed
+      if (pickRef.current) return
+      const element = pickableAt(root, e.target)
+      setHover(element ? contentBox(root, element.getBoundingClientRect()) : null)
+    }
+    const onUp = (e: PointerEvent) => {
+      window.removeEventListener('pointermove', onMove, true)
+      window.removeEventListener('pointerup', onUp, true)
+      const started = drag
+      drag = null
+      if (!started) return
+      if (started.moved) {
+        const box = boxFrom(started.start, contentPoint(root, e.clientX, e.clientY))
+        setHover(null)
+        setPick({ target: { kind: 'region' }, at: box })
+        return
+      }
+      const element = started.element
+      if (!element) return
+      setHover(null)
+      setPick({
+        target: { kind: 'element', selector: cssPath(element, root), text: (element instanceof HTMLImageElement ? element.alt : element.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 300) },
+        tag: element.tagName.toLowerCase(),
+        at: contentBox(root, element.getBoundingClientRect()),
+      })
+    }
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0 || (e.target as Element | null)?.closest?.(PIN)) return
+      e.preventDefault()
+      e.stopPropagation()
+      window.getSelection()?.removeAllRanges()
+      drag = { start: contentPoint(root, e.clientX, e.clientY), element: pickableAt(root, e.target), moved: false }
+      window.addEventListener('pointermove', onMove, true)
+      window.addEventListener('pointerup', onUp, true)
+    }
+    const onLeave = () => { if (!drag && !pickRef.current) setHover(null) }
+    root.addEventListener('pointerdown', onDown, true)
+    root.addEventListener('pointermove', onMove, true)
+    root.addEventListener('pointerleave', onLeave)
+    // The creation's own clicks, words selected and forms do nothing while commenting
+    const swallowed = ['mousedown', 'mouseup', 'click', 'dblclick', 'auxclick', 'selectstart', 'submit'] as const
+    for (const name of swallowed) root.addEventListener(name, swallow, true)
+    return () => {
+      root.removeEventListener('pointerdown', onDown, true)
+      root.removeEventListener('pointermove', onMove, true)
+      root.removeEventListener('pointerleave', onLeave)
+      window.removeEventListener('pointermove', onMove, true)
+      window.removeEventListener('pointerup', onUp, true)
+      for (const name of swallowed) root.removeEventListener(name, swallow, true)
+    }
+  }, [inFrame, contentRef])
 
   const submit = React.useCallback(async (send: 'now' | 'hold') => {
     if (!pick || !text.trim() || busy) return
@@ -478,7 +547,7 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
         version,
         text: text.trim(),
         target: pick.target,
-        ...(pick.at ? { at: pick.at } : {}),
+        at: { ...pick.at, viewWidth: viewWidth() },
         send,
         ...(besideSessionId ? { fromSessionId: besideSessionId } : {}),
       })
@@ -492,89 +561,194 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
     } finally {
       setBusy(false)
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pick, text, busy, workspaceId, artifact.id, version, besideSessionId, sentToast, cancel, t])
+
+  // A box in the content's pixels, in the bounds' (where the boxes and the card are drawn)
+  const root = contentRef.current
+  const bounds = boundsRef.current
+  const inBounds = (at: ArtifactCommentRect) => {
+    if (!root || !bounds) return null
+    const r = root.getBoundingClientRect()
+    const b = bounds.getBoundingClientRect()
+    return { left: r.left - b.left + at.x - root.scrollLeft, top: r.top - b.top + at.y - root.scrollTop, width: at.width, height: at.height }
+  }
+  // A card never stands under All comments, as the Coding Agent's
+  const list = bounds?.parentElement?.querySelector<HTMLElement>('[data-testid="artifact-comments-list"]')
+  const room = bounds
+    ? { width: list ? Math.min(bounds.clientWidth, list.getBoundingClientRect().left - bounds.getBoundingClientRect().left) : bounds.clientWidth, height: bounds.clientHeight }
+    : null
+  // A pin's card: beside the part its comment is on (made at another width, scaled as its pin is)
+  const focusedAt = focusedRow && !pick ? focusedRow.comment.at : undefined
+  const focusedBox = focusedAt
+    ? inBounds((() => {
+        const scale = focusedAt.viewWidth > 0 && viewWidth() > 0 ? viewWidth() / focusedAt.viewWidth : 1
+        return { x: focusedAt.x * scale, y: focusedAt.y, width: focusedAt.width * scale, height: focusedAt.height }
+      })())
+    : null
+  // The part picked, or the pin's card's part, is boxed; the frame boxes what is picked in it itself
+  const boxed = pick ? (inFrame ? null : inBounds(pick.at)) : focusedBox && (focusedBox.width > 0 || focusedBox.height > 0) ? focusedBox : hover && !inFrame ? inBounds(hover) : null
+  const anchor = pick ? inBounds(pick.at) : null
+  const place = anchor && room ? placeBeside(anchor, room) : null
+  const cardPlace = focusedRow && !pick && room
+    ? focusedBox
+      ? placeBeside(focusedBox, room)
+      : { left: Math.max(8, room.width - COMPOSER_WIDTH - 12), top: 12 }
+    : null
 
   return (
     <>
-      {layer && layerBox && (
+      {boxed && (
         <div
-          ref={layerRef}
-          className="absolute z-10 cursor-crosshair"
-          style={layerBox}
-          onPointerDown={onLayerDown}
-          onPointerMove={onLayerMove}
-          onPointerUp={onLayerUp}
-          onWheel={(e) => contentRef.current?.scrollBy({ left: e.deltaX, top: e.deltaY })}
           aria-hidden
-          data-testid="artifact-comment-layer"
+          className="pointer-events-none absolute z-30 rounded border-2 border-accent bg-accent/10"
+          style={{ left: boxed.left, top: boxed.top, width: Math.max(1, boxed.width), height: Math.max(1, boxed.height) }}
+          data-testid="artifact-comment-box"
+        />
+      )}
+      {focusedRow && cardPlace && (
+        <div
+          role="dialog"
+          aria-label={t('artifacts.comments.pin', { n: focusedRow.number, status: t(commentStatusLabel(focusedRow).key, commentStatusLabel(focusedRow).values) })}
+          className="absolute z-40 rounded-2xl border border-foreground/[0.13] bg-background p-1 text-[14px] text-foreground shadow-modal-small"
+          style={{ top: cardPlace.top, left: cardPlace.left, width: `min(${COMPOSER_WIDTH}px, calc(100% - 16px))` }}
+          data-testid="artifact-comment-card"
+          data-comment-id={focusedRow.comment.id}
         >
-          {dragBox && contentRef.current && (
-            <div
-              className="pointer-events-none absolute rounded-sm border-2 border-dashed border-accent bg-accent/10"
-              style={{ left: dragBox.x - contentRef.current.scrollLeft, top: dragBox.y - contentRef.current.scrollTop, width: dragBox.width, height: dragBox.height }}
+          <ul className="m-0 list-none p-0">
+            <CommentListRow
+              row={focusedRow}
+              shown={version}
+              focused
+              onFocus={() => {}}
+              onSend={() => void actions.send([focusedRow.comment.id])}
+              onDelete={() => { void actions.remove(focusedRow.comment.id); onFocus(null) }}
+              busy={actions.busy}
+              onClose={() => onFocus(null)}
             />
-          )}
+          </ul>
         </div>
       )}
-      {pick && (
-        <form
-          role="dialog"
-          aria-label={t('artifacts.comments.composerLabel')}
-          className="absolute z-40 rounded-2xl border border-foreground/[0.13] bg-background p-3 text-[14px] text-foreground shadow-modal-small"
-          style={{ top: pick.box.top, left: pick.box.left, width: `min(${COMPOSER_WIDTH}px, calc(100% - 16px))` }}
-          onSubmit={(e) => { e.preventDefault(); void submit('now') }}
-          onMouseDown={(e) => { if ((e.target as HTMLElement).tagName !== 'TEXTAREA') e.preventDefault() }}
-          data-testid="artifact-comment-composer"
-          data-target-kind={pick.target.kind}
-        >
-          <div className="flex items-start gap-2">
-            <Avatar className="mt-1.5" />
-            <div className="min-w-0 flex-1">
-              <textarea
-                autoFocus
-                rows={1}
-                value={text}
-                maxLength={4000}
-                onChange={(e) => {
-                  setText(e.target.value)
-                  // The field grows with the words, to 160px
-                  e.target.style.height = 'auto'
-                  e.target.style.height = `${Math.min(160, e.target.scrollHeight + 2)}px`
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void submit('now') }
-                  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel() }
-                }}
-                placeholder={t('artifacts.comments.placeholder')}
-                aria-label={t('artifacts.comments.input')}
-                className="block max-h-40 min-h-9 w-full resize-none rounded-xl border border-transparent bg-foreground/[0.05] px-3 py-2 text-[14px] leading-[1.4] text-foreground outline-none transition-colors placeholder:text-tertiary focus:border-accent focus:bg-background"
-                data-testid="artifact-comment-input"
-              />
-              <div className="mx-0.5 mt-1.5 truncate text-[12px] text-tertiary" data-testid="artifact-comment-on">
-                {t('artifacts.comments.on', { what: commentTargetLabel(pick.target) })}
-              </div>
-            </div>
-          </div>
-          <div className="mt-2.5 flex items-center gap-1.5">
-            <button type="button" className={GHOST} onClick={cancel} data-testid="artifact-comment-cancel">{t('common.cancel')}</button>
-            <span className="flex-1" />
-            <button type="button" className={GHOST} disabled={!text.trim() || busy} onClick={() => void submit('hold')} data-testid="artifact-comment-hold">
-              {t('artifacts.comments.hold')}
-            </button>
-            <button
-              type="submit"
-              className="grid size-[30px] shrink-0 place-items-center rounded-full bg-accent-solid text-on-accent transition-[filter] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45 disabled:hover:brightness-100"
-              disabled={!text.trim() || busy}
-              aria-label={t('artifacts.comments.sendNow')}
-              title={t('artifacts.comments.sendNow')}
-              data-testid="artifact-comment-send"
-            >
-              <ArrowUp className="size-4" strokeWidth={2.25} aria-hidden />
-            </button>
-          </div>
-        </form>
+      {pick && place && (
+        <CommentComposerCard
+          top={place.top}
+          left={place.left}
+          text={text}
+          onText={setText}
+          busy={busy}
+          on={pick.target.kind === 'region'
+            ? t('artifacts.comments.regionSize', { size: `${Math.round(pick.at.width)} × ${Math.round(pick.at.height)}` })
+            : pick.target.kind === 'element'
+              ? elementLabel(pick.tag, pick.target)
+              : t('artifacts.comments.on', { what: commentTargetLabel(pick.target) })}
+          targetKind={pick.target.kind}
+          onCancel={cancel}
+          onHold={() => void submit('hold')}
+          onSend={() => void submit('now')}
+        />
       )}
     </>
+  )
+}
+
+/** An element's tag from the last step of its CSS path (`div > h2:nth-of-type(2)` → `h2`). */
+function tagOfSelector(selector: string): string | undefined {
+  return /^([a-z][a-z0-9-]{0,39})/i.exec(selector.split('>').pop()?.trim() ?? '')?.[1]?.toLowerCase()
+}
+
+/** What a kept comment is on, as the Coding Agent says it: `<h2> “Risks”`, "A region, 160 × 70", or the part. */
+function commentOnLabel(comment: { target: ArtifactCommentTarget; at?: ArtifactCommentRect }, t: ReturnType<typeof useTranslation>['t']): string {
+  const target = comment.target
+  if (target.kind === 'element') return elementLabel(tagOfSelector(target.selector), target)
+  if (target.kind === 'region' && comment.at && (comment.at.width > 0 || comment.at.height > 0)) {
+    return t('artifacts.comments.regionSize', { size: `${Math.round(comment.at.width)} × ${Math.round(comment.at.height)}` })
+  }
+  return commentTargetLabel(target)
+}
+
+/** What the card says an element comment is on, as the Coding Agent's: `<p> “its words”` (its path when it has none). */
+export function elementLabel(tag: string | undefined, target: { selector: string; text: string }): string {
+  const name = tag ? `<${tag.slice(0, 20)}> ` : ''
+  return name + (target.text ? `“${target.text.slice(0, 120)}”` : target.selector.slice(0, 120))
+}
+
+/**
+ * The comment card, as the Nexgile Coding Agent's: the person's initial, the field, what the
+ * comment is on, then **Cancel**, **Add to the review** and the round **Send now**. Placed at
+ * `top`/`left` in the nearest positioned ancestor. Shared by Creations and a delivered page's preview.
+ */
+export function CommentComposerCard({ top, left, text, onText, busy, on, targetKind, onCancel, onHold, onSend }: {
+  top: number
+  left: number
+  text: string
+  onText: (text: string) => void
+  busy: boolean
+  /** What the comment is on, as the card names it under the field */
+  on: string
+  targetKind?: string
+  onCancel: () => void
+  onHold: () => void
+  onSend: () => void
+}) {
+  const { t } = useTranslation()
+  const ready = !!text.trim() && !busy
+  return (
+    <form
+      role="dialog"
+      aria-label={t('artifacts.comments.composerLabel')}
+      className="absolute z-40 rounded-2xl border border-foreground/[0.13] bg-background p-3 text-[14px] text-foreground shadow-modal-small"
+      style={{ top, left, width: `min(${COMPOSER_WIDTH}px, calc(100% - 16px))` }}
+      onSubmit={(e) => { e.preventDefault(); if (ready) onSend() }}
+      onMouseDown={(e) => { if ((e.target as HTMLElement).tagName !== 'TEXTAREA') e.preventDefault() }}
+      data-testid="artifact-comment-composer"
+      data-target-kind={targetKind}
+    >
+      <div className="flex items-start gap-2">
+        <Avatar className="mt-1.5" />
+        <div className="min-w-0 flex-1">
+          <textarea
+            autoFocus
+            rows={1}
+            value={text}
+            maxLength={4000}
+            onChange={(e) => {
+              onText(e.target.value)
+              // The field grows with the words, to 160px
+              e.target.style.height = 'auto'
+              e.target.style.height = `${Math.min(160, e.target.scrollHeight + 2)}px`
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); if (ready) onSend() }
+              else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel() }
+            }}
+            placeholder={t('artifacts.comments.placeholder')}
+            aria-label={t('artifacts.comments.input')}
+            className="block max-h-40 min-h-9 w-full resize-none rounded-xl border border-transparent bg-foreground/[0.05] px-3 py-2 text-[14px] leading-[1.4] text-foreground outline-none transition-colors placeholder:text-tertiary focus:border-accent focus:bg-background"
+            data-testid="artifact-comment-input"
+          />
+          <div className="mx-0.5 mt-1.5 truncate text-[12px] text-tertiary" data-testid="artifact-comment-on">
+            {on}
+          </div>
+        </div>
+      </div>
+      <div className="mt-2.5 flex items-center gap-1.5">
+        <button type="button" className={GHOST} onClick={onCancel} data-testid="artifact-comment-cancel">{t('common.cancel')}</button>
+        <span className="flex-1" />
+        <button type="button" className={GHOST} disabled={!ready} onClick={onHold} data-testid="artifact-comment-hold">
+          {t('artifacts.comments.hold')}
+        </button>
+        <button
+          type="submit"
+          className="grid size-[30px] shrink-0 place-items-center rounded-full bg-accent-solid text-on-accent transition-[filter] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45 disabled:hover:brightness-100"
+          disabled={!ready}
+          aria-label={t('artifacts.comments.sendNow')}
+          title={t('artifacts.comments.sendNow')}
+          data-testid="artifact-comment-send"
+        >
+          <ArrowUp className="size-4" strokeWidth={2.25} aria-hidden />
+        </button>
+      </div>
+    </form>
   )
 }
 
@@ -592,6 +766,32 @@ const ICON =
 
 type CommentFilter = 'all' | 'open' | 'resolved'
 
+/** Send (the held ones, or those named) and Delete, as All comments and a pin's card do them. */
+function useCommentActions(workspaceId: string, artifactId: string, besideSessionId?: string) {
+  const { t } = useTranslation()
+  const sentToast = useSentToast()
+  const [busy, setBusy] = React.useState(false)
+  const send = React.useCallback(async (ids?: string[]) => {
+    if (busy) return
+    setBusy(true)
+    try {
+      sentToast(await window.electronAPI.sendArtifactComments(workspaceId, artifactId, ids, besideSessionId), besideSessionId)
+    } catch (err) {
+      toast.error(t('artifacts.comments.failed'), { description: errorText(err) })
+    } finally {
+      setBusy(false)
+    }
+  }, [busy, workspaceId, artifactId, besideSessionId, sentToast, t])
+  const remove = React.useCallback(async (id: string) => {
+    try {
+      await window.electronAPI.deleteArtifactComment(workspaceId, artifactId, id)
+    } catch (err) {
+      toast.error(t('artifacts.comments.deleteFailed'), { description: errorText(err) })
+    }
+  }, [workspaceId, artifactId, t])
+  return { busy, send, remove }
+}
+
 /**
  * All comments: a card over the content's top right, on every surface (the side panel, the page,
  * the browser view), as the Coding Agent's, so the creation never moves or shrinks for it.
@@ -606,32 +806,11 @@ export function ArtifactCommentsList({ workspaceId, artifact, shown, besideSessi
   onClose: () => void
 }) {
   const { t } = useTranslation()
-  const sentToast = useSentToast()
   const allRows = commentRows(artifact, shown)
   const held = heldCount(allRows)
-  const [busy, setBusy] = React.useState(false)
+  const { busy, send, remove } = useCommentActions(workspaceId, artifact.id, besideSessionId)
   const [filter, setFilter] = React.useState<CommentFilter>('all')
   const rows = filter === 'all' ? allRows : allRows.filter(row => (row.status === 'resolved') === (filter === 'resolved'))
-
-  const send = React.useCallback(async (ids?: string[]) => {
-    if (busy) return
-    setBusy(true)
-    try {
-      sentToast(await window.electronAPI.sendArtifactComments(workspaceId, artifact.id, ids, besideSessionId), besideSessionId)
-    } catch (err) {
-      toast.error(t('artifacts.comments.failed'), { description: errorText(err) })
-    } finally {
-      setBusy(false)
-    }
-  }, [busy, workspaceId, artifact.id, besideSessionId, sentToast, t])
-
-  const remove = React.useCallback(async (id: string) => {
-    try {
-      await window.electronAPI.deleteArtifactComment(workspaceId, artifact.id, id)
-    } catch (err) {
-      toast.error(t('artifacts.comments.deleteFailed'), { description: errorText(err) })
-    }
-  }, [workspaceId, artifact.id, t])
 
   const watch = React.useCallback(async () => {
     try {
@@ -652,7 +831,8 @@ export function ArtifactCommentsList({ workspaceId, artifact, shown, besideSessi
   return (
     <aside
       aria-label={t('artifacts.comments.title')}
-      className="absolute right-3 top-3 z-30 flex max-h-[calc(100%-24px)] min-h-0 w-[340px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-2xl border border-foreground/[0.13] bg-background text-[14px] text-foreground shadow-modal-small"
+      // The page area's full height, 12px in from its edges, as the Coding Agent's
+      className="absolute bottom-3 right-3 top-3 z-30 flex min-h-0 w-[340px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-2xl border border-foreground/[0.13] bg-background text-[14px] text-foreground shadow-modal-small"
       data-testid="artifact-comments-list"
     >
       <div className="flex shrink-0 items-center gap-0.5 pb-1.5 pl-[18px] pr-2.5 pt-3">
@@ -728,7 +908,7 @@ export function ArtifactCommentsList({ workspaceId, artifact, shown, besideSessi
   )
 }
 
-function CommentListRow({ row, shown, focused, onFocus, onSend, onDelete, busy }: {
+function CommentListRow({ row, shown, focused, onFocus, onSend, onDelete, busy, onClose }: {
   row: CommentRow
   /** The version shown: a comment made on another one says which */
   shown: number
@@ -737,6 +917,8 @@ function CommentListRow({ row, shown, focused, onFocus, onSend, onDelete, busy }
   onSend: () => void
   onDelete: () => void
   busy: boolean
+  /** In a pin's card: its ✕, and the words in full */
+  onClose?: () => void
 }) {
   const { t } = useTranslation()
   const ago = useAgo()
@@ -745,12 +927,14 @@ function CommentListRow({ row, shown, focused, onFocus, onSend, onDelete, busy }
   return (
     <li
       className={cn(
-        'group cursor-pointer rounded-xl px-2.5 py-3 outline-none transition-colors hover:bg-fill-hover focus-visible:bg-fill-hover [&+&]:mt-0.5',
-        focused && 'bg-fill-hover',
+        'group rounded-xl px-2.5 py-3 outline-none [&+&]:mt-0.5',
+        // In All comments a row is chosen like a link; a pin's card is the comment itself
+        !onClose && 'cursor-pointer transition-colors hover:bg-fill-hover focus-visible:bg-fill-hover',
+        !onClose && focused && 'bg-fill-hover',
       )}
-      tabIndex={0}
-      onClick={onFocus}
-      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onFocus() } }}
+      tabIndex={onClose ? undefined : 0}
+      onClick={onClose ? undefined : onFocus}
+      onKeyDown={onClose ? undefined : (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onFocus() } }}
       data-testid="artifact-comment-row"
       data-comment-id={row.comment.id}
       data-status={row.status}
@@ -784,15 +968,27 @@ function CommentListRow({ row, shown, focused, onFocus, onSend, onDelete, busy }
           >
             <Trash2 aria-hidden />
           </button>
+          {onClose && (
+            <button
+              type="button"
+              className={ICON}
+              aria-label={t('artifacts.comments.close')}
+              title={t('artifacts.comments.close')}
+              onClick={(e) => { e.stopPropagation(); onClose() }}
+              data-testid="artifact-comment-card-close"
+            >
+              <X aria-hidden />
+            </button>
+          )}
         </span>
       </div>
       <p
-        className={cn('ml-8 mt-1 line-clamp-4 whitespace-pre-wrap break-words text-[14px] leading-normal', row.status === 'resolved' ? 'text-tertiary' : 'text-foreground')}
+        className={cn('ml-8 mt-1 whitespace-pre-wrap break-words text-[14px] leading-normal', !onClose && 'line-clamp-4', row.status === 'resolved' ? 'text-tertiary' : 'text-foreground')}
         data-testid="artifact-comment-text"
       >
         {row.comment.text}
       </p>
-      <div className="ml-8 mt-1 truncate text-[12px] text-tertiary">{commentTargetLabel(row.comment.target)}</div>
+      <div className="ml-8 mt-1 truncate text-[12px] text-tertiary" data-testid="artifact-comment-row-on">{commentOnLabel(row.comment, t)}</div>
       <div className="ml-8 mt-2 flex flex-wrap items-center gap-1">
         <button
           type="button"

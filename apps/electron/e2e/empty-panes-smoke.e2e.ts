@@ -34,6 +34,9 @@ test('empty Checks and Comments center within the visible artifact pane', async 
   await expect(viewer.getByTestId('artifact-history')).toBeVisible()
   await viewer.getByRole('tab', { name: 'Preview' }).click()
   await viewer.getByTestId('artifact-comments-toggle').click()
+  // All comments opens from ⌄ → Show all comments, as the Coding Agent's
+  await viewer.getByTestId('artifact-comments-options').click()
+  await window.getByTestId('artifact-comments-show-all').click()
   const list = viewer.getByTestId('artifact-comments-list').locator('ol')
   await expect(list.locator('li')).toBeVisible()
   await expect.poll(() => list.evaluate(el => {

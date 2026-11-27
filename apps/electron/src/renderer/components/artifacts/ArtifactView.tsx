@@ -533,7 +533,6 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   // Comment mode (ART-40): pins on the content, a side list, and a click or selection makes a comment
   const [commentMode, setCommentMode] = React.useState(false)
   const [focusedComment, setFocusedComment] = React.useState<string | null>(null)
-  const [wholeRequest, setWholeRequest] = React.useState(0)
   // Edit in place (the bar's Edit, as the Coding Agent's): pick a part, type the change (ART-49)
   const [editMode, setEditMode] = React.useState(false)
   React.useEffect(() => {
@@ -553,18 +552,18 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     setView('preview')
     setCompare(null)
   }, [])
+  // Comment shows the comments' pins on the creation; All comments waits for ⌄ → Show all comments
+  // (as the Coding Agent's)
   const toggleComments = React.useCallback(() => {
-    setCommentMode(on => {
-      if (!on) setCommentListOpen(true)
-      return !on
-    })
+    setCommentMode(on => !on)
+    setCommentListOpen(false)
     setEditMode(false)
     setTab('preview')
     setView('preview')
     setCompare(null)
   }, [])
-  // The browser view's Comment ⌄ (as the Coding Agent's): Show all comments, Comment on all of it
-  const [commentListOpen, setCommentListOpen] = React.useState(true)
+  // Comment's ⌄ (as the Coding Agent's): Show all comments
+  const [commentListOpen, setCommentListOpen] = React.useState(false)
   const startComments = React.useCallback(() => {
     setCommentMode(true)
     setEditMode(false)
@@ -579,15 +578,6 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     } else {
       setCommentListOpen(open => !open)
     }
-  }, [commentMode, startComments])
-  const commentOnWhole = React.useCallback(() => {
-    if (commentMode) {
-      setWholeRequest(n => n + 1)
-      return
-    }
-    startComments()
-    // After the comment layer is drawn: it starts empty, then takes the request
-    requestAnimationFrame(() => setWholeRequest(n => n + 1))
   }, [commentMode, startComments])
   const chooseView = React.useCallback((next: 'preview' | 'code') => {
     setView(next)
@@ -1088,7 +1078,8 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
             contentRef={contentRef}
             boundsRef={bodyRef}
             besideSessionId={besideSessionId}
-            wholeRequest={wholeRequest}
+            focused={focusedComment}
+            onFocus={(id) => (id ? focusComment(id) : setFocusedComment(null))}
           />
         ) : (
           <ArtifactAskToChange
@@ -1110,20 +1101,24 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   )
 
   // Comment mode: All comments, a card over the content's top right on every surface (as the Coding
-  // Agent's), so the creation never moves; × hides it, Comment's ⌄ → Show all comments brings it back
-  const withComments = commentMode && tab === 'preview' && commentListOpen ? (
+  // Agent's), so the creation never moves; Comment's ⌄ → Show all comments opens it, × hides it
+  // The preview keeps one wrapper whether the list shows or not: wrapping the body only while it
+  // shows had React draw the creation again, so a page's frame reloaded at each Comment click
+  const withComments = tab === 'preview' ? (
     <div className="relative flex min-h-0 flex-1">
       {body}
-      <ArtifactCommentsList
-        workspaceId={activeWorkspaceId ?? ''}
-        artifact={config}
-        shown={viewing}
-        besideSessionId={besideSessionId}
-        focused={focusedComment}
-        onFocus={focusComment}
-        // The list closes by itself, leaving the pins (Show all comments brings it back)
-        onClose={() => setCommentListOpen(false)}
-      />
+      {commentMode && commentListOpen && (
+        <ArtifactCommentsList
+          workspaceId={activeWorkspaceId ?? ''}
+          artifact={config}
+          shown={viewing}
+          besideSessionId={besideSessionId}
+          focused={focusedComment}
+          onFocus={focusComment}
+          // The list closes by itself, leaving the pins (Show all comments brings it back)
+          onClose={() => setCommentListOpen(false)}
+        />
+      )}
     </div>
   ) : body
 
@@ -1223,7 +1218,6 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
             disabled: editing,
             onToggle: toggleComments,
             onToggleList: toggleCommentList,
-            onWhole: commentOnWhole,
           }}
           edit={{ available: canEditInPlace, active: editMode, onToggle: toggleEditMode, ...(canEdit ? { byHand: startEditing } : {}) }}
           exportItems={(canDownload || exporters.length > 0) ? (
@@ -1328,7 +1322,6 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
                 label={false}
                 onToggle={toggleComments}
                 onToggleList={toggleCommentList}
-                onWhole={commentOnWhole}
                 ids={APP_COMMENT_SPLIT_IDS}
               />
             )}
@@ -1402,7 +1395,6 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
               crowded={{ toggle: '@max-2xl/header:pl-2 @max-2xl/header:pr-1.5', label: HEADER_VISUALLY_HIDE_BELOW['2xl'] }}
               onToggle={toggleComments}
               onToggleList={toggleCommentList}
-              onWhole={commentOnWhole}
               ids={APP_COMMENT_SPLIT_IDS}
             />
           )}

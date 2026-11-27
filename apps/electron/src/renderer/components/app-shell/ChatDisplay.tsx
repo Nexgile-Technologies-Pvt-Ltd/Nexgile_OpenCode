@@ -2390,6 +2390,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
           // eslint-disable-next-line craft-links/no-direct-file-open -- Open in browser: the page in the system's default browser
           onOpenExternal={(path) => { void window.electronAPI.openFile(path) }}
           theme={isDark ? 'dark' : 'light'}
+          // Comments on the page go to this chat, the one that wrote it
+          onSendToAgent={(message) => onSendMessage(message)}
         />
       )}
 

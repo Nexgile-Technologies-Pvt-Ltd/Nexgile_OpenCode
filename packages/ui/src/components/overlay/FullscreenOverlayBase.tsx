@@ -71,6 +71,11 @@ export interface FullscreenOverlayBaseProps {
   error?: OverlayErrorBannerProps
   /** Content from the top (default: cards, files, changes), or centred in the height when short (a picture, a form) */
   align?: 'center' | 'top'
+  /**
+   * The content fills all the space under the header, edge to edge, with no fade and no scroll of
+   * its own: a live page in a frame, which scrolls itself the way a browser window does.
+   */
+  fill?: boolean
 }
 
 export function handleFullscreenEscapeWithStack(): boolean {
@@ -95,6 +100,7 @@ export function FullscreenOverlayBase({
   copyContent,
   error,
   align = 'top',
+  fill = false,
 }: FullscreenOverlayBaseProps) {
   const { onSetTrafficLightsVisible } = usePlatform()
 
@@ -164,27 +170,38 @@ export function FullscreenOverlayBase({
               />}
             </div>
           )}
-          <div
-            className={hasHeader ? 'min-h-0 flex-1' : 'absolute inset-0'}
-            style={{ maskImage: FADE_MASK, WebkitMaskImage: FADE_MASK }}
-          >
+          {fill ? (
+            <div className={cn('flex flex-col', hasHeader ? 'min-h-0 flex-1' : 'absolute inset-0')}>
+              {error && (
+                <div className="shrink-0 px-6 pb-4">
+                  <OverlayErrorBanner label={error.label} message={error.message} />
+                </div>
+              )}
+              {children}
+            </div>
+          ) : (
             <div
-              className="h-full overflow-y-auto"
-              style={{ paddingTop: FADE_SIZE, paddingBottom: FADE_SIZE, scrollPaddingTop: FADE_SIZE }}
+              className={hasHeader ? 'min-h-0 flex-1' : 'absolute inset-0'}
+              style={{ maskImage: FADE_MASK, WebkitMaskImage: FADE_MASK }}
             >
-              {/* Centering wrapper — error + content move together as a unit.
-                  min-h-full ensures centering when content is small; content can grow beyond. */}
-              <div className={cn('min-h-full flex flex-col', align === 'top' ? 'justify-start' : 'justify-center')}>
-                {/* Error banner — inside centering flow, above content */}
-                {error && (
-                  <div className="px-6 pb-4">
-                    <OverlayErrorBanner label={error.label} message={error.message} />
-                  </div>
-                )}
-                {children}
+              <div
+                className="h-full overflow-y-auto"
+                style={{ paddingTop: FADE_SIZE, paddingBottom: FADE_SIZE, scrollPaddingTop: FADE_SIZE }}
+              >
+                {/* Centering wrapper — error + content move together as a unit.
+                    min-h-full ensures centering when content is small; content can grow beyond. */}
+                <div className={cn('min-h-full flex flex-col', align === 'top' ? 'justify-start' : 'justify-center')}>
+                  {/* Error banner — inside centering flow, above content */}
+                  {error && (
+                    <div className="px-6 pb-4">
+                      <OverlayErrorBanner label={error.label} message={error.message} />
+                    </div>
+                  )}
+                  {children}
+                </div>
               </div>
             </div>
-          </div>
+          )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

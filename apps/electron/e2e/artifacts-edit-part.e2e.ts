@@ -330,3 +330,81 @@ test('ART-49 on a page: Edit, the teal box under the pointer, a click on the hea
   await expect(view.frameLocator('iframe').first().locator('[data-nexgile-pick-marker]')).toHaveCount(0)
   expect(running.pageErrors).toEqual([])
 })
+
+test('comments on a page, as the Coding Agent\'s: the teal box under the pointer, a click names the element, a drag an area', async ({ launch }) => {
+  test.setTimeout(240_000)
+  const running = await launch()
+  const { app, window } = running
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.setSize(1440, 900) })
+  await setUpFakeModel(window, llm)
+
+  await send(window, 'Write the audit spec page MAKE_PAGE')
+  await expect(panel(window)).toBeVisible({ timeout: 90_000 })
+  const view = panel(window).getByTestId('artifact-view')
+  const page = view.frameLocator('iframe').first()
+  await expect(page.locator('h1')).toHaveText('Audit tracking', { timeout: 30_000 })
+
+  // Comment on: the page is not drawn again (it keeps its state), All comments waits for ⌄ → Show
+  // all comments, and the element under the pointer gets the teal box in the page
+  const frameName = await view.locator('iframe').first().getAttribute('name')
+  await page.locator('body').evaluate(() => { (window as unknown as { kept: boolean }).kept = true })
+  await view.getByTestId('artifact-comments-toggle').click()
+  await expect(view.getByTestId('artifact-comments-toggle')).toHaveAttribute('aria-pressed', 'true')
+  await expect(panel(window).getByTestId('artifact-comments-list')).toHaveCount(0)
+  expect(await view.locator('iframe').first().getAttribute('name')).toBe(frameName)
+  expect(await page.locator('body').evaluate(() => (window as unknown as { kept?: boolean }).kept === true)).toBe(true)
+  await page.locator('h1').hover({ position: { x: 12, y: 10 } })
+  await expect(page.locator('[data-nexgile-pick-marker]')).toBeVisible()
+
+  // A click on the heading: the card beside it names it, and the heading stays boxed
+  await page.locator('h1').click({ position: { x: 12, y: 10 } })
+  const box = panel(window).getByTestId('artifact-comment-composer')
+  await expect(box).toBeVisible({ timeout: 10_000 })
+  await expect(box).toHaveAttribute('data-target-kind', 'element')
+  await expect(box.getByTestId('artifact-comment-on')).toHaveText('<h1> “Audit tracking”')
+  await expect(page.locator('[data-nexgile-pick-marker]')).toBeVisible()
+  await shot(window, 'page-comment-card')
+  await box.getByTestId('artifact-comment-input').fill('Call it Audit hub')
+  await box.getByTestId('artifact-comment-hold').click()
+  await expect(box).toBeHidden()
+  await expect(page.locator('[data-nexgile-pick-marker]')).toHaveCount(0)
+  // Its pin opens the comment's card beside the heading, which is boxed; Escape closes it
+  const pinCard = panel(window).getByTestId('artifact-comment-card')
+  await view.getByTestId('artifact-comment-pin').first().click()
+  await expect(pinCard).toBeVisible()
+  await expect(pinCard.getByTestId('artifact-comment-text')).toHaveText('Call it Audit hub')
+  await expect(panel(window).getByTestId('artifact-comment-box')).toBeVisible()
+  await shot(window, 'page-pin-card')
+  await window.keyboard.press('Escape')
+  await expect(pinCard).toHaveCount(0)
+  await expect(view).toBeVisible()
+  // ⌄ → Show all comments opens All comments, the page still not drawn again
+  await view.getByTestId('artifact-comments-options').click()
+  await window.getByTestId('artifact-comments-show-all').click()
+  await expect(panel(window).getByTestId('artifact-comment-row')).toHaveCount(1)
+  expect(await page.locator('body').evaluate(() => (window as unknown as { kept?: boolean }).kept === true)).toBe(true)
+
+  // Its × closes it, and still the page is not drawn again
+  await panel(window).getByTestId('artifact-comments-list').getByRole('button', { name: 'Close' }).click()
+  await expect(panel(window).getByTestId('artifact-comments-list')).toHaveCount(0)
+  expect(await page.locator('body').evaluate(() => (window as unknown as { kept?: boolean }).kept === true)).toBe(true)
+
+  // A drag over the page picks an area
+  const frame = (await view.locator('iframe').first().boundingBox())!
+  await window.mouse.move(frame.x + 60, frame.y + 120)
+  await window.mouse.down()
+  await window.mouse.move(frame.x + 260, frame.y + 200, { steps: 6 })
+  await window.mouse.up()
+  await window.waitForTimeout(500)
+  await expect(box).toBeVisible({ timeout: 10_000 })
+  await expect(box).toHaveAttribute('data-target-kind', 'region')
+  await expect(box.getByTestId('artifact-comment-on')).toHaveText(/^A region, (19\d|20\d) × (7\d|8\d)$/)
+  await box.getByTestId('artifact-comment-cancel').click()
+  await expect(box).toHaveCount(0)
+
+  // Comment off: the page is a page again
+  await view.getByTestId('artifact-comments-toggle').click()
+  await page.locator('p').first().hover({ position: { x: 12, y: 6 } })
+  await expect(page.locator('[data-nexgile-pick-marker]')).toHaveCount(0)
+  expect(running.pageErrors).toEqual([])
+})

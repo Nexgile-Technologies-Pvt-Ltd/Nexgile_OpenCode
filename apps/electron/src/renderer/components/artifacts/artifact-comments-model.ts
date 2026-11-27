@@ -7,14 +7,15 @@ import type { ArtifactComment, ArtifactCommentRect, ArtifactConfig, ArtifactType
 import { artifactCommentStatus, artifactCommentsOf, type ArtifactCommentStatus } from '@nexgile/shared/artifacts/comments'
 
 /**
- * Types drawn in a frame or a canvas the viewer cannot select in: a comment is a click (an element,
- * where the drawing is in the page) or a dragged region, over a layer that catches the pointer. An
- * app is drawn as its built page in the same frame as html (ART-65).
+ * Types drawn in their own frame, where the viewer cannot reach the page: the frame's pick script
+ * (`page-pick.ts`, comment mode) boxes the part under the pointer and says what a click or a drag
+ * picked. An app is drawn as its built page in the same frame as html (ART-65). Every other type is
+ * drawn in the viewer, which reads the pointer itself.
  */
-const LAYER_TYPES: ReadonlySet<ArtifactType> = new Set(['html', 'svg', 'mermaid', 'whiteboard', 'data', 'app'])
+const FRAME_TYPES: ReadonlySet<ArtifactType> = new Set(['html', 'app'])
 
-export function commentNeedsLayer(type: ArtifactType): boolean {
-  return LAYER_TYPES.has(type)
+export function commentInFrame(type: ArtifactType): boolean {
+  return FRAME_TYPES.has(type)
 }
 
 /** One comment as the list and the pins show it, numbered in the order it was made. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { boxFrom, commentNeedsLayer, commentRows, commentStatusLabel, heldCount, isWatchedNewVersion, pinPlace } from '../artifact-comments-model'
+import { boxFrom, commentInFrame, commentRows, commentStatusLabel, heldCount, isWatchedNewVersion, pinPlace } from '../artifact-comments-model'
 
 // ART-40 (#273): what comment mode draws.
 
@@ -23,9 +23,9 @@ describe('comment mode model', () => {
     expect(boxFrom({ x: 50, y: 10 }, { x: 20, y: 30 })).toEqual({ x: 20, y: 10, width: 30, height: 20 })
   })
 
-  it('catches the pointer over pages and drawings, not over text, decks, sheets and designs', () => {
-    expect(['html', 'svg', 'mermaid', 'whiteboard', 'data'].every(type => commentNeedsLayer(type as never))).toBe(true)
-    expect(['doc', 'code', 'slides', 'sheet', 'design'].some(type => commentNeedsLayer(type as never))).toBe(false)
+  it('lets the frame point on a page or an app, the viewer on everything it draws itself', () => {
+    expect(['html', 'app'].every(type => commentInFrame(type as never))).toBe(true)
+    expect(['doc', 'code', 'slides', 'sheet', 'design', 'svg', 'mermaid', 'whiteboard', 'data'].some(type => commentInFrame(type as never))).toBe(false)
   })
 
   it('tells a watcher about a version an agent wrote, never their own', () => {

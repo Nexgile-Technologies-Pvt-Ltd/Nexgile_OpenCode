@@ -51,6 +51,34 @@ describe('messages to the agent', () => {
     ].join('\n'))
   })
 
+  it("names a page comment's element, so the agent can find it in the html", () => {
+    const text = formatReviewCommentsMessage('/p/guide.html', [{ ...comment('Run it, then test it', 'Make it shorter.'), element: 'h2' }])
+    expect(text).toBe([
+      'Review comments on `/p/guide.html` (1 comment):',
+      '',
+      '1. On the `<h2>` element with this text:',
+      '',
+      '> Run it, then test it',
+      '',
+      '   Make it shorter.',
+      '',
+      'Please address these comments by editing the file.',
+    ].join('\n'))
+  })
+
+  it("names a page comment's area by its size, with no quote", () => {
+    const text = formatReviewCommentsMessage('/p/guide.html', [{ ...comment('', 'Too much space here.'), area: { width: 320, height: 120 } }])
+    expect(text).toBe([
+      'Review comments on `/p/guide.html` (1 comment):',
+      '',
+      '1. On an area of the page, 320 × 120 px:',
+      '',
+      '   Too much space here.',
+      '',
+      'Please address these comments by editing the file.',
+    ].join('\n'))
+  })
+
   it('asks for an in-place edit of just the selected passage', () => {
     expect(formatEditPassageMessage('/p/spec.md', 'Show a generic\nerror.', '  be specific ')).toBe([
       'Edit `/p/spec.md` in place. Change only this passage and keep the rest of the file as it is:',

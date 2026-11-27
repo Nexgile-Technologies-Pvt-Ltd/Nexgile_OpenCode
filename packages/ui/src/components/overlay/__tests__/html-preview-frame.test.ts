@@ -41,6 +41,14 @@ describe('framing an HTML preview', () => {
     expect(html.endsWith(page.slice(page.indexOf('<meta charset')))).toBe(true)
   })
 
+  it('leaves the page scrolling itself when the frame does not grow to fit it', () => {
+    // The size report sets overflow hidden on the page: a fixed-size frame then showed only the first screen
+    const html = prepareHtmlPreview(page, true, { reportSize: false })
+    expect(html).not.toContain(HTML_PREVIEW_SIZE_MESSAGE)
+    expect(html).not.toContain("overflow = 'hidden'")
+    expect(html.indexOf(`<meta http-equiv="Content-Security-Policy" content="${HTML_PREVIEW_SCRIPTED_CSP}">`)).toBe(html.indexOf('<head>') + '<head>'.length)
+  })
+
   it('keeps a base the page has, and makes a head for a fragment', () => {
     expect(prepareHtmlPreview('<head><base href="x/"></head><p>a</p>')).toBe('<head><base href="x/"></head><p>a</p>')
     expect(prepareHtmlPreview('<p>a</p>', true)).toStartWith('<head><meta http-equiv="Content-Security-Policy"')

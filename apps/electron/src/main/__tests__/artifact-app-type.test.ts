@@ -22,7 +22,7 @@ import { ARTIFACT_TYPE_ICONS as CHROME_ICONS, ARTIFACT_TYPE_TINT_TOKENS, THUMBNA
 import { RENDER_CHECKED_TYPES } from '../../../../../packages/server-core/src/artifacts/render-check'
 import { ARTIFACT_TYPE_ICONS, artifactTypeIcon } from '../../renderer/components/artifacts/artifact-icons'
 import { TYPE_SEARCH_WORDS } from '../../renderer/components/artifacts/artifact-gallery-model'
-import { commentNeedsLayer } from '../../renderer/components/artifacts/artifact-comments-model'
+import { commentInFrame } from '../../renderer/components/artifacts/artifact-comments-model'
 import { artifactEditorKind, sourceEditorHasPreview, sourceEditorLanguage } from '../../renderer/components/artifacts/artifact-edit-model'
 
 const REPO = join(import.meta.dir, '..', '..', '..', '..', '..')
@@ -47,7 +47,7 @@ const CONSUMERS: Record<string, () => boolean> = {
   'shared DEFAULT_ARTIFACTS_POLICY.allowedTypes': () => has(DEFAULT_ARTIFACTS_POLICY.allowedTypes),
   'electron ARTIFACT_TYPE_ICONS': () => !!ARTIFACT_TYPE_ICONS.app && artifactTypeIcon('app') === ARTIFACT_TYPE_ICONS.app,
   'electron TYPE_SEARCH_WORDS': () => !!TYPE_SEARCH_WORDS.app,
-  'electron comment layer (LAYER_TYPES)': () => commentNeedsLayer('app'),
+  'electron comments in the page frame (FRAME_TYPES)': () => commentInFrame('app'),
   'electron direct source edit (TSX)': () => artifactEditorKind('app') === 'source',
   'shared version compare (text diff of the TSX)': () => artifactVersionDiff('app', 'a\n', 'b\n').kind === 'text',
   'shared ARTIFACT_CLAUDE_PUBLISH_TYPES (ART-74: the built page)': () => has(ARTIFACT_CLAUDE_PUBLISH_TYPES),

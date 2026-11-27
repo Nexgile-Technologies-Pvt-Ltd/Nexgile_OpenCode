@@ -73,6 +73,8 @@ export interface PreviewOverlayProps {
   className?: string
   /** Content from the top (default), or centred in the height when short (a picture, a diagram) */
   align?: 'center' | 'top'
+  /** The content fills the space under the header, edge to edge, and scrolls itself (a live page) */
+  fill?: boolean
 }
 
 export function PreviewOverlay({
@@ -90,6 +92,7 @@ export function PreviewOverlay({
   embedded = false,
   className,
   align = 'top',
+  fill = false,
 }: PreviewOverlayProps) {
   // Use custom className if provided, otherwise fall back to default bg
   const bgClass = className || OVERLAY_BG
@@ -139,7 +142,12 @@ export function PreviewOverlay({
   const FADE_SIZE = 24
   const FADE_MASK = `linear-gradient(to bottom, transparent 0%, black ${FADE_SIZE}px, black calc(100% - ${FADE_SIZE}px), transparent 100%)`
 
-  const contentArea = (
+  const contentArea = fill ? (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {errorBanner}
+      {children}
+    </div>
+  ) : (
     <div
       className="flex-1 min-h-0 relative"
       style={{ maskImage: FADE_MASK, WebkitMaskImage: FADE_MASK }}
@@ -182,6 +190,7 @@ export function PreviewOverlay({
         headerActions={headerActions}
         error={error}
         align={align}
+        fill={fill}
       >
         {children}
       </FullscreenOverlayBase>

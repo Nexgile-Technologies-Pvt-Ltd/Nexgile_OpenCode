@@ -16,6 +16,10 @@ export interface ReviewComment {
   occurrence: number
   note: string
   createdAt: number
+  /** A page's comment: the tag of the element it is on (`p`, `h2`, …); `quote` is its text or the words selected in it. */
+  element?: string
+  /** A page's comment on an area dragged over (no element, no words): its size in pixels. */
+  area?: { width: number; height: number }
 }
 
 const MARKDOWN_EXTENSIONS = new Set(['md', 'markdown', 'mdx', 'mdown', 'mkd'])
@@ -42,10 +46,11 @@ export function blockquote(text: string): string {
 /** The single message that sends all review comments to the agent. */
 export function formatReviewCommentsMessage(filePath: string, comments: ReviewComment[]): string {
   const items = comments.map((comment, index) => [
-    `${index + 1}. On this passage:`,
+    comment.area
+      ? `${index + 1}. On an area of the page, ${comment.area.width} × ${comment.area.height} px:`
+      : comment.element ? `${index + 1}. On the \`<${comment.element}>\` element with this text:` : `${index + 1}. On this passage:`,
     '',
-    blockquote(normalizeText(comment.quote)),
-    '',
+    ...(comment.area ? [] : [blockquote(normalizeText(comment.quote)), '']),
     `   ${comment.note.trim().replace(/\n/g, '\n   ')}`,
   ].join('\n'))
   return [

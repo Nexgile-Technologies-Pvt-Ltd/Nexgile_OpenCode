@@ -47,7 +47,6 @@ const BROWSER_COMMENT_SPLIT_IDS: CommentSplitTestIds = {
   count: 'artifact-browser-comment-count',
   options: 'artifact-browser-comment-options',
   showAll: 'artifact-browser-show-all-comments',
-  whole: 'artifact-browser-comment-whole',
 }
 
 export type BrowserThemeChoice = 'follow' | 'light' | 'dark'
@@ -71,7 +70,6 @@ export interface ArtifactBrowserToolbarProps {
     disabled?: boolean
     onToggle: () => void
     onToggleList: () => void
-    onWhole: () => void
   }
   /** Edit in place (edit mode on and off), and Edit by hand (the editor) in ⋯ when the creation has one */
   edit: { available: boolean; active: boolean; onToggle: () => void; byHand?: () => void }
@@ -149,7 +147,6 @@ export function ArtifactBrowserToolbar(props: ArtifactBrowserToolbarProps) {
             disabled={comments.disabled}
             onToggle={comments.onToggle}
             onToggleList={comments.onToggleList}
-            onWhole={comments.onWhole}
             ids={BROWSER_COMMENT_SPLIT_IDS}
           />
         )}

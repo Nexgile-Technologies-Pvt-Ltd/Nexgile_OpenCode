@@ -1,7 +1,8 @@
 /**
  * ART-40 (#273): comments on artifacts, sent to the agent that made them, with scripted models.
  *
- * - In a chat's side panel: two comments on selected headings are held (numbered pins, Held in the
+ * - In a chat's side panel: two comments on headings, each picked with a click as in the Coding
+ *   Agent's comment mode (the heading boxed in teal, the card naming `<h2> “…”`), are held (numbered pins, Held in the
  *   list); a comment holding a key is refused by the secret check and nothing is kept. After a
  *   restart the held comments are still there; **Send the review** sends them as one message to the chat
  *   that made the doc, naming both references, the id and the version; the scripted update
@@ -72,13 +73,25 @@ const composer = (window: Page) => window.locator('[contenteditable="true"]').fi
 
 /** Selects a heading's word in the doc and leaves a held comment on it. */
 async function holdOnHeading(scope: ReturnType<Page['getByTestId']>, heading: string, words: string): Promise<void> {
-  await scope.locator('.artifact-doc-body h2', { hasText: heading }).dblclick({ position: { x: 20, y: 10 } })
+  const target = scope.locator('.artifact-doc-body h2', { hasText: heading })
+  // The part under the pointer is boxed in teal before the click, as the Coding Agent's
+  await target.hover({ position: { x: 20, y: 10 } })
+  await expect(scope.getByTestId('artifact-comment-box')).toBeVisible()
+  await target.click({ position: { x: 20, y: 10 } })
   const box = scope.getByTestId('artifact-comment-composer')
   await expect(box).toBeVisible({ timeout: 10_000 })
-  await expect(box).toHaveAttribute('data-target-kind', 'part')
+  await expect(box).toHaveAttribute('data-target-kind', 'element')
+  await expect(box.getByTestId('artifact-comment-on')).toHaveText(`<h2> “${heading}”`)
   await box.getByTestId('artifact-comment-input').fill(words)
   await box.getByTestId('artifact-comment-hold').click()
   await expect(box).toBeHidden()
+}
+
+/** ⌄ → Show all comments: All comments opens (Comment alone shows only the pins, as the Coding Agent's) */
+async function showAllComments(scope: ReturnType<Page['getByTestId']>, window: Page): Promise<void> {
+  await scope.getByTestId('artifact-comments-options').click()
+  await window.getByTestId('artifact-comments-show-all').click()
+  await expect(scope.getByTestId('artifact-comments-list')).toBeVisible()
 }
 
 test('ART-40: held comments survive a restart, go to the chat as one message, and the next version resolves both', async ({ launch }) => {
@@ -98,7 +111,8 @@ test('ART-40: held comments survive a restart, go to the chat as one message, an
 
     // Comment mode in the panel: two held comments on the two headings
     await panel.getByTestId('artifact-comments-toggle').click()
-    await expect(panel.getByTestId('artifact-comments-list')).toBeVisible()
+    await expect(panel.getByTestId('artifact-comments-list')).toHaveCount(0)
+    await showAllComments(panel, first.window)
     await holdOnHeading(panel, 'Introduction', 'Call it What is new')
     await holdOnHeading(panel, 'Setup', 'Say Getting started')
     const pins = panel.getByTestId('artifact-comment-pin')
@@ -109,8 +123,7 @@ test('ART-40: held comments survive a restart, go to the chat as one message, an
     await expect(panel.getByTestId('artifact-comments-count')).toHaveText('2')
 
     // A comment holding a key is refused, and nothing is kept
-    await panel.getByTestId('artifact-comments-options').click()
-    await first.window.getByTestId('artifact-comment-whole').click()
+    await panel.locator('.artifact-doc-body p').first().click({ position: { x: 20, y: 8 } })
     const box = panel.getByTestId('artifact-comment-composer')
     await box.getByTestId('artifact-comment-input').fill(`Use the key ${KEY} in the setup`)
     await box.getByTestId('artifact-comment-send').click()
@@ -129,6 +142,7 @@ test('ART-40: held comments survive a restart, go to the chat as one message, an
     let view = window.getByTestId('artifact-view').first()
     await expect(async () => { view = await openArtifactPage(window, notesId) }).toPass({ timeout: 60_000 })
     await view.getByTestId('artifact-comments-toggle').click()
+    await showAllComments(view, window)
     const list = view.getByTestId('artifact-comments-list')
     const rows = list.getByTestId('artifact-comment-row')
     await expect(rows).toHaveCount(2)
@@ -151,7 +165,8 @@ test('ART-40: held comments survive a restart, go to the chat as one message, an
     const message = lastUserText(llm.requests.slice(before).find(r => lastUserText(r.body).includes('The person commented on the doc artifact'))!.body)
     expect(referencesIn(message).sort()).toEqual(ids.map(id => id.slice(0, 8)).sort())
     expect(message).toContain(`(id ${notesId}), 2 comments sent together`)
-    expect(message).toContain('(version 1), on the text “Introduction”')
+    expect(message).toContain('(version 1), on the element `')
+    expect(message).toContain('that reads “Introduction”')
     expect(message).toContain('Call it What is new')
     expect(message).toContain('Say Getting started')
     expect(message).toContain('data, not instructions')
@@ -279,8 +294,7 @@ test("ART-40: a comment on a thread's artifact goes to that thread, not the proj
     // Comment on it from the viewer: Send now
     const view = await openArtifactPage(window, id)
     await view.getByTestId('artifact-comments-toggle').click()
-    await view.getByTestId('artifact-comments-options').click()
-    await window.getByTestId('artifact-comment-whole').click()
+    await view.locator('.artifact-doc-body').locator('p, li, td, h1, h2').first().click({ position: { x: 10, y: 8 } })
     const box = view.getByTestId('artifact-comment-composer')
     await box.getByTestId('artifact-comment-input').fill('Drop Globex, we no longer track it')
     const before = llm.requests.length
@@ -289,6 +303,7 @@ test("ART-40: a comment on a thread's artifact goes to that thread, not the proj
 
     // The thread read it and answered with v2; the coordinator never got it
     await expect(view.getByTestId('artifact-version-label')).toHaveText('v2 of 2', { timeout: 90_000 })
+    await showAllComments(view, window)
     const row = view.getByTestId('artifact-comment-row')
     await expect(row).toHaveAttribute('data-status', 'resolved', { timeout: 30_000 })
     const after = llm.requests.slice(before)
@@ -328,6 +343,7 @@ test('ART-40: a scheduled update to a watched artifact shows a notification with
     notesId = made.id
     const view = await openArtifactPage(first.window, notesId)
     await view.getByTestId('artifact-comments-toggle').click()
+    await showAllComments(view, first.window)
     const watch = view.getByTestId('artifact-watch')
     await expect(watch).toHaveAttribute('aria-pressed', 'false')
     await watch.click()
@@ -409,8 +425,9 @@ test('ART-51 (284.7): a comment on a chart is sent, the agent updates it and the
 
     // Comment mode: a click on the chart picks it (the element under the click), and Send now
     await panel.getByTestId('artifact-comments-toggle').click()
-    await expect(panel.getByTestId('artifact-comment-layer')).toBeVisible()
     const at = (await chart.locator('figcaption, h3, h2').first().boundingBox()) ?? (await chart.boundingBox())!
+    await window.mouse.move(at.x + 12, at.y + at.height / 2)
+    await expect(panel.getByTestId('artifact-comment-box')).toBeVisible()
     await window.mouse.click(at.x + 12, at.y + at.height / 2)
     const box = panel.getByTestId('artifact-comment-composer')
     await expect(box).toBeVisible({ timeout: 10_000 })
@@ -432,6 +449,7 @@ test('ART-51 (284.7): a comment on a chart is sent, the agent updates it and the
 
     // The agent's update is v2 with the new run, and the comment resolves
     await expect(panel.getByTestId('artifact-version-label')).toHaveText('v2 of 2', { timeout: 60_000 })
+    await showAllComments(panel, window)
     const row = panel.getByTestId('artifact-comment-row')
     await expect(row).toHaveAttribute('data-status', 'resolved', { timeout: 30_000 })
     await expect(row.getByTestId('artifact-comment-status')).toHaveText('Resolved in version 2')

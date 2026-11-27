@@ -80,13 +80,18 @@ function prependToHead(html: string, markup: string): string {
  * gets the no-network policy and the size report, ahead of everything of its own. With
  * `assetBase` (ART-05, a scripted page only) the base also points relative files at the page's
  * folder grant, and the policy lets those load (still nothing from the network).
+ *
+ * The size report turns the page's own scrolling off (the overlay grows the frame to the page
+ * instead). A frame that keeps one size and lets the page scroll itself, the way a browser window
+ * does, passes `reportSize: false`.
  */
-export function prepareHtmlPreview(html: string, allowScripts = false, options: { assetBase?: string } = {}): string {
+export function prepareHtmlPreview(html: string, allowScripts = false, options: { assetBase?: string; reportSize?: boolean } = {}): string {
   const assets = allowScripts && options.assetBase?.startsWith(`${HTML_PREVIEW_ASSET_SCHEME}://`) ? options.assetBase : undefined
   // ART-05: a page's relative files resolve against its own folder (a page's own <base> wins).
   let markup = /<base\s/i.test(html) ? '' : assets ? `<base href="${assets}" target="_top">` : '<base target="_top">'
   if (allowScripts) {
-    markup = `<meta http-equiv="Content-Security-Policy" content="${htmlPreviewCsp(!!assets)}">${markup}<script>${SIZE_REPORTER}</script>`
+    const sizeReport = options.reportSize === false ? '' : `<script>${SIZE_REPORTER}</script>`
+    markup = `<meta http-equiv="Content-Security-Policy" content="${htmlPreviewCsp(!!assets)}">${markup}${sizeReport}`
   }
   return markup ? prependToHead(html, markup) : html
 }

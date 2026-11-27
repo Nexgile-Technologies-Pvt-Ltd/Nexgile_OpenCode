@@ -1,7 +1,7 @@
 /**
  * Open in browser: a creation in the person's default browser (Chrome, Edge…), as the Nexgile
  * Coding Agent opens an artifact (AR-17), with the same toolbar: the name and the version picker,
- * Comment (with its ⌄: Show all comments, Comment on all of it), Edit, Export, and ⋯ (View,
+ * Comment (with its ⌄: Show all comments, as the Coding Agent's), Edit, Export, and ⋯ (View,
  * Preview width, Versions: Compare with… and Restore, Reload).
  *
  * The app hands the system a link to its own server on 127.0.0.1 (`shell.openExternal`); here a
@@ -176,17 +176,60 @@ test('Open in browser: a creation in the default browser with the Coding Agent\'
   await expect(toolbar.getByRole('button', { name: 'More', exact: true })).toBeVisible()
   await shot(browser, 'browser-view-doc-light')
 
-  // 2. Comment: comment mode, a held comment on a heading, listed and counted
+  // 2. Comment, as the Coding Agent's comment mode: the part under the pointer is boxed in teal, a
+  //    click picks it and the card beside it names it; a held comment on a heading, listed and counted
   await toolbar.getByTestId('artifact-browser-comment').click()
   await expect(toolbar.getByTestId('artifact-browser-comment')).toHaveAttribute('aria-pressed', 'true')
-  await browserView.locator('.artifact-doc-body h2', { hasText: 'Risks' }).dblclick({ position: { x: 20, y: 10 } })
+  const risks = browserView.locator('.artifact-doc-body h2', { hasText: 'Risks' })
+  await risks.hover({ position: { x: 20, y: 10 } })
+  const marked = browserView.getByTestId('artifact-comment-box')
+  await expect(marked).toBeVisible()
+  const heading = (await risks.boundingBox())!
+  const markedBox = (await marked.boundingBox())!
+  expect(Math.abs(markedBox.y - heading.y)).toBeLessThan(3)
+  expect(Math.abs(markedBox.height - heading.height)).toBeLessThan(3)
+  await risks.click({ position: { x: 20, y: 10 } })
   const box = browserView.getByTestId('artifact-comment-composer')
   await expect(box).toBeVisible({ timeout: 10_000 })
+  await expect(box).toHaveAttribute('data-target-kind', 'element')
+  await expect(box.getByTestId('artifact-comment-on')).toHaveText('<h2> “Risks”')
+  // The card stands beside what was picked, which stays boxed
+  await expect(marked).toBeVisible()
+  const card = (await box.boundingBox())!
+  expect(card.y).toBeGreaterThanOrEqual(heading.y - 12)
+  expect(card.y).toBeLessThan(heading.y + heading.height + 16)
+  await shot(browser, 'browser-view-comment-card')
   await box.getByTestId('artifact-comment-input').fill('Name the fallback provider')
   await box.getByTestId('artifact-comment-hold').click()
   await expect(box).toBeHidden()
+  // Its pin opens the comment's card beside the heading, which is boxed again, as the Coding Agent's
+  const pinCard = browserView.getByTestId('artifact-comment-card')
+  await browserView.getByTestId('artifact-comment-pin').first().click()
+  await expect(pinCard).toBeVisible()
+  await expect(pinCard.getByTestId('artifact-comment-text')).toHaveText('Name the fallback provider')
+  await expect(pinCard.getByTestId('artifact-comment-status')).toHaveText('Waiting for the review')
+  await expect(pinCard.getByTestId('artifact-comment-row-on')).toHaveText('<h2> “Risks”')
+  await expect(marked).toBeVisible()
+  await shot(browser, 'browser-view-pin-card')
+  await pinCard.getByTestId('artifact-comment-card-close').click()
+  await expect(pinCard).toHaveCount(0)
+  // Comment shows the pins; ⌄ → Show all comments opens All comments, as the Coding Agent's
+  await expect(browserView.getByTestId('artifact-comments-list')).toHaveCount(0)
+  await toolbar.getByRole('button', { name: 'Comment options' }).click()
+  await browser.getByTestId('artifact-browser-show-all-comments').click()
   const rows = browserView.getByTestId('artifact-comment-row')
   await expect(rows).toHaveCount(1)
+  // All comments takes the page area's full height, as the Coding Agent's
+  const listBox = (await browserView.getByTestId('artifact-comments-list').boundingBox())!
+  const area = (await browserView.getByTestId('artifact-content').boundingBox())!
+  expect(listBox.height).toBeGreaterThan(area.height - 30)
+  // A row chosen opens its card beside its pin, never under All comments
+  await rows.first().click()
+  await expect(pinCard).toBeVisible()
+  expect((await pinCard.boundingBox())!.x + (await pinCard.boundingBox())!.width).toBeLessThanOrEqual(listBox.x)
+  await shot(browser, 'browser-view-list-and-card')
+  await pinCard.getByTestId('artifact-comment-card-close').click()
+  await expect(pinCard).toHaveCount(0)
   await expect(toolbar.getByTestId('artifact-browser-comment-count')).toHaveText('1')
   await expect(browserView.getByTestId('artifact-comment-pin')).toHaveCount(1)
   // The same comment is the creation's: the app sees it
@@ -204,12 +247,29 @@ test('Open in browser: a creation in the default browser with the Coding Agent\'
   await toolbar.getByRole('button', { name: 'Comment options' }).click()
   await browser.getByTestId('artifact-browser-show-all-comments').click()
   await expect(rows).toHaveCount(1)
-  // ⌄ → Comment on all of it opens the composer for the whole creation
+  // The ⌄ holds only Show all comments, as the Coding Agent's
   await toolbar.getByRole('button', { name: 'Comment options' }).click()
-  await browser.getByTestId('artifact-browser-comment-whole').click()
+  const menu = browser.getByRole('menu')
+  await expect(menu.getByRole('menuitemcheckbox')).toHaveText(['Show all comments'])
+  await expect(menu.getByRole('menuitem')).toHaveCount(0)
+  // Escape on the menu itself: right after it opens, the key may not reach it yet
+  await expect(async () => {
+    if (await menu.count()) await menu.press('Escape')
+    await expect(menu).toHaveCount(0, { timeout: 1_000 })
+  }).toPass({ timeout: 10_000 })
+  await expect(menu).toHaveCount(0)
+  // A drag over the creation picks an area: "A region, W × H"
+  const body = (await browserView.locator('.artifact-doc-body').boundingBox())!
+  await browser.mouse.move(body.x + 40, body.y + 40)
+  await browser.mouse.down()
+  await browser.mouse.move(body.x + 200, body.y + 110, { steps: 6 })
+  await browser.mouse.up()
   await expect(box).toBeVisible()
-  await expect(box).toHaveAttribute('data-target-kind', 'whole')
+  await expect(box).toHaveAttribute('data-target-kind', 'region')
+  await expect(box.getByTestId('artifact-comment-on')).toHaveText(/^A region, 16\d × 7\d$/)
   await box.getByTestId('artifact-comment-cancel').click()
+  await expect(box).toHaveCount(0)
+  await expect(marked).toHaveCount(0)
   await toolbar.getByTestId('artifact-browser-comment').click()
   await expect(toolbar.getByTestId('artifact-browser-comment')).toHaveAttribute('aria-pressed', 'false')
 

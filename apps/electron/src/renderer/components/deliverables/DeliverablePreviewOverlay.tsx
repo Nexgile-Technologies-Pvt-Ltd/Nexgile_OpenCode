@@ -13,6 +13,7 @@ import {
 } from '@nexgile/ui'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { PageCommentCapture, PageCommentControls, withPagePick, type SendToAgent } from './PageComments'
 
 /**
  * A delivered file shown the way the person reads it (ART-02, #235).
@@ -45,6 +46,8 @@ export type DeliverablePreviewProps =
       snapshot?: string
       /** ART-05: the external button opens the page in the browser ("Open in browser"). */
       externalLabel?: 'system' | 'browser'
+      /** Comments on the page go to this chat (the bar's **Comment**); none without it. */
+      onSendToAgent?: SendToAgent
     }
   | {
       kind: 'office'
@@ -116,21 +119,41 @@ export function DeliverablePreviewOverlay(props: DeliverablePreviewProps) {
 
 function HtmlDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'html' }>) {
   const { t } = useTranslation()
-  const { filePath, content, error, isOpen, onClose, onOpenExternal, theme, snapshot, externalLabel } = props
+  const { filePath, content, error, isOpen, onClose, onOpenExternal, theme, snapshot, externalLabel, onSendToAgent } = props
   const [view, setView] = React.useState<'rendered' | 'source'>('rendered')
   // ART-05: the page as the turn left it, until the person asks for the file as it is now.
   const changedSince = snapshot !== undefined && content !== null && snapshot !== content
   const [showCurrent, setShowCurrent] = React.useState(false)
-  React.useEffect(() => { setView('rendered'); setShowCurrent(false) }, [filePath, snapshot])
+  const [commenting, setCommenting] = React.useState(false)
+  React.useEffect(() => { setView('rendered'); setShowCurrent(false); setCommenting(false) }, [filePath, snapshot])
   const shown = changedSince && !showCurrent ? snapshot : (content ?? snapshot ?? null)
   const assetBase = usePreviewAssetBase(filePath)
+  const canComment = !!onSendToAgent
   const framed = React.useMemo(
-    () => (shown && assetBase !== null ? prepareHtmlPreview(shown, true, { assetBase }) : null),
-    [shown, assetBase],
+    // The frame fills the overlay and the page scrolls itself, so no size report: it would turn the
+    // page's scrolling off and leave only its first screen in view. With comments, the page also
+    // gets the picking script, idle until Comment is on.
+    () => {
+      if (!shown || assetBase === null) return null
+      const page = prepareHtmlPreview(shown, true, { assetBase, reportSize: false })
+      return canComment ? withPagePick(page) : page
+    },
+    [shown, assetBase, canComment],
   )
+  const frameRef = React.useRef<HTMLIFrameElement>(null)
+  const boundsRef = React.useRef<HTMLDivElement>(null)
 
   const headerActions = (
     <div className="flex flex-wrap items-center gap-2">
+      {onSendToAgent && (
+        <PageCommentControls
+          filePath={filePath}
+          active={commenting && view === 'rendered'}
+          disabled={view !== 'rendered' || !framed}
+          onToggle={() => setCommenting(value => !value)}
+          onSendToAgent={onSendToAgent}
+        />
+      )}
       <div role="tablist" aria-label={t('deliverables.viewMode')} className="flex items-center rounded-md bg-foreground/5 p-0.5">
         {(['rendered', 'source'] as const).map(mode => (
           <button
@@ -153,7 +176,7 @@ function HtmlDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'html' 
   )
 
   const changedNote = changedSince ? (
-    <div className="mx-6 mb-3 flex flex-wrap items-center gap-2 rounded-md bg-info-tint px-3 py-2 text-label-sm text-foreground" role="status" data-testid="html-preview-changed">
+    <div className="mx-6 mb-3 flex shrink-0 flex-wrap items-center gap-2 rounded-md bg-info-tint px-3 py-2 text-label-sm text-foreground" role="status" data-testid="html-preview-changed">
       <AlertTriangle className="size-3.5 shrink-0 text-info" aria-hidden="true" />
       <span className="min-w-0 flex-1">{showCurrent ? t('deliverables.showingCurrent') : t('deliverables.changedSince')}</span>
       <Button type="button" variant="secondary" size="sm" onClick={() => setShowCurrent(value => !value)} data-testid="html-preview-show-current">
@@ -172,6 +195,7 @@ function HtmlDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'html' 
       headerActions={headerActions}
       error={error ? { label: t('deliverables.readFailed'), message: error } : undefined}
       className="bg-foreground-3"
+      fill={view === 'rendered' && framed !== null}
     >
       {changedNote}
       {view === 'source' ? (
@@ -181,19 +205,27 @@ function HtmlDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'html' 
           </div>
         </ContentFrame>
       ) : framed ? (
-        <div className="px-6 pb-6">
-          {/* The page's own canvas: white, like Pages, whatever the app theme */}
-          {/* eslint-disable-next-line craft-styles/no-raw-palette-colors -- the delivered page's own canvas */}
-          <div className="mx-auto overflow-hidden rounded-[12px] bg-white shadow-minimal">
-            <iframe
-              sandbox={htmlPreviewSandbox(true)}
-              srcDoc={framed}
-              title={fileName(filePath)}
-              data-testid="deliverable-frame"
-              className="block w-full border-0"
-              style={{ height: FRAME_HEIGHT, minHeight: 400 }}
+        // The page as a browser shows it: all the space under the header, scrolling itself, on its
+        // own white canvas whatever the app theme. The comment card is placed over it.
+        <div ref={boundsRef} className="relative flex min-h-0 flex-1 flex-col">
+          <iframe
+            ref={frameRef}
+            sandbox={htmlPreviewSandbox(true)}
+            srcDoc={framed}
+            title={fileName(filePath)}
+            data-testid="deliverable-frame"
+            // eslint-disable-next-line craft-styles/no-raw-palette-colors -- the delivered page's own canvas
+            className="block min-h-0 w-full flex-1 border-0 bg-white"
+          />
+          {onSendToAgent && (
+            <PageCommentCapture
+              frameRef={frameRef}
+              boundsRef={boundsRef}
+              active={commenting}
+              filePath={filePath}
+              onSendToAgent={onSendToAgent}
             />
-          </div>
+          )}
         </div>
       ) : null}
     </PreviewOverlay>
