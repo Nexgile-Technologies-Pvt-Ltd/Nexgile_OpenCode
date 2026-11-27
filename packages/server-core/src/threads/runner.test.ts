@@ -500,8 +500,47 @@ describe('the thread pane (THR-07)', () => {
     expect(thread(project.slug, 'Busy').lastReport?.report.summary).toBe('Footer done.')
     expect(readProjectChat(root, project.slug).filter(e => e.kind === 'thread_report' && e.threadId === thread(project.slug, 'Busy').id)).toHaveLength(2)
 
-    updateThreads(root, project.slug, threads => { threads[0]!.resolvedAt = new Date().toISOString() })
-    await expect(runner.sendFromPerson('ws', project.id, thread(project.slug, 'Busy').id, 'x')).rejects.toThrow('Reopen this thread')
+    // Resolved by itself after that report: the person's words reopen it and it carries on (as Claude's project threads do)
+    updateThreads(root, project.slug, threads => {
+      threads[0]!.resolvedAt = new Date().toISOString()
+      threads[0]!.resolvedBy = 'auto'
+    })
+    expect(threadState(thread(project.slug, 'Busy'))).toBe('resolved')
+    // Empty words reopen nothing
+    await expect(runner.sendFromPerson('ws', project.id, thread(project.slug, 'Busy').id, '   ')).rejects.toThrow('A message needs words.')
+    expect(thread(project.slug, 'Busy').resolvedAt).toBeDefined()
+    expect(await runner.sendFromPerson('ws', project.id, thread(project.slug, 'Busy').id, 'And the header.')).toBe('resumed')
+    expect(thread(project.slug, 'Busy').resolvedAt).toBeUndefined()
+    expect(thread(project.slug, 'Busy').resolvedBy).toBeUndefined()
+    expect(states(project.slug).Busy).toBe('working')
+    expect(sessions.sent.get('s1')).toBe('And the header.')
+    expect(thread(project.slug, 'Busy').personSaid?.at(-1)?.text).toBe('And the header.')
+  })
+
+  it('a resolved thread that never started takes the words into its task and is Queued again; a moved one refuses them', async () => {
+    settings = { ...settings, maxAtOnce: 1 }
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Busy', 'Later'])
+    await runner.schedule('ws', project.id)
+    expect(states(project.slug)).toEqual({ Busy: 'working', Later: 'queued' })
+    await runner.resolveThread('ws', project.id, thread(project.slug, 'Later').id, 'person')
+    expect(states(project.slug).Later).toBe('resolved')
+
+    expect(await runner.sendFromPerson('ws', project.id, thread(project.slug, 'Later').id, 'Use the new logo.')).toBe('added')
+    expect(thread(project.slug, 'Later').resolvedAt).toBeUndefined()
+    expect(states(project.slug).Later).toBe('queued')
+    expect(thread(project.slug, 'Later').task).toBe('Do Later\n\nThe person added:\nUse the new logo.')
+
+    // A thread whose chat moved back to the person's folder goes on there
+    const moved = new Date().toISOString()
+    updateThreads(root, project.slug, threads => {
+      const th = threads.find(t => t.title === 'Later')!
+      th.resolvedAt = moved
+      th.resolvedBy = 'person'
+      th.movedToFolderAt = moved
+    })
+    await expect(runner.sendFromPerson('ws', project.id, thread(project.slug, 'Later').id, 'x')).rejects.toThrow('moved back to your folder')
+    expect(thread(project.slug, 'Later').resolvedAt).toBe(moved)
   })
 
   it('offers What went wrong? under a thread that failed, only with Offer insights on', async () => {

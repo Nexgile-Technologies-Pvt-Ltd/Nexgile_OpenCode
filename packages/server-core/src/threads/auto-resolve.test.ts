@@ -14,7 +14,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getThreadReportCallbacks } from '@nexgile/shared/agent'
@@ -302,6 +302,81 @@ describe('idle for 7 days', () => {
     await until(() => !!record(project.slug, done.id).resolvedAt)
     expect(record(project.slug, done.id).resolvedBy).toBe('auto')
     expect(record(project.slug, blocked.id).resolvedAt).toBeUndefined()
+
+    // The person writes to it a week later: it is open again and carries on with the words.
+    expect(await service.sendToThread('ws', project.id, done.id, 'Is this still right?')).toBe('resumed')
+    expect(record(project.slug, done.id).resolvedAt).toBeUndefined()
+    expect(threadState(record(project.slug, done.id))).toBe('working')
+    await until(() => sessions.sentTo('old-Old work').some(text => text.includes('Is this still right?')))
+  })
+})
+
+describe('the person\'s message to a resolved thread (as Claude\'s project threads take it)', () => {
+  it('reopens a thread the app resolved, brings its worktree back and sets it up before the thread reads the words', async () => {
+    const project = createAutoStartProject()
+    const [id] = await startThreads(project.id, [{ title: 'Review checkout', task: 'Say what is wrong with checkout.', mode: 'reviewer' }])
+    await until(() => !!record(project.slug, id!).sessionId)
+    const started = record(project.slug, id!)
+    const sessionId = started.sessionId!
+    const workDir = started.workDir ?? started.worktree!
+    await finish(sessionId)
+    await until(() => !!record(project.slug, id!).worktreeRemovedAt)
+    expect(record(project.slug, id!).resolvedBy).toBe('auto')
+    expect(existsSync(started.worktree!)).toBe(false)
+
+    // A setup command that takes a moment: the words wait for it.
+    const setupCommand = process.platform === 'win32' ? 'ping -n 2 127.0.0.1 > nul && echo set > .setup-ran' : 'sleep 0.3 && echo set > .setup-ran'
+    updateProject(root, project.slug, { environment: { setupCommand } })
+    const setUpWhenSent: boolean[] = []
+    const send = sessions.api.sendMessage
+    sessions.api.sendMessage = (async (to: string, text: string) => {
+      if (to === sessionId) setUpWhenSent.push(existsSync(join(workDir, '.setup-ran')))
+      return send(to, text)
+    }) as typeof send
+    const before = sessions.sentTo(sessionId).length
+
+    expect(await service.sendToThread('ws', project.id, id!, 'Also check the cart.')).toBe('resumed')
+    const reopened = record(project.slug, id!)
+    expect(reopened.resolvedAt).toBeUndefined()
+    expect(reopened.resolvedBy).toBeUndefined()
+    expect(threadState(reopened)).toBe('working')
+    await until(() => sessions.sentTo(sessionId).length > before, 10_000)
+    expect(sessions.sentTo(sessionId).at(-1)).toContain('Also check the cart.')
+    expect(setUpWhenSent).toEqual([true])
+    expect(existsSync(started.worktree!)).toBe(true)
+    expect(record(project.slug, id!).worktreeRemovedAt).toBeUndefined()
+    expect(record(project.slug, id!).setup).toMatchObject({ state: 'done' })
+  }, 15_000)
+
+  it('reopens one the person resolved, with the change it had made, and one a merged pull request resolved', async () => {
+    const project = createAutoStartProject()
+    const [mine, merged] = await startThreads(project.id, [
+      { title: 'Add a footer', task: 'Add a footer.' },
+      { title: 'Add a header', task: 'Add a header.' },
+    ])
+    await until(() => !!record(project.slug, mine!).sessionId && !!record(project.slug, merged!).sessionId)
+    const footer = record(project.slug, mine!)
+    const footerDir = footer.workDir ?? footer.worktree!
+    writeFileSync(join(footerDir, 'footer.html'), '<footer/>\n')
+    await finish(footer.sessionId!)
+    await finish(record(project.slug, merged!).sessionId!)
+    await service.runner.resolveThread('ws', project.id, mine!, 'person')
+    // The PR watcher resolves a thread whose pull requests all merged as the coordinator.
+    await service.runner.resolveThread('ws', project.id, merged!, 'coordinator')
+    expect(record(project.slug, mine!).worktreeRemovedAt).toBeDefined()
+    expect(existsSync(footerDir)).toBe(false)
+
+    expect(await service.sendToThread('ws', project.id, mine!, 'Make it dark.')).toBe('resumed')
+    expect(record(project.slug, mine!).resolvedAt).toBeUndefined()
+    await until(() => sessions.sentTo(footer.sessionId!).some(text => text.includes('Make it dark.')))
+    // Its worktree came back with the change saved when it was resolved.
+    expect(readFileSync(join(footerDir, 'footer.html'), 'utf8')).toBe('<footer/>\n')
+
+    const header = record(project.slug, merged!)
+    expect(await service.sendToThread('ws', project.id, merged!, 'One more thing.')).toBe('resumed')
+    expect(record(project.slug, merged!).resolvedAt).toBeUndefined()
+    expect(threadState(record(project.slug, merged!))).toBe('working')
+    await until(() => sessions.sentTo(header.sessionId!).some(text => text.includes('One more thing.')))
   })
 })
 

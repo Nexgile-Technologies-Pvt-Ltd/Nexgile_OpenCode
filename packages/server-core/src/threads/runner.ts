@@ -690,6 +690,28 @@ export class ThreadRunner {
     return current
   }
 
+  /**
+   * The person's words to a resolved thread that started (`sendFromPerson`), as Claude's project
+   * threads take them: it is open again, whoever resolved it (the person, the coordinator, a merged
+   * pull request, or the app by itself), and its worktrees in its other repositories come back. Its
+   * own worktree, when it was removed, comes back before the turn instead (`beforeTurn`: room is
+   * made under Max Worktrees and the setup command is awaited), so the words never reach a thread
+   * whose worktree is still being set up.
+   */
+  private async reopenForPerson(project: LoadedProject, thread: ThreadRecord): Promise<ThreadRecord> {
+    let current = this.patch(project, thread.id, th => {
+      th.resolvedAt = undefined
+      th.resolvedBy = undefined
+      th.worktreeKept = undefined
+    }) ?? thread
+    if (current.repos?.some(r => r.removedAt)) {
+      await this.reopenRepos(project, current)
+      current = this.threadOf(project, thread.id)
+    }
+    this.host.log?.info(`[threads] ${project.config.slug}: thread ${thread.id} reopened by the person's message (resolved by ${thread.resolvedBy ?? 'person'})`)
+    return current
+  }
+
   /** **Retry setup**: the failed setup command runs again; the thread starts once it passes. */
   async retrySetup(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<void> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
@@ -1930,8 +1952,9 @@ export class ThreadRunner {
    * THR-07: the person's words from a thread's pane. A Working thread (or one that waits on the
    * person) reads them at its next step, as any message sent mid-turn; one that reported or
    * stopped carries on with them, Working again; one that has not started has them added to its
-   * task. New work clears what Verify threads and a second opinion found. A resolved thread takes
-   * none (Reopen it first).
+   * task. New work clears what Verify threads and a second opinion found. A resolved thread is
+   * reopened by them, whoever resolved it, as Claude's project threads are, and carries on with
+   * them (`reopenForPerson`); one whose chat moved back to the person's folder takes none.
    */
   async sendFromPerson(
     workspaceId: string,
@@ -1942,9 +1965,10 @@ export class ThreadRunner {
   ): Promise<'steered' | 'resumed' | 'added' | 'budget'> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
-    const thread = readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)
+    let thread = readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)
     if (!thread) throw new Error(`Thread not found: ${threadId}`)
-    if (thread.resolvedAt) throw new Error('Reopen this thread to write to it.')
+    // Its chat left the project with its work (Move back to my folder): it goes on there, not here.
+    if (thread.movedToFolderAt) throw new Error('This thread moved back to your folder as a chat. Write to it there.')
     let words = text.trim()
     if (!words) throw new Error('A message needs words.')
     const at = new Date().toISOString()
@@ -1957,10 +1981,13 @@ export class ThreadRunner {
         th.task = `${th.task.trimEnd()}\n\nThe person added${extra?.replyTo ? ` (replying to: "${replyPreviewText(extra.replyTo.text, 300)}")` : ''}:\n${words}`
         th.personSaid = said
       })
-      this.host.changed(workspaceId, config.id)
+      // Resolved before it started: open again, Queued with the words in its task (as Reopen does).
+      if (thread.resolvedAt) await this.reopenThread(workspaceId, config.id, threadId)
+      else this.host.changed(workspaceId, config.id)
       return 'added'
     }
     const sessionId = thread.sessionId
+    if (thread.resolvedAt) thread = await this.reopenForPerson(project, thread)
     // THR-24: the person's words end a wait to try again: they start the next turn themselves.
     const waited = this.clearRetry(config.id, threadId)
     const working = !waited && !!thread.running && this.bySession.has(sessionId)

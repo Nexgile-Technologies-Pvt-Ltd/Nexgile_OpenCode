@@ -13,7 +13,8 @@
  *
  * Both are the project's **Resolve threads by themselves** setting (on by default), are recorded
  * as `resolvedBy: 'auto'`, and never touch a thread that is working, waits on the person, is
- * pinned, or is an attempt the person compares. **Reopen** brings any of them back.
+ * pinned, or is an attempt the person compares. **Reopen**, or the person's message in the thread's
+ * pane, brings any of them back.
  */
 
 import { threadState } from './state.ts'

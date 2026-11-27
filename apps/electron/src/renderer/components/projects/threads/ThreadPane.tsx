@@ -33,7 +33,9 @@ import { toast } from 'sonner'
 import { Info_Badge } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
 import { Markdown } from '@/components/markdown'
-import { takeOutgoingReply } from '@/atoms/reply-drafts'
+import { useSetAtom } from 'jotai'
+import { replyDraftsAtom, takeOutgoingReply, withReplyDraft } from '@/atoms/reply-drafts'
+import { appendRestoredInput } from '@/lib/input-text'
 import type { ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { AppShellProvider, useAppShellContext, type AppShellContextType } from '@/context/AppShellContext'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
@@ -429,11 +431,14 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threadsConnection
  * The thread's own chat, as the session view shows it: its messages and tools, the working line,
  * newest at the bottom, and its message box (model, effort, Stop, Esc). The words go to the thread
  * through the runner (`threads:sendToThread`), so it is followed as a thread: read at its next step
- * while it works, carried on with once it reported. Files are not sent to a thread.
+ * while it works, carried on with once it reported, reopened first when it was resolved. Files are
+ * not sent to a thread. The box lets go of the words as it sends them, so a send the app refuses
+ * puts them, and the reply they answered, back in the box.
  */
 function ThreadChat({ workspaceId, projectSlug, thread, readOnly, top }: { workspaceId: string; projectSlug: string; thread: ThreadRecord; readOnly?: boolean; top?: React.ReactNode }) {
   const { t } = useTranslation()
   const parent = useAppShellContext()
+  const setReplyDrafts = useSetAtom(replyDraftsAtom)
   // Its own ref and no list search: the session view's are not this chat's.
   const chatRef = useRef<ChatDisplayHandle>(null)
   const threadId = thread.id
@@ -456,9 +461,16 @@ function ThreadChat({ workspaceId, projectSlug, thread, readOnly, top }: { works
       if (!words) return
       if (attachments?.length) toast.info(t('threads.pane.noAttachments'))
       void window.electronAPI.threads.sendToThread(workspaceId, projectSlug, threadId, words, replyTo)
-        .catch((err: unknown) => toast.error(t('threads.pane.sendFailed'), { description: errorText(err) }))
+        .catch((err: unknown) => {
+          toast.error(t('threads.pane.sendFailed'), { description: errorText(err) })
+          // Back in the box after what was typed since, and the reply bar too unless another took its place
+          const restored = appendRestoredInput(parent.getDraft(sessionId), words)
+          parent.onInputChange(sessionId, restored)
+          window.dispatchEvent(new CustomEvent('craft:restore-input', { detail: { sessionId, text: restored } }))
+          if (replyTo) setReplyDrafts(drafts => (drafts[sessionId] ? drafts : withReplyDraft(drafts, sessionId, replyTo)))
+        })
     },
-  }), [parent, workspaceId, projectSlug, threadId, readOnly, t])
+  }), [parent, workspaceId, projectSlug, threadId, readOnly, t, setReplyDrafts])
   return (
     <AppShellProvider value={value}>
       <ChatPage sessionId={thread.sessionId!} hideHeader transcriptTop={top} />
@@ -549,8 +561,9 @@ export function StepItem({ step, workspaceId, projectSlug, threadId, children }:
 }
 
 /**
- * The box of a thread that has not started: its words are added to its task. The chat's box
- * (ComposerCard): the words and Send, the thread's own profile and effort on the row under it.
+ * The box of a thread that has not started: its words are added to its task (a resolved one is
+ * reopened by them, Queued again). The chat's box (ComposerCard): the words and Send, the thread's
+ * own profile and effort on the row under it.
  */
 function ThreadMessageBox({ workspaceId, projectSlug, thread, threadsConnection, readOnly }: { workspaceId: string; projectSlug: string; thread: ThreadRecord; threadsConnection?: string; readOnly?: boolean }) {
   const { t } = useTranslation()
@@ -558,8 +571,9 @@ function ThreadMessageBox({ workspaceId, projectSlug, thread, threadsConnection,
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState<'steered' | 'resumed' | 'added' | 'budget' | null>(null)
   const ref = useRef<HTMLTextAreaElement>(null)
+  // A resolved thread takes words too: they reopen it (its placeholder says so)
   const resolved = !!thread.resolvedAt
-  const locked = resolved || !!readOnly
+  const locked = !!readOnly
   const send = async () => {
     const words = text.trim()
     if (!words || sending || locked) return
