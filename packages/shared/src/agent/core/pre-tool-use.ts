@@ -736,6 +736,13 @@ export interface PreToolUseInput {
   hookEnvDir?: string;
   /** Set by `checkDevServerCall`: this Bash call is the command a `dev_server` start runs */
   devServerStart?: boolean;
+  /**
+   * Whether anyone can answer a prompt in this session (the host's `GuardedModeCheck.isAttended`:
+   * an automation, a task run or a hidden session cannot). Plan asks before a call it does not run
+   * by itself only when someone can, and refuses it otherwise, as Claude Code's plan mode keeps its
+   * blocks without an interactive terminal (`-p`, SDK runs). Unset: someone can.
+   */
+  canAsk?: () => boolean;
   /** Debug callback */
   onDebug?: (message: string) => void;
 }
@@ -782,6 +789,15 @@ const FILE_WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit'])
  *
  * @returns A discriminated union that the agent translates to its SDK format
  */
+/** Whether anyone can answer a prompt in this session (`PreToolUseInput.canAsk`; unset: someone can). */
+function canAskPerson(ctx: PreToolUseInput): boolean {
+  try {
+    return ctx.canAsk ? ctx.canAsk() : true;
+  } catch {
+    return false;
+  }
+}
+
 function withPermissionModeContext(reason: string, sessionId: string, effectiveMode: PermissionMode): string {
   if (reason.includes('Effective mode:')) return reason;
 
@@ -820,9 +836,8 @@ export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult
  */
 function withPromptOptions(result: Extract<PreToolUseCheckResult, { type: 'prompt' }>, ctx: PreToolUseInput): PreToolUseCheckResult {
   if (result.alwaysAsk || result.byAskRule) return result;
-  // The mode switches go by the session's own mode, not the turn's: a question lowers Auto or
-  // Bypass permissions to Manual for its turn only, and its prompts offered "switch to auto mode"
-  // in a chat already in Auto, or "allow all edits" (Edit automatically, below Auto).
+  // The mode switches go by the session's own mode. Plan's prompts offer neither: a chat leaves
+  // Plan by approving its plan.
   const mode = getPermissionModeDiagnostics(ctx.sessionId).permissionMode;
   const manual = isManualPermissionMode(mode);
   const input = expandToolPaths(ctx.toolName, ctx.input).input;
@@ -1131,10 +1146,22 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   const connectorAllowedByRule = ruleDecision?.effect === 'allow'
     && (ruleDecision.capability === 'mcp' || ruleDecision.capability === 'api');
 
+  // Plan asks instead of refusing, as Claude Code's plan mode does: a call it does not run by
+  // itself (a command off the read-only list, a connector change, a read outside the folders)
+  // asks the person, unless nobody can answer. Source edits stay refused until the plan is
+  // approved. It used to refuse them all, so "do the tests pass?" ended at "`npm test` is not in
+  // the read-only allowlist" (found in the app).
+  const planAsks = effectivePermissionMode === 'safe' && canAskPerson(ctx);
+  let planPrompt = false;
   if (!modeResult.allowed && !connectorAllowedByRule) {
-    const reasonWithContext = withPermissionModeContext(modeResult.reason, sessionId, effectivePermissionMode);
-    onDebug?.(`Permission mode ${effectivePermissionMode}: blocking ${toolName} — ${reasonWithContext}`);
-    return { type: 'block', reason: reasonWithContext };
+    if (planAsks && !FILE_WRITE_TOOLS.has(toolName)) {
+      planPrompt = true;
+      onDebug?.(`Plan: ${toolName} asks first — ${modeResult.reason}`);
+    } else {
+      const reasonWithContext = withPermissionModeContext(modeResult.reason, sessionId, effectivePermissionMode);
+      onDebug?.(`Permission mode ${effectivePermissionMode}: blocking ${toolName} — ${reasonWithContext}`);
+      return { type: 'block', reason: reasonWithContext };
+    }
   }
 
   // ============================================================
@@ -1443,7 +1470,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     });
   if (ownCleanup) onDebug?.(`Always-ask (deletion) skipped: the thread deletes only what it made (${toolName})`);
   if (alwaysAsk && !protectedLeftToMode && !ownCleanup) {
-    if (effectivePermissionMode === 'safe') {
+    if (effectivePermissionMode === 'safe' && !planAsks) {
       const reason = alwaysAskBlockReason(alwaysAsk, PERMISSION_MODE_CONFIG.safe.displayName);
       onDebug?.(`Always-ask (${alwaysAsk.kind}) blocked in Explore: ${toolName}`);
       return { type: 'block', reason: withPermissionModeContext(reason, sessionId, effectivePermissionMode) };
@@ -1464,7 +1491,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   // 5i. PERMISSION RULES: ask / allow (issue #13)
   // ============================================================
   if (ruleDecision?.effect === 'ask') {
-    if (effectivePermissionMode === 'safe') {
+    if (effectivePermissionMode === 'safe' && !planAsks) {
       const reason = permissionRuleAskBlockReason(ruleDecision, toolName, PERMISSION_MODE_CONFIG.safe.displayName);
       return { type: 'block', reason: withPermissionModeContext(reason, sessionId, effectivePermissionMode) };
     }
@@ -1516,7 +1543,8 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   // ============================================================
   // 5k. FOLDER CONFINEMENT (issue #15, CW-41)
   // ============================================================
-  // Reads and writes outside the connected folders ask, in every mode (Explore blocks).
+  // Reads and writes outside the connected folders ask, in every mode (Plan refuses them only
+  // where nobody can answer).
   const scope = getFolderScopeViolation(toolName, expandToolPaths(toolName, input).input, {
     workingDirectory,
     additionalDirectories: ctx.additionalDirectories,
@@ -1526,13 +1554,14 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     allowedWritePaths: permissionsConfigCache.getMergedConfig(permissionsContext).allowedWritePaths ?? [],
   });
   if (scope && !permissionManager.isCommandWhitelisted(folderScopeRememberKey(scope))) {
-    if (effectivePermissionMode === 'safe') {
+    if (effectivePermissionMode === 'safe' && !planAsks) {
       const reason = folderScopeBlockReason(scope, PERMISSION_MODE_CONFIG.safe.displayName);
       return { type: 'block', reason: withPermissionModeContext(reason, sessionId, effectivePermissionMode) };
     }
     const detail = ruleCallDetail(toolName, input);
-    // Ask mode may prompt for this call anyway: one prompt, saying both.
-    const askPrompt = isManualPermissionMode(effectivePermissionMode)
+    // Ask mode may prompt for this call anyway (so may Plan, for a call it does not run by itself):
+    // one prompt, saying both.
+    const askPrompt = isManualPermissionMode(effectivePermissionMode) || planPrompt
       ? shouldPromptInAskMode(toolName, input, permissionManager, permissionsContext, plansFolderPath, onDebug)
       : null;
     onDebug?.(`Outside the connected folders (${scope.access}): ${scope.paths.join(', ')}`);
@@ -1568,7 +1597,35 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   // Edit automatically: file edits and file commands inside the session's folders run without asking.
   const acceptedEdit = effectivePermissionMode === 'accept-edits' && acceptsEditWithoutAsking(ctx);
   if (acceptedEdit) onDebug?.(`Edit automatically: ${toolName} runs without asking`);
-  if (isManualPermissionMode(effectivePermissionMode) && !acceptedEdit) {
+  // A call Plan does not run by itself asks as it would in Manual; one Manual has no prompt for
+  // (an Agent with `isolation`, a tool no rule knows) asks too, unless the person allowed it for
+  // the session. Computer use asks per app itself.
+  if (planPrompt) {
+    const promptInfo = shouldPromptInAskMode(toolName, input, permissionManager, permissionsContext, plansFolderPath, onDebug);
+    if (promptInfo) {
+      return {
+        type: 'prompt',
+        promptType: promptInfo.promptType,
+        description: promptInfo.description,
+        command: promptInfo.command,
+        modifiedInput: wasModified ? currentInput : undefined,
+        remember: promptInfo.remember,
+      };
+    }
+    const shellDecided = toolName === 'Bash' || toolName === 'Monitor';
+    if (!shellDecided && !isComputerUseToolName(toolName) && !permissionManager.isCommandWhitelisted(toolName)) {
+      const promptType = rulePromptType(toolName);
+      const detail = ruleCallDetail(toolName, input);
+      return {
+        type: 'prompt',
+        promptType,
+        description: detail.startsWith(toolName) ? detail : `${toolName}: ${detail}`,
+        command: promptType === 'bash' ? String(input.command ?? '') : detail,
+        modifiedInput: wasModified ? currentInput : undefined,
+        remember: { kind: 'command', key: toolName },
+      };
+    }
+  } else if (isManualPermissionMode(effectivePermissionMode) && !acceptedEdit) {
     // Browser steps (Coding Agent `browserApproval`): run unasked in the testing modes; elsewhere a
     // step that acts on the page asks; JavaScript in the page asks in every mode
     const browserPrompt = browserAskPrompt(

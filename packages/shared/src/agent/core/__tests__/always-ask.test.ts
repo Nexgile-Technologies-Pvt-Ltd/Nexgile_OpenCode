@@ -156,9 +156,11 @@ describe('the always-ask class in every permission mode', () => {
   const deletion = { command: 'rm -rf build' };
   const protectedWrite = { file_path: join(project ?? '/p', '.git', 'config'), content: 'x' };
 
-  it('Explore blocks (it never prompts), with a reason', () => {
-    const result = runPreToolUseChecks(pipelineInput('Bash', deletion, 'safe'));
-    expect(result.type).toBe('block');
+  // As Claude Code's plan mode: Plan asks where someone can answer, and keeps its blocks where nobody can
+  it('Plan asks for a deletion (once, no "Always Allow"), refuses it where nobody can answer, and keeps edits refused', () => {
+    expect(runPreToolUseChecks(pipelineInput('Bash', deletion, 'safe'))).toMatchObject({ type: 'prompt', alwaysAsk: 'deletion' });
+    expect(runPreToolUseChecks({ ...pipelineInput('Bash', deletion, 'safe'), canAsk: () => false }).type).toBe('block');
+    // An edit waits for the approved plan, asked or not
     const write = runPreToolUseChecks(pipelineInput('Write', { file_path: join(project, '.git', 'config'), content: 'x' }, 'safe'));
     expect(write.type).toBe('block');
   });

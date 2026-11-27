@@ -17,10 +17,11 @@
  * Effects, in every permission mode:
  * - deny: the call is blocked, even in Execute.
  * - ask: the call needs approval each time ("Always Allow" is not offered and a
- *   remembered one does not apply). Explore never asks, so it blocks instead.
+ *   remembered one does not apply). Plan (Explore) asks too, and blocks only in a session
+ *   nobody is watching.
  * - allow: the call runs without asking in Ask mode and is not screened in Guarded
  *   mode. In Explore an allow lets a connector (MCP/API) tool run, like
- *   `allowedMcpPatterns`; Explore still never runs shell commands or writes files.
+ *   `allowedMcpPatterns`; other calls Explore does not run by itself still ask.
  *   The always-ask class (permanent deletion, protected paths) still asks.
  *
  * Precedence: your own rules (app, workspace, source) are checked first, the preset
@@ -507,8 +508,8 @@ export function permissionRuleBlockReason(decision: PermissionRuleDecision, tool
 
 export function permissionRuleAskBlockReason(decision: PermissionRuleDecision, toolName: string, modeName: string): string {
   return [
-    `${toolName} needs approval by a permission rule (${describePermissionRule(decision.rule.rule)}), and ${modeName} mode never asks.`,
-    'Ask the user to switch to Manual, Auto or Bypass permissions mode to run it.',
+    `${toolName} needs approval by a permission rule (${describePermissionRule(decision.rule.rule)}), and nobody is watching this ${modeName}-mode session to approve it.`,
+    'Run it from a chat someone is watching.',
   ].join('\n');
 }
 

@@ -8,7 +8,7 @@ This guide explains how to configure custom permission rules for Explore.
 
 | Level | What happens |
 |------|--------------|
-| **Explore** | Read-only. Writes and commands that are not read-only are blocked; it never prompts. |
+| **Explore** | Read-only. File edits wait for an approved plan (writes go only to the plans and data folders). A command that is not read-only, a connector change or a read outside the folders asks first, as in Claude Code's plan mode; in a session nobody is watching (automations, task runs) it is blocked instead. |
 | **Ask to Edit** | Prompts before every edit, command or mutation that is not read-only. |
 | **Guarded** (default for new sessions) | Runs automatically, but screens each action that is not read-only first. Built-in rules flag actions that are hard to undo (deleting files, `git reset --hard`, `git push --force`, `DROP TABLE`, an MCP `delete_*` tool), that reach other people or services (`git push`, `npm publish`, `curl -X POST`, `ssh`, deploy CLIs, an MCP `send_*` tool) or that change the machine outside the project (`sudo`, global installs, shell profiles, writes outside the working folder). A flagged action asks first; in an unattended session (automations, task runs) it is blocked. When the AI decision model's "AI screening in Guarded" feature is on (Settings → AI), the model also checks the actions the rules let through. |
 | **Execute** | Runs everything without prompts. |
@@ -59,8 +59,8 @@ Rules say, per tool and per connector, what happens regardless of the permission
 | Effect | What happens |
 |--------|--------------|
 | `deny` | Blocked at every permission level, including Execute. The agent is told which rule blocked it. |
-| `ask` | Asks every time, in Ask, Guarded and Execute. "Always Allow" is not offered and earlier ones do not apply. Explore never asks, so it blocks. |
-| `allow` | Runs without a prompt in Ask to Edit and without Guarded screening. In Explore it lets a connector (`mcp`/`api`) tool run, like `allowedMcpPatterns`; Explore still never runs shell commands or writes that its own lists do not allow. |
+| `ask` | Asks every time, in Explore, Ask, Guarded and Execute. "Always Allow" is not offered and earlier ones do not apply. Explore blocks it only in a session nobody is watching. |
+| `allow` | Runs without a prompt in Ask to Edit and without Guarded screening. In Explore it lets a connector (`mcp`/`api`) tool run, like `allowedMcpPatterns`; other shell commands still ask in Explore, and file edits still wait for an approved plan. |
 
 **Precedence:** deny beats ask beats allow. Your own rules (app, workspace and active sources together) are checked first; the preset's only when none of yours match, so an explicit `allow` for `git push origin *` overrides a preset that asks before `git push`. For a line with several commands (`npm test && git push`), deny and ask apply when any command matches, allow only when every command does. The always-ask class above (deletion, protected paths) still asks even when an allow rule matches.
 
@@ -114,7 +114,7 @@ The agent works in the folders connected to the session: its working directory, 
 - **Writes** outside them (file tools, shell redirects, and path arguments of commands that change something) ask first. `allowedWritePaths` widens this.
 - **Reads** outside them ask first when the path is inside your home folder (for example `~/Documents`). System folders such as `/usr` and `/etc` stay readable, and so does `~/.agents/skills`.
 
-Explore never asks, so it blocks these calls instead. **Always Allow** on the prompt covers that folder for the rest of the session; an allow rule in `permissions.json` covers it for good.
+Explore asks too, and blocks these calls only in a session nobody is watching. **Always Allow** on the prompt covers that folder for the rest of the session; an allow rule in `permissions.json` covers it for good.
 
 ## Overview
 
@@ -264,7 +264,7 @@ Glob patterns for directories where writes are allowed. Applies in **Explore** a
 
 ### blockedCommandHints
 
-Command-specific guidance shown when a Bash command is blocked in Explore.
+Command-specific guidance shown when a Bash command is not on Explore's read-only list (it then asks first, or is blocked in a session nobody is watching).
 This provides deterministic explanations for known commands instead of relying only on closest-pattern heuristics.
 
 ```json
@@ -354,11 +354,11 @@ Compound commands using `&&`, `||`, and `|` are **allowed** when all parts are s
 | **Logical OR** | `git status \|\| echo "failed"` | ✅ Allowed if both commands are safe |
 | **Pipes** | `git log \| head` | ✅ Allowed if all commands are safe |
 
-Each command is validated independently. If any command is not in the allowlist, the entire compound command is blocked.
+Each command is validated independently. If any command is not in the allowlist, the entire compound command asks first (blocked in a session nobody is watching).
 
 ### Blocked Shell Constructs
 
-These constructs are always blocked, even if the base command is allowed:
+These constructs always make a command ask first in Explore (blocked in a session nobody is watching), even if the base command is allowed:
 
 | Construct | Examples | Why Blocked |
 |-----------|----------|-------------|
@@ -367,7 +367,7 @@ These constructs are always blocked, even if the base command is allowed:
 | **Command substitution** | `$()`, backticks, `<()`, `>()` | Execute embedded commands |
 | **Control characters** | newlines, carriage returns | Act as command separators |
 
-Example: `git status > file.txt` is blocked because `>` could overwrite files.
+Example: `git status > file.txt` asks first because `>` could overwrite files.
 
 ## Ask to Edit: "Always Allow"
 

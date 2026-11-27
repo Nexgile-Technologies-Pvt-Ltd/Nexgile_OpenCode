@@ -192,9 +192,9 @@ describe('in the permission pipeline', () => {
     expect((await decide('Bash', { command: 'cat README.md' }, 'safe')).type).toBe('block');
   });
 
-  it('an ask rule prompts in Ask, Guarded and Execute without "Always Allow", and blocks in Explore', async () => {
+  it('an ask rule prompts in every mode without "Always Allow", and blocks in Plan only where nobody can answer', async () => {
     writeWorkspacePermissions({ rules: [{ capability: 'shell', match: 'npm install *', effect: 'ask' }] });
-    for (const mode of ['ask', 'guarded', 'allow-all'] as const) {
+    for (const mode of ['safe', 'ask', 'guarded', 'allow-all'] as const) {
       const result = await decide('Bash', { command: 'npm install lodash' }, mode, true);
       expect({ mode, type: result.type }).toEqual({ mode, type: 'prompt' });
       if (result.type === 'prompt') {
@@ -202,20 +202,25 @@ describe('in the permission pipeline', () => {
         expect(result.description).toStartWith('Always asks (rule: ask shell "npm install *")');
       }
     }
-    expect((await decide('Bash', { command: 'npm install lodash' }, 'safe')).type).toBe('block');
+    expect(runPreToolUseChecks({ ...pipelineInput('Bash', { command: 'npm install lodash' }, 'safe'), canAsk: () => false }).type).toBe('block');
   });
 
-  it('an allow rule skips the Ask-mode prompt and the Guarded screen, but not Explore for shell', async () => {
+  // An allow rule answers the question Plan would ask, as it does Manual's; edits still wait for the plan
+  it('an allow rule skips the prompt in Plan and Manual and the Guarded screen; Plan still refuses edits', async () => {
     expect((await decide('Bash', { command: 'git push origin main' }, 'ask')).type).toBe('prompt');
     expect((await decide('Bash', { command: 'git push origin main' }, 'guarded')).type).toBe('prompt');
+    expect((await decide('Bash', { command: 'git push origin main' }, 'safe')).type).toBe('prompt');
     writeWorkspacePermissions({ rules: [{ capability: 'shell', match: 'git push origin *', effect: 'allow' }] });
     expect(await decide('Bash', { command: 'git push origin main' }, 'ask')).toMatchObject({ type: 'allow', byRule: 'allow shell "git push origin *"' });
     expect((await decide('Bash', { command: 'git push origin main' }, 'guarded')).type).toBe('allow');
-    expect((await decide('Bash', { command: 'git push origin main' }, 'safe')).type).toBe('block');
+    expect(await decide('Bash', { command: 'git push origin main' }, 'safe')).toMatchObject({ type: 'allow', byRule: 'allow shell "git push origin *"' });
+    expect((await decide('Write', { file_path: join(project, 'a.ts'), content: 'x' }, 'safe')).type).toBe('block');
   });
 
-  it('an allow rule for a connector tool lets it run in Explore, like allowedMcpPatterns', async () => {
-    expect((await decide('mcp__linear__create_issue', { title: 'x' }, 'safe')).type).toBe('block');
+  it('an allow rule for a connector tool lets it run in Plan, like allowedMcpPatterns', async () => {
+    // Without it, Plan asks (and refuses where nobody can answer)
+    expect((await decide('mcp__linear__create_issue', { title: 'x' }, 'safe')).type).toBe('prompt');
+    expect(runPreToolUseChecks({ ...pipelineInput('mcp__linear__create_issue', { title: 'x' }, 'safe'), canAsk: () => false }).type).toBe('block');
     writeFileSync(getSourcePermissionsPath(workspaceRootPath, 'linear'), JSON.stringify({ rules: [{ capability: 'mcp', match: 'create_issue', effect: 'allow' }] }));
     permissionsConfigCache.clear();
     expect((await decide('mcp__linear__create_issue', { title: 'x' }, 'safe')).type).toBe('allow');
