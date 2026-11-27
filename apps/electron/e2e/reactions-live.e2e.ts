@@ -39,12 +39,28 @@ const chipsOf = (scope: Locator) => scope.locator('[data-testid="reaction-chip"]
  * A bug report can make the agent ask the person a question (it has no folder here), which
  * replaces the composer: answer it in words so the chat goes on.
  */
-async function answerQuestions(window: Page): Promise<void> {
-  const own = window.getByRole('textbox', { name: 'Type your own answer' })
-  if (!(await own.isVisible().catch(() => false))) return
-  await own.fill('No folder for this one, just answer here in the chat.')
-  await window.getByRole('button', { name: 'Send', exact: true }).click()
-  await turnEnds(window)
+/**
+ * Waits for the turn to end, answering the agent's questions on the way: its one-question card
+ * gets the person's own words, a form of several (Submit answers) is dismissed.
+ */
+async function settle(window: Page): Promise<void> {
+  const deadline = Date.now() + 540_000
+  while (Date.now() < deadline) {
+    const form = window.getByRole('button', { name: 'Submit answers', exact: true })
+    const own = window.getByRole('textbox', { name: 'Type your own answer' })
+    const send = window.getByRole('button', { name: 'Send', exact: true })
+    if (await form.isVisible().catch(() => false)) {
+      await window.getByRole('button', { name: 'Dismiss', exact: true }).click().catch(() => {})
+    } else if (await own.isVisible().catch(() => false) && await send.isVisible().catch(() => false)) {
+      await own.fill('No folder for this one, just answer here in the chat.')
+      await send.click().catch(() => {})
+    }
+    try {
+      await turnEnds(window, 30_000)
+      if (!(await form.isVisible().catch(() => false)) && !(await own.isVisible().catch(() => false))) return
+    } catch { /* still working: look again */ }
+  }
+  throw new Error('the turn did not end within 540 s')
 }
 
 async function agentEmojiOn(scope: Locator, timeout = 30_000): Promise<string | null> {
@@ -69,8 +85,7 @@ test('live: the agent reacts as the model decides, and the person\'s reactions r
     const asked = reactionAnswers().length
     const started = Date.now()
     await sendPrompt(window, message)
-    await turnEnds(window)
-    await answerQuestions(window)
+    await settle(window)
     const turnSeconds = Math.round((Date.now() - started) / 1000)
     await expect.poll(() => reactionAnswers().length, { timeout: 60_000 }).toBe(asked + 1)
     const bubble = personMessage(window, message)
@@ -224,7 +239,12 @@ test('live: a reaction on a thread\'s first message names the words its bubble s
   await window.getByTestId('project-chat-input').fill(ask)
   await window.getByTestId('project-chat-input').press('Enter')
   const card = window.locator('[data-chat-kind="thread-card"]').first()
-  await expect(card).toBeVisible({ timeout: 300_000 })
+  // A project set to propose first suggests the thread: the person starts it
+  const start = window.getByRole('button', { name: /^Start “/ }).first()
+  await expect.poll(async () => {
+    if (await start.isVisible().catch(() => false)) await start.click().catch(() => {})
+    return card.isVisible()
+  }, { timeout: 300_000, intervals: [2000] }).toBe(true)
   const state = () => card.locator('[data-thread-state]').first().getAttribute('data-thread-state').catch(() => null)
   await expect.poll(async () => !!(await state()) && !/^(working|queued)$/.test((await state())!), { timeout: 600_000 }).toBe(true)
 
@@ -241,8 +261,15 @@ test('live: a reaction on a thread\'s first message names the words its bubble s
   await window.screenshot({ path: join(OUT, 'thread-first-message.png') })
 
   const next = 'Thanks. Which message of mine did I just react to, and with what?'
-  await pane.getByTestId('thread-pane-input').fill(next)
-  await pane.getByTestId('thread-pane-input').press('Enter')
+  // The thread's own box while it is open; its chat's box once it is resolved
+  if (await pane.getByTestId('thread-pane-input').isVisible().catch(() => false)) {
+    await pane.getByTestId('thread-pane-input').fill(next)
+    await pane.getByTestId('thread-pane-input').press('Enter')
+  } else {
+    await pane.locator('[contenteditable="true"]').first().click()
+    await window.keyboard.insertText(next)
+    await window.keyboard.press('Enter')
+  }
   const told = () => proxy.requests.find(r => allMessagesText(r.body).includes(next) && /Since your last turn the user reacted/.test(allMessagesText(r.body)))
   await expect.poll(() => !!told(), { timeout: 300_000 }).toBe(true)
   const note = allMessagesText(told()!.body).match(/Since your last turn the user reacted[\s\S]*?<\/system-reminder>/)![0]
