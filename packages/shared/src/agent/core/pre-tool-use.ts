@@ -48,7 +48,6 @@ import {
   shouldAllowToolInMode,
   isReadOnlyBashCommandWithConfig,
   getPermissionModeDiagnostics,
-  resolveSessionPermissionMode,
   PERMISSION_MODE_CONFIG,
   matchesAllowedWritePath,
   type PermissionMode,
@@ -1088,8 +1087,9 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   // Canonical mode source of truth for this session.
   // Keep incoming permissionMode only for mismatch diagnostics.
   const diagnostics = getPermissionModeDiagnostics(sessionId);
-  // A turn ceiling (a question: changes ask first) lowers the mode for this turn only.
-  const effectivePermissionMode = resolveSessionPermissionMode(sessionId, diagnostics.permissionMode);
+  // How a message reads never changes the mode (as in Claude Code): a question to Auto or Bypass
+  // permissions once ran as Manual, so every command and browser step asked.
+  const effectivePermissionMode = diagnostics.permissionMode;
 
   if (permissionMode !== effectivePermissionMode) {
     onDebug?.(

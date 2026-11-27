@@ -793,32 +793,39 @@ function getElementText(node: ASTNode): string | null {
 }
 
 /**
+ * Where a command starts: the line's start, after a pipe or separator (`|`, `;`, `&`), an opening
+ * bracket, `=` (an assignment) or a `-Command` string. A cmdlet name anywhere else is an argument.
+ */
+const PS_COMMAND_START = String.raw`(?:^|[|;&({=]|-Command\s+["']?)\s*`;
+/** The end of a command's name: a space, a separator, a closing bracket or quote, or the line's end. */
+const PS_NAME_END = String.raw`(?=$|[\s;|)}"'])`;
+const PS_CMDLET_VERBS = 'Get|Set|New|Remove|Add|Clear|Write|Read|Out|ConvertTo|ConvertFrom|Test|Select|Where|ForEach|Sort|Group|Measure|Compare|Format|Export|Import|Start|Stop|Invoke|Enable|Disable|Register|Unregister|Update|Find|Install|Uninstall|Save|Publish|Push|Pop';
+
+const PS_SYNTAX_PATTERNS = [
+  // A cmdlet (Verb-Noun) where a command starts. Matched anywhere, a folder named like one made a
+  // bash line PowerShell: `cd "C:/x/new-project" && ls` went to the PowerShell 5.1 parser, which
+  // refuses `&&`, so Plan blocked it (found in the app); `import-demo`, `test-app` did the same.
+  new RegExp(`${PS_COMMAND_START}(?:${PS_CMDLET_VERBS})-\\w+${PS_NAME_END}`, 'i'),
+
+  // Common PowerShell aliases that differ from Unix, where a command starts (not `gps-tracker/`)
+  new RegExp(`${PS_COMMAND_START}(?:gci|gcm|gps|gsv|gjb)${PS_NAME_END}`, 'i'),
+
+  // A comparison operator after a PowerShell value (`$x -eq 5`, `$_.Name -like "*.js"`, `(…) -gt 1`,
+  // `"a" -match "b"`). After a command name it is an option: `grep -in foo` is bash.
+  /(?:\$[\w:.]+|[)"'])\s+-(?:eq|ne|gt|lt|ge|le|like|notlike|match|notmatch|contains|notcontains|in|notin|replace|split|join)(?=\s)/i,
+
+  // Array/hashtable literals
+  /@\([^)]*\)/,
+  /@\{[^}]*\}/,
+];
+
+/**
  * Synchronous check if command looks like PowerShell syntax.
  * Used to determine whether to use PowerShell or bash validation.
  */
 export function looksLikePowerShell(command: string): boolean {
-  const psPatterns = [
-    // Cmdlet pattern: Verb-Noun
-    /\b(Get|Set|New|Remove|Add|Clear|Write|Read|Out|ConvertTo|ConvertFrom|Test|Select|Where|ForEach|Sort|Group|Measure|Compare|Format|Export|Import|Start|Stop|Invoke|Enable|Disable|Register|Unregister|Update|Find|Install|Uninstall|Save|Publish|Push|Pop)-\w+/i,
-
-    // PowerShell variables in pipeline
-    /\$\w+\s*\|/,
-
-    // PowerShell operators
-    /\s-(?:eq|ne|gt|lt|ge|le|like|notlike|match|notmatch|contains|notcontains|in|notin|replace|split|join)\s/i,
-
-    // Array/hashtable literals
-    /@\([^)]*\)/,
-    /@\{[^}]*\}/,
-
-    // PowerShell specific cmdlets
-    /\b(Where-Object|Select-Object|ForEach-Object|Sort-Object|Group-Object|Measure-Object)\b/i,
-
-    // Common PowerShell aliases that differ from Unix
-    /\b(gci|gcm|gps|gsv|gjb)\b/i,
-  ];
-
-  return psPatterns.some(p => p.test(command));
+  const trimmed = command.trim();
+  return PS_SYNTAX_PATTERNS.some(p => p.test(trimmed));
 }
 
 // ============================================================

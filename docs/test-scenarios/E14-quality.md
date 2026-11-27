@@ -93,18 +93,18 @@ Test scenarios for issues #90 to #93. See [README.md](README.md) for how to run 
 
 | ID | Scenario | Expected result | Test |
 |---|---|---|---|
-| 93.1 | A question is answered without changes; a request to act runs; the feature can be turned off | As described | e2e intent (KR-33) |
+| 93.1 | A question gets the "answer rather than act" reminder; a request to act gets none; the feature can be turned off | As described; the permission mode never changes (as in Claude Code: since 2026-11-27 a question no longer drops Auto or Bypass permissions to Ask for the turn) | e2e intent (KR-33); unit turn-intent.test.ts › keeps the permission mode the person set, in every mode |
 | 93.2 | Corner: words inside code blocks, quotes, links; a bare "?"; curly apostrophes | Ignored / weak signal / handled | unit intent.test.ts |
-| 93.3 | Corner: the user steers a question into a request to act; retry | Ceiling lifted; same answer kept on retry | unit turn-intent.test.ts › lifts the ceiling… / keeps the request's answer on a retry |
+| 93.3 | Corner: retry | Same answer kept on retry | unit turn-intent.test.ts › keeps the request's answer on a retry |
 | 93.4 | Corner (QA 2026-11-10 F4): Markdown Review comment batch, "address", "Label: please change…", a lead-in ("In the project folder, create…"), a dot in a file name (qa-report.xlsx) | Read as an action; Review requests carry the app's `intent: 'action'` hint | unit intent.test.ts, turn-intent.test.ts; e2e markdown-review |
 
 **End-to-end tests (real app)**
 
-- answers a question without changes, runs a request to act, and can be turned off (KR-33) (`e2e/intent.e2e.ts`)
+- tells the agent to answer a question, keeps the permission mode, and can be turned off (KR-33) (`e2e/intent.e2e.ts`)
 
 **Unit and integration tests**
 
 - `packages/shared/src/agent/__tests__/intent.test.ts` (6 tests): reads a question: ${JSON.stringify(message)}; reads an action: ${JSON.stringify(message)}; leaves unclear: ${JSON.stringify(message)}; ignores words inside code blocks, quotes and links; treats a bare question mark as a weak question that changes nothing; handles curly apostrophes
-- `packages/server-core/src/sessions/turn-intent.test.ts` (6 tests): answers a question without changes: Ask ceiling, reminder, message marked once; leaves an action request alone; does nothing when the setting is off, for slash commands, hidden messages or unattended sessions; keeps the request's answer on a retry; lifts the ceiling when the user steers in a request to act; does not mark hidden messages
+- `packages/server-core/src/sessions/turn-intent.test.ts` (8 tests): answers a question: reminder, message marked once; keeps the permission mode the person set, in every mode; leaves an action request alone; does nothing when the setting is off, for slash commands, hidden messages or unattended sessions; leaves a project's thread or coordinator to judge the person's words itself; takes the app's hint instead of reading the message; keeps the request's answer on a retry; does not mark hidden messages
 - `apps/electron/src/renderer/event-processor/handlers/__tests__/user-message-intent.test.ts` (4 tests): marks the user message by its backend id; finds the optimistic bubble the renderer still shows; leaves the state untouched when the message is unknown or already marked; is routed by the event processor
 - `packages/shared/src/agent/__tests__/turn-classifier.test.ts` (13 tests): rates small talk as trivial chat; rates short factual questions as trivial questions; rates explanations and code questions as routine questions; rates requests to change code as substantial agentic actions; tells polite requests to act from questions; rates hard problems as hard; rates requests for information (smart intent detection reads them as questions) as routine; raises the rating for code, error output, long and multi-step messages; reads a short confirmation in light of the previous reply; treats pushback on the previous reply as demanding; uses the intent detection the host already ran; never rates a message with attachments as trivial; assumes work to do for messages it cannot read

@@ -456,6 +456,7 @@ export {
   OFFICE_TOOLS,
   THREAD_ONLY_TOOLS,
   TEAM_TOOLS,
+  PLATFORM_ONLY_TOOLS,
   // Filtered helper views
   getSessionToolDefs,
   getSessionToolNames,

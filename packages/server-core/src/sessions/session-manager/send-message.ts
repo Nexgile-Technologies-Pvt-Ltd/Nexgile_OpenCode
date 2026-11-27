@@ -40,7 +40,7 @@ import {
   shouldAttemptMidStreamSteer,
   canSteerTextPayload,
 } from './turn-helpers'
-import { applyTurnIntent, detectTurnIntent, onSteerIntoTurn } from './turn-intent'
+import { applyTurnIntent, detectTurnIntent } from './turn-intent'
 import { answerPlanWithReply } from './plan-execution'
 import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
@@ -253,7 +253,6 @@ export async function sendMessage(
     }
     if (steered) {
       (managed.turnSteers ??= []).push(message)
-      onSteerIntoTurn(managed, message)
       // Part of the running turn, not a prompt: the turn's Undo stays with the prompt that started it
       userMessage.steered = true
     }

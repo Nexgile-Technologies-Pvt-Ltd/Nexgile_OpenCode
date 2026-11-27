@@ -1802,6 +1802,44 @@ describe('looksLikePowerShell', () => {
       expect(looksLikePowerShell('gps')).toBe(true);
     });
   });
+
+  // Found in the app: Plan refused `cd "…/new-project" && git log` with "The token '&&' is not a
+  // valid statement separator in this version": the folder's name read as the cmdlet New-project,
+  // so the line went to the PowerShell 5.1 parser.
+  describe('a name like a cmdlet is PowerShell only where a command starts', () => {
+    it('does not read folder, file or branch names as cmdlets', () => {
+      expect(looksLikePowerShell('cd "C:/x/new-project" && ls')).toBe(false);
+      expect(looksLikePowerShell('cd "C:/x/import-demo" && git log -2 --stat')).toBe(false);
+      expect(looksLikePowerShell('cd ~/Desktop/test-app && git status')).toBe(false);
+      expect(looksLikePowerShell('ls ~/Desktop/start-here')).toBe(false);
+      expect(looksLikePowerShell('mkdir new-project')).toBe(false);
+      expect(looksLikePowerShell('git checkout -b update-readme && git status')).toBe(false);
+      expect(looksLikePowerShell('new-project/run.sh')).toBe(false);
+      expect(looksLikePowerShell('ls gps-tracker/')).toBe(false);
+    });
+
+    it('does not read options as comparison operators', () => {
+      expect(looksLikePowerShell('grep -in "todo" src/a.js && ls')).toBe(false);
+      expect(looksLikePowerShell('[ $? -eq 0 ] && echo ok')).toBe(false);
+    });
+
+    it('still finds cmdlets after separators, brackets, assignments and -Command', () => {
+      expect(looksLikePowerShell('cd C:\\x; Get-ChildItem')).toBe(true);
+      expect(looksLikePowerShell('ls && Get-ChildItem')).toBe(true);
+      expect(looksLikePowerShell('$f = Get-Item x')).toBe(true);
+      expect(looksLikePowerShell('if (Test-Path x) { 1 }')).toBe(true);
+      expect(looksLikePowerShell('$(Get-Date)')).toBe(true);
+      expect(looksLikePowerShell('& Get-Process')).toBe(true);
+      expect(looksLikePowerShell('powershell.exe -Command "Get-Process"')).toBe(true);
+      expect(looksLikePowerShell('"a,b" -split ","')).toBe(true);
+      expect(looksLikePowerShell('$env:PATH -split ";"')).toBe(true);
+    });
+
+    it('lets Plan run a read-only line in a folder named like a cmdlet', () => {
+      expect(isReadOnlyBashCommandWithConfig('cd "C:/x/new-project" && ls', TEST_MODE_CONFIG)).toBe(true);
+      expect(isReadOnlyBashCommandWithConfig('cd "C:/x/myapp" && ls', TEST_MODE_CONFIG)).toBe(true);
+    });
+  });
 });
 
 // ============================================================

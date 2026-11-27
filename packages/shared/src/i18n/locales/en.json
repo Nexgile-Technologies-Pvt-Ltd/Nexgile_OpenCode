@@ -4598,7 +4598,7 @@
   "settings.ai.extendedPromptCache": "Extended prompt cache (1 hour)",
   "settings.ai.extendedPromptCacheDesc": "Cache prompts for 1 hour instead of 5 minutes. Only applies to Claude models via Anthropic API. Reduces cost for long sessions but increases cache write cost.",
   "settings.ai.inheritFromApp": "Inherit from app settings",
-  "settings.ai.intent.description": "Tell questions apart from requests. A question is answered without changes: in Auto or Bypass permissions, any change in that turn asks first, and the agent is told to answer rather than act.",
+  "settings.ai.intent.description": "Tell questions apart from requests. When a message reads as a question, the agent is told to answer it rather than act. Your permission mode stays as you set it.",
   "settings.ai.intent.title": "Smart intent detection",
   "settings.ai.midStream.queue": "Queue until ready",
   "settings.ai.midStream.steer": "Steer immediately",

@@ -82,10 +82,6 @@ export {
   getModeState,
   hydratePreviousPermissionMode,
   getPermissionModeDiagnostics,
-  resolveSessionPermissionMode,
-  setTurnPermissionCeiling,
-  getTurnPermissionCeiling,
-  applyTurnPermissionCeiling,
   initializeModeState,
   cleanupModeState,
   // Tool blocking (centralized)

@@ -102,6 +102,20 @@ describe('session tool filtering helpers', () => {
     }
   });
 
+  // Found in the app: script_sandbox was offered on Windows, where it has no isolation backend,
+  // and every call failed with "no supported isolation backend is available"
+  it('offers a tool only on the platforms it can run on', () => {
+    const offered = (platform?: NodeJS.Platform) => getSessionToolDefs({ platform }).map(d => d.name);
+    expect(offered('win32')).not.toContain('script_sandbox');
+    expect(offered('darwin')).toContain('script_sandbox');
+    expect(offered('linux')).toContain('script_sandbox');
+    // Classification leaves the platform unset: Explore still knows the tool only reads
+    expect(offered()).toContain('script_sandbox');
+    expect(getSessionSafeAllowedToolNames().has('script_sandbox')).toBe(true);
+    // Nothing else depends on the platform
+    expect(offered('win32')).toEqual(offered('linux').filter(name => name !== 'script_sandbox'));
+  });
+
   it('safe-mode helpers support MCP prefixing', () => {
     const allowedPrefixed = getSessionSafeAllowedToolNames({ prefix: 'mcp__session__' });
     const blockedPrefixed = getSessionSafeBlockedToolNames({ prefix: 'mcp__session__' });

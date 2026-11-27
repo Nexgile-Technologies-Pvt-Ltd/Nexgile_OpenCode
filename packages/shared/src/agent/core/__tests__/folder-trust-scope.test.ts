@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join, parse, resolve } from 'node:path';
+import { dirname, join, parse, resolve } from 'node:path';
 import {
   addTrustedFolder,
   getTrustedFoldersPath,
@@ -12,6 +12,7 @@ import {
   removeTrustedFolder,
 } from '../../../config/trusted-folders.ts';
 import { loadAllSkills } from '../../../skills/storage.ts';
+import { setBuiltinSkillsDirForTests } from '../../../skills/builtin-skills.ts';
 import { getProjectContextFilesPrompt } from '../../../prompts/system.ts';
 import { cleanupModeState, initializeModeState } from '../../mode-manager.ts';
 import type { PermissionMode } from '../../mode-types.ts';
@@ -243,6 +244,29 @@ describe('folder confinement (CW-41)', () => {
     } finally {
       setBundledAssetsRoot('');
       rmSync(app, { recursive: true, force: true });
+    }
+  });
+
+  // Found in the app: Plan refused wcag-audit's SKILL.md from the skills the app ships (a dev
+  // checkout in the home folder), so the agent audited without the skill
+  it('lets every session read the skills the app ships, and write nothing there', async () => {
+    const ctx = { workingDirectory: project, workspaceRootPath };
+    // In the home folder, outside the connected folders (on Windows the real home, removed afterwards)
+    const skills = mkdtempSync(join(homedir(), 'nexgile-skills-'));
+    const skillFile = join(skills, 'wcag-audit', 'SKILL.md');
+    mkdirSync(dirname(skillFile), { recursive: true });
+    writeFileSync(skillFile, '---\nname: wcag-audit\n---\n');
+    try {
+      setBuiltinSkillsDirForTests(null);
+      expect(getFolderScopeViolation('Read', { file_path: skillFile }, ctx)).toMatchObject({ access: 'read' });
+      setBuiltinSkillsDirForTests(skills);
+      expect(getFolderScopeViolation('Read', { file_path: skillFile }, ctx)).toBeNull();
+      expect(getFolderScopeViolation('Bash', { command: `cat "${shellWord(skillFile)}"` }, ctx)).toBeNull();
+      expect(getFolderScopeViolation('Write', { file_path: skillFile }, ctx)).toMatchObject({ access: 'write' });
+      expect((await decide('Read', { file_path: skillFile }, 'safe')).type).toBe('allow');
+    } finally {
+      setBuiltinSkillsDirForTests(undefined);
+      rmSync(skills, { recursive: true, force: true });
     }
   });
 

@@ -18,6 +18,8 @@ import { getThreadReportCallbacks, isThreadSession } from '@nexgile/shared/agent
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, orderProjectChat, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord, type ThreadReport } from '@nexgile/shared/threads'
 import { threadState } from '@nexgile/shared/threads/state'
+import { normalFolder } from '@nexgile/shared/threads/folders'
+import { setBuiltinSkillsDirForTests } from '@nexgile/shared/skills'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { secondOpinionLine, verificationLine } from '@nexgile/shared/threads/verify'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
@@ -173,6 +175,23 @@ describe('ThreadRunner', () => {
     expect(states(project.slug)).toEqual({ One: 'stopped', Two: 'working', Three: 'working', Four: 'working' })
     expect(sessions.created.map(s => s.name)).toEqual(['One', 'Two', 'Three', 'Four'])
     expect(thread(project.slug, 'One').stopped?.reason).toBe('person')
+  })
+
+  // Found in the app: the skill list points a thread at a shipped skill's SKILL.md, and a thread
+  // was refused wcag-audit's as "outside your folders"
+  it('lets a thread read the skills the app ships', () => {
+    const shipped = join(dir, 'app', 'resources', 'skills')
+    mkdirSync(join(shipped, 'wcag-audit'), { recursive: true })
+    setBuiltinSkillsDirForTests(shipped)
+    try {
+      const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+      const [th] = addThreads(project.slug, ['Audit'])
+      expect(runner.folderAccessOf(loadProject(root, project.slug)!, th!).always).toContain(normalFolder(shipped))
+      setBuiltinSkillsDirForTests(null)
+      expect(runner.folderAccessOf(loadProject(root, project.slug)!, th!).always).not.toContain(normalFolder(shipped))
+    } finally {
+      setBuiltinSkillsDirForTests(undefined)
+    }
   })
 
   it('starts a Queued thread as soon as Threads at once is raised, and lowering it stops nothing (THR-04-14, THR-04-15)', async () => {

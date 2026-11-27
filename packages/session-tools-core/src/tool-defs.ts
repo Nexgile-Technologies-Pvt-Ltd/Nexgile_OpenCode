@@ -1961,6 +1961,16 @@ export const NOT_FOR_THREADS_TOOLS: ReadonlySet<string> = new Set(['ask_followup
 /** Agent Teams' tools: offered only to a team's members and to chats that can start one (`includeTeamTools`). */
 export const TEAM_TOOLS: ReadonlySet<string> = new Set(['team_message', 'team_tasks']);
 
+/**
+ * Tools that run only on some platforms, offered only there (`platform`). `script_sandbox` needs an
+ * isolation backend (runtime/network-isolation.ts, filesystem-isolation.ts), which exists for macOS
+ * and Linux only: on Windows every call failed with "no supported isolation backend is available"
+ * (found in the app).
+ */
+export const PLATFORM_ONLY_TOOLS: ReadonlyMap<string, readonly NodeJS.Platform[]> = new Map([
+  ['script_sandbox', ['darwin', 'linux']],
+]);
+
 export interface SessionToolFilterOptions {
   /** Include the experimental send_developer_feedback tool. */
   includeDeveloperFeedback?: boolean;
@@ -2001,6 +2011,11 @@ export interface SessionToolFilterOptions {
   includeArtifacts?: boolean;
   /** Include `attempt_completion`. Defaults to TRUE: every chat ends its task with it, as in the Coding Agent (a sub-task's result goes back to the chat that delegated it). */
   includeAttemptCompletion?: boolean;
+  /**
+   * The platform the tools run on: a tool that cannot run there ({@link PLATFORM_ONLY_TOOLS}) is not
+   * offered. Visibility only: classification (safe-mode allow lists) leaves it unset.
+   */
+  platform?: NodeJS.Platform;
   /** Agent profile. `coding` keeps only {@link CODING_PROFILE_TOOLS}; `default` (when unset) drops {@link CODING_ONLY_TOOLS}. */
   profile?: AgentProfile;
   /** Coding profile: the session has at least one enabled source (keeps the `sources` tools). */
@@ -2074,6 +2089,10 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
       return false;
     }
     if (options?.includeAttemptCompletion === false && def.name === 'attempt_completion') {
+      return false;
+    }
+    const platforms = PLATFORM_ONLY_TOOLS.get(def.name);
+    if (options?.platform && platforms && !platforms.includes(options.platform)) {
       return false;
     }
     if (coding && !keptInCodingProfile(def.name, options)) {

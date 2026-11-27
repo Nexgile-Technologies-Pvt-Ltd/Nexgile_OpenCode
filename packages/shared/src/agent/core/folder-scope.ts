@@ -9,8 +9,8 @@
  * - the app's own folders: the workspace (session files, plans, data) and the
  *   config folder, plus the system temp folder (on Windows in its short and long names,
  *   and the user's temp folder `%LOCALAPPDATA%\Temp`), and for reads ~/.agents/skills,
- *   the app docs (~/.nexgile-opencode/docs) and the files the app ships for its modes
- *   (the Mermaid runtime, the spec audit script).
+ *   the app docs (~/.nexgile-opencode/docs), the skills the app ships and the files it ships
+ *   for its modes (the Mermaid runtime, the spec audit script).
  *
  * Outside them:
  * - a write (file tools, shell redirects and path arguments of commands that are
@@ -32,6 +32,7 @@ import { DEFAULT_CONFIG_DIR_NAME, resolveConfigDir } from '../../config/paths.ts
 import { isPathInside, listTrustedFolders, normalizeFolderPath } from '../../config/trusted-folders.ts';
 import { matchesAllowedWritePath } from '../mode-manager.ts';
 import { shippedModeFiles } from '../../modes/prompt-placeholders.ts';
+import { builtinSkillsDir } from '../../skills/builtin-skills.ts';
 import { READ_ONLY_COMMANDS } from './always-ask.ts';
 import { getDangerousSedReason } from '../bash-validator.ts';
 import { collectShellCommands, commandBaseName, isDeviceTarget, shellPathToNative, unwrapCommand } from './shell-commands.ts';
@@ -156,8 +157,15 @@ export function isInFolderScope(absPath: string, access: ScopeAccess, ctx: Folde
   // Reads: only the user's own files are confined; system folders stay readable.
   const home = normalizeFolderPath(homedir());
   if (!isPathInside(home, target)) return true;
-  // Shared skills, and the app docs the system prompt points to (~/.nexgile-opencode/docs)
-  const readable = [resolve(homedir(), '.agents', 'skills'), resolve(homedir(), DEFAULT_CONFIG_DIR_NAME, 'docs')];
+  // Shared skills, the app docs the system prompt points to (~/.nexgile-opencode/docs) and the
+  // skills the app ships: in a dev or per-user install they lie in the home folder, and Plan
+  // refused wcag-audit's SKILL.md, so the agent worked without the skill (found in the app)
+  const builtinSkills = builtinSkillsDir();
+  const readable = [
+    resolve(homedir(), '.agents', 'skills'),
+    resolve(homedir(), DEFAULT_CONFIG_DIR_NAME, 'docs'),
+    ...(builtinSkills ? [builtinSkills] : []),
+  ];
   if (readable.some(folder => isPathInside(normalizeFolderPath(folder), target))) return true;
   // The files the app ships for its modes to use (the Mermaid runtime Code Architect copies)
   return shippedModeFiles().some(file => normalizeFolderPath(file) === target);

@@ -30,7 +30,6 @@ import { loadStatusConfig } from '@nexgile/shared/statuses/storage'
 import { sessionLog } from './runtime'
 import type { ManagedSession } from './managed-session'
 import { isInQueuedContinuation, canSteerTextPayload } from './turn-helpers'
-import { onSteerIntoTurn } from './turn-intent'
 import type { SessionManager } from '../SessionManager'
 
 /**
@@ -235,7 +234,6 @@ export async function steerQueuedIfDecided(
     }
     if (agent.takePendingSteers && payload.messageId) (managed.acceptedSteers ??= new Map()).set(payload.messageId, payload)
     ;(managed.turnSteers ??= []).push(payload.message)
-    onSteerIntoTurn(managed, payload.message)
     userMessage.isQueued = false
     userMessage.steered = true
     sessionLog.info('mid-stream send steered after decision', { sessionId: managed.id, messageId: payload.messageId })

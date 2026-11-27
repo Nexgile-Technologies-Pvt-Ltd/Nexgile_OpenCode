@@ -40,4 +40,11 @@ describe('pi-agent browser_tool toggle (contract)', () => {
     expect(proxyDefsSource).toMatch(/import \{[^}]*\bgetOfficeAddinsEnabled\b[^}]*\} from ['"]\.\.\/\.\.\/\.\.\/config\/storage(\.ts)?['"]/)
     expect(proxyDefsSource).toContain('includeOffice: getOfficeAddinsEnabled()')
   })
+
+  // script_sandbox has no isolation backend on Windows: both backends offer tools for this platform only
+  it('offers only the tools that run on this platform, as Claude does', () => {
+    const claudeToolsSource = readFileSync(join(__dirname, '..', 'session-scoped-tools.ts'), 'utf-8')
+    expect(proxyDefsSource).toContain('platform: process.platform')
+    expect(claudeToolsSource).toContain('platform: process.platform')
+  })
 })

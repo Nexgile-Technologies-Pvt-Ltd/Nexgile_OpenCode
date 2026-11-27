@@ -2,10 +2,9 @@
  * Smart intent detection: is the user's message a question or a request to act?
  *
  * A local, deterministic read of the message (no model call, no I/O, browser-safe).
- * The host uses it before a turn starts: a question runs with "changes ask first"
- * for that turn (see `setTurnPermissionCeiling` in mode-manager.ts) and the agent is
- * told to answer rather than act. An action, or a message it cannot read, changes
- * nothing.
+ * The host uses it before a turn starts: for a question the agent is told to answer
+ * rather than act (server-core `turn-intent.ts`); the permission mode never changes.
+ * An action, or a message it cannot read, changes nothing.
  *
  * Rules, per sentence (and per clause after "and"/"then" when the clause starts a
  * new instruction):
@@ -253,4 +252,4 @@ export function isConfidentQuestion(detection: IntentDetection): boolean {
 }
 
 /** Shown to the agent with a question turn (as turn context, not stored with the message). */
-export const QUESTION_TURN_REMINDER = '<system-reminder>The user\'s message reads as a question. Answer it directly: read and investigate as much as you need, but do not change files, run commands that change anything, or send anything in this turn. If a change would help, describe it and offer to make it. In this turn any change asks the user for permission first.</system-reminder>';
+export const QUESTION_TURN_REMINDER = '<system-reminder>The user\'s message reads as a question. Answer it directly: read and investigate as much as you need, but do not change files, run commands that change anything, or send anything in this turn. If a change would help, describe it and offer to make it.</system-reminder>';

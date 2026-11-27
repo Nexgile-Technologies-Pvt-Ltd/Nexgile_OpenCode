@@ -13,7 +13,6 @@ import type { SessionActivityEvent } from '@nexgile/server-core/handlers'
 import { finishLargeResultExcerpts } from '../../decisions/large-results'
 import { sessionLog, sessionRuntimeHooks } from './runtime'
 import type { ManagedSession } from './managed-session'
-import { endTurnIntent } from './turn-intent'
 import type { SessionCompletionEvent } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
 import { stopChainAbove, stopDelegationsOf } from './delegation'
@@ -246,8 +245,6 @@ export async function onProcessingStopped(
   // 1. Cleanup state
   this.setProcessing(managed, false)
   managed.stopRequested = false  // Reset for next turn
-  // A question turn's "changes ask first" ends with the turn (a retry sets it again).
-  endTurnIntent(sessionId)
   // The request is over unless a source activation is about to re-send it.
   if (!managed.autoRetryTimer && managed.pendingActivationResend === undefined) {
     this.finishSuggestionTrace(managed)

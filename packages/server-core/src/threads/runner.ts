@@ -51,6 +51,7 @@ import { expandPath } from '@nexgile/shared/utils'
 import { buildGoalDirective, goalConditionOf } from '@nexgile/shared/slash-commands/goal'
 import { saveThreadDeliveriesToLibrary, saveThreadScreenshotsToLibrary } from '@nexgile/shared/projects'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
+import { builtinSkillsDir } from '@nexgile/shared/skills'
 import { getSessionPath as sessionFolderOf } from '@nexgile/shared/sessions'
 import type { SendMessageOptions } from '@nexgile/shared/protocol'
 import { replyPreviewText } from '@nexgile/shared/sessions/reply-to'
@@ -2964,11 +2965,14 @@ export class ThreadRunner {
    */
   folderAccessOf(project: LoadedProject, thread: ThreadRecord): ThreadFolderAccess {
     const home = homedir()
+    // The skills the app ships: the skill list points a thread at their SKILL.md, which a thread
+    // was refused as "outside your folders" (wcag-audit, found in the app)
+    const builtinSkills = builtinSkillsDir()
     return {
       own: this.ownFoldersOf(project, thread),
       read: (thread.readFolders ?? []).map(normalFolder),
       closed: closedFolders(thread),
-      always: [CONFIG_DIR, tmpdir(), project.workspaceRootPath, join(home, '.agents'), join(home, '.claude')].map(normalFolder),
+      always: [CONFIG_DIR, tmpdir(), project.workspaceRootPath, join(home, '.agents'), join(home, '.claude'), ...(builtinSkills ? [builtinSkills] : [])].map(normalFolder),
     }
   }
 

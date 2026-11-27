@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import type { Message } from '@nexgile/core/types'
-import { cleanupModeState, getTurnPermissionCeiling, initializeModeState, resolveSessionPermissionMode } from '@nexgile/shared/agent'
+import { cleanupModeState, getPermissionMode, initializeModeState } from '@nexgile/shared/agent'
 import { QUESTION_TURN_REMINDER } from '@nexgile/shared/agent/intent'
+import type { PermissionMode } from '@nexgile/shared/agent/mode-types'
 import type { ManagedSession } from './session-manager/managed-session'
-import { applyTurnIntent, detectTurnIntent, endTurnIntent, onSteerIntoTurn } from './session-manager/turn-intent'
+import { applyTurnIntent, detectTurnIntent } from './session-manager/turn-intent'
 
 const SESSION = 'turn-intent-test'
 
@@ -25,12 +26,11 @@ function host() {
 const on = { enabled: () => true }
 
 afterEach(() => {
-  endTurnIntent(SESSION)
   cleanupModeState(SESSION)
 })
 
 describe('smart intent detection for a turn', () => {
-  it('answers a question without changes: Ask ceiling, reminder, message marked once', () => {
+  it('answers a question: reminder, message marked once', () => {
     initializeModeState(SESSION, 'allow-all')
     const managed = managedSession()
     const user: Message = { id: 'm1', role: 'user', content: 'Why does the build fail?', timestamp: 1 }
@@ -41,14 +41,26 @@ describe('smart intent detection for a turn', () => {
     const reminder = applyTurnIntent(h as never, managed, user, detection, 'optimistic-1')
 
     expect(reminder).toBe(QUESTION_TURN_REMINDER)
-    expect(getTurnPermissionCeiling(SESSION)).toBe('ask')
-    expect(resolveSessionPermissionMode(SESSION)).toBe('ask')
     expect(user.intent).toBe('question')
     expect(h.persisted).toBe(1)
     expect(h.events).toEqual([{ type: 'user_message_intent', sessionId: SESSION, messageId: 'm1', optimisticMessageId: 'optimistic-1', intent: 'question' }])
+  })
 
-    endTurnIntent(SESSION)
-    expect(resolveSessionPermissionMode(SESSION)).toBe('allow-all')
+  // Found in the app: "list the node processes … tell me what you found" read as a question, and
+  // Auto and Bypass permissions then asked before every command and browser step. As in Claude
+  // Code, how a message reads never changes the mode.
+  it('keeps the permission mode the person set, in every mode', () => {
+    for (const mode of ['allow-all', 'guarded', 'accept-edits', 'ask', 'safe'] as PermissionMode[]) {
+      initializeModeState(SESSION, mode)
+      const managed = managedSession()
+      const detection = detectTurnIntent(managed, 'Show me the git status and tell me what you found.', undefined, on)
+      expect(detection?.intent).toBe('question')
+      expect(applyTurnIntent(host() as never, managed, undefined, detection)).toBe(QUESTION_TURN_REMINDER)
+      expect({ mode, now: getPermissionMode(SESSION) }).toEqual({ mode, now: mode })
+      cleanupModeState(SESSION)
+    }
+    // The reminder asks the agent to answer, and promises no permission prompt
+    expect(QUESTION_TURN_REMINDER).not.toMatch(/asks? the user for permission/i)
   })
 
   it('leaves an action request alone', () => {
@@ -59,7 +71,6 @@ describe('smart intent detection for a turn', () => {
     const detection = detectTurnIntent(managed, user.content, undefined, on)
     expect(detection?.intent).toBe('action')
     expect(applyTurnIntent(h as never, managed, user, detection)).toBeNull()
-    expect(getTurnPermissionCeiling(SESSION)).toBeNull()
     expect(user.intent).toBeUndefined()
     expect(h.events).toEqual([])
   })
@@ -78,7 +89,6 @@ describe('smart intent detection for a turn', () => {
     expect(detectTurnIntent(thread, 'Show amounts in euros instead of dollars.', undefined, on)).toBeNull()
     expect(thread.turnIntent).toBeNull()
     expect(applyTurnIntent(host(), thread, undefined, null)).toBeNull()
-    expect(getTurnPermissionCeiling(SESSION)).toBeFalsy()
   })
 
   it('takes the app\'s hint instead of reading the message (Markdown Review edit requests)', () => {
@@ -98,24 +108,13 @@ describe('smart intent detection for a turn', () => {
     expect(detectTurnIntent(managed, 'Delete it', undefined, on)?.intent).toBe('action')
   })
 
-  it('lifts the ceiling when the user steers in a request to act', () => {
-    initializeModeState(SESSION, 'allow-all')
-    const managed = managedSession()
-    applyTurnIntent(host() as never, managed, undefined, detectTurnIntent(managed, 'How does caching work?', undefined, on))
-    onSteerIntoTurn(managed, 'also, what about eviction?')
-    expect(getTurnPermissionCeiling(SESSION)).toBe('ask')
-    onSteerIntoTurn(managed, 'ok go ahead and add a cache')
-    expect(getTurnPermissionCeiling(SESSION)).toBeNull()
-  })
-
   it('does not mark hidden messages', () => {
     initializeModeState(SESSION, 'allow-all')
     const managed = managedSession()
     const hidden: Message = { id: 'm3', role: 'user', content: 'What is this?', timestamp: 1, hidden: true }
     const h = host()
-    applyTurnIntent(h as never, managed, hidden, detectTurnIntent(managed, 'What is this?', undefined, on))
+    expect(applyTurnIntent(h as never, managed, hidden, detectTurnIntent(managed, 'What is this?', undefined, on))).toBe(QUESTION_TURN_REMINDER)
     expect(hidden.intent).toBeUndefined()
     expect(h.events).toEqual([])
-    expect(getTurnPermissionCeiling(SESSION)).toBe('ask')
   })
 })

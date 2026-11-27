@@ -35,6 +35,8 @@ export function getSessionToolProxyDefs(profileOptions?: SessionToolProfileOptio
     includeComputerUse: isComputerUseOffered(sessionId),
     // ART-37: no artifact or page tool while artifacts are turned off (by the person or the organisation)
     includeArtifacts: getArtifactsPolicyState().enabled,
+    // Tools that cannot run on this platform (script_sandbox on Windows) are not offered
+    platform: process.platform,
     ...profileOptions,
   });
 }
