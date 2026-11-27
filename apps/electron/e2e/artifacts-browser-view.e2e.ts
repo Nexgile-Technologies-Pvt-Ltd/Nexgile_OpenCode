@@ -213,8 +213,9 @@ test('Open in browser: a creation in the default browser with the Coding Agent\'
   await toolbar.getByTestId('artifact-browser-comment').click()
   await expect(toolbar.getByTestId('artifact-browser-comment')).toHaveAttribute('aria-pressed', 'false')
 
-  // 3. Edit opens the editor in place; Cancel leaves it
-  await toolbar.getByTestId('artifact-edit').click()
+  // 3. ⋯ → Edit by hand opens the editor in place; Cancel leaves it
+  await openMore(browser)
+  await more(browser).getByTestId('artifact-edit-by-hand').click()
   await expect(browserView.getByTestId('artifact-editor')).toBeVisible()
   await expect(browserView.getByTestId('artifact-edit-bar')).toBeVisible()
   await browserView.getByTestId('artifact-edit-cancel').click()

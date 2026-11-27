@@ -4,8 +4,10 @@
  * - The person reacts to any message with any emoji (the picker under a message): a click on an
  *   emoji they already gave takes it back.
  * - The agent reacts to the person's message with one emoji its utility model picks from the
- *   message and the reply before it (`buildAgentReactionPrompt`), or none when no reaction fits.
- *   Nothing here lists emoji or keywords: the model decides.
+ *   message and the reply before it (`buildAgentReactionPrompt`), or none. As in Claude's chats,
+ *   most messages get none: only a go-ahead, thanks, good news, something light or a greeting
+ *   gets one, never a task, a question or bad news. The model judges which, in any language:
+ *   nothing here lists emoji or keywords.
  * - The person's reactions to the agent's messages reach the agent with their next message, as
  *   turn context (`reactionsTurnNote`), never as a turn of their own.
  *
@@ -162,9 +164,16 @@ function clip(text: string, max: number, fromEnd = false): string {
  */
 export function buildAgentReactionPrompt(personMessage: string, previousReply?: string): string {
   const lines = [
-    'You are an AI agent in a chat app. Before you answer, you may react to the user\'s new message with one emoji, the way a thoughtful colleague reacts in a team chat.',
-    'Pick the emoji that best fits what the message says and how it feels in this situation: its request, its news, its mood or its thanks.',
-    'React only when a reaction feels natural and adds warmth or acknowledgement. If none would, or the message is sensitive or distressing, reply NONE.',
+    'You are an AI agent in a chat app. Before you answer, you may react to the user\'s new message with one emoji, the way a colleague reacts in a team chat.',
+    'Most messages get no reaction: your reply is the answer, and a reaction on every message is noise.',
+    'React only when the message is mainly one of these, in any language:',
+    '- a go-ahead or approval of what you proposed or are doing (continue, yes, do it, looks good)',
+    '- thanks or praise for your work',
+    '- good news or a win they share',
+    '- a joke or something light said for fun',
+    '- a greeting',
+    'Reply NONE for everything else: a new task or request, a question, a bug report, code or logs, a correction or change of plan, and anything frustrated, sensitive or sad.',
+    'When you react, pick the emoji that fits what they said and how it feels.',
     'Reply with ONLY the single emoji, or NONE. No words, no punctuation.',
     '',
   ]

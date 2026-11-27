@@ -175,7 +175,8 @@ test('editing a doc: merge with the agent\'s version, keep mine, discard mine, d
   await expect(view).toContainText('Intro paragraph about the beta.')
 
   // Edit: the rich editor, the intro changed
-  await view.getByTestId('artifact-edit').click()
+  await view.getByTestId('artifact-more-actions').click()
+  await window.getByTestId('artifact-edit-by-hand').click()
   const editor = view.getByTestId('artifact-doc-editor')
   await expect(editor).toBeVisible()
   await expect(view.getByTestId('artifact-edit-status')).toHaveText('Editing version 1')
@@ -222,7 +223,8 @@ test('editing a doc: merge with the agent\'s version, keep mine, discard mine, d
   await expect.poll(() => toolResults().find(t => t.includes('content of version 3')) ?? '', { timeout: 60_000 }).toContain('Edited by me.')
 
   // Keep mine: the person's text saved on top; the agent's version stays in history
-  await view.getByTestId('artifact-edit').click()
+  await view.getByTestId('artifact-more-actions').click()
+  await window.getByTestId('artifact-edit-by-hand').click()
   await typeAfter(window, view.getByTestId('artifact-doc-editor'), 'Edited by me.', ' Mine wins.')
   base = 3
   await send(window, 'Rewrite the intro EDIT_INTRO')
@@ -235,7 +237,8 @@ test('editing a doc: merge with the agent\'s version, keep mine, discard mine, d
   await expect(view.getByTestId('artifact-edit-bar')).toHaveCount(0)
 
   // Discard mine: the agent's version is shown, and the draft is gone
-  await view.getByTestId('artifact-edit').click()
+  await view.getByTestId('artifact-more-actions').click()
+  await window.getByTestId('artifact-edit-by-hand').click()
   await typeAfter(window, view.getByTestId('artifact-doc-editor'), 'Mine wins.', ' Throwaway.')
   await expect.poll(async () => (await api<{ draft: { content: string } } | null>(window, 'getArtifactDraft', ws, planId))?.draft.content ?? '', { timeout: 15_000 }).toContain('Throwaway.')
   base = 5
@@ -249,7 +252,8 @@ test('editing a doc: merge with the agent\'s version, keep mine, discard mine, d
 
   // A draft survives a restart: the full page viewer opens on it
   const page = await openViewer(window, planId)
-  await page.getByTestId('artifact-edit').click()
+  await page.getByTestId('artifact-more-actions').click()
+  await window.getByTestId('artifact-edit-by-hand').click()
   await typeAfter(window, page.getByTestId('artifact-doc-editor'), 'Agent intro 5.', ' Kept across a restart.')
   await expect.poll(async () => (await api<{ draft: { content: string } } | null>(window, 'getArtifactDraft', ws, planId))?.draft.content ?? '', { timeout: 15_000 }).toContain('Kept across a restart.')
   await window.screenshot({ path: testInfo.outputPath('editing-doc-light.png') })
@@ -312,7 +316,8 @@ test('editing html: typed form state survives the agent\'s update, the source ed
   await window.screenshot({ path: testInfo.outputPath('editing-html-form-light.png') })
 
   // The source editor: syntax highlighted, with the page drawn beside it as it is typed
-  await view.getByTestId('artifact-edit').click()
+  await view.getByTestId('artifact-more-actions').click()
+  await window.getByTestId('artifact-edit-by-hand').click()
   const source = view.getByTestId('artifact-source-editor')
   await expect(source.locator('.monaco-editor')).toBeVisible({ timeout: 30_000 })
   await expect(source.locator('.view-lines')).toContainText('Sign-up, version 2')

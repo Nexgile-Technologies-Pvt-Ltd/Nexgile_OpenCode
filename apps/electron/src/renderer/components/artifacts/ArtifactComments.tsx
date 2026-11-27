@@ -4,23 +4,31 @@
  * **Comments** in the header turns comment mode on. Then the person points at what is wrong:
  * selects text in a doc or code; clicks a slide, a range of cells or a design frame; clicks an
  * element or drags a region of a page, a drawing, a board or a dashboard (over a layer that
- * catches the pointer, since a page is drawn in its own frame). A small box asks for the comment:
- * **Send now** sends it at once, **Hold** keeps it for **Send all**, which sends the held ones
- * together as one message (`artifacts:addComment` / `artifacts:sendComments`), to whoever may
- * change the artifact.
+ * catches the pointer, since a page is drawn in its own frame). A card asks for the comment, in
+ * the Nexgile Coding Agent's look (the person's initial, the field, what it is on): the round
+ * **Send now** sends it at once, **Add to the review** keeps it for **Send the review**, which sends
+ * the held ones together as one message (`artifacts:addComment` / `artifacts:sendComments`), to
+ * whoever may change the artifact.
  *
- * Comments show as numbered pins on the content and in a side list, each with its status as of the
- * version shown: held, sent, resolved in the version that answered it, or left open. The list's
- * **Watch** has a version someone else writes show a notification (`useArtifactWatchNotices`).
+ * Comments show as numbered pins on the content (solid once sent, hollow while waiting for the
+ * review, grey once resolved) and in **All comments**, each with its status as of the version
+ * shown, filtered by All, Open or Resolved. The list's **Watch** has a version someone else writes
+ * show a notification (`useArtifactWatchNotices`).
  */
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Check, Eye, EyeOff, MessageSquarePlus, Send, Trash2, X } from 'lucide-react'
+import { ArrowUp, Check, ChevronDown, Eye, EyeOff, List, ListFilter, MessageCircle, MessageSquarePlus, Send, Trash2, X } from 'lucide-react'
 import type { ArtifactChangedEvent, ArtifactCommentRect, ArtifactCommentTarget, ArtifactConfig } from '@nexgile/core/types'
 import { commentTargetLabel, type ArtifactCommentsSent } from '@nexgile/shared/artifacts/comments'
 import { Button, IconButton } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  StyledDropdownMenuContent,
+  StyledDropdownMenuItem,
+} from '@/components/ui/styled-dropdown'
 import { cn } from '@/lib/utils'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
@@ -30,7 +38,6 @@ import {
   boxFrom,
   commentNeedsLayer,
   commentRows,
-  openCommentCount,
   commentStatusLabel,
   cssPath,
   heldCount,
@@ -62,40 +69,144 @@ function useSentToast() {
   }, [t, navigate])
 }
 
+/** The person's initial in the comment teal, beside their words and in the comment card */
+function Avatar({ className }: { className?: string }) {
+  const { t } = useTranslation()
+  const initial = (t('artifacts.comments.you').trim().charAt(0) || '?').toUpperCase()
+  return (
+    <span
+      aria-hidden
+      className={cn('grid size-6 shrink-0 place-items-center rounded-full bg-accent-solid text-[12px] font-semibold leading-none text-on-accent', className)}
+    >
+      {initial}
+    </span>
+  )
+}
+
+/** "now", "5 min", "3 h", "2 d": how long ago `iso` was */
+function useAgo() {
+  const { t } = useTranslation()
+  const [now, setNow] = React.useState(() => Date.now())
+  React.useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000)
+    return () => clearInterval(timer)
+  }, [])
+  return React.useCallback((iso: string) => {
+    const minutes = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000))
+    if (!Number.isFinite(minutes) || minutes < 1) return t('artifacts.comments.ago.now')
+    if (minutes < 60) return t('artifacts.comments.ago.minutes', { n: minutes })
+    const hours = Math.floor(minutes / 60)
+    if (hours < 24) return t('artifacts.comments.ago.hours', { n: hours })
+    return t('artifacts.comments.ago.days', { n: Math.floor(hours / 24) })
+  }, [now, t])
+}
+
+/**
+ * A comment's number in its pin's colours: sent solid, waiting for the review hollow, resolved
+ * grey (the Coding Agent's). `onPage`: the pin's own rim on the page, in the page's background colour.
+ */
+function pinColours(status: CommentRow['status'], onPage: boolean): string {
+  if (status === 'held') return 'border-accent bg-background text-accent'
+  if (status === 'resolved') return cn('bg-foreground/45 text-background', onPage ? 'border-background' : 'border-transparent')
+  return cn('bg-accent-solid text-on-accent', onPage ? 'border-background' : 'border-accent-solid')
+}
+
 // ============================================================
 // Header toggle
 // ============================================================
 
-export function ArtifactCommentsToggle({ artifact, shown, active, onToggle, disabled }: {
-  artifact: ArtifactConfig
-  shown: number
+/** The test ids of a CommentSplit's parts: the app's and the browser view's keep their own */
+export interface CommentSplitTestIds {
+  toggle: string
+  count: string
+  options: string
+  showAll: string
+  whole: string
+}
+
+export const APP_COMMENT_SPLIT_IDS: CommentSplitTestIds = {
+  toggle: 'artifact-comments-toggle',
+  count: 'artifact-comments-count',
+  options: 'artifact-comments-options',
+  showAll: 'artifact-comments-show-all',
+  whole: 'artifact-comment-whole',
+}
+
+/**
+ * **Comment** and its ⌄, as the Nexgile Coding Agent's (one control in the app and the browser
+ * view): Comment turns comment mode on and off and carries the open comments' count; the ⌄ holds
+ * **Show all comments** and **Comment on all of it**. `label` off (a narrow bar) keeps the icon
+ * and the count.
+ */
+export function CommentSplit({ active, count, listOpen, disabled, label = true, onToggle, onToggleList, onWhole, ids }: {
   active: boolean
-  onToggle: () => void
+  count: number
+  listOpen: boolean
   disabled?: boolean
+  label?: boolean
+  onToggle: () => void
+  onToggleList: () => void
+  onWhole: () => void
+  ids: CommentSplitTestIds
 }) {
   const { t } = useTranslation()
-  const open = openCommentCount(artifact, shown)
-  const label = open > 0 ? t('artifacts.comments.toggleCount', { count: open }) : t('artifacts.comments.toggle')
+  const name = count > 0 ? t('artifacts.comments.toggleCount', { count }) : t('artifacts.browser.comment')
+  const on = 'bg-accent-tint text-accent hover:bg-accent-tint'
+  const off = 'text-foreground hover:bg-fill-hover active:bg-fill-pressed'
+  const part = 'titlebar-no-drag inline-flex h-8 items-center gap-1.5 text-[13px] font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45 [&_svg]:shrink-0'
   return (
-    <span className="relative inline-flex">
-      <IconButton
-        icon={<MessageSquarePlus />}
-        aria-label={label}
+    <span className="titlebar-no-drag inline-flex shrink-0 items-stretch" data-testid={`${ids.toggle}-split`}>
+      <button
+        type="button"
         aria-pressed={active}
-        tooltip
+        aria-label={label ? undefined : name}
         disabled={disabled}
         onClick={onToggle}
-        data-testid="artifact-comments-toggle"
-      />
-      {open > 0 && (
-        <span
-          aria-hidden
-          className="pointer-events-none absolute -right-0.5 -top-0.5 min-w-3.5 rounded-full bg-accent px-1 text-center text-[10px] font-semibold leading-3.5 text-background tabular-nums"
-          data-testid="artifact-comments-count"
-        >
-          {open}
-        </span>
-      )}
+        title={t('artifacts.browser.commentTitle')}
+        className={cn(part, 'rounded-l-lg [&_svg]:size-4', label ? 'pl-3 pr-2.5' : 'pl-2 pr-1.5', active ? on : off)}
+        data-testid={ids.toggle}
+      >
+        <MessageCircle aria-hidden />
+        {label && t('artifacts.browser.comment')}
+        {count > 0 && (
+          <span
+            className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-accent-solid px-[5px] text-[11px] font-semibold leading-none text-on-accent tabular-nums"
+            data-testid={ids.count}
+          >
+            {count}
+          </span>
+        )}
+      </button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label={t('artifacts.browser.commentOptions')}
+            title={t('artifacts.browser.commentOptions')}
+            disabled={disabled}
+            className={cn(part, 'w-[26px] justify-center rounded-r-lg px-0 data-[state=open]:bg-accent-tint data-[state=open]:text-accent [&_svg]:size-3.5', active ? on : off)}
+            data-testid={ids.options}
+          >
+            <ChevronDown aria-hidden />
+          </button>
+        </DropdownMenuTrigger>
+        <StyledDropdownMenuContent align="end" className="min-w-[210px]">
+          <StyledDropdownMenuItem
+            role="menuitemcheckbox"
+            aria-checked={active && listOpen}
+            onSelect={onToggleList}
+            data-testid={ids.showAll}
+          >
+            <List />
+            <span className="flex-1">{t('artifacts.browser.showAllComments')}</span>
+            {active && listOpen && <Check className="size-4 text-accent" aria-hidden />}
+          </StyledDropdownMenuItem>
+          <StyledDropdownMenuItem onSelect={onWhole} data-testid={ids.whole}>
+            <MessageSquarePlus />
+            {t('artifacts.comments.whole')}
+          </StyledDropdownMenuItem>
+        </StyledDropdownMenuContent>
+      </DropdownMenu>
     </span>
   )
 }
@@ -128,15 +239,14 @@ export function ArtifactCommentPins({ artifact, shown, contentRef, focused, onFo
       {rows.map(row => {
         const place = pinPlace(row.comment.at, width)
         if (!place) return null
-        const resolved = row.status === 'resolved'
         return (
           <button
             key={row.comment.id}
             type="button"
             className={cn(
-              'pointer-events-auto absolute flex size-6 -translate-y-full translate-x-0.5 items-center justify-center rounded-full rounded-bl-none border-2 text-[11px] font-semibold tabular-nums shadow-elev-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              resolved ? 'border-success bg-background text-success' : row.status === 'held' ? 'border-accent bg-background text-accent' : 'border-accent bg-accent text-background',
-              focused === row.comment.id && 'ring-2 ring-ring',
+              'pointer-events-auto absolute flex h-[22px] min-w-[22px] -translate-y-full items-center justify-center rounded-[11px_11px_11px_3px] border-2 px-1 text-[11px] font-semibold leading-none tabular-nums shadow-elev-2 transition-transform hover:scale-[1.15] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              pinColours(row.status, true),
+              focused === row.comment.id && 'scale-[1.15]',
             )}
             style={{ left: place.left, top: place.top }}
             aria-label={t('artifacts.comments.pin', { n: row.number, status: t(commentStatusLabel(row).key, commentStatusLabel(row).values) })}
@@ -146,7 +256,7 @@ export function ArtifactCommentPins({ artifact, shown, contentRef, focused, onFo
             data-comment-number={row.number}
             data-status={row.status}
           >
-            {resolved ? <Check className="size-3.5" aria-hidden /> : row.number}
+            {row.number}
           </button>
         )
       })}
@@ -165,7 +275,7 @@ interface Pick {
   box: { top: number; left: number }
 }
 
-const COMPOSER_WIDTH = 320
+const COMPOSER_WIDTH = 330
 const INTERACTIVE = 'button, a, input, select, textarea, [role="button"], [role="tab"], [contenteditable="true"]'
 
 /** A point in the content's own pixels (scrolled parts included). */
@@ -407,39 +517,57 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
         <form
           role="dialog"
           aria-label={t('artifacts.comments.composerLabel')}
-          className="absolute z-30 flex flex-col gap-1.5 rounded-lg border border-subtle bg-background p-2 text-label-sm shadow-modal-small"
+          className="absolute z-40 rounded-2xl border border-foreground/[0.13] bg-background p-3 text-[14px] text-foreground shadow-modal-small"
           style={{ top: pick.box.top, left: pick.box.left, width: `min(${COMPOSER_WIDTH}px, calc(100% - 16px))` }}
           onSubmit={(e) => { e.preventDefault(); void submit('now') }}
           onMouseDown={(e) => { if ((e.target as HTMLElement).tagName !== 'TEXTAREA') e.preventDefault() }}
           data-testid="artifact-comment-composer"
           data-target-kind={pick.target.kind}
         >
-          <span className="truncate px-0.5 text-tertiary" data-testid="artifact-comment-on">
-            {t('artifacts.comments.on', { what: commentTargetLabel(pick.target) })}
-          </span>
-          <textarea
-            autoFocus
-            rows={3}
-            value={text}
-            maxLength={4000}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void submit('now') }
-              else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel() }
-            }}
-            placeholder={t('artifacts.comments.placeholder')}
-            aria-label={t('artifacts.comments.input')}
-            className="min-h-16 resize-none rounded-md border border-subtle bg-transparent px-2 py-1.5 text-label outline-none focus:border-accent"
-            data-testid="artifact-comment-input"
-          />
-          <div className="flex justify-end gap-1">
-            <Button type="button" variant="ghost" className="h-7 px-2" onClick={cancel} data-testid="artifact-comment-cancel">{t('common.cancel')}</Button>
-            <Button type="button" variant="secondary" className="h-7 px-2" disabled={!text.trim() || busy} onClick={() => void submit('hold')} data-testid="artifact-comment-hold">
+          <div className="flex items-start gap-2">
+            <Avatar className="mt-1.5" />
+            <div className="min-w-0 flex-1">
+              <textarea
+                autoFocus
+                rows={1}
+                value={text}
+                maxLength={4000}
+                onChange={(e) => {
+                  setText(e.target.value)
+                  // The field grows with the words, to 160px
+                  e.target.style.height = 'auto'
+                  e.target.style.height = `${Math.min(160, e.target.scrollHeight + 2)}px`
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void submit('now') }
+                  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel() }
+                }}
+                placeholder={t('artifacts.comments.placeholder')}
+                aria-label={t('artifacts.comments.input')}
+                className="block max-h-40 min-h-9 w-full resize-none rounded-xl border border-transparent bg-foreground/[0.05] px-3 py-2 text-[14px] leading-[1.4] text-foreground outline-none transition-colors placeholder:text-tertiary focus:border-accent focus:bg-background"
+                data-testid="artifact-comment-input"
+              />
+              <div className="mx-0.5 mt-1.5 truncate text-[12px] text-tertiary" data-testid="artifact-comment-on">
+                {t('artifacts.comments.on', { what: commentTargetLabel(pick.target) })}
+              </div>
+            </div>
+          </div>
+          <div className="mt-2.5 flex items-center gap-1.5">
+            <button type="button" className={GHOST} onClick={cancel} data-testid="artifact-comment-cancel">{t('common.cancel')}</button>
+            <span className="flex-1" />
+            <button type="button" className={GHOST} disabled={!text.trim() || busy} onClick={() => void submit('hold')} data-testid="artifact-comment-hold">
               {t('artifacts.comments.hold')}
-            </Button>
-            <Button type="submit" variant="primary" className="h-7 px-3" disabled={!text.trim() || busy} data-testid="artifact-comment-send">
-              {t('artifacts.comments.sendNow')}
-            </Button>
+            </button>
+            <button
+              type="submit"
+              className="grid size-[30px] shrink-0 place-items-center rounded-full bg-accent-solid text-on-accent transition-[filter] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45 disabled:hover:brightness-100"
+              disabled={!text.trim() || busy}
+              aria-label={t('artifacts.comments.sendNow')}
+              title={t('artifacts.comments.sendNow')}
+              data-testid="artifact-comment-send"
+            >
+              <ArrowUp className="size-4" strokeWidth={2.25} aria-hidden />
+            </button>
           </div>
         </form>
       )}
@@ -451,22 +579,36 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
 // The side list
 // ============================================================
 
-export function ArtifactCommentsList({ workspaceId, artifact, shown, besideSessionId, focused, onFocus, onCommentWhole, onClose, surface }: {
+/** A quiet text button of the comment cards (Cancel, Add to the review) */
+const GHOST =
+  'inline-flex h-[30px] shrink-0 items-center rounded-lg px-3 text-[13px] font-medium whitespace-nowrap text-secondary transition-colors hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45'
+
+/** A 28px icon button of All comments (Watch, Filter, Close, and a comment's own tools) */
+const ICON =
+  'grid size-7 shrink-0 place-items-center rounded-lg text-tertiary transition-colors hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-4'
+
+type CommentFilter = 'all' | 'open' | 'resolved'
+
+/**
+ * All comments: a card over the content's top right, on every surface (the side panel, the page,
+ * the browser view), as the Coding Agent's, so the creation never moves or shrinks for it.
+ */
+export function ArtifactCommentsList({ workspaceId, artifact, shown, besideSessionId, focused, onFocus, onClose }: {
   workspaceId: string
   artifact: ArtifactConfig
   shown: number
   besideSessionId?: string
   focused: string | null
   onFocus: (id: string) => void
-  onCommentWhole: () => void
   onClose: () => void
-  surface: 'viewer' | 'panel'
 }) {
   const { t } = useTranslation()
   const sentToast = useSentToast()
-  const rows = commentRows(artifact, shown)
-  const held = heldCount(rows)
+  const allRows = commentRows(artifact, shown)
+  const held = heldCount(allRows)
   const [busy, setBusy] = React.useState(false)
+  const [filter, setFilter] = React.useState<CommentFilter>('all')
+  const rows = filter === 'all' ? allRows : allRows.filter(row => (row.status === 'resolved') === (filter === 'resolved'))
 
   const send = React.useCallback(async (ids?: string[]) => {
     if (busy) return
@@ -502,37 +644,75 @@ export function ArtifactCommentsList({ workspaceId, artifact, shown, besideSessi
     document.querySelector(`[data-testid="artifact-comment-row"][data-comment-id="${CSS.escape(focused)}"]`)?.scrollIntoView({ block: 'nearest' })
   }, [focused])
 
+  const empty = filter === 'open' ? t('artifacts.comments.noneOpen') : filter === 'resolved' ? t('artifacts.comments.noneResolved') : t('artifacts.comments.empty')
+
   return (
     <aside
       aria-label={t('artifacts.comments.title')}
-      className={cn('flex min-h-0 shrink-0 flex-col bg-background', surface === 'viewer' ? 'w-72 border-l border-subtle' : 'max-h-[45%] border-t border-subtle')}
+      className="absolute right-3 top-3 z-30 flex max-h-[calc(100%-24px)] min-h-0 w-[340px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-2xl border border-foreground/[0.13] bg-background text-[14px] text-foreground shadow-modal-small"
       data-testid="artifact-comments-list"
     >
-      <div className="flex h-10 shrink-0 items-center gap-1 px-3">
-        <h2 className="min-w-0 flex-1 truncate text-label font-semibold">{t('artifacts.comments.title')}</h2>
-        <Button
+      <div className="flex shrink-0 items-center gap-0.5 pb-1.5 pl-[18px] pr-2.5 pt-3">
+        <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold leading-tight">{t('artifacts.comments.title')}</h2>
+        <button
           type="button"
-          variant="ghost"
-          className={cn('h-7 gap-1 px-2 text-label-sm', artifact.watched ? 'text-foreground' : 'text-secondary')}
+          className={cn(GHOST, 'h-7 gap-1 px-2 text-[12px] [&_svg]:size-3.5', artifact.watched && 'text-accent hover:text-accent')}
           aria-pressed={Boolean(artifact.watched)}
           title={t('artifacts.watch.description')}
           onClick={() => void watch()}
           data-testid="artifact-watch"
         >
-          {artifact.watched ? <Eye className="size-3.5" aria-hidden /> : <EyeOff className="size-3.5" aria-hidden />}
+          {artifact.watched ? <Eye aria-hidden /> : <EyeOff aria-hidden />}
           {artifact.watched ? t('artifacts.watch.watching') : t('artifacts.watch.watch')}
-        </Button>
-        <IconButton icon={<X />} aria-label={t('artifacts.comments.close')} tooltip onClick={onClose} />
+        </button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className={cn(ICON, filter !== 'all' && 'bg-accent-tint text-accent hover:bg-accent-tint hover:text-accent', 'data-[state=open]:bg-fill-hover')}
+              aria-label={t('artifacts.comments.filter')}
+              title={t('artifacts.comments.filter')}
+              data-testid="artifact-comments-filter"
+            >
+              <ListFilter aria-hidden />
+            </button>
+          </DropdownMenuTrigger>
+          <StyledDropdownMenuContent align="end" className="min-w-[168px]">
+            {(['all', 'open', 'resolved'] as const).map(id => (
+              <StyledDropdownMenuItem key={id} role="menuitemradio" aria-checked={filter === id} onSelect={() => setFilter(id)}>
+                <span className="flex-1">{t(id === 'all' ? 'artifacts.comments.filterAll' : id === 'open' ? 'artifacts.comments.filterOpen' : 'artifacts.comments.filterResolved')}</span>
+                {filter === id && <Check className="size-4 text-accent" aria-hidden />}
+              </StyledDropdownMenuItem>
+            ))}
+          </StyledDropdownMenuContent>
+        </DropdownMenu>
+        <button type="button" className={ICON} aria-label={t('artifacts.comments.close')} title={t('artifacts.comments.close')} onClick={onClose}>
+          <X aria-hidden />
+        </button>
       </div>
-      <p className="px-3 pb-2 text-label-sm text-tertiary">{t('artifacts.comments.hint')}</p>
-      <ol className="min-h-0 flex-1 overflow-auto px-2" data-tab-scope="local">
+      <p className="shrink-0 px-[18px] pb-2.5 text-[12.5px] leading-[1.45] text-tertiary">{t('artifacts.comments.hint')}</p>
+      {held > 0 && (
+        <div className="shrink-0 px-3.5 pb-1.5">
+          <button
+            type="button"
+            className="inline-flex h-[30px] w-full items-center justify-center gap-1.5 rounded-lg bg-accent-solid px-3 text-[13px] font-semibold text-on-accent transition-[filter] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45"
+            disabled={busy}
+            onClick={() => void send()}
+            data-testid="artifact-comments-send-all"
+          >
+            {t('artifacts.comments.sendAll', { count: held })}
+          </button>
+        </div>
+      )}
+      <ol className="min-h-0 flex-1 overflow-auto px-2 py-1.5" data-tab-scope="local">
         {rows.length === 0 && (
-          <li className="pane-empty px-1 py-3 text-label-sm text-tertiary">{t('artifacts.comments.empty')}</li>
+          <li className="pane-empty px-3 py-6 text-center text-[13px] leading-normal text-tertiary">{empty}</li>
         )}
         {rows.map(row => (
           <CommentListRow
             key={row.comment.id}
             row={row}
+            shown={shown}
             focused={focused === row.comment.id}
             onFocus={() => onFocus(row.comment.id)}
             onSend={() => void send([row.comment.id])}
@@ -541,29 +721,14 @@ export function ArtifactCommentsList({ workspaceId, artifact, shown, besideSessi
           />
         ))}
       </ol>
-      <div className="flex shrink-0 items-center gap-1 border-t border-subtle px-2 py-2">
-        <Button type="button" variant="ghost" className="h-7 gap-1 px-2 text-label-sm" onClick={onCommentWhole} data-testid="artifact-comment-whole">
-          <MessageSquarePlus className="size-3.5" aria-hidden />
-          {t('artifacts.comments.whole')}
-        </Button>
-        <Button
-          type="button"
-          variant="primary"
-          className="ml-auto h-7 gap-1 px-2.5 text-label-sm"
-          disabled={held === 0 || busy}
-          onClick={() => void send()}
-          data-testid="artifact-comments-send-all"
-        >
-          <Send className="size-3.5" aria-hidden />
-          {t('artifacts.comments.sendAll', { count: held })}
-        </Button>
-      </div>
     </aside>
   )
 }
 
-function CommentListRow({ row, focused, onFocus, onSend, onDelete, busy }: {
+function CommentListRow({ row, shown, focused, onFocus, onSend, onDelete, busy }: {
   row: CommentRow
+  /** The version shown: a comment made on another one says which */
+  shown: number
   focused: boolean
   onFocus: () => void
   onSend: () => void
@@ -571,53 +736,81 @@ function CommentListRow({ row, focused, onFocus, onSend, onDelete, busy }: {
   busy: boolean
 }) {
   const { t } = useTranslation()
+  const ago = useAgo()
   const status = commentStatusLabel(row)
+  const dot = row.status === 'held' ? 'bg-foreground/45' : row.status === 'resolved' ? 'bg-success' : row.status === 'left-open' ? 'bg-info' : 'bg-accent-solid'
   return (
     <li
-      className={cn('group flex gap-2 rounded-md px-1.5 py-2', focused && 'bg-foreground/5')}
+      className={cn(
+        'group cursor-pointer rounded-xl px-2.5 py-3 outline-none transition-colors hover:bg-fill-hover focus-visible:bg-fill-hover [&+&]:mt-0.5',
+        focused && 'bg-fill-hover',
+      )}
+      tabIndex={0}
+      onClick={onFocus}
+      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onFocus() } }}
       data-testid="artifact-comment-row"
       data-comment-id={row.comment.id}
       data-status={row.status}
     >
-      <button
-        type="button"
-        onClick={onFocus}
-        className={cn(
-          'mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-          row.status === 'resolved' ? 'bg-success/15 text-success' : 'bg-accent/15 text-accent',
-        )}
-        aria-label={t('artifacts.comments.showPin', { n: row.number })}
-      >
-        {row.number}
-      </button>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5 text-label-sm text-tertiary">
-          <span className="min-w-0 truncate">{commentTargetLabel(row.comment.target)}</span>
-          <span aria-hidden>·</span>
-          <span className="shrink-0">{t('artifacts.comments.onVersion', { n: row.comment.version })}</span>
-        </div>
-        <p className={cn('whitespace-pre-wrap break-words text-label', row.status === 'resolved' ? 'text-secondary' : 'text-foreground')} data-testid="artifact-comment-text">
-          {row.comment.text}
-        </p>
-        <div className="mt-1 flex items-center gap-1">
-          <span
-            className={cn(
-              'rounded px-1.5 py-0.5 text-[11px] leading-4 font-medium',
-              row.status === 'resolved' ? 'bg-success/15 text-success' : row.status === 'held' ? 'bg-foreground/8 text-secondary' : row.status === 'left-open' ? 'bg-info/15 text-info' : 'bg-accent/15 text-accent',
-            )}
-            data-testid="artifact-comment-status"
+      <div className="flex min-h-7 items-center gap-2">
+        <Avatar />
+        <span className="whitespace-nowrap text-[14px] font-semibold">{t('artifacts.comments.you')}</span>
+        <span className="whitespace-nowrap text-[13px] text-tertiary">{ago(row.comment.createdAt)}</span>
+        <span className="flex-1" />
+        <span className={cn('flex items-center gap-0.5 transition-opacity', focused ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100')}>
+          {row.status === 'held' && (
+            <button
+              type="button"
+              className={ICON}
+              disabled={busy}
+              aria-label={t('artifacts.comments.send')}
+              title={t('artifacts.comments.send')}
+              onClick={(e) => { e.stopPropagation(); onSend() }}
+              data-testid="artifact-comment-row-send"
+            >
+              <Send aria-hidden />
+            </button>
+          )}
+          <button
+            type="button"
+            className={cn(ICON, 'hover:text-destructive')}
+            aria-label={t('artifacts.comments.delete', { n: row.number })}
+            title={t('artifacts.comments.delete', { n: row.number })}
+            onClick={(e) => { e.stopPropagation(); onDelete() }}
+            data-testid="artifact-comment-delete"
           >
-            {t(status.key, status.values)}
+            <Trash2 aria-hidden />
+          </button>
+        </span>
+      </div>
+      <p
+        className={cn('ml-8 mt-1 line-clamp-4 whitespace-pre-wrap break-words text-[14px] leading-normal', row.status === 'resolved' ? 'text-tertiary' : 'text-foreground')}
+        data-testid="artifact-comment-text"
+      >
+        {row.comment.text}
+      </p>
+      <div className="ml-8 mt-1 truncate text-[12px] text-tertiary">{commentTargetLabel(row.comment.target)}</div>
+      <div className="ml-8 mt-2 flex flex-wrap items-center gap-1">
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); onFocus() }}
+          className={cn(
+            'grid h-5 min-w-5 place-items-center rounded-[10px_10px_10px_3px] border-[1.5px] px-[5px] text-[11px] font-semibold leading-none tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            pinColours(row.status, false),
+          )}
+          aria-label={t('artifacts.comments.showPin', { n: row.number })}
+        >
+          {row.number}
+        </button>
+        <span className="inline-flex items-center gap-[5px] whitespace-nowrap rounded-full bg-foreground/[0.06] px-2 text-[11.5px] leading-[18px] text-secondary">
+          <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', dot)} />
+          <span data-testid="artifact-comment-status">{t(status.key, status.values)}</span>
+        </span>
+        {row.comment.version !== shown && (
+          <span className="inline-flex items-center whitespace-nowrap rounded-full bg-foreground/[0.06] px-2 text-[11.5px] leading-[18px] text-secondary">
+            {t('artifacts.comments.onVersion', { n: row.comment.version })}
           </span>
-          <span className="ml-auto flex items-center gap-0.5">
-            {row.status === 'held' && (
-              <Button type="button" variant="ghost" className="h-6 px-1.5 text-label-sm" disabled={busy} onClick={onSend} data-testid="artifact-comment-row-send">
-                {t('artifacts.comments.send')}
-              </Button>
-            )}
-            <IconButton icon={<Trash2 />} size="sm" aria-label={t('artifacts.comments.delete', { n: row.number })} onClick={onDelete} data-testid="artifact-comment-delete" />
-          </span>
-        </div>
+        )}
       </div>
     </li>
   )

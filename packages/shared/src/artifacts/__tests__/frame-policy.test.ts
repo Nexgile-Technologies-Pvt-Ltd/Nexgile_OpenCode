@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'bun:test'
 import { ARTIFACT_FRAME_CSP, ARTIFACT_FRAME_POLICY_ATTRIBUTE, IN_PAGE_LINKS_SCRIPT, rewriteKitUrls, setArtifactFrameKitOrigin, stripArtifactFramePolicy, withArtifactFramePolicy } from '../frame-policy'
 import { injectCapabilityShim, stripCapabilityShim } from '../capabilities'
+import { PAGE_PICK_SCRIPT } from '../page-pick'
 import { ARTIFACT_FRAME_CSP as EXPORTED_FRAME_CSP, EXPORT_CSP_INLINE_SCRIPTS } from '../../export'
 
 const POLICY = `<meta http-equiv="Content-Security-Policy" content="${ARTIFACT_FRAME_CSP}" ${ARTIFACT_FRAME_POLICY_ATTRIBUTE}="">`
-/** The policy, then the in-page links script a frame that runs scripts gets. */
-const META = POLICY + IN_PAGE_LINKS_SCRIPT
+/** The policy, then the in-page links and edit-in-place scripts a frame that runs scripts gets. */
+const META = POLICY + IN_PAGE_LINKS_SCRIPT + PAGE_PICK_SCRIPT
 const PAGE = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>Board</title>\n<script>var mine = 1</script>\n</head>\n<body><p>Hi</p></body>\n</html>\n'
 
 /** The policy's directives, as a map of name to sources. */

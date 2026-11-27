@@ -5,6 +5,7 @@
  * so open views update in place without a reload.
  */
 
+import { locatePageElement } from '../../artifacts/page-elements'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { pageConfigRelativePath } from '@nexgile/shared/pages'
@@ -359,7 +360,8 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       if (version.version.n !== config.currentVersion) {
         throw new Error(`You are looking at version ${version.version.n}; the latest is ${config.currentVersion}. Ask to change the latest version.`)
       }
-      const located = locateSelection(config.type, version.content, selection)
+      // A page's element is found with the server's HTML parser (`page-elements.ts`)
+      const located = locateSelection(config.type, version.content, selection, { locateElement: locatePageElement })
       if (!located.ok) throw new Error(located.error)
       const n = version.version.n
       const note = selectionTurnNote({ artifact: { id: config.id, name: config.name, type: config.type }, version: n, located: located.located })
