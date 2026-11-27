@@ -166,6 +166,19 @@ describe('the person\'s reactions, told to the agent', () => {
     expect(personReactionsTurnNote({ messages: [first, steered, reply, next] } as never, next)).toContain('👍')
   })
 
+  it('quotes a thread\'s first message as its bubble shows it (the person\'s words), not the hidden brief', () => {
+    const brief = msg('user', 'You are a thread of the project "ws-react". Your task: …', {
+      hidden: true,
+      shownAs: 'Please start a thread now that reads README.md and tells me its first line.',
+      reactions: [{ emoji: '⭐', by: 'person', at: Date.now() }],
+    })
+    const reply = msg('assistant', 'Its first line is "# Shop".')
+    const next = msg('user', 'thanks, what next?')
+    const note = personReactionsTurnNote({ messages: [brief, reply, next] } as never, next)!
+    expect(note).toContain('⭐ on their own message "Please start a thread now that reads README.md and tells me its first line."')
+    expect(note).not.toContain('You are a thread')
+  })
+
   it('is null with no new reactions, and for a hidden message', () => {
     const first = msg('user', 'hi')
     const next = msg('user', 'hello again')

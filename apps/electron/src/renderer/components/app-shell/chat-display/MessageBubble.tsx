@@ -50,7 +50,7 @@ export interface MessageBubbleProps {
   /** A user message with a checkpoint: Edit and Restore beside Copy under the bubble */
   restore?: { sessionId: string; messageId: string; disabled?: boolean }
   /** Emoji reactions on the person's message: React beside Copy, the chips under the bubble (by the server's message id) */
-  onToggleReaction?: (messageId: string, emoji: string) => void
+  onToggleReaction?: (messageId: string, emoji: string) => Promise<boolean>
 }
 
 /** Info-level notices: icon shape + role color per level (status never by color alone). */
@@ -84,9 +84,8 @@ export function MessageBubble({
   if (message.role === 'user') {
     // A message the server has not taken in yet has no id to react to
     const reactionTarget = onToggleReaction && !message.isPending ? (message.serverId ?? message.id) : undefined
-    const addReaction = (emoji: string) => {
-      if (reactionTarget && !personGave(message.reactions, emoji)) onToggleReaction!(reactionTarget, emoji)
-    }
+    const addReaction = (emoji: string) =>
+      (reactionTarget && !personGave(message.reactions, emoji) ? onToggleReaction!(reactionTarget, emoji) : undefined)
     const bubble = (
       <UserMessageBubble
         content={message.content}

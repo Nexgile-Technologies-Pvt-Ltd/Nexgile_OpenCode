@@ -28,7 +28,7 @@ export function CoordinatorChatMessage({ entry, workspaceId, projectSlug }: {
   const { t } = useTranslation()
   const toggle = useToggleChatReaction(workspaceId, projectSlug)
   const [copied, setCopied] = React.useState(false)
-  const add = (emoji: string) => { if (!personGave(entry.reactions, emoji)) toggle(entry.id, emoji) }
+  const add = (emoji: string) => (personGave(entry.reactions, emoji) ? undefined : toggle(entry.id, emoji))
   // Reply to it, or to the words selected in it (the chat binds the context)
   const replier = React.useContext(ChatReplyContext)
   const canReply = !!replier && !!entry.text.trim()

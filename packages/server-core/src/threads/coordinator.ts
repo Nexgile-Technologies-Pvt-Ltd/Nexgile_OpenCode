@@ -408,8 +408,12 @@ export class ProjectCoordinator {
       if (!sessionId) return
       const emoji = parseAgentReaction(await run.call(this.host.sessions, sessionId, prompt, 'reaction'))
       if (!emoji || !getAgentReactionsEnabled()) return
-      // Read again: the chat moved on while the model answered
-      const result = setCoordinatorChatReaction(readProjectChat(root, config.slug), entryId, emoji, Date.now())
+      // Read again: the chat moved on while the model answered. An edit since then gets its own
+      // reaction, so this one (to the old words) is dropped.
+      const now = readProjectChat(root, config.slug)
+      const current = now.find(e => e.id === entryId)
+      if (current?.kind !== 'user_message' || current.text !== text) return
+      const result = setCoordinatorChatReaction(now, entryId, emoji, Date.now())
       if (!result) return
       writeProjectChat(root, config.slug, result.entries)
       this.host.changed(workspaceId, config.id)
@@ -452,8 +456,11 @@ export class ProjectCoordinator {
     // (an edit into /btw has its own refusal below)
     if (isLocalProjectCommand(text.trim()) && parseBtwQuestion(text.trim()) === undefined) throw new Error(`${text.trim().split(/\s/)[0]} runs in the app, not in the coordinator's chat.`)
     const command = this.commandOf(project, text.trim())
-    const result = editChatMessage(readProjectChat(root, config.slug), entryId, { text, ...(files ? { files } : {}) }, new Date().toISOString(), command)
+    const before = readProjectChat(root, config.slug)
+    const result = editChatMessage(before, entryId, { text, ...(files ? { files } : {}) }, new Date().toISOString(), command)
     if (!result) return null
+    const oldText = before.find(e => e.id === entryId)
+    const newWords = oldText?.kind === 'user_message' && oldText.text !== result.edited.text
     writeProjectChat(root, config.slug, result.entries)
     this.host.changed(workspaceId, config.id)
     const key = `${workspaceId}:${config.id}`
@@ -462,6 +469,8 @@ export class ProjectCoordinator {
     if (waiting && at >= 0) waiting[at] = { kind: 'person', entry: result.edited }
     else this.enqueue(workspaceId, project, { kind: 'person', entry: result.edited })
     this.host.log?.info(`[threads] ${config.slug}: the person edited message ${entryId}`)
+    // New words get a new reaction, as a chat's edited message does (the old one came off above)
+    if (newWords) void this.reactToPersonMessage(workspaceId, project, entryId, result.edited.text)
     return result.edited
   }
 
