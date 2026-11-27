@@ -1383,7 +1383,7 @@ export interface ElectronAPI {
     /** THR-02: New project's "Before you start": is `gh` installed and signed in (run in `folder` when it can be read). */
     checkGitHubCli(workspaceId: string, folder?: string): Promise<import('@nexgile/shared/threads/types').GitHubCliCheck>
     /** THR-03: the person's message in the project chat; the coordinator answers it. `files`: the absolute paths **Attach files** picked. */
-    sendMessage(workspaceId: string, projectIdOrSlug: string, text: string, files?: string[]): Promise<import('@nexgile/shared/threads/types').ProjectChatEntry>
+    sendMessage(workspaceId: string, projectIdOrSlug: string, text: string, files?: string[], replyTo?: import('@nexgile/shared/sessions/reply-to').MessageReplyRef): Promise<import('@nexgile/shared/threads/types').ProjectChatEntry>
     /** THR-03: the project page opened; a new project's first open may take a first look. */
     openProject(workspaceId: string, projectIdOrSlug: string): Promise<{ firstLook: boolean }>
     /** THR-04: stop a thread (a Working one is interrupted, a Queued one leaves the queue). */
@@ -1437,7 +1437,7 @@ export interface ElectronAPI {
     /** THR-07: Show more: one step's whole text (null when it can no longer be read). */
     getThreadStep(workspaceId: string, projectIdOrSlug: string, threadId: string, stepId: string): Promise<string | null>
     /** THR-07: the person's words from a thread's pane: read at its next step, carried on with, or added to its task. */
-    sendToThread(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string): Promise<'steered' | 'resumed' | 'added' | 'budget'>
+    sendToThread(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, replyTo?: import('@nexgile/shared/sessions/reply-to').MessageReplyRef): Promise<'steered' | 'resumed' | 'added' | 'budget'>
     /** THR-07: Profile of this thread: its own connection (before it starts) and effort. */
     setThreadProfile(workspaceId: string, projectIdOrSlug: string, threadId: string, profile: import('@nexgile/shared/threads/project-settings').ProjectModelChoice): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
     /** THR-07: What went wrong?: one request over the thread; its answer is kept on the thread. */

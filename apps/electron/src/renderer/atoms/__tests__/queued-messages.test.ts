@@ -33,3 +33,22 @@ describe('queued messages', () => {
     expect(takeAllQueuedText({}, 's1').text).toBe('')
   })
 })
+
+describe('queued replies', () => {
+  const reply = (messageId: string) => ({ messageId, role: 'assistant' as const, text: 'quoted' })
+
+  it('a queued message keeps the message it replies to until it is sent', () => {
+    const state = enqueueMessage({}, 's1', { id: 'a', text: 'yes, that one', replyTo: reply('m1') })
+    expect(takeQueuedMessage(state, 's1').message?.replyTo).toEqual(reply('m1'))
+  })
+
+  it('Stop puts the first queued reply back in the box with the words', () => {
+    let state = enqueueMessage({}, 's1', item('a', 'first'))
+    state = enqueueMessage(state, 's1', { id: 'b', text: 'second', replyTo: reply('m2') })
+    state = enqueueMessage(state, 's1', { id: 'c', text: 'third', replyTo: reply('m3') })
+    const taken = takeAllQueuedText(state, 's1')
+    expect(taken.text).toBe('first\n\nsecond\n\nthird')
+    expect(taken.replyTo).toEqual(reply('m2'))
+    expect(takeAllQueuedText(enqueueMessage({}, 's1', item('a', 'x')), 's1').replyTo).toBeUndefined()
+  })
+})

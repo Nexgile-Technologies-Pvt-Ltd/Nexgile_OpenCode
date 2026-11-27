@@ -444,6 +444,8 @@ export interface Message {
    * model reads, stays hidden).
    */
   shownAs?: string;
+  /** A user message that replies to an earlier message (or a part of it) */
+  replyTo?: MessageReplyRef;
   /**
    * Smart intent detection: set on a user message the app read as a question, which was then
    * answered without changes (any change in that turn asked first). Unset for everything else.
@@ -506,6 +508,22 @@ export interface Message {
 }
 
 /**
+ * The earlier message a user message replies to: a snapshot of the quoted words, kept with the
+ * reply so it still reads the same if that message is edited or deleted (shared
+ * `sessions/reply-to.ts` builds, checks and words it for the model).
+ */
+export interface MessageReplyRef {
+  /** The message replied to */
+  messageId: string;
+  /** Who wrote it */
+  role: 'user' | 'assistant';
+  /** The quoted words: the part the person selected, or the message (its start when long) */
+  text: string;
+  /** `text` is only the part of the message the person selected */
+  partial?: boolean;
+}
+
+/**
  * Stored message format (persistence)
  * Excludes transient runtime-only fields (isStreaming, isPending)
  */
@@ -547,6 +565,8 @@ export interface StoredMessage {
   reactions?: MessageReaction[];
   /** Smart intent detection: the user message was read as a question (see Message.intent). */
   intent?: MessageIntent;
+  /** Persisted copy of `Message.replyTo` */
+  replyTo?: MessageReplyRef;
   // Turn grouping - critical for TurnCard rendering after reload
   isIntermediate?: boolean;
   turnId?: string;

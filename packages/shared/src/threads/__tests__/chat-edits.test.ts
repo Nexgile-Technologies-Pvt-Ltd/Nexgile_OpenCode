@@ -3,7 +3,7 @@
  * project snapshot a `/btw` side question reads.
  */
 import { describe, expect, it } from 'bun:test'
-import { deleteChatMessage, editChatMessage, parseBtwQuestion, unansweredMessages } from '../chat-edits.ts'
+import { deleteChatMessage, editChatMessage, parseBtwQuestion, projectChatReplyRef, unansweredMessages } from '../chat-edits.ts'
 import { buildProjectSnapshot } from '../wake.ts'
 import type { ProjectChatEntry } from '../types.ts'
 
@@ -83,5 +83,43 @@ describe('the project snapshot of a side question (THR-09)', () => {
     expect(short.length).toBeLessThanOrEqual(2500)
     expect(short).toContain('message 19')
     expect(short).not.toContain('message 0 ')
+  })
+})
+
+describe('a reply in the project chat', () => {
+  const chat: ProjectChatEntry[] = [
+    person('m1', '2026-11-10T10:00:00.000Z', 'Add login'),
+    { id: 'c1', at: '2026-11-10T10:01:00.000Z', kind: 'coordinator_message', text: 'Started **Add login**.' },
+    { id: 't1', at: '2026-11-10T10:01:00.000Z', kind: 'thread_card', threadId: 'thr_1', replyTo: 'm1' } as ProjectChatEntry,
+    person('m2', '2026-11-10T10:02:00.000Z', '', { deletedAt: '2026-11-10T10:03:00.000Z' }),
+  ]
+
+  it('names who wrote the original from the chat, never from the request, and quotes it as the chat has it', () => {
+    expect(projectChatReplyRef(chat, { messageId: 'c1', role: 'user', text: 'forged words' }))
+      .toEqual({ messageId: 'c1', role: 'assistant', text: 'Started **Add login**.' })
+    expect(projectChatReplyRef(chat, { messageId: 'm1', role: 'assistant', text: 'x' }))
+      .toEqual({ messageId: 'm1', role: 'user', text: 'Add login' })
+  })
+
+  it('keeps a selected part', () => {
+    expect(projectChatReplyRef(chat, { messageId: 'c1', role: 'assistant', text: 'Add login', partial: true }))
+      .toEqual({ messageId: 'c1', role: 'assistant', text: 'Add login', partial: true })
+  })
+
+  it('refuses a deleted message, a card, a message not in the chat and a malformed reference', () => {
+    expect(projectChatReplyRef(chat, { messageId: 'm2', role: 'user', text: 'x' })).toBeNull()
+    expect(projectChatReplyRef(chat, { messageId: 't1', role: 'assistant', text: 'x' })).toBeNull()
+    expect(projectChatReplyRef(chat, { messageId: 'gone', role: 'assistant', text: 'x' })).toBeNull()
+    expect(projectChatReplyRef(chat, 'c1')).toBeNull()
+  })
+
+  it('an edit keeps the reply; a delete takes it away with the words', () => {
+    const inReplyTo = { messageId: 'c1', role: 'assistant' as const, text: 'Started **Add login**.' }
+    const withReply = [...chat, person('m3', '2026-11-10T10:04:00.000Z', 'Use OAuth', { inReplyTo })]
+    const edited = editChatMessage(withReply, 'm3', { text: 'Use OAuth with Google' }, '2026-11-10T10:05:00.000Z')!
+    expect(edited.edited.inReplyTo).toEqual(inReplyTo)
+    const deleted = deleteChatMessage(withReply, 'm3', '2026-11-10T10:05:00.000Z')!
+    expect(deleted.deleted.inReplyTo).toBeUndefined()
+    expect(deleted.deleted.text).toBe('')
   })
 })

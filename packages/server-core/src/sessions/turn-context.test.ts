@@ -72,4 +72,39 @@ describe('sendMessage turn context', () => {
     await sm.sendMessage(managed.id, '/compact')
     expect(calls[0]).toEqual({ message: '/compact', options: undefined })
   })
+
+  it('tells the model which message a reply answers, and keeps the reply with the stored message', async () => {
+    const { managed, calls } = await sessionWithAgent('reply')
+    managed.messages.push({ id: 'msg-a1', role: 'assistant', content: 'Option A: a cron job. Option B: a queue', timestamp: 1 })
+    const replyTo = { messageId: 'msg-a1', role: 'assistant' as const, text: 'Option B: a queue', partial: true }
+    await sm.sendMessage(managed.id, 'why this one?', [], [], { replyTo })
+    // The person's words reach the model unchanged; the quote is turn context
+    expect(calls[0]!.message).toBe('why this one?')
+    expect(calls[0]!.options?.turnContext).toContain('<quoted_message from="assistant" part="selected">\nOption B: a queue\n</quoted_message>')
+    const stored = managed.messages.find(m => m.role === 'user')!
+    expect(stored.content).toBe('why this one?')
+    expect(stored.replyTo).toEqual(replyTo)
+
+    // The next message without a reply carries none
+    await sm.sendMessage(managed.id, 'thanks')
+    expect(calls[1]!.options).toBeUndefined()
+  })
+
+  it('sends a reply to a message the conversation no longer has as a plain message', async () => {
+    // Reply was chosen, then a Restore took the answer away: the model never wrote it here now
+    const { managed, calls } = await sessionWithAgent('reply-gone')
+    await sm.sendMessage(managed.id, 'and this?', [], [], { replyTo: { messageId: 'msg-gone', role: 'assistant', text: 'Option B' } })
+    expect(calls[0]!.message).toBe('and this?')
+    expect(calls[0]!.options).toBeUndefined()
+    expect(managed.messages.find(m => m.content === 'and this?')?.replyTo).toBeUndefined()
+  })
+
+  it('drops a malformed reply, and gives none to hidden or app messages', async () => {
+    const { managed, calls } = await sessionWithAgent('reply-bad')
+    await sm.sendMessage(managed.id, 'one', [], [], { replyTo: { messageId: 'has space', role: 'assistant', text: 'x' } })
+    expect(calls[0]!.options).toBeUndefined()
+    expect(managed.messages.find(m => m.content === 'one')?.replyTo).toBeUndefined()
+    await sm.sendMessage(managed.id, 'two', [], [], { hidden: true, replyTo: { messageId: 'm1', role: 'assistant', text: 'x' } })
+    expect(calls[1]!.options).toBeUndefined()
+  })
 })

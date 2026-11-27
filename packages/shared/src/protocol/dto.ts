@@ -754,6 +754,11 @@ export interface SendMessageOptions {
   artifactTemplate?: string
   /** The design style the Start dialog's Style row chose (ART-58). */
   artifactStyle?: string
+  /**
+   * The earlier message (or the part of it the person selected) this message replies to: stored as
+   * `Message.replyTo` and named in the turn's context (`sessions/reply-to.ts` `replyTurnNote`).
+   */
+  replyTo?: import('@nexgile/core').MessageReplyRef
 }
 
 // ---------------------------------------------------------------------------

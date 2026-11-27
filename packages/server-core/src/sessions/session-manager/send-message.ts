@@ -57,10 +57,28 @@ import { loadEffectiveSteeringFiles } from '@nexgile/shared/steering'
 import { sourcesOnForSession, sourceSlugsOnForSession, skillCheckForSession } from './project-tools'
 import { resolve } from 'path'
 import { openArtifactTurnNote } from '@nexgile/shared/artifacts/open-artifact'
+import { parseReplyRef, replyTurnNote } from '@nexgile/shared/sessions/reply-to'
 import { releaseSelectionGuardUnless } from '../../artifacts/selection-guards'
 import { artifactQuickstartTurnNote } from '@nexgile/shared/artifacts/quickstart-note'
 import { expandPromptCommand, promptCommandWithoutFolder } from './prompt-commands'
 import { personReactionsTurnNote } from './reactions'
+
+/**
+ * A person's reply to an earlier message: the checked reference stored on their message (never on
+ * a hidden or app message). A reply to a message the conversation no longer has (a Restore took it
+ * away after the person chose Reply) is dropped: the note would tell the model of words it never
+ * said in this conversation.
+ */
+function replyToOf(managed: ManagedSession, options?: SendMessageOptions): { replyTo?: Message['replyTo'] } {
+  if (options?.hidden || options?.sender) return {}
+  const replyTo = parseReplyRef(options?.replyTo)
+  if (!replyTo) return {}
+  if (!managed.messages.some(m => m.id === replyTo.messageId)) {
+    sessionLog.info(`Reply in ${managed.id}: ${replyTo.messageId} is no longer in the conversation; sent as a plain message`)
+    return {}
+  }
+  return { replyTo }
+}
 
 /**
  * End a message's turn before it reaches the model, with an error row saying why (a project at its
@@ -214,6 +232,7 @@ export async function sendMessage(
       ...(options?.hidden ? { hidden: true } : {}),
       ...(options?.sender ? { sender: options.sender } : {}),
       ...(options?.hidden && options.shownAs ? { shownAs: options.shownAs } : {}),
+      ...replyToOf(managed, options),
     }
     managed.messages.push(userMessage)
 
@@ -303,6 +322,7 @@ export async function sendMessage(
       ...(options?.hidden ? { hidden: true } : {}),
       ...(options?.sender ? { sender: options.sender } : {}),
       ...(options?.hidden && options.shownAs ? { shownAs: options.shownAs } : {}),
+      ...replyToOf(managed, options),
     }
     managed.messages.push(userMessage)
 
@@ -783,6 +803,9 @@ export async function sendMessage(
     // The person's emoji reactions since their previous message: feedback for the agent
     const reactionsNote = isCompactCommand ? null : personReactionsTurnNote(managed, userMessage)
     if (reactionsNote) turnContext.push(reactionsNote)
+    // A reply to an earlier message: which message (or part) the person answers
+    const replyNote = isCompactCommand ? null : replyTurnNote(userMessage.replyTo)
+    if (replyNote) turnContext.push(replyNote)
     // The artifact open beside the chat (ART-22): "make this shorter" applies to it
     const openArtifactNote = isCompactCommand ? null : openArtifactTurnNote(options?.openArtifact)
     if (openArtifactNote) turnContext.push(openArtifactNote)

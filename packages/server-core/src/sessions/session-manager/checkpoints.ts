@@ -289,14 +289,17 @@ export async function editCheckpointMessage(this: SessionManager, sessionId: str
   if (!words) throw new Error('Write the message to send')
   const managed = getManaged.call(this, sessionId)
   await this.ensureMessagesLoaded(managed)
-  const stored = managed.messages.find(m => m.id === messageId)?.attachments ?? []
+  const original = managed.messages.find(m => m.id === messageId)
+  const stored = original?.attachments ?? []
+  // A reply stays a reply to the same message once edited
+  const replyTo = original?.replyTo
   const outcome = await restoreCheckpoint.call(this, sessionId, messageId, { prompt: false, stopReply: true })
   const files = stored.flatMap((attachment): FileAttachment[] => {
     const file = readFileAttachment(attachment.storedPath)
     return file ? [{ ...file, name: attachment.name }] : []
   })
   if (files.length < stored.length) sessionLog.warn(`Edit of ${messageId} in ${sessionId}: ${stored.length - files.length} attachment(s) could not be read again`)
-  void this.sendMessage(sessionId, words, files.length ? files : undefined, files.length ? stored : undefined).catch(error =>
+  void this.sendMessage(sessionId, words, files.length ? files : undefined, files.length ? stored : undefined, replyTo ? { replyTo } : undefined).catch(error =>
     sessionLog.error(`Edit of ${messageId} in ${sessionId}: the edited message failed to send:`, error))
   return outcome
 }

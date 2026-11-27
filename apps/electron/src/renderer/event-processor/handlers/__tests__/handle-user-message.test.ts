@@ -81,6 +81,16 @@ describe('handleUserMessage queued replay', () => {
     }
   })
 
+  it('keeps the chat working while a message waits in the queue', () => {
+    // A reply, a file or a skill sent mid-turn waits for the running turn: Stop must stay
+    const result = handleUserMessage(makeState([
+      { id: 'u1', role: 'user', content: 'first', timestamp: 1 },
+      { id: 'optimistic-follow-up', role: 'user', content: 'follow up', timestamp: 2, isPending: true, isQueued: true },
+    ]), { ...processingEvent(2), status: 'queued' })
+    expect(result.state.session.isProcessing).toBe(true)
+    expect(result.state.session.messages.at(-1)?.isQueued).toBe(true)
+  })
+
   it('ignores a late queued event after the message is already processing', () => {
     const state = makeState([
       {

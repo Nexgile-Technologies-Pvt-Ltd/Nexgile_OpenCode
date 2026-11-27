@@ -1,12 +1,14 @@
 /**
  * The coordinator's reply in the project chat: its words and the artifacts it made, its emoji
- * reactions under them, and on hover React and Copy (as a chat's replies have them).
+ * reactions under them, and on hover React, Reply and Copy (as a chat's replies have them). Reply
+ * quotes the whole reply; selecting words in it offers Reply over them, quoting just those.
  */
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Copy } from 'lucide-react'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
+import { ChatReplyContext, ReplyButton, SelectionReply, Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
+import { buildReplyRef } from '@nexgile/shared/sessions/reply-to'
 import type { ProjectChatEntry } from '@nexgile/shared/threads/types'
 import { Markdown } from '@/components/markdown'
 import { cn } from '@/lib/utils'
@@ -27,6 +29,14 @@ export function CoordinatorChatMessage({ entry, workspaceId, projectSlug }: {
   const toggle = useToggleChatReaction(workspaceId, projectSlug)
   const [copied, setCopied] = React.useState(false)
   const add = (emoji: string) => (personGave(entry.reactions, emoji) ? undefined : toggle(entry.id, emoji))
+  // Reply to it, or to the words selected in it (the chat binds the context)
+  const replier = React.useContext(ChatReplyContext)
+  const canReply = !!replier && !!entry.text.trim()
+  const replyWith = (selection?: string) => {
+    const ref = buildReplyRef({ messageId: entry.id, role: 'assistant', content: entry.text, ...(selection ? { selection } : {}) })
+    if (ref) replier?.reply(ref)
+  }
+  const words = <Markdown mode="minimal">{entry.text}</Markdown>
 
   React.useEffect(() => {
     if (!copied) return
@@ -40,7 +50,7 @@ export function CoordinatorChatMessage({ entry, workspaceId, projectSlug }: {
 
   return (
     <li className="group/answer flex flex-col gap-1.5 px-1 py-1 text-label" data-chat-kind="coordinator" data-entry-id={entry.id} data-reply-to={entry.replyTo} aria-label={t('threads.chat.coordinator')}>
-      <Markdown mode="minimal">{entry.text}</Markdown>
+      {canReply ? <SelectionReply onReply={replyWith}>{words}</SelectionReply> : words}
       {/* The artifacts it made or changed in that turn, as a chat shows them */}
       <ReportArtifacts report={entry} />
       <ReactionBar reactions={entry.reactions} onToggle={emoji => toggle(entry.id, emoji)} otherName={t('threads.chat.coordinator')} />
@@ -52,6 +62,7 @@ export function CoordinatorChatMessage({ entry, workspaceId, projectSlug }: {
         )}
       >
         <ReactButton onPick={add} />
+        {canReply && <ReplyButton onReply={() => replyWith()} />}
         <Tooltip>
           <TooltipTrigger asChild>
             <button type="button" aria-label={copied ? t('common.copied') : t('common.copy')} onClick={copy} className={ACTION_BUTTON} data-testid="coordinator-copy">

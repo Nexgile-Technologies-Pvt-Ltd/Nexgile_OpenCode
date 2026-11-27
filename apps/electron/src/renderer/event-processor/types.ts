@@ -698,7 +698,7 @@ export type Effect =
    * Put text back into the chat's message box: after what is typed there, or in its place with
    * `replace` (a restored checkpoint's prompt, so restoring twice never doubles it)
    */
-  | { type: 'restore_input'; text: string; replace?: boolean }
+  | { type: 'restore_input'; text: string; replace?: boolean; replyTo?: import('@nexgile/shared/sessions/reply-to').MessageReplyRef }
   /** The person pressed Stop: messages queued for after the turn go back into the box */
   | { type: 'stopped_by_user' }
   /** THR-12: the server put messages back (Undo rewind): read the session again. */

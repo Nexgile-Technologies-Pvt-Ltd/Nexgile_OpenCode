@@ -6,6 +6,7 @@
  * that needs it (lazy start, so app start-up does not change with the number of projects).
  */
 
+import { parseReplyRef } from '@nexgile/shared/sessions/reply-to'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getThreadsSettings, getWorkspaceByNameOrId, getWorkspaces } from '@nexgile/shared/config'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
@@ -264,13 +265,13 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
   // the coordinator answers in the background (its reply and thread cards arrive as threads:changed).
   // THR-03: with **Attach files**, the files the person picked (absolute paths of files that exist).
   // THR-23: refused in a window that shows the project read-only.
-  server.handle(RPC_CHANNELS.threads.SEND_MESSAGE, async (ctx, workspaceId: string, projectIdOrSlug: string, text: string, files?: unknown) => {
+  server.handle(RPC_CHANNELS.threads.SEND_MESSAGE, async (ctx, workspaceId: string, projectIdOrSlug: string, text: string, files?: unknown, replyTo?: unknown) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     if (typeof text !== 'string' || !text.trim()) throw new Error('The message is empty')
     getThreadsService().refuseElsewhere(workspace.id, projectIdOrSlug, ctx.clientId)
     const { attachedFilesOf } = await import('../../threads/attached-files')
-    return getThreadsService().coordinator.postMessage(workspace.id, projectIdOrSlug, text, attachedFilesOf(files))
+    return getThreadsService().coordinator.postMessage(workspace.id, projectIdOrSlug, text, attachedFilesOf(files), replyTo)
   })
 
   // THR-03: a project page opened. A project made while Threads was on takes its first look once.
@@ -395,10 +396,12 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     const { id, threads } = service(workspaceId)
     return threads.getThreadStep(id, projectIdOrSlug, threadId, stepId)
   })
-  server.handle(RPC_CHANNELS.threads.SEND_TO_THREAD, async (ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, text: string) => {
+  server.handle(RPC_CHANNELS.threads.SEND_TO_THREAD, async (ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, replyTo?: unknown) => {
     const { id, threads } = service(workspaceId)
     threads.refuseElsewhere(id, projectIdOrSlug, ctx.clientId)
-    return threads.sendToThread(id, projectIdOrSlug, threadId, text)
+    // A reply to a message of the thread's chat (checked again where it is stored)
+    const reply = replyTo == null ? undefined : parseReplyRef(replyTo) ?? undefined
+    return threads.sendToThread(id, projectIdOrSlug, threadId, text, reply ? { replyTo: reply } : undefined)
   })
   server.handle(RPC_CHANNELS.threads.SET_THREAD_PROFILE, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, profile: { connection?: string; effort?: string }) => {
     const { id, threads } = service(workspaceId)

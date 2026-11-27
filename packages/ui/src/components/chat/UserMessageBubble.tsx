@@ -9,7 +9,8 @@
  * - Content badges for @mentions (sources, skills)
  * - Pending/queued states (Electron only)
  * - The time above the bubble ("edited ·" before it once the message was edited)
- * - Action row under the bubble: Copy, Edit (when the host can take an edit), then the host's own
+ * - A reply shows the message it answers at the top of the bubble (`replyQuote`)
+ * - Action row under the bubble: Reply (when the chat can reply), Copy, Edit (when the host can take an edit), then the host's own
  *   actions (the chat's Restore, the project chat's Delete), revealed on hover/focus like the
  *   answer footer (not in compact mode)
  * - Edit opens the words in a box in place of the bubble: Enter sends (the host's `edit.onSubmit`),
@@ -36,6 +37,7 @@ import { HOVER_REVEAL } from './turn/turn-classes'
 import { CHAT_LAYOUT } from '../../lib/layout'
 import { useTranslation } from 'react-i18next'
 import { UserMessageContent } from './UserMessageContent'
+import { ReplyButton } from './reply'
 
 // Fallback text icons for badges without iconDataUrl
 // Using simple characters since SVG rendering may not work in all contexts
@@ -392,6 +394,10 @@ export interface UserMessageBubbleProps {
   reactions?: ReactNode
   /** In the action row before Copy, revealed with it on hover (the emoji React button) */
   leadingActions?: ReactNode
+  /** Inside the bubble, before the words: the message this one replies to (`ReplyQuote`) */
+  replyQuote?: ReactNode
+  /** Reply to this message: the Reply button before Copy; none without it */
+  onReply?: () => void
 }
 
 /** Minimum visible duration of the "Queued" chip. Both backends ack
@@ -416,6 +422,8 @@ export function UserMessageBubble({
   bubbleFooter,
   reactions,
   leadingActions,
+  replyQuote,
+  onReply,
 }: UserMessageBubbleProps) {
   const { t } = useTranslation()
   const { copied, copy } = useCopyToClipboard()
@@ -604,6 +612,7 @@ export function UserMessageBubble({
           (#616 follow-up). */}
       <div className={cn("min-w-0", maxWidth)}>
         <div className="min-w-0 select-text break-words rounded-xl bg-user-message-bubble px-3.5 py-2.25 text-copy text-foreground [&_p]:m-0">
+          {replyQuote}
           {showQueued && (
             <div
               className="mb-1 flex items-center gap-1.5 text-tertiary"
@@ -644,6 +653,7 @@ export function UserMessageBubble({
             className={cn(HOVER_REVEAL, "flex items-center gap-0.5 group-hover/user-message:opacity-100 group-hover/user-message:duration-instant")}
           >
             {leadingActions}
+            {onReply && <ReplyButton onReply={onReply} />}
             <TurnIconButton
               aria-label={copied ? t('common.copied') : t('common.copy')}
               tooltip

@@ -71,6 +71,8 @@ import { AcceptPlanDropdown } from './AcceptPlanDropdown'
 import { CompactAcceptPlanDrawer } from './CompactAcceptPlanDrawer'
 import { PlanDocumentReview, PlanExitChoices, PlanExitDecision, PlanExitReviewEcho, PlanExitReviewPanel, type PlanExitChoice, type PlanExitComment, type PlanExitReview } from './PlanExitChoices'
 import { ResponseFooter } from './turn/ResponseFooter'
+import { ChatReplyContext } from './reply'
+import { buildReplyRef } from '@nexgile/shared/sessions/reply-to'
 import { WorkLog } from './turn/WorkLog'
 import { ANSWER_BLOCK_IN, ANSWER_PROSE, SIZE_CONFIG } from './turn/turn-classes'
 import { useStreamReveal } from './turn/use-stream-reveal'
@@ -1002,6 +1004,20 @@ export function ResponseCard({
     openFollowUpFromSelection()
   }, [pendingSelection, openFollowUpFromSelection])
 
+  // Reply to the selected part of the answer (the chat binds ChatReplyContext)
+  const selectionReplier = React.useContext(ChatReplyContext)
+  const handleReplyToSelection = useMemo(() => {
+    if (!selectionReplier || !messageId || isStreaming) return undefined
+    return () => {
+      const selected = pendingSelection?.selectedText
+      if (!selected?.trim()) return
+      const ref = buildReplyRef({ messageId, role: 'assistant', content: text, selection: selected })
+      clearDomSelection()
+      closeSelectionMenu()
+      if (ref) selectionReplier.reply(ref)
+    }
+  }, [selectionReplier, messageId, isStreaming, pendingSelection, text, closeSelectionMenu])
+
   const handleRequestFollowUpEdit = useCallback(() => {
     requestEdit()
   }, [requestEdit])
@@ -1410,8 +1426,10 @@ export function ResponseCard({
       return true
     }
 
-    return false
-  }, [selectionMenuView, handleCancelFollowUp])
+    // Esc on the menu itself (Reply / Follow-up) closes it: its cancel only went back to it
+    closeSelectionMenu()
+    return true
+  }, [selectionMenuView, handleCancelFollowUp, closeSelectionMenu])
 
   useAnnotationIslandEvents({
     enabled: allowAnnotationIsland && hasAnnotationInteraction(interactionState) && isSelectionMenuVisible,
@@ -1433,6 +1451,7 @@ export function ResponseCard({
       draft={followUpDraft}
       onDraftChange={setFollowUpDraft}
       onOpenFollowUp={handleOpenFollowUpView}
+      onReply={handleReplyToSelection}
       onCancel={handleCancelFollowUp}
       onRequestBack={handleSelectionMenuRequestBack}
       onRequestEdit={handleRequestFollowUpEdit}
@@ -1471,6 +1490,15 @@ export function ResponseCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [saver, saveTarget?.sessionId, saveTarget?.messageId, saveTarget?.text],
   )
+
+  // Reply: the footer's button quotes the whole answer once it is settled
+  const replier = React.useContext(ChatReplyContext)
+  const replyToAnswer = replier && isCompleted && messageId && text.trim()
+    ? () => {
+      const ref = buildReplyRef({ messageId, role: 'assistant', content: text })
+      if (ref) replier.reply(ref)
+    }
+    : undefined
 
   // While buffering, return null - TurnCard will show a subtle indicator instead
   if (isBuffering) {
@@ -1558,6 +1586,7 @@ export function ResponseCard({
       timestamp={timestamp}
       onSaveAsArtifact={saveAnswer}
       leading={reactions?.button}
+      onReply={replyToAnswer}
       onOpenPreview={isPlan && !isPreviewOpen ? () => {
         if (planExitActive && !planPreviewDock) setPlanReviewOpen(true)
         if (messageId && planPreviewDock) planPreviewDock.open(messageId)

@@ -1,7 +1,8 @@
 import * as React from "react"
 import { useTranslation } from "react-i18next"
 import { CheckCircle2, CircleAlert, ExternalLink, Info, Sparkles, TriangleAlert } from "lucide-react"
-import { Spinner, Tooltip, TooltipContent, TooltipTrigger, UserMessageBubble, type FileOpenHandler } from "@nexgile/ui"
+import { ChatReplyContext, ReplyQuote, Spinner, Tooltip, TooltipContent, TooltipTrigger, UserMessageBubble, type FileOpenHandler } from "@nexgile/ui"
+import { buildReplyRef } from "@nexgile/shared/sessions/reply-to"
 import { getModelById } from "@config/models"
 import { stripPiPrefixForDisplay } from "../input/model-picker-helpers"
 import { cn } from "@/lib/utils"
@@ -76,6 +77,8 @@ export function MessageBubble({
   const { t } = useTranslation()
   // Edit (as in Claude): back to before the message, then the edited words in its place
   const { edit, dialog: editDialog } = useCheckpointEdit(message.role === 'user' ? restore : undefined)
+  // Reply (the chat binds it): the person can answer their own earlier message too
+  const replier = React.useContext(ChatReplyContext)
 
   // === USER MESSAGE: Right-aligned bubble with attachments above, its time above it ===
   if (message.role === 'user') {
@@ -104,6 +107,12 @@ export function MessageBubble({
             align="end"
           />
         ) : undefined}
+        replyQuote={message.replyTo ? <ReplyQuote replyTo={message.replyTo} /> : undefined}
+        onReply={replier && !message.isPending && message.content.trim() ? () => {
+          // The server's id: it is the one a reload, and the model's note, know the message by
+          const ref = buildReplyRef({ messageId: message.serverId ?? message.id, role: 'user', content: message.content })
+          if (ref) replier.reply(ref)
+        } : undefined}
         actions={restore && (
           <RestoreCheckpointAction sessionId={restore.sessionId} messageId={restore.messageId} disabled={restore.disabled} />
         )}
@@ -285,6 +294,7 @@ export function messageBubblePropsEqual(prev: MemoProps, next: MemoProps): boole
     prev.message.reactions === next.message.reactions &&
     prev.message.serverId === next.message.serverId &&
     prev.onToggleReaction === next.onToggleReaction &&
+    prev.message.replyTo === next.message.replyTo &&
     prev.message.isQueued === next.message.isQueued &&
     prev.message.isPending === next.message.isPending &&
     prev.sessionId === next.sessionId &&
