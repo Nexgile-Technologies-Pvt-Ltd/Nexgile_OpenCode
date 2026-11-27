@@ -100,6 +100,15 @@ describe('replyTurnNote', () => {
     expect(reminder.match(/<\/system-reminder>/g)).toHaveLength(1)
   })
 
+  it('keeps a Follow-ups section apart from the reply only when the message has one', () => {
+    const ref = { messageId: 'm1', role: 'assistant', text: 'lantern', partial: true }
+    const withFollowUps = replyTurnNote(ref, { followUps: true })!
+    expect(withFollowUps).toContain('**Follow-ups** section is separate from the reply')
+    expect(withFollowUps.trimEnd().endsWith('</system-reminder>')).toBe(true)
+    expect(replyTurnNote(ref)).not.toContain('Follow-ups')
+    expect(replyTurnNote(ref, { followUps: false })).not.toContain('Follow-ups')
+  })
+
   it('is null for a reference that is not well formed', () => {
     expect(replyTurnNote(undefined)).toBeNull()
     expect(replyTurnNote({ messageId: 'm', role: 'robot', text: 'x' })).toBeNull()

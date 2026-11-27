@@ -3,7 +3,7 @@
  *
  * - **Reply** under an answer (and under the person's own message) puts "Replying to …" above the
  *   box with the quote on one line; X or Esc cancels it.
- * - Selecting words in an answer offers **Reply** next to Follow-up, quoting only those words.
+ * - Selecting words in an answer offers **Reply** (alone, as in Claude), quoting only those words.
  * - The sent message shows the quote at its top; a click on it brings the original into view.
  * - The model gets the person's words unchanged plus a note naming the quoted message as data.
  * - A message queued with Ctrl+Enter while the agent works keeps its reply.
@@ -134,11 +134,11 @@ test('replies to an answer, to part of it and to the person\'s own message; the 
   expect(whyText).toContain('a reply to an earlier message you wrote')
   await screenshot(first.app, window, 'reply-2-sent')
 
-  // Selecting words in the answer offers Reply next to Follow-up; it quotes just those words
+  // Selecting words in the answer offers Reply alone; it quotes just those words
   await dragSelect(window, answer.getByRole('paragraph').first(), 'SQLite for the tests')
   const selectionReply = window.getByTestId('selection-reply')
   await expect(selectionReply).toBeVisible()
-  await expect(window.getByRole('button', { name: 'Follow-up' })).toBeVisible()
+  await expect(window.getByRole('button', { name: 'Follow-up' })).toHaveCount(0)
   await screenshot(first.app, window, 'reply-3-selection')
   await selectionReply.click()
   await expect(bar).toContainText('Replying to part of a message from Assistant')

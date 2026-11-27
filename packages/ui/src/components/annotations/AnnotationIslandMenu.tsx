@@ -25,7 +25,12 @@ export interface AnnotationIslandMenuProps {
   mode: AnnotationIslandMode
   draft: string
   onDraftChange: (next: string) => void
-  onOpenFollowUp: () => void
+  /**
+   * Start a note on the selection (Follow-up, or Comment in a review): the button after Reply. A
+   * chat answer has none: its selection offers Reply alone, as Claude does; plans and reviews keep
+   * their notes.
+   */
+  onOpenFollowUp?: () => void
   /** Reply to the selection: a Reply button before Follow-up; none without it */
   onReply?: () => void
   onCancel: () => void
@@ -139,6 +144,7 @@ export function AnnotationIslandMenu({
                 <span>{t('chat.reply.action')}</span>
               </button>
             )}
+            {onOpenFollowUp && (
             <button
               type="button"
               onClick={onOpenFollowUp}
@@ -151,6 +157,7 @@ export function AnnotationIslandMenu({
               <CornerDownRight className="h-3.5 w-3.5" />
               <span>{t(commentMode ? 'markdownReview.comment' : 'chat.followUp')}</span>
             </button>
+            )}
           </div>
         </IslandContentView>
 

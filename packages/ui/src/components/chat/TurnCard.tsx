@@ -46,7 +46,7 @@ import {
   annotationColorToCss,
 } from '../annotations/annotation-style-tokens'
 import { clearBlockAnnotationMarkers, applyBlockAnnotationMarker } from '../annotations/block-markers'
-import { canAnnotateMessage, shouldRenderAnnotationIslandInPortal } from '../annotations/annotation-host-config'
+import { canAnnotateMessage, selectionOffersFollowUp, shouldRenderAnnotationIslandInPortal } from '../annotations/annotation-host-config'
 import { clearDomSelection } from '../annotations/selection-restore'
 import {
   shouldIgnoreSelectionMouseUpTarget,
@@ -1018,6 +1018,10 @@ export function ResponseCard({
     }
   }, [selectionReplier, messageId, isStreaming, pendingSelection, text, closeSelectionMenu])
 
+  // One action on selected words, as in Claude: Reply (plans keep Follow-up). Notes made before stay
+  // shown and open as they did.
+  const selectionFollowUp = selectionOffersFollowUp({ isPlan: variant === 'plan', canReply: !!handleReplyToSelection })
+
   const handleRequestFollowUpEdit = useCallback(() => {
     requestEdit()
   }, [requestEdit])
@@ -1450,7 +1454,7 @@ export function ResponseCard({
       mode={followUpMode}
       draft={followUpDraft}
       onDraftChange={setFollowUpDraft}
-      onOpenFollowUp={handleOpenFollowUpView}
+      onOpenFollowUp={selectionFollowUp ? handleOpenFollowUpView : undefined}
       onReply={handleReplyToSelection}
       onCancel={handleCancelFollowUp}
       onRequestBack={handleSelectionMenuRequestBack}
