@@ -7779,7 +7779,7 @@
   "threads.pane.notStarted": "This thread has not started yet. What you write is added to its task.",
   "threads.pane.openChat": "Open its chat",
   "threads.pane.pauseProject": "Pause workstream",
-  "threads.pane.resolved": "Reopen this thread to write to it.",
+  "threads.pane.resolved": "This thread is resolved. What you write reopens it.",
   "threads.pane.resumeProject": "Resume workstream",
   "threads.pane.send": "Send",
   "threads.pane.sendFailed": "Could not send the message.",

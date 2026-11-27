@@ -245,6 +245,23 @@ describe('a thread across several repositories', () => {
     const reopened = get(project.slug, thread.id)
     expect(reopened.repos![0]!.removedAt).toBeUndefined()
     expect(existsSync(web.worktree)).toBe(true)
+
+    // Resolved again, the person's message reopens it: both worktrees are back before it reads it.
+    await runner.resolveThread('ws', project.id, thread.id)
+    expect(existsSync(started.worktree!)).toBe(false)
+    expect(existsSync(web.worktree)).toBe(false)
+    expect(await runner.sendFromPerson('ws', project.id, thread.id, 'Add paging to both.')).toBe('resumed')
+    const end = Date.now() + 10_000
+    while (!sessions.sent.get(started.sessionId!)?.includes('Add paging to both.')) {
+      if (Date.now() > end) throw new Error('the words never reached the thread')
+      await new Promise(r => setTimeout(r, 20))
+    }
+    const again = get(project.slug, thread.id)
+    expect(again.resolvedAt).toBeUndefined()
+    expect(again.worktreeRemovedAt).toBeUndefined()
+    expect(again.repos![0]!.removedAt).toBeUndefined()
+    expect(existsSync(started.worktree!)).toBe(true)
+    expect(existsSync(web.worktree)).toBe(true)
   })
 })
 

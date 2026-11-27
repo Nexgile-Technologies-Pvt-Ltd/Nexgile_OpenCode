@@ -194,21 +194,22 @@ describe('artifact comments (ART-40)', () => {
     expect(artifactCommentsOf(added.config)[0]!.sentTo).toEqual({ sessionId: 'thread-session', place: 'thread' })
   })
 
-  it('reopens a thread the app resolved, and refuses one the person resolved', async () => {
+  it('sends to a thread the app resolved (the send reopens it), and refuses one the person resolved', async () => {
     const id = await create({ kind: 'agent', facts: { sessionId: 'thread-session', thread: { projectId: 'p1', threadId: 't1' } } })
     configureThreadsService(() => ({}) as ThreadsServiceHost)
     const threads = getThreadsService()
     let resolvedBy = 'auto'
-    const reopened: string[] = []
+    const sentTo: string[] = []
     threads.refuseElsewhere = () => {}
     threads.getProjectState = (() => ({ threads: [{ id: 't1', resolvedAt: 'x', resolvedBy }] })) as unknown as typeof threads.getProjectState
-    Object.defineProperty(threads, 'runner', { value: { reopenThread: async (_ws: string, _p: string, t: string) => { reopened.push(t) } } })
-    threads.sendToThread = async () => 'resumed' as const
+    // The send reopens it (the runner's person path), its worktree set up before it reads them
+    threads.sendToThread = async (_ws: string, _p: string, t: string) => { sentTo.push(t); return 'resumed' as const }
     const { add } = harness(new Set())
     await add({ id, version: 1, text: 'Shorter', target: intro, send: 'now' })
-    expect(reopened).toEqual(['t1'])
+    expect(sentTo).toEqual(['t1'])
     resolvedBy = 'person'
     await expect(add({ id, version: 1, text: 'Again', target: intro, send: 'now' })).rejects.toThrow(/Reopen it/)
+    expect(sentTo).toEqual(['t1'])
   })
 
   it("posts a project chat's artifact's comments to its coordinator", async () => {

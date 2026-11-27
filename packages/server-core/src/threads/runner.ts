@@ -451,6 +451,14 @@ export class ThreadRunner {
   private readonly costLimitSaid = new Set<string>()
   /** Why the coordinator stopped a thread (`stop_thread`), until its stop is recorded. */
   private readonly coordinatorStops = new Map<string, string>()
+  /** THR-07: the person's messages to a thread being taken in, one after another (by thread id). */
+  private readonly personSends = new Map<string, Promise<unknown>>()
+  /**
+   * A thread's turn that has started but not yet handed its message to the thread's chat (its
+   * worktree comes back and is set up first; `handOver`): the person's words written meanwhile go
+   * after that message (by thread id).
+   */
+  private readonly handing = new Map<string, Promise<void>>()
 
   constructor(
     private readonly host: ThreadRunnerHost,
@@ -687,6 +695,28 @@ export class ThreadRunner {
     this.host.changed(workspaceId, config.id)
     this.refreshWaiters(workspaceId, project)
     if (!current.sessionId) void this.schedule(workspaceId, config.id)
+    return current
+  }
+
+  /**
+   * The person's words to a resolved thread that started (`sendFromPerson`), as Claude's project
+   * threads take them: it is open again, whoever resolved it (the person, the coordinator, a merged
+   * pull request, or the app by itself), and its worktrees in its other repositories come back. Its
+   * own worktree, when it was removed, comes back before the turn instead (`beforeTurn`: room is
+   * made under Max Worktrees and the setup command is awaited), so the words never reach a thread
+   * whose worktree is still being set up.
+   */
+  private async reopenForPerson(project: LoadedProject, thread: ThreadRecord): Promise<ThreadRecord> {
+    let current = this.patch(project, thread.id, th => {
+      th.resolvedAt = undefined
+      th.resolvedBy = undefined
+      th.worktreeKept = undefined
+    }) ?? thread
+    if (current.repos?.some(r => r.removedAt)) {
+      await this.reopenRepos(project, current)
+      current = this.threadOf(project, thread.id)
+    }
+    this.host.log?.info(`[threads] ${project.config.slug}: thread ${thread.id} reopened by the person's message (resolved by ${thread.resolvedBy ?? 'person'})`)
     return current
   }
 
@@ -1010,7 +1040,7 @@ export class ThreadRunner {
     const { workspaceRootPath: root, config } = project
     const fail = (error: unknown) => this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
     this.trackTurnStart(thread.id, this.beforeTurn(workspaceId, project, thread.id).then(({ ready }) => {
-      void ready.then(() => this.sendToThread(root, config.slug, thread.id, sessionId, message, options)).catch(fail)
+      this.handOver(thread.id, ready, () => this.sendToThread(root, config.slug, thread.id, sessionId, message, options), fail)
     }, fail))
     return true
   }
@@ -1390,16 +1420,21 @@ export class ThreadRunner {
   }
 
   /**
-   * Before a thread's new turn: a worktree Max Worktrees took away comes back (THR-05), then where
-   * the turn starts is kept (THR-11). With its worktree there, both are done when this resolves;
-   * when it must come back first (its setup can take minutes), `ready` resolves once both are,
-   * and rejects when the worktree cannot come back.
+   * Before a thread's new turn: a worktree Max Worktrees took away (or resolving removed) comes
+   * back (THR-05), then where the turn starts is kept (THR-11). With its worktree there and set up,
+   * both are done when this resolves; when it must come back first, or its setup command still
+   * runs (its setup can take minutes), `ready` resolves once both are, and rejects when the
+   * worktree cannot come back.
    */
   private async beforeTurn(workspaceId: string, project: LoadedProject, threadId: string): Promise<{ ready: Promise<void> }> {
     const thread = this.threadOf(project, threadId)
     if (thread.worktree && thread.worktreeRemovedAt) {
       return { ready: this.worktreeBack(workspaceId, project, threadId).then(() => this.markTurnStart(workspaceId, project, threadId)) }
     }
+    // Its setup command still runs (Reopen brought its worktree back a moment ago): the turn waits
+    // for it too, so no message reaches a worktree being set up.
+    const settingUp = this.settingUp.get(`${project.config.id}/${threadId}`)
+    if (settingUp) return { ready: settingUp.then(() => this.markTurnStart(workspaceId, project, threadId)) }
     await this.markTurnStart(workspaceId, project, threadId)
     return { ready: Promise.resolve() }
   }
@@ -1930,8 +1965,9 @@ export class ThreadRunner {
    * THR-07: the person's words from a thread's pane. A Working thread (or one that waits on the
    * person) reads them at its next step, as any message sent mid-turn; one that reported or
    * stopped carries on with them, Working again; one that has not started has them added to its
-   * task. New work clears what Verify threads and a second opinion found. A resolved thread takes
-   * none (Reopen it first).
+   * task. New work clears what Verify threads and a second opinion found. A resolved thread is
+   * reopened by them, whoever resolved it, as Claude's project threads are, and carries on with
+   * them (`reopenForPerson`); one whose chat moved back to the person's folder takes none.
    */
   async sendFromPerson(
     workspaceId: string,
@@ -1940,11 +1976,31 @@ export class ThreadRunner {
     text: string,
     extra?: PersonMessageExtra,
   ): Promise<'steered' | 'resumed' | 'added' | 'budget'> {
+    // One message at a time for a thread: one written while the last is still taken in (its
+    // thread reopened, room made for its worktree) waits for it, so neither sees the other halfway.
+    const before = this.personSends.get(threadId)
+    const run = (before ?? Promise.resolve()).catch(() => undefined).then(() => this.takePersonWords(workspaceId, projectIdOrSlug, threadId, text, extra))
+    this.personSends.set(threadId, run)
+    try {
+      return await run
+    } finally {
+      if (this.personSends.get(threadId) === run) this.personSends.delete(threadId)
+    }
+  }
+
+  private async takePersonWords(
+    workspaceId: string,
+    projectIdOrSlug: string,
+    threadId: string,
+    text: string,
+    extra?: PersonMessageExtra,
+  ): Promise<'steered' | 'resumed' | 'added' | 'budget'> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
-    const thread = readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)
+    let thread = readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)
     if (!thread) throw new Error(`Thread not found: ${threadId}`)
-    if (thread.resolvedAt) throw new Error('Reopen this thread to write to it.')
+    // Its chat left the project with its work (Move back to my folder): it goes on there, not here.
+    if (thread.movedToFolderAt) throw new Error('This thread moved back to your folder as a chat. Write to it there.')
     let words = text.trim()
     if (!words) throw new Error('A message needs words.')
     const at = new Date().toISOString()
@@ -1957,10 +2013,17 @@ export class ThreadRunner {
         th.task = `${th.task.trimEnd()}\n\nThe person added${extra?.replyTo ? ` (replying to: "${replyPreviewText(extra.replyTo.text, 300)}")` : ''}:\n${words}`
         th.personSaid = said
       })
-      this.host.changed(workspaceId, config.id)
+      // Resolved before it started: open again, Queued with the words in its task (as Reopen does).
+      if (thread.resolvedAt) await this.reopenThread(workspaceId, config.id, threadId)
+      else this.host.changed(workspaceId, config.id)
       return 'added'
     }
     const sessionId = thread.sessionId
+    // THR-05: a worktree that went (resolved, or Max Worktrees took it) must be able to come back
+    // before anything changes: with no room the send is refused, so the person keeps their words.
+    // At its budget the words wait for Approve instead, and room is made then.
+    if (!(thread.budget && !thread.running && budgetReached(this.noteSpend(project, thread).budget))) await this.roomToComeBack(workspaceId, project, thread)
+    if (thread.resolvedAt) thread = await this.reopenForPerson(project, thread)
     // THR-24: the person's words end a wait to try again: they start the next turn themselves.
     const waited = this.clearRetry(config.id, threadId)
     const working = !waited && !!thread.running && this.bySession.has(sessionId)
@@ -2017,11 +2080,56 @@ export class ThreadRunner {
     const options = working
       ? { person: 'steer' as const, ...selection, ...(extra?.turnNote ? { turnNote: extra.turnNote } : {}) }
       : { person: 'turn' as const, ...selection, turnNote: [personMessageTurnNote(thread.doneWhen ?? []), extra?.turnNote].filter(Boolean).join('\n\n') }
-    void ready.then(() => this.sendToThread(root, config.slug, threadId, sessionId, words, options)).catch((error: unknown) => {
+    const send = () => this.sendToThread(root, config.slug, threadId, sessionId, words, options)
+    const fail = (error: unknown) => {
       if (working || !this.bySession.has(sessionId)) return
       this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
-    })
-    return working ? 'steered' : 'resumed'
+    }
+    // Words whose turn could not start (the worktree did not come back) wait for the thread's next
+    // turn: they are not lost with it.
+    const keep = () => { this.patch(project, threadId, th => { th.pendingNotes = [...(th.pendingNotes ?? []), words].slice(-20) }) }
+    if (working) {
+      // Written while the turn being started still waits for its worktree: after its message,
+      // never before it into a folder still being set up.
+      const starting = this.handing.get(threadId)
+      if (starting) void starting.then(() => { void send().catch(fail) }, keep)
+      else void send().catch(fail)
+      return 'steered'
+    }
+    this.handOver(threadId, ready, send, fail, keep)
+    return 'resumed'
+  }
+
+  /**
+   * Hands a turn's message to the thread's chat (`send`) once `ready` resolves (its worktree back
+   * and set up); until then the turn is `handing`, so the person's words written meanwhile wait for
+   * it. When `ready` rejects, `notSent` runs and then `fail`; `fail` also takes a send that fails.
+   */
+  private handOver(threadId: string, ready: Promise<void>, send: () => Promise<void>, fail: (error: unknown) => void, notSent?: () => void): void {
+    const handed = ready.then(() => { void send().catch(fail) })
+    this.handing.set(threadId, handed)
+    void handed
+      .then(() => undefined, (error: unknown) => {
+        notSent?.()
+        fail(error)
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (this.handing.get(threadId) === handed) this.handing.delete(threadId)
+      })
+  }
+
+  /**
+   * THR-05: makes room under Max Worktrees for a thread whose worktree went, before the person's
+   * words are taken; throws, changing nothing about the thread, when no other worktree can go.
+   */
+  private async roomToComeBack(workspaceId: string, project: LoadedProject, thread: ThreadRecord): Promise<void> {
+    if (!thread.worktree || !thread.worktreeRemovedAt) return
+    const folder = (thread.folder || project.config.workingDirectory || '').trim()
+    const repoRoot = folder ? await this.worktrees.repoRootOf(expandPath(folder)) : null
+    if (repoRoot && !(await this.makeWorktreeRoom(workspaceId, project, thread, repoRoot))) {
+      throw new Error('This thread\'s worktree cannot come back yet: Max Worktrees is reached for this repository and every other worktree is in use. Resolve or stop another thread, then send this again.')
+    }
   }
 
   // ─── A thread's app, screenshots and recordings (THR-14) ──────────────────
