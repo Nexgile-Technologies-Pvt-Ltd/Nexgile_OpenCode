@@ -63,7 +63,9 @@ export interface ChatMessageEdit {
 
 /**
  * The chat with one of the person's messages edited. Null when the edit changes nothing. `command`
- * is what the edited words run (`/name args`), or undefined when they no longer run one.
+ * is what the edited words run (`/name args`), or undefined when they no longer run one. New words
+ * take off the coordinator's reaction (it reacted to the old ones, and reacts again); the person's
+ * own reactions stay.
  */
 export function editChatMessage(
   entries: readonly ProjectChatEntry[],
@@ -79,8 +81,9 @@ export function editChatMessage(
   const text = edit.text.trim()
   if (!text && files.length === 0) throw new ChatEditError('empty')
   if (text === message.text && files.length === message.files.length) return null
-  const { command: _old, ...rest } = message
-  const edited: PersonEntry = { ...rest, text, files, ...(command ? { command } : {}), editedAt: at }
+  const { command: _old, reactions, ...rest } = message
+  const kept = text === message.text ? reactions : reactions?.filter(r => r.by !== 'agent')
+  const edited: PersonEntry = { ...rest, text, files, ...(command ? { command } : {}), ...(kept?.length ? { reactions: kept } : {}), editedAt: at }
   return { entries: entries.map(entry => (entry.id === entryId ? edited : entry)), edited }
 }
 

@@ -46,7 +46,7 @@ interface Section {
 }
 
 export interface EmojiPickerProps {
-  /** The person picked `emoji` (the picker notes it as recent) */
+  /** The person picked `emoji` (whoever adds it notes it as recent, once it is added) */
   onPick: (emoji: string) => void
   className?: string
 }
@@ -93,10 +93,7 @@ export function EmojiPicker({ onPick, className }: EmojiPickerProps) {
   // A new search starts at its best match
   React.useEffect(() => { setActive(0) }, [query])
 
-  const pick = React.useCallback((emoji: string) => {
-    noteEmojiPicked(emoji)
-    onPick(emoji)
-  }, [onPick])
+  const pick = onPick
 
   const focusEmoji = (index: number) => {
     const next = Math.max(0, Math.min(flat.length - 1, index))
@@ -117,9 +114,10 @@ export function EmojiPicker({ onPick, className }: EmojiPickerProps) {
   }
 
   const onSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Enter' && flat[0]) {
+    // Enter picks the best match of a search; with nothing typed there is none to pick
+    if (event.key === 'Enter') {
       event.preventDefault()
-      pick(flat[0].emoji)
+      if (query.trim() && flat[0]) pick(flat[0].emoji)
     } else if (event.key === 'ArrowDown' && flat.length > 0) {
       event.preventDefault()
       focusEmoji(0)

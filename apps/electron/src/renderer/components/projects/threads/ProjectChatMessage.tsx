@@ -40,7 +40,7 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
   const [busy, setBusy] = useState(false)
   // Emoji reactions: the person's own, and the coordinator's
   const toggleReaction = useToggleChatReaction(workspaceId, projectSlug)
-  const addReaction = (emoji: string) => { if (!personGave(entry.reactions, emoji)) toggleReaction(entry.id, emoji) }
+  const addReaction = (emoji: string) => (personGave(entry.reactions, emoji) ? undefined : toggleReaction(entry.id, emoji))
 
   const remove = async () => {
     setBusy(true)

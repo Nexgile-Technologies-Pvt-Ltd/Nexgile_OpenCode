@@ -26,7 +26,7 @@ export function CoordinatorChatMessage({ entry, workspaceId, projectSlug }: {
   const { t } = useTranslation()
   const toggle = useToggleChatReaction(workspaceId, projectSlug)
   const [copied, setCopied] = React.useState(false)
-  const add = (emoji: string) => { if (!personGave(entry.reactions, emoji)) toggle(entry.id, emoji) }
+  const add = (emoji: string) => (personGave(entry.reactions, emoji) ? undefined : toggle(entry.id, emoji))
 
   React.useEffect(() => {
     if (!copied) return

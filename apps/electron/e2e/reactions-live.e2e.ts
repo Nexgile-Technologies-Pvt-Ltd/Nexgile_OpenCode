@@ -204,3 +204,54 @@ test('live: the Coordinator reacts in a workstream chat and reads the person\'s 
   }, null, 2)}\n`)
   expect(pageErrors).toEqual([])
 })
+
+test('live: a reaction on a thread\'s first message names the words its bubble shows', async ({ launch, profile }) => {
+  test.skip(!process.env.DEEPSEEK_API_KEY, 'needs DEEPSEEK_API_KEY')
+  test.setTimeout(900_000)
+  mkdirSync(OUT, { recursive: true })
+  const { app, window, pageErrors, proxy } = await startLive(launch)
+  const folder = repo(profile.home, 'ws-react')
+  for (const args of [['config', 'user.email', 'dev@example.com'], ['config', 'user.name', 'Dev'], ['add', '.'], ['commit', '-qm', 'init']]) execFileSync('git', ['-C', folder, ...args])
+  await createProjectWithFolder(app, window, folder, 'ws-react')
+  await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
+  // A finished thread stays open (not resolved by itself), so the person can write to it
+  const ws = await currentWorkspace(window)
+  await window.evaluate(async ({ ws }) => {
+    await (window as unknown as { electronAPI: any }).electronAPI.threads.updateProjectSettings(ws, 'ws-react', { autoResolve: false })
+  }, { ws: ws.id })
+
+  const ask = 'Please start a thread now that reads README.md and tells me its first line.'
+  await window.getByTestId('project-chat-input').fill(ask)
+  await window.getByTestId('project-chat-input').press('Enter')
+  const card = window.locator('[data-chat-kind="thread-card"]').first()
+  await expect(card).toBeVisible({ timeout: 300_000 })
+  const state = () => card.locator('[data-thread-state]').first().getAttribute('data-thread-state').catch(() => null)
+  await expect.poll(async () => !!(await state()) && !/^(working|queued)$/.test((await state())!), { timeout: 600_000 }).toBe(true)
+
+  // The pane's first bubble shows the person's words; they react to it with ⭐
+  await card.getByTestId('thread-card-open').click()
+  const pane = window.getByTestId('thread-pane')
+  const bubble = pane.locator('.group\\/user-message').first()
+  await expect(bubble).toContainText(ask, { timeout: 60_000 })
+  await bubble.hover()
+  await bubble.getByTestId('react-button').first().click()
+  await window.getByTestId('emoji-search').fill('star')
+  await window.getByTestId('emoji-search').press('Enter')
+  await expect(bubble.locator('[data-testid="reaction-chip"][data-emoji="⭐"]')).toBeVisible()
+  await window.screenshot({ path: join(OUT, 'thread-first-message.png') })
+
+  const next = 'Thanks. Which message of mine did I just react to, and with what?'
+  await pane.getByTestId('thread-pane-input').fill(next)
+  await pane.getByTestId('thread-pane-input').press('Enter')
+  const told = () => proxy.requests.find(r => allMessagesText(r.body).includes(next) && /Since your last turn the user reacted/.test(allMessagesText(r.body)))
+  await expect.poll(() => !!told(), { timeout: 300_000 }).toBe(true)
+  const note = allMessagesText(told()!.body).match(/Since your last turn the user reacted[\s\S]*?<\/system-reminder>/)![0]
+  expect(note).toContain(`⭐ on their own message "${ask}"`)
+  expect(note).not.toContain('You are a thread')
+  await expect.poll(async () => (await pane.locator('.group\\/answer').count()) >= 2, { timeout: 300_000 }).toBe(true)
+  await expect.poll(async () => (await state()) !== 'working', { timeout: 300_000 }).toBe(true)
+  const replyAfter = (await pane.locator('.group\\/answer').last().innerText()).slice(0, 600)
+  await window.screenshot({ path: join(OUT, 'thread-first-message-after.png') })
+  writeFileSync(join(OUT, 'thread.json'), `${JSON.stringify({ personReaction: '⭐', noteSent: note, replyAfter }, null, 2)}\n`)
+  expect(pageErrors).toEqual([])
+})
