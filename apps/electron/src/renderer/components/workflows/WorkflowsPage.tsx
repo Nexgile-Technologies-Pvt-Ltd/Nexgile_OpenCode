@@ -9,6 +9,7 @@ import { routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { PanelHeaderRow } from '@/components/app-shell/PanelHeaderRow'
 import { workflowsEnabledAtom } from '@/atoms/workflows'
 import { resolveNodeStatePill } from '@/components/app-shell/kanban/node-state-pill'
 import type {
@@ -107,12 +108,14 @@ export function WorkflowsPage({ selected }: { selected: { workflowSlug: string; 
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-12 shrink-0 items-center justify-between gap-2 px-gutter">
+      {/* The panel's title row (PanelHeaderRow): at the window's right edge it keeps the corner free
+          for the title-bar controls. Crowded, the title truncates and the search narrows. */}
+      <PanelHeaderRow className="px-gutter" contentClassName="justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-label-lg font-semibold">{t('workflows.title')}</span>
+          <span className="min-w-0 truncate text-label-lg font-semibold">{t('workflows.title')}</span>
           <span className="text-label-sm tabular-nums text-tertiary">{totalRuns}</span>
         </div>
-        <div className="relative w-64 max-w-[50%]">
+        <div className="relative w-64 min-w-0 max-w-[50%]">
           <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-tertiary" />
           <Input
             aria-label={t('workflows.searchRuns')}
@@ -122,7 +125,7 @@ export function WorkflowsPage({ selected }: { selected: { workflowSlug: string; 
             className="h-8 pl-7"
           />
         </div>
-      </div>
+      </PanelHeaderRow>
 
       <div className="flex min-h-0 flex-1 gap-4 px-gutter pb-4">
         {/* Workflows, their runs, and recipes */}

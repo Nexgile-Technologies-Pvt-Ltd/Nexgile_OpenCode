@@ -5,7 +5,6 @@ import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
-import { useCompensateForStoplight } from '@/context/StoplightContext'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
 import { getFileManagerName } from '@/lib/platform'
@@ -23,6 +22,7 @@ import { ARTIFACT_LIMITS } from '@nexgile/core'
 import { useTheme } from '@/context/ThemeContext'
 import { Info_Alert } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
+import { PanelHeaderRow } from '@/components/app-shell/PanelHeaderRow'
 import { Input } from '@/components/ui/input'
 import {
   DropdownMenu,
@@ -74,7 +74,6 @@ export function PageView({ pageSlug }: PageViewProps) {
   const { activeWorkspaceId, onOpenFile, enabledSources, llmConnections } = useAppShellContext()
   const { t } = useTranslation()
   const { navigate } = useNavigation()
-  const compensateForStoplight = useCompensateForStoplight()
   const pages = useAtomValue(pagesAtom)
 
   // Prefer the live atom copy; fall back to a direct fetch for deep links
@@ -356,12 +355,11 @@ export function PageView({ pageSlug }: PageViewProps) {
     // No surface of its own: the panel card (paper) shows through.
     <div className="flex h-full flex-col">
       {/* Header (48px, like the panel headers): back, title, kind, freshness, share, overflow. The end
-          glyphs sit on the 16px gutter (28px icon buttons pad 6px; 36px compact ones 10px). */}
-      <div
-        data-panel-header=""
-        className="flex h-12 shrink-0 items-center gap-1.5 px-2.5 @max-mobile/shell:px-1.5"
-        style={compensateForStoplight ? { paddingLeft: 'var(--titlebar-left-inset, 84px)' } : undefined}
-      >
+          glyphs sit on the 16px gutter (28px icon buttons pad 6px; 36px compact ones 10px). It is the
+          panel's title row (PanelHeaderRow): at the window's right edge it keeps the corner free for
+          the title-bar controls, and its labels and freshness respond to the room left beside it (the
+          widths are the panel's former ones less the row's 20px of padding). */}
+      <PanelHeaderRow className="px-2.5 @max-mobile/shell:px-1.5" contentClassName="gap-1.5">
         <IconButton icon={<ArrowLeft />} aria-label={t('artifacts.viewer.backToGallery')} tooltip onClick={handleBack} />
         {nameDraft !== null ? (
           <Input
@@ -386,7 +384,7 @@ export function PageView({ pageSlug }: PageViewProps) {
           </span>
         )}
         <PageKindBadge kind={config.kind} />
-        <PageFreshness config={config} className="hidden @[28rem]/panel:inline-flex" />
+        <PageFreshness config={config} className="hidden @[26.75rem]/header:inline-flex" />
         <div className="ml-auto flex shrink-0 items-center gap-1">
           {canPublishClaudeArtifact && (
             <Button
@@ -403,7 +401,7 @@ export function PageView({ pageSlug }: PageViewProps) {
               {publishingArtifact
                 ? <Spinner className="text-sm" />
                 : <img src={claudeIcon} alt="" aria-hidden className="size-4" />}
-              <span className="hidden pr-0.5 @[36rem]/panel:inline">
+              <span className="hidden pr-0.5 @[34.75rem]/header:inline">
                 {publishingArtifact
                   ? t('pages.claudeArtifact.publishing')
                   : config.claudeArtifact ? t('pages.claudeArtifact.update') : t('pages.claudeArtifact.publish')}
@@ -433,7 +431,7 @@ export function PageView({ pageSlug }: PageViewProps) {
                 className="px-1.5 text-secondary hover:text-foreground @max-mobile/shell:h-9 @max-mobile/shell:min-w-9"
               >
                 {exporting ? <Spinner className="text-sm" /> : <FileText />}
-                <span className="hidden pr-0.5 @[28rem]/panel:inline">{t('pages.export.button')}</span>
+                <span className="hidden pr-0.5 @[26.75rem]/header:inline">{t('pages.export.button')}</span>
               </Button>
             </DropdownMenuTrigger>
             <StyledDropdownMenuContent align="end">
@@ -510,7 +508,7 @@ export function PageView({ pageSlug }: PageViewProps) {
             </StyledDropdownMenuContent>
           </DropdownMenu>
         </div>
-      </div>
+      </PanelHeaderRow>
 
       {/* Granted sources that lost auth get a reconnect row above the frame */}
       {activeWorkspaceId && (

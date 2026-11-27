@@ -21,6 +21,8 @@ import { editorPositionAtom, toggleEditorPositionAtom } from '@/atoms/layout'
 import { TITLE_BAR_HEIGHT } from '../../../shared/window-chrome'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { AppShellProvider, useAppShellContext } from '@/context/AppShellContext'
+import { PanelRightEdgeProvider } from '@/context/PanelEdgeContext'
+import { HEADER_HIDE_BELOW, PanelHeaderOverflowMenu, PanelHeaderRow } from '@/components/app-shell/PanelHeaderRow'
 import ChatPage from '@/pages/ChatPage'
 import { getSessionTitle } from '@/utils/session'
 import {
@@ -112,7 +114,10 @@ function ChatTabContent({ sessionId, focused }: { sessionId: string; focused: bo
   return (
     <div className="flex-1 min-h-0 flex flex-col" data-testid="workbench-chat-tab">
       <AppShellProvider value={value}>
-        <ChatPage sessionId={sessionId} />
+        {/* Under the editor's own title row: the chat's header keeps no title-bar corner */}
+        <PanelRightEdgeProvider value={false}>
+          <ChatPage sessionId={sessionId} />
+        </PanelRightEdgeProvider>
       </AppShellProvider>
     </div>
   )
@@ -414,19 +419,23 @@ export default function Workbench() {
 
   return (
     <div className="h-full flex flex-col min-w-0" data-testid="workbench">
-      {/* Desktop title-bar row: draggable, with the controls opting out */}
-      <div
-        data-panel-header=""
-        className="titlebar-drag-region flex items-center shrink-0 pl-3 pr-2.5 gap-1 border-b border-separator"
+      {/* Desktop title-bar row: draggable, with the controls opting out. At the window's right edge
+          it keeps the title-bar corner free (PanelHeaderRow); at the left edge index.css insets it.
+          In a narrow editor beside the corner, the title goes and Open file / Move fold into a ⋯ menu
+          beside Close (WORKBENCH_TITLE_ROW_MIN_WIDTH is that row: the editor never gets narrower). */}
+      <PanelHeaderRow
+        className="titlebar-drag-region pl-3 pr-2.5 border-b border-separator"
+        contentClassName="gap-1"
         style={{ height: TITLE_BAR_HEIGHT }}
+        compensateForStoplight={false}
       >
-        <span className="text-sm font-medium text-foreground/80 px-1">{t('workbench.title')}</span>
+        <span className={cn('min-w-0 truncate text-sm font-medium text-foreground/80 px-1', HEADER_HIDE_BELOW['6rem'])}>{t('workbench.title')}</span>
         <div className="flex-1" />
         <button
           type="button"
           aria-label={t('workbench.openFile')}
           title={t('workbench.openFile')}
-          className="titlebar-no-drag p-1 rounded hover:bg-fill-hover text-muted-foreground"
+          className={cn('titlebar-no-drag p-1 rounded hover:bg-fill-hover text-muted-foreground', HEADER_HIDE_BELOW['6rem'])}
           onClick={() => { void handleOpenFile() }}
         >
           <FolderOpen className="h-3.5 w-3.5" />
@@ -436,11 +445,20 @@ export default function Workbench() {
           aria-label={moveLabel}
           title={moveLabel}
           data-editor-move=""
-          className="titlebar-no-drag p-1 rounded hover:bg-fill-hover text-muted-foreground"
+          className={cn('titlebar-no-drag p-1 rounded hover:bg-fill-hover text-muted-foreground', HEADER_HIDE_BELOW['6rem'])}
           onClick={() => toggleEditorPosition()}
         >
           <ArrowLeftRight className="h-3.5 w-3.5" />
         </button>
+        <PanelHeaderOverflowMenu
+          showBelow="6rem"
+          // The row's 22px buttons
+          className="size-[22px] rounded text-muted-foreground"
+          items={[
+            { key: 'open', icon: <FolderOpen className="h-3.5 w-3.5" />, label: t('workbench.openFile'), onSelect: () => { void handleOpenFile() } },
+            { key: 'move', icon: <ArrowLeftRight className="h-3.5 w-3.5" />, label: moveLabel, onSelect: () => toggleEditorPosition() },
+          ]}
+        />
         <button
           type="button"
           aria-label={t('workbench.closeEditor')}
@@ -450,7 +468,7 @@ export default function Workbench() {
         >
           <X className="h-3.5 w-3.5" />
         </button>
-      </div>
+      </PanelHeaderRow>
       <div className="flex-1 min-h-0 flex">
         <ActivityStrip current={state.sideView} />
         {state.sideView && getSideView(state.sideView) && <SidePanel viewId={state.sideView} width={state.sideWidth} />}

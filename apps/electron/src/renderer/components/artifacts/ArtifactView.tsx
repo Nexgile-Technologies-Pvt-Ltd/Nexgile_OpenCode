@@ -38,13 +38,19 @@ import { useArtifactRenderer, artifactDownloadExtension, type ArtifactZoom } fro
 import { LoadingIndicator } from '@nexgile/ui'
 import { ArtifactExportGateProvider, useArtifactTheme } from '@nexgile/ui/artifacts'
 import { useAppShellContext } from '@/context/AppShellContext'
-import { useCompensateForStoplight } from '@/context/StoplightContext'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
 import { useTheme } from '@/hooks/useTheme'
 import { useArtifactPaperTheme } from '@/hooks/useArtifactPaperTheme'
 import { artifactEditOnOpenAtom, artifactsAtom } from '@/atoms/artifacts'
 import { Button, IconButton } from '@/components/ui/button'
+import {
+  HEADER_HIDE_BELOW,
+  HEADER_ICON_ONLY_BELOW,
+  HEADER_VISUALLY_HIDE_BELOW,
+  PanelHeaderOverflowMenu,
+  PanelHeaderRow,
+} from '@/components/app-shell/PanelHeaderRow'
 import { ArtifactHistory } from './ArtifactHistory'
 import { ArtifactCompare } from './ArtifactCompare'
 import { comparePairFor } from './artifact-history-model'
@@ -174,7 +180,6 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   const { t } = useTranslation()
   const { navigate } = useNavigation()
   const { isDark } = useTheme()
-  const compensateForStoplight = useCompensateForStoplight()
   const artifacts = useAtomValue(artifactsAtom)
 
   // ------------------------------------------------------------------
@@ -1151,6 +1156,36 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     )
   )
 
+  // The full page's More menu; crowded, the ⋯ menu that takes over the row's tools lists them too.
+  // Edit by hand keeps the keyboard in the editor it opens (keepMenuFocus, on both menus).
+  const moreMenuItems = (
+    <>
+      {canEdit && (
+        <StyledDropdownMenuItem onClick={() => { keepMenuFocus.chose(); startEditing() }} data-testid="artifact-edit-by-hand">
+          <FilePen />
+          {t('artifacts.edit.byHand')}
+        </StyledDropdownMenuItem>
+      )}
+      {writable && (
+        <>
+          <StyledDropdownMenuItem onClick={() => setNameDraft(config.name)}>
+            <Pencil />
+            {t('artifacts.viewer.rename')}
+          </StyledDropdownMenuItem>
+          <StyledDropdownMenuItem onClick={() => void duplicate()}>
+            <CopyPlus />
+            {t('artifacts.viewer.duplicate')}
+          </StyledDropdownMenuItem>
+          <StyledDropdownMenuSeparator />
+        </>
+      )}
+      <StyledDropdownMenuItem variant="destructive" onClick={() => setConfirmingDelete(true)}>
+        <Trash2 />
+        {t('artifacts.viewer.delete')}
+      </StyledDropdownMenuItem>
+    </>
+  )
+
   const openInBrowser = () => void openArtifactInBrowser(activeWorkspaceId, { id: config.id, ...(chosen ? { version: chosen } : {}), name: config.name })
 
   return (
@@ -1233,12 +1268,14 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
           onReload={() => { setChangeStamp(n => n + 1); setReloadStamp(n => n + 1) }}
         />
       ) : (
-      <div
-        data-panel-header=""
-        className={cn('flex shrink-0 items-center px-2.5 @max-mobile/shell:px-1.5', inPanel ? 'h-11 gap-1 border-b border-subtle' : 'h-12 gap-1.5')}
-        // The side panel sits under its page's header row, not in the title bar, so it needs no
-        // room for the window actions there ([data-panel-edge-right] in index.css).
-        style={inPanel ? { paddingRight: '10px' } : compensateForStoplight ? { paddingLeft: 'var(--titlebar-left-inset, 84px)' } : undefined}
+      // The full page's title row keeps the window's top-right corner free for the title-bar controls
+      // (PanelHeaderRow); crowded, Edit and Comment drop their labels, then the tools after them move
+      // into one ⋯ menu with the More entries. The side panel's header sits under its page's title
+      // row: no corner to keep, no leading inset.
+      <PanelHeaderRow
+        titleRow={!inPanel}
+        className={cn('px-2.5 @max-mobile/shell:px-1.5', inPanel ? 'h-11 border-b border-subtle' : 'h-12')}
+        contentClassName={inPanel ? 'gap-1' : 'gap-1.5'}
       >
         {!inPanel && <IconButton icon={<ArrowLeft />} aria-label={t('artifacts.viewer.backToGallery')} tooltip onClick={goToGallery} />}
         <TypeIcon className="size-4 shrink-0 text-secondary" aria-hidden />
@@ -1275,7 +1312,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
           <ArtifactSourceSwitch view={view} onChange={chooseView} disabled={editing} compact={inPanel} />
         )}
         {!inPanel && (
-          <span className="hidden min-w-0 truncate text-label-sm text-tertiary @[40rem]/panel:inline" data-testid="artifact-byline">
+          <span className="hidden min-w-0 truncate text-label-sm text-tertiary @[38.75rem]/header:inline" data-testid="artifact-byline">
             {byline}
           </span>
         )}
@@ -1345,12 +1382,14 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
               title={t('artifacts.browser.editTitle')}
               onClick={toggleEditMode}
               className={cn(
-                'titlebar-no-drag inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4',
+                'titlebar-no-drag inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-[13px] font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4',
                 editMode ? 'bg-accent-tint text-accent hover:bg-accent-tint' : 'text-foreground hover:bg-fill-hover',
+                HEADER_ICON_ONLY_BELOW['2xl'],
               )}
               data-testid="artifact-edit"
             >
-              <PenLine aria-hidden /> {t('artifacts.edit.edit')}
+              <PenLine aria-hidden />
+              <span className={HEADER_VISUALLY_HIDE_BELOW['2xl']}>{t('artifacts.edit.edit')}</span>
             </button>
           )}
           {writable && (
@@ -1360,76 +1399,91 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
               listOpen={commentListOpen}
               disabled={editing}
               label={true}
+              crowded={{ toggle: '@max-2xl/header:pl-2 @max-2xl/header:pr-1.5', label: HEADER_VISUALLY_HIDE_BELOW['2xl'] }}
               onToggle={toggleComments}
               onToggleList={toggleCommentList}
               onWhole={commentOnWhole}
               ids={APP_COMMENT_SPLIT_IDS}
             />
           )}
-          <IconButton icon={<Copy />} aria-label={t('artifacts.viewer.copy')} tooltip disabled={content === null} onClick={() => void copyContent()} />
-          {canDownload && <IconButton icon={<Download />} aria-label={t('artifacts.viewer.download')} tooltip onClick={() => void download()} />}
-          {(canDownload || exporters.length > 0) && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <IconButton icon={<Upload />} aria-label={t('artifacts.viewer.export')} tooltip data-testid="artifact-export-menu" />
-            </DropdownMenuTrigger>
-            <StyledDropdownMenuContent align="end">
-              <ArtifactExportMenuItems
-                parts={STYLED_EXPORT_MENU_PARTS}
-                artifact={config}
-                exporters={exporters}
-                download={canDownload && !downloadExportFormat(config.type) ? { extension: artifactDownloadExtension(config.type, config.language), run: () => void download() } : undefined}
-                disabled={content === null}
-                onExport={(id, destination) => void runExport(id, destination)}
-                {...shareMenu}
-              />
-            </StyledDropdownMenuContent>
-          </DropdownMenu>
-          )}
-          <IconButton icon={<Globe />} aria-label={t('artifacts.browser.open')} tooltip onClick={openInBrowser} data-testid="artifact-open-in-browser" />
-          {sessionId && (
-            <IconButton icon={<MessageSquare />} aria-label={t('artifacts.viewer.openInChat')} tooltip onClick={openInChat} />
-          )}
-          <IconButton
-            icon={config.pinned ? <PinOff /> : <Pin />}
-            aria-label={config.pinned ? t('artifacts.viewer.unpin') : t('artifacts.viewer.pin')}
-            aria-pressed={Boolean(config.pinned)}
-            tooltip
-            onClick={() => void togglePin()}
-          />
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <IconButton icon={<MoreHorizontal />} aria-label={t('common.more')} data-testid="artifact-more-actions" />
-            </DropdownMenuTrigger>
-            <StyledDropdownMenuContent align="end" onCloseAutoFocus={keepMenuFocus.onCloseAutoFocus}>
-              {canEdit && (
-                <StyledDropdownMenuItem onClick={() => { keepMenuFocus.chose(); startEditing() }} data-testid="artifact-edit-by-hand">
-                  <FilePen />
-                  {t('artifacts.edit.byHand')}
-                </StyledDropdownMenuItem>
-              )}
-              {writable && (
-                <StyledDropdownMenuItem onClick={() => setNameDraft(config.name)}>
-                  <Pencil />
-                  {t('artifacts.viewer.rename')}
-                </StyledDropdownMenuItem>
-              )}
-              {writable && (
-                <StyledDropdownMenuItem onClick={() => void duplicate()}>
-                  <CopyPlus />
-                  {t('artifacts.viewer.duplicate')}
-                </StyledDropdownMenuItem>
-              )}
-              <StyledDropdownMenuSeparator />
-              <StyledDropdownMenuItem variant="destructive" onClick={() => setConfirmingDelete(true)}>
-                <Trash2 />
-                {t('artifacts.viewer.delete')}
-              </StyledDropdownMenuItem>
-            </StyledDropdownMenuContent>
-          </DropdownMenu>
+          {/* Crowded, these leave the row for the ⋯ menu after them */}
+          <div className={cn('contents', HEADER_HIDE_BELOW.xl)}>
+            <IconButton icon={<Copy />} aria-label={t('artifacts.viewer.copy')} tooltip disabled={content === null} onClick={() => void copyContent()} />
+            {canDownload && <IconButton icon={<Download />} aria-label={t('artifacts.viewer.download')} tooltip onClick={() => void download()} />}
+            {(canDownload || exporters.length > 0) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <IconButton icon={<Upload />} aria-label={t('artifacts.viewer.export')} tooltip data-testid="artifact-export-menu" />
+              </DropdownMenuTrigger>
+              <StyledDropdownMenuContent align="end">
+                <ArtifactExportMenuItems
+                  parts={STYLED_EXPORT_MENU_PARTS}
+                  artifact={config}
+                  exporters={exporters}
+                  download={canDownload && !downloadExportFormat(config.type) ? { extension: artifactDownloadExtension(config.type, config.language), run: () => void download() } : undefined}
+                  disabled={content === null}
+                  onExport={(id, destination) => void runExport(id, destination)}
+                  {...shareMenu}
+                />
+              </StyledDropdownMenuContent>
+            </DropdownMenu>
+            )}
+            <IconButton icon={<Globe />} aria-label={t('artifacts.browser.open')} tooltip onClick={openInBrowser} data-testid="artifact-open-in-browser" />
+            {sessionId && (
+              <IconButton icon={<MessageSquare />} aria-label={t('artifacts.viewer.openInChat')} tooltip onClick={openInChat} />
+            )}
+            <IconButton
+              icon={config.pinned ? <PinOff /> : <Pin />}
+              aria-label={config.pinned ? t('artifacts.viewer.unpin') : t('artifacts.viewer.pin')}
+              aria-pressed={Boolean(config.pinned)}
+              tooltip
+              onClick={() => void togglePin()}
+            />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <IconButton icon={<MoreHorizontal />} aria-label={t('common.more')} data-testid="artifact-more-actions" />
+              </DropdownMenuTrigger>
+              <StyledDropdownMenuContent align="end" onCloseAutoFocus={keepMenuFocus.onCloseAutoFocus}>
+                {moreMenuItems}
+              </StyledDropdownMenuContent>
+            </DropdownMenu>
+          </div>
+          <PanelHeaderOverflowMenu
+            showBelow="xl"
+            onCloseAutoFocus={keepMenuFocus.onCloseAutoFocus}
+            items={[
+              { key: 'copy', icon: <Copy />, label: t('artifacts.viewer.copy'), onSelect: () => void copyContent(), disabled: content === null },
+              ...(canDownload ? [{ key: 'download', icon: <Download />, label: t('artifacts.viewer.download'), onSelect: () => void download() }] : []),
+              { key: 'browser', icon: <Globe />, label: t('artifacts.browser.open'), onSelect: openInBrowser },
+              ...(sessionId ? [{ key: 'chat', icon: <MessageSquare />, label: t('artifacts.viewer.openInChat'), onSelect: openInChat }] : []),
+              {
+                key: 'pin',
+                icon: config.pinned ? <PinOff /> : <Pin />,
+                label: config.pinned ? t('artifacts.viewer.unpin') : t('artifacts.viewer.pin'),
+                onSelect: () => void togglePin(),
+              },
+            ]}
+          >
+            {(canDownload || exporters.length > 0) && (
+              <>
+                <StyledDropdownMenuSeparator />
+                <ArtifactExportMenuItems
+                  parts={STYLED_EXPORT_MENU_PARTS}
+                  artifact={config}
+                  exporters={exporters}
+                  download={canDownload && !downloadExportFormat(config.type) ? { extension: artifactDownloadExtension(config.type, config.language), run: () => void download() } : undefined}
+                  disabled={content === null}
+                  onExport={(id, destination) => void runExport(id, destination)}
+                  {...shareMenu}
+                />
+              </>
+            )}
+            <StyledDropdownMenuSeparator />
+            {moreMenuItems}
+          </PanelHeaderOverflowMenu>
         </div>
         )}
-      </div>
+      </PanelHeaderRow>
       )}
 
       {/* The browser view's History, Checks or Permissions: named, with the way back to the creation */}

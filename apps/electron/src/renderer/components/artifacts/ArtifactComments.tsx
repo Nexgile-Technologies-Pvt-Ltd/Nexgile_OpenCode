@@ -136,14 +136,17 @@ export const APP_COMMENT_SPLIT_IDS: CommentSplitTestIds = {
  * **Comment** and its ⌄, as the Nexgile Coding Agent's (one control in the app and the browser
  * view): Comment turns comment mode on and off and carries the open comments' count; the ⌄ holds
  * **Show all comments** and **Comment on all of it**. `label` off (a narrow bar) keeps the icon
- * and the count.
+ * and the count. `crowded` does the same in a bar whose room changes (the app's title row): classes
+ * that, by its container queries, give Comment the narrow padding and take its label out of sight,
+ * the label still naming it.
  */
-export function CommentSplit({ active, count, listOpen, disabled, label = true, onToggle, onToggleList, onWhole, ids }: {
+export function CommentSplit({ active, count, listOpen, disabled, label = true, crowded, onToggle, onToggleList, onWhole, ids }: {
   active: boolean
   count: number
   listOpen: boolean
   disabled?: boolean
   label?: boolean
+  crowded?: { toggle: string; label: string }
   onToggle: () => void
   onToggleList: () => void
   onWhole: () => void
@@ -163,11 +166,11 @@ export function CommentSplit({ active, count, listOpen, disabled, label = true, 
         disabled={disabled}
         onClick={onToggle}
         title={t('artifacts.browser.commentTitle')}
-        className={cn(part, 'rounded-l-lg [&_svg]:size-4', label ? 'pl-3 pr-2.5' : 'pl-2 pr-1.5', active ? on : off)}
+        className={cn(part, 'rounded-l-lg [&_svg]:size-4', label ? 'pl-3 pr-2.5' : 'pl-2 pr-1.5', active ? on : off, label && crowded?.toggle)}
         data-testid={ids.toggle}
       >
         <MessageCircle aria-hidden />
-        {label && t('artifacts.browser.comment')}
+        {label && (crowded ? <span className={crowded.label}>{t('artifacts.browser.comment')}</span> : t('artifacts.browser.comment'))}
         {count > 0 && (
           <span
             className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-accent-solid px-[5px] text-[11px] font-semibold leading-none text-on-accent tabular-nums"

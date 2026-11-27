@@ -45,7 +45,6 @@ import { useArtifactTypeLabel } from '@nexgile/ui/artifacts'
 import { artifactDownloadExtension } from '@nexgile/ui/artifacts/registry'
 import { openArtifactInBrowser } from './artifact-open'
 import { useAppShellContext } from '@/context/AppShellContext'
-import { useCompensateForStoplight } from '@/context/StoplightContext'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
@@ -54,6 +53,7 @@ import { useOpenArtifactInChat } from './artifact-navigation'
 import { projectsAtom } from '@/atoms/projects'
 import { formatShortAge } from '@/utils/session'
 import { Button, IconButton } from '@/components/ui/button'
+import { PanelHeaderButton, PanelHeaderRow } from '@/components/app-shell/PanelHeaderRow'
 import { Input } from '@/components/ui/input'
 import { EntityListEmptyScreen } from '@/components/ui/entity-list-empty'
 import {
@@ -214,7 +214,6 @@ export function ArtifactsGallery() {
   const { t } = useTranslation()
   const { activeWorkspaceId } = useAppShellContext()
   const { navigate } = useNavigation()
-  const compensateForStoplight = useCompensateForStoplight()
   const artifacts = useAtomValue(artifactsAtom)
   const loaded = useAtomValue(artifactsLoadedAtom)
   const projects = useAtomValue(projectsAtom)
@@ -422,27 +421,24 @@ export function ArtifactsGallery() {
   return (
     // Tab walks the gallery's controls one by one (data-tab-scope="local"), not the app's zones
     <div className="relative flex h-full flex-col" data-testid="artifacts-gallery" data-view={state.view} data-tab-scope="local" {...sharedDrop.handlers}>
-      <div
-        data-panel-header=""
-        className="flex h-12 shrink-0 items-center gap-2 px-gutter"
-        style={compensateForStoplight ? { paddingLeft: 'var(--titlebar-left-inset, 84px)' } : undefined}
-      >
-        <h1 className="truncate text-label-lg font-semibold">{t('sidebar.artifacts')}</h1>
+      {/* The panel's title row (PanelHeaderRow): at the window's right edge it keeps the corner free
+          for the title-bar controls. Crowded, the title truncates and Open shared turns icon-only. */}
+      <PanelHeaderRow className="px-gutter" contentClassName="gap-2">
+        <h1 className="min-w-0 truncate text-label-lg font-semibold">{t('sidebar.artifacts')}</h1>
         <span className="text-label-sm tabular-nums text-tertiary" data-testid="artifacts-gallery-count">{items.length}</span>
         {/* ART-41: a .nexgile-artifact file someone sent (it can also be dropped here) */}
         {activeWorkspaceId && policy.enabled && (
-          <Button
-            type="button"
+          <PanelHeaderButton
             variant="ghost"
             className="ml-auto h-7 gap-1.5 px-2 text-label-sm text-secondary"
+            icon={<FolderInput className="size-3.5" aria-hidden />}
+            label={t('artifacts.share.openShared')}
+            iconOnlyBelow="sm"
             onClick={() => void openSharedArtifactsFromDialog(activeWorkspaceId)}
             data-testid="artifacts-open-shared"
-          >
-            <FolderInput className="size-3.5" aria-hidden />
-            {t('artifacts.share.openShared')}
-          </Button>
+          />
         )}
-      </div>
+      </PanelHeaderRow>
       {sharedDrop.overlay}
       {!policy.enabled && (
         <div role="status" className="mx-gutter mb-2 rounded-md border border-default bg-sunken px-3 py-2 text-label text-secondary" data-testid="artifacts-gallery-off">

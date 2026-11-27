@@ -142,13 +142,11 @@ body:has([data-file-preview]) [data-window-caption] {
   --modal-clear-top: calc(47px + 0.5rem);
 }
 
-/* Desktop title bar: the panel at the window's right edge carries the window actions and (Windows)
-   the caption buttons in its header row, so its header insets past them. AppShell publishes the
-   width as --titlebar-right-inset. Headers are draggable title bar; their controls opt out. */
-[data-panel-edge-right] [data-panel-header] {
-  padding-right: calc(var(--titlebar-right-inset, 0px) + 10px);
-}
-/* The sidebar and the editor can move (shell-layout.ts). Content panels and the list get their
+/* Desktop title bar: the column at the window's right edge shares its header row with the window
+   actions and (Windows) the caption buttons. Its header keeps that corner free in its own layout, a
+   reserve as wide as --titlebar-right-inset (PanelHeaderRow, PanelEdgeContext), not by padding here.
+   Headers are draggable title bar; their controls opt out.
+   The sidebar and the editor can move (shell-layout.ts). Content panels and the list get their
    leading inset through StoplightContext; the editor, when it is the leftmost column, takes the
    same --titlebar-left-inset here (floating sidebar toggle, macOS traffic lights). */
 [data-panel-edge-left] [data-panel-header] {

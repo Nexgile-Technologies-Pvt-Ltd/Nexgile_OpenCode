@@ -136,6 +136,15 @@ describe('workbench pane width', () => {
     expect(getWorkbenchPaneWidth(100, 800)).toBe(MIN_WORKBENCH_WIDTH)
   })
 
+  it('keeps a floor for its title row at the window edge, over the saved width and the room there is', () => {
+    // At the window's right edge on Windows: the title-bar controls' corner plus the row itself
+    expect(getWorkbenchPaneWidth(330, 800, 420)).toBe(420)
+    expect(getWorkbenchPaneWidth(500, 360, 420)).toBe(420)
+    expect(getWorkbenchPaneWidth(500, 800, 420)).toBe(500)
+    // Never below the pane's own minimum
+    expect(getWorkbenchPaneWidth(100, 800, 200)).toBe(MIN_WORKBENCH_WIDTH)
+  })
+
   it('grows when its chat-facing edge is dragged towards the chat, on either side', () => {
     // Right of the chat: the left edge is the resize edge — dragging left widens it
     expect(getWorkbenchDragWidth('right', 500, 1000, 900, 2000)).toBe(600)

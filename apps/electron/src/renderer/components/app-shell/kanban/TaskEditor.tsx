@@ -20,6 +20,7 @@ import {
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu'
 import { Button, IconButton } from '@/components/ui/button'
+import { PanelHeaderButton, PanelHeaderOverflowMenu, PanelHeaderRow, HEADER_HIDE_BELOW, type HeaderBreakpoint } from '../PanelHeaderRow'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import type { KanbanModelProviderGroup, TaskEditorTarget } from './types'
@@ -524,6 +525,10 @@ export function TaskEditor({
 }: TaskEditorProps) {
   const { t } = useTranslation()
   const isEdit = target.mode === 'edit'
+  // Where the header gives way (PanelHeaderRow content widths): edit mode holds tabs and Open session too
+  const crowding: { backIconOnly: HeaderBreakpoint; overflow: HeaderBreakpoint; runIconOnly: HeaderBreakpoint } = isEdit
+    ? { backIconOnly: '2xl', overflow: 'xl', runIconOnly: 'md' }
+    : { backIconOnly: 'lg', overflow: 'md', runIconOnly: 'xs' }
   // The slug to pin on save (edit mode). Undefined for create and for quick-add tiles with no slug;
   // in those cases buildSpec derives the id from the title.
   const editSlug = target.mode === 'edit' ? target.taskSlug : undefined
@@ -935,17 +940,26 @@ export function TaskEditor({
   return (
     // No surface of its own: the panel card (paper) shows through; the two panes are raised cards.
     <div className="flex h-full flex-col text-foreground">
-      {/* Header (48px, like the panel headers): back to the board / title · tabs … actions */}
-      <div className="flex h-12 shrink-0 items-center gap-1.5 px-2">
-        <Btn variant="ghost" className="px-2 text-secondary hover:text-foreground" onClick={onClose}>
-          <ChevronLeft strokeWidth={2} /> {t('kanban.board')}
-        </Btn>
-        <span className="text-label text-tertiary" aria-hidden>/</span>
-        <span className="truncate text-label-lg font-semibold">{isEdit ? t('tasks.editTask') : t('kanban.newTask')}</span>
+      {/* Header (48px, like the panel headers): back to the board / title · tabs … actions. It replaces
+          the board's title row (PanelHeaderRow): at the window's right edge it keeps the corner free
+          for the title-bar controls. Crowded, the title truncates, the back and Open session buttons
+          turn icon-only, Cancel and Save / Create move into the ⋯ menu, then the run button turns
+          icon-only. Edit mode holds more (tabs, Open session), so it gives way at wider sizes. */}
+      <PanelHeaderRow className="px-2" contentClassName="gap-1.5">
+        <PanelHeaderButton
+          variant="ghost"
+          className="px-2 text-secondary hover:text-foreground"
+          icon={<ChevronLeft strokeWidth={2} />}
+          label={t('kanban.board')}
+          iconOnlyBelow={crowding.backIconOnly}
+          onClick={onClose}
+        />
+        <span className={cn('text-label text-tertiary', HEADER_HIDE_BELOW[crowding.backIconOnly])} aria-hidden>/</span>
+        <span className="min-w-0 truncate text-label-lg font-semibold">{isEdit ? t('tasks.editTask') : t('kanban.newTask')}</span>
 
         {/* Definition / Results tabs — edit mode only (results need a backing task to read). */}
         {isEdit && (
-          <SegmentedGroup className="ml-2">
+          <SegmentedGroup className="ml-2 shrink-0">
             {(['definition', 'results'] as Tab[]).map((tb) => (
               <SegmentedButton key={tb} active={tab === tb} onClick={() => setTab(tb)}>
                 {tb === 'definition' ? t('tasks.tabDefinition') : t('tasks.tabResults')}
@@ -956,31 +970,58 @@ export function TaskEditor({
 
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
           {isEdit && onOpenSession && (
-            <Btn variant="secondary" onClick={onOpenSession} disabled={busy}>
-              <ExternalLink strokeWidth={2} /> {t('tasks.openSession')}
-            </Btn>
+            <PanelHeaderButton
+              variant="secondary"
+              icon={<ExternalLink strokeWidth={2} />}
+              label={t('tasks.openSession')}
+              iconOnlyBelow={crowding.backIconOnly}
+              onClick={onOpenSession}
+              disabled={busy}
+            />
           )}
           {tab === 'definition' && (
             <>
-              <Btn variant="ghost" onClick={onClose} disabled={busy}>
+              <Btn variant="ghost" onClick={onClose} disabled={busy} className={HEADER_HIDE_BELOW[crowding.overflow]}>
                 {t('common.cancel')}
               </Btn>
-              <Btn variant="secondary" onClick={() => submit(false)} disabled={busy}>
+              <Btn variant="secondary" onClick={() => submit(false)} disabled={busy} className={HEADER_HIDE_BELOW[crowding.overflow]}>
                 {isEdit ? t('common.save') : t('common.create')}
               </Btn>
-              <Btn variant="primary" onClick={() => submit(true)} disabled={busy}>
-                {busy ? <Spinner className="text-label" /> : <Sparkles strokeWidth={2} />}
-                {busy ? t('tasks.starting') : isEdit ? t('tasks.saveAndRun') : t('tasks.createAndRun')}
-              </Btn>
+              <PanelHeaderButton
+                variant="primary"
+                icon={busy ? <Spinner className="text-label" /> : <Sparkles strokeWidth={2} />}
+                label={busy ? t('tasks.starting') : isEdit ? t('tasks.saveAndRun') : t('tasks.createAndRun')}
+                iconOnlyBelow={crowding.runIconOnly}
+                onClick={() => submit(true)}
+                disabled={busy}
+              />
+              <PanelHeaderOverflowMenu
+                showBelow={crowding.overflow}
+                items={[
+                  { key: 'cancel', icon: <X className="size-3.5" />, label: t('common.cancel'), onSelect: onClose, disabled: busy },
+                  {
+                    key: 'save',
+                    icon: isEdit ? <Check className="size-3.5" /> : <Plus className="size-3.5" />,
+                    label: isEdit ? t('common.save') : t('common.create'),
+                    onSelect: () => submit(false),
+                    disabled: busy,
+                  },
+                ]}
+              />
             </>
           )}
           {tab === 'results' && (
-            <Btn variant="secondary" onClick={loadResults} disabled={resultsLoading}>
-              {resultsLoading ? <Spinner className="text-label" /> : <RefreshCw strokeWidth={2} />} {t('common.refresh')}
-            </Btn>
+            <PanelHeaderButton
+              variant="secondary"
+              icon={resultsLoading ? <Spinner className="text-label" /> : <RefreshCw strokeWidth={2} />}
+              label={t('common.refresh')}
+              iconOnlyBelow="md"
+              onClick={loadResults}
+              disabled={resultsLoading}
+            />
           )}
         </div>
-      </div>
+      </PanelHeaderRow>
 
       {tab === 'results' ? (
         <div className="flex min-h-0 flex-1 flex-col px-3 pb-3">

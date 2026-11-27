@@ -28,6 +28,7 @@ import { X, ChevronLeft, Columns2, ArrowLeft, ArrowRight } from 'lucide-react'
 import { parseRouteToNavigationState } from '../../../shared/route-parser'
 import { closePanelAtom, focusedPanelIdAtom, movePanelAtom, type PanelStackEntry } from '@/atoms/panel-stack'
 import { useAppShellContext, AppShellProvider } from '@/context/AppShellContext'
+import { PanelRightEdgeProvider } from '@/context/PanelEdgeContext'
 import { PanelHeaderCenterButton } from '@/components/ui/PanelHeaderCenterButton'
 import {
   DropdownMenu,
@@ -253,11 +254,14 @@ export function PanelSlot({
         />
         <div className="h-full flex flex-col overflow-hidden" style={radii}>
           <AppShellProvider value={contextOverride}>
-            <MainContentPanel
-              navStateOverride={navState}
-              // Leftmost panel (no sidebar or list before it): its header insets past the title-bar controls
-              isSidebarAndNavigatorHidden={isSidebarAndNavigatorHidden || isAtLeftEdge}
-            />
+            {/* Rightmost panel: its title row keeps the window's top-right corner free (PanelHeaderRow) */}
+            <PanelRightEdgeProvider value={isAtRightEdge && !isCompact}>
+              <MainContentPanel
+                navStateOverride={navState}
+                // Leftmost panel (no sidebar or list before it): its header insets past the title-bar controls
+                isSidebarAndNavigatorHidden={isSidebarAndNavigatorHidden || isAtLeftEdge}
+              />
+            </PanelRightEdgeProvider>
           </AppShellProvider>
         </div>
       </div>

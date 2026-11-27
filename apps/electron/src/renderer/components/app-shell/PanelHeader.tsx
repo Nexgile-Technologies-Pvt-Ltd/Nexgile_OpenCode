@@ -26,10 +26,7 @@ import { TWEEN } from '@nexgile/ui/motion'
 import { cn } from '@/lib/utils'
 import { useCompensateForStoplight } from '@/context/StoplightContext'
 import { useAppShellContext } from '@/context/AppShellContext'
-
-// Padding to compensate for macOS traffic lights (stoplight buttons)
-// Traffic lights positioned at x:18, ~52px wide = 70px + 14px gap
-const STOPLIGHT_PADDING = 84
+import { PanelHeaderRow } from './PanelHeaderRow'
 
 // Compact header controls are 44px touch targets with a 6px flex gap.
 // Reserve the real occupied width for the centered title so long titles truncate
@@ -126,6 +123,18 @@ export function PanelHeader({
     right: compactTitleInset(compactTrailingControlCount),
   }
 
+  // Positioned on the row itself (PanelHeaderRow `overlay`), before the controls so they stay on top
+  const compactTitleOverlay = isCompactMode && !titleRow ? (
+    <div
+      className="absolute inset-y-0 flex items-center justify-center pointer-events-none"
+      style={compactTitleInsetStyle}
+    >
+      <div className="max-w-full overflow-hidden pointer-events-auto">
+        {titleNode}
+      </div>
+    </div>
+  ) : undefined
+
   const content = isCompactMode && !titleRow ? (
     <>
       {leadingAction && (
@@ -149,14 +158,6 @@ export function PanelHeader({
           {rightSidebarButton}
         </div>
       )}
-      <div
-        className="absolute inset-y-0 flex items-center justify-center pointer-events-none"
-        style={compactTitleInsetStyle}
-      >
-        <div className="max-w-full overflow-hidden pointer-events-auto">
-          {titleNode}
-        </div>
-      </div>
     </>
   ) : (
     <>
@@ -200,24 +201,25 @@ export function PanelHeader({
       ? 'pl-1.5'
       : leadingAction || titleRow ? 'pl-2.5' : 'pl-gutter'
 
-  const baseClassName = cn(
-    'flex shrink-0 items-center min-w-0 gap-1.5 relative z-panel h-12',
+  const rowClassName = cn(
+    'min-w-0 relative z-panel',
     isCompactMode ? 'pr-1.5' : 'pr-2.5',
     // Traffic-light compensation is a layout change: it applies at once (spec §6.1 — padding never animates).
     !shouldCompensate && (paddingLeft || inset),
     className
   )
 
-  // The shell publishes the leading title-bar inset (traffic lights / floating sidebar toggle) as
-  // --titlebar-left-inset; the trailing one (window actions, caption buttons) is applied by CSS to
-  // the header of the panel at the window's right edge (index.css, [data-panel-header]).
+  // The row insets its leading edge past the title-bar controls there (traffic lights / floating
+  // sidebar toggle, --titlebar-left-inset) and, in the column at the window's right edge, keeps the
+  // trailing corner free for the window actions and caption buttons (PanelHeaderRow).
   return (
-    <div
-      data-panel-header=""
-      className={baseClassName}
-      style={shouldCompensate ? { paddingLeft: `var(--titlebar-left-inset, ${STOPLIGHT_PADDING}px)` } : undefined}
+    <PanelHeaderRow
+      className={rowClassName}
+      contentClassName="gap-1.5"
+      compensateForStoplight={shouldCompensate}
+      overlay={compactTitleOverlay}
     >
       {content}
-    </div>
+    </PanelHeaderRow>
   )
 }

@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Plus } from 'lucide-react'
+import { List, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
@@ -8,7 +8,8 @@ import { sessionMetaMapAtom, updateSessionMetaAtom, type SessionMeta } from '@/a
 import { projectsAtom } from '@/atoms/projects'
 import { kanbanProjectFilterAtom, kanbanColumnStatusAtom, kanbanEditorTargetAtom } from '@/atoms/kanban'
 import { useNavigation } from '@/contexts/NavigationContext'
-import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+import { PanelHeaderButton, PanelHeaderOverflowMenu, PanelHeaderRow, HEADER_HIDE_BELOW } from '../PanelHeaderRow'
 import { useProjectColorTreatment } from '@/hooks/useProjectColorTreatment'
 import { useLabels } from '@/hooks/useLabels'
 import { getSessionTitle } from '@/utils/session'
@@ -105,6 +106,8 @@ export function KanbanBoardContainer() {
   const treatment = useProjectColorTreatment()
   const updateSessionMeta = useSetAtom(updateSessionMetaAtom)
   const { navigate, navigateToSession } = useNavigation()
+  // The List/Board switch (and its place in the crowded header's ⋯ menu): the all-sessions list
+  const showList = () => navigate(routes.view.allSessions())
   // Label tree for resolving the reserved Task label (scoped tile-click navigation).
   const { labels: labelConfigs } = useLabels(activeWorkspaceId ?? null)
 
@@ -561,20 +564,24 @@ export function KanbanBoardContainer() {
     // No surface of its own: the panel card (paper) shows through; columns are neutral wells on it.
     <div className="flex h-full flex-col">
       {/* Header (48px, like the panel headers): title, project filter … List/Board, New Task. Both ends
-          sit on the gutter, the board columns' edge (the trailing New Task button is a bordered box). */}
-      <div className="flex h-12 shrink-0 items-center justify-between gap-2 px-gutter">
+          sit on the gutter, the board columns' edge (the trailing New Task button is a bordered box).
+          It is the panel's title row (PanelHeaderRow): at the window's right edge it keeps the corner
+          free for the title-bar controls. Crowded, the title and project filter truncate, New Task
+          turns icon-only, and the List/Board switch moves into the ⋯ menu. */}
+      <PanelHeaderRow className="px-gutter" contentClassName="justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-label-lg font-semibold">{t('kanban.allTasks')}</span>
+          <span className="min-w-0 truncate text-label-lg font-semibold">{t('kanban.allTasks')}</span>
           {projectOptions.length > 0 && (
             <KanbanProjectFilter
               projects={projectOptions}
               value={projectFilter}
               onChange={setProjectFilter}
-              className="ml-1"
+              // Gives way after the title
+              className="ml-1 shrink-[0.25]"
             />
           )}
           {usingProjectColumns && editingProject && (
-            <span className="truncate text-label-sm text-tertiary">
+            <span className={cn('min-w-0 truncate text-label-sm text-tertiary', HEADER_HIDE_BELOW.xl)}>
               {t('kanban.column.columnsFrom', { project: editingProject.config.name })}
             </span>
           )}
@@ -583,20 +590,25 @@ export function KanbanBoardContainer() {
           <BoardListToggle
             value="board"
             onChange={view => {
-              if (view === 'list') navigate(routes.view.allSessions())
+              if (view === 'list') showList()
             }}
+            className={HEADER_HIDE_BELOW.xs}
           />
-          <Button
-            type="button"
+          <PanelHeaderButton
             variant="secondary"
+            icon={<Plus />}
+            label={t('kanban.newTask')}
+            iconOnlyBelow="md"
             onClick={() => setEditorTarget({ mode: 'create', initialProjectId: projectFilter[0] })}
             disabled={!activeWorkspaceId}
             className="@max-mobile/shell:h-9"
-          >
-            <Plus /> {t('kanban.newTask')}
-          </Button>
+          />
+          <PanelHeaderOverflowMenu
+            showBelow="xs"
+            items={[{ key: 'list', icon: <List className="size-3.5" />, label: t('kanban.list'), onSelect: showList }]}
+          />
         </div>
-      </div>
+      </PanelHeaderRow>
       <div className="min-h-0 flex-1">
         <KanbanBoard
           columns={activeColumns}

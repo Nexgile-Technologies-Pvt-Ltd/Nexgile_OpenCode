@@ -86,6 +86,8 @@ import { MainContentPanel } from "./MainContentPanel"
 import { BoardListToggle } from "./kanban/BoardListToggle"
 import { PanelStackContainer } from "./PanelStackContainer"
 import { WorkbenchPane, getWorkbenchPaneWidth } from "@/components/workbench/WorkbenchPane"
+import { MIN_WORKBENCH_WIDTH, WORKBENCH_TITLE_ROW_MIN_WIDTH } from "@/components/workbench/workbench-state"
+import { PANEL_HEADER_CORNER_GAP } from "./PanelHeaderRow"
 import { workbenchOpenAtom, workbenchStateAtom, toggleWorkbench, openFileInWorkbench } from "@/atoms/workbench"
 import { McpInstallHost } from "@/components/mcp/McpInstallHost"
 import { SendCopyDialogHost, SharedArtifactOpeningHost } from "@/components/artifacts/ArtifactShare"
@@ -485,12 +487,19 @@ function AppShellContent({
   // toggle when the hidden sidebar belongs on the right
   const titleBarTrailingInset = (showTitleBarActions ? titleBarRightInset : TITLE_BAR_CAPTION_INSET)
     + (sidebarOnRight && floatingSidebarToggle ? titleBarFloatingToggleWidth(showTitleBarActions) : 0)
+  // At the window's right edge the editor's title row also holds the title-bar controls (like the
+  // sidebar on the right, TITLE_BAR_RIGHT_SIDEBAR_MIN_WIDTH): it is never narrower than its own row
+  // beside the corner it keeps free for them (PanelHeaderRow). Only the Windows caption buttons make
+  // this more than the editor's usual minimum.
+  const editorMinWidth = shellLayout.rightmost === 'editor'
+    ? Math.max(MIN_WORKBENCH_WIDTH, titleBarTrailingInset + PANEL_HEADER_CORNER_GAP + WORKBENCH_TITLE_ROW_MIN_WIDTH)
+    : MIN_WORKBENCH_WIDTH
   // Leave the chat at least a panel's minimum width beside the sidebar and list.
-  const editorMaxWidth = Math.max(320, shellWidth
+  const editorMaxWidth = Math.max(editorMinWidth, shellWidth
     - (effectiveSidebarAndNavigatorHidden ? 0 : displayedSidebarWidth + (isNavigatorCollapsed ? 0 : sessionListWidth))
     - PANEL_MIN_WIDTH - 3 * PANEL_GAP)
   const workbenchWidthSetting = useAtomValue(workbenchStateAtom).width
-  const editorPaneWidth = editorVisible ? getWorkbenchPaneWidth(workbenchWidthSetting, editorMaxWidth) : 0
+  const editorPaneWidth = editorVisible ? getWorkbenchPaneWidth(workbenchWidthSetting, editorMaxWidth, editorMinWidth) : 0
   // Popovers opened from sidebar rows anchor just inside the content, beside the sidebar
   const sidebarPopoverAnchorX: React.CSSProperties = sidebarOnRight ? { right: displayedSidebarWidth + 20 } : { left: displayedSidebarWidth + 20 }
 
@@ -3096,6 +3105,7 @@ function AppShellContent({
           editorSlot={!isAutoCompact ? (
             <WorkbenchPane
               maxWidth={editorMaxWidth}
+              minWidth={editorMinWidth}
               position={editorPosition}
               order={shellLayout.order.editor}
               isAtLeftEdge={shellLayout.leftmost === 'editor' && leadingTitleBarInset}

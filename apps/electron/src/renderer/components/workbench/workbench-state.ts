@@ -188,9 +188,17 @@ export function setWorkbenchWidth(state: WorkbenchState, width: number): Workben
   return { ...state, width: Math.max(MIN_WORKBENCH_WIDTH, Math.round(width)) }
 }
 
-/** The pane's rendered width: its saved width within [MIN_WORKBENCH_WIDTH, maxWidth]. */
-export function getWorkbenchPaneWidth(width: number, maxWidth: number): number {
-  return Math.max(MIN_WORKBENCH_WIDTH, Math.min(width, maxWidth))
+/**
+ * Room the pane's title row needs for itself beside the title-bar controls in its compact form
+ * (Workbench.tsx): its 12px leading padding and two 22px buttons (⋯ and Close) with their 4px gaps,
+ * and a few px to spare. At the window's right edge the pane is never narrower than this plus the
+ * corner it keeps free for those controls.
+ */
+export const WORKBENCH_TITLE_ROW_MIN_WIDTH = 68
+
+/** The pane's rendered width: its saved width within [minWidth, maxWidth] (minWidth wins). */
+export function getWorkbenchPaneWidth(width: number, maxWidth: number, minWidth = MIN_WORKBENCH_WIDTH): number {
+  return Math.max(minWidth, MIN_WORKBENCH_WIDTH, Math.min(width, maxWidth))
 }
 
 /**

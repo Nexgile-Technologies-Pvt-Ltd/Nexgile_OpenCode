@@ -39,6 +39,7 @@ import { useAtomValue } from 'jotai'
 import { FlipOnChange, cancelFlip, cancelSlideOut, playSlideX, SPRING, type FlipTarget } from '@nexgile/ui/motion'
 import { cn } from '@/lib/utils'
 import { useToastAnchor } from '@/components/ui/sonner'
+import { PanelRightEdgeProvider } from '@/context/PanelEdgeContext'
 import { panelStackAtom, focusedPanelIdAtom, focusedPanelRouteAtom } from '@/atoms/panel-stack'
 import { parseRouteToNavigationState } from '../../../shared/route-parser'
 import { isDetailNavState } from '@/lib/nav-helpers'
@@ -441,7 +442,9 @@ export function PanelStackContainer({
             }
           >
             <div className="h-full" style={{ width: showSidebarOverlay ? paintedSidebarWidth : sidebarWidth }}>
-              {sidebarSlot}
+              <PanelRightEdgeProvider value={layout.rightmost === 'sidebar'}>
+                {sidebarSlot}
+              </PanelRightEdgeProvider>
             </div>
             {/* Covers the gap beside it too, so nothing shows through as the panels pass beneath */}
             {hasSidebar && overflowing && (
@@ -472,7 +475,9 @@ export function PanelStackContainer({
             }}
           >
             <div className="h-full" style={{ width: navigatorWidth }}>
-              {navigatorSlot}
+              <PanelRightEdgeProvider value={layout.rightmost === 'navigator'}>
+                {navigatorSlot}
+              </PanelRightEdgeProvider>
             </div>
           </div>
 

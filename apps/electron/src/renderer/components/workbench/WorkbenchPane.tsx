@@ -18,6 +18,7 @@ import { updateWorkbenchAtom, workbenchStateAtom, WORKBENCH_UPDATE_EVENT } from 
 import type { ShellSide } from '@/components/app-shell/shell-layout'
 import { PANEL_SCROLL_END_PADDING } from '@/components/app-shell/panel-constants'
 import { useAppShellContext } from '@/context/AppShellContext'
+import { PanelRightEdgeProvider } from '@/context/PanelEdgeContext'
 import { addPendingContext } from '@/lib/chat-context'
 import { getActiveEditor, selectionContextItem } from '@/lib/workbench-bridge'
 import { dispatchFocusInputEvent } from '@/components/app-shell/input/focus-input-events'
@@ -61,6 +62,8 @@ function useWorkbenchPersistence(workspaceId: string | null | undefined) {
 
 interface WorkbenchPaneProps {
   maxWidth: number
+  /** Narrowest it may render (default MIN_WORKBENCH_WIDTH): at the window's right edge, room for its title row beside the title-bar controls */
+  minWidth?: number
   /** Side of the chat panels the pane sits on */
   position?: ShellSide
   /** CSS flex order in the panel stack (shell-layout.ts) */
@@ -78,6 +81,7 @@ interface WorkbenchPaneProps {
 
 export function WorkbenchPane({
   maxWidth,
+  minWidth,
   position = 'right',
   order,
   isAtLeftEdge = false,
@@ -147,7 +151,7 @@ export function WorkbenchPane({
     e.preventDefault()
     const startX = e.clientX
     // Start from the rendered width (the saved one may be clamped to the window)
-    const startWidth = getWorkbenchPaneWidth(state.width, maxWidth)
+    const startWidth = getWorkbenchPaneWidth(state.width, maxWidth, minWidth)
     const onMove = (ev: PointerEvent) => update(s => setWorkbenchWidth(s, getWorkbenchDragWidth(position, startWidth, startX, ev.clientX, maxWidth)))
     const onUp = () => {
       window.removeEventListener('pointermove', onMove)
@@ -155,16 +159,17 @@ export function WorkbenchPane({
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
-  }, [state.width, maxWidth, update, position])
+  }, [state.width, maxWidth, minWidth, update, position])
 
   if (!state.open) return null
-  const width = getWorkbenchPaneWidth(state.width, maxWidth)
+  const width = getWorkbenchPaneWidth(state.width, maxWidth, minWidth)
   return (
     <aside
       aria-label={t('workbench.title')}
       data-panel-role="editor"
       data-editor-position={position}
-      // Edge columns: the header insets past the title-bar controls on that side (index.css)
+      // Edge columns: the header insets past the title-bar controls on that side (left: index.css;
+      // right: PanelHeaderRow's corner reserve, from PanelRightEdgeProvider below)
       data-panel-edge-left={isAtLeftEdge ? '' : undefined}
       data-panel-edge-right={isAtRightEdge ? '' : undefined}
       className={`${sticky ? 'sticky z-[3]' : 'relative'} h-full shrink-0 bg-paper shadow-elev-0 overflow-hidden`}
@@ -187,7 +192,9 @@ export function WorkbenchPane({
         onPointerDown={startResize}
       />
       <React.Suspense fallback={<div className="h-full flex items-center justify-center"><Spinner /></div>}>
-        <Workbench />
+        <PanelRightEdgeProvider value={isAtRightEdge}>
+          <Workbench />
+        </PanelRightEdgeProvider>
       </React.Suspense>
     </aside>
   )
