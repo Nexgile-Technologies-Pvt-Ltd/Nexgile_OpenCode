@@ -451,6 +451,8 @@ function AppShellContent({
   const isHistoryView = isSessionsNavigation(navState) && navState.viewMode !== "board" && sessionFilter?.kind === "allSessions" && !allSessionsListOpen
   const isProjectsView = isProjectsNavigation(navState)
   const isNavigatorCollapsed = isBoardView || isPagesView || isArtifactsView || isWorkflowsView || isHistoryView || isProjectsView
+  // The pages of the sidebar's Customize menu: their list header has a × back to the chats
+  const isCustomizeView = isSourcesNavigation(navState) || isSkillsNavigation(navState) || isSpecsNavigation(navState) || isAutomationsNavigation(navState) || isHooksNavigation(navState) || isSteeringNavigation(navState)
   // The title row's browser actions (globe, open browser windows) appear in session views only;
   // the globe opens the focused session's browser pane
   const browserDockSessions = useAtomValue(browserDockSessionsAtom)
@@ -2513,7 +2515,7 @@ function AppShellContent({
       id: 'nav:customize',
       title: t("sidebar.customize"),
       icon: <Briefcase />,
-      active: isSourcesNavigation(navState) || isSkillsNavigation(navState) || isAutomationsNavigation(navState) || isHooksNavigation(navState) || isSpecsNavigation(navState) || isSteeringNavigation(navState),
+      active: isCustomizeView,
       dataTutorial: "sources-nav",
       menu: (
         <SidebarCustomizeMenu
@@ -2925,6 +2927,16 @@ function AppShellContent({
                       icon={<Plus className="h-4 w-4" />}
                       tooltip={t("sidebarMenu.addProject")}
                       onClick={openAddProject}
+                    />
+                  )}
+                  {/* Sources, Skills, Specs, Automations, Hooks, Steering: close back to the chats
+                      (the last chat open, which All sessions selects again) */}
+                  {!isAutoCompact && isCustomizeView && (
+                    <HeaderIconButton
+                      icon={<X className="h-4 w-4" />}
+                      tooltip={t("common.close")}
+                      data-testid="customize-close"
+                      onClick={() => navigate(routes.view.allSessions())}
                     />
                   )}
                 </>
