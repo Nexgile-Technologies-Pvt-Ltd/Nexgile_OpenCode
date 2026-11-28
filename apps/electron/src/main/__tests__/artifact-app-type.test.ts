@@ -20,10 +20,10 @@ import { ARTIFACT_DOWNLOAD_EXTENSIONS, ARTIFACT_RENDERER_TYPES } from '@nexgile/
 import { ARTIFACT_TYPE_ICONS as CHROME_ICONS, ARTIFACT_TYPE_TINT_TOKENS, THUMBNAIL_TYPES, galleryBadges } from '@nexgile/ui/artifacts'
 // server-core exports no artifacts subpath: read the module where it lives
 import { RENDER_CHECKED_TYPES } from '../../../../../packages/server-core/src/artifacts/render-check'
-import { ARTIFACT_TYPE_ICONS, artifactTypeIcon } from '../../renderer/components/artifacts/artifact-icons'
-import { TYPE_SEARCH_WORDS } from '../../renderer/components/artifacts/artifact-gallery-model'
-import { commentInFrame } from '../../renderer/components/artifacts/artifact-comments-model'
-import { artifactEditorKind, sourceEditorHasPreview, sourceEditorLanguage } from '../../renderer/components/artifacts/artifact-edit-model'
+import { ARTIFACT_TYPE_ICONS, artifactTypeIcon } from '@nexgile/app-ui/renderer/components/artifacts/artifact-icons.ts'
+import { TYPE_SEARCH_WORDS } from '@nexgile/app-ui/renderer/components/artifacts/artifact-gallery-model.ts'
+import { commentInFrame } from '@nexgile/app-ui/renderer/components/artifacts/artifact-comments-model.ts'
+import { artifactEditorKind, sourceEditorHasPreview, sourceEditorLanguage } from '@nexgile/app-ui/renderer/components/artifacts/artifact-edit-model.ts'
 
 const REPO = join(import.meta.dir, '..', '..', '..', '..', '..')
 const has = (list: Iterable<string>) => new Set(list).has('app')

@@ -11,7 +11,7 @@ import { SettingsRow } from '@/components/settings'
 import { useSplitHeaderTable } from '@/components/ui/split-header-table'
 import { cn } from '@/lib/utils'
 import type { ArtifactKitManifest } from '@nexgile/shared/artifacts/kit-catalog'
-import kitManifest from '../../../../resources/artifact-kit/manifest.json'
+import kitManifest from '../../../../../../apps/electron/resources/artifact-kit/manifest.json'
 
 const manifest = kitManifest as ArtifactKitManifest
 

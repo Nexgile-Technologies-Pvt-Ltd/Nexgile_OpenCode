@@ -5,7 +5,7 @@
 
 import { homedir } from 'os'
 import { session } from 'electron'
-import { RPC_CHANNELS, type CookieImportRequest } from '../../shared/types'
+import { RPC_CHANNELS, type CookieImportRequest } from '@nexgile/app-ui/shared/types'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import { BROWSER_PANE_SESSION_PARTITION } from '../browser-pane-manager/constants'
 import { listCookieSources, currentCookieSourceEnv, importCookiesIntoSession } from '../browser-cookie-import'

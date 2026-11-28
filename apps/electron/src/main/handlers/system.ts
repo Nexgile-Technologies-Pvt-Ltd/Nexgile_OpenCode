@@ -246,7 +246,7 @@ export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps):
 
   // Save a text file (chat export) where the user picks
   let lastSaveDirectory: string | null = null
-  server.handle(RPC_CHANNELS.dialog.SAVE_TEXT_FILE, async (ctx, options: import('../../shared/types').SaveTextFileOptions) => {
+  server.handle(RPC_CHANNELS.dialog.SAVE_TEXT_FILE, async (ctx, options: import('@nexgile/app-ui/shared/types').SaveTextFileOptions) => {
     if (!options || typeof options.content !== 'string' || typeof options.defaultFileName !== 'string') {
       throw new Error('saveTextFile needs a file name and content')
     }
@@ -307,7 +307,7 @@ export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps):
   })
 
   // Print an exported HTML document (chat or Page) to a PDF where the user picks (issue #4)
-  server.handle(RPC_CHANNELS.dialog.SAVE_PDF_FILE, async (ctx, options: import('../../shared/types').SavePdfFileOptions) => {
+  server.handle(RPC_CHANNELS.dialog.SAVE_PDF_FILE, async (ctx, options: import('@nexgile/app-ui/shared/types').SavePdfFileOptions) => {
     if (!options || typeof options.html !== 'string' || typeof options.defaultFileName !== 'string') {
       throw new Error('savePdfFile needs a file name and an HTML document')
     }

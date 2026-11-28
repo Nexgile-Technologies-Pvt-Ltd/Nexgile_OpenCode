@@ -37,9 +37,9 @@ export interface JourneyRecorderHook {
   /** Starts a Record test recording of the tab (one that runs elsewhere stops first). */
   start(instance: BrowserInstance): void
   /** Stops the tab's recording and gives its steps; null when the tab is no longer recorded (stopped in the panel). */
-  stop(instance: BrowserInstance): import('../../shared/browser-workflow-types').RecordedStep[] | null
+  stop(instance: BrowserInstance): import('@nexgile/app-ui/shared/browser-workflow-types').RecordedStep[] | null
   /** Saves the steps as a journey test in the chat's folder: the file, and its code. */
-  save(sessionId: string, name: string | undefined, steps: import('../../shared/browser-workflow-types').RecordedStep[]): { path: string; relative: string; variables: string[]; stepCount: number; code: string }
+  save(sessionId: string, name: string | undefined, steps: import('@nexgile/app-ui/shared/browser-workflow-types').RecordedStep[]): { path: string; relative: string; variables: string[]; stepCount: number; code: string }
 }
 
 /** Ends the agent's recording of a takeover (BRW-09): saved on Done, dropped on Skip. */

@@ -39,7 +39,11 @@ export default defineConfig({
   ],
   // PRV-07: standard or TAA, baked in at build time (scripts/build/edition.ts)
   define: editionViteDefine(resolveBuildEdition(process.argv, process.env)),
-  root: resolve(__dirname, 'src/renderer'),
+  // The renderer lives in packages/app-ui (shared with the web app); the build output stays in
+  // apps/electron/dist/renderer and the dep cache in apps/electron/node_modules/.vite
+  // (scripts/electron-dev.ts clears it there).
+  root: resolve(__dirname, '../../packages/app-ui/src/renderer'),
+  cacheDir: resolve(__dirname, 'node_modules/.vite'),
   base: './',
   build: {
     outDir: resolve(__dirname, 'dist/renderer'),
@@ -47,18 +51,18 @@ export default defineConfig({
     sourcemap: true,  // Source maps generated for debugging. Not uploaded to Sentry (see CLAUDE.md).
     rollupOptions: {
       input: {
-        main: resolve(__dirname, 'src/renderer/index.html'),
-        playground: resolve(__dirname, 'src/renderer/playground.html'),
-        'browser-toolbar': resolve(__dirname, 'src/renderer/browser-toolbar.html'),
-        'browser-empty-state': resolve(__dirname, 'src/renderer/browser-empty-state.html'),
+        main: resolve(__dirname, '../../packages/app-ui/src/renderer/index.html'),
+        playground: resolve(__dirname, '../../packages/app-ui/src/renderer/playground.html'),
+        'browser-toolbar': resolve(__dirname, '../../packages/app-ui/src/renderer/browser-toolbar.html'),
+        'browser-empty-state': resolve(__dirname, '../../packages/app-ui/src/renderer/browser-empty-state.html'),
         // Open in browser: a creation in the person's default browser (main/artifact-web-server.ts)
-        'artifact-web': resolve(__dirname, 'src/renderer/artifact-web.html'),
+        'artifact-web': resolve(__dirname, '../../packages/app-ui/src/renderer/artifact-web.html'),
       }
     }
   },
   resolve: {
     alias: {
-      '@': resolve(__dirname, 'src/renderer'),
+      '@': resolve(__dirname, '../../packages/app-ui/src/renderer'),
       '@config': resolve(__dirname, '../../packages/shared/src/config'),
       // Force all React imports to use the root node_modules React
       // Bun hoists deps to root. This prevents "multiple React copies" error from @nexgile/ui

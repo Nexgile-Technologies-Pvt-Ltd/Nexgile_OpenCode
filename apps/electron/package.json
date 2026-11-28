@@ -42,6 +42,7 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@huggingface/transformers": "4.3.2",
     "@lydell/node-pty": "1.2.0-beta.18",
+    "@nexgile/app-ui": "workspace:*",
     "@nexgile/core": "workspace:*",
     "@nexgile/server-core": "workspace:*",
     "@nexgile/shared": "workspace:*",

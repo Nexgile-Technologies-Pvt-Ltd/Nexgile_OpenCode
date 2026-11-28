@@ -3,7 +3,7 @@
  */
 
 import { shell } from 'electron'
-import { RPC_CHANNELS, type AgentBrowserChoice } from '../../shared/types'
+import { RPC_CHANNELS, type AgentBrowserChoice } from '@nexgile/app-ui/shared/types'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import { getChromeBrowserBridge } from '../chrome-extension/instance'
 import type { HandlerDeps } from './handler-deps'

@@ -12,7 +12,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { sendPrompt, setUpFakeModel, transcriptMessage } from './support/chat'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
-import type { ElectronAPI } from '../src/shared/types'
+import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 
 type Api = ElectronAPI
 

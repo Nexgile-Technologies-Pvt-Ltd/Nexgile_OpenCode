@@ -23,8 +23,8 @@ import {
   ARTIFACT_WEB_EVENTS,
   artifactWebCookieName,
   artifactWebSignInPath,
-} from '../shared/artifact-web'
-import type { ArtifactWindowTarget } from '../shared/artifact-window'
+} from '@nexgile/app-ui/shared/artifact-web'
+import type { ArtifactWindowTarget } from '@nexgile/app-ui/shared/artifact-window'
 import { answerKitRequest } from './artifact-kit-request'
 import { createArtifactWebHttpHandler, isArtifactWebUpgradeAllowed, readCookie, sameToken } from './artifact-web-http'
 import { mainLog } from './logger'

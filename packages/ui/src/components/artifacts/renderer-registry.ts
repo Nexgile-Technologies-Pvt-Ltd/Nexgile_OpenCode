@@ -12,7 +12,7 @@
  * ```
  *
  * A registration module is imported once by the app (in the Electron renderer:
- * `apps/electron/src/renderer/components/artifacts/renderers/index.ts`), so a type is known
+ * `packages/app-ui/src/renderer/components/artifacts/renderers/index.ts`), so a type is known
  * everywhere the viewer runs: the full page view, the side panel and the chat card.
  *
  * A type with no renderer shows the viewer's designed "can't show this type" state with

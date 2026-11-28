@@ -16,10 +16,10 @@ import '@sentry/electron/preload'
 // (main/preload-bridge.ts). Keep Node built-ins out of this bundle; the
 // preload-sandbox test checks it.
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import { SESSION_POPUP_ARG, SESSION_POPUP_READY } from '../shared/session-popup'
-import { WsRpcClient, type TransportConnectionState } from '../transport/client'
-import { buildClientApi } from '../transport/build-api'
-import { CHANNEL_MAP } from '../transport/channel-map'
+import { SESSION_POPUP_ARG, SESSION_POPUP_READY } from '@nexgile/app-ui/shared/session-popup'
+import { WsRpcClient, type TransportConnectionState } from '@nexgile/app-ui/transport/client'
+import { buildClientApi } from '@nexgile/app-ui/transport/build-api'
+import { CHANNEL_MAP } from '@nexgile/app-ui/transport/channel-map'
 import {
   createPastedCodeInbox,
   createSignInRunner,
@@ -31,7 +31,7 @@ import {
   type OAuthStartResult,
   type SourceOAuthArgs,
   type SourceOAuthResult,
-} from '../transport/source-oauth'
+} from '@nexgile/app-ui/transport/source-oauth'
 import { CHATGPT_OAUTH_CONFIG } from '@nexgile/shared/auth/chatgpt-oauth-config'
 import {
   CLIENT_OPEN_EXTERNAL,
@@ -44,7 +44,7 @@ import {
 } from '@nexgile/server-core/transport/client'
 import type { ConfirmDialogSpec, FileDialogSpec, BrowserCapabilityRequest } from '@nexgile/server-core/transport/client'
 import type { RpcClient } from '@nexgile/server-core/transport/client'
-import type { ElectronAPI } from '../shared/types'
+import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 
 // ---------------------------------------------------------------------------
 // Main-process bridge (sandboxed preload has no `shell` and no Node `http`)

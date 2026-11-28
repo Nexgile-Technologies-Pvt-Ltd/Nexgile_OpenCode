@@ -5,7 +5,7 @@
  * `this: BrowserPaneManager` are the bodies of BrowserPaneManager methods; the class delegates to them.
  */
 
-import type { BrowserInstanceInfo } from '../../shared/types'
+import type { BrowserInstanceInfo } from '@nexgile/app-ui/shared/types'
 import { CodedError, type BrowserRecordingAction, type BrowserStepAction, type BrowserTakeoverAction } from '@nexgile/shared/protocol'
 import type { BrowserInstanceSnapshot } from '@nexgile/server-core/handlers'
 import type { BrowserCapabilityRequest, ScreenshotResultWire } from '@nexgile/server-core/transport'

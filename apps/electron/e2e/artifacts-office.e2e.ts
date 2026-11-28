@@ -19,7 +19,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastUserText, offeredToolName, startFakeLlmServer, toolResultTexts, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
-import type { ElectronAPI } from '../src/shared/types'
+import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 
 const FIXTURES = fileURLToPath(new URL('../../../packages/server-core/src/services/__fixtures__/office/', import.meta.url))
 const PROMPT = 'Make me an Excel file of these numbers, and the report and deck as files'

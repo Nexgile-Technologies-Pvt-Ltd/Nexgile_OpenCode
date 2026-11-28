@@ -1,4 +1,4 @@
-import { RPC_CHANNELS, type BrowserPaneCreateOptions, type BrowserEmptyStateLaunchPayload } from '../../shared/types'
+import { RPC_CHANNELS, type BrowserPaneCreateOptions, type BrowserEmptyStateLaunchPayload } from '@nexgile/app-ui/shared/types'
 import type { BrowserScreenshotOptions, DockRect } from '../browser-pane-manager'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { BrowserPageCardAnswer, BrowserTakeoverPanelAction } from '@nexgile/shared/protocol'

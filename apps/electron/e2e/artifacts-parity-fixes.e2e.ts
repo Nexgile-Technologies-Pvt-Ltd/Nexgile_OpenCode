@@ -17,7 +17,7 @@ import { expect, test } from './support/fixtures'
 import { enterWithoutConnection } from './support/setup'
 import { renderArtifactPage } from './support/artifact-render'
 import { artifactFixture, currentWorkspace, openArtifactPage, seedArtifact, setAppTheme, type ArtifactFixture } from './support/artifacts'
-import type { ElectronAPI } from '../src/shared/types'
+import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 
 type Api = ElectronAPI
 

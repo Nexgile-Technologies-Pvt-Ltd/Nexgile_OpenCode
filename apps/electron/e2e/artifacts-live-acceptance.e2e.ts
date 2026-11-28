@@ -54,7 +54,7 @@ import {
   type WorkspaceRef,
 } from './support/artifacts'
 import { openProjectPanel } from './support/project-page'
-import type { ElectronAPI } from '../src/shared/types'
+import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 
 type Api = ElectronAPI
 const SHOTS = process.env.LIVE_SHOTS ?? join(process.cwd(), 'live-shots')

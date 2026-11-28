@@ -1,5 +1,5 @@
 import type { BrowserWindow, BrowserWindowConstructorOptions, IpcMainEvent } from 'electron'
-import { SESSION_POPUP_READY } from '../shared/session-popup'
+import { SESSION_POPUP_READY } from '@nexgile/app-ui/shared/session-popup'
 
 export function sessionPopupOptions(parent: BrowserWindow): BrowserWindowConstructorOptions {
   return {

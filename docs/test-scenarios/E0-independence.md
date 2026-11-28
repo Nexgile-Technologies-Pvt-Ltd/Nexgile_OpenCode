@@ -90,9 +90,9 @@ Test scenarios for issues #1 to #8. See [README.md](README.md) for how to run th
 **Acceptance criteria**
 
 - The agent system prompt (`packages/shared/src/prompts/system.ts` lines 788 and 944, which point at `https://thecraftagents.com/docs`) points at Nexgile documentation.
-- The Help menu (`apps/electron/src/main/menu.ts`, `apps/electron/src/shared/menu-schema.ts:302`) and `TopBar.tsx` open Nexgile docs.
+- The Help menu (`apps/electron/src/main/menu.ts`, `packages/app-ui/src/shared/menu-schema.ts:302`) and `TopBar.tsx` open Nexgile docs.
 - Every link built by `packages/shared/src/docs/doc-links.ts` and every source guide referenced by `packages/shared/src/docs/source-guides.ts` resolves to a page that exists on the Nexgile docs site.
-- The prompt text in `apps/electron/src/renderer/components/ui/EditPopover.tsx:370` that tells the agent to read the upstream docs points at Nexgile docs.
+- The prompt text in `packages/app-ui/src/renderer/components/ui/EditPopover.tsx:370` that tells the agent to read the upstream docs points at Nexgile docs.
 - `git grep thecraftagents.com/docs` returns no user-visible or agent-visible string outside release notes.
 - Verified in the desktop app on macOS, Windows and Linux.
 - Tests added for the new behaviour; `bun run typecheck:all` and the existing test suite pass.
@@ -123,7 +123,7 @@ Test scenarios for issues #1 to #8. See [README.md](README.md) for how to run th
 
 - Session sharing no longer calls `${VIEWER_URL}/s/api`. `packages/server-core/src/sessions/SessionManager.ts` calls it in four places: share (line 5763), update share (5827), revoke share (5873) and revoke on session delete (6567).
 - Page publishing in `packages/shared/src/pages/publisher.ts` no longer uploads to `thecraftagents.com/p/api`.
-- The share menu (`apps/electron/src/renderer/components/app-shell/chat-header/ChatShareMenu.tsx`) offers local export to HTML, PDF and Markdown and writes the file to a location the user picks.
+- The share menu (`packages/app-ui/src/renderer/components/app-shell/chat-header/ChatShareMenu.tsx`) offers local export to HTML, PDF and Markdown and writes the file to a location the user picks.
 - An individual artifact (a Page) can be exported locally as HTML or PDF (CW-21).
 - An exported HTML file opens offline in a standard browser.
 - `VIEWER_URL` is removed from `packages/shared/src/branding.ts` or no longer used, and `apps/viewer` is dropped from the product as section 2 recommends.
@@ -228,7 +228,7 @@ Test scenarios for issues #1 to #8. See [README.md](README.md) for how to run th
 
 **Acceptance criteria**
 
-- The "Connect to remote server" option is turned off in the desktop app (`apps/electron/src/renderer/components/workspace/AddWorkspaceStep_ConnectRemote.tsx`).
+- The "Connect to remote server" option is turned off in the desktop app (`packages/app-ui/src/renderer/components/workspace/AddWorkspaceStep_ConnectRemote.tsx`).
 - The messaging gateway is removed or hidden behind a feature flag that is off by default: the `@craft-agent/messaging-gateway` dependency (`apps/electron/package.json:40`) and the `messaging-whatsapp-worker` extra resource (`apps/electron/electron-builder.yml` lines 119, 184, 211). The desktop app shows no Telegram, WhatsApp or Lark surface.
 - `apps/webui` is removed from the product and from release builds.
 - `apps/viewer` is removed (share is replaced by local export in E0-4).

@@ -1,6 +1,6 @@
 import { BrowserWindow, ipcMain, type WebContents } from 'electron'
 import { getPersistedDefaultZoomLevel, setPersistedDefaultZoomLevel } from '@nexgile/shared/config'
-import { normalizeZoomLevel } from '../shared/zoom'
+import { normalizeZoomLevel } from '@nexgile/app-ui/shared/zoom'
 
 /**
  * Default zoom for app windows (Settings → Appearance → Default zoom). The main process is the

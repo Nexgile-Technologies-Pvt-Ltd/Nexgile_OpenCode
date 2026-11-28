@@ -28,7 +28,7 @@ import { sendPrompt, setUpFakeModel } from './support/chat'
 import { lastUserText, startFakeLlmServer, toolResultTexts, type FakeLlmServer, type FakeToolCall, type FakeTurn } from './support/fake-llm-server'
 import { scanAccessibility, formatViolations } from './support/axe'
 import { setAppTheme } from './support/artifacts'
-import type { ElectronAPI } from '../src/shared/types'
+import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 
 type Api = ElectronAPI
 

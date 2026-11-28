@@ -29,7 +29,7 @@ import { expect } from '@playwright/test'
 import type { ArtifactConfig, ArtifactPlace, ArtifactType, ArtifactVersion } from '@nexgile/core/types'
 import { artifactPaths, createArtifact as writeArtifactRecord } from '@nexgile/shared/artifacts/store'
 import { messageText, type FakeLlmServer, type FakeResponder, type FakeToolCall, type RecordedRequest } from './fake-llm-server'
-import type { ElectronAPI } from '../../src/shared/types'
+import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 
 type Api = ElectronAPI
 

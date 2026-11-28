@@ -5,7 +5,7 @@
  *   @source "../**\/*.{tsx,ts}";
  *
  * Tokens (colors, type, radii, elevation, motion, z-index) live in tokens.css — the single
- * source of truth also imported by apps/electron/src/renderer/index.css (electron, webui).
+ * source of truth also imported by packages/app-ui/src/renderer/index.css (electron, webui).
  * Shared base styles, legacy utilities and overlay motion live in base.css.
  */
 

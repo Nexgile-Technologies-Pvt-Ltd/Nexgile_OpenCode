@@ -10,7 +10,7 @@ import type {
   BrowserEmptyStateLaunchPayload,
   BrowserEmptyStateLaunchResult,
   BrowserInstanceInfo,
-} from '../../shared/types'
+} from '@nexgile/app-ui/shared/types'
 import { NEXGILE_DEEPLINK_SCHEME_PREFIX } from './constants'
 import type { BrowserInstance } from './types'
 import { dropSignInState } from './sign-ins'

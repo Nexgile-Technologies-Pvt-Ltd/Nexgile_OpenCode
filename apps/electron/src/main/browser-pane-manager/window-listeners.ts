@@ -7,7 +7,7 @@
 
 import { mainLog } from '../logger'
 import { browserMockedState } from '@nexgile/shared/protocol'
-import type { BrowserInstanceInfo } from '../../shared/types'
+import type { BrowserInstanceInfo } from '@nexgile/app-ui/shared/types'
 import {
   MAX_CONSOLE_LOG_ENTRIES,
   THEME_COLOR_SIGNAL_PREFIX,

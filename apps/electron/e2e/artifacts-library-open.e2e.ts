@@ -18,7 +18,7 @@ import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-serve
 import { completeOnboardingWithFakeLlm } from './support/setup'
 import { openProjectPanel } from './support/project-page'
 import { useExistingFolder } from './support/new-project'
-import type { ElectronAPI } from '../src/shared/types'
+import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 
 const FIXTURES = fileURLToPath(new URL('../../../packages/server-core/src/services/__fixtures__/office/', import.meta.url))
 

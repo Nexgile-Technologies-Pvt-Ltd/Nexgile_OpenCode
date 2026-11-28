@@ -33,7 +33,7 @@ import {
   type ExportKind,
   type WorkspaceRef,
 } from './support/artifacts'
-import type { ElectronAPI } from '../src/shared/types'
+import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 
 type Api = ElectronAPI
 

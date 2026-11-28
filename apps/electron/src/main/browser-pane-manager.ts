@@ -19,7 +19,7 @@ import type {
   BrowserEmptyStateLaunchPayload,
   BrowserEmptyStateLaunchResult,
   BrowserInstanceInfo,
-} from '../shared/types'
+} from '@nexgile/app-ui/shared/types'
 import type { IBrowserPaneManager, BrowserInstanceSnapshot, BrowserClickResult } from '@nexgile/server-core/handlers'
 import type { BrowserCapabilityRequest, ScreenshotResultWire } from '@nexgile/server-core/transport'
 import {

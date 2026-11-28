@@ -1,0 +1,12 @@
+{
+  "name": "@nexgile/browser-host",
+  "version": "0.0.0",
+  "private": true,
+  "description": "IBrowserPaneManager on headless Chromium, for cloud runners.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

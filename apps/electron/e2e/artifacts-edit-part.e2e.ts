@@ -17,7 +17,7 @@ import { expect, test } from './support/fixtures'
 import { setUpFakeModel, transcriptMessage } from './support/chat'
 import { lastUserText, startFakeLlmServer, toolResultTexts, type FakeLlmServer, type FakeToolCall, type FakeTurn } from './support/fake-llm-server'
 import { scanAccessibility, formatViolations } from './support/axe'
-import type { ElectronAPI } from '../src/shared/types'
+import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 
 const T = (name: string) => `mcp__session__${name}`
 const NOTES = '# Release notes\n\n## Introduction\n\nThis release brings faster sync and a new editor.\n\n## Setup\n\nInstall the app, then sign in.\n'

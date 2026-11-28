@@ -14,7 +14,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { enterWithoutConnection } from './support/setup'
 import { currentWorkspace, openArtifactPage, readExport, seedArtifact, type WorkspaceRef } from './support/artifacts'
-import type { ElectronAPI } from '../src/shared/types'
+import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 
 async function shot(window: Page, name: string): Promise<void> {
   const dir = process.env.E2E_SCREENSHOT_DIR

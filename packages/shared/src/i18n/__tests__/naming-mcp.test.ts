@@ -65,7 +65,7 @@ describe('MCP-12 naming: an MCP server is never called a source', () => {
   })
 
   it('the MCP screens use no string that says source', () => {
-    const renderer = join(import.meta.dir, '../../../../../apps/electron/src/renderer')
+    const renderer = join(import.meta.dir, '../../../../../packages/app-ui/src/renderer')
     const files = [
       ...readdirSync(join(renderer, 'components/mcp')).filter(name => name.endsWith('.tsx')).map(name => join(renderer, 'components/mcp', name)),
       ...readdirSync(join(renderer, 'pages/settings')).filter(name => /^Mcp.*\.tsx$/.test(name)).map(name => join(renderer, 'pages/settings', name)),

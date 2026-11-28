@@ -3,14 +3,14 @@
  * save the steps as a skill in the workspace the user is in.
  */
 
-import { RPC_CHANNELS, type RecordingMode, type SaveJourneyTestRequest, type SaveWorkflowRequest } from '../../shared/types'
+import { RPC_CHANNELS, type RecordingMode, type SaveJourneyTestRequest, type SaveWorkflowRequest } from '@nexgile/app-ui/shared/types'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { getWorkspaceSkillsPath } from '@nexgile/shared/workspaces'
 import { invalidateSkillsCache } from '@nexgile/shared/skills'
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { defaultJourneyName } from '../../shared/browser-journey-test'
+import { defaultJourneyName } from '@nexgile/app-ui/shared/browser-journey-test'
 import { fileURLToPath } from 'url'
 import { WorkflowRecorder, saveJourneyTest, saveWorkflowSkill } from '../browser-workflow-recorder'
 import type { HandlerDeps } from './handler-deps'

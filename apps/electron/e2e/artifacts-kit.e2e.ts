@@ -18,7 +18,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { enterWithoutConnection } from './support/setup'
 import { openSettingsPage } from './support/settings-dialog'
-import type { ElectronAPI } from '../src/shared/types'
+import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 import { openPageByName } from './support/artifacts'
 
 const HERE = fileURLToPath(new URL('.', import.meta.url))

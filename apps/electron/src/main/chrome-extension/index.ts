@@ -16,7 +16,7 @@ import {
 import { mainLog } from '../logger'
 import { ChromeExtensionServer, newPairingToken, CHROME_EXTENSION_ID, type ChromeBridgeStatus } from './server'
 import { ChromeBrowserController } from './chrome-browser'
-import type { ChromeBrowserStatus } from '../../shared/chrome-browser-types'
+import type { ChromeBrowserStatus } from '@nexgile/app-ui/shared/chrome-browser-types'
 
 export { CHROME_EXTENSION_ID } from './server'
 

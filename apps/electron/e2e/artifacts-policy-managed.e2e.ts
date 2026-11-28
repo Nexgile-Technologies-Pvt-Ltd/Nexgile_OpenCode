@@ -38,7 +38,7 @@ import {
   toolNamesOf,
   type WorkspaceRef,
 } from './support/artifacts'
-import type { ElectronAPI } from '../src/shared/types'
+import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 
 const REPLY = 'Here is the answer under the policy.'
 const ARTIFACT_TOOL = /(^|__)(create_artifact|update_artifact|read_artifact|list_artifacts|delete_artifact|write_artifact_data|read_rows|write_rows|list_pages|get_page|create_page|update_page|write_page_data|delete_page)$/

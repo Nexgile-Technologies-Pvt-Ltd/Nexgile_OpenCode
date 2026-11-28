@@ -109,7 +109,7 @@ export function registerEditorSettingsHandlers(server: RpcServer, deps: HandlerD
     if (result.zoomPercent !== undefined) {
       const [{ setPersistedDefaultZoomLevel }, { normalizeZoomLevel }, { applyDefaultZoom }, { BrowserWindow }] = await Promise.all([
         import('@nexgile/shared/config'),
-        import('../../shared/zoom'),
+        import('@nexgile/app-ui/shared/zoom'),
         import('../zoom'),
         import('electron'),
       ])

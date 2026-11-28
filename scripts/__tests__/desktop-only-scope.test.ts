@@ -1,15 +1,19 @@
 /**
- * Issue #7: Nexgile Code is a desktop app only.
+ * Issue #7: the desktop app ships on its own.
  *
- * Guards against the removed surfaces coming back: the web UI, the messaging
+ * Guards against the removed surfaces coming back: the old web UI, the messaging
  * gateway (Telegram / WhatsApp / Lark) and its worker, remote-server
  * workspaces, server mode, and shipping the internal CLI / headless server.
+ *
+ * The cloud and collaborative-specs products (docs/platform-restructure-plan.md)
+ * are separate deployables in apps/web, apps/cloud-runner and apps/platform-api.
+ * They must never be bundled into, or depended on by, the desktop app.
  */
 import { describe, expect, it } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { RPC_CHANNELS } from '../../packages/shared/src/protocol/channels.ts'
-import { SETTINGS_PAGES } from '../../apps/electron/src/shared/settings-registry.ts'
+import { SETTINGS_PAGES } from '@nexgile/app-ui/shared/settings-registry'
 
 const ROOT = join(import.meta.dir, '..', '..')
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf-8')
@@ -48,6 +52,18 @@ describe('desktop-only product scope (issue #7)', () => {
     }
   })
 
+  it('the desktop app does not depend on the cloud or specs services', () => {
+    const pkg = json('apps/electron/package.json')
+    const deps = { ...pkg.dependencies, ...pkg.devDependencies, ...pkg.optionalDependencies }
+    for (const name of ['@nexgile/web', '@nexgile/cloud-runner', '@nexgile/platform-api', '@nexgile/db']) {
+      expect({ name, dep: deps[name] }).toEqual({ name, dep: undefined })
+    }
+    const builder = read('apps/electron/electron-builder.yml')
+    for (const path of ['apps/web', 'cloud-runner', 'platform-api', 'packages/db']) {
+      expect(builder).not.toContain(path)
+    }
+  })
+
   it('release packaging ships no messaging worker, CLI or headless server', () => {
     const builder = read('apps/electron/electron-builder.yml')
     expect(builder).not.toContain('messaging-whatsapp-worker')
@@ -82,7 +98,7 @@ describe('desktop-only product scope (issue #7)', () => {
   })
 
   it('offers no "Connect to remote server" step when adding a workspace', () => {
-    const dir = 'apps/electron/src/renderer/components/workspace'
+    const dir = 'packages/app-ui/src/renderer/components/workspace'
     expect(readdirSync(join(ROOT, dir)).filter(f => /remote/i.test(f))).toEqual([])
     const choice = read(`${dir}/AddWorkspaceStep_Choice.tsx`)
     expect(choice).not.toMatch(/connectRemote/i)

@@ -4,7 +4,7 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import { toProductionCspPolicy, toProductionHtml } from '../production-csp'
 
-const RENDERER = join(import.meta.dir, '..', '..', 'src', 'renderer')
+const RENDERER = join(import.meta.dir, '..', '..', '..', '..', 'packages', 'app-ui', 'src', 'renderer')
 const cspOf = (html: string) => html.match(/http-equiv="Content-Security-Policy"\s+content="([^"]*)"/)?.[1] ?? ''
 
 describe('production CSP', () => {

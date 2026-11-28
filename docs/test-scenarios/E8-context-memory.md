@@ -58,7 +58,7 @@ Test scenarios for issues #55 to #61. See [README.md](README.md) for how to run 
 **Unit and integration tests**
 
 - `packages/server-core/src/services/chat-context/chat-context.test.ts` (15 tests): lists the folder and includes text files, leaving out ignored and binary files; respects .gitignore inside a repository and skips dependency folders elsewhere; keeps file contents within the budget; explains a missing argument or folder; adds staged and unstaged changes plus untracked files; #git staged shows only staged changes; explains when there is nothing to add; summarizes the repository with branch, remotes (credentials hidden), commits, files, README and manifests; summarizes big trees by folder and works outside git; fetches a page and converts it to readable text without scripts or navigation; pretty-prints JSON and refuses non-text and failed responses; converts headings, emphasis and tables; routes to the provider and returns failures as results, not exceptions; #folder finds a folder in any session folder, or by the folder's name; #git diff and #repository cover every repository of the session
-- `apps/electron/src/renderer/components/ui/__tests__/context-provider-menu.test.ts` (7 tests): is registered with the other context providers; takes identifiers, paths and quoted text as its argument, and leaves plain words to the message; turns the index status into the menu row text; shows a live status where there is one, the description otherwise; flags a provider that cannot be used right now; opens while typing after the token of a provider that suggests arguments; stays closed otherwise
+- `packages/app-ui/src/renderer/components/ui/__tests__/context-provider-menu.test.ts` (7 tests): is registered with the other context providers; takes identifiers, paths and quoted text as its argument, and leaves plain words to the message; turns the index status into the menu row text; shows a live status where there is one, the description otherwise; flags a provider that cannot be used right now; opens while typing after the token of a provider that suggests arguments; stays closed otherwise
 
 ## #57 [E8-3] #docs library documentation lookup
 
@@ -91,7 +91,7 @@ Test scenarios for issues #55 to #61. See [README.md](README.md) for how to run 
 
 **Acceptance criteria**
 
-- Typing `/` in the composer lists skills, agents, steering and built-in commands (CW-31). Today skills use `@` mentions. The composer already has an inline `/` menu (`apps/electron/src/renderer/components/ui/slash-command-menu.tsx`), but it offers only the permission modes, Compact Context (`/compact`) and recent folders.
+- Typing `/` in the composer lists skills, agents, steering and built-in commands (CW-31). Today skills use `@` mentions. The composer already has an inline `/` menu (`packages/app-ui/src/renderer/components/ui/slash-command-menu.tsx`), but it offers only the permission modes, Compact Context (`/compact`) and recent folders.
 - Each skill runs as `/skill-name` (KR-48).
 - Plugin commands run as `/plugin:command` (CW-31; plugins in E9-1).
 - The sub-agents can be called as commands, as Kiro does with `/context-gatherer` and `/general-task-execution` (KR-47).
@@ -114,7 +114,7 @@ Test scenarios for issues #55 to #61. See [README.md](README.md) for how to run 
 **Unit and integration tests**
 
 - `packages/shared/src/slash-commands/__tests__/slash-commands.test.ts` (5 tests): splits the name (with a plugin part) from the rest; adds a steering file to the turn as a [steering:name] reference; hands the request to a sub-agent (Kiro /context-gatherer, /general-task-execution); a steering file wins over a sub-agent command of the same name; other text is left alone; asks for a task when none is given
-- `apps/electron/src/renderer/components/ui/__tests__/slash-command-menu.test.ts` (4 tests): lists modes, agents, sub-agents, skills, plugin commands, steering, commands and folders; types each entry as its /name for the user to finish; leaves out empty sections; filters by name, not by the kind prefix of the id
+- `packages/app-ui/src/renderer/components/ui/__tests__/slash-command-menu.test.ts` (4 tests): lists modes, agents, sub-agents, skills, plugin commands, steering, commands and folders; types each entry as its /name for the user to finish; leaves out empty sections; filters by name, not by the kind prefix of the id
 
 ## #59 [E8-7] Memory view, memory modes, per-session switch and sensitive-topics setting
 
@@ -204,4 +204,4 @@ Test scenarios for issues #55 to #61. See [README.md](README.md) for how to run 
 - `packages/shared/src/agent/__tests__/model-router.test.ts` (12 tests): is recognised and resolves to the connection default everywhere a real model is needed; reads the size class from the name; uses Haiku, the newest Sonnet and the default for Anthropic; never goes above the default model the user picked; uses the small and the large model of a custom endpoint; follows the Best / Balanced / Fast picks of a Pi connection; has nothing to choose with a single model; prefers models that read images when the message has some; maps demand to a tier; routes simple turns to the fast model and complex ones to the strongest; sends balanced turns to the strong model when there is no mid-sized one; falls back to the only model
 - `packages/server-core/src/decisions/auto-model.test.ts` (6 tests): rounds a confident rating and ignores an unsure one; rates pushback and hard-to-undo requests at least substantial; uses the local rules when the decision layer is off, without any call; asks the decision model when the toggle is on; reuses the adaptive-thinking answer for the turn instead of asking again; falls back to the rules on an unsure answer or a failed call
 - `packages/server-core/src/sessions/auto-model-route.test.ts` (3 tests): runs simple requests on the fast model and coding work on the strongest, and records each pick; uses the only model of a single-model connection; leaves a session with a fixed model alone
-- `apps/electron/src/renderer/event-processor/handlers/__tests__/turn-model-routed.test.ts` (3 tests): records the model Auto picked on the turn's user message only; leaves the state alone for an unknown message; finds the bubble by its optimistic id
+- `packages/app-ui/src/renderer/event-processor/handlers/__tests__/turn-model-routed.test.ts` (3 tests): records the model Auto picked on the turn's user message only; leaves the state alone for an unknown message; finds the bubble by its optimistic id

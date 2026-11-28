@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'bun:test'
 import { OPEN_SHARED_ARTIFACT_ACTION, handleDeepLink, isSharedArtifactPath, openSharedArtifactFile, parseDeepLink, rendererListensForDeepLinks, resetDeepLinkDelivery } from '../deep-link'
-import { RPC_CHANNELS } from '../../shared/types'
+import { RPC_CHANNELS } from '@nexgile/app-ui/shared/types'
 import type { EventSink } from '@nexgile/server-core/transport'
 import type { WindowManager } from '../window-manager'
 

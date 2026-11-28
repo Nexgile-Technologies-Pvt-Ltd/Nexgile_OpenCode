@@ -42,7 +42,7 @@ Test scenarios for issues #45 to #48. See [README.md](README.md) for how to run 
 - `packages/shared/src/agent/__tests__/claude-steering.test.ts` (5 tests): retains pending messages when a hook throws or returns an SDK deny; recovers leftover handoff input before opening an unrelated turn; includes arrivals during an approved permission await, and leaves later arrivals for the next hook; recovers A/B/C before complete via the production Claude chatImpl wrapper; an old handed-off turn cannot drain the new turn when it finally finishes
 - `packages/pi-agent-server/src/steering-sdk.test.ts` (1 tests): the installed SDK batches A/B/C at one model boundary and a later steer at the next
 - `packages/session-tools-core/src/handlers/folder-instructions.test.ts` (6 tests): appends by default and names the file and section; replaces a section; allows an empty replace (removes the section); rejects an empty append without writing; reports write failures; errors when the host does not provide the callback
-- `apps/electron/src/shared/__tests__/route-parser-steering.test.ts` (5 tests): route builders; steering is a compound route prefix; parses the list and a file; rejects unknown scopes; round-trips through NavigationState and panel keys
+- `packages/app-ui/src/shared/__tests__/route-parser-steering.test.ts` (5 tests): route builders; steering is a compound route prefix; parses the list and a file; rejects unknown scopes; round-trips through NavigationState and panel keys
 
 ## #46 [E6-2] Generate steering docs (product, tech, structure)
 

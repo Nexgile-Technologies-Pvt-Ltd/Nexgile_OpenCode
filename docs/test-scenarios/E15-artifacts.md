@@ -283,8 +283,8 @@ These are the places where an issue describes something that is not on `main`, o
 **Unit and integration tests**
 
 - `packages/ui/src/components/artifacts/__tests__/renderer-registry.test.ts`
-- `apps/electron/src/renderer/components/artifacts/__tests__/artifact-view-model.test.ts`
-- `apps/electron/src/shared/__tests__/route-parser-artifacts.test.ts`
+- `packages/app-ui/src/renderer/components/artifacts/__tests__/artifact-view-model.test.ts`
+- `packages/app-ui/src/shared/__tests__/route-parser-artifacts.test.ts`
 
 ## #254 ART-21: An artifact card in the chat for every artifact a turn makes or changes
 
@@ -445,7 +445,7 @@ These are the places where an issue describes something that is not on `main`, o
 **Unit and integration tests**
 
 - `packages/shared/src/artifacts/__tests__/open-artifact.test.ts`
-- `apps/electron/src/renderer/atoms/__tests__/artifact-panel.test.ts`
+- `packages/app-ui/src/renderer/atoms/__tests__/artifact-panel.test.ts`
 
 ## #244 [ART-11] Shared end-to-end harness, fixtures and the artifacts test-scenarios document
 
@@ -869,7 +869,7 @@ UI Designer's groups are `['read', 'mcp']`: it writes no file, and its design is
 
 ## #260 [ART-27] Artifacts gallery and sidebar entry: All / Yours / Shared with you, search, filter, sort, list or grid
 
-**Status:** done on Linux. E2E `apps/electron/e2e/artifacts-gallery.e2e.ts`; unit `apps/electron/src/renderer/components/artifacts/__tests__/artifact-gallery-model.test.ts` (tabs, search, filters, sort, stored state; ported from Nexgile-CodingAgent's `artifactGallery.spec.ts`).
+**Status:** done on Linux. E2E `apps/electron/e2e/artifacts-gallery.e2e.ts`; unit `packages/app-ui/src/renderer/components/artifacts/__tests__/artifact-gallery-model.test.ts` (tabs, search, filters, sort, stored state; ported from Nexgile-CodingAgent's `artifactGallery.spec.ts`).
 
 The sidebar row Artifacts sits where Pages was; the Pages home (`PagesHome`) is gone. A bare `pages` route (an old link or a saved place) lands on Artifacts; a page's own route (`pages/page/<slug>`) still opens the page view, whose Back now returns to Artifacts. Tests that opened a page from the Pages list use `openPageByName` from the harness. The + menu opens ART-29's (#262) sheet for six types; tab, search, filters, sort and view are kept per window and workspace in `sessionStorage`.
 
@@ -923,7 +923,7 @@ The row sits at the top of the gallery and of a project's Artifacts panel or tab
 
 ## #263 [ART-30] Find artifacts fast: search palette, Ctrl+] reopens the latest, pins, Open in chat
 
-**Status:** done on Linux (macOS and Windows not run). E2E `apps/electron/e2e/artifacts-navigation.e2e.ts` (two tests) and `keybindings.e2e.ts` (the binding's row); unit `apps/electron/src/renderer/components/artifacts/__tests__/artifact-navigation-model.test.ts`.
+**Status:** done on Linux (macOS and Windows not run). E2E `apps/electron/e2e/artifacts-navigation.e2e.ts` (two tests) and `keybindings.e2e.ts` (the binding's row); unit `packages/app-ui/src/renderer/components/artifacts/__tests__/artifact-navigation-model.test.ts`.
 
 The search palette (`SearchPalette.tsx`) has an **Artifacts** tab and lists artifacts in All too: type icon, name, then type, project and age; it matches name and description. Pinned artifacts show in a **Pinned** group (with or without a query). Enter opens the viewer; Alt+Enter opens it beside the chat on screen (the footer's hint says so on an artifact row). `artifacts.openLatest` is `ctrl+]` (Control on macOS too), `when: '!inputFocus'`, and the terminal keeps it: it opens the artifact with the latest `updatedAt` beside the focused chat (`artifactPanelBySessionAtom`), else in the viewer, and closes the Settings pop-up first. Go Forward (`mod+]`) is the same key off macOS, so its default there is now none (Ctrl+→ still goes forward; Ctrl+] can be given back in Settings > Shortcuts); on macOS it stays ⌘]. Pin is on the chat card's menu too (the viewer header and gallery menu had it). **Open in chat** (viewer, gallery menu; `artifact-navigation.ts`) reads the current version: its session and turn (else where it was saved from, else the chat that made it); a thread's artifact opens the project with the thread's pane, a project chat's opens the project chat, others the session. The chat scrolls to that turn's card for the version (`chatScrollTargetAtom.turnId`), keeps it in view while cards above draw, and rings the answer. Note: pinning or renaming changes `updatedAt`, so it counts as a change for Ctrl+].
 
@@ -938,7 +938,7 @@ The search palette (`SearchPalette.tsx`) has an **Artifacts** tab and lists arti
 
 ## #264 ART-31: Save a long answer as an artifact, and open earlier inline output as one
 
-**Status:** done. e2e `apps/electron/e2e/artifacts-save-from-chat.e2e.ts`; unit `packages/shared/src/artifacts/__tests__/save-from-chat.test.ts`, `apps/electron/src/renderer/components/artifacts/__tests__/save-as-artifact-model.test.ts`, `packages/server-core/src/artifacts/__tests__/service.test.ts` ("save from chat").
+**Status:** done. e2e `apps/electron/e2e/artifacts-save-from-chat.e2e.ts`; unit `packages/shared/src/artifacts/__tests__/save-from-chat.test.ts`, `packages/app-ui/src/renderer/components/artifacts/__tests__/save-as-artifact-model.test.ts`, `packages/server-core/src/artifacts/__tests__/service.test.ts` ("save from chat").
 
 | ID | Acceptance criterion / corner case | Test |
 |---|---|---|
@@ -1114,7 +1114,7 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 
 - `packages/shared/src/artifacts/__tests__/version-diff.test.ts`
 - `packages/shared/src/artifacts/__tests__/store.test.ts` (unreadable versions)
-- `apps/electron/src/renderer/components/artifacts/__tests__/artifact-history-model.test.ts`
+- `packages/app-ui/src/renderer/components/artifacts/__tests__/artifact-history-model.test.ts`
 
 ## #272 [ART-39] The person edits an artifact directly, and an agent update never loses their edits
 
@@ -1134,7 +1134,7 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 **Tests that name this issue**
 
 - `apps/electron/e2e/artifacts-editing.e2e.ts`
-- `apps/electron/src/renderer/components/artifacts/__tests__/artifact-edit-model.test.ts`
+- `packages/app-ui/src/renderer/components/artifacts/__tests__/artifact-edit-model.test.ts`
 - `packages/shared/src/artifacts/__tests__/drafts.test.ts`
 - `packages/shared/src/artifacts/__tests__/merge3.test.ts`
 - `packages/shared/src/artifacts/__tests__/form-state.test.ts`
@@ -1161,7 +1161,7 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 - `apps/electron/e2e/artifacts-comments.e2e.ts`
 - `packages/server-core/src/handlers/rpc/artifacts-comments.test.ts`
 - `packages/shared/src/artifacts/__tests__/comments.test.ts`
-- `apps/electron/src/renderer/components/artifacts/__tests__/artifact-comments-model.test.ts`
+- `packages/app-ui/src/renderer/components/artifacts/__tests__/artifact-comments-model.test.ts`
 
 ## #274 [ART-41] Share: send a copy as a .nexgile-artifact file, "Shared with you", and Publish to Claude for every type
 
@@ -1813,7 +1813,7 @@ What the runs showed: on main the deck is a designed split title slide where the
 - `packages/server-core/src/handlers/rpc/artifacts-app-page.test.ts`
 - `packages/shared/src/artifacts/__tests__/selection.test.ts`
 - `packages/shared/src/artifacts/__tests__/page-types.test.ts`
-- `apps/electron/src/renderer/components/artifacts/__tests__/artifact-view-model.test.ts`
+- `packages/app-ui/src/renderer/components/artifacts/__tests__/artifact-view-model.test.ts`
 
 ## #311 [ART-69] `@nexgile/ui`: React components for app artifacts, themed by the twelve design styles
 

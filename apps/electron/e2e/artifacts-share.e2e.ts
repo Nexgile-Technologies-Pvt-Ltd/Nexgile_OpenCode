@@ -22,7 +22,7 @@ import { createProfile, launchApp } from './support/app'
 import { enterWithoutConnection } from './support/setup'
 import { currentWorkspace, navigateTo, openArtifactPage, seedArtifact, setAppTheme, type WorkspaceRef } from './support/artifacts'
 import { formatViolations, scanAccessibility } from './support/axe'
-import type { ElectronAPI } from '../src/shared/types'
+import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 
 type Api = ElectronAPI
 

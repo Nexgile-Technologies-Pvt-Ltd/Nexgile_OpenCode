@@ -31,8 +31,8 @@ Test scenarios for issues #49 to #54. See [README.md](README.md) for how to run 
 - `packages/shared/src/hooks/__tests__/schema.test.ts` (9 tests): lists every trigger with a label, and the blocking ones; accepts the full Kiro-style format; applies defaults: version, name from id, enabled, timeout; clamps the timeout and accepts boolean confirm and matcher lists; ignores unknown keys; reports readable messages; validates tool matchers: categories, @mcp and regexes; builds ids from names; serialises with version first and round-trips
 - `packages/shared/src/hooks/__tests__/storage.test.ts` (7 tests): lists project hooks of an untrusted folder but never runs them; trusting the folder turns them on; runs global hooks whatever the project folder; loads valid files and reports invalid ones (lenient); loads nothing without a hooks folder; saves a valid hook, picks free ids, toggles and deletes; refuses to save invalid hooks or ids; appends runs and reads them back per hook, newest first
 - `packages/shared/src/hooks/__tests__/automations-compat.test.ts` (7 tests): covers every agent event; maps agent events to hook triggers; maps prompt → agent and script → shell, not webhooks; converts a tool automation into valid hook files; drops matchers of non-tool triggers and reports events without a trigger; lists agent-event entries only and marks converted ones; returns nothing without a valid automations.json
-- `apps/electron/src/renderer/components/hooks-panel/__tests__/hook-format.test.ts` (3 tests): parses labels, Label=value pairs and drops duplicates; round-trips through the one-line text; take spec name matchers and explain themselves
-- `apps/electron/src/shared/__tests__/route-parser-hooks.test.ts` (5 tests): route builders; hooks is a compound route prefix; parses the list and detail routes; rejects unknown scopes and incomplete detail routes; round-trips route ⇄ state ⇄ key
+- `packages/app-ui/src/renderer/components/hooks-panel/__tests__/hook-format.test.ts` (3 tests): parses labels, Label=value pairs and drops duplicates; round-trips through the one-line text; take spec name matchers and explain themselves
+- `packages/app-ui/src/shared/__tests__/route-parser-hooks.test.ts` (5 tests): route builders; hooks is a compound route prefix; parses the list and detail routes; rejects unknown scopes and incomplete detail routes; round-trips route ⇄ state ⇄ key
 
 ## #50 [E7-2] Agent-event hooks that run actions and can block
 
@@ -149,7 +149,7 @@ Test scenarios for issues #49 to #54. See [README.md](README.md) for how to run 
 **Unit and integration tests**
 
 - `packages/shared/src/agent-hooks/__tests__/confirm.test.ts` (7 tests): fills in the default question and option; are held back when the turn ends; the others run; run with the chosen option once the user picked it; only ask on Agent Stop; other triggers run straight away; pass the choice to agent prompts and shell commands; loads confirm from the hook file and runs it with NEXGILE_CONFIRM_VALUE, recording the run; turns a failing command into a follow-up for the agent
-- `apps/electron/src/renderer/event-processor/handlers/__tests__/hook-confirm.test.ts` (1 tests): adds the card, then updates it in place
+- `packages/app-ui/src/renderer/event-processor/handlers/__tests__/hook-confirm.test.ts` (1 tests): adds the card, then updates it in place
 - `packages/server-core/src/sessions/hook-confirm.test.ts` (5 tests): runs the hook with the chosen option and reports the result on the card; skips without running anything; sends an agent action to the agent with the choice filled in; asks the agent to fix what a failing command reports; fails the card when the hook is gone, and rejects unknown options and cards
 - `packages/ui/src/components/chat/__tests__/turn-utils-hook-confirm.test.ts` (1 tests): keeps the finished turn complete (not interrupted) and shows the card as a system row
 

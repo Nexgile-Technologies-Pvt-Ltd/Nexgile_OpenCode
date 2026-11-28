@@ -6,15 +6,15 @@
 
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'fs'
 import { join, relative, sep } from 'path'
-import type { SaveJourneyTestResult, SaveWorkflowRequest, SaveWorkflowResult, RecordedStep } from '../../shared/browser-workflow-types'
-import { buildWorkflowSkill, workflowSlug } from '../../shared/browser-workflow-steps'
-import { buildJourneyTest, normalizeJourneyName, type JourneyAccount } from '../../shared/browser-journey-test'
+import type { SaveJourneyTestResult, SaveWorkflowRequest, SaveWorkflowResult, RecordedStep } from '@nexgile/app-ui/shared/browser-workflow-types'
+import { buildWorkflowSkill, workflowSlug } from '@nexgile/app-ui/shared/browser-workflow-steps'
+import { buildJourneyTest, normalizeJourneyName, type JourneyAccount } from '@nexgile/app-ui/shared/browser-journey-test'
 import { journeyFolder } from '@nexgile/shared/journeys'
 import { readBrowserProjectFile } from '@nexgile/shared/config/browser-project-approval'
 import { parseSecretRef } from '@nexgile/shared/config/browser-project-file'
 
 export { WorkflowRecorder, isAppPageUrl, isRecordablePageUrl, parseReportedStep, type RecordableContents } from './recorder'
-export { buildWorkflowSkill, describeStep, mergeStep, workflowSlug } from '../../shared/browser-workflow-steps'
+export { buildWorkflowSkill, describeStep, mergeStep, workflowSlug } from '@nexgile/app-ui/shared/browser-workflow-steps'
 export { WORKFLOW_SIGNAL_PREFIX } from './capture-script'
 
 /** Writes the workflow as `<skillsDir>/<slug>/SKILL.md`, never over an existing skill. */

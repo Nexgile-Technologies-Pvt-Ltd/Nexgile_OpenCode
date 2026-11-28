@@ -15,7 +15,7 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import type {} from '../src/shared/types' // Browser window.electronAPI contract; erased at runtime.
+import type {} from '@nexgile/app-ui/shared/types' // Browser window.electronAPI contract; erased at runtime.
 import { expect, test } from './support/fixtures'
 import {
   lastUserText,

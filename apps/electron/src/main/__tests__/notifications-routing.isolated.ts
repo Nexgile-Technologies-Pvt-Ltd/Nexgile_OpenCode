@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from 'bun:test'
-import { RPC_CHANNELS } from '../../shared/types'
+import { RPC_CHANNELS } from '@nexgile/app-ui/shared/types'
 
 let clickHandler: (() => void) | null = null
 

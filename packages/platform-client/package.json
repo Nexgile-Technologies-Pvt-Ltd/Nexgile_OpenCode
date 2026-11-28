@@ -1,0 +1,12 @@
+{
+  "name": "@nexgile/platform-client",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Typed client of apps/platform-api.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

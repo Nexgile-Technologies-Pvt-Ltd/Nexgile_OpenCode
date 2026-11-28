@@ -14,7 +14,7 @@ import { join } from 'path'
 import { tmpdir } from 'os'
 import type { RpcServer, RequestContext } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
-import { RPC_CHANNELS } from '../../../shared/types'
+import { RPC_CHANNELS } from '@nexgile/app-ui/shared/types'
 
 // ---------------------------------------------------------------------------
 // Electron mock (needed by transitive imports)

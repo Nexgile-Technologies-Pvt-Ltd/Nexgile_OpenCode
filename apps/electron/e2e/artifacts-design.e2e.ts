@@ -34,7 +34,7 @@ import { enterWithoutConnection } from './support/setup'
 import { sendPrompt, setUpFakeModel } from './support/chat'
 import { lastUserText, startFakeLlmServer, toolResultTexts, type FakeLlmServer } from './support/fake-llm-server'
 import { AXE_TAGS, FAILING_IMPACTS, formatViolations, scanAccessibility, type AxeViolation } from './support/axe'
-import type { ElectronAPI } from '../src/shared/types'
+import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 import { openPageByName } from './support/artifacts'
 
 const HERE = fileURLToPath(new URL('.', import.meta.url))

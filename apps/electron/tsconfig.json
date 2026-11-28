@@ -21,12 +21,12 @@
     "noUnusedParameters": false,
     "baseUrl": ".",
     "paths": {
-      "@/*": ["src/renderer/*"],
+      "@/*": ["../../packages/app-ui/src/renderer/*"],
       "@config/*": ["../../packages/shared/src/config/*"],
       "@nexgile/shared": ["../../packages/shared/src/index.ts"],
       "@nexgile/shared/*": ["../../packages/shared/src/*"]
     }
   },
-  "include": ["src/**/*", "../../packages/shared/src/**/*.d.ts"],
+  "include": ["src/**/*", "../../packages/shared/src/**/*.d.ts", "../../packages/app-ui/src/**/*.d.ts"],
   "exclude": ["node_modules", "dist"]
 }

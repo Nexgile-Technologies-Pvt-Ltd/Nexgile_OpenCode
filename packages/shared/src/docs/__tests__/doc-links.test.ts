@@ -104,9 +104,9 @@ describe('no upstream docs links', () => {
       ...readdirSync(BUNDLED_DOCS).filter(f => f.endsWith('.md')).map(f => join(BUNDLED_DOCS, f)),
       join(REPO_ROOT, 'packages', 'shared', 'src', 'prompts', 'system.ts'),
       join(REPO_ROOT, 'apps', 'electron', 'src', 'main', 'menu.ts'),
-      join(REPO_ROOT, 'apps', 'electron', 'src', 'shared', 'menu-schema.ts'),
-      join(REPO_ROOT, 'apps', 'electron', 'src', 'renderer', 'components', 'app-shell', 'TopBar.tsx'),
-      join(REPO_ROOT, 'apps', 'electron', 'src', 'renderer', 'components', 'ui', 'EditPopover.tsx'),
+      join(REPO_ROOT, 'packages', 'app-ui', 'src', 'shared', 'menu-schema.ts'),
+      join(REPO_ROOT, 'packages', 'app-ui', 'src', 'renderer', 'components', 'app-shell', 'TopBar.tsx'),
+      join(REPO_ROOT, 'packages', 'app-ui', 'src', 'renderer', 'components', 'ui', 'EditPopover.tsx'),
     ]
     for (const file of files) {
       expect({ file, upstream: readFileSync(file, 'utf-8').includes('thecraftagents.com/docs') })

@@ -25,7 +25,7 @@ import { allMessagesText, startFakeLlmServer, systemPromptText, type FakeLlmServ
 import { formatViolations, scanAccessibility } from './support/axe'
 import { setAppTheme } from './support/artifacts'
 import { openSettingsPage } from './support/settings-dialog'
-import type { ElectronAPI } from '../src/shared/types'
+import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 
 type Api = ElectronAPI
 

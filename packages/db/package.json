@@ -1,0 +1,12 @@
+{
+  "name": "@nexgile/db",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Schema and migrations of the control plane and the specs service.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

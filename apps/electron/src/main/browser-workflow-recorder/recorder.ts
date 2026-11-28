@@ -5,9 +5,9 @@
  */
 
 import { randomBytes } from 'crypto'
-import type { RecordedStep, RecordedTarget, RecordingMode, WorkflowRecordingStatus } from '../../shared/browser-workflow-types'
+import type { RecordedStep, RecordedTarget, RecordingMode, WorkflowRecordingStatus } from '@nexgile/app-ui/shared/browser-workflow-types'
 import { buildCaptureScript, STOP_CAPTURE_SCRIPT, WORKFLOW_RECORDER_WORLD_ID, WORKFLOW_SIGNAL_PREFIX } from './capture-script'
-import { mergeStep } from '../../shared/browser-workflow-steps'
+import { mergeStep } from '@nexgile/app-ui/shared/browser-workflow-steps'
 import { BROWSER_EMPTY_STATE_PAGE } from '../browser-pane-manager/constants'
 
 type Listener = (...args: any[]) => void

@@ -9,7 +9,7 @@ Test scenarios for issues #9 to #17. See [README.md](README.md) for how to run t
 **Acceptance criteria**
 
 - The main window is created with `sandbox: true` (today `sandbox: false` at `apps/electron/src/main/window-manager.ts:263`) and every renderer feature still works.
-- The production CSP in `apps/electron/src/renderer/index.html` has no `'unsafe-eval'` and no `http://localhost:8097` DevTools origin. Development builds may keep them.
+- The production CSP in `packages/app-ui/src/renderer/index.html` has no `'unsafe-eval'` and no `http://localhost:8097` DevTools origin. Development builds may keep them.
 - The `allowRemoteEvaluate: true` default (`packages/shared/src/config/storage.ts:138`, "Allow remote agents to call `browser_tool evaluate` on local browser") is reviewed, and the decision is recorded in the pull request.
 - Verified in the desktop app on macOS, Windows and Linux.
 - Tests added for the new behaviour; `bun run typecheck:all` and the existing test suite pass.

@@ -1,5 +1,5 @@
 import { expect, it, mock } from 'bun:test'
-import { RPC_CHANNELS } from '../../../shared/types'
+import { RPC_CHANNELS } from '@nexgile/app-ui/shared/types'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 

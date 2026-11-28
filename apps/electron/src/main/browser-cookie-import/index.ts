@@ -10,7 +10,7 @@
 import { dirname, join } from 'path'
 import { homedir } from 'os'
 import type { Session as ElectronSession } from 'electron'
-import type { CookieImportRequest, CookieImportResult, CookieImportSource } from '../../shared/cookie-import-types'
+import type { CookieImportRequest, CookieImportResult, CookieImportSource } from '@nexgile/app-ui/shared/cookie-import-types'
 import { listCookieSources, currentCookieSourceEnv, chromiumCookieDb, type CookieSourceEnv } from './sources'
 import { ChromiumCookieDecryptor, systemKeyProvider, type ChromiumKeyProvider } from './chromium-crypto'
 import { readChromiumCookies, readFirefoxCookies, normalizeSites, CookieDatabaseLockedError, type ImportedCookie, type ReadCookiesResult } from './read-cookies'

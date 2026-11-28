@@ -16,7 +16,7 @@ import {
   artifactWebCookieName,
   artifactWebSignInPath,
   parseArtifactWebSignIn,
-} from '../../shared/artifact-web'
+} from '@nexgile/app-ui/shared/artifact-web'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { createArtifactWebHttpHandler, isArtifactWebUpgradeAllowed, readCookie, sameToken } from '../artifact-web-http'
 

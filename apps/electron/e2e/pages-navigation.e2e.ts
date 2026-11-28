@@ -1,7 +1,7 @@
 import { expect, test } from './support/fixtures'
 import { enterWithoutConnection } from './support/setup'
 import { navigateTo, openPageByName } from './support/artifacts'
-import type { ElectronAPI } from '../src/shared/types'
+import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 
 test('Page header controls remain clickable and Back returns to the Artifacts gallery (ART-27 #260)', async ({ launch }) => {
   const { window, pageErrors } = await launch()

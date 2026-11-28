@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, mkdirSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import matter from 'gray-matter'
-import type { RecordedStep } from '../../../shared/browser-workflow-types'
+import type { RecordedStep } from '@nexgile/app-ui/shared/browser-workflow-types'
 import { WorkflowRecorder, buildWorkflowSkill, isAppPageUrl, isRecordablePageUrl, describeStep, mergeStep, parseReportedStep, saveWorkflowSkill, workflowSlug, type RecordableContents } from '..'
 import { WORKFLOW_SIGNAL_PREFIX } from '../capture-script'
 

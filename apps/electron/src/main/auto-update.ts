@@ -47,7 +47,7 @@ import type { UpdateChannel } from '@nexgile/shared/managed-settings/types'
 // Registers the managed settings loader, so the update channel an organization sets applies (issue #79)
 import '@nexgile/shared/managed-settings'
 import { readJsonFileSync } from '@nexgile/shared/utils/files'
-import { RPC_CHANNELS, type UpdateInfo } from '../shared/types'
+import { RPC_CHANNELS, type UpdateInfo } from '@nexgile/app-ui/shared/types'
 import type { EventSink } from '@nexgile/server-core/transport'
 
 /** Files electron-updater leaves in its cache when an update has been downloaded. */

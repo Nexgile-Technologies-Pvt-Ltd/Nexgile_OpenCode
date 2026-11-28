@@ -22,7 +22,7 @@ import { enterWithoutConnection } from './support/setup'
 import { blockNetwork, currentWorkspace, isOutsideAddress, openArtifactPage, readExport, setAppTheme } from './support/artifacts'
 import { APP_COUNTER, APP_COUNTER_V2 } from './support/app-fixtures'
 import { FAILING_IMPACTS, formatViolations, scanAccessibility } from './support/axe'
-import type { ElectronAPI } from '../src/shared/types'
+import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 
 type Api = ElectronAPI
 

@@ -1,0 +1,12 @@
+{
+  "name": "@nexgile/web",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Browser client for the cloud and specs products.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

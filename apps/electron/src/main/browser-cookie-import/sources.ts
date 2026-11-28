@@ -8,7 +8,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs'
 import { join, isAbsolute } from 'path'
-import type { CookieImportBrowser, CookieImportSource } from '../../shared/cookie-import-types'
+import type { CookieImportBrowser, CookieImportSource } from '@nexgile/app-ui/shared/cookie-import-types'
 
 export interface CookieSourceEnv {
   platform: NodeJS.Platform

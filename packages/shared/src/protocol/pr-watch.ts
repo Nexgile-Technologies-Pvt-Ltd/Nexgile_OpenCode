@@ -3,7 +3,7 @@
  * PR chip and returns for its card. Pure types, safe to import from the renderer.
  *
  * Server: packages/server-core/src/services/pr-watch/. UI rules (chip status, card action, prompts):
- * apps/electron/src/renderer/components/app-shell/chat-header/pr-watch/pr-watch-state.ts.
+ * packages/app-ui/src/renderer/components/app-shell/chat-header/pr-watch/pr-watch-state.ts.
  */
 
 export type PrState = 'open' | 'draft' | 'merged' | 'closed'

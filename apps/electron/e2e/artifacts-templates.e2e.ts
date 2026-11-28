@@ -16,7 +16,7 @@ import { expect, test } from './support/fixtures'
 import { REPO_ROOT } from './support/app'
 import { renderArtifactPage, type ArtifactTheme } from './support/artifact-render'
 import { enterWithoutConnection } from './support/setup'
-import type { ElectronAPI } from '../src/shared/types'
+import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 import { openPageByName } from './support/artifacts'
 import { DESIGN_TEMPLATES } from '@nexgile/shared/artifacts/design-templates'
 

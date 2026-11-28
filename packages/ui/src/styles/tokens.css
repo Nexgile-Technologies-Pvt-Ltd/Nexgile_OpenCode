@@ -3,7 +3,7 @@
 
    Imported by every app stylesheet after `@import "tailwindcss"`:
      packages/ui/src/styles/index.css  (viewer, marketing)
-     apps/electron/src/renderer/index.css  (electron, webui)
+     packages/app-ui/src/renderer/index.css  (electron, webui)
 
    Layers
    1. Theme input    — the 6-color contract (background, foreground, accent, info, success,

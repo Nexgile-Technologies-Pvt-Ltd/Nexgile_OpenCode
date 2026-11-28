@@ -13,7 +13,7 @@ import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { setUpFakeModel } from './support/chat'
 import { closeSettings, openSettingsPage } from './support/settings-dialog'
-import { actions } from '../src/renderer/actions/definitions'
+import { actions } from '@nexgile/app-ui/renderer/actions/definitions.ts'
 
 // "mod" in keybindings.json: Cmd on macOS, Ctrl elsewhere. Playwright's ControlOrMeta is the same key.
 const MOD = 'ControlOrMeta'

@@ -1,7 +1,7 @@
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from './handler-deps'
-import { artifactWindowTarget } from '../../shared/artifact-window'
+import { artifactWindowTarget } from '@nexgile/app-ui/shared/artifact-window'
 
 export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.window.OPEN_WORKSPACE,

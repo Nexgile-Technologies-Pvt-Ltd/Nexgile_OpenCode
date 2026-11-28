@@ -29,8 +29,8 @@ import {
   ARTIFACT_WEB_SOCKET_PATH,
   artifactWebPagePath,
   parseArtifactWebSignIn,
-} from '../shared/artifact-web'
-import { artifactWindowQuery } from '../shared/artifact-window'
+} from '@nexgile/app-ui/shared/artifact-web'
+import { artifactWindowQuery } from '@nexgile/app-ui/shared/artifact-window'
 
 export interface ArtifactWebHttpOptions {
   /** The server's token: in the link once, in the cookie after that */

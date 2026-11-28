@@ -13,7 +13,7 @@ import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { sendPrompt, setUpFakeModel, transcriptMessage } from './support/chat'
 import { findSessionDirs } from './support/session-dirs'
-import { actions } from '../src/renderer/actions/definitions'
+import { actions } from '@nexgile/app-ui/renderer/actions/definitions.ts'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 const MAC = process.platform === 'darwin'

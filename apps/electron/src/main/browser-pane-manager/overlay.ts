@@ -8,7 +8,7 @@
 import { nativeTheme } from 'electron'
 import { mainLog } from '../logger'
 import { DEFAULT_THEME, loadAppTheme } from '@nexgile/shared/config'
-import { getBrowserLiveFxCornerRadii } from '../../shared/browser-live-fx'
+import { getBrowserLiveFxCornerRadii } from '@nexgile/app-ui/shared/browser-live-fx'
 import { TOOLBAR_HEIGHT } from './constants'
 import type { BrowserInstance } from './types'
 import type { BrowserPaneManager } from '../browser-pane-manager'

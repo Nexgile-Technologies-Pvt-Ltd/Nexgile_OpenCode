@@ -10,7 +10,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import type {} from '../src/shared/types' // Browser window.electronAPI contract; erased at runtime.
+import type {} from '@nexgile/app-ui/shared/types' // Browser window.electronAPI contract; erased at runtime.
 import { expect, test } from './support/fixtures'
 import { allMessagesText, lastMessageRole, lastUserText, startFakeLlmServer, systemPromptText, toolResultTexts, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, openCustomizeEntry, sendPrompt, transcriptMessage } from './support/setup'
