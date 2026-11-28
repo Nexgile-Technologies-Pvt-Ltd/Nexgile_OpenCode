@@ -10,15 +10,14 @@ import { BtwPane } from '@/components/editor-commands/BtwPane'
 import { EditorCommandHost } from '@/components/editor-commands/EditorCommandHost'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { useAtomValue, useSetAtom } from 'jotai'
+import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { AlertCircle, X } from 'lucide-react'
 import { PlanPreviewDockContext } from '@nexgile/ui/chat/TurnCard'
 import { FloatingInsetsProvider, ImagePreviewOverlay, MarkdownLinkScope, insetsAvoiding, resolveMarkdownFilePath, type FileLinkClick, type FloatingInsets } from '@nexgile/ui'
 import { ChatDisplay, type ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { BrowserDock } from '@/components/browser/BrowserDock'
 import { SourceControlPanel } from '@/components/source-control/SourceControlPanel'
-import { SessionDetailsPanel } from '@/components/app-shell/session-details/SessionDetailsPanel'
-import { PlanPanel, useOpenPlan } from '@/components/app-shell/session-details/PlanPanel'
+import { SESSION_DETAILS_MIN_WIDTH, SessionDetailsPanel, useOpenOnNewPlan } from '@/components/app-shell/session-details/SessionDetailsPanel'
 import { isSpecPreviewPath, sameSpecPreviewPath, OPEN_SPEC_PREVIEW, OpenSpecPreviewContext, SpecPreviewPanel } from '@/components/specs/SpecPreviewPanel'
 import { isMarkdownReviewPath } from '@/lib/markdown-review'
 import { MarkdownReviewOverlay } from '@/components/markdown-review/MarkdownReviewOverlay'
@@ -52,6 +51,12 @@ import { artifactToBringBack, nextDisplacedArtifact, sidePaneToClose, type Displ
 import { dispatchFocusInputEvent } from '@/components/app-shell/input/focus-input-events'
 
 // The terminal (xterm) loads on first use, not at startup
+/**
+ * What the conversation keeps beside the session details column; with less room the panel is drawn
+ * on top of the conversation instead of squeezing it
+ */
+const CHAT_ROOM_BESIDE_DETAILS = 640
+
 const TerminalDock = React.lazy(() => import('@/components/terminal/TerminalDock').then(m => ({ default: m.TerminalDock })))
 
 export interface ChatPageProps {
@@ -306,14 +311,44 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     panelOpener.open({ id: bringBack }, { focus: false })
   }, [turnProcessing, panelOpener, closeBrowserDock])
 
-  // The session details panel (as in Claude Code): one choice for every chat, open by default;
-  // it gives way to the browser, side question and Source Control panes
+  // A pane that goes above or below the transcript on a chat page under 720px (the row turns to a column)
+  const stacksWhenNarrow = (browserDockOpen && !browserDockExpanded) || sourceControlOpen || !!planPreviewMessageId || !!specPreviewPath || !!shownImage
+
+  // The session details panel (as in Claude Code): the plan and background tasks, shown and hidden
+  // by the header's button (one choice for every chat, open by default). It always belongs to the
+  // chat window, at its right edge, never to the browser, an artifact or another side pane. With none
+  // of them open and the conversation keeping CHAT_ROOM_BESIDE_DETAILS beside it (measured below), it
+  // is a column there; otherwise it is drawn on top of the conversation (SessionDetailsPanel `overlay`).
   const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen || !!planPreviewMessageId || !!specPreviewPath || !!shownImage || !!artifactPanelState
-  const sessionDetailsOpen = useAtomValue(sessionDetailsOpenAtom) && !isCompactMode && !sidePaneOpen
-  // A preview or the plan's own column (wide pages) beside the transcript: the title row gets the
-  // hairline a side pane gives it
+  // The row of the transcript and its side panes (state: it mounts once the chat has loaded)
+  const [rowEl, setRowEl] = React.useState<HTMLDivElement | null>(null)
+  const [sessionDetailsChoice, setSessionDetailsChoice] = useAtom(sessionDetailsOpenAtom)
+  const [sessionDetailsRoom, setSessionDetailsRoom] = React.useState(true)
+  const sessionDetailsShown = !isCompactMode && sessionDetailsChoice
+  const sessionDetailsColumn = sessionDetailsShown && !sidePaneOpen && sessionDetailsRoom
+  const sessionDetailsOverlay = sessionDetailsShown && !sessionDetailsColumn
+  const toggleSessionDetails = React.useCallback(() => setSessionDetailsChoice(open => !open), [setSessionDetailsChoice])
+  const closeSessionDetails = React.useCallback(() => setSessionDetailsChoice(false), [setSessionDetailsChoice])
+  // The room for the column (no side pane open, so the row is the chat window): the row less the
+  // conversation's room. Under the column's least it is drawn on top instead. The room is also the
+  // column's widest (`--session-details-room`), so dragging it wider never squeezes the conversation.
+  React.useLayoutEffect(() => {
+    const row = rowEl
+    if (!row || isCompactMode) return
+    const measure = () => {
+      const room = Math.floor(row.getBoundingClientRect().width - CHAT_ROOM_BESIDE_DETAILS)
+      row.style.setProperty('--session-details-room', `${Math.max(0, room)}px`)
+      setSessionDetailsRoom(room >= SESSION_DETAILS_MIN_WIDTH)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(row)
+    return () => observer.disconnect()
+  }, [rowEl, isCompactMode])
+
+  // A preview or the session details column beside the transcript: the title row gets the hairline a
+  // side pane gives it
   const previewOpen = !!planPreviewMessageId || !!specPreviewPath
-  const planColumnOpen = !!useOpenPlan(sessionId) && !isCompactMode && !sidePaneOpen
   const sendEditorCommandMessage = React.useCallback(
     (text: string) => onSendMessage(sessionId, text),
     [onSendMessage, sessionId],
@@ -337,6 +372,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   // Track if messages are loaded for this session (for lazy loading)
   const loadedSessions = useAtomValue(loadedSessionsAtom)
   const messagesLoaded = loadedSessions.has(sessionId)
+  // A new to-do list from the agent opens the session details panel again
+  useOpenOnNewPlan(sessionId, messagesLoaded)
   React.useEffect(() => {
     if (!messagesLoaded) return
     const knownPlans = new Set(previewMessages.current?.filter(message => message.role === 'plan').map(message => message.id))
@@ -712,6 +749,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
               isRegeneratingTitle={isAsyncOperationOngoing}
               sharedUrl={sharedUrl}
               workingDirectory={sessionMeta.workingDirectory}
+              sessionDetailsShown={sessionDetailsShown}
+              onToggleSessionDetails={toggleSessionDetails}
             />
           )}
           {transcriptTop}
@@ -802,7 +841,9 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
           prWatchAutoFix={prWatch.autoFix}
           onSetPrAutoFix={prWatch.setAutoFix}
           onPrCardOpenChange={prWatch.onCardOpenChange}
-          besideTranscript={previewOpen ? 'pane' : planColumnOpen ? 'plan' : undefined}
+          besideTranscript={previewOpen || sessionDetailsShown ? 'pane' : undefined}
+          sessionDetailsShown={sessionDetailsShown}
+          onToggleSessionDetails={toggleSessionDetails}
         />
       )}
       <TaskUpdateStatusBar />
@@ -816,14 +857,15 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
       {/* Too narrow for the transcript and the browser or Source Control side by side (a thread's
           pane, or the editor open beside the chat): the browser goes above the transcript and Source
           Control below it, instead of squeezing the transcript to nothing. */}
-      <div className={cn("relative flex-1 flex min-h-0", ((browserDockOpen && !browserDockExpanded) || sourceControlOpen || planPreviewMessageId || specPreviewPath || shownImage) && "@max-[719px]/chatpage:flex-col")}>
+      <div ref={setRowEl} className={cn("relative flex-1 flex min-h-0", stacksWhenNarrow && "@max-[719px]/chatpage:flex-col")}>
       {/* The chat keeps 200px, room for its whole box (which takes at most 2/3 of the chat), so the
           terminal under it gives way first; with the browser above, the browser gives way to the chat
-          and the terminal's least (120px) */}
+          and the terminal's least (120px). `relative`: the session details panel can be drawn on top
+          of the conversation, at the chat window's right edge. */}
       <div ref={chatColumnRef} className={cn(
-        "flex-1 flex flex-col min-h-0 min-w-0 [&>[data-focus-zone=chat]]:min-h-[200px]",
+        "relative flex-1 flex flex-col min-h-0 min-w-0 [&>[data-focus-zone=chat]]:min-h-[200px]",
         browserDockOpen && browserDockExpanded && "hidden",
-        ((browserDockOpen && !browserDockExpanded) || sourceControlOpen || planPreviewMessageId || specPreviewPath || shownImage) && (terminalDockOpen ? "@max-[719px]/chatpage:min-h-[320px]" : "@max-[719px]/chatpage:min-h-[200px]"),
+        stacksWhenNarrow && (terminalDockOpen ? "@max-[719px]/chatpage:min-h-[320px]" : "@max-[719px]/chatpage:min-h-[200px]"),
       )}>
         <FloatingInsetsProvider insets={browserDockOpen ? browserPageInsets : null}>
         {topBesideBrowser && transcriptTop}
@@ -884,7 +926,16 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
           </React.Suspense>
         )}
         </FloatingInsetsProvider>
+        {/* The session details panel on top of the conversation, at the chat window's right edge:
+            a side pane is open (it stays clear of it) or the chat window is narrow */}
+        {sessionDetailsOverlay && (
+          <SessionDetailsPanel sessionId={sessionId} placement="overlay" onClose={closeSessionDetails} onlyWithContent={hideHeader} />
+        )}
       </div>
+      {/* The session details panel as a column at the chat window's right edge (no side pane open) */}
+      {sessionDetailsColumn && (
+        <SessionDetailsPanel sessionId={sessionId} placement="side" onClose={closeSessionDetails} onlyWithContent={hideHeader} />
+      )}
       {/* The artifact opened from a card or made by this turn (ART-22): beside the transcript, a
           sheet over it on a narrow page */}
       {artifactPanelState && (
@@ -904,10 +955,6 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
       {browserDockOpen && (
         <BrowserDock sessionId={sessionId} onClose={closeBrowserDock} followPlace={!!transcriptTop} onPageArea={handleBrowserPageArea} />
       )}
-      {/* The session details panel: background tasks (and the plan on a narrow page); drawn only while it has one */}
-      {sessionDetailsOpen && <SessionDetailsPanel sessionId={sessionId} />}
-      {/* The agent's plan in a column of its own, as in Claude Code (wide chat pages; closes with ×) */}
-      {!isCompactMode && !sidePaneOpen && <PlanPanel sessionId={sessionId} />}
       {shownImage && (
         <section aria-label="Image side panel" data-image-preview-dock className="flex h-full w-1/2 min-w-[360px] shrink-0 flex-col border-l border-subtle bg-background @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b">
           <ImagePreviewOverlay key={shownImage.filePath} isOpen embedded filePath={shownImage.filePath} title={shownImage.title} loadDataUrl={loadPreviewImage} onClose={closeImagePreview} />

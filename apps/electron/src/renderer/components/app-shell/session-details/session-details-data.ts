@@ -1,6 +1,6 @@
 /**
- * The chat's latest to-do list (Plan), read from its messages, for the Plan column and the details
- * panel. Pure, so they and its tests agree.
+ * The chat's latest to-do list (Plan), read from its messages, for the session details panel, and
+ * when a new one opens that panel again. Pure, so the panel and its tests agree.
  */
 import type { Message } from '../../../../shared/types'
 
@@ -11,9 +11,23 @@ export interface PlanItem {
   activeForm?: string
 }
 
-/** A plan's items as one string: a closed Plan column opens again for a new list, not for a tick */
+/** A plan's items as one string: a closed panel opens again for a new list, not for a tick */
 export function planSignature(items: readonly PlanItem[]): string {
   return items.map(item => item.content).join('\n')
+}
+
+/** The plan a chat page last saw (its `planSignature`), for the chat it showed then */
+export interface PlanSeen {
+  sessionId: string
+  signature: string
+}
+
+/**
+ * Whether the plan now is a new to-do list in the same chat (the panel opens for it). Not the first
+ * plan seen, nor another chat's (opening a chat that has a plan), nor a list emptied.
+ */
+export function opensForNewPlan(before: PlanSeen | null, now: PlanSeen): boolean {
+  return !!before && before.sessionId === now.sessionId && !!now.signature && now.signature !== before.signature
 }
 
 /** The chat's latest to-do list (TodoWrite; Pi's update_todo_list arrives as TodoWrite too) */

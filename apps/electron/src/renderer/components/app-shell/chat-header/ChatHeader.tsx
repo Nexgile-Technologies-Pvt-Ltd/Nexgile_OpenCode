@@ -13,13 +13,12 @@
 import * as React from 'react'
 import { PopupPortalContainer } from '@nexgile/ui'
 import { useSessionHeaderPopup } from './useSessionHeaderPopup'
-import { useAtom, useAtomValue } from 'jotai'
+import { useAtomValue } from 'jotai'
 import { browserDockSessionsAtom } from '@/atoms/browser-dock'
 import { btwPaneSessionsAtom } from '@/atoms/editor-commands'
 import { sourceControlDockSessionsAtom } from '@/atoms/source-control-dock'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, Info, List, MoreHorizontal, Pencil } from 'lucide-react'
-import { sessionDetailsOpenAtom } from '@/atoms/session-details'
 import { PanelHeaderCenterButton } from '@/components/ui/PanelHeaderCenterButton'
 import { RenameDialog } from '@/components/ui/rename-dialog'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent } from '@/components/ui/styled-dropdown'
@@ -74,9 +73,13 @@ export interface ChatHeaderProps {
   onPrCardOpenChange?: (open: boolean) => void
   /**
    * What the chat page shows beside the transcript besides the side panes the header knows of: a
-   * preview (`pane`) or the plan's column (`plan`, drawn only on a page of 1060px and more)
+   * preview or the session details panel (`pane`)
    */
-  besideTranscript?: 'pane' | 'plan'
+  besideTranscript?: 'pane'
+  /** The session details panel is shown, as a column or popped up (the button reads pressed) */
+  sessionDetailsShown?: boolean
+  /** The Session details button: the chat page shows or hides the panel, as its room allows */
+  onToggleSessionDetails?: () => void
 }
 
 type DrawerState = { open: boolean; view: 'root' | 'status' }
@@ -109,6 +112,8 @@ function sameHeaderProps(prev: ChatHeaderProps, next: ChatHeaderProps): boolean 
     && prev.onSetPrAutoFix === next.onSetPrAutoFix
     && prev.onPrCardOpenChange === next.onPrCardOpenChange
     && prev.besideTranscript === next.besideTranscript
+    && prev.sessionDetailsShown === next.sessionDetailsShown
+    && prev.onToggleSessionDetails === next.onToggleSessionDetails
     && sameFields(prev.item, next.item)
 }
 
@@ -130,6 +135,8 @@ export const ChatHeader = React.memo(function ChatHeader({
   onSetPrAutoFix,
   onPrCardOpenChange,
   besideTranscript,
+  sessionDetailsShown = false,
+  onToggleSessionDetails,
 }: ChatHeaderProps) {
   const { t } = useTranslation()
   const {
@@ -153,8 +160,6 @@ export const ChatHeader = React.memo(function ChatHeader({
   const popup = useSessionHeaderPopup(browserDockOpen && !compact, sessionId)
   const btwPaneOpen = useAtomValue(btwPaneSessionsAtom).has(sessionId)
   const sourceControlOpen = useAtomValue(sourceControlDockSessionsAtom).has(sessionId)
-  // The session details panel (as in Claude Code): its toggle sits with the chat's buttons
-  const [sessionDetailsOpen, setSessionDetailsOpen] = useAtom(sessionDetailsOpenAtom)
   // A pane docked beside the transcript (browser, side question, source control) starts under the title row
   const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen
 
@@ -362,13 +367,14 @@ export const ChatHeader = React.memo(function ChatHeader({
         />
       )}
       {item && !compact && <ChatExportMenu item={item} open={popup.card === 'export'} onOpenChange={open => popup.change('export', open)} />}
-      {item && !compact && (
+      {/* The session details panel (as in Claude Code): its toggle sits with the chat's buttons */}
+      {item && !compact && onToggleSessionDetails && (
         <PanelHeaderCenterButton
           icon={<List className="h-4 w-4" />}
           tooltip={t('sessionDetails.toggle')}
-          aria-pressed={sessionDetailsOpen}
-          data-state={sessionDetailsOpen ? 'open' : 'closed'}
-          onClick={() => setSessionDetailsOpen(open => !open)}
+          aria-pressed={sessionDetailsShown}
+          data-state={sessionDetailsShown ? 'open' : 'closed'}
+          onClick={onToggleSessionDetails}
         />
       )}
       {item && !compact && (
@@ -414,13 +420,13 @@ export const ChatHeader = React.memo(function ChatHeader({
         actions={<PopupPortalContainer.Provider value={popup.container}>{actions}</PopupPortalContainer.Provider>}
         leadingAction={leadingAction}
         rightSidebarButton={compact && leadingAction ? undefined : rightSidebarButton}
-        // Desktop, a side pane or preview open: a hairline closes the title row (the pane starts under
-        // it); the plan's column shows only on a page of 1060px and more (PlanPanel), so its hairline too
+        // Desktop, a side pane, preview or the session details panel open: a hairline closes the title
+        // row (the pane starts under it)
         className={compact
           ? undefined
           : sidePaneOpen || besideTranscript === 'pane'
             ? 'border-b border-subtle'
-            : besideTranscript === 'plan' ? 'border-subtle @min-[1060px]/chatpage:border-b' : undefined}
+            : undefined}
       />
       {item && compact && (
         <>

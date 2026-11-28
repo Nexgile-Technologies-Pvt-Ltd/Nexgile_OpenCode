@@ -1,29 +1,53 @@
 /**
- * SessionDetailsPanel — beside the chat, as in Claude Code: the chat's background tasks with their
- * time, Stop and output and, on a narrow chat page, its plan (the agent's to-do list). Toggled from
- * the chat header; one choice for every chat. The chat's folder is in the composer's toolbar, its
- * context is the ring beside the permission chip and the files it changed are in each turn's
- * changes card, so the panel shows only while it has a task (or a plan) to list.
+ * SessionDetailsPanel — the agent's Plan (its to-do list, each item with a dashed circle to do, a
+ * spinner under way or a tick done) and, only while it has some, the chat's background tasks with
+ * their time, Stop and output, as in Claude Code. The chat header's Session details button shows and
+ * hides it (one choice for every chat, open by default). It always belongs to the chat window, at its
+ * right edge; it is never drawn over or beside the browser, an artifact or another side pane. With no
+ * side pane open and room for it (ChatPage measures it) it is a column there, the conversation
+ * narrowing; with a side pane open, or a narrow chat window, it is the same side panel drawn on top of
+ * the conversation, at the chat window's right edge, until it is closed. Its left edge resizes it.
  */
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { useAtomValue } from 'jotai'
-import { Bot, Square, SquareTerminal, Workflow } from 'lucide-react'
+import { useAtomValue, useSetAtom } from 'jotai'
+import { Bot, Check, Circle, Square, SquareTerminal, Workflow, X } from 'lucide-react'
 import { Spinner } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
 import { sessionAtomFamily, type BackgroundTask } from '@/atoms/sessions'
-import { OPEN_TASK_OUTPUT_EVENT } from '@/atoms/session-details'
+import { OPEN_TASK_OUTPUT_EVENT, sessionDetailsOpenAtom } from '@/atoms/session-details'
 import { useBackgroundTasks } from '@/hooks/useBackgroundTasks'
 import { formatElapsed } from '../chat-display/ProcessingIndicator'
-import { latestPlan } from './session-details-data'
-import { PlanList } from './PlanPanel'
+import { SidePaneEdge, useSidePaneWidth } from '../SidePaneEdge'
+import { latestPlan, opensForNewPlan, planSignature, type PlanItem, type PlanSeen } from './session-details-data'
+
+/**
+ * `side`: a column at the chat window's right edge (the conversation narrows); `overlay`: the same
+ * side panel on top of the conversation, at the chat window's right edge
+ */
+export type SessionDetailsPlacement = 'side' | 'overlay'
 
 export interface SessionDetailsPanelProps {
   sessionId: string
+  placement: SessionDetailsPlacement
+  onClose: () => void
+  /**
+   * Drawn only while it has a plan or a background task: a chat page with no header (a project
+   * thread's pane) has no Session details button to bring it back
+   */
+  onlyWithContent?: boolean
 }
 
-// As Claude Code's: plain secondary labels ("Background tasks", "Plan")
+const WIDTH_KEY = 'nexgile.sessionDetails.width'
+const DEFAULT_WIDTH = 300
+/** The least the column takes beside the conversation; with less room it is drawn on top (ChatPage) */
+export const SESSION_DETAILS_MIN_WIDTH = 240
+const MIN_WIDTH = SESSION_DETAILS_MIN_WIDTH
+const MAX_WIDTH = 560
+
+// As Claude Code's: plain secondary labels ("Plan", "Background tasks")
 const SECTION_LABEL = 'px-4 pb-1 pt-3 text-label text-secondary'
+const EMPTY = 'px-4 py-1 text-label text-tertiary'
 const ROW = 'flex min-h-8 min-w-0 items-center gap-2 px-4 text-left text-label'
 
 /** Seconds a task has run: live from its start while it runs, else what it reported */
@@ -40,14 +64,56 @@ function useElapsed(tasks: BackgroundTask[]): (task: BackgroundTask) => number {
     : task.elapsedSeconds
 }
 
-export function SessionDetailsPanel({ sessionId }: SessionDetailsPanelProps) {
+/**
+ * A new to-do list from the agent opens the panel again (a tick on the same list does not, nor does
+ * opening a chat that already has one). `ready`: the chat's messages are loaded.
+ */
+export function useOpenOnNewPlan(sessionId: string, ready: boolean): void {
+  const session = useAtomValue(sessionAtomFamily(sessionId))
+  const setOpen = useSetAtom(sessionDetailsOpenAtom)
+  const messages = session?.messages
+  const signature = React.useMemo(() => planSignature(latestPlan(messages ?? [])), [messages])
+  const seen = React.useRef<PlanSeen | null>(null)
+  React.useEffect(() => {
+    if (!ready) return
+    const now = { sessionId, signature }
+    const before = seen.current
+    seen.current = now
+    if (opensForNewPlan(before, now)) setOpen(true)
+  }, [sessionId, signature, ready, setOpen])
+}
+
+export function PlanList({ items }: { items: PlanItem[] }) {
+  return (
+    <ul className="flex flex-col">
+      {items.map((item, index) => (
+        <li key={index} className="flex min-w-0 items-start gap-2 px-4 py-1 text-label" data-plan-item={item.status}>
+          <span className="flex h-5 w-4 shrink-0 items-center justify-center">
+            {item.status === 'completed'
+              ? <Check aria-hidden className="size-3.5 text-secondary" />
+              : item.status === 'in_progress'
+                ? <Spinner className="text-label-sm text-accent" />
+                : <Circle aria-hidden className="size-3.5 text-tertiary [stroke-dasharray:3_2]" />}
+          </span>
+          <span className={cn('min-w-0 break-words', item.status === 'completed' ? 'text-tertiary line-through' : 'text-foreground')}>
+            {item.status === 'in_progress' && item.activeForm ? item.activeForm : item.content}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export function SessionDetailsPanel({ sessionId, placement, onClose, onlyWithContent = false }: SessionDetailsPanelProps) {
   const { t } = useTranslation()
   const session = useAtomValue(sessionAtomFamily(sessionId))
   const { tasks, stopTask } = useBackgroundTasks({ sessionId })
   const elapsedOf = useElapsed(tasks)
+  const { width, setWidth, keep } = useSidePaneWidth(WIDTH_KEY, MIN_WIDTH, MAX_WIDTH)
 
   const messages = session?.messages
   const plan = React.useMemo(() => latestPlan(messages ?? []), [messages])
+  const drawn = !onlyWithContent || plan.length > 0 || tasks.length > 0
 
   const showOutput = async (task: BackgroundTask) => {
     try {
@@ -69,21 +135,53 @@ export function SessionDetailsPanel({ sessionId }: SessionDetailsPanelProps) {
     }
   }
 
-  // Nothing to list: no panel (a chat with only a plan shows it on a narrow page; a wide one has the
-  // Plan column)
-  if (tasks.length === 0 && plan.length === 0) return null
-  const planOnly = tasks.length === 0
+  if (!drawn) return null
 
   return (
     <aside
       aria-label={t('sessionDetails.title')}
-      data-session-details="true"
+      data-session-details={placement}
+      style={{ '--session-details-width': `${width ?? DEFAULT_WIDTH}px` } as React.CSSProperties}
       className={cn(
-        'flex h-full w-[280px] shrink-0 select-none flex-col overflow-y-auto border-l border-subtle bg-background pb-4 @max-[959px]/chatpage:hidden',
-        planOnly && '@min-[1060px]/chatpage:hidden',
+        'flex select-none flex-col border-l border-subtle bg-background',
+        placement === 'side'
+          // Beside the conversation: its width, down to the room ChatPage found for it
+          ? 'relative h-full w-[var(--session-details-width)] min-w-[240px] max-w-[var(--session-details-room,calc(100%_-_380px))] shrink-0'
+          // On top of the conversation, at the chat window's right edge (ChatPage puts it in there)
+          : 'absolute inset-y-0 right-0 z-20 w-[min(92%,var(--session-details-width))] shadow-modal-small',
       )}
     >
-      {tasks.length > 0 && (
+      <SidePaneEdge
+        label={t('sessionDetails.resize')}
+        min={MIN_WIDTH}
+        max={MAX_WIDTH}
+        onResize={setWidth}
+        onResized={keep}
+      />
+
+      <div className="flex h-11 shrink-0 items-center gap-1 border-b border-subtle pl-4 pr-2">
+        <span className="min-w-0 flex-1 truncate text-[14px] font-medium">{t('sessionDetails.title')}</span>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t('sessionDetails.close')}
+          title={t('sessionDetails.close')}
+          className="flex size-8 shrink-0 items-center justify-center rounded-md text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground"
+        >
+          <X aria-hidden className="size-4" />
+        </button>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto pb-4">
+        <section aria-label={t('sessionDetails.plan')}>
+          <div className={SECTION_LABEL}>{t('sessionDetails.plan')}</div>
+          {plan.length > 0
+            ? <PlanList items={plan} />
+            : <p className={EMPTY}>{t('sessionDetails.noPlan')}</p>}
+        </section>
+
+        {/* Background tasks: only while the chat has some */}
+        {tasks.length > 0 && (
         <section aria-label={t('sessionDetails.backgroundTasks')}>
           <div className={SECTION_LABEL}>{t('sessionDetails.backgroundTasks')}</div>
           {tasks.map(task => {
@@ -123,15 +221,8 @@ export function SessionDetailsPanel({ sessionId }: SessionDetailsPanelProps) {
             )
           })}
         </section>
-      )}
-
-      {/* The plan: here only on a narrow chat page; a wider one shows it in its own column (PlanPanel) */}
-      {plan.length > 0 && (
-        <section aria-label={t('sessionDetails.plan')} className="@min-[1060px]/chatpage:hidden">
-          <div className={SECTION_LABEL}>{t('sessionDetails.plan')}</div>
-          <PlanList items={plan} />
-        </section>
-      )}
+        )}
+      </div>
     </aside>
   )
 }
