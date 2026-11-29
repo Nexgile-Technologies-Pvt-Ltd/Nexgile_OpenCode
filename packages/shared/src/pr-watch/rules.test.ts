@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import type { PrSummary } from '../protocol/pr-watch'
+import type { PrSummary } from '@nexgile/protocol/pr-watch'
 import {
   autoFixApplies,
   autoFixMessage,

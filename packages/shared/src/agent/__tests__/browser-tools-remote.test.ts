@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test'
-import { CodedError } from '../../protocol/types.ts'
+import { CodedError } from '@nexgile/protocol/types'
 
 // We re-implement the mapping inline here as a contract test — if the
 // runtime mapping in pi-agent.ts drifts from this list, the test fails

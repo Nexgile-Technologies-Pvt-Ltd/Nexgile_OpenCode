@@ -236,6 +236,38 @@ describe('upstream merge check on throwaway repositories', () => {
     expect(text.stdout).toContain("old/big.txt -> new/big.txt  (apply upstream's change to the new path by hand)")
   })
 
+  it('(e) a moved file that ours changed a lot, but still shares a fifth of its lines, takes upstream\'s edit at the new path (find-renames=20%)', () => {
+    // FND-04: protocol/channels.ts moved and is 24% like upstream's; at Git's default (50%) upstream's edit stops at the old path
+    const lines = Array.from({ length: 10 }, (_, i) => `shared line ${i + 1}`)
+    const dir = join(TEMP_ROOT, `repo-${++repoCount}`)
+    mkdirSync(dir)
+    git(dir, 'init', '-q', '-b', 'main')
+    write(dir, 'old/kept.txt', lines.join('\n') + '\n')
+    write(dir, 'docs/upstream-merges.md', MAP_DOC)
+    git(dir, 'add', '-A')
+    git(dir, 'commit', '-q', '-m', 'base')
+    git(dir, 'switch', '-q', '-c', 'upstream')
+    write(dir, 'old/kept.txt', lines.map(line => (line === 'shared line 2' ? 'shared line 2, edited upstream' : line)).join('\n') + '\n')
+    git(dir, 'commit', '-q', '-am', 'upstream edit')
+    git(dir, 'tag', 'upstream-tags/v1.0.0')
+    git(dir, 'switch', '-q', 'main')
+    git(dir, 'mv', 'old', 'new')
+    // ours keeps 3 of the 10 lines (2 among them) and adds 8 of its own: about 25% like the base
+    const ours = [...lines.slice(0, 3), ...Array.from({ length: 8 }, (_, i) => `our line ${i + 1}`)]
+    write(dir, 'new/kept.txt', ours.join('\n') + '\n')
+    git(dir, 'add', '-A')
+    git(dir, 'commit', '-q', '-m', 'move and rewrite')
+    const similarity = git(dir, 'diff', '-M1%', '--summary', 'HEAD~1', 'HEAD').match(/\((\d+)%\)/)
+    expect(Number(similarity?.[1])).toBeLessThan(50)
+    expect(Number(similarity?.[1])).toBeGreaterThanOrEqual(20)
+
+    const { code, report } = check(dir)
+    expect(report.strategyOptions).toEqual(['find-renames=20%'])
+    expect([report.conflicts, report.atOldPaths]).toEqual([0, 0])
+    expect(code).toBe(0)
+    expect(showInTree(dir, report.tree, 'new/kept.txt')).toBe(['shared line 1', 'shared line 2, edited upstream', 'shared line 3', ...ours.slice(3)].join('\n') + '\n')
+  })
+
   it('handles paths with spaces, non-ASCII letters and emoji without quoting them', () => {
     const dir = makeRepo(d => {
       write(d, 'old/héllo wörld 📄.txt', 'hi\n')
@@ -429,6 +461,24 @@ describe('upstream merge check errors (exit code 2)', () => {
     expect(result.stderr).toContain('needs Git 2.38 or newer')
     expect(result.stderr).toContain('found Git 2.37.1')
   })
+
+  it.skipIf(process.platform === 'win32')('refuses a Git whose merge-tree has no -X, which the rename threshold needs (stubbed git)', () => {
+    const stubDir = join(TEMP_ROOT, 'git-without-x')
+    mkdirSync(stubDir, { recursive: true })
+    const realGit = Bun.which('git')!
+    // Git 2.41's merge-tree usage: no -X line. Everything else goes to the real git.
+    writeFileSync(join(stubDir, 'git'), [
+      '#!/bin/sh',
+      'if [ "$1" = "--version" ]; then echo "git version 2.41.0"; exit 0; fi',
+      'if [ "$1" = "merge-tree" ] && [ "$2" = "-h" ]; then echo "usage: git merge-tree [--write-tree] [<options>] <branch1> <branch2>" >&2; echo "    --[no-]merge-base <commit>" >&2; exit 129; fi',
+      `exec "${realGit}" "$@"`,
+      '',
+    ].join('\n'))
+    chmodSync(join(stubDir, 'git'), 0o755)
+    const result = runScript(dir, ['upstream-tags/v1.0.0'], { ...HERMETIC_ENV, PATH: `${stubDir}${delimiter}${process.env.PATH ?? ''}` })
+    expect(result.code).toBe(2)
+    expect(result.stderr).toContain('merge-tree has -X (Git 2.42 or newer)')
+  })
 })
 
 describe('upstream merge check helpers', () => {
@@ -579,6 +629,7 @@ describe("this repository's docs/upstream-merges.md", () => {
       'merge.renameLimit=0',
       'diff.renameLimit=0',
       'merge.conflictStyle=zdiff3',
+      'merge --no-ff -X find-renames=20%',
       "git fetch --no-tags upstream '+refs/tags/*:refs/tags/upstream-tags/*'",
       'bun run upstream:check',
       '## Procedure',

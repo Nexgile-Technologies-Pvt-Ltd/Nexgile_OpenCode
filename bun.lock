@@ -320,6 +320,16 @@
       "name": "@nexgile/platform-client",
       "version": "0.0.0",
     },
+    "packages/protocol": {
+      "name": "@nexgile/protocol",
+      "version": "0.15.11",
+      "dependencies": {
+        "@nexgile/core": "workspace:*",
+      },
+      "devDependencies": {
+        "@nexgile/shared": "workspace:*",
+      },
+    },
     "packages/server": {
       "name": "@nexgile/server",
       "version": "0.15.11",
@@ -397,6 +407,7 @@
         "@isaacs/ttlcache": "^2.1.4",
         "@leeoniya/ufuzzy": "^1.0.19",
         "@nexgile/core": "workspace:*",
+        "@nexgile/protocol": "workspace:*",
         "@nexgile/session-tools-core": "workspace:*",
         "bash-parser": "^0.5.0",
         "beautiful-mermaid": "*",
@@ -1021,6 +1032,8 @@
     "@nexgile/platform-api": ["@nexgile/platform-api@workspace:apps/platform-api"],
 
     "@nexgile/platform-client": ["@nexgile/platform-client@workspace:packages/platform-client"],
+
+    "@nexgile/protocol": ["@nexgile/protocol@workspace:packages/protocol"],
 
     "@nexgile/server": ["@nexgile/server@workspace:packages/server"],
 

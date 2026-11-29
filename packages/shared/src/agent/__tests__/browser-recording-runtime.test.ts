@@ -6,8 +6,8 @@
 import { describe, expect, it } from 'bun:test'
 import type { BrowserPaneFns } from '../browser-tools'
 import { executeBrowserToolCommand, getBrowserToolHelp, parseRecordingCommand } from '../browser-tool-runtime'
-import type { BrowserRecordingAction } from '../../protocol/browser-recording'
-import { captionForBrowserCommand, NO_THUMBNAIL_COMMANDS, type BrowserStepAction } from '../../protocol/browser-steps'
+import type { BrowserRecordingAction } from '@nexgile/protocol/browser-recording'
+import { captionForBrowserCommand, NO_THUMBNAIL_COMMANDS, type BrowserStepAction } from '@nexgile/protocol/browser-steps'
 
 function browser(options: { recording?: boolean } = {}) {
   const actions: BrowserRecordingAction[] = []

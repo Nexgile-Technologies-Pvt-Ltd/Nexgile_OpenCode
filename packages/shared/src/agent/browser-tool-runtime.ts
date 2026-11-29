@@ -13,7 +13,7 @@ import {
   browserSessionStartsOverNote,
   isValidBrowserSessionName,
   normalizeBrowserSessionName,
-} from '../protocol/browser-sessions.ts';
+} from '@nexgile/protocol/browser-sessions';
 import {
   BROWSER_TAKEOVER_MAX_MINUTES,
   BROWSER_TAKEOVER_STILL_DRIVING_MS,
@@ -31,8 +31,8 @@ import {
   type BrowserHeldCall,
   type BrowserTakeoverAction,
   type BrowserTakeoverStatus,
-} from '../protocol/browser-takeover.ts';
-import { isBrowserStepCommand } from '../protocol/browser-steps.ts';
+} from '@nexgile/protocol/browser-takeover';
+import { isBrowserStepCommand } from '@nexgile/protocol/browser-steps';
 import {
   blockedByDialogNote,
   describePageCardForAgent,
@@ -40,8 +40,8 @@ import {
   resolvePickValue,
   type BrowserPageCard,
   type BrowserPageCardStatus,
-} from '../protocol/browser-page-cards.ts';
-import type { BrowserRecordingAction } from '../protocol/browser-recording.ts';
+} from '@nexgile/protocol/browser-page-cards';
+import type { BrowserRecordingAction } from '@nexgile/protocol/browser-recording';
 import {
   BROWSER_DEVICES,
   BROWSER_MEDIA_VALUES,
@@ -50,8 +50,8 @@ import {
   type BrowserEmulationAction,
   type BrowserMediaChanges,
   type BrowserMediaFeature,
-} from '../protocol/browser-devices.ts';
-import { BROWSER_EVALUATE_ANSWERS_REFUSAL, browserEvaluateAnswersRequests } from '../protocol/browser-mocks.ts';
+} from '@nexgile/protocol/browser-devices';
+import { BROWSER_EVALUATE_ANSWERS_REFUSAL, browserEvaluateAnswersRequests } from '@nexgile/protocol/browser-mocks';
 import { PARITY_COMMANDS, PARITY_HELP_LINES, executeParityCommand } from './browser-tool-parity.ts';
 
 export interface BrowserCommandImage {

@@ -15,7 +15,7 @@ import {
   browserSessionStartsOverNote,
   isValidBrowserSessionName,
   normalizeBrowserSessionName,
-} from '../../protocol/browser-sessions'
+} from '@nexgile/protocol/browser-sessions'
 
 type Ended = { reason: 'closed' | 'lost'; detail?: string } | null
 

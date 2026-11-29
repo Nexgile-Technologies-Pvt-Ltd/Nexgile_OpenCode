@@ -23,7 +23,7 @@
  * Pure: no Node imports, so it can be tested and rendered anywhere.
  */
 
-import { PAGE_HEALTH_LABEL } from '../../protocol/browser-page-health.ts'
+import { PAGE_HEALTH_LABEL } from '@nexgile/protocol/browser-page-health'
 import { SCREEN_FIX_RULE } from './screen-fix-rule.ts'
 import { SCREENSHOT_RULE } from './screenshot-rule.ts'
 

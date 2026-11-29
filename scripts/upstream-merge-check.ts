@@ -35,6 +35,14 @@ export const MERGE_SETTINGS: ReadonlyArray<readonly [string, string]> = [
   ['merge.conflictStyle', 'zdiff3'],
 ]
 
+/**
+ * Strategy options (`-X`) for every upstream merge (docs/upstream-merges.md, "Git settings"). A file this
+ * repository moved and changed a lot (FND-04's `protocol/channels.ts` is 24% like upstream's) is paired
+ * with upstream's file from 20% similarity instead of Git's 50%, so upstream's edits merge into it
+ * instead of stopping as a modify/delete at the old path.
+ */
+export const MERGE_STRATEGY_OPTIONS: readonly string[] = ['find-renames=20%']
+
 export const MIN_GIT_VERSION: readonly [number, number] = [2, 38]
 export const MAP_FILE = 'docs/upstream-merges.md'
 export const UPSTREAM_URL = 'https://github.com/craft-ai-agents/craft-agents-oss.git'
@@ -363,6 +371,7 @@ export interface CheckReport {
   mergeBaseGiven: boolean
   tree: string
   settings: Record<string, string>
+  strategyOptions: string[]
   conflicts: number
   atOldPaths: number
   removedPathsReAdded: number
@@ -437,6 +446,7 @@ function settingsArgs(settings: ReadonlyArray<readonly [string, string]>): strin
 
 function mergeTree(git: GitRunner, settings: ReadonlyArray<readonly [string, string]>, head: string, upstream: string, base: string | undefined): MergeTreeOutput {
   const args = [...settingsArgs(settings), 'merge-tree', '--write-tree', '--name-only', '-z', '--messages']
+  for (const option of MERGE_STRATEGY_OPTIONS) args.push('-X', option)
   if (base !== undefined) args.push('--merge-base', base)
   args.push(head, upstream)
   const result = git(args)
@@ -467,7 +477,11 @@ function resolveCommit(git: GitRunner, ref: string, role: string, hasUpstreamRem
 export function runCheck(options: CheckOptions, cwd: string = process.cwd(), git: GitRunner = gitRunner(cwd)): CheckReport {
   const started = performance.now()
   assertGitVersion(gitOrThrow(git, ['--version'], 'git --version'))
-  if (options.base !== undefined && !/--(?:\[no-\])?merge-base\b/.test(mergeTreeHelp(git))) {
+  const help = mergeTreeHelp(git)
+  if (!/(?:^|\s)-X\b/.test(help)) {
+    throw new CheckError('upstream:check needs a Git whose merge-tree has -X (Git 2.42 or newer), for the rename threshold. Update Git and run it again.')
+  }
+  if (options.base !== undefined && !/--(?:\[no-\])?merge-base\b/.test(help)) {
     throw new CheckError('--base needs a Git whose merge-tree has --merge-base (Git 2.40 or newer). Update Git or leave out --base.')
   }
   const root = gitOrThrow(git, ['rev-parse', '--show-toplevel'], 'Finding the repository').trim()
@@ -533,6 +547,7 @@ export function runCheck(options: CheckOptions, cwd: string = process.cwd(), git
     mergeBaseGiven: base !== undefined,
     tree: withSettings.tree,
     settings: Object.fromEntries(MERGE_SETTINGS),
+    strategyOptions: [...MERGE_STRATEGY_OPTIONS],
     conflicts: conflictList.length,
     atOldPaths: atOldPathList.length,
     removedPathsReAdded: removedList.length,
@@ -582,7 +597,7 @@ export function formatReport(report: CheckReport): string {
   const lines: string[] = []
   lines.push(`Upstream merge check: ${report.upstreamRef} (${short(report.upstreamCommit)}) into HEAD (${short(report.head)})`)
   lines.push(`Merge base: ${short(report.mergeBase)}${report.mergeBaseGiven ? ' (given with --base)' : ''}`)
-  lines.push(`Settings: ${Object.entries(report.settings).map(([k, v]) => `${k}=${v}`).join(' ')}`)
+  lines.push(`Settings: ${Object.entries(report.settings).map(([k, v]) => `${k}=${v}`).join(' ')}${report.strategyOptions.map(option => ` -X ${option}`).join('')}`)
   lines.push('')
 
   const kinds = formatCounts(report.conflictKinds)

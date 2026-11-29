@@ -14,7 +14,7 @@ import {
   type BrowserTakeoverAction,
   type BrowserTakeoverState,
   type BrowserTakeoverStatus,
-} from '../../protocol/browser-takeover'
+} from '@nexgile/protocol/browser-takeover'
 
 beforeAll(() => {
   process.env.NEXGILE_BROWSER_TAKEOVER_POLL_MS = '5'

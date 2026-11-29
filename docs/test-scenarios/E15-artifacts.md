@@ -585,7 +585,7 @@ These are the places where an issue describes something that is not on `main`, o
 | 241.11 | Corner: a version whose files are gone | `getVersion` answers unreadable | unit service.test.ts › getVersion returns unreadable… |
 | 241.12 | Duplicate | Copies the current version into a new artifact the person owns | unit service.test.ts › duplicate copies the current version… |
 
-**Tests:** `packages/server-core/src/artifacts/__tests__/service.test.ts`, `apps/electron/e2e/artifacts-storage.e2e.ts`, `packages/shared/src/protocol/__tests__/ipc-channels.test.ts` (every RPC channel listed).
+**Tests:** `packages/server-core/src/artifacts/__tests__/service.test.ts`, `apps/electron/e2e/artifacts-storage.e2e.ts`, `packages/protocol/src/__tests__/ipc-channels.test.ts` (every RPC channel listed).
 
 ## #242 [ART-09] Bundled offline kit: chart, maths, code and diagram libraries and OFL fonts
 

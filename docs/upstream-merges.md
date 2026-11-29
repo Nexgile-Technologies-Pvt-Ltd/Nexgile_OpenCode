@@ -14,7 +14,7 @@ git fetch --no-tags upstream '+refs/tags/*:refs/tags/upstream-tags/*'
 bun run upstream:check upstream-tags/v0.16.2          # dry run, changes nothing
 git switch -c upstream/v0.16.2
 git -c merge.directoryRenames=true -c merge.renames=true -c merge.renameLimit=0 -c diff.renameLimit=0 \
-    -c merge.conflictStyle=zdiff3 merge --no-ff upstream-tags/v0.16.2
+    -c merge.conflictStyle=zdiff3 merge --no-ff -X find-renames=20% upstream-tags/v0.16.2
 ```
 
 ## Git settings
@@ -28,7 +28,9 @@ Pass these with `-c` on every upstream merge command (the check script sets them
 | `merge.renameLimit=0` and `diff.renameLimit=0` | No limit on rename detection. The folder reorganisation `cc05c931` renamed 1,136 files; `git diff -M 23ba701e cc05c931` skips exhaustive rename detection unless the limit is at least 3,161. |
 | `merge.conflictStyle=zdiff3` | Conflict markers show the merge base too, which makes "who changed what" readable. |
 
-`git merge-tree --write-tree`, which the check script uses, needs Git 2.38 or newer; `--base` needs `git merge-tree --merge-base` (Git 2.40 or newer).
+Pass `-X find-renames=20%` to `git merge` too (the check script passes it to `git merge-tree`). Git pairs a deleted file with an added one as a rename only from 50% similarity, so a file this repository moved and also changed a lot is not paired, and upstream's next edit to it stops as a modify/delete at the old path. FND-04's move of `packages/shared/src/protocol/` showed it: `channels.ts` is 24% and `routing.ts` 41% like upstream's. Merging v0.16.2 into `main` as it was before that merge (`96fffc4e`) gave 73 conflicts and 5 files at old paths; with the move added, 75 and 7 at Git's 50%, and 71 and 1 at 20%. At 20%, upstream's edits merged into `packages/protocol/src/channels.ts` and `routing.ts`, and into four files the `cc05c931` reorganisation had left at old paths (`ChatPage.tsx`, `shared/types.ts`, `transport/channel-map.ts`, `ipc-channels.test.ts`); `channels.ts`, `routing.ts`, `ChatPage.tsx` and `channel-map.ts` merged without a conflict and came out identical to `FND-07 M2/2`'s.
+
+`git merge-tree --write-tree`, which the check script uses, needs Git 2.38 or newer; `-X` on `git merge-tree` needs Git 2.42 or newer, and `--base` needs `git merge-tree --merge-base` (Git 2.40 or newer).
 
 ## Rename map
 
@@ -40,9 +42,10 @@ Folders this repository moved that upstream still has at their old paths. One ro
 | `apps/electron/src/renderer/` | `packages/app-ui/src/renderer/` | `cc05c931` | folder reorganisation |
 | `apps/electron/src/shared/` | `packages/app-ui/src/shared/` | `cc05c931` | folder reorganisation |
 | `apps/electron/src/transport/` | `packages/app-ui/src/transport/` | `cc05c931` | folder reorganisation |
+| `packages/shared/src/protocol/` | `packages/protocol/src/` | `FND-04` | #425 |
 <!-- rename-map:end -->
 
-Planned moves add their rows when they land: `packages/shared/src/protocol/` to `packages/protocol/src/` (FND-04) and the agent-facing parts of `apps/electron/resources/` to `packages/agent-resources/resources/` (FND-05). `packages/shared/src/specs` (FND-06) is not an upstream folder and needs no row.
+Planned moves add their rows when they land: the agent-facing parts of `apps/electron/resources/` to `packages/agent-resources/resources/` (FND-05). `packages/shared/src/specs` (FND-06) is not an upstream folder and needs no row.
 
 ## Removed here, still upstream
 
@@ -91,7 +94,7 @@ Single files deleted here on purpose (for example `apps/electron/src/renderer/co
    git switch main && git pull --rebase origin main
    git switch -c upstream/<version>
    git -c merge.directoryRenames=true -c merge.renames=true -c merge.renameLimit=0 -c diff.renameLimit=0 \
-       -c merge.conflictStyle=zdiff3 merge --no-ff upstream-tags/<version>
+       -c merge.conflictStyle=zdiff3 merge --no-ff -X find-renames=20% upstream-tags/<version>
    ```
 
 5. **Resolve the conflicts** with [the conflict rules](#conflict-rules). Delete anything re-added under a removed path (`git rm -r <path>`). Before committing, `git ls-files apps/electron/src/renderer apps/electron/src/shared apps/electron/src/transport` (and the other old paths of the rename map) must print nothing.
@@ -172,7 +175,7 @@ The last line is the summary, `conflicts: N, at old paths: N, removed paths re-a
 |---|---|
 | 0 | No conflicts, no files at old paths, no removed paths re-added |
 | 1 | At least one of the three counts is not 0 |
-| 2 | Usage error, Git older than 2.38, a missing ref (the message gives the fetch command), a missing or malformed table in this file, or another Git error (Git's message is printed) |
+| 2 | Usage error, Git older than 2.38 or a merge-tree without `-X`, a missing ref (the message gives the fetch command), a missing or malformed table in this file, or another Git error (Git's message is printed) |
 
 The tests are in `scripts/__tests__/upstream-merge-check.test.ts`; they build small throwaway repositories, so they need only `git`.
 

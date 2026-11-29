@@ -4,16 +4,16 @@
  * the `editorCommand` session command. `/memory` and `/spec` use the memory and spec channels.
  */
 
-import type { ImportTool } from '../slash-commands/editor-commands.ts'
-import type { SessionGoalReport } from '../slash-commands/goal.ts'
-import type { ImportApplyResult, ImportPlan } from '../slash-commands/import-plan.ts'
-import type { MigrateApplyResult, MigratePlan } from '../slash-commands/migrate-skills.ts'
-import type { BtwExchange, BtwUsage } from '../slash-commands/btw.ts'
+import type { ImportTool } from '@nexgile/shared/slash-commands/editor-commands'
+import type { SessionGoalReport } from '@nexgile/shared/slash-commands/goal'
+import type { ImportApplyResult, ImportPlan } from '@nexgile/shared/slash-commands/import-plan'
+import type { MigrateApplyResult, MigratePlan } from '@nexgile/shared/slash-commands/migrate-skills'
+import type { BtwExchange, BtwUsage } from '@nexgile/shared/slash-commands/btw'
 
-export type { SessionGoal, SessionGoalReport, SessionGoalStatus } from '../slash-commands/goal.ts'
-export type { ImportApplyResult, ImportPlan, ImportPlanItem } from '../slash-commands/import-plan.ts'
-export type { MigrateApplyResult, MigratePlan, MigratePlanItem } from '../slash-commands/migrate-skills.ts'
-export type { BtwExchange, BtwExchangeStatus, BtwUsage } from '../slash-commands/btw.ts'
+export type { SessionGoal, SessionGoalReport, SessionGoalStatus } from '@nexgile/shared/slash-commands/goal'
+export type { ImportApplyResult, ImportPlan, ImportPlanItem } from '@nexgile/shared/slash-commands/import-plan'
+export type { MigrateApplyResult, MigratePlan, MigratePlanItem } from '@nexgile/shared/slash-commands/migrate-skills'
+export type { BtwExchange, BtwExchangeStatus, BtwUsage } from '@nexgile/shared/slash-commands/btw'
 
 export type ContextUsageCategoryId = 'system' | 'messages' | 'tool-calls' | 'tool-results' | 'attachments' | 'free'
 
