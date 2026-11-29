@@ -1,0 +1,270 @@
+/**
+ * OPS-01 step 8: the seeds of the local cloud stack. Dependency order, `ready` skips, the marker
+ * (once per data folder and version, run again after a version bump), and the `runner-fake-llm`
+ * seed against a mock runner that records the RPC calls (no services needed).
+ */
+import { afterEach, describe, expect, it } from 'bun:test'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { deserializeEnvelope, serializeEnvelope } from '@nexgile/server-core/transport'
+import { apiSetupMethodToConnectionSetup } from '@nexgile/app-ui/renderer/hooks/useOnboarding.ts'
+import { readMarker, runSeeds, seedOrder } from '../seeds.ts'
+import { DEV_SERVICE_IDS } from '../services.ts'
+import { RESERVED_SEED_NAMES, SEEDS, type DevSeed, type SeedContext } from '../../../infra/dev/seed/index.ts'
+import { FAKE_LLM_KEY, runnerFakeLlm, STACK_WORKSPACE_NAME } from '../../../infra/dev/seed/runner-fake-llm.ts'
+
+const temps: string[] = []
+afterEach(() => { for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+function tempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'cloud-dev-seeds-'))
+  temps.push(dir)
+  return dir
+}
+
+function context(dataDir: string, extra: Partial<SeedContext> = {}): SeedContext & { lines: string[] } {
+  const lines: string[] = []
+  return {
+    databaseUrl: 'postgres://nexgile:nexgile-dev@127.0.0.1:5442/nexgile',
+    apiUrl: 'http://127.0.0.1:4100',
+    runnerUrl: 'ws://127.0.0.1:9100',
+    runnerToken: 't'.repeat(48),
+    dataDir,
+    repoRoot: dataDir,
+    env: {},
+    llm: 'fake',
+    log: (msg: string) => lines.push(msg),
+    lines,
+    ...extra,
+  }
+}
+
+/** A seed that records its runs in `calls`. */
+function seed(name: string, opts: Partial<DevSeed> & { calls?: string[]; fail?: string; skip?: string } = {}): DevSeed {
+  return {
+    name,
+    version: opts.version ?? 1,
+    dependsOn: opts.dependsOn,
+    services: opts.services,
+    async ready() { return opts.skip ? { skip: opts.skip } : true },
+    async run(ctx) {
+      opts.calls?.push(name)
+      ctx.log('working')
+      if (opts.fail) throw new Error(opts.fail)
+    },
+  }
+}
+
+const allReady = async () => true
+
+describe('order', () => {
+  it('runs a seed after the seeds it depends on, registry order among equals', () => {
+    const order = seedOrder([seed('c', { dependsOn: ['b'] }), seed('a'), seed('b', { dependsOn: ['a'] }), seed('d')])
+    expect(order.map(s => s.name)).toEqual(['a', 'b', 'c', 'd'])
+  })
+
+  it('refuses duplicate names, unknown dependencies and cycles', () => {
+    expect(() => seedOrder([seed('a'), seed('a')])).toThrow('two seeds have the same name')
+    expect(() => seedOrder([seed('a', { dependsOn: ['x'] })])).toThrow('seed a depends on unknown seed x')
+    expect(() => seedOrder([seed('a', { dependsOn: ['b'] }), seed('b', { dependsOn: ['a'] })])).toThrow('seed dependency cycle: a -> b -> a')
+  })
+})
+
+describe('runSeeds', () => {
+  it('runs each seed once per data folder and version, and again after a version bump', async () => {
+    const dir = tempDir()
+    const marker = join(dir, 'seeded.json')
+    const calls: string[] = []
+    const ctx = context(dir)
+    const first = await runSeeds([seed('a', { calls }), seed('b', { calls, dependsOn: ['a'] })], ctx, { markerFile: marker, serviceReady: allReady, now: () => new Date('2026-11-29T00:00:00Z') })
+    expect(first).toEqual([{ name: 'a', status: 'ran', detail: 'v1' }, { name: 'b', status: 'ran', detail: 'v1' }])
+    expect(readMarker(marker)).toEqual({ a: { version: 1, at: '2026-11-29T00:00:00.000Z' }, b: { version: 1, at: '2026-11-29T00:00:00.000Z' } })
+    expect(ctx.lines).toEqual(['[seed a] working', '[seed b] working'])
+
+    const second = await runSeeds([seed('a', { calls }), seed('b', { calls, dependsOn: ['a'] })], ctx, { markerFile: marker, serviceReady: allReady })
+    expect(second.map(r => r.status)).toEqual(['done', 'done'])
+    expect(calls).toEqual(['a', 'b'])
+
+    const bumped = await runSeeds([seed('a', { calls, version: 2 }), seed('b', { calls, dependsOn: ['a'] })], ctx, { markerFile: marker, serviceReady: allReady })
+    expect(bumped).toEqual([{ name: 'a', status: 'ran', detail: 'v2' }, { name: 'b', status: 'done', detail: 'v1' }])
+    expect(readMarker(marker).a?.version).toBe(2)
+  })
+
+  it('skips a seed whose code is not ready, with its reason, and the seeds that need it', async () => {
+    const dir = tempDir()
+    const marker = join(dir, 'seeded.json')
+    const results = await runSeeds([
+      seed('orgs-and-members', { skip: 'no organizations table yet (PLT-04)' }),
+      seed('workspace', { dependsOn: ['orgs-and-members'] }),
+      seed('other'),
+    ], context(dir), { markerFile: marker, serviceReady: allReady })
+    expect(results).toEqual([
+      { name: 'orgs-and-members', status: 'skipped', detail: 'no organizations table yet (PLT-04)' },
+      { name: 'workspace', status: 'skipped', detail: 'waits for seed orgs-and-members' },
+      { name: 'other', status: 'ran', detail: 'v1' },
+    ])
+    expect(Object.keys(readMarker(marker))).toEqual(['other'])
+  })
+
+  it('skips a seed whose service is not running', async () => {
+    const dir = tempDir()
+    const asked: string[] = []
+    const results = await runSeeds([seed('s', { services: ['fake-llm', 'runner'] })], context(dir), {
+      markerFile: join(dir, 'seeded.json'),
+      serviceReady: async (id) => { asked.push(id); return id !== 'runner' },
+    })
+    expect(results).toEqual([{ name: 's', status: 'skipped', detail: 'needs runner, which is not running' }])
+    expect(asked).toEqual(['fake-llm', 'runner'])
+  })
+
+  it('records a failure without a marker, keeps going, and runs the seed again next time', async () => {
+    const dir = tempDir()
+    const marker = join(dir, 'seeded.json')
+    const results = await runSeeds([seed('bad', { fail: 'boom' }), seed('after-bad', { dependsOn: ['bad'] }), seed('good')], context(dir), { markerFile: marker, serviceReady: allReady })
+    expect(results).toEqual([
+      { name: 'bad', status: 'failed', detail: 'boom' },
+      { name: 'after-bad', status: 'skipped', detail: 'waits for seed bad' },
+      { name: 'good', status: 'ran', detail: 'v1' },
+    ])
+    expect(readMarker(marker)).not.toHaveProperty('bad')
+    const again = await runSeeds([seed('bad')], context(dir), { markerFile: marker, serviceReady: allReady })
+    expect(again[0]?.status).toBe('ran')
+  })
+
+  it('treats a missing or unreadable marker as nothing seeded', () => {
+    const dir = tempDir()
+    expect(readMarker(join(dir, 'none.json'))).toEqual({})
+    writeFileSync(join(dir, 'broken.json'), '{ not json')
+    expect(readMarker(join(dir, 'broken.json'))).toEqual({})
+  })
+})
+
+describe('development people (infra/dev/seed/users.json)', () => {
+  const users = JSON.parse(readFileSync(join(import.meta.dir, '../../../infra/dev/seed/users.json'), 'utf8')) as Array<{ email: string; name: string }>
+
+  it('lists the eight Acme and Globex people, all on the reserved .test domain', () => {
+    expect(users.map(u => u.email)).toEqual([
+      'owner@acme.test', 'admin@acme.test', 'editor@acme.test', 'member@acme.test', 'viewer@acme.test',
+      'owner@globex.test', 'member@globex.test', 'viewer@globex.test',
+    ])
+    for (const u of users) {
+      expect(Object.keys(u).sort()).toEqual(['email', 'name'])
+      expect(u.email).toMatch(/^[a-z]+@[a-z]+\.test$/)
+      expect(u.name.trim().length).toBeGreaterThan(0)
+    }
+  })
+})
+
+describe('registry', () => {
+  it('has unique names, positive versions, known services and dependencies', () => {
+    expect(new Set(SEEDS.map(s => s.name)).size).toBe(SEEDS.length)
+    for (const s of SEEDS) {
+      expect(Number.isInteger(s.version) && s.version > 0).toBe(true)
+      for (const id of s.services ?? []) expect(DEV_SERVICE_IDS).toContain(id)
+    }
+    expect(() => seedOrder(SEEDS)).not.toThrow()
+  })
+
+  it('reserves the names later issues use, and no seed of this issue takes one', () => {
+    expect([...RESERVED_SEED_NAMES]).toEqual(['orgs-and-members', 'github-installation', 'workspace', 'spec-project', 'spec-work-items', 'isolation-fixtures'])
+    expect(SEEDS.map(s => s.name)).toContain('runner-fake-llm')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// runner-fake-llm against a mock runner
+// ---------------------------------------------------------------------------
+
+interface MockRunner { url: string; calls: Array<[string, unknown[]]>; stop(): void }
+
+function mockRunner(answers: { workspaces?: unknown[]; connections?: unknown[]; setup?: unknown }): MockRunner {
+  const calls: Array<[string, unknown[]]> = []
+  const server = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    fetch(req, svr) { return svr.upgrade(req) ? undefined : new Response('no', { status: 404 }) },
+    websocket: {
+      message(ws, message) {
+        const envelope = deserializeEnvelope(typeof message === 'string' ? message : new TextDecoder().decode(message))
+        if (envelope.type === 'handshake') {
+          ws.send(serializeEnvelope({ id: crypto.randomUUID(), type: 'handshake_ack', clientId: 'seed-test', protocolVersion: '1.0' }))
+          return
+        }
+        if (envelope.type !== 'request') return
+        const channel = envelope.channel!
+        calls.push([channel, envelope.args ?? []])
+        const result = channel === 'workspaces:get' ? answers.workspaces ?? []
+          : channel === 'workspaces:create' ? { id: 'ws-new' }
+          : channel === 'LLM_Connection:list' ? answers.connections ?? []
+          : channel === 'settings:setupLlmConnection' ? answers.setup ?? { success: true }
+          : null
+        ws.send(serializeEnvelope({ id: envelope.id, type: 'response', channel, result }))
+      },
+    },
+  })
+  return { url: `ws://127.0.0.1:${server.port}`, calls, stop: () => server.stop(true) }
+}
+
+describe('runner-fake-llm', () => {
+  const expectedSetup = (baseUrl: string, slug: string | null, existing: string[]) => apiSetupMethodToConnectionSetup('pi_api_key', {
+    credential: FAKE_LLM_KEY, baseUrl, connectionDefaultModel: 'fake-model', models: ['fake-model'],
+    piAuthProvider: 'openai', modelSelectionMode: 'userDefined3Tier', customEndpoint: { api: 'openai-completions' },
+  } as never, slug, new Set(existing))
+
+  it('skips with --llm=real', async () => {
+    expect(await runnerFakeLlm.ready(context(tempDir(), { llm: 'real' }))).toEqual({ skip: '--llm=real: enter your own model key in the web app' })
+    expect(await runnerFakeLlm.ready(context(tempDir()))).toBe(true)
+  })
+
+  it('creates the stack-dev workspace, adds the OpenAI Compatible connection the screen builds and makes it the default', async () => {
+    const runner = mockRunner({})
+    try {
+      const dir = tempDir()
+      await runnerFakeLlm.run(context(dir, { runnerUrl: runner.url, env: { NEXGILE_DEV_LLM_PORT: '4777' } }))
+      const setup = expectedSetup('http://127.0.0.1:4777/v1', null, [])
+      expect(runner.calls).toEqual([
+        ['workspaces:get', []],
+        ['workspaces:create', [join(dir, 'runner-1', 'workspace'), STACK_WORKSPACE_NAME]],
+        ['LLM_Connection:list', []],
+        ['settings:setupLlmConnection', [setup]],
+        ['LLM_Connection:setDefault', [setup.slug]],
+      ])
+      expect(existsSync(join(dir, 'runner-1', 'workspace'))).toBe(true)
+      expect(setup).toMatchObject({ slug: 'pi-api-key', baseUrl: 'http://127.0.0.1:4777/v1', defaultModel: 'fake-model', customEndpoint: { api: 'openai-completions' } })
+    } finally {
+      runner.stop()
+    }
+  })
+
+  it('keeps an existing workspace and updates its own connection instead of adding a second one', async () => {
+    const runner = mockRunner({
+      workspaces: [{ id: 'ws-1', name: 'mine' }],
+      connections: [{ slug: 'pi-api-key', baseUrl: 'https://api.example.test/v1' }, { slug: 'pi-api-key-2', baseUrl: 'http://127.0.0.1:4120/v1' }],
+    })
+    try {
+      await runnerFakeLlm.run(context(tempDir(), { runnerUrl: runner.url }))
+      const channels = runner.calls.map(c => c[0])
+      expect(channels).not.toContain('workspaces:create')
+      const setup = runner.calls.find(c => c[0] === 'settings:setupLlmConnection')![1][0]
+      expect(setup).toEqual(expectedSetup('http://127.0.0.1:4120/v1', 'pi-api-key-2', ['pi-api-key', 'pi-api-key-2']))
+      expect(runner.calls.at(-1)).toEqual(['LLM_Connection:setDefault', ['pi-api-key-2']])
+    } finally {
+      runner.stop()
+    }
+  })
+
+  it('fails with the runner error when the connection is refused', async () => {
+    const runner = mockRunner({ workspaces: [{ id: 'ws-1' }], setup: { success: false, error: 'invalid base URL' } })
+    try {
+      await expect(runnerFakeLlm.run(context(tempDir(), { runnerUrl: runner.url }))).rejects.toThrow('settings:setupLlmConnection failed: invalid base URL')
+      expect(runner.calls.map(c => c[0])).not.toContain('LLM_Connection:setDefault')
+    } finally {
+      runner.stop()
+    }
+  })
+
+  it('the fake key is not a secret-looking value', () => {
+    expect(FAKE_LLM_KEY).toBe('fake-key-for-the-local-stack')
+    expect(readFileSync(join(import.meta.dir, '../../../infra/dev/seed/runner-fake-llm.ts'), 'utf8')).not.toMatch(/sk-[A-Za-z0-9]{16,}/)
+  })
+})

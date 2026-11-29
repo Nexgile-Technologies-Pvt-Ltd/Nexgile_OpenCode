@@ -10,6 +10,7 @@
  */
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { urlHost } from './fake-llm-server'
 
 export type ScriptedToolCall = {
   /** Matches the tool's name as offered in the request (e.g. /browser_tool$/). */
@@ -38,6 +39,10 @@ export async function startScriptedLlmServer(options: {
   model: string
   script: ScriptedToolCall[]
   finalReply: string
+  /** Port to listen on (default 0: a free port). The local cloud stack's fake model uses 4120 (infra/dev/fake-llm.ts). */
+  port?: number
+  /** Address to listen on (default 127.0.0.1). */
+  host?: string
 }): Promise<ScriptedLlmServer> {
   const chatRequests: any[] = []
   let nextStep = 0
@@ -109,11 +114,15 @@ export async function startScriptedLlmServer(options: {
     })
   })
 
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  const host = options.host ?? '127.0.0.1'
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(options.port ?? 0, host, resolve)
+  })
   const { port } = server.address() as AddressInfo
 
   return {
-    baseUrl: `http://127.0.0.1:${port}/v1`,
+    baseUrl: `http://${urlHost(host)}:${port}/v1`,
     chatRequests,
     toolResult(step: number) {
       for (const request of [...chatRequests].reverse()) {

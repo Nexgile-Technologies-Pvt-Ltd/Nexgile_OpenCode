@@ -1,0 +1,269 @@
+/**
+ * The host services of the local cloud stack (OPS-01 step 3): the code developers edit runs on
+ * the host in watch mode. A service whose package has no `dev` script yet (or whose helper file
+ * does not exist yet) is skipped with the issue that adds it; adding the script makes it start
+ * with no change here beyond its registry entry. Compose services (postgres, mail, s3) are not
+ * DevServices: `cloud:status` reads their health from `docker compose ps`.
+ */
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Flags } from './flags.ts'
+import type { StackPaths } from './paths.ts'
+import { port } from './ports.ts'
+
+export type DevServiceId = 'fake-github' | 'fake-llm' | 'dev-oidc' | 'platform-api' | 'web' | 'runner'
+
+export const DEV_SERVICE_IDS: DevServiceId[] = ['fake-github', 'fake-llm', 'dev-oidc', 'platform-api', 'web', 'runner']
+
+export interface DevContext {
+  paths: StackPaths
+  /** The stack's environment (infra/.env.local, resolved). */
+  env: Record<string, string>
+  flags: Flags
+  /** The host runner's token for this run (also in infra/.data/runner-1/token). */
+  runnerToken: string
+}
+
+export interface Health { url: string; expectStatus: number; timeoutMs: number }
+
+export interface StandIn {
+  /** Started from the repository root. */
+  command: string[]
+  /** Commands run once before the stand-in starts (from the repository root). */
+  prepare?: string[][]
+  /** Shown in the ready table, e.g. "stand-in until RUN-01". */
+  note: string
+}
+
+export interface DevService {
+  id: DevServiceId
+  /** Workspace package whose `dev` script starts it (from the package folder, so the root bunfig.toml preload is not loaded). */
+  packageDir?: string
+  /** Command for helpers that live in infra/dev (from the repository root). */
+  command?(ctx: DevContext): string[]
+  /** For `command` services: the file that must exist for the service to start. */
+  requires?: string
+  /** Started instead when `packageDir` has no `dev` script yet. */
+  standIn?: StandIn
+  /** The issue that adds the dev script or helper, e.g. 'PLT-01'. */
+  addedBy: string
+  /** Prefix of its lines in the terminal. */
+  logPrefix: string
+  port(env: Record<string, string>): number
+  /** The URL shown in the ready table. */
+  url(env: Record<string, string>): string
+  health(env: Record<string, string>): Health
+  dependsOn: DevServiceId[]
+  env(ctx: DevContext): Record<string, string>
+  /** Why the service does not start for these flags (for example `--no-web`), or null. */
+  disabledBy?(flags: Flags): string | null
+  /** Files whose content must never appear in its output (replaced by [redacted]). */
+  secretFiles?(ctx: DevContext): string[]
+  /** A different way to start for these flags (for example `--web=dist`), or null for the default. */
+  variant?(ctx: DevContext): Plan | null
+  /** Variables of the stack's environment not to pass it (with why), for a service that refuses unknown ones. */
+  withheldEnv?(ctx: DevContext, env: Record<string, string>): { keys: string[]; reason: string }
+}
+
+/**
+ * PLT-01's typo guard: platform-api stops at startup on a `PLATFORM_*` variable it does not read.
+ * The stack's environment already lists the ones later issues read (PLT-03's OIDC client, PLT-12's
+ * mail settings, ...), so platform-api gets only those its own `KNOWN_PLATFORM_VARIABLES` names;
+ * each issue that adds one to that list gets it from the stack with no change here.
+ */
+export function platformApiWithheld(repoRoot: string, env: Record<string, string>): string[] {
+  let known: unknown
+  try {
+    known = require(join(repoRoot, 'apps', 'platform-api', 'src', 'config.ts')).KNOWN_PLATFORM_VARIABLES
+  } catch {
+    return []
+  }
+  if (!Array.isArray(known)) return []
+  return Object.keys(env).filter(key => key.startsWith('PLATFORM_') && !known.includes(key)).sort()
+}
+
+const localhost = (p: number, path = '') => `http://127.0.0.1:${p}${path}`
+
+/** The host runner `runner-1`'s environment (step 3): absolute paths, never the developer's own config folder. */
+export function runnerEnv(ctx: DevContext): Record<string, string> {
+  const root = ctx.paths.repoRoot
+  const dir = ctx.paths.runnerDir
+  return {
+    NEXGILE_CONFIG_DIR: join(dir, 'config'),
+    NEXGILE_RPC_HOST: '127.0.0.1',
+    NEXGILE_HEALTH_HOST: '127.0.0.1',
+    NEXGILE_RPC_PORT: String(port(ctx.env, 'NEXGILE_DEV_RUNNER_RPC_PORT')),
+    NEXGILE_HEALTH_PORT: String(port(ctx.env, 'NEXGILE_DEV_RUNNER_HEALTH_PORT')),
+    NEXGILE_BUNDLED_ASSETS_ROOT: join(root, 'apps', 'electron'),
+    NEXGILE_ENV: 'development',
+    NEXGILE_DEBUG: 'true',
+    // The stand-in (packages/server) reads its token here (16 characters or more).
+    NEXGILE_SERVER_TOKEN: ctx.runnerToken,
+    // RUN-01's runner reads the same token from the file and prints no token line.
+    NEXGILE_RUNNER_DEV_TOKEN_FILE: ctx.paths.runnerTokenFile,
+    HOME: join(dir, 'home'),
+    NEXGILE_WORKSPACE_ROOT: join(dir, 'workspace'),
+    NEXGILE_RUNNER_ALLOWED_ORIGINS: `http://localhost:${port(ctx.env, 'NEXGILE_DEV_WEB_PORT')}`,
+  }
+}
+
+export const DEV_SERVICES: DevService[] = [
+  {
+    id: 'fake-github',
+    command: ctx => ['bun', '--watch', 'infra/dev/fake-github/server.ts', '--port', String(port(ctx.env, 'NEXGILE_DEV_GITHUB_PORT')), '--tls-port', String(port(ctx.env, 'NEXGILE_DEV_GITHUB_TLS_PORT'))],
+    requires: 'infra/dev/fake-github/server.ts',
+    addedBy: 'OPS-01 M3',
+    logPrefix: '[github]',
+    port: env => port(env, 'NEXGILE_DEV_GITHUB_PORT'),
+    url: env => `${localhost(port(env, 'NEXGILE_DEV_GITHUB_PORT'))}, gh https://localhost:${port(env, 'NEXGILE_DEV_GITHUB_TLS_PORT')}`,
+    health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_GITHUB_PORT'), '/healthz'), expectStatus: 200, timeoutMs: 30_000 }),
+    dependsOn: [],
+    env: () => ({}),
+    disabledBy: flags => (flags.github === 'app' ? '--github=app' : null),
+  },
+  {
+    id: 'fake-llm',
+    command: ctx => ['bun', 'infra/dev/fake-llm.ts', '--port', String(port(ctx.env, 'NEXGILE_DEV_LLM_PORT'))],
+    requires: 'infra/dev/fake-llm.ts',
+    addedBy: 'OPS-01',
+    logPrefix: '[llm]',
+    port: env => port(env, 'NEXGILE_DEV_LLM_PORT'),
+    url: env => localhost(port(env, 'NEXGILE_DEV_LLM_PORT'), '/v1'),
+    health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_LLM_PORT'), '/v1/models'), expectStatus: 200, timeoutMs: 30_000 }),
+    dependsOn: [],
+    env: () => ({}),
+  },
+  {
+    id: 'dev-oidc',
+    command: ctx => ['bun', 'apps/platform-api/scripts/dev-oidc.ts', '--port', String(port(ctx.env, 'NEXGILE_DEV_OIDC_PORT')), '--users', 'infra/dev/seed/users.json'],
+    requires: 'apps/platform-api/scripts/dev-oidc.ts',
+    addedBy: 'PLT-03',
+    logPrefix: '[oidc]',
+    port: env => port(env, 'NEXGILE_DEV_OIDC_PORT'),
+    url: env => localhost(port(env, 'NEXGILE_DEV_OIDC_PORT')),
+    health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_OIDC_PORT'), '/.well-known/openid-configuration'), expectStatus: 200, timeoutMs: 30_000 }),
+    dependsOn: [],
+    env: () => ({}),
+  },
+  {
+    id: 'platform-api',
+    packageDir: 'apps/platform-api',
+    addedBy: 'PLT-01',
+    logPrefix: '[api]',
+    port: env => port(env, 'NEXGILE_DEV_PLATFORM_PORT'),
+    url: env => `${localhost(port(env, 'NEXGILE_DEV_PLATFORM_PORT'))} (internal ${localhost(port(env, 'NEXGILE_DEV_PLATFORM_INTERNAL_PORT'))})`,
+    health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_PLATFORM_PORT'), '/healthz'), expectStatus: 200, timeoutMs: 60_000 }),
+    dependsOn: ['fake-github', 'dev-oidc'],
+    env: ctx => ({ PLATFORM_PORT: String(port(ctx.env, 'NEXGILE_DEV_PLATFORM_PORT')), PLATFORM_INTERNAL_PORT: String(port(ctx.env, 'NEXGILE_DEV_PLATFORM_INTERNAL_PORT')) }),
+    withheldEnv: (ctx, env) => ({ keys: platformApiWithheld(ctx.paths.repoRoot, env), reason: 'platform-api does not read them yet; the issue that adds one to KNOWN_PLATFORM_VARIABLES gets it' }),
+  },
+  {
+    id: 'web',
+    packageDir: 'apps/web',
+    addedBy: 'WEB-01',
+    logPrefix: '[web]',
+    port: env => port(env, 'NEXGILE_DEV_WEB_PORT'),
+    url: env => `http://localhost:${port(env, 'NEXGILE_DEV_WEB_PORT')} (frames http://localhost:${port(env, 'NEXGILE_DEV_FRAMES_PORT')})`,
+    health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_WEB_PORT'), '/'), expectStatus: 200, timeoutMs: 90_000 }),
+    dependsOn: ['platform-api'],
+    env: ctx => ({ NEXGILE_WEB_PORT: String(port(ctx.env, 'NEXGILE_DEV_WEB_PORT')) }),
+    disabledBy: flags => (flags.noWeb ? '--no-web' : null),
+    // --web=dist: the production build served by WEB-10's web:serve, so security tests see its headers.
+    variant: (ctx) => {
+      if (ctx.flags.web !== 'dist') return null
+      const scripts = rootScripts(ctx.paths.repoRoot)
+      if (!scripts['web:build'] || !scripts['web:serve']) return { kind: 'skip', reason: 'skipped (--web=dist added by WEB-10)' }
+      return { kind: 'command', cwd: ctx.paths.repoRoot, command: ['sh', '-c', 'bun run web:build && exec bun run web:serve'] }
+    },
+  },
+  {
+    id: 'runner',
+    packageDir: 'apps/cloud-runner',
+    standIn: {
+      command: ['bun', 'run', 'packages/server/src/index.ts'],
+      prepare: [['bun', 'run', 'server:build:subprocess']],
+      note: 'stand-in packages/server until RUN-01',
+    },
+    addedBy: 'RUN-01',
+    logPrefix: '[runner]',
+    port: env => port(env, 'NEXGILE_DEV_RUNNER_RPC_PORT'),
+    url: env => `ws://127.0.0.1:${port(env, 'NEXGILE_DEV_RUNNER_RPC_PORT')} (health ${localhost(port(env, 'NEXGILE_DEV_RUNNER_HEALTH_PORT'), '/health')})`,
+    health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_RUNNER_HEALTH_PORT'), '/health'), expectStatus: 200, timeoutMs: 120_000 }),
+    dependsOn: ['fake-llm'],
+    env: runnerEnv,
+    secretFiles: ctx => [ctx.paths.runnerTokenFile],
+  },
+]
+
+export function serviceById(id: DevServiceId, services: DevService[] = DEV_SERVICES): DevService {
+  const service = services.find(s => s.id === id)
+  if (!service) throw new Error(`unknown service ${id}`)
+  return service
+}
+
+export function rootScripts(repoRoot: string): Record<string, string> {
+  return JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')).scripts ?? {}
+}
+
+/** The `dev` script of a package, or undefined. */
+export function devScript(repoRoot: string, packageDir: string): string | undefined {
+  const file = join(repoRoot, packageDir, 'package.json')
+  if (!existsSync(file)) return undefined
+  const pkg = JSON.parse(readFileSync(file, 'utf8'))
+  return typeof pkg.scripts?.dev === 'string' ? pkg.scripts.dev : undefined
+}
+
+export type Plan =
+  | { kind: 'package'; cwd: string; command: string[] }
+  | { kind: 'command'; cwd: string; command: string[] }
+  | { kind: 'stand-in'; cwd: string; command: string[]; prepare: string[][]; note: string }
+  | { kind: 'skip'; reason: string }
+
+/** How a service starts on this checkout (or why it does not). */
+export function planService(service: DevService, ctx: DevContext): Plan {
+  const disabled = service.disabledBy?.(ctx.flags)
+  if (disabled) return { kind: 'skip', reason: `not started (${disabled})` }
+  const variant = service.variant?.(ctx)
+  if (variant) return variant
+  const root = ctx.paths.repoRoot
+  if (service.packageDir) {
+    if (devScript(root, service.packageDir)) return { kind: 'package', cwd: join(root, service.packageDir), command: ['bun', 'run', 'dev'] }
+    if (service.standIn) return { kind: 'stand-in', cwd: root, command: service.standIn.command, prepare: service.standIn.prepare ?? [], note: service.standIn.note }
+    return { kind: 'skip', reason: `skipped (added by ${service.addedBy})` }
+  }
+  if (service.command) {
+    if (service.requires && !existsSync(join(root, service.requires))) return { kind: 'skip', reason: `skipped (added by ${service.addedBy})` }
+    return { kind: 'command', cwd: root, command: service.command(ctx) }
+  }
+  return { kind: 'skip', reason: `skipped (added by ${service.addedBy})` }
+}
+
+/**
+ * The services to start, in dependency order, grouped in waves that can start together.
+ * With `only`, the named services and everything they depend on.
+ */
+export function startOrder(services: DevService[], only?: string[]): DevServiceId[][] {
+  const known = new Set(services.map(s => s.id))
+  for (const id of only ?? []) {
+    if (!known.has(id as DevServiceId)) throw new Error(`unknown service "${id}" in --only (use ${[...known].join(', ')})`)
+  }
+  const wanted = new Set<DevServiceId>()
+  const add = (id: DevServiceId, path: DevServiceId[]) => {
+    if (path.includes(id)) throw new Error(`dependency cycle: ${[...path, id].join(' -> ')}`)
+    if (wanted.has(id)) return
+    for (const dep of serviceById(id, services).dependsOn) add(dep, [...path, id])
+    wanted.add(id)
+  }
+  for (const id of (only as DevServiceId[] | undefined) ?? services.map(s => s.id)) add(id, [])
+  const waves: DevServiceId[][] = []
+  const placed = new Set<DevServiceId>()
+  while (placed.size < wanted.size) {
+    const wave = [...wanted].filter(id => !placed.has(id) && serviceById(id, services).dependsOn.every(d => placed.has(d) || !wanted.has(d)))
+    if (wave.length === 0) throw new Error('dependency cycle among services')
+    // Keep registry order inside a wave, so the output is stable.
+    wave.sort((a, b) => services.findIndex(s => s.id === a) - services.findIndex(s => s.id === b))
+    waves.push(wave)
+    for (const id of wave) placed.add(id)
+  }
+  return waves
+}

@@ -1,7 +1,8 @@
 /**
  * The commands of the local cloud stack (OPS-01 step 4): up, down, reset, status, doctor.
  */
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
@@ -11,22 +12,22 @@ import { COMPOSE_SERVICES, composeArgs, composeDown, composePs, composeUp, conta
 import { exec } from './exec.ts'
 import { port } from './ports.ts'
 import { stackPaths, type StackPaths } from './paths.ts'
+import { checkHealth, isAlive, livePidFiles, runPrepare, startService, stopServices, tailLog, waitHealthy, type Started } from './processes.ts'
+import { DEV_SERVICES, planService, serviceById, startOrder, type DevContext, type DevServiceId } from './services.ts'
+import { runSeeds, type SeedResult } from './seeds.ts'
 import type { Flags } from './flags.ts'
-
-export interface StackContext {
-  paths: StackPaths
-  env: Record<string, string>
-  flags: Flags
-}
 
 export interface Row {
   service: string
   url: string
   status: string
   healthy: boolean
+  /** Counted for the exit code (skipped services are not). */
+  started: boolean
 }
 
 const log = (msg: string) => process.stderr.write(`${msg}\n`)
+const seconds = (since: number) => `${((performance.now() - since) / 1000).toFixed(1)} s`
 
 /** The run's environment without writing anything (the doctor runs before .env.local exists). */
 function previewEnv(paths: StackPaths): Record<string, string> {
@@ -42,7 +43,12 @@ async function ownPorts(paths: StackPaths, env: Record<string, string>): Promise
 
 export async function doctorCommand(flags: Flags, paths = stackPaths()): Promise<number> {
   const env = previewEnv(paths)
-  const results = await runDoctor({ repoRoot: paths.repoRoot, env, profiles: flags.profiles, ownPorts: await ownPorts(paths, env).catch(() => new Set<number>()) })
+  const own = await ownPorts(paths, env).catch(() => new Set<number>())
+  for (const info of await livePidFiles(paths)) {
+    const service = DEV_SERVICES.find(s => s.id === info.id)
+    if (service) own.add(service.port(env))
+  }
+  const results = await runDoctor({ repoRoot: paths.repoRoot, env, profiles: flags.profiles, ownPorts: own })
   console.log(formatDoctor(results))
   return doctorPassed(results) ? 0 : 1
 }
@@ -56,7 +62,7 @@ function composeRows(containers: ComposeContainer[], env: Record<string, string>
   return COMPOSE_SERVICES.map((service) => {
     const c = containers.find(x => x.service === service)
     const healthy = containerHealthy(c)
-    return { service, url: urls[service]!, status: !c ? 'not running' : healthy ? 'healthy' : `${c.state}${c.health ? ` (${c.health})` : ''}`, healthy }
+    return { service, url: urls[service]!, status: !c ? 'not running' : healthy ? 'healthy' : `${c.state}${c.health ? ` (${c.health})` : ''}`, healthy, started: !!c }
   })
 }
 
@@ -86,8 +92,39 @@ async function checkProfiles(paths: StackPaths, env: Record<string, string>, pro
   return `unknown Compose profile ${unknown.join(', ')}: infra/compose.yaml declares ${declared.length ? declared.join(', ') : 'none yet'} (OPS-04 adds otel)`
 }
 
-export async function upCommand(flags: Flags, paths = stackPaths()): Promise<number> {
+/** A fresh token for the host runner, 48 hexadecimal characters, mode 0600 (step 3). */
+export function writeRunnerToken(paths: StackPaths): string {
+  mkdirSync(paths.runnerDir, { recursive: true })
+  const token = randomBytes(24).toString('hex')
+  writeFileSync(paths.runnerTokenFile, `${token}\n`, { mode: 0o600 })
+  chmodSync(paths.runnerTokenFile, 0o600)
+  return token
+}
+
+/** Refuses a second start while host services run; stops orphans of a cloud:dev that was killed. */
+async function checkRunning(paths: StackPaths): Promise<string | null> {
+  const live = await livePidFiles(paths)
+  if (live.length === 0) return null
+  const orphans = live.filter(i => i.parentPid && !isAlive(i.parentPid))
+  if (orphans.length === live.length) {
+    await stopServices(paths)
+    log(`Stopped ${orphans.map(o => o.id).join(', ')}, left running by an earlier cloud:dev that did not exit cleanly.`)
+    return null
+  }
+  return `The stack's host services are already running (${live.map(i => `${i.id} pid ${i.supervisorPid}`).join(', ')}). `
+    + 'Use bun run cloud:status, or stop them with bun run cloud:down first.'
+}
+
+export interface UpOptions {
+  /** Called once the ready table is printed (cloud:reset prints its time there). */
+  onReady?: () => void
+}
+
+export async function upCommand(flags: Flags, paths = stackPaths(), opts: UpOptions = {}): Promise<number> {
   const started = performance.now()
+
+  const alreadyRunning = await checkRunning(paths)
+  if (alreadyRunning) { log(alreadyRunning); return 1 }
 
   // 1. Prerequisites (fast path).
   const preview = previewEnv(paths)
@@ -97,7 +134,14 @@ export async function upCommand(flags: Flags, paths = stackPaths()): Promise<num
     log('\ncloud:dev stopped: fix the failed checks above (bun run cloud:doctor checks again).')
     return 1
   }
-  log(`Prerequisites ok (${((performance.now() - started) / 1000).toFixed(1)} s)`)
+  log(`Prerequisites ok (${seconds(started)})`)
+  let order: DevServiceId[][]
+  try {
+    order = startOrder(DEV_SERVICES, flags.only)
+  } catch (error) {
+    log(`cloud:dev: ${error instanceof Error ? error.message : String(error)}`)
+    return 2
+  }
 
   // 2. infra/.env.local, and the data folders.
   const { env, sync } = loadStackEnv(paths.envExample, paths.envLocal, paths.repoRoot)
@@ -134,17 +178,123 @@ export async function upCommand(flags: Flags, paths = stackPaths()): Promise<num
     migrations = 'applied'
   }
 
-  // 5. Ready table.
+  // 5. Host services, in dependency order.
+  const ctx: DevContext = { paths, env, flags, runnerToken: writeRunnerToken(paths) }
+  const running: Started[] = []
+  const rows = new Map<DevServiceId, Row>()
+  const fail = async (id: DevServiceId, reason: string, logFile?: string) => {
+    log(`\n${id} failed to start: ${reason}. Its last 50 log lines:`)
+    for (const line of logFile ? tailLog(logFile, 50) : []) log(`  ${line}`)
+    await stopServices(paths)
+    await writeComposeLog(paths, env, join(paths.logsDir, 'compose.log'))
+    log(`\ncloud:dev stopped: ${id} did not start (full log: infra/.data/logs/${id}.log).`)
+    return 1
+  }
+  for (const wave of order) {
+    const waiting: Array<Promise<{ id: DevServiceId; started: Started; result: Awaited<ReturnType<typeof waitHealthy>> }>> = []
+    for (const id of wave) {
+      const service = serviceById(id)
+      const plan = planService(service, ctx)
+      if (plan.kind === 'skip') {
+        rows.set(id, { service: id, url: service.url(env), status: plan.reason, healthy: true, started: false })
+        continue
+      }
+      if (plan.kind === 'stand-in') {
+        for (const step of plan.prepare) {
+          const code = await runPrepare(step, paths.repoRoot, env, join(paths.logsDir, `${id}.log`))
+          if (code !== 0) return fail(id, `${step.join(' ')} exited with code ${code}`, join(paths.logsDir, `${id}.log`))
+        }
+      }
+      log(`Starting ${id}: ${plan.command.join(' ')}${plan.cwd !== paths.repoRoot ? ` (in ${plan.cwd.slice(paths.repoRoot.length + 1)})` : ''}`)
+      const prefix = service.logPrefix
+      const s = startService(service, plan, ctx, { detach: flags.detach, onLine: line => process.stdout.write(`${prefix} ${line}\n`) })
+      running.push(s)
+      if (s.withheld?.length) log(`  ${id} is not given ${s.withheld.join(', ')}: it does not read them yet`)
+      rows.set(id, { service: id, url: service.url(env), status: plan.kind === 'stand-in' ? `starting (${plan.note})` : 'starting', healthy: false, started: true })
+      waiting.push(waitHealthy(service.health(env), s).then(result => ({ id, started: s, result })))
+    }
+    for (const { id, started: s, result } of await Promise.all(waiting)) {
+      if (!result.ok) return fail(id, result.reason, s.logFile)
+      const row = rows.get(id)!
+      row.healthy = true
+      row.status = row.status.replace(/^starting/, 'healthy')
+    }
+  }
+
+  // 6. Seeds.
+  const serviceReady = async (id: DevServiceId) => rows.get(id)?.started === true && rows.get(id)?.healthy === true
+  let seeds: typeof import('../../infra/dev/seed/index.ts').SEEDS
+  try {
+    seeds = (await import('../../infra/dev/seed/index.ts')).SEEDS
+  } catch (error) {
+    log(`\ncloud:dev stopped: the seeds in infra/dev/seed/ do not load: ${error instanceof Error ? error.message : String(error)}`)
+    await stopServices(paths)
+    await writeComposeLog(paths, env, join(paths.logsDir, 'compose.log'))
+    return 1
+  }
+  const seedResults: SeedResult[] = await runSeeds(seeds, {
+    databaseUrl: env.DATABASE_URL ?? '',
+    apiUrl: `http://127.0.0.1:${port(env, 'NEXGILE_DEV_PLATFORM_PORT')}`,
+    runnerUrl: `ws://127.0.0.1:${port(env, 'NEXGILE_DEV_RUNNER_RPC_PORT')}`,
+    runnerToken: ctx.runnerToken,
+    dataDir: paths.dataDir,
+    repoRoot: paths.repoRoot,
+    env,
+    llm: flags.llm,
+    log,
+  }, { markerFile: paths.seededFile, serviceReady })
+  const failedSeed = seedResults.find(r => r.status === 'failed')
+
+  // 7. Ready table.
   const { containers } = await composePs(paths, env)
-  const rows = composeRows(containers, env)
-  console.log(`\nLocal cloud stack ready in ${((performance.now() - started) / 1000).toFixed(1)} s\n`)
-  console.log(formatRows(rows))
+  const allRows = [...composeRows(containers, env), ...DEV_SERVICES.map(s => rows.get(s.id) ?? { service: s.id, url: s.url(env), status: 'not started (--only)', healthy: true, started: false })]
+  console.log(`\nLocal cloud stack ${failedSeed ? 'started with a failed seed' : 'ready'} in ${seconds(started)}\n`)
+  console.log(formatRows(allRows))
   console.log(`\nMigrations: ${migrations}`)
-  await writeComposeLog(paths, env, join(paths.logsDir, 'compose.log'))
-  return rows.every(r => r.healthy) ? 0 : 1
+  console.log(`Seeds: ${seedResults.map(r => `${r.name} ${r.status}${r.detail ? ` (${r.detail})` : ''}`).join('; ') || 'none'}`)
+  if (rows.get('runner')?.started) {
+    console.log(`Runner token: infra/.data/runner-1/token (try: bun run apps/cli/src/index.ts ping --url ws://127.0.0.1:${port(env, 'NEXGILE_DEV_RUNNER_RPC_PORT')} --token "$(cat infra/.data/runner-1/token)")`)
+  }
+  if (failedSeed) {
+    log(`\ncloud:dev stopped: seed ${failedSeed.name} failed: ${failedSeed.detail}`)
+    await stopServices(paths)
+    await writeComposeLog(paths, env, join(paths.logsDir, 'compose.log'))
+    return 1
+  }
+  opts.onReady?.()
+
+  if (flags.detach || running.length === 0) {
+    await writeComposeLog(paths, env, join(paths.logsDir, 'compose.log'))
+    if (flags.detach) console.log('\nHost services keep running in the background: bun run cloud:status, bun run cloud:down.')
+    return 0
+  }
+
+  // 8. Foreground: follow the logs until Ctrl+C.
+  console.log('\nFollowing the logs. Ctrl+C stops the host services (containers keep running; cloud:down stops them).\n')
+  let stopping = false
+  for (const s of running) {
+    void s.exited.then((code) => { if (!stopping) log(`[cloud:dev] ${s.id} exited with code ${code} (see infra/.data/logs/${s.id}.log)`) })
+  }
+  return new Promise<number>((resolvePromise) => {
+    const stop = async () => {
+      if (stopping) return
+      stopping = true
+      log('\nStopping host services...')
+      const t = performance.now()
+      await stopServices(paths, 5000)
+      let timer: ReturnType<typeof setTimeout> | undefined
+      await Promise.race([Promise.all(running.map(s => s.exited)), new Promise((r) => { timer = setTimeout(r, 1000) })])
+      clearTimeout(timer)
+      await writeComposeLog(paths, env, join(paths.logsDir, 'compose.log')).catch(() => {})
+      log(`Stopped in ${seconds(t)}. Containers keep running (bun run cloud:down stops them).`)
+      resolvePromise(0)
+    }
+    process.on('SIGINT', () => { void stop() })
+    process.on('SIGTERM', () => { void stop() })
+  })
 }
 
-export async function statusCommand(_flags: Flags, paths = stackPaths()): Promise<number> {
+export async function statusCommand(flags: Flags, paths = stackPaths()): Promise<number> {
   const env = previewEnv(paths)
   const { containers, error } = await composePs(paths, env)
   if (error) {
@@ -155,14 +305,28 @@ export async function statusCommand(_flags: Flags, paths = stackPaths()): Promis
     return 1
   }
   const rows = composeRows(containers, env)
+  const live = new Map((await livePidFiles(paths)).map(i => [i.id, i]))
+  const ctx: DevContext = { paths, env, flags, runnerToken: '' }
+  for (const service of DEV_SERVICES) {
+    const info = live.get(service.id)
+    if (info) {
+      const healthy = await checkHealth(service.health(env))
+      rows.push({ service: service.id, url: service.url(env), status: healthy ? `healthy (pid ${info.supervisorPid})` : `unhealthy (pid ${info.supervisorPid}; infra/.data/logs/${service.id}.log)`, healthy, started: true })
+    } else {
+      const plan = planService(service, ctx)
+      rows.push({ service: service.id, url: service.url(env), status: plan.kind === 'skip' ? plan.reason : 'not running', healthy: plan.kind === 'skip', started: false })
+    }
+  }
   console.log(formatRows(rows))
-  const startedRows = rows.filter(r => r.status !== 'not running')
+  const startedRows = rows.filter(r => r.started)
   if (startedRows.length === 0) { log('\nThe local cloud stack is not running (bun run cloud:dev).'); return 1 }
-  return rows.every(r => r.healthy) ? 0 : 1
+  return startedRows.every(r => r.healthy) ? 0 : 1
 }
 
 export async function downCommand(_flags: Flags, paths = stackPaths(), opts: { volumes?: boolean } = {}): Promise<number> {
   const env = previewEnv(paths)
+  const stopped = await stopServices(paths, 5000)
+  if (stopped.length) log(`Stopped host services: ${stopped.join(', ')}`)
   if (existsSync(paths.logsDir)) await writeComposeLog(paths, env, join(paths.logsDir, 'compose.log')).catch(() => {})
   const r = await composeDown(paths, env, { volumes: !!opts.volumes })
   if (r.code !== 0) { log(`docker compose down failed: ${(r.stderr || r.stdout).trim()}`); return 1 }
@@ -193,8 +357,8 @@ export async function resetCommand(flags: Flags, paths = stackPaths()): Promise<
     return 1
   }
   log('Deleted infra/.data/ (infra/.env.local kept).')
-  const code = await upCommand(flags, paths)
-  log(`cloud:reset took ${((performance.now() - started) / 1000).toFixed(1)} s`)
+  // Without --detach, cloud:reset then follows the logs like cloud:dev.
+  const code = await upCommand(flags, paths, { onReady: () => log(`cloud:reset took ${seconds(started)}`) })
+  if (code !== 0) log(`cloud:reset failed after ${seconds(started)}`)
   return code
 }
-

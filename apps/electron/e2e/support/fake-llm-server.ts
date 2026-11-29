@@ -77,6 +77,10 @@ export interface FakeLlmOptions {
    * asks the person ("could not be checked").
    */
   autoModeReview?: 'allow' | 'block'
+  /** Port to listen on (default 0: a free port). The local cloud stack's fake model uses 4120 (infra/dev/fake-llm.ts). */
+  port?: number
+  /** Address to listen on (default 127.0.0.1). */
+  host?: string
 }
 
 /** A voice recording the app sent to `POST /audio/transcriptions` (multipart). */
@@ -237,17 +241,27 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
     })
   })
 
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  const host = options.host ?? '127.0.0.1'
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(options.port ?? 0, host, resolve)
+  })
   const { port } = server.address() as AddressInfo
 
   return {
-    baseUrl: `http://127.0.0.1:${port}/v1`,
+    baseUrl: `http://${urlHost(host)}:${port}/v1`,
     requests,
     close: () => new Promise<void>(resolve => {
       server.closeAllConnections()
       server.close(() => resolve())
     }),
   }
+}
+
+/** The host part of a URL for a listen address (a wildcard address is reached on 127.0.0.1). */
+export function urlHost(host: string): string {
+  if (host === '0.0.0.0' || host === '::') return '127.0.0.1'
+  return host.includes(':') ? `[${host}]` : host
 }
 
 /** Requests the agent made for a chat turn (they carry its tools; titles and connection tests do not). */

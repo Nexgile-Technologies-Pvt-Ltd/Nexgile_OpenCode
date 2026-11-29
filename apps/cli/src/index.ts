@@ -502,9 +502,27 @@ async function cmdSend(client: CliRpcClient, args: CliArgs): Promise<void> {
   }
 
   await client.connect()
+  await bindSessionWorkspace(client, sessionId, args.workspace)
   const exitCode = await sendAndStream(client, sessionId, message, args)
   client.destroy()
   process.exit(exitCode)
+}
+
+/**
+ * The server pushes `session:event` only to clients bound to the session's workspace, so `send`
+ * without `--workspace` binds the workspace the session belongs to (else it never sees `complete`).
+ * Returns the bound workspace id.
+ */
+export async function bindSessionWorkspace(
+  client: Pick<CliRpcClient, 'invoke'>,
+  sessionId: string,
+  explicit?: string,
+): Promise<string | undefined> {
+  if (explicit) return explicit // bound by the handshake
+  const session = (await client.invoke('sessions:getMessages', sessionId).catch(() => null)) as { workspaceId?: string } | null
+  if (!session?.workspaceId) return resolveWorkspace(client as CliRpcClient)
+  await client.invoke('window:switchWorkspace', session.workspaceId).catch(() => {})
+  return session.workspaceId
 }
 
 interface LocalServer {

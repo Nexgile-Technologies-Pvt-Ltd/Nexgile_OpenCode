@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test'
-import { parseArgs, resolveApiKey, shouldSetupLlmConnection } from './index.ts'
+import { bindSessionWorkspace, parseArgs, resolveApiKey, shouldSetupLlmConnection } from './index.ts'
 
 // ---------------------------------------------------------------------------
 // Arg parsing tests
@@ -407,5 +407,47 @@ describe('getValidateSteps', () => {
     const srcDelete = names.indexOf('sources:delete')
     expect(cleanup).toBeGreaterThan(-1)
     expect(cleanup).toBeLessThan(srcDelete)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// send: binding the session's workspace (push events only reach bound clients)
+// ---------------------------------------------------------------------------
+
+function fakeClient(answers: Record<string, unknown>) {
+  const calls: Array<[string, unknown[]]> = []
+  return {
+    calls,
+    async invoke(channel: string, ...args: unknown[]) {
+      calls.push([channel, args])
+      const answer = answers[channel]
+      if (answer instanceof Error) throw answer
+      return answer
+    },
+  }
+}
+
+describe('bindSessionWorkspace', () => {
+  it('binds the workspace the session belongs to, not the first one', async () => {
+    const client = fakeClient({
+      'sessions:getMessages': { id: 's-1', workspaceId: 'ws-2' },
+      'workspaces:get': [{ id: 'ws-1' }, { id: 'ws-2' }],
+    })
+    expect(await bindSessionWorkspace(client as never, 's-1')).toBe('ws-2')
+    expect(client.calls).toEqual([['sessions:getMessages', ['s-1']], ['window:switchWorkspace', ['ws-2']]])
+  })
+
+  it('leaves an explicit --workspace alone (the handshake binds it)', async () => {
+    const client = fakeClient({})
+    expect(await bindSessionWorkspace(client as never, 's-1', 'ws-9')).toBe('ws-9')
+    expect(client.calls).toEqual([])
+  })
+
+  it('falls back to the first workspace when the session is unknown or the lookup fails', async () => {
+    for (const lookup of [null, new Error('boom')]) {
+      const client = fakeClient({ 'sessions:getMessages': lookup, 'workspaces:get': [{ id: 'ws-1' }] })
+      expect(await bindSessionWorkspace(client as never, 'missing')).toBe('ws-1')
+      expect(client.calls.map(c => c[0])).toEqual(['sessions:getMessages', 'workspaces:get', 'window:switchWorkspace'])
+    }
   })
 })

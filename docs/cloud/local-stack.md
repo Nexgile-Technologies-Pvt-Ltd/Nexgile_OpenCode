@@ -53,9 +53,9 @@ development secret is generated into `infra/.env.local` on first start.
 
 | Command | What it does |
 |---|---|
-| `bun run cloud:dev` | Doctor; writes `infra/.env.local` when it is missing; `docker compose -f infra/compose.yaml up -d --wait`; PLT-02's migrations (`bun run db:migrate`, once that script exists, otherwise "skipped (added by PLT-02)"); then the ready table. |
-| `bun run cloud:dev --detach` | The same, then exits 0 after the ready table (for CI and a second terminal). |
-| `bun run cloud:down` | Stops the stack with `docker compose down`. Data is kept. |
+| `bun run cloud:dev` | Doctor; writes `infra/.env.local` when it is missing; `docker compose -f infra/compose.yaml up -d --wait`; PLT-02's migrations (`bun run db:migrate`, once that script exists, otherwise "skipped (added by PLT-02)"); the host services in dependency order, each waiting for its health check; the seeds that have not run on this data folder; then the ready table, and it follows the host services' logs until Ctrl+C (which stops them; the containers keep running). |
+| `bun run cloud:dev --detach` | The same, then exits 0 after the ready table with the host services still running in the background (for CI and a second terminal). |
+| `bun run cloud:down` | Stops the host services, then the containers with `docker compose down`. Data is kept. |
 | `bun run cloud:reset` | Asks "Delete all local cloud data? [y/N]" (`--yes` skips it), runs `docker compose down -v`, deletes `infra/.data/`, then does what `cloud:dev` does. It keeps `infra/.env.local` and never touches `~/.nexgile-opencode`. |
 | `bun run cloud:status` | The health table; exits 0 only when every started service is healthy. |
 | `bun run cloud:doctor` | The prerequisite check alone. |
@@ -201,6 +201,115 @@ host service and to `docker compose`. Rules:
 | `NEXGILE_DEV_WEBHOOK_PROXY_URL` | unset; a smee.io channel URL for `--github=app` | OPS-01 |
 | `NEXGILE_DEV_PLATFORM_PORT`, `NEXGILE_DEV_PLATFORM_INTERNAL_PORT`, `NEXGILE_DEV_GITHUB_PORT`, `NEXGILE_DEV_GITLAB_PORT`, `NEXGILE_DEV_GITHUB_TLS_PORT`, `NEXGILE_DEV_LLM_PORT`, `NEXGILE_DEV_OAUTH_MCP_PORT`, `NEXGILE_DEV_WEB_PORT`, `NEXGILE_DEV_FRAMES_PORT`, `NEXGILE_DEV_PG_PORT`, `NEXGILE_DEV_SMTP_PORT`, `NEXGILE_DEV_MAIL_UI_PORT`, `NEXGILE_DEV_RUNNER_RPC_PORT`, `NEXGILE_DEV_RUNNER_HEALTH_PORT`, `NEXGILE_DEV_OIDC_PORT`, `NEXGILE_DEV_S3_PORT`, `NEXGILE_DEV_S3_CONSOLE_PORT`, `NEXGILE_DEV_OTLP_PORT`, `NEXGILE_DEV_GRAFANA_PORT` | the ports in "Ports" | OPS-01 |
 
+## Host services
+
+The code you edit runs on the host, in watch mode, one process per service. `cloud:dev` starts
+them in dependency order and waits for each health check before the services that need it.
+
+| Id | Starts | Port | Health | Until its issue lands |
+|---|---|---|---|---|
+| `fake-github` | `bun --watch infra/dev/fake-github/server.ts` | 4110, 4112 | `GET /healthz` | skipped (added by OPS-01 M3) |
+| `fake-llm` | `bun infra/dev/fake-llm.ts` | 4120 | `GET /v1/models` | always on |
+| `dev-oidc` | `bun apps/platform-api/scripts/dev-oidc.ts --users infra/dev/seed/users.json` | 9400 | OIDC discovery | skipped (added by PLT-03) |
+| `platform-api` | `bun run dev` in `apps/platform-api`, with `PLATFORM_PORT=4100`, `PLATFORM_INTERNAL_PORT=4101` | 4100, 4101 | `GET /healthz` | always on (PLT-01) |
+| `web` | `bun run dev` in `apps/web`, with `NEXGILE_WEB_PORT=5180` | 5180, 5181 | `GET /` | skipped (added by WEB-01) |
+| `runner` | `bun run dev` in `apps/cloud-runner`; until then the stand-in `bun run packages/server/src/index.ts` (after `bun run server:build:subprocess`) | 9100 RPC, 9101 health | `GET /health` | stand-in |
+
+A service whose package has no `dev` script (or whose helper file does not exist) shows
+"skipped (added by <ID>)" and does not fail the command; adding the script makes it start, with
+no change to `scripts/cloud-dev.ts` beyond its registry entry in `scripts/cloud-dev/services.ts`.
+A package's `dev` script runs from the package folder, so the root `bunfig.toml` preload is not
+loaded there.
+
+- **platform-api's typo guard.** platform-api stops at startup on a `PLATFORM_*` variable it does
+  not read (PLT-01). The stack's environment already holds the ones later issues read (PLT-03's
+  OIDC client, PLT-12's mail settings, ...), so `cloud:dev` gives platform-api only the
+  `PLATFORM_*` variables its `KNOWN_PLATFORM_VARIABLES` (`apps/platform-api/src/config.ts`) lists
+  and prints the others it holds back; an issue that adds one to that list gets it with no change
+  to the stack.
+- **Logs.** Every line goes to the terminal with the service's prefix (`[runner]`, `[llm]`, ...)
+  and to `infra/.data/logs/<service id>.log`. A supervisor (`scripts/cloud-dev/run-service.ts`)
+  runs each service in its own process group and writes its pid file in `infra/.data/pids/`.
+- **A service that fails to start** (it exits, or its health check does not pass in time) stops
+  `cloud:dev` with exit 1: it prints the service's id and its last 50 log lines, and stops the
+  host services it had started.
+- **Stopping.** Ctrl+C stops the host services within a few seconds (the containers keep
+  running; `cloud:down` stops them). If `cloud:dev` itself is killed, each supervisor notices
+  within a second and stops its service. A second `cloud:dev` while host services run refuses to
+  start and points to `cloud:status` and `cloud:down`.
+- **Until RUN-01**, the stand-in runner's health endpoint listens on all interfaces (it serves
+  only `/health`); RPC listens on 127.0.0.1. RUN-01's runner binds both to 127.0.0.1.
+
+## The host runner (`runner-1`)
+
+The host runner is the development runner for the CLI, WEB-01's `/__dev/runner` page and the
+seeds; it is not a cloud workspace. Its data lives in `infra/.data/runner-1/` (`config/`,
+`home/`, `workspace/`), never in your `~/.nexgile-opencode`.
+
+On every start `cloud:dev` writes a fresh token of 48 hexadecimal characters to
+`infra/.data/runner-1/token` (mode 0600). The stand-in gets it as `NEXGILE_SERVER_TOKEN`, RUN-01's
+runner reads the file (`NEXGILE_RUNNER_DEV_TOKEN_FILE`). The token never reaches the terminal or
+a log file: the stand-in's `NEXGILE_SERVER_TOKEN=` line is dropped and the value is replaced by
+`[redacted]` wherever else it would appear.
+
+Talk to it with the internal CLI (`docs/cli.md`):
+
+```bash
+TOKEN="$(cat infra/.data/runner-1/token)"
+bun run apps/cli/src/index.ts ping --url ws://127.0.0.1:9100 --token "$TOKEN"
+bun run apps/cli/src/index.ts session create --name stack-check --url ws://127.0.0.1:9100 --token "$TOKEN"
+bun run apps/cli/src/index.ts send <session id> "hello" --url ws://127.0.0.1:9100 --token "$TOKEN"
+```
+
+`send` prints the fake model's reply, "Hello from the fake model of the local stack. No real
+model was called.", and exits 0.
+
+## Fake AI model
+
+`infra/dev/fake-llm.ts` (port 4120) is an OpenAI-compatible server with model `fake-model` that
+answers every chat with that fixed reply. It shares its implementation with the desktop
+end-to-end tests (`apps/electron/e2e/support/fake-llm-server.ts`). It logs one line per request
+(method, path, model), so `infra/.data/logs/fake-llm.log` is its request log. Run it alone with
+`bun infra/dev/fake-llm.ts [--port 4120] [--reply <text>] [--scripted <file>]`; a script file is
+`{ "steps": [{ "toolPattern": "<regular expression>", "arguments": {...} } | { "reply": "<text>" }] }`
+(the scripted server of `support/scripted-llm-server.ts`). It refuses to start when
+`NEXGILE_ENV` is `staging` or `production` ("development and test only").
+
+With `--llm=fake` (default) the `runner-fake-llm` seed creates the workspace `stack-dev` at
+`infra/.data/runner-1/workspace` when the host runner has none, adds an "OpenAI Compatible"
+connection with base URL `http://127.0.0.1:4120/v1` and model `fake-model` (the payload the
+desktop's Add connection screen builds), and makes it the default. Tasks then run with no API key
+and no cost. With `--llm=real` it adds nothing: enter your own key (WEB-06, or the RPC call
+`settings:setupLlmConnection`).
+
+## Seeds
+
+`infra/dev/seed/` holds the seeds; `cloud:dev` runs every seed that has not run on this data
+folder yet, after the host services are healthy, in dependency order. Each runs once per data
+folder and version: `infra/.data/seeded.json` records the name and version of each seed that ran,
+so bumping a seed's `version` runs it again on existing data, and `cloud:reset` deletes the marker
+with the data. A seed whose code does not exist yet (for example no `organizations` table before
+PLT-04) is skipped with its reason and runs on the first start after that code lands; a seed
+whose service is not running is skipped; a failed seed stops `cloud:dev` with exit 1 and runs
+again next time. The ready table ends with one result per seed.
+
+| Seed | What it creates | Issue |
+|---|---|---|
+| `runner-fake-llm` | the `stack-dev` workspace and the fake model connection of the host runner | OPS-01 |
+
+**Development people.** `infra/dev/seed/users.json` lists the eight people of the development
+sign-in, all on the reserved `.test` domain: `owner@acme.test`, `admin@acme.test`,
+`editor@acme.test`, `member@acme.test` and `viewer@acme.test` (organisation "Acme Dev"), and
+`owner@globex.test`, `member@globex.test` and `viewer@globex.test` (organisation "Globex Dev").
+The `dev-oidc` service (PLT-03) lists them on its picker page (no password), and the seeds that
+create memberships (PLT-04, OPS-12) read the same file, so the picker and the database never
+disagree.
+
+Reserved names, so everyone seeds the same data: `orgs-and-members` (PLT-04), `github-installation`
+(PLT-05), `workspace` (PLT-07), `spec-project` (SPC-01), `spec-work-items` (SPC-10),
+`isolation-fixtures` (OPS-12). Add a seed: write `infra/dev/seed/<name>.ts` exporting a `DevSeed`
+and add it to `SEEDS` in `infra/dev/seed/index.ts`.
+
 ## Data and reset
 
 Everything the stack writes on the host lives under the git-ignored `infra/.data/` (logs
@@ -227,6 +336,11 @@ again from the seeded state. It keeps `infra/.env.local` and never touches `~/.n
   `linux/arm64` and that Docker Desktop's "Use Rosetta" setting is not forcing `amd64`.
 - **Image pulls fail with 429 Too Many Requests.** Docker Hub limits anonymous pulls per address.
   Sign in with `docker login`, or wait and run `bun run cloud:dev` again.
+- **"The stack's host services are already running".** Another `cloud:dev` (or a detached one)
+  still runs them: `bun run cloud:status` shows them, `bun run cloud:down` stops them.
+- **A host service fails to start.** `cloud:dev` printed its last 50 log lines; the full log is
+  `infra/.data/logs/<service id>.log`. For the runner, the first start also builds the agent
+  subprocess (`bun run server:build:subprocess`); its output is in the same log.
 - **A backing service never turns healthy.** `cloud:dev` prints that service's last 50 log lines;
   the full logs are in `infra/.data/logs/compose.log`. `bun run cloud:reset --yes` starts from
   empty volumes.

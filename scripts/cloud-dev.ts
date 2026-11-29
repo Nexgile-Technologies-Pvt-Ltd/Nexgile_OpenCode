@@ -31,4 +31,5 @@ async function main(argv: string[]): Promise<number> {
   }
 }
 
-process.exitCode = await main(process.argv.slice(2))
+// Exit as soon as the command is done: detached supervisors and stopped children hold no work here.
+process.exit(await main(process.argv.slice(2)))
