@@ -116,6 +116,12 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
           case '/ws': return srv.upgrade(request, { data: {} }) ? undefined : new Response('no upgrade', { status: 400 })
           case '/worker': return html(`<title>Worker</title><script>navigator.serviceWorker ? navigator.serviceWorker.register('/sw.js').then(() => { document.title = 'registered' }, () => { document.title = 'refused' }) : (document.title = 'no service workers')</script>`)
           case '/sw.js': return new Response('self.addEventListener("fetch", () => {})', { headers: { 'content-type': 'text/javascript' } })
+          case '/drag': return html(`<title>Drag</title><div id="pad" style="position:absolute;left:0;top:0;width:600px;height:400px;background:#eee"></div><script>
+            window.moves = []
+            const pad = document.getElementById('pad')
+            pad.addEventListener('mousedown', e => { window.moves.push('down ' + e.clientX + ',' + e.clientY) })
+            pad.addEventListener('mouseup', e => { window.moves.push('up ' + e.clientX + ',' + e.clientY) })
+          </script>`)
           case '/long': return html(`<title>Long</title><div style="height:3000px;background:linear-gradient(red,blue)">tall</div>`)
           case '/a11y': return html(`<title>A11y</title><main><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><button></button></main>`)
           case '/file-escape': return html(`<title>Escape</title><a id="out" href="file:///etc/hostname">file</a>`)
@@ -241,6 +247,26 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
     await manager.goBack(id)
     await manager.waitFor(id, { kind: 'url', value: `${origin}/`, timeoutMs: 5_000 })
     expect(manager.listInstances().find(info => info.id === id)?.canGoForward).toBe(true)
+  })
+
+  test('scroll, drag, back and forward, and secrets left as they are', async () => {
+    const id = await manager.createForSessionAsync('chat-1')
+    await manager.navigate(id, `${origin}/long`)
+    expect(await manager.evaluate(id, 'scrollY')).toBe(0)
+    await manager.scroll(id, 'down', 500)
+    expect(Number(await manager.evaluate(id, 'scrollY'))).toBeGreaterThan(0)
+    await manager.scroll(id, 'up', 500)
+    expect(await manager.evaluate(id, 'scrollY')).toBe(0)
+    await manager.navigate(id, `${origin}/drag`)
+    await manager.drag(id, 50, 60, 300, 200)
+    expect(await manager.evaluate(id, 'window.moves')).toEqual(['down 50,60', 'up 300,200'])
+    await manager.goBack(id)
+    await manager.waitFor(id, { kind: 'url', value: `${origin}/long`, timeoutMs: 5_000 })
+    await manager.goForward(id)
+    await manager.waitFor(id, { kind: 'url', value: `${origin}/drag`, timeoutMs: 5_000 })
+    expect(manager.getInstance(id)?.currentUrl).toBe(`${origin}/drag`)
+    // No saved value can be typed in the cloud yet, so there is nothing to take out of a text.
+    expect(await manager.redactBrowserSecretsAsync('chat-1', 'password hunter2 and token abc')).toBe('password hunter2 and token abc')
   })
 
   test('console and network logs read as on desktop, and a request can be read in full', async () => {
