@@ -7,8 +7,9 @@
  *    while the handler works);
  * 2. the handler answers; a 2xx JSON answer is stored with `complete` (another short transaction), any error or
  *    other status removes the row with `release`, so the client can retry;
- * 3. the same caller, key, route and request hash later gets the stored answer with `Idempotent-Replayed: true`;
- *    another route or body gets 409 `conflict` (`idempotency_key_reused`); a row still in progress gets 409
+ * 3. keys are kept per caller and organisation (`org_scope`): the same key sent to organisation A and to B is two
+ *    separate requests. Within one, the same route and request hash later gets the stored answer with
+ *    `Idempotent-Replayed: true`; another route or body gets 409 `conflict` (`idempotency_key_reused`); a row still in progress gets 409
  *    (`idempotency_in_progress`) with `Retry-After: 1`, unless its attempt started more than the takeover time ago
  *    (a crashed instance), when the request takes the row over and runs normally.
  * Rows expire after 24 hours (`idempotency.cleanup`, hourly). Routes whose answer holds a secret declare
@@ -73,8 +74,13 @@ export function keyHash(key: string): string {
   return createHash('sha256').update(key).digest('hex').slice(0, 16)
 }
 
-export interface BeginInput {
+/** Who owns a key, and the organisation it is kept in (`org:<id>` for organisation routes, '' otherwise). */
+export interface KeyOwner {
   principalKey: string
+  scope: string
+}
+
+export interface BeginInput extends KeyOwner {
   key: string
   routeId: string
   requestHash: Uint8Array
@@ -90,8 +96,7 @@ export type BeginResult =
   | { kind: 'in_progress' }
   | { kind: 'reused' }
 
-export interface CompleteInput {
-  principalKey: string
+export interface CompleteInput extends KeyOwner {
   key: string
   attemptId: string
   status: number
@@ -101,7 +106,7 @@ export interface CompleteInput {
 export interface IdempotencyStore {
   begin(input: BeginInput): Promise<BeginResult>
   complete(input: CompleteInput): Promise<void>
-  release(input: { principalKey: string; key: string; attemptId: string }): Promise<void>
+  release(input: KeyOwner & { key: string; attemptId: string }): Promise<void>
   /** Deletes rows whose 24 hours have passed; returns how many. */
   deleteExpired(): Promise<number>
 }
@@ -130,13 +135,13 @@ export class MemoryIdempotencyStore implements IdempotencyStore {
     this.ttlMs = (options.ttlSeconds ?? IDEMPOTENCY_TTL_SECONDS) * 1000
   }
 
-  private id(principal: string, key: string): string {
-    return `${principal}\u0000${key}`
+  private id(owner: KeyOwner, key: string): string {
+    return `${owner.principalKey}\u0000${owner.scope}\u0000${key}`
   }
 
   async begin(input: BeginInput): Promise<BeginResult> {
     const now = this.now()
-    const id = this.id(input.principalKey, input.key)
+    const id = this.id(input, input.key)
     const row = this.rows.get(id)
     if (!row || row.expiresAt <= now) {
       const attemptId = randomUUID()
@@ -152,15 +157,15 @@ export class MemoryIdempotencyStore implements IdempotencyStore {
   }
 
   async complete(input: CompleteInput): Promise<void> {
-    const row = this.rows.get(this.id(input.principalKey, input.key))
+    const row = this.rows.get(this.id(input, input.key))
     if (!row || row.attemptId !== input.attemptId || row.state !== 'in_progress') return
     row.state = 'done'
     row.status = input.status
     row.bodyText = input.bodyText
   }
 
-  async release(input: { principalKey: string; key: string; attemptId: string }): Promise<void> {
-    const id = this.id(input.principalKey, input.key)
+  async release(input: KeyOwner & { key: string; attemptId: string }): Promise<void> {
+    const id = this.id(input, input.key)
     const row = this.rows.get(id)
     if (row && row.attemptId === input.attemptId && row.state === 'in_progress') this.rows.delete(id)
   }
@@ -194,7 +199,7 @@ export class PostgresIdempotencyStore implements IdempotencyStore {
   }
 
   async begin(input: BeginInput): Promise<BeginResult> {
-    const { principalKey: pk, key, routeId } = input
+    const { principalKey: pk, scope, key, routeId } = input
     const hash = Buffer.from(input.requestHash)
     // A few rounds at most: a row can vanish (released, expired) or be taken over between two statements.
     for (let round = 0; round < 4; round++) {
@@ -204,17 +209,17 @@ export class PostgresIdempotencyStore implements IdempotencyStore {
         'idempotency',
         async (tx) => {
           const inserted = await tx.sql`
-            insert into idempotency_keys (principal_key, key, route_id, request_hash, state, attempt_id, attempt_started_at, created_at, expires_at)
-            values (${pk}, ${key}, ${routeId}, ${hash}, 'in_progress', ${attemptId}, ${now}, ${now}, ${new Date(now.getTime() + this.ttlMs)})
-            on conflict (principal_key, key) do nothing`
+            insert into idempotency_keys (principal_key, org_scope, key, route_id, request_hash, state, attempt_id, attempt_started_at, created_at, expires_at)
+            values (${pk}, ${scope}, ${key}, ${routeId}, ${hash}, 'in_progress', ${attemptId}, ${now}, ${now}, ${new Date(now.getTime() + this.ttlMs)})
+            on conflict (principal_key, org_scope, key) do nothing`
           if ((inserted.count ?? 0) === 1) return { result: { kind: 'started', attemptId, tookOver: false } as BeginResult }
           const rows = (await tx.sql`
             select route_id, request_hash, state, attempt_id, attempt_started_at, response_status, response_body::text as body_text, expires_at
-            from idempotency_keys where principal_key = ${pk} and key = ${key}`) as KeyRow[]
+            from idempotency_keys where principal_key = ${pk} and org_scope = ${scope} and key = ${key}`) as KeyRow[]
           const row = rows[0]
           if (!row) return { retry: true }
           if (row.expires_at.getTime() <= now.getTime()) {
-            await tx.sql`delete from idempotency_keys where principal_key = ${pk} and key = ${key} and expires_at <= ${now}`
+            await tx.sql`delete from idempotency_keys where principal_key = ${pk} and org_scope = ${scope} and key = ${key} and expires_at <= ${now}`
             return { retry: true }
           }
           if (row.route_id !== routeId || !sameBytes(new Uint8Array(row.request_hash), input.requestHash)) return { result: { kind: 'reused' } as BeginResult }
@@ -222,7 +227,7 @@ export class PostgresIdempotencyStore implements IdempotencyStore {
           if (now.getTime() - row.attempt_started_at.getTime() < input.takeoverSeconds * 1000) return { result: { kind: 'in_progress' } as BeginResult }
           const taken = await tx.sql`
             update idempotency_keys set attempt_id = ${attemptId}, attempt_started_at = ${now}
-            where principal_key = ${pk} and key = ${key} and state = 'in_progress' and attempt_id = ${row.attempt_id}`
+            where principal_key = ${pk} and org_scope = ${scope} and key = ${key} and state = 'in_progress' and attempt_id = ${row.attempt_id}`
           if ((taken.count ?? 0) === 1) return { result: { kind: 'started', attemptId, tookOver: true } as BeginResult }
           return { retry: true }
         },
@@ -234,25 +239,25 @@ export class PostgresIdempotencyStore implements IdempotencyStore {
   }
 
   async complete(input: CompleteInput): Promise<void> {
-    const { principalKey: pk, key, attemptId, status, bodyText } = input
+    const { principalKey: pk, scope, key, attemptId, status, bodyText } = input
     await this.db.system(
       'idempotency',
       async (tx) => {
         await tx.sql`
           update idempotency_keys set state = 'done', response_status = ${status}, response_body = ${bodyText}::text::json
-          where principal_key = ${pk} and key = ${key} and attempt_id = ${attemptId} and state = 'in_progress'`
+          where principal_key = ${pk} and org_scope = ${scope} and key = ${key} and attempt_id = ${attemptId} and state = 'in_progress'`
         return null
       },
       { name: 'idempotency.complete' },
     )
   }
 
-  async release(input: { principalKey: string; key: string; attemptId: string }): Promise<void> {
-    const { principalKey: pk, key, attemptId } = input
+  async release(input: KeyOwner & { key: string; attemptId: string }): Promise<void> {
+    const { principalKey: pk, scope, key, attemptId } = input
     await this.db.system(
       'idempotency',
       async (tx) => {
-        await tx.sql`delete from idempotency_keys where principal_key = ${pk} and key = ${key} and attempt_id = ${attemptId} and state = 'in_progress'`
+        await tx.sql`delete from idempotency_keys where principal_key = ${pk} and org_scope = ${scope} and key = ${key} and attempt_id = ${attemptId} and state = 'in_progress'`
         return null
       },
       { name: 'idempotency.release' },
@@ -288,6 +293,13 @@ export function idempotencyKeyOf(route: AnyRouteDef, ctx: RequestContext): { key
   const owner = principalKey(ctx.principal)
   if (!owner) throw new ApiError('bad_request', 'An Idempotency-Key needs a signed-in caller.')
   return { key: value, principalKey: owner }
+}
+
+/** The organisation a key is kept in: `org:<orgId>` for an organisation route, '' for any other. */
+export function keyScope(route: AnyRouteDef, params: unknown): string {
+  if (route.scope !== 'org') return ''
+  const orgId = (params as { orgId?: unknown } | undefined)?.orgId
+  return typeof orgId === 'string' ? `org:${orgId}` : ''
 }
 
 /** The takeover time of a route: 60 s, or its own time limit plus 5 s when that is longer. */

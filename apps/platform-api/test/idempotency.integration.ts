@@ -35,8 +35,9 @@ function instance(world = itemsWorld()) {
 }
 
 async function rows(key: string) {
-  return (await t.admin`select principal_key, key, route_id, state, response_status, response_body::text as body from idempotency_keys where key = ${key} order by principal_key`) as Array<{
+  return (await t.admin`select principal_key, org_scope, key, route_id, state, response_status, response_body::text as body from idempotency_keys where key = ${key} order by principal_key, org_scope`) as Array<{
     principal_key: string
+    org_scope: string
     key: string
     route_id: string
     state: string
@@ -77,14 +78,20 @@ describe('Idempotency-Key with PostgreSQL', () => {
     expect(app.deps.metrics.idempotencyReplays.get({ route: 'items.create' })).toBe(1)
   })
 
-  test('organisation A then B with one key: B gets no replay of A, and two separate creations happen with two keys', async () => {
+  test('one key and body on organisation A then B: two separate creations, B never gets A\'s answer', async () => {
     const { world, create } = instance()
-    const a = (await (await create(ORG_A, { name: 'same' }, { key: 'pg-2' })).json()) as { orgId: string; id: string }
-    const b = await create(ORG_B, { name: 'same' }, { key: 'pg-2' })
-    expect(b.status).toBe(409)
-    expect(await reason(b)).toBe('idempotency_key_reused')
-    const b2 = (await (await create(ORG_B, { name: 'same' }, { key: 'pg-2b' })).json()) as { orgId: string; id: string }
-    expect([a.orgId, b2.orgId]).toEqual([ORG_A, ORG_B])
+    const aRes = await create(ORG_A, { name: 'same' }, { key: 'pg-2' })
+    const bRes = await create(ORG_B, { name: 'same' }, { key: 'pg-2' })
+    expect([aRes.status, bRes.status]).toEqual([201, 201])
+    expect(bRes.headers.get('idempotent-replayed')).toBeNull()
+    const a = (await aRes.json()) as { orgId: string; id: string }
+    const b = (await bRes.json()) as { orgId: string; id: string }
+    expect([a.orgId, b.orgId]).toEqual([ORG_A, ORG_B])
+    expect(a.id).not.toBe(b.id)
+    expect(world.created).toHaveLength(2)
+    expect((await rows('pg-2')).map((r) => r.org_scope).sort()).toEqual([`org:${ORG_A}`, `org:${ORG_B}`].sort())
+    // Each replays its own answer.
+    expect(((await (await create(ORG_B, { name: 'same' }, { key: 'pg-2' })).json()) as { id: string }).id).toBe(b.id)
     expect(world.created).toHaveLength(2)
   })
 
@@ -166,6 +173,7 @@ describe('Idempotency-Key with PostgreSQL', () => {
     const store = new PostgresIdempotencyStore(t.db, { now: () => clock.now })
     const crashed = await store.begin({
       principalKey: `user:${ALICE}`,
+      scope: `org:${ORG_A}`,
       key: 'pg-9',
       routeId: 'items.create',
       requestHash: requestHash('items.create', { params: { orgId: ORG_A }, query: undefined, body: { name: 'n', tags: [] } }),
@@ -181,8 +189,8 @@ describe('Idempotency-Key with PostgreSQL', () => {
     expect(world.created).toHaveLength(1)
     expect(app.logs().some((l) => l.event === 'idempotency_taken_over')).toBe(true)
     // The crashed attempt can neither store nor remove the row any more.
-    await store.complete({ principalKey: `user:${ALICE}`, key: 'pg-9', attemptId: (crashed as { attemptId: string }).attemptId, status: 201, bodyText: '{"stale":true}' })
-    await store.release({ principalKey: `user:${ALICE}`, key: 'pg-9', attemptId: (crashed as { attemptId: string }).attemptId })
+    await store.complete({ principalKey: `user:${ALICE}`, scope: `org:${ORG_A}`, key: 'pg-9', attemptId: (crashed as { attemptId: string }).attemptId, status: 201, bodyText: '{"stale":true}' })
+    await store.release({ principalKey: `user:${ALICE}`, scope: `org:${ORG_A}`, key: 'pg-9', attemptId: (crashed as { attemptId: string }).attemptId })
     const stored = await rows('pg-9')
     expect(stored[0]?.state).toBe('done')
     expect(stored[0]?.body).not.toContain('stale')

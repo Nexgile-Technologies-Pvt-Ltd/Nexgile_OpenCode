@@ -39,7 +39,7 @@ import { authenticateMiddleware, principalSatisfies } from './middleware/authent
 import { bodyLimitMiddleware, cappedBodyStream, readBodyCapped, routeBodyLimit } from './middleware/body-limit.ts'
 import { contentTypeMiddleware, mediaType } from './middleware/content-type.ts'
 import { csrfMiddleware } from './middleware/csrf.ts'
-import { idempotencyKeyOf, keyHash, REPLAYED_HEADER, requestHash, takeoverSeconds, type BeginResult } from './middleware/idempotency.ts'
+import { idempotencyKeyOf, keyHash, keyScope, REPLAYED_HEADER, requestHash, takeoverSeconds, type BeginResult } from './middleware/idempotency.ts'
 import { originMiddleware } from './middleware/origin.ts'
 import { RATE_LIMIT_KEYS, rateLimitMiddleware, type RateLimitRule } from './middleware/rate-limit.ts'
 
@@ -501,8 +501,9 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
       throw new ApiError('unauthenticated', undefined, { headers: route.auth === 'public' ? {} : { 'WWW-Authenticate': 'Bearer' } })
     }
     // The header is checked (400) before any work; the stored answer is looked up after authorization.
-    const idem = idempotencyKeyOf(route, ctx)
+    const header = idempotencyKeyOf(route, ctx)
     const input = await readInput(c, route, limit)
+    const idem = header ? { ...header, scope: keyScope(route, input.params) } : undefined
     const audit = (outcome: AuditEvent['outcome'], status: number) =>
       action
         ? recordAudit(

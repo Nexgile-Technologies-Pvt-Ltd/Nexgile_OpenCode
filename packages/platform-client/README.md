@@ -95,11 +95,12 @@ checks the structural part again at startup.
 
 A create endpoint a client may retry accepts `Idempotency-Key` (1 to 255 visible ASCII characters) when its route
 declares `idempotency: 'supported'`. The server (`apps/platform-api/src/http/middleware/idempotency.ts`, table
-`idempotency_keys`) keys it by caller (`user:<id>`, `token:<id>`, `runner:<instance id>`) and checks a SHA-256 of the
-route id, path parameters, query and body:
+`idempotency_keys`) keys it by caller (`user:<id>`, `token:<id>`, `runner:<instance id>`) and organisation of the path,
+and checks a SHA-256 of the route id, path parameters, query and body:
 
 - same key and request: the stored first answer, byte for byte, with `Idempotent-Replayed: true`;
-- same key, another body, route or organisation: 409 `conflict`, `reason: 'idempotency_key_reused'`;
+- same key in another organisation: a separate request (one key sent to organisations A and B makes two creations);
+- same key, another body or route in the same organisation: 409 `conflict`, `reason: 'idempotency_key_reused'`;
 - same key still being handled: 409 `conflict`, `reason: 'idempotency_in_progress'`, `Retry-After: 1` (an attempt
   older than 60 s, a crashed instance, is taken over);
 - only 2xx answers are stored, so after a 5xx the same key can be retried; keys expire after 24 hours;

@@ -78,7 +78,8 @@ The base tables:
   matches null, so no `nexgile_app` query ever reads a platform row. Platform rows are read through `Db.system()`.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
-  only `Db.system('idempotency')` reaches it, and every statement on it names `principal_key`.
+  only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
+  (`principal_key`, `org_scope`, `key`).
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

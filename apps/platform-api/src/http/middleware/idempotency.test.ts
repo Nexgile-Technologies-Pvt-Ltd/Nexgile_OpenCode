@@ -12,6 +12,7 @@ import {
   canonicalJson,
   IDEMPOTENCY_TAKEOVER_SECONDS,
   keyHash,
+  keyScope,
   MemoryIdempotencyStore,
   principalKey,
   requestHash,
@@ -66,6 +67,12 @@ describe('helpers', () => {
     expect(keyHash('order-42')).not.toContain('order')
   })
 
+  test('keys are kept per organisation on organisation routes, and in one space elsewhere', () => {
+    expect(keyScope(IDEMPOTENCY_ROUTES['items.create'], { orgId: ORG_A })).toBe(`org:${ORG_A}`)
+    expect(keyScope(IDEMPOTENCY_ROUTES['waitlist.join'], undefined)).toBe('')
+    expect(keyScope(IDEMPOTENCY_ROUTES['secrets.create'], { orgId: ORG_A })).toBe('')
+  })
+
   test('the takeover time is 60 s, or the route time limit plus 5 s when longer', () => {
     expect(takeoverSeconds(IDEMPOTENCY_ROUTES['items.create'], 30_000)).toBe(IDEMPOTENCY_TAKEOVER_SECONDS)
     expect(takeoverSeconds(IDEMPOTENCY_ROUTES['items.create'], 120_000)).toBe(125)
@@ -83,8 +90,8 @@ describe('helpers', () => {
     expect(without[0]!.sql).toMatch(/^delete from idempotency_keys where expires_at <= \$\{now\}$/)
     // The statements that read or change one row name it in their WHERE clause (or in the inserted row).
     for (const s of statements.filter((x) => x !== without[0])) {
-      if (s.sql.startsWith('insert')) expect(s.sql).toMatch(/^insert into idempotency_keys \(principal_key, key,/)
-      else expect(s.sql).toMatch(/ where principal_key = \$\{pk\} and key = \$\{key\}/)
+      if (s.sql.startsWith('insert')) expect(s.sql).toMatch(/^insert into idempotency_keys \(principal_key, org_scope, key,/)
+      else expect(s.sql).toMatch(/ where principal_key = \$\{pk\} and org_scope = \$\{scope\} and key = \$\{key\}/)
     }
   })
 })
@@ -135,17 +142,22 @@ describe('Idempotency-Key through the binder (memory store)', () => {
     expect(t.deps.metrics.idempotencyConflicts.get({ route: 'items.clear', reason: 'idempotency_key_reused' })).toBe(1)
   })
 
-  test("one key on organisation A then B makes two creations, and B never gets A's answer", async () => {
+  test("one key and body on organisation A then B makes two creations, and B never gets A's answer", async () => {
     const { world, create } = setup()
-    const a = (await (await create(ORG_A, { name: 'same' }, { key: 'k-3' })).json()) as { orgId: string }
+    const aRes = await create(ORG_A, { name: 'same' }, { key: 'k-3' })
     const bRes = await create(ORG_B, { name: 'same' }, { key: 'k-3' })
-    // Same caller and key, another path: the request hash differs, so this is a reuse of the key, not a replay.
-    expect(bRes.status).toBe(409)
-    expect(await errorOf(bRes)).toMatchObject({ reason: 'idempotency_key_reused' })
-    const b = (await (await create(ORG_B, { name: 'same' }, { key: 'k-3b' })).json()) as { orgId: string }
-    expect(a.orgId).toBe(ORG_A)
-    expect(b.orgId).toBe(ORG_B)
+    expect([aRes.status, bRes.status]).toEqual([201, 201])
+    expect(bRes.headers.get('idempotent-replayed')).toBeNull()
+    const a = (await aRes.json()) as { orgId: string; id: string }
+    const b = (await bRes.json()) as { orgId: string; id: string }
+    expect([a.orgId, b.orgId]).toEqual([ORG_A, ORG_B])
+    expect(a.id).not.toBe(b.id)
     expect(world.created.map((c) => c.orgId)).toEqual([ORG_A, ORG_B])
+    // Each organisation then replays its own answer.
+    const againA = (await (await create(ORG_A, { name: 'same' }, { key: 'k-3' })).json()) as { id: string }
+    const againB = (await (await create(ORG_B, { name: 'same' }, { key: 'k-3' })).json()) as { id: string }
+    expect([againA.id, againB.id]).toEqual([a.id, b.id])
+    expect(world.created).toHaveLength(2)
   })
 
   test('keys belong to their caller: another person with the same key and body creates their own', async () => {
@@ -244,7 +256,7 @@ describe('Idempotency-Key through the binder (memory store)', () => {
   test('an in-progress row older than 60 s (a crashed instance, fake clock) is taken over and answered normally', async () => {
     const { t, store, world, clock, create } = setup()
     // The crashed attempt: its row was inserted, then the instance died before storing or releasing.
-    const crashed = await store.begin({ principalKey: `user:${ALICE}`, key: 'k-10', routeId: 'items.create', requestHash: requestHash('items.create', { params: { orgId: ORG_A }, query: undefined, body: { name: 'n', tags: [] } }), takeoverSeconds: 60 })
+    const crashed = await store.begin({ principalKey: `user:${ALICE}`, scope: `org:${ORG_A}`, key: 'k-10', routeId: 'items.create', requestHash: requestHash('items.create', { params: { orgId: ORG_A }, query: undefined, body: { name: 'n', tags: [] } }), takeoverSeconds: 60 })
     expect(crashed.kind).toBe('started')
     clock.advance(59_000)
     expect((await create(ORG_A, { name: 'n' }, { key: 'k-10' })).status).toBe(409)
@@ -254,7 +266,7 @@ describe('Idempotency-Key through the binder (memory store)', () => {
     expect(world.created).toHaveLength(1)
     expect(t.logs().some((l) => l.event === 'idempotency_taken_over')).toBe(true)
     // The crashed attempt can no longer store or release the row.
-    await store.release({ principalKey: `user:${ALICE}`, key: 'k-10', attemptId: (crashed as { attemptId: string }).attemptId })
+    await store.release({ principalKey: `user:${ALICE}`, scope: `org:${ORG_A}`, key: 'k-10', attemptId: (crashed as { attemptId: string }).attemptId })
     expect((await create(ORG_A, { name: 'n' }, { key: 'k-10' })).headers.get('idempotent-replayed')).toBe('true')
   })
 

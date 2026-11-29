@@ -186,12 +186,14 @@ with the input and the answer typed from the same schemas.
 
 A create route a client may retry (workspaces, tasks, work items, exports and similar) declares
 `idempotency: 'supported'` and accepts an `Idempotency-Key` header of 1 to 255 visible ASCII characters
-(`src/http/middleware/idempotency.ts`, table `idempotency_keys` of `packages/db/migrations/0002_idempotency.sql`):
+(`src/http/middleware/idempotency.ts`, table `idempotency_keys` of `packages/db/migrations/0002_idempotency.sql` and
+`0003_idempotency_org_scope.sql`):
 
-- the key belongs to the caller (`user:<id>`, `token:<id>`, `runner:<instance id>`); an anonymous request with the
-  header answers 400;
-- the request hash is SHA-256 of the route id, path parameters, query and body, so the same key with another body,
-  route or organisation answers 409 `conflict` with `details.reason: 'idempotency_key_reused'`;
+- the key belongs to the caller (`user:<id>`, `token:<id>`, `runner:<instance id>`) and to the organisation of the
+  path (`org_scope` is `org:<orgId>` for an org route, empty otherwise), so one key sent to organisation A and then to
+  organisation B makes two separate creations; an anonymous request with the header answers 400;
+- the request hash is SHA-256 of the route id, path parameters, query and body, so the same key with another body or
+  route in the same organisation answers 409 `conflict` with `details.reason: 'idempotency_key_reused'`;
 - the step runs after `authz`, so a replay answers only a caller who still has access (a removed member gets 404);
 - the first request inserts an `in_progress` row in its own short transaction and stores the answer in another, so
   no lock is held while the handler works; a repeat while it runs answers 409 (`idempotency_in_progress`) with
