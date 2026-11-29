@@ -16,6 +16,7 @@
  */
 import { createPrivateKey, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { resolve as resolvePath } from 'node:path'
 import { z } from 'zod'
 import { kekIdOf } from './modules/keys/kek-id.ts'
 
@@ -111,16 +112,18 @@ export interface PlatformConfig {
 
 /**
  * Runner providers (PLT-07 step 3, docs/cloud/workspaces-and-runners.md). `fake` keeps runners in memory (tests, and
- * development without Docker); the Docker provider (M2) and the production providers (D2) add their names here.
+ * development without Docker); `docker` runs them on the local Docker daemon (development and test only); the
+ * production providers (OPS-11, D2) add their names here.
  */
-export const RUNNER_PROVIDERS = ['fake'] as const
+export const RUNNER_PROVIDERS = ['fake', 'docker'] as const
 export type RunnerProviderKind = (typeof RUNNER_PROVIDERS)[number]
 
 /** Workspaces and runners (PLT-07 step 5). */
 export interface RunnersConfig {
   /**
-   * RUNNER_PROVIDER: who runs the runners. `fake` by default in development and test; null in staging and production
-   * until one is set (the workspace routes then answer 503 `unavailable` with `runner_provider_not_configured`).
+   * RUNNER_PROVIDER: who runs the runners. `docker` by default in development, `fake` in test; null in staging and
+   * production until one is set (the workspace routes then answer 503 `unavailable` with
+   * `runner_provider_not_configured`). `fake` and `docker` are refused in staging and production.
    */
   provider: RunnerProviderKind | null
   /** RUNNER_IMAGE: the runner image when the `runner_image` platform setting is absent (default `nexgile/cloud-runner:dev`). */
@@ -139,6 +142,36 @@ export interface RunnersConfig {
   maxRunning: number
   /** WORKSPACE_VOLUME_RETENTION_DAYS: a deleted workspace's volume is kept this long, then deleted; default 7. */
   volumeRetentionDays: number
+  /** RUNNER_OTLP_ENDPOINT: the collector runners send telemetry to (RUN-12, `NEXGILE_RUNNER_OTLP_ENDPOINT`); unset by default. */
+  otlpEndpoint: string | null
+  /**
+   * RUNNER_EGRESS_PRIVATE_ALLOW: staging only, comma-separated `host:port` of OPS-08's fake model, passed as
+   * `NEXGILE_EGRESS_PRIVATE_ALLOW` to the test organisations' runners only (RUN-09 step 3); refused in production.
+   */
+  egressPrivateAllow: string[]
+  /** The Docker provider's settings (`RUNNER_DOCKER_*`). */
+  docker: DockerRunnerConfig
+}
+
+/** The Docker provider (PLT-07 step 4): development and test only. */
+export interface DockerRunnerConfig {
+  /** RUNNER_DOCKER_NETWORK: the network runners join (created when missing); default `nexgile-runners`. */
+  network: string
+  /**
+   * RUNNER_DOCKER_PLATFORM_URL: platform-api's internal listener as a runner container reaches it (`NEXGILE_PLATFORM_URL`);
+   * default `http://host.docker.internal:<PLATFORM_INTERNAL_PORT>` (`http://host.docker.internal:8081`).
+   */
+  platformUrl: string
+  /**
+   * RUNNER_DOCKER_BOOTSTRAP_DIR: where the bootstrap token files are written before a runner starts (mode 0700);
+   * default `.data/runner-bootstrap` under the folder platform-api runs from. An absolute path.
+   */
+  bootstrapDir: string
+  /**
+   * RUNNER_DOCKER_DEV_GH_CA_FILE: development only, the fake GitHub's public certificate for RUN-03's `gh` wrapper
+   * (default `../../infra/.data/fake-github/tls/cert.pem` from the folder platform-api runs from). An absolute path.
+   */
+  devGhCaFile: string
 }
 
 /** The audit log and activity feed (PLT-10). */
@@ -398,6 +431,12 @@ const EnvSchema = z.object({
   PLATFORM_DEFAULT_MAX_WORKSPACES: int(1, 100_000).default(20),
   PLATFORM_DEFAULT_MAX_RUNNING: int(1, 100_000).default(3),
   WORKSPACE_VOLUME_RETENTION_DAYS: int(0, 3650).default(7),
+  RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
+  RUNNER_EGRESS_PRIVATE_ALLOW: z.string().max(2048).optional(),
+  RUNNER_DOCKER_NETWORK: z.string().max(200).default('nexgile-runners'),
+  RUNNER_DOCKER_PLATFORM_URL: z.string().max(2048).optional(),
+  RUNNER_DOCKER_BOOTSTRAP_DIR: z.string().max(4096).default('.data/runner-bootstrap'),
+  RUNNER_DOCKER_DEV_GH_CA_FILE: z.string().max(4096).default('../../infra/.data/fake-github/tls/cert.pem'),
 })
 
 /**
@@ -406,20 +445,73 @@ const EnvSchema = z.object({
  */
 export const RUNNER_IMAGE_REFERENCE = /^[a-z0-9]+(?:[._-][a-z0-9]+)*(?::\d{1,5})?(?:\/[a-z0-9]+(?:[._-][a-z0-9]+)*)*(?::[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?(?:@sha256:[a-f0-9]{64})?$/
 
-/** The runner section (PLT-07 step 5). */
-function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: string[]): RunnersConfig {
-  let provider: RunnerProviderKind | null = strict ? null : 'fake'
+/** A Docker network name, as `docker network create` accepts it. */
+const DOCKER_NETWORK_NAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/
+/** `host:port` (a DNS name or IPv4 address, port 1–65535). */
+const HOST_PORT = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*:(\d{1,5})$/
+
+/** The runner section (PLT-07 step 5); relative Docker paths resolve against `cwd`, the folder platform-api runs from. */
+function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: string[], cwd: string): RunnersConfig {
+  let provider: RunnerProviderKind | null = strict ? null : e.NEXGILE_ENV === 'test' ? 'fake' : 'docker'
   if (e.RUNNER_PROVIDER !== undefined) {
     const name = e.RUNNER_PROVIDER.trim()
     if (!(RUNNER_PROVIDERS as readonly string[]).includes(name)) {
       problems.push(`RUNNER_PROVIDER: "${name.slice(0, 40)}" is not a runner provider (one of ${RUNNER_PROVIDERS.join(', ')}; see docs/cloud/workspaces-and-runners.md)`)
     } else if (strict && name === 'fake') {
       problems.push(`RUNNER_PROVIDER: fake runs no runner and is not allowed in ${e.NEXGILE_ENV}`)
+    } else if (strict && name === 'docker') {
+      problems.push(`RUNNER_PROVIDER: docker is for development and test only (no TLS to the runner, a bootstrap file on the host) and is not allowed in ${e.NEXGILE_ENV}; OPS-11's provider runs staging and production`)
     } else provider = name as RunnerProviderKind
   }
   const image = e.RUNNER_IMAGE.trim()
   if (!RUNNER_IMAGE_REFERENCE.test(image)) problems.push('RUNNER_IMAGE: must be an image reference such as nexgile/cloud-runner:dev or registry.example.com/runner@sha256:<digest>')
   else if (strict && provider !== null && !image.includes('@sha256:')) problems.push(`RUNNER_IMAGE: must be pinned by digest (…@sha256:<64 hex>) in ${e.NEXGILE_ENV}`)
+
+  let otlpEndpoint: string | null = null
+  if (e.RUNNER_OTLP_ENDPOINT !== undefined) {
+    try {
+      const url = new URL(e.RUNNER_OTLP_ENDPOINT.trim())
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') problems.push('RUNNER_OTLP_ENDPOINT: must be an http or https URL')
+      else if (url.username || url.password) problems.push('RUNNER_OTLP_ENDPOINT: must not contain a user name or password')
+      else otlpEndpoint = url.href.replace(/\/+$/, '')
+    } catch {
+      problems.push('RUNNER_OTLP_ENDPOINT: not a valid URL')
+    }
+  }
+
+  const egressPrivateAllow = (e.RUNNER_EGRESS_PRIVATE_ALLOW ?? '')
+    .split(',')
+    .map((x) => x.trim().toLowerCase())
+    .filter((x) => x.length > 0)
+  if (egressPrivateAllow.length > 0 && e.NEXGILE_ENV === 'production') problems.push('RUNNER_EGRESS_PRIVATE_ALLOW: not allowed in production (it exempts private addresses from the egress check, RUN-09)')
+  for (const entry of egressPrivateAllow) {
+    const port = HOST_PORT.exec(entry)?.[1]
+    if (!port || Number(port) < 1 || Number(port) > 65535) problems.push(`RUNNER_EGRESS_PRIVATE_ALLOW: "${entry.slice(0, 80)}" is not host:port`)
+  }
+
+  const network = e.RUNNER_DOCKER_NETWORK.trim()
+  if (!DOCKER_NETWORK_NAME.test(network)) problems.push('RUNNER_DOCKER_NETWORK: must be a Docker network name (letters, digits, "_", "." and "-", starting with a letter or digit)')
+  let platformUrl = `http://host.docker.internal:${e.PLATFORM_INTERNAL_PORT}`
+  if (e.RUNNER_DOCKER_PLATFORM_URL !== undefined) {
+    try {
+      const url = new URL(e.RUNNER_DOCKER_PLATFORM_URL.trim())
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') problems.push('RUNNER_DOCKER_PLATFORM_URL: must be an http or https URL')
+      else if (url.username || url.password || url.search || url.hash) problems.push('RUNNER_DOCKER_PLATFORM_URL: must not contain a user name, password, query or fragment')
+      else platformUrl = url.href.replace(/\/+$/, '')
+    } catch {
+      problems.push('RUNNER_DOCKER_PLATFORM_URL: not a valid URL')
+    }
+  }
+
+  const dockerPath = (name: 'RUNNER_DOCKER_BOOTSTRAP_DIR' | 'RUNNER_DOCKER_DEV_GH_CA_FILE'): string => {
+    const value = resolvePath(cwd, e[name].trim())
+    // `docker --mount` reads its value as comma-separated fields.
+    if (value.includes(',')) problems.push(`${name}: must not contain a comma (Docker's --mount cannot take it)`)
+    return value
+  }
+  const bootstrapDir = dockerPath('RUNNER_DOCKER_BOOTSTRAP_DIR')
+  const devGhCaFile = dockerPath('RUNNER_DOCKER_DEV_GH_CA_FILE')
+
   return {
     provider,
     image,
@@ -430,6 +522,14 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
     maxWorkspaces: e.PLATFORM_DEFAULT_MAX_WORKSPACES,
     maxRunning: e.PLATFORM_DEFAULT_MAX_RUNNING,
     volumeRetentionDays: e.WORKSPACE_VOLUME_RETENTION_DAYS,
+    otlpEndpoint,
+    egressPrivateAllow,
+    docker: {
+      network,
+      platformUrl,
+      bootstrapDir,
+      devGhCaFile,
+    },
   }
 }
 
@@ -769,7 +869,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const identity = parseIdentity(e, problems)
   const keys = parseKeys(e, problems)
   const github = parseGitHub(e, strict, problems)
-  const runners = parseRunners(e, strict, problems)
+  const runners = parseRunners(e, strict, problems, process.cwd())
 
   if (problems.length > 0) throw new ConfigError(problems)
 
@@ -877,6 +977,11 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     default_max_workspaces: config.runners.maxWorkspaces,
     default_max_running: config.runners.maxRunning,
     workspace_volume_retention_days: config.runners.volumeRetentionDays,
+    runner_otlp_endpoint_set: config.runners.otlpEndpoint !== null,
+    runner_egress_private_allow: config.runners.egressPrivateAllow,
+    ...(config.runners.provider === 'docker'
+      ? { runner_docker_network: config.runners.docker.network, runner_docker_platform_url: config.runners.docker.platformUrl, runner_docker_bootstrap_dir: config.runners.docker.bootstrapDir }
+      : {}),
   }
 }
 

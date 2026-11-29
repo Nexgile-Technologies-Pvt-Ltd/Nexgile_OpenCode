@@ -5,7 +5,9 @@
  * For later issues:
  * - `ensureRunning(orgId, workspaceId, reason)` (PLT-08's gateway, PLT-15): the endpoint of a running runner,
  *   starting a stopped workspace first; rejects with `WorkspaceUnavailableError` (`workspace_unavailable`);
- * - `RunnerProvider`, `RunnerSpec`, `RunnerSecuritySpec` (provider.ts), `provider-contract.ts`, `FakeRunnerProvider`;
+ * - `RunnerProvider`, `RunnerSpec`, `RunnerSecuritySpec` (provider.ts), `provider-contract.ts`, `FakeRunnerProvider`,
+ *   `DockerRunnerProvider` and its `registerDockerEgress` seam (RUN-09, providers/docker.ts);
+ * - `registerRunnerEgressHosts` and `registerWorkspaceEgressHosts` (env.ts; SAG-09, PLT-06);
  * - `registerRunnerReadinessCheck` (readiness.ts; PLT-15 adds `registered`);
  * - the tables of migration 0011 (PLT-11 meters `runner_instances`).
  *
@@ -20,6 +22,7 @@ import type { Logger } from '../../observability/logger.ts'
 import type { HttpMetrics } from '../../observability/metrics.ts'
 import type { KeyServices } from '../keys/index.ts'
 import type { RunnerEndpoint, RunnerProvider } from './provider.ts'
+import { DockerRunnerProvider } from './providers/docker.ts'
 import { FakeRunnerProvider } from './providers/fake.ts'
 import { defaultReadinessChecks, type ReadinessChecks } from './readiness.ts'
 import { RECONCILE_JOB, Reconciler, type RunnerMetrics } from './reconciler.ts'
@@ -99,10 +102,22 @@ export interface RunnerServices {
 /** How often `ensureRunning` reads the workspace while it waits. */
 export const ENSURE_RUNNING_POLL_MS = 500
 
-export function providerFor(config: PlatformConfig): RunnerProvider | null {
+export function providerFor(config: PlatformConfig, logger?: Logger): RunnerProvider | null {
   switch (config.runners.provider) {
     case 'fake':
       return new FakeRunnerProvider({ runnerPlatformUrl: `http://${config.internalHost}:${config.internalPort}` })
+    case 'docker': {
+      const d = config.runners.docker
+      // On Docker Engine for Linux, host.docker.internal is the bridge gateway, not 127.0.0.1 (PLT-07 step 4).
+      if (process.platform === 'linux' && /^(127\.|localhost$|::1$)/.test(config.internalHost) && /\/\/host\.docker\.internal[:/]/.test(`${d.platformUrl}/`)) {
+        logger?.warn('Runner containers cannot reach the internal listener on 127.0.0.1 on Linux: set PLATFORM_INTERNAL_HOST to the bridge gateway (RUNNER_DOCKER_PLATFORM_URL in docs/cloud/platform-api.md)', {
+          event: 'runner_docker_internal_host_loopback',
+          internal_host: config.internalHost,
+          runner_platform_url: d.platformUrl,
+        })
+      }
+      return new DockerRunnerProvider({ env: config.env, network: d.network, platformUrl: d.platformUrl, bootstrapDir: d.bootstrapDir, devGhCaFile: d.devGhCaFile, ...(logger ? { logger } : {}) })
+    }
     case null:
       return null
   }
@@ -111,7 +126,7 @@ export function providerFor(config: PlatformConfig): RunnerProvider | null {
 export function createRunnerServices(options: RunnerServicesOptions): RunnerServices {
   const { config, db, logger } = options
   const now = options.now ?? Date.now
-  const provider = options.provider !== undefined ? options.provider : providerFor(config)
+  const provider = options.provider !== undefined ? options.provider : providerFor(config, logger)
   const readiness = options.readiness ?? defaultReadinessChecks
   const queue = createJobQueue(db)
   const reconciler = provider

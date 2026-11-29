@@ -89,3 +89,6 @@ benchmark-out/
 # Local cloud stack (OPS-01): data, logs, generated development secrets
 infra/.data/
 infra/.env.local
+
+# platform-api's local data (PLT-07: the Docker provider's runner bootstrap files)
+apps/platform-api/.data/

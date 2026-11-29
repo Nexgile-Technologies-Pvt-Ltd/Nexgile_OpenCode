@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { checkDatabaseTls, ConfigError, loadConfig as load, redactedConfig, TEST_DUMMY_DATABASE_URL, TEST_MASTER_KEY } from './config.ts'
 
 /** Database URLs that pass in every environment, so the tests below see only their own problems. */
@@ -495,10 +495,10 @@ describe('runner settings (PLT-07)', () => {
   const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }
   const digest = `registry.example.com/nexgile/cloud-runner@sha256:${'a'.repeat(64)}`
 
-  test('defaults: the fake provider in development and test, none in staging and production; the documented limits', () => {
+  test('defaults: Docker in development, the fake in test, none in staging and production; the documented limits', () => {
     const c = loadConfig()
     expect(c.runners).toEqual({
-      provider: 'fake',
+      provider: 'docker',
       image: 'nexgile/cloud-runner:dev',
       startTimeoutSeconds: 120,
       stopGraceSeconds: 60,
@@ -507,11 +507,80 @@ describe('runner settings (PLT-07)', () => {
       maxWorkspaces: 20,
       maxRunning: 3,
       volumeRetentionDays: 7,
+      otlpEndpoint: null,
+      egressPrivateAllow: [],
+      docker: {
+        network: 'nexgile-runners',
+        platformUrl: 'http://host.docker.internal:8081',
+        bootstrapDir: resolve(process.cwd(), '.data/runner-bootstrap'),
+        devGhCaFile: resolve(process.cwd(), '../../infra/.data/fake-github/tls/cert.pem'),
+      },
     })
     expect(loadConfig({ NEXGILE_ENV: 'test' }).runners.provider).toBe('fake')
     expect(loadConfig(prod).runners.provider).toBeNull()
     expect(loadConfig({ ...prod, NEXGILE_ENV: 'staging' }).runners.provider).toBeNull()
-    expect(redactedConfig(c)).toMatchObject({ runner_provider: 'fake', runner_image: 'nexgile/cloud-runner:dev', default_max_workspaces: 20, default_max_running: 3, workspace_volume_retention_days: 7 })
+    expect(redactedConfig(c)).toMatchObject({
+      runner_provider: 'docker',
+      runner_image: 'nexgile/cloud-runner:dev',
+      default_max_workspaces: 20,
+      default_max_running: 3,
+      workspace_volume_retention_days: 7,
+      runner_otlp_endpoint_set: false,
+      runner_egress_private_allow: [],
+      runner_docker_network: 'nexgile-runners',
+      runner_docker_platform_url: 'http://host.docker.internal:8081',
+    })
+    // OPS-01's host mode writes `RUNNER_PROVIDER=` (empty): that is unset, so the default applies.
+    expect(loadConfig({ RUNNER_PROVIDER: '' }).runners.provider).toBe('docker')
+    expect(loadConfig({ RUNNER_PROVIDER: 'fake' }).runners.provider).toBe('fake')
+    expect(redactedConfig(loadConfig({ RUNNER_PROVIDER: 'fake' }))).not.toHaveProperty('runner_docker_network')
+  })
+
+  test('the Docker settings: network, platform URL (default from PLATFORM_INTERNAL_PORT), paths against the working folder', () => {
+    const c = loadConfig({
+      RUNNER_DOCKER_NETWORK: 'my-runners.1',
+      RUNNER_DOCKER_PLATFORM_URL: 'http://host.docker.internal:4101/',
+      RUNNER_DOCKER_BOOTSTRAP_DIR: '/var/tmp/nexgile-bootstrap',
+      RUNNER_DOCKER_DEV_GH_CA_FILE: 'certs/ca.pem',
+    })
+    expect(c.runners.docker).toEqual({ network: 'my-runners.1', platformUrl: 'http://host.docker.internal:4101', bootstrapDir: '/var/tmp/nexgile-bootstrap', devGhCaFile: resolve(process.cwd(), 'certs/ca.pem') })
+    expect(loadConfig({ PLATFORM_INTERNAL_PORT: '4101' }).runners.docker.platformUrl).toBe('http://host.docker.internal:4101')
+    for (const [name, value, message] of [
+      ['RUNNER_DOCKER_NETWORK', '-runners', 'RUNNER_DOCKER_NETWORK: must be a Docker network name'],
+      ['RUNNER_DOCKER_NETWORK', 'my runners', 'RUNNER_DOCKER_NETWORK: must be a Docker network name'],
+      ['RUNNER_DOCKER_PLATFORM_URL', 'host.docker.internal:8081', 'RUNNER_DOCKER_PLATFORM_URL: '],
+      ['RUNNER_DOCKER_PLATFORM_URL', 'ftp://host.docker.internal:8081', 'RUNNER_DOCKER_PLATFORM_URL: must be an http or https URL'],
+      ['RUNNER_DOCKER_PLATFORM_URL', 'http://u:p@host.docker.internal:8081', 'RUNNER_DOCKER_PLATFORM_URL: must not contain a user name'],
+      ['RUNNER_DOCKER_PLATFORM_URL', 'http://host.docker.internal:8081/?a=1', 'RUNNER_DOCKER_PLATFORM_URL: must not contain a user name, password, query'],
+      ['RUNNER_DOCKER_BOOTSTRAP_DIR', '/tmp/a,b', 'RUNNER_DOCKER_BOOTSTRAP_DIR: must not contain a comma'],
+      ['RUNNER_DOCKER_DEV_GH_CA_FILE', '/tmp/ca,readonly=false.pem', 'RUNNER_DOCKER_DEV_GH_CA_FILE: must not contain a comma'],
+    ] as const) {
+      expect([name, value, problems({ [name]: value }).join('\n')]).toEqual([name, value, expect.stringContaining(message)])
+    }
+  })
+
+  test('docker is refused in staging and production; an unset provider there means none', () => {
+    expect(problems({ ...prod, RUNNER_PROVIDER: 'docker' }).join('\n')).toContain('RUNNER_PROVIDER: docker is for development and test only')
+    expect(problems({ ...prod, NEXGILE_ENV: 'staging', RUNNER_PROVIDER: 'docker' }).join('\n')).toContain('not allowed in staging')
+    expect(loadConfig({ NEXGILE_ENV: 'test', RUNNER_PROVIDER: 'docker' }).runners.provider).toBe('docker')
+  })
+
+  test('RUNNER_OTLP_ENDPOINT: an http(s) URL without credentials; unset by default', () => {
+    expect(loadConfig({ RUNNER_OTLP_ENDPOINT: 'http://otel-collector:4318/' }).runners.otlpEndpoint).toBe('http://otel-collector:4318')
+    expect(redactedConfig(loadConfig({ RUNNER_OTLP_ENDPOINT: 'http://otel-collector:4318' }))).toMatchObject({ runner_otlp_endpoint_set: true })
+    expect(problems({ RUNNER_OTLP_ENDPOINT: 'otel-collector:4318' }).join('\n')).toContain('RUNNER_OTLP_ENDPOINT: ')
+    expect(problems({ RUNNER_OTLP_ENDPOINT: 'grpc://otel:4317' }).join('\n')).toContain('RUNNER_OTLP_ENDPOINT: must be an http or https URL')
+    expect(problems({ RUNNER_OTLP_ENDPOINT: 'https://user:pw@otel.example.com' }).join('\n')).toContain('RUNNER_OTLP_ENDPOINT: must not contain a user name or password')
+    expect(JSON.stringify(redactedConfig(loadConfig({ RUNNER_OTLP_ENDPOINT: 'https://otel.example.com/v1?token=x' })))).not.toContain('token=x')
+  })
+
+  test('RUNNER_EGRESS_PRIVATE_ALLOW: host:port entries, never in production', () => {
+    expect(loadConfig({ RUNNER_EGRESS_PRIVATE_ALLOW: ' fake-model.internal:8443 , 10.0.0.5:80,' }).runners.egressPrivateAllow).toEqual(['fake-model.internal:8443', '10.0.0.5:80'])
+    expect(loadConfig({ ...prod, NEXGILE_ENV: 'staging', RUNNER_EGRESS_PRIVATE_ALLOW: 'fake-model.internal:8443' }).runners.egressPrivateAllow).toEqual(['fake-model.internal:8443'])
+    expect(problems({ ...prod, RUNNER_EGRESS_PRIVATE_ALLOW: 'fake-model.internal:8443' }).join('\n')).toContain('RUNNER_EGRESS_PRIVATE_ALLOW: not allowed in production')
+    for (const bad of ['fake-model.internal', 'fake-model.internal:0', 'fake-model.internal:70000', 'http://fake-model:80', '*.internal:443']) {
+      expect([bad, problems({ RUNNER_EGRESS_PRIVATE_ALLOW: bad }).join('\n')]).toEqual([bad, expect.stringContaining('is not host:port')])
+    }
   })
 
   test('every setting parses, and out-of-range values stop startup naming the variable', () => {
@@ -542,7 +611,7 @@ describe('runner settings (PLT-07)', () => {
   })
 
   test('an unknown provider and a bad image reference stop startup; fake is refused in staging and production', () => {
-    expect(problems({ RUNNER_PROVIDER: 'kubernetes' }).join('\n')).toContain('RUNNER_PROVIDER: "kubernetes" is not a runner provider (one of fake')
+    expect(problems({ RUNNER_PROVIDER: 'kubernetes' }).join('\n')).toContain('RUNNER_PROVIDER: "kubernetes" is not a runner provider (one of fake, docker')
     for (const image of ['Nexgile/Runner:dev', 'runner:dev with space', 'runner@sha256:short', 'https://registry.example.com/runner']) expect(problems({ RUNNER_IMAGE: image }).join('\n')).toContain('RUNNER_IMAGE: must be an image reference')
     // Empty counts as unset, as for every variable.
     expect(loadConfig({ RUNNER_IMAGE: '' }).runners.image).toBe('nexgile/cloud-runner:dev')
