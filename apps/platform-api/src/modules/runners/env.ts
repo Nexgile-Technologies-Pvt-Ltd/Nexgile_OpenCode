@@ -1,35 +1,167 @@
 /**
  * The runner's environment and spec (PLT-07 step 5): the non-secret variables of `RunnerSpec.env`. Secrets come
- * through PLT-15 only, never through the environment. RUN-01's required variables in `platform` mode:
- * `NEXGILE_RUNNER_MODE`, `NEXGILE_ENV`, `NEXGILE_WORKSPACE_ID`, `NEXGILE_RUNNER_ID`, `NEXGILE_PLATFORM_URL` and
- * `NEXGILE_RUNNER_TOKEN_ISSUER`; the provider adds `NEXGILE_RUNNER_CREDENTIAL_FILE` where it puts the bootstrap file.
+ * through PLT-15 only, never through the environment.
  *
- * Only ids and settings: no value a person typed (the workspace's or a repository's name) is ever part of the spec.
+ * - RUN-01's required variables in `platform` mode: `NEXGILE_RUNNER_MODE`, `NEXGILE_ENV`, `NEXGILE_WORKSPACE_ID`,
+ *   `NEXGILE_RUNNER_ID`, `NEXGILE_PLATFORM_URL` and `NEXGILE_RUNNER_TOKEN_ISSUER`. The provider adds
+ *   `NEXGILE_RUNNER_CREDENTIAL_FILE`, because only it knows where it puts the bootstrap file.
+ * - `TZ`, `NEXGILE_SOURCE_OAUTH_CALLBACK_URL` (WEB-16), `NEXGILE_MANAGED_SETTINGS_FILE` (WEB-17), `GITHUB_API_URL` and
+ *   `GITHUB_WEB_URL` (through the provider's `reachableFromRunner`, RUN-03), `NEXGILE_RUNNER_OTLP_ENDPOINT` (RUN-12,
+ *   only when RUNNER_OTLP_ENDPOINT is set).
+ * - Egress (RUN-09): `NEXGILE_EGRESS_BROWSE_MODE=allowlist` (the only value until D12), `NEXGILE_EGRESS_ALLOWED_DOMAINS`
+ *   (comma-separated: the starting list, the organisation's hosts from PLT-04's `settings/egress`, the hosts registered
+ *   for the workspace's kind and the hosts of the workspace's sources), and in staging only
+ *   `NEXGILE_EGRESS_PRIVATE_ALLOW` for the test organisations.
+ *
+ * `NEXGILE_RUNNER_ALLOWED_ORIGINS` stays unset (the gateway connects without an `Origin`); `NEXGILE_CONFIG_DIR`, `HOME`
+ * and `NEXGILE_WORKSPACE_ROOT` keep the image's `/data/...` defaults (RUN-02 step 4). Only ids and settings: no value
+ * a person typed (the workspace's or a repository's name) is ever part of the spec.
  */
 import { randomBytes } from 'node:crypto'
+import type { OrgTx } from '@nexgile/db'
 import type { PlatformConfig } from '../../config.ts'
+import type { Logger } from '../../observability/logger.ts'
+import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { runnerLabels, volumeSpec, type RunnerProvider, type RunnerSpec } from './provider.ts'
 import type { WorkspaceRow } from './store.ts'
+
+/**
+ * The starting allow-list of RUN-09 step 3: the desktop sandbox's `DEFAULT_ALLOWED_DOMAINS`
+ * (`packages/shared/src/sandbox/settings.ts`; `env.test.ts` checks the copy) plus the GitHub API and Anthropic.
+ * RUN-09 and RUN-11 add their hosts with `registerRunnerEgressHosts`.
+ */
+export const STARTING_EGRESS_HOSTS: readonly string[] = Object.freeze([
+  'registry.npmjs.org',
+  'registry.yarnpkg.com',
+  'pypi.org',
+  'files.pythonhosted.org',
+  'crates.io',
+  'static.crates.io',
+  'index.crates.io',
+  'proxy.golang.org',
+  'sum.golang.org',
+  'github.com',
+  '*.githubusercontent.com',
+  'api.github.com',
+  'api.anthropic.com',
+])
+
+/** Organisations whose runners may reach OPS-08's fake model on a private address in staging (RUN-09 step 3). */
+export function mayReachPrivateTestHosts(orgSlug: string): boolean {
+  return orgSlug.startsWith('nexgile-load-') || orgSlug === 'nexgile-synthetic' || orgSlug === 'nexgile-iso-a' || orgSlug === 'nexgile-iso-b' || orgSlug.startsWith('e2e-')
+}
+
+export type WorkspaceKind = WorkspaceRow['kind']
+
+const kindHosts = new Map<WorkspaceKind, Set<() => readonly string[]>>()
+const workspaceSources = new Set<(orgId: string, workspaceId: string) => Promise<readonly string[]>>()
+
+/**
+ * Hosts every runner of `kind` may reach (SAG-09 registers `SPECS_AGENT_MCP_URL`'s `host:port` for `specs_agent`;
+ * RUN-09 and RUN-11 add theirs). Read when a runner starts. Returns a function that removes the registration.
+ */
+export function registerRunnerEgressHosts(kind: WorkspaceKind, hosts: () => readonly string[]): () => void {
+  const set = kindHosts.get(kind) ?? new Set()
+  set.add(hosts)
+  kindHosts.set(kind, set)
+  return () => set.delete(hosts)
+}
+
+/**
+ * Hosts one workspace may reach, such as its GitLab connections (PLT-06, RUN-19: `host`, or `host:port` for a port
+ * other than 443). Asked when a runner starts, so a connection added later reaches a running workspace at its next
+ * start. Returns a function that removes the registration.
+ */
+export function registerWorkspaceEgressHosts(source: (orgId: string, workspaceId: string) => Promise<readonly string[]>): () => void {
+  workspaceSources.add(source)
+  return () => workspaceSources.delete(source)
+}
 
 /** A fresh single-use bootstrap token (PLT-15 checks it; until then nothing does). Never logged or stored. */
 export function newBootstrapToken(): string {
   return randomBytes(32).toString('base64url')
 }
 
-export function runnerEnv(config: PlatformConfig, provider: RunnerProvider, ws: Pick<WorkspaceRow, 'id' | 'timeZone'>, runnerInstanceId: string): Record<string, string> {
-  return {
-    TZ: ws.timeZone,
+/** What the environment needs to know about the workspace and its organisation. */
+export interface RunnerEnvContext {
+  workspace: Pick<WorkspaceRow, 'id' | 'orgId' | 'kind' | 'timeZone'>
+  orgSlug: string
+  /** PLT-04's `settings/egress` hosts of the organisation. */
+  orgEgressHosts: readonly string[]
+  /** Hosts of the workspace's sources (registered with `registerWorkspaceEgressHosts`). */
+  workspaceEgressHosts: readonly string[]
+  runnerInstanceId: string
+}
+
+/** The allow-list of one runner: starting list, organisation, kind and workspace hosts, de-duplicated in that order. */
+export function egressAllowList(ctx: Pick<RunnerEnvContext, 'workspace' | 'orgEgressHosts' | 'workspaceEgressHosts'>): string[] {
+  const out: string[] = []
+  const seen = new Set<string>()
+  const add = (host: string) => {
+    const h = host.trim().toLowerCase()
+    if (!h || h.includes(',') || seen.has(h)) return
+    seen.add(h)
+    out.push(h)
+  }
+  for (const h of STARTING_EGRESS_HOSTS) add(h)
+  for (const h of ctx.orgEgressHosts) add(h)
+  for (const hosts of kindHosts.get(ctx.workspace.kind) ?? []) for (const h of hosts()) add(h)
+  for (const h of ctx.workspaceEgressHosts) add(h)
+  return out
+}
+
+export function runnerEnv(config: PlatformConfig, provider: RunnerProvider, ctx: RunnerEnvContext): Record<string, string> {
+  const env: Record<string, string> = {
+    TZ: ctx.workspace.timeZone,
     NEXGILE_RUNNER_MODE: 'platform',
     NEXGILE_ENV: config.env,
-    NEXGILE_WORKSPACE_ID: ws.id,
-    NEXGILE_RUNNER_ID: runnerInstanceId,
+    NEXGILE_WORKSPACE_ID: ctx.workspace.id,
+    NEXGILE_RUNNER_ID: ctx.runnerInstanceId,
     NEXGILE_PLATFORM_URL: provider.runnerPlatformUrl,
     NEXGILE_RUNNER_TOKEN_ISSUER: config.publicUrl,
+    NEXGILE_SOURCE_OAUTH_CALLBACK_URL: `${config.publicUrl.replace(/\/+$/, '')}/api/v1/oauth/source-callback`,
+    NEXGILE_MANAGED_SETTINGS_FILE: '/run/nexgile/managed-settings.json',
+    NEXGILE_EGRESS_BROWSE_MODE: 'allowlist',
+    NEXGILE_EGRESS_ALLOWED_DOMAINS: egressAllowList(ctx).join(','),
+    GITHUB_API_URL: provider.reachableFromRunner(config.github.apiUrl),
+    GITHUB_WEB_URL: provider.reachableFromRunner(config.github.webUrl),
+  }
+  if (config.runners.otlpEndpoint) env.NEXGILE_RUNNER_OTLP_ENDPOINT = config.runners.otlpEndpoint
+  if (config.env === 'staging' && config.runners.egressPrivateAllow.length > 0 && mayReachPrivateTestHosts(ctx.orgSlug)) {
+    env.NEXGILE_EGRESS_PRIVATE_ALLOW = config.runners.egressPrivateAllow.join(',')
+  }
+  return env
+}
+
+/** The organisation's slug and egress hosts, and the workspace's source hosts (a failing source is logged and skipped). */
+export async function runnerEnvContext(tx: OrgTx, ws: WorkspaceRow, runnerInstanceId: string, logger?: Logger): Promise<RunnerEnvContext> {
+  const rows = await tx.named('runners.env_org')<{ slug: string; hosts: unknown }>`
+    select slug, settings->'egress'->'allowedHosts' as hosts from organizations where id = ${ws.orgId}`
+  const hosts = rows[0]?.hosts
+  const workspaceEgressHosts: string[] = []
+  for (const source of workspaceSources) {
+    try {
+      workspaceEgressHosts.push(...(await source(ws.orgId, ws.id)))
+    } catch (err) {
+      logger?.warn('A workspace egress source failed; the runner starts without its hosts', {
+        event: 'runner_egress_source_failed',
+        org_id: ws.orgId,
+        workspace_id: ws.id,
+        error_message: redactSecretsInText(err instanceof Error ? err.message : String(err)).slice(0, 300),
+      })
+    }
+  }
+  return {
+    workspace: ws,
+    orgSlug: rows[0]?.slug ?? '',
+    orgEgressHosts: Array.isArray(hosts) ? hosts.filter((h): h is string => typeof h === 'string') : [],
+    workspaceEgressHosts,
+    runnerInstanceId,
   }
 }
 
-/** The spec of one runner instance of `ws`. */
-export function runnerSpec(config: PlatformConfig, provider: RunnerProvider, ws: WorkspaceRow, instance: { id: string; image: string }): RunnerSpec {
+/** The spec of one runner instance of `ws`, with a new bootstrap token. */
+export function runnerSpec(config: PlatformConfig, provider: RunnerProvider, ws: WorkspaceRow, instance: { id: string; image: string }, ctx: RunnerEnvContext): RunnerSpec {
   return {
     orgId: ws.orgId,
     workspaceId: ws.id,
@@ -37,7 +169,7 @@ export function runnerSpec(config: PlatformConfig, provider: RunnerProvider, ws:
     image: instance.image,
     resourceClass: ws.resourceClass,
     volume: volumeSpec(ws.resourceClass),
-    env: runnerEnv(config, provider, ws, instance.id),
+    env: runnerEnv(config, provider, { ...ctx, runnerInstanceId: instance.id }),
     bootstrapToken: newBootstrapToken(),
     security: { profile: 'none' },
     labels: runnerLabels({ orgId: ws.orgId, workspaceId: ws.id, runnerInstanceId: instance.id }),

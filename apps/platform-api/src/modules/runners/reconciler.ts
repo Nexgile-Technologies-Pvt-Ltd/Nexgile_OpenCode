@@ -23,7 +23,7 @@ import type { PlatformConfig } from '../../config.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { HttpMetrics } from '../../observability/metrics.ts'
 import type { KeyServices } from '../keys/index.ts'
-import { runnerSpec } from './env.ts'
+import { runnerEnvContext, runnerSpec } from './env.ts'
 import { afterCrash, CRASH_WINDOW_MS, nextStep, providerBackoffSeconds, STOP_FORCE_MS } from './lifecycle.ts'
 import type { RunnerProvider, RunnerStatus } from './provider.ts'
 import type { ReadinessChecks } from './readiness.ts'
@@ -249,7 +249,7 @@ export class Reconciler {
   private async provision(tx: OrgTx, ws: WorkspaceRow, at: Date): Promise<StepResult> {
     const id = Bun.randomUUIDv7()
     const image = await this.imageFor(ws)
-    const spec = runnerSpec(this.o.config, this.o.provider, ws, { id, image })
+    const spec = runnerSpec(this.o.config, this.o.provider, ws, { id, image }, await runnerEnvContext(tx, ws, id, this.o.logger))
     const { volumeRef } = await call('ensureVolume', () => this.o.provider.ensureVolume(spec))
     await this.o.keys.createWorkspaceKey(ws.orgId, ws.id)
     await insertInstance(tx, { id, workspaceId: ws.id, resourceClass: ws.resourceClass, image, at })
@@ -285,7 +285,7 @@ export class Reconciler {
         providerRef = adopted.providerRef
         this.o.logger.info('Runner adopted after a restart', { event: 'runner_adopted', workspace_id: ws.id, runner_instance_id: inst.id })
       } else {
-        const spec = runnerSpec(this.o.config, this.o.provider, ws, inst)
+        const spec = runnerSpec(this.o.config, this.o.provider, ws, inst, await runnerEnvContext(tx, ws, inst.id, this.o.logger))
         if (ws.providerRef) {
           providerRef = (await call('wake', () => this.o.provider.wake(ws.providerRef as string, spec))).providerRef
           started = true

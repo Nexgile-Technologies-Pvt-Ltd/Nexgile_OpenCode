@@ -121,7 +121,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `GITHUB_APP_PRIVATE_KEY` (or `GITHUB_APP_PRIVATE_KEY_FILE`) | unset | The App's RSA private key in PEM (a key on one line with `\n` escapes works). Not a PEM private key, or not RSA: startup stops naming the variable, never the content. Never logged |
 | `GITHUB_APP_WEBHOOK_SECRET` (or `_FILE`) | unset | The webhook secret; at least 32 characters in `staging` and `production`. Never logged |
 | `GITHUB_APP_WEBHOOK_SECRET_PREVIOUS` (or `_FILE`) | unset | The previous webhook secret, also accepted while it is rotated (`github_webhook_rotation` in the startup line); not the same as the current one |
-| `RUNNER_PROVIDER` | `fake` in `development` and `test`; unset in `staging` and `production` | Who runs the workspaces' runners (PLT-07): `fake` (in memory, no runner process; refused in `staging` and `production`). Another value stops startup naming the providers there are |
+| `RUNNER_PROVIDER` | `docker` in `development`, `fake` in `test`; unset in `staging` and `production` | Who runs the workspaces' runners (PLT-07): `docker` (containers on the local Docker daemon, below) or `fake` (in memory, no runner process). Both are refused in `staging` and `production`. Another value stops startup naming the providers there are. Empty counts as unset, so OPS-01's host mode (`RUNNER_PROVIDER=`) gets the default |
 | `RUNNER_IMAGE` | `nexgile/cloud-runner:dev` | The runner image while the `runner_image` platform setting is absent. An image reference (`registry/name:tag` or `name@sha256:<64 hex>`); pinned by digest in `staging` and `production` once a provider is set |
 | `RUNNER_START_TIMEOUT_SECONDS` | `120` | 1–3600; a start not ready by then ends `failed` (`start_timeout`, or `provider_error` when provider calls kept failing) |
 | `RUNNER_STOP_GRACE_SECONDS` | `60` | 0–600; how long a stopping runner may take to flush before the provider kills it |
@@ -130,6 +130,12 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_DEFAULT_MAX_WORKSPACES` | `20` | 1–100000 workspaces per organisation until PLT-11's plans; the next create answers 402 `quota_exceeded` (`details.limit: 'workspaces.max'`) |
 | `PLATFORM_DEFAULT_MAX_RUNNING` | `3` | 1–100000 workspaces of an organisation running at once; the next start answers 402 `quota_exceeded` (`details.limit: 'workspaces.running.max'`) |
 | `WORKSPACE_VOLUME_RETENTION_DAYS` | `7` | 0–3650; a deleted workspace's volume is kept this long (an operator can restore it), then the `runner.volume_delete` job deletes it with the workspace's secrets and keys |
+| `RUNNER_OTLP_ENDPOINT` | unset | The OpenTelemetry collector a runner sends to (RUN-12), passed as `NEXGILE_RUNNER_OTLP_ENDPOINT`; an http or https URL without a user name or password. Not passed when unset. The startup line shows only `runner_otlp_endpoint_set` |
+| `RUNNER_EGRESS_PRIVATE_ALLOW` | unset | Comma-separated `host:port` entries (OPS-08's fake model) that runners of the test organisations (`nexgile-load-*`, `nexgile-synthetic`, `nexgile-iso-a`, `nexgile-iso-b`, slugs starting `e2e-`) may reach on a private address, passed as `NEXGILE_EGRESS_PRIVATE_ALLOW` in `staging` only (RUN-09 step 3). Refused in `production` |
+| `RUNNER_DOCKER_NETWORK` | `nexgile-runners` | The Docker provider's network, created when missing. A Docker name |
+| `RUNNER_DOCKER_PLATFORM_URL` | `http://host.docker.internal:<PLATFORM_INTERNAL_PORT>` | platform-api's internal listener as a runner container reaches it (the runner's `NEXGILE_PLATFORM_URL`; `http://host.docker.internal:4101` in the local stack). On Linux, `host.docker.internal` is the bridge network's gateway, so the internal listener must listen there too (`PLATFORM_INTERNAL_HOST`) |
+| `RUNNER_DOCKER_BOOTSTRAP_DIR` | `.data/runner-bootstrap` | Where the Docker provider writes each runner's bootstrap token file before it starts (created with mode 0700), relative to the folder platform-api runs from (`apps/platform-api/.data/runner-bootstrap`, ignored by git). No comma |
+| `RUNNER_DOCKER_DEV_GH_CA_FILE` | `../../infra/.data/fake-github/tls/cert.pem` | In `development` only: the fake GitHub's public certificate (OPS-01). When the file exists, runners get `NEXGILE_DEV_GH_HOST=host.docker.internal:4112`, `NEXGILE_DEV_GH_CA_FILE` and a read-only mount of it; when it is missing, `runner_dev_gh_ca_missing` is logged once. No comma |
 
 Secrets can come from files: `PLATFORM_METRICS_TOKEN_FILE`, `PLATFORM_OPERATOR_TOKEN_FILE`, `DATABASE_URL_FILE`,
 `DATABASE_SYSTEM_URL_FILE`, `PLATFORM_OIDC_CLIENT_SECRET_FILE`, `PLATFORM_MASTER_KEY_FILE`,
@@ -140,7 +146,9 @@ or both the value and the file set stop startup; the message names the variable 
 line (`event: startup`) prints the configuration without secrets (`metrics_protected`, `operator_routes_enabled`,
 `kek_provider`, `master_kek_id`, `previous_master_kek_ids`, `allow_local_kek`, `dek_cache_seconds`, `platform_env_set`,
 `github_api_url`, `github_web_url`, `github_app_id`, `github_app_slug`, `github_app_client_id`,
-`github_webhook_rotation`, `runner_provider`, `runner_image`, the runner timings and the workspace limits).
+`github_webhook_rotation`, `runner_provider`, `runner_image`, the runner timings, the workspace limits,
+`runner_otlp_endpoint_set`, `runner_egress_private_allow`, and with the Docker provider `runner_docker_network`,
+`runner_docker_platform_url` and `runner_docker_bootstrap_dir`).
 
 The six `GITHUB_APP_*` settings come together: with none set, the GitHub routes answer 503 `unavailable`
 (`details.reason: 'github_app_not_configured'`) and everything else runs; with some set, startup stops naming the

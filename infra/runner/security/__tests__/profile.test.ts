@@ -242,16 +242,23 @@ describe('dockerRunArgs', () => {
   })
 
   it('is what PLT-07\'s RunnerSecuritySpec takes as { profile: "runner", dockerArgs }, with none of its provider\'s own flags', () => {
-    const spec: RunnerSecuritySpec = { profile: 'runner', dockerArgs: dockerRunArgs({ seccompFile: '/etc/nexgile/seccomp-runner.json', network: 'nexgile-egress-ws' }) }
+    // The provider's form: no network, which the provider sets (docker-provider.test.ts runs it through the provider)
+    const spec: RunnerSecuritySpec = { profile: 'runner', dockerArgs: dockerRunArgs({ seccompFile: '/etc/nexgile/seccomp-runner.json' }) }
     expect(spec.profile).toBe('runner')
     if (spec.profile !== 'runner') return
     const flags = spec.dockerArgs.filter(a => a.startsWith('--')).map(a => a.split('=')[0])
-    // What PLT-07's Docker provider adds from the resource class and the volume, never RUN-09
-    for (const own of ['--cpus', '--memory', '--memory-swap', '--pids-limit', '--mount', '--volume', '--name', '--label']) expect(flags).not.toContain(own)
+    // What PLT-07's Docker provider adds from the resource class, the volume and its network, never RUN-09
+    for (const own of ['--cpus', '--memory', '--memory-swap', '--pids-limit', '--mount', '--volume', '--name', '--label', '--network', '--net', '-p', '--publish']) expect(flags).not.toContain(own)
     expect(RESOURCE_CLASSES.medium).toEqual({ cpus: 2, memoryMiB: 4096, diskGiB: 20, pids: 2048 })
   })
 
-  it('is frozen and needs a seccomp file and the runner\'s own network', () => {
+  it('without a network is the same arguments less --network', () => {
+    const withNetwork = dockerRunArgs({ seccompFile: '/s.json', network: 'nexgile-egress-ws' })
+    expect(dockerRunArgs({ seccompFile: '/s.json' })).toEqual(withNetwork.slice(0, -2))
+    expect(withNetwork.slice(-2)).toEqual(['--network', 'nexgile-egress-ws'])
+  })
+
+  it('is frozen, needs a seccomp file and takes no network but the runner\'s own', () => {
     expect(Object.isFrozen(args)).toBe(true)
     expect(() => dockerRunArgs({ seccompFile: '', network: 'n' })).toThrow('seccompFile is required')
     for (const network of ['', 'host', 'none', 'container:other-runner']) {
