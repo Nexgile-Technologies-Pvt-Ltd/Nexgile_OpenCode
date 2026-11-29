@@ -394,16 +394,19 @@ While the runner is not ready, WebSocket upgrades are refused with HTTP 403 (the
 ## Processes
 
 What the runner starts for an agent, a hook or an MCP server runs at nice 10, with `oom_score_adj` 1000 and at
-most the container's PID limit minus 256 processes (`RLIMIT_NPROC`), through `bin/limit-run`
+most the container's PID limit minus 256 processes (`RLIMIT_NPROC`, which counts per user id: where runners share
+the host's user ids they count together, and the start log says so), through `bin/limit-run`
 (`/opt/nexgile/bin/limit-run` in the image; `src/process-limits.ts`). The engine spawns the Pi agent's
 subprocess (so the agent's commands), command hooks and MCP servers over stdio through it, with the cap as an
 argument (`limit-run --nproc=<n>`). A checkout without the file gets the same chain inline (`prlimit`, `nice`,
 `sh`). At start the runner logs `runner.process_limits` once: the PID limit and where it was read, the cap, how
 the limits are applied (`limit-run`, `inline`, or `false` with the reason) and the runner's own nice, OOM score
 and cap. It is an error when the container has no PID limit (`pids.max` is `max`, or unreadable): commands then
-get 768. Where the limits cannot be applied at all (not Linux, or no `prlimit`), `development` and `test` start
-with a warning and `staging` and `production` exit 1. infra/runner/security/README.md, "Processes", has the
-rules and what a command cannot undo.
+get 768 above the threads its user id already runs (`userTasks` on the same line), since a host runner in
+development shares the developer's user id with their desktop session. Where the limits cannot be applied at all (not Linux, or no `prlimit`), `development` and `test` start
+with a warning and `staging` and `production` exit 1. When a session is stopped or deleted, the runner ends what
+its commands left running in the background (`src/session-reaper.ts`, logged as `runner.session_reaped`).
+infra/runner/security/README.md, "Processes", has the rules and what a command cannot undo.
 
 ## Disk
 
@@ -413,6 +416,7 @@ From 95% used on the volume, `sessions:create` and `sessions:import` answer
 do thread starts; every client gets the push `cloud-workspace:status-changed` with `{ "diskFull": true }`, and
 the log `runner.disk` at error. Below 90% the refusal is lifted (`{ "diskFull": false }`, `runner.disk` at
 info); in between nothing changes. Existing sessions keep working, so the agent or the person can delete files.
+The status heartbeat (with a platform) carries `diskFull` from the same watcher, and a change sends one at once.
 
 ## Exit codes
 

@@ -24,6 +24,8 @@ import {
   readNprocHardLimit,
   readPidsMax,
   readProcessLimits,
+  readUserTasks,
+  sharesHostUids,
 } from '../process-limits'
 
 const LIMIT_RUN_FILE = join(import.meta.dir, '../../bin/limit-run')
@@ -133,6 +135,88 @@ describe('commandLimits', () => {
     expect(commandLimits(2048, 5000).nproc).toBe(1792)
     expect(commandLimits(2048, 'unlimited').nproc).toBe(1792)
     expect(commandLimits(2048, null).nproc).toBe(1792)
+  })
+
+  it('without a PID limit, gives commands 768 above what the user id already runs', () => {
+    // A developer's host runner: a desktop session's browsers alone can hold more than 768 threads
+    const none = commandLimits(null, 63_000, 2_400)
+    expect(none.nproc).toBe(2_400 + NPROC_WITHOUT_PID_LIMIT)
+    expect(none.problem).toBe('the container\'s PID limit could not be read (no pids.max): commands get 768 processes above the 2400 this user id already runs')
+    const max = commandLimits('max', 'unlimited', 40)
+    expect(max.nproc).toBe(808)
+    expect(max.problem).toContain('above the 40 this user id already runs')
+    expect(commandLimits('max', 3_000, 2_400).nproc).toBe(3_000)
+  })
+
+  it('leaves a container PID limit as it is, whatever the user id runs', () => {
+    expect(commandLimits(2048, 'unlimited', 5_000)).toEqual({ nproc: 1792, nice: 10, oomScoreAdj: 1000 })
+    expect(commandLimits(100, 'unlimited', 5_000).nproc).toBe(50)
+  })
+})
+
+describe('readUserTasks', () => {
+  const STATUS = (uid: number, threads: number | null) =>
+    `Name:\tbun\nUmask:\t0022\nState:\tS (sleeping)\nUid:\t${uid}\t${uid + 1}\t${uid}\t${uid}\nGid:\t${uid}\t${uid}\t${uid}\t${uid}\n${threads === null ? '' : `Threads:\t${threads}\n`}`
+
+  it('adds the threads of every process whose real user id matches', () => {
+    const files = fakeFiles({
+      '/proc/1/status': STATUS(0, 1),
+      '/proc/20/status': STATUS(1000, 31),
+      '/proc/21/status': STATUS(1000, 4),
+      '/proc/22/status': STATUS(1001, 9),
+      '/proc/23/status': STATUS(1000, null),
+    })
+    expect(readUserTasks(1000, files, () => ['1', '20', '21', '22', '23', 'self', 'sys', 'cpuinfo'])).toBe(31 + 4 + 1)
+    expect(readUserTasks(1001, files, () => ['1', '20', '21', '22', '23'])).toBe(9)
+    expect(readUserTasks(4242, files, () => ['1', '20'])).toBe(0)
+  })
+
+  it('reads the real user id, not the effective one', () => {
+    // STATUS gives the effective id as uid + 1
+    expect(readUserTasks(1001, fakeFiles({ '/proc/20/status': STATUS(1000, 3) }), () => ['20'])).toBe(0)
+  })
+
+  it('skips a process that ended while it was read', () => {
+    expect(readUserTasks(1000, fakeFiles({ '/proc/20/status': STATUS(1000, 2) }), () => ['20', '21'])).toBe(2)
+  })
+
+  it('is null when /proc cannot be listed or there is no user id', () => {
+    expect(readUserTasks(1000, fakeFiles({}), () => { throw new Error('ENOENT') })).toBeNull()
+    expect(readUserTasks(null, fakeFiles({}), () => [])).toBeNull()
+  })
+
+  it('counts at least this process on Linux', () => {
+    if (process.platform !== 'linux') {
+      console.log('skip: /proc is Linux')
+      return
+    }
+    expect(readUserTasks()).toBeGreaterThanOrEqual(1)
+  })
+})
+
+describe('sharesHostUids', () => {
+  it('is true in the initial user namespace (the whole range mapped onto itself)', () => {
+    expect(sharesHostUids(fakeFiles({ '/proc/self/uid_map': '         0          0 4294967295\n' }))).toBe(true)
+  })
+
+  it('is false in a user namespace of its own (Kubernetes hostUsers: false, rootless Docker, userns-remap)', () => {
+    expect(sharesHostUids(fakeFiles({ '/proc/self/uid_map': '         0     100000      65536\n' }))).toBe(false)
+    expect(sharesHostUids(fakeFiles({ '/proc/self/uid_map': '     10001 1879113729          1\n' }))).toBe(false)
+    // An identity map of part of the range, or more than one row, is a namespace too
+    expect(sharesHostUids(fakeFiles({ '/proc/self/uid_map': '0 0 65536\n' }))).toBe(false)
+    expect(sharesHostUids(fakeFiles({ '/proc/self/uid_map': '0 0 4294967295\n1 1 1\n' }))).toBe(false)
+  })
+
+  it('is null when the map cannot be read', () => {
+    expect(sharesHostUids(fakeFiles({}))).toBeNull()
+  })
+
+  it('reads this process\'s own map on Linux', () => {
+    if (process.platform !== 'linux') {
+      console.log(`skip: /proc/self/uid_map is Linux only (this is ${process.platform})`)
+      return
+    }
+    expect(typeof sharesHostUids()).toBe('boolean')
   })
 })
 
@@ -280,33 +364,61 @@ function canSpawnLimited(): string | null {
   return null
 }
 
-describe('limits applied to a real command', () => {
+/**
+ * Where the caps of the checks that run a command as this user id start (`room + offset`, offsets under 500),
+ * or why there is no room. RLIMIT_NPROC counts every thread of the real user id across the kernel, and root of
+ * the initial user namespace is exempt. As a normal user running the whole suite (GitHub's runner user) a cap
+ * of 66 failed the command's own `$(...)` forks, so it printed nothing. So the caps sit 1000 under this
+ * process's hard limit, which the user id cannot pass anyway, or 100000 above its threads when it has none.
+ */
+function capRoom(): number | string {
+  const hard = readNprocHardLimit()
+  const uid = process.getuid?.()
+  if (hard === null || uid === undefined) return 'the hard Max processes limit cannot be read'
+  const threads = readUserTasks(uid) ?? 0
+  if (hard === 'unlimited') return threads + 100_000
+  if (hard - 1000 < threads + 1000) return `user id ${uid} runs ${threads} threads, too close to its hard limit of ${hard}`
+  return hard - 1000
+}
+
+/** The skip reason and the cap function of a describe block whose checks run commands as this user id */
+function roomyCaps(): { skip: string | null; roomSkip: string | null; cap: (offset: number) => number } {
   const skip = canSpawnLimited()
+  const room = skip ?? capRoom()
+  return {
+    skip,
+    roomSkip: typeof room === 'string' ? room : null,
+    cap: offset => (typeof room === 'number' ? room : 0) + offset,
+  }
+}
+
+describe('limits applied to a real command', () => {
+  const { skip, roomSkip, cap } = roomyCaps()
 
   it('the inline chain runs the command at nice 10, OOM score 1000 and the cap, with its arguments unchanged', () => {
-    if (skip) {
-      console.log(`skip: ${skip}`)
+    if (roomSkip) {
+      console.log(`skip: ${roomSkip}`)
       return
     }
-    const argv = limitedArgv(['sh', '-c', SELF_REPORT, 'self', 'a b', '$HOME', "it's"], { nproc: 321, nice: COMMAND_NICE })
+    const argv = limitedArgv(['sh', '-c', SELF_REPORT, 'self', 'a b', '$HOME', "it's"], { nproc: cap(321), nice: COMMAND_NICE })
     const run = spawnSync(argv[0]!, argv.slice(1), { encoding: 'utf8' })
     expect(run.status).toBe(0)
-    expect(run.stdout.trim()).toBe(`10 1000 321 321|a b $HOME it's`)
+    expect(run.stdout.trim()).toBe(`10 1000 ${cap(321)} ${cap(321)}|a b $HOME it's`)
   })
 
   it('an unprivileged command cannot raise its cap, lower its nice or protect itself from the OOM killer', () => {
-    const unprivileged = skip ?? unprivilegedSkip()
+    const unprivileged = roomSkip ?? unprivilegedSkip()
     if (unprivileged) {
       console.log(`skip: ${unprivileged}`)
       return
     }
     const script = [
-      'prlimit --pid $$ --nproc=5000:5000 2>/dev/null && echo raised-cap',
+      `prlimit --pid $$ --nproc=${cap(201)}:${cap(201)} 2>/dev/null && echo raised-cap`,
       'renice -n 0 -p $$ >/dev/null 2>&1 && echo lowered-nice',
       'echo -1000 > /proc/self/oom_score_adj 2>/dev/null && echo protected',
       'echo "$(cut -d" " -f19 /proc/self/stat) $(cat /proc/self/oom_score_adj) done"',
     ].join('; ')
-    const argv = asUnprivileged(limitedArgv(['sh', '-c', script], { nproc: 200, nice: 10 }))
+    const argv = asUnprivileged(limitedArgv(['sh', '-c', script], { nproc: cap(200), nice: 10 }))
     const run = spawnSync(argv[0]!, argv.slice(1), { encoding: 'utf8' })
     expect(run.status).toBe(0)
     expect(run.stdout.trim()).toBe('10 1000 done')
@@ -336,39 +448,39 @@ describe('limits applied to a real command', () => {
   })
 
   it('the children of a limited command inherit the limits', () => {
-    if (skip) {
-      console.log(`skip: ${skip}`)
+    if (roomSkip) {
+      console.log(`skip: ${roomSkip}`)
       return
     }
-    const argv = limitedArgv(['sh', '-c', `sh -c '${SELF_REPORT.replace(/'/g, `'\\''`)}' child`], { nproc: 222, nice: 10 })
+    const argv = limitedArgv(['sh', '-c', `sh -c '${SELF_REPORT.replace(/'/g, `'\\''`)}' child`], { nproc: cap(222), nice: 10 })
     const run = spawnSync(argv[0]!, argv.slice(1), { encoding: 'utf8' })
     expect(run.status).toBe(0)
-    expect(run.stdout.trim()).toBe('10 1000 222 222|')
+    expect(run.stdout.trim()).toBe(`10 1000 ${cap(222)} ${cap(222)}|`)
   })
 
   it('keeps the process id it was spawned with', () => {
-    if (skip) {
-      console.log(`skip: ${skip}`)
+    if (roomSkip) {
+      console.log(`skip: ${roomSkip}`)
       return
     }
-    const argv = limitedArgv(['sh', '-c', 'echo $$'], { nproc: 100, nice: 10 })
+    const argv = limitedArgv(['sh', '-c', 'echo $$'], { nproc: cap(100), nice: 10 })
     const child = Bun.spawnSync(argv, { stdout: 'pipe' })
     expect(child.exitCode).toBe(0)
     expect(Number(child.stdout.toString().trim())).toBe(child.pid)
   })
 
   it('passes the exit code of the command through', () => {
-    if (skip) {
-      console.log(`skip: ${skip}`)
+    if (roomSkip) {
+      console.log(`skip: ${roomSkip}`)
       return
     }
-    const argv = limitedArgv(['sh', '-c', 'exit 7'], { nproc: 100, nice: 10 })
+    const argv = limitedArgv(['sh', '-c', 'exit 7'], { nproc: cap(100), nice: 10 })
     expect(spawnSync(argv[0]!, argv.slice(1)).status).toBe(7)
   })
 })
 
 describe('bin/limit-run', () => {
-  const skip = canSpawnLimited()
+  const { skip, roomSkip, cap } = roomyCaps()
   const run = (args: string[], env: Record<string, string | undefined>) => {
     const fullEnv: Record<string, string> = { PATH: process.env.PATH ?? '/usr/bin:/bin' }
     for (const [key, value] of Object.entries(env)) if (value !== undefined) fullEnv[key] = value
@@ -384,21 +496,22 @@ describe('bin/limit-run', () => {
   })
 
   it('takes the cap from --nproc over the environment, with an empty environment and a PATH without the tools', () => {
-    if (skip) {
-      console.log(`skip: ${skip}`)
+    if (roomSkip) {
+      console.log(`skip: ${roomSkip}`)
       return
     }
     // An MCP server's environment is built from scratch; the command is found by its own path
     const report = '/bin/echo "$(/usr/bin/cut -d" " -f19 /proc/self/stat) $(/bin/cat /proc/self/oom_score_adj) $PATH $NEXGILE_COMMAND_NPROC"; /bin/grep "^Max processes" /proc/self/limits'
-    const bare = spawnSync(LIMIT_RUN_FILE, ['--nproc=88', '/bin/sh', '-c', report], { encoding: 'utf8', env: { PATH: '/nowhere' } })
+    const bare = spawnSync(LIMIT_RUN_FILE, [`--nproc=${cap(88)}`, '/bin/sh', '-c', report], { encoding: 'utf8', env: { PATH: '/nowhere' } })
     expect(bare.stderr).toBe('')
     expect(bare.status).toBe(0)
     const [first, limitsLine] = bare.stdout.trim().split('\n')
     expect(first).toBe('10 1000 /nowhere ')
-    expect(limitsLine?.split(/\s+/).slice(2, 4)).toEqual(['88', '88'])
+    expect(limitsLine?.split(/\s+/).slice(2, 4)).toEqual([String(cap(88)), String(cap(88))])
 
-    const both = run(['--nproc=66', 'sh', '-c', SELF_REPORT, 'self'], { [NPROC_ENV]: '99' })
-    expect(both.stdout.trim()).toBe('10 1000 66 66|')
+    const both = run([`--nproc=${cap(66)}`, 'sh', '-c', SELF_REPORT, 'self'], { [NPROC_ENV]: String(cap(99)) })
+    expect(both.stderr).toBe('')
+    expect(both.stdout.trim()).toBe(`10 1000 ${cap(66)} ${cap(66)}|`)
   })
 
   for (const value of ['', '0', '01', 'x', '-1', '5 6']) {
@@ -414,25 +527,25 @@ describe('bin/limit-run', () => {
   }
 
   it('runs a command whose first argument looks like an option after --nproc', () => {
-    if (skip) {
-      console.log(`skip: ${skip}`)
+    if (roomSkip) {
+      console.log(`skip: ${roomSkip}`)
       return
     }
     // Only the first argument is read as --nproc; the command's own arguments pass through
-    const result = run(['--nproc=50', 'sh', '-c', 'printf "%s|" "$@"', 'sh', '--nproc=7', '-x'], {})
+    const result = run([`--nproc=${cap(50)}`, 'sh', '-c', 'printf "%s|" "$@"', 'sh', '--nproc=7', '-x'], {})
     expect(result.status).toBe(0)
     expect(result.stdout).toBe('--nproc=7|-x|')
   })
 
   it('runs the command under the limits from the environment', () => {
-    if (skip) {
-      console.log(`skip: ${skip}`)
+    if (roomSkip) {
+      console.log(`skip: ${roomSkip}`)
       return
     }
-    const result = run(['sh', '-c', SELF_REPORT, 'self', 'x y', '--', '-n'], { [NPROC_ENV]: '150' })
+    const result = run(['sh', '-c', SELF_REPORT, 'self', 'x y', '--', '-n'], { [NPROC_ENV]: String(cap(150)) })
     expect(result.stderr).toBe('')
     expect(result.status).toBe(0)
-    expect(result.stdout.trim()).toBe('10 1000 150 150|x y -- -n')
+    expect(result.stdout.trim()).toBe(`10 1000 ${cap(150)} ${cap(150)}|x y -- -n`)
   })
 
   for (const [label, value] of [
@@ -468,11 +581,11 @@ describe('bin/limit-run', () => {
   })
 
   it('passes the exit code of the command through, and 127 for a missing one', () => {
-    if (skip) {
-      console.log(`skip: ${skip}`)
+    if (roomSkip) {
+      console.log(`skip: ${roomSkip}`)
       return
     }
-    expect(run(['sh', '-c', 'exit 3'], { [NPROC_ENV]: '100' }).status).toBe(3)
-    expect(run(['/no/such/command'], { [NPROC_ENV]: '100' }).status).toBe(127)
+    expect(run(['sh', '-c', 'exit 3'], { [NPROC_ENV]: String(cap(100)) }).status).toBe(3)
+    expect(run(['/no/such/command'], { [NPROC_ENV]: String(cap(100)) }).status).toBe(127)
   })
 })

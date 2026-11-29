@@ -2,8 +2,9 @@
  * The runner's heartbeat (PLT-15's `POST /internal/v1/runner/heartbeat`), every `heartbeatSeconds` of
  * the `register` answer. RUN-04 sends it for what it needs: `credentialKeyId` (the key the credential
  * file is encrypted with, so PLT-09 can retire a key no runner uses) and the answer's `secretsVersion`
- * and `protectorKeyId`, which tell the runner to fetch the secrets or the data keys again. RUN-08 fills
- * the busy and idle fields, which stay neutral here, and acts on `desiredState`.
+ * and `protectorKeyId`, which tell the runner to fetch the secrets or the data keys again. RUN-09 adds
+ * `diskFull` from the disk watcher. RUN-08 fills the busy and idle fields, which stay neutral here, and acts
+ * on `desiredState`.
  *
  * A failed beat is logged and the next one is sent on time; nothing stops the runner.
  */
@@ -18,6 +19,8 @@ export interface HeartbeatOptions {
   version: string
   state: () => RunnerHeartbeat['state']
   credentialKeyId: () => string | null
+  /** The disk watcher's verdict (RUN-09): `/data` at 95% used or more until it is below 90% again. False when not given. */
+  diskFull?: () => boolean
   /** Called with each answer, one at a time (a slow handler delays the next beat's handler, not the beat). */
   onAnswer: (answer: RunnerHeartbeatResponse) => Promise<void> | void
   startedAt?: number
@@ -48,7 +51,7 @@ export function startHeartbeat(opts: HeartbeatOptions): Heartbeat {
     nextWakeAt: null,
     watchedPullRequests: [],
     githubTriggers: [],
-    diskFull: false,
+    diskFull: opts.diskFull?.() ?? false,
     credentialKeyId: opts.credentialKeyId(),
     version: opts.version.slice(0, 64),
   })

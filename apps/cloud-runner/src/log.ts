@@ -41,6 +41,7 @@ export type RunnerLogEvent =
   | 'rpc.url_refused'
   | 'runner.process_limits'
   | 'runner.disk'
+  | 'runner.session_reaped'
   // The egress gateway (egress-gateway.ts, RUN-09): one decision line per connection, never a path or a body
   | 'egress.listening'
   | 'egress.decision'

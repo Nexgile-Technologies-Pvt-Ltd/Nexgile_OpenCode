@@ -34,6 +34,7 @@ import type { ChannelOverride } from './channel-guard.ts'
 import { isInside } from './config.ts'
 import { DISK_FULL_CHANNELS, diskFullOverride } from './disk-watch.ts'
 import { logEvent } from './log.ts'
+import { sessionReaperOverride } from './session-reaper.ts'
 import { urlContextOverride } from './url-guard.ts'
 
 /** WEB-02's upload folder, inside the engine workspace's root. */
@@ -292,5 +293,12 @@ export function runnerOverrides(deps: HandlerDeps, options: { url?: Parameters<t
   out[RPC_CHANNELS.chatContext.RESOLVE] = core => confinedResolve(url(core))
   // RUN-09: no new session while the workspace volume is full (DISK_FULL)
   for (const channel of DISK_FULL_CHANNELS) out[channel] = diskFullOverride()
+  // RUN-09: a stopped or deleted session's commands leave nothing running (session-reaper.ts)
+  const reaper = sessionReaperOverride({
+    workspaceRoot: engineWorkspaceRoot,
+    log: (sessionId, result) => logEvent('runner.session_reaped', { sessionId, ...result }, result.left ? 'warn' : 'info'),
+  })
+  out[RPC_CHANNELS.sessions.CANCEL] = reaper
+  out[RPC_CHANNELS.sessions.DELETE] = reaper
   return out
 }

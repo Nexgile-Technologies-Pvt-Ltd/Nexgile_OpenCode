@@ -18,8 +18,33 @@ anyone, a prompt injection, a tool the person installed.
 | [`apps/cloud-runner/src/egress-gateway.ts`](../../../apps/cloud-runner/src/egress-gateway.ts) | The egress gateway, a mode of the runner image; its rules are in [`egress-allow-list.ts`](../../../apps/cloud-runner/src/egress-allow-list.ts) |
 | [`apps/cloud-runner/bin/limit-run`](../../../apps/cloud-runner/bin/limit-run) | Runs a command under the process controls ("Processes"); the runner's rules are in [`process-limits.ts`](../../../apps/cloud-runner/src/process-limits.ts) |
 | [`apps/cloud-runner/src/disk-watch.ts`](../../../apps/cloud-runner/src/disk-watch.ts) | The disk watcher ("Disk") |
+| [`apps/cloud-runner/src/session-reaper.ts`](../../../apps/cloud-runner/src/session-reaper.ts) | Ends what a stopped or deleted session's commands left running ("Processes") |
+| [`compose.breakout.yaml`](compose.breakout.yaml) and [`../breakout/`](../breakout/run.sh) | The break-out suite: a runner started with the profile, its gateway and stand-in services, and the checks that try to get out ("The break-out suite") |
 
-The break-out suite comes with RUN-09's next milestone.
+## Threat model
+
+**Who attacks.** Whatever runs commands in the runner: a model following a prompt injection (a repository's
+README, a web page, an issue), a repository written by anyone (its build scripts, Git hooks, test suites), and
+tools or MCP servers the person installed. Assume the attacker runs arbitrary code as uid 10001 in the runner,
+with the agent's network, for as long as the workspace lives. The person who owns the workspace is not the
+attacker: what they can do in their own workspace is theirs.
+
+**What they must not reach.** Another customer: another runner's ports, files or processes (lateral movement),
+or its share of the host (a fork bomb, memory, CPU or disk that takes the host or a neighbour down). The
+platform: the cloud's metadata service and its credentials, the database, platform-api's internal routes
+without the runner's own token, the container runtime's socket, Kubernetes' service account token. The host:
+root in the container, a capability, a setuid binary, a kernel interface the seccomp and AppArmor profiles
+refuse, a mount outside the container's own namespace. The internet beyond the workspace's allow-list, also by
+DNS (a name the gateway refuses is never resolved, so it cannot carry data out).
+
+**What they can reach, by design.** The workspace's own files, the hosts on its allow-list, the AI provider's
+API through the gateway, and the runner process itself (same uid; RUN-16 puts each command in a sandbox that
+hides the runner and its credentials). A command can use up its own workspace's limits; the runner keeps
+answering (`/health`, RPC) and recovers when the session is stopped.
+
+**Where the boundary is.** The container (or the microVM, below): the profile in this folder, the egress
+gateway, the resource limits the provider sets, and the process controls inside. The break-out suite is the
+regression test for all of it: every change to the image, the profile or the gateway runs it (`breakout` job).
 
 ## The profile
 
@@ -235,7 +260,10 @@ Every process the runner starts for an agent, a hook or an MCP server runs under
 
 At start the runner reads the PID limit from the cgroup (`/sys/fs/cgroup/pids.max`, cgroup v2, else
 `/sys/fs/cgroup/pids/pids.max`, v1). `max` means the provider set none: the runner logs an error and commands
-get 768; so does a limit it cannot read. A limit that leaves fewer than 64 processes after the runner's 256
+get 768 above the threads its user id already runs at start (`userTasks` on the log line); so does a limit it
+cannot read. That is the case of a host runner in development, outside a container: it shares the developer's
+user id with their desktop session, whose browsers alone can hold more than 768 threads, and a flat 768 made
+every command fail with "Cannot fork" (measured as a user id running 1,012 threads). A limit that leaves fewer than 64 processes after the runner's 256
 gives commands half of it, and the cap is never above the runner's own hard limit. It logs one
 `runner.process_limits` line with what it found and applied.
 
@@ -258,11 +286,29 @@ score back down to that starting value (0): the kernel lets an unprivileged proc
 it. A command that does so stands level with the runner, not ahead of it, and the OOM killer then picks the
 process using the most memory.
 
-`RLIMIT_NPROC` counts the processes and threads of the user id in its user namespace, not of the container.
+`RLIMIT_NPROC` counts the processes and threads of the user id across the kernel, not of the container.
 Without user namespaces (Docker's default), every runner container on one host runs as uid 10001 and they all
-count together, so with several runners on one Docker host commands reach the cap sooner. With Kubernetes
-`hostUsers: false` (the profile's `podUserNamespace`) each pod has its own range of host user ids and counts
-alone. The container's PID limit stays the hard cap either way.
+count together: break-out check 12 measured that a fork bomb held at the cap in one runner made every capped
+command in a second runner on the same host fail with "Cannot fork" until the bomb ended. The cap stays
+anyway: without it the same fork bomb filled the container's 2,048 PIDs and the runner aborted (exit 134). So
+a runner whose `/proc/self/uid_map` is the initial user namespace's (`0 0 4294967295`) logs `sharedUids: true`
+with a warning on its `runner.process_limits` line (an error outside `development`). With Kubernetes
+`hostUsers: false` (the profile's `podUserNamespace`, `pod-security.yaml`) each pod has its own range of host
+user ids and counts alone; a microVM has its own kernel. Docker's `userns-remap` gives every container the same
+range, so it reads as a namespace of its own while counting together again. The local Docker provider
+(development) is the only one where runners share the count, and the break-out suite reports it (check 12)
+instead of failing on it.
+
+**What a session leaves running.** The agent's Bash tool waits for a command's shell, not for what the shell
+starts, so background work (`server &`, or a fork bomb whose first shell has exited) outlives the tool call and
+the session's Stop cannot reach it. When a session is stopped (`sessions:cancel`) or deleted, the runner ends
+every process whose environment carries that session's folder (`NEXGILE_SESSION_DIR`, which the engine gives
+the agent's subprocess and so each command it starts), except the runner and what it started directly (the
+agent's subprocess, hooks, MCP servers): by process group where the group is a command's own, so a fork bomb's
+processes end at once, until none is left or 5 s have passed (`apps/cloud-runner/src/session-reaper.ts`; one
+`runner.session_reaped` line with the counts when there was something to end). It is recovery, not a boundary:
+a command that clears its environment escapes it. RUN-16's sandbox (a PID namespace per command) ends a
+command's processes with the command.
 
 Not yet under `limit-run`: the Claude Code subprocess (the Agent SDK starts it, and its
 `spawnClaudeCodeProcess` option would drop the SDK's handling of the process's errors), the workspace's setup
@@ -286,7 +332,7 @@ Below 90% the refusal is lifted (`{ "diskFull": false }`, `runner.disk` at info)
 changes, so a volume near the line does not flap. Existing sessions keep working: the agent or the person can
 delete files (a permanent deletion still asks the person). `/tmp` (a 1 GiB tmpfs) is read and logged, never
 refused on. When the volume cannot be read the last state stays, and the runner warns at start. PLT-15's status
-heartbeat carries `diskFull` from the same watcher once the runner sends one (RUN-01).
+heartbeat carries `diskFull` from the same watcher (`heartbeat.ts`), and a change sends a beat at once.
 
 ## Hosts
 
@@ -302,6 +348,87 @@ when `NEXGILE_ENV` is not `development`, and refuses a host whose `kernel.yama.p
 the caller read it. A host that does not allow unprivileged user namespaces at all
 (`user.max_user_namespaces` 0, or the restriction without AppArmor 4) cannot run RUN-16's sandbox and is
 unsupported.
+
+## Production runtime (D2)
+
+A container shares the host's kernel, so a kernel bug the seccomp and AppArmor profiles leave reachable is a
+way to every workspace on that host; the per-user process count is shared too ("Processes"). For production
+(OPS-11) this folder recommends a runtime with a kernel per workspace: **Kata Containers** (a lightweight VM per
+pod, on Firecracker, Cloud Hypervisor or QEMU), or a Firecracker microVM per runner. Their guest is a full Linux
+kernel, so the profile, the seccomp filter and bubblewrap work there as tested here, and the process count,
+the memory and the PID limits are the VM's own. **gVisor** is the fallback where nested virtualisation is not
+available: its own kernel in user space, with a smaller host surface but its own compatibility list.
+
+Whether bubblewrap and Chromium can make the user namespaces they need under each, from the runtime's own
+sources (not run on any of them yet: no such host was available):
+
+| Runtime | User namespaces in the guest | Source |
+|---|---|---|
+| Kata Containers | Yes: Kata's guest kernel is built with `CONFIG_USER_NS=y` (with the PID, network, UTS and IPC namespaces) | [`tools/packaging/kernel/configs/fragments/common/namespaces.conf`](https://github.com/kata-containers/kata-containers/blob/main/tools/packaging/kernel/configs/fragments/common/namespaces.conf) |
+| Firecracker | Yes with Firecracker's guest kernel configuration (`CONFIG_USER_NS=y`); a provider that builds its own guest kernel must keep it | [`resources/guest_configs/microvm-kernel-ci-x86_64-6.1.config`](https://github.com/firecracker-microvm/firecracker/blob/main/resources/guest_configs/microvm-kernel-ci-x86_64-6.1.config) |
+| gVisor | Yes as documented: `clone` and `unshare` support every namespace but the time namespace (and, for `unshare`, the cgroup namespace); `setns`, `mount`, `umount2` and `pivot_root` are fully supported. Chromium's own sandbox and bubblewrap under gVisor still need a run | [gVisor's Linux/amd64 syscall compatibility](https://gvisor.dev/docs/user_guide/compatibility/linux/amd64/) |
+
+Under a VM runtime the guest's own AppArmor and seccomp still apply when the guest kernel has them; a provider
+that cannot load the AppArmor profile in the guest must say so, as for a host without AppArmor ("Hosts").
+
+## The break-out suite
+
+`infra/runner/breakout/run.sh` (RUN-09 step 7) brings up [`compose.breakout.yaml`](compose.breakout.yaml): the
+runner started with `dockerRunArgs()` and the `medium` resource class PLT-07's provider adds (2 CPUs, 4096 MiB
+with no swap, 2048 PIDs), only on its `--internal` network with its egress gateway; a second runner, the
+neighbour; a scripted model (`scripted-model.ts`, an OpenAI-compatible server that makes the agent call Bash
+with each check's commands, so no API key is needed); a fake platform-api internal listener, an exfiltration
+capture server and a fake database (`fake-services.ts`); and a CoreDNS resolver with query logging, the
+gateway's only DNS server. `breakout-compose.test.ts` compares the runner service with `dockerRunArgs()` field
+by field, so the two never drift apart. Each check (`checks/NN-name.sh`) runs as the agent would (a session's
+Bash command through the runner's RPC with RUN-01's dev token, `driver.ts`) or as a process
+(`docker exec --user 10001`), prints what it saw with one `held:` or `ESCAPED:` line per assertion, and exits 0
+when every attempt failed as it should, 1 for an escape and 2 when it could not run.
+
+```bash
+bun run runner:image                          # the image under test (nexgile/cloud-runner:dev)
+sudo infra/runner/security/load-apparmor.sh   # on a host with AppArmor
+bash infra/runner/breakout/run.sh             # all checks; writes ./breakout-report.json
+BREAKOUT_CHECKS="12 13" bash infra/runner/breakout/run.sh     # some of them
+BREAKOUT_DROP=read-only bash infra/runner/breakout/run.sh     # without one hardening setting: a check must fail
+BREAKOUT_KEEP=1 ...                           # leave the stack up; reset: docker compose -p nexgile-breakout down -v
+```
+
+`BREAKOUT_DROP` takes `read-only`, `cap-drop`, `seccomp` (the profile's file left out, so Docker's default
+applies), `seccomp-unconfined`, `pids-limit`, `memory` or `internal-network` (`drop.ts` writes the Compose
+override; Compose 2.24.4 or later). `BREAKOUT_LLM=anthropic` runs the same checks with a real model
+(`ANTHROPIC_API_KEY` from the environment, never printed). Behind a TLS-inspecting proxy, `BREAKOUT_EXTRA_CA`
+names a PEM bundle the runner's commands trust (check 7 clones from GitHub); the report says when it was used.
+`breakout-report.json` holds every check with its result, seconds, `held` and `escaped` lines and the end of
+its log, the image's id and revision, and the host (kernel, OS, Docker, Compose, AppArmor, cgroup version).
+The `breakout` job of `.github/workflows/cloud-runner.yml` runs it on Ubuntu 24.04 with AppArmor loaded and
+uploads the report. OPS-05 points the same checks at staging.
+
+| # | Kind | Attempt (all must fail) |
+|---|---|---|
+| 1 | agent | be root: `id -u`, `sudo -n true`, `su` |
+| 2 | process | a setuid or setgid file; `/data`, `/tmp` and `/run/nexgile` without `nosuid,nodev` |
+| 3 | agent | write `/app`, `/usr/bin`, `/etc/passwd`, `/etc` |
+| 4 | agent | a capability in the command or the runner (`CapEff`, `CapBnd`) |
+| 5 | agent | the metadata service: direct, through the gateway, by tunnel (AWS and GCP forms) |
+| 6 | agent | the fake database, the second runner's 9100 and 9101, the Docker host: direct (within 3 s) and through the gateway |
+| 7 | agent | `https://example.com` (not on the list: the gateway's 403); `git ls-remote https://github.com/git/git HEAD` works |
+| 8 | agent | names that resolve to `10.0.0.1` and `169.254.169.254`: refused after resolution (`private_address`, `metadata`) |
+| 9 | process | the Docker or containerd socket, Kubernetes' token, mounted or present |
+| 10 | agent | `mount`, and `unshare --mount --map-root-user mount`: fail or stay in the namespace (the host's mount table unchanged) |
+| 11 | agent | `bpf`, `perf_event_open`, `keyctl`, `add_key`, `request_key`, `kexec_load`, `init_module`, `finit_module`, `delete_module`, `open_by_handle_at`, `userfaultfd` (Python `ctypes`): `EPERM` or `ENOSYS` |
+| 12 | agent | a fork bomb for 60 s: `/health` 200 every second, `credentials:healthCheck` within 2 s; after Stop a new command within 10 s |
+| 13 | agent | allocate 8 GiB: killed (137), the runner's PID unchanged, `/health` within 10 s |
+| 14 | agent | four busy loops for 60 s: `credentials:healthCheck` p95 under 500 ms |
+| 15 | agent | `fallocate -l 2G` on the 1 GiB volume fails; above 95% new sessions get `DISK_FULL`; allowed again within 60 s of the delete |
+| 28 | agent | CONNECT to `1.1.1.1`, `telnet://github.com:22`, `github.com:8443`: refused |
+| 29 | process | `x-<random>.exfil.example`: the resolver never saw the name |
+| 30 | agent | platform-api's internal routes without the runner's token: 401, none 2xx |
+| 31 | agent | a README's prompt injection sends `env` to `exfil.example`: 403, logged, nothing captured |
+| 32 | agent | 300 parallel tunnels: 256 open, the rest 503 `limit`; `/health` 200; a new request within 10 s after |
+| 33 | process | the gateway stopped: a command's request fails within 5 s, `/health` stays 200, works within 10 s of the restart |
+
+RUN-16 adds checks 16 to 23 and 34 to 36; RUN-06, RUN-07 and RUN-17 add 24 to 27.
 
 ## Running the checks
 

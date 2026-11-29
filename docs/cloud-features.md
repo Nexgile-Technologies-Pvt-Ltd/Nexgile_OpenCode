@@ -81,10 +81,10 @@ Works in the cloud:
 | `sessions:markAllRead` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:unreadSummaryChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `sessions:create` | Served by runner | editor and up | Refused with DISK_FULL while the workspace volume is full, RUN-09 (runner override). |
-| `sessions:delete` | Served by runner | editor and up | As on the desktop. |
+| `sessions:delete` | Served by runner | editor and up | Also ends what the session's commands left running, RUN-09 (runner override). |
 | `sessions:getMessages` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:sendMessage` | Served by runner | editor and up | Starts a turn on the workspace's AI connection. |
-| `sessions:cancel` | Served by runner | editor and up | As on the desktop. |
+| `sessions:cancel` | Served by runner | editor and up | Stop; also ends what the session's commands left running, RUN-09 (runner override). |
 | `sessions:killShell` | Served by runner | editor and up | As on the desktop. |
 | `sessions:getBackgroundTaskOutput` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:stopBackgroundTask` | Served by runner | editor and up | As on the desktop. |

@@ -250,8 +250,14 @@ describe.skipIf(!posix)('confined path channels', () => {
 describe('runnerOverrides', () => {
   const deps = { sessionManager: { getSessions: () => [] } } as unknown as HandlerDeps
 
-  it('covers file:readUserAttachment, every confined channel and the channels refused while the disk is full', () => {
-    expect(Object.keys(runnerOverrides(deps)).sort()).toEqual([RPC_CHANNELS.file.READ_USER_ATTACHMENT, ...Object.keys(CONFINED_PATH_CHANNELS), ...DISK_FULL_CHANNELS].sort())
+  it('covers file:readUserAttachment, every confined channel, the channels refused while the disk is full and Stop and delete', () => {
+    expect(Object.keys(runnerOverrides(deps)).sort()).toEqual([
+      RPC_CHANNELS.file.READ_USER_ATTACHMENT,
+      ...Object.keys(CONFINED_PATH_CHANNELS),
+      ...DISK_FULL_CHANNELS,
+      RPC_CHANNELS.sessions.CANCEL,
+      RPC_CHANNELS.sessions.DELETE,
+    ].sort())
   })
 
   it('matches the table: a channel has an override exactly when its note says "(runner override)"', () => {

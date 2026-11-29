@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'fs'
 import { join } from 'path'
+import { RESOURCE_CLASSES, type RunnerSecuritySpec } from '../../../../apps/platform-api/src/modules/runners/provider.ts'
 import { generatedFiles } from '../generate.ts'
 import {
   FORBIDDEN_ARGS,
@@ -238,6 +239,16 @@ describe('dockerRunArgs', () => {
     expect(joined).not.toMatch(/--user (0|root)(:| )/)
     // The one thing left unconfined is /proc's masking (profile.json procMount); seccomp and AppArmor are not
     expect(args.filter(arg => arg.includes('unconfined'))).toEqual(['systempaths=unconfined'])
+  })
+
+  it('is what PLT-07\'s RunnerSecuritySpec takes as { profile: "runner", dockerArgs }, with none of its provider\'s own flags', () => {
+    const spec: RunnerSecuritySpec = { profile: 'runner', dockerArgs: dockerRunArgs({ seccompFile: '/etc/nexgile/seccomp-runner.json', network: 'nexgile-egress-ws' }) }
+    expect(spec.profile).toBe('runner')
+    if (spec.profile !== 'runner') return
+    const flags = spec.dockerArgs.filter(a => a.startsWith('--')).map(a => a.split('=')[0])
+    // What PLT-07's Docker provider adds from the resource class and the volume, never RUN-09
+    for (const own of ['--cpus', '--memory', '--memory-swap', '--pids-limit', '--mount', '--volume', '--name', '--label']) expect(flags).not.toContain(own)
+    expect(RESOURCE_CLASSES.medium).toEqual({ cpus: 2, memoryMiB: 4096, diskGiB: 20, pids: 2048 })
   })
 
   it('is frozen and needs a seccomp file and the runner\'s own network', () => {

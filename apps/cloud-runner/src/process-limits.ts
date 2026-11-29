@@ -5,7 +5,9 @@
  * `oom_score_adj` 1000 (the kernel's OOM killer picks it before the runner), and with `RLIMIT_NPROC` set to
  * the container's PID limit minus 256, so commands stop forking while the runner keeps 256 PIDs. The PID
  * limit is read once at start from the cgroup (`pids.max`, cgroup v2 or v1); `max` means the provider set
- * none, which the runner logs as an error and then uses 768.
+ * none, which the runner logs as an error, and commands then get 768 more than its user id already runs
+ * (`readUserTasks()`). A runner started outside a container (a developer's host runner) reads no `pids.max`
+ * and shares its user id with the whole desktop session, whose browsers alone can hold more than 768 threads.
  *
  * The limits are applied by `limit-run` (`apps/cloud-runner/bin/limit-run`, `/opt/nexgile/bin/limit-run` in
  * RUN-02's image), which RUN-16's sandbox launcher and RUN-07's terminal put in front of each command (the cap
@@ -13,15 +15,18 @@
  * (`limit-run --nproc=<n>`, `@nexgile/shared/utils/child-command-wrapper`). Where the file is missing (a
  * checkout), the same chain goes inline (`limitedArgv`).
  *
- * `RLIMIT_NPROC` counts the processes and threads of the user id, not of the container: without user
- * namespaces (Docker's default) every container running as uid 10001 on one host counts together, so with
- * several runners on one Docker host commands reach the cap sooner. The container's own PID limit stays the
- * hard cap either way.
+ * `RLIMIT_NPROC` counts the processes and threads of the user id across the kernel, not of the container: a
+ * runner that shares the host's user ids (no user namespace: Docker's default) counts together with every
+ * other container running as uid 10001 on that host, so one workspace's fork bomb held at the cap stops the
+ * other workspaces' commands from forking too (break-out check 12 measured it). The cap stays anyway: without
+ * it a fork bomb fills the container's PID limit and the runner itself aborts (measured too). The runner logs
+ * `sharedUids` (`sharesHostUids()`), a warning in development and an error elsewhere; a runner in a user
+ * namespace of its own (`pod-security.yaml`'s `hostUsers: false`) counts alone.
  */
-import { accessSync, constants, readFileSync } from 'node:fs'
+import { accessSync, constants, readdirSync, readFileSync } from 'node:fs'
 
 export const RUNNER_RESERVED_PIDS = 256
-/** Used when the cgroup says `max` (no PID limit) or cannot be read */
+/** Commands' share above what the user id already runs, when the cgroup says `max` (no PID limit) or cannot be read */
 export const NPROC_WITHOUT_PID_LIMIT = 768
 /** The smallest cap worth applying; a PID limit that leaves less than this after the runner's share gets half */
 export const MIN_COMMAND_NPROC = 64
@@ -31,6 +36,11 @@ export const LIMIT_RUN = '/opt/nexgile/bin/limit-run'
 export const PIDS_MAX_FILES = ['/sys/fs/cgroup/pids.max', '/sys/fs/cgroup/pids/pids.max'] as const
 /** The variable `limit-run` reads */
 export const NPROC_ENV = 'NEXGILE_COMMAND_NPROC'
+/** The initial user namespace's map: every id is the host's own */
+const HOST_UID_MAP = '0 0 4294967295'
+/** What the start log says when the runner shares the host's user ids */
+export const SHARED_UIDS_WARNING =
+  'the runner shares the host\'s user ids (no user namespace): the process cap counts every container of the same user id on this host together, so a fork bomb in one runner stops commands in the others; give each runner a user namespace of its own (Kubernetes hostUsers: false) or a VM'
 
 export type PidsMax = number | 'max' | null
 
@@ -51,6 +61,23 @@ export function readPidsMax(read: Read = readText, files: readonly string[] = PI
     if (/^\d+$/.test(text)) return { value: Number(text), file }
   }
   return { value: null }
+}
+
+/**
+ * Whether this process shares the host's user ids: true in the initial user namespace (`/proc/self/uid_map`
+ * maps the whole range onto itself), false in a user namespace of its own, null when the map cannot be read.
+ * A user namespace several containers share (Docker's `userns-remap` gives them all one range) reads as false
+ * but counts together again (README, "Processes").
+ */
+export function sharesHostUids(read: Read = readText): boolean | null {
+  let text: string
+  try {
+    text = read('/proc/self/uid_map')
+  } catch {
+    return null
+  }
+  const rows = text.split('\n').map(row => row.trim().split(/\s+/).join(' ')).filter(Boolean)
+  return rows.length === 1 && rows[0] === HOST_UID_MAP
 }
 
 /** The hard `Max processes` limit of a process from /proc/<pid>/limits: a number, `unlimited`, or null. */
@@ -74,18 +101,56 @@ export interface CommandLimits {
 }
 
 /**
- * The limits for commands, from the container's PID limit and the runner's own hard `RLIMIT_NPROC`
- * (a process may lower its hard limit, never raise it, so the cap is never above the runner's).
+ * The threads whose real user id is `uid`, which `RLIMIT_NPROC` counts (threads, not processes, across the
+ * kernel); null when /proc cannot be listed. A process that ends while it is read is not counted.
  */
-export function commandLimits(pidsMax: PidsMax, runnerHard: number | 'unlimited' | null = 'unlimited'): CommandLimits {
+export function readUserTasks(
+  uid: number | null = process.getuid?.() ?? null,
+  read: Read = readText,
+  list: () => string[] = () => readdirSync('/proc'),
+): number | null {
+  if (uid === null) return null
+  let entries: string[]
+  try {
+    entries = list()
+  } catch {
+    return null
+  }
+  let tasks = 0
+  for (const entry of entries) {
+    if (!/^\d+$/.test(entry)) continue
+    let status: string
+    try {
+      status = read(`/proc/${entry}/status`)
+    } catch {
+      continue
+    }
+    let realUid: number | null = null
+    let threads = 1
+    for (const line of status.split('\n')) {
+      if (line.startsWith('Uid:')) realUid = Number(line.slice(4).trim().split(/\s+/)[0])
+      else if (line.startsWith('Threads:')) threads = Number(line.slice(8).trim()) || 1
+    }
+    if (realUid === uid) tasks += threads
+  }
+  return tasks
+}
+
+/**
+ * The limits for commands, from the container's PID limit and the runner's own hard `RLIMIT_NPROC`
+ * (a process may lower its hard limit, never raise it, so the cap is never above the runner's). Without a
+ * PID limit, commands get `NPROC_WITHOUT_PID_LIMIT` above `userTasks`, the threads the user id runs at start.
+ */
+export function commandLimits(pidsMax: PidsMax, runnerHard: number | 'unlimited' | null = 'unlimited', userTasks = 0): CommandLimits {
   let nproc: number
   let problem: string | undefined
+  const above = userTasks > 0 ? ` above the ${userTasks} this user id already runs` : ''
   if (pidsMax === 'max') {
-    nproc = NPROC_WITHOUT_PID_LIMIT
-    problem = `the container has no PID limit (pids.max is max): commands get ${NPROC_WITHOUT_PID_LIMIT} processes`
+    nproc = userTasks + NPROC_WITHOUT_PID_LIMIT
+    problem = `the container has no PID limit (pids.max is max): commands get ${NPROC_WITHOUT_PID_LIMIT} processes${above}`
   } else if (pidsMax === null) {
-    nproc = NPROC_WITHOUT_PID_LIMIT
-    problem = `the container's PID limit could not be read (no pids.max): commands get ${NPROC_WITHOUT_PID_LIMIT} processes`
+    nproc = userTasks + NPROC_WITHOUT_PID_LIMIT
+    problem = `the container's PID limit could not be read (no pids.max): commands get ${NPROC_WITHOUT_PID_LIMIT} processes${above}`
   } else if (pidsMax - RUNNER_RESERVED_PIDS >= MIN_COMMAND_NPROC) {
     nproc = pidsMax - RUNNER_RESERVED_PIDS
   } else {

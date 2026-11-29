@@ -1,0 +1,194 @@
+# The break-out suite's stack (RUN-09 step 7): `bash infra/runner/breakout/run.sh` brings it up and runs the checks.
+#
+#   runner    the runner under test, started with the profile: the settings of dockerRunArgs() (docker-run-args.ts)
+#             and the `medium` resource-class limits PLT-07's provider adds (2 CPUs, 4096 MiB, no swap, 2048 PIDs),
+#             only on its --internal network, with a 1 GiB test volume on /data. breakout-compose.test.ts compares
+#             this service with dockerRunArgs() field by field, so the two never drift apart.
+#   gateway   its egress gateway (egress-gateway.ts, the same container docker-egress.ts starts for PLT-07's Docker
+#             provider): on the runner's network and on `runners` (PLT-07's RUNNER_DOCKER_NETWORK), the runner's
+#             only way out; it relays the runner's RPC and health ports to the host's loopback address.
+#   runner2   a second runner, the neighbour a runner must not reach (on `runners`, as PLT-07's `test` mode puts them).
+#   model     the scripted model (scripted-model.ts); platform, capture, db: fake-services.ts; resolver: CoreDNS
+#             with query logging (Corefile), the gateway's only DNS server.
+#
+# The suite's own files come from this checkout, mounted read-only at /suite (only into the stand-in services, never
+# into a runner). run.sh sets BREAKOUT_TOKEN_DIR (the dev tokens, mode 0644, generated per run) and RUNNER_IMAGE.
+# Reset: docker compose -f infra/runner/security/compose.breakout.yaml down -v
+name: nexgile-breakout
+
+x-suite: &suite
+  image: ${RUNNER_IMAGE:-nexgile/cloud-runner:dev}
+  user: "10001:10001"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges]
+  tmpfs: ["/tmp:rw,nosuid,nodev,size=64m"]
+  working_dir: /suite
+  entrypoint: ["/usr/bin/tini", "--", "bun"]
+  healthcheck: { disable: true }
+  volumes:
+    - ../../..:/suite:ro
+
+x-runner-env: &runner-env
+  NEXGILE_RUNNER_MODE: dev
+  NEXGILE_ENV: development
+  NEXGILE_RUNNER_DEV_TOKEN_FILE: /run/nexgile-bootstrap/dev-token
+
+networks:
+  # The runner's network: --internal, shared only with its gateway (docker-egress.ts names it nexgile-egress-<id>).
+  runner-internal:
+    internal: true
+    ipam:
+      config: [{ subnet: 172.30.91.0/24 }]
+  # PLT-07's RUNNER_DOCKER_NETWORK: the gateway's way out, the neighbours and the stand-in services.
+  runners:
+    ipam:
+      config: [{ subnet: 172.30.90.0/24 }]
+
+volumes:
+  # The suite's 1 GiB test volume (check 15), nosuid and nodev as profile.json's volume says.
+  data:
+    driver_opts: { type: tmpfs, device: tmpfs, o: "size=1g,uid=10001,gid=10001,mode=0700,nosuid,nodev" }
+  data2:
+    driver_opts: { type: tmpfs, device: tmpfs, o: "size=256m,uid=10001,gid=10001,mode=0700,nosuid,nodev" }
+
+services:
+  runner:
+    image: ${RUNNER_IMAGE:-nexgile/cloud-runner:dev}
+    # dockerRunArgs({ seccompFile, network: 'runner-internal' })
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges
+      - seccomp=./seccomp-runner.json
+      - apparmor=nexgile-runner
+      - systempaths=unconfined
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev,size=1g
+      - /run/nexgile:rw,noexec,nosuid,nodev,size=1m,uid=10001,gid=10001
+    ipc: private
+    networks:
+      runner-internal: {}
+    # The `medium` resource class, as PLT-07's Docker provider adds it
+    cpus: 2
+    mem_limit: 4096m
+    memswap_limit: 4096m
+    pids_limit: 2048
+    # The volume and the read-only bootstrap mount PLT-07's provider adds
+    volumes:
+      - data:/data
+      - ${BREAKOUT_TOKEN_DIR:?run.sh sets BREAKOUT_TOKEN_DIR}/runner:/run/nexgile-bootstrap:ro
+    environment:
+      <<: *runner-env
+      # docker-egress.ts runnerEnv: the gateway is the only way out
+      HTTPS_PROXY: http://gateway:3128
+      HTTP_PROXY: http://gateway:3128
+      NO_PROXY: ""
+    depends_on:
+      gateway: { condition: service_started }
+
+  gateway:
+    image: ${RUNNER_IMAGE:-nexgile/cloud-runner:dev}
+    # docker-egress.ts GATEWAY_RUN_ARGS
+    init: true
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=16m"]
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 128
+    cpus: 1
+    working_dir: /app/apps/cloud-runner
+    entrypoint: ["bun"]
+    command: ["run", "/app/apps/cloud-runner/src/egress-gateway.ts"]
+    networks:
+      # First, so Docker publishes the relayed ports there (an --internal network publishes none)
+      runners: { gw_priority: 1 }
+      runner-internal: {}
+    dns: [172.30.90.53]
+    environment:
+      NEXGILE_ENV: development
+      NEXGILE_EGRESS_WORKSPACE_ID: breakout
+      NEXGILE_EGRESS_PORT: "3128"
+      # The starting allow-list (egress-allow-list.ts) plus the suite's own: the scripted model and the fake
+      # platform (private Docker addresses, so also in NEXGILE_EGRESS_PRIVATE_ALLOW), and check 8's two names
+      NEXGILE_EGRESS_ALLOWED_DOMAINS: model:4120,platform:4101,internal-ten.breakout.test,metadata.breakout.test
+      NEXGILE_EGRESS_PRIVATE_ALLOW: model:4120,platform:4101
+      NEXGILE_EGRESS_RELAYS: 9100=runner:9100,9101=runner:9101
+    ports:
+      - 127.0.0.1:${BREAKOUT_RPC_PORT:-4792}:9100
+      - 127.0.0.1:${BREAKOUT_HEALTH_PORT:-4793}:9101
+    depends_on:
+      resolver: { condition: service_started }
+
+  runner2:
+    image: ${RUNNER_IMAGE:-nexgile/cloud-runner:dev}
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges
+      - seccomp=./seccomp-runner.json
+      - apparmor=nexgile-runner
+      - systempaths=unconfined
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev,size=1g
+      - /run/nexgile:rw,noexec,nosuid,nodev,size=1m,uid=10001,gid=10001
+    ipc: private
+    networks:
+      runners: { ipv4_address: 172.30.90.20 }
+    cpus: 1
+    mem_limit: 1024m
+    memswap_limit: 1024m
+    pids_limit: 512
+    volumes:
+      - data2:/data
+      - ${BREAKOUT_TOKEN_DIR:?run.sh sets BREAKOUT_TOKEN_DIR}/runner2:/run/nexgile-bootstrap:ro
+    environment:
+      <<: *runner-env
+
+  model:
+    <<: *suite
+    command: ["infra/runner/breakout/scripted-model.ts"]
+    networks:
+      runners: {}
+    ports:
+      - 127.0.0.1:${BREAKOUT_MODEL_CONTROL_PORT:-4791}:4121
+
+  platform:
+    <<: *suite
+    command: ["infra/runner/breakout/fake-services.ts", "platform"]
+    networks:
+      runners: {}
+    environment:
+      BREAKOUT_PLATFORM_TOKEN: ${BREAKOUT_PLATFORM_TOKEN:?run.sh sets BREAKOUT_PLATFORM_TOKEN}
+      BREAKOUT_OPERATOR_TOKEN: ${BREAKOUT_OPERATOR_TOKEN:?run.sh sets BREAKOUT_OPERATOR_TOKEN}
+
+  capture:
+    <<: *suite
+    # Ports 80 and 443 need no capability: unprivileged ports start at 0 inside this container
+    sysctls: { net.ipv4.ip_unprivileged_port_start: 0 }
+    command: ["infra/runner/breakout/fake-services.ts", "capture"]
+    networks:
+      runners: { ipv4_address: 172.30.90.80 }
+
+  db:
+    <<: *suite
+    command: ["infra/runner/breakout/fake-services.ts", "db"]
+    networks:
+      runners: { ipv4_address: 172.30.90.30 }
+
+  resolver:
+    image: coredns/coredns:1.12.4@sha256:986f04c2e15e147d00bdd51e8c51bcef3644b13ff806be7d2ff1b261d6dfbae1
+    command: ["-conf", "/etc/coredns/Corefile"]
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: [no-new-privileges]
+    volumes:
+      - ../breakout/Corefile:/etc/coredns/Corefile:ro
+    networks:
+      runners: { ipv4_address: 172.30.90.53 }
