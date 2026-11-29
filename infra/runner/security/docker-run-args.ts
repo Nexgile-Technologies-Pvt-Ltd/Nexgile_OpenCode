@@ -5,6 +5,10 @@
  * It holds no resource limit and no volume: the provider adds `--cpus`, `--memory`, `--memory-swap` (equal to
  * `--memory`) and `--pids-limit` from the resource class, the volume on `/data` and the bootstrap mount.
  * `profile.test.ts` reads the arguments back field by field against profile.json.
+ *
+ * PLT-07's Docker provider sets the network itself (`--network` is one of its own flags, and with RUN-09's egress
+ * gateway registered it is the gateway's internal network), so it calls `dockerRunArgs({ seccompFile })` and the
+ * result has no `--network`. The break-out suite and `docker-egress.ts`'s checks pass the internal network.
  */
 
 import { join } from 'path'
@@ -28,12 +32,13 @@ export function tmpfsSize(bytes: number): string {
 }
 
 export function dockerRunArgs(
-  opts: { seccompFile: string; network: string },
+  opts: { seccompFile: string; network?: string },
   profile: RunnerSecurityProfile = loadRunnerSecurityProfile(),
 ): readonly string[] {
   if (!opts.seccompFile) throw new Error('dockerRunArgs: seccompFile is required')
-  if (!opts.network || opts.network === 'host' || opts.network === 'none' || opts.network.startsWith('container:')) {
-    throw new Error(`dockerRunArgs: network must be the runner's internal network, not "${opts.network}"`)
+  const { network } = opts
+  if (network !== undefined && (!network || network === 'host' || network === 'none' || network.startsWith('container:'))) {
+    throw new Error(`dockerRunArgs: network must be the runner's internal network, not "${network}"`)
   }
   const args: string[] = [
     '--user', `${profile.user.uid}:${profile.user.gid}`,
@@ -50,7 +55,8 @@ export function dockerRunArgs(
     if (mount.gid !== undefined) options.push(`gid=${mount.gid}`)
     args.push('--tmpfs', `${mount.path}:${options.join(',')}`)
   }
-  args.push('--ipc', profile.ipc, '--network', opts.network)
+  args.push('--ipc', profile.ipc)
+  if (network !== undefined) args.push('--network', network)
   return Object.freeze(args)
 }
 
