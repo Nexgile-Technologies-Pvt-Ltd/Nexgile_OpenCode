@@ -58,3 +58,7 @@ docker-compose*.yml
 
 # Smoke test script (not needed inside image)
 scripts/docker-smoke-test.sh
+
+# Local cloud stack (OPS-01): data, logs and generated development secrets
+infra/.data/
+infra/.env.local

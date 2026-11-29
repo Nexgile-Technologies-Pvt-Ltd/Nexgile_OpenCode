@@ -1,0 +1,14 @@
+{
+  "identities": [
+    {
+      "name": "nexgile",
+      "credentials": [
+        {
+          "accessKey": "nexgile",
+          "secretKey": "nexgile-dev-s3"
+        }
+      ],
+      "actions": ["Admin", "Read", "List", "Tagging", "Write"]
+    }
+  ]
+}

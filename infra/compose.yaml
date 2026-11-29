@@ -1,0 +1,81 @@
+# Local development stack for the cloud and specs products (OPS-01, docs/cloud/local-stack.md).
+#
+# Start it with `bun run cloud:dev`, not with `docker compose` directly: cloud:dev checks the
+# prerequisites, writes infra/.env.local, waits for every health check, then starts the host
+# services (platform-api, web, runner and the fakes) and the seeds.
+#
+# Local only. Every password here is a development value that platform-api, the runner and the
+# object-storage code refuse outside NEXGILE_ENV=development and test. Host ports bind 127.0.0.1
+# only. Images are pinned by digest (multi-arch indexes: linux/amd64 and linux/arm64).
+name: nexgile-dev
+
+services:
+  postgres:
+    # PostgreSQL 16.16 (newest 16.x on 2026-11-28).
+    image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+    environment:
+      POSTGRES_USER: nexgile
+      POSTGRES_PASSWORD: nexgile-dev
+      POSTGRES_DB: nexgile
+    ports:
+      - "127.0.0.1:${NEXGILE_DEV_PG_PORT:-5442}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # TCP, not the socket: the entrypoint's first-run server listens on the socket only,
+      # so this turns healthy only once the real server accepts connections.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "nexgile", "-d", "nexgile"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+      start_period: 60s
+
+  mail:
+    # Mailpit v1.34.0 (MIT), the mail catcher: SMTP on 1025, web UI and API on 8025.
+    image: axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
+    environment:
+      MP_DISABLE_VERSION_CHECK: "true"
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+    ports:
+      - "127.0.0.1:${NEXGILE_DEV_SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${NEXGILE_DEV_MAIL_UI_PORT:-8025}:8025"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8025/readyz"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  s3:
+    # S3-compatible object storage: SeaweedFS 4.55 (Apache-2.0) in its single-process "mini" mode.
+    # S3 API on 9500, the SeaweedFS admin console on 9501 (user nexgile, password nexgile-dev-s3).
+    # Telemetry is off. Credentials come from infra/dev/s3/s3.json; anonymous requests get 403.
+    # Buckets, versioning, CORS and lifecycle rules are set by the object-storage-buckets seed.
+    image: chrislusf/seaweedfs:4.55@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9
+    command:
+      - mini
+      - -s3.config=/etc/nexgile/s3.json
+      - -s3.allowedOrigins=http://localhost:${NEXGILE_DEV_WEB_PORT:-5180}
+      - -master.telemetry=false
+      - -admin.user=nexgile
+      - -admin.password=nexgile-dev-s3
+    ports:
+      - "127.0.0.1:${NEXGILE_DEV_S3_PORT:-9500}:8333"
+      - "127.0.0.1:${NEXGILE_DEV_S3_CONSOLE_PORT:-9501}:12535"
+    volumes:
+      - s3data:/data
+      - ./dev/s3/s3.json:/etc/nexgile/s3.json:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8333/healthz"]
+      interval: 1s
+      timeout: 3s
+      retries: 90
+      start_period: 60s
+
+volumes:
+  pgdata:
+  s3data:
+
+networks:
+  default:
+    name: nexgile-dev
