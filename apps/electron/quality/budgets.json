@@ -1,5 +1,5 @@
 {
-  "$comment": "Accessibility targets and performance budgets for the desktop app (issue #92). Checked by scripts/check-bundle-budgets.ts (bundle) and apps/electron/e2e/{accessibility,performance}.e2e.ts (runtime) on Linux, macOS and Windows in CI. See docs/quality.md before raising a budget.",
+  "$comment": "Accessibility targets and performance budgets for the desktop app (issue #92). Checked by scripts/check-bundle-budgets.ts (bundle) and apps/electron/e2e/{accessibility,performance}.e2e.ts (runtime) on Linux, macOS and Windows in CI, and by scripts/check-installer-budgets.ts (installer) in each Release build job. See docs/quality.md before raising a budget.",
   "accessibility": {
     "standard": "WCAG 2.2 AA",
     "axeTags": [
@@ -37,62 +37,62 @@
     "totalMemoryMb": 1400
   },
   "installer": {
-    "$comment": "PROVISIONAL (test branch only): generous numbers so the measuring dry run prints every size.",
+    "$comment": "Measured in the Release dry run https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/46274085563 (29 Nov 2026) plus 10%, rounded up to a whole MiB. maxDownloadMb is the installer file, maxInstalledMb the unpacked app; MB is MiB. Checked by scripts/check-installer-budgets.ts after the signature check of each Release build job. See docs/quality.md before raising one.",
     "darwin-arm64": {
-      "maxDownloadMb": 1500,
-      "maxInstalledMb": 3000
+      "maxDownloadMb": 410,
+      "maxInstalledMb": 1125
     },
     "darwin-arm64-zip": {
-      "maxDownloadMb": 1500,
-      "maxInstalledMb": 3000
+      "maxDownloadMb": 396,
+      "maxInstalledMb": 1125
     },
     "darwin-x64": {
-      "maxDownloadMb": 1500,
-      "maxInstalledMb": 3000
+      "maxDownloadMb": 428,
+      "maxInstalledMb": 1163
     },
     "darwin-x64-zip": {
-      "maxDownloadMb": 1500,
-      "maxInstalledMb": 3000
+      "maxDownloadMb": 414,
+      "maxInstalledMb": 1163
     },
     "win32-x64": {
-      "maxDownloadMb": 1500,
-      "maxInstalledMb": 3000
+      "maxDownloadMb": 373,
+      "maxInstalledMb": 1460
     },
     "win32-arm64": {
-      "maxDownloadMb": 1500,
-      "maxInstalledMb": 3000
+      "maxDownloadMb": 369,
+      "maxInstalledMb": 1408
     },
     "linux-x64": {
-      "maxDownloadMb": 1500,
-      "maxInstalledMb": 3000
+      "maxDownloadMb": 430,
+      "maxInstalledMb": 1245
     },
     "linux-x64-deb": {
-      "maxDownloadMb": 1500,
-      "maxInstalledMb": 3000
+      "maxDownloadMb": 360,
+      "maxInstalledMb": 1245
     },
     "linux-x64-rpm": {
-      "maxDownloadMb": 1500,
-      "maxInstalledMb": 3000
+      "maxDownloadMb": 310,
+      "maxInstalledMb": 1245
     },
     "linux-x64-pacman": {
-      "maxDownloadMb": 1500,
-      "maxInstalledMb": 3000
+      "maxDownloadMb": 433,
+      "maxInstalledMb": 1245
     },
     "linux-arm64": {
-      "maxDownloadMb": 1500,
-      "maxInstalledMb": 3000
+      "maxDownloadMb": 429,
+      "maxInstalledMb": 1230
     },
     "linux-arm64-deb": {
-      "maxDownloadMb": 1500,
-      "maxInstalledMb": 3000
+      "maxDownloadMb": 339,
+      "maxInstalledMb": 1230
     },
     "linux-arm64-rpm": {
-      "maxDownloadMb": 1500,
-      "maxInstalledMb": 3000
+      "maxDownloadMb": 294,
+      "maxInstalledMb": 1230
     },
     "linux-arm64-pacman": {
-      "maxDownloadMb": 1500,
-      "maxInstalledMb": 3000
+      "maxDownloadMb": 430,
+      "maxInstalledMb": 1230
     }
   }
 }
