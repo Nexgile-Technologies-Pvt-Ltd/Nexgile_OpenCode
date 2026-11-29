@@ -6,6 +6,9 @@ import type {
   TaskRunSnapshotDto,
 } from '../../shared/types'
 import { TASK_SPEC_SAMPLES } from './registry/samples/task-specs'
+import { installAppHost, peekAppHost } from '../host'
+import { createConsoleLogger, NOOP_CRASH_REPORTER } from '../host/console'
+import { DESKTOP_CAPABILITIES, desktopFilesPlatform } from '../host/desktop/capabilities'
 
 // ============================================================================
 // Mock electronAPI
@@ -327,6 +330,17 @@ export function ensureMockElectronAPI() {
   if (!window.electronAPI) {
     ;(window as any).electronAPI = mockElectronAPI
     console.log('[Playground] Injected mock electronAPI')
+  }
+  // The shared screens read their host from here (FND-03): the desktop's capabilities, since the
+  // playground shows desktop screens, with console logs and no crash reports
+  if (!peekAppHost()) {
+    installAppHost({
+      api: window.electronAPI,
+      capabilities: DESKTOP_CAPABILITIES,
+      logger: createConsoleLogger(),
+      crash: NOOP_CRASH_REPORTER,
+      filesPlatform: desktopFilesPlatform(),
+    })
   }
 }
 

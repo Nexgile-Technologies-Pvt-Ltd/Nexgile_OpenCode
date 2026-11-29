@@ -31,7 +31,6 @@ import {
   EDIT_MENU,
   VIEW_MENU,
   WINDOW_MENU,
-  SETTINGS_ITEMS,
   ROOT_MENU,
   HELP_LINKS,
   DEBUG_MENU,
@@ -39,6 +38,7 @@ import {
 } from "../../../shared/menu-schema"
 import type { MenuItem, MenuSection } from "../../../shared/menu-schema"
 import type { AppMenuProps } from "./types"
+import { useSettingsMenuItems } from "@/host/settings-pages"
 
 type MenuActionHandlers = {
   toggleFocusMode?: () => void
@@ -170,6 +170,7 @@ export function DesktopAppMenu({
 }: AppMenuProps) {
   const { t } = useTranslation()
   const [isDebugMode, setIsDebugMode] = useState(false)
+  const settingsItems = useSettingsMenuItems()
 
   const newChatHotkey = useActionLabel('app.newChat').hotkey
   const newWindowHotkey = useActionLabel('app.newWindow').hotkey
@@ -253,7 +254,7 @@ export function DesktopAppMenu({
               {settingsHotkey && <DropdownMenuShortcut className="pl-6">{settingsHotkey}</DropdownMenuShortcut>}
             </StyledDropdownMenuItem>
             <StyledDropdownMenuSeparator />
-            {SETTINGS_ITEMS.map((item) => {
+            {settingsItems.map((item) => {
               const Icon = SETTINGS_ICONS[item.id]
               return (
                 <StyledDropdownMenuItem

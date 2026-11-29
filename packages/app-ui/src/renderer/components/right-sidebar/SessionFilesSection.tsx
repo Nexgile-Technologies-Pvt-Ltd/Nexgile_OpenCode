@@ -33,6 +33,7 @@ import { getFileManagerName } from '@/lib/platform'
 import { restoreSessionFileWatch } from './session-files-watch'
 import { openFileInWorkbench } from '@/atoms/workbench'
 import { isEditorTextFile } from '@/components/workbench/editor-files'
+import { useHostCapabilities } from '@/host'
 
 /**
  * Stagger animation variants for child items - matches LeftSidebar pattern
@@ -152,9 +153,6 @@ const WEB_PREVIEWABLE_EXTENSIONS = new Set([
   'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico',
 ])
 
-/** True when running in web UI (browser) rather than Electron. */
-const isWebMode = window.electronAPI.getRuntimeEnvironment() === 'web'
-
 /**
  * Constructs a thumbnail:// protocol URL for a given file path.
  * The path is URI-encoded so it can be embedded safely in a URL.
@@ -173,7 +171,9 @@ function getThumbnailUrl(filePath: string): string {
  * Shows the Lucide icon immediately, then cross-fades to the thumbnail on load.
  * If loading fails, the icon stays visible — no layout shift, no error state.
  */
-const FileThumbnail = memo(function FileThumbnail({ file }: { file: SessionFile }) {
+export const FileThumbnail = memo(function FileThumbnail({ file }: { file: SessionFile }) {
+  // A host without local files (the web app) gets previews as data URLs instead of thumbnail:// (FND-03)
+  const isWebMode = !useHostCapabilities().localFolders
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
   const [dataUrl, setDataUrl] = useState<string | null>(null)
@@ -199,7 +199,7 @@ const FileThumbnail = memo(function FileThumbnail({ file }: { file: SessionFile 
       if (!cancelled) setFailed(true)
     })
     return () => { cancelled = true }
-  }, [file.path, canPreview, failed])
+  }, [file.path, canPreview, failed, isWebMode])
 
   // Fall back to regular icon if not previewable or thumbnail failed
   if (!canPreview || failed) {

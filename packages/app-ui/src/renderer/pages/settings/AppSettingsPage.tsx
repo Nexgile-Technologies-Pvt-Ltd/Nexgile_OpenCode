@@ -37,6 +37,7 @@ import {
 import { toast } from 'sonner'
 import { useUpdateChecker } from '@/hooks/useUpdateChecker'
 import { useManagedSettings } from '@/hooks/useManagedSettings'
+import { useHostCapabilities } from '@/host'
 import { PrivacySettingsSection } from '@/components/CrashReportingConsent'
 import { SandboxSettingsSection } from '@/components/SandboxSettings'
 import { NOTIFICATION_KINDS, type NotificationKind, type NotificationTypeSettings } from '@nexgile/shared/config/notification-types'
@@ -130,8 +131,10 @@ export default function AppSettingsPage() {
   const [proxyError, setProxyError] = useState<string | undefined>()
   const [isSavingProxy, setIsSavingProxy] = useState(false)
 
-  // Auto-update state (Check Now / Update Ready only shown in Electron, not WebUI)
-  const isElectron = window.electronAPI.getRuntimeEnvironment() === 'electron'
+  // Auto-update state (Check Now / Update Ready only shown where the host updates the app: FND-03)
+  const { appUpdates, localFolders, isMethodAvailable } = useHostCapabilities()
+  // Background running (tray, launch at login) is one desktop method's settings
+  const canRunInBackground = isMethodAvailable('setBackgroundSettings')
   const updateChecker = useUpdateChecker()
   const [isCheckingForUpdates, setIsCheckingForUpdates] = useState(false)
 
@@ -148,13 +151,13 @@ export default function AppSettingsPage() {
   const [updateChannel, setUpdateChannelState] = useState<{ channel: 'stable' | 'beta'; managed: boolean } | null>(null)
   const managedSettings = useManagedSettings()
   useEffect(() => {
-    if (!isElectron) return
+    if (!appUpdates) return
     let cancelled = false
     window.electronAPI.getUpdateChannel()
       .then(state => { if (!cancelled) setUpdateChannelState(state) })
       .catch(() => { /* older main process */ })
     return () => { cancelled = true }
-  }, [isElectron, managedSettings.settings.updateChannel])
+  }, [appUpdates, managedSettings.settings.updateChannel])
 
   const handleUpdateChannelChange = useCallback(async (channel: string) => {
     if (channel !== 'stable' && channel !== 'beta') return
@@ -174,7 +177,7 @@ export default function AppSettingsPage() {
   const [isInstallingVersion, setIsInstallingVersion] = useState(false)
 
   useEffect(() => {
-    if (!isElectron) return
+    if (!appUpdates) return
     let cancelled = false
     window.electronAPI.listUpdateVersions()
       .then(({ currentVersion, versions }) => {
@@ -185,7 +188,7 @@ export default function AppSettingsPage() {
         if (!cancelled) setVersionsError(error instanceof Error ? error.message : String(error))
       })
     return () => { cancelled = true }
-  }, [isElectron])
+  }, [appUpdates])
 
   const handleInstallVersion = useCallback(async () => {
     if (!selectedVersion) return
@@ -221,12 +224,13 @@ export default function AppSettingsPage() {
     } catch (error) {
       console.error('Failed to load settings:', error)
     }
+    if (!canRunInBackground) return
     try {
       setBackground(await window.electronAPI.getBackgroundSettings())
     } catch (error) {
       console.error('Failed to load background settings:', error)
     }
-  }, [])
+  }, [canRunInBackground])
 
   const handleBackgroundChange = useCallback(async (patch: Partial<BackgroundSettings>) => {
     setBackground(prev => (prev ? { ...prev, ...patch } : prev))
@@ -329,7 +333,7 @@ export default function AppSettingsPage() {
       </SettingsCard>
 
       {/* Background: tray / menu bar, launch at login, scheduled automations with the window closed (desktop only) */}
-      {isElectron && background && (
+      {canRunInBackground && background && (
         <SettingsSection title={t("settings.background.title")}>
           <SettingsCard>
             <SettingsToggle
@@ -437,7 +441,7 @@ export default function AppSettingsPage() {
               <span className="text-label text-secondary tabular-nums">
                 {updateChecker.updateInfo?.currentVersion ?? t("common.loading")}
               </span>
-              {isElectron && updateChecker.isDownloading && updateChecker.updateInfo?.latestVersion && (
+              {appUpdates && updateChecker.isDownloading && updateChecker.updateInfo?.latestVersion && (
                 <div className="flex items-center gap-2 text-label-sm text-tertiary">
                   <Spinner />
                   <span>{t("settings.about.downloading", { version: updateChecker.updateInfo.latestVersion, percent: updateChecker.downloadProgress })}</span>
@@ -445,14 +449,14 @@ export default function AppSettingsPage() {
               )}
             </div>
           </SettingsRow>
-          {isElectron && updateChecker.updateInfo?.downloadState === 'error' && (
+          {appUpdates && updateChecker.updateInfo?.downloadState === 'error' && (
             <SettingsCardContent>
               <p role="alert" className="text-label-sm text-destructive whitespace-normal break-words">
                 {t("settings.about.updateFailed", { error: updateChecker.updateInfo.error || "Unknown error" })}
               </p>
             </SettingsCardContent>
           )}
-          {isElectron && (
+          {appUpdates && (
             <SettingsRow label={t("settings.about.checkForUpdates")}>
               <Button
                 variant="secondary"
@@ -471,7 +475,7 @@ export default function AppSettingsPage() {
               </Button>
             </SettingsRow>
           )}
-          {isElectron && updateChannel && (
+          {appUpdates && updateChannel && (
             <SettingsRow
               label={t("settings.about.updateChannel")}
               description={updateChannel.managed ? t("settings.about.updateChannelManaged") : t("settings.about.updateChannelDesc")}
@@ -490,7 +494,7 @@ export default function AppSettingsPage() {
               </div>
             </SettingsRow>
           )}
-          {isElectron && (
+          {appUpdates && (
             <SettingsRow
               label={t("settings.about.installVersion")}
               description={versionsError ? `${t("settings.about.versionsUnavailable")}: ${versionsError}` : t("settings.about.installVersionDesc")}
@@ -519,7 +523,7 @@ export default function AppSettingsPage() {
               </div>
             </SettingsRow>
           )}
-          {isElectron && updateChecker.isReadyToInstall && updateChecker.updateInfo?.latestVersion && (
+          {appUpdates && updateChecker.isReadyToInstall && updateChecker.updateInfo?.latestVersion && (
             <SettingsRow label={t("settings.about.updateReady")}>
               <Button
                 variant="primary"
@@ -531,7 +535,8 @@ export default function AppSettingsPage() {
             </SettingsRow>
           )}
           <ArtifactKitLicences />
-          {isElectron && <OpenSourceNotices />}
+          {/* Opens the licences folder of the app installed on this computer (DSK-14) */}
+          {localFolders && <OpenSourceNotices />}
         </SettingsCard>
       </SettingsSection>
     </SettingsPage>

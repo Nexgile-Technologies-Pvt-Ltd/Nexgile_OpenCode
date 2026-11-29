@@ -57,6 +57,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # Chromium for the app UI's browser smoke test (packages/app-ui/src/renderer/host/test/mount.browser.test.ts),
+      # which skips without it
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
       - name: Run full test suite
         shell: bash
         run: |

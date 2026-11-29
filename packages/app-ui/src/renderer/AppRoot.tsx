@@ -1,0 +1,75 @@
+/**
+ * The app's root component tree (FND-03), moved unchanged from the desktop entry (main.tsx):
+ * the crash boundary, the Jotai store, the theme and the app. `mountApp` (mount.tsx) imports this
+ * module after the host is installed and renders it.
+ */
+import React from 'react'
+import * as Sentry from '@sentry/react'
+import { Provider as JotaiProvider, useAtomValue } from 'jotai'
+import App from './App'
+import { WindowsCaptionButtons } from './components/app-shell/TitleBar'
+import { ThemeProvider } from './context/ThemeContext'
+import { windowWorkspaceIdAtom } from './atoms/sessions'
+import { Toaster } from '@/components/ui/sonner'
+import { ConfirmDialogHost } from '@/components/ui/confirm-dialog'
+import { FloatingInsetsProvider } from '@nexgile/ui'
+import { i18n } from '@nexgile/shared/i18n'
+import { getAppHost } from './host'
+import { reportRootCrash, titleRowInsets } from './host/root'
+import './index.css'
+// Artifact renderers register themselves with the viewer's registry (ART-16 #249)
+import './components/artifacts/renderers'
+
+/**
+ * Minimal fallback UI shown when the entire React tree crashes.
+ * Sentry.ErrorBoundary captures the error and sends it to Sentry automatically.
+ */
+function CrashFallback() {
+  return (
+    <div className="flex flex-col items-center justify-center h-screen font-sans text-foreground/50 gap-3">
+      <p className="text-base font-medium">{i18n.t('crash.somethingWentWrong')}</p>
+      <p className="text-[13px]">{i18n.t('crash.restartPrompt')}</p>
+      <button
+        onClick={() => window.location.reload()}
+        className="mt-2 px-4 py-1.5 rounded-md bg-background shadow-minimal text-[13px] text-foreground/70 cursor-pointer"
+      >
+        {i18n.t('crash.reload')}
+      </button>
+    </div>
+  )
+}
+
+/**
+ * Root component - loads workspace ID for theme context and renders App
+ * App.tsx handles window mode detection internally (main vs tab-content)
+ */
+function Root({ insets }: { insets: { top: number } | null }) {
+  // Shared atom — written by App on init & workspace switch, read here for ThemeProvider
+  const workspaceId = useAtomValue(windowWorkspaceIdAtom)
+
+  return (
+    <ThemeProvider activeWorkspaceId={workspaceId}>
+      <FloatingInsetsProvider insets={insets}>
+        <App />
+        <Toaster />
+        <ConfirmDialogHost />
+      </FloatingInsetsProvider>
+    </ThemeProvider>
+  )
+}
+
+export function AppRoot() {
+  const { windowControls } = getAppHost().capabilities
+  // Read once: a host's capabilities never change while the app runs
+  const [insets] = React.useState(() => titleRowInsets(windowControls))
+  return (
+    <React.StrictMode>
+      {windowControls && <WindowsCaptionButtons />}
+      <Sentry.ErrorBoundary fallback={<CrashFallback />} onError={reportRootCrash}>
+        <JotaiProvider>
+          <Root insets={insets} />
+        </JotaiProvider>
+      </Sentry.ErrorBoundary>
+    </React.StrictMode>
+  )
+}

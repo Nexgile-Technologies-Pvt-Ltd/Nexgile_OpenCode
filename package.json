@@ -46,6 +46,7 @@
     "test:e2e": "playwright test --config apps/electron/e2e/playwright.config.ts",
     "benchmark:artifacts": "bun scripts/benchmark-artifacts.ts",
     "perf:bundle": "bun run scripts/check-bundle-budgets.ts",
+    "check:app-ui-browser": "bun run scripts/check-app-ui-browser.ts",
     "test:doc-tools": "cd packages/agent-resources/resources && bun ../../../scripts/run-python.ts -m unittest scripts.tests.test_pdf_tool_smoke scripts.tests.test_xlsx_tool_smoke scripts.tests.test_docx_tool_smoke scripts.tests.test_pptx_tool_smoke scripts.tests.test_img_tool_smoke scripts.tests.test_ical_tool_smoke scripts.tests.test_doc_diff_smoke scripts.tests.test_markitdown_smoke",
     "db:migrate": "bun packages/db/src/migrate.ts up",
     "test:platform": "bun scripts/run-platform-integration-tests.ts",

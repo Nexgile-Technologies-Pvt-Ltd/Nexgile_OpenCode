@@ -16,6 +16,8 @@ import { CHANNEL_MAP } from '../transport/channel-map'
 import { ARTIFACT_WEB_SOCKET_PATH } from '../shared/artifact-web'
 import { setArtifactFrameKitOrigin } from '@nexgile/shared/artifacts/frame-policy'
 import type { ElectronAPI, SaveTextFileOptions } from '../shared/types'
+import { installAppHost } from './host'
+import { createBrowserPageHost } from './host/browser-page'
 
 const params = new URLSearchParams(window.location.search)
 const workspaceId = params.get('workspaceId') ?? undefined
@@ -81,6 +83,8 @@ Object.assign(api, {
 })
 
 ;(window as unknown as { electronAPI: ElectronAPI }).electronAPI = api
+// The shared screens read their host (logger, crash reporter, capabilities) from here (FND-03)
+installAppHost(createBrowserPageHost(api))
 
 // The creation's frames load the bundled kit from this server (`/kit/`), not the app's `kit:` protocol
 setArtifactFrameKitOrigin(window.location.origin)

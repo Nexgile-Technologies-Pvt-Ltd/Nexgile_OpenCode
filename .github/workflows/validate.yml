@@ -59,6 +59,10 @@ jobs:
       - name: Run validation suite
         run: bun run validate:ci
 
+      # FND-03: the shared app UI bundles for a plain browser (no Electron module, ws or Node built-in)
+      - name: Check the app UI browser bundle
+        run: bun run check:app-ui-browser
+
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 15

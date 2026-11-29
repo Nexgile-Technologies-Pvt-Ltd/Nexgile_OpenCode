@@ -15,7 +15,7 @@ import { Search, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { getSettingsPageComponent } from '@/pages/settings/settings-pages'
-import { SETTINGS_ITEMS } from '../../../shared/menu-schema'
+import { useSettingsMenuItems } from '@/host/settings-pages'
 import { SETTINGS_ICONS } from '@/components/icons/SettingsIcons'
 import { getSettingsChildPages, getSettingsNavigatorPage, type SettingsSubpage } from '../../../shared/settings-registry'
 
@@ -60,17 +60,18 @@ function SettingsModalBody({ page, onPageChange }: { page: SettingsSubpage; onPa
   // Choosing the page that is open starts it again, as from a view inside it (Skills from its Marketplace)
   const [visit, setVisit] = React.useState(0)
   const PageComponent = getSettingsPageComponent(page)
+  const settingsItems = useSettingsMenuItems()
 
   const items = React.useMemo(() => {
     const q = query.trim().toLowerCase()
-    if (!q) return SETTINGS_ITEMS
+    if (!q) return settingsItems
     // A page shown inside another's section (MCP Marketplace) is found through its parent's row
-    return searchItems(SETTINGS_ITEMS, q, item => [
+    return searchItems(settingsItems, q, item => [
       t(item.labelKey),
       t(item.descriptionKey),
       ...getSettingsChildPages(item.id).flatMap(child => [t(child.labelKey), t(child.descriptionKey)]),
     ])
-  }, [query, t])
+  }, [query, t, settingsItems])
   const selected = getSettingsNavigatorPage(page)
 
   return (
