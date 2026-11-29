@@ -1,12 +1,15 @@
 /**
- * Audit hook. The route binder records one event after each call of a route whose handler names an audit action.
- * PLT-10 replaces the log-only hook below with its AuditSink (and narrows `AuditAction` to its catalogue).
+ * Audit hook. The route binder records `authz.denied` for every refusal and one event per call of a route whose
+ * handler names an audit action. The hook of a running service is `auditSinkHook` (audit/route-hook.ts), which writes
+ * through PLT-10's `AuditSink`; `logAuditHook` below only logs (the default without a database).
  */
+import type { Tx } from '@nexgile/db'
 import type { Principal } from './http/context.ts'
 import type { Logger } from './observability/logger.ts'
+import type { AuditAction } from './audit/catalogue.ts'
 
-/** `<area>.<verb>`, for example `orgs.create`. PLT-10 narrows this to its catalogue. */
-export type AuditAction = string
+/** Every audit action is an entry of PLT-10's catalogue (audit/catalogue.ts): another name does not compile. */
+export type { AuditAction }
 
 export const AUDIT_ACTION_PATTERN = /^[a-z_]+(\.[a-z_]+)+$/
 
@@ -19,12 +22,15 @@ export interface AuditEvent {
   requestId: string
   principal: Principal
   clientIp: string
+  /** The caller's User-Agent header, when it sent one. */
+  userAgent?: string | null
   target?: Record<string, string>
   details?: Record<string, unknown>
 }
 
 export interface AuditHook {
-  record(event: AuditEvent): Promise<void> | void
+  /** With `tx`, the row is part of that transaction (a failed write rolls it back). */
+  record(event: AuditEvent, tx?: Tx): Promise<void> | void
 }
 
 function principalFields(principal: Principal): Record<string, string> {

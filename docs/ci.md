@@ -23,7 +23,7 @@ set this up. The accessibility and performance budgets the jobs check are in
 | Release | `release.yml` | a `v*` tag, by hand (dry run) | `prepare`, `build` (6 platform and architecture pairs), `linux-packages` (calls `linux-packages.yml`), `publish`; see `docs/release.md` |
 | Linux packages | `linux-packages.yml` | Mondays 03:23 UTC, by hand, from Release | `build`, `install` (19 distribution, format and architecture cells), `appimage`, `signatures`, `unit-arm64`; see `docs/release.md` "Linux packages" |
 | Validate Server (Integration) | `validate-server.yml` | by hand only | `--validate-server` on three OSes; needs the `CRAFT_ANTHROPIC_API_KEY` secret |
-| Cloud runner image | `cloud-runner.yml` | pull requests that change the runner's files, push to `main`, by hand | `image` for amd64 and arm64: build, smoke test, secret and vulnerability scans, SBOM, size budget; see `infra/runner/README.md` |
+| Cloud runner image | `cloud-runner.yml` | pull requests that change the runner's files, push to `main`, by hand (input `jobs`: `all`, or `security` alone) | `security`: the runner security profile on Ubuntu 24.04 with AppArmor (`infra/runner/security/README.md`); `image` for amd64 and arm64: build, smoke test, secret and vulnerability scans, SBOM, size budget; see `infra/runner/README.md` |
 
 Every workflow starts with `permissions: contents: read` (Main health has
 `issues: write` and `actions: read` instead) and every job has a
@@ -39,7 +39,7 @@ branch (`cancel-in-progress: true`); Release and Main health never cancel.
   i18n lints.
 - **`lint`** (Ubuntu, 15 minutes): `bun run lint` (`lint:electron`,
   `lint:app-ui`, `lint:shared`, `lint:ui` and `lint:platform`, which lints the
-  seven cloud and specs packages, four with [`eslint.platform.mjs`](../eslint.platform.mjs);
+  eight cloud and specs packages, five with [`eslint.platform.mjs`](../eslint.platform.mjs);
   `apps/platform-api`, `packages/db` and `packages/platform-client` use
   `packages/shared`'s config instead).
   An error fails the job; the error and warning counts go to the job summary.

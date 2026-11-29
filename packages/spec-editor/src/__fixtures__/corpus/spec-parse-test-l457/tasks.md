@@ -1,0 +1,29 @@
+# Tasks: Shopping cart
+
+- [x] 1. Cart model
+  - [x] 1.1 Add the cart type
+    - _Requirements: 1.1_
+    - _Files: src/cart/types.ts_
+    - _Verify: pnpm test -- cart-types_
+  - [-] 1.2 Add and remove items
+    - Keep the order the shopper added them in.
+    - _Requirements: 1.1, 1.2_
+    - _Depends: 1.1_
+    - _Files: src/cart/**, src/cart/index.ts_
+    - _Verify: pnpm test -- cart_
+    - _Mode: code_
+    - _Properties: P1, P2_
+- [ ] 2. Totals
+  - _Depends: 1_
+  - [ ] 2.1 Recompute the total
+    - _Requirements: 2.1, 2.3_
+    - _Files: src/cart/total.ts_
+    - _Verify: pnpm test -- total_
+    - _Branch: nexgile/batch-1a2b3c4d/03-total_
+  - [ ]* 2.2 Property tests for totals
+    - _Requirements: 2.3_
+    - _Files: src/cart/__tests__/**_
+    - _Verify: pnpm test -- total.property_
+- [?] 3. Unknown state
+- [ ] 3.1.2.4 Too deep
+- [ ] Untitled

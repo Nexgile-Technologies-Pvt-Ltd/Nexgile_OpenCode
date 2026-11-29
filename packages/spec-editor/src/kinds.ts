@@ -1,0 +1,55 @@
+/**
+ * Spec document kinds, the size limit and the error the codec throws for an oversized document.
+ */
+
+/** Every document the Specs product edits: the three spec documents (requirements or bugfix, design, tasks), steering and product documents, and system design. */
+export type SpecDocumentKind = 'requirements' | 'bugfix' | 'design' | 'tasks' | 'steering' | 'product' | 'system_design'
+
+export const SPEC_DOCUMENT_KINDS: readonly SpecDocumentKind[] = ['requirements', 'bugfix', 'design', 'tasks', 'steering', 'product', 'system_design']
+
+export function isSpecDocumentKind(value: unknown): value is SpecDocumentKind {
+  return typeof value === 'string' && (SPEC_DOCUMENT_KINDS as readonly string[]).includes(value)
+}
+
+/** Kinds whose first node may be YAML front matter (`---` … `---`), as steering files have. */
+export function kindHasFrontMatter(kind: SpecDocumentKind): boolean {
+  return kind === 'steering' || kind === 'product'
+}
+
+/** The largest spec document the Specs product stores, in UTF-8 bytes (512 KB, SPC-01). */
+export const SPECS_MAX_DOCUMENT_BYTES = 512 * 1024
+
+/** A document larger than {@link SPECS_MAX_DOCUMENT_BYTES}. The message carries sizes only, never document text. */
+export class SpecDocTooLarge extends Error {
+  readonly code = 'spec_doc_too_large'
+  constructor(readonly bytes: number, readonly limit: number = SPECS_MAX_DOCUMENT_BYTES) {
+    super(`The document is ${bytes} bytes; the limit is ${limit} bytes.`)
+    this.name = 'SpecDocTooLarge'
+  }
+}
+
+/** UTF-8 length of a string without allocating its bytes. */
+export function utf8Length(text: string): number {
+  let bytes = 0
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
+    if (code < 0x80) bytes += 1
+    else if (code < 0x800) bytes += 2
+    else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+      const next = text.charCodeAt(i + 1)
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4
+        i++
+      } else bytes += 3
+    } else bytes += 3
+  }
+  return bytes
+}
+
+/** Throws {@link SpecDocTooLarge} when the text is over the limit. */
+export function assertSpecDocSize(markdown: string, limit: number = SPECS_MAX_DOCUMENT_BYTES): void {
+  // A string of n UTF-16 units is at most 3n bytes: skip the count for short texts.
+  if (markdown.length * 3 <= limit) return
+  const bytes = utf8Length(markdown)
+  if (bytes > limit) throw new SpecDocTooLarge(bytes, limit)
+}

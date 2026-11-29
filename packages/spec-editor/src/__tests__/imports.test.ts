@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'bun:test'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { builtinModules } from 'node:module'
+import { join, relative } from 'node:path'
+
+/** The package must run in the browser (SPC-03) and in Bun (SPC-02): no React and no Node built-ins. */
+const FORBIDDEN = ['react', 'react-dom', 'fs', 'path', 'child_process']
+
+const SRC = join(import.meta.dir, '..')
+
+/** The package's own sources: everything under src/ except tests and fixtures. */
+function sourceFiles(dir = SRC): string[] {
+  const out: string[] = []
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name)
+    if (statSync(path).isDirectory()) {
+      if (name !== '__tests__' && name !== '__fixtures__') out.push(...sourceFiles(path))
+    } else if (/\.(ts|tsx|js|mjs|cjs)$/.test(name)) out.push(path)
+  }
+  return out
+}
+
+/** Every module a source names: static and type imports, re-exports, side-effect imports, dynamic import() and require(). */
+export function importedModules(source: string): string[] {
+  const out: string[] = []
+  const patterns = [
+    /\b(?:import|export)\s[^'"`;]*?\bfrom\s*['"`]([^'"`]+)['"`]/g,
+    /\bimport\s*['"`]([^'"`]+)['"`]/g,
+    /\bimport\s*\(\s*['"`]([^'"`]+)['"`]/g,
+    /\brequire\s*\(\s*['"`]([^'"`]+)['"`]/g,
+  ]
+  for (const pattern of patterns) for (const match of source.matchAll(pattern)) out.push(match[1]!)
+  return out
+}
+
+/** The forbidden package a module name reaches (`node:fs/promises` reaches `fs`, `react/jsx-runtime` reaches `react`), or undefined. */
+export function forbiddenPackage(module: string): string | undefined {
+  const bare = module.replace(/^node:/, '')
+  return FORBIDDEN.find((name) => bare === name || bare.startsWith(name + '/'))
+}
+
+describe('the package imports nothing from react, fs, path or child_process', () => {
+  const files = sourceFiles()
+
+  it('reads the package sources (not an empty set)', () => {
+    const names = files.map((file) => relative(SRC, file))
+    for (const expected of ['codec.ts', 'schema.ts', 'serialize.ts', 'blocks.ts', 'inline.ts', 'links.ts', 'index.ts']) expect(names).toContain(expected)
+    const all = files.flatMap((file) => importedModules(readFileSync(file, 'utf8')))
+    expect(all).toContain('@tiptap/core')
+  })
+
+  for (const file of files) {
+    it(relative(SRC, file), () => {
+      const found = importedModules(readFileSync(file, 'utf8')).filter((module) => forbiddenPackage(module))
+      expect(found).toEqual([])
+    })
+  }
+
+  it('the checker catches every way of writing a forbidden import', () => {
+    const sample = [
+      "import React from 'react'",
+      "import type { FC } from 'react'",
+      "import { jsx } from 'react/jsx-runtime'",
+      "import * as fs from 'node:fs'",
+      "import { readFile } from 'fs/promises'",
+      "export { join } from 'path'",
+      "import 'child_process'",
+      "const cp = await import('node:child_process')",
+      "const p = require('path')",
+      'import {\n  render,\n} from "react-dom"',
+    ].join('\n')
+    expect(importedModules(sample).map(forbiddenPackage).sort()).toEqual(['child_process', 'child_process', 'fs', 'fs', 'path', 'path', 'react', 'react', 'react', 'react-dom'])
+    expect(forbiddenPackage('@tiptap/react')).toBeUndefined()
+    expect(forbiddenPackage('pathe')).toBeUndefined()
+  })
+
+  it('package.json depends on none of them', () => {
+    const pkg = JSON.parse(readFileSync(join(SRC, '..', 'package.json'), 'utf8')) as Record<string, Record<string, string> | undefined>
+    const deps = Object.keys({ ...pkg.dependencies, ...pkg.peerDependencies, ...pkg.devDependencies })
+    expect(deps.filter((name) => forbiddenPackage(name) || name.startsWith('@types/react'))).toEqual([])
+  })
+
+  /**
+   * Bun's browser target replaces a Node built-in with an empty object instead of failing, so the
+   * build records every module any file of the bundle (TipTap and ProseMirror included) asks for.
+   */
+  it('builds src/index.ts for the browser with no Node module and no React in the bundle', async () => {
+    const builtins = new Set(builtinModules.map((name) => name.replace(/^node:/, '')))
+    const asked: string[] = []
+    const result = await Bun.build({
+      entrypoints: [join(SRC, 'index.ts')],
+      target: 'browser',
+      plugins: [
+        {
+          name: 'forbidden-module-probe',
+          setup(build) {
+            build.onResolve({ filter: /.*/ }, (args) => {
+              const bare = args.path.replace(/^node:/, '')
+              if (args.path.startsWith('node:') || builtins.has(bare) || builtins.has(bare.split('/')[0]!) || forbiddenPackage(args.path)) asked.push(args.path)
+              return undefined
+            })
+          },
+        },
+      ],
+    })
+    expect(result.logs.filter((log) => log.level === 'error')).toEqual([])
+    expect(result.success).toBe(true)
+    expect(asked).toEqual([])
+    const size = result.outputs.reduce((sum, output) => sum + output.size, 0)
+    console.log(`[spec-editor] browser bundle of src/index.ts: ${size} bytes unminified`)
+  })
+})

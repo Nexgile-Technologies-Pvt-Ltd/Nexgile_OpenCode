@@ -27,6 +27,7 @@ export type AuditRecord =
   | AuditToolCallRecord
   | AuditAutomationRunRecord
   | AuditPrivilegedActionRecord
+  | AuditPlatformEventRecord
   | AuditExportFooter
 
 export interface AuditExportHeader {
@@ -44,6 +45,63 @@ export interface AuditExportHeader {
     includeContent: boolean
     includeArchived: boolean
   }
+  /** What the export covers when it is not this computer's sessions: an organisation's audit log (cloud, PLT-10). */
+  scope?: AuditExportScope
+}
+
+export interface AuditExportScope {
+  kind: 'organization'
+  orgId: string
+  orgSlug: string
+}
+
+/**
+ * The header of a cloud audit export (PLT-10, apps/platform-api): the same `audit_export` record a desktop file
+ * starts with, without `host` (a server has no person's computer to name) and with the organisation it covers.
+ * `verifyAuditJsonl` and the desktop "Verify a file…" check both.
+ */
+export interface AuditPlatformExportHeader {
+  type: 'audit_export'
+  timestamp: string
+  formatVersion: 1
+  app: { name: string; version: string }
+  host?: { hostname: string; platform: string; user: string }
+  scope: AuditExportScope
+  /** Who asked for the export. */
+  requestedBy: { type: string; id: string | null }
+  /** The request's range and filters, as given. */
+  filters: Record<string, unknown>
+  /** The newest sealed row of the organisation's chain when the export started (null: nothing sealed yet). */
+  sealedThrough: { seq: number; at: string } | null
+}
+
+/**
+ * One event of the cloud audit log (PLT-10), as the database chain hashes it, plus that chain's own position:
+ * `chainSeq` and `chainHash` let a reader cross-check the file against the database. Ids only, never names.
+ */
+export interface AuditPlatformEventRecord {
+  type: 'platform_event'
+  /** ISO 8601 UTC with milliseconds. */
+  timestamp: string
+  id: string
+  orgId: string | null
+  actor: { type: string; id: string | null }
+  action: string
+  target: { type: string; id: string } | null
+  outcome: 'success' | 'denied' | 'failure'
+  requestId: string | null
+  ip: string | null
+  userAgent: string | null
+  details: Record<string, unknown>
+  chainSeq: number
+  chainHash: string
+}
+
+/** The last record of a cloud audit export. */
+export interface AuditPlatformExportFooter {
+  type: 'audit_export_end'
+  timestamp: string
+  counts: { platformEvents: number }
 }
 
 export interface AuditSessionRecord {
@@ -141,6 +199,8 @@ export interface AuditCounts {
   toolCalls: number
   automationRuns: number
   privilegedActions: number
+  /** Cloud audit events (PLT-10); absent in a desktop export. */
+  platformEvents?: number
 }
 
 /** What the export returns to the app. */

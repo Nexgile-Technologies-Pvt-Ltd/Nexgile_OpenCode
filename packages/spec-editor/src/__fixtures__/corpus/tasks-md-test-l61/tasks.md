@@ -1,0 +1,11 @@
+- [ ] 1. Models
+- [ ] 2. API
+  - _Depends: 1_
+- [ ] 3. UI
+  - [ ] 3.1 Screens
+    - _Depends: 1_
+  - [ ] 3.2 Wiring
+    - _Depends: 2, 3.1_
+- [ ] 4. Docs
+- [ ] 5. Release
+  - _Depends: 3, 4_

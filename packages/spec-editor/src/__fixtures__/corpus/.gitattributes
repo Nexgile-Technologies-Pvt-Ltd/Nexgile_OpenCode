@@ -1,0 +1,2 @@
+# Corpus files are compared byte for byte (CRLF, no final newline, BOM): never convert them.
+* -text

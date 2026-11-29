@@ -258,6 +258,8 @@
     "./design-system": "./src/design-system/index.ts",
     "./design-system/browser": "./src/design-system/browser.ts",
     "./audit": "./src/audit/index.ts",
+    "./audit/chain": "./src/audit/chain.ts",
+    "./audit/csv": "./src/audit/csv.ts",
     "./audit/types": "./src/audit/types.ts",
     "./output-logs": "./src/output-logs/index.ts",
     "./keybindings": "./src/keybindings/index.ts",

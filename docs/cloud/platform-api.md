@@ -152,7 +152,7 @@ The service gives each route a handler (`src/handlers.ts`, one module per area):
 const handler: HandlerDef<typeof thingsCreate> = {
   authz: { action: 'workspace.create', orgFrom: 'params.orgId' },   // an organisation route: authorize() decides
   rateLimit: { key: 'user', limit: 30, windowSeconds: 60 },
-  audit: 'things.create',
+  audit: { none: 'the module records workspace.created in its transaction' },   // or a catalogue action
   handle: async (ctx, input) => ({ id: await createThing(orgScope(ctx).tx, input.body.name) }),
 }
 ```
@@ -171,8 +171,10 @@ public (see [Organisation routes](#organisation-routes)), a rule function `(ctx,
   not in `src/authz/actions.ts`, or is a redirect, stream, SSE or HTML route without `transaction: 'authz-only'`;
   a `user` or `none` route has `{ action, orgFrom }`;
 - a route has no `rateLimit`, or `{ exempt }` on a route whose id does not start with `health.`;
-- an unsafe route (`POST`, `PUT`, `PATCH`, `DELETE`) has `audit: null` (give an action like `things.create`, or
-  `{ none: '<reason>' }` for one that changes nothing);
+- an unsafe route (`POST`, `PUT`, `PATCH`, `DELETE`) has `audit: null` (give an action of the audit catalogue, or
+  `{ none: '<reason>' }` for one that changes nothing or whose module records its own event);
+- an audit action is not in the audit catalogue (`src/audit/catalogue.ts`, PLT-10); the type `AuditAction` is the
+  catalogue's keys, so this is a type error first;
 - a `runner` or `operator` route is bound to the public listener, a public route lives under `/internal/`, a runner
   route is outside `/internal/v1/runner/`, or an operator route is outside `/internal/v1/ops/`;
 - `scope` is missing or does not match the path (`org` ⇔ `/api/v1/orgs/:orgId[/…]`), the organisation parameter is
@@ -197,11 +199,17 @@ the startup log shows every exception.
    added to `src/handlers.ts` (a missing one fails `bun run typecheck:platform`).
 4. Error codes from `ERROR_CODES` only; a new code goes into the registry with its status and i18n key, and its
    string into `en.json` under `cloud.errors.*`.
-5. Tests: the happy path, each refusal (401, 403 or 404, 400 `validation_failed`, 429), **an isolation fixture in
+5. Audit: every change records one event through `AuditSink` (`deps.auditSink`, `src/audit/sink.ts`) in the change's
+   own transaction (`orgScope(ctx).tx`), with the route's `audit: { none: '<the module records …>' }`; or the route
+   names the action and the binder writes it in the route's transaction. A new action gets its entry in
+   `src/audit/catalogue.ts` in the same change: the target type, a `z.strictObject` of ids, codes and counts (no names,
+   email addresses or secrets; every string with a `max()`), a sample and a one-line description
+   (`src/audit/__tests__/catalogue.test.ts` checks them). See [the audit log](audit-log.md).
+6. Tests: the happy path, each refusal (401, 403 or 404, 400 `validation_failed`, 429), **an isolation fixture in
    `test/isolation-fixtures.ts` for every route** ([Tenant isolation](#tenant-isolation-required-for-every-route);
    the type makes a missing one a compile error), and a fixture in `test/contract.integration.ts` (the typed client
    against the real server; routes without one are listed as skipped).
-6. `bun run --cwd apps/platform-api test`, `bun run typecheck:platform` and, with PostgreSQL,
+7. `bun run --cwd apps/platform-api test`, `bun run typecheck:platform` and, with PostgreSQL,
    `bun run test:platform`.
 
 The web app then calls it as `client.call('things.create', { params: { orgId }, body: { name } }, { idempotencyKey })`

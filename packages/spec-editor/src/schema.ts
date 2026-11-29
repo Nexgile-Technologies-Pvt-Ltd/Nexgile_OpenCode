@@ -1,0 +1,220 @@
+/**
+ * The editor schema of a spec document: StarterKit's nodes and marks with the attributes Markdown
+ * needs to come back as written, and the spec nodes (task lists, meta lines, fenced code, raw blocks,
+ * front matter). The server (SPC-02) and the browser (SPC-03) build their schema from the same
+ * {@link specEditorExtensions}, so a document one of them accepts the other accepts.
+ */
+
+import { type AnyExtension, Extension, getSchema, Mark, mergeAttributes, Node } from '@tiptap/core'
+import Code from '@tiptap/extension-code'
+import Image from '@tiptap/extension-image'
+import Link from '@tiptap/extension-link'
+import type { Schema } from '@tiptap/pm/model'
+import StarterKit from '@tiptap/starter-kit'
+import { kindHasFrontMatter, type SpecDocumentKind } from './kinds.ts'
+import { isSafeHref, isSafeImageSrc } from './links.ts'
+import { N, SOURCED_NODES } from './nodes.ts'
+
+/** Attributes the Markdown keeps but the page never shows: not rendered to HTML, not copied to a split-off node. */
+const hidden = (value: unknown) => ({ default: value, rendered: false, keepOnSplit: false })
+/** An attribute shown on the page as `data-<name>`. */
+const shown = (name: string, value: unknown) => ({
+  default: value,
+  keepOnSplit: false,
+  renderHTML: (attrs: Record<string, unknown>) => (attrs[name] === null || attrs[name] === undefined ? {} : { [`data-${name.toLowerCase()}`]: String(attrs[name]) }),
+  parseHTML: () => value,
+})
+
+/** The source attributes on every sourced node, and the Markdown style attributes of StarterKit's nodes and marks. */
+const SpecAttributes = Extension.create({
+  name: 'specAttributes',
+  addGlobalAttributes() {
+    return [
+      { types: [...SOURCED_NODES], attributes: { src: hidden(null), srcHash: hidden(null), gap: hidden(null), srcNext: hidden(null) } },
+      { types: [N.heading], attributes: { setext: hidden(false) } },
+      { types: [N.bulletList], attributes: { marker: hidden('-'), tight: hidden(true) } },
+      { types: [N.orderedList], attributes: { delimiter: hidden('.'), tight: hidden(true) } },
+      { types: [N.hardBreak], attributes: { marker: hidden('\\') } },
+      { types: [N.bold], attributes: { delim: hidden('**') } },
+      { types: [N.italic], attributes: { delim: hidden('_') } },
+    ]
+  },
+})
+
+function documentNode(kind: SpecDocumentKind) {
+  return Node.create({
+    name: N.doc,
+    topNode: true,
+    content: kindHasFrontMatter(kind) ? `${N.frontMatter}? block+` : 'block+',
+  })
+}
+
+/** Code spans may sit inside bold, italic, strike and links (TipTap's Code excludes every other mark). */
+const SpecCode = Code.extend({ excludes: '' })
+
+/** A link whose href is not safe (`javascript:`, `data:` …) is kept and written back, but drawn as text, never as `<a>`. */
+const SpecLink = Link.extend({
+  renderHTML({ HTMLAttributes }) {
+    const href = typeof HTMLAttributes.href === 'string' ? HTMLAttributes.href : ''
+    if (!isSafeHref(href)) return ['span', { class: 'spec-link-unsafe', 'data-href': href }, 0]
+    return ['a', mergeAttributes(this.options.HTMLAttributes, HTMLAttributes), 0]
+  },
+}).configure({ openOnClick: false, autolink: false, linkOnPaste: false, isAllowedUri: (url) => isSafeHref(url) })
+
+/** An image draws only from `https:` and this project's attachments; any other source is shown as its alt text. */
+const SpecImage = Image.extend({
+  renderHTML({ HTMLAttributes }) {
+    const src = typeof HTMLAttributes.src === 'string' ? HTMLAttributes.src : ''
+    if (!isSafeImageSrc(src)) {
+      return ['span', { class: 'spec-image-blocked', 'data-src': src, title: HTMLAttributes.title ?? null }, String(HTMLAttributes.alt ?? '')]
+    }
+    return ['img', mergeAttributes(this.options.HTMLAttributes, HTMLAttributes)]
+  },
+}).configure({ inline: true, allowBase64: false })
+
+const SpecTaskList = Node.create({
+  name: N.specTaskList,
+  group: 'block',
+  content: `(${N.specTaskItem} | ${N.specMetaLine} | ${N.specListLine} | ${N.specCodeBlock})+`,
+  parseHTML: () => [{ tag: 'ul[data-type="spec-task-list"]' }],
+  renderHTML: ({ HTMLAttributes }) => ['ul', mergeAttributes(HTMLAttributes, { 'data-type': 'spec-task-list' }), 0],
+})
+
+const SpecTaskItem = Node.create({
+  name: N.specTaskItem,
+  content: 'inline*',
+  defining: true,
+  addAttributes() {
+    return {
+      state: shown('state', ' '),
+      optional: shown('optional', false),
+      id: shown('id', null),
+      // Whether a dot follows the id as written; null (a new task) writes `N.` and `N.M` as TASKS_PROMPT_GUIDE does.
+      idDot: hidden(null),
+      marker: hidden('-'),
+      indent: shown('indent', ''),
+    }
+  },
+  parseHTML: () => [{ tag: 'li[data-type="spec-task"]' }],
+  renderHTML: ({ HTMLAttributes }) => ['li', mergeAttributes(HTMLAttributes, { 'data-type': 'spec-task' }), 0],
+})
+
+const SpecMetaLine = Node.create({
+  name: N.specMetaLine,
+  atom: true,
+  selectable: true,
+  addAttributes() {
+    return { key: shown('key', ''), value: shown('value', ''), bullet: hidden('-'), indent: shown('indent', '') }
+  },
+  parseHTML: () => [{ tag: 'li[data-type="spec-meta"]' }],
+  renderHTML: ({ node, HTMLAttributes }) => [
+    'li',
+    mergeAttributes(HTMLAttributes, { 'data-type': 'spec-meta' }),
+    `${String(node.attrs.key)}: ${String(node.attrs.value)}`,
+  ],
+})
+
+const SpecListLine = Node.create({
+  name: N.specListLine,
+  content: 'inline*',
+  addAttributes() {
+    return { marker: shown('marker', '-'), indent: shown('indent', '') }
+  },
+  parseHTML: () => [{ tag: 'li[data-type="spec-line"]' }],
+  renderHTML: ({ HTMLAttributes }) => ['li', mergeAttributes(HTMLAttributes, { 'data-type': 'spec-line' }), 0],
+})
+
+/** A fenced code block (Mermaid among them), its fence and info string as written. */
+const SpecCodeBlock = Node.create({
+  name: N.specCodeBlock,
+  group: 'block',
+  content: 'text*',
+  marks: '',
+  code: true,
+  defining: true,
+  addAttributes() {
+    return { fence: hidden('```'), info: shown('info', ''), indent: hidden(''), closed: hidden(true) }
+  },
+  parseHTML: () => [{ tag: 'pre[data-type="spec-code"]', preserveWhitespace: 'full' }],
+  renderHTML: ({ HTMLAttributes }) => ['pre', mergeAttributes(HTMLAttributes, { 'data-type': 'spec-code' }), ['code', 0]],
+})
+
+/** Markdown the schema does not model, as text: drawn as monospace text, never as HTML. */
+const RawBlock = Node.create({
+  name: N.rawBlock,
+  group: 'block',
+  content: 'text*',
+  marks: '',
+  code: true,
+  defining: true,
+  parseHTML: () => [{ tag: 'pre[data-type="raw-block"]', preserveWhitespace: 'full' }],
+  renderHTML: ({ HTMLAttributes }) => ['pre', mergeAttributes(HTMLAttributes, { 'data-type': 'raw-block' }), ['code', 0]],
+})
+
+/** YAML front matter of steering and product documents, as text. */
+const FrontMatter = Node.create({
+  name: N.frontMatter,
+  content: 'text*',
+  marks: '',
+  code: true,
+  defining: true,
+  parseHTML: () => [{ tag: 'pre[data-type="front-matter"]', preserveWhitespace: 'full' }],
+  renderHTML: ({ HTMLAttributes }) => ['pre', mergeAttributes(HTMLAttributes, { 'data-type': 'front-matter' }), ['code', 0]],
+})
+
+function suggestionMark(name: string, tag: 'ins' | 'del') {
+  return Mark.create({
+    name,
+    inclusive: false,
+    excludes: '',
+    addAttributes() {
+      return { suggestionId: shown('suggestionId', null) }
+    },
+    parseHTML: () => [{ tag: `${tag}[data-suggestion-id]` }],
+    renderHTML: ({ HTMLAttributes }) => [tag, HTMLAttributes, 0],
+  })
+}
+
+/** The extensions of a spec document's editor: the same list on the server and in the browser. */
+export function specEditorExtensions(kind: SpecDocumentKind): AnyExtension[] {
+  const extensions: AnyExtension[] = [
+    documentNode(kind),
+    StarterKit.configure({
+      document: false,
+      codeBlock: false,
+      code: false,
+      link: false,
+      underline: false,
+      // Collaboration brings its own undo (SPC-03); a trailing empty paragraph is the editor's business, not the document's.
+      undoRedo: false,
+      trailingNode: false,
+      heading: { levels: [1, 2, 3, 4, 5, 6] },
+    }),
+    SpecCode,
+    SpecLink,
+    SpecImage,
+    SpecTaskList,
+    SpecTaskItem,
+    SpecMetaLine,
+    SpecListLine,
+    SpecCodeBlock,
+    RawBlock,
+    suggestionMark(N.suggestionInsert, 'ins'),
+    suggestionMark(N.suggestionDelete, 'del'),
+    SpecAttributes,
+  ]
+  if (kindHasFrontMatter(kind)) extensions.splice(1, 0, FrontMatter)
+  return extensions
+}
+
+const schemas = new Map<SpecDocumentKind, Schema>()
+
+/** The ProseMirror schema of a kind (built once). */
+export function specSchema(kind: SpecDocumentKind): Schema {
+  let schema = schemas.get(kind)
+  if (!schema) {
+    schema = getSchema(specEditorExtensions(kind))
+    schemas.set(kind, schema)
+  }
+  return schema
+}

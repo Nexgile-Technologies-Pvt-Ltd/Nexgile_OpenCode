@@ -1,9 +1,8 @@
-/** The database glue of platform-api without PostgreSQL: metrics and log events, 503 mapping, audit rows, startup errors. */
+/** The database glue of platform-api without PostgreSQL: metrics and log events, 503 mapping, startup errors (audit rows: src/audit/__tests__). */
 import { describe, expect, test } from 'bun:test'
-import { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, type AuditEventInput, type AuditWriter } from '@nexgile/db'
+import { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError } from '@nexgile/db'
 import { HEALTH_ROUTES } from '@nexgile/platform-client'
-import type { AuditEvent } from '../audit.ts'
-import { auditActor, createDbMetrics, createDbObserver, dbAuditHook, MigrationsMissingError, notConnectedDb, registerDatabaseReadiness, SLOW_QUERY_MS } from '../database.ts'
+import { createDbMetrics, createDbObserver, MigrationsMissingError, notConnectedDb, registerDatabaseReadiness, SLOW_QUERY_MS } from '../database.ts'
 import { ReadinessRegistry } from '../modules/health/readiness.ts'
 import { createCapturingLogger, createLogger } from '../observability/logger.ts'
 import { MetricsRegistry } from '../observability/metrics.ts'
@@ -115,68 +114,6 @@ describe('the database readiness check', () => {
     const res = await app.request('/readyz')
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ status: 'ready', checks: { database: 'ok' } })
-  })
-})
-
-describe('audit rows', () => {
-  const event = (overrides: Partial<AuditEvent> = {}): AuditEvent => ({
-    action: 'orgs.rename',
-    outcome: 'success',
-    status: 200,
-    routeId: 'orgs.rename',
-    requestId: 'req-1',
-    principal: { kind: 'anonymous' },
-    clientIp: '203.0.113.5',
-    ...overrides,
-  })
-
-  function capture(): { writer: AuditWriter; rows: AuditEventInput[] } {
-    const rows: AuditEventInput[] = []
-    return { rows, writer: { record: async (e) => (rows.push(e), 'id') } }
-  }
-
-  test('an event becomes one audit_events row and one audit log line', async () => {
-    const { writer, rows } = capture()
-    const { logger, entries } = createCapturingLogger()
-    const org = '0192f1a0-0000-7000-8000-000000000001'
-    await dbAuditHook(writer, logger).record(event({ target: { org_id: org, workspace_id: 'ws_1' }, details: { renamed: true } }))
-    expect(rows).toEqual([
-      {
-        orgId: org,
-        actorType: 'anonymous',
-        actorId: null,
-        action: 'orgs.rename',
-        targetType: 'workspace',
-        targetId: 'ws_1',
-        outcome: 'success',
-        requestId: 'req-1',
-        ip: '203.0.113.5',
-        details: { route: 'orgs.rename', status: 200, renamed: true },
-      },
-    ])
-    expect(entries().filter((e) => e.event === 'audit')).toHaveLength(1)
-  })
-
-  test('the organisation alone as target; no target is a platform row', async () => {
-    const { writer, rows } = capture()
-    const hook = dbAuditHook(writer, createCapturingLogger().logger)
-    const org = '0192f1a0-0000-7000-8000-000000000002'
-    await hook.record(event({ target: { org_id: org } }))
-    await hook.record(event({ outcome: 'denied', status: 403 }))
-    await hook.record(event({ target: { org_id: 'not-a-uuid' } }))
-    expect(rows.map((r) => [r.orgId, r.targetType, r.targetId, r.outcome])).toEqual([
-      [org, 'organization', org, 'success'],
-      [null, null, null, 'denied'],
-      [null, null, null, 'success'],
-    ])
-  })
-
-  test('actors of each principal kind', () => {
-    expect(auditActor({ kind: 'anonymous' })).toEqual({ actorType: 'anonymous', actorId: null, orgId: null })
-    expect(auditActor({ kind: 'operator', name: 'ops' })).toEqual({ actorType: 'operator', actorId: 'ops', orgId: null })
-    expect(auditActor({ kind: 'user', userId: 'u1' } as never)).toEqual({ actorType: 'user', actorId: 'u1', orgId: null })
-    expect(auditActor({ kind: 'api_token', tokenId: 't1', orgId: 'o1' } as never)).toEqual({ actorType: 'api_token', actorId: 't1', orgId: 'o1' })
-    expect(auditActor({ kind: 'runner', runnerInstanceId: 'r1', orgId: 'o2' } as never)).toEqual({ actorType: 'runner', actorId: 'r1', orgId: 'o2' })
   })
 })
 

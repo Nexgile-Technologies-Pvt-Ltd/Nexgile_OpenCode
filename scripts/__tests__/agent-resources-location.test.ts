@@ -1,13 +1,15 @@
 /**
  * FND-05 (#440): the agent-facing resources stay in packages/agent-resources/resources/. Fails when one of
  * them comes back at apps/electron/resources/ (an upstream merge, a copy-paste) or a file outside the
- * top-level docs/ folder names its old path. The rules are scripts/build/agent-resources-location.ts.
+ * top-level docs/ folder and the spec editor's recorded corpus names its old path. The rules are
+ * scripts/build/agent-resources-location.ts.
  */
 import { describe, expect, it } from 'bun:test'
 import { existsSync, readdirSync } from 'fs'
 import { join } from 'path'
 import { AGENT_RESOURCE_FOLDERS, AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 import {
+  ALLOWED_REFERENCE_FOLDERS,
   MOVED_RESOURCE_ENTRIES,
   NEW_RESOURCES_PREFIX,
   OLD_RESOURCES_PREFIX,
@@ -61,6 +63,20 @@ describe('findResourceLocationProblems (fixtures)', () => {
       grepHits: [`docs/plan.md:12:the docs moved from ${OLD}docs/ in FND-05`],
     })
     expect(problems).toEqual([])
+  })
+
+  it('allows a hit in the spec editor\'s recorded corpus, and only there in that package', () => {
+    const problems = findResourceLocationProblems({
+      packageListing: FULL_PACKAGE,
+      electronListing: DESKTOP_ONLY,
+      grepHits: [
+        `packages/spec-editor/src/__fixtures__/corpus/steering-draft-tech/steering.md:32:- \`test:doc-tools\`: \`python3 -m unittest ${OLD.split('/').join('.')}scripts.tests.test_pdf_tool_smoke\``,
+        `packages/spec-editor/src/codec.ts:9:const TOOLS = '${OLD}scripts'`,
+        `packages/spec-editor/src/__fixtures__/other/x.md:1:${OLD}docs`,
+      ],
+    })
+    expect(problems.map(problem => problem.file)).toEqual(['packages/spec-editor/src/codec.ts', 'packages/spec-editor/src/__fixtures__/other/x.md'])
+    expect(ALLOWED_REFERENCE_FOLDERS).toEqual(['docs/', 'packages/spec-editor/src/__fixtures__/corpus/'])
   })
 
   it('reports a hit in scripts/foo.ts with its file and line', () => {

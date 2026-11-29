@@ -1,8 +1,9 @@
 /**
  * Where the agent-facing resources live (FND-05, #440): every folder of AGENT_RESOURCE_FOLDERS and
  * config-defaults.json is in packages/agent-resources/resources/, none is back in apps/electron/resources/,
- * and no file outside the top-level docs/ folder names one at its old path. The check is a pure function
- * over two listings and `git grep` hits, so it is tested on fixtures as well as on the repository
+ * and no file outside ALLOWED_REFERENCE_FOLDERS (docs/ and a recorded corpus) names one at its old path.
+ * The check is a pure function over two listings and `git grep` hits, so it is tested on fixtures as well
+ * as on the repository
  * (scripts/__tests__/agent-resources-location.test.ts).
  */
 
@@ -58,9 +59,16 @@ export interface ResourceLocationProblem {
   message: string
 }
 
-/** Top-level docs/ holds plans and history that may name the old paths (the issue's `':!docs'`). */
+/**
+ * Folders whose files may name the old paths:
+ * - top-level docs/: plans and history (the issue's `':!docs'`);
+ * - the spec editor's Markdown corpus (SPC-15): documents recorded byte for byte, with their checksums in
+ *   its SHA256SUMS, so a steering draft generated before the move keeps the paths it was written with.
+ */
+export const ALLOWED_REFERENCE_FOLDERS: readonly string[] = ['docs/', 'packages/spec-editor/src/__fixtures__/corpus/']
+
 export function isAllowedReferenceFile(file: string): boolean {
-  return file.startsWith('docs/')
+  return ALLOWED_REFERENCE_FOLDERS.some(folder => file.startsWith(folder))
 }
 
 function entryUnder(path: string, prefix: string, entries: readonly string[]): string | undefined {
