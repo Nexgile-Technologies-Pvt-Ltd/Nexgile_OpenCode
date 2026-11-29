@@ -1,0 +1,190 @@
+# Threat model: Cloud and Specs
+
+Status: Draft, waiting for review (OPS-05, #481)
+Reviewers: Aryan (waiting), one engineer who did not write it (waiting)
+Last changed: 2026-11-29
+
+This is the threat model for the hosted products, Cloud and Specs (`docs/platform-restructure-plan.md`, sections 7.2, 7.3 and 9). It names the components, how data flows between them, where trust changes, and for every threat the mitigation, the issue that owns it, the test that proves it, and whether it blocks the launch. The desktop app is out of scope (DSK epic); where the cloud reuses desktop controls, they are named.
+
+Each mitigation is built and tested in its owner issue. A threat is closed for launch when its test passes in staging (OPS-12 runs the tenant-isolation suites there) and OPS-10's launch checklist links that run.
+
+## How to keep it true
+
+- Add a component to [Components](#components), [Trust boundaries](#trust-boundaries) and the [STRIDE](#stride-by-component) table in the same pull request that adds it to the product, and give each new threat a row in [Threats](#threats).
+- Review the whole model with Aryan and one engineer who did not write it: before PLT-08, RUN-09 and WEB-10 start, again before the penetration test (OPS-15), and whenever a component is added.
+- `scripts/__tests__/security-docs.test.ts` fails when a component of OPS-05 step 1 is missing or has no STRIDE row, a STRIDE cell names no threat and no reason, a threat has no owner issue, test or launch flag, a threat's component does not name it in its STRIDE row, an owner is not an issue of the plan, the diagram leaves out a component or does not parse, or an accepted risk has no review date or is past it.
+
+## Components
+
+| # | Component | What it is | Owner issues |
+|---|---|---|---|
+| C1 | Web app | `apps/web`: the browser client (packages/app-ui screens and cloud pages), static files behind the CDN | WEB-01, WEB-10, WEB-13 |
+| C2 | platform-api REST | `apps/platform-api`: `/api/v1/...` routes for sign-in, organisations, repositories, workspaces, tasks, specs and work items | PLT-01, PLT-04, PLT-13 |
+| C3 | Gateway | The authenticated WebSocket (WSS) that forwards RPC from a browser to one workspace runner | PLT-08 |
+| C4 | Runner | One container or microVM per workspace: the engine (server-core), the Claude Agent SDK and Pi subprocesses, `packages/browser-host` (headless Chromium), stdio MCP servers, the terminal, git checkouts on a persistent volume | RUN-01, RUN-02, RUN-09, OPS-11 |
+| C5 | PostgreSQL | Every organisation's records, with row-level security | PLT-02, OPS-02 |
+| C6 | Object storage | S3-compatible blobs under `orgs/<orgId>/`: uploads, large files, knowledge files, exports, blob backups | PLT-17 |
+| C7 | Key management and secrets | The platform master key, each organisation's data key, provider keys, GitHub App key, signing keys | PLT-09, OPS-02 |
+| C8 | GitHub App and webhooks | App installation, short-lived installation tokens, webhook intake | PLT-05, RUN-03 |
+| C9 | Platform-to-runner calls | `callRunner`: 60-second tokens with subject `platform:<service>` and an `act` claim | PLT-15, RUN-01 |
+| C10 | Organisation single sign-on | SAML and OIDC per organisation, verified domains | PLT-18 |
+| C11 | OAuth server | OAuth 2.1 for MCP clients and the desktop app: client registration, consent, tokens | HND-06 |
+| C12 | CI/CD | GitHub Actions, the image registry, staging deploys and approved production promotion | OPS-03, OPS-02 |
+| C13 | Co-editing service | Real-time editing of spec documents (Yjs updates over WebSocket) | SPC-02 |
+| C14 | Specs MCP endpoint | `/mcp`: specs and work items for coding agents over HTTP | HND-01 |
+| C15 | Public feedback form | The unauthenticated form that collects feedback for a project | SAG-05 |
+| C16 | Knowledge extract service | Turns uploaded knowledge files into text for agents | SAG-02, OPS-02 |
+| C17 | Email | Notifications, invitations and sign-in mail | PLT-12 |
+| C18 | Customer's AI providers | Anthropic, OpenAI, DeepSeek and others, reached with the customer's keys or sign-ins | RUN-11 |
+
+## Data flow
+
+```mermaid
+flowchart LR
+  subgraph internet["Internet (untrusted)"]
+    person["Person's browser"]
+    mcpclient["MCP clients and desktop app"]
+    github["GitHub"]
+    providers["AI providers (C18)"]
+    public["Anyone (feedback form)"]
+  end
+  subgraph edge["Edge"]
+    cdn["CDN and edge limits"]
+  end
+  subgraph control["Control plane"]
+    web["Web app files (C1)"]
+    api["platform-api REST (C2)"]
+    gw["Gateway (C3)"]
+    coedit["Co-editing (C13)"]
+    mcp["Specs MCP endpoint (C14)"]
+    oauth["OAuth server (C11)"]
+    sso["Single sign-on (C10)"]
+    feedback["Feedback form (C15)"]
+    extract["Knowledge extract (C16)"]
+    mail["Email (C17)"]
+  end
+  subgraph data["Data stores"]
+    db[("PostgreSQL (C5)")]
+    blobs[("Object storage (C6)")]
+    keys[("Secrets and keys (C7)")]
+  end
+  subgraph runners["Runner hosts"]
+    runner["Workspace runner (C4)"]
+  end
+  subgraph cicd["CI/CD (C12)"]
+    actions["GitHub Actions"]
+    registry[("Image registry")]
+  end
+  person --> cdn --> web
+  cdn --> api
+  cdn --> gw
+  cdn --> coedit
+  mcpclient --> mcp
+  mcpclient --> oauth
+  public --> feedback
+  api --> sso
+  api --> db
+  api --> blobs
+  api --> keys
+  api -- "callRunner (C9)" --> runner
+  gw -- "RPC" --> runner
+  coedit --> db
+  mcp --> db
+  feedback --> db
+  api --> extract
+  extract --> blobs
+  api --> mail
+  github -- "webhooks (C8)" --> api
+  api -- "installation tokens (C8)" --> runner
+  runner -- "git, gh" --> github
+  runner -- "customer keys" --> providers
+  runner -- "runner credential" --> api
+  actions --> registry --> runner
+  actions --> api
+```
+
+## Trust boundaries
+
+| # | Boundary | Crossed by | What is checked there |
+|---|---|---|---|
+| B1 | Internet to edge and control plane | every browser, MCP client, webhook and form request | TLS, edge limits (OPS-13), session or token (PLT-03, HND-06), CSRF and `Origin` (WEB-10, SAG-05), webhook signature (PLT-05) |
+| B2 | Control plane to a runner | gateway RPC, `callRunner`, installation tokens | runner access token with `ws`, `rid`, `role` (PLT-09, PLT-08, RUN-01); platform subjects only from an allow-list (PLT-15, RUN-01) |
+| B3 | Runner to the internet | the agent's commands, browser, MCP servers, provider calls | egress allow-list and denials for private, link-local and internal addresses (RUN-09, OPS-11) |
+| B4 | One tenant to another | anything that holds an organisation or workspace id | RBAC on every route (PLT-04), row-level security (PLT-02), `orgs/<orgId>/` keys (PLT-17), separate kernel per runner (OPS-11) |
+| B5 | Repository content to the agent | `.nexgile/` steering, hooks and agents, READMEs, issues, pull request comments | the trust step (RUN-05) and the folder-trust gate (`packages/shared/src/nexgile-project/paths.ts`, `isFolderTrusted`) |
+| B6 | Control plane to data stores and keys | database, storage and secret-manager credentials | least-privilege roles (`infra/db/bootstrap-roles.sql`, OPS-02), keys only in the secret manager (PLT-09) |
+| B7 | CI/CD to environments | deploys and promotions | `pull_request` events only, environment reviewers, OIDC roles per environment (OPS-02, OPS-03) |
+
+## Threats
+
+Launch: **blocking** means OPS-10's launch checklist stays open until the test passes in staging; **after launch** means the component ships later (P1 or P2) or the risk is accepted below.
+
+| # | Threat | Components | Mitigation (owner) | Test (owner) | Launch |
+|---|---|---|---|---|---|
+| T1 | Another organisation's data through the API (IDOR, missing filter) | C2, C5 | one RBAC check per endpoint (PLT-04), non-guessable ids, row-level security (PLT-02) | route-wide isolation suite (PLT-04), run against staging by OPS-12 | blocking |
+| T2 | Escape from a runner, or a runner reaching another runner, the database or the control plane | C4, C5, C9 | separate kernel per tenant, network denials (OPS-11), resource limits (RUN-09) | break-out suite (RUN-09) and cross-tenant suite (OPS-12) | blocking |
+| T3 | Prompt injection from repository content (`.nexgile/` steering, hooks and agents, READMEs, issues, pull request comments) that makes the agent leak secrets or push harmful code | C4, C14, C15, C16 | explicit repository trust step (RUN-05), project hooks and steering off until trusted (`nexgile-project/paths.ts`), egress allow-list (RUN-09), no platform secret in the agent's environment (RUN-04); agents of SAG and HND only propose changes that a person accepts (SAG-01, HND-01) | poisoned-repository test and the poisoned spec, knowledge file, feedback, pull request and `/mcp` brief cases (OPS-12) | blocking |
+| T4 | Token theft: GitHub installation tokens, sessions, runner tokens, MCP tokens, provider keys | C2, C4, C7, C8, C11 | installation tokens short-lived and scoped to the workspace's repositories (PLT-05, RUN-03), runner tokens issued per workspace (RUN-01), provider keys encrypted with the workspace key (PLT-09, RUN-04), cookies `HttpOnly`, `Secure`, `SameSite` (PLT-03, WEB-10), no tokens in logs (OPS-04, OPS-07) | log scan (OPS-07), token tests (OPS-12) | blocking |
+| T5 | SSRF through the agent's `browser_tool`, HTTP MCP sources, webhooks or URL fetches by platform-api | C2, C4 | runner egress denials for link-local, private and internal addresses (OPS-11, RUN-09); platform-api outbound requests only to the hosts each calling feature names (Proposed for PLT-05, PLT-12 and PLT-18, the issues that add outbound calls) | SSRF cases (OPS-12) | blocking |
+| T6 | Supply chain: a compromised npm package, GitHub Action, base image or downloaded binary | C4, C12 | frozen lockfile, reviewed `trustedDependencies`, actions pinned by SHA, images by digest, SBOM, scanning (OPS-05, OPS-03) | CI gates in `security.yml` (OPS-05) | blocking |
+| T7 | Abuse of compute: mining, spam, attacks on third parties | C4 | caps, abuse detection and suspension (OPS-13) | abuse and cap tests (OPS-13) | blocking |
+| T8 | Account takeover (credential stuffing, OIDC misconfiguration, session fixation) | C1, C2, C10 | D4 identity (PLT-03), sign-in rate limits (PLT-03, bounded by the policy test of OPS-13) | penetration test (OPS-15) | blocking |
+| T9 | Script injection through spec documents, comments or rendered Markdown | C1, C13 | sanitising renderer, CSP (WEB-10, SPC-03), separate frames origin for agent- and person-made HTML (WEB-13) | unit tests (WEB-10, SPC-03), penetration test (OPS-15) | blocking |
+| T10 | Over-scoped MCP tokens used by coding agents | C11, C14 | OAuth tokens per person and client with `specs:read` or `specs:write` scopes, short lifetime and revocation (HND-06); scope checked on every MCP call (HND-01) | MCP token cases (OPS-12) | blocking |
+| T11 | CI/CD compromise (a forked pull request reaching secrets, stolen deploy rights) | C12 | `pull_request` events only, environment reviewers, OIDC roles per environment (OPS-02, OPS-03) | review of workflow permissions, `workflows` job of `security.yml` (OPS-05) | blocking |
+| T12 | Exposure through backups or exports | C5, C6 | encryption, separate backup access, short-lived signed URLs (OPS-06, OPS-07) | backup and export tests (OPS-06, OPS-07) | blocking |
+| T13 | Spoofed GitHub webhooks | C8 | HMAC-SHA256 signature check before any work (PLT-05) | webhook tests (PLT-05) | blocking |
+| T14 | Operator access to customer data | C5, C6, C7 | least-privilege roles, logged break-glass access (OPS-02) | monthly access review (OPS-05, `docs/security/vulnerability-management.md`) | blocking |
+| T15 | Denial of service on the gateway (many connections, huge messages) | C3 | per-person connection caps, message rate and size limits at the gateway (PLT-08), edge limit (OPS-13) | load tests (OPS-08) | blocking |
+| T16 | Object storage: one organisation reaching another's files, a leaked signed link, a harmful upload served to a browser | C6 | keys built from ids only under `orgs/<orgId>/`, row-level security on `objects`, the class's `canRead` on every link, 5-minute links (24 hours for exports, bound to the requester), `attachment` disposition always, size, type and SHA-256 checked before `ready`, scanning hook (PLT-17) | storage tests (PLT-17) and the storage cases (OPS-12) | blocking |
+| T17 | Single sign-on: an organisation claiming a domain it does not own, a forged or replayed SAML assertion, sign-in through another organisation's provider | C10 | DNS TXT domain verification with re-checks, signed assertions with exact audience and ACS URL, `InResponseTo` bound to an open attempt, replay cache, no linking by email outside verified domains (PLT-18) | single sign-on tests (PLT-18), penetration test (OPS-15) | after launch |
+| T18 | Platform-to-runner calls: a stolen call token, or a platform service calling runner channels beyond its need | C9 | 60-second tokens signed with PLT-09 keys, subject `platform:<service>` with an `act` claim naming the person, a per-service channel allow-list (`PLATFORM_SERVICES`, PLT-15) enforced again by the runner (RUN-01), every call logged (PLT-10) | call tests (PLT-15, RUN-01), cross-tenant cases (OPS-12) | blocking |
+| T19 | Theft of the platform master key that wraps every organisation's data key | C7 | key only in the secret manager, mounted as a file, never in state or logs, rotation command (PLT-09, OPS-02); a key-management service adapter when D2 allows (PLT-09) | accepted risk until then (AR1) | blocking |
+| T20 | Abuse of the public feedback form: an unauthenticated write used for spam, cross-site posting or poisoned content | C15 | CSRF and `Origin` rule on the form route, per-project daily cap, no IP address stored, content treated as untrusted input for agents (SAG-05) | form tests (SAG-05), poisoned feedback case (OPS-12), penetration test (OPS-15) | after launch |
+| T21 | A person or service denies an action, or an attacker's actions leave no trace | C2, C3, C9, C14 | every security-relevant action written through `AuditSink` with the person, organisation and request id (PLT-10); `callRunner` and MCP calls logged (PLT-15, HND-01) | audit tests (PLT-10) | blocking |
+| T22 | Co-editing: a viewer or a removed member sends document updates, or one document's updates reach another | C13 | the role checked when the socket opens and again on every update batch, one room per document id, membership changes close open sockets (SPC-02) | co-editing cases (OPS-12) | blocking |
+| T23 | A crafted upload exhausts or exploits the knowledge extract service (archive bombs, parser bugs) | C16 | extraction in its own process with size, page and time limits and no network (SAG-02, OPS-02) | extract limits tests (SAG-02) | after launch |
+| T24 | Email used against people: spoofed Nexgile mail, or names and titles that inject links or markup into notifications | C17 | SPF, DKIM and DMARC with `p=quarantine` (OPS-02 `dns-tls` module), interpolated values escaped (`tHtml`, FND-08), no person-supplied text in sender or subject headers (PLT-12) | DNS record tests (OPS-02), notification rendering tests (PLT-12) | blocking |
+| T25 | A customer's AI provider key is sent to a host the customer did not choose, or a provider's terms are broken by hosted use | C4, C18 | keys stored per connection and sent only to that connection's endpoint, endpoint changes need the key again, hosted sign-ins only where the provider's terms allow (RUN-11) | provider connection tests (RUN-11) | blocking |
+
+T21 to T25 are added by this model; their mitigations are proposals for the owner issues, which confirm or change them.
+
+## STRIDE by component
+
+Each cell names the threats above that apply, or why the category does not.
+
+| Component | Spoofing | Tampering | Repudiation | Information disclosure | Denial of service | Elevation of privilege |
+|---|---|---|---|---|---|---|
+| C1 Web app | T8 | T9 | T21 | T4 (cookies), T9 | T15 (edge limits) | T9 |
+| C2 platform-api REST | T4, T8 | T1 | T21 | T1, T5 | T7, T15 (edge limits, OPS-13) | T1 |
+| C3 Gateway | T4 (runner access token) | T2 (RPC to another runner) | T21 | T1 | T15 | T2 |
+| C4 Runner | T18 | T3, T6 | T21 | T3, T4, T5, T25 | T7 | T2 |
+| C5 PostgreSQL | T14 | T1 | T21 | T1, T2, T12 | T15 (connection pool behind the API) | T14 |
+| C6 Object storage | T16 (signed links) | T16 | T21 | T12, T14, T16 | T16 (size checks), T7 (quotas, PLT-11) | T16 |
+| C7 Key management and secrets | T4 | T19 | T21 | T19 | none: read at start and cached (PLT-09) | T14, T19 |
+| C8 GitHub App and webhooks | T13 | T13 | T21 | T4 | T15 (edge limits) | T4 |
+| C9 Platform-to-runner calls | T18 | T18 | T21 | T18 | T2 (resource limits, RUN-09) | T18 |
+| C10 Organisation single sign-on | T17 | T17 | T21 | T17 | T8 (rate limits) | T17 |
+| C11 OAuth server | T10 | T10 | T21 | T4, T10 | T15 (edge limits) | T10 |
+| C12 CI/CD | T11 | T6 | T21 (deploy log, OPS-03) | T11 | none: not reachable by customers | T11 |
+| C13 Co-editing service | T22 | T9, T22 | T21 (suggestions carry their source, SPC-04) | T22 | T15 | T22 |
+| C14 Specs MCP endpoint | T10 | T3 | T21 | T10 | T15 | T10 |
+| C15 Public feedback form | T20 | T3, T20 | none: anonymous by design, no IP stored (SAG-05) | T20 | T20 (daily cap) | T3 |
+| C16 Knowledge extract service | none: called only by platform-api | T3 | T21 | T23 | T23 | T23 |
+| C17 Email | T24 | T24 | T21 | T24 | T7 (sending caps, OPS-13) | none: sends only |
+| C18 Customer's AI providers | T25 | T3 | T21 | T4, T25 | T7 (provider quotas belong to the customer) | T25 |
+
+## Accepted risks
+
+Each accepted risk needs Aryan's sign-off in a comment on #481 and is reviewed by its date, or earlier when its condition changes.
+
+| # | Risk | Threats | Until | Signed by | Review by |
+|---|---|---|---|---|---|
+| AR1 | Staging and production run PLT-09's `local` key provider with `PLATFORM_ALLOW_LOCAL_KEYS=1` and the master key only in the secret manager | T19 | PLT-09 has a key-management adapter for the D2 provider | waiting for Aryan | 2027-03-01 |
+| AR2 | Uploads are stored unscanned behind PLT-17's safeguards (size, type and hash checks, `attachment` disposition, signed links) | T16 | Aryan decides on malware scanning | waiting for Aryan | 2027-03-01 |
+
+## Reviews
+
+| Date | Reviewers | Result |
+|---|---|---|
+| 2026-11-29 | written by dev18 | Draft; review by Aryan and one engineer who did not write it is waiting |

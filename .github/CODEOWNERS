@@ -1,0 +1,34 @@
+# Code owners (GitHub reads this file from .github/CODEOWNERS).
+#
+# Security owners review changes to authentication, authorisation, the gateway,
+# the runner boundary, secrets, migrations, infrastructure and CI
+# (OPS-05, #481, docs/security/review-checklist.md). When an issue adds a
+# security-relevant folder, it adds its line here in the same pull request.
+#
+# A pattern with no owner after it has no code owner, so GitHub requires no
+# review for it yet. When Aryan names the security owners, add them after each
+# pattern (for example a team such as @Nexgile-Technologies-Pvt-Ltd/security)
+# and remove the comment below.
+
+# owners: waiting for Aryan
+/apps/platform-api/src/auth/**
+/apps/platform-api/src/authz/**
+/apps/platform-api/src/http/**
+/apps/platform-api/src/audit/**
+/apps/platform-api/src/audit.ts
+/apps/platform-api/src/modules/identity/**
+/apps/platform-api/src/modules/gateway/**
+/apps/platform-api/src/modules/runners/**
+/apps/platform-api/src/modules/keys/**
+/apps/platform-api/src/modules/storage/**
+/apps/platform-api/src/modules/sso/**
+/apps/platform-api/src/modules/oauth/**
+/apps/platform-api/src/modules/git/**
+/apps/platform-api/src/mcp/**
+/apps/platform-api/src/admin/**
+/packages/platform-client/src/internal/**
+/packages/db/migrations/**
+/apps/cloud-runner/**
+/infra/**
+/.github/workflows/**
+/.github/CODEOWNERS
