@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useSyncExternalStore } from 'react'
+import { hostOffersMethod } from '@/host'
 import type { ExtensionsState, ExtensionWindowRequest, SnapshotTextEdit } from '@nexgile/shared/extensions'
 
 let state: ExtensionsState | null = null
@@ -22,7 +23,8 @@ function emit(next: ExtensionsState): void {
 function start(): void {
   if (started || typeof window === 'undefined') return
   const api = window.electronAPI
-  if (!api?.getExtensionsState) return
+  // A host without an extension host (the web host, WEB-02) has no extensions to list
+  if (!api?.getExtensionsState || !hostOffersMethod('getExtensionsState')) return
   started = true
   api.getExtensionsState()
     .then((loaded) => { if (loaded) emit(loaded) })
@@ -74,7 +76,10 @@ export async function answerEditorRequest(request: Extract<ExtensionWindowReques
 
 /** Tells extensions which folder is open (vscode.workspace.workspaceFolders): the active session's working directory */
 export function useExtensionWorkspaceFolder(folder: string | undefined): void {
+  // A host without an extension host (the web host, WEB-02) has nobody to tell
+  const available = hostOffersMethod('setExtensionWorkspaceFolders')
   useEffect(() => {
+    if (!available) return
     void window.electronAPI?.setExtensionWorkspaceFolders?.(folder ? [folder] : [])
-  }, [folder])
+  }, [folder, available])
 }

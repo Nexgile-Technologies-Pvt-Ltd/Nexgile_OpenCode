@@ -100,6 +100,7 @@ import { SidebarPane, type SidebarNavRow } from "./SidebarPane"
 import { useOpenSessionInWorkstream } from "@/components/projects/threads/useOpenSessionInWorkstream"
 import { SidebarHistory, buildHistory, historyBuildOptions, DEFAULT_HISTORY_VIEW, HISTORY_PINNED_GROUP, historySessionItemId, historyProjectItemId, type HistorySessionActions, type HistoryViewOptions } from "./SidebarHistory"
 import { SidebarCustomizeMenu, SidebarMoreMenu } from "./SidebarNavMenus"
+import { useHostCapabilities } from "@/host"
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher"
 import { SearchPalette } from "./SearchPalette"
 import { CommandPalette } from "./CommandPalette"
@@ -374,14 +375,21 @@ function AppShellContent({
   const [releaseNotesContent, setReleaseNotesContent] = React.useState('')
   const [hasUnseenReleaseNotes, setHasUnseenReleaseNotes] = React.useState(false)
 
+  // Release notes, logs and feedback are the desktop app's (WEB-02 hides them in a browser)
+  const { isMethodAvailable, isSettingsPageAvailable } = useHostCapabilities()
+  const canShowReleaseNotes = isMethodAvailable('getReleaseNotes')
+  const canSendFeedback = isMethodAvailable('submitFeedback')
+  const canOpenOutput = isSettingsPageAvailable('output')
+
   // Check for unseen release notes on mount
   useEffect(() => {
+    if (!canShowReleaseNotes) return
     window.electronAPI.getLatestReleaseVersion().then((latestVersion) => {
       if (!latestVersion) return
       const lastSeen = storage.get(storage.KEYS.whatsNewLastSeenVersion, '')
       setHasUnseenReleaseNotes(lastSeen !== latestVersion)
     })
-  }, [])
+  }, [canShowReleaseNotes])
 
   const [isResizing, setIsResizing] = React.useState<'sidebar' | 'session-list' | null>(null)
   const [sidebarHandleY, setSidebarHandleY] = React.useState<number | null>(null)
@@ -2544,10 +2552,10 @@ function AppShellContent({
           onArchived={handleArchivedClick}
           onBoard={() => navigate(routes.view.board())}
           onWorkflows={workflowsEnabled ? () => navigate(routes.view.workflows()) : undefined}
-          onWhatsNew={handleWhatsNewClick}
+          onWhatsNew={canShowReleaseNotes ? handleWhatsNewClick : undefined}
           onKeyboardShortcuts={onOpenKeyboardShortcuts}
-          onSendFeedback={() => setFeedbackDialogOpen(true)}
-          onOutput={() => navigate(routes.view.settings('output'))}
+          onSendFeedback={canSendFeedback ? () => setFeedbackDialogOpen(true) : undefined}
+          onOutput={canOpenOutput ? () => navigate(routes.view.settings('output')) : undefined}
         />
       ),
     },
@@ -2759,7 +2767,7 @@ function AppShellContent({
               }
               onOpenSettings={() => handleSettingsClick()}
               settingsActive={settingsModalPage !== null || isSettingsNavigation(navState)}
-              onSendFeedback={() => setFeedbackDialogOpen(true)}
+              onSendFeedback={canSendFeedback ? () => setFeedbackDialogOpen(true) : undefined}
             />
           }
           sidebarWidth={effectiveSidebarAndNavigatorHidden ? 0 : displayedSidebarWidth}

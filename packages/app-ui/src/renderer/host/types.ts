@@ -36,10 +36,16 @@ export interface HostCapabilities {
   isMethodAvailable(name: keyof ElectronAPI): boolean
   /** False for settings pages this host hides (SettingsSubpage from shared/settings-registry.ts:79). */
   isSettingsPageAvailable(id: SettingsSubpage): boolean
+  /**
+   * Where the browser shows the notifications (WEB-02): its permission now, or `unsupported` when
+   * this browser shows none for the page. Settings > App says so under the switch. Absent where
+   * the operating system shows them (the desktop).
+   */
+  notificationState?(): 'granted' | 'denied' | 'default' | 'unsupported'
 }
 
 /** The boolean flags of `HostCapabilities`, in the order above. */
-export type HostCapabilityFlag = Exclude<keyof HostCapabilities, 'kind' | 'isMethodAvailable' | 'isSettingsPageAvailable'>
+export type HostCapabilityFlag = Exclude<keyof HostCapabilities, 'kind' | 'isMethodAvailable' | 'isSettingsPageAvailable' | 'notificationState'>
 
 export interface HostLogger {
   scope(name: string): Pick<Console, 'debug' | 'info' | 'warn' | 'error'>

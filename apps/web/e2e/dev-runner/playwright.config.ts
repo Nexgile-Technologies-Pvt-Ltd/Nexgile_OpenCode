@@ -1,7 +1,8 @@
 /**
- * Playwright config of the web app's development-runner smoke test (WEB-01): the shared app in
- * Chromium, on the internal headless server (`bun run server:dev`) through the web app's
- * development server (`bun run --cwd apps/web dev`, which proxies `/__dev/runner` to it).
+ * Playwright config of the web app's development-runner suite (WEB-01's smoke test, WEB-02's host
+ * methods): the shared app in Chromium, on the internal headless server (`bun run server:dev`)
+ * through the web app's development server (`bun run --cwd apps/web dev`, which proxies
+ * `/__dev/runner` to it).
  *
  *   npx playwright install chromium       # once
  *   bun run test:e2e:web:dev-runner       # from the repo root
@@ -48,7 +49,13 @@ export default defineConfig({
     baseURL: WEB_ORIGIN,
     viewport: { width: 1280, height: 800 },
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } }],
+  // WEB-01's smoke test runs first, on the fresh server (it onboards and makes the workspace); the
+  // other files (WEB-02's host-methods.e2e.ts) then use that workspace. A file run on its own
+  // (`--grep host-methods`) onboards by itself.
+  projects: [
+    { name: 'chromium', testMatch: 'smoke.e2e.ts', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } },
+    { name: 'chromium-app', testIgnore: 'smoke.e2e.ts', dependencies: ['chromium'], use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } },
+  ],
   webServer: [
     {
       command: 'bun run server:dev',

@@ -42,6 +42,7 @@ import { startKeyServices, UnknownMasterKeyError } from './modules/keys/index.ts
 import { registerKeyJobs } from './modules/keys/jobs.ts'
 import { registerGitJobs, registerGitOrgHooks } from './modules/git/jobs.ts'
 import { registerRunnerJobs } from './modules/runners/jobs.ts'
+import { registerSpecsResolvers } from './specs/authz.ts'
 import { createLogger, type Logger } from './observability/logger.ts'
 import { createHttpMetrics } from './observability/metrics.ts'
 import { defaultWebSocketRoutes, startServers, type RunningServers } from './server.ts'
@@ -124,6 +125,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     db,
   })
   registerDatabaseReadiness(deps.readiness, db)
+  // SPC-01: spec projects, specs and documents resolve to the person's project role (idempotent)
+  registerSpecsResolvers()
   if (options.keyStartup !== false) {
     try {
       const keys = await startKeyServices(deps.keys, db, logger)

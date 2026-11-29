@@ -96,7 +96,10 @@ describe(`CLOUD_CHANNELS (${summary()})`, () => {
     expect(CLOUD_CHANNELS['LLM_Connection:save']).toMatchObject({ host: 'runner', status: 'available', minRole: 'owner' })
     expect(CLOUD_CHANNELS['LLM_Connection:getApiKey']?.minRole).toBe('owner')
     expect(CLOUD_CHANNELS['skills:openFinder']?.host).toBe('none')
-    expect(CLOUD_CHANNELS['window:openWorkspace']?.host).toBe('none')
+    // The tab loads that workspace's page itself (WEB-02); the runner still refuses the channel
+    expect(CLOUD_CHANNELS['window:openWorkspace']?.host).toBe('web')
+    expect(isAvailableOnRunner('window:openWorkspace')).toBe(false)
+    expect(CLOUD_CHANNELS['menu:quit']?.host).toBe('none')
     expect(CLOUD_CHANNELS['theme:setWorkspaceColorTheme']?.minRole).toBe('owner')
     expect(CLOUD_CHANNELS['appearance:setRichToolDescriptions']?.minRole).toBe('owner')
     expect(CLOUD_CHANNELS['window:switchWorkspace']?.minRole).toBe('viewer')

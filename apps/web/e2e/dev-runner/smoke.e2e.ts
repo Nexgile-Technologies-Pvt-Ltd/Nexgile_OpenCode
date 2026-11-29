@@ -17,110 +17,29 @@
  * The tests share the one headless server and run in order: the first makes the workspace and the
  * connection the next ones open.
  */
-import { expect, test, type Page, type WebSocket } from '@playwright/test'
-import { createRequire } from 'node:module'
-import budgets from '../../../electron/quality/budgets.json' with { type: 'json' }
+import { expect, test } from '@playwright/test'
 import { startFakeLlmServer, type FakeLlmServer } from '../../../electron/e2e/support/fake-llm-server'
-import { chooseApiProvider, E2E_API_KEY, E2E_MODEL, PROVIDER_FORM_TITLE, sendPrompt, transcriptMessage } from '../../../electron/e2e/support/setup'
-
-const require = createRequire(import.meta.url)
-const WEB_HOST = 'localhost:5180'
-const DEV_RUNNER = '/__dev/runner'
-const WORKSPACE_NAME = 'Web smoke'
-const WORKSPACE_SLUG = 'web-smoke'
-const REPLY = 'Hello from the fake model'
-
-function serverToken(): string {
-  const token = process.env.NEXGILE_E2E_DEV_TOKEN
-  if (!token) throw new Error('NEXGILE_E2E_DEV_TOKEN is not set: run through apps/web/e2e/dev-runner/playwright.config.ts')
-  return token
-}
-
-/**
- * React 18's development build reports misuse in the shared app's own components through
- * `console.error` with a message that starts with "Warning: " (for example "Function components
- * cannot be given refs" from `components/ui/popover.tsx` inside a tooltip). The development
- * server serves that build, the desktop's production build has none of them, and they are not
- * errors of the page: they are printed for the record and not counted.
- */
-const REACT_DEV_WARNING = /^Warning: /
-
-/** What a page did that a test checks afterwards. */
-interface Watch {
-  consoleErrors: string[]
-  reactDevWarnings: string[]
-  pageErrors: string[]
-  /** Requests to any host other than the web app's own. */
-  otherHosts: string[]
-  /** WebSockets the page opened to the development runner. */
-  runnerSockets: WebSocket[]
-}
-
-function watch(page: Page): Watch {
-  const seen: Watch = { consoleErrors: [], reactDevWarnings: [], pageErrors: [], otherHosts: [], runnerSockets: [] }
-  page.on('console', message => {
-    if (message.type() !== 'error') return
-    const text = message.text()
-    if (REACT_DEV_WARNING.test(text)) {
-      seen.reactDevWarnings.push(text)
-      console.log(`[web-01] React development warning (not counted): ${text.split('\n')[0]}`)
-    } else {
-      seen.consoleErrors.push(text)
-    }
-  })
-  page.on('pageerror', error => seen.pageErrors.push(error.message))
-  page.on('request', request => {
-    const url = new URL(request.url())
-    if ((url.protocol === 'http:' || url.protocol === 'https:') && url.host !== WEB_HOST) seen.otherHosts.push(request.url())
-  })
-  page.on('websocket', socket => {
-    const url = new URL(socket.url())
-    if (url.host !== WEB_HOST) seen.otherHosts.push(socket.url())
-    if (url.pathname === DEV_RUNNER) seen.runnerSockets.push(socket)
-  })
-  return seen
-}
-
-/** The page's own heading and form of `/__dev/runner` (no token kept in this tab yet). */
-async function connect(page: Page, token: string): Promise<void> {
-  await expect(page.getByRole('heading', { name: 'Connect to the development server' })).toBeVisible()
-  await page.getByLabel('Server token').fill(token)
-  await page.getByRole('button', { name: 'Connect' }).click()
-}
-
-/** The shared app is on screen once its workspace switcher is (first run: the provider form instead). */
-const workspaceSwitcher = (page: Page) => page.getByRole('button', { name: /Select workspace/i, includeHidden: true }).first()
-
-interface AxeViolation {
-  id: string
-  impact: string | null
-  help: string
-  nodes: Array<{ target: string[]; html: string }>
-}
-
-/** axe-core on the whole page with the desktop budget's tags; returns the failing violations. */
-async function seriousViolations(page: Page): Promise<AxeViolation[]> {
-  await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') })
-  const violations = await page.evaluate(async tags => {
-    const axe = (window as unknown as { axe: { run(context: unknown, options: unknown): Promise<{ violations: any[] }> } }).axe
-    const result = await axe.run(document, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations'] })
-    return result.violations.map(v => ({
-      id: v.id,
-      impact: v.impact,
-      help: v.help,
-      nodes: v.nodes.map((n: any) => ({ target: n.target.map(String), html: String(n.html).slice(0, 200) })),
-    }))
-  }, budgets.accessibility.axeTags)
-  return violations.filter(v => (budgets.accessibility.failOnImpact as string[]).includes(v.impact ?? ''))
-}
-
-const describeViolations = (violations: AxeViolation[]) =>
-  violations.flatMap(v => v.nodes.map(n => `[${v.impact}] ${v.id}: ${v.help} at ${n.target.join(' ')}: ${n.html}`)).join('\n')
+import { E2E_MODEL, PROVIDER_FORM_TITLE, sendPrompt, transcriptMessage } from '../../../electron/e2e/support/setup'
+import {
+  connect,
+  createWorkspace,
+  DEV_RUNNER,
+  describeViolations,
+  FAKE_LLM_PORT,
+  onboard,
+  REPLY,
+  seriousViolations,
+  serverToken,
+  watch,
+  WORKSPACE_NAME,
+  WORKSPACE_SLUG,
+  workspaceSwitcher,
+} from './support'
 
 let llm: FakeLlmServer
 
 test.beforeAll(async () => {
-  llm = await startFakeLlmServer({ reply: REPLY })
+  llm = await startFakeLlmServer({ reply: REPLY, port: FAKE_LLM_PORT })
 })
 
 test.afterAll(async () => {
@@ -141,24 +60,10 @@ test('connects with the token, and a chat in a new workspace gets the fake model
   console.log(`[web-01] first load: shared app's first screen ${Date.now() - start} ms after opening ${DEV_RUNNER}`)
 
   // Onboarding: an "OpenAI compatible" connection to the fake model
-  await chooseApiProvider(page, 'Custom')
-  await page.locator('#api-key').fill(E2E_API_KEY)
-  await page.locator('#base-url').fill(llm.baseUrl)
-  await page.getByRole('button', { name: 'OpenAI Compatible' }).click()
-  await page.locator('#connection-default-model').fill(E2E_MODEL)
-  await page.getByTestId('provider-finish').click()
-  await expect(page.getByText("You're all set!")).toBeVisible()
-  await page.getByRole('button', { name: 'Get Started' }).click()
-
-  // A fresh server has no workspace: create one
-  await workspaceSwitcher(page).click()
-  await page.getByRole('menuitem', { name: 'Add Workspace…' }).click()
-  await page.getByRole('button', { name: /Create new/ }).click()
-  await page.getByPlaceholder('My Workspace').fill(WORKSPACE_NAME)
-  await page.getByRole('button', { name: 'Create', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Send message' })).toBeVisible()
-  // The shared app keeps the workspace in the address, so a reload comes back to it
-  await expect.poll(() => new URL(page.url()).searchParams.get('ws')).toBe(WORKSPACE_SLUG)
+  await onboard(page, llm)
+  // A fresh server has no workspace: create one. The shared app keeps the workspace in the
+  // address, so a reload comes back to it
+  await createWorkspace(page)
 
   await sendPrompt(page, 'hello')
   await expect(transcriptMessage(page, REPLY)).toBeVisible({ timeout: 90_000 })

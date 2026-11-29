@@ -35,6 +35,7 @@ import {
   StyledDropdownMenuSubTrigger,
 } from '@/components/ui/styled-dropdown'
 import { useProjects } from '@/hooks/useProjects'
+import { hostShowsSavedFiles, useHostCapabilities } from '@/host'
 import type { LoadedPage, PageDataSnapshot, PageRenderLease } from '@nexgile/shared/pages/types'
 import { PageFrame } from './PageFrame'
 import { PageFreshness, PageKindBadge } from './page-visuals'
@@ -73,6 +74,8 @@ interface LeaseState {
 export function PageView({ pageSlug }: PageViewProps) {
   const { activeWorkspaceId, onOpenFile, enabledSources, llmConnections } = useAppShellContext()
   const { t } = useTranslation()
+  // PDF export prints in the desktop app; the web app adds it with WEB-09
+  const canSavePdf = useHostCapabilities().isMethodAvailable('savePdfFile')
   const { navigate } = useNavigation()
   const pages = useAtomValue(pagesAtom)
 
@@ -214,10 +217,10 @@ export function PageView({ pageSlug }: PageViewProps) {
       if (!saved) return
       toast.success(t('pages.export.done'), {
         description: saved.filePath,
-        action: {
+        action: hostShowsSavedFiles() ? {
           label: t('sessionMenu.showInFileManager', { fileManager: getFileManagerName() }),
           onClick: () => { void window.electronAPI.showInFolder(saved.filePath) },
-        },
+        } : undefined,
       })
     } catch (error) {
       toast.error(t('toast.exportFailed'), { description: error instanceof Error ? error.message : String(error) })
@@ -439,10 +442,12 @@ export function PageView({ pageSlug }: PageViewProps) {
                 <FileCode />
                 {t('pages.export.html')}
               </StyledDropdownMenuItem>
-              <StyledDropdownMenuItem onClick={() => void exportPage('pdf')}>
-                <FileText />
-                {t('pages.export.pdf')}
-              </StyledDropdownMenuItem>
+              {canSavePdf && (
+                <StyledDropdownMenuItem onClick={() => void exportPage('pdf')}>
+                  <FileText />
+                  {t('pages.export.pdf')}
+                </StyledDropdownMenuItem>
+              )}
             </StyledDropdownMenuContent>
           </DropdownMenu>
           <DropdownMenu>

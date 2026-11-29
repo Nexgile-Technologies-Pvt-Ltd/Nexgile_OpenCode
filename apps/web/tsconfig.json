@@ -32,6 +32,7 @@
     "src/**/*",
     "e2e/**/*",
     "build/**/*",
+    "scripts/**/*",
     "vite.config.ts",
     "../../packages/shared/src/**/*.d.ts",
     "../../packages/app-ui/src/**/*.d.ts"

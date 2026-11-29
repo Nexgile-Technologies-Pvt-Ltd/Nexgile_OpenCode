@@ -15,14 +15,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-862 channels.
+863 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 554 | 126 |
-| Served by web host | 0 | 24 |
+| Served by runner | 555 | 126 |
+| Served by web host | 41 | 5 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 151 | |
+| Not offered | 129 | |
 
 ### Planned, by issue
 
@@ -39,9 +39,9 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 | RUN-16 | `sandbox:getSettings`, `sandbox:getStatus` |
 | RUN-17 | `threads:runApp`, `threads:stopApp`, `threads:getApps` |
 | RUN-18 | `settings:getBrowserSitePolicy`, `settings:setBrowserSitePolicy`, `browser-pane:sign-in`, `browser-pane:record`, `browser-settings:get`, `browser-settings:set`, `browser-settings:changed`, `browser-settings:check-browser`, `browser-settings:get-project-file`, `browser-settings:approve-project-file`, `browser-settings:revoke-project-file`, `browser-settings:create-project-file`, `browser-settings:get-saved-secrets`, `browser-settings:set-secret`, `browser-settings:delete-secret`, `browser-settings:list-sign-ins`, `browser-settings:forget-sign-in`, `browser-settings:forget-all-sign-ins`, `browser-workflow:start`, `browser-workflow:stop`, `browser-workflow:status`, `browser-workflow:save`, `browser-workflow:save-test` |
-| WEB-02 | `theme:getSystemPreference`, `theme:systemChanged`, `theme:getColorTheme`, `theme:setColorTheme`, `theme:broadcastPreferences`, `theme:preferencesChanged`, `theme:setFrameTheme`, `theme:collectFrameFormState`, `theme:restoreFrameFormState`, `dialog:openFolder`, `dialog:saveTextFile`, `dialog:savePdfFile`, `notification:show`, `notification:navigate`, `notification:getEnabled`, `notification:setEnabled`, `notification:getTypes`, `notification:setTypeEnabled`, `keybindings:get`, `keybindings:update`, `keybindings:resetAll`, `keybindings:openFile`, `keybindings:changed` |
 | WEB-03 | `account:getStatus`, `account:startSignIn`, `account:cancelSignIn`, `account:signOut`, `account:checkLicense` |
-| WEB-09 | `file:grantHtmlPreviewFolder` |
+| WEB-09 | `file:grantHtmlPreviewFolder`, `dialog:savePdfFile` |
+| WEB-13 | `theme:setFrameTheme`, `theme:collectFrameFormState`, `theme:restoreFrameFormState` |
 | WEB-16 | `sources:startOAuth`, `sources:saveCredentials`, `oauth:start`, `oauth:complete`, `oauth:cancel`, `oauth:status`, `oauth:revoke` |
 
 ## By area
@@ -172,7 +172,7 @@ Not offered:
 
 ### window
 
-14 channels: 3 work, 11 not offered.
+14 channels: 12 work, 2 not offered.
 
 Works in the cloud:
 
@@ -180,27 +180,27 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `window:getWorkspace` | Served by runner | viewer and up | The tab's workspace; also starts the workspace's config watcher. The rest of window is the desktop's. |
 | `window:getMode` | Served by runner | viewer and up | Always the main window. |
+| `window:openWorkspace` | Served by web host | any signed-in member | Loads that workspace's page in the tab (WEB-02). |
+| `window:openSessionInNewWindow` | Served by web host | any signed-in member | Opens the session in a new browser tab (WEB-02). |
+| `window:showInMainWindow` | Served by web host | any signed-in member | Focuses the tab (WEB-02). |
 | `window:switchWorkspace` | Served by runner | viewer and up | Keeps the tab's push routing with the workspace. |
+| `window:close` | Served by web host | any signed-in member | Does nothing: the person closes the tab (WEB-02). |
+| `window:confirmClose` | Served by web host | any signed-in member | Does nothing: a tab closes without asking the app (WEB-02). |
+| `window:cancelClose` | Served by web host | any signed-in member | Does nothing: a tab closes without asking the app (WEB-02). |
+| `window:setTrafficLights` | Served by web host | any signed-in member | Does nothing: a tab has no window buttons (WEB-02). |
+| `window:focusState` | Served by web host | sent to clients | The tab's own focus and visibility (WEB-01). |
+| `window:getFocusState` | Served by web host | any signed-in member | The tab's own focus and visibility (WEB-01). |
 
 Not offered:
 
 | Channel | Why |
 | --- | --- |
-| `window:openWorkspace` | Windows of the desktop app. |
-| `window:openSessionInNewWindow` | Windows of the desktop app. |
 | `window:openArtifactInBrowser` | Windows of the desktop app. |
-| `window:showInMainWindow` | Windows of the desktop app. |
-| `window:close` | Windows of the desktop app. |
 | `window:closeRequested` | Windows of the desktop app. |
-| `window:confirmClose` | Windows of the desktop app. |
-| `window:cancelClose` | Windows of the desktop app. |
-| `window:setTrafficLights` | Windows of the desktop app. |
-| `window:focusState` | Windows of the desktop app. |
-| `window:getFocusState` | Windows of the desktop app. |
 
 ### file
 
-12 channels: 11 work, 1 planned.
+13 channels: 12 work, 1 planned.
 
 Works in the cloud:
 
@@ -217,6 +217,7 @@ Works in the cloud:
 | `file:storeAttachment` | Served by runner | editor and up | Stores an attachment in the session's folder. |
 | `file:generateThumbnail` | Served by runner | viewer and up | Draws a thumbnail of bytes the tab sends. |
 | `file:officePreview` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
+| `file:uploadToWorkspace` | Served by runner | editor and up | Writes a file the tab picked to <workspace root>/.nexgile/uploads/<uuid>/ and answers its path (WEB-02 step 4); at most 70% of the message limit until WEB-14. |
 
 Planned:
 
@@ -237,16 +238,22 @@ Works in the cloud:
 
 ### theme
 
-18 channels: 9 work, 9 planned.
+18 channels: 15 work, 3 planned.
 
 Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
+| `theme:getSystemPreference` | Served by web host | any signed-in member | The browser's colour scheme. |
+| `theme:systemChanged` | Served by web host | sent to clients | The browser's colour scheme. |
 | `theme:appChanged` | Served by runner | sent to clients | Pushed when the runner's app theme file changes. |
 | `theme:getApp` | Served by runner | viewer and up | Reads theme files in the runner's config and workspace folders. |
 | `theme:getPresets` | Served by runner | viewer and up | Reads theme files in the runner's config and workspace folders. |
 | `theme:loadPreset` | Served by runner | viewer and up | Reads theme files in the runner's config and workspace folders. |
+| `theme:getColorTheme` | Served by web host | any signed-in member | The person's colour theme is kept per browser; on a shared runner it would change everyone's app. |
+| `theme:setColorTheme` | Served by web host | any signed-in member | The person's colour theme is kept per browser; on a shared runner it would change everyone's app. |
+| `theme:broadcastPreferences` | Served by web host | any signed-in member | Pushes to every client; the web app keeps the person's theme per browser. |
+| `theme:preferencesChanged` | Served by web host | sent to clients | The web app keeps the person's theme per browser. |
 | `theme:getWorkspaceColorTheme` | Served by runner | viewer and up | Reads theme files in the runner's config and workspace folders. |
 | `theme:setWorkspaceColorTheme` | Served by runner | owner and up | The workspace's theme is a setting of the shared workspace. |
 | `theme:getAllWorkspaceThemes` | Served by runner | viewer and up | Reads theme files in the runner's config and workspace folders. |
@@ -257,15 +264,9 @@ Planned:
 
 | Channel | Issue | Answered by | Who | Note |
 | --- | --- | --- | --- | --- |
-| `theme:getSystemPreference` | WEB-02 | Served by web host | any signed-in member | The browser's colour scheme. |
-| `theme:systemChanged` | WEB-02 | Served by web host | sent to clients | The browser's colour scheme. |
-| `theme:getColorTheme` | WEB-02 | Served by web host | any signed-in member | The person's colour theme is kept per browser; on a shared runner it would change everyone's app. |
-| `theme:setColorTheme` | WEB-02 | Served by web host | any signed-in member | The person's colour theme is kept per browser; on a shared runner it would change everyone's app. |
-| `theme:broadcastPreferences` | WEB-02 | Served by web host | any signed-in member | Pushes to every client; the web app keeps the person's theme per browser. |
-| `theme:preferencesChanged` | WEB-02 | Served by web host | sent to clients | The web app keeps the person's theme per browser. |
-| `theme:setFrameTheme` | WEB-02 | Served by web host | any signed-in member | The colour scheme of artifact frames, set by the web app itself. |
-| `theme:collectFrameFormState` | WEB-02 | Served by web host | any signed-in member | Form state of artifact frames, kept by the web app. |
-| `theme:restoreFrameFormState` | WEB-02 | Served by web host | any signed-in member | Form state of artifact frames, kept by the web app. |
+| `theme:setFrameTheme` | WEB-13 | Served by web host | any signed-in member | A placeholder answers false until WEB-13 adds the artifact frames. |
+| `theme:collectFrameFormState` | WEB-13 | Served by web host | any signed-in member | A placeholder answers no state until WEB-13 adds the artifact frames. |
+| `theme:restoreFrameFormState` | WEB-13 | Served by web host | any signed-in member | A placeholder answers false until WEB-13 adds the artifact frames. |
 
 ### system
 
@@ -281,14 +282,19 @@ Works in the cloud:
 
 ### update
 
-11 channels: 0 work, 11 not offered.
+11 channels: 1 work, 10 not offered.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `update:getInfo` | Served by web host | any signed-in member | The tab answers "no update" with the web release as the version (Settings > App > About); the web app updates with each deploy (WEB-02). |
 
 Not offered:
 
 | Channel | Why |
 | --- | --- |
 | `update:check` | The web app updates with each deploy and the runner with its image (RUN-02). |
-| `update:getInfo` | The web app updates with each deploy and the runner with its image (RUN-02). |
 | `update:install` | The web app updates with each deploy and the runner with its image (RUN-02). |
 | `update:dismiss` | The web app updates with each deploy and the runner with its image (RUN-02). |
 | `update:getDismissed` | The web app updates with each deploy and the runner with its image (RUN-02). |
@@ -343,14 +349,26 @@ Works in the cloud:
 
 ### menu
 
-24 channels: 0 work, 24 not offered.
+24 channels: 8 work, 16 not offered.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `menu:newWindow` | Served by web host | any signed-in member | Opens the app in a new browser tab (WEB-02). |
+| `menu:getWindowState` | Served by web host | any signed-in member | The tab's full-screen state; a tab is never maximised (WEB-02). |
+| `menu:undo` | Served by web host | any signed-in member | Runs the edit command on the focused field (WEB-02). |
+| `menu:redo` | Served by web host | any signed-in member | Runs the edit command on the focused field (WEB-02). |
+| `menu:cut` | Served by web host | any signed-in member | Runs the edit command on the focused field (WEB-02). |
+| `menu:copy` | Served by web host | any signed-in member | Runs the edit command on the focused field (WEB-02). |
+| `menu:paste` | Served by web host | any signed-in member | Pastes the clipboard into the focused field when the browser allows it, or asks for Ctrl+V (WEB-02). |
+| `menu:selectAll` | Served by web host | any signed-in member | Runs the edit command on the focused field (WEB-02). |
 
 Not offered:
 
 | Channel | Why |
 | --- | --- |
 | `menu:newChat` | The desktop app's menus and window controls. |
-| `menu:newWindow` | The desktop app's menus and window controls. |
 | `menu:openSettings` | The desktop app's menus and window controls. |
 | `menu:keyboardShortcuts` | The desktop app's menus and window controls. |
 | `menu:openOutput` | The desktop app's menus and window controls. |
@@ -361,29 +379,27 @@ Not offered:
 | `menu:quit` | The desktop app's menus and window controls. |
 | `menu:minimize` | The desktop app's menus and window controls. |
 | `menu:maximize` | The desktop app's menus and window controls. |
-| `menu:getWindowState` | The desktop app's menus and window controls. |
 | `menu:zoomIn` | The desktop app's menus and window controls. |
 | `menu:zoomOut` | The desktop app's menus and window controls. |
 | `menu:zoomReset` | The desktop app's menus and window controls. |
 | `menu:toggleDevTools` | The desktop app's menus and window controls. |
-| `menu:undo` | The desktop app's menus and window controls. |
-| `menu:redo` | The desktop app's menus and window controls. |
-| `menu:cut` | The desktop app's menus and window controls. |
-| `menu:copy` | The desktop app's menus and window controls. |
-| `menu:paste` | The desktop app's menus and window controls. |
-| `menu:selectAll` | The desktop app's menus and window controls. |
 | `menu:openSharedArtifact` | The desktop app's menus and window controls. |
 
 ### deeplink
 
-2 channels: 0 work, 2 not offered.
+2 channels: 1 work, 1 not offered.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `deeplink:listenerReady` | Served by web host | any signed-in member | Answers no waiting links: nexgilecode:// links open the desktop app (WEB-02). |
 
 Not offered:
 
 | Channel | Why |
 | --- | --- |
 | `deeplink:navigate` | nexgilecode:// links open the desktop app. |
-| `deeplink:listenerReady` | nexgilecode:// links open the desktop app. |
 
 ### docs
 
@@ -567,15 +583,20 @@ Works in the cloud:
 
 ### dialog
 
-3 channels: 0 work, 3 planned.
+3 channels: 2 work, 1 planned.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `dialog:openFolder` | Served by web host | any signed-in member | Answers no folder: folder picks in the web app use the runner-folder browser (WEB-02). |
+| `dialog:saveTextFile` | Served by web host | any signed-in member | The tab downloads the file. |
 
 Planned:
 
 | Channel | Issue | Answered by | Who | Note |
 | --- | --- | --- | --- | --- |
-| `dialog:openFolder` | WEB-02 | Served by web host | any signed-in member | A runner-folder picker in the web app; the tab cannot pick folders on the runner. |
-| `dialog:saveTextFile` | WEB-02 | Served by web host | any signed-in member | The tab downloads the file. |
-| `dialog:savePdfFile` | WEB-02 | Served by web host | any signed-in member | The tab downloads the file. |
+| `dialog:savePdfFile` | WEB-09 | Served by web host | any signed-in member | PDF export runs on the runner and the tab downloads it (WEB-09 with RUN-15). |
 
 ### preferences
 
@@ -993,18 +1014,18 @@ Works in the cloud:
 
 ### notification
 
-6 channels: 0 work, 6 planned.
+6 channels: 6 work.
 
-Planned:
+Works in the cloud:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `notification:show` | WEB-02 | Served by web host | any signed-in member | A browser notification (WEB-15 for the inbox and e-mail). |
-| `notification:navigate` | WEB-02 | Served by web host | sent to clients | Kept per browser by the web app. |
-| `notification:getEnabled` | WEB-02 | Served by web host | any signed-in member | Kept per browser by the web app. |
-| `notification:setEnabled` | WEB-02 | Served by web host | any signed-in member | Kept per browser by the web app. |
-| `notification:getTypes` | WEB-02 | Served by web host | any signed-in member | Kept per browser by the web app. |
-| `notification:setTypeEnabled` | WEB-02 | Served by web host | any signed-in member | Kept per browser by the web app. |
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `notification:show` | Served by web host | any signed-in member | A browser notification (WEB-15 for the inbox and e-mail). |
+| `notification:navigate` | Served by web host | sent to clients | Kept per browser by the web app. |
+| `notification:getEnabled` | Served by web host | any signed-in member | Kept per browser by the web app. |
+| `notification:setEnabled` | Served by web host | any signed-in member | Kept per browser by the web app. |
+| `notification:getTypes` | Served by web host | any signed-in member | Kept per browser by the web app. |
+| `notification:setTypeEnabled` | Served by web host | any signed-in member | Kept per browser by the web app. |
 
 ### input
 
@@ -1041,20 +1062,15 @@ Not offered:
 
 ### privacy
 
-3 channels: 1 work, 2 not offered.
+3 channels: 3 work.
 
 Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
+| `privacy:getCrashReporting` | Served by web host | any signed-in member | The consent is kept per browser and drives the web app's crash reports (WEB-02). |
+| `privacy:setCrashReporting` | Served by web host | any signed-in member | The consent is kept per browser and drives the web app's crash reports (WEB-02). |
 | `privacy:getCredentialStorage` | Served by runner | viewer and up | Reports the cloud secret protector (nexgile-cloud); the runner answers it with its own handler (RUN-04). |
-
-Not offered:
-
-| Channel | Why |
-| --- | --- |
-| `privacy:getCrashReporting` | Crash reports are the platform's (RUN-12). |
-| `privacy:setCrashReporting` | Crash reports are the platform's (RUN-12). |
 
 ### sandbox
 
@@ -1086,27 +1102,37 @@ Not offered:
 
 ### keybindings
 
-5 channels: 0 work, 5 planned.
+5 channels: 2 work, 3 not offered.
 
-Planned:
+Works in the cloud:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `keybindings:get` | WEB-02 | Served by web host | any signed-in member | Kept per browser by the web app. |
-| `keybindings:update` | WEB-02 | Served by web host | any signed-in member | Kept per browser by the web app. |
-| `keybindings:resetAll` | WEB-02 | Served by web host | any signed-in member | Kept per browser by the web app. |
-| `keybindings:openFile` | WEB-02 | Served by web host | any signed-in member | The web app shows its own key bindings. |
-| `keybindings:changed` | WEB-02 | Served by web host | sent to clients | Kept per browser by the web app. |
-
-### editorSettings
-
-4 channels: 0 work, 4 not offered.
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `keybindings:get` | Served by web host | any signed-in member | Read-only: the shortcuts page lists them without edit controls (WEB-02). |
+| `keybindings:changed` | Served by web host | sent to clients | Never sent: shortcuts are read-only in the web app (WEB-02). |
 
 Not offered:
 
 | Channel | Why |
 | --- | --- |
-| `editorSettings:get` | The desktop editor's settings file. |
+| `keybindings:update` | Shortcuts are read-only in the web app. |
+| `keybindings:resetAll` | Shortcuts are read-only in the web app. |
+| `keybindings:openFile` | Shortcuts are read-only in the web app; the file is the desktop app's. |
+
+### editorSettings
+
+4 channels: 1 work, 3 not offered.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `editorSettings:get` | Served by web host | any signed-in member | The editor's defaults: the settings file is the desktop editor's (WEB-02). |
+
+Not offered:
+
+| Channel | Why |
+| --- | --- |
 | `editorSettings:update` | The desktop editor's settings file. |
 | `editorSettings:openFile` | The desktop editor's settings file. |
 | `editorSettings:changed` | The desktop editor's settings file. |
@@ -1257,14 +1283,19 @@ Works in the cloud:
 
 ### badge
 
-4 channels: 0 work, 4 not offered.
+4 channels: 2 work, 2 not offered.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `badge:refresh` | Served by web host | any signed-in member | The unread count as a "(N) " prefix of the tab's title (WEB-02). |
+| `badge:setIcon` | Served by web host | any signed-in member | The unread count as a "(N) " prefix of the tab's title (WEB-02). |
 
 Not offered:
 
 | Channel | Why |
 | --- | --- |
-| `badge:refresh` | The desktop app's dock or taskbar badge. |
-| `badge:setIcon` | The desktop app's dock or taskbar badge. |
 | `badge:draw` | The desktop app's dock or taskbar badge. |
 | `badge:draw-windows` | The desktop app's dock or taskbar badge. |
 
@@ -1511,7 +1542,13 @@ Planned:
 
 ### debug
 
-13 channels: 0 work, 12 planned, 1 not offered.
+13 channels: 1 work, 12 planned.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `debug:log` | Served by web host | any signed-in member | Renderer log lines stay in the browser's console; the runner's logs are RUN-12's. |
 
 Planned:
 
@@ -1529,12 +1566,6 @@ Planned:
 | `debug:launchConfigs` | RUN-13 | Served by runner | viewer and up | Language servers and the debugger in the runner. |
 | `debug:state` | RUN-13 | Served by runner | sent to clients | Language servers and the debugger in the runner. |
 | `debug:output` | RUN-13 | Served by runner | sent to clients | Language servers and the debugger in the runner. |
-
-Not offered:
-
-| Channel | Why |
-| --- | --- |
-| `debug:log` | Renderer log lines stay in the browser's console; the runner's logs are RUN-12's. |
 
 ### lsp
 

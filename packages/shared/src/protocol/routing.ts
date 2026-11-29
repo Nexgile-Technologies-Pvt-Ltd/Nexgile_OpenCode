@@ -515,6 +515,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.file.STORE_ATTACHMENT,
   RPC_CHANNELS.file.GENERATE_THUMBNAIL,
   RPC_CHANNELS.file.OFFICE_PREVIEW,
+  // WEB-02: the browser's file picks, uploaded into the workspace that owns them
+  RPC_CHANNELS.file.UPLOAD_TO_WORKSPACE,
 
   // fs — workspace filesystem
   RPC_CHANNELS.fs.SEARCH,

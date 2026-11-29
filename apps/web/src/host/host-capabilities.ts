@@ -1,13 +1,46 @@
 /**
- * What the web host offers the shared screens (FND-03's `HostCapabilities`), as a boot
- * placeholder (WEB-01): every flag off, every method and settings page offered. WEB-02 replaces
- * the body with values from its disposition table and keeps this function's name; WEB-05, WEB-06
- * and WEB-08 add the fields they add to `HostCapabilities`.
+ * What the web host offers the shared screens (FND-03's `HostCapabilities`), from WEB-02's
+ * dispositions and the runner's channels:
+ *
+ * - `isMethodAvailable(name)`: `availability.ts` (browser methods always, runner methods when the
+ *   runner registered their channel, hidden methods once their channel came back);
+ * - `isSettingsPageAvailable(id)`: a page is offered while the method it is built on is; the
+ *   pages of `HIDDEN_PAGE_METHODS` therefore come back by themselves with their channels;
+ * - the flags take their web values: `osNotifications` when the browser has `Notification`, every
+ *   other one off. WEB-05, WEB-06 and WEB-08 add the fields they add to `HostCapabilities`.
  */
+import type { SettingsSubpage } from '@nexgile/app-ui/shared/settings-registry'
 import type { HostCapabilities } from '@/host/types'
-import type { WsRpcClient } from '@nexgile/app-ui/transport/client'
+import type { WebHostAvailability } from './availability'
+import type { WebNotificationState } from './methods/notifications'
 
-export function createWebHostCapabilities(_client: WsRpcClient): HostCapabilities {
+/**
+ * The settings pages the web host leaves out, each with the method its page is built on. Every
+ * other page stays; Keyboard shortcuts stays read-only.
+ */
+export const HIDDEN_PAGE_METHODS = {
+  // VS Code extensions run in the desktop app
+  extensions: 'getExtensionsState',
+  // The editor's settings file is the desktop editor's (RUN-13 brings language servers to the runner)
+  editor: 'updateEditorSetting',
+  // The browser panel's settings are the runner's browser's (WEB-08 with RUN-18)
+  browser: 'browserSettings.get',
+  // Office add-ins pair with the desktop app on the computer
+  office: 'getOfficeState',
+  // The Nexgile licence account; the cloud's sign-in is WEB-03's
+  account: 'getNexgileAccountStatus',
+  // The runner's logs are RUN-12's
+  output: 'listOutputLogs',
+  // Audit export, OpenTelemetry and managed policies of one machine; the cloud's are WEB-18 and OPS-04
+  enterprise: 'exportAuditRecord',
+} as const satisfies Partial<Record<SettingsSubpage, string>>
+
+export interface WebHostCapabilityOptions {
+  notificationState?: () => WebNotificationState
+}
+
+export function createWebHostCapabilities(availability: WebHostAvailability, options: WebHostCapabilityOptions = {}): HostCapabilities {
+  const notificationState = options.notificationState
   return {
     kind: 'web',
     localFolders: false,
@@ -20,10 +53,14 @@ export function createWebHostCapabilities(_client: WsRpcClient): HostCapabilitie
     officeAddins: false,
     windowControls: false,
     appUpdates: false,
-    osNotifications: false,
+    osNotifications: notificationState ? notificationState() !== 'unsupported' : false,
     computerUse: false,
     localOAuthCallback: false,
-    isMethodAvailable: () => true,
-    isSettingsPageAvailable: () => true,
+    isMethodAvailable: name => availability.isMethodAvailable(name),
+    isSettingsPageAvailable: id => {
+      const method = (HIDDEN_PAGE_METHODS as Partial<Record<SettingsSubpage, string>>)[id]
+      return method ? availability.isMethodAvailable(method) : true
+    },
+    ...(notificationState ? { notificationState } : {}),
   }
 }

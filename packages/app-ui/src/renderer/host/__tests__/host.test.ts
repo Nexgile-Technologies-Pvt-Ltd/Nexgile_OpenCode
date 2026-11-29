@@ -3,7 +3,7 @@
  * hook, and the desktop and test hosts' fixed values.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { getAppHost, installAppHost, peekAppHost, resetAppHostForTests, useHostCapabilities } from '../index'
+import { getAppHost, hostOffersMethod, hostShowsSavedFiles, installAppHost, peekAppHost, resetAppHostForTests, useHostCapabilities } from '../index'
 import { createConsoleLogger, NOOP_CRASH_REPORTER } from '../console'
 import { createDesktopHost, DESKTOP_CAPABILITIES, desktopFilesPlatform } from '../desktop'
 import { createTestHost, TEST_CAPABILITIES } from '../test'
@@ -142,6 +142,26 @@ describe('useHostCapabilities', () => {
 
   test('throws the clear error before a host is installed', () => {
     expect(() => useHostCapabilities()).toThrow('App host not installed')
+  })
+})
+
+describe('hostOffersMethod and hostShowsSavedFiles (code outside components)', () => {
+  test('before a host is installed both answer true, as on the desktop', () => {
+    expect(hostOffersMethod('savePdfFile')).toBe(true)
+    expect(hostShowsSavedFiles()).toBe(true)
+  })
+
+  test('they follow the installed host: a hidden method, and no local folders (a browser download)', () => {
+    installAppHost(createTestHost({ capabilities: { localFolders: false, isMethodAvailable: name => name !== 'savePdfFile' } }))
+    expect(hostOffersMethod('savePdfFile')).toBe(false)
+    expect(hostOffersMethod('saveTextFile')).toBe(true)
+    expect(hostShowsSavedFiles()).toBe(false)
+  })
+
+  test('the desktop host offers every method and shows saved files', () => {
+    installAppHost(hostWith({}))
+    expect(hostOffersMethod('savePdfFile')).toBe(true)
+    expect(hostShowsSavedFiles()).toBe(true)
   })
 })
 

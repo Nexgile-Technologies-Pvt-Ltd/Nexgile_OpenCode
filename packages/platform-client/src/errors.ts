@@ -36,6 +36,21 @@ export const ERROR_CODES = {
   payload_too_large: { status: 413, i18nKey: 'cloud.errors.payloadTooLarge' },
   unsupported_media_type: { status: 415, i18nKey: 'cloud.errors.unsupportedMediaType' },
   rate_limited: { status: 429, i18nKey: 'cloud.errors.rateLimited' },
+  // SPC-01: spec projects, members and specs.
+  /** Another project of the organisation has this key (`details.key`). */
+  key_taken: { status: 409, i18nKey: 'specs.project.errors.keyTaken' },
+  /** The project key cannot change once a work item exists (SPC-10). */
+  key_locked: { status: 409, i18nKey: 'specs.project.errors.keyLocked' },
+  /** A project needs at least one owner: removing or demoting the last one is refused. */
+  last_owner: { status: 409, i18nKey: 'specs.project.errors.lastOwner' },
+  /** A project key that is not 2 to 6 capital letters and digits, starting with a letter. */
+  invalid_key: { status: 422, i18nKey: 'specs.project.errors.invalidKey' },
+  /** A spec name that leaves no usable folder name (`slugifySpecName` gives nothing that matches `SPEC_NAME_REGEX`). */
+  invalid_name: { status: 422, i18nKey: 'specs.project.errors.invalidName' },
+  /** The person is not a member of the organisation, so they cannot join one of its projects. */
+  not_org_member: { status: 422, i18nKey: 'specs.project.errors.notOrgMember' },
+  /** One more would pass a limit (`details.limit` names it, `details.max` its value). */
+  limit_reached: { status: 422, i18nKey: 'specs.project.errors.limitReached' },
   internal: { status: 500, i18nKey: 'cloud.errors.internal' },
   unavailable: { status: 503, i18nKey: 'cloud.errors.unavailable' },
 } as const satisfies Record<string, ErrorCodeInfo>

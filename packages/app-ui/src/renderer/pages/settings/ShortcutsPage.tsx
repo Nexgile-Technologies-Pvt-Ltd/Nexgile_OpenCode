@@ -276,7 +276,7 @@ export default function ShortcutsPage() {
   }
 
   return (
-    <SettingsPage title={t("settings.shortcuts.title")} description={t("settings.shortcuts.description")}>
+    <SettingsPage title={t("settings.shortcuts.title")} description={t("settings.shortcuts.description")} focusableWhenReadOnly={!keybindings.editable}>
       <SettingsSection
         title={t('settings.shortcuts.customizeTitle')}
         description={keybindings.editable ? t('settings.shortcuts.customizeDesc') : t('settings.shortcuts.readOnly')}

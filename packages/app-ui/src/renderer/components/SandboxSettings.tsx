@@ -10,6 +10,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
+import { useHostCapabilities } from '@/host'
 import {
   SettingsCard,
   SettingsRow,
@@ -46,15 +47,18 @@ export function SandboxSettingsSection() {
     }
   }, [])
 
+  // The sandbox for agent commands is the computer's (the cloud runner isolates commands itself, WEB-02)
+  const available = useHostCapabilities().isMethodAvailable('getSandboxSettings')
+
   React.useEffect(() => {
-    if (typeof window.electronAPI?.getSandboxSettings !== 'function') return
+    if (!available || typeof window.electronAPI?.getSandboxSettings !== 'function') return
     window.electronAPI.getSandboxSettings().then((current) => {
       if (!current) return
       setSettings(current)
       setDomainsText(current.allowedDomains.join('\n'))
     }).catch((error) => console.warn('[SandboxSettings] Failed to read settings:', error))
     void refreshStatus().catch((error) => console.warn('[SandboxSettings] Failed to read status:', error))
-  }, [refreshStatus])
+  }, [available, refreshStatus])
 
   const update = React.useCallback(async (patch: Partial<SandboxSettings>) => {
     setSettings(prev => prev ? { ...prev, ...patch } : prev)
