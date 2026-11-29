@@ -9,6 +9,15 @@
  * POST   /api/v1/orgs/:orgId/workspaces/:workspaceId/stop       workspaces.stop         the owner, editors or workspace.manage
  * DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId            workspaces.delete       the owner or workspace.manage
  * GET    /api/v1/orgs/:orgId/workspaces/:workspaceId/events     workspaces.events.list  workspace.connect or workspace.manage
+ * GET    /api/v1/orgs/:orgId/workspaces/:workspaceId/access     workspaces.access.list  workspace.connect or workspace.manage
+ * PUT    /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId  workspaces.access.set     the owner
+ * DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId  workspaces.access.remove  the owner
+ * POST   /api/v1/orgs/:orgId/workspaces/:workspaceId/transfer   workspaces.transfer     workspace.manage, once the owner left
+ *
+ * Access (step 1, D11; access.ts): the owner adds members as `editor` or `viewer` (an organisation `viewer` only as
+ * `viewer`, 403 otherwise); the owner's own row cannot change (409); a person who is not a member answers 404. The
+ * access routes answer 409 for a `specs_agent` workspace. A transfer is for a workspace whose owner left the
+ * organisation (409 while the owner is a member), to a member whose organisation role is owner, admin or editor.
  *
  * The binder checks organisation membership (`workspace.list`, every role, or `workspace.create`); the workspace rules
  * come from the caller's access (`myAccess`: their workspace role, or `manage` for organisation owners and admins who
@@ -18,7 +27,7 @@
  * hour per workspace (counted after authorization); reads 300 a minute per person.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { OrgRole, ROUTES, WorkspaceAccessLevel } from '@nexgile/platform-client'
+import { WORKSPACE_ACCESS_MAX, type OrgRole, type ROUTES, type WorkspaceAccessLevel } from '@nexgile/platform-client'
 import { AuthzRefusal, orgScope } from '../../authz/authorize.ts'
 import { WithStatus, type HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -27,7 +36,8 @@ import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { cut } from '../identity/store.ts'
 import { decodeCursor } from '../orgs/store.ts'
-import { quotaExceeded, WorkspaceUnavailableError, type RunnerServices } from './index.ts'
+import { countAccess, deleteAccess, listAccess, lockMembership, notifyAccess, ownerIsMember, putAccess, setOwner, storedRole, type AccessEntry } from './access.ts'
+import { ownerLeftConflict, quotaExceeded, workspaceDeletedConflict, WorkspaceUnavailableError, type RunnerServices } from './index.ts'
 import {
   countRunning,
   countWorkspaces,
@@ -71,7 +81,7 @@ export function workspaceJson(v: WorkspaceView, myAccess: WorkspaceAccessLevel) 
     resourceClass: v.resourceClass,
     idleStopMinutes: v.idleStopMinutes,
     timeZone: v.timeZone,
-    owner: { userId: v.ownerUserId, displayName: v.ownerDisplayName },
+    owner: { userId: v.ownerUserId, displayName: v.ownerDisplayName, left: v.ownerLeft },
     repositories: v.repositories,
     lastActiveAt: v.lastActiveAt ? iso(v.lastActiveAt) : null,
     createdAt: iso(v.createdAt),
@@ -96,14 +106,34 @@ function allowed(v: WorkspaceView, need: Need): WorkspaceAccessLevel {
   const target = { workspace_id: v.id }
   const access = v.myAccess
   if (!access) throw new AuthzRefusal('workspace.connect', 'resource', 'forbidden', { target, message: 'You were not added to this workspace.' })
-  if (need === 'operate' && access === 'viewer') throw new AuthzRefusal('workspace.manage', 'workspace_viewer', 'forbidden', { target, message: 'Viewers cannot stop a workspace.' })
-  if (need === 'own' && access !== 'owner' && access !== 'manage') {
+  // An organisation owner or admin keeps workspace.manage when the owner also added them as editor or viewer.
+  if (need === 'operate' && access === 'viewer' && !v.orgAdmin) throw new AuthzRefusal('workspace.manage', 'workspace_viewer', 'forbidden', { target, message: 'Viewers cannot stop a workspace.' })
+  if (need === 'own' && access !== 'owner' && !v.orgAdmin) {
     throw new AuthzRefusal('workspace.manage', 'not_workspace_owner', 'forbidden', { target, message: 'Only the owner or an organisation admin can change or delete this workspace.' })
   }
   return access
 }
 
-const deletedConflict = () => new ApiError('conflict', 'This workspace is being deleted.', { details: { reason: 'workspace_deleted' } })
+const deletedConflict = workspaceDeletedConflict
+
+/** Only the owner changes the access list (an admin's `manage` does not). */
+function ownerOnly(v: WorkspaceView): void {
+  if (v.myAccess !== 'owner') {
+    throw new AuthzRefusal('workspace.manage', 'not_workspace_owner', 'forbidden', { target: { workspace_id: v.id }, message: 'Only the owner of this workspace can change who has access.' })
+  }
+}
+
+const specsAgentConflict = () =>
+  new ApiError('conflict', "A project agent's workspace has no access list: nobody connects to it.", { details: { reason: 'specs_agent' } })
+
+const notMember = () => new ApiError('not_found', 'This person is not a member of the organisation.')
+
+const orgViewerRefused = () =>
+  new ApiError('forbidden', 'An organisation viewer can only be a workspace viewer.', { details: { reason: 'org_viewer' } })
+
+function accessJson(e: AccessEntry) {
+  return { userId: e.userId, displayName: e.displayName, role: e.role, addedBy: e.addedBy, createdAt: iso(e.createdAt) }
+}
 
 export function workspaceHandlers(deps: AppDeps): {
   'workspaces.create': HandlerDef<Routes['workspaces.create']>
@@ -114,6 +144,10 @@ export function workspaceHandlers(deps: AppDeps): {
   'workspaces.stop': HandlerDef<Routes['workspaces.stop']>
   'workspaces.delete': HandlerDef<Routes['workspaces.delete']>
   'workspaces.events.list': HandlerDef<Routes['workspaces.events.list']>
+  'workspaces.access.list': HandlerDef<Routes['workspaces.access.list']>
+  'workspaces.access.set': HandlerDef<Routes['workspaces.access.set']>
+  'workspaces.access.remove': HandlerDef<Routes['workspaces.access.remove']>
+  'workspaces.transfer': HandlerDef<Routes['workspaces.transfer']>
 } {
   const runners = (): RunnerServices => deps.runners
 
@@ -161,6 +195,8 @@ export function workspaceHandlers(deps: AppDeps): {
         const workspace = await deps.db.withOrg(
           params.orgId,
           async (tx) => {
+            // The creator's membership, held until commit: a removal in progress finishes first (access.ts).
+            if (!(await lockMembership(tx, actor.userId))) throw new ApiError('not_found')
             const found = new Map((await repositoriesOf(tx, body.repositoryIds)).map((r) => [r.id, r]))
             // Another organisation's repository answers like an unknown one: 404, naming nothing.
             if (body.repositoryIds.some((rid) => !found.has(rid.toLowerCase()))) throw new ApiError('not_found', 'A repository of this workspace was not found.')
@@ -298,7 +334,7 @@ export function workspaceHandlers(deps: AppDeps): {
             try {
               changed = await runners().requestRunning(tx, ws, 'api_start')
             } catch (err) {
-              if (err instanceof WorkspaceUnavailableError) throw deletedConflict()
+              if (err instanceof WorkspaceUnavailableError) throw err.reason === 'owner_left' ? ownerLeftConflict() : deletedConflict()
               throw err
             }
             if (changed) await deps.auditSink.record({ ...auditEvent(ctx, params.orgId, ws.id), action: 'workspace.started', details: { reason: 'api_start', from_state: ws.state } }, tx)
@@ -380,6 +416,124 @@ export function workspaceHandlers(deps: AppDeps): {
           items: page.items.map((e) => ({ id: e.id, at: iso(e.at), fromState: e.fromState, toState: e.toState, reason: e.reason, actorType: e.actorType, actorId: e.actorId })),
           nextCursor: page.nextCursor,
         }
+      },
+    },
+
+    'workspaces.access.list': {
+      authz: { action: 'workspace.list', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx, role } = orgScope(ctx)
+        const view = await workspaceView(tx, params.workspaceId, actorOf(ctx).userId, role)
+        if (!view) throw new ApiError('not_found')
+        allowed(view, 'any')
+        if (view.kind === 'specs_agent') throw specsAgentConflict()
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return { items: (await listAccess(tx, view.id)).map(accessJson) }
+      },
+    },
+
+    'workspaces.access.set': {
+      authz: { action: 'workspace.list', orgFrom: 'params.orgId', transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const actor = actorOf(ctx)
+        const userId = params.userId.toLowerCase()
+        const access = await deps.db.withOrg(
+          params.orgId,
+          async (tx) => {
+            // The member's row before the workspace (the order of a member removal, access.ts).
+            const orgRole = await lockMembership(tx, userId)
+            const { ws, view } = await locked(tx, ctx, params.workspaceId)
+            allowed(view, 'any')
+            if (ws.kind === 'specs_agent') throw specsAgentConflict()
+            ownerOnly(view)
+            if (ws.desiredState === 'deleted' || ws.state === 'deleting') throw deletedConflict()
+            if (userId === ws.ownerUserId) throw new ApiError('conflict', "The owner's access cannot be changed.", { details: { reason: 'owner' } })
+            if (!orgRole) throw notMember()
+            if (orgRole === 'viewer' && body.role === 'editor') throw orgViewerRefused()
+            const previous = await storedRole(tx, ws.id, userId)
+            if (previous === 'owner') throw new ApiError('conflict', "The owner's access cannot be changed.", { details: { reason: 'owner' } })
+            if (previous !== body.role) {
+              if (!previous && (await countAccess(tx, ws.id)) >= WORKSPACE_ACCESS_MAX) {
+                throw new ApiError('conflict', `A workspace can have at most ${WORKSPACE_ACCESS_MAX} people on its access list.`, { details: { reason: 'access_list_full', max: WORKSPACE_ACCESS_MAX } })
+              }
+              await putAccess(tx, { workspaceId: ws.id, userId, role: body.role, addedBy: actor.userId, at: new Date(deps.now()) })
+              await deps.auditSink.record(
+                { ...auditEvent(ctx, params.orgId, ws.id), action: 'workspace.access_granted', details: { user_id: userId, role: body.role, ...(previous ? { previous_role: previous } : {}) } },
+                tx,
+              )
+              await notifyAccess(tx, ws.id, userId, body.role)
+            }
+            const entry = (await listAccess(tx, ws.id, userId))[0]
+            if (!entry) throw new Error(`workspace ${ws.id}: the access row of ${userId} is missing after the change`)
+            return accessJson(entry)
+          },
+          { userId: actor.userId, name: 'workspaces.access.set' },
+        )
+        return { access }
+      },
+    },
+
+    'workspaces.access.remove': {
+      authz: { action: 'workspace.list', orgFrom: 'params.orgId', transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const actor = actorOf(ctx)
+        const userId = params.userId.toLowerCase()
+        await deps.db.withOrg(
+          params.orgId,
+          async (tx) => {
+            await lockMembership(tx, userId)
+            const { ws, view } = await locked(tx, ctx, params.workspaceId)
+            allowed(view, 'any')
+            if (ws.kind === 'specs_agent') throw specsAgentConflict()
+            ownerOnly(view)
+            if (userId === ws.ownerUserId) throw new ApiError('conflict', "The owner's access cannot be removed.", { details: { reason: 'owner' } })
+            const previous = await storedRole(tx, ws.id, userId)
+            if (!previous) throw new ApiError('not_found', 'This person is not on the access list.')
+            if (previous === 'owner') throw new ApiError('conflict', "The owner's access cannot be removed.", { details: { reason: 'owner' } })
+            await deleteAccess(tx, ws.id, userId)
+            await deps.auditSink.record({ ...auditEvent(ctx, params.orgId, ws.id), action: 'workspace.access_revoked', details: { user_id: userId, role: previous, reason: 'removed_by_owner' } }, tx)
+            await notifyAccess(tx, ws.id, userId, null)
+          },
+          { userId: actor.userId, name: 'workspaces.access.remove' },
+        )
+        return undefined
+      },
+    },
+
+    'workspaces.transfer': {
+      authz: { action: 'workspace.manage', orgFrom: 'params.orgId', transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const actor = actorOf(ctx)
+        const toUserId = body.toUserId.toLowerCase()
+        const workspace = await deps.db.withOrg(
+          params.orgId,
+          async (tx) => {
+            const orgRole = await lockMembership(tx, toUserId)
+            const { ws, view } = await locked(tx, ctx, params.workspaceId)
+            const access = allowed(view, 'own')
+            if (ws.kind === 'specs_agent') throw new ApiError('conflict', "A project agent's workspace changes owner with its spec project.", { details: { reason: 'specs_agent' } })
+            if (ws.desiredState === 'deleted' || ws.state === 'deleting') throw deletedConflict()
+            if (await ownerIsMember(tx, ws)) {
+              throw new ApiError('conflict', 'The owner of this workspace is still a member of the organisation; only a workspace whose owner left is transferred.', { details: { reason: 'owner_is_member' } })
+            }
+            if (!orgRole) throw notMember()
+            if (orgRole === 'viewer') throw new ApiError('forbidden', 'An organisation viewer cannot own a workspace.', { details: { reason: 'org_viewer' } })
+            await setOwner(tx, ws.id, toUserId, actor.userId, new Date(deps.now()))
+            await deps.auditSink.record({ ...auditEvent(ctx, params.orgId, ws.id), action: 'workspace.transferred', details: { from_user_id: ws.ownerUserId, to_user_id: toUserId } }, tx)
+            await notifyAccess(tx, ws.id, toUserId, 'owner')
+            return reread(tx, ctx, ws.id, access)
+          },
+          { userId: actor.userId, name: 'workspaces.transfer' },
+        )
+        return { workspace }
       },
     },
   }

@@ -82,14 +82,10 @@ function clientOf(person: SignedIn): PlatformClient {
 const signedIn = async (name: string) => clientOf(await signIn(baseUrl, `${name}-${Date.now().toString(36)}@acme.test`))
 
 /** Routes that are not JSON, or that the real process cannot answer yet, with the test that covers them. */
-const WORKSPACE_GRANT = 'needs the workspace grant resolver of PLT-07 (until then the process refuses it): test/secrets.integration.ts, with a test resolver'
 const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'auth.signIn': 'redirect route: test/identity.integration.ts',
   'auth.callback': 'redirect route: test/identity.integration.ts',
   'git.callback': 'redirect route: test/github-install.integration.ts',
-  'secrets.workspace.list': WORKSPACE_GRANT,
-  'secrets.workspace.put': WORKSPACE_GRANT,
-  'secrets.workspace.delete': WORKSPACE_GRANT,
   'audit.export': 'stream route: test/audit-api.integration.ts (client.download)',
 }
 
@@ -196,6 +192,23 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const o = await shared()
     await o.c.call('secrets.org.put', { params: { orgId: o.orgId, name: 'CONTRACT_GONE' }, body: { value: guardedValue(), kind: 'env' } })
     return (await o.c.call('secrets.org.delete', { params: { orgId: o.orgId, name: 'CONTRACT_GONE' } })) ?? 'no content'
+  },
+  // PLT-09 workspace secrets, through PLT-07's `workspace` grant resolver: the workspace's owner manages them.
+  'secrets.workspace.put': async () => {
+    const w = await workspace()
+    return w.c.call('secrets.workspace.put', { params: { orgId: w.orgId, workspaceId: w.id, name: 'CONTRACT_WS_PUT' }, body: { value: guardedValue(), kind: 'env' } })
+  },
+  'secrets.workspace.list': async () => {
+    const w = await workspace()
+    await w.c.call('secrets.workspace.put', { params: { orgId: w.orgId, workspaceId: w.id, name: 'CONTRACT_WS_LISTED' }, body: { value: guardedValue(), kind: 'env' } })
+    const out = await w.c.call('secrets.workspace.list', { params: { orgId: w.orgId, workspaceId: w.id } })
+    expect(out.items.map((i) => i.name)).toContain('CONTRACT_WS_LISTED')
+    return out
+  },
+  'secrets.workspace.delete': async () => {
+    const w = await workspace()
+    await w.c.call('secrets.workspace.put', { params: { orgId: w.orgId, workspaceId: w.id, name: 'CONTRACT_WS_GONE' }, body: { value: guardedValue(), kind: 'env' } })
+    return (await w.c.call('secrets.workspace.delete', { params: { orgId: w.orgId, workspaceId: w.id, name: 'CONTRACT_WS_GONE' } })) ?? 'no content'
   },
   // PLT-05. The install callback is a redirect (github-install.integration.ts attaches through it); here the shared
   // organisation gets the fake's installation 42 (3 repositories) and 44 (to detach) as rows, as the callback and the
@@ -305,6 +318,38 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const w = await workspace()
     const out = await w.c.call('workspaces.events.list', { params: { orgId: w.orgId, workspaceId: w.id }, query: { limit: 10 } })
     expect(out.items.map((e) => e.toState)).toContain('pending')
+    return out
+  },
+  'workspaces.access.list': async () => {
+    const w = await workspace()
+    const m = await addMember(w, 'viewer')
+    await w.c.call('workspaces.access.set', { params: { orgId: w.orgId, workspaceId: w.id, userId: m.person.userId }, body: { role: 'viewer' } })
+    const out = await w.c.call('workspaces.access.list', { params: { orgId: w.orgId, workspaceId: w.id } })
+    expect(out.items.map((i) => i.role)).toEqual(expect.arrayContaining(['owner', 'viewer']))
+    return out
+  },
+  'workspaces.access.set': async () => {
+    const w = await workspace()
+    const m = await addMember(w, 'editor')
+    const out = await w.c.call('workspaces.access.set', { params: { orgId: w.orgId, workspaceId: w.id, userId: m.person.userId }, body: { role: 'editor' } })
+    expect(out.access).toMatchObject({ userId: m.person.userId, role: 'editor', addedBy: w.person.userId })
+    return out
+  },
+  'workspaces.access.remove': async () => {
+    const w = await workspace()
+    const m = await addMember(w, 'viewer')
+    await w.c.call('workspaces.access.set', { params: { orgId: w.orgId, workspaceId: w.id, userId: m.person.userId }, body: { role: 'viewer' } })
+    return (await w.c.call('workspaces.access.remove', { params: { orgId: w.orgId, workspaceId: w.id, userId: m.person.userId } })) ?? 'no content'
+  },
+  'workspaces.transfer': async () => {
+    // A workspace whose owner (an editor) left the organisation, given to the organisation's owner.
+    const g = await attached()
+    const m = await addMember(g, 'editor')
+    const leaver = clientOf(m.person)
+    const created = await leaver.call('workspaces.create', { params: { orgId: g.orgId }, body: { name: 'Contract orphan', repositoryIds: [g.alpha] } })
+    await leaver.call('orgs.members.remove', { params: { orgId: g.orgId, userId: m.person.userId } })
+    const out = await g.c.call('workspaces.transfer', { params: { orgId: g.orgId, workspaceId: created.workspace.id }, body: { toUserId: g.person.userId } })
+    expect(out.workspace).toMatchObject({ owner: { userId: g.person.userId, left: false }, desiredState: 'stopped' })
     return out
   },
 }

@@ -1,6 +1,7 @@
 /**
- * A stand-in for the `workspace` resource grant resolver of PLT-07, for tests of routes whose action only a workspace
- * grant gives (`workspace.secret.manage`, `workspace.connect`). Workspaces live in memory until PLT-07 adds the table:
+ * A stand-in for the `workspace` resource grant resolver of PLT-07 (modules/runners/access.ts), for tests of routes
+ * whose action only a workspace grant gives (`workspace.secret.manage`, `workspace.connect`), when a test wants a
+ * workspace without its rows. Workspaces live in memory:
  *
  *   const workspaces = new TestWorkspaces()
  *   const wsId = workspaces.add(orgId, ownerUserId)              // the owner gets the workspace's actions

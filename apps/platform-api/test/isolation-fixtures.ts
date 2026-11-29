@@ -128,6 +128,13 @@ async function aWorkspace(ctx: TwoOrgContext): Promise<{ id: string; name: strin
   return { id, name, repoId: inst.repoId, fullName: inst.fullName }
 }
 
+/** An access row of A's workspace for one of A's members, as the owner's `PUT …/access/:userId` would write it. */
+async function aAccess(ctx: TwoOrgContext, workspaceId: string, userId: string, role: 'editor' | 'viewer'): Promise<void> {
+  await ctx.world.t.admin`
+    insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at)
+    values (${workspaceId}, ${ctx.orgA.id}, ${userId}, ${role}, ${ctx.members.A.owner.userId}, ${new Date(ctx.world.clock.now)})`
+}
+
 const A = (ctx: TwoOrgContext) => ctx.orgA.id
 const B = (ctx: TwoOrgContext) => ctx.orgB.id
 
@@ -364,6 +371,35 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     setup: async (ctx) => {
       const ws = await aWorkspace(ctx)
       return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, query: { limit: '100' } }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
+    },
+  },
+  'workspaces.access.list': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      await aAccess(ctx, ws.id, ctx.members.A.editor.userId, 'editor')
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id } }, ids: [ws.id, ws.name, ctx.members.A.editor.userId], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
+    },
+  },
+  'workspaces.access.set': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      const params = { workspaceId: ws.id, userId: ctx.members.A.editor.userId }
+      return { input: { params: { orgId: A(ctx), ...params }, body: { role: 'editor' } }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), ...params }, body: { role: 'editor' } } }
+    },
+  },
+  'workspaces.access.remove': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      await aAccess(ctx, ws.id, ctx.members.A.viewer.userId, 'viewer')
+      const params = { workspaceId: ws.id, userId: ctx.members.A.viewer.userId }
+      return { input: { params: { orgId: A(ctx), ...params } }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), ...params } } }
+    },
+  },
+  'workspaces.transfer': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      const body = { toUserId: ctx.members.A.editor.userId }
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body } }
     },
   },
 }

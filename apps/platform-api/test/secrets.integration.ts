@@ -1,7 +1,8 @@
 /**
  * Secrets of organisations and workspaces against PostgreSQL (PLT-09 steps 3 to 6, 9 to 11): the API, isolation,
  * limits, audit, `resolveForWorkspace`, `deleteWorkspaceSecrets`, the workspace protector keys and what is stored.
- * Workspace routes use the test resolver of test/helpers/test-workspace-grants.ts until PLT-07. Every value written
+ * Workspace routes use the test resolver of test/helpers/test-workspace-grants.ts (workspaces without rows); PLT-07's
+ * real `workspace` resolver is exercised through these routes by contract.integration.ts. Every value written
  * here is a guarded value (test/helpers/secret-guard.ts): the world's close() fails the file when one is in a log, an
  * answer, a job payload or an audit row.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
@@ -240,20 +241,33 @@ describe('isolation and roles', () => {
     expect(row).toHaveLength(0)
   })
 
-  test('without any resolver every workspace secret route refuses: 404 for non-members, 403 for members', async () => {
+  test("with the service's own resolver (PLT-07's workspace): only the workspace's owner manages its secrets; members 403, an unknown workspace and non-members 404", async () => {
     const plain = w.app({ deps: { authorizer: dbAuthorizer(w.t.db) } })
     const P = ctx.members.A.editor
-    const W1 = w.workspaces.add(A(), P.userId)
-    const name = uniqueName('NORES')
-    for (const who of [P, ctx.members.A.owner, ctx.members.A.admin, ctx.members.A.viewer]) {
+    const W1 = Bun.randomUUIDv7()
+    await w.t.admin`
+      insert into workspaces (id, org_id, name, owner_user_id, kind, desired_state, state, provider)
+      values (${W1}, ${A()}, 'secrets-real-resolver', ${P.userId}, 'interactive', 'stopped', 'stopped', 'fake')`
+    await w.t.admin`
+      insert into workspace_access (workspace_id, org_id, user_id, role, added_by)
+      values (${W1}, ${A()}, ${P.userId}, 'owner', ${P.userId}), (${W1}, ${A()}, ${ctx.members.A.viewer.userId}, 'viewer', ${P.userId})`
+    const name = uniqueName('REALRES')
+    expect((await put(P, wsPath(A(), W1, name), { value: guardedValue(), kind: 'env' }, {}, plain)).status).toBe(201)
+    expect((await plain.call(P, 'GET', wsPath(A(), W1))).status).toBe(200)
+    // A viewer of the workspace connects but does not manage secrets; organisation owners and admins were not added.
+    for (const who of [ctx.members.A.viewer, ctx.members.A.owner, ctx.members.A.admin]) {
       expect((await plain.call(who, 'GET', wsPath(A(), W1))).status).toBe(403)
       expect((await put(who, wsPath(A(), W1, name), { value: guardedValue(), kind: 'env' }, {}, plain)).status).toBe(403)
       expect((await plain.call(who, 'DELETE', wsPath(A(), W1, name))).status).toBe(403)
     }
+    // A workspace the organisation does not have (here one only the test resolver knows) is 404 for members.
+    const unknown = w.workspaces.add(A(), P.userId)
+    expect((await plain.call(P, 'GET', wsPath(A(), unknown))).status).toBe(404)
     for (const who of [ctx.members.B.owner, ctx.members.B.viewer]) {
       expect((await plain.call(who, 'GET', wsPath(A(), W1))).status).toBe(404)
       expect((await put(who, wsPath(A(), W1, name), { value: guardedValue(), kind: 'env' }, {}, plain)).status).toBe(404)
     }
+    expect((await plain.call(P, 'DELETE', wsPath(A(), W1, name))).status).toBe(204)
   })
 })
 

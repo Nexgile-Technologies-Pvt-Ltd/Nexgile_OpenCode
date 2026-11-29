@@ -9,6 +9,10 @@
  *   `DockerRunnerProvider` and its `registerDockerEgress` seam (RUN-09, providers/docker.ts);
  * - `registerRunnerEgressHosts` and `registerWorkspaceEgressHosts` (env.ts; SAG-09, PLT-06);
  * - `registerRunnerReadinessCheck` (readiness.ts; PLT-15 adds `registered`);
+ * - `createAgentWorkspace` and `transferAgentWorkspace` (agent-workspace.ts, SAG-01), on these services;
+ * - the `workspace` resource grant resolver, `workspaceRoleFor` (the `role` claim) and the `workspace_access`
+ *   notification (access.ts; PLT-08); `registerRunnerHooks` (hooks.ts: organisation deleted, member removed,
+ *   repositories removed);
  * - the tables of migration 0011 (PLT-11 meters `runner_instances`).
  *
  * Without a provider (`RUNNER_PROVIDER` unset in staging or production) the workspace routes that need one answer 503
@@ -21,6 +25,9 @@ import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { HttpMetrics } from '../../observability/metrics.ts'
 import type { KeyServices } from '../keys/index.ts'
+import { ownerIsMember } from './access.ts'
+import { createAgentWorkspace, transferAgentWorkspace, type AgentWorkspaceDeps, type AgentWorkspaceInput } from './agent-workspace.ts'
+import { quotaExceeded, runnerProviderNotConfigured, WorkspaceUnavailableError } from './errors.ts'
 import type { RunnerEndpoint, RunnerProvider } from './provider.ts'
 import { DockerRunnerProvider } from './providers/docker.ts'
 import { FakeRunnerProvider } from './providers/fake.ts'
@@ -30,31 +37,6 @@ import { countRunning, getWorkspace, lockOrgLimits, lockWorkspace, setDesiredSta
 
 export type StartReason = 'connect' | 'api_start' | 'scheduled' | 'github_event' | 'platform_call'
 export type StopReason = 'api_stop' | 'idle' | 'quota' | 'repository_removed' | 'owner_left' | 'owner_changed'
-
-/** `ensureRunning` could not give a running runner: unknown or deleted workspace, failed, over the limit or too slow. */
-export class WorkspaceUnavailableError extends Error {
-  readonly code = 'workspace_unavailable'
-  constructor(
-    readonly reason: 'not_found' | 'deleted' | 'failed' | 'quota' | 'timeout' | 'no_provider',
-    message = `workspace_unavailable: ${reason}`,
-  ) {
-    super(message)
-    this.name = 'WorkspaceUnavailableError'
-  }
-}
-
-export function runnerProviderNotConfigured(): ApiError {
-  return new ApiError('unavailable', 'Workspaces cannot run on this service: no runner provider is configured.', { details: { reason: 'runner_provider_not_configured' } })
-}
-
-/** 402 `quota_exceeded` for the organisation's workspace or concurrent-runner limit (until PLT-11's plans). */
-export function quotaExceeded(limit: 'workspaces' | 'running', max: number): ApiError {
-  const message =
-    limit === 'workspaces'
-      ? `The organisation has ${max} workspaces, its limit. Delete one to create another.`
-      : `${max} workspaces of the organisation are running, its limit. Stop one to start another.`
-  return new ApiError('quota_exceeded', message, { details: { limit: limit === 'workspaces' ? 'workspaces.max' : 'workspaces.running.max', max } })
-}
 
 export interface RunnerServicesOptions {
   config: PlatformConfig
@@ -95,6 +77,10 @@ export interface RunnerServices {
   /** Ask a workspace to stop; false when it already should not run. */
   requestStop(tx: OrgTx, ws: WorkspaceRow, reason: StopReason): Promise<boolean>
   ensureRunning(orgId: string, workspaceId: string, reason: StartReason): Promise<{ endpoint: RunnerEndpoint; runnerInstanceId: string }>
+  /** The project agent workspace of a spec project (SAG-01; agent-workspace.ts). */
+  createAgentWorkspace(input: AgentWorkspaceInput): Promise<WorkspaceRow>
+  /** Give a project agent workspace the spec project's new owner, stopping its runner first (SAG-01). */
+  transferAgentWorkspace(orgId: string, workspaceId: string, newOwnerUserId: string): Promise<WorkspaceRow>
   /** Resolves when the reconciles `kick` started in this process are done (tests). */
   idle(): Promise<void>
 }
@@ -159,6 +145,8 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
       if (ws.desiredState === 'deleted' || ws.state === 'deleting' || ws.state === 'deleted') throw new WorkspaceUnavailableError('deleted')
       if (ws.state === 'failed' && reason !== 'api_start') throw new WorkspaceUnavailableError('failed')
       if (ws.desiredState === 'running' && ws.state !== 'failed') return false
+      // Its runner would use the AI connections of someone who left: an admin transfers it first (access.ts).
+      if (!(await ownerIsMember(tx, ws))) throw new WorkspaceUnavailableError('owner_left')
       await lockOrgLimits(tx)
       if ((await countRunning(tx, ws.id)) >= config.runners.maxRunning) throw quotaExceeded('running', config.runners.maxRunning)
       await setDesiredState(tx, ws.id, 'running', reason, { resetRestarts: ws.state === 'failed' })
@@ -204,13 +192,31 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
         await Bun.sleep(Math.min(ENSURE_RUNNING_POLL_MS, Math.max(1, deadline - Date.now())))
       }
     },
+    createAgentWorkspace(input) {
+      return createAgentWorkspace(agentDeps, input)
+    },
+    transferAgentWorkspace(orgId, workspaceId, newOwnerUserId) {
+      return transferAgentWorkspace(agentDeps, orgId, workspaceId, newOwnerUserId)
+    },
     async idle() {
       while (background.size > 0) await Promise.allSettled([...background])
     },
   }
+  const agentDeps: AgentWorkspaceDeps = {
+    db,
+    config: config.runners,
+    provider,
+    auditSink: options.auditSink,
+    now,
+    requestStop: (tx, ws, reason) => services.requestStop(tx, ws, reason),
+    kick: (orgId, workspaceId) => services.kick(orgId, workspaceId),
+  }
   return services
 }
 
+export { WORKSPACE_ACCESS_CHANNEL, workspaceGrantResolver, workspaceRoleFor } from './access.ts'
+export { AGENT_WORKSPACE_ACTOR, type AgentWorkspaceInput } from './agent-workspace.ts'
+export { ownerLeftConflict, quotaExceeded, runnerProviderNotConfigured, workspaceDeletedConflict, WorkspaceUnavailableError } from './errors.ts'
 export { RESOURCE_CLASSES, type RunnerEndpoint, type RunnerProvider, type RunnerSecuritySpec, type RunnerSpec, type RunnerStatus } from './provider.ts'
 export { FakeRunnerProvider } from './providers/fake.ts'
 export { registerRunnerReadinessCheck, type RunnerReadinessCheck } from './readiness.ts'
