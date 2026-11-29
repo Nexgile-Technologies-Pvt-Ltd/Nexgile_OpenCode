@@ -2,13 +2,73 @@
 
 **Product:** Specs (product 3), shared with the desktop app
 
-Pure spec types and grammar (requirements, EARS, design, tasks.md).
+The pure spec and steering model: the rules that decide what a spec is and whether it is right, the
+same in the browser editor, in `platform-api` and in the desktop app. Moved here from
+`packages/shared/src/specs` and `packages/shared/src/steering` in FND-06 (#457).
 
-Planned move: the pure files of `packages/shared/src/specs` (types, EARS, flows, grammar, `tasks-md.ts`) move here and
-`@nexgile/shared/specs` re-exports them, so existing imports keep working. `storage.ts` and the other disk-bound files stay in
-`packages/shared`. **The code has not moved yet**: until that issue is done, use `@nexgile/shared/specs`.
+## What it holds
 
-## Status
+| Entry | What |
+|---|---|
+| `@nexgile/spec-model` (`src/index.ts`) | Spec types, EARS (`ears.ts`), bugfix specs (`bugfix.ts`), flows and the phase gate (`flows.ts`), requirements analysis (`analyze.ts`), the `tasks.md` format (`tasks-md.ts`), task sync (`sync.ts`), the spec agent prompts (`spec-agent-prompt.ts`), the starter documents (`buildStarterDocument`, `starter-documents.ts`) and the `workflow.json` mapping (`spec-meta.ts`) |
+| `@nexgile/spec-model/grammar` | The spec grammar ported from the Nexgile Coding Agent: requirements, design, tasks, EARS lint (`lintEars`), graph, format, `lintSpec` and the property-test grammar |
+| `@nexgile/spec-model/checkpoint` | The `spec_checkpoint` answers and texts |
+| `@nexgile/spec-model/steering/front-matter` | Steering front matter: `parseSteeringContent`, `serializeSteeringFile`, `isValidSteeringName`, `normalizeFileMatchPattern`, `MAX_STEERING_FILE_BYTES` |
+| `@nexgile/spec-model/steering/types` | Steering types |
+| `@nexgile/spec-model/plan-review`, `@nexgile/spec-model/mode-slugs` | The two helpers the files above need: plan review comments and the renamed mode slugs |
+| `@nexgile/spec-model/<file>` | Any other file of `src/` by its name |
 
-Scaffold only: this folder holds no working code yet. It exists so the repository has its target layout
-(see [the platform restructure plan](../../docs/platform-restructure-plan.md), section 5). The work is tracked in the GitHub issues for this folder.
+`@nexgile/shared/specs`, `@nexgile/shared/specs/<name>`, `@nexgile/shared/steering*`,
+`@nexgile/shared/modes/plan-review` and `@nexgile/shared/modes/builtin` re-export these names, so
+code that imports them from `@nexgile/shared` keeps working. What touches the disk stays in
+`packages/shared`: `storage.ts`, `workflow-store.ts`, `property-tests.ts`, `mentions.ts` and
+`run-plan.ts` of the specs, and the steering files' reading and writing (`steering/storage.ts`,
+`inclusion.ts`, `file-references.ts`, `generate.ts`).
+
+## Metadata files: `workflow.json` and `spec.json`
+
+`workflow.json` (`SpecWorkflowState`) is this app's only metadata file for a spec and the
+exchange format of repository export and import (SPC-13). `spec.json` (`SpecMeta`) is the Coding
+Agent's name for its metadata file: the grammar keeps it for parity with the agent, and this app
+never writes one. `specMetaFromWorkflowState` and `specFlowFromMeta` convert between the two.
+
+## Rules
+
+- **Pure and browser-safe.** No file outside the tests imports a Node built-in or anything from
+  `@nexgile/*` (`src/__tests__/package-boundary.test.ts` checks the files and a browser build).
+  `@nexgile/shared` depends on this package, never the other way round.
+- **Dependency-free** apart from `zod` (a peer dependency, so the app keeps a single copy) and
+  `js-yaml` 3.14.2 for the steering front matter. YAML is parsed with `safeLoad` only: it is the
+  call gray-matter made before the move (so results are unchanged, see
+  `packages/shared/src/steering/__tests__/front-matter-parity.test.ts`), and its safe schema
+  refuses `!!js/function`, `!!js/regexp` and `!!js/undefined`. Never use js-yaml 3's `load`.
+- **Loads everywhere.** js-yaml 3 is CommonJS, so it is a default import (`import yaml from 'js-yaml'`):
+  Node's ESM loader, which Playwright's test files use, gives a CommonJS package no named exports.
+  The boundary test loads the steering front matter in Node to keep it that way.
+- **Hostile input.** The web app parses text other people wrote: `parseSteeringContent` cuts its
+  input at `MAX_STEERING_FILE_BYTES` (256 KiB) itself.
+- **Two EARS linters.** `lintEarsRequirements` (`ears.ts`, the desktop EARS panel) and `lintEars`
+  (`grammar/spec/ears.ts`, the agent's checkpoint) disagree on purpose until the owner picks the
+  reference one; `src/__tests__/ears-linters.test.ts` records where.
+
+## Adding a rule
+
+Write it here, in the file it belongs to, with a test next to the others in `src/__tests__/` (or
+`src/grammar/__tests__/` for the grammar). A test here imports only this package. A test that
+needs the disk or `@nexgile/shared` (for example one that calls `createSpec`) goes in
+`packages/shared/src/specs/__tests__/`. Export a new name from `src/index.ts` when the desktop app
+should reach it through `@nexgile/shared/specs` too.
+
+## Size
+
+`Bun.build({ entrypoints: ['packages/spec-model/src/index.ts'], target: 'browser' })` on Bun 1.3.10:
+68,896 bytes unminified (2026-11-29). The grammar (`src/grammar/index.ts`, with `zod`) and the
+steering front matter (with `js-yaml`) are separate entries, so a page that needs only the spec
+types and EARS does not load them.
+
+## Commands
+
+```bash
+bun test packages/spec-model
+cd packages/spec-model && bun run typecheck
+```

@@ -9,7 +9,7 @@
  */
 
 import { notACommand } from "./command-line.ts"
-import { normalizeModeSlug } from "../../modes/builtin.ts"
+import { normalizeModeSlug } from "../mode-slugs.ts"
 import { formatSpecWaves } from "./spec/format.ts"
 
 export const BATCH_MAX_TASKS = 30

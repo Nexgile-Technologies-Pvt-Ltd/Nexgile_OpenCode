@@ -27,6 +27,7 @@ import { SPEC_SYNC_PROMPT } from './prompts/spec-sync-prompt.ts';
 import { SPEC_WORKFLOW_PROMPT } from './prompts/spec-workflow-prompt.ts';
 import { TESTER_PROMPT } from './prompts/tester-prompt.ts';
 import { SPECIALIST_MODES } from './specialist-modes.ts';
+import { normalizeModeSlug } from '@nexgile/spec-model/mode-slugs';
 
 /** The mode every new session starts in (the picker lists Plan first, but sessions default to Code). */
 export const DEFAULT_MODE_SLUG = 'code';
@@ -319,30 +320,7 @@ export const PLANNING_MODE_SLUGS: ReadonlySet<string> = new Set(['plan']);
 /** Every built-in mode, in picker order (hidden ones are left out of the picker by `listedModes`). */
 export const DEFAULT_MODES: readonly ModeConfig[] = [...CORE_BUILTIN_MODES, ...SPECIALIST_MODES, ...OPENCODE_MODES];
 
-/**
- * Built-in slugs that were renamed, old to new. Every place that reads a stored slug
- * goes through `normalizeModeSlug`.
- */
-export const LEGACY_MODE_SLUGS: Readonly<Record<string, string>> = {
-  ask: 'chat',
-  architect: 'plan',
-};
-
-const hasLegacy = (slug: string) => Object.prototype.hasOwnProperty.call(LEGACY_MODE_SLUGS, slug);
-
-/** The current slug for `slug`, mapping a renamed built-in to its new name. */
-export function normalizeModeSlug(slug: string): string;
-export function normalizeModeSlug(slug: string | undefined): string | undefined;
-export function normalizeModeSlug(slug: string | undefined): string | undefined {
-  return slug !== undefined && hasLegacy(slug) ? LEGACY_MODE_SLUGS[slug] : slug;
-}
-
-/** Old slugs that now mean `slug`, e.g. `["ask"]` for "chat". */
-export function legacySlugsFor(slug: string): string[] {
-  return Object.entries(LEGACY_MODE_SLUGS)
-    .filter(([, current]) => current === slug)
-    .map(([legacy]) => legacy);
-}
+export { LEGACY_MODE_SLUGS, normalizeModeSlug, legacySlugsFor } from '@nexgile/spec-model/mode-slugs';
 
 /** Whether two slugs name the same mode (a renamed built-in's old slug matches on either side). */
 export function isSameModeSlug(a: string | undefined, b: string | undefined): boolean {

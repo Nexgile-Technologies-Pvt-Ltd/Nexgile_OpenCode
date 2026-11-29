@@ -42,7 +42,7 @@ Folders this repository moved that upstream still has at their old paths. One ro
 | `apps/electron/src/transport/` | `packages/app-ui/src/transport/` | `cc05c931` | folder reorganisation |
 <!-- rename-map:end -->
 
-Planned moves add their rows when they land: `packages/shared/src/protocol/` to `packages/protocol/src/` (FND-04) and the agent-facing parts of `apps/electron/resources/` to `packages/agent-resources/resources/` (FND-05). `packages/shared/src/specs` (FND-06) is not an upstream folder and needs no row.
+Planned moves add their rows when they land: `packages/shared/src/protocol/` to `packages/protocol/src/` (FND-04) and the agent-facing parts of `apps/electron/resources/` to `packages/agent-resources/resources/` (FND-05). `packages/shared/src/specs`, `packages/shared/src/steering` and `packages/shared/src/modes/plan-review.ts`, whose pure parts FND-06 moved to `packages/spec-model/src/` (one-line re-exports stay at the old paths), are not upstream files and need no row.
 
 ## Removed here, still upstream
 

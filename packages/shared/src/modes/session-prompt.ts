@@ -9,7 +9,7 @@
 
 import { getProjectSpecsDir, resolveNexgileProjectRoot } from '../nexgile-project/paths.ts';
 import { getBrowserSettings, isBrowserToolAvailable } from '../config/storage/browser-settings.ts';
-import { getBugfixAgentPrompt, getQuickSpecAgentPrompt } from '../specs/spec-agent-prompt.ts';
+import { getBugfixAgentPrompt, getQuickSpecAgentPrompt } from '@nexgile/spec-model/spec-agent-prompt';
 import { COORDINATOR_MODE_SLUG, getAllModes, isPlanningModeSlug, resolveSessionMode } from './builtin.ts';
 import { loadGlobalModeInstructions, loadSessionModes } from './custom-modes-store.ts';
 import { readModeRules } from './mode-sources.ts';

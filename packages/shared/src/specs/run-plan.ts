@@ -16,7 +16,7 @@ import {
   taskNodeId,
   type ParsedTasksMd,
   type SpecTask,
-} from './tasks-md.ts';
+} from '@nexgile/spec-model/tasks-md';
 
 export interface SpecRunPlanInput {
   /** Spec folder name (`sign-in`). */

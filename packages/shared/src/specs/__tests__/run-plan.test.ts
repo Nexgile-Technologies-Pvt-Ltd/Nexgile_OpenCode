@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { buildSpecRunPlan, specDocPath, specRunSlug } from '../run-plan.ts';
-import { parseTasksMd } from '../tasks-md.ts';
+import { parseTasksMd } from '@nexgile/spec-model/tasks-md';
 import { TaskSpecSchema } from '../../tasks/schema.ts';
 import { validateTaskInput } from '../../tasks/validate.ts';
 

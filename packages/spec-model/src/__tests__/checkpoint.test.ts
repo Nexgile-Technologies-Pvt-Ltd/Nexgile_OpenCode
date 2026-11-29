@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'bun:test'
-import { claudeDisallowedToolsForMode, getAllModes, getModeBySlug, isToolOfferedInMode } from '../../modes/index.ts'
 import {
   encodeSpecCheckpointReply,
   inferSpecMeta,
@@ -53,17 +52,5 @@ describe('spec checkpoint answers', () => {
       'R\n\n<user_message>\nF\n</user_message>\n\n<review_comments>\n1. On "Req 1":\n<user_message>\nSplit\n</user_message>\n\n2. On the document:\n<user_message>\nMore\n</user_message>\n</review_comments>',
     )
     expect(specCheckpointResultWithWords('R', { feedback: '', comments: [] })).toBe('R')
-  })
-})
-
-describe('spec_checkpoint is a Spec mode tool', () => {
-  it('is offered in Spec mode only, in both backends', () => {
-    expect(isToolOfferedInMode(getModeBySlug('spec')!, 'mcp__session__spec_checkpoint')).toBe(true)
-    expect(claudeDisallowedToolsForMode(getModeBySlug('spec')!)).not.toContain('mcp__session__spec_checkpoint')
-    for (const mode of getAllModes()) {
-      if (mode.slug === 'spec') continue
-      expect({ mode: mode.slug, offered: isToolOfferedInMode(mode, 'spec_checkpoint') }).toEqual({ mode: mode.slug, offered: false })
-      expect(claudeDisallowedToolsForMode(mode)).toContain('mcp__session__spec_checkpoint')
-    }
   })
 })

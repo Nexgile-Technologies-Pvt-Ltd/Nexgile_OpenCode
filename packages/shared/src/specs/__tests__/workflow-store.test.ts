@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { approvePhase, createWorkflowState } from '../flows.ts';
+import { approvePhase, createWorkflowState } from '@nexgile/spec-model/flows';
 import { checkSpecWriteGate, locateSpecDocument, readWorkflowState, writeWorkflowState } from '../workflow-store.ts';
 
 describe('spec write gate', () => {

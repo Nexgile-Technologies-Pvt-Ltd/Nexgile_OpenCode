@@ -11,7 +11,7 @@
  * Where the agent opens a preview tab (comments on the document's text), this app's card has Open
  * (the document in the app's viewer) and a box for feedback that goes with Keep refining.
  */
-import { cleanPlanReviewComments, type PlanReviewComment } from '../modes/plan-review.ts';
+import { cleanPlanReviewComments, type PlanReviewComment } from './plan-review.ts';
 import type { SpecDiagnostic, SpecDocument, SpecFiles, SpecMeta, SpecPhase, SpecWorkflow } from './grammar/index.ts';
 
 export const SPEC_CHECKPOINT_CHOICES = [

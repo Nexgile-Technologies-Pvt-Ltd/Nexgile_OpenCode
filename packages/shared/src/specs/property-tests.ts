@@ -17,9 +17,9 @@
 
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'fs';
 import { isAbsolute, join, relative, sep } from 'path';
-import type { PropertyTestEntry, PropertyTestStatus } from './types.ts';
+import type { PropertyTestEntry, PropertyTestStatus } from '@nexgile/spec-model/types';
 
-export type { PropertyTestEntry, PropertyTestStatus } from './types.ts';
+export type { PropertyTestEntry, PropertyTestStatus } from '@nexgile/spec-model/types';
 
 // ============================================================
 // Requirements parsing

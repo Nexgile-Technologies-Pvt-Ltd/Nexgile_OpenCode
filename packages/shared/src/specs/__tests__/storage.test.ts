@@ -18,7 +18,7 @@ import {
   getSpecWorkflow,
   reopenSpecPhase,
 } from '../storage.ts';
-import { SpecGateError } from '../flows.ts';
+import { SpecGateError } from '@nexgile/spec-model/flows';
 
 const dirs: string[] = [];
 function tmp(): string {
