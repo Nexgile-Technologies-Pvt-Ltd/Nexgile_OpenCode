@@ -9,6 +9,7 @@
 import { accessSync, constants, statSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { z } from 'zod'
+import { readEgressRules } from './egress-allow-list.ts'
 
 /** Exit code for a configuration the runner refuses (sysexits EX_CONFIG). */
 export const EXIT_CONFIG = 78
@@ -210,6 +211,10 @@ export function readRunnerConfig(env: Env): RunnerConfig {
   const testHandlers = testHandlersRaw === '1' || testHandlersRaw === 'true'
   if (testHandlersRaw && !testHandlers && testHandlersRaw !== '0' && testHandlersRaw !== 'false') problems.push('NEXGILE_RUNNER_TEST_HANDLERS must be 1 or 0')
   if (testHandlers && deployed) problems.push(`NEXGILE_RUNNER_TEST_HANDLERS is refused when NEXGILE_ENV is ${environment}`)
+
+  // RUN-09: the runner's own allow-list follows the gateway's rules (RUN-16's per-command proxy reads it);
+  // an entry naming host.docker.internal outside development stops the runner as it stops the gateway.
+  if (environment) problems.push(...readEgressRules({ NEXGILE_ENV: environment, NEXGILE_EGRESS_ALLOWED_DOMAINS: env.NEXGILE_EGRESS_ALLOWED_DOMAINS }, 'runner').problems)
 
   if (problems.length > 0) throw new RunnerConfigError(problems)
 

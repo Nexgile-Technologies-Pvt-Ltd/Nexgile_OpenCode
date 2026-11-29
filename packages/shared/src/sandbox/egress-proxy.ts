@@ -10,26 +10,81 @@
  * When the hosting process has an upstream proxy (the app-level proxy setting
  * or the environment's HTTPS_PROXY / HTTP_PROXY), allowed traffic is chained
  * through it.
+ *
+ * RUN-09's egress gateway (apps/cloud-runner/src/egress-gateway.ts) also uses
+ * `checkAddress` (the proxy resolves an allowed name itself, checks every
+ * address and connects to one it checked), `limits` and `stats()`.
  */
 
 import http from 'http';
 import net from 'net';
+import { lookup as dnsLookup } from 'dns/promises';
 import { existsSync, unlinkSync } from 'fs';
 
 export interface EgressDecision {
   host: string;
   port: number;
   allowed: boolean;
+  /**
+   * Why it was refused: `not_allowed` (isAllowed said no), `limit` (over `limits`), `unresolved` (the
+   * name has no address), or the reason `checkAddress` gave. Absent when allowed.
+   */
+  reason?: string;
+  /** The address the proxy checked and connects to (only with `checkAddress`). */
+  address?: string;
+  /** `connect` (CONNECT tunnel) or `http` (plain HTTP request). */
+  kind?: 'connect' | 'http';
+}
+
+/** A connection that went out, once it ended (bytes from the client up, and back down). */
+export interface EgressClosed {
+  host: string;
+  port: number;
+  kind: 'connect' | 'http';
+  bytesUp: number;
+  bytesDown: number;
+  ms: number;
+  /** Closed for being idle longer than `limits.idleTimeoutMs`. */
+  idle: boolean;
+}
+
+export interface EgressLimits {
+  /** Connections out at once (CONNECT tunnels and plain HTTP requests); beyond it 503, reason `limit`. */
+  maxOpen?: number;
+  /** New connections out in any one second; beyond it 503, reason `limit`. */
+  maxNewPerSecond?: number;
+  /** A tunnel or request with no data either way for this long is closed. */
+  idleTimeoutMs?: number;
+  /** Clock for the per-second count (tests). */
+  now?(): number;
 }
 
 export interface EgressProxyOptions {
   /** Whether a connection to host:port may go out. */
   isAllowed(host: string, port: number): boolean;
+  /**
+   * When set, the proxy resolves an allowed name itself (`lookup`) and calls this for every address:
+   * the reason to refuse it, or null. One refused address refuses the connection, and the proxy then
+   * connects to an address it checked, never resolving again, so the name cannot change its answer in
+   * between. No upstream proxy is used then.
+   */
+  checkAddress?(address: string, host: string, port: number): string | null;
+  /** Name resolution for `checkAddress`. Default: the system resolver (getaddrinfo), every address. */
+  lookup?(host: string): Promise<Array<{ address: string; family: number }>>;
+  limits?: EgressLimits;
   /** Upstream HTTP proxy URL (http:// only). Default: from HTTPS_PROXY / HTTP_PROXY of this process. */
   upstream?: string | null;
   /** NO_PROXY list for the upstream. Default: NO_PROXY of this process. */
   noProxy?: string | null;
   onDecision?(decision: EgressDecision): void;
+  onClosed?(closed: EgressClosed): void;
+}
+
+export interface EgressStats {
+  /** Connections out now. */
+  open: number;
+  bytesUp: number;
+  bytesDown: number;
 }
 
 export type EgressListen = { socketPath: string } | { port: number; host?: string };
@@ -38,11 +93,29 @@ export interface EgressProxy {
   /** Socket path, or `127.0.0.1:<port>`. */
   readonly address: string;
   readonly port: number | null;
+  stats(): EgressStats;
   close(): Promise<void>;
 }
 
 export const BLOCKED_HEADER = 'X-Nexgile-Sandbox';
+/** Says why a request was refused (the decision's `reason`). */
+export const REASON_HEADER = 'X-Nexgile-Egress-Reason';
 const BLOCKED_BODY = 'Blocked by the Nexgile sandbox network policy: this host is not on the allow-list.\n';
+const LIMIT_BODY = 'Too many connections through the Nexgile network policy at once; try again shortly.\n';
+const LOOKUP_TIMEOUT_MS = 5000;
+
+function refusalBody(host: string, reason: string): string {
+  if (reason === 'not_allowed') return BLOCKED_BODY;
+  if (reason === 'limit') return LIMIT_BODY;
+  if (reason === 'unresolved') return `${host} could not be resolved.\n`;
+  return `Blocked by the Nexgile network policy: ${host} resolves to an address that may not be reached (${reason}).\n`;
+}
+
+function refusalStatus(reason: string): { code: number; text: string } {
+  if (reason === 'limit') return { code: 503, text: 'Service Unavailable' };
+  if (reason === 'unresolved') return { code: 502, text: 'Bad Gateway' };
+  return { code: 403, text: 'Forbidden' };
+}
 
 interface Upstream {
   host: string;
@@ -142,26 +215,129 @@ function openTunnel(host: string, port: number, upstream: Upstream | null): Prom
   });
 }
 
+/** Connect to the first of `addresses` that answers (each one already checked). */
+function connectFirst(addresses: string[], port: number): Promise<net.Socket> {
+  return new Promise((resolve, reject) => {
+    const attempt = (index: number, lastError?: Error) => {
+      const address = addresses[index];
+      if (address === undefined) {
+        reject(lastError ?? new Error('no address to connect to'));
+        return;
+      }
+      const socket = net.connect(port, address);
+      socket.once('connect', () => {
+        socket.removeAllListeners('error');
+        resolve(socket);
+      });
+      socket.once('error', (error) => attempt(index + 1, error));
+    };
+    attempt(0);
+  });
+}
+
+/** Calls `onIdle` once nothing has called `touch` for `ms` (Bun's socket.setTimeout is not used: it did not fire on CONNECT sockets). */
+function idleTimer(ms: number | undefined, onIdle: () => void): { touch(): void; stop(): void } {
+  if (!ms) return { touch: () => {}, stop: () => {} };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const touch = () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(onIdle, ms);
+  };
+  touch();
+  return { touch, stop: () => { if (timer) clearTimeout(timer); } };
+}
+
+type Admission =
+  | { ok: true; addresses: string[] | null; release(): void }
+  | { ok: false; reason: string };
+
 export async function startEgressProxy(listen: EgressListen, options: EgressProxyOptions): Promise<EgressProxy> {
-  const upstream = parseUpstream(options.upstream !== undefined
+  const checking = typeof options.checkAddress === 'function';
+  const upstream = checking ? null : parseUpstream(options.upstream !== undefined
     ? options.upstream
     : process.env.HTTPS_PROXY || process.env.https_proxy || process.env.HTTP_PROXY || process.env.http_proxy);
-  const httpUpstream = options.upstream !== undefined
+  const httpUpstream = checking ? null : options.upstream !== undefined
     ? upstream
     : parseUpstream(process.env.HTTP_PROXY || process.env.http_proxy) ?? upstream;
   const noProxy = options.noProxy !== undefined ? options.noProxy : (process.env.NO_PROXY || process.env.no_proxy);
   const sockets = new Set<net.Socket>();
+  const limits = options.limits ?? {};
+  const now = limits.now ?? Date.now;
+  const lookup = options.lookup ?? ((host: string) => dnsLookup(host, { all: true, verbatim: true }));
+  const recent: number[] = [];
+  const totals: EgressStats = { open: 0, bytesUp: 0, bytesDown: 0 };
 
-  const decide = (host: string, port: number): boolean => {
-    let allowed = false;
+  const report = (decision: EgressDecision) => {
     try {
-      allowed = options.isAllowed(host, port);
+      options.onDecision?.(decision);
     } catch {
-      allowed = false;
+      // a logging hook never breaks a connection
     }
-    options.onDecision?.({ host, port, allowed });
-    return allowed;
   };
+  const allowedByList = (host: string, port: number): boolean => {
+    try {
+      return options.isAllowed(host, port);
+    } catch {
+      return false;
+    }
+  };
+
+  /** The allow-list, then the limits, then (with checkAddress) the addresses; one decision either way. */
+  const admit = async (host: string, port: number, kind: 'connect' | 'http'): Promise<Admission> => {
+    const refuse = (reason: string, address?: string): Admission => {
+      report({ host, port, allowed: false, reason, kind, ...(address ? { address } : {}) });
+      return { ok: false, reason };
+    };
+    if (!allowedByList(host, port)) return refuse('not_allowed');
+    const at = now();
+    while (recent.length && recent[0]! <= at - 1000) recent.shift();
+    if ((limits.maxOpen !== undefined && totals.open >= limits.maxOpen)
+      || (limits.maxNewPerSecond !== undefined && recent.length >= limits.maxNewPerSecond)) {
+      return refuse('limit');
+    }
+    recent.push(at);
+    totals.open += 1;
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      totals.open -= 1;
+    };
+    if (!checking) {
+      report({ host, port, allowed: true, kind });
+      return { ok: true, addresses: null, release };
+    }
+    let found: Array<{ address: string; family: number }>;
+    try {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      found = await Promise.race([
+        lookup(host),
+        new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('lookup timed out')), LOOKUP_TIMEOUT_MS); }),
+      ]).finally(() => clearTimeout(timer));
+    } catch {
+      found = [];
+    }
+    const addresses = [...new Set(found.map(entry => entry.address))];
+    if (!addresses.length) {
+      release();
+      return refuse('unresolved');
+    }
+    for (const address of addresses) {
+      let reason: string | null;
+      try {
+        reason = options.checkAddress!(address, host, port);
+      } catch {
+        reason = 'check_failed';
+      }
+      if (reason) {
+        release();
+        return refuse(reason, address);
+      }
+    }
+    report({ host, port, allowed: true, kind, address: addresses[0]! });
+    return { ok: true, addresses, release };
+  };
+
   const upstreamFor = (host: string) => (upstream && !bypassesUpstream(host, noProxy) ? upstream : null);
   const httpUpstreamFor = (host: string) => (httpUpstream && !bypassesUpstream(host, noProxy) ? httpUpstream : null);
 
@@ -177,30 +353,70 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
     }
     const host = target.hostname.replace(/^\[|\]$/g, '').toLowerCase();
     const port = Number(target.port) || 80;
-    if (!decide(host, port)) {
-      res.writeHead(403, { 'Content-Type': 'text/plain', [BLOCKED_HEADER]: 'blocked' }).end(BLOCKED_BODY);
-      return;
-    }
-    const via = httpUpstreamFor(host);
-    const headers = { ...req.headers };
-    delete headers['proxy-connection'];
-    delete headers['proxy-authorization'];
-    if (via?.auth) headers['proxy-authorization'] = via.auth;
-    const forward = http.request({
-      host: via ? via.host : host,
-      port: via ? via.port : port,
-      method: req.method,
-      path: via ? target.href : `${target.pathname}${target.search}`,
-      headers,
-    }, (upstreamRes) => {
-      res.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.headers);
-      upstreamRes.pipe(res);
+    void admit(host, port, 'http').then((admission) => {
+      if (!admission.ok) {
+        res.writeHead(refusalStatus(admission.reason).code, {
+          'Content-Type': 'text/plain', [BLOCKED_HEADER]: 'blocked', [REASON_HEADER]: admission.reason,
+        }).end(refusalBody(host, admission.reason));
+        return;
+      }
+      const started = now();
+      let bytesUp = 0;
+      let bytesDown = 0;
+      let idle = false;
+      let closed = false;
+      const idleness = idleTimer(limits.idleTimeoutMs, () => {
+        idle = true;
+        forward.destroy(new Error('idle'));
+        res.destroy();
+        finish();
+      });
+      const finish = () => {
+        if (closed) return;
+        closed = true;
+        idleness.stop();
+        admission.release();
+        try {
+          options.onClosed?.({ host, port, kind: 'http', bytesUp, bytesDown, ms: now() - started, idle });
+        } catch {
+          // ignore
+        }
+      };
+      const via = admission.addresses ? null : httpUpstreamFor(host);
+      const headers = { ...req.headers };
+      delete headers['proxy-connection'];
+      delete headers['proxy-authorization'];
+      if (via?.auth) headers['proxy-authorization'] = via.auth;
+      const forward = http.request({
+        // With checkAddress: the address that was checked, the request's own Host header kept
+        host: admission.addresses ? admission.addresses[0] : via ? via.host : host,
+        port: via ? via.port : port,
+        method: req.method,
+        path: via ? target.href : `${target.pathname}${target.search}`,
+        headers,
+      }, (upstreamRes) => {
+        res.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.headers);
+        upstreamRes.on('data', (chunk: Buffer) => {
+          idleness.touch();
+          bytesDown += chunk.length;
+          totals.bytesDown += chunk.length;
+        });
+        upstreamRes.pipe(res);
+        upstreamRes.on('end', finish);
+      });
+      forward.on('error', (error) => {
+        if (!res.headersSent) res.writeHead(502, { 'Content-Type': 'text/plain' });
+        res.end(`Upstream error: ${error.message}\n`);
+        finish();
+      });
+      res.on('close', finish);
+      req.on('data', (chunk: Buffer) => {
+        idleness.touch();
+        bytesUp += chunk.length;
+        totals.bytesUp += chunk.length;
+      });
+      req.pipe(forward);
     });
-    forward.on('error', (error) => {
-      if (!res.headersSent) res.writeHead(502, { 'Content-Type': 'text/plain' });
-      res.end(`Upstream error: ${error.message}\n`);
-    });
-    req.pipe(forward);
   });
 
   server.on('connect', (req, clientSocket: net.Socket, head: Buffer) => {
@@ -212,21 +428,73 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
       clientSocket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
       return;
     }
-    if (!decide(target.host, target.port)) {
-      clientSocket.end(`HTTP/1.1 403 Forbidden\r\n${BLOCKED_HEADER}: blocked\r\nContent-Type: text/plain\r\nContent-Length: ${Buffer.byteLength(BLOCKED_BODY)}\r\nConnection: close\r\n\r\n${BLOCKED_BODY}`);
-      return;
-    }
-    openTunnel(target.host, target.port, upstreamFor(target.host)).then((remote) => {
-      sockets.add(remote);
-      remote.on('close', () => sockets.delete(remote));
-      remote.on('error', () => clientSocket.destroy());
-      clientSocket.on('close', () => remote.destroy());
-      clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
-      if (head.length) remote.write(head);
-      remote.pipe(clientSocket);
-      clientSocket.pipe(remote);
-    }).catch((error: Error) => {
-      clientSocket.end(`HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n${error.message}\n`);
+    void admit(target.host, target.port, 'connect').then((admission) => {
+      if (!admission.ok) {
+        const status = refusalStatus(admission.reason);
+        const body = refusalBody(target.host, admission.reason);
+        clientSocket.end(`HTTP/1.1 ${status.code} ${status.text}\r\n${BLOCKED_HEADER}: blocked\r\n${REASON_HEADER}: ${admission.reason}\r\nContent-Type: text/plain\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`);
+        return;
+      }
+      if (clientSocket.destroyed) {
+        admission.release();
+        return;
+      }
+      const started = now();
+      const opening = admission.addresses
+        ? connectFirst(admission.addresses, target.port)
+        : openTunnel(target.host, target.port, upstreamFor(target.host));
+      opening.then((remote) => {
+        let bytesUp = 0;
+        let bytesDown = 0;
+        let idle = false;
+        let closed = false;
+        const idleness = idleTimer(limits.idleTimeoutMs, () => {
+          idle = true;
+          finish();
+        });
+        const finish = () => {
+          if (closed) return;
+          closed = true;
+          idleness.stop();
+          admission.release();
+          remote.destroy();
+          clientSocket.destroy();
+          try {
+            options.onClosed?.({ host: target.host, port: target.port, kind: 'connect', bytesUp, bytesDown, ms: now() - started, idle });
+          } catch {
+            // ignore
+          }
+        };
+        sockets.add(remote);
+        remote.on('close', () => { sockets.delete(remote); finish(); });
+        remote.on('error', () => finish());
+        clientSocket.on('close', finish);
+        if (clientSocket.destroyed) {
+          finish();
+          return;
+        }
+        clientSocket.on('data', (chunk: Buffer) => {
+          idleness.touch();
+          bytesUp += chunk.length;
+          totals.bytesUp += chunk.length;
+        });
+        remote.on('data', (chunk: Buffer) => {
+          idleness.touch();
+          bytesDown += chunk.length;
+          totals.bytesDown += chunk.length;
+        });
+        clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+        if (head.length) {
+          bytesUp += head.length;
+          totals.bytesUp += head.length;
+          remote.write(head);
+        }
+        remote.pipe(clientSocket);
+        clientSocket.pipe(remote);
+      }).catch((error: Error) => {
+        admission.release();
+        clientSocket.end(`HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n${error.message}\n`);
+      });
     });
   });
 
@@ -247,6 +515,7 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
   return {
     address: 'socketPath' in listen ? listen.socketPath : `127.0.0.1:${port}`,
     port,
+    stats: () => ({ ...totals }),
     close: () => new Promise<void>((resolve) => {
       for (const socket of sockets) socket.destroy();
       server.close(() => resolve());
