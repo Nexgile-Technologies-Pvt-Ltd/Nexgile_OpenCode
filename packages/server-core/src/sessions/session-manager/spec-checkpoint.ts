@@ -48,7 +48,7 @@ import {
   specCheckpointResultWithWords,
   type SpecCheckpointWarning,
 } from '@nexgile/shared/specs/checkpoint'
-import { approveSpecPhase, createWorkflowState, readWorkflowState, writeWorkflowState, type SpecFlow } from '@nexgile/shared/specs'
+import { approveSpecPhase, createWorkflowState, readWorkflowState, specFlowFromMeta, specMetaFromWorkflowState, writeWorkflowState } from '@nexgile/shared/specs'
 import type { SpecReviewRecord } from '@nexgile/shared/sessions'
 import { generateMessageId } from '@nexgile/shared/protocol'
 import { formatPlanFeedbackEcho } from '@nexgile/shared/modes/plan-review'
@@ -147,19 +147,7 @@ function readSpecContents(root: string, name: string): { files: SpecFiles; skipp
 function specMetaOf(root: string, name: string): SpecMeta | undefined {
   const state = readWorkflowState(join(root, SPEC_ROOT, name))
   if (!state) return undefined
-  return {
-    version: 1,
-    type: state.flow === 'bugfix' ? 'bugfix' : 'feature',
-    workflow: state.flow === 'bugfix' ? 'requirements-first' : state.flow,
-    createdAt: state.createdAt,
-  }
-}
-
-/** This app's flow for the agent's type and workflow. */
-function flowOf(meta: Pick<SpecMeta, 'type' | 'workflow'>): SpecFlow {
-  if (meta.workflow === 'quick') return 'quick'
-  if (meta.type === 'bugfix') return 'bugfix'
-  return meta.workflow
+  return specMetaFromWorkflowState(state)
 }
 
 function projectRootOf(managed: ManagedSession): string {
@@ -318,7 +306,7 @@ export async function runSpecCheckpoint(this: SessionManager, managed: ManagedSe
   // The first checkpoint of a spec without a workflow records its workflow (the agent's spec.json)
   if (!storedMeta) {
     try {
-      writeWorkflowState(join(root, SPEC_ROOT, name), createWorkflowState(flowOf(meta)))
+      writeWorkflowState(join(root, SPEC_ROOT, name), createWorkflowState(specFlowFromMeta(meta)))
     } catch (error) {
       sessionLog.warn(`[spec_checkpoint] Could not write ${relative.replace(fileName, 'workflow.json')}:`, error)
     }

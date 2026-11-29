@@ -1,0 +1,56 @@
+/**
+ * Starter documents of a new spec: the text `createSpec` (`@nexgile/shared/specs`) writes for each
+ * document kind of a spec type, and the text the Specs product (SPC-01) starts a cloud spec with.
+ * Moved word for word from `packages/shared/src/specs/storage.ts` (FND-06).
+ */
+
+import type { SpecDocKind, SpecType } from './types.ts';
+import { buildRequirementsTemplate } from './ears.ts';
+import { buildBugfixDesignTemplate, buildBugfixTasksTemplate, buildBugfixTemplate } from './bugfix.ts';
+import { buildDesignTemplate, type DesignLevel } from './flows.ts';
+
+/**
+ * The starter text of one document of a new spec: the EARS requirements layout, the bugfix report,
+ * the design layout (High-Level or Low-Level when a design level is chosen, the fix design for a
+ * bugfix) or the tasks layout.
+ */
+export function buildStarterDocument(kind: SpecDocKind, title: string, description: string | undefined, type: SpecType = 'feature', designLevel?: DesignLevel): string {
+  const intro = description?.trim() || '';
+  // A chosen design level (Design-First) gets the High-Level or Low-Level design layout (E5-2)
+  if (kind === 'design' && type === 'feature' && designLevel) return buildDesignTemplate(title, designLevel);
+  // A bug spec's design is the fix design, its tasks reproduce, fix and guard (E5-5)
+  if (type === 'bugfix' && kind === 'design') return buildBugfixDesignTemplate(title);
+  if (type === 'bugfix' && kind === 'tasks') return buildBugfixTasksTemplate();
+  switch (kind) {
+    case 'requirements':
+      // EARS layout (E5-3): user stories with WHEN/IF/WHILE … THE system SHALL … criteria
+      return buildRequirementsTemplate({ featureName: title, introduction: intro || undefined });
+    case 'bugfix':
+      // Current / Expected / Unchanged Behaviour and Root Cause (E5-5)
+      return buildBugfixTemplate({ title, report: intro || undefined });
+    case 'design':
+      return [
+        `# Design Document: ${title}`,
+        '',
+        '## Overview',
+        '',
+        '## Architecture',
+        '',
+        '## Components and Interfaces',
+        '',
+        '## Data Models',
+        '',
+        '## Error Handling',
+        '',
+        '## Testing Strategy',
+        '',
+      ].join('\n');
+    case 'tasks':
+      return [
+        `# Implementation Plan: ${title}`,
+        '',
+        '<!-- Numbered checkbox tasks with sub-tasks and requirement references, e.g. "- [ ] 1. Set up …" then "  - [ ] 1.1 …" and "_Requirements: 1.1_" -->',
+        '',
+      ].join('\n');
+  }
+}

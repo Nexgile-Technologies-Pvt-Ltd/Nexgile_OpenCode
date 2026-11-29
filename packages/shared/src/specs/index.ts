@@ -2,7 +2,7 @@
  * Specs module (E5): feature and bugfix specs in `<projectRoot>/.nexgile/specs/<name>/`.
  */
 
-export * from './types.ts';
+export * from '@nexgile/spec-model';
 export {
   slugifySpecName,
   isValidSpecName,
@@ -28,80 +28,6 @@ export {
   type ResolvedSpecMentions,
 } from './mentions.ts';
 export {
-  SPEC_AGENT_PROMPT_TAG,
-  BUGFIX_AGENT_PROMPT_TAG,
-  getSpecAgentPrompt,
-  getBugfixAgentPrompt,
-  QUICK_SPEC_AGENT_PROMPT_TAG,
-  getQuickSpecAgentPrompt,
-  type SpecAgentPromptContext,
-} from './spec-agent-prompt.ts';
-export {
-  EARS_PATTERNS,
-  EARS_PROMPT_GUIDE,
-  getEarsPattern,
-  renderEars,
-  parseEarsStatement,
-  isEarsStatement,
-  isStrictEars,
-  parseRequirementsMd,
-  lintEarsRequirements,
-  buildRequirementsTemplate,
-  type EarsPattern,
-  type EarsPatternId,
-  type EarsStatement,
-  type AcceptanceCriterion,
-  type Requirement,
-  type ParsedRequirementsMd,
-  type EarsLintIssue,
-  type RequirementsTemplateInput,
-} from './ears.ts';
-export {
-  BUGFIX_SECTIONS,
-  BUGFIX_PROMPT_GUIDE,
-  parseBugfixMd,
-  validateBugfixMd,
-  buildBugfixTemplate,
-  buildBugfixDesignTemplate,
-  buildBugfixTasksTemplate,
-  type BugfixSectionId,
-  type BugfixDocument,
-  type BugfixIssue,
-  type BugfixTemplateInput,
-} from './bugfix.ts';
-export {
-  SPEC_FLOWS,
-  SPEC_FLOW_LABELS,
-  DESIGN_LEVEL_LABELS,
-  TASKS_PROMPT_GUIDE,
-  SpecGateError,
-  isSpecFlow,
-  defaultFlowForType,
-  flowPhases,
-  isGatedFlow,
-  createWorkflowState,
-  parseWorkflowState,
-  currentPhase,
-  isPhaseApproved,
-  canWritePhase,
-  approvePhase,
-  reopenPhase,
-  nextPhase,
-  docKindForFile,
-  gateBlockReason,
-  buildDesignTemplate,
-  buildPhasePrompt,
-  buildQuickSpecPrompt,
-  buildApprovalMessage,
-  describeWorkflow,
-  isApprovalReply,
-  type SpecFlow,
-  type DesignLevel,
-  type PhaseApproval,
-  type SpecWorkflowState,
-  type PhasePromptInput,
-} from './flows.ts';
-export {
   WORKFLOW_FILE,
   workflowStatePath,
   readWorkflowState,
@@ -110,40 +36,4 @@ export {
   checkSpecWriteGate,
   type SpecGateResult,
 } from './workflow-store.ts';
-export {
-  analyzeRequirements,
-  formatRequirementsAnalysis,
-  buildAnalyzeRequirementsPrompt,
-  type FindingCategory,
-  type FindingSeverity,
-  type RequirementsFinding,
-  type RequirementsAnalysis,
-} from './analyze.ts';
-export {
-  parseTasksMd,
-  leafTasks,
-  leavesOf,
-  effectiveStatus,
-  tasksProgress,
-  leafDependencies,
-  checkTaskDependencies,
-  computeWaves,
-  setTaskStatuses,
-  clearTransientStatuses,
-  selectRunnableTasks,
-  taskNodeId,
-  taskLabel,
-  type SpecTaskStatus,
-  type SpecTask,
-  type ParsedTasksMd,
-  type TaskProgress,
-  type DependencyProblem,
-} from './tasks-md.ts';
 export { specRunSlug, buildSpecRunPlan, type SpecRunPlanInput, type SpecRunPlan } from './run-plan.ts';
-export {
-  buildSyncFilesPrompt,
-  parseSyncFilesReply,
-  applySyncFiles,
-  type SyncFilesVerdict,
-  type SyncFilesResult,
-} from './sync.ts';

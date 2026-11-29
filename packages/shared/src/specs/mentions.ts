@@ -11,10 +11,10 @@
 import { escapePromptXmlAttr, sanitizePromptBody } from '../prompts/prompt-sanitize.ts';
 import { SPEC_MENTION_PATTERN } from '../mentions/index.ts';
 import { loadSpec } from './storage.ts';
-import { lintEarsRequirements, parseRequirementsMd } from './ears.ts';
-import { validateBugfixMd } from './bugfix.ts';
-import { currentPhase, describeWorkflow, flowPhases, isGatedFlow } from './flows.ts';
-import type { SpecDetail } from './types.ts';
+import { lintEarsRequirements, parseRequirementsMd } from '@nexgile/spec-model/ears';
+import { validateBugfixMd } from '@nexgile/spec-model/bugfix';
+import { currentPhase, describeWorkflow, flowPhases, isGatedFlow } from '@nexgile/spec-model/flows';
+import type { SpecDetail } from '@nexgile/spec-model/types';
 
 /** Per-document cap on injected characters. */
 export const SPEC_CONTEXT_MAX_DOC_CHARS = 24_000;

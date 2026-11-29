@@ -16,13 +16,12 @@ import {
   type SpecSummary,
   type SpecTaskProgress,
   type SpecType,
-} from './types.ts';
-import { buildRequirementsTemplate } from './ears.ts';
-import { buildBugfixDesignTemplate, buildBugfixTasksTemplate, buildBugfixTemplate } from './bugfix.ts';
-import { approvePhase, buildDesignTemplate, createWorkflowState, defaultFlowForType, flowPhases, reopenPhase, type DesignLevel, type SpecWorkflowState } from './flows.ts';
+} from '@nexgile/spec-model/types';
+import { buildStarterDocument } from '@nexgile/spec-model/starter-documents';
+import { approvePhase, createWorkflowState, defaultFlowForType, flowPhases, reopenPhase, type SpecWorkflowState } from '@nexgile/spec-model/flows';
 import { readWorkflowState, writeWorkflowState } from './workflow-store.ts';
 import { parsePropertiesDoc, PROPERTIES_FILE_NAME } from './property-tests.ts';
-import { parseTasksMd, tasksProgress } from './tasks-md.ts';
+import { parseTasksMd, tasksProgress } from '@nexgile/spec-model/tasks-md';
 
 /** Longest spec folder name that createSpec produces. */
 const MAX_SPEC_NAME_LENGTH = 64;
@@ -211,47 +210,6 @@ export function nextAvailableSpecName(projectRoot: string, base: string): string
   }
 }
 
-function starterDocument(kind: SpecDocKind, title: string, description: string | undefined, type: SpecType = 'feature', designLevel?: DesignLevel): string {
-  const intro = description?.trim() || '';
-  // A chosen design level (Design-First) gets the High-Level or Low-Level design layout (E5-2)
-  if (kind === 'design' && type === 'feature' && designLevel) return buildDesignTemplate(title, designLevel);
-  // A bug spec's design is the fix design, its tasks reproduce, fix and guard (E5-5)
-  if (type === 'bugfix' && kind === 'design') return buildBugfixDesignTemplate(title);
-  if (type === 'bugfix' && kind === 'tasks') return buildBugfixTasksTemplate();
-  switch (kind) {
-    case 'requirements':
-      // EARS layout (E5-3): user stories with WHEN/IF/WHILE … THE system SHALL … criteria
-      return buildRequirementsTemplate({ featureName: title, introduction: intro || undefined });
-    case 'bugfix':
-      // Current / Expected / Unchanged Behaviour and Root Cause (E5-5)
-      return buildBugfixTemplate({ title, report: intro || undefined });
-    case 'design':
-      return [
-        `# Design Document: ${title}`,
-        '',
-        '## Overview',
-        '',
-        '## Architecture',
-        '',
-        '## Components and Interfaces',
-        '',
-        '## Data Models',
-        '',
-        '## Error Handling',
-        '',
-        '## Testing Strategy',
-        '',
-      ].join('\n');
-    case 'tasks':
-      return [
-        `# Implementation Plan: ${title}`,
-        '',
-        '<!-- Numbered checkbox tasks with sub-tasks and requirement references, e.g. "- [ ] 1. Set up …" then "  - [ ] 1.1 …" and "_Requirements: 1.1_" -->',
-        '',
-      ].join('\n');
-  }
-}
-
 /**
  * Create a spec folder with the starter documents for its type
  * (requirements.md or bugfix.md, design.md, tasks.md). The folder name is
@@ -267,7 +225,7 @@ export function createSpec(projectRoot: string, name: string, type: SpecType, op
   const flow = type === 'bugfix' ? 'bugfix' : options.flow && options.flow !== 'bugfix' ? options.flow : defaultFlowForType(type);
   const workflow = createWorkflowState(flow, { designLevel: options.designLevel });
   for (const kind of SPEC_DOC_KINDS_BY_TYPE[type]) {
-    writeFileSync(join(dir, SPEC_DOC_FILE_NAMES[kind]), starterDocument(kind, title, options.description, type, workflow.designLevel), 'utf-8');
+    writeFileSync(join(dir, SPEC_DOC_FILE_NAMES[kind]), buildStarterDocument(kind, title, options.description, type, workflow.designLevel), 'utf-8');
   }
   writeWorkflowState(dir, options.sessionId ? { ...workflow, sessionId: options.sessionId } : workflow);
   return buildSummary(dir, slug);

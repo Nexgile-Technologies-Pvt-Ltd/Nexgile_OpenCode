@@ -10,7 +10,7 @@
 import { existsSync, readFileSync } from 'fs';
 import { isAbsolute, resolve } from 'path';
 import { atomicWriteFileSync } from '../utils/files.ts';
-import { canWritePhase, docKindForFile, gateBlockReason, parseWorkflowState, type SpecWorkflowState } from './flows.ts';
+import { canWritePhase, docKindForFile, gateBlockReason, parseWorkflowState, type SpecWorkflowState } from '@nexgile/spec-model/flows';
 
 export const WORKFLOW_FILE = 'workflow.json';
 

@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { cleanupModeState, initializeModeState } from '../../mode-manager.ts';
 import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts';
 import { permissionsConfigCache } from '../../permissions-config.ts';
-import { approvePhase, createWorkflowState } from '../../../specs/flows.ts';
+import { approvePhase, createWorkflowState } from '@nexgile/spec-model/flows';
 import { writeWorkflowState } from '../../../specs/workflow-store.ts';
 
 const SESSION = 'spec-gate-session';

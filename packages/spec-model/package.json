@@ -1,12 +1,26 @@
 {
   "name": "@nexgile/spec-model",
-  "version": "0.0.0",
+  "version": "0.15.11",
   "private": true,
   "description": "Pure spec types and grammar (requirements, EARS, design, tasks.md).",
   "license": "Apache-2.0",
   "type": "module",
   "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts",
+    "./grammar": "./src/grammar/index.ts"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "js-yaml": "3.14.2"
+  },
+  "peerDependencies": {
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/js-yaml": "3.12.10"
   }
 }

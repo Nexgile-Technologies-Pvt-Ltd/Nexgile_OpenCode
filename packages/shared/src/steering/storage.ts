@@ -7,37 +7,41 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
 import { basename, dirname, join, resolve, sep } from 'path';
 import { homedir } from 'os';
-import matter from 'gray-matter';
 import { getGlobalNexgileDir, getGlobalSteeringDir, getProjectSteeringDir } from '../nexgile-project/paths.ts';
 import type {
   FolderInstructionsResult,
   FolderInstructionsUpdate,
   SteeringFile,
   SteeringFileInput,
-  SteeringInclusion,
   SteeringListResult,
   SteeringScope,
 } from './types.ts';
-import { STEERING_INCLUSION_MODES } from './types.ts';
+import {
+  isInclusion,
+  isValidSteeringName,
+  normalizeFileMatchPattern,
+  parseSteeringContent,
+  serializeSteeringFile,
+  yamlString,
+} from '@nexgile/spec-model/steering/front-matter';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import type { ManagedSettings } from '../managed-settings/types.ts';
 
-/** Largest steering file read from disk (bigger files are truncated when read). */
-export const MAX_STEERING_FILE_BYTES = 256 * 1024;
+export {
+  MAX_STEERING_FILE_BYTES,
+  isValidSteeringName,
+  normalizeFileMatchPattern,
+  parseSteeringContent,
+  serializeSteeringFile,
+  type ParsedSteeringContent,
+} from '@nexgile/spec-model/steering/front-matter';
 
 /** Name of the folder instructions file the agent keeps up to date (CW-42). */
 export const FOLDER_INSTRUCTIONS_NAME = 'folder-instructions';
 export const FOLDER_INSTRUCTIONS_FILE_NAME = `${FOLDER_INSTRUCTIONS_NAME}.md`;
 const FOLDER_INSTRUCTIONS_DESCRIPTION = 'Conventions and facts about this folder, kept up to date by the agent.';
 const FOLDER_INSTRUCTIONS_DEFAULT_SECTION = 'Learned facts';
-
-/** Valid steering names: what `#name` can reference (letters, digits, `_`, `-`, `.`). */
-const STEERING_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/;
-
-export function isValidSteeringName(name: string): boolean {
-  return STEERING_NAME_RE.test(name) && !name.endsWith('.') && !name.toLowerCase().endsWith('.md');
-}
 
 /** The global `AGENTS.md` (config folder), included in every session. */
 export function getGlobalAgentsMdPath(): string {
@@ -57,148 +61,12 @@ function assertWritableScope(scope: SteeringScope): void {
   if (scope === 'team') throw new Error(TEAM_STEERING_READ_ONLY_MESSAGE);
 }
 
-// ============================================================
-// Parsing / serialization
-// ============================================================
-
-function isInclusion(value: unknown): value is SteeringInclusion {
-  return typeof value === 'string' && (STEERING_INCLUSION_MODES as readonly string[]).includes(value);
-}
-
-/** Normalize `fileMatchPattern` (string, comma list or array) to a clean array. */
-export function normalizeFileMatchPattern(value: unknown): string[] | undefined {
-  const raw: unknown[] = typeof value === 'string'
-    ? value.split(',')
-    : Array.isArray(value) ? value : [];
-  const patterns = raw
-    .filter((p): p is string => typeof p === 'string')
-    .map(p => p.trim())
-    .filter(Boolean);
-  return patterns.length > 0 ? Array.from(new Set(patterns)) : undefined;
-}
-
-/** Strip matching quotes from a scalar of the lenient front matter parser. */
-function unquote(value: string): string {
-  const v = value.trim();
-  if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
-    if (v.startsWith('"')) {
-      try { return JSON.parse(v) as string; } catch { /* fall through */ }
-    }
-    return v.slice(1, -1);
-  }
-  return v;
-}
-
-/**
- * Lenient `key: value` front matter parser, used when the YAML does not parse
- * (an unquoted `fileMatchPattern: **\/*.ts` is a YAML alias error, yet a common
- * way to write a glob).
- */
-function parseFrontMatterLines(raw: string): Record<string, unknown> {
-  const data: Record<string, unknown> = {};
-  let listKey: string | null = null;
-  for (const line of raw.split(/\r?\n/)) {
-    const item = line.match(/^\s+-\s+(.*)$/);
-    if (item && listKey) {
-      (data[listKey] as string[]).push(unquote(item[1]!));
-      continue;
-    }
-    const kv = line.match(/^([A-Za-z_][\w-]*)\s*:\s*(.*)$/);
-    if (!kv) continue;
-    const key = kv[1]!;
-    const value = kv[2]!.trim();
-    if (value === '') {
-      data[key] = [];
-      listKey = key;
-      continue;
-    }
-    listKey = null;
-    if (value.startsWith('[') && value.endsWith(']')) {
-      data[key] = value.slice(1, -1).split(',').map(unquote).filter(Boolean);
-    } else {
-      data[key] = unquote(value);
-    }
-  }
-  return data;
-}
-
-/** Split `---` front matter from the body. */
-function splitFrontMatter(content: string): { raw: string | null; body: string } {
-  const text = content.replace(/^﻿/, '');
-  const m = text.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
-  if (!m) return { raw: null, body: text };
-  return { raw: m[1]!, body: text.slice(m[0].length) };
-}
-
-export interface ParsedSteeringContent {
-  name?: string;
-  inclusion: SteeringInclusion;
-  fileMatchPattern?: string[];
-  description?: string;
-  body: string;
-  warning?: string;
-}
-
-/** Parse a steering file's text (front matter + raw body). */
-export function parseSteeringContent(content: string): ParsedSteeringContent {
-  const { raw, body } = splitFrontMatter(content);
-  let data: Record<string, unknown> = {};
-  let warning: string | undefined;
-  if (raw !== null) {
-    try {
-      // Options object: bypass gray-matter's per-string cache (we never mutate, but stay safe)
-      const parsed = matter(`---\n${raw}\n---\n`, {});
-      data = (parsed.data && typeof parsed.data === 'object') ? parsed.data as Record<string, unknown> : {};
-    } catch (error) {
-      data = parseFrontMatterLines(raw);
-      warning = `Front matter is not valid YAML (${error instanceof Error ? error.message.split('\n')[0] : 'parse error'}); read it leniently.`;
-    }
-  }
-  const inclusion = isInclusion(data.inclusion) ? data.inclusion : 'always';
-  const name = typeof data.name === 'string' && data.name.trim() ? data.name.trim() : undefined;
-  const description = typeof data.description === 'string' && data.description.trim() ? data.description.trim() : undefined;
-  const fileMatchPattern = normalizeFileMatchPattern(data.fileMatchPattern);
-  return { name, inclusion, fileMatchPattern, description, body, warning };
-}
-
-/** YAML double-quoted scalar (JSON strings are valid YAML). */
-function yamlString(value: string): string {
-  return JSON.stringify(value);
-}
-
-/**
- * Serialize a steering file: front matter (inclusion, fileMatchPattern,
- * description, and name only when it differs from the file basename) + body.
- */
-export function serializeSteeringFile(input: SteeringFileInput, fileBaseName?: string): string {
-  const lines: string[] = ['---', `inclusion: ${input.inclusion}`];
-  const patterns = normalizeFileMatchPattern(input.fileMatchPattern);
-  if (input.inclusion === 'fileMatch' && patterns) {
-    lines.push(patterns.length === 1
-      ? `fileMatchPattern: ${yamlString(patterns[0]!)}`
-      : `fileMatchPattern: [${patterns.map(yamlString).join(', ')}]`);
-  }
-  if (input.name && fileBaseName && input.name !== fileBaseName) {
-    lines.push(`name: ${yamlString(input.name)}`);
-  }
-  const description = input.description?.trim();
-  if (description) lines.push(`description: ${yamlString(description)}`);
-  lines.push('---');
-  const body = input.body.replace(/^\r?\n/, '');
-  return `${lines.join('\n')}\n${body.endsWith('\n') || body === '' ? body : `${body}\n`}`;
-}
-
-function readTextCapped(path: string): string {
-  const content = readFileSync(path, 'utf-8');
-  return content.length > MAX_STEERING_FILE_BYTES ? content.slice(0, MAX_STEERING_FILE_BYTES) : content;
-}
-
 /** Read one steering file. Returns null when it cannot be read. */
 export function readSteeringFile(path: string, scope: SteeringScope): SteeringFile | null {
   try {
     const stat = statSync(path);
     if (!stat.isFile()) return null;
-    const parsed = parseSteeringContent(readTextCapped(path));
+    const parsed = parseSteeringContent(readFileSync(path, 'utf-8'));
     const fileName = basename(path);
     const baseName = fileName.replace(/\.md$/i, '');
     return {
@@ -305,7 +173,7 @@ export function loadTeamSteeringFiles(settings: Pick<ManagedSettings, 'teamSteer
     files.push(file);
   };
   for (const doc of settings.teamSteering ?? []) {
-    const parsed = parseSteeringContent(doc.content.length > MAX_STEERING_FILE_BYTES ? doc.content.slice(0, MAX_STEERING_FILE_BYTES) : doc.content);
+    const parsed = parseSteeringContent(doc.content);
     const name = parsed.name ?? doc.name;
     add({
       name,

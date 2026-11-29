@@ -5,7 +5,7 @@
  */
 
 import { getProjectSpecsDir, resolveNexgileProjectRoot } from '../nexgile-project/paths.ts';
-import { getBugfixAgentPrompt, getQuickSpecAgentPrompt, getSpecAgentPrompt } from '../specs/spec-agent-prompt.ts';
+import { getBugfixAgentPrompt, getQuickSpecAgentPrompt, getSpecAgentPrompt } from '@nexgile/spec-model/spec-agent-prompt';
 import { BUGFIX_AGENT_ID, getBuiltinAgent, normalizeAgentId, QUICK_SPEC_AGENT_ID, SPEC_AGENT_ID } from './builtin.ts';
 
 export interface AgentPromptContext {

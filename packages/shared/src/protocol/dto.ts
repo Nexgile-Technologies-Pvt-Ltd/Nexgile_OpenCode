@@ -20,7 +20,7 @@ import type {
 import type { PermissionMode } from '../agent/mode-types'
 import type { ThinkingLevel } from '../agent/thinking-levels'
 import type { BoundPr, PrMonitorState } from './pr-watch'
-import type { SpecCheckpointCard } from '../specs/checkpoint'
+import type { SpecCheckpointCard } from '@nexgile/spec-model/checkpoint'
 import type { BtwExchange, BtwUsage } from '../slash-commands/btw'
 import type { CustomEndpointConfig } from '../config/llm-connections'
 import type { FoundryConnectionConfig, VertexConnectionConfig } from '../config/provider-catalog'
@@ -721,7 +721,7 @@ export interface SendMessageOptions {
    * The first message of a Spec agent session that does not mention a spec ([spec:name]) is the
    * spec request: the server creates the spec folder and tells the agent to write it.
    */
-  specType?: import('../specs/types').SpecType
+  specType?: import('@nexgile/spec-model/types').SpecType
   /**
    * Smart intent detection (#93): the app already knows how this message reads, so the
    * classifier is skipped. Markdown Review (#25) sends its comment batches and "Edit with agent"
