@@ -17,7 +17,7 @@
     "@nexgile/platform-client": "workspace:*",
     "@nexgile/server-core": "workspace:*",
     "@nexgile/shared": "workspace:*",
-    "jose": "^6.0.0",
-    "zod": "4.3.5"
+    "jose": "^6.2.18",
+    "zod": "4.6.7"
   }
 }

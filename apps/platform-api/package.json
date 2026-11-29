@@ -19,8 +19,8 @@
     "@nexgile/server-core": "workspace:*",
     "@nexgile/shared": "workspace:*",
     "@nexgile/spec-model": "workspace:*",
-    "hono": "4.11.4",
-    "jose": "^6.0.0",
-    "zod": "4.3.5"
+    "hono": "4.13.22",
+    "jose": "^6.2.18",
+    "zod": "4.6.7"
   }
 }
