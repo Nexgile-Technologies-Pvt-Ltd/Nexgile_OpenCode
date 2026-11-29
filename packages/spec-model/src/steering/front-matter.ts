@@ -7,7 +7,9 @@
  * from gray-matter to the js-yaml 3 `safeLoad` call gray-matter makes, and the size cut moved in.
  */
 
-import { safeLoad } from 'js-yaml';
+// The default import: js-yaml 3 is CommonJS, so Node's ESM loader (Playwright, Node scripts) has no
+// named `safeLoad` export; bundlers and Bun read it either way
+import yaml from 'js-yaml';
 import type { SteeringFileInput, SteeringInclusion } from './types.ts';
 import { STEERING_INCLUSION_MODES } from './types.ts';
 
@@ -111,7 +113,7 @@ function loadFrontMatterYaml(raw: string): unknown {
   const str = `\n${raw}\n---\n`;
   const block = str.slice(0, str.indexOf('\n---'));
   if (block.replace(/^\s*#[^\n]+/gm, '').trim() === '') return {};
-  return safeLoad(block);
+  return yaml.safeLoad(block);
 }
 
 /**

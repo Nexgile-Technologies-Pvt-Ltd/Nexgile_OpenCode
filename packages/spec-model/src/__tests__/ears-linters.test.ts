@@ -40,7 +40,7 @@ describe('the two EARS linters, side by side', () => {
   for (const row of TABLE) {
     it(`"${row.criterion}"`, () => {
       expect(requirementsFindings(row.criterion)).toEqual(row.requirementsLinter);
-      expect(lintEars(row.criterion, 'acceptance').map(f => f.code)).toEqual(row.grammarLinter);
+      expect(lintEars(row.criterion, 'acceptance').map((f): string => f.code)).toEqual(row.grammarLinter);
     });
   }
 

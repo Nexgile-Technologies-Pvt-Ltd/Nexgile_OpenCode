@@ -42,6 +42,9 @@ never writes one. `specMetaFromWorkflowState` and `specFlowFromMeta` convert bet
   call gray-matter made before the move (so results are unchanged, see
   `packages/shared/src/steering/__tests__/front-matter-parity.test.ts`), and its safe schema
   refuses `!!js/function`, `!!js/regexp` and `!!js/undefined`. Never use js-yaml 3's `load`.
+- **Loads everywhere.** js-yaml 3 is CommonJS, so it is a default import (`import yaml from 'js-yaml'`):
+  Node's ESM loader, which Playwright's test files use, gives a CommonJS package no named exports.
+  The boundary test loads the steering front matter in Node to keep it that way.
 - **Hostile input.** The web app parses text other people wrote: `parseSteeringContent` cuts its
   input at `MAX_STEERING_FILE_BYTES` (256 KiB) itself.
 - **Two EARS linters.** `lintEarsRequirements` (`ears.ts`, the desktop EARS panel) and `lintEars`

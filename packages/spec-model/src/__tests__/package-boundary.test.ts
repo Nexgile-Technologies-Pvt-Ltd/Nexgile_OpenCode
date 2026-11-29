@@ -5,6 +5,7 @@
  * over `{ path, text }` pairs so it is tested on fixture strings as well as on the real files.
  */
 import { describe, expect, it } from 'bun:test';
+import { spawnSync } from 'node:child_process';
 import { builtinModules } from 'node:module';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -188,5 +189,28 @@ describe('packages/spec-model stays browser-safe', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+/**
+ * Node's own ESM loader (Playwright's test files, Node scripts) gives a CommonJS package such as
+ * js-yaml 3 no named exports, where Bun and the bundlers do. The steering front matter is the
+ * one entry with a CommonJS dependency, so it is loaded and run by Node itself. (The grammar is
+ * left out: its classes use parameter properties, which Node's type stripping does not read.)
+ */
+describe('the steering front matter in Node\'s ESM loader', () => {
+  const node = Bun.which('node');
+  const run = (code: string) => spawnSync(node!, ['--no-warnings', '--input-type=module', '-e', code], { encoding: 'utf-8', timeout: 30_000 });
+  const probe = node ? run('process.stdout.write(String(process.features.typescript ?? ""))') : undefined;
+  const canStripTypes = !!probe && probe.status === 0 && probe.stdout !== '' && probe.stdout !== 'false';
+  if (!canStripTypes) console.log(`[spec-model] skipping the Node ESM check: ${node ? 'this Node cannot strip TypeScript types (Node 22.18 or later can)' : 'node is not on PATH'}`);
+
+  it.skipIf(!canStripTypes)('imports and parses with js-yaml 3 under Node', () => {
+    const entry = join(SRC, 'steering', 'front-matter.ts');
+    const code = `const { parseSteeringContent } = await import(${JSON.stringify(entry)});\n`
+      + `process.stdout.write(JSON.stringify(parseSteeringContent('---\\ninclusion: manual\\ndescription: "a: b"\\n---\\nBody\\n')));`;
+    const result = run(code);
+    expect(result.stderr).toBe('');
+    expect(JSON.parse(result.stdout)).toEqual({ inclusion: 'manual', description: 'a: b', body: 'Body\n' });
   });
 });
