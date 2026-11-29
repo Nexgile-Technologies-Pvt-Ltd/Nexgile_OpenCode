@@ -8,7 +8,7 @@
  *
  * Later issues add their own sections here and document them in docs/cloud/platform-api.md:
  * `GITHUB_*` (PLT-05), `RUNNER_*` with `PLATFORM_DEFAULT_MAX_WORKSPACES`, `PLATFORM_DEFAULT_MAX_RUNNING` and
- * `WORKSPACE_VOLUME_RETENTION_DAYS` (PLT-07), `OBJECT_STORAGE_*` (PLT-17), `SPECS_MAX_*` (SPC-01).
+ * `WORKSPACE_VOLUME_RETENTION_DAYS` (PLT-07), `OBJECT_STORAGE_*` (PLT-17), `SPECS_MAX_*` (SPC-01), `SPECS_COLLAB_*` (SPC-02).
  * The database section (`DATABASE_*`, `PLATFORM_RATE_LIMIT_STORE`, `PLATFORM_JOBS_*`) is PLT-02's; the sign-in
  * section (`PLATFORM_OIDC_*`, `PLATFORM_SESSION_*`, `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS`) is PLT-03's; the keys
  * section (`PLATFORM_KEY_PROVIDER`, `PLATFORM_MASTER_KEY*`, `PLATFORM_ALLOW_LOCAL_KEYS`, `PLATFORM_DEK_CACHE_SECONDS`)
@@ -110,6 +110,8 @@ export interface PlatformConfig {
   runners: RunnersConfig
   /** The limits of the specs module (SPC-01 step 6); PLT-11 may lower them per plan. */
   specs: SpecsConfig
+  /** Live co-editing (SPC-02 steps 3, 5 and 13). */
+  specsCollab: SpecsCollabConfig
 }
 
 /**
@@ -282,6 +284,41 @@ export interface SpecsConfig {
   maxDocumentBytes: number
   /** SPECS_MAX_TITLE_CHARS: spec titles, at most 200 (the database's check); default 200. */
   maxTitleChars: number
+}
+
+/** Live co-editing of spec documents (SPC-02, `src/specs/collab`). */
+export interface SpecsCollabConfig {
+  /** SPECS_COLLAB_ALLOWED_ORIGINS: origins that may open a collaboration socket; default PLATFORM_ALLOWED_ORIGINS. */
+  allowedOrigins: readonly string[]
+  /** SPECS_COLLAB_MAX_MESSAGE_BYTES: one message from a client; over it the socket closes with 4413. Default 1048576. */
+  maxMessageBytes: number
+  /** SPECS_COLLAB_MAX_STATE_BYTES: a document's CRDT state; an update past it closes with 4413. Default 8388608. */
+  maxStateBytes: number
+  /** SPECS_COLLAB_MAX_CONNECTIONS_PER_DOCUMENT: default 100 (the 101st upgrade answers 429). */
+  maxConnectionsPerDocument: number
+  /** SPECS_COLLAB_MAX_CONNECTIONS_PER_PERSON: default 20 (the 21st upgrade answers 429). */
+  maxConnectionsPerPerson: number
+  /** SPECS_COLLAB_MESSAGES_PER_SECOND: per connection, refilled continuously; default 60. */
+  messagesPerSecond: number
+  /** SPECS_COLLAB_MESSAGES_BURST: the bucket size; the message after it closes with 4429. Default 200. */
+  messagesBurst: number
+  /** SPECS_COLLAB_IDLE_CLOSE_SECONDS: without a message from the client the socket closes with 4408; default 1800. */
+  idleCloseSeconds: number
+  /** SPECS_COLLAB_MAX_BUFFERED_BYTES: unstored updates one instance keeps while the database cannot be written; default 16777216. */
+  maxBufferedBytes: number
+  /** SPECS_COLLAB_OFFLINE_MAX_DAYS: offline edits older than this wait for the person (the ticket's `offlineMaxDays`); default 14. */
+  offlineMaxDays: number
+  /** Group commit period of a room (50 ms). */
+  groupCommitMs: number
+  /** A room unloads this long after its last connection closed (60 s). */
+  roomUnloadMs: number
+  /** How long a room keeps unstored updates while the database cannot be written (60 s). */
+  bufferMaxMs: number
+  /** A ticket's life (60 s). */
+  ticketTtlSeconds: number
+  /** Compaction: a new snapshot when the updates since the last one pass this count (500) or these bytes (1 MB). */
+  compactAfterUpdates: number
+  compactAfterBytes: number
 }
 
 /** Organisation limits (PLT-04). */
@@ -461,6 +498,16 @@ const EnvSchema = z.object({
   SPECS_MAX_DOCUMENTS_PER_PROJECT: int(1, 1_000_000).default(1000),
   SPECS_MAX_DOCUMENT_BYTES: int(1024, 524_288).default(524_288),
   SPECS_MAX_TITLE_CHARS: int(1, 200).default(200),
+  SPECS_COLLAB_ALLOWED_ORIGINS: z.string().max(8192).optional(),
+  SPECS_COLLAB_MAX_MESSAGE_BYTES: int(1024, 16_777_216).default(1_048_576),
+  SPECS_COLLAB_MAX_STATE_BYTES: int(65_536, 16_777_216).default(8_388_608),
+  SPECS_COLLAB_MAX_CONNECTIONS_PER_DOCUMENT: int(1, 10_000).default(100),
+  SPECS_COLLAB_MAX_CONNECTIONS_PER_PERSON: int(1, 1000).default(20),
+  SPECS_COLLAB_MESSAGES_PER_SECOND: int(1, 10_000).default(60),
+  SPECS_COLLAB_MESSAGES_BURST: int(1, 100_000).default(200),
+  SPECS_COLLAB_IDLE_CLOSE_SECONDS: int(10, 86_400).default(1800),
+  SPECS_COLLAB_MAX_BUFFERED_BYTES: int(65_536, 1_073_741_824).default(16_777_216),
+  SPECS_COLLAB_OFFLINE_MAX_DAYS: int(1, 365).default(14),
   RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
   RUNNER_EGRESS_PRIVATE_ALLOW: z.string().max(2048).optional(),
   RUNNER_DOCKER_NETWORK: z.string().max(200).default('nexgile-runners'),
@@ -864,6 +911,36 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   }
   if (publicOrigin && !allowedOrigins.includes(publicOrigin)) allowedOrigins.unshift(publicOrigin)
 
+  // SPC-02: the origins that may open a collaboration socket (default: the API's own allowed origins).
+  const collabOrigins: string[] = []
+  if (e.SPECS_COLLAB_ALLOWED_ORIGINS !== undefined) {
+    for (const raw of e.SPECS_COLLAB_ALLOWED_ORIGINS.split(',')) {
+      const value = raw.trim()
+      if (value === '') continue
+      const origin = value === '*' ? null : parseOrigin(value)
+      if (!origin) problems.push(`SPECS_COLLAB_ALLOWED_ORIGINS: "${value.slice(0, 100)}" is not an origin like https://app.example.com`)
+      else if (!collabOrigins.includes(origin)) collabOrigins.push(origin)
+    }
+  }
+  const specsCollab: SpecsCollabConfig = {
+    allowedOrigins: Object.freeze(collabOrigins.length > 0 ? collabOrigins : [...allowedOrigins]),
+    maxMessageBytes: e.SPECS_COLLAB_MAX_MESSAGE_BYTES,
+    maxStateBytes: e.SPECS_COLLAB_MAX_STATE_BYTES,
+    maxConnectionsPerDocument: e.SPECS_COLLAB_MAX_CONNECTIONS_PER_DOCUMENT,
+    maxConnectionsPerPerson: e.SPECS_COLLAB_MAX_CONNECTIONS_PER_PERSON,
+    messagesPerSecond: e.SPECS_COLLAB_MESSAGES_PER_SECOND,
+    messagesBurst: e.SPECS_COLLAB_MESSAGES_BURST,
+    idleCloseSeconds: e.SPECS_COLLAB_IDLE_CLOSE_SECONDS,
+    maxBufferedBytes: e.SPECS_COLLAB_MAX_BUFFERED_BYTES,
+    offlineMaxDays: e.SPECS_COLLAB_OFFLINE_MAX_DAYS,
+    groupCommitMs: 50,
+    roomUnloadMs: 60_000,
+    bufferMaxMs: 60_000,
+    ticketTtlSeconds: 60,
+    compactAfterUpdates: 500,
+    compactAfterBytes: 1_048_576,
+  }
+
   const metricsToken = e.PLATFORM_METRICS_TOKEN ?? null
   const operatorToken = e.PLATFORM_OPERATOR_TOKEN ?? null
   const strict = e.NEXGILE_ENV === 'staging' || e.NEXGILE_ENV === 'production'
@@ -949,6 +1026,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       maxDocumentBytes: e.SPECS_MAX_DOCUMENT_BYTES,
       maxTitleChars: e.SPECS_MAX_TITLE_CHARS,
     },
+    specsCollab,
   }
 }
 
@@ -1023,6 +1101,16 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     specs_max_documents_per_project: config.specs.maxDocumentsPerProject,
     specs_max_document_bytes: config.specs.maxDocumentBytes,
     specs_max_title_chars: config.specs.maxTitleChars,
+    specs_collab_allowed_origins: [...config.specsCollab.allowedOrigins],
+    specs_collab_max_message_bytes: config.specsCollab.maxMessageBytes,
+    specs_collab_max_state_bytes: config.specsCollab.maxStateBytes,
+    specs_collab_max_connections_per_document: config.specsCollab.maxConnectionsPerDocument,
+    specs_collab_max_connections_per_person: config.specsCollab.maxConnectionsPerPerson,
+    specs_collab_messages_per_second: config.specsCollab.messagesPerSecond,
+    specs_collab_messages_burst: config.specsCollab.messagesBurst,
+    specs_collab_idle_close_seconds: config.specsCollab.idleCloseSeconds,
+    specs_collab_max_buffered_bytes: config.specsCollab.maxBufferedBytes,
+    specs_collab_offline_max_days: config.specsCollab.offlineMaxDays,
     runner_otlp_endpoint_set: config.runners.otlpEndpoint !== null,
     runner_egress_private_allow: config.runners.egressPrivateAllow,
     ...(config.runners.provider === 'docker'

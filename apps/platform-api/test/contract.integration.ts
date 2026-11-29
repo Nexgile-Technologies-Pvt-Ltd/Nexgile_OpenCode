@@ -88,6 +88,7 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'git.callback': 'redirect route: test/github-install.integration.ts',
   'audit.export': 'stream route: test/audit-api.integration.ts (client.download)',
   'specs.document.markdown': 'stream route: src/specs/__tests__/api.integration.ts (Content-Type, ETag, the text byte for byte)',
+  'specs.collab.socket': 'WebSocket route: src/specs/collab/__tests__/collab.integration.ts (upgrade, refusals, sync)',
 }
 
 /** One call per route, with the input it needs. Later endpoint issues add a fixture for each route they add. */
@@ -450,6 +451,14 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const out = await s.c.call('specs.activity.list', { params: { orgId: s.orgId, projectId: s.projectId }, query: { limit: 50 } })
     expect(out.items.map((e) => e.verb)).toContain('specs.project.created')
     return out
+  },
+  // SPC-02
+  'specs.collab.ticket': async () => {
+    const s = await specsScene()
+    const t = await s.c.call('specs.collab.ticket', { params: { orgId: s.orgId, documentId: s.spec.documents[0]?.id as string } })
+    expect(t).toMatchObject({ access: 'write', offlineMaxDays: 14 })
+    expect(t.url).toEndWith(`/api/v1/orgs/${s.orgId}/collab`)
+    return t
   },
 }
 

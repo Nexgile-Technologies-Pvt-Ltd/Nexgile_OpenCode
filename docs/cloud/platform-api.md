@@ -143,6 +143,16 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `SPECS_MAX_DOCUMENTS_PER_PROJECT` | `1000` | 1–1000000 documents of one project's live specs (`details.limit: 'documents_per_project'`) |
 | `SPECS_MAX_DOCUMENT_BYTES` | `524288` | 1024–524288 bytes of one document's Markdown (UTF-8; `details.limit: 'document_bytes'`) |
 | `SPECS_MAX_TITLE_CHARS` | `200` | 1–200 characters of a spec title (`details.limit: 'title_chars'`). Each refusal counts in `specs_limit_reached_total{limit}` and logs `specs.limit_reached` |
+| `SPECS_COLLAB_ALLOWED_ORIGINS` | `PLATFORM_ALLOWED_ORIGINS` | Comma-separated origins the collaboration socket (SPC-02) accepts in `Origin`; any other closes it with 4401 |
+| `SPECS_COLLAB_MAX_MESSAGE_BYTES` | `1048576` | Largest socket message; a larger one closes with 4413 |
+| `SPECS_COLLAB_MAX_STATE_BYTES` | `8388608` | Largest CRDT state of one document; an update past it closes with 4413 |
+| `SPECS_COLLAB_MAX_CONNECTIONS_PER_DOCUMENT` | `100` | Open sockets of one document on one instance; the next upgrade answers a plain 429 `limit_reached` (`details.limit: 'connections_per_document'`) |
+| `SPECS_COLLAB_MAX_CONNECTIONS_PER_PERSON` | `20` | Open sockets of one person on one instance (`details.limit: 'connections_per_person'`) |
+| `SPECS_COLLAB_MESSAGES_PER_SECOND` | `60` | Messages one socket may send each second, refilled continuously; past the burst it closes with 4429 |
+| `SPECS_COLLAB_MESSAGES_BURST` | `200` | The burst of that rate |
+| `SPECS_COLLAB_IDLE_CLOSE_SECONDS` | `1800` | A socket with no message from its client for this long closes with 4408 |
+| `SPECS_COLLAB_MAX_BUFFERED_BYTES` | `16777216` | Updates one instance holds while the database cannot be written; past it (or 60 s) the rooms close with 4503 and the clients send their edits again |
+| `SPECS_COLLAB_OFFLINE_MAX_DAYS` | `14` | Offline edits older than this wait for the person to send or discard them (the ticket's `offlineMaxDays`) |
 
 Secrets can come from files: `PLATFORM_METRICS_TOKEN_FILE`, `PLATFORM_OPERATOR_TOKEN_FILE`, `DATABASE_URL_FILE`,
 `DATABASE_SYSTEM_URL_FILE`, `PLATFORM_OIDC_CLIENT_SECRET_FILE`, `PLATFORM_MASTER_KEY_FILE`,

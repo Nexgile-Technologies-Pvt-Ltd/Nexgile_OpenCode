@@ -24,7 +24,8 @@ const PROJECT = '01a2273d-97a2-7000-9e62-0000000000a1'
 
 describe('specs routes', () => {
   test('22 routes, ids specs.<area>.<verb>, all organisation routes of a session', () => {
-    const specs = Object.values(ROUTES).filter((r) => r.id.startsWith('specs.'))
+    // SPC-01's routes; later SPC issues add theirs in their own schema files (specs-collab.ts: SPC-02)
+    const specs = Object.values(ROUTES).filter((r) => r.id.startsWith('specs.') && !r.id.startsWith('specs.collab.'))
     expect(specs).toHaveLength(22)
     for (const r of specs) {
       expect({ id: r.id, scope: r.scope, auth: r.auth, org: r.path.startsWith('/api/v1/orgs/:orgId/') }).toEqual({ id: r.id, scope: 'org', auth: 'session', org: true })

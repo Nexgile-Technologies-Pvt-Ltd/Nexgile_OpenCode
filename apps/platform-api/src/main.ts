@@ -45,9 +45,11 @@ import { registerRunnerHooks } from './modules/runners/hooks.ts'
 import { registerRunnerJobs } from './modules/runners/jobs.ts'
 import { registerSpecsResolvers } from './specs/authz.ts'
 import { registerSpecsJobs } from './specs/jobs.ts'
+import { registerCollabJobs } from './specs/collab/jobs.ts'
+import { startCollab } from './specs/collab/index.ts'
 import { createLogger, type Logger } from './observability/logger.ts'
 import { createHttpMetrics } from './observability/metrics.ts'
-import { defaultWebSocketRoutes, startServers, type RunningServers } from './server.ts'
+import { defaultWebSocketRoutes, startServers, WebSocketRouteRegistry, type RunningServers } from './server.ts'
 
 export interface StartedPlatform {
   config: PlatformConfig
@@ -157,7 +159,17 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   const split = splitByListener(routes)
   const publicApp = createPublicApp(deps, split.public, pick(split.public))
   const internalApp = createInternalApp(deps, split.internal, pick(split.internal))
-  const servers = startServers({ deps, publicApp, internalApp, webSockets: defaultWebSocketRoutes })
+  // This instance's WebSocket routes: the process-wide ones and SPC-02's collaboration socket on the api role.
+  const webSockets = new WebSocketRouteRegistry()
+  for (const kind of defaultWebSocketRoutes.kinds) {
+    const route = defaultWebSocketRoutes.byKind(kind)
+    if (route) webSockets.register(route)
+  }
+  if (config.roles.has('api')) {
+    const collab = await startCollab({ db, config: config.specsCollab, logger, authenticator: deps.authenticator, metrics, now: deps.now, webSockets })
+    deps.lifecycle.onShutdown('specs.collab', () => collab.close())
+  }
+  const servers = startServers({ deps, publicApp, internalApp, webSockets })
 
   let worker: WorkerHandle | null = null
   if (config.roles.has('worker')) {
@@ -169,6 +181,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerRunnerJobs(registry, { runners: deps.runners, keys: deps.keys, auditSink: deps.auditSink })
     // SPC-01: the onSpecsActivity subscribers' jobs and the daily purge of deleted specs and archived projects
     registerSpecsJobs(registry)
+    // SPC-02: the hourly clean-up of collaboration tickets
+    registerCollabJobs(registry)
     worker = startWorker({ logger, lifecycle: deps.lifecycle, db, jobs: config.jobs, registry, metrics: metrics.registry })
   }
 

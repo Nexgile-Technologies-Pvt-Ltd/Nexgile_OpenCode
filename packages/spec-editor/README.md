@@ -23,6 +23,7 @@ sources and builds the package for the browser).
 | `isSafeHref(href)`, `isSafeImageSrc(src)` | `links.ts` | The one rule for links and images: links open only for `http:`, `https:`, `mailto:` and relative references; images load only from `https:` and this project's attachments (SPC-17) |
 | `readSpecTasks(doc)`; `setTaskState`, `setTaskMeta`, `insertTask`, `removeTask` | `tasks.ts` | The tasks of a document's task lists as both `tasks.md` readers read them, and the edits that change one task (SPC-10, SPC-13); see [Tasks](#tasks) |
 | `yjsAdapter`, `SPEC_COLLAB_FIELD`, `SpecAnchor` | `collab/adapter.ts` | A spec document as a Yjs document: Markdown in and out, server-side edits, comment anchors and the check of incoming updates (SPC-02 to SPC-05, SPC-10, SPC-13); see [Collaboration](#collaboration-the-d5-adapter) |
+| `createCollabProvider(opts)`, `clearOfflineCopies(userId)` | `collab/provider.ts` | The browser side of live co-editing: a Yjs document on platform-api's collaboration socket, with reconnects, an offline copy in IndexedDB and a status for the editor (SPC-02, SPC-03); see [Live co-editing](#live-co-editing-the-provider) |
 | `N`, `NODE_ATTRS`, `MARK_ATTRS`, `SOURCE_ATTRS` | `nodes.ts` | Node and mark names and their attributes: one table the schema, the codec and the hashes read |
 
 Document kinds: `requirements`, `bugfix`, `design`, `tasks`, `steering`, `product`, `system_design`.
@@ -228,6 +229,36 @@ checked by its content only, and an attribute of an existing element against the
 node declares. The order and number of children (front matter after a block, a list item without
 its first paragraph) cannot be read from an update: reading the document refuses them
 (`toMarkdown` throws `SpecSerializeError`), as each browser's `enableContentCheck` does.
+
+## Live co-editing (the provider)
+
+`createCollabProvider({ documentId, doc, getTicket, kind, offline, onStatus, onDocReplaced })`
+connects a `Y.Doc` to `GET /api/v1/orgs/:orgId/collab` of platform-api (SPC-02). Every connection
+asks `getTicket()` for a new single-use ticket (`POST …/documents/:documentId/collab-ticket`), and
+reconnects back off from 1 s to 30 s with jitter (`backoffDelay`). The socket speaks the
+`y-protocols` sync and awareness messages, framed as `SPECS_COLLAB_MESSAGE` of
+`@nexgile/platform-client` says; `provider.awareness` holds the cursors (the server sets each
+person's `user`).
+
+| Status | When | What the provider does |
+|---|---|---|
+| `connecting`, `connected` | A ticket is asked for, then the socket is open | Sends its state vector |
+| `synced` | The server's copy arrived and the connection may write | Sends each local edit at once |
+| `read-only` | The ticket or the server says `read-only` (role, lock, `feature_disabled`) | Sends nothing; the editor turns read-only |
+| `offline` | The socket closed or the ticket request failed | Keeps edits in the document and in IndexedDB; `pendingUpdates()` counts them ("Not saved yet") |
+| `signed-out` | The ticket request answered 401 | Keeps the offline copy; once the same person signs in, the next attempt sends it |
+| `denied` | Close 4403 or 4404, or the ticket request answered 403 or 404 | Deletes the document's offline copy; no reconnect |
+| `too-large` | Close 4413 | No reconnect |
+| `offline-stale` | The oldest unsent edit is older than the ticket's `offlineMaxDays` (14) | Waits for `sendStale()` or `discardStale()` |
+
+Rights lost with edits unsent (`read-only` while `pendingUpdates() > 0`, or close 4409 after the
+document was approved): `unsentText()` keeps the Markdown of the local document as the person last
+saw it, the provider drops its local state and offline copy, starts again from the server's copy
+on a new `Y.Doc` (`doc()`, `onDocReplaced`) and stops resending. The offline copy is the IndexedDB
+database `nexgile-spec-<userId>-<documentId>` (`y-indexeddb`); `clearOfflineCopies(userId)` deletes
+a person's copies on sign-out (SPC-03). `createSocket` lets a headless client (the load and soak
+scripts, tests) pass a WebSocket that sends a cookie and an `Origin`. `collab/provider.ts` is the
+second file of this package that imports the CRDT packages (`imports.test.ts`).
 
 ## Limits
 

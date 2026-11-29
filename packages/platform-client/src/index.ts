@@ -10,6 +10,7 @@
  * - GitHub App installations and repositories (`GIT_ROUTES`, `REPOSITORY_ROUTES`, `GIT_INSTALL_ERRORS`, PLT-05);
  * - workspaces and their states (`WORKSPACE_ROUTES`, `WORKSPACE_STATES`, `isTimeZone`, PLT-07);
  * - spec projects, members, repositories, specs, documents and activity (`SPECS_ROUTES`, `SPECS_ROLES`, SPC-01).
+ * - co-editing tickets and the collaboration socket (`SPECS_COLLAB_ROUTES`, SPC-02).
  * The runner's internal API lives in the `@nexgile/platform-client/internal` subpath.
  */
 export * from './client.ts'
@@ -34,4 +35,5 @@ export * from './schemas/repositories.ts'
 export * from './schemas/roles.ts'
 export * from './schemas/secrets.ts'
 export * from './schemas/specs.ts'
+export * from './schemas/specs-collab.ts'
 export * from './schemas/workspaces.ts'
