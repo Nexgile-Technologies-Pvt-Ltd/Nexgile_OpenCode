@@ -12,6 +12,7 @@ Runner hosts, workspace volumes and the runner egress path are OPS-11; deploy pi
 | M2 | Provider folders, `envs/ops` and `envs/staging` base (the database role bootstrap below is ready) | Waits on the D2 decision ([ADR 0002](../../docs/adr/0002-runner-hosting.md): cloud provider and region) and Aryan's accounts |
 | M3 | `api-service` and `cdn-static-site` applied on staging | Waits on M2, PLT-01's image and WEB-01's build |
 | M4 | `envs/production`, `ci-access`, budgets, `docs/cloud/infrastructure.md` | Waits on M3 |
+| OPS-11 M1 | The `runner-hosts` contract and the runner subnets of `network` ([runner-hosting.md](../../docs/cloud/runner-hosting.md)) | Done; its provider folder waits on D2 like the others |
 
 ## Layout
 
@@ -38,7 +39,7 @@ infra/tofu/
 
 | Module | Inputs (OPS-02 step 2) | Outputs | Rules the contract enforces |
 |---|---|---|---|
-| `network` | `env`, `cidr`, `zones` | `network_id`, `private_subnet_ids`, `public_subnet_ids`, `nat_egress_ips`, subnet ranges | Private /16 to /20 range; two to six zones; private and public subnets never overlap |
+| `network` | `env`, `cidr`, `zones` | `network_id`, `private_subnet_ids`, `public_subnet_ids`, `runner_subnet_ids`, `nat_egress_ips`, subnet ranges | Private /16 to /20 range; two to six zones; private, public and runner subnets (OPS-11) never overlap |
 | `postgres` | `env`, `engine_version`, `instance_size`, `storage_gb`, `ha`, `pitr_enabled`, `kms_key_id`, `subnet_ids`, `allowed_from` | `endpoint`, `port`, `admin_secret_ref`, `ca_bundle` | PostgreSQL 16 only; point-in-time recovery always on; standby and deletion protection required in production; no public address; never open to `0.0.0.0/0` |
 | `object-storage` | `buckets` (`versioning`, `lifecycle`, `cors`, `kms_key_id`, `public = false`) | `bucket_names`, `bucket_settings`, `endpoint`, `public_endpoint`, `platform_api_identity` | No public bucket; every bucket encrypted; PLT-17 step 10: `objects` versioned with 35 days of old versions and `PUT` only from browsers, `exports` unversioned, 8-day expiry, `PUT` and `GET`; https origins only |
 | `kms` | `purposes` | `key_ids`, `key_aliases` | Keys for `data`, `workspace-secrets` and `backups`; rotation always on |
@@ -48,6 +49,7 @@ infra/tofu/
 | `secrets` | `names` | `secret_refs`, `secret_paths` | Names only, never values; no wildcard reader |
 | `api-service` | `image`, `cpu`, `memory_mb`, `min_instances`, `max_instances`, `health_path`, `env_vars`, `secret_refs`, `lb_idle_timeout_seconds`, `internal_port`, `internal_allowed_subnet_ids` | `public_url`, `internal_address`, `service_identity`, `environment`, `secret_mounts` | Image pinned by digest; two instances in production; secrets only as references (mounted as `<NAME>_FILE`), and a secret-looking name or value in `env_vars` is refused; the internal listener is never open to the internet |
 | `budgets` | `monthly_budget_usd`, `actual_thresholds`, `forecast_thresholds`, `alert_recipients` | `alerts` | The budget is required (no default); alerts at 50, 80 and 100 percent of actual and 100 percent of forecast |
+| `runner-hosts` (OPS-11) | `subnet_ids`, `subnet_cidrs`, `host_size`, `min_hosts`, `max_hosts`, `runtime`, `warm_pool`, `resource_classes`, `volume_default_gb`, `volume_max_gb`, `kms_key_id`, `image_repository`, `ingress_identities`, `platform_internal`, `otlp_collector`, `egress`, `denied_cidrs`, `metadata_hosts`, `internal_dns_zones` | `host_pool_id`, `runtime_class_name`, `runner_identity`, `volume_storage_class`, `egress_ips`, `network_rules`, `runner_settings`, `volume_policy` | A sandboxed runtime or microVM, never a plain container, with user namespaces; two hosts and two zones in production; PLT-07's resource classes (a test keeps them equal); volumes encrypted, 10 GB default and at most 50 GB; only platform-api reaches a runner; a runner reaches only the egress gateway, the internal listener and the collector; link-local, metadata, the private subnets, other runners and port 25 always denied ([runner-hosting.md](../../docs/cloud/runner-hosting.md)) |
 | `ci-access` | `repository`, `github_environment` | `deploy_role_id`, `oidc_issuer`, `oidc_subject` | GitHub Actions OIDC, no stored keys; the role trusts exactly `repo:<owner>/<name>:environment:<env>`, so a staging job can never get the production role |
 
 Every module also takes `env` and `tags`: `tags` must set `nexgile:owner` and `nexgile:cost-center`, and the module adds `nexgile:env` and `nexgile:service` (OPS-02 step 10).

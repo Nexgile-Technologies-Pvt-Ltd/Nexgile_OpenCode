@@ -48,6 +48,17 @@ variable "api" {
   })
 }
 
+variable "runner_hosts" {
+  description = "Runner host pool (OPS-11 step 3; sizes Proposed until OPS-08 measures them)."
+  type = object({
+    host_size = string
+    min_hosts = number
+    max_hosts = number
+    warm_pool = number
+    isolation = string
+  })
+}
+
 variable "monthly_budget_usd" {
   description = "Monthly budget set by Aryan."
   type        = number
