@@ -35,7 +35,7 @@
     "server:dev": "bun run server:build:subprocess && NEXGILE_DEBUG=true NEXGILE_BUNDLED_ASSETS_ROOT=$PWD/packages/agent-resources bun run packages/server/src/index.ts",
     "typecheck:electron": "cd apps/electron && bun run typecheck",
     "typecheck:app-ui": "cd packages/app-ui && bun run typecheck",
-    "typecheck:platform": "cd apps/web && bun run typecheck && cd ../cloud-runner && bun run typecheck && cd ../platform-api && bun run typecheck && cd ../../packages/browser-host && bun run typecheck && cd ../platform-client && bun run typecheck && cd ../db && bun run typecheck && cd ../spec-model && bun run typecheck",
+    "typecheck:platform": "cd apps/web && bun run typecheck && cd ../cloud-runner && bun run typecheck && cd ../platform-api && bun run typecheck && cd ../../packages/browser-host && bun run typecheck && cd ../platform-client && bun run typecheck && cd ../db && bun run typecheck && cd ../spec-model && bun run typecheck && cd ../agent-resources && bun run typecheck",
     "typecheck:e2e": "tsc --noEmit -p apps/electron/e2e/tsconfig.json",
     "typecheck:pages-worker": "bun scripts/typecheck-pages-worker.ts",
     "test:shared:llm-connections": "cd packages/shared && bun test tests/llm-connections.test.ts",
