@@ -14,6 +14,7 @@ import { MEMBER_ROUTES } from './schemas/members.ts'
 import { ORG_ROUTES } from './schemas/orgs.ts'
 import { REPOSITORY_ROUTES } from './schemas/repositories.ts'
 import { SECRET_ROUTES } from './schemas/secrets.ts'
+import { WORKSPACE_ROUTES } from './schemas/workspaces.ts'
 
 export const ROUTES = {
   ...HEALTH_ROUTES,
@@ -28,6 +29,7 @@ export const ROUTES = {
   ...ACTIVITY_ROUTES,
   ...GIT_ROUTES,
   ...REPOSITORY_ROUTES,
+  ...WORKSPACE_ROUTES,
 } as const
 
 export type Routes = typeof ROUTES

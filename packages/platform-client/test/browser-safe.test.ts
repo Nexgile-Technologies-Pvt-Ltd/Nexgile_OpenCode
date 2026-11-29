@@ -7,6 +7,11 @@
  * budget of 80 KB / 25 KB, so the whole bundle is held to its measured size plus 10% (measured at PLT-13 with Bun
  * 1.3.10 and Zod 4.3.5: 287,458 bytes minified, 68,039 gzip), and the package's own code (built with `zod` external,
  * 18,020 / 7,146 at PLT-13) to the plan's 80 KB / 25 KB.
+ *
+ * PLT-07: every endpoint issue adds routes, so "measured plus 10%" of the whole bundle ran out (314,585 / 74,957 with
+ * the workspace routes) while the package's own code stayed well inside its budget (45,433 / 14,366). The whole
+ * bundle is now held to Zod's share as measured then (269,152 minified, 60,591 gzip: the whole bundle less the own
+ * code) plus the own-code budget, so the own-code budget is the one that limits route growth.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -22,8 +27,8 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const BUNDLE_BUDGET = { minifiedBytes: 316_204, gzipBytes: 74_843 } as const
 export const OWN_CODE_BUDGET = { minifiedBytes: 80 * 1024, gzipBytes: 25 * 1024 } as const
+export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {
   file: string

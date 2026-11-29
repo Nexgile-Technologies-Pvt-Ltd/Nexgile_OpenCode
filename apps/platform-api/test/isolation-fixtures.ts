@@ -108,6 +108,26 @@ async function aInstallAttempt(ctx: TwoOrgContext): Promise<string> {
   return state
 }
 
+/**
+ * A stopped workspace of A owned by A's owner, with one repository of A (rows written directly, as the create route
+ * and the reconciler would), so B's calls name A's workspace id, name and repository.
+ */
+async function aWorkspace(ctx: TwoOrgContext): Promise<{ id: string; name: string; repoId: string; fullName: string }> {
+  const inst = await aInstallation(ctx)
+  const id = Bun.randomUUIDv7()
+  const name = `a-secret-workspace-${++n}`
+  const now = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`
+    insert into workspaces (id, org_id, name, owner_user_id, kind, desired_state, state, state_changed_at, provider, created_at)
+    values (${id}, ${ctx.orgA.id}, ${name}, ${ctx.members.A.owner.userId}, 'interactive', 'stopped', 'stopped', ${now}, 'fake', ${now})`
+  await ctx.world.t.admin`insert into workspace_repositories (workspace_id, org_id, repository_id, position) values (${id}, ${ctx.orgA.id}, ${inst.repoId}, 0)`
+  await ctx.world.t.admin`insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at) values (${id}, ${ctx.orgA.id}, ${ctx.members.A.owner.userId}, 'owner', ${ctx.members.A.owner.userId}, ${now})`
+  await ctx.world.t.admin`
+    insert into workspace_events (id, org_id, workspace_id, at, from_state, to_state, reason, actor_type, actor_id)
+    values (${Bun.randomUUIDv7()}, ${ctx.orgA.id}, ${id}, ${now}, 'stopping', 'stopped', 'api_stop', 'system', 'runner.reconcile')`
+  return { id, name, repoId: inst.repoId, fullName: inst.fullName }
+}
+
 const A = (ctx: TwoOrgContext) => ctx.orgA.id
 const B = (ctx: TwoOrgContext) => ctx.orgB.id
 
@@ -292,6 +312,58 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       const sec = await aSecret(ctx, 'workspace')
       const ws = sec.workspaceId as string
       return { input: { params: { orgId: A(ctx), workspaceId: ws, name: sec.name } }, ids: [sec.id, sec.name, ws], mixed: { params: { orgId: B(ctx), workspaceId: ws, name: sec.name } } }
+    },
+  },
+
+  'workspaces.create': {
+    setup: async (ctx) => {
+      const inst = await aInstallation(ctx)
+      const body = { name: `intruder-${++n}`, repositoryIds: [inst.repoId] }
+      return { input: { params: { orgId: A(ctx) }, body }, ids: [inst.repoId, inst.fullName], mixed: { params: { orgId: B(ctx) }, body } }
+    },
+  },
+  'workspaces.list': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      return { input: { params: { orgId: A(ctx) }, query: { limit: '100' } }, ids: [ws.id, ws.name, ws.repoId] }
+    },
+  },
+  'workspaces.get': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id } }, ids: [ws.id, ws.name, ws.repoId, ws.fullName], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
+    },
+  },
+  'workspaces.update': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      const body = { name: 'renamed-by-b', idleStopMinutes: 240 }
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body } }
+    },
+  },
+  'workspaces.start': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id } }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
+    },
+  },
+  'workspaces.stop': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id } }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
+    },
+  },
+  'workspaces.delete': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      const body = { confirmName: ws.name }
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body } }
+    },
+  },
+  'workspaces.events.list': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, query: { limit: '100' } }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
     },
   },
 }

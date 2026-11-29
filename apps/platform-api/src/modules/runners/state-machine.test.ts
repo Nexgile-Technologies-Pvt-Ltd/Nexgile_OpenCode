@@ -1,0 +1,104 @@
+/** PLT-07 step 6: every allowed and refused transition of the workspace state machine, and what the reconciler does next. */
+import { describe, expect, test } from 'bun:test'
+import { WORKSPACE_DESIRED_STATES, WORKSPACE_STATES, type WorkspaceState } from '@nexgile/platform-client'
+import { assertTransition, canTransition, countsAsRunning, InvalidTransitionError, nextStep, TRANSITIONS } from './lifecycle.ts'
+
+const ALLOWED: Record<WorkspaceState, WorkspaceState[]> = {
+  pending: ['provisioning', 'stopped', 'failed', 'deleting'],
+  provisioning: ['starting', 'failed', 'deleting'],
+  starting: ['running', 'stopping', 'failed', 'deleting'],
+  running: ['stopping', 'starting', 'failed', 'deleting'],
+  stopping: ['stopped', 'deleting'],
+  stopped: ['starting', 'deleting'],
+  failed: ['starting', 'stopped', 'deleting'],
+  deleting: ['deleted'],
+  deleted: [],
+}
+
+describe('workspace state machine', () => {
+  test('the table names every state and only known states', () => {
+    expect(Object.keys(TRANSITIONS).sort()).toEqual([...WORKSPACE_STATES].sort())
+    for (const to of Object.values(TRANSITIONS).flat()) expect(WORKSPACE_STATES).toContain(to)
+  })
+
+  for (const from of WORKSPACE_STATES) {
+    for (const to of WORKSPACE_STATES) {
+      const allowed = ALLOWED[from].includes(to)
+      test(`${from} → ${to} is ${allowed ? 'allowed' : 'refused'}`, () => {
+        expect(canTransition(from, to)).toBe(allowed)
+        if (allowed) expect(() => assertTransition(from, to)).not.toThrow()
+        else expect(() => assertTransition(from, to)).toThrow(InvalidTransitionError)
+      })
+    }
+  }
+
+  test('deleted is final, and every other state can be deleted', () => {
+    expect(TRANSITIONS.deleted).toEqual([])
+    for (const s of WORKSPACE_STATES) if (s !== 'deleted' && s !== 'deleting') expect(canTransition(s, 'deleting')).toBe(true)
+  })
+
+  test('a refused transition names both states', () => {
+    expect(() => assertTransition('stopped', 'running')).toThrow('workspace state cannot go from stopped to running')
+  })
+})
+
+describe('nextStep: what the reconciler does with a state and a desired state', () => {
+  const cases: Array<[WorkspaceState, (typeof WORKSPACE_DESIRED_STATES)[number], ReturnType<typeof nextStep>]> = [
+    ['pending', 'running', { kind: 'transition', to: 'provisioning' }],
+    ['pending', 'stopped', { kind: 'transition', to: 'stopped' }],
+    ['pending', 'deleted', { kind: 'transition', to: 'deleting' }],
+    ['provisioning', 'running', { kind: 'drive' }],
+    ['provisioning', 'stopped', { kind: 'drive' }],
+    ['provisioning', 'deleted', { kind: 'transition', to: 'deleting' }],
+    ['starting', 'running', { kind: 'drive' }],
+    ['starting', 'stopped', { kind: 'transition', to: 'stopping' }],
+    ['starting', 'deleted', { kind: 'transition', to: 'deleting' }],
+    ['running', 'running', { kind: 'drive' }],
+    ['running', 'stopped', { kind: 'transition', to: 'stopping' }],
+    ['running', 'deleted', { kind: 'transition', to: 'deleting' }],
+    ['stopping', 'stopped', { kind: 'drive' }],
+    ['stopping', 'running', { kind: 'drive' }],
+    ['stopping', 'deleted', { kind: 'transition', to: 'deleting' }],
+    ['stopped', 'stopped', { kind: 'none' }],
+    ['stopped', 'running', { kind: 'transition', to: 'starting' }],
+    ['stopped', 'deleted', { kind: 'transition', to: 'deleting' }],
+    ['failed', 'stopped', { kind: 'none' }],
+    ['failed', 'running', { kind: 'transition', to: 'starting' }],
+    ['failed', 'deleted', { kind: 'transition', to: 'deleting' }],
+    ['deleting', 'deleted', { kind: 'drive' }],
+    ['deleted', 'deleted', { kind: 'none' }],
+    ['deleted', 'running', { kind: 'none' }],
+  ]
+  for (const [state, desired, step] of cases) {
+    test(`${state} wanting ${desired}: ${step.kind}${step.kind === 'transition' ? ` to ${step.to}` : ''}`, () => {
+      expect(nextStep(state, desired)).toEqual(step)
+      if (step.kind === 'transition') expect(canTransition(state, step.to)).toBe(true)
+    })
+  }
+
+  test('every combination has a step, and every transition step is allowed', () => {
+    for (const state of WORKSPACE_STATES) {
+      for (const desired of WORKSPACE_DESIRED_STATES) {
+        const step = nextStep(state, desired)
+        if (step.kind === 'transition') expect([state, desired, canTransition(state, step.to)]).toEqual([state, desired, true])
+      }
+    }
+  })
+})
+
+describe('countsAsRunning: the concurrent-runner limit', () => {
+  test('a workspace counts while it runs, is about to run, or is still stopping', () => {
+    expect(countsAsRunning('running', 'running')).toBe(true)
+    expect(countsAsRunning('pending', 'running')).toBe(true)
+    expect(countsAsRunning('starting', 'running')).toBe(true)
+    expect(countsAsRunning('stopped', 'running')).toBe(true)
+    expect(countsAsRunning('stopping', 'stopped')).toBe(true)
+  })
+  test('stopped, failed and deleted workspaces do not count', () => {
+    expect(countsAsRunning('stopped', 'stopped')).toBe(false)
+    expect(countsAsRunning('failed', 'stopped')).toBe(false)
+    expect(countsAsRunning('failed', 'running')).toBe(false)
+    expect(countsAsRunning('running', 'deleted')).toBe(false)
+    expect(countsAsRunning('deleting', 'deleted')).toBe(false)
+  })
+})

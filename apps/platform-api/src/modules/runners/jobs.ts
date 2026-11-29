@@ -1,0 +1,92 @@
+/**
+ * The runner jobs of the worker role (PLT-07 step 6):
+ * - `runner.reconcile_all`, every RUNNER_RECONCILE_INTERVAL_SECONDS: one reconciler pass over every workspace that
+ *   needs it (logs `runner_reconcile_pass` with the count and duration);
+ * - `runner.reconcile` (payload `{ workspace_id }`), queued by the API and `ensureRunning`: one workspace, driven
+ *   until it settles or 30 s passed;
+ * - `runner.volume_delete` (payload `{ workspace_id }`), WORKSPACE_VOLUME_RETENTION_DAYS after a delete: the volume,
+ *   then PLT-09's `deleteWorkspaceSecrets` (the workspace's own secrets and protector keys), with an audit row.
+ * Without a provider (staging or production with RUNNER_PROVIDER unset) none of them is registered.
+ */
+import type { AuditSink } from '../../audit/sink.ts'
+import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
+import type { KeyServices } from '../keys/index.ts'
+import type { RunnerServices } from './index.ts'
+import { RECONCILE_ALL_JOB, RECONCILE_JOB, RECONCILER_ACTOR, VOLUME_DELETE_JOB } from './reconciler.ts'
+
+const SAMPLE_ID = '01934f5e-7a1b-7c3d-8e9f-00000000000b'
+
+export interface RunnerJobDeps {
+  runners: RunnerServices
+  keys: Pick<KeyServices, 'deleteWorkspaceSecrets'>
+  auditSink: AuditSink
+}
+
+/** Deletes a deleted workspace's volume, then its own secrets and keys (idempotent: every step may run again). */
+export async function deleteWorkspaceVolume(deps: RunnerJobDeps, orgId: string, workspaceId: string, ctx: Pick<JobContext, 'db' | 'log'>): Promise<'deleted' | 'not_deleted'> {
+  const { provider } = deps.runners.require()
+  const ws = await ctx.db.withOrg(orgId, (tx) => tx.named('runners.volume_workspace')<{ state: string; volume_ref: string | null }>`select state, volume_ref from workspaces where id = ${workspaceId}`, { name: 'runners.volume_workspace' })
+  const row = ws[0]
+  // A workspace restored by an operator within the retention time keeps its volume.
+  if (!row || row.state !== 'deleted') return 'not_deleted'
+  if (row.volume_ref) await provider.deleteVolume(row.volume_ref)
+  const removed = await deps.keys.deleteWorkspaceSecrets(orgId, workspaceId)
+  await ctx.db.withOrg(
+    orgId,
+    async (tx) => {
+      await tx.named('runners.volume_forget')`update workspaces set volume_ref = null where id = ${workspaceId}`
+      await deps.auditSink.record(
+        {
+          action: 'workspace.volume_deleted',
+          orgId,
+          actor: { type: 'system', id: VOLUME_DELETE_JOB },
+          target: { type: 'workspace', id: workspaceId },
+          outcome: 'success',
+          details: { stored_values_deleted: removed.secrets, protector_versions_deleted: removed.keys },
+        },
+        tx,
+      )
+    },
+    { name: 'runners.volume_deleted' },
+  )
+  ctx.log.info("A deleted workspace's volume, secrets and keys were deleted", { event: 'workspace_volume_deleted', org_id: orgId, workspace_id: workspaceId, secrets_deleted: removed.secrets, keys_deleted: removed.keys })
+  return 'deleted'
+}
+
+export function registerRunnerJobs(registry: JobRegistry, deps: RunnerJobDeps): void {
+  const { runners } = deps
+  if (!runners.reconciler) return
+  if (!registry.has(RECONCILE_ALL_JOB)) {
+    registry.register(RECONCILE_ALL_JOB, {
+      samplePayload: {},
+      schedule: { everySeconds: runners.config.reconcileIntervalSeconds },
+      maxAttempts: 1,
+      async handler(_payload, ctx) {
+        const result = await runners.require().reconciler.pass()
+        ctx.log.info('Reconciler pass done', { event: 'runner_reconcile_pass', workspaces: result.workspaces, duration_ms: Math.round(result.ms), ...result.results, actor: RECONCILER_ACTOR.id })
+      },
+    })
+  }
+  if (!registry.has(RECONCILE_JOB)) {
+    registry.register(RECONCILE_JOB, {
+      samplePayload: { workspace_id: SAMPLE_ID },
+      maxAttempts: 3,
+      async handler(payload, ctx) {
+        const workspaceId = typeof payload.workspace_id === 'string' ? payload.workspace_id : null
+        if (!workspaceId || !ctx.orgId) throw new Error(`${RECONCILE_JOB} needs an organisation and payload.workspace_id`)
+        await runners.require().reconciler.reconcileUntilSettled(ctx.orgId, workspaceId, { signal: ctx.signal })
+      },
+    })
+  }
+  if (!registry.has(VOLUME_DELETE_JOB)) {
+    registry.register(VOLUME_DELETE_JOB, {
+      samplePayload: { workspace_id: SAMPLE_ID },
+      maxAttempts: 8,
+      async handler(payload, ctx) {
+        const workspaceId = typeof payload.workspace_id === 'string' ? payload.workspace_id : null
+        if (!workspaceId || !ctx.orgId) throw new Error(`${VOLUME_DELETE_JOB} needs an organisation and payload.workspace_id`)
+        await deleteWorkspaceVolume(deps, ctx.orgId, workspaceId, ctx)
+      },
+    })
+  }
+}

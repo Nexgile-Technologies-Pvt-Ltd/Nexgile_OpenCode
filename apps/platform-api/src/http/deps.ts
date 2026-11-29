@@ -15,6 +15,7 @@ import { createTracer, type Tracer } from '../observability/tracing.ts'
 import { identityProviderFor, type IdentityProvider } from '../modules/identity/provider.ts'
 import { createKeyServices, type KeyServices } from '../modules/keys/index.ts'
 import { createGitServices, type GitServices } from '../modules/git/index.ts'
+import { createRunnerServices, type RunnerServices } from '../modules/runners/index.ts'
 import { anonymousAuthenticator, type Authenticator } from './middleware/authenticate.ts'
 import { refuseAllCsrfVerifier, type CsrfVerifier } from './middleware/csrf.ts'
 import { MemoryIdempotencyStore, type IdempotencyStore } from './middleware/idempotency.ts'
@@ -57,12 +58,18 @@ export interface AppDeps {
    * job queue the module enqueues on.
    */
   git: GitServices
+  /**
+   * Workspaces and runners (PLT-07): the runner provider of RUNNER_PROVIDER (none in staging and production until one
+   * is set), the reconciler and `ensureRunning`.
+   */
+  runners: RunnerServices
 }
 
 export function createDeps(config: PlatformConfig, logger: Logger, overrides: Partial<AppDeps> = {}): AppDeps {
   const metrics = overrides.metrics ?? createHttpMetrics()
   const db = overrides.db ?? notConnectedDb()
   const auditSink = overrides.auditSink ?? createAuditSink({ db, env: config.env, registry: metrics.registry, logger })
+  const keys = overrides.keys ?? createKeyServices({ config, db, logger, metrics, now: overrides.now ?? Date.now, audit: auditSink })
   return {
     config,
     logger,
@@ -89,7 +96,9 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     authorizer:
       overrides.authorizer ??
       dbAuthorizer(db, { onDecision: (action, decision) => metrics.authzDecisions.inc({ action, allowed: String(decision.allow) }) }),
-    keys: overrides.keys ?? createKeyServices({ config, db, logger, metrics, now: overrides.now ?? Date.now, audit: auditSink }),
+    keys,
     git: overrides.git ?? createGitServices({ config, db, logger, metrics, auditSink, now: overrides.now ?? Date.now }),
+    // A process with the worker role also reconciles the workspaces its API changes, right away.
+    runners: overrides.runners ?? createRunnerServices({ config, db, logger, metrics, auditSink, keys, now: overrides.now ?? Date.now, inProcess: config.roles.has('worker') }),
   }
 }

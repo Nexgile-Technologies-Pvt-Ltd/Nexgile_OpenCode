@@ -99,6 +99,12 @@ The base tables:
   also has a `user_attempts` policy on `user_id = app.user_id`, because the install callback knows the person before the
   organisation and reads the attempt through `withUser`. `webhook_deliveries` is global: a delivery arrives before its
   organisation is known, so only `Db.system('webhook.route')` reaches it ([github-app.md](github-app.md)).
+- `workspaces`, `workspace_repositories`, `workspace_access`, `runner_instances` and `workspace_events` (PLT-07)
+  follow the tenant convention. `runner_instances_active_key` (unique on `workspace_id` where `stopped_at is null`)
+  keeps one active runner per workspace whatever two reconcilers do. The reconciler finds due workspaces of every
+  organisation through `Db.system('runner.reconcile')` and then works on each in its own `withOrg`.
+  `platform_settings` is global (settings of the whole platform such as `runner_image`); the request role has no grant,
+  and only `Db.system('runner.reconcile')` (reads) and `Db.system('settings.write')` reach it.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
@@ -219,7 +225,11 @@ Policy:
   windows every 5 minutes. `idempotency.cleanup` deletes `idempotency_keys` rows older than 24 hours every hour.
   `identity.cleanup` (daily) deletes sign-in attempts older than a day and sessions revoked or expired more than 30
   days ago. `keys.rotate_signing` (daily, PLT-09) rotates the signing key when the newest one is 30 days old and
-  deletes keys retired more than a day ago.
+  deletes keys retired more than a day ago. `runner.reconcile_all` (every `RUNNER_RECONCILE_INTERVAL_SECONDS`, PLT-07)
+  takes every workspace that needs a step one step further; `runner.reconcile` (one workspace) is queued by the API
+  after a change commits, with the dedupe key `runner.reconcile:<workspace id>:<epoch ms / 100>` (the key is unique
+  across all jobs ever queued, so it carries a time bucket); `runner.volume_delete` runs
+  `WORKSPACE_VOLUME_RETENTION_DAYS` after a workspace is deleted.
 
 ## Rate limits shared by instances
 
@@ -250,7 +260,8 @@ that guarantees delivery (PLT-07, PLT-12). Channels match `^[a-z][a-z0-9_]{0,62}
 Channels in use: `session_revoked` (PLT-03; payload `{ "session_id", "user_id", "reason" }`, sent by every session
 revocation when it commits; PLT-08 closes that session's gateway connections) and `org_key_rotated` (PLT-09; payload
 the organisation id, sent by `keys.ts rotate-org`; every instance drops that organisation's cached data keys, and a
-reconnect of the listener drops them all).
+reconnect of the listener drops them all), and `workspace_state` (PLT-07; payload `{ "org_id", "workspace_id",
+"state" }`, sent by every workspace state change when it commits; PLT-08 and the web app's live state listen to it).
 
 ## Timeouts and outages
 

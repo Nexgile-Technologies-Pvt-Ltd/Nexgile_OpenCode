@@ -7,7 +7,8 @@
  * - `staging` and `production` refuse settings that are only safe on a developer machine.
  *
  * Later issues add their own sections here and document them in docs/cloud/platform-api.md:
- * `GITHUB_*` (PLT-05), `RUNNER_*` (PLT-07), `OBJECT_STORAGE_*` (PLT-17).
+ * `GITHUB_*` (PLT-05), `RUNNER_*` with `PLATFORM_DEFAULT_MAX_WORKSPACES`, `PLATFORM_DEFAULT_MAX_RUNNING` and
+ * `WORKSPACE_VOLUME_RETENTION_DAYS` (PLT-07), `OBJECT_STORAGE_*` (PLT-17).
  * The database section (`DATABASE_*`, `PLATFORM_RATE_LIMIT_STORE`, `PLATFORM_JOBS_*`) is PLT-02's; the sign-in
  * section (`PLATFORM_OIDC_*`, `PLATFORM_SESSION_*`, `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS`) is PLT-03's; the keys
  * section (`PLATFORM_KEY_PROVIDER`, `PLATFORM_MASTER_KEY*`, `PLATFORM_ALLOW_LOCAL_KEYS`, `PLATFORM_DEK_CACHE_SECONDS`)
@@ -17,6 +18,9 @@ import { createPrivateKey, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { z } from 'zod'
 import { kekIdOf } from './modules/keys/kek-id.ts'
+
+/** The runner image of RUN-02 (`bun run runner:image`), used when neither the setting nor RUNNER_IMAGE names one. */
+export const DEFAULT_RUNNER_IMAGE = 'nexgile/cloud-runner:dev'
 
 /** The Nexgile account server (docs/nexgile-account.md); the cloud product has its own client there. */
 export const DEFAULT_OIDC_ISSUER = 'https://accounts.nexgile.com'
@@ -101,6 +105,40 @@ export interface PlatformConfig {
   github: GitHubConfig
   /** Platform secrets from the environment (PLT-09 `getPlatformSecret`); null when unset. Never logged. */
   platformSecrets: Readonly<Record<PlatformSecretName, string | null>>
+  /** Workspaces and their runners (PLT-07): the provider, the runner image, timings and the default limits. */
+  runners: RunnersConfig
+}
+
+/**
+ * Runner providers (PLT-07 step 3, docs/cloud/workspaces-and-runners.md). `fake` keeps runners in memory (tests, and
+ * development without Docker); the Docker provider (M2) and the production providers (D2) add their names here.
+ */
+export const RUNNER_PROVIDERS = ['fake'] as const
+export type RunnerProviderKind = (typeof RUNNER_PROVIDERS)[number]
+
+/** Workspaces and runners (PLT-07 step 5). */
+export interface RunnersConfig {
+  /**
+   * RUNNER_PROVIDER: who runs the runners. `fake` by default in development and test; null in staging and production
+   * until one is set (the workspace routes then answer 503 `unavailable` with `runner_provider_not_configured`).
+   */
+  provider: RunnerProviderKind | null
+  /** RUNNER_IMAGE: the runner image when the `runner_image` platform setting is absent (default `nexgile/cloud-runner:dev`). */
+  image: string
+  /** RUNNER_START_TIMEOUT_SECONDS: a start that is not ready by then ends `failed` (`start_timeout` or `provider_error`); default 120. */
+  startTimeoutSeconds: number
+  /** RUNNER_STOP_GRACE_SECONDS: how long a stopping runner may take to flush before it is killed; default 60. */
+  stopGraceSeconds: number
+  /** RUNNER_RECONCILE_INTERVAL_SECONDS: how often the reconciler looks at every workspace; default 15. */
+  reconcileIntervalSeconds: number
+  /** RUNNER_MAX_RESTARTS: crash restarts allowed within 10 minutes before the workspace ends `failed` (`crash_loop`); default 3. */
+  maxRestarts: number
+  /** PLATFORM_DEFAULT_MAX_WORKSPACES: workspaces of an organisation until PLT-11's plans; default 20. */
+  maxWorkspaces: number
+  /** PLATFORM_DEFAULT_MAX_RUNNING: workspaces of an organisation that may run at once until PLT-11; default 3. */
+  maxRunning: number
+  /** WORKSPACE_VOLUME_RETENTION_DAYS: a deleted workspace's volume is kept this long, then deleted; default 7. */
+  volumeRetentionDays: number
 }
 
 /** The audit log and activity feed (PLT-10). */
@@ -251,6 +289,8 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_MASTER_KEYS_PREVIOUS',
   'PLATFORM_ALLOW_LOCAL_KEYS',
   'PLATFORM_DEK_CACHE_SECONDS',
+  'PLATFORM_DEFAULT_MAX_WORKSPACES',
+  'PLATFORM_DEFAULT_MAX_RUNNING',
   ...SECRET_VARIABLES.filter((name) => name.startsWith('PLATFORM_')).map((name) => `${name}_FILE`),
 ]
 
@@ -349,7 +389,49 @@ const EnvSchema = z.object({
   GITHUB_APP_PRIVATE_KEY: z.string().max(16384).optional(),
   GITHUB_APP_WEBHOOK_SECRET: z.string().max(4096).optional(),
   GITHUB_APP_WEBHOOK_SECRET_PREVIOUS: z.string().max(4096).optional(),
+  RUNNER_PROVIDER: z.string().max(100).optional(),
+  RUNNER_IMAGE: z.string().max(512).default(DEFAULT_RUNNER_IMAGE),
+  RUNNER_START_TIMEOUT_SECONDS: int(1, 3600).default(120),
+  RUNNER_STOP_GRACE_SECONDS: int(0, 600).default(60),
+  RUNNER_RECONCILE_INTERVAL_SECONDS: int(1, 3600).default(15),
+  RUNNER_MAX_RESTARTS: int(0, 100).default(3),
+  PLATFORM_DEFAULT_MAX_WORKSPACES: int(1, 100_000).default(20),
+  PLATFORM_DEFAULT_MAX_RUNNING: int(1, 100_000).default(3),
+  WORKSPACE_VOLUME_RETENTION_DAYS: int(0, 3650).default(7),
 })
+
+/**
+ * A container image reference (`name[:tag][@sha256:<64 hex>]`, lower-case name parts). Pinned by digest outside
+ * development and test (PLT-07 step 3), so every runner of one rollout runs the same bytes.
+ */
+export const RUNNER_IMAGE_REFERENCE = /^[a-z0-9]+(?:[._-][a-z0-9]+)*(?::\d{1,5})?(?:\/[a-z0-9]+(?:[._-][a-z0-9]+)*)*(?::[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?(?:@sha256:[a-f0-9]{64})?$/
+
+/** The runner section (PLT-07 step 5). */
+function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: string[]): RunnersConfig {
+  let provider: RunnerProviderKind | null = strict ? null : 'fake'
+  if (e.RUNNER_PROVIDER !== undefined) {
+    const name = e.RUNNER_PROVIDER.trim()
+    if (!(RUNNER_PROVIDERS as readonly string[]).includes(name)) {
+      problems.push(`RUNNER_PROVIDER: "${name.slice(0, 40)}" is not a runner provider (one of ${RUNNER_PROVIDERS.join(', ')}; see docs/cloud/workspaces-and-runners.md)`)
+    } else if (strict && name === 'fake') {
+      problems.push(`RUNNER_PROVIDER: fake runs no runner and is not allowed in ${e.NEXGILE_ENV}`)
+    } else provider = name as RunnerProviderKind
+  }
+  const image = e.RUNNER_IMAGE.trim()
+  if (!RUNNER_IMAGE_REFERENCE.test(image)) problems.push('RUNNER_IMAGE: must be an image reference such as nexgile/cloud-runner:dev or registry.example.com/runner@sha256:<digest>')
+  else if (strict && provider !== null && !image.includes('@sha256:')) problems.push(`RUNNER_IMAGE: must be pinned by digest (…@sha256:<64 hex>) in ${e.NEXGILE_ENV}`)
+  return {
+    provider,
+    image,
+    startTimeoutSeconds: e.RUNNER_START_TIMEOUT_SECONDS,
+    stopGraceSeconds: e.RUNNER_STOP_GRACE_SECONDS,
+    reconcileIntervalSeconds: e.RUNNER_RECONCILE_INTERVAL_SECONDS,
+    maxRestarts: e.RUNNER_MAX_RESTARTS,
+    maxWorkspaces: e.PLATFORM_DEFAULT_MAX_WORKSPACES,
+    maxRunning: e.PLATFORM_DEFAULT_MAX_RUNNING,
+    volumeRetentionDays: e.WORKSPACE_VOLUME_RETENTION_DAYS,
+  }
+}
 
 /** A GitHub base URL without its trailing slash, or a problem. https only in staging and production. */
 function githubUrl(name: string, value: string, strict: boolean, problems: string[]): string {
@@ -687,6 +769,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const identity = parseIdentity(e, problems)
   const keys = parseKeys(e, problems)
   const github = parseGitHub(e, strict, problems)
+  const runners = parseRunners(e, strict, problems)
 
   if (problems.length > 0) throw new ConfigError(problems)
 
@@ -726,6 +809,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     keys,
     github,
     platformSecrets: Object.freeze(Object.fromEntries(PLATFORM_SECRET_NAMES.map((name) => [name, e[name] ?? null])) as Record<PlatformSecretName, string | null>),
+    runners,
   }
 }
 
@@ -784,6 +868,15 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     github_app_client_id: config.github.app?.clientId ?? null,
     // "secret" in a field name would be masked by the logger: these say only whether a value is set.
     github_webhook_rotation: config.github.app ? config.github.app.webhookSecretPrevious !== null : false,
+    runner_provider: config.runners.provider,
+    runner_image: config.runners.image,
+    runner_start_timeout_seconds: config.runners.startTimeoutSeconds,
+    runner_stop_grace_seconds: config.runners.stopGraceSeconds,
+    runner_reconcile_interval_seconds: config.runners.reconcileIntervalSeconds,
+    runner_max_restarts: config.runners.maxRestarts,
+    default_max_workspaces: config.runners.maxWorkspaces,
+    default_max_running: config.runners.maxRunning,
+    workspace_volume_retention_days: config.runners.volumeRetentionDays,
   }
 }
 

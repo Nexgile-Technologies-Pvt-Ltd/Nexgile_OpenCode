@@ -129,6 +129,7 @@ describe('readGlobalTables', () => {
       'audit_chain_heads',
       'idempotency_keys',
       'organizations',
+      'platform_settings',
       'rate_limit_windows',
       'schema_migrations',
       'sign_in_attempts',

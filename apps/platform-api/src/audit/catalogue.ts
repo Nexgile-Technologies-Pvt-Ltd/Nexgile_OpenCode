@@ -18,7 +18,18 @@
  *
  * `docs/cloud/audit-log.md` holds the table `bun scripts/audit.ts catalogue --markdown` prints (a test keeps it current).
  */
-import { AuditExportFilters as AuditExportFiltersSchema, GIT_INSTALL_ERRORS, GIT_PROVIDERS, INVITABLE_ROLES, ORG_ROLES, SECRET_KINDS } from '@nexgile/platform-client'
+import {
+  AuditExportFilters as AuditExportFiltersSchema,
+  GIT_INSTALL_ERRORS,
+  GIT_PROVIDERS,
+  INVITABLE_ROLES,
+  ORG_ROLES,
+  RESOURCE_CLASS_NAMES,
+  SECRET_KINDS,
+  WORKSPACE_FAILURE_REASONS,
+  WORKSPACE_KINDS,
+  WORKSPACE_STATES,
+} from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { ActivityVerb } from './activity.ts'
 
@@ -43,6 +54,11 @@ const Count = z.number().int().min(0).max(1_000_000_000)
 const IsoTime = z.iso.datetime({ offset: false })
 /** A DNS name or `*.` wildcard of the egress allow list (PLT-04 `EgressHost`, at most 253 characters). */
 const Host = z.string().max(253)
+/** PLT-07: workspace kinds, resource classes, states and the reason codes of desired-state changes. */
+const WorkspaceKind = z.enum(WORKSPACE_KINDS)
+const ResourceClass = z.enum(RESOURCE_CLASS_NAMES)
+const WorkspaceStateCode = z.enum(WORKSPACE_STATES)
+const WorkspaceReason = z.enum(['api_start', 'api_stop', 'connect', 'scheduled', 'github_event', 'platform_call', 'idle', 'quota', 'repository_removed', 'owner_left', 'owner_changed'])
 
 /** The filters of `audit.export` (packages/platform-client, PLT-10 step 9), as `audit.exported` records them. */
 export const AuditExportFilters = AuditExportFiltersSchema
@@ -310,6 +326,82 @@ export const AUDIT_ACTIONS = {
     }),
     description: 'An installation access token was handed out (how many repositories, which permission set and for what; never the token).',
     sample: { provider: 'github', external_id: '1001', repositories: 1, permission_set: 'runner', purpose: 'runner', cached: false },
+  },
+
+  // PLT-07: workspaces and their runners. Names are never recorded (a workspace name is typed by a person); the
+  // target is the workspace. Rows the reconciler writes have actor { type: 'system', id: 'runner.reconcile' }.
+  'workspace.created': {
+    targetType: 'workspace',
+    details: z.strictObject({ kind: WorkspaceKind, resource_class: ResourceClass, repositories: Count, idle_stop_minutes: Count }),
+    description: 'A workspace was created (its kind, resource class, how many repositories and its idle time).',
+    sample: { kind: 'interactive', resource_class: 'small', repositories: 1, idle_stop_minutes: 30 },
+  },
+  'workspace.updated': {
+    targetType: 'workspace',
+    details: z.strictObject({ fields: z.array(z.enum(['name', 'resource_class', 'idle_stop_minutes', 'time_zone'])).max(4), resource_class: ResourceClass.optional(), idle_stop_minutes: Count.optional() }),
+    description: 'A workspace was renamed or its resource class, idle time or time zone changed (field names; never the name).',
+    sample: { fields: ['resource_class'], resource_class: 'medium' },
+  },
+  'workspace.started': {
+    targetType: 'workspace',
+    details: z.strictObject({ reason: WorkspaceReason, from_state: WorkspaceStateCode }),
+    description: 'Someone or something asked a workspace to run (api_start, connect, scheduled, github_event, platform_call).',
+    sample: { reason: 'api_start', from_state: 'stopped' },
+  },
+  'workspace.stopped': {
+    targetType: 'workspace',
+    details: z.strictObject({ reason: WorkspaceReason, from_state: WorkspaceStateCode }),
+    description: 'A workspace was asked to stop: by a person (api_stop) or by the platform (idle, quota, repository_removed, owner_left).',
+    sample: { reason: 'idle', from_state: 'running' },
+  },
+  'workspace.deleted': {
+    targetType: 'workspace',
+    details: z.strictObject({ from_state: WorkspaceStateCode, volume_retention_days: Count }),
+    description: 'A workspace was deleted: its runner is removed at once, its volume after the retention time.',
+    sample: { from_state: 'running', volume_retention_days: 7 },
+  },
+  'workspace.volume_deleted': {
+    targetType: 'workspace',
+    // Field names avoid "secret" and "key", which the audit writer would replace with [REDACTED].
+    details: z.strictObject({ stored_values_deleted: Count, protector_versions_deleted: Count }),
+    description: "A deleted workspace's volume, own secrets (stored_values_deleted) and protector keys were deleted after the retention time.",
+    sample: { stored_values_deleted: 1, protector_versions_deleted: 1 },
+  },
+  'workspace.access_granted': {
+    targetType: 'workspace',
+    details: z.strictObject({ user_id: Uuid, role: z.enum(['editor', 'viewer']), previous_role: z.enum(['editor', 'viewer']).optional() }),
+    description: 'The owner added a member to a workspace as editor or viewer, or changed their role.',
+    sample: { user_id: '01a2273d-97a2-7000-9e62-918f72541c81', role: 'editor' },
+  },
+  'workspace.access_revoked': {
+    targetType: 'workspace',
+    details: z.strictObject({ user_id: Uuid, role: z.enum(['editor', 'viewer']), reason: z.enum(['removed_by_owner', 'left_organization']) }),
+    description: "A member's workspace access was removed, by the owner or because they left the organisation.",
+    sample: { user_id: '01a2273d-97a2-7000-9e62-918f72541c81', role: 'viewer', reason: 'removed_by_owner' },
+  },
+  'workspace.transferred': {
+    targetType: 'workspace',
+    details: z.strictObject({ from_user_id: Uuid, to_user_id: Uuid }),
+    description: 'An admin gave a workspace whose owner left the organisation to a new owner.',
+    sample: { from_user_id: '01a2273d-97a2-7000-9e62-918f72541c81', to_user_id: '01a2273d-97a2-7000-9e62-918f72541c82' },
+  },
+  'workspace.owner_changed': {
+    targetType: 'workspace',
+    details: z.strictObject({ from_user_id: Uuid, to_user_id: Uuid, spec_project_id: Uuid }),
+    description: "A project agent's workspace got the spec project's new owner (SAG-01); its runner is stopped first.",
+    sample: { from_user_id: '01a2273d-97a2-7000-9e62-918f72541c81', to_user_id: '01a2273d-97a2-7000-9e62-918f72541c82', spec_project_id: '01a2273d-97a2-7000-9e62-918f72541c83' },
+  },
+  'runner.failed': {
+    targetType: 'workspace',
+    details: z.strictObject({ reason: z.enum(WORKSPACE_FAILURE_REASONS), runner_instance_id: Uuid.optional(), restarts: Count }),
+    description: 'A workspace ended failed: start_timeout, crash_loop, provider_error or quota (the owner presses Start to try again).',
+    sample: { reason: 'crash_loop', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', restarts: 3 },
+  },
+  'runner.orphan_removed': {
+    targetType: 'workspace',
+    details: z.strictObject({ runner_instance_id: z.string().max(200), provider: Code }),
+    description: 'A runner the provider still ran without an active runner instance was removed (orphan clean-up, every 10 minutes).',
+    sample: { runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', provider: 'docker' },
   },
 
   // RUN-05: repository trust in the cloud, reported by the runner (PLT-15 runner events, auditRunnerEventSink).
