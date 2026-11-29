@@ -1,0 +1,14 @@
+# Contract stub: placeholder outputs computed from the inputs alone, so
+# `tofu test` checks the contract without a cloud account. A provider
+# implementation (modules/network/<provider>/, OPS-02 M2) replaces this file
+# with its resources and its own local.outputs.
+
+locals {
+  outputs = {
+    network_id         = "stub-${var.env}-network"
+    private_subnet_ids = [for zone in var.zones : "stub-${var.env}-private-${zone}"]
+    public_subnet_ids  = [for zone in var.zones : "stub-${var.env}-public-${zone}"]
+    # One NAT address per zone, from the documentation range 192.0.2.0/24.
+    nat_egress_ips = [for i, zone in var.zones : cidrhost("192.0.2.0/24", i + 10)]
+  }
+}

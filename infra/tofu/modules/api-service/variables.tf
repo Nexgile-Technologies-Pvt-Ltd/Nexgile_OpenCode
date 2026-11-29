@@ -1,0 +1,205 @@
+# Contract of the api-service module (OPS-02 step 2). Every provider
+# implementation keeps this file byte for byte.
+
+variable "env" {
+  description = "Environment: staging or production."
+  type        = string
+  validation {
+    condition     = contains(["staging", "production"], var.env)
+    error_message = "env must be staging or production."
+  }
+}
+
+variable "tags" {
+  description = "Tags for every resource. Must set nexgile:owner and nexgile:cost-center; the module sets nexgile:env and nexgile:service."
+  type        = map(string)
+  validation {
+    condition     = contains(keys(var.tags), "nexgile:owner") && contains(keys(var.tags), "nexgile:cost-center")
+    error_message = "tags must set nexgile:owner and nexgile:cost-center (OPS-02 step 10)."
+  }
+}
+
+variable "name" {
+  description = "Service name: platform-api, or knowledge-extract for SAG-02's extract service (a second instance of this module)."
+  type        = string
+  default     = "platform-api"
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{1,30}$", var.name))
+    error_message = "name must be 2 to 31 lower-case letters, digits or hyphens."
+  }
+}
+
+variable "image" {
+  description = "Image pinned by digest, <registry>/<repository>@sha256:<64 hex>. Set by OPS-03 (by hand in OPS-02 M3)."
+  type        = string
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9./:_-]*@sha256:[0-9a-f]{64}$", var.image))
+    error_message = "image must be pinned by digest: <registry>/<repository>@sha256:<64 lower-case hex>."
+  }
+}
+
+variable "cpu" {
+  description = "vCPUs per instance (0.25 to 16)."
+  type        = number
+  validation {
+    condition     = var.cpu >= 0.25 && var.cpu <= 16
+    error_message = "cpu must be from 0.25 to 16 vCPUs."
+  }
+}
+
+variable "memory_mb" {
+  description = "Memory per instance in MB (512 to 65536)."
+  type        = number
+  validation {
+    condition     = var.memory_mb >= 512 && var.memory_mb <= 65536 && floor(var.memory_mb) == var.memory_mb
+    error_message = "memory_mb must be a whole number from 512 to 65536."
+  }
+}
+
+variable "min_instances" {
+  description = "Fewest running instances. At least two in production, spread over two zones."
+  type        = number
+  validation {
+    condition     = var.min_instances >= 1 && floor(var.min_instances) == var.min_instances && (var.env != "production" || var.min_instances >= 2)
+    error_message = "min_instances must be a whole number of at least 1, and at least 2 in production."
+  }
+}
+
+variable "max_instances" {
+  description = "Most running instances (production at most 10, OPS-02 step 3)."
+  type        = number
+  validation {
+    condition     = var.max_instances >= var.min_instances && var.max_instances <= 50 && floor(var.max_instances) == var.max_instances
+    error_message = "max_instances must be a whole number from min_instances to 50."
+  }
+}
+
+variable "subnet_ids" {
+  description = "Private subnets the instances run in (the network module's private_subnet_ids), at least two zones."
+  type        = list(string)
+  validation {
+    condition     = length(var.subnet_ids) >= 2 && length(distinct(var.subnet_ids)) == length(var.subnet_ids)
+    error_message = "subnet_ids must list at least two different private subnets."
+  }
+}
+
+variable "port" {
+  description = "Public listener of the service (PLATFORM_PORT; platform-api's default 8080)."
+  type        = number
+  default     = 8080
+  validation {
+    condition     = var.port >= 1024 && var.port <= 65535
+    error_message = "port must be from 1024 to 65535."
+  }
+}
+
+variable "internal_port" {
+  description = "Internal listener (PLATFORM_INTERNAL_PORT: PLT-15's runner API, /metrics, operator routes; default 8081). Never routed from the public load balancer."
+  type        = number
+  default     = 8081
+  validation {
+    condition     = var.internal_port >= 1024 && var.internal_port <= 65535 && var.internal_port != var.port
+    error_message = "internal_port must be from 1024 to 65535 and differ from port."
+  }
+}
+
+variable "internal_allowed_subnet_ids" {
+  description = "Subnets that may reach the internal listener: the runner subnets (OPS-11) and the telemetry collector's (OPS-04). Empty until they exist."
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = alltrue([for s in var.internal_allowed_subnet_ids : !contains(["*", "0.0.0.0/0", "::/0"], s)])
+    error_message = "internal_allowed_subnet_ids must name subnets, never * or an open range."
+  }
+}
+
+variable "health_path" {
+  description = "Liveness path the load balancer probes (PLT-01)."
+  type        = string
+  default     = "/healthz"
+  validation {
+    condition     = startswith(var.health_path, "/")
+    error_message = "health_path must start with /."
+  }
+}
+
+variable "readiness_path" {
+  description = "Readiness path the load balancer probes before sending traffic (PLT-01)."
+  type        = string
+  default     = "/readyz"
+  validation {
+    condition     = startswith(var.readiness_path, "/")
+    error_message = "readiness_path must start with /."
+  }
+}
+
+variable "lb_idle_timeout_seconds" {
+  description = "Load-balancer idle timeout. 3600 s keeps the gateway's WebSockets open (it pings every 30 s, PLT-08)."
+  type        = number
+  default     = 3600
+  validation {
+    condition     = var.lb_idle_timeout_seconds >= 60 && var.lb_idle_timeout_seconds <= 4000
+    error_message = "lb_idle_timeout_seconds must be from 60 to 4000."
+  }
+}
+
+variable "env_vars" {
+  description = "Non-secret settings (NEXGILE_ENV is set from env). A name or value that looks like a secret is refused: secrets go through secret_refs."
+  type        = map(string)
+  default     = {}
+  validation {
+    condition = alltrue([for k, v in var.env_vars : (
+      can(regex("^[A-Z][A-Z0-9_]{0,127}$", k)) &&
+      !can(regex("(SECRET|PASSWORD|PASSWD|TOKEN|PRIVATE|CREDENTIAL|_KEY$|_KEY_ID$|_DSN$|^DATABASE_[A-Z_]*URL$|_SMTP_URL$)", k)) &&
+      !can(regex("(-{5}BEGIN|ghs_|ghp_|gho_|github_[p]at_|sk-|AKIA[A-Z0-9]{16}|xox[abps]-|://[^/@\\s:]+:[^/@\\s]+@)", v))
+    )])
+    error_message = "env_vars must use upper-case names and hold no secret: names such as *_SECRET, *_TOKEN, *_KEY, DATABASE_URL, and values with keys, tokens or passwords in URLs, belong in secret_refs."
+  }
+}
+
+variable "secret_refs" {
+  description = "Secrets by environment variable name: ref is the secrets module's reference; as = \"file\" mounts it at /run/secrets/<NAME> and sets <NAME>_FILE, as = \"env\" lets the platform inject it as <NAME> at start (only for settings that do not read _FILE). The value never enters OpenTofu."
+  type = map(object({
+    ref = string
+    as  = optional(string, "file")
+  }))
+  default = {}
+  validation {
+    condition = alltrue([for k, s in var.secret_refs : (
+      can(regex("^[A-Z][A-Z0-9_]{0,127}$", k)) && length(trimspace(s.ref)) > 0 && contains(["file", "env"], s.as)
+    )])
+    error_message = "secret_refs need upper-case names, a non-empty ref and as = file or env."
+  }
+  validation {
+    condition     = length(setintersection(toset(keys(var.secret_refs)), toset(keys(var.env_vars)))) == 0
+    error_message = "A name cannot be both a plain setting (env_vars) and a secret (secret_refs)."
+  }
+}
+
+variable "public" {
+  description = "Behind the public load balancer. False for the knowledge extract service, which only platform-api reaches."
+  type        = bool
+  default     = true
+}
+
+variable "internet_egress" {
+  description = "Outbound internet through the NAT (GitHub, the sign-in, email and billing providers, object storage, the runner provider, the collector). False for the knowledge extract service."
+  type        = bool
+  default     = true
+}
+
+variable "database_access" {
+  description = "Allowed to connect to PostgreSQL. False for the knowledge extract service."
+  type        = bool
+  default     = true
+}
+
+variable "allowed_callers" {
+  description = "For a service that is not public: the only identities that may call it (the knowledge extract service: platform-api)."
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = var.public || length(var.allowed_callers) >= 1
+    error_message = "A service that is not public must name the identities allowed to call it."
+  }
+}

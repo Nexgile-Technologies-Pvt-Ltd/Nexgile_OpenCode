@@ -1,0 +1,118 @@
+# Contract of the postgres module (OPS-02 step 2). Every provider
+# implementation keeps this file byte for byte.
+
+variable "env" {
+  description = "Environment: staging or production."
+  type        = string
+  validation {
+    condition     = contains(["staging", "production"], var.env)
+    error_message = "env must be staging or production."
+  }
+}
+
+variable "tags" {
+  description = "Tags for every resource. Must set nexgile:owner and nexgile:cost-center; the module sets nexgile:env and nexgile:service."
+  type        = map(string)
+  validation {
+    condition     = contains(keys(var.tags), "nexgile:owner") && contains(keys(var.tags), "nexgile:cost-center")
+    error_message = "tags must set nexgile:owner and nexgile:cost-center (OPS-02 step 10)."
+  }
+}
+
+variable "engine_version" {
+  description = "PostgreSQL major version (D7: PostgreSQL 16)."
+  type        = string
+  default     = "16"
+  validation {
+    condition     = var.engine_version == "16"
+    error_message = "engine_version must be \"16\" (ADR 0007, D7)."
+  }
+}
+
+variable "instance_size" {
+  description = "Provider instance class, for example 2 vCPU and 8 GB in staging (sizes in OPS-02 step 3)."
+  type        = string
+  validation {
+    condition     = length(trimspace(var.instance_size)) > 0
+    error_message = "instance_size is required."
+  }
+}
+
+variable "storage_gb" {
+  description = "Allocated storage in GB (at least 20)."
+  type        = number
+  validation {
+    condition     = var.storage_gb >= 20 && var.storage_gb <= 65536 && floor(var.storage_gb) == var.storage_gb
+    error_message = "storage_gb must be a whole number from 20 to 65536."
+  }
+}
+
+variable "max_storage_gb" {
+  description = "Upper limit for storage autoscaling in GB, or null for no autoscaling."
+  type        = number
+  default     = null
+  validation {
+    condition     = var.max_storage_gb == null || try(var.max_storage_gb >= var.storage_gb, false)
+    error_message = "max_storage_gb must be null or at least storage_gb."
+  }
+}
+
+variable "ha" {
+  description = "A standby in a second zone with automatic failover. Required in production."
+  type        = bool
+  default     = false
+  validation {
+    condition     = var.env != "production" || var.ha
+    error_message = "Production needs ha = true (a standby in a second zone)."
+  }
+}
+
+variable "pitr_enabled" {
+  description = "Point-in-time recovery. Always on; retention and copies are set by OPS-06."
+  type        = bool
+  default     = true
+  validation {
+    condition     = var.pitr_enabled
+    error_message = "Point-in-time recovery cannot be turned off (OPS-06)."
+  }
+}
+
+variable "deletion_protection" {
+  description = "Refuse to delete the database. Required in production."
+  type        = bool
+  default     = true
+  validation {
+    condition     = var.env != "production" || var.deletion_protection
+    error_message = "Production needs deletion_protection = true."
+  }
+}
+
+variable "kms_key_id" {
+  description = "Key (the kms module's data key) that encrypts storage, snapshots and backups."
+  type        = string
+  validation {
+    condition     = length(trimspace(var.kms_key_id)) > 0
+    error_message = "kms_key_id is required: the database is encrypted with the environment's key."
+  }
+}
+
+variable "subnet_ids" {
+  description = "Private subnets (the network module's private_subnet_ids), at least two zones."
+  type        = list(string)
+  validation {
+    condition     = length(var.subnet_ids) >= 2 && length(distinct(var.subnet_ids)) == length(var.subnet_ids)
+    error_message = "subnet_ids must list at least two different private subnets."
+  }
+}
+
+variable "allowed_from" {
+  description = "The only identities (security groups, service accounts) that may connect: the api-service identity. Never an address range open to the internet."
+  type        = list(string)
+  validation {
+    condition = (
+      length(var.allowed_from) >= 1 &&
+      alltrue([for a in var.allowed_from : !contains(["*", "0.0.0.0/0", "::/0", "0.0.0.0"], trimspace(a)) && length(trimspace(a)) > 0])
+    )
+    error_message = "allowed_from must name at least one identity and never * or 0.0.0.0/0 or ::/0."
+  }
+}
