@@ -14,8 +14,9 @@ Nothing here is shipped in the desktop app (guarded by `scripts/__tests__/deskto
 
 RUN-01 (#391): the runner starts the engine headless, checks a token on every WebSocket handshake, knows who sent
 each request, answers `/health` and `/ready`, stops gracefully, keeps every token out of reach of agent commands and
-ships the fake platform the tests and manual checks use. Later issues add the container image (RUN-02), repositories
-(RUN-03), the volume, `register` and workspace secrets (RUN-04), heartbeats and events (RUN-05, RUN-08), the channel
+ships the fake platform the tests and manual checks use. RUN-02 (#403) adds the container image
+([`infra/runner/README.md`](../../infra/runner/README.md)): `bun run runner:image` and `bun run runner:smoke`. Later
+issues add repositories (RUN-03), the volume, `register` and workspace secrets (RUN-04), heartbeats and events (RUN-05, RUN-08), the channel
 table (RUN-10) and the per-command sandbox (RUN-16).
 
 ## Run it
@@ -110,6 +111,7 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_RUNNER_MAX_CLIENTS` | `50` | Concurrent WebSocket clients (1 to 10,000); one more is closed with 4008 |
 | `NEXGILE_RUNNER_TEST_HANDLERS` | `0` | `1` registers `test:echo`, `test:whoami`, `test:pushBoth` and `test:childEnvNames` for tests and manual checks; refused on `staging` and `production` |
 | `NEXGILE_BUNDLED_ASSETS_ROOT` | `apps/electron` of this checkout | Folder holding `resources/` (document tools and scripts); `/app/apps/electron/dist` in RUN-02's image |
+| `UV_CACHE_DIR`, `NEXGILE_UV_CACHE_SEED` | none | Both set: on start the runner copies the seed (the image's cached Python packages for the document tools, `/opt/uv/cache`) to the cache folder (`/data/home/.cache/uv` in RUN-02's image) when that folder is missing or empty, or holds an older image's seed (`runner.uv_cache` in the log). Never fatal |
 | `NEXGILE_VERSION` | the root `package.json` version | Reported in the handshake and to the agent |
 | `NEXGILE_DEBUG` | unset | `1` or `true` turns on the engine's debug logging |
 
@@ -208,7 +210,7 @@ While the runner is not ready, WebSocket upgrades are refused with HTTP 403 (the
 One line per event, `<time> <LEVEL> <event> <json>`: `runner.start`, `runner.config_warning`, `runner.handshake`,
 `runner.ready_changed`, `runner.jwks_fetch`, `runner.shutdown_step`, `runner.platform_call`,
 `runner.platform_request`, `runner.platform_skipped`, `runner.credential`, `runner.tool_env`,
-`runner.events_outbox`, `runner.upgrade_refused`. The engine's own lines are interleaved. RUN-12 turns them into JSON
+`runner.events_outbox`, `runner.upgrade_refused`, `runner.uv_cache`. The engine's own lines are interleaved. RUN-12 turns them into JSON
 lines and metrics.
 
 ## Tests

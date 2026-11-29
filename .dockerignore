@@ -8,13 +8,19 @@
 node_modules/
 **/node_modules
 
-# Build artifacts
+# Build artifacts (every package's dist/ too: the images build their own)
 dist/
+**/dist
 *.tgz
 
-# Electron app output (not needed for server)
+# Electron app output, and the uv and Bun copies the desktop build downloads into resources/bin/<platform>
+# (the runner image installs its own uv; tool-env.ts would prefer a bundled one)
 apps/electron/release/
 apps/electron/vendor/
+apps/electron/e2e/test-results/
+apps/electron/resources/bin/darwin-*
+apps/electron/resources/bin/linux-*
+apps/electron/resources/bin/win32-*
 
 # Git
 .git/
@@ -40,25 +46,26 @@ Thumbs.db
 **/test/
 **/__tests__/
 
-# Top-level docs (not resource docs used by server)
+# Top-level docs (not resource docs used by server). LICENSE, NOTICE and TRADEMARK.md stay: every image
+# carries them (plan section 9).
 /docs/
-# Exclude the docs site content but keep its package.json — it is a workspace
-# member, and Dockerfile.server needs it for `bun install --frozen-lockfile`.
-apps/docs-site/
-!apps/docs-site/package.json
 README*.md
 CONTRIBUTING*.md
 CHANGELOG*.md
-LICENSE*
 
 # Docker files (avoid recursive context)
 Dockerfile*
 docker-compose*.yml
 .dockerignore
 
-# Smoke test script (not needed inside image)
-scripts/docker-smoke-test.sh
+# Environment files, examples included: an image takes its settings from its environment
+.env*
+**/.env*
 
-# Local cloud stack (OPS-01): data, logs and generated development secrets
-infra/.data/
-infra/.env.local
+# Local tool state
+.husky/
+.claude/
+
+# Deployment files, the local cloud stack's data, logs and generated development secrets (OPS-01), and the
+# runner image's scripts: no image needs them
+infra/

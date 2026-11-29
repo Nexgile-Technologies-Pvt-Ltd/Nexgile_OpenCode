@@ -1,0 +1,377 @@
+#!/usr/bin/env bash
+# The runner image's smoke test (RUN-02 step 7): `bun run runner:smoke`.
+#
+#   bun run runner:smoke                                   # builds nexgile/cloud-runner:dev first
+#   RUNNER_IMAGE=nexgile/cloud-runner:dev bun run runner:smoke   # an image that is already built
+#   ANTHROPIC_API_KEY=... bun run runner:smoke             # adds the full --validate-server run (Claude)
+#   DEEPSEEK_API_KEY=...  bun run runner:smoke             # the same run on DeepSeek when there is no Anthropic key
+#
+# It starts the image as a cloud workspace would (read-only root, uid 10001, a volume on /data, tmpfs on /tmp
+# and /run/nexgile, ports on 127.0.0.1 only) in dev mode with a throwaway token, checks the container from the
+# inside, talks to it over RPC, stops it, and makes the starts the runner must refuse. One PASS, FAIL or SKIP
+# line per check; exit 1 on any FAIL. It never prints a token or a key.
+#
+# Optional environment:
+#   RUNNER_IMAGE                image to test (default: build nexgile/cloud-runner:dev with build-image.sh)
+#   RUNNER_EXPECT_REVISION      commit the revision label must name (default: HEAD when this script built it)
+#   RUNNER_SMOKE_RPC_PORT, RUNNER_SMOKE_HEALTH_PORT   host ports (default 9100, 9101)
+#   RUNNER_SMOKE_DOCKER_ARGS    more `docker run` arguments for the main container (for example a proxy and its CA)
+#   RUNNER_SMOKE_USERNS         `require` (default) or `skip`: whether bubblewrap must start a user namespace
+set -uo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$root"
+
+passes=0
+failures=0
+pass() { echo "PASS $*"; passes=$((passes + 1)); }
+fail() { echo "FAIL $*"; failures=$((failures + 1)); }
+skip() { echo "SKIP $*"; }
+now_ms() { bun -e 'process.stdout.write(String(Date.now()))'; }
+sha256() { if command -v sha256sum > /dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+
+# 1. The image.
+expect_revision="${RUNNER_EXPECT_REVISION:-}"
+if [ -n "${RUNNER_IMAGE:-}" ]; then
+  image="$RUNNER_IMAGE"
+  if ! docker image inspect "$image" > /dev/null 2>&1; then
+    echo "FAIL image $image is not in the local image store (build it with bun run runner:image)"
+    exit 1
+  fi
+else
+  image="nexgile/cloud-runner:dev"
+  if ! RUNNER_IMAGE="$image" bash infra/runner/build-image.sh; then
+    echo "FAIL the image did not build"
+    exit 1
+  fi
+  [ -n "$expect_revision" ] || expect_revision="$(git rev-parse HEAD 2>/dev/null || true)"
+fi
+image_platform="$(docker image inspect -f '{{.Os}}/{{.Architecture}}' "$image")"
+echo "testing $image ($(docker image inspect -f '{{.Id}}' "$image" | cut -c1-19), $image_platform)"
+
+# 2. A throwaway dev token (mode 0644 so uid 10001 can read it; a development token only), a volume and a folder.
+run_id="nexgile-smoke-$$"
+work="/tmp/nexgile-smoke-$$"
+mkdir -p "$work"
+chmod 0755 "$work"
+token_file="$work/token"
+openssl rand -hex 24 > "$token_file"
+chmod 0644 "$token_file"
+token="$(cat "$token_file")"
+volume="$run_id-data"
+rpc_port="${RUNNER_SMOKE_RPC_PORT:-9100}"
+health_port="${RUNNER_SMOKE_HEALTH_PORT:-9101}"
+# shellcheck disable=SC2206 # word splitting is the point: a list of docker run arguments
+extra_args=(${RUNNER_SMOKE_DOCKER_ARGS:-})
+key_names=(ANTHROPIC_API_KEY DEEPSEEK_API_KEY CRAFT_ANTHROPIC_API_KEY GITHUB_TOKEN)
+
+containers=("$run_id" "$run_id-offline" "$run_id-userns" "$run_id-no-volume" "$run_id-root" "$run_id-dev-production")
+cleanup() {
+  for c in "${containers[@]}"; do docker rm -f "$c" > /dev/null 2>&1 || true; done
+  docker volume rm -f "$volume" "$run_id-offline-data" > /dev/null 2>&1 || true
+  if [ -d "$work/ws" ]; then
+    docker run --rm --user 10001:10001 --entrypoint sh -v "$work/ws:/w" "$image" -c 'rm -rf /w/* /w/.[!.]* 2> /dev/null' > /dev/null 2>&1 || true
+  fi
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+# Redacts the token and every key the environment holds from a stream (pure bash: no value on a command line).
+redact() {
+  local line name value
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line//"$token"/[redacted]}"
+    for name in "${key_names[@]}"; do
+      value="${!name:-}"
+      if [ -n "$value" ]; then line="${line//"$value"/[redacted]}"; fi
+    done
+    printf '%s\n' "$line"
+  done
+}
+
+common=(--read-only --tmpfs /tmp:rw,size=1g --tmpfs /run/nexgile:rw,size=1m,uid=10001,gid=10001
+  -v "$token_file:/run/nexgile-dev/token:ro"
+  -e NEXGILE_RUNNER_MODE=dev -e NEXGILE_ENV=development -e NEXGILE_RUNNER_DEV_TOKEN_FILE=/run/nexgile-dev/token)
+
+model_key=""
+model_provider=""
+if [ -n "${ANTHROPIC_API_KEY:-}" ]; then model_key=ANTHROPIC_API_KEY; model_provider=anthropic
+elif [ -n "${DEEPSEEK_API_KEY:-}" ]; then model_key=DEEPSEEK_API_KEY; model_provider=deepseek
+fi
+ws_mount=()
+if [ -n "$model_key" ]; then
+  # The CLI validation reads some files of its workspace itself, so the folder has the same path on both sides.
+  mkdir -p "$work/ws"
+  chmod 0777 "$work/ws"
+  ws_mount=(-v "$work/ws:$work/ws")
+fi
+
+docker volume create "$volume" > /dev/null
+started_ms="$(now_ms)"
+if ! docker run -d --name "$run_id" "${common[@]}" -v "$volume:/data" \
+  -p "127.0.0.1:$rpc_port:9100" -p "127.0.0.1:$health_port:9101" \
+  ${ws_mount[@]+"${ws_mount[@]}"} ${extra_args[@]+"${extra_args[@]}"} "$image" > /dev/null; then
+  echo "FAIL the container did not start"
+  exit 1
+fi
+
+# 3. /ready within 90 s.
+ready=0
+for _ in $(seq 1 180); do
+  if curl -fsS --noproxy '*' --max-time 2 "http://127.0.0.1:$health_port/ready" > /dev/null 2>&1; then ready=1; break; fi
+  if [ "$(docker inspect -f '{{.State.Running}}' "$run_id" 2> /dev/null)" != true ]; then break; fi
+  sleep 0.5
+done
+ready_ms=$(( $(now_ms) - started_ms ))
+if [ "$ready" = 1 ]; then
+  pass "GET /ready answered 200 $((ready_ms / 1000)).$(( (ready_ms % 1000) / 100 )) s after docker run"
+else
+  fail "GET /ready did not answer 200 within 90 s; the container's log:"
+  docker logs "$run_id" 2>&1 | tail -n 40 | redact
+  exit 1
+fi
+
+ex() { docker exec "$run_id" "$@"; }
+exsh() { docker exec "$run_id" sh -c "$1"; }
+
+# 4. Inside the container.
+uid="$(ex id -u)"
+if [ "$uid" = 10001 ]; then pass "runs as uid 10001"; else fail "runs as uid $uid, not 10001"; fi
+
+written=""
+for dir in / /app /usr /opt /etc /var /home; do
+  if exsh "touch '$dir/.nexgile-smoke' 2> /dev/null"; then written="$written $dir"; exsh "rm -f '$dir/.nexgile-smoke'"; fi
+done
+if [ -z "$written" ]; then pass "cannot write under / /app /usr /opt /etc /var /home"; else fail "could write under:$written"; fi
+
+writable_ok=1
+for dir in /data /tmp /run/nexgile; do
+  exsh "touch '$dir/.nexgile-smoke' && rm '$dir/.nexgile-smoke'" || writable_ok=0
+done
+if [ "$writable_ok" = 1 ]; then pass "can write /data /tmp /run/nexgile"; else fail "cannot write one of /data /tmp /run/nexgile"; fi
+
+# Every read-write mount the runner's user can write to, outside the kernel's own (/proc, /sys, /dev).
+writable_mounts="$(exsh "awk '\$4 ~ /(^|,)rw(,|\$)/ { print \$2 }' /proc/mounts | grep -Ev '^/(proc|sys|dev)(/|\$)' | while read -r m; do [ -w \"\$m\" ] && echo \"\$m\"; done" | grep -v "^$work/ws\$" | sort | tr '\n' ' ' | sed 's/ $//')"
+if [ "$writable_mounts" = "/data /run/nexgile /tmp" ]; then pass "the only writable mounts are /data /run/nexgile /tmp"; else fail "writable mounts: $writable_mounts"; fi
+if exsh "awk '\$2 == \"/\" { print \$4 }' /proc/mounts | grep -Eq '(^|,)ro(,|\$)'"; then pass "the root file system is mounted read-only"; else fail "the root file system is not read-only"; fi
+
+tool_ok() { # name, command, expected text in the first line (optional)
+  local out
+  if ! out="$(exsh "$2" 2>&1 | head -n 1)"; then fail "$1: $2 failed"; return; fi
+  if [ -n "${3:-}" ] && [[ "$out" != *"$3"* ]]; then fail "$1: '$out' does not name $3"; return; fi
+  pass "$1: $out"
+}
+tool_ok git "git --version"
+tool_ok gh "gh --version" "2.106.0"
+tool_ok ripgrep "rg --version"
+tool_ok bubblewrap "bwrap --version"
+tool_ok socat "socat -V | grep -m1 'socat version'"
+tool_ok uv "uv --version" "uv 0.10.6"
+tool_ok tini "tini --version"
+tool_ok bun "bun --version" "1.3.10"
+
+setuid="$(exsh 'find / -xdev -perm /6000 -type f 2> /dev/null')"
+if [ -z "$setuid" ]; then pass "no setuid or setgid file (find / -xdev -perm /6000 -type f)"; else fail "setuid or setgid files: $(echo "$setuid" | tr '\n' ' ')"; fi
+
+if exsh 'test ! -e /etc/nexgile/managed-settings.json'; then pass "no /etc/nexgile/managed-settings.json"; else fail "/etc/nexgile/managed-settings.json exists"; fi
+
+# Files that could hold a secret. A .pem holding only certificates (a public CA bundle, such as certifi's) is no secret.
+suspects="$(exsh "find /app /opt /usr/share/doc/nexgile-runner \\( -name '.env*' -o -name '*.pem' -o -name 'id_rsa*' -o -name '*.key' \\) -type f 2> /dev/null | while read -r f; do case \"\$f\" in *.pem) if grep -q 'PRIVATE KEY' \"\$f\" || ! grep -q 'BEGIN CERTIFICATE' \"\$f\"; then echo \"\$f\"; fi ;; *) echo \"\$f\" ;; esac; done")"
+bundles="$(exsh "find /app /opt -name '*.pem' -type f 2> /dev/null | wc -l" | tr -d ' ')"
+if [ -z "$suspects" ]; then pass "no .env, private key, id_rsa or .key file in /app /opt /usr/share/doc/nexgile-runner ($bundles certificate-only .pem bundles)"; else fail "files that may hold a secret: $(echo "$suspects" | tr '\n' ' ')"; fi
+if exsh 'test ! -e /app/.git'; then pass "no /app/.git"; else fail "/app/.git exists"; fi
+
+licences_ok=1
+for f in LICENSE NOTICE TRADEMARK.md; do
+  want="$(sha256 "$f")"
+  for dir in /app /usr/share/doc/nexgile-runner; do
+    got="$(exsh "sha256sum '$dir/$f' 2> /dev/null | cut -d' ' -f1")"
+    if [ "$got" != "$want" ]; then licences_ok=0; echo "  $dir/$f differs from the repository's $f"; fi
+  done
+done
+if [ "$licences_ok" = 1 ]; then pass "LICENSE, NOTICE and TRADEMARK.md in /app and /usr/share/doc/nexgile-runner equal the repository's"; else fail "licence files missing or different"; fi
+
+if exsh 'test -s /app/apps/electron/dist/resources/artifact-kit/app/react.mjs'; then pass "artifact kit app module dist/resources/artifact-kit/app/react.mjs"; else fail "artifact kit app module missing"; fi
+
+chromium="$(exsh 'cat /opt/ms-playwright/chromium-executable' 2> /dev/null)"
+if [ -n "$chromium" ] && exsh "test -x '$chromium'"; then
+  if dom="$(exsh "'$chromium' --headless --no-sandbox --disable-gpu --dump-dom about:blank 2> /dev/null")" && [[ "$dom" == *"<html"* ]]; then
+    pass "Chromium (the executable Playwright 1.63.0 resolved: $chromium) renders about:blank headless"
+  else
+    fail "Chromium at $chromium did not render about:blank"
+  fi
+else
+  fail "no Chromium executable recorded in /opt/ms-playwright/chromium-executable"
+fi
+
+arch="$(exsh 'dpkg --print-architecture')"
+case "$arch" in amd64) sdk=x64 ;; arm64) sdk=arm64 ;; *) sdk="$arch" ;; esac
+tool_ok "Claude Code native binary" "/app/node_modules/@anthropic-ai/claude-agent-sdk-linux-$sdk/claude --version"
+if exsh "cd /app/packages/server-core && bun -e \"const sharp = require('sharp'); await sharp({ create: { width: 2, height: 2, channels: 3, background: '#ffffff' } }).png().toBuffer()\"" > /dev/null 2>&1; then
+  pass "sharp loads and encodes a PNG"
+else
+  fail "sharp does not load"
+fi
+
+workdir="$(docker inspect -f '{{.Config.WorkingDir}}' "$run_id")"
+# The log is read into a variable first: `docker logs | grep -q` fails under pipefail when grep stops early.
+runner_log="$(docker logs "$run_id" 2>&1)"
+if [ "$workdir" = /app/apps/cloud-runner ] && grep -q '"workingFolder":"/app/apps/cloud-runner"' <<< "$runner_log"; then
+  pass "working folder /app/apps/cloud-runner (image config and the runner.start log)"
+else
+  fail "working folder: image says $workdir; the start log: $(grep -m1 runner.start <<< "$runner_log" | redact)"
+fi
+
+if grep 'runner.uv_cache' <<< "$runner_log" | grep -q '"seeded":true'; then
+  pass "the document tools' Python cache was copied to the volume on first start ($(grep 'runner.uv_cache' <<< "$runner_log" | grep -o '"ms":[0-9]*' | head -n 1))"
+else
+  fail "the uv cache was not seeded: $(grep 'runner.uv_cache' <<< "$runner_log" | redact)"
+fi
+
+labels_ok=1
+for key in source revision version licenses title; do
+  value="$(docker image inspect -f "{{ index .Config.Labels \"org.opencontainers.image.$key\" }}" "$image")"
+  if [ -z "$value" ] || [ "$value" = "<no value>" ]; then labels_ok=0; echo "  label org.opencontainers.image.$key is missing"; fi
+done
+revision="$(docker image inspect -f '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$image")"
+if [ -n "$expect_revision" ] && [ "$revision" != "$expect_revision" ]; then labels_ok=0; echo "  the revision label is $revision, not $expect_revision"; fi
+if [ "$labels_ok" = 1 ]; then pass "the five OCI labels (revision $revision)"; else fail "OCI labels"; fi
+
+history="$(docker history --no-trunc --format '{{.CreatedBy}}' "$image"; docker image inspect -f '{{json .Config.Env}} {{json .Config.Labels}}' "$image")"
+leaks=""
+[[ "$history" == *"$token"* ]] && leaks="$leaks the-dev-token"
+for name in "${key_names[@]}"; do
+  value="${!name:-}"
+  if [ -n "$value" ] && [[ "$history" == *"$value"* ]]; then leaks="$leaks $name"; fi
+done
+if grep -Eq 'sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}' <<< "$history"; then leaks="$leaks a-key-shaped-value"; fi
+if docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$image" | cut -d= -f1 | grep -Eiq 'TOKEN|KEY|SECRET|PASSWORD'; then leaks="$leaks a-secret-named-variable"; fi
+if [ -z "$leaks" ]; then pass "no token or key value in docker history, the image's environment or its labels"; else fail "found in the image's history or config:$leaks"; fi
+
+health=""
+for _ in $(seq 1 30); do
+  health="$(docker inspect -f '{{.State.Health.Status}}' "$run_id")"
+  [ "$health" = healthy ] && break
+  sleep 2
+done
+if [ "$health" = healthy ]; then pass "HEALTHCHECK reports healthy"; else fail "HEALTHCHECK reports $health"; fi
+
+# bubblewrap without setuid: it must start a user namespace (RUN-09 depends on it), with the same --proc /proc
+# the engine's sandbox probe uses (packages/shared/src/sandbox/backends.ts). Docker's default seccomp and
+# AppArmor profiles forbid creating namespaces, and its masked /proc paths forbid mounting a new /proc in one,
+# so this container runs without the three; RUN-09 writes the real profile (README, "Sandbox").
+userns_out="$(docker run --rm --name "$run_id-userns" --read-only --tmpfs /tmp \
+  --security-opt seccomp=unconfined --security-opt apparmor=unconfined --security-opt systempaths=unconfined \
+  --entrypoint bwrap "$image" --unshare-all --ro-bind / / --proc /proc --dev /dev --tmpfs /tmp --die-with-parent -- sh -c 'id -u; echo sandboxed' 2>&1)"
+if [[ "$userns_out" == *sandboxed* ]]; then
+  pass "bubblewrap starts an unprivileged user namespace as uid 10001 (no setuid bit)"
+elif [ "${RUNNER_SMOKE_USERNS:-require}" = skip ]; then
+  skip "bubblewrap could not start a user namespace on this host ($userns_out); RUNNER_SMOKE_USERNS=skip"
+else
+  fail "bubblewrap could not start a user namespace: $userns_out (on Ubuntu 23.10 and later see kernel.apparmor_restrict_unprivileged_userns; RUNNER_SMOKE_USERNS=skip skips this)"
+fi
+
+# The document tools with no network at all: their Python packages come from the image.
+docker volume create "$run_id-offline-data" > /dev/null
+docker run -d --name "$run_id-offline" --network none "${common[@]}" -v "$run_id-offline-data:/data" "$image" > /dev/null
+offline_ready=0
+for _ in $(seq 1 120); do
+  if docker exec "$run_id-offline" curl -fsS --max-time 2 http://127.0.0.1:9101/ready > /dev/null 2>&1; then offline_ready=1; break; fi
+  sleep 0.5
+done
+if [ "$offline_ready" = 1 ]; then
+  if docker exec "$run_id-offline" sh -c 'curl -fsS --max-time 5 https://pypi.org/simple/ > /dev/null 2>&1'; then
+    fail "the --network none container reached pypi.org"
+  fi
+  for tool in pdf-tool docx-tool xlsx-tool; do
+    if docker exec "$run_id-offline" sh -c "$tool --help > /dev/null 2>&1"; then pass "$tool --help with --network none"; else fail "$tool --help with --network none: $(docker exec "$run_id-offline" sh -c "$tool --help 2>&1 | tail -n 2" | tr '\n' ' ')"; fi
+  done
+else
+  fail "the --network none container did not become ready: $(docker logs "$run_id-offline" 2>&1 | tail -n 5 | redact | tr '\n' ' ')"
+fi
+docker rm -f "$run_id-offline" > /dev/null 2>&1
+
+# 5. Over RPC: the engine's own client, then the full CLI validation when a model key is set.
+if bun infra/runner/smoke-no-key.ts --url "ws://127.0.0.1:$rpc_port" --token-file "$token_file" | redact | sed 's/^/  /'; then
+  pass "RPC checks without a model key (infra/runner/smoke-no-key.ts)"
+else
+  fail "RPC checks without a model key (infra/runner/smoke-no-key.ts)"
+fi
+if [ -n "$model_key" ]; then
+  provider_args=()
+  [ "$model_provider" = deepseek ] && provider_args=(--provider deepseek)
+  echo "  running apps/cli --validate-server against the container ($model_provider, key from $model_key)"
+  # The token goes in the environment, not on a command line that `ps` shows. umask 000: the CLI writes some
+  # workspace files itself (automations.json, for one) and the runner, uid 10001, must be able to rewrite them.
+  if (umask 000; NEXGILE_SERVER_TOKEN="$token" exec bun run apps/cli/src/index.ts --validate-server --no-spinner --timeout 180000 --url "ws://127.0.0.1:$rpc_port" \
+    --workspace-dir "$work/ws" ${provider_args[@]+"${provider_args[@]}"}) 2>&1 | redact | sed 's/^/  /'; then
+    pass "apps/cli --validate-server against the container ($model_provider)"
+  else
+    fail "apps/cli --validate-server against the container ($model_provider)"
+  fi
+else
+  skip "apps/cli --validate-server: neither ANTHROPIC_API_KEY nor DEEPSEEK_API_KEY is set"
+fi
+
+# 6. docker stop (SIGTERM): exit code 0 within 30 s.
+stop_start="$(now_ms)"
+docker stop -t 30 "$run_id" > /dev/null
+stop_ms=$(( $(now_ms) - stop_start ))
+code="$(docker inspect -f '{{.State.ExitCode}}' "$run_id")"
+stop_log="$(docker logs "$run_id" 2>&1)"
+if [ "$code" = 0 ] && [ "$stop_ms" -lt 30000 ] && grep -q 'Shutting down (SIGTERM)' <<< "$stop_log"; then
+  pass "docker stop: exit code 0 after $((stop_ms / 1000)).$(( (stop_ms % 1000) / 100 )) s, the log says Shutting down (SIGTERM)..."
+else
+  fail "docker stop: exit code $code after $stop_ms ms"
+  docker logs "$run_id" 2>&1 | tail -n 15 | redact
+fi
+docker rm -f "$run_id" > /dev/null 2>&1
+docker volume rm -f "$volume" > /dev/null 2>&1
+
+# 7. Starts the runner must refuse, each exiting by itself with code 78 and the line that says why.
+refused() { # name, expected text, docker run arguments...
+  local name="$1" expect="$2" container="$run_id-$1" start code elapsed logs
+  shift 2
+  start="$(now_ms)"
+  if ! docker run -d --name "$container" "$@" "$image" > /dev/null 2>&1; then fail "$name: the container did not start"; return; fi
+  for _ in $(seq 1 60); do
+    [ "$(docker inspect -f '{{.State.Running}}' "$container")" = false ] && break
+    sleep 0.5
+  done
+  elapsed=$(( $(now_ms) - start ))
+  if [ "$(docker inspect -f '{{.State.Running}}' "$container")" != false ]; then fail "$name: still running after 30 s"; docker rm -f "$container" > /dev/null 2>&1; return; fi
+  code="$(docker inspect -f '{{.State.ExitCode}}' "$container")"
+  logs="$(docker logs "$container" 2>&1 | redact)"
+  if [ "$code" = 78 ] && [[ "$logs" == *"$expect"* ]]; then
+    REFUSED_MS=$elapsed
+    pass "$name: exit code 78 after $((elapsed / 1000)).$(( (elapsed % 1000) / 100 )) s, \"$(grep -F -m1 "$expect" <<< "$logs" | sed 's/^ *//')\""
+  else
+    fail "$name: exit code $code, log: $(tail -n 3 <<< "$logs" | tr '\n' ' ')"
+  fi
+}
+
+refused no-volume "NEXGILE_CONFIG_DIR" --read-only -v "$token_file:/run/nexgile-dev/token:ro" \
+  -e NEXGILE_RUNNER_MODE=dev -e NEXGILE_ENV=development -e NEXGILE_RUNNER_DEV_TOKEN_FILE=/run/nexgile-dev/token
+if [ "${REFUSED_MS:-99999}" -gt 5000 ]; then fail "no-volume: took more than 5 s to exit"; fi
+# Docker itself adds the token's bind-mount target (and so changes /run); anything else was written by the runner.
+changes="$(docker diff "$run_id-no-volume" 2> /dev/null | grep -v -x -e 'C /run' -e 'A /run/nexgile-dev' -e 'A /run/nexgile-dev/token' || true)"
+if [ -z "$changes" ]; then pass "no-volume: wrote nothing (docker diff is empty)"; else fail "no-volume: wrote $(echo "$changes" | tr '\n' ' ')"; fi
+docker rm -f "$run_id-no-volume" > /dev/null 2>&1
+
+refused root "the runner must not run as root" --read-only --user 0 --tmpfs /tmp --tmpfs /run/nexgile \
+  -e NEXGILE_RUNNER_MODE=platform -e NEXGILE_ENV=development \
+  -e NEXGILE_WORKSPACE_ID=00000000-0000-4000-8000-000000000001 -e NEXGILE_RUNNER_ID=00000000-0000-4000-8000-000000000002 \
+  -e NEXGILE_PLATFORM_URL=http://127.0.0.1:9 -e NEXGILE_RUNNER_TOKEN_ISSUER=http://127.0.0.1:9
+docker rm -f "$run_id-root" > /dev/null 2>&1
+
+refused dev-production "NEXGILE_RUNNER_MODE=dev is refused when NEXGILE_ENV is production" --read-only --tmpfs /tmp \
+  -v "$token_file:/run/nexgile-dev/token:ro" -e NEXGILE_RUNNER_MODE=dev -e NEXGILE_ENV=production -e NEXGILE_RUNNER_DEV_TOKEN_FILE=/run/nexgile-dev/token
+docker rm -f "$run_id-dev-production" > /dev/null 2>&1
+
+# Uncompressed: the layers' sum, as check-image-size.ts measures it (the containerd store's image size also
+# counts the compressed blobs; --platform for an image of another platform, where Docker 28 and later have it).
+size="$({ docker history --platform "$image_platform" --human=false --format '{{.Size}}' "$image" 2> /dev/null ||
+  docker history --human=false --format '{{.Size}}' "$image"; } | awk '{ s += $1 } END { printf "%d", s }')"
+echo "image size: $size bytes uncompressed ($(( size / 1000000 )) MB), /ready after ${ready_ms} ms"
+echo "smoke test: $passes passed, $failures failed"
+[ "$failures" = 0 ]

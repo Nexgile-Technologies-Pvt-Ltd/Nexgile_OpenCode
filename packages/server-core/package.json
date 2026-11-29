@@ -30,6 +30,7 @@
   },
   "dependencies": {
     "@nexgile/core": "workspace:*",
+    "@nexgile/session-tools-core": "workspace:*",
     "@nexgile/shared": "workspace:*",
     "@nexgile/ui": "workspace:*",
     "esbuild-wasm": "0.25.12",

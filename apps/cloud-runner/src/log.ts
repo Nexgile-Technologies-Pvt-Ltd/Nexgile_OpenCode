@@ -18,6 +18,7 @@ export type RunnerLogEvent =
   | 'runner.platform_skipped'
   | 'runner.credential'
   | 'runner.tool_env'
+  | 'runner.uv_cache'
   | 'runner.events_outbox'
   | 'runner.upgrade_refused'
 

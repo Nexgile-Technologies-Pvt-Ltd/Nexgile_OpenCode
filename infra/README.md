@@ -4,7 +4,7 @@ Deployment files for the cloud products (cloud and collaborative specs). The des
 
 Planned contents:
 
-- `Dockerfile.runner`: the image of `apps/cloud-runner` (engine, agent resources, Git, Chromium for `packages/browser-host`);
+- `Dockerfile.runner`: the image of `apps/cloud-runner` (engine, agent resources, Git, Chromium for `packages/browser-host`), see [runner/README.md](runner/README.md);
 - `Dockerfile.api`: the image of `apps/platform-api`;
 - `compose.yaml`: a local stack (platform-api, database, one runner) for development and end-to-end tests;
 - deployment manifests for the chosen hosting.
@@ -20,6 +20,8 @@ Its data and logs go to the git-ignored `.data/`, its generated secrets to `.env
 ## Status
 
 - `Dockerfile.api` is in place (PLT-01); see [docs/cloud/platform-api.md](../docs/cloud/platform-api.md#image).
+- `Dockerfile.runner` is in place (RUN-02): the cloud runner image for linux/amd64 and linux/arm64, its smoke test, size
+  record and CI workflow; see [runner/README.md](runner/README.md).
 - The local development stack is in place (OPS-01): `compose.yaml`, `.env.example` and `dev/`, above.
 - [`tofu/`](tofu/README.md): infrastructure as code for staging and production (OPS-02). The module contracts and their tests are in place; the provider implementations and environments wait on the hosting decision ([ADR 0002](../docs/adr/0002-runner-hosting.md)).
 - [`db/bootstrap-roles.sql`](db/bootstrap-roles.sql): creates PLT-02's three database roles and the application database in a new environment before the first migration (OPS-02 step 7); passwords are set afterwards with psql's `\password`, so none is ever in a file, a command line or the server log.

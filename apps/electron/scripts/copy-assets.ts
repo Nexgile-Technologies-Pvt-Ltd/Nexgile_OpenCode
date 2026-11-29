@@ -116,7 +116,11 @@ try {
 // Chromium's licences and THIRD_PARTY_LICENSES.txt, generated from this build's metafiles (dist/meta);
 // electron-builder.yml ships the folder as resources/licenses. scripts/build.ts regenerates it with the
 // licence policy after staging the extraResources packages, and check-notices.ts checks the packaged app.
-{
+// `--resources-only` (the cloud runner image, infra/Dockerfile.runner) skips it: that build has no Electron
+// and no desktop metafiles, and the image carries its own notices and SBOM (infra/runner/README.md).
+if (process.argv.includes('--resources-only')) {
+  console.log('✓ Skipped the desktop licences (--resources-only)');
+} else {
   const root = resolve('..', '..');
   writeCopiedFilesMeta(join('dist', 'meta', 'copied-assets.json'), root, copiedPackageFiles);
   const result = collectDesktopLicences({ root, entryDir: resolve('.'), outDir: resolve('dist', 'licenses'), target: `${process.platform}-${process.arch}` });

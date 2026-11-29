@@ -1,0 +1,263 @@
+# syntax=docker/dockerfile:1.7
+# The cloud runner image (RUN-02): apps/cloud-runner (RUN-01) with the engine, the Pi agent server, the
+# bundled resources and the tools the agent runs, for linux/amd64 and linux/arm64. Every cloud workspace
+# runs this image; what it holds and why, the pinned versions and how to update them are in
+# infra/runner/README.md.
+#
+#   bun run runner:image                         # bash infra/runner/build-image.sh: this file, tagged nexgile/cloud-runner:dev
+#   bun run runner:smoke                         # bash infra/runner/smoke-test.sh: build (or RUNNER_IMAGE), run, check
+#   docker buildx build --platform linux/amd64,linux/arm64 -f infra/Dockerfile.runner .
+#
+# Build from the repository root. The image starts as uid 10001 on a read-only root file system: only the
+# volume on /data and the tmpfs mounts /tmp and /run/nexgile are written. It holds no secret: tokens and
+# keys reach a runner at run time (apps/cloud-runner/README.md, "Runner contract").
+#
+# Behind a TLS-inspecting proxy, pass a PEM bundle (the public roots plus the proxy's CA) as a build secret,
+# never baked into a layer: --secret id=extra_ca,src=/path/to/bundle.pem (build-image.sh does it for
+# RUNNER_BUILD_CA_FILE). HTTP_PROXY, HTTPS_PROXY and NO_PROXY are Docker's predefined build arguments.
+
+# Debian 13 (glibc): the Claude Agent SDK's native binary is the glibc build (runtime-resolver.ts), so
+# never an Alpine base. The digest is the multi-platform index of oven/bun:1.3.10-slim (README, "Base image").
+ARG BUN_IMAGE=oven/bun:1.3.10-slim@sha256:5d5863f35ad9b3acceee8dc134fb2b89f07831129eaeec81af2b19a23dabe3e0
+
+# ---------------------------------------------------------------------------------------------------------
+# deps: every workspace manifest (bun install --frozen-lockfile checks the whole workspace against bun.lock),
+# then the full install the build needs. infra/__tests__/dockerfile-manifests.test.ts fails when a
+# packages/*/package.json or apps/*/package.json is missing here, or a line names one that does not exist.
+FROM ${BUN_IMAGE} AS deps
+WORKDIR /app
+ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1
+COPY package.json bun.lock bunfig.toml ./
+COPY apps/cli/package.json apps/cli/
+COPY apps/cloud-runner/package.json apps/cloud-runner/
+COPY apps/electron/package.json apps/electron/
+COPY apps/platform-api/package.json apps/platform-api/
+COPY apps/web/package.json apps/web/
+COPY packages/app-ui/package.json packages/app-ui/
+COPY packages/browser-host/package.json packages/browser-host/
+COPY packages/core/package.json packages/core/
+COPY packages/db/package.json packages/db/
+COPY packages/pi-agent-server/package.json packages/pi-agent-server/
+COPY packages/platform-client/package.json packages/platform-client/
+COPY packages/server/package.json packages/server/
+COPY packages/server-core/package.json packages/server-core/
+COPY packages/session-mcp-server/package.json packages/session-mcp-server/
+COPY packages/session-tools-core/package.json packages/session-tools-core/
+COPY packages/shared/package.json packages/shared/
+COPY packages/spec-model/package.json packages/spec-model/
+COPY packages/ui/package.json packages/ui/
+# --ignore-scripts: no lifecycle script is needed for the build or the runner (sharp and the SDK binaries come
+# as prebuilt platform packages, esbuild runs from its platform package, ripgrep is Debian's), and the ones
+# that download (Electron, @vscode/ripgrep from the GitHub API, @sentry/cli) are what make a build flaky.
+RUN --mount=type=secret,id=extra_ca,required=false \
+    --mount=type=cache,id=nexgile-bun-install,target=/root/.bun/install/cache,sharing=locked \
+    set -eu; \
+    if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
+    bun install --frozen-lockfile --ignore-scripts; \
+    rm -rf node_modules/electron/dist; \
+    test ! -e node_modules/electron/dist
+
+# ---------------------------------------------------------------------------------------------------------
+# prod-deps: what the runner loads at run time: the root package's and the runner's production dependencies
+# (and their workspace packages), without the desktop app's (Electron, the renderer, ONNX), the build tools or
+# devDependencies. On this glibc image the musl builds of native packages are never loaded (the SDK's resolver
+# picks claude-agent-sdk-linux-<arch>; @napi-rs/canvas detects glibc), so they go.
+FROM deps AS prod-deps
+WORKDIR /prod
+RUN --mount=type=secret,id=extra_ca,required=false \
+    --mount=type=cache,id=nexgile-bun-install,target=/root/.bun/install/cache,sharing=locked \
+    set -eu; \
+    if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
+    cd /app; \
+    cp --parents package.json bun.lock bunfig.toml apps/*/package.json packages/*/package.json /prod/; \
+    cd /prod; \
+    bun install --frozen-lockfile --production --ignore-scripts \
+      --filter nexgile-code --filter @nexgile/cloud-runner --filter @nexgile/pi-agent-server; \
+    find node_modules -mindepth 1 -maxdepth 2 -type d -name '*-linux-*-musl*' -prune -exec rm -rf {} +; \
+    case "$(dpkg --print-architecture)" in amd64) sdk=x64 ;; arm64) sdk=arm64 ;; *) echo "unsupported architecture" >&2; exit 1 ;; esac; \
+    test -x "node_modules/@anthropic-ai/claude-agent-sdk-linux-${sdk}/claude"; \
+    test ! -e node_modules/electron; \
+    chmod -R go-w /prod
+
+# ---------------------------------------------------------------------------------------------------------
+# build: the Pi agent server bundle and the bundled resources (with the artifact kit's built files), then
+# everything the runner never loads is removed before the runtime stage copies /app.
+FROM deps AS build
+COPY . .
+RUN set -eu; \
+    bun run server:build:subprocess; \
+    test -s packages/pi-agent-server/dist/index.js; \
+    cd apps/electron; \
+    bun scripts/copy-assets.ts --resources-only; \
+    test -s dist/resources/artifact-kit/app/react.mjs
+RUN set -eu; \
+    rm -rf node_modules apps/*/node_modules packages/*/node_modules .git; \
+    mv apps/electron/dist/resources /tmp/resources; \
+    find apps/electron apps/cli apps/platform-api apps/web packages/app-ui packages/db \
+      -mindepth 1 -maxdepth 1 ! -name package.json -exec rm -rf {} +; \
+    mkdir -p apps/electron/dist; \
+    mv /tmp/resources apps/electron/dist/resources; \
+    chmod -R go-w /app
+
+# ---------------------------------------------------------------------------------------------------------
+# runtime
+FROM ${BUN_IMAGE} AS runtime
+
+# Pinned tools (README, "Versions"). The SHA-256 values were checked against each release's published checksums
+# and, for gh, against the signed index of GitHub's apt repository (README, "GitHub CLI").
+ARG GH_VERSION=2.106.0
+ARG GH_DEB_SHA256_AMD64=d76d387b8fe7619b9b7bfdf40883fa2b38f6e80cf773a3f4b1fcd5e8070ab346
+ARG GH_DEB_SHA256_ARM64=8951c515bd53f48b5b98803441d88673651beac96cebbc07a04c3311867148e5
+ARG UV_VERSION=0.10.6
+ARG UV_SHA256_AMD64=aaa402e19d14a6b9a4267fcf4ec35380f804c68923525cea67cd6ee05bb4e930
+ARG UV_SHA256_ARM64=9380705294a85e3e634570abddd5b2577900c1873c29b790c7abc56a81dce4bc
+ARG PLAYWRIGHT_VERSION=1.63.0
+ARG PYTHON_VERSION=3.12
+
+# First Debian's security and point-release updates of the base image's own packages (the pinned base is
+# older than their fixes: util-linux, zlib and others had fixed high findings, README "Vulnerabilities").
+# Then the system tools: Git, ripgrep (the engine's search falls back to rg on PATH), bubblewrap and socat
+# (RUN-09's sandbox), tini (PID 1: forwards SIGTERM, reaps agent subprocesses), curl (HEALTHCHECK); then the
+# GitHub CLI and uv, each checked against its SHA-256 before it is installed.
+RUN --mount=type=secret,id=extra_ca,required=false \
+    set -eu; \
+    if [ -s /run/secrets/extra_ca ]; then export CURL_CA_BUNDLE=/run/secrets/extra_ca; fi; \
+    arch="$(dpkg --print-architecture)"; \
+    case "$arch" in \
+      amd64) gh_sha="$GH_DEB_SHA256_AMD64"; uv_sha="$UV_SHA256_AMD64"; uv_target=x86_64-unknown-linux-gnu ;; \
+      arm64) gh_sha="$GH_DEB_SHA256_ARM64"; uv_sha="$UV_SHA256_ARM64"; uv_target=aarch64-unknown-linux-gnu ;; \
+      *) echo "unsupported architecture $arch" >&2; exit 1 ;; \
+    esac; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends; \
+    apt-get install -y --no-install-recommends ca-certificates git ripgrep bubblewrap socat tini curl; \
+    curl -fsSL --retry 3 -o /tmp/gh.deb "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${arch}.deb"; \
+    echo "${gh_sha}  /tmp/gh.deb" | sha256sum -c -; \
+    apt-get install -y --no-install-recommends /tmp/gh.deb; \
+    curl -fsSL --retry 3 -o /tmp/uv.tar.gz "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-${uv_target}.tar.gz"; \
+    echo "${uv_sha}  /tmp/uv.tar.gz" | sha256sum -c -; \
+    tar -xzf /tmp/uv.tar.gz -C /tmp; \
+    install -m 0755 "/tmp/uv-${uv_target}/uv" "/tmp/uv-${uv_target}/uvx" /usr/local/bin/; \
+    uv --version | grep -qx "uv ${UV_VERSION}"; \
+    gh --version | head -n 1 | grep -q "gh version ${GH_VERSION} "; \
+    rm -rf /tmp/gh.deb /tmp/uv.tar.gz "/tmp/uv-${uv_target}" /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
+
+# Chromium and its system libraries at the build Playwright ${PLAYWRIGHT_VERSION} expects (RUN-06, RUN-15). The
+# path Playwright resolves is kept in /opt/ms-playwright/chromium-executable for the smoke test and the browser host.
+# PLAYWRIGHT_DOWNLOAD_HOST (unset by default) names a mirror of Playwright's CDN: its installer runs on Bun here,
+# which does not send it through an HTTPS proxy (README, "Building behind a proxy"). The build renders about:blank
+# to prove the libraries are all there; --no-zygote --in-process-gpu because an arm64 build under QEMU cannot start
+# Chromium's separate GPU process ("GPU process isn't usable"), while one process for the GPU work renders there too.
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
+ARG PLAYWRIGHT_DOWNLOAD_HOST
+RUN --mount=type=secret,id=extra_ca,required=false \
+    set -eu; \
+    if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
+    mkdir /tmp/playwright; \
+    cd /tmp/playwright; \
+    echo '{"private":true}' > package.json; \
+    bun add --exact "playwright@${PLAYWRIGHT_VERSION}"; \
+    bun node_modules/playwright/cli.js install --with-deps chromium; \
+    bun -e 'console.log(require("playwright-core").chromium.executablePath())' > /opt/ms-playwright/chromium-executable; \
+    exe="$(cat /opt/ms-playwright/chromium-executable)"; \
+    test -x "$exe"; \
+    "$exe" --headless --no-sandbox --no-zygote --disable-gpu --in-process-gpu --dump-dom about:blank | grep -q "<html"; \
+    chmod -R go-w /opt/ms-playwright; \
+    cd /; \
+    rm -rf /tmp/playwright /root/.bun /root/.cache /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
+
+# Python and the document tools' packages (resources/bin/pdf-tool and the others run
+# `"$NEXGILE_UV" run --python 3.12 "$NEXGILE_SCRIPTS/<tool>.py"`, each script naming its packages inline).
+# Each script is locked here (`uv lock --script` writes <tool>.py.lock, which `uv run` then follows without
+# asking the package index again: without a lock uv revalidates its cached index pages once they are ten
+# minutes old, so the tools would need the network after all) and run once, so its locked packages are in
+# the cache. The locks go next to the scripts the application copies in below; the scripts' SHA-256 values
+# are kept to check that they are the same files. uv needs a writable cache, so the cache here is a seed:
+# the runner copies it to UV_CACHE_DIR on the volume (tool-env.ts, seedUvCache), and .nexgile-seed names
+# this seed so that a volume first started by an older image gets this image's packages.
+ENV UV_PYTHON_INSTALL_DIR=/opt/uv/python \
+    NEXGILE_UV_CACHE_SEED=/opt/uv/cache
+COPY apps/electron/resources/scripts/ /tmp/doc-scripts/
+RUN --mount=type=secret,id=extra_ca,required=false \
+    set -eu; \
+    if [ -s /run/secrets/extra_ca ]; then export SSL_CERT_FILE=/run/secrets/extra_ca; fi; \
+    export UV_CACHE_DIR=/opt/uv/cache; \
+    uv python install --no-bin "${PYTHON_VERSION}"; \
+    locks=/app/apps/electron/dist/resources/scripts; \
+    mkdir -p "$locks"; \
+    cd /tmp/doc-scripts; \
+    for script in *.py; do \
+      uv lock --python "${PYTHON_VERSION}" --script "$script"; \
+      uv run --python "${PYTHON_VERSION}" "$script" --help > /dev/null; \
+      mv "$script.lock" "$locks/"; \
+    done; \
+    sha256sum *.py > /opt/uv/doc-scripts.sha256; \
+    { cat "$locks"/*.lock; uv --version; uv python find "${PYTHON_VERSION}"; } | sha256sum | cut -d' ' -f1 > /opt/uv/cache/.nexgile-seed; \
+    cd /; \
+    rm -rf /tmp/doc-scripts /root/.cache; \
+    chmod -R a+rX,go-w /opt/uv /app
+
+# The application: sources and the build's output from `build`, the production install from `prod-deps`.
+COPY --from=build /app /app
+COPY --from=prod-deps /prod/ /app/
+COPY LICENSE NOTICE TRADEMARK.md /usr/share/doc/nexgile-runner/
+
+# Every import in the code the runner loads (its entry, the network interceptor, the Pi agent server's bundle)
+# resolves from the production install, so a runtime import that only a devDependency provides fails the
+# build, not the first start or a rarely used code path (check-imports.ts; the packages it may skip, each
+# loaded only behind a guard, are listed there with the reason).
+RUN bun /app/apps/cloud-runner/scripts/check-imports.ts --mode resolve
+
+# The user, the mount points, and nothing writable or setuid: /app, /opt and /usr belong to root and are
+# writable by no one else (the stages above drop group and other write before copying, so no layer here
+# rewrites them), and no file keeps a setuid or setgid bit (bubblewrap runs unprivileged inside a user
+# namespace, RUN-09).
+RUN set -eu; \
+    groupadd --gid 10001 nexgile; \
+    useradd --uid 10001 --gid 10001 --home-dir /data/home --no-create-home --shell /usr/sbin/nologin nexgile; \
+    install -d -o 10001 -g 10001 -m 0700 /data /run/nexgile; \
+    test -z "$(find /app /opt /usr/local/bin /usr/share/doc/nexgile-runner -xdev ! -type l \( ! -user 0 -o -perm /022 \) -print -quit)"; \
+    find / -xdev -perm /6000 -type f -exec chmod a-s {} +; \
+    test -z "$(find / -xdev -perm /6000 -type f)"; \
+    cmp /app/LICENSE /usr/share/doc/nexgile-runner/LICENSE; \
+    cd /app/apps/electron/dist/resources/scripts; \
+    sha256sum --quiet -c /opt/uv/doc-scripts.sha256; \
+    for script in *.py; do test -s "$script.lock"; done; \
+    cd /; \
+    test ! -e /app/.git; \
+    test ! -e /etc/nexgile/managed-settings.json
+
+ENV NEXGILE_RUNNER_MODE=platform \
+    NEXGILE_RPC_HOST=0.0.0.0 \
+    NEXGILE_RPC_PORT=9100 \
+    NEXGILE_HEALTH_HOST=0.0.0.0 \
+    NEXGILE_HEALTH_PORT=9101 \
+    NEXGILE_BUNDLED_ASSETS_ROOT=/app/apps/electron/dist \
+    NEXGILE_CONFIG_DIR=/data/config \
+    HOME=/data/home \
+    NEXGILE_WORKSPACE_ROOT=/data/workspace \
+    UV_CACHE_DIR=/data/home/.cache/uv \
+    NEXGILE_UV=/usr/local/bin/uv \
+    NEXGILE_SCRIPTS=/app/apps/electron/dist/resources/scripts \
+    PATH=/app/apps/electron/dist/resources/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bun-node-fallback-bin \
+    TMPDIR=/tmp
+
+USER 10001:10001
+# The runner starts from its package folder, so the root bunfig.toml preload (the network interceptor) does
+# not apply to it (apps/cloud-runner/README.md, "Working folder").
+WORKDIR /app/apps/cloud-runner
+EXPOSE 9100 9101
+STOPSIGNAL SIGTERM
+HEALTHCHECK --interval=10s --timeout=3s --start-period=30s --retries=3 \
+  CMD ["sh", "-c", "curl -fsS --noproxy '*' --max-time 3 \"http://127.0.0.1:${NEXGILE_HEALTH_PORT:-9101}/health\" > /dev/null"]
+ENTRYPOINT ["/usr/bin/tini", "--", "bun", "run", "/app/apps/cloud-runner/src/index.ts"]
+CMD []
+
+# Last, so a new commit does not rebuild the layers above.
+ARG GIT_SHA=unknown
+ARG VERSION=0.0.0-dev
+LABEL org.opencontainers.image.source="https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode" \
+      org.opencontainers.image.revision="${GIT_SHA}" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.title="Nexgile cloud runner"

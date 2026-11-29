@@ -1,0 +1,194 @@
+# Cloud runner image
+
+`infra/Dockerfile.runner` builds the image every cloud workspace runs (RUN-02): [`apps/cloud-runner`](../../apps/cloud-runner/README.md)
+(RUN-01) with the engine, the Claude and Pi agent subprocesses, the bundled resources and the tools the agent
+uses, for `linux/amd64` and `linux/arm64`. It starts as uid 10001 on a read-only root file system and holds no
+secret: tokens and keys reach a runner at run time (the runner contract in `apps/cloud-runner/README.md`).
+
+```sh
+bun run runner:image                                # nexgile/cloud-runner:dev for this machine, loaded into Docker
+bun run runner:smoke                                # builds it, runs it as a workspace would, checks it (below)
+RUNNER_IMAGE=nexgile/cloud-runner:dev bun run runner:smoke   # an image already built
+docker buildx build --platform linux/amd64,linux/arm64 -f infra/Dockerfile.runner .   # both platforms
+bun infra/runner/check-image-size.ts linux/amd64=nexgile/cloud-runner:dev            # against image-size.json
+```
+
+Prerequisites: Docker Engine 24 or later with Buildx, Bun 1.3.10, about 15 GB of free disk. For arm64 on an
+amd64 machine, QEMU: `docker run --privileged --rm tonistiigi/binfmt --install arm64`.
+
+## What is in it, and why
+
+| Part | Where | Why |
+|---|---|---|
+| Bun 1.3.10 (the base image) | `/usr/local/bin/bun` | runs the runner from its TypeScript source, as the repository pins Bun (`.github/workflows/validate.yml`) |
+| The runner, the engine and their production install | `/app` | `apps/cloud-runner`, `packages/{core,server-core,shared,session-tools-core,ui,platform-client}` and the root, installed with `bun install --frozen-lockfile --production` for those workspaces only |
+| The Pi agent server | `/app/packages/pi-agent-server/dist` | the Pi agent subprocess, built in the image (`server:build:subprocess`) |
+| The Claude Code native binary | `/app/node_modules/@anthropic-ai/claude-agent-sdk-linux-<arch>/claude` | the Claude agent subprocess; the glibc build, which is why the base is Debian and never Alpine (the musl builds are removed) |
+| The bundled resources | `/app/apps/electron/dist/resources` (`NEXGILE_BUNDLED_ASSETS_ROOT=/app/apps/electron/dist`) | the document tool wrappers (`resources/bin`), their Python scripts, the artifact kit with its built app modules, and the rest of what the desktop app ships, made by `copy-assets.ts --resources-only` (no desktop licence collection: the image carries its own notices) |
+| Git, ripgrep, bubblewrap, socat, curl | Debian 13 packages | Git for clones and commits; ripgrep for the engine's search (it falls back to `rg` on `PATH`); bubblewrap and socat for RUN-09's sandbox; curl for the `HEALTHCHECK` |
+| tini | `/usr/bin/tini`, PID 1 | forwards `SIGTERM` to the runner and reaps the agents' subprocesses |
+| The GitHub CLI 2.106.0 | `/usr/bin/gh` | pull requests from a session |
+| uv 0.10.6 and Python 3.12 | `/usr/local/bin/uv`, `/opt/uv/python` | the document tools (`pdf-tool`, `docx-tool`, `xlsx-tool` and the others run `"$NEXGILE_UV" run --python 3.12 "$NEXGILE_SCRIPTS/<tool>.py"`) |
+| The document tools' packages | `/opt/uv/cache` (a seed), locks next to the scripts | so the tools work with no network; see "Document tools" |
+| Chromium from Playwright 1.63.0 | `/opt/ms-playwright` | RUN-06's browser host; `/opt/ms-playwright/chromium-executable` holds the path Playwright resolves |
+| `LICENSE`, `NOTICE`, `TRADEMARK.md` | `/app` and `/usr/share/doc/nexgile-runner` | the licence notices (OPS-14 adds the third-party notices from the SBOM) |
+
+Not in it: the desktop app's Electron, renderer and build tools, `apps/{cli,platform-api,web}`, `packages/{app-ui,db}`
+(emptied to their `package.json`, which `bun install --frozen-lockfile` needs), any `.env*` file, `.git`, tests,
+`infra/` and every `dist/` from the build machine (`.dockerignore`). The build stage checks that every import
+in the code the runner loads resolves from the production install
+([`apps/cloud-runner/scripts/check-imports.ts`](../../apps/cloud-runner/scripts/check-imports.ts); its
+`declared` mode runs in `bun test`, so an import that only a devDependency provides fails there first).
+
+## Versions
+
+| What | Version | Pinned in | Checked how |
+|---|---|---|---|
+| Base image | `oven/bun:1.3.10-slim@sha256:5d5863f35ad9b3acceee8dc134fb2b89f07831129eaeec81af2b19a23dabe3e0` (Debian 13) | `ARG BUN_IMAGE` | the multi-platform index digest, read with `docker buildx imagetools inspect oven/bun:1.3.10-slim`; it lists linux/amd64 and linux/arm64 |
+| GitHub CLI | 2.106.0, `gh_2.106.0_linux_{amd64,arm64}.deb` | `GH_VERSION`, `GH_DEB_SHA256_{AMD64,ARM64}` | see "GitHub CLI" |
+| uv | 0.10.6 (`scripts/build/common.ts`) | `UV_VERSION`, `UV_SHA256_{AMD64,ARM64}` | each value equals the release's `uv-<target>.tar.gz.sha256`; the build runs `sha256sum -c` and `uv --version` |
+| Playwright and Chromium | 1.63.0 (`@playwright/test` in `package.json`), Chromium build 1243 | `PLAYWRIGHT_VERSION` | `playwright install --with-deps chromium` at that version; the build renders `about:blank` headless |
+| Python | 3.12 (3.12.12 at the time of writing) | `PYTHON_VERSION` | `uv python install` (uv's managed builds, checked by uv against its own hashes) |
+| Claude Code | 2.1.321, from `@anthropic-ai/claude-agent-sdk` 0.3.321 | `bun.lock` | the smoke test runs `claude --version` |
+| Debian packages | git 2.47.3, ripgrep 14.1.1, bubblewrap 0.12.0, socat 1.8.0.3, tini 0.19.0 | Debian 13's archive at build time | apt's signed archive; the smoke test prints each version |
+
+### GitHub CLI
+
+The issue proposed adding GitHub's apt repository with its signing key checked against a fingerprint. The image
+instead installs the release `.deb` pinned by SHA-256, which pins the exact bytes rather than whoever holds the
+key, and needs no repository or key in the image. The two SHA-256 values were checked twice: against
+`gh_2.106.0_checksums.txt` of the GitHub release, and against the `Packages` index of
+`https://cli.github.com/packages` (its `InRelease` file verified with the key whose fingerprint is
+`7F38BBB59D064DBCB3D84D725612B36462313325`, from `https://cli.github.com/packages/githubcli-archive-keyring.gpg`).
+Do the same for a new version.
+
+## Running it
+
+The runner contract (`apps/cloud-runner/README.md`) lists the variables; the image sets the paths:
+
+| Path | What | Mount |
+|---|---|---|
+| `/data` | `NEXGILE_CONFIG_DIR=/data/config`, `HOME=/data/home`, `NEXGILE_WORKSPACE_ROOT=/data/workspace`, uv's cache `/data/home/.cache/uv` | the workspace volume (owned by 10001, mode 0700) |
+| `/tmp` | `TMPDIR` | tmpfs |
+| `/run/nexgile` | the runner's private run-time files | tmpfs, `uid=10001,gid=10001` |
+
+Nothing else is written: run it with `--read-only`. Without a volume on `/data` the runner stops at once with
+exit code 78 and names `NEXGILE_CONFIG_DIR`. Ports: RPC 9100 and health 9101 (`/health`, `/ready`). The image's
+`HEALTHCHECK` calls `/health`. `docker stop` sends `SIGTERM`; the runner logs `Shutting down (SIGTERM)...` and
+exits 0. A development run (what the smoke test does):
+
+```sh
+openssl rand -hex 24 > /tmp/runner-token && chmod 0644 /tmp/runner-token
+docker volume create runner-dev
+docker run --rm --read-only --tmpfs /tmp:rw,size=1g --tmpfs /run/nexgile:rw,size=1m,uid=10001,gid=10001 \
+  -v runner-dev:/data -v /tmp/runner-token:/run/nexgile-dev/token:ro \
+  -e NEXGILE_RUNNER_MODE=dev -e NEXGILE_ENV=development -e NEXGILE_RUNNER_DEV_TOKEN_FILE=/run/nexgile-dev/token \
+  -p 127.0.0.1:9100:9100 -p 127.0.0.1:9101:9101 nexgile/cloud-runner:dev
+```
+
+### Document tools
+
+At build time each script in `apps/electron/resources/scripts` is locked (`uv lock --script`, which writes
+`<tool>.py.lock` next to the copy in `/app/apps/electron/dist/resources/scripts`) and run once, so the locked
+packages are in `/opt/uv/cache`. With a lock, `uv run` asks no package index: without one, uv revalidates its
+cached index pages once they are ten minutes old, and the tools would need the network after all.
+
+uv cannot use a read-only cache (it fails with "Failed to initialize cache"), so `/opt/uv/cache` is a seed:
+`UV_CACHE_DIR` is `/data/home/.cache/uv`, and the runner copies the seed there on its first start
+(`seedUvCache` in `apps/cloud-runner/src/tool-env.ts`; `cp -a`, which keeps uv's hard links; the log says
+`runner.uv_cache`). `/opt/uv/cache/.nexgile-seed` names the seed (a hash of the locks, uv's version and the
+Python); a volume whose cache names another seed (an older image) gets this image's cache instead, so a new
+image never runs a tool against packages its locks do not name. A cache is only ever downloads, so nothing is
+lost by replacing it.
+
+### Sandbox (RUN-09)
+
+No file in the image has a setuid or setgid bit: bubblewrap runs unprivileged inside a user namespace. Docker's
+default seccomp and AppArmor profiles forbid creating one, and its masked `/proc` paths forbid mounting a new
+`/proc` in one (bubblewrap's `--proc /proc`, which the engine's sandbox probe uses), so the smoke test starts its
+bubblewrap container with `--security-opt seccomp=unconfined --security-opt apparmor=unconfined
+--security-opt systempaths=unconfined`. Which profile a workspace runs with in production is RUN-09's decision.
+On Ubuntu 23.10 and later the host must also allow unprivileged user namespaces
+(`kernel.apparmor_restrict_unprivileged_userns`).
+
+## Smoke test
+
+`infra/runner/smoke-test.sh` (`bun run runner:smoke`) starts the image as above with a throwaway token and checks,
+one `PASS`, `FAIL` or `SKIP` line each: `/ready` within 90 s; uid 10001; nothing writable but `/data`, `/tmp` and
+`/run/nexgile`, and a read-only root; each tool's version; no setuid file, no managed settings, no `.env*`, key or
+certificate file, no `.git`; the licence files equal the repository's; the artifact kit module; Chromium headless;
+the Claude binary; sharp; the working folder; the uv cache copied; the five OCI labels; no token or key value in
+the history, environment or labels; `HEALTHCHECK` healthy; bubblewrap in a user namespace; `pdf-tool`,
+`docx-tool` and `xlsx-tool` with `--network none`; RPC through the engine's own client
+([`smoke-no-key.ts`](smoke-no-key.ts): handshake, credential store, a workspace and a session made and deleted,
+an XLSX export of a sheet artifact); with `ANTHROPIC_API_KEY` (or `DEEPSEEK_API_KEY`) set,
+`apps/cli --validate-server` against the container; `docker stop` within 30 s with exit code 0; and the starts the
+runner must refuse (no volume, root, dev mode in production), each with exit code 78. It exits 1 on any `FAIL`.
+
+| Variable | Default | What |
+|---|---|---|
+| `RUNNER_IMAGE` | build `nexgile/cloud-runner:dev` | the image to test |
+| `RUNNER_EXPECT_REVISION` | `HEAD` when it built the image | the commit the revision label must name |
+| `RUNNER_SMOKE_RPC_PORT`, `RUNNER_SMOKE_HEALTH_PORT` | 9100, 9101 | host ports |
+| `RUNNER_SMOKE_DOCKER_ARGS` | none | more `docker run` arguments for the main container, for example a proxy and its CA |
+| `RUNNER_SMOKE_USERNS` | `require` | `skip` on a host that forbids unprivileged user namespaces |
+
+## Building behind a proxy
+
+`build-image.sh` passes `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` as Docker's predefined build arguments (not
+kept in the image), and builds on the host network when the proxy is on this machine's loopback address. A
+TLS-inspecting proxy needs its CA: `RUNNER_BUILD_CA_FILE=/path/to/bundle.pem` (the public roots plus the proxy's
+CA) goes in as a build secret, in no layer. Playwright's browser download runs on Bun, which does not send it
+through `HTTPS_PROXY`; where only the proxy reaches the internet, serve a mirror of `https://cdn.playwright.dev`
+and set `PLAYWRIGHT_DOWNLOAD_HOST` to it.
+
+## Size
+
+`image-size.json` records the uncompressed size of each platform's image (the sum of its layers, as
+`docker history` reports them). CI fails when an image grows more than 10% over it. After a change meant to
+grow the image, record the new size and say why in the commit:
+
+```sh
+bun infra/runner/check-image-size.ts linux/amd64=<amd64 image> linux/arm64=<arm64 image> --write
+```
+
+Most of the size is the production install (about 1.5 GB: the agent SDKs and their native binaries, sharp,
+the provider SDKs), Chromium with its libraries (about 1 GB) and Python with the tools' packages (about 0.5 GB).
+
+## Vulnerabilities
+
+CI runs Trivy on each image and fails on a critical finding that has a fixed version
+(`--severity CRITICAL --ignore-unfixed`); high findings are printed, not enforced (OPS-05 owns the policy and
+the scan of published images). To scan an image locally:
+
+```sh
+docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.76.2 \
+  image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed nexgile/cloud-runner:dev
+```
+
+What the image does about them:
+
+- **Debian packages:** the build runs `apt-get upgrade` before installing anything, so the base image's own
+  packages carry Debian 13's security and point-release fixes even when the pinned base is older than them
+  (when the image was first built: util-linux, zlib, zstd, gzip, pcre2, sqlite, libcap2 and apt).
+- **Python packages:** the document tools' scripts ask for versions that have the fixes (Pillow 13 in
+  `pdf_tool.py` and `img_tool.py`), and the locks made at build time pin them.
+- **npm packages:** the production install follows `bun.lock`, so a fix is a lockfile change that the desktop
+  app shares. Critical findings are fixed there before an image is merged; high findings in the engine's
+  dependencies are listed in the issue that changes the image and fixed by a dependency update of the
+  repository, not by this Dockerfile.
+
+## Updating
+
+- **Base image:** `docker buildx imagetools inspect oven/bun:<version>-slim`, copy the index digest (the first
+  `Digest:` line) into `ARG BUN_IMAGE`, and keep the version equal to the repository's Bun pin.
+- **uv:** set `UV_VERSION` and both `UV_SHA256_*` from the release's `.sha256` files; keep it equal to
+  `scripts/build/common.ts`.
+- **GitHub CLI:** set `GH_VERSION` and both `GH_DEB_SHA256_*`, checked as in "GitHub CLI".
+- **Playwright:** keep `PLAYWRIGHT_VERSION` equal to `@playwright/test` in `package.json`.
+- **The document tools' packages** are locked at build time to the newest versions the scripts allow, so a
+  rebuild may pick newer ones; the locks in the image show which.
+- Then `bun run runner:smoke`, and the size check (`--write` if the growth is meant).
+
+CI: `.github/workflows/cloud-runner.yml` builds both platforms, runs the smoke test on amd64, makes the SPDX SBOM
+and checks the size. Publishing is OPS-03; vulnerability policy and signing are OPS-05.

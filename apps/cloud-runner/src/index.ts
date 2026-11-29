@@ -29,7 +29,7 @@ import { createPlatformApi } from './platform-api.ts'
 import { setRunnerContext } from './runner-context.ts'
 import { readRunnerSecrets, RunnerSecretError, scrubSecretEnv } from './secrets.ts'
 import { createShutdown, installSignalHandlers } from './shutdown.ts'
-import { buildToolEnv, TOOL_ENV_UNSET } from './tool-env.ts'
+import { buildToolEnv, seedUvCache, TOOL_ENV_UNSET } from './tool-env.ts'
 
 // Bun ends the process on an unhandled rejection; an aborted agent subprocess can cause one.
 process.on('unhandledRejection', (reason) => {
@@ -90,6 +90,12 @@ const toolEnv = buildToolEnv(
 )
 Object.assign(process.env, toolEnv)
 for (const name of TOOL_ENV_UNSET) delete process.env[name]
+// The image's cached Python packages for the document tools, copied to the volume on its first start (RUN-02).
+const uvCache = seedUvCache(process.env)
+if (uvCache.seeded) logEvent('runner.uv_cache', { seeded: true, ms: uvCache.ms, ...(uvCache.replaced ? { replaced: true } : {}) })
+else if (uvCache.reason === 'seed_missing' || uvCache.reason === 'failed') {
+  logEvent('runner.uv_cache', { seeded: false, reason: uvCache.reason, detail: uvCache.detail, effect: 'the document tools download their packages on first use' }, 'warn')
+}
 
 // 3. Health first, so /health answers and /ready says not_ready from the start.
 let health: ReturnType<typeof startHealthServer>
