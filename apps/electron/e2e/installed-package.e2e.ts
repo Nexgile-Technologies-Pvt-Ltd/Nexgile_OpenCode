@@ -15,6 +15,11 @@
  * folder, which is read-only for users of a .deb/.rpm/.pacman or a Windows
  * all-users install.
  *
+ * The first test also measures the installed app's cold start (a fresh profile, up to its first
+ * window) and attaches it as `packaged-start.json` (DSK-10); with NEXGILE_PACKAGED_START_REPORT set
+ * it writes the same JSON to that file, which scripts/perf-report.ts shows in the job summary.
+ * It has no budget until three releases have numbers (docs/quality.md "Trend report").
+ *
  * With NEXGILE_E2E_UPDATE_DIR (a folder holding a newer build's packages and its
  * latest-linux*.yml) and NEXGILE_E2E_UPDATE_VERSION, it also updates the installed
  * app from a local release server: the app must download the file of its own
@@ -22,7 +27,7 @@
  * sudo/pkexec available).
  */
 import { execFileSync } from 'node:child_process'
-import { createReadStream, readdirSync, readFileSync, statSync } from 'node:fs'
+import { createReadStream, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { dirname, join } from 'node:path'
@@ -51,8 +56,16 @@ function snapshot(dir: string): Map<string, number> {
 let llm: FakeLlmServer | null = null
 test.afterEach(async () => { await llm?.close(); llm = null })
 
-test('the installed package is the packaged app for this machine and knows its format', async ({ launch }) => {
+test('the installed package is the packaged app for this machine and knows its format', async ({ launch }, testInfo) => {
+  // Cold start: this test's profile is new, so this is the app's first start in it.
+  const started = performance.now()
   const { app, pageErrors } = await launch()
+  const packagedColdStartMs = Math.round(performance.now() - started)
+  const startReport = JSON.stringify({ platform: process.platform, arch: process.arch, packageType: process.env.NEXGILE_E2E_PACKAGE_TYPE ?? null, metrics: { packagedColdStartMs }, budgets: {} }, null, 2)
+  console.log(`Installed app cold start to first window: ${packagedColdStartMs} ms`)
+  await testInfo.attach('packaged-start.json', { body: startReport, contentType: 'application/json' })
+  if (process.env.NEXGILE_PACKAGED_START_REPORT) writeFileSync(process.env.NEXGILE_PACKAGED_START_REPORT, startReport)
+
   const info = await app.evaluate(({ app }) => ({
     isPackaged: app.isPackaged,
     version: app.getVersion(),
