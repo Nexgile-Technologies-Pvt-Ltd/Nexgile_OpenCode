@@ -24,9 +24,11 @@ set this up. The accessibility and performance budgets the jobs check are in
 | Linux packages | `linux-packages.yml` | Mondays 03:23 UTC, by hand, from Release | `build`, `install` (19 distribution, format and architecture cells), `appimage`, `signatures`, `unit-arm64`; see `docs/release.md` "Linux packages" |
 | Validate Server (Integration) | `validate-server.yml` | by hand only | `--validate-server` on three OSes; needs the `CRAFT_ANTHROPIC_API_KEY` secret |
 | Cloud runner image | `cloud-runner.yml` | pull requests that change the runner's files, push to `main`, by hand | `image` for amd64 and arm64: build, smoke test, secret and vulnerability scans, SBOM, size budget; see `infra/runner/README.md` |
+| Security | `security.yml` | every pull request, nightly 02:23 UTC, by hand | `sast`, `custom-rules`, `dependencies`, `secrets`, `workflows`, `iac`; `report` (nightly and manual runs on `main`) keeps the "Security scan findings" issue; see [Security scans](#security-scans-securityyml) |
 
 Every workflow starts with `permissions: contents: read` (Main health has
-`issues: write` and `actions: read` instead) and every job has a
+`issues: write` and `actions: read` instead; in Security only `sast` adds
+`security-events: write` and `report` adds `issues: write`) and every job has a
 `timeout-minutes`. Pull requests and pushes cancel the older run of the same
 branch (`cancel-in-progress: true`); Release and Main health never cancel.
 
@@ -151,11 +153,14 @@ Three checks keep CI covering the repository as it grows. They run in plain
 - **Workflow rules** (`scripts/ci/workflow-rules.ts`,
   `scripts/__tests__/workflow-rules.test.ts`): top-level `permissions`, a
   `timeout-minutes` on every job, no `pull_request_target`, no self-hosted
-  runner in a workflow triggered by `pull_request`, third-party actions pinned
-  to a full commit SHA with the version in a comment
-  (`uses: oven-sh/setup-bun@<sha> # v2.2.0`; `actions/*` and `github/*` keep
-  their major tag), and no `workflow_run` job that checks out the triggering
-  run's code. `bun scripts/ci/workflow-rules.ts` prints the problems.
+  runner in a workflow triggered by `pull_request`, every action and reusable
+  workflow pinned to a full commit SHA with the version in a comment
+  (`uses: oven-sh/setup-bun@<sha> # v2.2.0`, GitHub's own `actions/*` and
+  `github/*` too, OPS-05) and a `docker://` image to its digest, and no
+  `workflow_run` job that checks out the triggering run's code. Only a local
+  `./` action or workflow is exempt. `bun scripts/ci/workflow-rules.ts` prints
+  the problems; the `workflows` job of [Security scans](#security-scans-securityyml)
+  runs it too.
   [`.github/dependabot.yml`](../.github/dependabot.yml) updates the pins once a week.
 - **Scripts that run on Windows** (`findWindowsShellProblems` in
   `ci-coverage.ts`): on Windows `bun run` uses Bun Shell, which has no `for`,
@@ -163,6 +168,93 @@ Three checks keep CI covering the repository as it grows. They run in plain
   `test:doc-tools`, `lint`, `electron:build` and `test:e2e` must not use them;
   put such logic in a Bun script (as `scripts/run-isolated-tests.ts`,
   `scripts/typecheck-pages-worker.ts` and `scripts/run-python.ts` do).
+
+## Security scans (`security.yml`)
+
+OPS-05 (#481) step 2. Every job fails when its tool reports a finding **and
+when the tool cannot be installed or run**: a missing report, a download that
+does not match its checksum or a scanner error never reads as a clean result.
+What a finding means and the deadline to fix it are in
+[`docs/security/vulnerability-management.md`](security/vulnerability-management.md).
+
+| Job | Tool | On a pull request | Nightly on `main` | Fails on |
+|---|---|---|---|---|
+| `sast` | Semgrep, registry rules `p/typescript` | only findings new since the base commit (`--baseline-commit`) | the whole tree | an `ERROR` (high or critical) finding |
+| `custom-rules` | Semgrep, the rules in [`security/semgrep/`](../security/semgrep/) | the rule tests, then the whole tree | the same | any finding, or a rule test that fails |
+| `dependencies` | `bun audit` and OSV-Scanner, then `scripts/security/audit-deployables.ts` | only findings the base commit does not have (the base is installed and scanned too) | every finding | a high or critical advisory with a fixed version in a production dependency of `apps/platform-api`, `apps/cloud-runner` or `apps/web` |
+| `secrets` | gitleaks with [`.gitleaks.toml`](../.gitleaks.toml) | the pull request's commits | the tree and the commits of the last 8 days | any finding not allowed there |
+| `workflows` | `scripts/security/check-workflows.ts` (the rules of [CI guards](#ci-guards)) | the same | the same | any problem |
+| `iac` | `trivy config infra/` with the checks built into the pinned Trivy | the same | the same | HIGH or CRITICAL not waived in `infra/tofu/.trivyignore` |
+
+The custom rules: no shell command built from a non-constant string in
+`apps/platform-api` (`child-process-shell-string`); no SQL built by joining or
+interpolating strings in `apps/platform-api` and `packages/db`
+(`sql-built-from-strings`; an identifier that cannot be a bound parameter is
+checked against a fixed pattern and marked `// nosemgrep: sql-built-from-strings`
+with the reason on the line above, as in `packages/db/src/migrate.ts`); no
+`dangerouslySetInnerHTML` in `apps/web` without `DOMPurify.sanitize(...)` in the
+attribute (`html-without-sanitiser`); no token, secret, password or API key passed
+to a logger in the cloud code (`secret-in-log-call`).
+
+**Why the dependency audit compares with the base.** Bun 1.3.10's `bun audit`
+has no flag that leaves out development dependencies, and OSV-Scanner reads the
+whole `bun.lock`, so `audit-deployables.ts` keeps only what the deployables run
+with (the walk of `scripts/licenses/collect.ts`, `productionDependencies()`).
+On 2026-11-29 `bun audit` alone found 82 of them on `main` (one critical), so
+a pull request fails only for findings it adds; the nightly issue lists the rest until they are
+fixed or have an exception in `security/dependency-exceptions.json` (owner,
+reason, Aryan's approval, expiry at most 90 days ahead).
+
+**Pinned tools.** The versions are in the `env:` block of `security.yml`.
+gitleaks, OSV-Scanner and Trivy are downloaded from their GitHub releases by
+`scripts/security/install-tool.sh`, which refuses the download unless its
+SHA-256 equals the one recorded in `security.yml` **and** the one in the
+release's checksum file, and unless the program then reports the pinned version.
+Semgrep is installed by `scripts/security/install-semgrep.sh` into a virtual
+environment, only from [`security/semgrep/requirements.txt`](../security/semgrep/requirements.txt),
+where every package has its hashes. To move a tool to a new version:
+
+- gitleaks, OSV-Scanner or Trivy: change `<TOOL>_VERSION` and set
+  `<TOOL>_SHA256` to the asset's line in the release's checksum file
+  (`gitleaks_<v>_checksums.txt`, `osv-scanner_SHA256SUMS`, `trivy_<v>_checksums.txt`;
+  assets `gitleaks_<v>_linux_x64.tar.gz`, `osv-scanner_linux_amd64`, `trivy_<v>_Linux-64bit.tar.gz`).
+- Semgrep: change `security/semgrep/requirements.in` and `SEMGREP_VERSION`,
+  then `uv pip compile security/semgrep/requirements.in --universal --generate-hashes --python-version 3.12 --no-header -o security/semgrep/requirements.txt`.
+
+**The nightly issue.** After the nightly run, and a manual run on `main`, the
+`report` job (`scripts/security/scan-report.ts`, `issues: write`, nothing else)
+opens one issue titled **"Security scan findings"** (label `security: scan`),
+rewrites its list after each run, comments when an entry is new, and closes it
+after a run with no findings. A job that failed without findings is listed as
+`job failure`, so an outage shows. The issue and the job summaries show only
+the job, the rule and the file; gitleaks runs with `--redact=100`, so no secret
+is printed anywhere.
+
+**Full-history secret scan.** Actions → Security → Run workflow on `main` with
+`full_history` checked runs `gitleaks git --log-opts="--all"`. Every real
+finding is rotated by the security incident runbook
+([`docs/runbooks/security-incident.md`](runbooks/security-incident.md), "A
+leaked secret"); a test value in an old commit gets a fingerprint line in
+`.gitleaksignore` with its reason on the line above.
+
+**Run them locally** (the same versions; `semgrep` from `install-semgrep.sh`):
+
+```bash
+semgrep scan --test --metrics=off --config security/semgrep security/semgrep/tests
+semgrep scan --config security/semgrep --error --metrics=off --exclude security/semgrep/tests .
+semgrep scan --config p/typescript --severity ERROR --metrics=off --exclude security/semgrep/tests .
+bash scripts/security/scan-dependencies.sh . /tmp/deps && \
+  bun scripts/security/audit-deployables.ts --bun-audit /tmp/deps/bun-audit.json --osv /tmp/deps/osv.json
+gitleaks git --redact=100 --config .gitleaks.toml --log-opts="--all" .
+bun scripts/security/check-workflows.ts
+trivy config --skip-check-update --severity HIGH,CRITICAL --ignorefile infra/tofu/.trivyignore infra/
+bun test ./scripts/security
+```
+
+**Code scanning.** `sast` uploads its SARIF to the Security tab only when the
+repository variable `CODE_SCANNING` is `on`, because code scanning on a private
+repository needs GitHub Code Security. With that licence, the owner may switch
+`sast` to CodeQL instead (OPS-05 step 2).
 
 ## Main health (`main-health.yml`)
 
@@ -272,6 +364,9 @@ pass (pick them by the names GitHub lists in the branch rule):
 - `Tests / End-to-end (ubuntu-latest, shard 1/4)` to `shard 4/4`
 
 The Windows and macOS jobs become required when DSK-06 and DSK-12 are done.
+OPS-05 adds the five scan jobs of Security: `Security / sast`,
+`Security / custom-rules`, `Security / dependencies`, `Security / secrets` and
+`Security / workflows` (OPS-05 leaves `iac` advisory).
 
 ## Owner actions
 
@@ -285,6 +380,13 @@ manager):
 2. **Choose the plan for required checks:** upgrade to GitHub Team or
    Enterprise Cloud, make the repository public, or accept no enforcement.
    Record the choice on FND-02 (#392).
+3. **Security (OPS-05, #481):** say which licences the organisation has.
+   With GitHub Secret Protection, turn on secret scanning and push protection
+   (Settings → Advanced Security); gitleaks runs either way. With GitHub Code
+   Security, set the repository variable `CODE_SCANNING` to `on` (Settings →
+   Secrets and variables → Actions → Variables). Turn on Dependabot security
+   updates (Settings → Advanced Security). Then run Security by hand on `main`
+   with `full_history` checked once.
 
 **Cost.** GitHub's runner prices (read 2026-11-28, check the current ones):
 Linux 2-core $0.006 a minute, Windows $0.010, macOS $0.062, so a macOS minute

@@ -1,0 +1,208 @@
+/**
+ * The shape of .github/workflows/security.yml and its configuration files (OPS-05 steps 2 and 3): which
+ * jobs run on which events with which permissions, that every tool is pinned (and every binary has its
+ * SHA-256), that each job uses its config, and that Dependabot covers actions, Docker base images and bun.
+ * The workflow cannot run here (no Actions runner); these checks keep it from drifting from the issue.
+ */
+import { describe, expect, it } from 'bun:test'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
+import yaml from 'js-yaml'
+import { tmpdir } from 'os'
+import { join, resolve } from 'path'
+import { exceptionProblems } from '../audit-deployables'
+
+const ROOT = resolve(import.meta.dir, '..', '..', '..')
+const read = (path: string) => readFileSync(join(ROOT, path), 'utf-8')
+
+type Job = { name?: string; 'runs-on'?: string; 'timeout-minutes'?: number; permissions?: Record<string, string>; needs?: string[]; if?: string; steps?: Array<Record<string, any>> }
+const workflowText = read('.github/workflows/security.yml')
+const workflow = yaml.load(workflowText) as { on: Record<string, any>; permissions: Record<string, string>; env: Record<string, string>; jobs: Record<string, Job> }
+const runOf = (job: string) => (workflow.jobs[job]!.steps ?? []).map(s => String(s.run ?? '')).join('\n')
+const SCAN_JOBS = ['sast', 'custom-rules', 'dependencies', 'secrets', 'workflows', 'iac']
+
+describe('security.yml: events, jobs and permissions', () => {
+  it('runs on pull requests, nightly and by hand (with the full-history option), never on pull_request_target', () => {
+    expect(Object.keys(workflow.on).sort()).toEqual(['pull_request', 'schedule', 'workflow_dispatch'])
+    expect(workflow.on.schedule[0].cron).toMatch(/^\d+ \d+ \* \* \*$/)
+    expect(workflow.on.workflow_dispatch.inputs.full_history.type).toBe('boolean')
+  })
+
+  it('has the six scan jobs of the issue and the report job, each named as its required check', () => {
+    expect(Object.keys(workflow.jobs)).toEqual([...SCAN_JOBS, 'report'])
+    for (const job of [...SCAN_JOBS, 'report']) expect(workflow.jobs[job]!.name).toBe(job)
+  })
+
+  it('reads contents only; security-events: write only in sast, issues: write only in report', () => {
+    expect(workflow.permissions).toEqual({ contents: 'read' })
+    expect(workflow.jobs.sast!.permissions).toEqual({ contents: 'read', 'security-events': 'write' })
+    expect(workflow.jobs.report!.permissions).toEqual({ contents: 'read', issues: 'write' })
+    for (const job of ['custom-rules', 'dependencies', 'secrets', 'workflows', 'iac']) expect(workflow.jobs[job]!.permissions).toBeUndefined()
+  })
+
+  it('every job finishes within 15 minutes, and the code-scanning upload only runs when the owner turns it on', () => {
+    for (const [name, job] of Object.entries(workflow.jobs)) expect(job['timeout-minutes'], name).toBeLessThanOrEqual(15)
+    const upload = workflow.jobs.sast!.steps!.find(s => String(s.uses ?? '').startsWith('github/codeql-action/upload-sarif@'))!
+    expect(upload.if).toContain("vars.CODE_SCANNING == 'on'")
+  })
+
+  it('the report runs after every scan job, never for a pull request, only on main', () => {
+    const report = workflow.jobs.report!
+    expect(report.needs).toEqual(SCAN_JOBS)
+    expect(report.if).toContain("github.event_name != 'pull_request'")
+    expect(report.if).toContain("github.ref == 'refs/heads/main'")
+    expect(report.if).toContain('!cancelled()')
+    expect(runOf('report')).toContain('bun scripts/security/scan-report.ts')
+  })
+
+  it('no checkout keeps the token in the repository config', () => {
+    for (const [name, job] of Object.entries(workflow.jobs)) {
+      const checkout = job.steps!.find(s => String(s.uses ?? '').startsWith('actions/checkout@'))!
+      expect(checkout.with['persist-credentials'], name).toBe(false)
+    }
+  })
+})
+
+describe('security.yml: pinned tools', () => {
+  it('every tool version is exact and every downloaded binary has a recorded SHA-256', () => {
+    for (const tool of ['SEMGREP', 'GITLEAKS', 'OSV_SCANNER', 'TRIVY']) expect(workflow.env[`${tool}_VERSION`], tool).toMatch(/^\d+\.\d+\.\d+$/)
+    for (const tool of ['GITLEAKS', 'OSV_SCANNER', 'TRIVY']) expect(workflow.env[`${tool}_SHA256`], tool).toMatch(/^[0-9a-f]{64}$/)
+    expect(workflow.env.BUN_VERSION).toBe('1.3.10')
+  })
+
+  it('SEMGREP_VERSION is the version requirements.txt pins, every package there has a hash, and both Semgrep jobs install from it', () => {
+    const requirements = read('security/semgrep/requirements.txt')
+    expect(requirements).toContain(`semgrep==${workflow.env.SEMGREP_VERSION} \\`)
+    const pins = requirements.split('\n').filter(line => /^[a-z0-9][a-z0-9._-]*==/i.test(line))
+    expect(pins.length).toBeGreaterThan(10)
+    const blocks = requirements.split(/\n(?=[a-z0-9][a-z0-9._-]*==)/i).filter(b => /^[a-z0-9]/i.test(b))
+    for (const block of blocks) expect(block, block.split(' ')[0]).toContain('--hash=sha256:')
+    expect(read('security/semgrep/requirements.in')).toContain(`semgrep==${workflow.env.SEMGREP_VERSION}`)
+    for (const job of ['sast', 'custom-rules']) expect(runOf(job)).toContain('bash scripts/security/install-semgrep.sh')
+  })
+
+  it('each binary is installed by install-tool.sh, which knows it', () => {
+    const script = read('scripts/security/install-tool.sh')
+    const tools = [...workflowText.matchAll(/install-tool\.sh (\S+)/g)].map(m => m[1]!)
+    expect(tools.sort()).toEqual(['gitleaks', 'osv-scanner', 'trivy'])
+    for (const tool of tools) expect(script).toContain(`  ${tool})\n`)
+  })
+
+  it('install-semgrep.sh stops before installing when the versions disagree or none is given', () => {
+    const venv = mkdtempSync(join(tmpdir(), 'semgrep-venv-'))
+    try {
+      const mismatch = Bun.spawnSync(['bash', join(ROOT, 'scripts/security/install-semgrep.sh'), join(venv, 'v')], { env: { ...process.env, SEMGREP_VERSION: '1.0.0' } })
+      expect(mismatch.exitCode).toBe(1)
+      expect(mismatch.stderr.toString()).toContain('does not pin semgrep==1.0.0')
+      const none = Bun.spawnSync(['bash', join(ROOT, 'scripts/security/install-semgrep.sh'), join(venv, 'v')], { env: { ...process.env, SEMGREP_VERSION: '' } })
+      expect(none.exitCode).toBe(1)
+      expect(none.stderr.toString()).toContain('SEMGREP_VERSION must be a version')
+      expect(existsSync(join(venv, 'v'))).toBe(false)
+    } finally {
+      rmSync(venv, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('security.yml: what each job runs', () => {
+  it('sast: the TypeScript registry rules at ERROR, only new findings on a pull request, its own rule tests excluded', () => {
+    const run = runOf('sast')
+    expect(run).toContain('--config p/typescript --severity ERROR --error --metrics=off')
+    expect(run).toContain('--baseline-commit "$BASE_SHA"')
+    expect(run).toContain('--exclude security/semgrep/tests')
+  })
+
+  it('custom-rules: the rule tests first, then every finding fails', () => {
+    const steps = workflow.jobs['custom-rules']!.steps!.map(s => String(s.run ?? ''))
+    const test = steps.findIndex(r => r.includes('scan --test --metrics=off --config security/semgrep security/semgrep/tests'))
+    const scan = steps.findIndex(r => r.includes('scan --config security/semgrep --error'))
+    expect(test).toBeGreaterThan(-1)
+    expect(scan).toBeGreaterThan(test)
+  })
+
+  it('dependencies: both tools through the production filter, against the base on a pull request, no install scripts', () => {
+    const run = runOf('dependencies')
+    expect(run).toContain('bash scripts/security/scan-dependencies.sh . "$RUNNER_TEMP/head"')
+    expect(run).toContain('git worktree add --detach "$RUNNER_TEMP/base" "$BASE_SHA"')
+    expect(run).toContain('--baseline "$RUNNER_TEMP/base-findings.json"')
+    expect(run).toContain('bun install --frozen-lockfile --ignore-scripts')
+    expect(read('scripts/security/scan-dependencies.sh')).toContain('bun audit --json --audit-level=high')
+    expect(read('scripts/security/scan-dependencies.sh')).toContain('osv-scanner scan source --lockfile')
+  })
+
+  it('secrets: redacted, with .gitleaks.toml; the pull request range, the full history by hand, the tree and recent commits nightly', () => {
+    const run = runOf('secrets')
+    expect(run).toContain('--redact=100 --config .gitleaks.toml')
+    expect(run).toContain('git --log-opts="${BASE_SHA}..${HEAD_SHA}" .')
+    expect(run).toContain('git --log-opts="--all" .')
+    expect(run).toContain('scan secrets-tree dir .')
+    expect(run).toContain('--log-opts="--since=8.days.ago"')
+    expect(workflow.jobs.secrets!.steps![0]!.with['fetch-depth']).toBe(0)
+  })
+
+  it('workflows and iac run their checks with their waiver file', () => {
+    expect(runOf('workflows')).toContain('bun scripts/security/check-workflows.ts')
+    const iac = runOf('iac')
+    expect(iac).toContain('trivy config --skip-check-update --severity HIGH,CRITICAL --exit-code 1')
+    expect(iac).toContain('--ignorefile infra/tofu/.trivyignore')
+    expect(iac).toMatch(/ infra\/ \|\| status=\$\?/)
+  })
+
+  it('every scan job keeps its findings for the report, also when it failed', () => {
+    for (const job of SCAN_JOBS) {
+      const upload = workflow.jobs[job]!.steps!.find(s => String(s.uses ?? '').startsWith('actions/upload-artifact@'))!
+      expect(upload.with.name, job).toBe(`findings-${job}`)
+      expect(upload.if, job).toBe('${{ !cancelled() }}')
+    }
+  })
+})
+
+describe('configuration files', () => {
+  it('Dependabot updates actions, the Docker base images in infra/ and bun every week', () => {
+    const config = yaml.load(read('.github/dependabot.yml')) as { version: number; updates: Array<Record<string, any>> }
+    expect(config.version).toBe(2)
+    const byEcosystem = Object.fromEntries(config.updates.map(u => [u['package-ecosystem'], u]))
+    expect(Object.keys(byEcosystem).sort()).toEqual(['bun', 'docker', 'github-actions'])
+    expect(byEcosystem.docker!.directory).toBe('/infra')
+    expect(byEcosystem.bun!.directory).toBe('/')
+    for (const update of config.updates) expect(update.schedule.interval).toBe('weekly')
+    expect(readdirSync(join(ROOT, 'infra')).filter(n => n.startsWith('Dockerfile')).length).toBeGreaterThan(0)
+  })
+
+  it('.gitleaks.toml extends the default rules and every allow list says why', () => {
+    const config = Bun.TOML.parse(read('.gitleaks.toml')) as { extend?: { useDefault?: boolean }; allowlists?: Array<Record<string, unknown>> }
+    expect(config.extend?.useDefault).toBe(true)
+    for (const entry of config.allowlists ?? []) {
+      expect(String(entry.description ?? '').length).toBeGreaterThan(30)
+      // An allow list by path alone would hide any secret in those files: pair it with what it allows.
+      if (entry.paths) expect(entry.condition === 'AND' && Array.isArray(entry.regexes)).toBe(true)
+    }
+  })
+
+  it('security/dependency-exceptions.json is valid today', () => {
+    expect(exceptionProblems(JSON.parse(read('security/dependency-exceptions.json')), new Date())).toEqual([])
+  })
+
+  it('every waiver in infra/tofu/.trivyignore has a reason line above it and an expiry', () => {
+    const lines = read('infra/tofu/.trivyignore').split('\n')
+    lines.forEach((line, index) => {
+      if (!line.trim() || line.startsWith('#')) return
+      expect(line, `line ${index + 1}`).toMatch(/^\S+ exp:\d{4}-\d{2}-\d{2}$/)
+      expect(lines[index - 1] ?? '', `line ${index}`).toMatch(/^# Reason: .+ Owner: .+/)
+    })
+  })
+
+  it('every Semgrep rule has a test file with a positive and a negative case', () => {
+    const rules = readdirSync(join(ROOT, 'security/semgrep')).filter(name => name.endsWith('.yml'))
+    expect(rules.sort()).toEqual(['child-process-shell-string.yml', 'html-without-sanitiser.yml', 'secret-in-log-call.yml', 'sql-built-from-strings.yml'])
+    const tests = readdirSync(join(ROOT, 'security/semgrep/tests'))
+    for (const rule of rules) {
+      const id = (yaml.load(read(`security/semgrep/${rule}`)) as { rules: Array<{ id: string }> }).rules[0]!.id
+      expect(rule).toBe(`${id}.yml`)
+      const test = tests.find(name => name.replace(/\.tsx?$/, '') === id)
+      expect(test, id).toBeDefined()
+      const text = read(`security/semgrep/tests/${test}`)
+      expect(text, id).toContain(`// ruleid: ${id}`)
+      expect(text, id).toContain(`// ok: ${id}`)
+    }
+  })
+})

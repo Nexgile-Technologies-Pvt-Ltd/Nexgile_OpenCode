@@ -1,5 +1,10 @@
-# Keeps the commit-SHA pins of third-party actions current (FND-02, docs/ci.md).
-# Dependabot opens one pull request a week that updates the SHA and its "# vX.Y.Z" comment.
+# Keeps pinned versions current (FND-02, OPS-05 step 3; docs/ci.md). Each update is a pull request, which
+# runs the full CI (Validate, Tests and Security) like any other.
+# - github-actions: the commit-SHA pins of every action and their "# vX.Y.Z" comments (FND-02).
+# - docker: the base images of infra/Dockerfile.api and infra/Dockerfile.runner, by tag and digest (OPS-05).
+# - bun: bun.lock and the package.json files of the workspace (OPS-05). Security updates, which Dependabot
+#   opens as soon as an advisory affects a dependency, are a repository setting (Settings, Advanced Security,
+#   "Dependabot security updates"; docs/ci.md, "Owner actions").
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -12,3 +17,27 @@ updates:
           - "*"
     commit-message:
       prefix: "ci"
+
+  - package-ecosystem: docker
+    directory: /infra
+    schedule:
+      interval: weekly
+    groups:
+      docker:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "deps(docker)"
+
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    groups:
+      bun-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+    commit-message:
+      prefix: "deps"

@@ -15,9 +15,11 @@
  * - no-self-hosted-on-pull-request: a workflow triggered by `pull_request` never
  *   runs a job on a self-hosted runner (it runs branch code; a self-hosted runner
  *   may hold signing tokens, DSK-02).
- * - pinned-third-party-action: an action not owned by GitHub (`actions/*`,
- *   `github/*`) is pinned to a full commit SHA with its version in a comment
- *   (`uses: owner/repo@<40 hex> # v1.2.3`); Dependabot updates the pins.
+ * - pinned-action: every action and reusable workflow, GitHub's own (`actions/*`,
+ *   `github/*`) included, is pinned to a full commit SHA with its version in a
+ *   comment (`uses: owner/repo@<40 hex> # v1.2.3`), and a `docker://` image to its
+ *   digest (`docker://image@sha256:<64 hex>`); only a local `./` action or workflow
+ *   is exempt (OPS-05 step 2). Dependabot updates the pins.
  * - workflow-run-checkout: a `workflow_run` workflow never checks out the code of
  *   the run that triggered it (it holds a token the triggering run did not have).
  */
@@ -32,7 +34,7 @@ export type WorkflowRule =
   | 'job-timeout'
   | 'no-pull-request-target'
   | 'no-self-hosted-on-pull-request'
-  | 'pinned-third-party-action'
+  | 'pinned-action'
   | 'workflow-run-checkout'
 
 export interface WorkflowFile {
@@ -51,8 +53,8 @@ export interface WorkflowProblem {
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 type JsonObject = { [key: string]: Json }
 
-const FIRST_PARTY_OWNERS = ['actions', 'github']
 const FULL_SHA = /^[0-9a-f]{40}$/
+const IMAGE_DIGEST = /@sha256:[0-9a-f]{64}$/
 
 function isObject(value: Json | undefined): value is JsonObject {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -116,12 +118,14 @@ function usesOf(job: JsonObject): string[] {
   return uses
 }
 
-/** Problem with one `uses:` value, or undefined when it is local, first-party or pinned. */
+/** Problem with one `uses:` value, or undefined when it is local or pinned. */
 export function pinProblem(uses: string, text: string): string | undefined {
-  if (uses.startsWith('./') || uses.startsWith('docker://')) return undefined
+  if (uses.startsWith('./')) return undefined
+  if (uses.startsWith('docker://')) {
+    if (IMAGE_DIGEST.test(uses)) return undefined
+    return `${uses} is not pinned to an image digest (write \`docker://<image>@sha256:<digest>\`)`
+  }
   const [action, ref] = uses.split('@') as [string, string | undefined]
-  const owner = action.split('/')[0]!.toLowerCase()
-  if (FIRST_PARTY_OWNERS.includes(owner)) return undefined
   if (!ref || !FULL_SHA.test(ref)) return `${uses} is not pinned to a full commit SHA (write \`${action}@<sha> # <version>\`)`
   const escaped = uses.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
   const line = new RegExp(`uses:\\s*["']?${escaped}["']?\\s*#\\s*v?\\d`)
@@ -165,7 +169,7 @@ export function checkWorkflow(file: WorkflowFile): WorkflowProblem[] {
     }
     for (const uses of usesOf(job)) {
       const problem = pinProblem(uses, file.text)
-      if (problem) problems.push({ file: file.path, job: name, rule: 'pinned-third-party-action', message: `job \`${name}\`: ${problem}` })
+      if (problem) problems.push({ file: file.path, job: name, rule: 'pinned-action', message: `job \`${name}\`: ${problem}` })
     }
     if (triggers.has('workflow_run')) {
       for (const step of stepsOf(job)) {

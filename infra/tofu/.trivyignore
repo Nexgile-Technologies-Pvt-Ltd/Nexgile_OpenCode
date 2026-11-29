@@ -1,0 +1,11 @@
+# Waivers for the `iac` job of .github/workflows/security.yml (OPS-05 step 2): `trivy config infra/` fails on
+# a HIGH or CRITICAL misconfiguration that is not listed here.
+#
+# A waiver is an exception (docs/security/vulnerability-management.md, "Exceptions"): it needs a row there
+# with an owner and Aryan's approval, and it expires. Write it as two lines, the reason and owner as a
+# comment, then the check id and its expiry, at most 90 days ahead:
+#
+#   # Reason: <why the finding does not apply or is accepted>. Owner: <person>. Exception row: <number>.
+#   AVD-XXX-0000 exp:2027-02-28
+#
+# No waivers yet.
