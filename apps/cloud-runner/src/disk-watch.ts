@@ -6,8 +6,7 @@
  * are refused with `DISK_FULL`, and the runner pushes `cloud-workspace:status-changed` with `diskFull: true`.
  * Below 90% the refusal is lifted. Between the two it stays as it was, so a volume near the line does not
  * flap. Existing sessions keep working, so the agent or the person can delete files. `isFull()` is what
- * PLT-15's status heartbeat carries as `diskFull` once the runner sends one (RUN-01). `/tmp` is read and
- * logged, never refused on.
+ * PLT-15's status heartbeat carries as `diskFull` (`heartbeat.ts`). `/tmp` is read and logged, never refused on.
  *
  * Used is counted as `df` does: blocks in use over blocks in use plus blocks free for an unprivileged user.
  */

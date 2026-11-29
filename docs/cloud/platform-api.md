@@ -121,6 +121,15 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `GITHUB_APP_PRIVATE_KEY` (or `GITHUB_APP_PRIVATE_KEY_FILE`) | unset | The App's RSA private key in PEM (a key on one line with `\n` escapes works). Not a PEM private key, or not RSA: startup stops naming the variable, never the content. Never logged |
 | `GITHUB_APP_WEBHOOK_SECRET` (or `_FILE`) | unset | The webhook secret; at least 32 characters in `staging` and `production`. Never logged |
 | `GITHUB_APP_WEBHOOK_SECRET_PREVIOUS` (or `_FILE`) | unset | The previous webhook secret, also accepted while it is rotated (`github_webhook_rotation` in the startup line); not the same as the current one |
+| `RUNNER_PROVIDER` | `fake` in `development` and `test`; unset in `staging` and `production` | Who runs the workspaces' runners (PLT-07): `fake` (in memory, no runner process; refused in `staging` and `production`). Another value stops startup naming the providers there are |
+| `RUNNER_IMAGE` | `nexgile/cloud-runner:dev` | The runner image while the `runner_image` platform setting is absent. An image reference (`registry/name:tag` or `name@sha256:<64 hex>`); pinned by digest in `staging` and `production` once a provider is set |
+| `RUNNER_START_TIMEOUT_SECONDS` | `120` | 1–3600; a start not ready by then ends `failed` (`start_timeout`, or `provider_error` when provider calls kept failing) |
+| `RUNNER_STOP_GRACE_SECONDS` | `60` | 0–600; how long a stopping runner may take to flush before the provider kills it |
+| `RUNNER_RECONCILE_INTERVAL_SECONDS` | `15` | 1–3600; how often the worker role's reconciler looks at every workspace that needs a step |
+| `RUNNER_MAX_RESTARTS` | `3` | 0–100 crash restarts within 10 minutes; the next crash ends the workspace `failed` (`crash_loop`) until someone starts it |
+| `PLATFORM_DEFAULT_MAX_WORKSPACES` | `20` | 1–100000 workspaces per organisation until PLT-11's plans; the next create answers 402 `quota_exceeded` (`details.limit: 'workspaces.max'`) |
+| `PLATFORM_DEFAULT_MAX_RUNNING` | `3` | 1–100000 workspaces of an organisation running at once; the next start answers 402 `quota_exceeded` (`details.limit: 'workspaces.running.max'`) |
+| `WORKSPACE_VOLUME_RETENTION_DAYS` | `7` | 0–3650; a deleted workspace's volume is kept this long (an operator can restore it), then the `runner.volume_delete` job deletes it with the workspace's secrets and keys |
 
 Secrets can come from files: `PLATFORM_METRICS_TOKEN_FILE`, `PLATFORM_OPERATOR_TOKEN_FILE`, `DATABASE_URL_FILE`,
 `DATABASE_SYSTEM_URL_FILE`, `PLATFORM_OIDC_CLIENT_SECRET_FILE`, `PLATFORM_MASTER_KEY_FILE`,
@@ -131,11 +140,15 @@ or both the value and the file set stop startup; the message names the variable 
 line (`event: startup`) prints the configuration without secrets (`metrics_protected`, `operator_routes_enabled`,
 `kek_provider`, `master_kek_id`, `previous_master_kek_ids`, `allow_local_kek`, `dek_cache_seconds`, `platform_env_set`,
 `github_api_url`, `github_web_url`, `github_app_id`, `github_app_slug`, `github_app_client_id`,
-`github_webhook_rotation`).
+`github_webhook_rotation`, `runner_provider`, `runner_image`, the runner timings and the workspace limits).
 
 The six `GITHUB_APP_*` settings come together: with none set, the GitHub routes answer 503 `unavailable`
 (`details.reason: 'github_app_not_configured'`) and everything else runs; with some set, startup stops naming the
 missing ones.
+
+Without a runner provider (`RUNNER_PROVIDER` unset in `staging` and `production` until OPS-11's provider exists), the
+workspace routes that need one answer 503 `unavailable` (`details.reason: 'runner_provider_not_configured'`), the
+runner jobs are not registered, and everything else runs.
 
 ## Routes
 

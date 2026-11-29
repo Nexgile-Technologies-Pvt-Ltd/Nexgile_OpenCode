@@ -490,3 +490,69 @@ describe('GitHub App settings (PLT-05)', () => {
     for (const secret of [app.GITHUB_APP_CLIENT_SECRET, app.GITHUB_APP_WEBHOOK_SECRET, 'p'.repeat(40), rsa.split('\n')[1]!]) expect(shown).not.toContain(secret)
   })
 })
+
+describe('runner settings (PLT-07)', () => {
+  const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }
+  const digest = `registry.example.com/nexgile/cloud-runner@sha256:${'a'.repeat(64)}`
+
+  test('defaults: the fake provider in development and test, none in staging and production; the documented limits', () => {
+    const c = loadConfig()
+    expect(c.runners).toEqual({
+      provider: 'fake',
+      image: 'nexgile/cloud-runner:dev',
+      startTimeoutSeconds: 120,
+      stopGraceSeconds: 60,
+      reconcileIntervalSeconds: 15,
+      maxRestarts: 3,
+      maxWorkspaces: 20,
+      maxRunning: 3,
+      volumeRetentionDays: 7,
+    })
+    expect(loadConfig({ NEXGILE_ENV: 'test' }).runners.provider).toBe('fake')
+    expect(loadConfig(prod).runners.provider).toBeNull()
+    expect(loadConfig({ ...prod, NEXGILE_ENV: 'staging' }).runners.provider).toBeNull()
+    expect(redactedConfig(c)).toMatchObject({ runner_provider: 'fake', runner_image: 'nexgile/cloud-runner:dev', default_max_workspaces: 20, default_max_running: 3, workspace_volume_retention_days: 7 })
+  })
+
+  test('every setting parses, and out-of-range values stop startup naming the variable', () => {
+    const c = loadConfig({
+      RUNNER_PROVIDER: ' fake ',
+      RUNNER_IMAGE: 'registry.example.com:5000/team/runner:v1.2',
+      RUNNER_START_TIMEOUT_SECONDS: '30',
+      RUNNER_STOP_GRACE_SECONDS: '0',
+      RUNNER_RECONCILE_INTERVAL_SECONDS: '5',
+      RUNNER_MAX_RESTARTS: '0',
+      PLATFORM_DEFAULT_MAX_WORKSPACES: '100',
+      PLATFORM_DEFAULT_MAX_RUNNING: '10',
+      WORKSPACE_VOLUME_RETENTION_DAYS: '0',
+    })
+    expect(c.runners).toMatchObject({ provider: 'fake', image: 'registry.example.com:5000/team/runner:v1.2', startTimeoutSeconds: 30, stopGraceSeconds: 0, reconcileIntervalSeconds: 5, maxRestarts: 0, maxWorkspaces: 100, maxRunning: 10, volumeRetentionDays: 0 })
+    for (const [name, value] of [
+      ['RUNNER_START_TIMEOUT_SECONDS', '0'],
+      ['RUNNER_START_TIMEOUT_SECONDS', '3601'],
+      ['RUNNER_STOP_GRACE_SECONDS', '601'],
+      ['RUNNER_RECONCILE_INTERVAL_SECONDS', '0'],
+      ['RUNNER_MAX_RESTARTS', '-1'],
+      ['PLATFORM_DEFAULT_MAX_WORKSPACES', '0'],
+      ['PLATFORM_DEFAULT_MAX_RUNNING', 'many'],
+      ['WORKSPACE_VOLUME_RETENTION_DAYS', '1.5'],
+    ] as const) {
+      expect([name, value, problems({ [name]: value }).join('\n')]).toEqual([name, value, expect.stringContaining(name)])
+    }
+  })
+
+  test('an unknown provider and a bad image reference stop startup; fake is refused in staging and production', () => {
+    expect(problems({ RUNNER_PROVIDER: 'kubernetes' }).join('\n')).toContain('RUNNER_PROVIDER: "kubernetes" is not a runner provider (one of fake')
+    for (const image of ['Nexgile/Runner:dev', 'runner:dev with space', 'runner@sha256:short', 'https://registry.example.com/runner']) expect(problems({ RUNNER_IMAGE: image }).join('\n')).toContain('RUNNER_IMAGE: must be an image reference')
+    // Empty counts as unset, as for every variable.
+    expect(loadConfig({ RUNNER_IMAGE: '' }).runners.image).toBe('nexgile/cloud-runner:dev')
+    expect(problems({ ...prod, RUNNER_PROVIDER: 'fake' }).join('\n')).toContain('RUNNER_PROVIDER: fake runs no runner and is not allowed in production')
+    expect(problems({ ...prod, NEXGILE_ENV: 'staging', RUNNER_PROVIDER: 'fake' }).join('\n')).toContain('not allowed in staging')
+  })
+
+  test('a tag is enough without a provider or outside staging and production; the digest form parses everywhere', () => {
+    expect(loadConfig({ ...prod, RUNNER_IMAGE: 'nexgile/cloud-runner:v1' }).runners.image).toBe('nexgile/cloud-runner:v1')
+    expect(loadConfig({ RUNNER_IMAGE: digest }).runners.image).toBe(digest)
+    expect(loadConfig({ ...prod, RUNNER_IMAGE: digest }).runners.image).toBe(digest)
+  })
+})

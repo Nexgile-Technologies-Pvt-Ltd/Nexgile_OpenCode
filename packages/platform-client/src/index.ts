@@ -7,7 +7,8 @@
  * - organisation roles and what each may do (`ORG_ROLES`, `ROLE_ACTIONS`, PLT-04);
  * - `workspaceRpcUrl` and `GATEWAY_CLOSE_CODES` of the runner gateway (PLT-08);
  * - secrets and their name rules (`SECRET_ROUTES`, `secretNameProblem`) and the platform's public keys (`Jwks`, PLT-09);
- * - GitHub App installations and repositories (`GIT_ROUTES`, `REPOSITORY_ROUTES`, `GIT_INSTALL_ERRORS`, PLT-05).
+ * - GitHub App installations and repositories (`GIT_ROUTES`, `REPOSITORY_ROUTES`, `GIT_INSTALL_ERRORS`, PLT-05);
+ * - workspaces and their states (`WORKSPACE_ROUTES`, `WORKSPACE_STATES`, `isTimeZone`, PLT-07).
  * The runner's internal API lives in the `@nexgile/platform-client/internal` subpath.
  */
 export * from './client.ts'
@@ -31,3 +32,4 @@ export * from './schemas/orgs.ts'
 export * from './schemas/repositories.ts'
 export * from './schemas/roles.ts'
 export * from './schemas/secrets.ts'
+export * from './schemas/workspaces.ts'

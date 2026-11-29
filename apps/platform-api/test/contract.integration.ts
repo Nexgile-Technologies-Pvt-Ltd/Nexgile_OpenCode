@@ -268,6 +268,45 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const o = await shared()
     return o.c.call('activity.list', { params: { orgId: o.orgId }, query: { limit: 100 } })
   },
+  // PLT-07. The process is the api role only, so nothing reconciles: the workspace stays pending (desired running).
+  'workspaces.create': async () => (await workspace()).answer,
+  'workspaces.list': async () => {
+    const w = await workspace()
+    const out = await w.c.call('workspaces.list', { params: { orgId: w.orgId }, query: { limit: 10 } })
+    expect(out.items.map((i) => i.id)).toContain(w.id)
+    return out
+  },
+  'workspaces.get': async () => {
+    const w = await workspace()
+    return w.c.call('workspaces.get', { params: { orgId: w.orgId, workspaceId: w.id } })
+  },
+  'workspaces.update': async () => {
+    const w = await workspace()
+    return w.c.call('workspaces.update', { params: { orgId: w.orgId, workspaceId: w.id }, body: { idleStopMinutes: 45, timeZone: 'Asia/Kolkata' } })
+  },
+  'workspaces.start': async () => {
+    const w = await workspace()
+    return w.c.call('workspaces.start', { params: { orgId: w.orgId, workspaceId: w.id } })
+  },
+  'workspaces.stop': async () => {
+    const w = await workspace()
+    const out = await w.c.call('workspaces.stop', { params: { orgId: w.orgId, workspaceId: w.id } })
+    expect(out.workspace.desiredState).toBe('stopped')
+    return out
+  },
+  'workspaces.delete': async () => {
+    const g = await attached()
+    const doomed = await g.c.call('workspaces.create', { body: { name: 'Contract doomed', repositoryIds: [g.alpha] }, params: { orgId: g.orgId } })
+    const out = await g.c.call('workspaces.delete', { params: { orgId: g.orgId, workspaceId: doomed.workspace.id }, body: { confirmName: 'Contract doomed' } })
+    expect(out.workspace.desiredState).toBe('deleted')
+    return out
+  },
+  'workspaces.events.list': async () => {
+    const w = await workspace()
+    const out = await w.c.call('workspaces.events.list', { params: { orgId: w.orgId, workspaceId: w.id }, query: { limit: 10 } })
+    expect(out.items.map((e) => e.toState)).toContain('pending')
+    return out
+  },
 }
 
 let counter = 0
@@ -311,6 +350,16 @@ const attached = () =>
         values (${ids[name]}, ${o.orgId}, ${installationId}, 'github', ${externalId}, ${`octo-org/${name}`}, 'main', true, ${`${github.webUrl}/octo-org/${name}`}, ${`${github.webUrl}/octo-org/${name}.git`}, now())`
     }
     return { ...o, installationId, toDetach, alpha: ids.alpha! }
+  })())
+
+/** A workspace of the shared organisation on its `octo-org/alpha` repository, created through the client. */
+let workspaceOnce: Promise<Awaited<ReturnType<typeof attached>> & { id: string; answer: unknown }> | null = null
+const workspace = () =>
+  (workspaceOnce ??= (async () => {
+    const g = await attached()
+    const created = await g.c.call('workspaces.create', { params: { orgId: g.orgId }, body: { name: 'Contract workspace', repositoryIds: [g.alpha] } })
+    expect(created.workspace).toMatchObject({ state: 'pending', desiredState: 'running', myAccess: 'owner' })
+    return { ...g, id: created.workspace.id, answer: created }
   })())
 
 /** A member of `o` with `role`, through an invitation the owner makes and the invited person accepts. */

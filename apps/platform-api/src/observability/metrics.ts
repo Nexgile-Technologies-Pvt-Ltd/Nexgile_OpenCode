@@ -224,8 +224,25 @@ export interface HttpMetrics {
   githubRateLimitRemaining: Gauge
   /** Installation tokens handed out, by permission set and whether the cache had it (PLT-05). */
   githubTokensIssued: Counter
+  /** Workspaces in state `running`, by resource class, set by every reconciler pass (PLT-07). */
+  runnersRunning: Gauge
+  /** Seconds from a workspace's first runner instance to `running` (PLT-07). */
+  runnerStartSeconds: Histogram
+  /** Seconds from a wake (or crash restart) to `running` (PLT-07). */
+  runnerWakeSeconds: Histogram
+  /** Workspaces that ended `failed`, by reason (`start_timeout`, `crash_loop`, `provider_error`, `quota`) (PLT-07). */
+  runnerFailures: Counter
+  /** Crash restarts of runners (PLT-07). */
+  runnerRestarts: Counter
+  /** Runners removed by the orphan clean-up (PLT-07). */
+  runnerOrphansRemoved: Counter
+  /** Runner provider calls that threw, by method (PLT-07). */
+  runnerProviderErrors: Counter
   residentMemory: Gauge
 }
+
+/** Buckets of runner start and wake times, in seconds. */
+export const RUNNER_START_BUCKETS = [1, 2, 5, 10, 20, 30, 45, 60, 90, 120, 180, 300] as const
 
 export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics {
   return {
@@ -256,6 +273,13 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     githubApiRequests: registry.counter('github_api_requests_total', "Calls to GitHub's API, by endpoint id and status.", ['endpoint', 'status']),
     githubRateLimitRemaining: registry.gauge('github_rate_limit_remaining', "GitHub's x-ratelimit-remaining after the last call, by installation.", ['installation']),
     githubTokensIssued: registry.counter('github_tokens_issued_total', 'GitHub installation tokens handed out, by permission set and cache.', ['permission_set', 'cached']),
+    runnersRunning: registry.gauge('runners_running', 'Workspaces whose runner is running, by resource class (set by every reconciler pass).', ['resource_class']),
+    runnerStartSeconds: registry.histogram('runner_start_seconds', "Seconds from a workspace's first runner instance to running.", [], RUNNER_START_BUCKETS),
+    runnerWakeSeconds: registry.histogram('runner_wake_seconds', 'Seconds from a wake or crash restart to running.', [], RUNNER_START_BUCKETS),
+    runnerFailures: registry.counter('runner_failures_total', 'Workspaces that ended failed, by reason.', ['reason']),
+    runnerRestarts: registry.counter('runner_restarts_total', 'Crash restarts of runners.'),
+    runnerOrphansRemoved: registry.counter('runner_orphans_removed_total', 'Runners removed by the orphan clean-up.'),
+    runnerProviderErrors: registry.counter('runner_provider_errors_total', 'Runner provider calls that threw, by method.', ['method']),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
   }
 }

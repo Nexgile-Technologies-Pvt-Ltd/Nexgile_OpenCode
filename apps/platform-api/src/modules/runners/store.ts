@@ -1,0 +1,491 @@
+/**
+ * The workspace tables (migration 0011_workspaces.sql): every query of the runners module. Tenant queries take an
+ * `OrgTx`; the reconciler's list of workspaces to look at is the one cross-organisation read (`runner.reconcile`).
+ *
+ * Timestamps come from the module's clock (`deps.now()`), never from the database's `now()`, so tests with a fake
+ * clock see transitions, backoff and timeouts at the times they set.
+ */
+import type { Db, OrgTx, Tx } from '@nexgile/db'
+import type { OrgRole, ResourceClassName, WorkspaceAccessLevel, WorkspaceDesiredState, WorkspaceKind, WorkspaceState } from '@nexgile/platform-client'
+import { encodeCursor, type Cursor } from '../orgs/store.ts'
+import { assertTransition } from './lifecycle.ts'
+
+export interface WorkspaceRow {
+  id: string
+  orgId: string
+  name: string
+  ownerUserId: string
+  kind: WorkspaceKind
+  specProjectId: string | null
+  nextWakeAt: Date | null
+  resourceClass: ResourceClassName
+  idleStopMinutes: number
+  timeZone: string
+  desiredState: WorkspaceDesiredState
+  desiredReason: string | null
+  state: WorkspaceState
+  stateReason: string | null
+  stateChangedAt: Date
+  provider: string
+  providerRef: string | null
+  volumeRef: string | null
+  image: string | null
+  lastActiveAt: Date | null
+  restartCount: number
+  providerErrors: number
+  retryAt: Date | null
+  createdAt: Date
+  deletedAt: Date | null
+}
+
+interface RawWorkspace {
+  id: string
+  org_id: string
+  name: string
+  owner_user_id: string
+  kind: WorkspaceKind
+  spec_project_id: string | null
+  next_wake_at: Date | null
+  resource_class: ResourceClassName
+  idle_stop_minutes: number
+  time_zone: string
+  desired_state: WorkspaceDesiredState
+  desired_reason: string | null
+  state: WorkspaceState
+  state_reason: string | null
+  state_changed_at: Date
+  provider: string
+  provider_ref: string | null
+  volume_ref: string | null
+  image: string | null
+  last_active_at: Date | null
+  restart_count: number
+  provider_errors: number
+  retry_at: Date | null
+  created_at: Date
+  deleted_at: Date | null
+}
+
+function workspaceOf(r: RawWorkspace): WorkspaceRow {
+  return {
+    id: r.id,
+    orgId: r.org_id,
+    name: r.name,
+    ownerUserId: r.owner_user_id,
+    kind: r.kind,
+    specProjectId: r.spec_project_id,
+    nextWakeAt: r.next_wake_at,
+    resourceClass: r.resource_class,
+    idleStopMinutes: r.idle_stop_minutes,
+    timeZone: r.time_zone,
+    desiredState: r.desired_state,
+    desiredReason: r.desired_reason,
+    state: r.state,
+    stateReason: r.state_reason,
+    stateChangedAt: r.state_changed_at,
+    provider: r.provider,
+    providerRef: r.provider_ref,
+    volumeRef: r.volume_ref,
+    image: r.image,
+    lastActiveAt: r.last_active_at,
+    restartCount: r.restart_count,
+    providerErrors: r.provider_errors,
+    retryAt: r.retry_at,
+    createdAt: r.created_at,
+    deletedAt: r.deleted_at,
+  }
+}
+
+// ---- locks ----
+
+/** The workspace's transaction lock, without waiting: false when another reconciler or request holds it. */
+export async function tryLockWorkspace(tx: OrgTx, workspaceId: string): Promise<boolean> {
+  const rows = await tx.named('runners.try_lock')<{ ok: boolean }>`select pg_try_advisory_xact_lock(hashtextextended(${`workspace:${workspaceId}`}, 0)) as ok`
+  return rows[0]?.ok === true
+}
+
+/** The workspace's transaction lock, waiting for it (API changes of desired_state). */
+export async function lockWorkspace(tx: OrgTx, workspaceId: string): Promise<void> {
+  await tx.named('runners.lock')`select pg_advisory_xact_lock(hashtextextended(${`workspace:${workspaceId}`}, 0))`
+}
+
+/** The organisation's limit lock: counts and the change they allow happen one request at a time per organisation. */
+export async function lockOrgLimits(tx: OrgTx): Promise<void> {
+  await tx.named('runners.limits_lock')`select pg_advisory_xact_lock(hashtextextended(${`workspace-limits:${tx.orgId}`}, 0))`
+}
+
+// ---- workspaces ----
+
+export interface NewWorkspace {
+  id: string
+  name: string
+  ownerUserId: string
+  kind: WorkspaceKind
+  specProjectId: string | null
+  resourceClass: ResourceClassName
+  idleStopMinutes: number
+  timeZone: string
+  provider: string
+  repositoryIds: readonly string[]
+  /** The creator's access row (`owner`); none for a specs_agent workspace. */
+  ownerAccess: boolean
+  desiredReason: string
+  at: Date
+}
+
+export async function insertWorkspace(tx: OrgTx, w: NewWorkspace): Promise<void> {
+  await tx.named('runners.workspace_insert')`
+    insert into workspaces (id, org_id, name, owner_user_id, kind, spec_project_id, resource_class, idle_stop_minutes, time_zone,
+      desired_state, desired_reason, state, state_changed_at, provider, created_at)
+    values (${w.id}, ${tx.orgId}, ${w.name}, ${w.ownerUserId}, ${w.kind}, ${w.specProjectId}, ${w.resourceClass}, ${w.idleStopMinutes}, ${w.timeZone},
+      'running', ${w.desiredReason}, 'pending', ${w.at}, ${w.provider}, ${w.at})`
+  let position = 0
+  for (const repositoryId of w.repositoryIds) {
+    await tx.named('runners.repository_insert')`
+      insert into workspace_repositories (workspace_id, org_id, repository_id, position) values (${w.id}, ${tx.orgId}, ${repositoryId}, ${position++})`
+  }
+  if (w.ownerAccess) {
+    await tx.named('runners.access_insert')`
+      insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at) values (${w.id}, ${tx.orgId}, ${w.ownerUserId}, 'owner', ${w.ownerUserId}, ${w.at})`
+  }
+}
+
+export async function getWorkspace(tx: OrgTx, workspaceId: string, opts: { forUpdate?: boolean } = {}): Promise<WorkspaceRow | null> {
+  const rows = opts.forUpdate
+    ? await tx.named('runners.workspace_get_for_update')<RawWorkspace>`select * from workspaces where id = ${workspaceId} for update`
+    : await tx.named('runners.workspace_get')<RawWorkspace>`select * from workspaces where id = ${workspaceId}`
+  const r = rows[0]
+  return r ? workspaceOf(r) : null
+}
+
+/** Workspaces of the organisation that are not deleted and not being deleted (the count limit). */
+export async function countWorkspaces(tx: OrgTx): Promise<number> {
+  const rows = await tx.named('runners.workspaces_count')<{ n: number }>`
+    select count(*)::int as n from workspaces where org_id = ${tx.orgId} and desired_state <> 'deleted' and state <> 'deleted'`
+  return rows[0]?.n ?? 0
+}
+
+/** Workspaces of the organisation that run or are about to (the concurrent-runner limit; lifecycle.countsAsRunning). */
+export async function countRunning(tx: OrgTx, exceptId: string | null): Promise<number> {
+  const rows = await tx.named('runners.running_count')<{ n: number }>`
+    select count(*)::int as n from workspaces
+    where org_id = ${tx.orgId} and (${exceptId}::uuid is null or id <> ${exceptId}::uuid) and desired_state <> 'deleted'
+      and (state = 'stopping' or (desired_state = 'running' and state not in ('failed', 'deleting', 'deleted')))`
+  return rows[0]?.n ?? 0
+}
+
+export async function setDesiredState(tx: OrgTx, workspaceId: string, desired: WorkspaceDesiredState, reason: string, opts: { resetRestarts?: boolean } = {}): Promise<void> {
+  await tx.named('runners.desired_set')`
+    update workspaces set desired_state = ${desired}, desired_reason = ${reason}, retry_at = null, provider_errors = 0,
+      restart_count = case when ${opts.resetRestarts === true} then 0 else restart_count end
+    where id = ${workspaceId}`
+}
+
+export interface WorkspaceChanges {
+  name?: string
+  resourceClass?: ResourceClassName
+  idleStopMinutes?: number
+  timeZone?: string
+}
+
+export async function updateWorkspace(tx: OrgTx, workspaceId: string, c: WorkspaceChanges): Promise<void> {
+  await tx.named('runners.workspace_update')`
+    update workspaces set
+      name = coalesce(${c.name ?? null}, name),
+      resource_class = coalesce(${c.resourceClass ?? null}, resource_class),
+      idle_stop_minutes = coalesce(${c.idleStopMinutes ?? null}::int, idle_stop_minutes),
+      time_zone = coalesce(${c.timeZone ?? null}, time_zone)
+    where id = ${workspaceId}`
+}
+
+export interface Actor {
+  type: 'user' | 'system'
+  id: string
+}
+
+export interface TransitionExtra {
+  providerRef?: string | null
+  volumeRef?: string | null
+  image?: string | null
+  restartCount?: number
+  desiredState?: WorkspaceDesiredState
+  deletedAt?: Date
+  nextWakeAt?: null
+}
+
+/**
+ * Move `ws` to `to` (checked against the state machine), with its event row and a `workspace_state` notification
+ * (sent on commit). Clears the provider error backoff. Returns the row as it is now.
+ */
+export async function transition(tx: OrgTx, ws: WorkspaceRow, to: WorkspaceState, reason: string | null, actor: Actor, at: Date, extra: TransitionExtra = {}): Promise<WorkspaceRow> {
+  assertTransition(ws.state, to)
+  const has = (k: keyof TransitionExtra) => Object.prototype.hasOwnProperty.call(extra, k)
+  const rows = await tx.named('runners.transition')<RawWorkspace>`
+    update workspaces set state = ${to}, state_reason = ${reason}, state_changed_at = ${at}, provider_errors = 0, retry_at = null,
+      provider_ref = case when ${has('providerRef')} then ${extra.providerRef ?? null} else provider_ref end,
+      volume_ref = case when ${has('volumeRef')} then ${extra.volumeRef ?? null} else volume_ref end,
+      image = case when ${has('image')} then ${extra.image ?? null} else image end,
+      restart_count = coalesce(${extra.restartCount ?? null}::int, restart_count),
+      desired_state = coalesce(${extra.desiredState ?? null}, desired_state),
+      deleted_at = coalesce(${extra.deletedAt ?? null}::timestamptz, deleted_at),
+      next_wake_at = case when ${has('nextWakeAt')} then null else next_wake_at end
+    where id = ${ws.id} and state = ${ws.state}
+    returning *`
+  const r = rows[0]
+  if (!r) throw new Error(`workspace ${ws.id} changed state under the reconciler (expected ${ws.state})`)
+  await insertEvent(tx, ws.id, ws.state, to, reason, actor, at)
+  await tx.named('runners.notify')`select pg_notify('workspace_state', ${JSON.stringify({ org_id: tx.orgId, workspace_id: ws.id, state: to })})`
+  return workspaceOf(r)
+}
+
+/** Columns of the current state that change without a transition (refs learned while starting). */
+export async function setRefs(tx: OrgTx, workspaceId: string, refs: { providerRef?: string | null; volumeRef?: string | null; image?: string | null }): Promise<void> {
+  const has = (k: string) => Object.prototype.hasOwnProperty.call(refs, k)
+  await tx.named('runners.refs_set')`
+    update workspaces set
+      provider_ref = case when ${has('providerRef')} then ${refs.providerRef ?? null} else provider_ref end,
+      volume_ref = case when ${has('volumeRef')} then ${refs.volumeRef ?? null} else volume_ref end,
+      image = case when ${has('image')} then ${refs.image ?? null} else image end
+    where id = ${workspaceId}`
+}
+
+/** A failed provider call: count it and wait before the next one. */
+export async function recordProviderError(tx: OrgTx, workspaceId: string, errors: number, retryAt: Date): Promise<void> {
+  await tx.named('runners.provider_error')`update workspaces set provider_errors = ${errors}, retry_at = ${retryAt} where id = ${workspaceId}`
+}
+
+// ---- events ----
+
+export async function insertEvent(tx: OrgTx, workspaceId: string, from: WorkspaceState | null, to: WorkspaceState | null, reason: string | null, actor: Actor, at: Date): Promise<void> {
+  await tx.named('runners.event_insert')`
+    insert into workspace_events (id, org_id, workspace_id, at, from_state, to_state, reason, actor_type, actor_id)
+    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${workspaceId}, ${at}, ${from}, ${to}, ${reason}, ${actor.type}, ${actor.id})`
+}
+
+/** Events of a workspace with `reason` since `since` (the crash-restart window). */
+export async function countEvents(tx: OrgTx, workspaceId: string, reason: string, since: Date): Promise<number> {
+  const rows = await tx.named('runners.events_count')<{ n: number }>`
+    select count(*)::int as n from workspace_events where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and reason = ${reason} and at >= ${since}`
+  return rows[0]?.n ?? 0
+}
+
+export interface EventRow {
+  id: string
+  at: Date
+  fromState: WorkspaceState | null
+  toState: WorkspaceState | null
+  reason: string | null
+  actorType: string | null
+  actorId: string | null
+}
+
+/** One page of a workspace's events, newest first. */
+export async function listEvents(tx: OrgTx, workspaceId: string, page: { limit: number; cursor: Cursor | null }): Promise<{ items: EventRow[]; nextCursor: string | null }> {
+  const after = page.cursor
+  const rows = await tx.named('runners.events_list')<{ id: string; at: Date; us: string; from_state: WorkspaceState | null; to_state: WorkspaceState | null; reason: string | null; actor_type: string | null; actor_id: string | null }>`
+    select id, at, (extract(epoch from at) * 1000000)::bigint::text as us, from_state, to_state, reason, actor_type, actor_id
+    from workspace_events
+    where org_id = ${tx.orgId} and workspace_id = ${workspaceId}
+      and (${after?.us ?? null}::bigint is null
+           or (at, id) < (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
+    order by at desc, id desc
+    limit ${page.limit + 1}`
+  const more = rows.length > page.limit
+  const items = rows.slice(0, page.limit)
+  const last = items[items.length - 1]
+  return {
+    items: items.map((r) => ({ id: r.id, at: r.at, fromState: r.from_state, toState: r.to_state, reason: r.reason, actorType: r.actor_type, actorId: r.actor_id })),
+    nextCursor: more && last ? encodeCursor(last.us, last.id) : null,
+  }
+}
+
+// ---- runner instances ----
+
+export interface InstanceRow {
+  id: string
+  workspaceId: string
+  providerRef: string | null
+  resourceClass: ResourceClassName
+  image: string
+  createdAt: Date
+  startedAt: Date | null
+  readyAt: Date | null
+  stoppedAt: Date | null
+  stopReason: string | null
+}
+
+interface RawInstance {
+  id: string
+  workspace_id: string
+  provider_ref: string | null
+  resource_class: ResourceClassName
+  image: string
+  created_at: Date
+  started_at: Date | null
+  ready_at: Date | null
+  stopped_at: Date | null
+  stop_reason: string | null
+}
+
+const instanceOf = (r: RawInstance): InstanceRow => ({
+  id: r.id,
+  workspaceId: r.workspace_id,
+  providerRef: r.provider_ref,
+  resourceClass: r.resource_class,
+  image: r.image,
+  createdAt: r.created_at,
+  startedAt: r.started_at,
+  readyAt: r.ready_at,
+  stoppedAt: r.stopped_at,
+  stopReason: r.stop_reason,
+})
+
+/** The workspace's active instance (at most one: `runner_instances_active_key`). */
+export async function activeInstance(tx: OrgTx, workspaceId: string): Promise<InstanceRow | null> {
+  const rows = await tx.named('runners.instance_active')<RawInstance>`select * from runner_instances where workspace_id = ${workspaceId} and stopped_at is null`
+  return rows[0] ? instanceOf(rows[0]) : null
+}
+
+/** The newest instance, active or not (a wake replaces its runner). */
+export async function latestInstance(tx: OrgTx, workspaceId: string): Promise<InstanceRow | null> {
+  const rows = await tx.named('runners.instance_latest')<RawInstance>`
+    select * from runner_instances where org_id = ${tx.orgId} and workspace_id = ${workspaceId} order by created_at desc, id desc limit 1`
+  return rows[0] ? instanceOf(rows[0]) : null
+}
+
+export async function insertInstance(tx: OrgTx, i: { id: string; workspaceId: string; resourceClass: ResourceClassName; image: string; at: Date }): Promise<void> {
+  await tx.named('runners.instance_insert')`
+    insert into runner_instances (id, org_id, workspace_id, resource_class, image, created_at)
+    values (${i.id}, ${tx.orgId}, ${i.workspaceId}, ${i.resourceClass}, ${i.image}, ${i.at})`
+}
+
+export async function setInstanceStarted(tx: OrgTx, id: string, providerRef: string, at: Date): Promise<void> {
+  await tx.named('runners.instance_started')`update runner_instances set provider_ref = ${providerRef}, started_at = coalesce(started_at, ${at}) where id = ${id}`
+}
+
+export async function setInstanceReady(tx: OrgTx, id: string, at: Date): Promise<void> {
+  await tx.named('runners.instance_ready')`update runner_instances set ready_at = coalesce(ready_at, ${at}) where id = ${id}`
+}
+
+export async function stopInstance(tx: OrgTx, id: string, reason: string, at: Date, exitCode: number | null = null): Promise<void> {
+  await tx.named('runners.instance_stop')`
+    update runner_instances set stopped_at = coalesce(stopped_at, ${at}), stop_reason = coalesce(stop_reason, ${reason}), exit_code = coalesce(exit_code, ${exitCode}::int)
+    where id = ${id}`
+}
+
+// ---- views for the API ----
+
+export interface WorkspaceView extends WorkspaceRow {
+  ownerDisplayName: string | null
+  repositories: Array<{ id: string; fullName: string; removed: boolean }>
+  myAccess: WorkspaceAccessLevel | null
+}
+
+const ADMIN_ROLES: readonly OrgRole[] = ['owner', 'admin']
+
+/** The caller's access to a workspace: their workspace role, else `manage` for an organisation owner or admin. */
+export function accessLevel(role: 'owner' | 'editor' | 'viewer' | null, orgRole: OrgRole): WorkspaceAccessLevel | null {
+  if (role) return role
+  return ADMIN_ROLES.includes(orgRole) ? 'manage' : null
+}
+
+type RawView = RawWorkspace & { owner_display_name: string | null; repositories: Array<{ id: string; full_name: string; removed: boolean }> | null; my_role: 'owner' | 'editor' | 'viewer' | null; us: string }
+
+function viewOf(r: RawView, orgRole: OrgRole): WorkspaceView {
+  return {
+    ...workspaceOf(r),
+    ownerDisplayName: r.owner_display_name,
+    repositories: (r.repositories ?? []).map((x) => ({ id: x.id, fullName: x.full_name, removed: x.removed })),
+    myAccess: r.kind === 'specs_agent' ? (ADMIN_ROLES.includes(orgRole) ? 'manage' : null) : accessLevel(r.my_role, orgRole),
+  }
+}
+
+/** A workspace as the API shows it to `viewerId` (null when the organisation has no such workspace, or it is deleted). */
+export async function workspaceView(tx: OrgTx, workspaceId: string, viewerId: string, orgRole: OrgRole): Promise<WorkspaceView | null> {
+  const rows = await tx.named('runners.workspace_view')<RawView>`
+    select w.*, u.display_name as owner_display_name, '0' as us,
+      (select json_agg(json_build_object('id', r.id, 'full_name', r.full_name, 'removed', r.removed_at is not null) order by wr.position)
+         from workspace_repositories wr join repositories r on r.id = wr.repository_id where wr.workspace_id = w.id) as repositories,
+      (select a.role from workspace_access a where a.workspace_id = w.id and a.user_id = ${viewerId}) as my_role
+    from workspaces w left join users u on u.id = w.owner_user_id
+    where w.id = ${workspaceId} and w.state <> 'deleted'`
+  return rows[0] ? viewOf(rows[0], orgRole) : null
+}
+
+/**
+ * One page of workspaces of a kind, newest first. Organisation owners and admins see every workspace; others see
+ * those they own or were added to.
+ */
+export async function listWorkspaceViews(
+  tx: OrgTx,
+  q: { kind: WorkspaceKind; viewerId: string; orgRole: OrgRole; limit: number; cursor: Cursor | null },
+): Promise<{ items: WorkspaceView[]; nextCursor: string | null }> {
+  const all = ADMIN_ROLES.includes(q.orgRole)
+  const after = q.cursor
+  const rows = await tx.named('runners.workspaces_list')<RawView>`
+    select w.*, u.display_name as owner_display_name, (extract(epoch from w.created_at) * 1000000)::bigint::text as us,
+      (select json_agg(json_build_object('id', r.id, 'full_name', r.full_name, 'removed', r.removed_at is not null) order by wr.position)
+         from workspace_repositories wr join repositories r on r.id = wr.repository_id where wr.workspace_id = w.id) as repositories,
+      a.role as my_role
+    from workspaces w
+      left join users u on u.id = w.owner_user_id
+      left join workspace_access a on a.workspace_id = w.id and a.user_id = ${q.viewerId}
+    where w.org_id = ${tx.orgId} and w.state <> 'deleted' and w.kind = ${q.kind}
+      and (${all} or a.user_id is not null)
+      and (${after?.us ?? null}::bigint is null
+           or (w.created_at, w.id) < (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
+    order by w.created_at desc, w.id desc
+    limit ${q.limit + 1}`
+  const more = rows.length > q.limit
+  const items = rows.slice(0, q.limit)
+  const last = items[items.length - 1]
+  return { items: items.map((r) => viewOf(r, q.orgRole)), nextCursor: more && last ? encodeCursor(last.us, last.id) : null }
+}
+
+/** The organisation's repositories among `ids` (removed ones too): what a create may attach. */
+export async function repositoriesOf(tx: OrgTx, ids: readonly string[]): Promise<Array<{ id: string; removed: boolean }>> {
+  if (ids.length === 0) return []
+  const rows = await tx.named('runners.repositories_check')<{ id: string; removed: boolean }>`
+    select id, removed_at is not null as removed from repositories where org_id = ${tx.orgId} and id in ${tx.sql([...ids])}`
+  return rows
+}
+
+// ---- the reconciler's cross-organisation list ----
+
+export interface DueWorkspace {
+  orgId: string
+  id: string
+}
+
+/**
+ * Workspaces the reconciler must look at: every one that is not deleted, except stopped or failed ones that should
+ * stay so. Ids only (`Db.system('runner.reconcile')`); each is then handled in its own `Db.withOrg`.
+ */
+export async function dueWorkspaces(db: Db, at: Date): Promise<DueWorkspace[]> {
+  return db.system(
+    'runner.reconcile',
+    async (tx: Tx) => {
+      const rows = await tx.named('runners.due')<{ org_id: string; id: string }>`
+        select org_id, id from workspaces
+        where state <> 'deleted'
+          and not (state in ('stopped', 'failed') and desired_state = 'stopped')
+          and (retry_at is null or retry_at <= ${at} or state in ('provisioning', 'starting'))
+        order by state_changed_at, id`
+      return rows.map((r) => ({ orgId: r.org_id, id: r.id }))
+    },
+    { name: 'runners.due' },
+  )
+}
+
+/** Workspaces in state `running` by resource class, across organisations (the `runners_running` gauge). */
+export async function runningByClass(db: Db): Promise<Record<ResourceClassName, number>> {
+  const counts: Record<ResourceClassName, number> = { small: 0, medium: 0, large: 0 }
+  const rows = await db.system(
+    'runner.reconcile',
+    (tx: Tx) => tx.named('runners.running_by_class')<{ resource_class: ResourceClassName; n: number }>`
+      select resource_class, count(*)::int as n from workspaces where state = 'running' group by resource_class`,
+    { name: 'runners.running_by_class' },
+  )
+  for (const r of rows) counts[r.resource_class] = r.n
+  return counts
+}

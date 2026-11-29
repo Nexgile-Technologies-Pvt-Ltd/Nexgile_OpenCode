@@ -329,7 +329,7 @@ Below 90% the refusal is lifted (`{ "diskFull": false }`, `runner.disk` at info)
 changes, so a volume near the line does not flap. Existing sessions keep working: the agent or the person can
 delete files (a permanent deletion still asks the person). `/tmp` (a 1 GiB tmpfs) is read and logged, never
 refused on. When the volume cannot be read the last state stays, and the runner warns at start. PLT-15's status
-heartbeat carries `diskFull` from the same watcher once the runner sends one (RUN-01).
+heartbeat carries `diskFull` from the same watcher (`heartbeat.ts`), and a change sends a beat at once.
 
 ## Hosts
 

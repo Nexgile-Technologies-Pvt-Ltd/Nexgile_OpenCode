@@ -1,7 +1,7 @@
 /**
  * RUN-09 step 7: the break-out suite's stack (compose.breakout.yaml) starts the runner exactly as the profile says,
  * so the suite tests what PLT-07's Docker provider runs. Its runner service is compared with dockerRunArgs()
- * field by field, with the `medium` resource class PLT-07's provider adds, and its gateway with docker-egress.ts's
+ * field by field, with the `medium` resource class PLT-07's provider adds (read from PLT-07's RESOURCE_CLASSES), and its gateway with docker-egress.ts's
  * GATEWAY_RUN_ARGS. Each BREAKOUT_DROP override (drop.ts) must change exactly its one setting: checked through
  * `docker compose config` (skips with the reason without Docker Compose 2.24.4 or later). Also: every check of
  * the issue's list is there, and the stand-in services never reach into a runner.
@@ -10,6 +10,7 @@ import { describe, expect, it } from 'bun:test'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { RESOURCE_CLASSES } from '../../../../apps/platform-api/src/modules/runners/provider.ts'
 import { DROPS, dropOverride } from '../../breakout/drop.ts'
 import { GATEWAY_RUN_ARGS } from '../docker-egress.ts'
 import { dockerRunArgs, readDockerArgs } from '../docker-run-args.ts'
@@ -61,8 +62,8 @@ function asRunArgs(service: Service, network: string): string[] {
   return args
 }
 
-/** PLT-07's `medium` resource class (RUN-09 step 1): 2 CPUs, 4096 MiB with no swap, 2048 PIDs */
-const MEDIUM = { cpus: 2, memory: '4096m', pids: 2048 }
+/** PLT-07's `medium` resource class (its RESOURCE_CLASSES): 2 CPUs, 4096 MiB with no swap, 2048 PIDs */
+const MEDIUM = { cpus: RESOURCE_CLASSES.medium.cpus, memory: `${RESOURCE_CLASSES.medium.memoryMiB}m`, pids: RESOURCE_CLASSES.medium.pids }
 
 describe('compose.breakout.yaml: the runner', () => {
   it('is started with exactly dockerRunArgs({ seccompFile, network: "runner-internal" })', () => {

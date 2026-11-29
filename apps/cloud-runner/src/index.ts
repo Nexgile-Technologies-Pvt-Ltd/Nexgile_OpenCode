@@ -28,7 +28,7 @@ import type { IncomingMessage } from 'node:http'
 import { EXIT_CONFIG, loadRunnerConfigOrExit, REPO_ROOT, type RunnerConfig } from './config.ts'
 import { createTokenVerifierHandle } from './auth.ts'
 import { DATA_KEY_DEADLINE_MS, DataKeyError, fetchDataKeys, readDevDataKey, type DataKeySet } from './data-key.ts'
-import { createDiskWatch, STATUS_CHANGED_PUSH, type DiskState } from './disk-watch.ts'
+import { createDiskWatch, DISK_CHECK_MS, STATUS_CHANGED_PUSH, type DiskState } from './disk-watch.ts'
 import { configureEventsOutbox } from './events-outbox.ts'
 import { isReadyForUpgrades, registerReadinessCheck, runnerState, startHealthServer } from './health.ts'
 import type { Heartbeat } from './heartbeat.ts'
@@ -243,11 +243,16 @@ const verifierCfg: RunnerConfig = session && cfg.mode === 'platform'
 // The disk watcher (RUN-09 step 6): at 95% used on the volume, no new session, thread or clone (DISK_FULL)
 // until it is below 90% again. The status push goes out once the engine listens.
 let pushStatus: ((state: DiskState) => void) | null = null
+/** Sends a heartbeat at once, so the platform hears of a full or freed disk without waiting for the next beat. */
+let beatNow: (() => void) | null = null
 const disk = createDiskWatch({
   dataDir: cfg.dataDir,
+  // Every 30 s (tests scale it with NEXGILE_RUNNER_TEST_TIME_SCALE, as the volume's and the keys' timings)
+  intervalMs: Math.max(1000, DISK_CHECK_MS * cfg.timeScale),
   onChange: (state) => {
     logEvent('runner.disk', { diskFull: state.full, data: state.data, tmp: state.tmp }, state.full ? 'error' : 'info')
     pushStatus?.(state)
+    beatNow?.()
   },
 })
 disk.start()
@@ -471,6 +476,7 @@ if (platformApi && session) {
     version,
     state: () => (runnerState.stopping ? 'stopping' : 'ready'),
     credentialKeyId: () => credentials.fileKeyId(),
+    diskFull: () => disk.isFull(),
     onAnswer: async answer => {
       if (workspaceSecrets && answer.secretsVersion !== workspaceSecrets.version) await workspaceSecrets.refresh().catch(() => {})
       const protector = credentials.protector
@@ -481,6 +487,8 @@ if (platformApi && session) {
     },
   })
   void heartbeat.beat()
+  const beats = heartbeat
+  beatNow = () => { void beats.beat() }
 }
 
 const loopback = cfg.rpcHost === '127.0.0.1' || cfg.rpcHost === 'localhost' || cfg.rpcHost === '::1'
