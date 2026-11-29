@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test'
-import { lockHolderMatchesLock, parseTasklistImageName } from './lock-identity.ts'
+import { lockHolderMatchesLock, parseProcBootTime, parseProcStatStartTicks, parseTasklistImageName, startedAfterLock } from './lock-identity.ts'
 
 describe('parseTasklistImageName', () => {
   it('extracts the image name from a CSV data row', () => {
@@ -58,5 +58,30 @@ describe('lockHolderMatchesLock (#978)', () => {
     it('fails open when the command line cannot be read', () => {
       expect(lockHolderMatchesLock(lockWith(undefined), null, null)).toBe(false)
     })
+  })
+})
+
+describe('start times from /proc (RUN-04: a PID numbered again in a new container)', () => {
+  it('reads field 22 of /proc/<pid>/stat, also with spaces and parentheses in the name', () => {
+    const tail = 'S 1 7 7 0 -1 4194560 2405 0 0 0 31 12 0 0 20 0 9 0 4567 512000 3000 18446744073709551615'
+    expect(parseProcStatStartTicks(`7 (bun) ${tail}`)).toBe(4567)
+    expect(parseProcStatStartTicks(`7 (a b) (c)) ${tail}`)).toBe(4567)
+    expect(parseProcStatStartTicks('7 (bun) S 1')).toBeNull()
+    expect(parseProcStatStartTicks('no parenthesis')).toBeNull()
+  })
+
+  it('reads btime from /proc/stat', () => {
+    expect(parseProcBootTime('cpu  1 2 3\nintr 5\nbtime 1795931234\nprocesses 99\n')).toBe(1795931234)
+    expect(parseProcBootTime('cpu 1 2 3\n')).toBeNull()
+  })
+
+  it('a process that started more than 2 s after the lock was written is not its writer', () => {
+    const lock = { pid: 7, startedAt: 1_000_000, execName: 'bun' }
+    expect(startedAfterLock(lock, 1_000_000 + 6_000)).toBe(true)
+    // The writer starts before it writes; btime is whole seconds, so 2 s of slack
+    expect(startedAfterLock(lock, 1_000_000 - 1_500)).toBe(false)
+    expect(startedAfterLock(lock, 1_000_000 + 1_900)).toBe(false)
+    expect(startedAfterLock(lock, null)).toBe(false)
+    expect(startedAfterLock({ pid: 7, startedAt: 0 }, 5_000)).toBe(false)
   })
 })

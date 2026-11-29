@@ -19,7 +19,10 @@ ships the fake platform the tests and manual checks use. RUN-02 (#403) adds the 
 issues add repositories (RUN-03), the volume, `register` and workspace secrets (RUN-04), heartbeats and events (RUN-05, RUN-08)
 and the per-command sandbox (RUN-16). RUN-10 (#387) checks every call against the cloud channel table (see "Channels in the
 cloud" below), confines the channels that take a path to the workspace's folders, adds the runner's trash and installs the
-engine's host hooks.
+engine's host hooks. RUN-04 (#438) claims the volume (its identity file and lease), registers with the platform, fetches
+the data keys and encrypts the credential store with them (the cloud secret protector, locked instead of reset when a key
+is missing), hands the workspace secrets to agent commands, and sends RUN-04's part of the heartbeat (see "The volume",
+"Keys and the credential store" and "Workspace secrets" below).
 
 ## Run it
 
@@ -51,19 +54,35 @@ bun run apps/cli/src/index.ts run --url ws://127.0.0.1:9100 --token "$(cat /tmp/
 
 Ctrl+C prints `Shutting down (SIGINT)...` and exits within 25 s; the sessions are still there on the next start.
 
+Without `NEXGILE_RUNNER_DATA_DIR`, `dev` mode claims no volume (no `.nexgile-volume.json` or `.lease`) and saved
+credentials use the machine key, as on a desktop without a keychain (`data_key.fetch` `skipped` in the log). To try the
+volume and the cloud secret protector without a platform, keep every folder on one volume and give a key file:
+
+```bash
+mkdir -p /tmp/runner-data && openssl rand -hex 24 > /tmp/runner-dev-token && openssl rand -base64 32 > /tmp/runner-data-key
+NEXGILE_RUNNER_DATA_DIR=/tmp/runner-data NEXGILE_CONFIG_DIR=/tmp/runner-data/config HOME=/tmp/runner-data/home \
+  NEXGILE_WORKSPACE_ROOT=/tmp/runner-data/workspace NEXGILE_RUNNER_DEV_TOKEN_FILE=/tmp/runner-dev-token \
+  NEXGILE_RUNNER_DEV_DATA_KEY_FILE=/tmp/runner-data-key bun run --cwd apps/cloud-runner dev
+xxd /tmp/runner-data/config/credentials.enc | head -5   # after saving a key: CRAFT01, flag 01, then 01 and the key id
+```
+
+Reset with `rm -rf /tmp/runner-data /tmp/runner-dev-token /tmp/runner-data-key`.
+
 ### `platform` mode against the fake platform
 
 ```bash
 bun run apps/cloud-runner/scripts/dev-platform.ts serve --dir /tmp/fake-platform     # leave it running
 set -a; . /tmp/fake-platform/runner.env; set +a
-NEXGILE_RUNNER_MODE=platform NEXGILE_ENV=development NEXGILE_CONFIG_DIR=/tmp/runner-cfg HOME=/tmp/runner-home \
-  NEXGILE_WORKSPACE_ROOT=/tmp/runner-ws bun run --cwd apps/cloud-runner start
+NEXGILE_RUNNER_MODE=platform NEXGILE_ENV=development NEXGILE_RUNNER_DATA_DIR=/tmp/runner-data \
+  NEXGILE_CONFIG_DIR=/tmp/runner-data/config HOME=/tmp/runner-data/home \
+  NEXGILE_WORKSPACE_ROOT=/tmp/runner-data/workspace bun run --cwd apps/cloud-runner start
 bun run apps/cli/src/index.ts ping --url ws://127.0.0.1:9100 \
   --token "$(bun run apps/cloud-runner/scripts/dev-platform.ts mint --dir /tmp/fake-platform --role editor)"
 ```
 
-`platform` mode refuses to run as root (exit 78). `serve` writes a fresh single-use credential each time it starts;
-the runner deletes it after reading it, so restart `serve` (or run `dev-platform.ts serve` again) before each runner start.
+`platform` mode refuses to run as root (exit 78) and keeps every folder on its volume. `serve` writes a fresh
+single-use credential when it starts and again after each `register` (as PLT-07 does for each start); the runner
+deletes it after reading it, so the next start finds a new one.
 
 ## The fake platform
 
@@ -72,7 +91,12 @@ the runner deletes it after reading it, so restart `serve` (or run `dev-platform
 serves PLT-09's JWKS at `GET /internal/v1/jwks.json`, and answers every other `/internal/v1/runner/*` path with 404
 `{ "error": "not_faked" }` until a route is set (`route(method, path, handler)`). It records every request without its
 `Authorization` header. Each later issue adds the default answers of the routes it uses, in PLT-15's shapes, and
-`fake-platform.test.ts` parses them with the schemas of `@nexgile/platform-client/internal`.
+`fake-platform.test.ts` parses them with the schemas of `@nexgile/platform-client/internal`. RUN-04's defaults: `register`
+takes the bootstrap token once (401 `token_used` after; `onBootstrapReissued` makes a new one for each start) and gives a
+session token (`nrs_`) every other route needs (401 `token_invalid` otherwise); `protector-key` answers `TEST_DATA_KEY`
+until `rotateDataKey()` or `setDataKeys()`; `secrets` answers `setSecrets()`'s set (empty, version `1` at first);
+`heartbeat` records each body (`heartbeats()`) and answers both versions and `desiredState: 'running'`. `route()` replaces a
+default (a `protector-key` that answers 500) and `unroute()` brings it back.
 `src/__tests__/helpers/test-tokens.ts` wraps its signing code for the refusal tests (`alg: none`, HS256, a foreign key).
 
 `scripts/dev-platform.ts` starts it for manual checks:
@@ -105,7 +129,7 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_RUNNER_CREDENTIAL_FILE` | `/run/nexgile/runner-credential` | File with PLT-15's single-use bootstrap token (`nrb_...`): read once, then deleted when the mount allows it. PLT-07's Docker provider mounts it read-only at `/run/nexgile-bootstrap/runner-credential` and sets this variable |
 | `NEXGILE_RUNNER_TOKEN_ISSUER` | (required in `platform`) | Expected `iss` of client tokens |
 | `NEXGILE_RUNNER_JWKS_URL` | `${NEXGILE_PLATFORM_URL}/internal/v1/jwks.json` | Public keys for client tokens (PLT-09's JWKS, served by PLT-15) |
-| `NEXGILE_RUNNER_DATA_DIR` | `/data` | Root of the persistent volume (RUN-04). On `staging` and `production`, or when it is set, the three folders below must be inside it |
+| `NEXGILE_RUNNER_DATA_DIR` | `/data` | Root of the persistent volume (RUN-04). The runner claims it (identity file and lease, "The volume" below) in `platform` mode, and in `dev` mode only when it is set; then the three folders below must be folders inside it, never the folder itself |
 | `NEXGILE_CONFIG_DIR` | `/data/config` | Engine config folder (required in `dev`) |
 | `HOME` | `/data/home` | Home folder (Claude Code keeps `~/.claude` here); use a scratch folder in `dev` |
 | `NEXGILE_WORKSPACE_ROOT` | `/data/workspace` | Repository checkouts (RUN-03; required in `dev`); not inside `NEXGILE_CONFIG_DIR`, nor the other way round |
@@ -114,6 +138,8 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_HEALTH_HOST` | `127.0.0.1` | Address of the health listener; RUN-02's image sets `0.0.0.0` for the provider's probes |
 | `NEXGILE_HEALTH_PORT` | `9101` | `/health` and `/ready`; must differ from `NEXGILE_RPC_PORT` |
 | `NEXGILE_RUNNER_DEV_TOKEN_FILE` | none | `dev` mode only, and required there: one token of at least 32 characters (at least 8 different ones); read at start and left in place |
+| `NEXGILE_RUNNER_DEV_DATA_KEY_FILE` | none | `dev` mode only (refused in `platform` mode, ignored with a warning when `NEXGILE_PLATFORM_URL` gives the keys): 32 bytes in base64 (`openssl rand -base64 32`), the data key of the cloud secret protector, key id `dev_<8 hex of its SHA-256>`. A file that is not 32 bytes exits 78 without printing it |
+| `NEXGILE_RUNNER_TEST_TIME_SCALE` | `1` | Development and test only (refused on `staging` and `production`): 0.001 to 1, multiplies the volume's lease times, the 60 s key and secrets deadline, its 2 s pause, the platform calls' retry backoff and the heartbeat interval, so tests do not wait minutes |
 | `NEXGILE_RUNNER_ALLOWED_ORIGINS` | empty | Comma-separated Origins accepted on the upgrade; empty refuses any upgrade that carries an `Origin` header (HTTP 403) |
 | `NEXGILE_RUNNER_SHUTDOWN_MS` | `25000` | Hard limit for a graceful stop (1,000 to 600,000) |
 | `NEXGILE_RUNNER_MAX_CLIENTS` | `50` | Concurrent WebSocket clients (1 to 10,000); one more is closed with 4008 |
@@ -186,11 +212,103 @@ and `flushRunnerEvents(api, sessionToken)` posts them in order, at most 100 per 
 
 ### Secrets
 
-The credential and dev token files are read once and kept in memory. In `platform` mode the credential file is deleted
+The credential, dev token and dev data key files are read once and kept in memory. In `platform` mode the credential file is deleted
 right after reading; on a read-only mount the runner logs `credential file is read-only; left in place` once and goes
 on (the token is single use). In `dev` mode both files stay. Every `NEXGILE_RUNNER_*` variable whose name contains
 `TOKEN` or `CREDENTIAL`, and `NEXGILE_SERVER_TOKEN`, is removed from the environment before any agent command can
-start. No log line holds a token: anything that looks like one (`eyJ...`, `nrb_...`, `nrs_...`) is replaced.
+start. No log line holds a token: anything that looks like one (`eyJ...`, `nrb_...`, `nrs_...`) is replaced, and so is
+every workspace secret's value (`registerSecretValue`, values of at least 4 characters).
+
+## The volume (RUN-04)
+
+Everything a workspace keeps lives on its volume, `NEXGILE_RUNNER_DATA_DIR` (`/data` in RUN-02's image):
+
+| Path | What |
+|---|---|
+| `/data/.nexgile-volume.json` | `{ "formatVersion": 1, "workspaceId": "<uuid>", "createdAt": "<ISO>" }` (0600), written on the first start |
+| `/data/.lease` | `{ "runnerId": "<id>", "heartbeatAt": "<ISO>" }` (0600), rewritten every 30 s, removed on a stop |
+| `/data/config` | `NEXGILE_CONFIG_DIR`: config, chats, threads, projects, settings and the encrypted `credentials.enc` |
+| `/data/home` | `HOME`: Claude Code's own state, the terminal's shell history (RUN-07), the uv cache |
+| `/data/workspace` | `NEXGILE_WORKSPACE_ROOT`: repository checkouts (RUN-03) |
+
+Before anything is written to it (step 4 of the start, `src/volume.ts`):
+
+- No identity file and an empty config folder: a first start; the identity file is written once the lease is taken.
+- An identity file of another workspace: exit 78 within a second, nothing written (`volume belongs to another workspace
+  (volume <id>, runner <id>)`). The provider must not retry; OPS-04 alerts on it.
+- No identity file but a config folder with files, or an identity file that does not parse: exit 78 (`volume has data but
+  no identity file (.nexgile-volume.json)`); a person decides what the volume is.
+- A lease of another runner id younger than 90 s: wait for it to expire, checking every 10 s, at most 120 s, then exit
+  75 (`volume in use by runner <id>`); the provider starts the runner again later. An older lease (a runner killed with
+  `kill -9`) is taken over, so a new runner starts within 100 s of the old one's last refresh. A lease of the same runner
+  id (the same instance started again) is taken at once.
+- The first lease is created with `O_EXCL`, an expired one is renamed away before the new one is created the same way, so
+  of two runners started together exactly one gets it. Every write is atomic (a `.tmp-<pid>` file, fsync, rename, fsync
+  of the folder). A runner that finds another runner's id in the lease when it refreshes stops with 75, so two runners
+  never write one volume. `/ready` fails with `volume` while the lease is not held.
+- The engine's own `config/.server.lock` (one server per config folder on one machine) stays as it is. A container
+  killed with `docker rm -f` leaves it behind, and in the next container another process, often a `bun`, can hold the
+  PID it names, since each container numbers its PIDs from 1. The engine overwrites a lock whose live PID started after
+  the lock was written (Linux, from `/proc`; `packages/server-core/src/bootstrap/lock-identity.ts` `startedAfterLock`),
+  so such a start no longer stops with `Another server instance is already running`.
+
+**What a copied volume reveals.** Everything but the provider keys: chats, files, settings and shell history are in the
+clear on the volume (encryption at rest is the provider's disk encryption, OPS-02), while `credentials.enc` needs the
+workspace's data key, which only the platform holds (PLT-09) and destroys with the workspace; the file is also bound to its
+workspace id. `bun run apps/cloud-runner/scripts/scan-volume.ts <folder> [--value <key>] [--all-rules]` lists any secret in
+the clear (the artifact secret rules plus literal values; `credentials.enc` skipped, files over 10 MB listed, exit 1 on a
+hit). Package folders (`site-packages`, `node_modules`, the uv, pip, npm and Bun caches) are searched for the literal values
+only: other projects' code matches the rules (the uv cache the image seeds holds cryptography's `ssh.py`, which names a
+private key header, and pandas' tests, which hold a URL with a password); `--all-rules` checks them too.
+
+## Register, keys and the credential store (RUN-04)
+
+**Register.** In `platform` mode (and `dev` mode with `NEXGILE_PLATFORM_URL`) the runner calls `register` once with the
+bootstrap token, before the engine loads (`src/platform-session.ts`). A failure exits 75 (the provider starts it again
+with a new token); an answer for another workspace, an audience other than `nexgile-runner:<workspace>` or another issuer
+exits 78. The session token (`nrs_...`) stays in memory and is refreshed 2 hours before it expires (every 5 minutes after a
+failed refresh). The token verifier uses `register`'s issuer and JWKS URL.
+
+**Data keys.** Then `GET protector-key` (`src/data-key.ts`): `{ keyId, key, previous: [{ keyId, key }] }`, each key 32
+bytes in canonical base64, each in a buffer of its own, zeroed on a stop or when a rotation replaces them. 5xx and network
+failures are retried every 2 s for 60 s, then exit 75; a 4xx or a bad answer exits 75 at once. `/ready` is never 200
+without them. In `dev` mode `NEXGILE_RUNNER_DEV_DATA_KEY_FILE` gives the one key.
+
+**The cloud secret protector** (`src/secret-protector.ts`, store name `nexgile-cloud`, which Settings shows as Nexgile
+Cloud): the credential store's header keeps the desktop's format with `FLAG_OS_PROTECTED`, and the payload after the
+64-byte header is `version (1) | key id length | key id (ASCII) | IV (12) | AES-256-GCM ciphertext | tag (16)`, with the
+workspace id as additional data. Every failure to read (unknown key id, another workspace's file, a cut file, a flipped
+byte) is `OsProtectorKeyUnavailableError`, and the protector is fail-closed: the store is **locked**, never moved aside or
+reset. Locked means nothing is read, every write is refused, the file is kept byte for byte, `/ready` fails with
+`credentials` and the log says `credentials.locked` once (with the file's key id and the key ids the runner has); the same
+file reads again once the right key is back. A machine-key file (a dev start before) is moved under the protector.
+
+**Rotation.** When the platform's current key is new and the file's key is in `previous`, the runner re-encrypts the file
+with the current key at start (`credentials.reencrypted` `{ from, to }`, "credentials re-encrypted from <old> to <new>").
+While it runs, a heartbeat answer whose `protectorKeyId` differs makes it fetch the keys once and do the same. The
+heartbeat reports the file's key id as `credentialKeyId`, so the platform knows when the old key can go. Writes of the
+store are atomic: a killed save or a full disk leaves the previous file whole, and a leftover `credentials.enc.tmp-<pid>`
+of a process that no longer runs is deleted at the next load.
+
+## Workspace secrets (RUN-04)
+
+`GET secrets` (`{ env, version }`, PLT-15) is fetched at start (retried for 60 s, else exit 75) and again whenever the
+heartbeat answer's `secretsVersion` differs (`src/workspace-secrets.ts`). The secrets reach the processes agents run, never
+the runner's own environment: `setExtraCommandEnv` (`@nexgile/shared/agent/extra-env`) is read by
+`buildClaudeSubprocessEnv` and the Pi subprocess when they start an agent process, after the proxy variables and before
+the session's own overrides and the connection's variables, so a session's `envOverrides` and the AI connection always
+win. Names the AI connection sets (`ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`, the Bedrock and Vertex variables, ...) are
+skipped (`secrets.name_skipped`, once per name and version). Names are kept in order up to 1 MiB of `NAME=value` and a
+terminator each; once one does not fit, it and every later name are skipped (`secrets.env_too_large`, once per version).
+A changed set changes the agent's restart signature (server-core `runtime-config.ts`), so a session's agent is started
+again before its next message: a command running when the set changed keeps the old values, the next one gets the new set.
+A failed refetch keeps the old set. The values are registered for log redaction and cleared on a stop.
+
+## Heartbeat (RUN-04's part)
+
+Every `register`'s `heartbeatSeconds` (30 s) the runner posts `heartbeat` (`src/heartbeat.ts`) with its version, state
+(`ready` or `stopping`) and `credentialKeyId`; RUN-08 adds activity and idle stop. A failed beat is logged the first time
+and every tenth; the answer's `secretsVersion` and `protectorKeyId` start the refetches above.
 
 ## Channels in the cloud
 
@@ -243,7 +361,7 @@ across volumes by copy then delete, and logs `runner.trash` with the name and da
 | `setBrowserPaneManager`, `setProjectFolderResolver` | RUN-06 | The agent's browser on headless Chromium. |
 | `setChromeBrowserBridge`, `setBrowserPaneFnsOverride`, `setComputerUseHost`, `setArtifactWebHost` | not installed | The person's Chrome, computer use and the desktop's artifact web host are not offered. |
 | `setPageThumbnailer`, `setArtifactThumbnailer`, `setArtifactVisualExporter`, `setArtifactRenderChecker` | RUN-15 | Until then thumbnails are missing and the render check and visual exports answer unavailable. |
-| `setOsSecretProtector` | RUN-04 | The cloud secret protector. |
+| `setOsSecretProtector` | installed | The cloud secret protector (RUN-04), registered before the engine reads the store. |
 
 ## Health
 
@@ -253,7 +371,8 @@ On `NEXGILE_HEALTH_HOST`:`NEXGILE_HEALTH_PORT`, started before the engine loads:
 - `GET /ready`: 200 `{ "status": "ok" }` when bootstrap has finished, the session manager is initialized, the config
   folder is writable, every registered check passes and the runner is not stopping; otherwise 503
   `{ "status": "not_ready", "failing": ["bootstrap", "session_manager", "config_dir", "stopping", "jwks", ...] }`.
-  Later issues add checks with `registerReadinessCheck(name, check)` (RUN-03, RUN-04).
+  RUN-04 adds `volume` (the lease is held) and `credentials` (the store reads with the data keys); later issues add
+  checks with `registerReadinessCheck(name, check)` (RUN-03).
 - Anything else: 404. No paths, ids or secrets in any body.
 
 While the runner is not ready, WebSocket upgrades are refused with HTTP 403 (the listener starts during bootstrap).
@@ -264,7 +383,8 @@ While the runner is not ready, WebSocket upgrades are refused with HTTP 403 (the
 |---|---|
 | 0 | Stopped on SIGTERM or SIGINT within `NEXGILE_RUNNER_SHUTDOWN_MS` |
 | 1 | The engine did not start, the health port could not be opened, or a stop step hung past the limit (the step is logged) |
-| 78 | Configuration problem (`EX_CONFIG`): a missing or invalid variable, a folder that cannot be created, an unreadable or invalid token file, or `platform` mode as root |
+| 75 | Try again later (`EX_TEMPFAIL`, RUN-04): the volume's lease is held by another runner (after 120 s) or was taken over, `register` failed, or the data keys or workspace secrets could not be fetched in 60 s |
+| 78 | Configuration problem (`EX_CONFIG`): a missing or invalid variable, a folder that cannot be created, an unreadable or invalid token file or data key file, `platform` mode as root, another workspace's volume, a volume with data and no identity file, or a `register` answer for another workspace or issuer |
 | 130 | A second SIGTERM or SIGINT during the stop |
 
 ## Logs
@@ -273,7 +393,12 @@ One line per event, `<time> <LEVEL> <event> <json>`: `runner.start`, `runner.con
 `runner.ready_changed`, `runner.jwks_fetch`, `runner.shutdown_step`, `runner.platform_call`,
 `runner.platform_request`, `runner.platform_skipped`, `runner.credential`, `runner.tool_env`,
 `runner.events_outbox`, `runner.upgrade_refused`, `runner.uv_cache`, `runner.override_unused`, `runner.trash`,
-`runner.engine_workspace`, `rpc.refused` and `rpc.path_refused`. The engine's own lines are interleaved. RUN-12 turns them into JSON
+`runner.engine_workspace`, `rpc.refused` and `rpc.path_refused`; RUN-04 adds `runner.register` (`ok`, `failed`, `refused`,
+`refreshed`, `refresh_failed`), `runner.heartbeat`, `volume.claim` (`first_start`, `ok`, `other_workspace`, `no_identity`,
+`unreadable_identity`, `in_use`, `lease_taken_over`, `lease_lost`, `lease_refresh_failed`), `volume.lease_wait` (`holder`,
+`seconds`), `data_key.fetch` (`ok`, `retry`, `failed`, `skipped`, with `keyId` and `attempt`), `credentials.protector`,
+`credentials.reencrypted` (`from`, `to`), `credentials.locked` (`reason`), `secrets.fetch`, `secrets.name_skipped` and
+`secrets.env_too_large`. No key, token or secret value is in any line. The engine's own lines are interleaved. RUN-12 turns them into JSON
 lines and metrics.
 
 ## Tests
@@ -287,6 +412,16 @@ overrides, the trash and hooks, and that the runner's handlers and the cloud tab
 the real runner in `platform` mode with a token per role (refusals, uploads, the confinement, the trash, capabilities),
 and `namespace-smoke.test.ts` makes one read and one write in every area the table offers (`namespace-smoke-calls.ts`;
 an issue that makes a `planned` area available adds its calls there).
+
+RUN-04: `volume.test.ts` (identity and lease cases on a temporary folder), `data-key.test.ts`, `secret-protector.test.ts`
+(round trip, unknown key id, another workspace, tampered tag, no repeated IV over 10,000 encryptions, 1 MB store timing),
+`workspace-secrets.test.ts`, `scan-volume.test.ts`, and `credentials-boot.test.ts`, which runs the real runner in
+`platform` mode with `NEXGILE_RUNNER_TEST_TIME_SCALE=0.05` against the fake platform: save and restart, a chat on the
+fake OpenAI-compatible model (`apps/electron/e2e/support/fake-llm-server.ts`) whose Bash commands see the workspace
+secrets, the wrong key, a rotation at start and while running, a copied file, a cut file and a flipped tag, another
+workspace's volume, a held lease, two runners at once, `kill -9`, the key endpoint down, a full 16 MiB tmpfs (as root)
+and dev mode (about 90 s). The shared credential store's locked and atomic-save tests are in
+`packages/shared/src/credentials/__tests__/os-protected-{locked,atomic}.test.ts`.
 
 `runner-boot.test.ts` spawns the real runner in both modes (about a minute: it waits out the JWKS cooldown and retry).
 `platform` mode cannot run as root, so when the tests run as root it runs the runner as uid 65534 with `setpriv`, and

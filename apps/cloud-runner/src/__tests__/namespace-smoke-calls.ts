@@ -65,6 +65,7 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
   ],
   system: [{ channel: 'system:versions', args: none }],
   shell: [{ channel: 'shell:openUrl', args: () => ['https://example.com/docs'] }],
+  privacy: [{ channel: 'privacy:getCredentialStorage', args: none }],
   auth: [{ channel: 'auth:showDeleteSessionConfirmation', args: () => ['Smoke'] }],
   credentials: [{ channel: 'credentials:healthCheck', args: none }],
   onboarding: [

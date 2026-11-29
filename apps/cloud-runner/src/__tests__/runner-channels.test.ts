@@ -16,7 +16,7 @@ import { join } from 'node:path'
 import { connectRpc, type RpcConn } from './helpers/rpc-client.ts'
 import { startFakePlatform, type FakePlatform } from './helpers/fake-platform.ts'
 import { canDropRoot, isRoot } from './helpers/run-as.ts'
-import { runnerDirs, seedEngineWorkspace, spawnRunner, type RunnerProcess } from './helpers/runner-process.ts'
+import { runnerDirs, seedEngineWorkspace, spawnRunner, writeVolumeIdentity, type RunnerProcess } from './helpers/runner-process.ts'
 
 const platformModeRunnable = !isRoot() || canDropRoot()
 
@@ -85,6 +85,8 @@ describe.skipIf(!platformModeRunnable)('the channel table on a running runner', 
     mkdirSync(runnerTmp, { recursive: true })
 
     platform = await startFakePlatform()
+    // The folders were filled before the first start, so the volume names its workspace as a first start would (RUN-04)
+    writeVolumeIdentity(dirs, platform.workspaceId)
     const credential = join(dirs.root, 'secrets', 'runner-credential')
     platform.writeCredentialFile(credential)
     runner = await spawnRunner({

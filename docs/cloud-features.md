@@ -19,7 +19,7 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 553 | 127 |
+| Served by runner | 554 | 126 |
 | Served by web host | 0 | 24 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 151 | |
@@ -29,7 +29,6 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 | Issue | Channels |
 | --- | --- |
 | PLT-10 | `audit:export`, `audit:verify` |
-| RUN-04 | `privacy:getCredentialStorage` |
 | RUN-05 | `trust:list`, `trust:add`, `trust:remove`, `trust:check` |
 | RUN-06 | `tools:getBrowserToolEnabled`, `tools:setBrowserToolEnabled`, `browser-pane:snapshot`, `browser-pane:click`, `browser-pane:fill`, `browser-pane:select`, `browser-pane:screenshot`, `browser-pane:evaluate`, `browser-pane:scroll` |
 | RUN-07 | `terminal:open`, `terminal:write`, `terminal:resize`, `terminal:restart`, `terminal:close`, `terminal:getOutput`, `terminal:list`, `terminal:stop`, `terminal:listChanged`, `terminal:data`, `terminal:exit` |
@@ -1042,13 +1041,13 @@ Not offered:
 
 ### privacy
 
-3 channels: 0 work, 1 planned, 2 not offered.
+3 channels: 1 work, 2 not offered.
 
-Planned:
+Works in the cloud:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `privacy:getCredentialStorage` | RUN-04 | Served by runner | viewer and up | Reports the cloud secret protector. |
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `privacy:getCredentialStorage` | Served by runner | viewer and up | Reports the cloud secret protector (nexgile-cloud); the runner answers it with its own handler (RUN-04). |
 
 Not offered:
 

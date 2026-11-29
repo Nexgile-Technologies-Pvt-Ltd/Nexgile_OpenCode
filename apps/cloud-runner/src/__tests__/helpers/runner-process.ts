@@ -1,11 +1,13 @@
 /**
  * Starts the real runner (`bun run src/index.ts` from apps/cloud-runner, as `bun run start` does)
  * for the integration tests, on free ports, with its own folders, and captures its output.
- * `platform` mode runs without root (see run-as.ts).
+ * `platform` mode runs without root (see run-as.ts), on `dirs.root` as its volume
+ * (`NEXGILE_RUNNER_DATA_DIR`, RUN-04): a test that puts files into `dirs.config` before the first start
+ * writes the volume's identity file too (`writeVolumeIdentity`), as a first start would have.
  */
 import type { Subprocess } from 'bun'
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -30,6 +32,13 @@ export function runnerDirs(): RunnerDirs {
   writeFileSync(devTokenFile, `${devToken}\n`, { mode: 0o600 })
   mkdirSync(join(root, 'secrets'), { mode: 0o700 })
   return { root, config: join(root, 'config'), workspace: join(root, 'ws'), home: join(root, 'home'), devTokenFile, devToken }
+}
+
+/** The volume's identity file (RUN-04) for `workspaceId`, as the runner's first start writes it. */
+export function writeVolumeIdentity(dirs: RunnerDirs, workspaceId: string): void {
+  const file = join(dirs.root, '.nexgile-volume.json')
+  writeFileSync(file, `${JSON.stringify({ formatVersion: 1, workspaceId, createdAt: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 })
+  chmodSync(file, 0o600)
 }
 
 /**
@@ -101,7 +110,7 @@ export async function spawnRunner(opts: SpawnRunnerOptions): Promise<RunnerProce
     NEXGILE_RPC_PORT: String(rpcPort),
     NEXGILE_HEALTH_PORT: String(healthPort),
     NEXGILE_RUNNER_TEST_HANDLERS: '1',
-    ...(opts.mode === 'dev' ? { NEXGILE_RUNNER_DEV_TOKEN_FILE: dirs.devTokenFile } : {}),
+    ...(opts.mode === 'dev' ? { NEXGILE_RUNNER_DEV_TOKEN_FILE: dirs.devTokenFile } : { NEXGILE_RUNNER_DATA_DIR: dirs.root }),
     ...opts.env,
   }
   for (const [k, v] of Object.entries(base)) if (v !== undefined) env[k] = v

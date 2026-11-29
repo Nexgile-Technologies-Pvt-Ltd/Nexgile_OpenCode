@@ -24,7 +24,7 @@ export const RUNNER_HOSTS: readonly RunnerHost[] = [
   { hook: 'setBrowserPaneManager, setProjectFolderResolver', runner: 'RUN-06', note: 'The agent\'s browser on headless Chromium.' },
   { hook: 'setChromeBrowserBridge, setBrowserPaneFnsOverride, setComputerUseHost, setArtifactWebHost', runner: 'not installed', note: 'The person\'s Chrome, computer use and the desktop\'s artifact web host are not offered.' },
   { hook: 'setPageThumbnailer, setArtifactThumbnailer, setArtifactVisualExporter, setArtifactRenderChecker', runner: 'RUN-15', note: 'Until then thumbnails are missing and the render check and visual exports answer unavailable.' },
-  { hook: 'setOsSecretProtector', runner: 'RUN-04', note: 'The cloud secret protector.' },
+  { hook: 'setOsSecretProtector', runner: 'installed', note: 'The cloud secret protector (RUN-04), registered by index.ts before the engine reads the store.' },
 ]
 
 type HookSetter = typeof setSessionRuntimeHooks

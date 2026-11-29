@@ -141,7 +141,7 @@ describe('platform mode', () => {
     expect(problems(platform({ HOME: '/data/home', NEXGILE_RPC_TLS_CERT: join(dir, 'cert.pem'), NEXGILE_RPC_TLS_KEY: join(dir, 'missing.pem') }))).toEqual(['NEXGILE_RPC_TLS_KEY names a file the runner cannot read'])
   })
 
-  it('keeps the folders on the volume on staging and production, warns in development', () => {
+  it('keeps the folders on the volume in every environment (RUN-04)', () => {
     const tls = (() => {
       const dir = mkdtempSync(join(tmpdir(), 'runner-cfg-tls-'))
       writeFileSync(join(dir, 'c'), 'c')
@@ -154,14 +154,41 @@ describe('platform mode', () => {
       'HOME must be inside NEXGILE_RUNNER_DATA_DIR',
       'NEXGILE_WORKSPACE_ROOT must be inside NEXGILE_RUNNER_DATA_DIR',
     ])
-    // An explicit data folder is held to the rule in every environment.
     expect(problems(platform({ NEXGILE_RUNNER_DATA_DIR: '/srv/data', ...outside }))).toHaveLength(3)
-    const cfg = readRunnerConfig(platform(outside))
-    expect(cfg.warnings).toEqual([
-      'NEXGILE_CONFIG_DIR is outside NEXGILE_RUNNER_DATA_DIR (allowed in development only)',
-      'HOME is outside NEXGILE_RUNNER_DATA_DIR (allowed in development only)',
-      'NEXGILE_WORKSPACE_ROOT is outside NEXGILE_RUNNER_DATA_DIR (allowed in development only)',
+    // Development and test too: the volume's identity and lease cover only what is inside it.
+    expect(problems(platform({ NEXGILE_ENV: 'development', ...outside }))).toEqual([
+      'NEXGILE_CONFIG_DIR must be inside NEXGILE_RUNNER_DATA_DIR',
+      'HOME must be inside NEXGILE_RUNNER_DATA_DIR',
+      'NEXGILE_WORKSPACE_ROOT must be inside NEXGILE_RUNNER_DATA_DIR',
     ])
+    expect(problems(platform({ NEXGILE_RUNNER_DATA_DIR: '/srv/data', NEXGILE_CONFIG_DIR: '/srv/data', HOME: '/srv/data/home' }))).toContain('NEXGILE_CONFIG_DIR must be a folder inside NEXGILE_RUNNER_DATA_DIR, not the folder itself')
+    expect(readRunnerConfig(platform({ HOME: '/data/home' }))).toMatchObject({ claimVolume: true, warnings: [] })
+  })
+
+  it('claims the volume in dev mode only when NEXGILE_RUNNER_DATA_DIR is set, and holds that dev volume to the same rule', () => {
+    expect(readRunnerConfig(dev()).claimVolume).toBe(false)
+    const d = { NEXGILE_RUNNER_DATA_DIR: '/tmp/runner-data', NEXGILE_CONFIG_DIR: '/tmp/runner-data/config', NEXGILE_WORKSPACE_ROOT: '/tmp/runner-data/workspace', HOME: '/tmp/runner-data/home' }
+    expect(readRunnerConfig(dev(d)).claimVolume).toBe(true)
+    expect(problems(dev({ ...d, HOME: '/tmp/elsewhere' }))).toEqual(['HOME must be inside NEXGILE_RUNNER_DATA_DIR'])
+  })
+
+  it('reads the dev data key file in dev mode only (RUN-04)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'runner-cfg-key-'))
+    writeFileSync(join(dir, 'key'), 'k')
+    expect(readRunnerConfig(dev({ NEXGILE_RUNNER_DEV_DATA_KEY_FILE: join(dir, 'key') })).devDataKeyFile).toBe(join(dir, 'key'))
+    expect(problems(dev({ NEXGILE_RUNNER_DEV_DATA_KEY_FILE: join(dir, 'missing') }))).toEqual(['NEXGILE_RUNNER_DEV_DATA_KEY_FILE names a file the runner cannot read'])
+    expect(problems(platform({ HOME: '/data/home', NEXGILE_RUNNER_DEV_DATA_KEY_FILE: join(dir, 'key') }))).toEqual(['NEXGILE_RUNNER_DEV_DATA_KEY_FILE is only for NEXGILE_RUNNER_MODE=dev (platform mode gets its key from the platform)'])
+    // Dev mode itself is refused on staging and production, so no runner there goes without a key
+    expect(problems(dev({ NEXGILE_ENV: 'production' }))).toContain('NEXGILE_RUNNER_MODE=dev is refused when NEXGILE_ENV is production')
+  })
+
+  it('scales the volume and key times in development and test only', () => {
+    expect(readRunnerConfig(platform({ HOME: '/data/home' })).timeScale).toBe(1)
+    expect(readRunnerConfig(platform({ HOME: '/data/home', NEXGILE_RUNNER_TEST_TIME_SCALE: '0.05' })).timeScale).toBe(0.05)
+    for (const bad of ['0', '2', 'fast', '-1']) {
+      expect(problems(platform({ HOME: '/data/home', NEXGILE_RUNNER_TEST_TIME_SCALE: bad }))).toEqual(['NEXGILE_RUNNER_TEST_TIME_SCALE must be a number from 0.001 to 1'])
+    }
+    expect(problems(platform({ NEXGILE_ENV: 'staging', HOME: '/data/home', NEXGILE_RUNNER_TEST_TIME_SCALE: '0.5' }))).toContain('NEXGILE_RUNNER_TEST_TIME_SCALE is refused when NEXGILE_ENV is staging')
   })
 
   it('refuses the dev token file and the test handlers where they do not belong', () => {

@@ -23,6 +23,16 @@
  * overwritten. A keychain-protected file that cannot be decrypted is moved
  * aside (credentials.enc.unreadable-<time>), not deleted.
  *
+ * Cloud runner (RUN-04): its protector's decrypt throws
+ * OsProtectorKeyUnavailableError when the key the file needs is missing, and
+ * it is `failClosed`; either way the store is locked and the file kept as it
+ * is, never moved aside or deleted.
+ *
+ * Every write is atomic: credentials.enc.tmp-<pid> (mode 0600), fsync, then a
+ * rename over credentials.enc, so a process killed during a save or a full
+ * disk leaves the previous file whole. A leftover tmp file of a process that
+ * no longer runs is deleted at load.
+ *
  * File format:
  *   [Header - 64 bytes]
  *   ├── Magic: "CRAFT01\0" (8 bytes)
@@ -45,7 +55,7 @@ import {
   createHash,
 } from 'crypto';
 import { execSync } from 'child_process';
-import { existsSync, readFileSync, writeFileSync, mkdirSync, unlinkSync, copyFileSync, chmodSync, renameSync } from 'fs';
+import { existsSync, readFileSync, mkdirSync, unlinkSync, copyFileSync, chmodSync, renameSync, openSync, writeSync, fsyncSync, closeSync, fchmodSync, readdirSync } from 'fs';
 import { hostname, userInfo, homedir } from 'os';
 import { join, dirname } from 'path';
 
@@ -53,7 +63,7 @@ import type { CredentialBackend } from './types.ts';
 import type { CredentialId, StoredCredential } from '../types.ts';
 import { credentialIdToAccount, accountToCredentialId } from '../types.ts';
 import { CONFIG_DIR, PREVIOUS_CONFIG_DIR_NAME } from '../../config/paths.ts';
-import { getOsSecretProtector, getOsProtectionUnavailableReason, onOsSecretProtectorChange, type OsProtectionUnavailableReason } from '../os-protection.ts';
+import { getOsSecretProtector, getOsProtectionUnavailableReason, onOsSecretProtectorChange, OsProtectorKeyUnavailableError, type OsProtectionUnavailableReason } from '../os-protection.ts';
 import { debug } from '../../utils/debug.ts';
 
 // File location
@@ -81,6 +91,8 @@ function migrateCredentialsIfNeeded(): void {
 // File format constants
 const MAGIC_BYTES = Buffer.from('CRAFT01\0');
 const HEADER_SIZE = 64;
+/** Bytes before the payload (magic, flags, salt, reserved); a protector's output starts here. */
+export const CREDENTIALS_HEADER_SIZE = HEADER_SIZE;
 const MAGIC_SIZE = 8;
 const FLAGS_SIZE = 4;
 const SALT_SIZE = 32;
@@ -166,8 +178,10 @@ export class SecureStorageBackend implements CredentialBackend {
   private cachedStore: CredentialStore | null = null;
   private encryptionKey: Buffer | null = null;
   private salt: Buffer | null = null;
-  /** The file is OS-protected but no OS protector is registered. */
+  /** The file is OS-protected but no OS protector is registered, or the protector lacks its key. */
   private locked = false;
+  /** Set when the registered protector could not read the file (RUN-04). */
+  private lockReason: 'key-unavailable' | null = null;
 
   constructor() {
     // A protector registered after this backend first read the file (app startup
@@ -179,7 +193,7 @@ export class SecureStorageBackend implements CredentialBackend {
   getProtectionStatus(): CredentialProtectionStatus {
     this.loadStoreSync();
     const protector = getOsSecretProtector();
-    if (this.locked) return { mode: 'locked', reason: getOsProtectionUnavailableReason() ?? undefined };
+    if (this.locked) return { mode: 'locked', reason: this.lockReason ?? getOsProtectionUnavailableReason() ?? undefined };
     if (protector) return { mode: 'os-keychain', store: protector.name };
     return { mode: 'machine-key', reason: getOsProtectionUnavailableReason() ?? undefined };
   }
@@ -268,6 +282,7 @@ export class SecureStorageBackend implements CredentialBackend {
     if (this.cachedStore) return this.cachedStore;
 
     migrateCredentialsIfNeeded();
+    removeLeftoverTempFiles();
 
     if (!existsSync(CREDENTIALS_FILE)) return null;
 
@@ -280,6 +295,7 @@ export class SecureStorageBackend implements CredentialBackend {
 
     // Validate magic bytes
     if (fileData.length < HEADER_SIZE || !fileData.subarray(0, MAGIC_SIZE).equals(MAGIC_BYTES)) {
+      if (getOsSecretProtector()?.failClosed) return this.lockUnreadable('the file has no valid header');
       this.handleCorruptedFile();
       return null;
     }
@@ -293,6 +309,7 @@ export class SecureStorageBackend implements CredentialBackend {
 
     // Validate minimum size
     if (fileData.length < HEADER_SIZE + IV_SIZE + AUTH_TAG_SIZE) {
+      if (getOsSecretProtector()?.failClosed) return this.lockUnreadable('the file is too short');
       // File is corrupted, delete and return null
       this.handleCorruptedFile();
       return null;
@@ -337,7 +354,17 @@ export class SecureStorageBackend implements CredentialBackend {
     }
 
     // Both keys failed - file is truly corrupted
+    if (getOsSecretProtector()?.failClosed) return this.lockUnreadable('a machine-key file that does not decrypt here');
     this.handleCorruptedFile();
+    return null;
+  }
+
+  /** A fail-closed protector (RUN-04): keep the file as it is, read nothing, refuse writes. */
+  private lockUnreadable(why: string): null {
+    this.locked = true;
+    this.lockReason = 'key-unavailable';
+    this.cachedStore = null;
+    debug(`[SecureStorage] Credentials locked, file kept as it is: ${why}`);
     return null;
   }
 
@@ -369,16 +396,37 @@ export class SecureStorageBackend implements CredentialBackend {
       return null;
     }
     this.locked = false;
+    this.lockReason = null;
+    let json: string;
     try {
-      const json = protector.decrypt(fileData.subarray(HEADER_SIZE));
-      const store = JSON.parse(json) as CredentialStore;
-      this.cachedStore = store;
-      return store;
-    } catch {
+      json = protector.decrypt(fileData.subarray(HEADER_SIZE));
+    } catch (error) {
+      // The key the file needs is not available right now (RUN-04): keep the file, lock the store.
+      if (error instanceof OsProtectorKeyUnavailableError || protector.failClosed) return this.lockUnreadable(error instanceof Error ? error.message : String(error));
       // The OS key changed or was reset: keep the old file for recovery, start empty.
       this.quarantineUnreadableFile();
       return null;
     }
+    try {
+      const store = JSON.parse(json) as CredentialStore;
+      this.cachedStore = store;
+      return store;
+    } catch {
+      if (protector.failClosed) return this.lockUnreadable('the decrypted store is not JSON');
+      this.quarantineUnreadableFile();
+      return null;
+    }
+  }
+
+  /**
+   * Writes the store again with the protector registered now (RUN-04 key rotation). False when there
+   * is no store, no protector, or the store is locked; the file is then left as it is.
+   */
+  async rewriteWithCurrentProtector(): Promise<boolean> {
+    const store = this.loadStoreSync();
+    if (!store || this.locked || !getOsSecretProtector()) return false;
+    this.saveStoreSync(store);
+    return true;
   }
 
   private quarantineUnreadableFile(): void {
@@ -402,6 +450,11 @@ export class SecureStorageBackend implements CredentialBackend {
       mkdirSync(CONFIG_DIR, { recursive: true, mode: 0o700 });
     }
 
+    if (this.locked) {
+      // Never replace protected credentials we cannot read, even once a protector is registered (RUN-04)
+      throw new Error(CREDENTIALS_LOCKED_MESSAGE);
+    }
+
     const protector = getOsSecretProtector();
     if (protector) {
       const header = Buffer.alloc(HEADER_SIZE);
@@ -409,14 +462,9 @@ export class SecureStorageBackend implements CredentialBackend {
       header.writeUInt32LE(FLAG_OS_PROTECTED, MAGIC_SIZE);
       randomBytes(SALT_SIZE).copy(header, MAGIC_SIZE + FLAGS_SIZE);
       const payload = protector.encrypt(JSON.stringify(store));
-      writeFileSync(CREDENTIALS_FILE, Buffer.concat([header, payload]), { mode: 0o600 });
-      this.locked = false;
+      writeFileAtomicSync(CREDENTIALS_FILE, Buffer.concat([header, payload]));
       this.cachedStore = store;
       return;
-    }
-    if (this.locked) {
-      // Never replace keychain-protected credentials we cannot read
-      throw new Error(CREDENTIALS_LOCKED_MESSAGE);
     }
 
     // Use existing salt or generate new one
@@ -447,7 +495,7 @@ export class SecureStorageBackend implements CredentialBackend {
     const fileData = Buffer.concat([header, iv, authTag, ciphertext]);
 
     // Write with restrictive permissions (owner read/write only)
-    writeFileSync(CREDENTIALS_FILE, fileData, { mode: 0o600 });
+    writeFileAtomicSync(CREDENTIALS_FILE, fileData);
     this.cachedStore = store;
   }
 
@@ -502,5 +550,69 @@ export class SecureStorageBackend implements CredentialBackend {
     this.encryptionKey = null;
     this.salt = null;
     this.locked = false;
+    this.lockReason = null;
+  }
+}
+
+const TEMP_PREFIX = 'credentials.enc.tmp-';
+
+/**
+ * Writes `file` whole or not at all: `<file>.tmp-<pid>` with mode 0600, fsync, rename over `file`, then
+ * fsync of the folder where the platform allows it. On any error the tmp file is removed and the
+ * error thrown, so the caller (the setup RPC) reports it and the previous file is unchanged.
+ */
+function writeFileAtomicSync(file: string, data: Buffer): void {
+  const tmp = `${file}.tmp-${process.pid}`;
+  let fd: number | null = null;
+  try {
+    fd = openSync(tmp, 'w', 0o600);
+    fchmodSync(fd, 0o600);
+    let offset = 0;
+    while (offset < data.length) offset += writeSync(fd, data, offset, data.length - offset);
+    fsyncSync(fd);
+    closeSync(fd);
+    fd = null;
+    renameSync(tmp, file);
+  } catch (error) {
+    if (fd !== null) {
+      try { closeSync(fd); } catch { /* already reported */ }
+    }
+    try { unlinkSync(tmp); } catch { /* not created */ }
+    throw error;
+  }
+  try {
+    const dirFd = openSync(dirname(file), 'r');
+    try { fsyncSync(dirFd); } finally { closeSync(dirFd); }
+  } catch {
+    // Windows cannot open a folder; the rename is done
+  }
+}
+
+/** Deletes `credentials.enc.tmp-<pid>` files left by a process that no longer runs (or by an earlier one with this pid). */
+function removeLeftoverTempFiles(): void {
+  let names: string[];
+  try {
+    names = readdirSync(dirname(CREDENTIALS_FILE));
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    if (!name.startsWith(TEMP_PREFIX)) continue;
+    const pid = Number(name.slice(TEMP_PREFIX.length));
+    if (Number.isInteger(pid) && pid > 0 && pid !== process.pid && processRuns(pid)) continue;
+    try {
+      unlinkSync(join(dirname(CREDENTIALS_FILE), name));
+    } catch {
+      // Gone already, or not ours to remove
+    }
+  }
+}
+
+function processRuns(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
   }
 }

@@ -6,3 +6,4 @@
  */
 export * from './platform-services.ts'
 export * from './runner-token.ts'
+export * from './runner-control.ts'

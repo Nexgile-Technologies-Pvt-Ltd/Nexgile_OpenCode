@@ -76,7 +76,7 @@ describe('configuration errors exit 78 within 2 s, naming the variable, and crea
 
   it.skipIf(!isRoot())('platform mode as root: "the runner must not run as root"', async () => {
     const d = runnerDirs()
-    const r = await runnerMustExit({ NEXGILE_RUNNER_MODE: 'platform', NEXGILE_ENV: 'test', NEXGILE_WORKSPACE_ID: WS_ID, NEXGILE_RUNNER_ID: RID, NEXGILE_PLATFORM_URL: 'http://127.0.0.1:1', NEXGILE_RUNNER_TOKEN_ISSUER: 'http://127.0.0.1:1', NEXGILE_CONFIG_DIR: d.config, NEXGILE_WORKSPACE_ROOT: d.workspace, HOME: d.home })
+    const r = await runnerMustExit({ NEXGILE_RUNNER_MODE: 'platform', NEXGILE_ENV: 'test', NEXGILE_WORKSPACE_ID: WS_ID, NEXGILE_RUNNER_ID: RID, NEXGILE_PLATFORM_URL: 'http://127.0.0.1:1', NEXGILE_RUNNER_TOKEN_ISSUER: 'http://127.0.0.1:1', NEXGILE_RUNNER_DATA_DIR: d.root, NEXGILE_CONFIG_DIR: d.config, NEXGILE_WORKSPACE_ROOT: d.workspace, HOME: d.home })
     expect(r.code).toBe(78)
     expect(r.output).toContain('the runner must not run as root')
     expect(existsSync(d.config)).toBe(false)
