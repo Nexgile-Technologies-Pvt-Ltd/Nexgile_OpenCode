@@ -148,6 +148,7 @@ differently, the PLT issue wins and this README is updated.
 | `UV_CACHE_DIR`, `NEXGILE_UV_CACHE_SEED` | none | Both set: on start the runner copies the seed (the image's cached Python packages for the document tools, `/opt/uv/cache`) to the cache folder (`/data/home/.cache/uv` in RUN-02's image) when that folder is missing or empty, or holds an older image's seed (`runner.uv_cache` in the log). Never fatal |
 | `NEXGILE_VERSION` | the root `package.json` version | Reported in the handshake and to the agent |
 | `NEXGILE_DEBUG` | unset | `1` or `true` turns on the engine's debug logging |
+| `NEXGILE_EGRESS_ALLOWED_DOMAINS` | empty | The gateway's extra allow-list entries (infra/runner/security/README.md, "Network"), checked at start with the gateway's rules: an IP address, a path or a name that is not a host refuses to start, and so does `host.docker.internal` unless `NEXGILE_ENV` is `development` |
 
 A configuration problem prints one line per problem, naming the variable and never its value, and exits with 78.
 Every path must be absolute.
@@ -413,6 +414,9 @@ One line per event, `<time> <LEVEL> <event> <json>`: `runner.start`, `runner.con
 `secrets.env_too_large`; `rpc.url_refused` (`reason`: `scheme`, `local_name`, `direct_host`, `private_address`,
 `unresolved`, and `sub`, never the link) is logged for each refused `#url`. No key, token or secret value is in any line. The engine's own lines are interleaved. RUN-12 turns them into JSON
 lines and metrics.
+
+The egress gateway (`bun run src/egress-gateway.ts`, the same image) logs `egress.listening`, `egress.decision`,
+`egress.closed`, `egress.relay` and `egress.stopping` the same way.
 
 ## Tests
 

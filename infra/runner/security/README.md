@@ -14,9 +14,10 @@ anyone, a prompt injection, a tool the person installed.
 | [`seccomp-runner.json`](seccomp-runner.json) | The seccomp profile: Docker's default plus one rule ([`seccomp.ts`](seccomp.ts), base in [`seccomp/`](seccomp/README.md)) |
 | [`apparmor-runner`](apparmor-runner) | The AppArmor profile `nexgile-runner`, loaded by [`load-apparmor.sh`](load-apparmor.sh) |
 | [`generate.ts`](generate.ts) | Writes `profile.schema.json` and `seccomp-runner.json`; `--check` fails when one is out of date |
+| [`docker-egress.ts`](docker-egress.ts) | The workspace's internal network and egress gateway on Docker, for PLT-07's local provider ("Network") |
+| [`apps/cloud-runner/src/egress-gateway.ts`](../../../apps/cloud-runner/src/egress-gateway.ts) | The egress gateway, a mode of the runner image; its rules are in [`egress-allow-list.ts`](../../../apps/cloud-runner/src/egress-allow-list.ts) |
 
-The network rules, the egress gateway, the process limits and the break-out suite come with RUN-09's next
-milestones.
+The process limits and the break-out suite come with RUN-09's next milestones.
 
 ## The profile
 
@@ -124,12 +125,107 @@ platform-api in. `profile.test.ts` reads them back against `profile.json`.
 - The cluster's DNS must not resolve names outside the cluster for runner pods (OPS-02), or a command could
   leak data in DNS queries; only the egress gateway resolves outside names (RUN-09 M2).
 
+## Network
+
+A runner's only way out is its workspace's egress gateway. The runner shares a network with nothing but the
+gateway (on Docker an `--internal` network, on Kubernetes the `NetworkPolicy` above), resolves no outside
+name, and reaches everything, platform-api's internal listener included, through the gateway's proxy:
+`HTTPS_PROXY` and `HTTP_PROXY` (and the lower-case forms, which curl reads for plain HTTP), with `NO_PROXY`
+empty.
+
+The gateway is a mode of the runner image, `bun run apps/cloud-runner/src/egress-gateway.ts`. It takes HTTP
+requests and `CONNECT` on port 3128, and for each connection:
+
+1. checks the host and port against the allow-list before it resolves anything, so a refused name causes no
+   DNS query;
+2. checks the workspace's limits;
+3. resolves the name itself (5 second limit), refuses the connection when any address is one of those
+   below, and connects to an address it checked. It looks a name up once per connection, so a name whose
+   answer changes between the check and the connection gets nowhere.
+
+Each plain HTTP request is checked on its own, on a kept-alive connection too, and goes out with the checked
+host as its `Host` header. A request without a host in its first line gets 400, and requests sent together
+before an answer (pipelined) close the connection, since Bun's HTTP server drops it. Through `CONNECT` the
+gateway sees the host and port only, not what the TLS connection names inside it, so another site served from
+the same CDN address as a listed host can be reached that way (domain fronting); closing that needs TLS
+interception, which RUN-09 does not do.
+
+### The allow-list
+
+The gateway starts from the engine's `DEFAULT_ALLOWED_DOMAINS` (the package registries, `github.com` and
+`*.githubusercontent.com`) plus `api.github.com` and `api.anthropic.com`; RUN-11 adds the other AI providers.
+`NEXGILE_EGRESS_ALLOWED_DOMAINS` (comma separated) adds to it.
+
+| Entry | Matches |
+|---|---|
+| `host` | that host on ports 80 and 443 |
+| `*.domain` | any name under `domain` on 80 and 443, not `domain` itself |
+| `host:port`, `*.domain:port` | the same names on that port only |
+
+Names compare in lower case, without a trailing dot, with international names in punycode. An IP address, a
+scheme, a path or anything else that is not a host name stops the gateway with exit 78, one line per entry
+naming it. The runner checks the same variable when it starts and names only the variable, as all its
+configuration lines do.
+
+### Addresses no connection reaches
+
+- IPv4: `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`,
+  `192.0.0.0/24`, `192.168.0.0/16`, `198.18.0.0/15`, `224.0.0.0/4` and `240.0.0.0/4` (reason `private_address`).
+- IPv6: `::`, `::1`, `fc00::/7`, `fe80::/10`, `fec0::/10`, `ff00::/8`, `100::/64` and `64:ff9b:1::/48`. The
+  forms that carry an IPv4 address (`::ffff:a.b.c.d`, `::a.b.c.d`, `::ffff:0:a.b.c.d`, `64:ff9b::/96`,
+  `2002::/16`) are judged by that address.
+- Cloud metadata services (reason `metadata`): `169.254.169.254`, `169.254.170.2`, `169.254.170.23`,
+  `100.100.100.200`, `fd00:ec2::254` and `fd00:ec2::23`.
+
+A name with one such address among several is refused. There are two exceptions, and neither lets a metadata
+address through:
+
+- **Development only:** `host.docker.internal` on ports 4100, 4101, 4110, 4111, 4112, 4120 and 4130 (OPS-01's
+  local services and fakes), when the allow-list names that `host:port`. `host.docker.internal` on the
+  allow-list in any other environment stops the gateway and the runner with exit 78
+  (`host.docker.internal is allowed only in development`).
+- **Staging and development only:** the `host:port` entries of `NEXGILE_EGRESS_PRIVATE_ALLOW` (a name or an
+  address). In `test` or `production` the variable stops the gateway with exit 78.
+
+### Limits and the decision log
+
+Per workspace: 256 connections open, 100 new connections a second, 10 minutes idle (bytes either way count
+as activity). `NEXGILE_EGRESS_MAX_OPEN`, `NEXGILE_EGRESS_MAX_NEW_PER_SECOND` and `NEXGILE_EGRESS_IDLE_SECONDS`
+may lower them (OPS-13, per plan), never raise them.
+
+A refused connection gets 403, or 502 for a name that does not resolve and 503 for a limit, with the reason in
+`X-Nexgile-Egress-Reason`: `not_allowed`, `port` (a listed host on a port the list does not name),
+`private_address`, `metadata`, `unresolved` or `limit`. Bun's `fetch` hands back the answer to a refused
+`CONNECT` as the response rather than throwing, so the agent sees the reason.
+
+Each connection logs one `egress.decision` line (host, port, `allowed`, the reason, `kind` `connect` or
+`http`, the address it connected to, the workspace id) and one `egress.closed` line (bytes each way, how long,
+whether it closed for being idle). Never a path, a query, a header or a body.
+
+### Local Docker
+
+`startWorkspaceEgress()` in `docker-egress.ts` creates the `--internal` network `nexgile-egress-<workspace
+id>` and the gateway container of the same name from the runner image (uid 10001, read-only root, no
+capability, `no-new-privileges`, 256 MiB, 128 processes, one CPU). It starts the gateway on the provider's
+network, which gives it its route out, then connects it to the internal network, and adds `platformUrl`'s
+`host:port` to the allow-list. It reuses a running gateway, starts a stopped one again, and refuses any
+`NEXGILE_ENV` but `development`. `stopWorkspaceEgress()` removes the gateway and the network.
+
+Docker publishes no port of a container that is only on an `--internal` network (Engine 29.9.3 shows
+`"9100/tcp": null`), so the runner's RPC and health ports are published on the gateway and relayed to the
+runner by its container name (`NEXGILE_EGRESS_RELAYS`, entries `<port>=<host>:<port>`). PLT-07's provider
+calls these through its `registerDockerEgress` hook, which comes with PLT-07.
+
+From a runner on the internal network without the proxy, `__tests__/docker-egress.test.ts` sees the host on
+both bridges, `1.1.1.1:443` and `169.254.169.254:80` refuse the connection (`ECONNREFUSED`), and a DNS lookup
+fail (`ESERVFAIL`).
+
 ## Hosts
 
 | Host | Kernel | Docker | AppArmor | Result |
 |---|---|---|---|---|
-| Ubuntu 24.04 container on a Firecracker VM (development) | 6.18.44 | 29.9.3, cgroup v1 | none (no Yama either) | `bun test infra/runner/security` with `RUNNER_SECURITY_IMAGE`: 60 of 60, 3 times; the AppArmor check is skipped (the host has none) |
-| Ubuntu 24.04.5, GitHub Actions `ubuntu-24.04` (the `security` job) | 7.0.0-1018-aws (2 runs), 7.0.0-1020-azure (1 run) | 28.0.4 | parser 4.0.1, `apparmor_restrict_unprivileged_userns` 1, Yama 1 | 60 of 60 with `nexgile-runner (enforce)`, 3 runs in a row; the first run, with `/**` in the mount rules, failed at "Failed to make / slave" |
+| Ubuntu 24.04 container on a Firecracker VM (development) | 6.18.44 | 29.9.3, cgroup v1 | none (no Yama either) | `bun test infra/runner/security` with `RUNNER_SECURITY_IMAGE`: 71 of 71, 3 times; the AppArmor check is skipped (the host has none) |
+| Ubuntu 24.04.5, GitHub Actions `ubuntu-24.04` (the `security` job) | 7.0.0-1018-aws (2 runs), 7.0.0-1020-azure (1 run) | 28.0.4 | parser 4.0.1, `apparmor_restrict_unprivileged_userns` 1, Yama 1 | 71 of 71 with `nexgile-runner (enforce)`, 3 runs in a row (60 of 60 before the network checks, 3 runs); the first run, with `/**` in the mount rules, failed at "Failed to make / slave" |
 | Debian 12 | | | 3.0 | not run yet: no Debian 12 host was available |
 
 A host without AppArmor (some kernels, WSL, Docker Desktop's VM) is for development only: Docker ignores
@@ -147,6 +243,13 @@ sudo infra/runner/security/load-apparmor.sh           # on a host with AppArmor 
 RUNNER_SECURITY_IMAGE=nexgile/cloud-runner:dev bun test infra/runner/security   # plus the container checks
 bun infra/runner/security/generate.ts                 # after changing profile.ts or the seccomp base
 ```
+
+With an image (`RUNNER_IMAGE`, or `RUNNER_SECURITY_IMAGE`, into which the test copies a bundle of the gateway)
+and host ports 4101 and 5442 free, `__tests__/docker-egress.test.ts` starts a workspace's gateway and checks that
+a runner started with `dockerRunArgs()` reaches platform-api's port through it, gets `not_allowed` for a host
+that is not on the list and `private_address` for a listed private port, has no route around the gateway, and
+answers on a port the gateway relays; that the gateway is hardened and on both networks, is reused and
+restarted, and is removed with its network; and that the decision log has no path or query.
 
 The container checks (`__tests__/docker-profile.test.ts`) start the image with `dockerRunArgs()` on an
 internal network and check: the engine's `detectSandboxBackend()` gives `bwrap`; uid 10001, `CapEff`,
