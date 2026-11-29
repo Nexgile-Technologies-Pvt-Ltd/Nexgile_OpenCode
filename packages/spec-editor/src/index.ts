@@ -1,8 +1,9 @@
 /**
  * @nexgile/spec-editor: the document model of collaborative specs. One editor schema for every
- * spec document kind (the same list of TipTap extensions on the server and in the browser), and a
- * Markdown codec that writes back, byte for byte, every part of a document an edit did not touch.
- * Browser-safe and Bun-safe: no React, no Node built-ins. See README.md.
+ * spec document kind (the same list of TipTap extensions on the server and in the browser), a
+ * Markdown codec that writes back, byte for byte, every part of a document an edit did not touch,
+ * the task reader and edits, and the D5 adapter to the CRDT document (Yjs). Browser-safe and
+ * Bun-safe: no React, no Node built-ins. See README.md.
  */
 
 export {
@@ -22,3 +23,13 @@ export { SpecSerializeError } from './serialize.ts'
 export { insertTask, readSpecTasks, removeTask, setTaskMeta, setTaskState, type NewSpecTask, type SpecTaskNode } from './tasks.ts'
 export { MAX_NESTING } from './blocks.ts'
 export { isSafeHref, isSafeImageSrc } from './links.ts'
+export {
+  SPEC_COLLAB_FIELD,
+  SPEC_QUOTE_LIMITS,
+  yjsAdapter,
+  type CollabDoc,
+  type CollabDocAdapter,
+  type SpecAnchor,
+  type SpecQuote,
+  type ValidateUpdateResult,
+} from './collab/adapter.ts'
