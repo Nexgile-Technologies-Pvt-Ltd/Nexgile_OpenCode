@@ -19,7 +19,8 @@ to the cloud product and pull spec work items. It must stay browser-safe (see [B
 | `workspaceRpcUrl`, `GATEWAY_CLOSE_CODES`, `gatewayCloseInfo` | The runner gateway URL and close codes (`src/gateway.ts`, PLT-08). |
 | `routeRuleProblems`, `structuralRouteProblems` | The route rules (`src/route-rules.ts`). |
 
-Subpaths: `@nexgile/platform-client/internal` (the runner's internal API schemas, PLT-15) and
+Subpaths: `@nexgile/platform-client/internal` (the runner's internal API schemas, PLT-15, and the runner access token
+claims `RunnerTokenClaims`, PLT-09) and
 `@nexgile/platform-client/schemas/<area>`.
 
 ## Using the client

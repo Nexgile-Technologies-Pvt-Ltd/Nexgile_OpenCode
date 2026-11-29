@@ -132,6 +132,7 @@ describe('readGlobalTables', () => {
       'rate_limit_windows',
       'schema_migrations',
       'sign_in_attempts',
+      'signing_keys',
       'user_identities',
       'user_sessions',
       'users',

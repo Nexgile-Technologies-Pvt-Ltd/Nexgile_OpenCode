@@ -10,7 +10,7 @@ import type { AuditEvent } from '../audit.ts'
 import { AuthzRefusal } from '../authz/authorize.ts'
 import { testConfig } from '../config.ts'
 import { createCapturingLogger } from '../observability/logger.ts'
-import { bindRoutes, isAllowedRedirect, RouteBindingError, WithStatus, type HandlerDef } from './bind-routes.ts'
+import { bindRoutes, isAllowedRedirect, listenerOf, RouteBindingError, splitByListener, WithStatus, type HandlerDef } from './bind-routes.ts'
 import type { AppEnv } from './context.ts'
 import { createDeps } from './deps.ts'
 import { ApiError } from './errors.ts'
@@ -100,6 +100,18 @@ describe('startup refusals', () => {
     expect(bindError({ 'ops.reindex': operator }, { 'ops.reindex': h }).message).toContain('ops.reindex')
     // and public routes are refused on the internal listener
     expect(bindError({ 'things.make': postRoute }, { 'things.make': sessionHandler() }, 'internal').message).toContain('internal listener')
+  })
+
+  test('a public route under /internal/ (the JWKS, PLT-09) belongs to the internal listener and is refused on the public one', () => {
+    const jwks = defineRoute({ id: 'keys.jwks', method: 'GET', path: '/internal/v1/jwks.json', response: z.strictObject({}), auth: 'public', scope: 'none' })
+    expect(listenerOf(jwks)).toBe('internal')
+    expect(listenerOf(postRoute)).toBe('public')
+    expect(Object.keys(splitByListener({ 'keys.jwks': jwks, 'things.make': postRoute }).internal)).toEqual(['keys.jwks'])
+    const h = publicHandler({ authz: { public: 'public keys' }, audit: null })
+    const err = bindError({ 'keys.jwks': jwks }, { 'keys.jwks': h })
+    expect(err.message).toContain('keys.jwks')
+    expect(err.message).toContain('/internal/')
+    expect(() => bind({ 'keys.jwks': jwks }, { 'keys.jwks': h }, 'internal')).not.toThrow()
   })
 
   test('the structural route rules stop startup naming the route (scope, organisation path, idempotency)', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { createIdempotencyKey, createPlatformClient, PlatformApiError, type PlatformClient } from '@nexgile/platform-client'
+import { createIdempotencyKey, createPlatformClient, ERROR_CODES, PlatformApiError, type PlatformClient } from '@nexgile/platform-client'
 import { apiError, json, mockFetch, ORG, THING, TEST_ROUTES, type MockAnswer, type RecordedCall } from './helpers.ts'
 
 const BASE = 'https://api.example.test'
@@ -354,5 +354,54 @@ describe('performance', () => {
     const mean = (performance.now() - started) / n
     console.log(`[client] mean ${mean.toFixed(4)} ms per call over ${n} calls (mock fetch, including Response creation)`)
     expect(mean).toBeLessThan(1)
+  })
+})
+
+describe('If-None-Match (PLT-09 secrets)', () => {
+  const SECRET = {
+    secret: {
+      id: '01934f5e-7a1b-7c3d-8e9f-0a1b2c3d4e61',
+      name: 'DEPLOY_TOKEN',
+      kind: 'env',
+      shareWithWorkspaces: false,
+      valueHint: null,
+      createdAt: '2026-11-29T10:00:00.000Z',
+      updatedAt: '2026-11-29T10:00:00.000Z',
+      lastUsedAt: null,
+      expiresAt: null,
+    },
+  }
+  const put = { params: { orgId: ORG, name: 'DEPLOY_TOKEN' }, body: { value: 'value-1', kind: 'env' as const } }
+
+  test("ifNoneMatch '*' sends If-None-Match: * on a PUT; without it no such header is sent", async () => {
+    const m = mockFetch(() => json(SECRET, 201))
+    const c = createPlatformClient({ baseUrl: BASE, auth: { type: 'cookie' }, fetch: m.fetch, retryDelaysMs: [1] })
+    const out = await c.call('secrets.org.put', put, { ifNoneMatch: '*' })
+    expect(out.secret.name).toBe('DEPLOY_TOKEN')
+    expect(m.calls[0]?.method).toBe('PUT')
+    expect(m.calls[0]?.headers.get('if-none-match')).toBe('*')
+    await c.call('secrets.org.put', put)
+    expect(m.calls[1]?.headers.has('if-none-match')).toBe(false)
+  })
+
+  test('412 is precondition_failed with its i18n key, and is not retried', async () => {
+    const m = mockFetch(() => apiError('precondition_failed', 412, { details: { reason: 'secret_exists' } }))
+    const c = createPlatformClient({ baseUrl: BASE, auth: { type: 'cookie' }, fetch: m.fetch, retryDelaysMs: [1, 1] })
+    const e = await failure(c.call('secrets.org.put', put, { ifNoneMatch: '*' }))
+    expect(e.status).toBe(412)
+    expect(e.code).toBe('precondition_failed')
+    expect(e.details).toEqual({ reason: 'secret_exists' })
+    expect(ERROR_CODES.precondition_failed).toEqual({ status: 412, i18nKey: 'cloud.errors.preconditionFailed' })
+    expect(m.calls).toHaveLength(1)
+  })
+
+  test('ifNoneMatch on a route that is not PUT, or with another value, is refused before fetch', async () => {
+    const m = mockFetch(() => json({ items: [] }))
+    const c = createPlatformClient({ baseUrl: BASE, auth: { type: 'cookie' }, fetch: m.fetch })
+    const a = await failure(c.call('secrets.org.list', { params: { orgId: ORG } }, { ifNoneMatch: '*' }))
+    expect(a.message).toContain('only for PUT routes')
+    const b = await failure(c.call('secrets.org.put', put, { ifNoneMatch: 'abc' as '*' }))
+    expect(b.message).toContain('only for PUT routes')
+    expect(m.calls).toHaveLength(0)
   })
 })

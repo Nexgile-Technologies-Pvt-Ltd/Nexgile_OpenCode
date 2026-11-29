@@ -21,6 +21,7 @@
 /apps/platform-api/src/modules/gateway/**
 /apps/platform-api/src/modules/runners/**
 /apps/platform-api/src/modules/keys/**
+/apps/platform-api/scripts/keys.ts
 /apps/platform-api/src/modules/storage/**
 /apps/platform-api/src/modules/sso/**
 /apps/platform-api/src/modules/oauth/**

@@ -1,0 +1,321 @@
+/**
+ * Secrets at organisation and workspace scope (PLT-09 steps 4 and 5), and the service other issues call.
+ *
+ * - `list`, `put`, `remove` run in the binder's organisation transaction (`orgScope(ctx).tx`) and write their audit
+ *   rows through PLT-10's `AuditSink` in it (`secret.created`, `secret.updated`, `secret.deleted`: the name as
+ *   `label`, scope, kind; never the value or the hint).
+ * - `put` serialises writes of one scope (an advisory lock), so the limits hold and two creates of one name with
+ *   `If-None-Match: *` give one 201 and one 412; the insert is `on conflict do nothing` as well.
+ * - `resolveForWorkspace` (PLT-15's `secrets` answer): the organisation's secrets shared with workspaces plus the
+ *   workspace's own, the workspace's winning on equal names, expired ones left out; it sets `last_used_at` on what it
+ *   returns. A value that fails to decrypt fails the whole call (`KeyUnavailableError`, 503): never partial data.
+ * - `deleteWorkspaceSecrets` (PLT-07's volume deletion): the workspace's own secrets and its protector keys, which
+ *   makes credentials left on its volume unreadable; idempotent.
+ * - `getPlatformSecret`: the platform secrets of the environment (config.ts `PLATFORM_SECRET_NAMES`).
+ *
+ * Plaintext values live only inside the call that needs them: never logged, never in a job payload, never in an
+ * answer of the public API.
+ */
+import type { Db, OrgTx } from '@nexgile/db'
+import {
+  SECRET_HINT_MIN_LENGTH,
+  SECRETS_PER_ORG,
+  SECRETS_PER_WORKSPACE,
+  type SecretKind,
+  type SecretMeta,
+} from '@nexgile/platform-client'
+import type { AuditDetailsOf } from '../../audit/catalogue.ts'
+import { createAuditSink, type AuditSink } from '../../audit/sink.ts'
+import type { PlatformConfig, PlatformSecretName } from '../../config.ts'
+import { PLATFORM_SECRET_NAMES } from '../../config.ts'
+import { ApiError } from '../../http/errors.ts'
+import type { Logger } from '../../observability/logger.ts'
+import { bytes, type OrgKeyring } from './crypto.ts'
+
+export type SecretScope = { scope: 'org' } | { scope: 'workspace'; workspaceId: string }
+
+export interface SecretActor {
+  userId: string
+  requestId: string
+  ip: string
+  userAgent: string | null
+}
+
+export interface PutSecretInput {
+  value: string
+  kind: SecretKind
+  shareWithWorkspaces?: boolean
+  /** RFC 3339; null removes the expiry; left out keeps it on a replace. */
+  expiresAt?: string | null
+}
+
+export interface SecretLimits {
+  perWorkspace: number
+  perOrg: number
+}
+
+interface SecretRow {
+  id: string
+  name: string
+  kind: SecretKind
+  share_with_workspaces: boolean
+  value_hint: string | null
+  created_at: Date
+  updated_at: Date
+  last_used_at: Date | null
+  expires_at: Date | null
+}
+
+const SECRET_LABEL = 'secret'
+const iso = (d: Date | null) => (d ? d.toISOString() : null)
+
+export function secretMeta(r: SecretRow): SecretMeta {
+  return {
+    id: r.id,
+    name: r.name,
+    kind: r.kind,
+    shareWithWorkspaces: r.share_with_workspaces,
+    valueHint: r.value_hint,
+    createdAt: r.created_at.toISOString(),
+    updatedAt: r.updated_at.toISOString(),
+    lastUsedAt: iso(r.last_used_at),
+    expiresAt: iso(r.expires_at),
+  }
+}
+
+/** The last 4 characters (code points) of a value of at least 16 characters; null otherwise. */
+export function valueHintOf(value: string): string | null {
+  const chars = [...value]
+  return chars.length >= SECRET_HINT_MIN_LENGTH ? chars.slice(-4).join('') : null
+}
+
+const workspaceOf = (s: SecretScope) => (s.scope === 'workspace' ? s.workspaceId : null)
+
+export interface SecretsServiceOptions {
+  db: Db
+  keyring: OrgKeyring
+  now: () => number
+  logger?: Logger
+  config: Pick<PlatformConfig, 'platformSecrets' | 'env'>
+  limits?: Partial<SecretLimits>
+  /** PLT-10's sink (`deps.auditSink`); a strict one of its own when absent (tests). */
+  audit?: AuditSink
+}
+
+export class SecretsService {
+  private readonly db: Db
+  private readonly keyring: OrgKeyring
+  private readonly now: () => number
+  private readonly logger: Logger | undefined
+  private readonly audit: AuditSink
+  private readonly platformSecrets: Readonly<Record<PlatformSecretName, string | null>>
+  readonly limits: SecretLimits
+
+  constructor(options: SecretsServiceOptions) {
+    this.db = options.db
+    this.keyring = options.keyring
+    this.now = options.now
+    this.logger = options.logger
+    this.audit = options.audit ?? createAuditSink({ db: options.db, env: options.config.env, ...(options.logger ? { logger: options.logger } : {}) })
+    this.platformSecrets = options.config.platformSecrets
+    this.limits = { perWorkspace: options.limits?.perWorkspace ?? SECRETS_PER_WORKSPACE, perOrg: options.limits?.perOrg ?? SECRETS_PER_ORG }
+  }
+
+  /** Metadata of every secret of one scope, by name. */
+  async list(tx: OrgTx, scope: SecretScope): Promise<SecretMeta[]> {
+    const rows = await tx.named('secrets.list')<SecretRow>`
+      select id, name, kind, share_with_workspaces, value_hint, created_at, updated_at, last_used_at, expires_at
+      from secrets where org_id = ${tx.orgId} and scope = ${scope.scope} and workspace_id is not distinct from ${workspaceOf(scope)}
+      order by name`
+    return rows.map(secretMeta)
+  }
+
+  /**
+   * Create or replace one secret. `createOnly` (`If-None-Match: *`): 412 when the name exists. Throws 402 at the
+   * scope's limit and 400 for a past `expiresAt` or sharing a workspace secret. The name is checked by the caller.
+   */
+  async put(tx: OrgTx, actor: SecretActor, scope: SecretScope, name: string, input: PutSecretInput, opts: { createOnly?: boolean } = {}): Promise<{ created: boolean; secret: SecretMeta }> {
+    const now = new Date(this.now())
+    const workspaceId = workspaceOf(scope)
+    if (scope.scope === 'workspace' && input.shareWithWorkspaces === true) {
+      throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.shareWithWorkspaces', message: 'only organisation secrets can be shared with workspaces' }] })
+    }
+    let expiresAt: Date | null | undefined
+    if (input.expiresAt === null) expiresAt = null
+    else if (input.expiresAt !== undefined) {
+      expiresAt = new Date(input.expiresAt)
+      if (!(expiresAt.getTime() > now.getTime())) {
+        throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.expiresAt', message: 'must be in the future' }] })
+      }
+    }
+
+    // One writer per scope at a time: the count below and the create stay true until commit.
+    await tx.named('secrets.lock')`select pg_advisory_xact_lock(hashtextextended(${`secrets:${tx.orgId}:${scope.scope}:${workspaceId ?? '-'}`}, 0))`
+    const [existing] = await tx.named('secrets.find')<SecretRow>`
+      select id, name, kind, share_with_workspaces, value_hint, created_at, updated_at, last_used_at, expires_at
+      from secrets where org_id = ${tx.orgId} and scope = ${scope.scope} and workspace_id is not distinct from ${workspaceId} and name = ${name}
+      for update`
+    if (existing && opts.createOnly) throw preconditionFailed()
+
+    const plaintext = new TextEncoder().encode(input.value)
+    const hint = valueHintOf(input.value)
+    let row: SecretRow
+    if (!existing) {
+      const [count] = await tx.named('secrets.count')<{ n: number }>`
+        select count(*)::int as n from secrets where org_id = ${tx.orgId} and scope = ${scope.scope} and workspace_id is not distinct from ${workspaceId}`
+      const max = scope.scope === 'workspace' ? this.limits.perWorkspace : this.limits.perOrg
+      if (Number(count?.n ?? 0) >= max) {
+        throw new ApiError('quota_exceeded', `This ${scope.scope === 'workspace' ? 'workspace' : 'organisation'} has ${max} secrets, the most it can hold.`, {
+          details: { limit: scope.scope === 'workspace' ? 'secrets_per_workspace' : 'secrets_per_org', max },
+        })
+      }
+      const id = Bun.randomUUIDv7()
+      const sealed = await this.keyring.encrypt(tx, { label: SECRET_LABEL, id }, plaintext)
+      const inserted = await tx.named('secrets.insert')<SecretRow>`
+        insert into secrets (id, org_id, scope, workspace_id, name, kind, share_with_workspaces, ciphertext, iv, tag, key_version, value_hint,
+          created_by, created_at, updated_at, expires_at)
+        values (${id}, ${tx.orgId}, ${scope.scope}, ${workspaceId}, ${name}, ${input.kind}, ${input.shareWithWorkspaces ?? false},
+          ${sealed.ciphertext}, ${sealed.iv}, ${sealed.tag}, ${sealed.keyVersion}, ${hint}, ${actor.userId}, ${now}, ${now}, ${expiresAt ?? null})
+        on conflict do nothing
+        returning id, name, kind, share_with_workspaces, value_hint, created_at, updated_at, last_used_at, expires_at`
+      if (!inserted[0]) throw preconditionFailed()
+      row = inserted[0]
+    } else {
+      const sealed = await this.keyring.encrypt(tx, { label: SECRET_LABEL, id: existing.id }, plaintext)
+      const share = input.shareWithWorkspaces ?? existing.share_with_workspaces
+      const expiry = expiresAt === undefined ? existing.expires_at : expiresAt
+      const [updated] = await tx.named('secrets.update')<SecretRow>`
+        update secrets set kind = ${input.kind}, share_with_workspaces = ${share}, ciphertext = ${sealed.ciphertext}, iv = ${sealed.iv}, tag = ${sealed.tag},
+          key_version = ${sealed.keyVersion}, value_hint = ${hint}, updated_at = ${now}, expires_at = ${expiry}
+        where id = ${existing.id}
+        returning id, name, kind, share_with_workspaces, value_hint, created_at, updated_at, last_used_at, expires_at`
+      if (!updated) throw new Error('secrets.update: the locked row is gone')
+      row = updated
+    }
+    plaintext.fill(0)
+    const created = !existing
+    await this.record(tx, actor, created ? 'secret.created' : 'secret.updated', row.id, {
+      label: name,
+      scope: scope.scope,
+      kind: input.kind,
+      ...(workspaceId ? { workspace_id: workspaceId } : {}),
+      share_with_workspaces: row.share_with_workspaces,
+    })
+    this.logger?.info(created ? 'Secret created' : 'Secret replaced', {
+      event: 'secret_written',
+      org_id: tx.orgId,
+      scope: scope.scope,
+      ...(workspaceId ? { workspace_id: workspaceId } : {}),
+      name,
+      kind: input.kind,
+      created,
+    })
+    return { created, secret: secretMeta(row) }
+  }
+
+  /** Delete one secret; false when there is none of that name. */
+  async remove(tx: OrgTx, actor: SecretActor, scope: SecretScope, name: string): Promise<boolean> {
+    const workspaceId = workspaceOf(scope)
+    const [row] = await tx.named('secrets.delete')<{ id: string; kind: SecretKind }>`
+      delete from secrets where org_id = ${tx.orgId} and scope = ${scope.scope} and workspace_id is not distinct from ${workspaceId} and name = ${name}
+      returning id, kind`
+    if (!row) return false
+    await this.record(tx, actor, 'secret.deleted', row.id, { label: name, scope: scope.scope, kind: row.kind, ...(workspaceId ? { workspace_id: workspaceId } : {}) })
+    this.logger?.info('Secret deleted', { event: 'secret_deleted', org_id: tx.orgId, scope: scope.scope, ...(workspaceId ? { workspace_id: workspaceId } : {}), name })
+    return true
+  }
+
+  /**
+   * The values a workspace's runner gets (PLT-15): organisation secrets shared with workspaces plus the workspace's
+   * own (the workspace's wins on equal names), without expired ones. Sets `last_used_at` on the rows returned.
+   */
+  async resolveForWorkspace(orgId: string, workspaceId: string): Promise<Record<string, string>> {
+    return this.db.withOrg(
+      orgId,
+      async (tx) => {
+        const now = new Date(this.now())
+        const rows = await tx.named('secrets.resolve')<{ id: string; name: string; ciphertext: Uint8Array; iv: Uint8Array; tag: Uint8Array; key_version: number }>`
+          with chosen as (
+            select s.id from secrets s
+            where s.org_id = ${orgId} and (s.expires_at is null or s.expires_at > ${now})
+              and ((s.scope = 'workspace' and s.workspace_id = ${workspaceId})
+                or (s.scope = 'org' and s.share_with_workspaces and not exists (
+                  select 1 from secrets w
+                  where w.org_id = ${orgId} and w.scope = 'workspace' and w.workspace_id = ${workspaceId} and w.name = s.name
+                    and (w.expires_at is null or w.expires_at > ${now}))))
+          )
+          update secrets set last_used_at = ${now} where org_id = ${orgId} and id in (select id from chosen)
+          returning id, name, ciphertext, iv, tag, key_version`
+        const out: Record<string, string> = {}
+        const decoder = new TextDecoder()
+        for (const r of rows) {
+          const plain = await this.keyring.decrypt(tx, { label: SECRET_LABEL, id: r.id }, { ciphertext: bytes(r.ciphertext), iv: bytes(r.iv), tag: bytes(r.tag), keyVersion: Number(r.key_version) })
+          out[r.name] = decoder.decode(plain)
+          plain.fill(0)
+        }
+        return out
+      },
+      { name: 'secrets.resolve' },
+    )
+  }
+
+  /**
+   * Workspace deletion (PLT-07): deletes the workspace's own secrets and its protector keys, one `secret.deleted`
+   * per secret with `reason: 'workspace_deleted'`. Organisation secrets shared with workspaces stay. Idempotent.
+   */
+  async deleteWorkspaceSecrets(orgId: string, workspaceId: string): Promise<{ secrets: number; keys: number }> {
+    return this.db.withOrg(
+      orgId,
+      async (tx) => {
+        const secrets = await tx.named('secrets.delete_workspace')<{ id: string; name: string; kind: SecretKind }>`
+          delete from secrets where org_id = ${orgId} and scope = 'workspace' and workspace_id = ${workspaceId} returning id, name, kind`
+        const keys = await tx.named('keys.workspace_key_delete')`delete from workspace_keys where org_id = ${orgId} and workspace_id = ${workspaceId} returning version`
+        for (const s of secrets) {
+          await this.audit.record(
+            {
+              orgId,
+              actor: { type: 'system', id: 'workspace.deleted' },
+              action: 'secret.deleted',
+              target: { type: 'secret', id: s.id },
+              outcome: 'success',
+              details: { label: s.name, scope: 'workspace', kind: s.kind, workspace_id: workspaceId, reason: 'workspace_deleted' },
+            },
+            tx,
+          )
+        }
+        if (secrets.length > 0 || keys.length > 0) {
+          this.logger?.info('Workspace secrets and keys deleted', { event: 'workspace_secrets_deleted', org_id: orgId, workspace_id: workspaceId, values_deleted: secrets.length, protector_rows_deleted: keys.length })
+        }
+        return { secrets: secrets.length, keys: keys.length }
+      },
+      { name: 'secrets.delete_workspace' },
+    )
+  }
+
+  /** A platform secret of the environment (OAuth client values for runners); null when it is not set. */
+  getPlatformSecret(name: PlatformSecretName): string | null {
+    if (!(PLATFORM_SECRET_NAMES as readonly string[]).includes(name)) throw new TypeError(`getPlatformSecret: unknown platform secret ${JSON.stringify(name)}`)
+    return this.platformSecrets[name]
+  }
+
+  private record<A extends 'secret.created' | 'secret.updated' | 'secret.deleted'>(tx: OrgTx, actor: SecretActor, action: A, secretId: string, details: AuditDetailsOf<A>): Promise<void> {
+    return this.audit.record(
+      {
+        orgId: tx.orgId,
+        actor: { type: 'user', id: actor.userId },
+        action,
+        target: { type: 'secret', id: secretId },
+        outcome: 'success',
+        requestId: actor.requestId,
+        ip: actor.ip,
+        userAgent: actor.userAgent,
+        details,
+      },
+      tx,
+    )
+  }
+}
+
+function preconditionFailed(): ApiError {
+  return new ApiError('precondition_failed', 'A secret with this name exists; nothing was changed.', { details: { reason: 'secret_exists' } })
+}

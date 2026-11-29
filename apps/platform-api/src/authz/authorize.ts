@@ -120,7 +120,8 @@ export async function decide(tx: OrgTx, principal: Principal, action: Action, ta
   if (!resource) return denied(POLICY[action] === 'resource' ? 'resource' : 'role', 403)
   if (resource.orgId !== target.orgId) return denied('resource', 404)
   const resolver = grants.get(resource.type)
-  if (!resolver) throw new Error(`authorize(${action}): no resource grant resolver for "${resource.type}" is registered`)
+  // No resolver for the type yet (PLT-07 registers `workspace`): nobody has a grant, so a member is refused (403).
+  if (!resolver) return denied('resource', 403)
   const granted = await resolver.resolve(tx, principal, resource)
   if (granted === null) return denied('resource', 404)
   return granted.has(action) ? { allow: true, role } : denied('resource', 403)

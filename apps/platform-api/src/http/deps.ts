@@ -13,6 +13,7 @@ import type { Logger } from '../observability/logger.ts'
 import { createHttpMetrics, type HttpMetrics } from '../observability/metrics.ts'
 import { createTracer, type Tracer } from '../observability/tracing.ts'
 import { identityProviderFor, type IdentityProvider } from '../modules/identity/provider.ts'
+import { createKeyServices, type KeyServices } from '../modules/keys/index.ts'
 import { anonymousAuthenticator, type Authenticator } from './middleware/authenticate.ts'
 import { refuseAllCsrfVerifier, type CsrfVerifier } from './middleware/csrf.ts'
 import { MemoryIdempotencyStore, type IdempotencyStore } from './middleware/idempotency.ts'
@@ -45,11 +46,17 @@ export interface AppDeps {
    * `authz_decisions_total`. Unit tests without PostgreSQL pass one over an in-memory membership set.
    */
   authorizer: Authorizer
+  /**
+   * Secrets and keys (PLT-09): the key provider, organisation data keys, the secrets service, runner protector keys
+   * and the platform's signing keys, over `db` and `now`.
+   */
+  keys: KeyServices
 }
 
 export function createDeps(config: PlatformConfig, logger: Logger, overrides: Partial<AppDeps> = {}): AppDeps {
   const metrics = overrides.metrics ?? createHttpMetrics()
   const db = overrides.db ?? notConnectedDb()
+  const auditSink = overrides.auditSink ?? createAuditSink({ db, env: config.env, registry: metrics.registry, logger })
   return {
     config,
     logger,
@@ -67,7 +74,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     authenticator: overrides.authenticator ?? anonymousAuthenticator,
     csrfVerifier: overrides.csrfVerifier ?? refuseAllCsrfVerifier,
     audit: overrides.audit ?? logAuditHook(logger),
-    auditSink: overrides.auditSink ?? createAuditSink({ db, env: config.env, registry: metrics.registry, logger }),
+    auditSink,
     readiness: overrides.readiness ?? new ReadinessRegistry(),
     lifecycle: overrides.lifecycle ?? new Lifecycle(),
     db,
@@ -76,5 +83,6 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     authorizer:
       overrides.authorizer ??
       dbAuthorizer(db, { onDecision: (action, decision) => metrics.authzDecisions.inc({ action, allowed: String(decision.allow) }) }),
+    keys: overrides.keys ?? createKeyServices({ config, db, logger, metrics, now: overrides.now ?? Date.now, audit: auditSink }),
   }
 }

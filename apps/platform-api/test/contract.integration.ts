@@ -12,6 +12,7 @@ import { startTcpProxy, type TcpProxy } from '@nexgile/db/src/testing.ts'
 import { startFakeOidcServer, type FakeOidcServer } from '../../../packages/server-core/src/account/__tests__/fake-oidc-server.ts'
 import type { PlatformProcess } from './helpers/process.ts'
 import { platformTestDb, spawnOnDb, within, type PlatformTestDb } from './helpers/platform-db.ts'
+import { checkGuardedValues, describeGuard, guardedValue, guardText } from './helpers/secret-guard.ts'
 import { signIn, type SignedIn } from './helpers/sign-in.ts'
 
 let t: PlatformTestDb
@@ -20,6 +21,11 @@ let p: PlatformProcess
 let client: PlatformClient
 let oidc: FakeOidcServer
 let baseUrl = ''
+/** Every answer of the fixtures, for the log guard. */
+const answers: string[] = []
+guardText('answers', () => answers)
+/** A client of the internal listener (runner and operator routes, the JWKS). */
+let internal: PlatformClient
 /** PLATFORM_PUBLIC_URL of the process: its origin is the one allowed for cookie requests. */
 const PUBLIC_URL = 'http://localhost:5180'
 
@@ -37,11 +43,16 @@ beforeAll(async () => {
     PLATFORM_OIDC_CLIENT_ID: 'nexgile-web-contract',
     PLATFORM_OIDC_CLIENT_SECRET: 'contract-secret',
   })
-  const { publicPort } = await p.waitForListening()
+  const { publicPort, internalPort } = await p.waitForListening()
   baseUrl = `http://127.0.0.1:${publicPort}`
   client = createPlatformClient({ baseUrl, auth: { type: 'cookie' }, clientName: 'contract-test/1', retryDelaysMs: [] })
+  internal = createPlatformClient({ baseUrl: `http://127.0.0.1:${internalPort}`, auth: { type: 'cookie' }, clientName: 'contract-test/1', retryDelaysMs: [] })
 })
 afterAll(async () => {
+  // the log guard (PLT-09): the process's log lines and this database's jobs and audit rows
+  const guard = t ? await checkGuardedValues(t.admin) : null
+  if (guard) console.info(describeGuard(guard))
+  expect(guard?.found ?? []).toEqual([])
   p?.kill('SIGKILL')
   proxy?.stop()
   await oidc?.close()
@@ -61,10 +72,14 @@ function clientOf(person: SignedIn): PlatformClient {
 
 const signedIn = async (name: string) => clientOf(await signIn(baseUrl, `${name}-${Date.now().toString(36)}@acme.test`))
 
-/** Routes that are not JSON, with the test that covers them. */
+/** Routes that are not JSON, or that the real process cannot answer yet, with the test that covers them. */
+const WORKSPACE_GRANT = 'needs the workspace grant resolver of PLT-07 (until then the process refuses it): test/secrets.integration.ts, with a test resolver'
 const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'auth.signIn': 'redirect route: test/identity.integration.ts',
   'auth.callback': 'redirect route: test/identity.integration.ts',
+  'secrets.workspace.list': WORKSPACE_GRANT,
+  'secrets.workspace.put': WORKSPACE_GRANT,
+  'secrets.workspace.delete': WORKSPACE_GRANT,
 }
 
 /** One call per route, with the input it needs. Later endpoint issues add a fixture for each route they add. */
@@ -156,6 +171,27 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const o = await shared()
     return o.c.call('me.currentOrg.set', { body: { orgId: o.orgId } })
   },
+  // PLT-09
+  'secrets.org.put': async () => {
+    const o = await shared()
+    return o.c.call('secrets.org.put', { params: { orgId: o.orgId, name: 'CONTRACT_PUT' }, body: { value: guardedValue(), kind: 'env' } })
+  },
+  'secrets.org.list': async () => {
+    const o = await shared()
+    await o.c.call('secrets.org.put', { params: { orgId: o.orgId, name: 'CONTRACT_LISTED' }, body: { value: guardedValue(), kind: 'env' } })
+    return o.c.call('secrets.org.list', { params: { orgId: o.orgId } })
+  },
+  'secrets.org.delete': async () => {
+    const o = await shared()
+    await o.c.call('secrets.org.put', { params: { orgId: o.orgId, name: 'CONTRACT_GONE' }, body: { value: guardedValue(), kind: 'env' } })
+    return (await o.c.call('secrets.org.delete', { params: { orgId: o.orgId, name: 'CONTRACT_GONE' } })) ?? 'no content'
+  },
+  'keys.jwks': async () => {
+    const jwks = await internal.call('keys.jwks', {})
+    // the process made its first signing key at startup
+    expect(jwks.keys.length).toBeGreaterThanOrEqual(1)
+    return jwks
+  },
 }
 
 let counter = 0
@@ -203,6 +239,7 @@ describe('client against the real server', () => {
       // The client validates the response against the route schema and throws invalid_response otherwise.
       const out = await fixture(client)
       expect(out).toBeDefined()
+      answers.push(JSON.stringify(out))
     }
     console.log(
       `[contract] ${Object.keys(ROUTES).length - skipped.length - elsewhere.length} routes checked; covered elsewhere: ${elsewhere.join(', ') || 'none'}; skipped (no fixture yet): ${skipped.length ? skipped.join(', ') : 'none'}`,

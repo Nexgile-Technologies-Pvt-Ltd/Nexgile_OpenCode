@@ -212,6 +212,10 @@ export interface HttpMetrics {
   authCallbackDuration: Histogram
   /** Decisions of `authorize()`, by action and `allowed` (`true` or `false`) (PLT-04). */
   authzDecisions: Counter
+  /** Decryptions of organisation data (secrets, workspace keys, encryptForOrg values), by outcome (PLT-09). */
+  secretsDecrypt: Counter
+  /** When a key rotation last succeeded, by kind (`signing`), in seconds since the epoch (PLT-09). */
+  keysRotationLastSuccess: Gauge
   residentMemory: Gauge
 }
 
@@ -238,6 +242,8 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
       HTTP_DURATION_BUCKETS,
     ),
     authzDecisions: registry.counter('authz_decisions_total', 'Decisions of authorize(), by action and whether it allowed it.', ['action', 'allowed']),
+    secretsDecrypt: registry.counter('secrets_decrypt_total', 'Decryptions of organisation secrets and keys, by outcome (success or failure).', ['outcome']),
+    keysRotationLastSuccess: registry.gauge('keys_rotation_last_success_timestamp', 'When the newest signing key was created (kind signing), in seconds since the epoch.', ['kind']),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
   }
 }

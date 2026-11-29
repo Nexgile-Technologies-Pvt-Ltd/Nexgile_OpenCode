@@ -9,10 +9,14 @@
  * Later issues add their own sections here and document them in docs/cloud/platform-api.md:
  * `GITHUB_*` (PLT-05), `RUNNER_*` (PLT-07), `OBJECT_STORAGE_*` (PLT-17).
  * The database section (`DATABASE_*`, `PLATFORM_RATE_LIMIT_STORE`, `PLATFORM_JOBS_*`) is PLT-02's; the sign-in
- * section (`PLATFORM_OIDC_*`, `PLATFORM_SESSION_*`, `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS`) is PLT-03's.
+ * section (`PLATFORM_OIDC_*`, `PLATFORM_SESSION_*`, `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS`) is PLT-03's; the keys
+ * section (`PLATFORM_KEY_PROVIDER`, `PLATFORM_MASTER_KEY*`, `PLATFORM_ALLOW_LOCAL_KEYS`, `PLATFORM_DEK_CACHE_SECONDS`)
+ * and the platform secrets (`GOOGLE_OAUTH_*`, `MICROSOFT_OAUTH_CLIENT_ID`, `SLACK_OAUTH_*`) are PLT-09's.
  */
+import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { z } from 'zod'
+import { kekIdOf } from './modules/keys/kek-id.ts'
 
 /** The Nexgile account server (docs/nexgile-account.md); the cloud product has its own client there. */
 export const DEFAULT_OIDC_ISSUER = 'https://accounts.nexgile.com'
@@ -92,6 +96,9 @@ export interface PlatformConfig {
   identity: IdentityConfig
   orgs: OrgsConfig
   audit: AuditConfig
+  keys: KeysConfig
+  /** Platform secrets from the environment (PLT-09 `getPlatformSecret`); null when unset. Never logged. */
+  platformSecrets: Readonly<Record<PlatformSecretName, string | null>>
 }
 
 /** The audit log and activity feed (PLT-10). */
@@ -102,6 +109,41 @@ export interface AuditConfig {
   activityRetentionDays: number
 }
 
+/** Key providers. Only `local` until D2 chooses a cloud KMS (docs/cloud/secrets-and-keys.md). */
+export const KEY_PROVIDERS = ['local'] as const
+export type KeyProviderKind = (typeof KEY_PROVIDERS)[number]
+
+/** Secrets and keys (PLT-09). */
+export interface KeysConfig {
+  /** PLATFORM_KEY_PROVIDER (default `local`). */
+  provider: KeyProviderKind
+  /** PLATFORM_MASTER_KEY (or `_FILE`): 32 bytes that wrap every organisation key and signing key. Never logged. */
+  masterKey: Uint8Array
+  /** PLATFORM_MASTER_KEYS_PREVIOUS (or `_FILE`): older master keys, used only to unwrap during a rotation. */
+  previousKeys: readonly Uint8Array[]
+  /** PLATFORM_ALLOW_LOCAL_KEYS: production accepts the `local` provider deliberately (until a KMS adapter exists). */
+  allowLocalKeys: boolean
+  /** PLATFORM_DEK_CACHE_SECONDS: how long an unwrapped organisation key stays in memory (default 300, 0 = never). */
+  dekCacheSeconds: number
+}
+
+/**
+ * Platform secrets read from the environment for runners (PLT-15's `secrets` answer, WEB-16's hosted sign-in): the
+ * built-in OAuth client values the engine reads (packages/shared/src/auth/google-oauth.ts, microsoft-oauth.ts,
+ * slack-oauth.ts). Each may also be given as `<NAME>_FILE`.
+ */
+export const PLATFORM_SECRET_NAMES = [
+  'GOOGLE_OAUTH_CLIENT_ID',
+  'GOOGLE_OAUTH_CLIENT_SECRET',
+  'MICROSOFT_OAUTH_CLIENT_ID',
+  'SLACK_OAUTH_CLIENT_ID',
+  'SLACK_OAUTH_CLIENT_SECRET',
+] as const
+export type PlatformSecretName = (typeof PLATFORM_SECRET_NAMES)[number]
+
+/** The message of a missing master key (PLT-09 step 1); there is no built-in development key. */
+export const MASTER_KEY_REQUIRED = 'PLATFORM_MASTER_KEY is required (base64 of 32 bytes; see docs/cloud/secrets-and-keys.md)'
+
 /** Organisation limits (PLT-04). */
 export interface OrgsConfig {
   /** PLATFORM_MAX_ORGS_PER_USER: organisations one person may create and still belong to (default 10). */
@@ -111,7 +153,16 @@ export interface OrgsConfig {
 }
 
 /** Secrets that may be given as `<NAME>_FILE`. */
-export const SECRET_VARIABLES = ['PLATFORM_METRICS_TOKEN', 'PLATFORM_OPERATOR_TOKEN', 'DATABASE_URL', 'DATABASE_SYSTEM_URL', 'PLATFORM_OIDC_CLIENT_SECRET'] as const
+export const SECRET_VARIABLES = [
+  'PLATFORM_METRICS_TOKEN',
+  'PLATFORM_OPERATOR_TOKEN',
+  'DATABASE_URL',
+  'DATABASE_SYSTEM_URL',
+  'PLATFORM_OIDC_CLIENT_SECRET',
+  'PLATFORM_MASTER_KEY',
+  'PLATFORM_MASTER_KEYS_PREVIOUS',
+  ...PLATFORM_SECRET_NAMES,
+] as const
 
 /** Every `PLATFORM_*` variable this service reads. Anything else starting with `PLATFORM_` stops startup. */
 export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
@@ -145,6 +196,11 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_DEFAULT_MAX_MEMBERS',
   'PLATFORM_AUDIT_RETENTION_DAYS',
   'PLATFORM_ACTIVITY_RETENTION_DAYS',
+  'PLATFORM_KEY_PROVIDER',
+  'PLATFORM_MASTER_KEY',
+  'PLATFORM_MASTER_KEYS_PREVIOUS',
+  'PLATFORM_ALLOW_LOCAL_KEYS',
+  'PLATFORM_DEK_CACHE_SECONDS',
   ...SECRET_VARIABLES.filter((name) => name.startsWith('PLATFORM_')).map((name) => `${name}_FILE`),
 ]
 
@@ -220,7 +276,72 @@ const EnvSchema = z.object({
   // The audit log's guard trigger refuses deleting anything younger than 90 days (PLT-10, migration 0006).
   PLATFORM_AUDIT_RETENTION_DAYS: int(90, 36_500).default(400),
   PLATFORM_ACTIVITY_RETENTION_DAYS: int(1, 36_500).default(90),
+  PLATFORM_KEY_PROVIDER: z.string().max(100).default('local'),
+  PLATFORM_MASTER_KEY: z.string().max(4096).optional(),
+  PLATFORM_MASTER_KEYS_PREVIOUS: z.string().max(65536).optional(),
+  PLATFORM_ALLOW_LOCAL_KEYS: bool.optional(),
+  PLATFORM_DEK_CACHE_SECONDS: int(0, 300).default(300),
+  GOOGLE_OAUTH_CLIENT_ID: z.string().max(4096).optional(),
+  GOOGLE_OAUTH_CLIENT_SECRET: z.string().max(4096).optional(),
+  MICROSOFT_OAUTH_CLIENT_ID: z.string().max(4096).optional(),
+  SLACK_OAUTH_CLIENT_ID: z.string().max(4096).optional(),
+  SLACK_OAUTH_CLIENT_SECRET: z.string().max(4096).optional(),
 })
+
+/** Bytes of a master key. */
+export const MASTER_KEY_BYTES = 32
+
+/**
+ * A master key from its base64 text (standard or URL-safe alphabet, padding optional): the bytes, or a problem that
+ * never repeats the value.
+ */
+export function parseMasterKey(text: string): { key: Uint8Array } | { problem: string } {
+  const value = text.trim()
+  if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(value)) return { problem: 'must be base64 of 32 bytes (it is not base64)' }
+  const bytes = Buffer.from(value.replace(/-/g, '+').replace(/_/g, '/'), 'base64')
+  if (bytes.length !== MASTER_KEY_BYTES) return { problem: `must be base64 of 32 bytes (it decodes to ${bytes.length} bytes)` }
+  return { key: new Uint8Array(bytes) }
+}
+
+/** The keys section: provider, master key, previous keys and the production rule of PLT-09 step 1. */
+function parseKeys(e: z.infer<typeof EnvSchema>, problems: string[]): KeysConfig {
+  const provider = e.PLATFORM_KEY_PROVIDER.trim()
+  if (!(KEY_PROVIDERS as readonly string[]).includes(provider)) {
+    problems.push(
+      `PLATFORM_KEY_PROVIDER: "${provider.slice(0, 40)}" is not a key provider; only local exists until a cloud KMS is chosen (see docs/cloud/secrets-and-keys.md)`,
+    )
+  }
+  const allowLocalKeys = e.PLATFORM_ALLOW_LOCAL_KEYS ?? false
+  if (e.NEXGILE_ENV === 'production' && provider === 'local' && !allowLocalKeys) {
+    problems.push(
+      'PLATFORM_KEY_PROVIDER: the local provider keeps the master key in the environment; production accepts it only with PLATFORM_ALLOW_LOCAL_KEYS=1, set deliberately until a cloud KMS adapter exists (see docs/cloud/secrets-and-keys.md)',
+    )
+  }
+  let masterKey: Uint8Array = new Uint8Array(0)
+  if (e.PLATFORM_MASTER_KEY === undefined) problems.push(MASTER_KEY_REQUIRED)
+  else {
+    const parsed = parseMasterKey(e.PLATFORM_MASTER_KEY)
+    if ('problem' in parsed) problems.push(`PLATFORM_MASTER_KEY: ${parsed.problem}`)
+    else masterKey = parsed.key
+  }
+  const previousKeys: Uint8Array[] = []
+  const seen = new Set<string>(masterKey.length > 0 ? [kekIdOf(masterKey)] : [])
+  let index = 0
+  for (const raw of (e.PLATFORM_MASTER_KEYS_PREVIOUS ?? '').split(',')) {
+    if (raw.trim() === '') continue
+    index += 1
+    const parsed = parseMasterKey(raw)
+    if ('problem' in parsed) {
+      problems.push(`PLATFORM_MASTER_KEYS_PREVIOUS: entry ${index} ${parsed.problem}`)
+      continue
+    }
+    const id = kekIdOf(parsed.key)
+    if (seen.has(id)) continue
+    seen.add(id)
+    previousKeys.push(parsed.key)
+  }
+  return { provider: provider as KeyProviderKind, masterKey, previousKeys, allowLocalKeys, dekCacheSeconds: e.PLATFORM_DEK_CACHE_SECONDS }
+}
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1', '0.0.0.0', '[::]'])
 
@@ -443,6 +564,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const rateLimitStore: RateLimitStoreKind = e.PLATFORM_RATE_LIMIT_STORE ?? (strict ? 'postgres' : 'memory')
   if (strict && rateLimitStore !== 'postgres') problems.push(`PLATFORM_RATE_LIMIT_STORE: must be postgres in ${e.NEXGILE_ENV} (instances share the limits)`)
   const identity = parseIdentity(e, problems)
+  const keys = parseKeys(e, problems)
 
   if (problems.length > 0) throw new ConfigError(problems)
 
@@ -479,6 +601,8 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     identity,
     orgs: { maxOrgsPerUser: e.PLATFORM_MAX_ORGS_PER_USER, defaultMaxMembers: e.PLATFORM_DEFAULT_MAX_MEMBERS },
     audit: { retentionDays: e.PLATFORM_AUDIT_RETENTION_DAYS, activityRetentionDays: e.PLATFORM_ACTIVITY_RETENTION_DAYS },
+    keys,
+    platformSecrets: Object.freeze(Object.fromEntries(PLATFORM_SECRET_NAMES.map((name) => [name, e[name] ?? null])) as Record<PlatformSecretName, string | null>),
   }
 }
 
@@ -522,13 +646,27 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     default_max_members: config.orgs.defaultMaxMembers,
     audit_retention_days: config.audit.retentionDays,
     activity_retention_days: config.audit.activityRetentionDays,
+    // Key ids are the first 8 hex characters of each key's SHA-256: they name a key without revealing it. The field
+    // names avoid "key" and "secret", which the logger's field heuristic would replace with [REDACTED].
+    kek_provider: config.keys.provider,
+    master_kek_id: kekIdOf(config.keys.masterKey),
+    previous_master_kek_ids: config.keys.previousKeys.map((k) => kekIdOf(k)),
+    allow_local_kek: config.keys.allowLocalKeys,
+    dek_cache_seconds: config.keys.dekCacheSeconds,
+    platform_env_set: PLATFORM_SECRET_NAMES.filter((name) => config.platformSecrets[name] !== null),
   }
 }
 
 /** The DATABASE_URL of unit tests: nothing listens there (the test app uses a fake Db). */
 export const TEST_DUMMY_DATABASE_URL = 'postgres://unit-test@127.0.0.1:1/unit_test'
 
+/**
+ * The master key of tests: 32 random bytes made once per test process (there is no built-in key). Processes a test
+ * starts get it through test/helpers/process.ts `baseEnv`, so they read what the test wrote.
+ */
+export const TEST_MASTER_KEY = randomBytes(MASTER_KEY_BYTES).toString('base64')
+
 /** A configuration for tests: defaults of `test` with overrides. */
 export function testConfig(overrides: Partial<PlatformConfig> = {}): PlatformConfig {
-  return { ...loadConfig({ NEXGILE_ENV: 'test', DATABASE_URL: TEST_DUMMY_DATABASE_URL }), ...overrides }
+  return { ...loadConfig({ NEXGILE_ENV: 'test', DATABASE_URL: TEST_DUMMY_DATABASE_URL, PLATFORM_MASTER_KEY: TEST_MASTER_KEY }), ...overrides }
 }

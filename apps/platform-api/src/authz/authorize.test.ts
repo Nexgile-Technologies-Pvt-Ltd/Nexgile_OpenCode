@@ -128,10 +128,14 @@ describe('decide()', () => {
     expect(await decide(tx, user(BOB), 'workspace.connect', ref('w1'), g)).toMatchObject({ reason: 'not_member', status: 404 })
   })
 
-  test('a resource type without a registered resolver is a programming error', async () => {
-    await expect(decide(tx, user(ALICE), 'workspace.connect', { orgId: ORG, resource: { type: 'spec', id: 'x', orgId: ORG } }, grants())).rejects.toThrow(
-      'no resource grant resolver for "spec"',
-    )
+  test('a resource type without a registered resolver refuses every member (403) and non-members first (404)', async () => {
+    // PLT-09's workspace secret routes before PLT-07 registers the workspace resolver: the safe default.
+    const ref = { orgId: ORG, resource: { type: 'workspace', id: 'w1', orgId: ORG } }
+    expect(await decide(tx, user(ALICE), 'workspace.secret.manage', ref, grants())).toEqual({ allow: false, reason: 'resource', status: 403 })
+    expect(await decide(tx, user(BOB), 'workspace.secret.manage', ref, grants())).toMatchObject({ reason: 'not_member', status: 404 })
+    // an admin's role still gives what the role has, resolver or not
+    const admin = memTx(ORG, { [ALICE]: 'admin' })
+    expect(await decide(admin, user(ALICE), 'workspace.manage', { orgId: ORG, resource: { type: 'spec', id: 'x', orgId: ORG } }, grants())).toEqual({ allow: true, role: 'admin' })
   })
 })
 

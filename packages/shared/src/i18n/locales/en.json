@@ -1815,6 +1815,7 @@
   "cloud.errors.methodNotAllowed": "That action is not supported here.",
   "cloud.errors.notFound": "That could not be found.",
   "cloud.errors.payloadTooLarge": "What you sent is too large.",
+  "cloud.errors.preconditionFailed": "This already exists, so nothing was changed. Reload to see it.",
   "cloud.errors.quotaExceeded": "Your plan's limit has been reached.",
   "cloud.errors.rateLimited": "Too many requests. Wait a moment and try again.",
   "cloud.errors.reauthRequired": "For your security, sign in again to do this.",

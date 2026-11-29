@@ -88,6 +88,10 @@ The base tables:
   only A's rows and none of B's sessions. What happens before the person is known (the sign-in callback, the session
   cookie of every request) runs through `Db.system('identity.lookup')`. `sign_in_attempts` has no grant for
   `nexgile_app` at all. See [sign-in.md](sign-in.md).
+- `org_keys`, `secrets` and `workspace_keys` (PLT-09) follow the tenant convention: an organisation's data keys
+  (wrapped with the master key), its secret values and its workspaces' runner protector keys, all encrypted
+  ([secrets-and-keys.md](secrets-and-keys.md)). `signing_keys` is global (the platform's signing keys); the request role
+  has no grant on it, and only `Db.system('keys.signing')` reaches it.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
@@ -130,7 +134,9 @@ await db.withOrg(orgId, async (tx) => {
 
 `db.system(task, fn)` runs as `nexgile_system` for the named tasks of `SYSTEM_TASKS` in `packages/db/src/db.ts`:
 `webhook.route`, `runner.reconcile`, `jobs.claim`, `retention.sweep`, `identity.lookup`, `invitations.lookup`
-(PLT-04: an invitation by its token hash), `migrations` and `idempotency` (PLT-13's `Idempotency-Key` store). Each call
+(PLT-04: an invitation by its token hash), `migrations`, `idempotency` (PLT-13's `Idempotency-Key` store),
+`keys.signing` (PLT-09: the global `signing_keys` table) and `keys.master` (PLT-09: organisation keys by master key
+id across organisations, for the startup check, `keys.ts rotate-master` and `keys.ts verify`). Each call
 increments `db_system_access_total{task}` and logs `db_system` at debug level. Every call site is listed with its
 reason in `apps/platform-api/src/SYSTEM_DB_USES.md`. `src/__tests__/system-db-uses.test.ts` fails, naming the file and
 line, when a `db.system('<task>', …)` call in `apps/platform-api/src` or `packages/db/src` is not listed. Adding a
@@ -198,7 +204,8 @@ Policy:
   (OPS-07 owns the retention policy) and rate-limit windows that have ended. `rate_limit.cleanup` deletes ended
   windows every 5 minutes. `idempotency.cleanup` deletes `idempotency_keys` rows older than 24 hours every hour.
   `identity.cleanup` (daily) deletes sign-in attempts older than a day and sessions revoked or expired more than 30
-  days ago.
+  days ago. `keys.rotate_signing` (daily, PLT-09) rotates the signing key when the newest one is 30 days old and
+  deletes keys retired more than a day ago.
 
 ## Rate limits shared by instances
 
@@ -227,7 +234,9 @@ not keep one for a session that is not listening. Re-read the database in `onLis
 that guarantees delivery (PLT-07, PLT-12). Channels match `^[a-z][a-z0-9_]{0,62}$`.
 
 Channels in use: `session_revoked` (PLT-03; payload `{ "session_id", "user_id", "reason" }`, sent by every session
-revocation when it commits; PLT-08 closes that session's gateway connections).
+revocation when it commits; PLT-08 closes that session's gateway connections) and `org_key_rotated` (PLT-09; payload
+the organisation id, sent by `keys.ts rotate-org`; every instance drops that organisation's cached data keys, and a
+reconnect of the listener drops them all).
 
 ## Timeouts and outages
 
