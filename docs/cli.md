@@ -90,7 +90,7 @@ echo "Summarize this file" | craft-cli send <session-id>
 cat document.txt | craft-cli send <session-id> --stdin
 ```
 
-The `send` command subscribes to session events and streams them to stdout:
+The `send` command subscribes to session events and streams them to stdout. The server pushes a session's events only to clients bound to its workspace, so without `--workspace` `send` binds the workspace the session belongs to (not the first one):
 - `text_delta` — text streamed inline
 - `tool_start` — `[tool: name]` marker
 - `tool_result` — tool output (truncated to 200 chars)

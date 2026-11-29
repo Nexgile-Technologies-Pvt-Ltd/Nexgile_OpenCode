@@ -1,0 +1,143 @@
+# Contract tests of the network module (OPS-02 M1): no cloud account needed.
+
+variables {
+  env   = "staging"
+  cidr  = "10.20.0.0/16"
+  zones = ["zone-a", "zone-b"]
+  tags = {
+    "nexgile:owner"       = "platform"
+    "nexgile:cost-center" = "cloud"
+  }
+}
+
+run "two_zones_give_one_private_and_one_public_subnet_each" {
+  command = plan
+
+  assert {
+    condition     = length(output.private_subnet_ids) == 2 && length(output.public_subnet_ids) == 2
+    error_message = "Expected one private and one public subnet per zone."
+  }
+  assert {
+    condition     = output.private_subnet_cidrs == ["10.20.0.0/20", "10.20.16.0/20"]
+    error_message = "Private subnets must be the first blocks of the range."
+  }
+  assert {
+    condition     = output.public_subnet_cidrs == ["10.20.128.0/20", "10.20.144.0/20"]
+    error_message = "Public subnets must start in the upper half of the range."
+  }
+  assert {
+    condition     = length(setintersection(toset(output.private_subnet_cidrs), toset(output.public_subnet_cidrs))) == 0
+    error_message = "Private and public subnets must not overlap."
+  }
+  assert {
+    condition     = length(output.nat_egress_ips) == 2 && output.network_id != ""
+    error_message = "Every output of the contract must be present."
+  }
+}
+
+run "tags_carry_env_service_owner_and_cost_center" {
+  command = plan
+
+  assert {
+    condition = (
+      output.tags["nexgile:env"] == "staging" &&
+      output.tags["nexgile:service"] == "network" &&
+      output.tags["nexgile:owner"] == "platform" &&
+      output.tags["nexgile:cost-center"] == "cloud"
+    )
+    error_message = "Every resource must carry the four nexgile: tags."
+  }
+}
+
+run "module_sets_env_tag_even_if_caller_passes_another" {
+  command = plan
+  variables {
+    tags = {
+      "nexgile:owner"       = "platform"
+      "nexgile:cost-center" = "cloud"
+      "nexgile:env"         = "production"
+    }
+  }
+
+  assert {
+    condition     = output.tags["nexgile:env"] == "staging"
+    error_message = "nexgile:env must come from var.env."
+  }
+}
+
+run "six_zones_fit_without_overlap" {
+  command = plan
+  variables {
+    cidr  = "10.30.0.0/20"
+    zones = ["a", "b", "c", "d", "e", "f"]
+  }
+
+  assert {
+    condition     = length(distinct(concat(output.private_subnet_cidrs, output.public_subnet_cidrs))) == 12
+    error_message = "Twelve distinct subnets expected for six zones."
+  }
+}
+
+run "one_zone_is_refused" {
+  command = plan
+  variables {
+    zones = ["zone-a"]
+  }
+  expect_failures = [var.zones]
+}
+
+run "duplicate_zones_are_refused" {
+  command = plan
+  variables {
+    zones = ["zone-a", "zone-a"]
+  }
+  expect_failures = [var.zones]
+}
+
+run "seven_zones_are_refused" {
+  command = plan
+  variables {
+    zones = ["a", "b", "c", "d", "e", "f", "g"]
+  }
+  expect_failures = [var.zones]
+}
+
+run "public_range_is_refused" {
+  command = plan
+  variables {
+    cidr = "8.8.0.0/16"
+  }
+  expect_failures = [var.cidr]
+}
+
+run "range_too_small_is_refused" {
+  command = plan
+  variables {
+    cidr = "10.20.0.0/24"
+  }
+  expect_failures = [var.cidr]
+}
+
+run "malformed_range_is_refused" {
+  command = plan
+  variables {
+    cidr = "10.20.0.0"
+  }
+  expect_failures = [var.cidr]
+}
+
+run "unknown_env_is_refused" {
+  command = plan
+  variables {
+    env = "dev"
+  }
+  expect_failures = [var.env]
+}
+
+run "missing_owner_tag_is_refused" {
+  command = plan
+  variables {
+    tags = { "nexgile:cost-center" = "cloud" }
+  }
+  expect_failures = [var.tags]
+}

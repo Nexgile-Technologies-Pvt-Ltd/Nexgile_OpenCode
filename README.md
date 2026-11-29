@@ -95,6 +95,10 @@ bun run test:e2e
 
 Debug logs are written in development, and with `--debug` in packaged builds (see Troubleshooting).
 
+The cloud and specs products run locally with one command, `bun run cloud:dev` (PostgreSQL, mail
+catcher and object storage in Docker; platform-api, the web app, a runner and the fakes on the
+host). See [docs/cloud/local-stack.md](docs/cloud/local-stack.md).
+
 ### Build-time environment variables
 
 Some values are baked into the build. Put them in a `.env` file at the repository root:
@@ -393,7 +397,7 @@ This project uses the [Claude Agent SDK](https://www.npmjs.com/package/@anthropi
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md). To merge a new Craft Agents release from upstream, follow [docs/upstream-merges.md](docs/upstream-merges.md).
 
 ## Security
 

@@ -80,3 +80,7 @@ apps/electron/e2e/playwright-report/
 
 # ART-64 benchmark runs (screenshots; attach to the PR or the project folder instead)
 benchmark-out/
+
+# Local cloud stack (OPS-01): data, logs, generated development secrets
+infra/.data/
+infra/.env.local

@@ -1,0 +1,10 @@
+[
+  { "email": "owner@acme.test", "name": "Olivia Owner" },
+  { "email": "admin@acme.test", "name": "Adam Admin" },
+  { "email": "editor@acme.test", "name": "Eddie Editor" },
+  { "email": "member@acme.test", "name": "Mia Member" },
+  { "email": "viewer@acme.test", "name": "Victor Viewer" },
+  { "email": "owner@globex.test", "name": "Grace Globex Owner" },
+  { "email": "member@globex.test", "name": "Gus Globex Member" },
+  { "email": "viewer@globex.test", "name": "Gina Globex Viewer" }
+]

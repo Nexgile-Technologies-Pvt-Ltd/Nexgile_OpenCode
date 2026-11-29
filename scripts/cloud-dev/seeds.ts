@@ -1,0 +1,80 @@
+/**
+ * Runs the seeds of infra/dev/seed (OPS-01 step 8): in dependency order, each once per data folder
+ * and version (marker infra/.data/seeded.json), skipped with a reason while it is not ready.
+ */
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import type { DevSeed, SeedContext } from '../../infra/dev/seed/index.ts'
+import type { DevServiceId } from './services.ts'
+
+export interface SeedMarker { [name: string]: { version: number; at: string } }
+
+export interface SeedResult {
+  name: string
+  status: 'ran' | 'done' | 'skipped' | 'failed'
+  detail?: string
+}
+
+export function readMarker(file: string): SeedMarker {
+  if (!existsSync(file)) return {}
+  try {
+    return JSON.parse(readFileSync(file, 'utf8')) as SeedMarker
+  } catch {
+    return {}
+  }
+}
+
+/** Seeds in dependency order (stable: registry order among equals). Throws on an unknown dependency or a cycle. */
+export function seedOrder(seeds: DevSeed[]): DevSeed[] {
+  const byName = new Map(seeds.map(s => [s.name, s]))
+  if (byName.size !== seeds.length) throw new Error('two seeds have the same name')
+  const ordered: DevSeed[] = []
+  const state = new Map<string, 'visiting' | 'done'>()
+  const visit = (seed: DevSeed, path: string[]) => {
+    if (state.get(seed.name) === 'done') return
+    if (state.get(seed.name) === 'visiting') throw new Error(`seed dependency cycle: ${[...path, seed.name].join(' -> ')}`)
+    state.set(seed.name, 'visiting')
+    for (const dep of seed.dependsOn ?? []) {
+      const target = byName.get(dep)
+      if (!target) throw new Error(`seed ${seed.name} depends on unknown seed ${dep}`)
+      visit(target, [...path, seed.name])
+    }
+    state.set(seed.name, 'done')
+    ordered.push(seed)
+  }
+  for (const seed of seeds) visit(seed, [])
+  return ordered
+}
+
+export interface RunSeedsOptions {
+  markerFile: string
+  /** Whether a host service is running and healthy (waits up to its own timeout). */
+  serviceReady(id: DevServiceId): Promise<boolean>
+  now?: () => Date
+}
+
+export async function runSeeds(seeds: DevSeed[], ctx: SeedContext, opts: RunSeedsOptions): Promise<SeedResult[]> {
+  const marker = readMarker(opts.markerFile)
+  const results: SeedResult[] = []
+  const completed = new Set<string>()
+  for (const seed of seedOrder(seeds)) {
+    const blocked = (seed.dependsOn ?? []).find(dep => !completed.has(dep))
+    if (blocked) { results.push({ name: seed.name, status: 'skipped', detail: `waits for seed ${blocked}` }); continue }
+    if (marker[seed.name]?.version === seed.version) { completed.add(seed.name); results.push({ name: seed.name, status: 'done', detail: `v${seed.version}` }); continue }
+    let missing: DevServiceId | undefined
+    for (const id of seed.services ?? []) if (!(await opts.serviceReady(id))) { missing = id; break }
+    if (missing) { results.push({ name: seed.name, status: 'skipped', detail: `needs ${missing}, which is not running` }); continue }
+    const ready = await seed.ready(ctx)
+    if (ready !== true) { results.push({ name: seed.name, status: 'skipped', detail: ready.skip }); continue }
+    try {
+      await seed.run({ ...ctx, log: (msg: string) => ctx.log(`[seed ${seed.name}] ${msg}`) })
+    } catch (error) {
+      results.push({ name: seed.name, status: 'failed', detail: error instanceof Error ? error.message : String(error) })
+      continue
+    }
+    marker[seed.name] = { version: seed.version, at: (opts.now?.() ?? new Date()).toISOString() }
+    writeFileSync(opts.markerFile, JSON.stringify(marker, null, 2))
+    completed.add(seed.name)
+    results.push({ name: seed.name, status: 'ran', detail: `v${seed.version}` })
+  }
+  return results
+}

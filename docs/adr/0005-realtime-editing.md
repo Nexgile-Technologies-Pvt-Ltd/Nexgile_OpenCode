@@ -1,0 +1,61 @@
+# 0005. Real-time editing library for Specs
+
+- Status: Proposed
+- Date: 2026-11-29
+- Decision: D5
+- Decided by: Aryan (owner)
+- Decision record:
+
+## Context
+
+Several people must edit one spec document at once, with cursors, tracked suggestions, comments anchored to text, versions and offline edits that merge (plan §7.3). The editor is TipTap 3, already a dependency: `package.json:158` has `"@tiptap/starter-kit": "^3.20.0"`, and `bun.lock` resolves `@tiptap/core` and `@tiptap/pm` 3.20.0.
+
+No CRDT library is installed: `bun.lock` has no `yjs`, `y-prosemirror`, `@tiptap/y-tiptap`, `y-protocols`, `automerge` or `loro-crdt` (checked on `cc05c931`). The only collaboration code in the tree is `prosemirror-collab`, which `@tiptap/pm` pulls in (`bun.lock`).
+
+TipTap's Yjs binding moved: `@tiptap/extension-collaboration` 2.11.5 and 3.0.0 peered on `y-prosemirror`; 3.35.1 (npm, 2026-11-28) peers on `@tiptap/y-tiptap` `^3.0.7`, TipTap's own fork of that binding. The release that matches the installed core, `@tiptap/extension-collaboration` 3.20.0, peers on `@tiptap/core` and `@tiptap/pm` `^3.20.0`, `yjs` `^13` and `@tiptap/y-tiptap` `^3.0.2`; 3.35.1 peers on `@tiptap/core` 3.35.1 exactly, so it cannot be added without upgrading TipTap.
+
+SPC-15 measured that TipTap's own Markdown round trip loses spec content (an optional task and its `_Depends:` line dropped, `_Requirements:` rewritten, final newline lost), so the collaboration layer sits under a spec-aware schema and codec (`packages/spec-editor`, SPC-15).
+
+## Options
+
+| Option | What it costs | What it gives | Risk |
+|---|---|---|---|
+| Yjs with `@tiptap/y-tiptap`, behind a small adapter | Three MIT packages; a WebSocket sync service (SPC-02); binary updates and snapshots stored in PostgreSQL | TipTap's maintained binding, offline edits that merge, relative positions for comment anchors, awareness (cursors) through `y-protocols` | The binding lags TipTap releases; the browser and server schemas must match; documents grow with deleted content until compacted |
+| Another CRDT (Automerge or Loro) | A ProseMirror binding we write and maintain; no TipTap support | Smaller documents (Loro) or richer history (Automerge) | We own the hardest part (the binding); fewer people know it |
+| Server-ordered operational transform (`prosemirror-collab`) | A step server that orders and rebases every step; no offline editing | Already installed; simple central authority | Every edit needs the server; suggestions, anchors and cursors are ours to build; long offline edits are lost |
+
+## Recommendation
+
+Yjs with `@tiptap/y-tiptap`, behind the adapter `packages/spec-editor/src/collab/adapter.ts` (SPC-15 step 7), the only file that imports `yjs` and `@tiptap/y-tiptap`. Pin these exact versions (npm on 2026-11-28; SPC-15 reads them from here):
+
+| Package | Version | Licence | Why this version |
+|---|---|---|---|
+| `yjs` | `13.6.33` | MIT | Newest release (published 2026-09-23); meets the binding's peer range `^13.6.13` |
+| `y-protocols` | `1.0.7` | MIT | Newest release; sync and awareness messages for SPC-02; meets the binding's peer range `^1.0.1` |
+| `@tiptap/y-tiptap` | `3.3.1` | MIT | Newest release (2026-11-20); SPC-15 step 1 asks for 3.2.0 or later, which SPC-03's `enableContentCheck` needs |
+| `@tiptap/extension-collaboration` | `3.20.0` | MIT | Same version as the installed `@tiptap/core` and `@tiptap/pm`; added by SPC-03 for the browser editor |
+
+The ProseMirror peers of the binding (`prosemirror-model`, `prosemirror-state`, `prosemirror-view`) are already installed through `@tiptap/pm`. When TipTap itself is upgraded, upgrade `@tiptap/extension-collaboration` to the same version in the same commit and check its peer range for `@tiptap/y-tiptap`.
+
+## Decision
+
+Not decided yet; build the default under Until accepted.
+
+## Consequences
+
+- `packages/spec-editor` (SPC-15) adds `yjs`, `y-protocols` and `@tiptap/y-tiptap` with the exact versions above; `bun.lock` changes only for them.
+- One fragment name on both sides: SPC-15 exports `SPEC_COLLAB_FIELD = 'doc'`, passed to the converters (which default to `'prosemirror'`) and to `Collaboration.configure({ field })` (which defaults to `'default'`).
+- The server and the browser build the schema from the same `specEditorExtensions(kind)`, and the server checks every incoming update against it (SPC-15 `validateUpdate`, SPC-02).
+- Fallback: if a spec document kind cannot be made lossless with structured nodes, that kind switches to a Markdown source editor on `Y.Text` (byte exact by construction). SPC-15 records any such case in a new ADR before SPC-03 ships.
+
+## Issues this unblocks
+
+SPC-15, SPC-02, SPC-03, SPC-04.
+
+## Until accepted
+
+Yjs (works with TipTap 3), behind a small adapter. Use the exact versions pinned under Recommendation.
+
+## How to revisit
+
+Look at this again if `@tiptap/y-tiptap` stops getting releases for the TipTap major we use, if a spec document kind cannot be made lossless (the fallback above), or if document size or sync cost exceeds the budgets of SPC-02. A different library or version policy gets a new ADR that supersedes this one.

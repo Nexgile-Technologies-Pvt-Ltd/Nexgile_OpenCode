@@ -1,0 +1,101 @@
+/**
+ * Spawn a platform-api process and read its JSON log lines, for tests of startup, signals and shutdown.
+ */
+import { resolve } from 'node:path'
+
+export const APP_DIR = resolve(import.meta.dir, '../..')
+export const REPO_ROOT = resolve(APP_DIR, '../..')
+
+export type LogEntry = Record<string, unknown>
+
+export interface PlatformProcess {
+  proc: Bun.Subprocess<'ignore', 'pipe', 'pipe'>
+  lines: string[]
+  entries(): LogEntry[]
+  /** Resolve with the first log entry that matches, or throw after the timeout. */
+  waitFor(match: (entry: LogEntry) => boolean, timeoutMs?: number): Promise<LogEntry>
+  /** The ports of the `listening` lines (after `waitForListening`). */
+  waitForListening(timeoutMs?: number): Promise<{ publicPort: number; internalPort: number }>
+  exited: Promise<number>
+  kill(signal?: NodeJS.Signals): void
+}
+
+/** The variables a child needs, without the developer's PLATFORM_* or NEXGILE_* settings. */
+export function baseEnv(extra: Record<string, string> = {}): Record<string, string> {
+  const env: Record<string, string> = {}
+  for (const key of ['PATH', 'HOME', 'TMPDIR', 'BUN_INSTALL']) {
+    const value = process.env[key]
+    if (value) env[key] = value
+  }
+  return { ...env, PLATFORM_PORT: '0', PLATFORM_INTERNAL_PORT: '0', ...extra }
+}
+
+export function spawnPlatform(cmd: string[], options: { cwd?: string; env?: Record<string, string> } = {}): PlatformProcess {
+  const proc = Bun.spawn(cmd, { cwd: options.cwd ?? APP_DIR, env: options.env ?? baseEnv(), stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' })
+  const lines: string[] = []
+  const listeners: Array<() => void> = []
+  const notify = () => {
+    for (const l of listeners.splice(0)) l()
+  }
+  const pump = async (stream: ReadableStream<Uint8Array>) => {
+    const decoder = new TextDecoder()
+    let rest = ''
+    for await (const chunk of stream) {
+      rest += decoder.decode(chunk, { stream: true })
+      const parts = rest.split('\n')
+      rest = parts.pop() ?? ''
+      for (const p of parts) if (p.trim()) lines.push(p)
+      notify()
+    }
+    if (rest.trim()) lines.push(rest)
+    notify()
+  }
+  const pumps = Promise.all([pump(proc.stdout), pump(proc.stderr)])
+  const entries = (): LogEntry[] =>
+    lines.flatMap((l) => {
+      try {
+        return [JSON.parse(l) as LogEntry]
+      } catch {
+        return []
+      }
+    })
+  let exitedFlag = false
+  const exited = proc.exited.then(async (code) => {
+    await pumps
+    exitedFlag = true
+    notify()
+    return code
+  })
+  const waitFor = async (match: (entry: LogEntry) => boolean, timeoutMs = 10_000): Promise<LogEntry> => {
+    const deadline = Date.now() + timeoutMs
+    for (;;) {
+      const found = entries().find(match)
+      if (found) return found
+      if (exitedFlag) throw new Error(`process exited before the expected log line. Output:\n${lines.join('\n')}`)
+      const left = deadline - Date.now()
+      if (left <= 0) throw new Error(`timed out waiting for a log line. Output:\n${lines.join('\n')}`)
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, Math.min(left, 200))
+        listeners.push(() => {
+          clearTimeout(timer)
+          resolve()
+        })
+      })
+    }
+  }
+  return {
+    proc,
+    lines,
+    entries,
+    waitFor,
+    async waitForListening(timeoutMs = 15_000) {
+      const pub = await waitFor((e) => e.event === 'listening' && e.listener === 'public', timeoutMs)
+      const internal = await waitFor((e) => e.event === 'listening' && e.listener === 'internal', timeoutMs)
+      return { publicPort: Number(pub.port), internalPort: Number(internal.port) }
+    },
+    exited,
+    kill(signal = 'SIGTERM') {
+      if (!exitedFlag) proc.kill(signal)
+    },
+  }
+}

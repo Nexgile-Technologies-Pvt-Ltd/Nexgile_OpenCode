@@ -1,0 +1,123 @@
+/**
+ * Start platform-api: read the configuration, start the roles of PLATFORM_ROLE (`api` serves the route table;
+ * `worker` runs background jobs; a worker-only process still serves /healthz, /readyz and /metrics), and stop cleanly.
+ *
+ * Shutdown (SIGTERM or SIGINT): /readyz answers 503 at once, the listeners stop accepting new connections, running
+ * requests get PLATFORM_SHUTDOWN_GRACE_MS, the onShutdown hooks run, then the process exits 0. A second signal exits 1.
+ */
+import { HEALTH_ROUTES, ROUTES, type RouteTable } from '@nexgile/platform-client'
+import { ConfigError, loadConfig, redactedConfig, type PlatformConfig } from './config.ts'
+import { createHandlers } from './handlers.ts'
+import { createInternalApp, createPublicApp } from './http/app.ts'
+import { splitByListener } from './http/bind-routes.ts'
+import { createDeps, type AppDeps } from './http/deps.ts'
+import { startWorker } from './jobs/worker.ts'
+import { defaultLifecycle } from './lifecycle.ts'
+import { defaultReadiness } from './modules/health/readiness.ts'
+import { createLogger, type Logger } from './observability/logger.ts'
+import { defaultWebSocketRoutes, startServers, type RunningServers } from './server.ts'
+
+export interface StartedPlatform {
+  config: PlatformConfig
+  deps: AppDeps
+  servers: RunningServers
+  /** Run the shutdown sequence; resolves with the exit code. */
+  shutdown(signal: string): Promise<number>
+}
+
+function bootstrapLogger(env: Record<string, string | undefined>): Logger {
+  const nexgileEnv = env.NEXGILE_ENV
+  return createLogger({
+    env: nexgileEnv === 'test' || nexgileEnv === 'staging' || nexgileEnv === 'production' ? nexgileEnv : 'development',
+    version: /^[A-Za-z0-9._+-]{1,100}$/.test(env.NEXGILE_VERSION ?? '') ? (env.NEXGILE_VERSION as string) : 'dev',
+    level: 'info',
+    format: 'json',
+  })
+}
+
+export interface StartOptions {
+  /** Replace dependencies (tests). */
+  deps?: Partial<AppDeps>
+  /** Routes served next to the route table, with their handlers (test fixtures that run the real process). */
+  extraRoutes?: RouteTable
+  extraHandlers?(deps: AppDeps): Record<string, unknown>
+}
+
+/** Start the service with an already validated configuration. Used by `main()` and by tests that run in-process. */
+export function startPlatform(config: PlatformConfig, logger: Logger, options: StartOptions = {}): StartedPlatform {
+  const deps = createDeps(config, logger, { lifecycle: defaultLifecycle, readiness: defaultReadiness, ...options.deps })
+  logger.info('platform-api starting', { event: 'startup', config: redactedConfig(config) })
+
+  const routes: RouteTable = { ...(config.roles.has('api') ? ROUTES : HEALTH_ROUTES), ...options.extraRoutes }
+  const handlers = { ...(createHandlers(deps) as Record<string, unknown>), ...options.extraHandlers?.(deps) }
+  const pick = (table: RouteTable) => Object.fromEntries(Object.keys(table).map((id) => [id, handlers[id]]))
+  const split = splitByListener(routes)
+  const publicApp = createPublicApp(deps, split.public, pick(split.public))
+  const internalApp = createInternalApp(deps, split.internal, pick(split.internal))
+  const servers = startServers({ deps, publicApp, internalApp, webSockets: defaultWebSocketRoutes })
+
+  if (config.roles.has('worker')) startWorker({ logger, lifecycle: deps.lifecycle })
+
+  let shutdownRun: Promise<number> | null = null
+  const shutdown = (signal: string): Promise<number> => {
+    if (shutdownRun) return shutdownRun
+    shutdownRun = (async () => {
+      const started = Date.now()
+      const deadline = started + config.shutdownGraceMs
+      deps.lifecycle.draining = true
+      logger.info('Shutting down: draining requests', {
+        event: 'shutdown_started',
+        reason: signal,
+        grace_ms: config.shutdownGraceMs,
+        in_flight: servers.inFlight(),
+      })
+      servers.stopAccepting()
+      const idle = await servers.waitForIdle(deadline)
+      if (!idle) logger.warn('Grace time ended with requests still running', { event: 'shutdown_grace_ended', in_flight: servers.inFlight() })
+      await deps.lifecycle.runHooks(Math.max(500, deadline - Date.now()), logger)
+      servers.forceClose()
+      await Promise.race([deps.tracer.shutdown().catch(() => {}), Bun.sleep(2000)])
+      logger.info('Shut down', { event: 'shutdown_done', duration_ms: Date.now() - started })
+      return 0
+    })()
+    return shutdownRun
+  }
+
+  return { config, deps, servers, shutdown }
+}
+
+/** The process entry: configuration errors and startup failures exit 1 with a `fatal` line. */
+export async function main(env: Record<string, string | undefined> = process.env, options: StartOptions = {}): Promise<void> {
+  let config: PlatformConfig
+  try {
+    config = loadConfig(env)
+  } catch (err) {
+    const log = bootstrapLogger(env)
+    if (err instanceof ConfigError) log.fatal(err.message, { event: 'config_invalid', problems: err.problems })
+    else log.fatal('Could not read the configuration', { event: 'config_invalid', err })
+    process.exit(1)
+  }
+
+  const logger = createLogger({ env: config.env, version: config.version, level: config.logLevel, format: config.logFormat })
+  let platform: StartedPlatform
+  try {
+    platform = startPlatform(config, logger, options)
+  } catch (err) {
+    logger.fatal(err instanceof Error ? err.message : 'Startup failed', { event: 'startup_failed', err })
+    process.exit(1)
+  }
+
+  let signals = 0
+  const onSignal = (signal: string) => {
+    signals += 1
+    if (signals > 1) {
+      logger.warn('Second signal: exiting now', { event: 'shutdown_forced', reason: signal })
+      process.exit(1)
+    }
+    void platform.shutdown(signal).then((code) => process.exit(code))
+  }
+  // The root @types/node 25 and bun-types 1.4 disagree on process.on's overloads; signals are plain events here.
+  const signalSource = process as unknown as { on(event: 'SIGTERM' | 'SIGINT', listener: () => void): void }
+  signalSource.on('SIGTERM', () => onSignal('SIGTERM'))
+  signalSource.on('SIGINT', () => onSignal('SIGINT'))
+}

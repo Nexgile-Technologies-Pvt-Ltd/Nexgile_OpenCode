@@ -1,0 +1,171 @@
+/**
+ * FND-08: the owners of the locale keys (../prefixes.ts).
+ */
+import { describe, expect, it } from "bun:test";
+import enMessages from "../locales/en.json";
+import {
+  DESKTOP_LEAF_KEYS,
+  DYNAMIC_KEYS,
+  ownerOfKey,
+  REJECTED_SPECS_GROUPS,
+  SHARED_SPECS_KEYS,
+  SPECS_GROUPS,
+  TOP_LEVEL_PREFIXES,
+} from "../prefixes";
+import { setupI18n } from "../setupI18n";
+import { expectKnownErrorCode } from "./helpers";
+
+const en = enMessages as Record<string, string>;
+const keys = Object.keys(en);
+const topLevel = new Set(keys.map((k) => k.split(".")[0]!));
+
+/** The 43 second-level names under `specs.` before the Specs product (main at cc05c931). */
+const DESKTOP_SPECS_NAMES = [
+  "analyze", "bugfixCheck", "create", "createFailed", "delete", "deleteFailed", "deleted",
+  "descriptionLabel", "descriptionPlaceholderBug", "descriptionPlaceholderFeature", "designLevel",
+  "doc", "docMissing", "documents", "ears", "empty", "emptyDescription", "emptyDescriptionAt",
+  "emptyNoFolder", "flow", "folder", "loadFailed", "nameLabel", "namePlaceholderBug",
+  "namePlaceholderFeature", "newSpec", "newSpecDescription", "notFound", "openFailed",
+  "openInEditor", "prompt", "properties", "review", "reviewFailed", "reviewTooltip", "selectSpec",
+  "sync", "taskProgress", "taskProgressLong", "tasks", "title", "type", "workflow",
+];
+
+/** The Specs-product groups of the binding layout and the SPC, SAG and HND epics. */
+const SPECS_PRODUCT_GROUPS = [
+  "collab", "workItems", "review",
+  "project", "members", "editor", "suggestions", "comments", "versions", "approvals",
+  "productDocs", "designDocs", "views", "prs", "repo", "search",
+  "agent", "knowledge", "skillsLibrary", "automations", "feedback", "drift", "codeIndex",
+  "connectAgent", "cloudRun", "mcp",
+];
+
+describe("prefix registry", () => {
+  it("every key in en.json has an owner", () => {
+    const unowned = keys.filter((key) => ownerOfKey(key) === undefined);
+    expect(unowned).toEqual([]);
+  });
+
+  it("registers every top-level prefix of en.json, plus web and cloud", () => {
+    const missing = [...topLevel].filter((p) => !Object.hasOwn(TOP_LEVEL_PREFIXES, p));
+    expect(missing).toEqual([]);
+    expect(TOP_LEVEL_PREFIXES.web).toBe("web");
+    expect(TOP_LEVEL_PREFIXES.cloud).toBe("cloud");
+    // 131 prefixes on main at cc05c931, plus web and cloud.
+    expect(Object.keys(TOP_LEVEL_PREFIXES).length).toBeGreaterThanOrEqual(133);
+  });
+
+  it("gives the existing prefixes the owners of the generation rule", () => {
+    expect(TOP_LEVEL_PREFIXES.tray).toBe("desktop");
+    for (const shared of ["common", "settings", "chat", "menu", "specs", "projectIcon"]) {
+      expect(TOP_LEVEL_PREFIXES[shared]).toBe("shared");
+    }
+    const owners = new Set(Object.values(TOP_LEVEL_PREFIXES));
+    expect([...owners].sort()).toEqual(["cloud", "desktop", "shared", "web"]);
+  });
+
+  it("lists the 43 existing specs names: 42 desktop, review for the Specs product", () => {
+    expect(DESKTOP_SPECS_NAMES).toHaveLength(43);
+    // Every specs name in en.json is one of these or a Specs-product group.
+    const names = new Set(keys.filter((k) => k.startsWith("specs.")).map((k) => k.split(".")[1]!));
+    const other = [...names].filter((n) => !DESKTOP_SPECS_NAMES.includes(n) && SPECS_GROUPS[n] !== "specs");
+    expect(other).toEqual([]);
+    for (const name of DESKTOP_SPECS_NAMES) {
+      expect(SPECS_GROUPS[name]).toBe(name === "review" ? "specs" : "desktop");
+    }
+    expect(Object.values(SPECS_GROUPS).filter((o) => o === "desktop")).toHaveLength(42);
+  });
+
+  it("lists the new Specs-product groups, and not items", () => {
+    for (const group of SPECS_PRODUCT_GROUPS) expect(SPECS_GROUPS[group]).toBe("specs");
+    // Groups added after FND-08 belong to the Specs product; the desktop ones stay the 42.
+    const desktop = Object.keys(SPECS_GROUPS).filter((g) => SPECS_GROUPS[g] === "desktop");
+    expect(desktop.sort()).toEqual(DESKTOP_SPECS_NAMES.filter((n) => n !== "review").sort());
+    expect(Object.values(SPECS_GROUPS).every((o) => o === "desktop" || o === "specs")).toBe(true);
+    expect(Object.hasOwn(SPECS_GROUPS, "items")).toBe(false);
+    expect(REJECTED_SPECS_GROUPS).toEqual({ items: "workItems" });
+  });
+
+  it("keeps specs.review desktop-owned while keys below it belong to the Specs product", () => {
+    expect(DESKTOP_LEAF_KEYS).toEqual(["specs.review"]);
+    expect(en["specs.review"]).toBe("Review");
+    expect(ownerOfKey("specs.review")).toBe("desktop");
+    expect(ownerOfKey("specs.review.requested")).toBe("specs");
+  });
+
+  it("answers the owner of any key", () => {
+    expect(ownerOfKey("web.signIn.title")).toBe("web");
+    expect(ownerOfKey("cloud.tasks.empty")).toBe("cloud");
+    expect(ownerOfKey("specs.workItems.title")).toBe("specs");
+    expect(ownerOfKey("specs.tasks.title")).toBe("desktop");
+    expect(ownerOfKey("specs.create")).toBe("desktop");
+    expect(ownerOfKey("tray.noRunningSessions")).toBe("desktop");
+    expect(ownerOfKey("common.cancel")).toBe("shared");
+    expect(ownerOfKey("specs.items.title")).toBeUndefined();
+    expect(ownerOfKey("specs.unknownGroup.x")).toBeUndefined();
+    expect(ownerOfKey("specs")).toBeUndefined();
+    expect(ownerOfKey("nonsense.key")).toBeUndefined();
+    expect(ownerOfKey("toString.x")).toBeUndefined();
+    expect(ownerOfKey("specs.constructor.x")).toBeUndefined();
+    expect(ownerOfKey("")).toBeUndefined();
+  });
+
+  it("starts with no shared desktop specs keys and no dynamic keys", () => {
+    expect(SHARED_SPECS_KEYS).toEqual([]);
+    expect(DYNAMIC_KEYS).toEqual({});
+  });
+});
+
+describe("specs.review is both a value and a group", () => {
+  it("t('specs.review') still returns Review and a key below it returns its own value", () => {
+    const i18n = setupI18n();
+    const extra = "specs.review.fnd08TemporaryKey";
+    // Flat keys, as en.json stores them (an empty key separator stores the key as one name).
+    i18n.addResource("en", "translation", extra, "Requested a review", { keySeparator: "" });
+    try {
+      expect(i18n.t("specs.review")).toBe("Review");
+      expect(i18n.t(extra)).toBe("Requested a review");
+      expect(i18n.t("specs.reviewTooltip")).toBe(en["specs.reviewTooltip"]!);
+    } finally {
+      const bundle = (i18n.store.data.en as Record<string, Record<string, unknown>>).translation!;
+      delete bundle[extra];
+    }
+    expect(i18n.exists(extra)).toBe(false);
+    expect(i18n.t("specs.review")).toBe("Review");
+  });
+});
+
+describe("expectKnownErrorCode", () => {
+  const messages = {
+    "cloud.errors.workspaceNotFound": "This workspace no longer exists.",
+    "web.errors.sessionExpired": "Your session has expired. Sign in again.",
+    "specs.collab.errors.conflict": "Someone else changed this.",
+    "cloud.errors.seatsOther": "Seats are used up.",
+    "cloud.errors.blank": "  ",
+  };
+
+  it("returns the key of a code that has a message, with the code in camelCase", () => {
+    expect(expectKnownErrorCode("workspace_not_found", "cloud", messages)).toBe("cloud.errors.workspaceNotFound");
+    expect(expectKnownErrorCode("workspace-not-found", "cloud", messages)).toBe("cloud.errors.workspaceNotFound");
+    expect(expectKnownErrorCode("sessionExpired", "web", messages)).toBe("web.errors.sessionExpired");
+    expect(expectKnownErrorCode("conflict", "specs.collab", messages)).toBe("specs.collab.errors.conflict");
+    // A code that ends like a plural form is safe: its key segment has no `_other`.
+    expect(expectKnownErrorCode("seats_other", "cloud", messages)).toBe("cloud.errors.seatsOther");
+  });
+
+  it("names the missing key, and refuses blank messages, unstable codes and other prefixes", () => {
+    expect(() => expectKnownErrorCode("quota_exceeded", "cloud", messages)).toThrow('add "cloud.errors.quotaExceeded"');
+    expect(() => expectKnownErrorCode("blank", "cloud", messages)).toThrow("has no message");
+    for (const bad of ["workspace.not.found", "", "<script>", "_leading", "trailing_", "double__sep", "space d", "ünïcode"]) {
+      expect(() => expectKnownErrorCode(bad, "cloud", messages)).toThrow("not a stable code");
+    }
+    expect(() => expectKnownErrorCode("conflict", "specs" as never, messages)).toThrow("not an error key prefix");
+  });
+
+  it("reads en.json by default, and matches PLT-01's error codes on main", () => {
+    expect(() => expectKnownErrorCode("fnd08_no_such_code", "web")).toThrow('add "web.errors.fnd08NoSuchCode"');
+    // packages/platform-client/src/errors.ts: quota_exceeded → cloud.errors.quotaExceeded, csrf_invalid → cloud.errors.csrfInvalid
+    expect(expectKnownErrorCode("quota_exceeded", "cloud")).toBe("cloud.errors.quotaExceeded");
+    expect(expectKnownErrorCode("csrf_invalid", "cloud")).toBe("cloud.errors.csrfInvalid");
+    expect(expectKnownErrorCode("not_found", "cloud")).toBe("cloud.errors.notFound");
+  });
+});

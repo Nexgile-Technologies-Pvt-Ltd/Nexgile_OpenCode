@@ -1,0 +1,80 @@
+/**
+ * ApiError and the one error response of platform-api.
+ *
+ * Throw `new ApiError(code, message?, { details, headers })` from any handler or middleware. The code must be in
+ * `ERROR_CODES` (packages/platform-client/src/errors.ts); its status comes from there. A 500 never carries a stack
+ * trace or the exception message: the `request_failed` log line has them, with the same `requestId`.
+ */
+import { ERROR_CODES, isErrorCode, type ApiErrorBody, type ErrorCode } from '@nexgile/platform-client'
+import { HTTPException } from 'hono/http-exception'
+import type { ContentfulStatusCode } from 'hono/utils/http-status'
+
+/** Default English messages; clients show the i18n text of the code instead. */
+export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
+  bad_request: 'The request is malformed.',
+  validation_failed: 'The request did not pass validation.',
+  unauthenticated: 'Sign in to continue.',
+  quota_exceeded: 'A usage limit has been reached.',
+  csrf_invalid: 'The request was refused by the cross-site request check.',
+  forbidden: 'You do not have permission to do this.',
+  not_found: 'Not found.',
+  method_not_allowed: 'This method is not allowed here.',
+  conflict: 'The request conflicts with the current state.',
+  gone: 'This resource is being deleted.',
+  payload_too_large: 'The request body is too large.',
+  unsupported_media_type: 'This content type is not accepted here.',
+  rate_limited: 'Too many requests. Try again later.',
+  internal: 'Something went wrong on our side.',
+  unavailable: 'The service is unavailable. Try again later.',
+}
+
+export interface ApiErrorOptions {
+  details?: unknown
+  /** Extra response headers, for example `Retry-After` or `Allow`. */
+  headers?: Record<string, string>
+  cause?: unknown
+}
+
+export class ApiError extends HTTPException {
+  readonly code: ErrorCode
+  readonly details: unknown
+  readonly headers: Record<string, string>
+
+  constructor(code: ErrorCode, message?: string, options: ApiErrorOptions = {}) {
+    // A code outside the registry is a programming error: it is answered as `internal` (and fails errors.test.ts).
+    const known: ErrorCode = isErrorCode(code) ? code : 'internal'
+    super(ERROR_CODES[known].status as ContentfulStatusCode, { message: message ?? DEFAULT_MESSAGES[known], cause: options.cause })
+    this.name = 'ApiError'
+    this.code = known
+    this.details = options.details
+    this.headers = options.headers ?? {}
+    if (known !== code) this.unknownCode = String(code)
+  }
+
+  /** Set when the code thrown was not in ERROR_CODES. */
+  unknownCode?: string
+}
+
+export function isApiError(err: unknown): err is ApiError {
+  return err instanceof ApiError
+}
+
+/** The JSON body of an error. Internal errors never expose the exception's message or stack. */
+export function errorBody(err: ApiError, requestId: string): ApiErrorBody {
+  const body: ApiErrorBody = {
+    error: {
+      code: err.code,
+      message: err.code === 'internal' ? DEFAULT_MESSAGES.internal : err.message,
+      requestId,
+    },
+  }
+  if (err.details !== undefined && err.code !== 'internal') body.error.details = err.details
+  return body
+}
+
+/** The response for an error: status from the registry, JSON body, and the error's own headers. */
+export function toErrorResponse(err: unknown, requestId: string): Response {
+  const apiError = isApiError(err) ? err : new ApiError('internal')
+  const headers = new Headers({ 'Content-Type': 'application/json; charset=utf-8', ...apiError.headers })
+  return new Response(JSON.stringify(errorBody(apiError, requestId)), { status: apiError.status, headers })
+}

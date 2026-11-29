@@ -9,6 +9,19 @@ Planned contents:
 - `compose.yaml`: a local stack (platform-api, database, one runner) for development and end-to-end tests;
 - deployment manifests for the chosen hosting.
 
+## Local development stack
+
+`compose.yaml` holds the backing services of the local stack (PostgreSQL 16, Mailpit and
+SeaweedFS as S3-compatible object storage); `.env.example` lists every variable the stack sets;
+`dev/` holds its development-only helpers. Start it with `bun run cloud:dev` from the repository
+root, never with `docker compose` alone: see [docs/cloud/local-stack.md](../docs/cloud/local-stack.md).
+Its data and logs go to the git-ignored `.data/`, its generated secrets to `.env.local`.
+
 ## Status
 
-Empty for now. See [the platform restructure plan](../docs/platform-restructure-plan.md), sections 5 and 7.2. The work is tracked in GitHub issues.
+- `Dockerfile.api` is in place (PLT-01); see [docs/cloud/platform-api.md](../docs/cloud/platform-api.md#image).
+- The local development stack is in place (OPS-01): `compose.yaml`, `.env.example` and `dev/`, above.
+- [`tofu/`](tofu/README.md): infrastructure as code for staging and production (OPS-02). The module contracts and their tests are in place; the provider implementations and environments wait on the hosting decision ([ADR 0002](../docs/adr/0002-runner-hosting.md)).
+- [`db/bootstrap-roles.sql`](db/bootstrap-roles.sql): creates PLT-02's three database roles in a new environment before the first migration (OPS-02 step 7); passwords are set afterwards with psql's `\password`, so none is ever in a file, a command line or the server log.
+- The rest is tracked in GitHub issues; see [the platform restructure plan](../docs/platform-restructure-plan.md),
+  sections 5 and 7.2.

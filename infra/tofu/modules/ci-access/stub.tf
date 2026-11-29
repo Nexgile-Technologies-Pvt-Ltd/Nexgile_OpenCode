@@ -1,0 +1,9 @@
+# Contract stub: placeholder outputs computed from the inputs alone, so
+# `tofu test` checks the contract without a cloud account. A provider
+# implementation (OPS-02 M4) replaces this file with its resources.
+
+locals {
+  outputs = {
+    deploy_role_id = "stub-role:${var.env}:deploy"
+  }
+}

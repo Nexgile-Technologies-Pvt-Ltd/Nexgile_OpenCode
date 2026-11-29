@@ -8,8 +8,11 @@
  *   - manual en.json edits that miss a referenced key
  *   - renamed keys with stragglers in source code
  *
- * Scans `apps/electron/src` and `packages/{app-ui,shared,ui}/src` for
- * literal-string i18n key references and asserts each exists in en.json.
+ * Scans the desktop folders (`apps/electron/src`, `packages/{app-ui,shared,ui}/src`)
+ * and the new products' folders (`apps/web/src`, `apps/platform-api/src`,
+ * `apps/cloud-runner/src`, `packages/{platform-client,spec-model,browser-host,spec-editor}/src`;
+ * FND-08) for literal-string i18n key references and asserts each exists in
+ * en.json. A folder that does not exist yet is skipped and listed as such.
  * Plural-aware: a reference to `foo.bar` is satisfied when either `foo.bar`
  * or both `foo.bar_one` + `foo.bar_other` exist (i18next selects at runtime).
  *
@@ -27,11 +30,19 @@ import { resolve, join, relative } from 'node:path'
 const ROOT = resolve(import.meta.dir ?? new URL('.', import.meta.url).pathname, '..')
 const EN_PATH = join(ROOT, 'packages/shared/src/i18n/locales/en.json')
 
-const SCAN_DIRS = [
+export const SCAN_DIRS: readonly string[] = [
   'apps/electron/src',
   'packages/app-ui/src',
   'packages/shared/src',
   'packages/ui/src',
+  // New products (FND-08). Folders that do not exist yet are skipped.
+  'apps/web/src',
+  'apps/platform-api/src',
+  'apps/cloud-runner/src',
+  'packages/platform-client/src',
+  'packages/spec-model/src',
+  'packages/browser-host/src',
+  'packages/spec-editor/src',
 ]
 
 const EXCLUDE_DIR_NAMES = new Set([
@@ -49,9 +60,9 @@ const SOURCE_EXT = /\.(?:ts|tsx)$/
 
 const PLURAL_SUFFIX = /_(?:zero|one|two|few|many|other)$/
 
-type Reference = { file: string; line: number; key: string }
+export type Reference = { file: string; line: number; key: string }
 
-function walk(dir: string, out: string[] = []): string[] {
+export function walk(dir: string, out: string[] = []): string[] {
   let entries: string[]
   try {
     entries = readdirSync(dir)
@@ -88,7 +99,7 @@ const KEY_PATTERNS: RegExp[] = [
   /\bi18nKey\s*=\s*(['"])([^'"`\\\n]+)\1/g,
 ]
 
-function extractRefs(file: string, content: string): Reference[] {
+export function extractRefs(file: string, content: string): Reference[] {
   const refs: Reference[] = []
   for (const pattern of KEY_PATTERNS) {
     pattern.lastIndex = 0
@@ -104,7 +115,7 @@ function extractRefs(file: string, content: string): Reference[] {
   return refs
 }
 
-function isResolved(key: string, enKeys: Set<string>): boolean {
+export function isResolved(key: string, enKeys: ReadonlySet<string>): boolean {
   if (enKeys.has(key)) return true
   // Plural lookup: callsites pass the base key; en.json holds suffixed forms.
   if (enKeys.has(`${key}_one`) && enKeys.has(`${key}_other`)) return true
@@ -115,13 +126,41 @@ function isResolved(key: string, enKeys: Set<string>): boolean {
   return false
 }
 
-function main(): void {
-  const en = JSON.parse(readFileSync(EN_PATH, 'utf-8')) as Record<string, string>
-  const enKeys = new Set(Object.keys(en))
+export interface CoverageResult {
+  /** Folders that exist and were scanned, relative to the root. */
+  scannedDirs: string[]
+  /** Folders that do not exist (yet), relative to the root. */
+  skippedDirs: string[]
+  /** Source files scanned (absolute paths). */
+  files: string[]
+  totalRefs: number
+  /** References whose key is not in the key list. */
+  missing: Reference[]
+}
 
+/**
+ * Checks every literal key reference in the source files under `dirs`
+ * (relative to `root`) against `keys`. Folders that do not exist are skipped.
+ */
+export function checkI18nCoverage(root: string, dirs: readonly string[], keys: Iterable<string>): CoverageResult {
+  const enKeys = new Set(keys)
+  const scannedDirs: string[] = []
+  const skippedDirs: string[] = []
   const files: string[] = []
-  for (const dir of SCAN_DIRS) {
-    walk(join(ROOT, dir), files)
+  for (const dir of dirs) {
+    const abs = join(root, dir)
+    let isDir = false
+    try {
+      isDir = statSync(abs).isDirectory()
+    } catch {
+      isDir = false
+    }
+    if (!isDir) {
+      skippedDirs.push(dir)
+      continue
+    }
+    scannedDirs.push(dir)
+    walk(abs, files)
   }
 
   const missing: Reference[] = []
@@ -134,10 +173,20 @@ function main(): void {
       if (!isResolved(ref.key, enKeys)) missing.push(ref)
     }
   }
+  return { scannedDirs, skippedDirs, files, totalRefs, missing }
+}
+
+function main(): void {
+  const en = JSON.parse(readFileSync(EN_PATH, 'utf-8')) as Record<string, string>
+  const enKeys = Object.keys(en)
+  const { scannedDirs, skippedDirs, files, totalRefs, missing } = checkI18nCoverage(ROOT, SCAN_DIRS, enKeys)
+
+  console.log(`Scanned folders: ${scannedDirs.join(', ')}`)
+  if (skippedDirs.length > 0) console.log(`Skipped (not present yet): ${skippedDirs.join(', ')}`)
 
   if (missing.length === 0) {
     console.log(
-      `i18n coverage OK (${totalRefs} references across ${files.length} files, ${enKeys.size} en keys)`,
+      `i18n coverage OK (${totalRefs} references across ${files.length} files, ${enKeys.length} en keys)`,
     )
     return
   }
@@ -171,4 +220,4 @@ function main(): void {
   process.exit(1)
 }
 
-main()
+if (import.meta.main) main()

@@ -1,0 +1,113 @@
+/**
+ * Route definitions shared by apps/platform-api (which binds them to handlers) and the typed client (PLT-13).
+ *
+ * Rules every route follows (checked by the server's route binder at startup):
+ * - every object schema is `z.strictObject` (unknown keys are rejected) and every string has a `.max()`;
+ * - a route that is not one JSON body declares one of the `NonJsonResponse` kinds below;
+ * - `auth` says who may call it; `runner` and `operator` routes exist only on the internal listener.
+ */
+import type { z } from 'zod'
+
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+
+export const HTTP_METHODS: readonly HttpMethod[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
+
+/** Methods that change state: they need an audit action (or a reason why they change nothing) and CSRF checks. */
+export const UNSAFE_METHODS: readonly HttpMethod[] = ['POST', 'PUT', 'PATCH', 'DELETE']
+
+export type RouteAuth = 'public' | 'session' | 'session_or_token' | 'runner' | 'webhook' | 'operator'
+
+export const ROUTE_AUTH_KINDS: readonly RouteAuth[] = ['public', 'session', 'session_or_token', 'runner', 'webhook', 'operator']
+
+/** Responses that are not one JSON body. Later issues use these kinds instead of inventing their own. */
+export type NonJsonResponse =
+  /** Handler returns `{ location }`; answered 302 after the binder checks the target (no open redirects). */
+  | { kind: 'redirect' }
+  /** Handler returns `{ body: ReadableStream, contentType }` with one of these content types. */
+  | { kind: 'stream'; contentTypes: readonly string[] }
+  /** text/event-stream; handler returns `{ body: ReadableStream }`. */
+  | { kind: 'sse' }
+  /** Documents a WebSocket path for the client; bound through `registerWebSocketRoute`, never through Hono. */
+  | { kind: 'websocket' }
+  /** Development-only HTML pages; never bound in staging or production. */
+  | { kind: 'html' }
+
+export type NonJsonResponseKind = NonJsonResponse['kind']
+
+export interface RouteDef<P = unknown, Q = unknown, B = unknown, R = unknown> {
+  /** Stable id, used in logs, metrics and the client: 'health.ready', 'orgs.create'. */
+  id: string
+  method: HttpMethod
+  /** Path with `:name` parameters, for example '/api/v1/orgs/:orgId'. */
+  path: string
+  params?: z.ZodType<P>
+  query?: z.ZodType<Q>
+  body?: z.ZodType<B>
+  /** One JSON body by default; the other kinds are `NonJsonResponse`. */
+  response: z.ZodType<R> | NonJsonResponse
+  /** Success status; 200 when not set (302 for redirects). */
+  status?: 200 | 201 | 202 | 204 | 302
+  auth: RouteAuth
+  /** API token scopes (PLT-14). */
+  scopes?: readonly string[]
+  /** Request body limit in bytes; PLATFORM_MAX_BODY_BYTES when not set. */
+  maxBodyBytes?: number
+  /** Streamed raw body instead of JSON (no `body` schema): allowed content types and the time limit that replaces the 30 s default. */
+  rawBody?: { contentTypes: readonly string[]; timeoutSeconds: number }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type AnyRouteDef = RouteDef<any, any, any, any>
+
+/** A table of routes keyed by route id. */
+export type RouteTable = Readonly<Record<string, AnyRouteDef>>
+
+/**
+ * True for the wide `AnyRouteDef` (code that handles any route, such as the binder), false for a route made with
+ * `defineRoute`. The helpers below give `unknown` for a wide route instead of guessing from optional fields.
+ */
+export type IsAnyRoute<R> = AnyRouteDef extends R ? true : false
+
+/** Parsed path parameters of a route (`undefined` when it has none). */
+export type RouteParams<R> = IsAnyRoute<R> extends true ? unknown : R extends { params: infer S extends z.ZodType } ? z.output<S> : undefined
+/** Parsed query of a route (`undefined` when it has no query schema). */
+export type RouteQuery<R> = IsAnyRoute<R> extends true ? unknown : R extends { query: infer S extends z.ZodType } ? z.output<S> : undefined
+/** Parsed JSON body of a route (`undefined` when it has no body schema). */
+export type RouteBody<R> = IsAnyRoute<R> extends true ? unknown : R extends { body: infer S extends z.ZodType } ? z.output<S> : undefined
+/** JSON response of a route, as the server sends it and the client parses it (`never` for non-JSON kinds). */
+export type RouteResponse<R> = IsAnyRoute<R> extends true ? unknown : R extends { response: infer S extends z.ZodType } ? z.output<S> : never
+
+const NON_JSON_KINDS = new Set<string>(['redirect', 'stream', 'sse', 'websocket', 'html'])
+
+/** True when a route's `response` is one of the `NonJsonResponse` kinds rather than a Zod schema. */
+export function isNonJsonResponse(response: unknown): response is NonJsonResponse {
+  return (
+    typeof response === 'object' &&
+    response !== null &&
+    !('safeParse' in response) &&
+    typeof (response as { kind?: unknown }).kind === 'string' &&
+    NON_JSON_KINDS.has((response as { kind: string }).kind)
+  )
+}
+
+/** The `NonJsonResponse` kind of a route, or 'json'. */
+export function responseKind(route: AnyRouteDef): NonJsonResponseKind | 'json' {
+  return isNonJsonResponse(route.response) ? route.response.kind : 'json'
+}
+
+/** Names of the `:param` segments of a path, in order. */
+export function pathParamNames(path: string): string[] {
+  const names: string[] = []
+  for (const segment of path.split('/')) {
+    if (segment.startsWith(':')) names.push(segment.slice(1))
+  }
+  return names
+}
+
+/**
+ * Declare a route. The object is frozen so a route table cannot be changed after it is built. The literal type of the
+ * definition is kept, so `RouteParams`, `RouteBody`, `RouteResponse` and the response kind are known to TypeScript.
+ */
+export function defineRoute<const D extends AnyRouteDef>(def: D): Readonly<D> {
+  return Object.freeze({ ...def })
+}

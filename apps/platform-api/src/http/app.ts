@@ -1,0 +1,159 @@
+/**
+ * The Hono apps of the two listeners and the app-wide middleware order:
+ * request id → client IP → observe (access log, metrics, trace span) → security headers → route chain (bind-routes.ts).
+ */
+import type { RouteTable } from '@nexgile/platform-client'
+import { Hono, type Context, type MiddlewareHandler } from 'hono'
+import { HTTPException } from 'hono/http-exception'
+import { ERROR_CODES, type ErrorCode } from '@nexgile/platform-client'
+import { ANONYMOUS, type AppEnv } from './context.ts'
+import type { AppDeps } from './deps.ts'
+import { ApiError, toErrorResponse } from './errors.ts'
+import { bindRoutes, type BoundRoute, type Listener } from './bind-routes.ts'
+import { bearerToken } from './middleware/authenticate.ts'
+import { clientIpMiddleware } from './middleware/client-ip.ts'
+import { constantTimeEqual } from './middleware/csrf.ts'
+import { requestIdMiddleware } from './middleware/request-id.ts'
+import { CORS_ALLOWED_HEADERS, isCorsOrigin, securityHeadersMiddleware } from './middleware/security-headers.ts'
+import { methodLabel, PROMETHEUS_CONTENT_TYPE } from '../observability/metrics.ts'
+
+export interface PlatformApp {
+  app: Hono<AppEnv>
+  listener: Listener
+  bound: BoundRoute[]
+}
+
+/** Access line, request metrics and the request span. Runs around everything after the request id and client IP. */
+function observeMiddleware(deps: AppDeps, listener: Listener): MiddlewareHandler<AppEnv> {
+  const { metrics, tracer, logger } = deps
+  return async (c, next) => {
+    const started = performance.now()
+    const span = tracer.startRequestSpan(`${c.req.method}`, c.req.header('traceparent') ?? null)
+    c.set('traceId', span.traceId)
+    c.set('spanId', span.spanId)
+    c.set('principal', ANONYMOUS)
+    c.set('log', logger.child({ request_id: c.get('requestId'), trace_id: span.traceId, span_id: span.spanId }))
+    metrics.inFlight.inc()
+    try {
+      await next()
+    } finally {
+      metrics.inFlight.dec()
+      const status = c.res?.status ?? 500
+      const routeId = c.get('routeId') ?? 'unmatched'
+      const method = methodLabel(c.req.method)
+      const seconds = (performance.now() - started) / 1000
+      metrics.requestsTotal.inc({ route: routeId, method, status: String(status) })
+      metrics.requestDuration.observe({ route: routeId, method }, seconds)
+      const principal = c.get('principal') ?? ANONYMOUS
+      const line = {
+        event: 'request',
+        route: routeId,
+        method,
+        status,
+        duration_ms: Math.round(seconds * 1000 * 100) / 100,
+        client_ip: c.get('clientIp'),
+        listener,
+        principal: principal.kind,
+        ...(principal.kind === 'operator' ? { operator: principal.name } : {}),
+      }
+      const log = c.get('log')
+      if (status >= 500) log.warn(`${method} ${routeId} ${status}`, line)
+      else log.info(`${method} ${routeId} ${status}`, line)
+      const route = c.get('route')
+      span.end({ 'http.request.method': method, 'http.route': route?.path ?? 'unmatched', 'nexgile.route_id': routeId }, status)
+    }
+  }
+}
+
+function codeForStatus(status: number): ErrorCode {
+  const entry = (Object.entries(ERROR_CODES) as Array<[ErrorCode, { status: number }]>).find(([, info]) => info.status === status)
+  return entry ? entry[0] : status >= 500 ? 'internal' : 'bad_request'
+}
+
+function onError(deps: AppDeps) {
+  return (err: Error, c: Context<AppEnv>): Response => {
+    const requestId = c.get('requestId') ?? Bun.randomUUIDv7()
+    const log = c.get('log') ?? deps.logger
+    let apiError: ApiError
+    if (err instanceof ApiError) {
+      apiError = err
+      if (err.unknownCode) log.error('Error code is not in ERROR_CODES', { event: 'request_failed', reason: 'unknown_error_code', code: err.unknownCode, err })
+    } else if (err instanceof HTTPException) {
+      apiError = new ApiError(codeForStatus(err.status))
+    } else {
+      log.error('Request failed', { event: 'request_failed', route: c.get('routeId') ?? 'unmatched', err })
+      apiError = new ApiError('internal')
+    }
+    return toErrorResponse(apiError, requestId)
+  }
+}
+
+/** 404 or, when another method of the same path exists, 405 with `Allow`. */
+function notFound(bound: BoundRoute[]) {
+  return (c: Context<AppEnv>): Response => {
+    const path = c.req.path
+    const methods: string[] = [...new Set(bound.filter((r) => r.pattern.test(path)).map((r) => r.method))]
+    const requestId = c.get('requestId') ?? Bun.randomUUIDv7()
+    if (methods.length > 0) {
+      if (methods.includes('GET')) methods.push('HEAD')
+      return toErrorResponse(new ApiError('method_not_allowed', undefined, { headers: { Allow: methods.join(', ') } }), requestId)
+    }
+    return toErrorResponse(new ApiError('not_found'), requestId)
+  }
+}
+
+/** CORS preflight for the allowed origins that differ from the public origin. */
+function preflight(deps: AppDeps, bound: BoundRoute[]) {
+  return (c: Context<AppEnv>): Response => {
+    const methods = [...new Set(bound.filter((r) => r.pattern.test(c.req.path)).map((r) => r.method))]
+    if (methods.length === 0) return toErrorResponse(new ApiError('not_found'), c.get('requestId'))
+    const origin = c.req.header('origin')
+    const headers = new Headers({ Allow: [...methods, 'OPTIONS'].join(', ') })
+    if (isCorsOrigin(deps.config, origin)) {
+      headers.set('Access-Control-Allow-Methods', methods.join(', '))
+      headers.set('Access-Control-Allow-Headers', CORS_ALLOWED_HEADERS)
+      headers.set('Access-Control-Max-Age', '600')
+    }
+    return new Response(null, { status: 204, headers })
+  }
+}
+
+function baseApp(deps: AppDeps, listener: Listener): Hono<AppEnv> {
+  const app = new Hono<AppEnv>()
+  app.use('*', requestIdMiddleware())
+  app.use('*', clientIpMiddleware(deps.config.trustProxyHops))
+  app.use('*', observeMiddleware(deps, listener))
+  app.use('*', securityHeadersMiddleware(deps.config))
+  app.onError(onError(deps))
+  return app
+}
+
+/** The public listener's app: every public route of the table, health first. */
+export function createPublicApp(deps: AppDeps, routes: RouteTable, handlers: Record<string, unknown>): PlatformApp {
+  const app = baseApp(deps, 'public')
+  const bound = bindRoutes(app, routes, handlers as never, { listener: 'public', deps })
+  app.options('*', preflight(deps, bound))
+  app.notFound(notFound(bound))
+  return { app, listener: 'public', bound }
+}
+
+/** The internal listener's app: GET /metrics, runner routes (PLT-15) and operator routes. Never exposed publicly. */
+export function createInternalApp(deps: AppDeps, routes: RouteTable, handlers: Record<string, unknown>): PlatformApp {
+  const app = baseApp(deps, 'internal')
+  const metricsRoute = { id: 'metrics.scrape', method: 'GET', path: '/metrics' } as const
+  app.get('/metrics', (c) => {
+    c.set('routeId', metricsRoute.id)
+    const expected = deps.config.metricsToken
+    if (expected) {
+      const token = bearerToken(c.req.header('authorization'))
+      if (!token || !constantTimeEqual(token, expected)) {
+        throw new ApiError('unauthenticated', 'A metrics token is required.', { headers: { 'WWW-Authenticate': 'Bearer' } })
+      }
+    }
+    return new Response(deps.metrics.registry.render(), { status: 200, headers: { 'Content-Type': PROMETHEUS_CONTENT_TYPE } })
+  })
+  const bound = bindRoutes(app, routes, handlers as never, { listener: 'internal', deps })
+  const all: BoundRoute[] = [...bound, { id: metricsRoute.id, method: 'GET', path: '/metrics', pattern: /^\/metrics$/ }]
+  app.notFound(notFound(all))
+  return { app, listener: 'internal', bound: all }
+}

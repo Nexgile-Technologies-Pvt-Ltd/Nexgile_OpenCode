@@ -1,0 +1,208 @@
+# Test fixture (OPS-02 M1): every module contract wired the way
+# envs/<env>/main.tf will wire the provider implementations in M2, here on the
+# contract stubs, so `tofu test` and `tofu plan` prove without a cloud account
+# that the contracts fit together (each output feeds the next input). M2's
+# environments copy this wiring and change only the `source` lines.
+
+locals {
+  tags        = { "nexgile:owner" = "platform", "nexgile:cost-center" = "cloud" }
+  app_host    = "app.${var.domain}"
+  frames_host = "frames.${var.frames_domain}"
+  public_url  = "https://${local.app_host}"
+
+  # OPS-02 step 7: the secrets platform-api reads, mounted as <NAME>_FILE
+  # except where the owning issue reads the variable itself (as = "env").
+  api_secrets = {
+    DATABASE_URL                = "file"
+    DATABASE_SYSTEM_URL         = "file"
+    PLATFORM_OIDC_CLIENT_SECRET = "file"
+    GITHUB_APP_PRIVATE_KEY      = "file"
+    GITHUB_APP_WEBHOOK_SECRET   = "file"
+    GITHUB_APP_CLIENT_SECRET    = "file"
+    PLATFORM_MASTER_KEY         = "file"
+    PLATFORM_UNSUBSCRIBE_KEY    = "file"
+    PLATFORM_SMTP_URL           = "file"
+    PLATFORM_METRICS_TOKEN      = "file"
+    PLATFORM_OPERATOR_TOKEN     = "file"
+  }
+  # Read only by OPS-03's migration task, never by the api-service.
+  migration_secrets = ["DATABASE_MIGRATOR_URL"]
+}
+
+module "kms" {
+  source = "../../modules/kms"
+  env    = var.env
+  tags   = local.tags
+}
+
+module "network" {
+  source = "../../modules/network"
+  env    = var.env
+  cidr   = var.cidr
+  zones  = var.zones
+  tags   = local.tags
+}
+
+module "registry" {
+  source     = "../../modules/registry"
+  env        = var.env
+  kms_key_id = module.kms.key_ids["data"]
+  tags       = local.tags
+}
+
+module "secrets" {
+  source     = "../../modules/secrets"
+  env        = var.env
+  names      = concat(keys(local.api_secrets), local.migration_secrets)
+  kms_key_id = module.kms.key_ids["data"]
+  tags       = local.tags
+}
+
+module "object_storage" {
+  source = "../../modules/object-storage"
+  env    = var.env
+  tags   = local.tags
+  buckets = {
+    objects = {
+      versioning = true
+      kms_key_id = module.kms.key_ids["data"]
+      lifecycle  = { noncurrent_expire_days = 35 }
+      cors       = [{ allowed_methods = ["PUT"], allowed_origins = [local.public_url], allowed_headers = ["content-type"] }]
+    }
+    exports = {
+      versioning = false
+      kms_key_id = module.kms.key_ids["data"]
+      lifecycle  = { expire_days = 8 }
+      cors       = [{ allowed_methods = ["PUT", "GET"], allowed_origins = [local.public_url], allowed_headers = ["content-type"] }]
+    }
+    web-static = { versioning = true, kms_key_id = module.kms.key_ids["data"] }
+    web-frames = { versioning = true, kms_key_id = module.kms.key_ids["data"] }
+    backups    = { versioning = true, kms_key_id = module.kms.key_ids["backups"] }
+  }
+}
+
+module "api" {
+  source        = "../../modules/api-service"
+  env           = var.env
+  image         = var.api.image
+  cpu           = var.api.cpu
+  memory_mb     = var.api.memory_mb
+  min_instances = var.api.min_instances
+  max_instances = var.api.max_instances
+  subnet_ids    = module.network.private_subnet_ids
+  env_vars = {
+    PLATFORM_PUBLIC_URL            = local.public_url
+    PLATFORM_ALLOWED_ORIGINS       = local.public_url
+    OBJECT_STORAGE_BUCKET          = module.object_storage.bucket_names["objects"]
+    OBJECT_STORAGE_EXPORTS_BUCKET  = module.object_storage.bucket_names["exports"]
+    OBJECT_STORAGE_PUBLIC_ENDPOINT = module.object_storage.public_endpoint
+    GITHUB_API_URL                 = "https://api.github.com"
+  }
+  secret_refs = { for name, as in local.api_secrets : name => { ref = module.secrets.secret_refs[name], as = as } }
+  tags        = local.tags
+}
+
+module "postgres" {
+  source         = "../../modules/postgres"
+  env            = var.env
+  instance_size  = var.postgres.instance_size
+  storage_gb     = var.postgres.storage_gb
+  max_storage_gb = var.postgres.max_storage_gb
+  ha             = var.postgres.ha
+  kms_key_id     = module.kms.key_ids["data"]
+  subnet_ids     = module.network.private_subnet_ids
+  allowed_from   = [module.api.service_identity]
+  tags           = local.tags
+}
+
+module "dns" {
+  source            = "../../modules/dns-tls"
+  env               = var.env
+  zone_name         = var.domain
+  certificate_names = [local.app_host]
+  records           = [{ name = "app", type = "CNAME", values = [module.cdn_app.cdn_host_name] }]
+  tags              = local.tags
+}
+
+module "dns_frames" {
+  source            = "../../modules/dns-tls"
+  env               = var.env
+  zone_name         = var.frames_domain
+  certificate_names = [local.frames_host]
+  records           = [{ name = "frames", type = "CNAME", values = [module.cdn_frames.cdn_host_name] }]
+  tags              = local.tags
+}
+
+module "cdn_app" {
+  source         = "../../modules/cdn-static-site"
+  env            = var.env
+  bucket         = "web-static"
+  bucket_name    = module.object_storage.bucket_names["web-static"]
+  host_name      = local.app_host
+  certificate_id = module.dns.certificate_ids[local.app_host]
+  headers_file   = "apps/web/dist/_headers.json"
+  api_origin_url = module.api.public_url
+  tags           = local.tags
+}
+
+module "cdn_frames" {
+  source         = "../../modules/cdn-static-site"
+  env            = var.env
+  bucket         = "web-frames"
+  bucket_name    = module.object_storage.bucket_names["web-frames"]
+  host_name      = local.frames_host
+  certificate_id = module.dns_frames.certificate_ids[local.frames_host]
+  headers_file   = "apps/web/dist-frames/_headers.json"
+  frames_only    = true
+  tags           = local.tags
+}
+
+module "budgets" {
+  source             = "../../modules/budgets"
+  env                = var.env
+  monthly_budget_usd = var.monthly_budget_usd
+  alert_recipients   = var.alert_recipients
+  tags               = local.tags
+}
+
+module "ci_access" {
+  source             = "../../modules/ci-access"
+  env                = var.env
+  github_environment = var.env
+  tags               = local.tags
+}
+
+output "app_url" {
+  description = "The web app's origin."
+  value       = local.public_url
+}
+
+output "api_environment" {
+  description = "What platform-api starts with: plain settings and secret file paths."
+  value       = module.api.environment
+}
+
+output "cdn_routes" {
+  description = "Paths the app host routes to platform-api."
+  value       = module.cdn_app.routes
+}
+
+output "database_allowed_from" {
+  description = "Identities that may connect to PostgreSQL."
+  value       = module.postgres.publicly_accessible ? [] : [module.api.service_identity]
+}
+
+output "nat_egress_ips" {
+  description = "Addresses to publish for customers who allow-list."
+  value       = module.network.nat_egress_ips
+}
+
+output "deploy_subject" {
+  description = "OIDC subject the deploy role trusts."
+  value       = module.ci_access.oidc_subject
+}
+
+output "budget_alerts" {
+  description = "Budget alerts."
+  value       = module.budgets.alerts
+}

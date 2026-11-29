@@ -1,0 +1,59 @@
+# Inputs of the composition fixture: the values envs/<env>/terraform.tfvars
+# will hold (OPS-02 step 3, Proposed sizes). Staging and production differ
+# only in these values.
+
+variable "env" {
+  description = "staging or production."
+  type        = string
+}
+
+variable "domain" {
+  description = "Delegated sub-domain of nexgile.com for this environment (placeholder until Aryan delegates it)."
+  type        = string
+}
+
+variable "frames_domain" {
+  description = "The frames origin's separate registrable domain, or its staging sub-domain (WEB-13)."
+  type        = string
+}
+
+variable "cidr" {
+  description = "Private range of the environment's network."
+  type        = string
+}
+
+variable "zones" {
+  description = "Availability zones of the region D2 picks."
+  type        = list(string)
+}
+
+variable "postgres" {
+  description = "Database size."
+  type = object({
+    instance_size  = string
+    storage_gb     = number
+    max_storage_gb = optional(number)
+    ha             = bool
+  })
+}
+
+variable "api" {
+  description = "platform-api size and the image digest OPS-03 deploys."
+  type = object({
+    image         = string
+    cpu           = number
+    memory_mb     = number
+    min_instances = number
+    max_instances = number
+  })
+}
+
+variable "monthly_budget_usd" {
+  description = "Monthly budget set by Aryan."
+  type        = number
+}
+
+variable "alert_recipients" {
+  description = "Ops email and on-call channel (OPS-04)."
+  type        = list(string)
+}

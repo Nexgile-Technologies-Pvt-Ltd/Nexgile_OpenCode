@@ -6,7 +6,14 @@
  */
 
 import { describe, test, expect } from 'bun:test';
-import { REDACTED_VALUE, redactSensitiveValues, redactUrlForLog } from '../redaction.ts';
+import {
+  REDACTED_VALUE,
+  redactSecretsInText,
+  redactSensitiveHeaders,
+  redactSensitiveValues,
+  redactUrlForLog,
+  SENSITIVE_HEADER_NAMES,
+} from '../redaction.ts';
 
 describe('redactSensitiveValues cycle handling', () => {
   test('a diamond (same object under two keys, no cycle) is preserved in BOTH branches', () => {
@@ -63,5 +70,45 @@ describe('redactUrlForLog', () => {
   test('unparseable input yields a fixed placeholder, never the raw string', () => {
     expect(redactUrlForLog('not a url ?api_key=leaky')).toBe('[unparseable-url]');
     expect(redactUrlForLog('')).toBe('[unparseable-url]');
+  });
+});
+
+describe('headers and GitHub tokens (PLT-01)', () => {
+  test('SENSITIVE_HEADER_NAMES covers the CSRF token, GitLab webhook token and GitHub webhook signature', () => {
+    for (const name of ['x-csrf-token', 'x-gitlab-token', 'x-hub-signature-256'] as const) {
+      expect(SENSITIVE_HEADER_NAMES).toContain(name);
+    }
+    const out = redactSensitiveHeaders({
+      'X-CSRF-Token': 'csrf-secret-value',
+      'X-Gitlab-Token': 'gitlab-secret-value',
+      'X-Hub-Signature-256': 'sha256=abcdef0123456789',
+      'Content-Type': 'application/json',
+    });
+    expect(JSON.stringify(out)).not.toContain('csrf-secret-value');
+    expect(JSON.stringify(out)).not.toContain('gitlab-secret-value');
+    expect(JSON.stringify(out)).not.toContain('abcdef0123456789');
+    expect(out['Content-Type']).toBe('application/json');
+  });
+
+  test('a classic ghs_ token (36 letters and digits) is masked', () => {
+    const token = `ghs_${'A1b2C3d4E5'.repeat(3)}abcdef`;
+    expect(token.length).toBe(40);
+    const out = redactSecretsInText(`git clone https://x-access-token:${token}@github.com/o/r.git failed`);
+    expect(out).not.toContain(token);
+    expect(out).not.toContain(token.slice(4));
+  });
+
+  test('a stateless ghs_<app id>_<JWT> installation token is masked whole', () => {
+    const jwt = 'eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiIxMjM0NSIsImV4cCI6MTc2NDM2MDAwMH0.c2lnbmF0dXJlLXBhcnQtb2YtdGhlLWp3dA';
+    const token = `ghs_123456_${jwt}`;
+    const out = redactSecretsInText(`token: ${token} (expires soon)`);
+    expect(out).not.toContain(jwt);
+    expect(out).not.toContain(jwt.split('.')[1]);
+    expect(out).not.toContain(jwt.split('.')[2]);
+    expect(out).toContain('(expires soon)');
+  });
+
+  test('short ghs_ look-alikes in ordinary text are left alone', () => {
+    expect(redactSecretsInText('the ghs_x flag')).toBe('the ghs_x flag');
   });
 });

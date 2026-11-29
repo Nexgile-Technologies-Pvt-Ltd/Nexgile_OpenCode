@@ -1,0 +1,130 @@
+import { describe, expect, test } from 'bun:test'
+import { defineRoute } from '@nexgile/platform-client'
+import { z } from 'zod'
+import { buildTestApp } from '../../../test/helpers/test-app.ts'
+import { publicHandler } from '../../../test/helpers/routes.ts'
+import { MemoryRateLimitStore, rateLimitSubject } from './rate-limit.ts'
+
+const limited = defineRoute({ id: 'things.limited', method: 'GET', path: '/api/v1/limited', response: z.strictObject({ ok: z.boolean() }), auth: 'public' })
+
+function app(options: { trustProxyHops?: number; rules?: unknown } = {}) {
+  return buildTestApp({
+    config: { trustProxyHops: options.trustProxyHops ?? 0 },
+    routes: { 'things.limited': limited },
+    handlers: { 'things.limited': publicHandler({ audit: null, rateLimit: (options.rules ?? { key: 'ip', limit: 10, windowSeconds: 60 }) as never, handle: async () => ({ ok: true }) }) },
+  })
+}
+
+describe('rate limits', () => {
+  test('the 11th request in 60 s to a route limited to 10 per minute per IP answers 429 with Retry-After; another IP is unaffected', async () => {
+    const t = app()
+    for (let i = 1; i <= 10; i++) {
+      const res = await t.request('/api/v1/limited', { socketIp: '198.51.100.1' })
+      expect(res.status).toBe(200)
+      expect(res.headers.get('ratelimit-limit')).toBe('10')
+      expect(res.headers.get('ratelimit-remaining')).toBe(String(10 - i))
+      expect(Number(res.headers.get('ratelimit-reset'))).toBeGreaterThanOrEqual(0)
+    }
+    const refused = await t.request('/api/v1/limited', { socketIp: '198.51.100.1' })
+    expect(refused.status).toBe(429)
+    expect(((await refused.json()) as { error: { code: string } }).error.code).toBe('rate_limited')
+    const retryAfter = Number(refused.headers.get('retry-after'))
+    expect(retryAfter).toBeGreaterThanOrEqual(1)
+    expect(retryAfter).toBeLessThanOrEqual(60)
+    expect(refused.headers.get('ratelimit-remaining')).toBe('0')
+    expect((await t.request('/api/v1/limited', { socketIp: '198.51.100.2' })).status).toBe(200)
+    expect(t.deps.metrics.rateLimitRefusals.get({ route: 'things.limited' })).toBe(1)
+    expect(t.logs().some((l) => l.event === 'rate_limited' && l.route === 'things.limited')).toBe(true)
+  })
+
+  test('with PLATFORM_TRUST_PROXY_HOPS=0 a forged X-Forwarded-For does not change the key', async () => {
+    const t = app()
+    for (let i = 0; i < 10; i++) await t.request('/api/v1/limited', { socketIp: '198.51.100.1', headers: { 'X-Forwarded-For': `203.0.113.${i}` } })
+    const res = await t.request('/api/v1/limited', { socketIp: '198.51.100.1', headers: { 'X-Forwarded-For': '203.0.113.200' } })
+    expect(res.status).toBe(429)
+  })
+
+  test('with one trusted proxy the key is the client behind it', async () => {
+    const t = app({ trustProxyHops: 1 })
+    for (let i = 0; i < 10; i++) await t.request('/api/v1/limited', { socketIp: '10.0.0.1', headers: { 'X-Forwarded-For': '203.0.113.9' } })
+    expect((await t.request('/api/v1/limited', { socketIp: '10.0.0.1', headers: { 'X-Forwarded-For': '203.0.113.9' } })).status).toBe(429)
+    expect((await t.request('/api/v1/limited', { socketIp: '10.0.0.1', headers: { 'X-Forwarded-For': '203.0.113.10' } })).status).toBe(200)
+  })
+
+  test('several rules: the tightest one decides, and a global rule counts everyone together', async () => {
+    const t = app({ rules: [{ key: 'ip', limit: 100, windowSeconds: 60 }, { key: 'global', limit: 3, windowSeconds: 60 }] })
+    expect((await t.request('/api/v1/limited', { socketIp: '1.1.1.1' })).headers.get('ratelimit-limit')).toBe('3')
+    await t.request('/api/v1/limited', { socketIp: '2.2.2.2' })
+    await t.request('/api/v1/limited', { socketIp: '3.3.3.3' })
+    expect((await t.request('/api/v1/limited', { socketIp: '4.4.4.4' })).status).toBe(429)
+  })
+
+  test('a limit of 1 allows exactly one request', async () => {
+    const t = app({ rules: { key: 'ip', limit: 1, windowSeconds: 1 } })
+    expect((await t.request('/api/v1/limited')).status).toBe(200)
+    expect((await t.request('/api/v1/limited')).status).toBe(429)
+  })
+})
+
+describe('MemoryRateLimitStore', () => {
+  test('sliding window: the previous window counts in proportion to its overlap', async () => {
+    let now = 60_000 * 1000
+    const store = new MemoryRateLimitStore({ now: () => now, cleanupIntervalMs: 0 })
+    for (let i = 0; i < 10; i++) expect((await store.hit('k', 10, 60)).allowed).toBe(true)
+    expect((await store.hit('k', 10, 60)).allowed).toBe(false)
+    now += 60_000 // next window starts: the previous 10 still count fully
+    const refused = await store.hit('k', 10, 60)
+    expect(refused.allowed).toBe(false)
+    expect(refused.resetAt).toBeGreaterThan(now)
+    now += 30_000 // half-way: 10 * 0.5 = 5 counted, so 5 more fit
+    let allowed = 0
+    while ((await store.hit('k', 10, 60)).allowed) allowed++
+    expect(allowed).toBe(5)
+    now += 120_000 // both windows over
+    expect((await store.hit('k', 10, 60)).allowed).toBe(true)
+  })
+
+  test('Retry-After points at a time when a request is allowed again', async () => {
+    let now = 1_000_000_000
+    const store = new MemoryRateLimitStore({ now: () => now, cleanupIntervalMs: 0 })
+    for (let i = 0; i < 5; i++) await store.hit('k', 5, 10)
+    const refused = await store.hit('k', 5, 10)
+    expect(refused.allowed).toBe(false)
+    now = refused.resetAt
+    expect((await store.hit('k', 5, 10)).allowed).toBe(true)
+  })
+
+  test('fed 100,001 distinct keys it holds at most 100,000, dropping the oldest window first', async () => {
+    let now = 0
+    const store = new MemoryRateLimitStore({ now: () => now, cleanupIntervalMs: 0 })
+    await store.hit('first', 5, 60)
+    now = 1
+    for (let i = 0; i < 100_000; i++) await store.hit(`key-${i}`, 5, 60)
+    expect(store.size).toBe(100_000)
+    expect(store.has('first')).toBe(false)
+    expect(store.has('key-0')).toBe(true)
+    expect(store.has('key-99999')).toBe(true)
+  })
+
+  test('clean-up drops keys whose windows ended', async () => {
+    let now = 0
+    const store = new MemoryRateLimitStore({ now: () => now, cleanupIntervalMs: 0 })
+    await store.hit('a', 5, 60)
+    now = 119_999
+    store.cleanup()
+    expect(store.has('a')).toBe(true)
+    now = 120_000
+    store.cleanup()
+    expect(store.size).toBe(0)
+    store.close()
+  })
+
+  test('subjects: identity keys fall back to the address for anonymous callers', () => {
+    const anon = { kind: 'anonymous' } as const
+    const userP = { kind: 'user', userId: 'u1', sessionId: 's' } as never
+    expect(rateLimitSubject({ key: 'user', limit: 1, windowSeconds: 1 }, anon, '1.2.3.4')).toBe('ip:1.2.3.4')
+    expect(rateLimitSubject({ key: 'user', limit: 1, windowSeconds: 1 }, userP, '1.2.3.4')).toBe('user:u1')
+    expect(rateLimitSubject({ key: 'org', limit: 1, windowSeconds: 1 }, anon, '1.2.3.4')).toBe('ip:1.2.3.4')
+    expect(rateLimitSubject({ key: 'global', limit: 1, windowSeconds: 1 }, userP, '1.2.3.4')).toBe('global')
+  })
+})

@@ -1,0 +1,195 @@
+/**
+ * Starting, watching and stopping the stack's host services (OPS-01 step 4). Each service runs
+ * under a supervisor (run-service.ts) that writes infra/.data/logs/<id>.log and
+ * infra/.data/pids/<id>.json; `cloud:down` and Ctrl+C stop them through the pid files.
+ */
+import { spawn, type ChildProcess } from 'node:child_process'
+import { appendFileSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { exec } from './exec.ts'
+import type { StackPaths } from './paths.ts'
+import type { DevContext, DevService, Health, Plan } from './services.ts'
+
+export const START_MARKER = '[cloud:dev] ===== started'
+
+export interface PidInfo {
+  id: string
+  file: string
+  supervisorPid: number
+  childPid?: number
+  parentPid: number | null
+  startedAt: string
+  command: string[]
+  cwd: string
+}
+
+export interface Started {
+  /** Variables of the stack's environment it was not given (`DevService.withheldEnv`). */
+  withheld?: string[]
+  id: string
+  logFile: string
+  pidFile: string
+  supervisor: ChildProcess
+  /** Resolves with the supervisor's exit code. */
+  exited: Promise<number>
+  exitCode: number | null
+}
+
+export function isAlive(pid: number | undefined | null): boolean {
+  if (!pid || pid <= 0) return false
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+
+/** Live supervisors of this checkout (a pid file whose process is gone is removed). */
+export async function livePidFiles(paths: StackPaths): Promise<PidInfo[]> {
+  if (!existsSync(paths.pidsDir)) return []
+  const live: PidInfo[] = []
+  for (const name of readdirSync(paths.pidsDir).filter(n => n.endsWith('.json'))) {
+    const file = join(paths.pidsDir, name)
+    let info: PidInfo
+    try {
+      info = { id: name.slice(0, -5), file, ...JSON.parse(readFileSync(file, 'utf8')) }
+    } catch {
+      rmSync(file, { force: true })
+      continue
+    }
+    if (isAlive(info.supervisorPid) && await isOurSupervisor(info.supervisorPid)) live.push(info)
+    else {
+      // The supervisor is gone; make sure its service went with it.
+      if (info.childPid && isAlive(info.childPid)) killGroup(info.childPid, 'SIGKILL')
+      rmSync(file, { force: true })
+    }
+  }
+  return live
+}
+
+/** The pid still belongs to a run-service.ts supervisor (not a recycled pid). */
+async function isOurSupervisor(pid: number): Promise<boolean> {
+  const r = await exec(['ps', '-o', 'command=', '-p', String(pid)], { timeoutMs: 5000 })
+  if (r.code !== 0) return r.missing === true // no `ps`: trust the pid
+  return r.stdout.includes('run-service.ts')
+}
+
+export function killGroup(pid: number, signal: NodeJS.Signals): void {
+  try { process.kill(-pid, signal) } catch { try { process.kill(pid, signal) } catch { /* gone */ } }
+}
+
+/** Stops every live supervisor (SIGTERM, then SIGKILL after `timeoutMs`). Returns the stopped ids. */
+export async function stopServices(paths: StackPaths, timeoutMs = 5000): Promise<string[]> {
+  const live = await livePidFiles(paths)
+  for (const info of live) {
+    try { process.kill(info.supervisorPid, 'SIGTERM') } catch { /* gone */ }
+  }
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline && live.some(i => isAlive(i.supervisorPid) || isAlive(i.childPid))) {
+    await new Promise(r => setTimeout(r, 100))
+  }
+  for (const info of live) {
+    if (info.childPid && isAlive(info.childPid)) killGroup(info.childPid, 'SIGKILL')
+    if (isAlive(info.supervisorPid)) try { process.kill(info.supervisorPid, 'SIGKILL') } catch { /* gone */ }
+    rmSync(info.file, { force: true })
+  }
+  return live.map(i => i.id)
+}
+
+export interface StartOptions {
+  detach: boolean
+  /** Each output line of the service (foreground mode only). */
+  onLine?: (line: string) => void
+}
+
+/** Starts the supervisor of one service. */
+export function startService(service: DevService, plan: Extract<Plan, { command: string[] }>, ctx: DevContext, opts: StartOptions): Started {
+  const logFile = join(ctx.paths.logsDir, `${service.id}.log`)
+  const pidFile = join(ctx.paths.pidsDir, `${service.id}.json`)
+  appendFileSync(logFile, `${START_MARKER} ${new Date().toISOString()} ${plan.command.join(' ')} (cwd ${plan.cwd})\n`)
+  const env: Record<string, string> = {
+    ...(process.env as Record<string, string>),
+    ...ctx.env,
+    ...service.env(ctx),
+    NEXGILE_DEV_REDACT_FILES: (service.secretFiles?.(ctx) ?? []).join(','),
+    ...(opts.detach ? {} : { NEXGILE_DEV_SUPERVISOR_PARENT: String(process.pid) }),
+  }
+  const withheld = service.withheldEnv?.(ctx, env)
+  if (withheld?.keys.length) {
+    for (const key of withheld.keys) delete env[key]
+    appendFileSync(logFile, `[cloud:dev] not passed to ${service.id}: ${withheld.keys.join(', ')} (${withheld.reason})\n`)
+  }
+  const supervisorScript = join(ctx.paths.repoRoot, 'scripts', 'cloud-dev', 'run-service.ts')
+  const supervisor = spawn('bun', [supervisorScript, pidFile, logFile, '--', ...plan.command], {
+    cwd: plan.cwd,
+    env,
+    stdio: opts.detach ? ['ignore', 'ignore', 'ignore'] : ['ignore', 'pipe', 'pipe'],
+    detached: opts.detach,
+  })
+  const started: Started = { id: service.id, logFile, pidFile, supervisor, exitCode: null, exited: Promise.resolve(0), withheld: withheld?.keys }
+  started.exited = new Promise<number>((resolvePromise) => {
+    supervisor.on('exit', (code) => { started.exitCode = code ?? 1; resolvePromise(code ?? 1) })
+    supervisor.on('error', () => { started.exitCode = 127; resolvePromise(127) })
+  })
+  if (opts.detach) supervisor.unref()
+  else {
+    let buffer = ''
+    const onData = (chunk: Buffer) => {
+      buffer += chunk.toString()
+      let i = buffer.indexOf('\n')
+      while (i !== -1) {
+        opts.onLine?.(buffer.slice(0, i))
+        buffer = buffer.slice(i + 1)
+        i = buffer.indexOf('\n')
+      }
+    }
+    supervisor.stdout?.on('data', onData)
+    supervisor.stderr?.on('data', onData)
+  }
+  return started
+}
+
+/** Polls the health URL until it answers the expected status, the process exits, or the timeout. */
+export async function waitHealthy(health: Health, started: Pick<Started, 'exitCode'>, intervalMs = 250): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const deadline = Date.now() + health.timeoutMs
+  let last = 'no answer'
+  while (Date.now() < deadline) {
+    if (started.exitCode !== null) return { ok: false, reason: `exited with code ${started.exitCode} during start` }
+    try {
+      const res = await fetch(health.url, { signal: AbortSignal.timeout(2000), redirect: 'manual' })
+      if (res.status === health.expectStatus) return { ok: true }
+      last = `answered ${res.status}`
+    } catch (error) {
+      last = error instanceof Error ? error.message : String(error)
+    }
+    await new Promise(r => setTimeout(r, intervalMs))
+  }
+  return { ok: false, reason: `no healthy answer from ${health.url} within ${Math.round(health.timeoutMs / 1000)} s (${last})` }
+}
+
+/** One check of a health URL (cloud:status). */
+export async function checkHealth(health: Health): Promise<boolean> {
+  try {
+    const res = await fetch(health.url, { signal: AbortSignal.timeout(3000), redirect: 'manual' })
+    return res.status === health.expectStatus
+  } catch {
+    return false
+  }
+}
+
+/** The last `n` lines of a service's log since its latest start. */
+export function tailLog(file: string, n = 50): string[] {
+  if (!existsSync(file)) return []
+  const lines = readFileSync(file, 'utf8').split('\n')
+  let start = 0
+  for (let i = lines.length - 1; i >= 0; i--) if (lines[i]!.startsWith(START_MARKER)) { start = i + 1; break }
+  return lines.slice(start).filter((l, i, all) => !(i === all.length - 1 && l === '')).slice(-n)
+}
+
+/** Runs a prepare step from the repository root, its output in the service's log. */
+export async function runPrepare(cmd: string[], cwd: string, env: Record<string, string>, logFile: string): Promise<number> {
+  const r = await exec(cmd, { cwd, env: { ...process.env, ...env }, timeoutMs: 300_000 })
+  appendFileSync(logFile, `[cloud:dev] ${cmd.join(' ')} exited with code ${r.code}\n${r.stdout}${r.stderr}`)
+  return r.code ?? 1
+}

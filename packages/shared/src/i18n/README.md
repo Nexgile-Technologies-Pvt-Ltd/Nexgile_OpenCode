@@ -1,0 +1,102 @@
+# i18n: one locale file for Desktop, Cloud and Specs
+
+Every user-visible string of every product lives in `locales/en.json`: the desktop app, the web app (`apps/web`), the services (`apps/platform-api`, `apps/cloud-runner`) and the Specs packages. The same lints cover all of them, so a missing or misspelled key fails CI instead of showing a raw key to a person. The app is English only (`registry.ts`); translating is not planned.
+
+## Who owns which keys
+
+`prefixes.ts` gives every top-level prefix, and every second-level group under `specs.`, an owner. `bun run lint:i18n:prefixes` fails on a key whose prefix or group is not registered.
+
+| Owner | Prefixes | Folders |
+|---|---|---|
+| `desktop` | `tray`, and the desktop spec panel's 42 `specs` names below | only the desktop app shows them (`apps/electron/src`; the spec panel of `packages/app-ui`) |
+| `shared` | the other 130 prefixes that existed before the new products (`common`, `settings`, `chat`, `threads`, `specs` itself, …) | `packages/app-ui/src`, `packages/ui/src`, `packages/shared/src`: screens the desktop app and the web app both show |
+| `web` | `web.*` | the web shell: sign-in, organisation switcher, host messages (`apps/web`) |
+| `cloud` | `cloud.*` | the Cloud product screens: workspaces, repositories, tasks |
+| `specs` | `specs.<group>.*` for the Specs-product groups below | the collaborative Specs product (`apps/web`, `apps/platform-api`, `packages/spec-*`) |
+
+### `specs.*`: desktop groups and Specs-product groups
+
+`specs.*` was already used by the desktop spec panel (152 keys). Its 43 existing second-level names stay desktop-owned: the 13 groups `analyze`, `bugfixCheck`, `designLevel`, `doc`, `ears`, `flow`, `folder`, `prompt`, `properties`, `sync`, `tasks`, `type`, `workflow`, and the 30 leaf keys directly under `specs.` (`specs.create`, `specs.title`, …).
+
+The Specs product uses these groups:
+
+| Source | Groups |
+|---|---|
+| Binding layout (#367) | `specs.collab.*`, `specs.workItems.*`, `specs.review.*` |
+| SPC epic | `specs.project.*`, `specs.members.*`, `specs.editor.*`, `specs.suggestions.*`, `specs.comments.*`, `specs.versions.*`, `specs.approvals.*`, `specs.productDocs.*`, `specs.designDocs.*`, `specs.views.*`, `specs.prs.*`, `specs.repo.*`, `specs.search.*` |
+| SAG epic | `specs.agent.*`, `specs.knowledge.*`, `specs.skillsLibrary.*`, `specs.automations.*`, `specs.feedback.*`, `specs.drift.*`, `specs.codeIndex.*` |
+| HND epic | `specs.connectAgent.*`, `specs.cloudRun.*`, `specs.mcp.*` |
+
+- **`specs.items.*` is rejected**: work items use `specs.workItems.*`.
+- **`specs.review` is both a value and a group.** The key `specs.review` ("Review", the desktop spec page's button) stays desktop-owned (`DESKTOP_LEAF_KEYS`); the keys below it (`specs.review.requested`, …) belong to the Specs product. With flat keys, i18next returns each its own value.
+- The web app, platform-api and `packages/spec-*` must not reference keys of a desktop group. To reuse one because the words are the same, list it in `SHARED_SPECS_KEYS`; otherwise add a key under a Specs-product group.
+- A new group, or a new top-level prefix, is added to `prefixes.ts` by the issue that needs it. Names such as `specs.comment.mentioned` or `specs.phase.approved` in the plan are audit or notification event types, not locale keys.
+
+If decision D6 renames the products, the prefix words `web`, `cloud` and `specs` are renamed in `prefixes.ts` and in the keys in one commit.
+
+## Layout rules
+
+- `web.*` for the web shell, `cloud.*` for cloud workspaces, repositories and tasks, `specs.<group>.*` for the Specs product.
+- Reuse an existing desktop or shared key as it is when the words are the same (`common.cancel`, `common.save`, …). Do not copy a string under a new key.
+- Keys are flat and dotted, with camelCase segments, as in the rest of the file: `cloud.workspaces.createTitle`, not nested objects.
+- Plurals use `_one` and `_other` (`cloud.tasks.count_one`, `cloud.tasks.count_other`); call `t('cloud.tasks.count', { count })`. The lints understand both.
+- Keys used as `aria-label`, `title` or placeholder text follow the same rules: they are user-visible.
+- Every `web.*`, `cloud.*` and Specs-product key must be named as a literal somewhere in the scanned folders (`t('cloud.tasks.empty')`, or `labelKey: 'cloud.tasks.empty'` in a table). A key built at run time (`` t(`cloud.status.${state}`) ``) is listed in `DYNAMIC_KEYS` with the file that builds it; an entry ending in `.*` covers every key below it.
+
+## Text from services
+
+Services (`apps/platform-api`, `apps/cloud-runner`) never send display text for the web app to show. They return a stable error `code` (and parameters) in PLT-01's error shape, and the web app maps it to a key:
+
+- `web.errors.<code>` for the web shell (sign-in, organisations),
+- `cloud.errors.<code>` for cloud workspaces, runners and tasks,
+- `specs.collab.errors.<code>` for the Specs product (not `specs.errors.*`, which would be a new `specs` group outside this layout).
+
+`<code>` is written in camelCase in the key, like every other key segment: the code `quota_exceeded` is shown with `cloud.errors.quotaExceeded`.
+
+Codes are lowercase words joined by `_` (letters, digits, `_` and `-`).
+
+PLT-01's registry `ERROR_CODES` in `packages/platform-client/src/errors.ts` gives each platform-api code its status and its `i18nKey`. An issue that adds a code adds the key there and in `en.json`. Because the registry names every key as a literal, the lints see them, and no `DYNAMIC_KEYS` entry is needed. Code that builds keys from codes at run time instead registers `'<prefix>.errors.*'` in `DYNAMIC_KEYS` with its file.
+
+Tests check that each code has its message with `expectKnownErrorCode(code, prefix)` from `__tests__/helpers.ts`, which returns the key.
+
+Email and other server-rendered text (PLT-12) calls `setupI18n()` in the service and uses keys under the same prefixes, so the lints cover them too.
+
+## Text that becomes HTML
+
+`t()` output is plain text. `setupI18n` keeps `interpolation.escapeValue: false` because React renders the result as text; i18next therefore inserts `{{values}}` without escaping. **Never pass `t()` output to `dangerouslySetInnerHTML`, `innerHTML`, `outerHTML` or `insertAdjacentHTML`.** Code that builds HTML from translations (emails, server-rendered pages) uses `tHtml(t, key, params)` from `@nexgile/shared/i18n/html`, which HTML-escapes every interpolation value (`&`, `<`, `>`, `"`, `'`) and keeps the locale string's own markup. In React, put markup in the component with `<Trans>`.
+
+`bun run lint:i18n:prefixes` reports any non-test file under `apps/web/src`, `apps/platform-api/src` or `packages/app-ui/src` that feeds a `t(` call to one of those HTML sinks.
+
+## Loading the locale in the web app
+
+`setupI18n` stays synchronous and imports `en.json` statically, and the desktop build is unchanged. The web build puts the locale in a chunk of its own with `localeChunk()` from `@nexgile/shared/i18n/vite`:
+
+```ts
+// apps/web/vite.config.ts (WEB-01)
+import { localeChunk } from '@nexgile/shared/i18n/vite'
+const locale = localeChunk()
+export default defineConfig({
+  build: { rollupOptions: { output: { manualChunks: (id) => locale(id) } } },
+})
+```
+
+The build then emits `assets/locale-en-<hash>.js` (about 580 KB, 142 KB gzipped on main at cc05c931), loaded in parallel with the app's script. Its hash changes only when `en.json` changes, so a code change does not make browsers download the locale again, and the locale does not count against the app script's size budget.
+
+**Cache headers (OPS-02):** serve hashed assets (`/assets/*-<hash>.js`, `.css`, fonts) with `Cache-Control: public, max-age=31536000, immutable`, and `index.html` with `Cache-Control: no-cache`, so a deploy is picked up at once while unchanged chunks stay cached.
+
+## Language detection
+
+In a browser (the web app and the desktop renderer) i18next detects the language from `localStorage` (`i18nextLng`) and then `navigator`, with `fallbackLng: 'en'`. While only English exists, every browser language and every saved language of a removed locale resolve to English, and English is saved back (`__tests__/language-detection.test.ts`). Services and the desktop main process have no detector and use English.
+
+## Checks
+
+| Command | Fails when |
+|---|---|
+| `bun run lint:i18n:sorted` | `en.json` is not sorted (`bun run sort-locales` fixes it) |
+| `bun run lint:i18n:parity` | another locale file has different keys (none while the app is English only) |
+| `bun run lint:i18n:coverage` | a literal `t('…')`, `i18n.t('…')` or `i18nKey="…"` names a key that is not in `en.json`; scans the desktop folders and the new products' folders (`apps/web/src`, `apps/platform-api/src`, `apps/cloud-runner/src`, `packages/platform-client/src`, `packages/spec-model/src`, `packages/browser-host/src`, `packages/spec-editor/src`) and lists them, skipping those that do not exist yet |
+| `bun run lint:i18n:prefixes` | a key has no registered owner, a new product uses a desktop `specs` group, a product key is unused, or a translation reaches an HTML sink (see above) |
+
+All four run in `bun run validate:ci`.
+
+**Merge conflicts in `en.json`:** keep both sides' keys, run `bun run sort-locales`, then the lints. When both sides changed the same key, choose its value yourself: a key left twice in the file is reported by `lint:i18n:sorted`, and `sort-locales` keeps only the last one.

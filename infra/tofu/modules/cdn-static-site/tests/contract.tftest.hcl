@@ -1,0 +1,125 @@
+# Contract tests of the cdn-static-site module (OPS-02 M1): no cloud account
+# needed. The default variables are the staging app host.
+
+variables {
+  env            = "staging"
+  bucket         = "web-static"
+  bucket_name    = "nexgile-staging-web-static"
+  host_name      = "app.staging.example.com"
+  certificate_id = "stub-certificate-app.staging.example.com"
+  headers_file   = "apps/web/dist/_headers.json"
+  api_origin_url = "https://api-lb.stub.invalid"
+  tags = {
+    "nexgile:owner"       = "platform"
+    "nexgile:cost-center" = "web"
+  }
+}
+
+run "app_host_routes_api_mcp_and_well_known_to_platform_api_uncached" {
+  command = plan
+
+  assert {
+    condition     = [for r in output.routes : r.path_pattern] == ["/api/*", "/mcp", "/.well-known/*"]
+    error_message = "The app host routes /api/*, /mcp and /.well-known/* to platform-api."
+  }
+  assert {
+    condition     = alltrue([for r in output.routes : r.cache == false && r.origin_url == "https://api-lb.stub.invalid"])
+    error_message = "Routed paths are never cached."
+  }
+  assert {
+    condition     = [for r in output.routes : r.websocket] == [true, false, false]
+    error_message = "WebSocket upgrades are allowed on /api/* (the gateway path)."
+  }
+  assert {
+    condition     = length(output.routes[2].except) == 1 && contains(output.routes[2].except, "/.well-known/security.txt")
+    error_message = "security.txt stays a static file of the web app."
+  }
+  assert {
+    condition     = alltrue([for r in output.routes : length(setsubtract(toset(["Cookie", "Authorization", "Origin", "Idempotency-Key", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest", "Sec-Fetch-User"]), toset(r.forward_headers))) == 0])
+    error_message = "Cookie, Authorization, Origin, Idempotency-Key and Sec-Fetch-* pass unchanged."
+  }
+  assert {
+    condition     = output.default_document == "index.html" && output.fallback_document == "index.html" && output.minimum_tls_version == "1.2"
+    error_message = "The web app falls back to index.html for shell routes; TLS 1.2 or later."
+  }
+  assert {
+    condition     = output.cdn_host_name != "" && output.tags["nexgile:service"] == "web-static"
+    error_message = "Every output of the contract must be present."
+  }
+}
+
+run "frames_host_serves_frame_html_and_nothing_else" {
+  command = plan
+  variables {
+    bucket         = "web-frames"
+    bucket_name    = "nexgile-staging-web-frames"
+    host_name      = "frames.staging.example-frames.com"
+    certificate_id = "stub-certificate-frames"
+    headers_file   = "apps/web/dist-frames/_headers.json"
+    api_origin_url = null
+    frames_only    = true
+  }
+
+  assert {
+    condition     = length(output.routes) == 0 && output.default_document == "frame.html" && output.fallback_document == null
+    error_message = "The frames origin has no routes, serves frame.html and no fallback."
+  }
+}
+
+run "frames_host_with_api_route_is_refused" {
+  command = plan
+  variables {
+    bucket      = "web-frames"
+    frames_only = true
+  }
+  expect_failures = [var.frames_only]
+}
+
+run "frames_bucket_without_frames_only_is_refused" {
+  command = plan
+  variables {
+    bucket         = "web-frames"
+    api_origin_url = null
+  }
+  expect_failures = [var.frames_only]
+}
+
+run "http_api_origin_is_refused" {
+  command = plan
+  variables {
+    api_origin_url = "http://api-lb.stub.invalid"
+  }
+  expect_failures = [var.api_origin_url]
+}
+
+run "route_dropping_the_cookie_header_is_refused" {
+  command = plan
+  variables {
+    path_routes = [{ path_pattern = "/extra/*", origin_url = "https://x.stub.invalid", forward_headers = ["Authorization", "Origin", "Idempotency-Key"] }]
+  }
+  expect_failures = [var.path_routes]
+}
+
+run "tls_1_1_is_refused" {
+  command = plan
+  variables {
+    minimum_tls_version = "1.1"
+  }
+  expect_failures = [var.minimum_tls_version]
+}
+
+run "other_bucket_is_refused" {
+  command = plan
+  variables {
+    bucket = "objects"
+  }
+  expect_failures = [var.bucket]
+}
+
+run "headers_file_is_required" {
+  command = plan
+  variables {
+    headers_file = "apps/web/dist/headers.txt"
+  }
+  expect_failures = [var.headers_file]
+}

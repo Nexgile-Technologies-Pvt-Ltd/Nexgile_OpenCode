@@ -1,0 +1,68 @@
+# infra/tofu
+
+Infrastructure as code for the staging and production environments of Cloud and Specs (OPS-02, #416), written for [OpenTofu](https://opentofu.org) (Mozilla Public License 2.0). The OpenTofu version is pinned in [`versions.tf`](versions.tf) (1.13.10); every module carries the same `required_version`.
+
+Runner hosts, workspace volumes and the runner egress path are OPS-11; deploy pipelines and the nightly drift check are OPS-03; the observability backend is OPS-04; backups are OPS-06.
+
+## Status
+
+| Milestone | What | State |
+|---|---|---|
+| M1 | Module contracts with `tofu test` on stubs, no cloud account | Done |
+| M2 | Provider folders, `envs/ops` and `envs/staging` base (the database role bootstrap below is ready) | Waits on the D2 decision ([ADR 0002](../../docs/adr/0002-runner-hosting.md): cloud provider and region) and Aryan's accounts |
+| M3 | `api-service` and `cdn-static-site` applied on staging | Waits on M2, PLT-01's image and WEB-01's build |
+| M4 | `envs/production`, `ci-access`, budgets, `docs/cloud/infrastructure.md` | Waits on M3 |
+
+## Layout
+
+```
+infra/tofu/
+  versions.tf                 # the pinned OpenTofu version
+  modules/<name>/
+    variables.tf              # contract: inputs, types and validation rules
+    outputs.tf                # contract: outputs, all from local.outputs or contract locals
+    contract.tf               # contract: provider-neutral locals (tags, names, plans, records, routes)
+    versions.tf               # required_version (and, in a provider folder, required_providers)
+    stub.tf                   # placeholder local.outputs, used only by the contract tests
+    tests/contract.tftest.hcl # tofu test on the stub: validation, defaults, outputs
+    <provider>/               # M2: one implementation per cloud provider
+  tests/compose/              # every contract wired as envs/<env> will wire it, with staging and production tfvars
+  envs/staging/  envs/production/  envs/ops/   # M2 and M4
+```
+
+**The composition.** `tests/compose/` wires all eleven contracts the way `envs/<env>/main.tf` will (network into postgres and api-service, kms keys into every encrypted resource, secrets into api-service as `<NAME>_FILE`, the API load balancer into the CDN, certificates into the CDN), with `staging.tfvars` and `production.tfvars` that set the same variables. `tofu test -var-file=<env>.tfvars` there proves the outputs fit the inputs without a cloud account, and M2's environments copy this wiring with provider `source` lines.
+
+**The contract rule.** A module's contract is its `variables.tf`, `outputs.tf` and `contract.tf`. A provider implementation (`modules/<name>/<provider>/`) keeps those three files byte for byte, adds its resources and a `local.outputs` with the same keys as `stub.tf`, and has no `stub.tf`. Environments call the provider folder; switching provider changes only `source` lines. `scripts/__tests__/tofu-modules.test.ts` enforces the copies.
+
+## Modules
+
+| Module | Inputs (OPS-02 step 2) | Outputs | Rules the contract enforces |
+|---|---|---|---|
+| `network` | `env`, `cidr`, `zones` | `network_id`, `private_subnet_ids`, `public_subnet_ids`, `nat_egress_ips`, subnet ranges | Private /16 to /20 range; two to six zones; private and public subnets never overlap |
+| `postgres` | `env`, `engine_version`, `instance_size`, `storage_gb`, `ha`, `pitr_enabled`, `kms_key_id`, `subnet_ids`, `allowed_from` | `endpoint`, `port`, `admin_secret_ref`, `ca_bundle` | PostgreSQL 16 only; point-in-time recovery always on; standby and deletion protection required in production; no public address; never open to `0.0.0.0/0` |
+| `object-storage` | `buckets` (`versioning`, `lifecycle`, `cors`, `kms_key_id`, `public = false`) | `bucket_names`, `bucket_settings`, `endpoint`, `public_endpoint`, `platform_api_identity` | No public bucket; every bucket encrypted; PLT-17 step 10: `objects` versioned with 35 days of old versions and `PUT` only from browsers, `exports` unversioned, 8-day expiry, `PUT` and `GET`; https origins only |
+| `kms` | `purposes` | `key_ids`, `key_aliases` | Keys for `data`, `workspace-secrets` and `backups`; rotation always on |
+| `registry` | `repositories`, `immutable_tags`, `scan_on_push` | `repository_urls` | Immutable tags and scan on push always on; encrypted |
+| `dns-tls` | `zone_name`, `records`, `certificate_names`, `email` | `zone_id`, `name_servers`, `certificate_ids`, `records` | SPF, DKIM and DMARC (`p=quarantine` at first) built from the email provider's values; certificates only inside the zone |
+| `cdn-static-site` | `bucket`, `host_name`, `certificate_id`, `headers_file`, `path_routes` (and `api_origin_url`) | `cdn_host_name`, `routes`, documents, TLS version | `/api/*` (WebSockets), `/mcp` and `/.well-known/*` except `security.txt` go to platform-api, never cached, with `Cookie`, `Authorization`, `Origin`, `Idempotency-Key` and `Sec-Fetch-*` passed; the frames origin serves `frame.html` and nothing else; TLS 1.2 or later |
+| `secrets` | `names` | `secret_refs`, `secret_paths` | Names only, never values; no wildcard reader |
+| `api-service` | `image`, `cpu`, `memory_mb`, `min_instances`, `max_instances`, `health_path`, `env_vars`, `secret_refs`, `lb_idle_timeout_seconds`, `internal_port`, `internal_allowed_subnet_ids` | `public_url`, `internal_address`, `service_identity`, `environment`, `secret_mounts` | Image pinned by digest; two instances in production; secrets only as references (mounted as `<NAME>_FILE`), and a secret-looking name or value in `env_vars` is refused; the internal listener is never open to the internet |
+| `budgets` | `monthly_budget_usd`, `actual_thresholds`, `forecast_thresholds`, `alert_recipients` | `alerts` | The budget is required (no default); alerts at 50, 80 and 100 percent of actual and 100 percent of forecast |
+| `ci-access` | `repository`, `github_environment` | `deploy_role_id`, `oidc_issuer`, `oidc_subject` | GitHub Actions OIDC, no stored keys; the role trusts exactly `repo:<owner>/<name>:environment:<env>`, so a staging job can never get the production role |
+
+Every module also takes `env` and `tags`: `tags` must set `nexgile:owner` and `nexgile:cost-center`, and the module adds `nexgile:env` and `nexgile:service` (OPS-02 step 10).
+
+## Test
+
+```bash
+bun test ./scripts/__tests__/tofu-modules.test.ts        # static checks; plus tofu fmt, validate and test when OpenTofu 1.13.10 is installed
+NEXGILE_TOFU_TESTS=1 bun test ./scripts/__tests__/tofu-modules.test.ts   # same, but a missing tofu fails instead of skipping
+tofu -chdir=infra/tofu/modules/postgres init -backend=false && tofu -chdir=infra/tofu/modules/postgres test
+tofu fmt -check -recursive infra/tofu
+```
+
+## Database roles
+
+Before the first migration in an environment, the engineer applying it runs [`infra/db/bootstrap-roles.sql`](../db/bootstrap-roles.sql) with the `postgres` module's admin credentials, then sets the three passwords from the secret manager with psql's `\password`. The script stops with an error if the managed PostgreSQL does not let its admin user grant `BYPASSRLS`; in that case tell PLT-02's owner before any migration runs. `bun test ./scripts/__tests__/bootstrap-roles.test.ts` checks it, and with `NEXGILE_BOOTSTRAP_ROLES_DB_URL` set to the superuser URL of a disposable PostgreSQL 16 server it also runs it there (first run, re-run, attribute reset, passwords kept, and an admin that may not grant `BYPASSRLS`).
+
+`tofu init` writes a `.terraform/` folder into the module; the Bun test sets `TF_DATA_DIR` to a temporary folder instead, and `.gitignore` here keeps state and working files out of the repository. No secret value is ever an input: secrets are created as empty entries and set by a person in the secret manager.

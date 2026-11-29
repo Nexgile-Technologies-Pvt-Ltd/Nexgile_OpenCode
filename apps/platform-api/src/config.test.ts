@@ -1,0 +1,177 @@
+import { afterAll, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { ConfigError, loadConfig, redactedConfig } from './config.ts'
+
+const dir = mkdtempSync(join(tmpdir(), 'platform-api-config-'))
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+function problems(env: Record<string, string>): string[] {
+  try {
+    loadConfig(env)
+  } catch (err) {
+    expect(err).toBeInstanceOf(ConfigError)
+    return [...(err as ConfigError).problems]
+  }
+  throw new Error('expected loadConfig to fail')
+}
+
+describe('loadConfig defaults', () => {
+  test('development defaults match the documented table', () => {
+    const c = loadConfig({})
+    expect(c.env).toBe('development')
+    expect([...c.roles].sort()).toEqual(['api', 'worker'])
+    expect(c.host).toBe('127.0.0.1')
+    expect(c.port).toBe(8080)
+    expect(c.internalHost).toBe('127.0.0.1')
+    expect(c.internalPort).toBe(8081)
+    expect(c.metricsToken).toBeNull()
+    expect(c.operatorToken).toBeNull()
+    expect(c.publicUrl).toBe('http://localhost:8080')
+    expect(c.publicOrigin).toBe('http://localhost:8080')
+    expect(c.allowedOrigins).toEqual(['http://localhost:8080'])
+    expect(c.trustProxyHops).toBe(0)
+    expect(c.maxBodyBytes).toBe(1048576)
+    expect(c.logLevel).toBe('info')
+    expect(c.logFormat).toBe('json')
+    expect(c.shutdownGraceMs).toBe(25000)
+    expect(c.requestTimeoutMs).toBe(30000)
+    expect(c.otelServiceName).toBe('nexgile-platform-api')
+    expect(c.version).toBe('dev')
+    expect(c.validateResponses).toBe(true)
+  })
+
+  test('empty values count as unset', () => {
+    const c = loadConfig({ PLATFORM_METRICS_TOKEN: '', PLATFORM_PORT: '' })
+    expect(c.metricsToken).toBeNull()
+    expect(c.port).toBe(8080)
+  })
+
+  test('the local stack values parse', () => {
+    const c = loadConfig({ PLATFORM_PORT: '4100', PLATFORM_INTERNAL_PORT: '4101', PLATFORM_PUBLIC_URL: 'http://localhost:5180' })
+    expect(c.port).toBe(4100)
+    expect(c.internalPort).toBe(4101)
+    expect(c.publicOrigin).toBe('http://localhost:5180')
+  })
+
+  test('roles can be one or both; validate responses is off in production unless asked', () => {
+    expect([...loadConfig({ PLATFORM_ROLE: 'worker' }).roles]).toEqual(['worker'])
+    expect([...loadConfig({ PLATFORM_ROLE: ' api ' }).roles]).toEqual(['api'])
+    const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }
+    expect(loadConfig(prod).validateResponses).toBe(false)
+    expect(loadConfig({ ...prod, PLATFORM_VALIDATE_RESPONSES: '1' }).validateResponses).toBe(true)
+  })
+})
+
+describe('loadConfig refusals', () => {
+  test('an unknown PLATFORM_ variable stops startup naming it', () => {
+    const p = problems({ PLATFORM_FOO: '1' })
+    expect(p.join('\n')).toContain('PLATFORM_FOO')
+  })
+
+  test('several problems are reported together', () => {
+    const p = problems({ PLATFORM_FOO: '1', PLATFORM_PORTT: '1' })
+    expect(p.some((x) => x.includes('PLATFORM_FOO'))).toBe(true)
+    expect(p.some((x) => x.includes('PLATFORM_PORTT'))).toBe(true)
+  })
+
+  test('production refuses a non-https public URL', () => {
+    const p = problems({ NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'http://example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) })
+    expect(p.join('\n')).toContain('PLATFORM_PUBLIC_URL')
+  })
+
+  test('production refuses * and non-https allowed origins, and pretty logs', () => {
+    const base = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }
+    expect(problems({ ...base, PLATFORM_ALLOWED_ORIGINS: '*' }).join('\n')).toContain('"*"')
+    expect(problems({ ...base, PLATFORM_ALLOWED_ORIGINS: 'http://app.example.com' }).join('\n')).toContain('must be https')
+    expect(problems({ ...base, PLATFORM_LOG_FORMAT: 'pretty' }).join('\n')).toContain('pretty')
+  })
+
+  test('staging and production need a metrics token', () => {
+    expect(problems({ NEXGILE_ENV: 'staging' }).join('\n')).toContain('PLATFORM_METRICS_TOKEN')
+    expect(problems({ NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://a.example.com' }).join('\n')).toContain('PLATFORM_METRICS_TOKEN')
+    expect(() => loadConfig({ NEXGILE_ENV: 'staging', PLATFORM_METRICS_TOKEN: 's'.repeat(16) })).not.toThrow()
+  })
+
+  test('short tokens are refused in staging and production', () => {
+    const p = problems({ NEXGILE_ENV: 'staging', PLATFORM_METRICS_TOKEN: 'short', PLATFORM_OPERATOR_TOKEN: 'x' })
+    expect(p.some((x) => x.startsWith('PLATFORM_METRICS_TOKEN') && x.includes('16'))).toBe(true)
+    expect(p.some((x) => x.startsWith('PLATFORM_OPERATOR_TOKEN'))).toBe(true)
+    expect(p.join('\n')).not.toContain('short')
+  })
+
+  test('bad values name the variable', () => {
+    expect(problems({ PLATFORM_PORT: '80a' }).join('\n')).toContain('PLATFORM_PORT')
+    expect(problems({ PLATFORM_PORT: '70000' }).join('\n')).toContain('PLATFORM_PORT')
+    expect(problems({ PLATFORM_PORT: '-1' }).join('\n')).toContain('PLATFORM_PORT')
+    expect(problems({ NEXGILE_ENV: 'prod' }).join('\n')).toContain('NEXGILE_ENV')
+    expect(problems({ PLATFORM_ROLE: 'api,cron' }).join('\n')).toContain('cron')
+    expect(problems({ PLATFORM_ROLE: ',' }).join('\n')).toContain('PLATFORM_ROLE')
+    expect(problems({ PLATFORM_LOG_LEVEL: 'verbose' }).join('\n')).toContain('PLATFORM_LOG_LEVEL')
+    expect(problems({ PLATFORM_PUBLIC_URL: 'not a url' }).join('\n')).toContain('PLATFORM_PUBLIC_URL')
+    expect(problems({ PLATFORM_PUBLIC_URL: 'ftp://x.example' }).join('\n')).toContain('PLATFORM_PUBLIC_URL')
+    expect(problems({ PLATFORM_PUBLIC_URL: 'https://u:p@x.example' }).join('\n')).toContain('user name')
+    expect(problems({ PLATFORM_ALLOWED_ORIGINS: 'https://a.example/path' }).join('\n')).toContain('PLATFORM_ALLOWED_ORIGINS')
+    expect(problems({ PLATFORM_TRUST_PROXY_HOPS: '11' }).join('\n')).toContain('PLATFORM_TRUST_PROXY_HOPS')
+    expect(problems({ NEXGILE_VERSION: 'a b' }).join('\n')).toContain('NEXGILE_VERSION')
+    expect(problems({ PLATFORM_VALIDATE_RESPONSES: 'maybe' }).join('\n')).toContain('PLATFORM_VALIDATE_RESPONSES')
+  })
+
+  test('allowed origins are exact, de-duplicated, and always include the public origin', () => {
+    const c = loadConfig({ PLATFORM_ALLOWED_ORIGINS: 'http://localhost:5180, http://localhost:5180,http://LOCALHOST:5181' })
+    expect(c.allowedOrigins).toEqual(['http://localhost:8080', 'http://localhost:5180', 'http://localhost:5181'])
+  })
+})
+
+describe('secrets from files', () => {
+  test('PLATFORM_METRICS_TOKEN_FILE behaves as PLATFORM_METRICS_TOKEN with one trailing newline removed', () => {
+    const path = join(dir, 'metrics')
+    writeFileSync(path, 'file-token\n')
+    expect(loadConfig({ PLATFORM_METRICS_TOKEN_FILE: path }).metricsToken).toBe('file-token')
+    writeFileSync(path, 'crlf-token\r\n')
+    expect(loadConfig({ PLATFORM_METRICS_TOKEN_FILE: path }).metricsToken).toBe('crlf-token')
+    writeFileSync(path, 'two-lines\n\n')
+    expect(loadConfig({ PLATFORM_METRICS_TOKEN_FILE: path }).metricsToken).toBe('two-lines\n')
+  })
+
+  test('a file path with spaces and non-ASCII characters works', () => {
+    const path = join(dir, 'op token é.txt')
+    writeFileSync(path, 'operator-secret')
+    expect(loadConfig({ PLATFORM_OPERATOR_TOKEN_FILE: path }).operatorToken).toBe('operator-secret')
+  })
+
+  test('a missing file names the variable and never the content', () => {
+    const p = problems({ PLATFORM_METRICS_TOKEN_FILE: join(dir, 'missing') })
+    expect(p.join('\n')).toContain('PLATFORM_METRICS_TOKEN_FILE')
+    expect(p.join('\n')).toContain('ENOENT')
+  })
+
+  test('an empty file, or both the value and the file, are refused', () => {
+    const path = join(dir, 'empty')
+    writeFileSync(path, '\n')
+    expect(problems({ PLATFORM_METRICS_TOKEN_FILE: path }).join('\n')).toContain('empty')
+    const full = join(dir, 'full')
+    writeFileSync(full, 'secret-content-xyz')
+    const p = problems({ PLATFORM_METRICS_TOKEN_FILE: full, PLATFORM_METRICS_TOKEN: 'inline' })
+    expect(p.join('\n')).toContain('both set')
+    expect(p.join('\n')).not.toContain('secret-content-xyz')
+  })
+
+  test('a file token satisfies the staging requirement', () => {
+    const path = join(dir, 'staging')
+    writeFileSync(path, 's'.repeat(20))
+    expect(loadConfig({ NEXGILE_ENV: 'staging', PLATFORM_METRICS_TOKEN_FILE: path }).metricsToken).toBe('s'.repeat(20))
+  })
+})
+
+describe('redactedConfig', () => {
+  test('never contains the secrets', () => {
+    const c = loadConfig({ PLATFORM_METRICS_TOKEN: 'metrics-secret-value', PLATFORM_OPERATOR_TOKEN: 'operator-secret-value' })
+    const text = JSON.stringify(redactedConfig(c))
+    expect(text).not.toContain('metrics-secret-value')
+    expect(text).not.toContain('operator-secret-value')
+    expect(redactedConfig(c).metrics_protected).toBe(true)
+    expect(redactedConfig(c).operator_routes_enabled).toBe(true)
+  })
+})

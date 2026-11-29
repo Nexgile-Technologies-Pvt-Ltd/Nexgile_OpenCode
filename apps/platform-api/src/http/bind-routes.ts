@@ -1,0 +1,592 @@
+/**
+ * The route binder: binds the route table (packages/platform-client) to handlers, with every check in one place.
+ *
+ * Startup stops, naming the route, when a route has no handler, an unsafe method has `audit: null`, a public route
+ * has no reason, a route has no rate limit (or an `exempt` one outside `health.*`), a `runner` or `operator` route is
+ * bound to the public listener, or the table is inconsistent (duplicate ids, paths, or path parameters without a
+ * schema). Each route is logged once at startup with its reasons (`route_bound`).
+ *
+ * Per-request order (after the app-wide request id, client IP and security headers): body limit → content type →
+ * Origin → authenticate → CSRF → rate limit → request timeout → handler (principal check, input validation,
+ * authorization, the handler, response check, audit).
+ */
+import {
+  UNSAFE_METHODS,
+  isNonJsonResponse,
+  pathParamNames,
+  responseKind,
+  type AnyRouteDef,
+  type IsAnyRoute,
+  type HttpMethod,
+  type RouteBody,
+  type RouteParams,
+  type RouteQuery,
+  type RouteTable,
+  type ValidationIssue,
+} from '@nexgile/platform-client'
+import type { Context, Hono } from 'hono'
+import { timeout } from 'hono/timeout'
+import type { z } from 'zod'
+import { AUDIT_ACTION_PATTERN, type AuditAction, type AuditEvent } from '../audit.ts'
+import type { PlatformConfig } from '../config.ts'
+import type { AppEnv, RequestContext } from './context.ts'
+import type { AppDeps } from './deps.ts'
+import { ApiError } from './errors.ts'
+import { authenticateMiddleware, principalSatisfies } from './middleware/authenticate.ts'
+import { bodyLimitMiddleware, cappedBodyStream, readBodyCapped, routeBodyLimit } from './middleware/body-limit.ts'
+import { contentTypeMiddleware, mediaType } from './middleware/content-type.ts'
+import { csrfMiddleware } from './middleware/csrf.ts'
+import { originMiddleware } from './middleware/origin.ts'
+import { RATE_LIMIT_KEYS, rateLimitMiddleware, type RateLimitRule } from './middleware/rate-limit.ts'
+
+export type { RateLimitRule } from './middleware/rate-limit.ts'
+
+export type Listener = 'public' | 'internal'
+
+export type AuthzDecision = 'allow' | 'deny' | 'not_found'
+
+/** Until PLT-04 provides `authorize()`, an authorization rule is a function of the request and its input. */
+export type AuthzRule<Route extends AnyRouteDef = AnyRouteDef> = (ctx: RequestContext, input: RouteInput<Route>) => Promise<AuthzDecision>
+
+export interface RouteInput<Route extends AnyRouteDef = AnyRouteDef> {
+  params: RouteParams<Route>
+  query: RouteQuery<Route>
+  body: RouteBody<Route>
+  /** Webhook routes: the body exactly as received (for signature checks). */
+  rawBody: Uint8Array | undefined
+  /** `rawBody` routes: the unread body, cut off with 413 past the route's size limit. */
+  bodyStream: ReadableStream<Uint8Array> | undefined
+}
+
+/** A JSON answer with a status other than the route's default (for example /readyz answering 503). */
+export class WithStatus<T> {
+  constructor(
+    readonly status: number,
+    readonly body: T,
+  ) {}
+}
+
+export interface RedirectOutput {
+  location: string
+}
+
+export interface StreamOutput {
+  body: ReadableStream<Uint8Array> | Uint8Array | string
+  /** One of the route's `contentTypes`. */
+  contentType: string
+  /** Suggested file name for a download (sent as Content-Disposition: attachment). */
+  fileName?: string
+}
+
+export interface SseOutput {
+  body: ReadableStream<Uint8Array | string>
+}
+
+export interface HtmlOutput {
+  html: string
+}
+
+type JsonOutput<Route> = Route extends { response: infer S extends z.ZodType } ? z.input<S> | WithStatus<z.input<S>> : never
+
+export type RouteOutput<Route extends AnyRouteDef = AnyRouteDef> = IsAnyRoute<Route> extends true
+  ? unknown
+  : Route extends { response: { kind: 'redirect' } }
+  ? RedirectOutput
+  : Route extends { response: { kind: 'stream' } }
+    ? StreamOutput
+    : Route extends { response: { kind: 'sse' } }
+      ? SseOutput
+      : Route extends { response: { kind: 'html' } }
+        ? HtmlOutput
+        : Route extends { response: { kind: 'websocket' } }
+          ? never
+          : JsonOutput<Route>
+
+export interface HandlerDef<Route extends AnyRouteDef = AnyRouteDef> {
+  /** Who may call it; `{ public: reason }` only for `auth: 'public'` routes. */
+  authz: AuthzRule<Route> | { public: string }
+  /** Every route sets its own limit; `{ exempt: reason }` only for `health.*` routes. */
+  rateLimit: RateLimitRule | readonly RateLimitRule[] | { exempt: string }
+  /** The audit action; `{ none: reason }` for an unsafe route that changes nothing; `null` only for GET. */
+  audit: AuditAction | { none: string } | null
+  handle(ctx: RequestContext, input: RouteInput<Route>): Promise<RouteOutput<Route>>
+  /** Extra origins a redirect route may send people to (an identity provider, GitHub, a checkout page). */
+  redirectOrigins?: (config: PlatformConfig) => string[]
+}
+
+/** One handler for every route of the table, except WebSocket routes (bound through `registerWebSocketRoute`). */
+export type Handlers<T extends RouteTable> = {
+  [K in keyof T as T[K] extends { response: { kind: 'websocket' } } ? never : K]: HandlerDef<T[K]>
+}
+
+type AnyHandlerDef = HandlerDef<any>
+
+export class RouteBindingError extends Error {
+  constructor(
+    readonly routeId: string,
+    message: string,
+  ) {
+    super(`Route "${routeId}": ${message}`)
+    this.name = 'RouteBindingError'
+  }
+}
+
+/** A route as bound, for 405 answers, CORS preflight and the startup log. */
+export interface BoundRoute {
+  id: string
+  method: HttpMethod
+  path: string
+  pattern: RegExp
+}
+
+export interface BindOptions {
+  listener: Listener
+  deps: AppDeps
+}
+
+const ROUTE_ID = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9_]*)+$/
+const PATH = /^\/(?:[A-Za-z0-9._~-]+|:[a-zA-Z][a-zA-Z0-9]*)(?:\/(?:[A-Za-z0-9._~-]+|:[a-zA-Z][a-zA-Z0-9]*))*$|^\/$/
+const MAX_REASON = 300
+
+function isReason(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0 && value.length <= MAX_REASON
+}
+
+/** The listener a route belongs to: `runner` and `operator` routes are internal only. */
+export function listenerOf(route: AnyRouteDef): Listener {
+  return route.auth === 'runner' || route.auth === 'operator' ? 'internal' : 'public'
+}
+
+/** Split a table into the routes of each listener. */
+export function splitByListener<T extends RouteTable>(routes: T): Record<Listener, RouteTable> {
+  const out: Record<Listener, Record<string, AnyRouteDef>> = { public: {}, internal: {} }
+  for (const [id, route] of Object.entries(routes)) out[listenerOf(route)][id] = route
+  return out
+}
+
+/** `/api/v1/orgs/:orgId` → a RegExp matching the same paths as Hono (strict trailing slash). */
+export function pathPattern(path: string): RegExp {
+  const source = path
+    .split('/')
+    .map((segment) => (segment.startsWith(':') ? '[^/]+' : segment.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+    .join('/')
+  return new RegExp(`^${source}$`)
+}
+
+function rulesOf(routeId: string, rateLimit: AnyHandlerDef['rateLimit']): RateLimitRule[] {
+  if (rateLimit === undefined || rateLimit === null) throw new RouteBindingError(routeId, 'has no rateLimit; every route sets its own')
+  if (typeof rateLimit === 'object' && 'exempt' in rateLimit) {
+    if (!routeId.startsWith('health.')) {
+      throw new RouteBindingError(routeId, 'rateLimit { exempt } is allowed only on routes whose id starts with "health."')
+    }
+    if (!isReason(rateLimit.exempt)) throw new RouteBindingError(routeId, 'rateLimit { exempt } needs a reason')
+    return []
+  }
+  const rules = (Array.isArray(rateLimit) ? rateLimit : [rateLimit]) as RateLimitRule[]
+  if (rules.length === 0) throw new RouteBindingError(routeId, 'has an empty rateLimit list')
+  for (const rule of rules) {
+    if (!RATE_LIMIT_KEYS.includes(rule.key)) throw new RouteBindingError(routeId, `rate limit key "${String(rule.key)}" is unknown`)
+    if (!Number.isInteger(rule.limit) || rule.limit < 1) throw new RouteBindingError(routeId, 'rate limit "limit" must be a whole number of at least 1')
+    if (!Number.isInteger(rule.windowSeconds) || rule.windowSeconds < 1 || rule.windowSeconds > 86_400) {
+      throw new RouteBindingError(routeId, 'rate limit "windowSeconds" must be a whole number from 1 to 86400')
+    }
+  }
+  return rules
+}
+
+/** Check one route and its handler. Returns its rate-limit rules. */
+export function validateRoute(id: string, route: AnyRouteDef, handler: AnyHandlerDef | undefined, listener: Listener): RateLimitRule[] {
+  if (route.id !== id) throw new RouteBindingError(id, `is listed under a different id ("${route.id}")`)
+  if (!ROUTE_ID.test(id)) throw new RouteBindingError(id, 'id must look like "area.action" (lower camel case segments)')
+  if (!PATH.test(route.path)) throw new RouteBindingError(id, `path "${route.path}" is not a valid route path`)
+  if (listenerOf(route) !== listener) {
+    throw new RouteBindingError(
+      id,
+      listener === 'public'
+        ? `is a "${route.auth}" route and cannot be bound to the public listener (internal listener only)`
+        : 'is not a runner or operator route and cannot be bound to the internal listener',
+    )
+  }
+  if (route.auth === 'runner' && !route.path.startsWith('/internal/v1/runner/')) {
+    throw new RouteBindingError(id, 'runner routes live under /internal/v1/runner/')
+  }
+  if (route.auth === 'operator' && !route.path.startsWith('/internal/v1/ops/')) {
+    throw new RouteBindingError(id, 'operator routes live under /internal/v1/ops/')
+  }
+  if (listener === 'public' && route.path.startsWith('/internal/')) throw new RouteBindingError(id, 'public routes cannot live under /internal/')
+  if (pathParamNames(route.path).length > 0 && !route.params) throw new RouteBindingError(id, 'has path parameters but no params schema')
+  if (route.method === 'GET' && (route.body || route.rawBody)) throw new RouteBindingError(id, 'a GET route cannot take a body')
+  if (route.body && route.rawBody) throw new RouteBindingError(id, 'a rawBody route cannot also have a body schema')
+  if (route.rawBody) {
+    if (route.rawBody.contentTypes.length === 0) throw new RouteBindingError(id, 'rawBody needs at least one content type')
+    if (!Number.isInteger(route.rawBody.timeoutSeconds) || route.rawBody.timeoutSeconds < 1 || route.rawBody.timeoutSeconds > 3600) {
+      throw new RouteBindingError(id, 'rawBody.timeoutSeconds must be a whole number from 1 to 3600')
+    }
+  }
+  if (route.maxBodyBytes !== undefined && (!Number.isInteger(route.maxBodyBytes) || route.maxBodyBytes < 1)) {
+    throw new RouteBindingError(id, 'maxBodyBytes must be a whole number of at least 1')
+  }
+  const kind = responseKind(route)
+  if (kind === 'stream' && isNonJsonResponse(route.response) && route.response.kind === 'stream' && route.response.contentTypes.length === 0) {
+    throw new RouteBindingError(id, 'a stream route needs at least one content type')
+  }
+  if (kind === 'websocket') return []
+
+  if (!handler) throw new RouteBindingError(id, 'has no handler')
+  if (typeof handler.handle !== 'function') throw new RouteBindingError(id, 'handler has no handle() function')
+
+  // Authorization
+  if (route.auth === 'public') {
+    if (!(typeof handler.authz === 'object' && handler.authz !== null && 'public' in handler.authz && isReason(handler.authz.public))) {
+      throw new RouteBindingError(id, 'is public; give authz { public: "<reason>" }')
+    }
+  } else if (typeof handler.authz !== 'function') {
+    throw new RouteBindingError(id, `is a "${route.auth}" route; give an authorization rule function, not { public }`)
+  }
+
+  // Audit
+  const unsafe = UNSAFE_METHODS.includes(route.method)
+  if (handler.audit === undefined) throw new RouteBindingError(id, 'has no audit setting')
+  if (handler.audit === null) {
+    if (unsafe) throw new RouteBindingError(id, `is a ${route.method} route; give an audit action or audit { none: "<reason>" }, not null`)
+  } else if (typeof handler.audit === 'object') {
+    if (!isReason(handler.audit.none)) throw new RouteBindingError(id, 'audit { none } needs a reason')
+  } else if (!AUDIT_ACTION_PATTERN.test(handler.audit)) {
+    throw new RouteBindingError(id, `audit action "${handler.audit}" must look like "area.verb"`)
+  }
+
+  return rulesOf(id, handler.rateLimit)
+}
+
+function issuesToDetails(location: string, error: z.ZodError): ValidationIssue[] {
+  const out: ValidationIssue[] = []
+  for (const issue of error.issues) {
+    const base = [location, ...issue.path.map((p) => String(p))]
+    if (issue.code === 'unrecognized_keys') {
+      for (const key of issue.keys) out.push({ path: [...base, key].join('.'), message: `Unknown field "${key.slice(0, 64)}".` })
+    } else {
+      out.push({ path: base.join('.'), message: issue.message })
+    }
+    if (out.length >= 50) break
+  }
+  return out.slice(0, 50)
+}
+
+function validate<T>(schema: z.ZodType<T> | undefined, value: unknown, location: string): T {
+  if (!schema) return undefined as T
+  const result = schema.safeParse(value)
+  if (!result.success) {
+    throw new ApiError('validation_failed', undefined, { details: issuesToDetails(location, result.error) })
+  }
+  return result.data
+}
+
+function queryObject(url: string): Record<string, string | string[]> {
+  const params = new URL(url).searchParams
+  const out: Record<string, string | string[]> = {}
+  for (const key of new Set(params.keys())) {
+    const all = params.getAll(key)
+    out[key] = all.length === 1 ? (all[0] as string) : all
+  }
+  return out
+}
+
+const utf8 = new TextDecoder('utf-8', { fatal: true })
+
+function parseJson(bytes: Uint8Array): unknown {
+  if (bytes.byteLength === 0) return undefined
+  let text: string
+  try {
+    text = utf8.decode(bytes)
+  } catch {
+    throw new ApiError('bad_request', 'The request body is not valid UTF-8.')
+  }
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new ApiError('bad_request', 'The request body is not valid JSON.')
+  }
+}
+
+async function readInput(c: Context<AppEnv>, route: AnyRouteDef, limit: number): Promise<RouteInput> {
+  const params = validate(route.params, route.params ? c.req.param() : undefined, 'params')
+  const query = validate(route.query, route.query ? queryObject(c.req.url) : undefined, 'query')
+  let body: unknown
+  let rawBody: Uint8Array | undefined
+  let bodyStream: ReadableStream<Uint8Array> | undefined
+  if (route.rawBody) {
+    bodyStream = cappedBodyStream(c.req.raw.body, limit)
+  } else if (route.auth === 'webhook') {
+    rawBody = await readBodyCapped(c.req.raw, limit)
+    if (route.body) {
+      const json = mediaType(c.req.header('content-type')) === 'application/json' ? parseJson(rawBody) : undefined
+      body = validate(route.body, json, 'body')
+    }
+  } else if (route.body) {
+    body = validate(route.body, parseJson(await readBodyCapped(c.req.raw, limit)), 'body')
+  }
+  return { params, query, body, rawBody, bodyStream } as RouteInput
+}
+
+/** Check a redirect target: a local path (one leading slash) or an https URL on an allowed origin. */
+export function isAllowedRedirect(location: unknown, allowedOrigins: ReadonlySet<string>, env: PlatformConfig['env']): boolean {
+  if (typeof location !== 'string' || location.length === 0 || location.length > 4096) return false
+  // Control characters and backslashes: browsers strip or rewrite them, which can turn "/\x" into "//x".
+  if (/[\u0000-\u001f\u007f\\]/.test(location)) return false
+  if (location.startsWith('/')) return !location.startsWith('//')
+  let url: URL
+  try {
+    url = new URL(location)
+  } catch {
+    return false
+  }
+  const httpAllowed = env === 'development' || env === 'test'
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && httpAllowed)) return false
+  if (url.username || url.password) return false
+  return allowedOrigins.has(url.origin)
+}
+
+function redirectOriginSet(config: PlatformConfig, id: string, handler: AnyHandlerDef): Set<string> {
+  const set = new Set<string>([config.publicOrigin, ...config.allowedOrigins])
+  for (const value of handler.redirectOrigins?.(config) ?? []) {
+    try {
+      const origin = new URL(value).origin
+      if (origin === 'null') throw new Error('opaque')
+      set.add(origin)
+    } catch {
+      throw new RouteBindingError(id, `redirectOrigins entry "${value}" is not an origin`)
+    }
+  }
+  return set
+}
+
+const HTML_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'"
+
+function mergeHeaders(target: Headers, extra: Headers): void {
+  extra.forEach((value, name) => {
+    if (name.toLowerCase() === 'set-cookie') target.append(name, value)
+    else target.set(name, value)
+  })
+}
+
+function buildResponse(
+  route: AnyRouteDef,
+  handler: AnyHandlerDef,
+  out: unknown,
+  ctx: RequestContext,
+  config: PlatformConfig,
+  redirectOrigins: ReadonlySet<string>,
+): Response {
+  const headers = new Headers()
+  mergeHeaders(headers, ctx.responseHeaders)
+  const kind = responseKind(route)
+  switch (kind) {
+    case 'redirect': {
+      const location = (out as RedirectOutput | undefined)?.location
+      if (!isAllowedRedirect(location, redirectOrigins, config.env)) {
+        ctx.log.error('Redirect target refused', { event: 'redirect_blocked', route: route.id })
+        throw new ApiError('internal')
+      }
+      headers.set('Location', location as string)
+      return new Response(null, { status: route.status ?? 302, headers })
+    }
+    case 'stream': {
+      const o = out as StreamOutput
+      const allowed = isNonJsonResponse(route.response) && route.response.kind === 'stream' ? route.response.contentTypes : []
+      if (!o || !allowed.map((t) => t.toLowerCase()).includes(mediaType(o.contentType))) {
+        ctx.log.error('Stream content type not declared by the route', { event: 'response_invalid', route: route.id })
+        throw new ApiError('internal')
+      }
+      headers.set('Content-Type', o.contentType)
+      if (o.fileName) headers.set('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(o.fileName)}`)
+      return new Response(o.body, { status: route.status ?? 200, headers })
+    }
+    case 'sse': {
+      const o = out as SseOutput
+      headers.set('Content-Type', 'text/event-stream; charset=utf-8')
+      headers.set('Cache-Control', 'no-store')
+      headers.set('X-Accel-Buffering', 'no')
+      return new Response(o.body as ReadableStream, { status: 200, headers })
+    }
+    case 'html': {
+      headers.set('Content-Type', 'text/html; charset=utf-8')
+      headers.set('Content-Security-Policy', HTML_CSP)
+      return new Response((out as HtmlOutput).html, { status: route.status ?? 200, headers })
+    }
+    default: {
+      const value = out instanceof WithStatus ? out.body : out
+      const status = out instanceof WithStatus ? out.status : (route.status ?? 200)
+      if (config.validateResponses && status !== 204) {
+        const result = (route.response as z.ZodType).safeParse(value)
+        if (!result.success) {
+          ctx.log.error('Response does not match the route schema', {
+            event: 'response_invalid',
+            route: route.id,
+            reason: result.error.issues
+              .slice(0, 10)
+              .map((i) => `${i.path.join('.') || '(root)'}: ${i.code}`)
+              .join('; '),
+          })
+          throw new ApiError('internal')
+        }
+      }
+      if (status === 204) return new Response(null, { status, headers })
+      let json: string
+      try {
+        json = JSON.stringify(value)
+      } catch (err) {
+        ctx.log.error('Response is not serialisable', { event: 'response_invalid', route: route.id, err })
+        throw new ApiError('internal')
+      }
+      headers.set('Content-Type', 'application/json; charset=utf-8')
+      return new Response(json, { status, headers })
+    }
+  }
+}
+
+async function recordAudit(deps: AppDeps, event: AuditEvent, ctx: RequestContext): Promise<void> {
+  try {
+    await deps.audit.record(event)
+  } catch (err) {
+    ctx.log.error('Audit event could not be written', { event: 'audit_failed', route: event.routeId, err })
+  }
+}
+
+function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps, redirectOrigins: ReadonlySet<string>) {
+  const { config } = deps
+  const limit = routeBodyLimit(route, config)
+  const action = typeof handler.audit === 'string' ? handler.audit : null
+  return async (c: Context<AppEnv>): Promise<Response> => {
+    const ctx: RequestContext = {
+      requestId: c.get('requestId'),
+      clientIp: c.get('clientIp'),
+      principal: c.get('principal'),
+      route,
+      config,
+      log: c.get('log'),
+      signal: c.get('signal'),
+      headers: c.req.raw.headers,
+      responseHeaders: c.get('responseHeaders'),
+      traceId: c.get('traceId'),
+      spanId: c.get('spanId'),
+      audit: {},
+    }
+    if (!principalSatisfies(route.auth, ctx.principal)) {
+      throw new ApiError('unauthenticated', undefined, { headers: route.auth === 'public' ? {} : { 'WWW-Authenticate': 'Bearer' } })
+    }
+    const input = await readInput(c, route, limit)
+    const audit = (outcome: AuditEvent['outcome'], status: number) =>
+      action
+        ? recordAudit(
+            deps,
+            {
+              action,
+              outcome,
+              status,
+              routeId: route.id,
+              requestId: ctx.requestId,
+              principal: ctx.principal,
+              clientIp: ctx.clientIp,
+              target: ctx.audit.target,
+              details: ctx.audit.details,
+            },
+            ctx,
+          )
+        : Promise.resolve()
+
+    if (typeof handler.authz === 'function') {
+      const decision = await handler.authz(ctx, input)
+      if (decision === 'not_found') throw new ApiError('not_found')
+      if (decision !== 'allow') {
+        await audit('denied', 403)
+        throw new ApiError('forbidden')
+      }
+    }
+
+    let out: unknown
+    try {
+      out = await handler.handle(ctx, input)
+    } catch (err) {
+      await audit('failure', err instanceof ApiError ? err.status : 500)
+      throw err
+    }
+    await audit('success', route.status ?? 200)
+    return buildResponse(route, handler, out, ctx, config, redirectOrigins)
+  }
+}
+
+/**
+ * Bind every route of `routes` to `app`. Throws `RouteBindingError` (naming the route) on the first problem.
+ * Returns the routes as bound.
+ */
+export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Record<string, AnyHandlerDef | undefined>, options: BindOptions): BoundRoute[] {
+  const { deps, listener } = options
+  const { config, logger } = deps
+  const bound: BoundRoute[] = []
+  const seen = new Set<string>()
+
+  for (const id of Object.keys(handlers)) {
+    if (!(id in routes)) throw new RouteBindingError(id, 'has a handler but is not in the route table')
+  }
+
+  const plan: Array<{ id: string; route: AnyRouteDef; handler: AnyHandlerDef; rules: RateLimitRule[] }> = []
+  for (const [id, route] of Object.entries(routes)) {
+    const handler = handlers[id]
+    const rules = validateRoute(id, route, handler, listener)
+    const key = `${route.method} ${route.path.replace(/:[^/]+/g, ':')}`
+    if (seen.has(key)) throw new RouteBindingError(id, `${route.method} ${route.path} is already bound by another route`)
+    seen.add(key)
+    if (responseKind(route) === 'websocket') continue
+    plan.push({ id, route, handler: handler as AnyHandlerDef, rules })
+  }
+
+  for (const { id, route, handler, rules } of plan) {
+    const reasons: Record<string, unknown> = {}
+    if (typeof handler.authz === 'object') reasons.authz = `public: ${handler.authz.public}`
+    if (typeof handler.rateLimit === 'object' && 'exempt' in handler.rateLimit) reasons.rate_limit = `exempt: ${handler.rateLimit.exempt}`
+    if (handler.audit && typeof handler.audit === 'object') reasons.audit = `none: ${handler.audit.none}`
+
+    if (route.auth === 'operator' && !config.operatorToken) {
+      logger.info(`Route ${id} not bound`, { event: 'route_bound', route: id, method: route.method, path: route.path, listener, reason: 'PLATFORM_OPERATOR_TOKEN is not set' })
+      continue
+    }
+    if (responseKind(route) === 'html' && (config.env === 'staging' || config.env === 'production')) {
+      logger.info(`Route ${id} not bound`, { event: 'route_bound', route: id, method: route.method, path: route.path, listener, reason: 'development-only page' })
+      continue
+    }
+
+    const redirectOrigins = responseKind(route) === 'redirect' ? redirectOriginSet(config, id, handler) : new Set<string>()
+    const limit = routeBodyLimit(route, config)
+    const timeoutMs = route.rawBody ? route.rawBody.timeoutSeconds * 1000 : config.requestTimeoutMs
+
+    app.on(
+      route.method,
+      route.path,
+      async (c, next) => {
+        c.set('route', route)
+        c.set('routeId', id)
+        c.set('log', c.get('log').child({ route: id }))
+        const abort = new AbortController()
+        c.set('abort', abort)
+        c.set('signal', AbortSignal.any([abort.signal, c.req.raw.signal]))
+        c.set('responseHeaders', new Headers())
+        await next()
+      },
+      bodyLimitMiddleware(limit),
+      contentTypeMiddleware(route),
+      originMiddleware(route, config),
+      authenticateMiddleware(route, config, deps.authenticator),
+      csrfMiddleware(route, deps.csrfVerifier),
+      rateLimitMiddleware(route, rules, deps.rateLimitStore, deps.metrics.rateLimitRefusals),
+      timeout(timeoutMs, (c) => {
+        c.get('abort').abort(new Error('request timeout'))
+        c.get('log').warn('Request timed out', { event: 'request_timeout', route: id, timeout_ms: timeoutMs })
+        return new ApiError('unavailable', 'The request took too long.')
+      }),
+      handlerStage(route, handler, deps, redirectOrigins),
+    )
+    bound.push({ id, method: route.method, path: route.path, pattern: pathPattern(route.path) })
+    logger.info(`Route ${id} bound`, { event: 'route_bound', route: id, method: route.method, path: route.path, listener, auth: route.auth, ...reasons })
+  }
+  return bound
+}

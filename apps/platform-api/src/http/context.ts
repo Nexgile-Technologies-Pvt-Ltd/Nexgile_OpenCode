@@ -1,0 +1,73 @@
+/**
+ * The request context every handler gets, and the Hono environment of the platform-api apps.
+ */
+import type { AnyRouteDef } from '@nexgile/platform-client'
+import type { PlatformConfig } from '../config.ts'
+import type { Logger } from '../observability/logger.ts'
+
+/**
+ * Who is calling. Later issues add one variant each, with `kind` as the discriminator:
+ * `{ kind: 'user'; userId; sessionId }` (PLT-03),
+ * `{ kind: 'api_token'; tokenId; orgId; tokenKind: 'personal' | 'service'; userId; scopes }` (PLT-14),
+ * `{ kind: 'runner'; runnerInstanceId; orgId; workspaceId }` (PLT-15).
+ */
+export type Principal = { kind: 'anonymous' } | { kind: 'operator'; name: string }
+
+export type PrincipalKind = Principal['kind']
+
+export const ANONYMOUS: Principal = Object.freeze({ kind: 'anonymous' }) as Principal
+
+/** What a handler adds to the audit event the binder writes after it (PLT-10 replaces this with its AuditSink). */
+export interface AuditDetails {
+  /** Ids of what the action touched, for example `{ org_id, workspace_id }`. Ids only, never names or email addresses. */
+  target?: Record<string, string>
+  details?: Record<string, unknown>
+}
+
+export interface RequestContext {
+  requestId: string
+  /** The caller's address (socket address, or from X-Forwarded-For when PLATFORM_TRUST_PROXY_HOPS is set). */
+  clientIp: string
+  principal: Principal
+  route: AnyRouteDef
+  config: PlatformConfig
+  /** Logger bound to this request (request_id, route, trace ids). */
+  log: Logger
+  /** Aborted when the request times out or the client goes away: pass it to database and HTTP calls. */
+  signal: AbortSignal
+  /** Request headers. */
+  headers: Headers
+  /** Headers to add to the response (for example `Set-Cookie`, `Location`, `Retry-After`). */
+  responseHeaders: Headers
+  traceId: string
+  spanId: string
+  /** Fill in to describe the audited action. */
+  audit: AuditDetails
+}
+
+/** Values the middleware keeps on the Hono context. */
+export interface AppVariables {
+  requestId: string
+  clientIp: string
+  traceId: string
+  spanId: string
+  log: Logger
+  principal: Principal
+  route: AnyRouteDef | undefined
+  routeId: string
+  abort: AbortController
+  signal: AbortSignal
+  responseHeaders: Headers
+  /** The request carried a Cookie or Authorization header. */
+  credentialed: boolean
+}
+
+export interface AppBindings {
+  /** The socket address of the caller, set by the server's fetch wrapper. */
+  socketIp?: string
+}
+
+export interface AppEnv {
+  Bindings: AppBindings
+  Variables: AppVariables
+}

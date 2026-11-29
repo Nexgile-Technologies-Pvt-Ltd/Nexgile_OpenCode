@@ -1,0 +1,114 @@
+# Contract of the cdn-static-site module (OPS-02 step 2). Every provider
+# implementation keeps this file byte for byte.
+
+variable "env" {
+  description = "Environment: staging or production."
+  type        = string
+  validation {
+    condition     = contains(["staging", "production"], var.env)
+    error_message = "env must be staging or production."
+  }
+}
+
+variable "tags" {
+  description = "Tags for every resource. Must set nexgile:owner and nexgile:cost-center; the module sets nexgile:env and nexgile:service."
+  type        = map(string)
+  validation {
+    condition     = contains(keys(var.tags), "nexgile:owner") && contains(keys(var.tags), "nexgile:cost-center")
+    error_message = "tags must set nexgile:owner and nexgile:cost-center (OPS-02 step 10)."
+  }
+}
+
+variable "bucket" {
+  description = "Which bucket the CDN serves: web-static (the web app on the app host) or web-frames (WEB-13's frames origin)."
+  type        = string
+  validation {
+    condition     = contains(["web-static", "web-frames"], var.bucket)
+    error_message = "bucket must be web-static or web-frames."
+  }
+}
+
+variable "bucket_name" {
+  description = "Name of that bucket (the object-storage module's bucket_names output)."
+  type        = string
+  validation {
+    condition     = length(trimspace(var.bucket_name)) > 0
+    error_message = "bucket_name is required."
+  }
+}
+
+variable "host_name" {
+  description = "Host name the CDN answers on: app.<domain> or app.staging.<domain>, or frames.<frames domain>."
+  type        = string
+  validation {
+    condition     = can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$", var.host_name))
+    error_message = "host_name must be a lower-case host name."
+  }
+}
+
+variable "certificate_id" {
+  description = "Managed certificate for host_name (the dns-tls module's certificate_ids output)."
+  type        = string
+  validation {
+    condition     = length(trimspace(var.certificate_id)) > 0
+    error_message = "certificate_id is required: the CDN serves HTTPS only."
+  }
+}
+
+variable "headers_file" {
+  description = "Path of the _headers.json the web build writes (WEB-10: apps/web/dist/_headers.json; WEB-13: apps/web/dist-frames/_headers.json)."
+  type        = string
+  validation {
+    condition     = endswith(var.headers_file, "_headers.json")
+    error_message = "headers_file must point at a _headers.json file."
+  }
+}
+
+variable "api_origin_url" {
+  description = "https:// URL of the platform-api load balancer. Set on the app host only: /api/*, /mcp and /.well-known/* (except security.txt) then go there, uncached."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.api_origin_url == null || can(regex("^https://[a-z0-9.-]+(:[0-9]+)?/?$", var.api_origin_url))
+    error_message = "api_origin_url must be an https:// origin."
+  }
+}
+
+variable "path_routes" {
+  description = "Further path routes to other origins. Like the API routes, they are never cached."
+  type = list(object({
+    path_pattern    = string
+    origin_url      = string
+    websocket       = optional(bool, false)
+    forward_headers = optional(list(string), ["Cookie", "Authorization", "Origin", "Idempotency-Key", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest", "Sec-Fetch-User"])
+  }))
+  default = []
+  validation {
+    condition = alltrue([for r in var.path_routes : (
+      startswith(r.path_pattern, "/") &&
+      can(regex("^https://", r.origin_url)) &&
+      length(setsubtract(toset(["Cookie", "Authorization", "Origin", "Idempotency-Key"]), toset(r.forward_headers))) == 0
+    )])
+    error_message = "Each route needs a path starting with /, an https:// origin, and must pass Cookie, Authorization, Origin and Idempotency-Key unchanged."
+  }
+}
+
+variable "minimum_tls_version" {
+  description = "Lowest TLS version the CDN accepts."
+  type        = string
+  default     = "1.2"
+  validation {
+    condition     = contains(["1.2", "1.3"], var.minimum_tls_version)
+    error_message = "minimum_tls_version must be 1.2 or 1.3 (no TLS 1.0 or 1.1)."
+  }
+}
+
+variable "frames_only" {
+  description = "Set by the frames origin's caller to confirm that host serves frame.html and nothing else. Must be true for web-frames and false for web-static."
+  type        = bool
+  default     = false
+  validation {
+    condition     = var.frames_only == (var.bucket == "web-frames") && (!var.frames_only || (var.api_origin_url == null && length(var.path_routes) == 0))
+    error_message = "web-frames needs frames_only = true and no API origin or path routes (it serves frame.html only); web-static needs frames_only = false."
+  }
+}
