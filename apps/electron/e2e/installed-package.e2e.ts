@@ -109,6 +109,15 @@ function installedPackageVersion(type: string): string {
   }
 }
 
+/**
+ * `version` as the package manager shows it: electron-builder writes a prerelease
+ * dash as `~` into a .deb or .rpm and as `_` into a .pacman (LinuxTargetHelper
+ * getSanitizedVersion), so 0.15.12-test.7 is installed as 0.15.12~test.7.
+ */
+function packageManagerVersion(version: string, type: string): string {
+  return version.replace(/-/g, type === 'pacman' ? '_' : '~')
+}
+
 const UPDATE_DIR = process.env.NEXGILE_E2E_UPDATE_DIR?.trim()
 const UPDATE_VERSION = process.env.NEXGILE_E2E_UPDATE_VERSION?.trim()
 
@@ -149,10 +158,14 @@ test('updates itself in the package format it was installed with', async ({ laun
     expect([...new Set(downloads)]).toEqual([`/releases/latest/Nexgile-Code-${process.arch}.${type}`])
 
     // Restart: electron-updater installs the package with the system package manager
-    const closed = app.waitForEvent('close', { timeout: 120_000 })
-    await restart.click()
+    // (dpkg, dnf, zypper or pacman, run synchronously in the main process) and quits.
+    // While the package manager runs the main process answers nothing, so the click may
+    // never be acknowledged; the app closing and the installed version are what count.
+    const closed = app.waitForEvent('close', { timeout: 300_000 })
+    const clicked = restart.click({ timeout: 300_000 }).catch(() => undefined)
     await closed
-    await expect.poll(() => installedPackageVersion(type), { timeout: 300_000, intervals: [2_000] }).toBe(UPDATE_VERSION)
+    await clicked
+    await expect.poll(() => installedPackageVersion(type), { timeout: 300_000, intervals: [2_000] }).toBe(packageManagerVersion(UPDATE_VERSION!, type))
   } finally {
     server.closeAllConnections()
     await new Promise(resolve => server.close(resolve))

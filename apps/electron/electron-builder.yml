@@ -106,6 +106,11 @@ extraMetadata:
 publish:
   provider: generic
   url: https://code.nexgile.com/releases/latest
+# The feeds are always latest*.yml: the channel is the folder (releases/latest/ or
+# releases/beta/, scripts/release/publish.ts), not the file name. Without this a
+# prerelease such as 0.16.0-rc.1 would be written as rc-linux.yml, rc-mac.yml and
+# rc.yml, which the build checks and the app (which asks for latest*.yml) never find.
+detectUpdateChannel: false
 
 # Disable ASAR to avoid decompression overhead and click delays
 asar: false

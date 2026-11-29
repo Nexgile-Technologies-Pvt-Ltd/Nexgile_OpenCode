@@ -36,6 +36,8 @@ describe('electron-builder.yml', () => {
 
   it('publishes to the Nexgile update feed', () => {
     expect(config.publish).toEqual({ provider: 'generic', url: 'https://code.nexgile.com/releases/latest' })
+    // A prerelease (0.16.0-rc.1, 0.15.12-test.7) still writes latest*.yml, the files the app asks for
+    expect(config.detectUpdateChannel).toBe(false)
     expect(readFileSync(join(import.meta.dir, '..', 'build', 'linux.ts'), 'utf-8')).toContain('-c.linux.artifactName=Nexgile-Code-${arch}')
   })
 })

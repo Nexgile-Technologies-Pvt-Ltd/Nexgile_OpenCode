@@ -49,6 +49,8 @@ export function missingLinuxBuildTools(has: (tool: string) => boolean = commandE
   const missing: string[] = [];
   if (!has('rpmbuild')) missing.push('rpmbuild (apt install rpm / dnf install rpm-build), needed for the .rpm');
   if (!has('bsdtar')) missing.push('bsdtar (apt install libarchive-tools / dnf install bsdtar), needed for the .pacman');
+  // fpm packs the .pacman with `tar --zstd`, which runs zstd
+  if (!has('zstd')) missing.push('zstd (apt install zstd / dnf install zstd), needed for the .pacman');
   return missing;
 }
 

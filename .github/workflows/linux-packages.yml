@@ -1,0 +1,289 @@
+name: Linux packages
+
+# DSK-03 (docs/release.md "Linux packages"): installs each Linux package format on
+# the distributions Nexgile Code supports (scripts/ci/linux-packages.ts), on x64
+# and arm64, with the distribution's own package manager; runs the installed-package
+# e2e test, which also updates the app to a second, newer build through that package
+# manager; uninstalls and checks what is left. It also checks that a changed or
+# wrongly signed file is caught, starts the AppImage, and runs the unit tests on arm64.
+#
+# Runs weekly, by hand, and from the Release workflow (workflow_call), which passes
+# `release-artifacts: true` so the packages it built and signed are the ones tested.
+# No job here reads the release key: other runs sign with a throwaway key made in
+# the job (scripts/__tests__/linux-packages-workflow.test.ts checks this).
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 3 * * 1" # Mondays 03:23 UTC
+  workflow_call:
+    inputs:
+      release-artifacts:
+        description: "Test the build-linux-<arch> artifacts of the calling Release run as build A"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-packages-${{ github.ref }}-${{ inputs.release-artifacts && 'release' || 'test' }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Builds A and B (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.3.10"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install Linux packaging tools (rpmbuild for the .rpm, bsdtar for the .pacman)
+        run: sudo apt-get update && sudo apt-get install -y rpm libarchive-tools
+
+      - name: Make a throwaway signing key (the release key is never read here)
+        run: |
+          bun scripts/ci/linux-packages.ts throwaway-key > "$RUNNER_TEMP/throwaway.asc"
+          {
+            echo 'NEXGILE_LINUX_GPG_PRIVATE_KEY<<NEXGILE_THROWAWAY_KEY'
+            cat "$RUNNER_TEMP/throwaway.asc"
+            echo 'NEXGILE_THROWAWAY_KEY'
+          } >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/pkgs/a" "$RUNNER_TEMP/pkgs/b"
+
+      - name: Build A (this commit, signed with the throwaway key)
+        if: ${{ !inputs.release-artifacts }}
+        run: |
+          bun run scripts/build.ts --platform linux --arch ${{ matrix.arch }}
+          bun scripts/ci/linux-packages.ts public-key > "$RUNNER_TEMP/pkgs/a/signing-key.asc"
+
+      - name: Use the Release run's packages as build A
+        if: ${{ inputs.release-artifacts }}
+        uses: actions/download-artifact@v4
+        with:
+          name: build-linux-${{ matrix.arch }}
+          path: apps/electron/release
+
+      - name: The release key's public part, for rpm -K
+        if: ${{ inputs.release-artifacts }}
+        uses: actions/download-artifact@v4
+        continue-on-error: true # a dry run without the key has none; the cells then skip rpm -K
+        with:
+          name: linux-signing-key-${{ matrix.arch }}
+          path: ${{ runner.temp }}/pkgs/a
+
+      - name: Keep build A
+        run: |
+          node -p "require('./apps/electron/package.json').version" > "$RUNNER_TEMP/pkgs/a/VERSION"
+          cp apps/electron/release/Nexgile-Code-${{ matrix.arch }}.{AppImage,deb,rpm,pacman} "$RUNNER_TEMP/pkgs/a/"
+
+      - name: Build B (the update target, a higher test version)
+        run: |
+          version_b="$(bun scripts/ci/linux-packages.ts next-version "$(cat "$RUNNER_TEMP/pkgs/a/VERSION")" "${{ github.run_number }}")"
+          bun run release "$version_b"
+          bun run scripts/build.ts --platform linux --arch ${{ matrix.arch }}
+          echo "$version_b" > "$RUNNER_TEMP/pkgs/b/VERSION"
+          cp apps/electron/release/Nexgile-Code-${{ matrix.arch }}.{AppImage,deb,rpm,pacman} apps/electron/release/latest-linux*.yml "$RUNNER_TEMP/pkgs/b/"
+          bun scripts/ci/linux-packages.ts public-key > "$RUNNER_TEMP/pkgs/b/signing-key.asc"
+
+      - name: Package sizes
+        run: |
+          {
+            echo "### Packages (${{ matrix.arch }})"
+            echo
+            echo "| Build | File | Size |"
+            echo "|---|---|---|"
+            for build in a b; do
+              for file in "$RUNNER_TEMP/pkgs/$build"/Nexgile-Code-*; do
+                echo "| ${build^^} $(cat "$RUNNER_TEMP/pkgs/$build/VERSION") | $(basename "$file") | $(du -h "$file" | cut -f1) |"
+              done
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages-${{ matrix.arch }}
+          path: ${{ runner.temp }}/pkgs
+          retention-days: 3
+          if-no-files-found: error
+
+  install:
+    name: ${{ matrix.format }} on ${{ matrix.image }} (${{ matrix.arch }})
+    needs: build
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Keep in step with SUPPORTED_LINUX_IMAGES in scripts/ci/linux-packages.ts (the test compares them)
+        include:
+          - { image: "ubuntu:22.04", format: deb, arch: x64 }
+          - { image: "ubuntu:22.04", format: deb, arch: arm64 }
+          - { image: "ubuntu:24.04", format: deb, arch: x64 }
+          - { image: "ubuntu:24.04", format: deb, arch: arm64 }
+          - { image: "ubuntu:26.04", format: deb, arch: x64 }
+          - { image: "ubuntu:26.04", format: deb, arch: arm64 }
+          - { image: "debian:12", format: deb, arch: x64 }
+          - { image: "debian:12", format: deb, arch: arm64 }
+          - { image: "debian:13", format: deb, arch: x64 }
+          - { image: "debian:13", format: deb, arch: arm64 }
+          - { image: "fedora:44", format: rpm, arch: x64 }
+          - { image: "fedora:44", format: rpm, arch: arm64 }
+          - { image: "fedora:45", format: rpm, arch: x64 }
+          - { image: "fedora:45", format: rpm, arch: arm64 }
+          - { image: "registry.access.redhat.com/ubi9/ubi", format: rpm, arch: x64 }
+          - { image: "registry.access.redhat.com/ubi9/ubi", format: rpm, arch: arm64 }
+          - { image: "opensuse/leap:16.0", format: rpm, arch: x64 }
+          - { image: "opensuse/leap:16.0", format: rpm, arch: arm64 }
+          - { image: "archlinux:latest", format: pacman, arch: x64 }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.3.10"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies (the e2e test runs from this checkout)
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-packages-${{ matrix.arch }}
+          path: ${{ runner.temp }}/pkgs
+
+      - name: Install, test, update and uninstall in ${{ matrix.image }}
+        run: |
+          uname -m
+          docker run --rm \
+            -v "$PWD:/src" -w /src \
+            -v "$RUNNER_TEMP/pkgs:/pkgs:ro" \
+            -v "$(command -v bun):/usr/local/bin/bun:ro" \
+            -v "$(dirname "$(dirname "$(command -v node)")"):/opt/node:ro" \
+            -e CI=true -e CELL_SUMMARY=/src/cell-summary.md \
+            "${{ matrix.image }}" \
+            bash scripts/ci/linux-package-cell.sh ${{ matrix.format }} /pkgs/a /pkgs/b
+
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: cat cell-summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "The cell wrote no summary" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the e2e results
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-cell-results-${{ matrix.format }}-${{ strategy.job-index }}
+          path: apps/electron/e2e/test-results/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  appimage:
+    name: AppImage on ubuntu-24.04 (${{ matrix.arch }})
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-packages-${{ matrix.arch }}
+          path: ${{ runner.temp }}/pkgs
+
+      - name: FUSE 2 (libfuse2t64, with fusermount from fuse3, as on Ubuntu Desktop) and a virtual display
+        run: sudo apt-get update && sudo apt-get install -y libfuse2t64 fuse3 xvfb
+
+      - name: Starts with FUSE and with --appimage-extract-and-run
+        run: bash scripts/ci/linux-appimage-check.sh "$RUNNER_TEMP/pkgs/a/Nexgile-Code-${{ matrix.arch }}.AppImage" >> "$GITHUB_STEP_SUMMARY"
+
+  signatures:
+    name: Tamper and wrong-key checks
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.3.10"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: rpm and gpg
+        run: sudo apt-get update && sudo apt-get install -y rpm
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-packages-x64
+          path: ${{ runner.temp }}/pkgs
+
+      - name: A changed or wrongly signed file is caught
+        run: bun scripts/ci/linux-signature-checks.ts "$RUNNER_TEMP/pkgs/a"
+
+  unit-arm64:
+    name: Unit tests (ubuntu-24.04-arm)
+    if: ${{ !inputs.release-artifacts }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.3.10"
+
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Unit tests
+        run: |
+          uname -m
+          set -o pipefail
+          bun run test 2>&1 | tee "$RUNNER_TEMP/unit-output.txt"
+
+      - name: List the failing test files
+        if: ${{ failure() }}
+        run: |
+          {
+            echo "### Failing test files on arm64 (compare with the x64 unit job of the same commit)"
+            echo
+            bun scripts/ci/failing-test-files.ts "$RUNNER_TEMP/unit-output.txt" | sed 's/^/- /'
+          } >> "$GITHUB_STEP_SUMMARY"

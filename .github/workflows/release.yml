@@ -5,7 +5,8 @@ name: Release
 # - Push a tag vX.Y.Z (bun run release X.Y.Z prints the commands): builds macOS
 #   (arm64 + x64, Developer ID signed and notarized), Windows (x64 + arm64,
 #   Authenticode signed) and Linux (x64 + arm64: AppImage, .deb, .rpm, .pacman; the
-#   .rpm and SHA256SUMS OpenPGP-signed), checks every signature, then publishes to
+#   .rpm and SHA256SUMS OpenPGP-signed), checks every signature, installs the Linux
+#   packages on each supported distribution (linux-packages.yml), then publishes to
 #   the Nexgile update feed (https://code.nexgile.com/releases) and checks the
 #   site serves it. Installers for every platform and architecture: issue #88.
 # - Run it by hand (Actions > Release > Run workflow) with "dry run" on to build
@@ -170,6 +171,27 @@ jobs:
         shell: bash
         run: bun run scripts/release/check-notices.ts --platform=${{ matrix.platform }} --arch=${{ matrix.arch }}
 
+      - name: The Linux signing key's public part (for rpm -K in linux-packages.yml)
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/linux-signing-key"
+          if [ -n "$NEXGILE_LINUX_GPG_PRIVATE_KEY" ]; then
+            bun scripts/ci/linux-packages.ts public-key > "$RUNNER_TEMP/linux-signing-key/signing-key.asc"
+          fi
+        env:
+          NEXGILE_LINUX_GPG_PRIVATE_KEY: ${{ secrets.NEXGILE_LINUX_GPG_PRIVATE_KEY }}
+          NEXGILE_LINUX_GPG_PASSPHRASE: ${{ secrets.NEXGILE_LINUX_GPG_PASSPHRASE }}
+
+      - name: Keep the Linux signing key's public part
+        if: matrix.platform == 'linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-signing-key-${{ matrix.arch }}
+          path: ${{ runner.temp }}/linux-signing-key
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Keep the build output
         uses: actions/upload-artifact@v4
         with:
@@ -187,9 +209,19 @@ jobs:
             apps/electron/release/*.blockmap
             apps/electron/release/latest*.yml
 
+  # DSK-03: installs the Linux packages built above on every supported distribution,
+  # updates them and uninstalls them (docs/release.md "Linux packages"); nothing is
+  # published unless they pass.
+  linux-packages:
+    name: Linux packages
+    needs: build
+    uses: ./.github/workflows/linux-packages.yml
+    with:
+      release-artifacts: true
+
   publish:
     name: Publish ${{ needs.prepare.outputs.version }} (${{ inputs.edition || 'standard' }})
-    needs: [prepare, build]
+    needs: [prepare, build, linux-packages]
     runs-on: ubuntu-latest
     environment: release
     timeout-minutes: 30

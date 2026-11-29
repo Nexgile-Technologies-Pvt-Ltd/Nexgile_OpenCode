@@ -1,6 +1,7 @@
 /**
  * Keep `main` green (FND-02 step 10, docs/ci.md): run by .github/workflows/main-health.yml
- * after each Validate or Tests run on `main`.
+ * after each Validate or Tests run of a push to `main`, and after each scheduled
+ * Linux packages run (DSK-03), which tests `main` once a week.
  *
  * - A failed run on `main` opens one issue titled "main is failing" (label
  *   `ci: main-health`) with the run, the failing jobs and the commit, or comments
@@ -21,8 +22,12 @@ import { readFileSync } from 'fs'
 
 export const ISSUE_TITLE = 'main is failing'
 export const ISSUE_LABEL = 'ci: main-health'
-/** The workflows whose runs on `main` are watched (their `name:`), and their files. */
-export const WATCHED_WORKFLOWS: Record<string, string> = { Validate: 'validate.yml', Tests: 'test.yml' }
+/** The workflows whose runs on `main` are watched (their `name:`), their files and the event whose runs count. */
+export const WATCHED_WORKFLOWS: Record<string, { file: string; event: 'push' | 'schedule' }> = {
+  Validate: { file: 'validate.yml', event: 'push' },
+  Tests: { file: 'test.yml', event: 'push' },
+  'Linux packages': { file: 'linux-packages.yml', event: 'schedule' },
+}
 
 export type Action = 'open' | 'comment' | 'close' | 'none'
 
@@ -110,12 +115,12 @@ async function failingJobs(api: Api, repo: string, runId: number): Promise<strin
   return jobs.filter(j => j.conclusion !== 'success' && j.conclusion !== 'skipped').map(j => `${j.name} (${j.conclusion ?? 'not finished'})`)
 }
 
-/** Whether the latest completed push run on `main` of another watched workflow failed. */
+/** Whether the latest completed run on `main` (of its watched event) of another watched workflow failed. */
 async function otherWorkflowFailing(api: Api, repo: string, current: string): Promise<boolean> {
-  for (const [name, file] of Object.entries(WATCHED_WORKFLOWS)) {
+  for (const [name, { file, event }] of Object.entries(WATCHED_WORKFLOWS)) {
     if (name === current) continue
     const { workflow_runs: runs } = await api.get<{ workflow_runs: WorkflowRun[] }>(
-      `/repos/${repo}/actions/workflows/${file}/runs?branch=main&event=push&status=completed&per_page=1`,
+      `/repos/${repo}/actions/workflows/${file}/runs?branch=main&event=${event}&status=completed&per_page=1`,
     )
     if (runs[0] && FAILING.has(runs[0].conclusion ?? '')) return true
   }
@@ -151,8 +156,9 @@ export async function main(env: Environment, api: Api = restApi(env.token)): Pro
   } else {
     const wr = env.event.workflow_run
     if (!wr) throw new Error(`No workflow_run in the ${env.eventName} event (dispatch with simulate to test)`)
-    if (wr.head_branch !== 'main' || wr.event !== 'push') {
-      console.log(`Not a push run on main (${wr.event} on ${wr.head_branch}); nothing to do.`)
+    const watched = WATCHED_WORKFLOWS[wr.name]
+    if (wr.head_branch !== 'main' || !watched || wr.event !== watched.event) {
+      console.log(`Not a watched run on main (${wr.name}: ${wr.event} on ${wr.head_branch}); nothing to do.`)
       return 'none'
     }
     run = { workflow: wr.name, conclusion: wr.conclusion ?? '', url: wr.html_url, sha: wr.head_sha, failingJobs: FAILING.has(wr.conclusion ?? '') ? await failingJobs(api, env.repo, wr.id) : [] }

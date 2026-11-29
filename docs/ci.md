@@ -19,8 +19,9 @@ set this up. The accessibility and performance budgets the jobs check are in
 |---|---|---|---|
 | Validate | `validate.yml` | every pull request, push to `main`, by hand | `validate` (type checks, shared and document-tool tests, i18n), `lint` (ESLint, CI guards) |
 | Tests | `test.yml` | every pull request, push to `main`, by hand | `unit` on Linux, macOS, Windows; `e2e-build` and 4 `e2e` shards per OS; `merge-reports` per OS |
-| Main health | `main-health.yml` | after Validate or Tests on `main`, by hand | `report`: opens, comments on or closes the "main is failing" issue |
-| Release | `release.yml` | a `v*` tag, by hand (dry run) | `prepare`, `build` (6 platform and architecture pairs), `publish`; see `docs/release.md` |
+| Main health | `main-health.yml` | after Validate or Tests on `main`, after a scheduled Linux packages run, by hand | `report`: opens, comments on or closes the "main is failing" issue |
+| Release | `release.yml` | a `v*` tag, by hand (dry run) | `prepare`, `build` (6 platform and architecture pairs), `linux-packages` (calls `linux-packages.yml`), `publish`; see `docs/release.md` |
+| Linux packages | `linux-packages.yml` | Mondays 03:23 UTC, by hand, from Release | `build`, `install` (19 distribution, format and architecture cells), `appimage`, `signatures`, `unit-arm64`; see `docs/release.md` "Linux packages" |
 | Validate Server (Integration) | `validate-server.yml` | by hand only | `--validate-server` on three OSes; needs the `CRAFT_ANTHROPIC_API_KEY` secret |
 | Cloud runner image | `cloud-runner.yml` | pull requests that change the runner's files, push to `main`, by hand | `image` for amd64 and arm64: build, smoke test, secret and vulnerability scans, SBOM, size budget; see `infra/runner/README.md` |
 
@@ -169,14 +170,17 @@ There are no required checks on `main` today (see
 [Required checks](#required-checks)), so this workflow is the signal that a push
 broke it.
 
-- After a Validate or Tests run of a **push to `main`** ends in failure
+- After a Validate or Tests run of a **push to `main`**, or a **scheduled** Linux
+  packages run (it tests `main` once a week), ends in failure
   (`failure`, `timed_out`, `startup_failure`), it opens one issue titled
   **"main is failing"** with the label `ci: main-health`, listing the run, the
   failing jobs and the commit. If that issue is already open it adds a comment
   instead, so there is never a second one.
 - After a successful run it closes the issue, but only when the latest `main`
-  run of both Validate and Tests passed (a green Tests run does not close it
-  while Validate is red). Cancelled and skipped runs change nothing.
+  run of every watched workflow passed (a green Tests run does not close it
+  while Validate or the last scheduled Linux packages run is red). Cancelled and
+  skipped runs, and Linux packages runs started by hand or by Release, change
+  nothing.
 - **Rule: whoever pushed the failing commit fixes or reverts it the same day.**
 - It runs one at a time (`concurrency: main-health`, never cancelled), has
   `permissions: { issues: write, actions: read }` only and a 5-minute timeout.

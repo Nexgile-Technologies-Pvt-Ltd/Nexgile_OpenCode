@@ -318,6 +318,7 @@ describe('Linux build helpers', () => {
     expect(linuxUnpackedDir('arm64')).toBe('linux-arm64-unpacked')
     expect(missingLinuxBuildTools(() => true)).toEqual([])
     expect(missingLinuxBuildTools(tool => tool !== 'rpmbuild')[0]).toMatch(/^rpmbuild/)
+    expect(missingLinuxBuildTools(tool => tool !== 'zstd')).toEqual(['zstd (apt install zstd / dnf install zstd), needed for the .pacman'])
   })
 
   it('downloads native programs that exist for each target', () => {

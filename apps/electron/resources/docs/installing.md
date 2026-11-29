@@ -57,7 +57,7 @@ sudo dnf install ./Nexgile-Code-x64.rpm        # Fedora
 sudo pacman -U ./Nexgile-Code-x64.pacman       # Arch Linux
 ```
 
-On ARM64 machines use the `arm64` files. The package manager installs the libraries the app needs. Uninstall with `sudo apt remove nexgile-code`, `sudo dnf remove nexgile-code` or `sudo pacman -R nexgile-code`.
+On ARM64 machines use the `arm64` files. The package manager installs the libraries the app needs. Uninstall with `sudo apt remove nexgile-code`, `sudo dnf remove nexgile-code` or `sudo pacman -R nexgile-code`. Your settings and sessions in `~/.nexgile-opencode` are kept, so a reinstall finds them; to remove them too, delete that folder (`rm -rf ~/.nexgile-opencode`).
 
 The `.deb` and `.rpm` add an AppArmor profile (`/etc/apparmor.d/nexgile-code`) on systems that use AppArmor and restrict user namespaces (Ubuntu 24.04 and later). Without it Ubuntu would stop the app's sandbox and the agent sandbox from starting. The profile does not limit what the app can do. Local additions go in `/etc/apparmor.d/local/nexgile-code`.
 

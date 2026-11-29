@@ -34,7 +34,10 @@ The **Release** workflow (`.github/workflows/release.yml`) then:
      "Verified publisher" Windows shows), and a timestamp;
    - Linux: the AppImage, `.deb`, `.rpm` and `.pacman` are all there and the
      `.rpm`'s OpenPGP signature verifies against the release key;
-4. publishes to the update feed (`bun run release:publish`), signing `SHA256SUMS`
+4. installs the Linux packages it built on every supported distribution, updates
+   and uninstalls them ([Linux packages](#linux-packages), `linux-packages.yml`
+   called with `release-artifacts: true`); nothing is published unless that passes;
+5. publishes to the update feed (`bun run release:publish`), signing `SHA256SUMS`
    with the release key, and downloads it back from the site to check it is
    served correctly.
 
@@ -292,6 +295,49 @@ To make a key: `gpg --quick-gen-key "Nexgile Code Release <release@nexgile.com>"
 Keep a backup of it offline; users import the public key once, so changing it later
 means they must import the new one.
 
+**The release key is not made yet** (DSK-03 step 1, the owner's action): until
+`NEXGILE_LINUX_GPG_PRIVATE_KEY` is set, a real Release run stops at the Linux builds
+(`--release` refuses to start without it) and dry runs build unsigned Linux
+packages. When the key is made:
+
+- Keep the secret key and its revocation certificate offline, together. GnuPG 2.1
+  and later writes the certificate to `~/.gnupg/openpgp-revocs.d/<fingerprint>.rev`
+  when the key is made (`gpg --gen-revoke <fingerprint>` makes another).
+- Set the two secrets in the `release` environment if the GitHub plan allows
+  environment secrets for this private repository (DSK-04 step 1 records which):
+  then only the Release workflow's `build` and `publish` jobs, which use that
+  environment, can read them. As repository secrets any workflow could; either way
+  no job of `linux-packages.yml` reads them (see [Linux packages](#linux-packages)).
+- Publish the full fingerprint (`gpg --fingerprint <key id>`) where the release host
+  cannot change it: in the table below and in
+  `apps/electron/resources/docs/installing.md` ("Checking a download", shipped inside
+  the app), and on the download page (DSK-09). The public key is published in the
+  same folder as the files it signs, so whoever could replace those files could also
+  replace the key; users compare its fingerprint with `gpg --show-keys
+  nexgile-code-release-key.asc` before `rpm --import`.
+- Record the expiry date below (three years after it is made, `sign 3y`) and set a
+  reminder 90 days before it; DSK-16 checks it before each stable release. To extend
+  it, `gpg --quick-set-expire <fingerprint> 3y`, export the key again, update the
+  secret and publish the public key again: the fingerprint stays the same, and
+  users re-import the same key.
+
+| Fingerprint | Made | Expires | Reminder (90 days before) | Backup and revocation certificate offline |
+|---|---|---|---|---|
+| *waiting for the owner* | | | | |
+
+**If the key leaks:**
+
+1. Revoke it: `gpg --import <fingerprint>.rev`, then publish the revoked public key
+   (`gpg --armor --export <fingerprint>`) as `nexgile-code-release-key.asc` in the
+   latest release folder and on the download page, with a notice.
+2. Make a new key as above, replace the two secrets, and update the fingerprint
+   table here and in `installing.md`.
+3. Release a new version signed with the new key.
+4. Tell users to remove the old key and import the new one after checking its
+   fingerprint: `gpg --delete-keys <old fingerprint>`; for rpm, `rpm -q gpg-pubkey
+   --qf '%{NAME}-%{VERSION}-%{RELEASE} %{SUMMARY}\n'` lists the imported keys and
+   `sudo rpm -e gpg-pubkey-<version>-<release>` removes one.
+
 The `.deb` and `.rpm` also install an AppArmor profile
 (`apps/electron/build/linux/apparmor-profile` to `/etc/apparmor.d/nexgile-code`).
 Ubuntu 24.04+ blocks unprivileged user namespaces for programs without one, which
@@ -322,8 +368,8 @@ Optional, same as for local builds: `NEXGILE_SENTRY_DSN`,
 
 ## Building locally
 
-Linux builds need `rpmbuild` and `bsdtar` (`sudo apt install rpm libarchive-tools`)
-for the `.rpm` and `.pacman`. They can be built for arm64 on an x64 machine
+Linux builds need `rpmbuild`, `bsdtar` and `zstd` (`sudo apt install rpm
+libarchive-tools zstd`) for the `.rpm` and `.pacman`. They can be built for arm64 on an x64 machine
 (`bun run build --arch arm64`): the arm64 Electron, Agent SDK binary, node-pty,
 Bun, uv and ripgrep are downloaded, and the build checks every native program in
 the package is an arm64 binary. macOS and Windows builds must run on their OS.
@@ -421,6 +467,130 @@ owner keeps it, add an exception with the exact licence that was reviewed and a 
 the name of whoever approved it on the issue, development builds and dry runs pass and
 print it as pending, and `bun run build --release` fails. An exception for another
 licence than the one installed does not apply, so a licence change is reviewed again.
+
+## Linux packages
+
+`.github/workflows/linux-packages.yml` (DSK-03) installs every Linux package format
+on the distributions Nexgile Code supports, with that distribution's own package
+manager, on x64 and on arm64 (native `ubuntu-24.04-arm` runners, not emulation). It
+runs every Monday at 03:23 UTC, by hand (Actions > Linux packages > Run workflow),
+and inside every Release run, which passes `release-artifacts: true` so the
+packages it built and signed are the ones installed; publishing waits for it.
+
+| Job | Runs on | What it does |
+|---|---|---|
+| `build` | `ubuntu-latest`, `ubuntu-24.04-arm` | Build A: this commit's four packages (from a Release run: the packages that run built). Build B, the update target: the same code at a higher test version (`bun scripts/ci/linux-packages.ts next-version`: `0.15.11` becomes `0.15.12-test.<run number>`, set with `bun run release` in the job's checkout and never committed) with its `latest-linux*.yml`. Lists every package's size in the job summary. |
+| `install` | one job per cell below | In the distribution's container (`scripts/ci/linux-package-cell.sh`): for the `.rpm`, imports the public key and runs `rpm -K`; installs A with the package manager; checks the version the package manager reports; runs `apps/electron/e2e/installed-package.e2e.ts`, which also updates the app to B through the package manager; uninstalls and checks what is left. The job summary has the image, format, version, sizes and e2e result. |
+| `appimage` | `ubuntu-24.04`, `ubuntu-24.04-arm` | Starts the AppImage as a normal user, once mounted with FUSE 2 and once with `--appimage-extract-and-run` (`scripts/ci/linux-appimage-check.sh`); each start passes when the window opens. |
+| `signatures` | `ubuntu-latest` | The tamper and wrong-key checks (`scripts/ci/linux-signature-checks.ts`), with two throwaway keys: an `.rpm` with one byte changed and an `.rpm` signed with another key fail `rpm -K`; a changed `SHA256SUMS` gives `BAD signature`; `sha256sum -c` fails after a package changes; and the untouched files verify. |
+| `unit-arm64` | `ubuntu-24.04-arm` | `bun run test` on arm64 (not in Release runs). On failure it lists the failing test files; compare them with the x64 unit job of the same commit, and report a file that fails only on arm64 as a bug. |
+
+Every job has `timeout-minutes: 30` and each matrix has `fail-fast: false`, so a
+stuck or failing cell does not hide the others. A failing scheduled run opens or
+comments on the "main is failing" issue (`main-health.yml`, [CI](ci.md)).
+
+**Supported distributions** (`SUPPORTED_LINUX_IMAGES` in
+`scripts/ci/linux-packages.ts`; the workflow test checks the matrix matches it).
+Image tags and their arm64 builds were checked on Docker Hub on 2026-11-28; change
+the list only with the owner's agreement, and update `installing.md` (DSK-09).
+
+| Format | Images | Architectures |
+|---|---|---|
+| `.deb` | `ubuntu:22.04`, `ubuntu:24.04`, `ubuntu:26.04`, `debian:12`, `debian:13` | x64, arm64 |
+| `.rpm` | `fedora:44`, `fedora:45`, `registry.access.redhat.com/ubi9/ubi` (RHEL 9 compatible), `opensuse/leap:16.0` | x64, arm64 |
+| `.pacman` | `archlinux:latest` | x64 (the official image has no arm64 build) |
+| AppImage | the `ubuntu-24.04` runner with `libfuse2t64` | x64, arm64 |
+
+**The release key never reaches this workflow.** Weekly and by-hand runs sign A
+and B with a throwaway key made in the `build` job (`bun
+scripts/ci/linux-packages.ts throwaway-key`, no passphrase, valid one day). In a
+Release run, A was signed by the Release workflow's Linux builds and only the
+public part of the release key arrives here (artifact `linux-signing-key-<arch>`);
+B is still signed with a throwaway key. `scripts/__tests__/linux-packages-workflow.test.ts`
+fails if a job of a workflow that `schedule` or `workflow_dispatch` can start reads
+`NEXGILE_LINUX_GPG_PRIVATE_KEY` or `NEXGILE_LINUX_GPG_PASSPHRASE`, passes
+`secrets: inherit`, has no `timeout-minutes`, or lets a matrix fail fast, and if
+the workflow has no top-level `permissions`.
+
+Note that an update installed by the app does not check the package signature:
+electron-updater installs a downloaded `.rpm` with `dnf --nogpgcheck`, `zypper
+--allow-unsigned-rpm` or `rpm -U --nodeps`, a `.deb` with `dpkg -i` and a `.pacman`
+with `pacman -U` (DSK-15 adds the check). The `.rpm` signature protects an install
+by hand.
+
+### What the cells found
+
+First run, 2026-11-29, on real x64 builds of 0.15.11 (A) and 0.15.12-test.7 (B)
+made with a throwaway key; the network there reached only the Ubuntu mirrors, so the
+Debian, Fedora, UBI, openSUSE and Arch cells and everything on arm64 run in CI only.
+
+- **Sizes (x64):** AppImage 391 MB, `.deb` 329 MB, `.rpm` 285 MB, `.pacman` 401 MB;
+  `/opt/nexgile-code` takes 1.2 GB once installed. DSK-10 turns these into budgets.
+- **Uninstall** (`apt remove`, Ubuntu): `/opt/nexgile-code`, the menu entry
+  `/usr/share/applications/nexgile-code.desktop` and the `/usr/bin/nexgile-code` link
+  are removed; the user's `~/.nexgile-opencode` is kept, as intended (DSK-09 says
+  how to remove it). In a container AppArmor is not running, so electron-builder's
+  after-install script does not add `/etc/apparmor.d/nexgile-code` at all; its
+  removal and the sandbox under AppArmor need an Ubuntu 24.04 VM (DSK-03 step 4).
+- **Fixed on the way:** a prerelease build (`0.16.0-rc.1`, `0.15.12-test.7`) wrote
+  its feed as `rc-linux.yml` or `test-linux.yml`, which the build refused and the
+  app never asks for; `detectUpdateChannel: false` in `electron-builder.yml` keeps
+  `latest*.yml`. Package managers show a prerelease with `~` (`.deb`, `.rpm`:
+  `0.15.12~test.7`) or `_` (`.pacman`), so the e2e update test and the cell compare
+  in that form. The `.pacman` build needs `zstd`, which the build now checks for.
+  While the package manager installs the update, electron-updater runs it
+  synchronously in the app's main process, so the e2e test no longer waits for its
+  click on "Restart to Update" to be acknowledged; it waits for the app to close and
+  for the new version.
+- **UBI** (`registry.access.redhat.com/ubi9/ubi`) has only part of RHEL's packages:
+  if it has no Xvfb, the cell runs the install, version, `rpm -K` and uninstall
+  checks only and says so in its summary (`CELL_E2E=auto`).
+
+### Running one cell locally
+
+Docker, Bun 1.3.10, a Node 22 folder from nodejs.org (with `bin/node`; a Node built
+for a newer distribution may not start in the `ubuntu:22.04` container, which has
+glibc 2.35), and
+`rpm libarchive-tools` (`sudo apt install rpm libarchive-tools`) for the build. The
+cell script runs the e2e test from the checkout, so build in a second worktree:
+`bun run release` there changes every `package.json`.
+
+```bash
+git worktree add --detach ../nexgile-linux HEAD && cd ../nexgile-linux
+bun install --frozen-lockfile
+export NEXGILE_LINUX_GPG_PRIVATE_KEY="$(bun scripts/ci/linux-packages.ts throwaway-key)"
+mkdir -p /tmp/pkgs/a /tmp/pkgs/b
+
+# Build A
+bun run scripts/build.ts --platform linux --arch x64
+node -p "require('./apps/electron/package.json').version" > /tmp/pkgs/a/VERSION
+cp apps/electron/release/Nexgile-Code-x64.{AppImage,deb,rpm,pacman} /tmp/pkgs/a/
+bun scripts/ci/linux-packages.ts public-key > /tmp/pkgs/a/signing-key.asc
+
+# Build B, the update target
+B="$(bun scripts/ci/linux-packages.ts next-version "$(cat /tmp/pkgs/a/VERSION)" 1)"
+bun run release "$B" && bun run scripts/build.ts --platform linux --arch x64
+echo "$B" > /tmp/pkgs/b/VERSION
+cp apps/electron/release/Nexgile-Code-x64.{AppImage,deb,rpm,pacman} apps/electron/release/latest-linux.yml /tmp/pkgs/b/
+cp /tmp/pkgs/a/signing-key.asc /tmp/pkgs/b/
+
+# One cell: fedora:44 with the .rpm (use deb, rpm or pacman and any image of the table)
+docker run --rm -v "$PWD:/src" -w /src -v /tmp/pkgs:/pkgs:ro \
+  -v "$(command -v bun):/usr/local/bin/bun:ro" -v "$NODE_DIR:/opt/node:ro" \
+  fedora:44 bash scripts/ci/linux-package-cell.sh rpm /pkgs/a /pkgs/b
+cat cell-summary.md
+
+# The AppImage check (as a normal user, with libfuse2t64 fuse3 xvfb installed)
+bash scripts/ci/linux-appimage-check.sh /tmp/pkgs/a/Nexgile-Code-x64.AppImage
+
+# The tamper and wrong-key checks (needs rpm and gpg)
+bun scripts/ci/linux-signature-checks.ts /tmp/pkgs/a
+```
+
+`CELL_E2E=no` skips the e2e test (install, version and uninstall checks only);
+`CELL_E2E=yes` fails the cell when the e2e test cannot run. `DEEPSEEK_API_KEY`,
+passed with `-e DEEPSEEK_API_KEY`, makes the e2e chat use DeepSeek instead of the
+local fake model.
 
 ## TAA edition
 

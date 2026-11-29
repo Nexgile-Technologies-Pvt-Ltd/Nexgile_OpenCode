@@ -1,0 +1,221 @@
+#!/usr/bin/env bash
+# One cell of .github/workflows/linux-packages.yml (DSK-03): in this distribution's
+# container, install one Nexgile Code package with the distribution's own package
+# manager, check the version it reports, run the installed-package e2e test (which
+# also updates the app to build B through the same package manager), uninstall, and
+# check what is left. Writes a Markdown summary.
+#
+#   bash scripts/ci/linux-package-cell.sh <deb|rpm|pacman> <folder of build A> <folder of build B>
+#
+# Each folder holds Nexgile-Code-<arch>.<format> and a VERSION file; B also holds its
+# latest-linux*.yml. A folder may hold signing-key.asc, the public key of the key
+# that signed the .rpm: it is imported and `rpm -K` must pass.
+#
+# Runs as root, with the repository (and its node_modules, installed on the same
+# architecture) as the current folder, `bun` on PATH and Node 22 in /opt/node/bin
+# (the workflow mounts both from the runner).
+#   CELL_E2E=auto|yes|no   auto (default): run the e2e test unless this
+#                          distribution has no Xvfb package (UBI), and say so
+#   CELL_SUMMARY           where to write the summary (default ./cell-summary.md)
+#
+# docs/release.md "Linux packages" shows how to run one cell locally with Docker.
+set -euo pipefail
+
+format="${1:?format: deb, rpm or pacman}"
+dir_a="${2:?folder of build A}"
+dir_b="${3:?folder of build B}"
+summary="${CELL_SUMMARY:-cell-summary.md}"
+want_e2e="${CELL_E2E:-auto}"
+export PATH="/opt/node/bin:$PATH"
+
+arch_name() { case "$(uname -m)" in x86_64) echo x64 ;; aarch64) echo arm64 ;; *) uname -m ;; esac; }
+arch="$(arch_name)"
+pkg_a="$dir_a/Nexgile-Code-$arch.$format"
+version_a="$(cat "$dir_a/VERSION")"
+version_b="$(cat "$dir_b/VERSION")"
+image="$(. /etc/os-release && echo "${PRETTY_NAME:-$ID}")"
+problems=()
+notes=()
+
+say() { printf '\n== %s\n' "$*"; }
+fail() { problems+=("$*"); printf 'FAIL: %s\n' "$*" >&2; }
+
+[ -f "$pkg_a" ] || { echo "No $pkg_a" >&2; exit 2; }
+
+# Which package manager this image has, for the format's family
+manager=""
+case "$format" in
+  deb) manager=apt ;;
+  rpm) if command -v zypper >/dev/null; then manager=zypper; elif command -v dnf >/dev/null; then manager=dnf; else manager=yum; fi ;;
+  pacman) manager=pacman ;;
+  *) echo "Unknown format $format" >&2; exit 2 ;;
+esac
+
+# Refresh the package lists, three tries. apt-get update exits 0 when a mirror fails,
+# so its output is checked too: a cell must not report a package problem when the
+# distribution's mirrors were down.
+refresh() {
+  local attempt out ok
+  for attempt in 1 2 3; do
+    ok=no
+    case "$manager" in
+      apt) export DEBIAN_FRONTEND=noninteractive
+           out="$(apt-get update -qq 2>&1)" && ! grep -qE '^E: |Failed to fetch' <<<"$out" && ok=yes ;;
+      zypper) out="$(zypper --non-interactive --quiet refresh 2>&1)" && ok=yes ;;
+      dnf|yum) out="$("$manager" makecache -q 2>&1)" && ok=yes ;;
+      pacman) out="$(pacman -Sy --noconfirm 2>&1)" && ok=yes ;;
+    esac
+    [ "$ok" = yes ] && return 0
+    printf '%s\nThe package lists could not be refreshed (try %d of 3)\n' "$out" "$attempt" >&2
+    [ "$attempt" -lt 3 ] && sleep $((attempt * 15))
+  done
+  return 1
+}
+
+# Install packages by name; returns non-zero if none of the alternatives exist.
+install_tools() {
+  case "$manager" in
+    apt) apt-get install -y -qq --no-install-recommends "$@" >/dev/null ;;
+    zypper) zypper --non-interactive --quiet install --no-recommends "$@" >/dev/null ;;
+    dnf|yum) "$manager" install -y -q "$@" >/dev/null ;;
+    pacman) pacman -S --noconfirm --needed "$@" >/dev/null ;;
+  esac
+}
+
+install_package() {
+  local file="$1"
+  case "$manager" in
+    apt) apt-get install -y -qq "$file" ;;
+    zypper)
+      if [ -f "$(dirname "$file")/signing-key.asc" ]; then zypper --non-interactive install "$file"
+      else zypper --non-interactive install --allow-unsigned-rpm "$file"; fi ;;
+    dnf|yum) "$manager" install -y "$file" ;;
+    pacman) pacman -U --noconfirm "$file" ;;
+  esac
+}
+
+remove_package() {
+  case "$manager" in
+    apt) apt-get remove -y -qq nexgile-code ;;
+    zypper) zypper --non-interactive remove nexgile-code ;;
+    dnf|yum) "$manager" remove -y nexgile-code ;;
+    pacman) pacman -R --noconfirm nexgile-code ;;
+  esac
+}
+
+installed_version() {
+  case "$format" in
+    deb) dpkg-query -W -f='${Version}' nexgile-code ;;
+    rpm) rpm -q --qf '%{VERSION}' nexgile-code ;;
+    pacman) pacman -Q nexgile-code | awk '{print $2}' | sed -E 's/-[0-9]+$//' ;;
+  esac
+}
+
+# A version as the package manager shows it: electron-builder writes a prerelease dash
+# as ~ into a .deb or .rpm and as _ into a .pacman (0.15.12-test.7 → 0.15.12~test.7)
+pm_version() { if [ "$format" = pacman ]; then echo "${1//-/_}"; else echo "${1//-/\~}"; fi; }
+
+say "$image ($(uname -m)): $format with $manager, A=$version_a, B=$version_b"
+if ! refresh; then
+  {
+    echo "### $format on $image ($(uname -m))"
+    echo
+    echo "**Not tested:** the distribution's package mirrors could not be reached, so nothing was installed (not a problem with the package; re-run the job)."
+    echo
+  } >> "$summary"
+  echo "The package lists could not be refreshed: the mirrors are unreachable" >&2
+  exit 3
+fi
+
+# The .rpm signature, checked the way a user installing by hand would
+if [ "$format" = rpm ] && [ -f "$dir_a/signing-key.asc" ]; then
+  say "rpm --import and rpm -K"
+  rpm --import "$dir_a/signing-key.asc"
+  [ -f "$dir_b/signing-key.asc" ] && rpm --import "$dir_b/signing-key.asc"
+  if out="$(rpm -K "$pkg_a" 2>&1)" && ! grep -q "NOT OK" <<<"$out"; then echo "$out"; notes+=("\`rpm -K\`: $out"); else fail "rpm -K: $out"; fi
+fi
+
+say "Install $(basename "$pkg_a")"
+install_package "$pkg_a" || fail "the package manager could not install $(basename "$pkg_a")"
+got="$(installed_version 2>/dev/null || true)"
+got_a="${got:-none}"
+[ "$got" = "$(pm_version "$version_a")" ] || fail "the package manager reports version '$got', expected '$(pm_version "$version_a")'"
+for path in /opt/nexgile-code/nexgile-code /usr/share/applications/nexgile-code.desktop; do
+  [ -e "$path" ] || fail "$path is missing after the install"
+done
+installed_size="$(du -sh /opt/nexgile-code 2>/dev/null | cut -f1 || echo '?')"
+# electron-builder's after-install script adds the AppArmor profile only where AppArmor
+# runs (not in a container), so its removal is checked only when it was there
+if [ -e /etc/apparmor.d/nexgile-code ]; then apparmor="installed"; else apparmor="not installed (AppArmor is not running here)"; fi
+[ -e /usr/bin/nexgile-code ] || [ -L /usr/bin/nexgile-code ] || notes+=("no /usr/bin/nexgile-code command after the install")
+
+# The e2e test needs Xvfb and the checkout's node_modules
+run_e2e=no
+if [ "$want_e2e" != no ]; then
+  say "Xvfb for the e2e test"
+  case "$manager" in
+    apt) install_tools xvfb xauth && run_e2e=yes ;;
+    zypper) install_tools xorg-x11-server-Xvfb && run_e2e=yes ;;
+    dnf|yum) install_tools xorg-x11-server-Xvfb && run_e2e=yes ;;
+    pacman) install_tools xorg-server-xvfb && run_e2e=yes ;;
+  esac
+  if [ "$run_e2e" = no ]; then
+    if [ "$want_e2e" = yes ]; then fail "no Xvfb package on $image, so the e2e test cannot run"
+    else notes+=("no Xvfb package on $image: e2e test not run, only install, version and uninstall checks"); fi
+  fi
+fi
+
+e2e_result="not run"
+if [ "$run_e2e" = yes ]; then
+  say "installed-package e2e test (with the update to $version_b)"
+  Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp >/tmp/xvfb.log 2>&1 &
+  xvfb_pid=$!
+  if DISPLAY=:99 \
+     NEXGILE_E2E_APP_EXECUTABLE=/opt/nexgile-code/nexgile-code \
+     NEXGILE_E2E_PACKAGE_TYPE="$format" \
+     NEXGILE_E2E_UPDATE_DIR="$dir_b" \
+     NEXGILE_E2E_UPDATE_VERSION="$version_b" \
+     bun run test:e2e installed-package --retries=0; then
+    got="$(installed_version 2>/dev/null || true)"
+    e2e_result="passed, the package manager reports ${got:-no version} after the update"
+    [ "$got" = "$(pm_version "$version_b")" ] || fail "after the update the package manager reports '$got', expected '$(pm_version "$version_b")'"
+  else
+    e2e_result="failed"
+    fail "the installed-package e2e test failed"
+  fi
+  kill "$xvfb_pid" 2>/dev/null || true
+fi
+
+# The user's data folder must survive an uninstall; the package's files must not
+mkdir -p "$HOME/.nexgile-opencode" && touch "$HOME/.nexgile-opencode/cell-marker"
+say "Uninstall"
+remove_package || fail "the package manager could not remove nexgile-code"
+left=()
+for path in /opt/nexgile-code /usr/share/applications/nexgile-code.desktop /etc/apparmor.d/nexgile-code /usr/bin/nexgile-code; do
+  if [ -e "$path" ] || [ -L "$path" ]; then left+=("$path"); fi
+done
+[ "${#left[@]}" -eq 0 ] || fail "left after the uninstall: ${left[*]}"
+[ -f "$HOME/.nexgile-opencode/cell-marker" ] || fail "the uninstall removed the user's ~/.nexgile-opencode"
+
+{
+  echo "### $format on $image ($(uname -m))"
+  echo
+  echo "| Check | Result |"
+  echo "|---|---|"
+  echo "| Package | \`$(basename "$pkg_a")\`, $(du -h "$pkg_a" | cut -f1) |"
+  echo "| Installed size (\`/opt/nexgile-code\`) | $installed_size |"
+  echo "| AppArmor profile \`/etc/apparmor.d/nexgile-code\` | $apparmor |"
+  echo "| Version the package manager reports after the install | $got_a (build A is $version_a) |"
+  echo "| installed-package e2e (update to $version_b) | $e2e_result |"
+  echo "| Left after uninstall | ${left[*]:-nothing (\`~/.nexgile-opencode\` kept, as intended)} |"
+  for note in "${notes[@]}"; do echo "| Note | $note |"; done
+  for problem in "${problems[@]}"; do echo "| **Problem** | $problem |"; done
+  echo
+} >> "$summary"
+
+if [ "${#problems[@]}" -gt 0 ]; then
+  printf '\n%d problem(s):\n' "${#problems[@]}" >&2
+  printf '  - %s\n' "${problems[@]}" >&2
+  exit 1
+fi
+echo "Cell passed"
