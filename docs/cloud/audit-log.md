@@ -56,6 +56,144 @@ a sample. Then regenerate the table below:
 cd apps/platform-api && bun scripts/audit.ts catalogue --markdown
 ```
 
+## The hash chain
+
+Each organisation's events form one chain; events without an organisation form the platform chain (`chain_id`
+`00000000-0000-0000-0000-000000000000`). A row is written unsealed, then the `audit.seal` job of the worker role
+(every 2 s, `Db.system('audit.seal')`) gives it its place: `seq` (1, 2, … per chain), `prev_hash` (the previous row's
+hash, 64 zeros for the first) and `hash` = sha256(`prev_hash` + the row's canonical line), and moves the chain's head
+in `audit_chain_heads` in the same transaction.
+
+- **Canonical line** (`apps/platform-api/src/audit/canonical.ts`): `JSON.stringify({ seq, prevHash, type:
+  'platform_event', id, orgId, timestamp, actor: { type, id }, action, target, outcome, requestId, ip, userAgent,
+  details })`, with `null` for missing values, `timestamp` as ISO 8601 UTC with milliseconds and `details` keys sorted
+  at every depth (PostgreSQL `jsonb` does not keep key order).
+- **Order.** Rows are sealed in batches of up to 1,000 per chain `order by occurred_at, id`. A row committed late is
+  sealed in a later batch with a higher `seq`: `seq` is the order of the chain, not of `occurred_at`. Writes never wait
+  for the chain; two sealers on one chain take turns on its head row, so `seq` never repeats, and a sealing
+  transaction that fails or whose worker dies is rolled back whole.
+- **Who may change what.** `nexgile_app` (requests) may only insert and read audit rows. `nexgile_system` may set
+  `seq`, `prev_hash`, `hash` and `sealed_at`, once, on an unsealed row, and delete rows older than 90 days. The trigger
+  `audit_events_guard` refuses, for every role, any other change, a change to a sealed row and the deletion of a row
+  younger than 90 days. `chain_id` is set by an insert trigger from `org_id`, so a release that does not know the
+  column still writes valid rows.
+
+### What the chain proves, and what it does not
+
+Editing, deleting or reordering sealed rows is detected unless the person also rewrites every later hash, the chain
+head and every anchor, including the copies of the heads in the log store (`audit.anchor` log lines). It does not
+prevent changes: someone with superuser rights can still change rows; the chain makes it visible.
+
+## Who can read it
+
+Owners and admins of an organisation (`audit.read`, PLT-04), through a session or an API token with the `audit:read`
+scope (PLT-14). An editor or viewer gets 403 and someone outside the organisation 404; each refusal is itself an
+`authz.denied` event. Platform events (no organisation) are in no organisation's log. Rows hold ids, never names or
+email addresses: the list shows a person's current display name next to their id, and `null` for someone who is no
+longer a member, so no sealed row ever needs rewriting.
+
+## Searching
+
+`GET /api/v1/orgs/:orgId/audit-events` (route `audit.list`), newest first (`occurredAt`, then `id`), 25 a page by
+default (`limit` 1 to 100, `nextCursor` for the next page):
+
+| Query | Meaning |
+|---|---|
+| `from`, `to` | ISO 8601 with `Z` or an offset; `from` inclusive, `to` exclusive. At most 400 days apart; the last 30 days when `from` is left out. Without `to` there is no upper bound. |
+| `action` | Up to 20 values (repeat the key); each an action name (`member.removed`) or a prefix (`member.*`). |
+| `actorType`, `actorId` | `user`, `api_token`, `runner`, `system`, `webhook`, `anonymous` or `operator`; the actor's id. |
+| `targetType`, `targetId` | The target of the event (`organization`, `member`, `invitation`, …). |
+| `outcome` | `success`, `denied` or `failure`. |
+
+Each item: `{ id, occurredAt, actor: { type, id, displayName }, action, target, outcome, ip, userAgent, requestId,
+details, sealed, chainSeq }`. `sealed` is false for the few seconds before the sealer puts the row in its chain. The
+list allows 60 calls a minute per person (an API token counts as its person until PLT-14 adds per-token keys) and 600
+a minute per organisation; answers are never cached (`Cache-Control: no-store`).
+
+```sh
+curl -s -b jar.txt "$BASE/api/v1/orgs/$ORG/audit-events?action=member.*&limit=10"
+```
+
+## Exporting
+
+`POST /api/v1/orgs/:orgId/audit-events/export` (route `audit.export`; in cookie mode with `Origin` and
+`X-CSRF-Token`) with `{ "format": "jsonl" | "csv", "from": "…", "to": "…", "filters": { … } }`, where `filters` takes
+the query fields above (`action` as an array). The answer is the file itself, with
+`Content-Disposition: attachment; filename="audit-<slug>-<from date>-<to date>.<ext>"` and `Cache-Control: no-store`;
+in code, `client.download('audit.export', …)` returns the raw `Response`.
+
+- Only sealed rows, in chain order, up to the chain head when the export started (the header's `sealedThrough`): when
+  sealing is behind, the newest events are not in the file yet.
+- JSON Lines (`application/x-ndjson`): an `audit_export` header (`scope`, `requestedBy`, `filters`, `sealedThrough`),
+  one `platform_event` per event, and `audit_export_end` with `counts.platformEvents`; the records are described in
+  [Audit export](../audit-export.md). The file is hash-chained like a desktop export, so the desktop's Settings,
+  Enterprise, "Verify a file…" checks it, as does `verifyAuditJsonl` (`packages/shared/src/audit/chain.ts`):
+
+  ```sh
+  bun -e "import { verifyAuditJsonl } from './packages/shared/src/audit/chain.ts'; console.log(verifyAuditJsonl(await Bun.file('/tmp/audit.jsonl').text()))"
+  ```
+
+  Each event also carries the database chain's `chainSeq` and `chainHash`, and the fields that chain hashes, so an
+  unfiltered export can be checked row by row against `audit_chain_heads` and the daily anchors.
+- CSV (`text/csv`): the columns `seq, timestamp, actor_type, actor_id, actor_name, action, target_type, target_id,
+  outcome, ip, user_agent, request_id, details, chain_seq, chain_hash`. Every cell, and every string inside the
+  `details` JSON, that starts with `=`, `+`, `-`, `@`, tab or CR gets a leading `'`, so a spreadsheet never runs it as
+  a formula. CSV is for reading; only JSON Lines can be verified.
+- Limits: one export at a time per organisation (409 `conflict` with `reason: "export_running"`), 5 an hour per
+  organisation (429 `rate_limited`), at most 1,000,000 rows (409 `conflict` with `reason: "export_too_large"`; narrow the
+  range or the filters), a range of at most 400 days and 20 `action` values (400 `validation_failed`).
+- Every export is itself an `audit.exported` event (format, range, filters, rows), written when the download ends:
+  outcome `success` once the last line was produced, `failure` when the client went away first or a page could not be
+  read.
+- One export at a time is a row in `audit_export_locks` (migration 0008) that the running export refreshes with every
+  page of 1,000 rows; a server that stops mid-export leaves the row to expire after a minute. Bun 1.3.10 produces a
+  response body as fast as the server can, whether or not the client reads it, so a slow download is held in the
+  server's memory; the row cap and one export per organisation bound that.
+
+## Verifying
+
+```sh
+cd apps/platform-api && bun scripts/audit.ts verify --all          # or --org <id>, or --platform
+```
+
+It walks each chain in `seq` order from the genesis hash, or from the chain's newest `retention` anchor, recomputing
+every hash, and prints one line per chain: `ok chain <id>: <n> rows checked, seq <from>..<to>`, or
+`BROKEN chain <id> at seq <n>: <reason>` (a changed row, a missing row, rows out of order, rows missing after the last
+one, or an anchor that no longer matches its row). It exits 1 when any chain is broken. It reads `DATABASE_URL`
+(and `DATABASE_SYSTEM_URL`, required outside development and test) and only reads.
+
+The weekly `audit.verify` job runs the same check on every chain; a broken chain logs `audit.chain_broken` at error
+level (chain id, seq, reason) and increments `audit_chain_verify_failures_total`. A broken chain is reported, never
+repaired automatically: follow the security-incident runbook (OPS-05, `docs/runbooks/security-incident.md`).
+
+The daily `audit.anchor` job copies every chain head into `audit_anchors` (`reason = 'daily'`) and logs it
+(`msg: "audit.anchor"`, `chainId`, `seq`, `hash`), so an independent copy of each head lives in the log store.
+
+## Retention
+
+| Variable | Default | Rule |
+|---|---|---|
+| `PLATFORM_AUDIT_RETENTION_DAYS` | 400 | Sealed audit rows older than this are deleted daily; startup refuses less than 90. |
+| `PLATFORM_ACTIVITY_RETENTION_DAYS` | 90 | Activity events older than this are deleted daily. |
+
+The daily `audit.retention` job, per chain, takes the last row older than the limit that has no newer row before it
+in the chain, writes it as a `retention` anchor in the same transaction as the first batch of deletions, and deletes
+sealed rows up to it in batches of 5,000. `verify` then starts from that anchor. A soft-deleted organisation keeps its
+audit rows until retention or OPS-07 removes them.
+
+## Operations
+
+- Metrics: `audit_events_written_total{outcome}`, `audit_details_invalid_total{action}`, `audit_unsealed_rows`,
+  `audit_seal_lag_seconds`, `audit_chain_verify_failures_total`, `audit_exports_total{format,result}` (`result`:
+  `success`, `aborted`, `error`, `running`, `too_large`, `rate_limited`).
+- An export that seems stuck: `select org_id, started_at, heartbeat_at from audit_export_locks`; a row whose heartbeat
+  is more than a minute old is taken over by the next export.
+- Suggested alerts (OPS-04): `audit_seal_lag_seconds` p99 above 60 s for 10 minutes (ticket); `audit_unsealed_rows`
+  above 100,000 (page); any `audit.chain_broken` log line or increase of `audit_chain_verify_failures_total` (page,
+  security-incident runbook); any increase of `audit_details_invalid_total` (ticket for the team that owns the action).
+- A missing event: every row carries the request id of its request's log lines (`request_id`). Sealing progress:
+  `select chain_id, seq, updated_at from audit_chain_heads`.
+
 ## What is recorded
 
 <!-- catalogue:start (generated by `bun scripts/audit.ts catalogue --markdown`; catalogue.test.ts checks it) -->
@@ -80,6 +218,12 @@ cd apps/platform-api && bun scripts/audit.ts catalogue --markdown
 | `invitation.revoked` | `invitation` | (none) |  | An open invitation was revoked. |
 | `invitation.resent` | `invitation` | (none) |  | An invitation was sent again with a new link. |
 | `invitation.accepted` | `invitation` | `role` | `member.joined` (org) | An invitation was accepted; the person joined with its role. |
+| `secret.created` | `secret` | `label`, `scope`, `kind`, `workspace_id`, `share_with_workspaces` |  | A secret was created (its label, scope and kind; never its value). |
+| `secret.updated` | `secret` | `label`, `scope`, `kind`, `workspace_id`, `share_with_workspaces` |  | A secret's value was replaced (its label, scope and kind; never the value). |
+| `secret.deleted` | `secret` | `label`, `scope`, `kind`, `workspace_id`, `reason` |  | A secret was deleted, by a person or with its workspace (reason workspace_deleted). |
+| `keys.master_rotated` | `master_key` | `org_rows_rewrapped`, `signing_rows_rewrapped`, `failures`, `rows_left` |  | `keys.ts rotate-master` re-wrapped the organisation and signing keys under a new master key (counts only). |
+| `keys.org_rotated` | `organization` | `from_versions`, `to_version`, `values_reencrypted`, `protector_rows_reencrypted` |  | `keys.ts rotate-org` gave an organisation a new data key and re-encrypted its secrets and workspace keys (counts only). |
+| `keys.signing_rotated` | `signing_key` | `immediate`, `active_from`, `retiring` |  | A new signing key was published (it signs from active_from; immediate for a suspected leak). |
 | `repository.trusted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `commit`, `path` |  | A person trusted a workspace's repository checkout in the cloud, so its project settings may run (RUN-05). |
 | `repository.untrusted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `path`, `reason` |  | A workspace's repository checkout lost its trust (taken back, or its record no longer matched) (RUN-05). |
 | `audit.exported` | `organization` | `format`, `from`, `to`, `filters`, `rows` |  | The audit log was exported (format, range, filters, rows); outcome failure when the download stopped early. |

@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { checkDatabaseTls, ConfigError, loadConfig as load, redactedConfig, TEST_DUMMY_DATABASE_URL } from './config.ts'
+import { checkDatabaseTls, ConfigError, loadConfig as load, redactedConfig, TEST_DUMMY_DATABASE_URL, TEST_MASTER_KEY } from './config.ts'
 
 /** Database URLs that pass in every environment, so the tests below see only their own problems. */
 const DB = {
@@ -10,7 +10,7 @@ const DB = {
   DATABASE_SYSTEM_URL: 'postgres://nexgile_system:system-secret-pw@db.internal:5432/nexgile?sslmode=verify-full',
 }
 /** What every environment needs besides the database: the web app's OIDC client (required in staging and production). */
-const BASE = { ...DB, PLATFORM_OIDC_CLIENT_ID: 'nexgile-web' }
+const BASE = { ...DB, PLATFORM_OIDC_CLIENT_ID: 'nexgile-web', PLATFORM_MASTER_KEY: TEST_MASTER_KEY, PLATFORM_ALLOW_LOCAL_KEYS: '1' }
 const loadConfig = (env: Record<string, string> = {}) => load({ ...BASE, ...env })
 
 const dir = mkdtempSync(join(tmpdir(), 'platform-api-config-'))
@@ -212,8 +212,8 @@ describe('database settings (PLT-02)', () => {
   })
 
   test('development and test need no system URL', () => {
-    expect(load({ DATABASE_URL: 'postgres://nexgile:nexgile-dev@127.0.0.1:5442/nexgile' }).database.systemUrl).toBeNull()
-    expect(load({ NEXGILE_ENV: 'test', DATABASE_URL: TEST_DUMMY_DATABASE_URL }).database.url).toBe(TEST_DUMMY_DATABASE_URL)
+    expect(load({ DATABASE_URL: 'postgres://nexgile:nexgile-dev@127.0.0.1:5442/nexgile', PLATFORM_MASTER_KEY: TEST_MASTER_KEY }).database.systemUrl).toBeNull()
+    expect(load({ NEXGILE_ENV: 'test', DATABASE_URL: TEST_DUMMY_DATABASE_URL, PLATFORM_MASTER_KEY: TEST_MASTER_KEY }).database.url).toBe(TEST_DUMMY_DATABASE_URL)
   })
 
   test('staging and production need DATABASE_SYSTEM_URL, different from DATABASE_URL', () => {
@@ -257,7 +257,7 @@ describe('database settings (PLT-02)', () => {
   test('DATABASE_URL_FILE is read like the other secrets', () => {
     const path = join(dir, 'database-url')
     writeFileSync(path, `${DB.DATABASE_URL}\n`)
-    expect(load({ DATABASE_URL_FILE: path }).database.url).toBe(DB.DATABASE_URL)
+    expect(load({ DATABASE_URL_FILE: path, PLATFORM_MASTER_KEY: TEST_MASTER_KEY }).database.url).toBe(DB.DATABASE_URL)
   })
 
   test('redactedConfig holds no connection string or password', () => {
@@ -273,7 +273,7 @@ describe('identity settings (PLT-03)', () => {
   const staging = { NEXGILE_ENV: 'staging', PLATFORM_METRICS_TOKEN: 's'.repeat(16) }
 
   test('defaults: the Nexgile account server, no client in development, 7 idle and 30 absolute days, every domain', () => {
-    const c = load({ ...DB })
+    const c = load({ ...DB, PLATFORM_MASTER_KEY: TEST_MASTER_KEY })
     expect(c.identity).toEqual({
       issuer: 'https://accounts.nexgile.com',
       clientId: null,
@@ -334,5 +334,81 @@ describe('identity settings (PLT-03)', () => {
     expect(JSON.stringify(redacted)).not.toContain('oidc-client-secret-value')
     expect(redacted).toMatchObject({ oidc_issuer: 'https://accounts.nexgile.com', oidc_client_id: 'nexgile-web', oidc_client_secret_set: true, session_idle_days: 7, session_max_days: 30 })
     expect(redactedConfig(loadConfig()).oidc_client_secret_set).toBe(false)
+  })
+})
+
+describe('audit settings (PLT-10)', () => {
+  test('defaults: audit rows kept 400 days, activity 90; both are in the startup line', () => {
+    const config = loadConfig()
+    expect(config.audit).toEqual({ retentionDays: 400, activityRetentionDays: 90 })
+    expect(redactedConfig(config)).toMatchObject({ audit_retention_days: 400, activity_retention_days: 90 })
+  })
+
+  test('PLATFORM_AUDIT_RETENTION_DAYS below 90 stops startup naming the variable; 90 is accepted', () => {
+    for (const value of ['89', '0', '-1', 'forever', '1.5']) {
+      const err = (() => {
+        try {
+          loadConfig({ PLATFORM_AUDIT_RETENTION_DAYS: value })
+          return null
+        } catch (e) {
+          return e as Error
+        }
+      })()
+      expect(err).toBeInstanceOf(ConfigError)
+      expect(err!.message).toContain('PLATFORM_AUDIT_RETENTION_DAYS')
+    }
+    expect(loadConfig({ PLATFORM_AUDIT_RETENTION_DAYS: '90', PLATFORM_ACTIVITY_RETENTION_DAYS: '30' }).audit).toEqual({ retentionDays: 90, activityRetentionDays: 30 })
+    expect(() => loadConfig({ PLATFORM_ACTIVITY_RETENTION_DAYS: '0' })).toThrow('PLATFORM_ACTIVITY_RETENTION_DAYS')
+  })
+})
+
+describe('key settings (PLT-09)', () => {
+  const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }
+  const noKeys = (() => {
+    const { PLATFORM_MASTER_KEY: _k, PLATFORM_ALLOW_LOCAL_KEYS: _a, ...rest } = BASE
+    return rest
+  })()
+  const sixteen = Buffer.alloc(16, 7).toString('base64')
+
+  test('production starts with a 32-byte key, the local provider and PLATFORM_ALLOW_LOCAL_KEYS=1', () => {
+    const c = loadConfig(prod)
+    expect(c.keys.provider).toBe('local')
+    expect(c.keys.allowLocalKeys).toBe(true)
+    expect(c.keys.masterKey.length).toBe(32)
+  })
+
+  test('production refuses no PLATFORM_MASTER_KEY, a 16-byte key, and local keys without PLATFORM_ALLOW_LOCAL_KEYS=1', () => {
+    expect(problems({ ...prod, PLATFORM_ALLOW_LOCAL_KEYS: '1' }, noKeys).join('\n')).toContain('PLATFORM_MASTER_KEY is required')
+    const short = problems({ ...prod, PLATFORM_MASTER_KEY: sixteen })
+    expect(short.join('\n')).toContain('PLATFORM_MASTER_KEY')
+    expect(short.join('\n')).not.toContain(sixteen)
+    for (const allow of [undefined, '0', 'false', 'no', 'off']) {
+      const env: Record<string, string> = { ...prod, PLATFORM_MASTER_KEY: TEST_MASTER_KEY }
+      if (allow !== undefined) env.PLATFORM_ALLOW_LOCAL_KEYS = allow
+      const p = problems(env, noKeys).join('\n')
+      expect([allow, p]).toEqual([allow, expect.stringContaining('PLATFORM_ALLOW_LOCAL_KEYS')])
+    }
+  })
+
+  test('only production needs the deliberate opt-in (staging, development and test start without it)', () => {
+    expect(load({ ...noKeys, ...prod, NEXGILE_ENV: 'staging', PLATFORM_MASTER_KEY: TEST_MASTER_KEY }).keys.allowLocalKeys).toBe(false)
+    expect(load({ ...noKeys, PLATFORM_MASTER_KEY: TEST_MASTER_KEY }).keys.allowLocalKeys).toBe(false)
+  })
+
+  test('any provider but local stops startup naming PLATFORM_KEY_PROVIDER, in every environment', () => {
+    for (const env of [{}, prod]) expect(problems({ ...env, PLATFORM_KEY_PROVIDER: 'gcp-kms' }).join('\n')).toContain('PLATFORM_KEY_PROVIDER')
+  })
+
+  test('the platform secrets (built-in OAuth clients) are read, with _FILE, and only their names are shown', () => {
+    const file = join(dir, 'google-secret')
+    writeFileSync(file, 'google-client-secret-value\n')
+    const c = loadConfig({ GOOGLE_OAUTH_CLIENT_ID: 'google-client-id-value', GOOGLE_OAUTH_CLIENT_SECRET_FILE: file })
+    expect(c.platformSecrets.GOOGLE_OAUTH_CLIENT_ID).toBe('google-client-id-value')
+    expect(c.platformSecrets.GOOGLE_OAUTH_CLIENT_SECRET).toBe('google-client-secret-value')
+    expect(c.platformSecrets.SLACK_OAUTH_CLIENT_SECRET).toBeNull()
+    const shown = JSON.stringify(redactedConfig(c))
+    expect(shown).toContain('GOOGLE_OAUTH_CLIENT_SECRET')
+    expect(shown).not.toContain('google-client-secret-value')
+    expect(shown).not.toContain('google-client-id-value')
   })
 })

@@ -158,6 +158,8 @@ export async function ensureDatabase(url: string): Promise<boolean> {
   }
   const admin = new SQL(withCredentials(url, { database: 'postgres' }), { max: 1, connectionTimeout: 5 })
   try {
+    // A database name cannot be a bound parameter; `name` matched ^[A-Za-z0-9_]{1,63}$ above (OPS-05 custom rules).
+    // nosemgrep: sql-built-from-strings
     await admin.unsafe(`create database "${name}"`)
     return true
   } catch (err) {
@@ -220,6 +222,8 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
       try {
         // Manual BEGIN/COMMIT: on Bun 1.3.10 a failing `reserved.begin()` leaves an unhandled rejection behind.
         await conn`begin`
+        // MIGRATION_LOCK_TIMEOUT is a constant of this file, not input (OPS-05 custom rules).
+        // nosemgrep: sql-built-from-strings
         await conn.unsafe(`set local lock_timeout = '${MIGRATION_LOCK_TIMEOUT}'`)
         await conn.unsafe(f.sql)
         const ms = Math.round(performance.now() - started)
@@ -251,6 +255,8 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
 async function setDevAppPassword(conn: SQL): Promise<void> {
   const [me] = await conn`select rolsuper, rolcreaterole from pg_roles where rolname = current_user`
   if (!me?.rolsuper && !me?.rolcreaterole) return
+  // Both are constants of connect.ts for development and test, not input (OPS-05 custom rules).
+  // nosemgrep: sql-built-from-strings
   await conn.unsafe(`alter role ${DEV_APP_ROLE} login password '${DEV_APP_PASSWORD}'`)
 }
 
@@ -382,6 +388,8 @@ export async function verifyMigrations(options: VerifyOptions): Promise<{ code: 
   const admin = new SQL(withCredentials(options.url, { database: 'postgres' }), { max: 1, connectionTimeout: 10 })
   const url = withCredentials(options.url, { database: scratch })
   try {
+    // `scratch` is nexgile_verify_ and 12 random hex digits, made above (OPS-05 custom rules).
+    // nosemgrep: sql-built-from-strings
     await admin.unsafe(`create database "${scratch}"`)
   } catch (err) {
     print(`error: ${describe(err)}`)
@@ -405,6 +413,8 @@ export async function verifyMigrations(options: VerifyOptions): Promise<{ code: 
       await sql.close().catch(() => {})
     }
   } finally {
+    // The same generated name as the create above (OPS-05 custom rules).
+    // nosemgrep: sql-built-from-strings
     await admin.unsafe(`drop database if exists "${scratch}" with (force)`).catch(() => {})
     await admin.close().catch(() => {})
   }

@@ -109,7 +109,7 @@ const deps = (): AppDeps => {
 
 const fake = process.env.NEXGILE_TEST_FAKE_DB === '1'
 await main(process.env, {
-  ...(fake ? { deps: { db: fakeDb() }, migrationCheck: false } : {}),
+  ...(fake ? { deps: { db: fakeDb() }, migrationCheck: false, keyStartup: false } : {}),
   extraRoutes: { 'test.slow': slow, 'test.db_sleep': dbSleep, 'test.limited': limited, 'test.audited': audited },
   extraHandlers: (d) => {
     appDeps = d

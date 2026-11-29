@@ -17,7 +17,7 @@ export interface OrgTx extends Tx {
 }
 
 /** Cross-organisation tasks. Extended only by code review, with a line in SYSTEM_DB_USES.md (step 6 of PLT-02). */
-export const SYSTEM_TASKS = ['webhook.route', 'runner.reconcile', 'jobs.claim', 'retention.sweep', 'identity.lookup', 'invitations.lookup', 'migrations', 'idempotency'] as const
+export const SYSTEM_TASKS = ['webhook.route', 'runner.reconcile', 'jobs.claim', 'retention.sweep', 'identity.lookup', 'invitations.lookup', 'migrations', 'idempotency', 'audit.seal', 'audit.verify', 'audit.anchor', 'audit.retention', 'keys.signing', 'keys.master'] as const
 export type SystemTask = (typeof SYSTEM_TASKS)[number]
 
 /** A LISTEN/NOTIFY channel; each user names its own (PLT-12, SPC-02). */

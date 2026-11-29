@@ -7,6 +7,8 @@ import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CodedError } from '@nexgile/shared/protocol'
+import { CLOUD_CHANNELS } from '@nexgile/shared/protocol/cloud-availability'
+import { setNewWorkGuard } from '@nexgile/shared/utils/new-work-guard'
 import {
   DISK_CHECK_MS,
   DISK_CLEAR_BELOW,
@@ -16,6 +18,7 @@ import {
   DISK_FULL_MESSAGE,
   STATUS_CHANGED_PUSH,
   createDiskWatch,
+  diskFullOverride,
   nextFull,
   usedRatio,
   type DiskState,
@@ -236,9 +239,41 @@ describe('createDiskWatch', () => {
 })
 
 describe('names the runner uses', () => {
-  it('refuses the RPC channels that make a new session while full, and nothing else', () => {
-    expect([...DISK_FULL_CHANNELS].sort()).toEqual(['sessions:create', 'sessions:import', 'sessions:importRemoteTransfer'])
-    for (const channel of ['sessions:sendMessage', 'sessions:delete', 'sessions:get', 'threads:sendMessage']) expect(DISK_FULL_CHANNELS.has(channel)).toBe(false)
+  it('refuses the RPC channels the cloud offers that make a new session while full, and nothing else', () => {
+    expect([...DISK_FULL_CHANNELS].sort()).toEqual(['sessions:create', 'sessions:import'])
+    for (const channel of ['sessions:sendMessage', 'sessions:delete', 'sessions:get', 'threads:sendMessage', 'sessions:importRemoteTransfer']) expect(DISK_FULL_CHANNELS.has(channel)).toBe(false)
+    for (const channel of DISK_FULL_CHANNELS) {
+      expect(CLOUD_CHANNELS[channel]).toMatchObject({ host: 'runner', status: 'available' })
+      expect(CLOUD_CHANNELS[channel]!.note).toContain('(runner override)')
+    }
+  })
+
+  it('its override refuses with the new-work guard error while it refuses, and runs core otherwise', async () => {
+    const calls: unknown[][] = []
+    const core = async (_ctx: unknown, ...args: unknown[]) => {
+      calls.push(args)
+      return { id: 's1' }
+    }
+    const handler = diskFullOverride()(core as never)
+    const ctx = { clientId: 'c1', workspaceId: 'ws' } as never
+    const { watch } = harness({ '/data': volume(99), '/tmp': volume(1) })
+    watch.check()
+    setNewWorkGuard(kind => watch.refusal(kind))
+    try {
+      let thrown: unknown
+      try {
+        await handler(ctx, 'ws', { name: 'x' })
+      } catch (error) {
+        thrown = error
+      }
+      expect((thrown as CodedError).code).toBe('DISK_FULL')
+      expect(calls).toEqual([])
+      setNewWorkGuard(null)
+      expect(await handler(ctx, 'ws', { name: 'x' })).toEqual({ id: 's1' })
+      expect(calls).toEqual([['ws', { name: 'x' }]])
+    } finally {
+      setNewWorkGuard(null)
+    }
   })
 
   it('has the words clients show for DISK_FULL in en.json, the same as the message', () => {

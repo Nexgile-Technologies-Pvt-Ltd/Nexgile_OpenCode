@@ -12,7 +12,7 @@ import { apiSetupMethodToConnectionSetup } from '@nexgile/app-ui/renderer/hooks/
 import { readMarker, runSeeds, seedOrder } from '../seeds.ts'
 import { DEV_SERVICE_IDS } from '../services.ts'
 import { RESERVED_SEED_NAMES, SEEDS, type DevSeed, type SeedContext } from '../../../infra/dev/seed/index.ts'
-import { FAKE_LLM_KEY, runnerFakeLlm, STACK_WORKSPACE_NAME } from '../../../infra/dev/seed/runner-fake-llm.ts'
+import { FAKE_LLM_KEY, runnerFakeLlm } from '../../../infra/dev/seed/runner-fake-llm.ts'
 
 const temps: string[] = []
 afterEach(() => { for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true }) })
@@ -197,7 +197,6 @@ function mockRunner(answers: { workspaces?: unknown[]; connections?: unknown[]; 
         const channel = envelope.channel!
         calls.push([channel, envelope.args ?? []])
         const result = channel === 'workspaces:get' ? answers.workspaces ?? []
-          : channel === 'workspaces:create' ? { id: 'ws-new' }
           : channel === 'LLM_Connection:list' ? answers.connections ?? []
           : channel === 'settings:setupLlmConnection' ? answers.setup ?? { success: true }
           : null
@@ -219,21 +218,28 @@ describe('runner-fake-llm', () => {
     expect(await runnerFakeLlm.ready(context(tempDir()))).toBe(true)
   })
 
-  it('creates the stack-dev workspace, adds the OpenAI Compatible connection the screen builds and makes it the default', async () => {
-    const runner = mockRunner({})
+  it('uses the runner\'s own workspace, adds the OpenAI Compatible connection the screen builds and makes it the default', async () => {
+    const runner = mockRunner({ workspaces: [{ id: 'ws-1', name: 'Workspace' }] })
     try {
-      const dir = tempDir()
-      await runnerFakeLlm.run(context(dir, { runnerUrl: runner.url, env: { NEXGILE_DEV_LLM_PORT: '4777' } }))
+      await runnerFakeLlm.run(context(tempDir(), { runnerUrl: runner.url, env: { NEXGILE_DEV_LLM_PORT: '4777' } }))
       const setup = expectedSetup('http://127.0.0.1:4777/v1', null, [])
       expect(runner.calls).toEqual([
         ['workspaces:get', []],
-        ['workspaces:create', [join(dir, 'runner-1', 'workspace'), STACK_WORKSPACE_NAME]],
         ['LLM_Connection:list', []],
         ['settings:setupLlmConnection', [setup]],
         ['LLM_Connection:setDefault', [setup.slug]],
       ])
-      expect(existsSync(join(dir, 'runner-1', 'workspace'))).toBe(true)
       expect(setup).toMatchObject({ slug: 'pi-api-key', baseUrl: 'http://127.0.0.1:4777/v1', defaultModel: 'fake-model', customEndpoint: { api: 'openai-completions' } })
+    } finally {
+      runner.stop()
+    }
+  })
+
+  it('never creates a workspace (not offered in the cloud, RUN-10) and fails when the runner has none', async () => {
+    const runner = mockRunner({})
+    try {
+      await expect(runnerFakeLlm.run(context(tempDir(), { runnerUrl: runner.url }))).rejects.toThrow('the runner has no workspace')
+      expect(runner.calls.map(c => c[0])).toEqual(['workspaces:get'])
     } finally {
       runner.stop()
     }

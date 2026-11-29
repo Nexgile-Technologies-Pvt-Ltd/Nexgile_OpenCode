@@ -6,11 +6,14 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import type { JSONContent } from '@tiptap/core'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { EditorState, type Transaction } from '@tiptap/pm/state'
 import { parseOneBlock } from '../blocks.ts'
-import { parseSpecMarkdown } from '../codec.ts'
+import { parseSpecMarkdown, serializeSpecDoc } from '../codec.ts'
 import { nodeForm, nodeHash } from '../fingerprint.ts'
 import type { SpecDocumentKind } from '../kinds.ts'
 import { N, SOURCE_ATTRS, SOURCED_NODES } from '../nodes.ts'
+import { specSchema } from '../schema.ts'
 
 export const CORPUS_DIR = join(import.meta.dir, '..', '__fixtures__', 'corpus')
 
@@ -127,4 +130,31 @@ export function baseSeed(): number {
 export function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b)
   return sorted[Math.floor(sorted.length / 2)]!
+}
+
+/** A corpus file's document changed by `change` in one transaction, and its Markdown after (lines and final newline as the document shows them). */
+export function editMarkdown<R>(markdown: string, kind: SpecDocumentKind, change: (tr: Transaction) => R): { markdown: string; result: R; doc: ProseMirrorNode } {
+  const { doc } = parseSpecMarkdown(markdown, kind)
+  const schema = specSchema(kind)
+  const state = EditorState.create({ schema, doc: schema.nodeFromJSON(doc) })
+  const tr = state.tr
+  const result = change(tr)
+  tr.doc.check()
+  return { markdown: serializeSpecDoc(tr.doc), result, doc: tr.doc }
+}
+
+/** The lines of `after` that are not lines of `before` (each line counted as often as it occurs), and the reverse. */
+export function changedLines(before: string, after: string): { removed: string[]; added: string[] } {
+  const count = (text: string) => {
+    const map = new Map<string, number>()
+    for (const line of text.split(/(?<=\n)/)) map.set(line, (map.get(line) ?? 0) + 1)
+    return map
+  }
+  const a = count(before)
+  const b = count(after)
+  const removed: string[] = []
+  const added: string[] = []
+  for (const [line, n] of a) for (let k = (b.get(line) ?? 0); k < n; k++) removed.push(line)
+  for (const [line, n] of b) for (let k = (a.get(line) ?? 0); k < n; k++) added.push(line)
+  return { removed, added }
 }

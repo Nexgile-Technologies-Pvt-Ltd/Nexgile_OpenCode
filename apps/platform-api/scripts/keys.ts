@@ -1,0 +1,214 @@
+/**
+ * Key rotation and verification (PLT-09 step 8). Run it from apps/platform-api, so it reads the service's settings
+ * (`.env.local`, or the environment of the deployment): `cd apps/platform-api && bun scripts/keys.ts <command>`, with
+ * `--env-file=../../infra/.env.local` before the script path against the local stack.
+ *
+ *   bun scripts/keys.ts rotate-master --new-key-file <path> [--batch-size 500] [--pause-ms 0]
+ *       Re-wraps every organisation key and signing key under the new master key, in batches; safe to stop and run
+ *       again. The file holds the new key (base64 of 32 bytes), which must already be PLATFORM_MASTER_KEY, with the
+ *       old key in PLATFORM_MASTER_KEYS_PREVIOUS (docs/cloud/secrets-and-keys.md, "Rotating the master key"). When it
+ *       reports 0 rows left, the old key can be removed from PLATFORM_MASTER_KEYS_PREVIOUS.
+ *   bun scripts/keys.ts rotate-org --org <id> [--batch-size 500]
+ *       A new data key for one organisation; its secrets and workspace keys are re-encrypted, the old key retired.
+ *   bun scripts/keys.ts rotate-signing [--immediate]
+ *       Schedules a new signing key now (it signs in 24 hours). `--immediate`, for a suspected leak: it signs at once
+ *       and the old keys leave the JWKS at once (open runner connections are not affected; new tokens need the new key).
+ *   bun scripts/keys.ts verify [--batch-size 500]
+ *       Opens every organisation key, signing key, secret and workspace key and reports failures by id.
+ *
+ * Each rotation writes an audit event with counts only (`keys.master_rotated`, `keys.org_rotated`,
+ * `keys.signing_rotated`). Progress goes to stderr as `keys_rotation_progress` JSON lines; the result to stdout. No
+ * value or key is ever printed. Exit code 0 when everything is done, 1 when something failed or is left, 2 for usage.
+ */
+import { readFileSync } from 'node:fs'
+import type { Db } from '@nexgile/db'
+import { createAuditSink } from '../src/audit/sink.ts'
+import { ConfigError, loadConfig, parseMasterKey } from '../src/config.ts'
+import { connectDatabase } from '../src/database.ts'
+import { OrgKeyring } from '../src/modules/keys/crypto.ts'
+import { kekIdOf, LocalKeyProvider, createKeyProvider } from '../src/modules/keys/provider.ts'
+import { rotateMaster, rotateOrg, verifyKeys, ROTATION_BATCH_SIZE, type KeyFailure } from '../src/modules/keys/rotation.ts'
+import { SigningKeys } from '../src/modules/keys/signing.ts'
+import { createLogger } from '../src/observability/logger.ts'
+
+export const KEYS_USAGE = `Usage (from apps/platform-api):
+  bun scripts/keys.ts rotate-master --new-key-file <path> [--batch-size <n>] [--pause-ms <n>]
+  bun scripts/keys.ts rotate-org --org <organisation id> [--batch-size <n>]
+  bun scripts/keys.ts rotate-signing [--immediate]
+  bun scripts/keys.ts verify [--batch-size <n>]`
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export class KeysUsageError extends Error {
+  override readonly name = 'KeysUsageError'
+}
+
+export interface KeysArgs {
+  command: 'rotate-master' | 'rotate-org' | 'rotate-signing' | 'verify'
+  newKeyFile?: string
+  org?: string
+  immediate: boolean
+  batchSize: number
+  pauseMs: number
+}
+
+export function parseKeysArgs(argv: readonly string[]): KeysArgs {
+  const [command, ...rest] = argv
+  if (command !== 'rotate-master' && command !== 'rotate-org' && command !== 'rotate-signing' && command !== 'verify') {
+    throw new KeysUsageError(command ? `unknown command "${command.slice(0, 40)}"` : 'name a command')
+  }
+  const args: KeysArgs = { command, immediate: false, batchSize: ROTATION_BATCH_SIZE, pauseMs: 0 }
+  const int = (flag: string, value: string | undefined, min: number, max: number) => {
+    if (value === undefined || !/^\d+$/.test(value) || Number(value) < min || Number(value) > max) throw new KeysUsageError(`${flag} needs a whole number from ${min} to ${max}`)
+    return Number(value)
+  }
+  for (let i = 0; i < rest.length; i++) {
+    const flag = rest[i]
+    const value = rest[i + 1]
+    switch (flag) {
+      case '--new-key-file':
+        if (!value) throw new KeysUsageError('--new-key-file needs a path')
+        args.newKeyFile = value
+        i++
+        break
+      case '--org':
+        if (!value || !UUID.test(value)) throw new KeysUsageError('--org needs an organisation id (a UUID)')
+        args.org = value.toLowerCase()
+        i++
+        break
+      case '--batch-size':
+        args.batchSize = int(flag, value, 1, 10_000)
+        i++
+        break
+      case '--pause-ms':
+        args.pauseMs = int(flag, value, 0, 600_000)
+        i++
+        break
+      case '--immediate':
+        args.immediate = true
+        break
+      default:
+        throw new KeysUsageError(`unknown option "${String(flag).slice(0, 40)}"`)
+    }
+  }
+  if (args.command === 'rotate-master' && !args.newKeyFile) throw new KeysUsageError('rotate-master needs --new-key-file <path>')
+  if (args.command === 'rotate-org' && !args.org) throw new KeysUsageError('rotate-org needs --org <organisation id>')
+  if (args.immediate && args.command !== 'rotate-signing') throw new KeysUsageError('--immediate is an option of rotate-signing')
+  return args
+}
+
+function describeFailures(failures: KeyFailure[]): string[] {
+  return failures.slice(0, 100).map((f) => `  failed: ${f.kind} ${f.id} (${f.reason})`)
+}
+
+/** Runs one command; resolves with the exit code. `out` gets the result lines, `err` the progress and problems. */
+export async function runKeys(argv: readonly string[], env: Record<string, string | undefined> = process.env, io: { out(line: string): void; err(line: string): void } = {
+  out: (l) => process.stdout.write(`${l}\n`),
+  err: (l) => process.stderr.write(`${l}\n`),
+}): Promise<number> {
+  let args: KeysArgs
+  try {
+    args = parseKeysArgs(argv)
+  } catch (e) {
+    if (!(e instanceof KeysUsageError)) throw e
+    io.err(`keys.ts: ${e.message}`)
+    io.err(KEYS_USAGE)
+    return 2
+  }
+  let config
+  try {
+    config = loadConfig(env)
+  } catch (e) {
+    if (e instanceof ConfigError) {
+      io.err(e.message)
+      return 1
+    }
+    throw e
+  }
+  const logger = createLogger({ env: config.env, version: config.version, level: 'info', format: 'json', write: (line) => io.err(line.replace(/\n$/, '')) })
+  let db: Db
+  try {
+    db = await connectDatabase(config)
+  } catch {
+    io.err('keys.ts: cannot reach the database of DATABASE_URL (see docs/cloud/database.md)')
+    return 1
+  }
+  try {
+    const provider = createKeyProvider(config.keys)
+    const keyring = new OrgKeyring({ provider, cacheSeconds: config.keys.dekCacheSeconds, logger })
+    const audit = createAuditSink({ db, env: config.env, logger })
+    switch (args.command) {
+      case 'rotate-master': {
+        let text: string
+        try {
+          text = readFileSync(args.newKeyFile as string, 'utf8')
+        } catch (e) {
+          io.err(`keys.ts: cannot read --new-key-file (${(e as NodeJS.ErrnoException).code ?? 'unreadable'})`)
+          return 1
+        }
+        const parsed = parseMasterKey(text)
+        if ('problem' in parsed) {
+          io.err(`keys.ts: the new key ${parsed.problem}`)
+          return 1
+        }
+        const newId = kekIdOf(parsed.key)
+        if (newId !== provider.currentKekId()) {
+          io.err(
+            `keys.ts: the new key (${newId}) is not PLATFORM_MASTER_KEY (${provider.currentKekId()}). Run every instance with PLATFORM_MASTER_KEY set to the new key ` +
+              'and the old key in PLATFORM_MASTER_KEYS_PREVIOUS first, so they can read what this command re-wraps (docs/cloud/secrets-and-keys.md, "Rotating the master key").',
+          )
+          return 1
+        }
+        const rotation = new LocalKeyProvider(parsed.key, [config.keys.masterKey, ...config.keys.previousKeys])
+        const r = await rotateMaster(db, rotation, { batchSize: args.batchSize, pauseMs: args.pauseMs, logger, audit })
+        const leftOrg = Object.entries(r.left.orgKeys)
+        const leftSigning = Object.entries(r.left.signingKeys)
+        const leftTotal = [...leftOrg, ...leftSigning].reduce((a, [, n]) => a + n, 0)
+        io.out(`rotate-master: ${r.orgKeysRewrapped} organisation keys and ${r.signingKeysRewrapped} signing keys re-wrapped under ${newId}`)
+        for (const line of describeFailures(r.failures)) io.out(line)
+        io.out(
+          leftTotal === 0
+            ? `0 rows left under other master keys: the old key can be removed from PLATFORM_MASTER_KEYS_PREVIOUS`
+            : `${leftTotal} rows left under other master keys (${[...leftOrg, ...leftSigning].map(([id, n]) => `${id}: ${n}`).join(', ')}): run rotate-master again`,
+        )
+        io.out(`${r.failures.length} failures`)
+        return r.failures.length === 0 && leftTotal === 0 ? 0 : 1
+      }
+      case 'rotate-org': {
+        const exists = await db.withOrg(args.org as string, async (tx) => (await tx.named('keys.org_exists')`select 1 from organizations where id = ${tx.orgId} and deleted_at is null`).length > 0)
+        if (!exists) {
+          io.err(`keys.ts: no organisation ${args.org}`)
+          return 1
+        }
+        const r = await rotateOrg(db, keyring, args.org as string, { batchSize: args.batchSize, pauseMs: args.pauseMs, logger, audit })
+        io.out(`rotate-org: organisation ${args.org} now uses key version ${r.toVersion} (retired ${r.fromVersions.join(', ') || 'none'}); ${r.secrets} secrets and ${r.workspaceKeys} workspace keys re-encrypted`)
+        return 0
+      }
+      case 'rotate-signing': {
+        const signing = new SigningKeys({ db, provider, logger, audit })
+        await signing.ensureKey()
+        const r = await signing.rotate({ type: 'operator', id: 'keys.ts' }, { immediate: args.immediate })
+        io.out(
+          r.created
+            ? `rotate-signing: new key ${r.kid} signs from ${r.activeFrom.toISOString()}${args.immediate ? ' (now); the old keys left the JWKS' : '; it is in the JWKS now'}`
+            : `rotate-signing: key ${r.kid} is already scheduled to sign from ${r.activeFrom.toISOString()}; nothing changed`,
+        )
+        return 0
+      }
+      case 'verify': {
+        const r = await verifyKeys(db, keyring, { batchSize: args.batchSize, logger })
+        io.out(`verify: ${r.orgKeys} organisation keys, ${r.signingKeys} signing keys, ${r.secrets} secrets, ${r.workspaceKeys} workspace keys opened`)
+        for (const line of describeFailures(r.failures)) io.out(line)
+        io.out(`${r.failures.length} failures`)
+        return r.failures.length === 0 ? 0 : 1
+      }
+    }
+  } finally {
+    await db.close()
+  }
+}
+
+if (import.meta.main) {
+  const code = await runKeys(process.argv.slice(2))
+  process.exit(code)
+}

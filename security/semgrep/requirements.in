@@ -1,0 +1,3 @@
+# Semgrep for the sast and custom-rules jobs of .github/workflows/security.yml (OPS-05).
+# Change the version here, then regenerate requirements.txt (docs/ci.md, "Security scans").
+semgrep==1.187.0

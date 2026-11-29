@@ -216,7 +216,9 @@ registerResourceGrantResolver({
 
 The route names the resource: `authz: { action: 'workspace.connect', orgFrom: 'params.orgId', resource: (input) =>
 ({ type: 'workspace', id: input.params.workspaceId, orgId: input.params.orgId }) }`. A role that has the action needs
-no grant; a reference to another organisation is 404 before the resolver runs. Types registered by later issues:
+no grant; a reference to another organisation is 404 before the resolver runs. While no resolver is registered for
+a type, nobody has a grant on it: members are refused with 403 (`resource`) and non-members with 404, which is how
+PLT-09's workspace secret routes behave until PLT-07 registers `workspace`. Types registered by later issues:
 `workspace` (PLT-07); `spec_project`, `spec`, `spec_document` (SPC-01); `spec_suggestion` (SPC-04);
 `spec_comment_thread`, `spec_comment` (SPC-05); `spec_document_version` (SPC-06); `work_item` (SPC-10);
 `spec_attachment` (SPC-17).

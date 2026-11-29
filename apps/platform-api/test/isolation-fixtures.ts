@@ -15,6 +15,7 @@
  */
 import type { RouteId } from '@nexgile/platform-client'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
+import { guardedValue } from './helpers/secret-guard.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
 
 export interface FixtureRequest {
@@ -54,6 +55,27 @@ async function aInvitation(ctx: TwoOrgContext): Promise<{ id: string; token: str
   return { id, token, email }
 }
 
+/**
+ * A secret of A, written by A's owner through the secrets service (so it is encrypted with A's key). A workspace
+ * secret belongs to a new workspace of A whose owner is none of A's four members, so the role matrix sees each of
+ * them refused (403) like the other routes their role may not use.
+ */
+async function aSecret(ctx: TwoOrgContext, scope: 'org' | 'workspace'): Promise<{ id: string; name: string; workspaceId: string | null }> {
+  const owner = ctx.members.A.owner.userId
+  const workspaceId = scope === 'workspace' ? ctx.world.workspaces.add(ctx.orgA.id, Bun.randomUUIDv7()) : null
+  const name = `ISO_A_${++n}_${Date.now().toString(36).toUpperCase()}`
+  const actor = { userId: owner, requestId: `iso-${n}`, ip: '127.0.0.1', userAgent: null }
+  const { secret } = await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    (tx) => ctx.world.deps.keys.secrets.put(tx, actor, workspaceId ? { scope: 'workspace', workspaceId } : { scope: 'org' }, name, { value: guardedValue(), kind: 'env' }),
+    { userId: owner },
+  )
+  return { id: secret.id, name, workspaceId }
+}
+
+/** The body a member of B sends to overwrite one of A's secrets. */
+const intruderValue = () => ({ value: guardedValue(), kind: 'env' })
+
 const A = (ctx: TwoOrgContext) => ctx.orgA.id
 const B = (ctx: TwoOrgContext) => ctx.orgB.id
 
@@ -63,6 +85,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'auth.signIn': { exempt: 'public start of a sign-in; no organisation data' },
   'auth.callback': { exempt: "the identity provider's redirect back; no organisation data" },
   'auth.signOut': { exempt: "ends the caller's own session and takes no id (the signed-out pass covers it)" },
+  'keys.jwks': { exempt: 'the public keys runners verify platform tokens with, on the internal listener; no organisation data' },
   'invitations.lookup': {
     exempt:
       'authorised by the invitation token, a secret only the invited person gets; whoever holds it sees the organisation and inviter names (invitations.integration.ts)',
@@ -87,6 +110,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
 
   'orgs.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  // PLT-10. A's audit log, listed or exported, by B's members: 404 before anything is read (A's rows include its ids).
+  'audit.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { limit: '100' } }, ids: [] }) },
+  'audit.export': {
+    setup: async (ctx) => ({
+      input: { params: { orgId: A(ctx) }, body: { format: 'jsonl', from: new Date(ctx.world.clock.now - 86_400_000).toISOString(), to: new Date(ctx.world.clock.now + 3_600_000).toISOString(), filters: {} } },
+      ids: [],
+    }),
+  },
   'orgs.update': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { name: 'Taken over' } }, ids: [] }) },
   'orgs.egress.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.egress.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { allowedHosts: ['evil.example.com'] } }, ids: [] }) },
@@ -128,6 +159,51 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     setup: async (ctx) => {
       const inv = await aInvitation(ctx)
       return { input: { params: { orgId: A(ctx), invitationId: inv.id } }, ids: [inv.id], mixed: { params: { orgId: B(ctx), invitationId: inv.id } } }
+    },
+  },
+
+  'secrets.org.list': {
+    setup: async (ctx) => {
+      const sec = await aSecret(ctx, 'org')
+      return { input: { params: { orgId: A(ctx) } }, ids: [sec.id, sec.name] }
+    },
+  },
+  'secrets.org.put': {
+    setup: async (ctx) => {
+      const sec = await aSecret(ctx, 'org')
+      return { input: { params: { orgId: A(ctx), name: sec.name }, body: intruderValue() }, ids: [sec.id, sec.name] }
+    },
+  },
+  'secrets.org.delete': {
+    setup: async (ctx) => {
+      const sec = await aSecret(ctx, 'org')
+      return { input: { params: { orgId: A(ctx), name: sec.name } }, ids: [sec.id, sec.name] }
+    },
+  },
+  'secrets.workspace.list': {
+    setup: async (ctx) => {
+      const sec = await aSecret(ctx, 'workspace')
+      const ws = sec.workspaceId as string
+      return { input: { params: { orgId: A(ctx), workspaceId: ws } }, ids: [sec.id, sec.name, ws], mixed: { params: { orgId: B(ctx), workspaceId: ws } } }
+    },
+  },
+  'secrets.workspace.put': {
+    setup: async (ctx) => {
+      const sec = await aSecret(ctx, 'workspace')
+      const ws = sec.workspaceId as string
+      return {
+        input: { params: { orgId: A(ctx), workspaceId: ws, name: sec.name }, body: intruderValue() },
+        ids: [sec.id, sec.name, ws],
+        // B's organisation, A's workspace: no such workspace in B, and nothing is written to either.
+        mixed: { params: { orgId: B(ctx), workspaceId: ws, name: sec.name }, body: intruderValue() },
+      }
+    },
+  },
+  'secrets.workspace.delete': {
+    setup: async (ctx) => {
+      const sec = await aSecret(ctx, 'workspace')
+      const ws = sec.workspaceId as string
+      return { input: { params: { orgId: A(ctx), workspaceId: ws, name: sec.name } }, ids: [sec.id, sec.name, ws], mixed: { params: { orgId: B(ctx), workspaceId: ws, name: sec.name } } }
     },
   },
 }

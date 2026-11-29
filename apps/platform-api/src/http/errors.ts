@@ -23,6 +23,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   method_not_allowed: 'This method is not allowed here.',
   conflict: 'The request conflicts with the current state.',
   gone: 'This resource is being deleted.',
+  precondition_failed: 'A precondition of the request failed; nothing was changed.',
   payload_too_large: 'The request body is too large.',
   unsupported_media_type: 'This content type is not accepted here.',
   rate_limited: 'Too many requests. Try again later.',

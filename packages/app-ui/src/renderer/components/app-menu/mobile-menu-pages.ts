@@ -40,6 +40,8 @@ export interface MobileMenuPage {
 interface BuildOptions {
   hasNewWindow: boolean
   isDebugMode: boolean
+  /** The settings rows the host offers (`useSettingsMenuItems`, FND-03); all of them when left out */
+  settingsItems?: readonly SettingsMenuItem[]
 }
 
 /**
@@ -54,7 +56,7 @@ interface BuildOptions {
  * Adding a new help link requires only an addition to `HELP_LINKS`. Adding a new
  * settings page requires only an addition to `SETTINGS_PAGES`. Both fan out here.
  */
-export function buildMobileMenuPages({ hasNewWindow, isDebugMode }: BuildOptions): MobileMenuPage[] {
+export function buildMobileMenuPages({ hasNewWindow, isDebugMode, settingsItems = SETTINGS_ITEMS }: BuildOptions): MobileMenuPage[] {
   const rootRows: MobileMenuRow[] = [
     {
       id: ROOT_MENU.newChat.id,
@@ -103,7 +105,7 @@ export function buildMobileMenuPages({ hasNewWindow, isDebugMode }: BuildOptions
       labelKey: 'menu.settings',
       action: { kind: 'callback', key: 'openSettings' },
     },
-    ...SETTINGS_ITEMS.map<MobileMenuRow>((item) => ({
+    ...settingsItems.map<MobileMenuRow>((item) => ({
       id: `settings-${item.id}`,
       iconName: item.icon,
       labelKey: item.labelKey,

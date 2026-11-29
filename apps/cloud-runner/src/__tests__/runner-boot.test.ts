@@ -198,7 +198,12 @@ describe('dev mode', () => {
 
   it('on SIGTERM: pushes server:shuttingDown, says "Shutting down", exits 0; a restart lists the session', async () => {
     const c = await connectRpc(runner.rpcUrl, runner.dirs.devToken)
-    const ws = await c.invoke<{ id: string }>('workspaces:create', join(runner.dirs.workspace, 'w1'), 'boot-test')
+    // The runner made its engine workspace at start (a client cannot create one in the cloud, RUN-10)
+    const workspaces = await c.invoke<Array<{ id: string; rootPath: string }>>('workspaces:get')
+    expect(workspaces).toHaveLength(1)
+    const ws = workspaces[0]!
+    expect(ws.rootPath.startsWith(runner.dirs.workspace)).toBe(true)
+    expect(events(runner.output(), 'runner.engine_workspace')).toEqual([expect.objectContaining({ result: 'created', id: ws.id })])
     await c.invoke('window:switchWorkspace', ws.id)
     const session = await c.invoke<{ id: string }>('sessions:create', ws.id, { permissionMode: 'allow-all', unattended: true })
     const shuttingDown = c.waitEvent('server:shuttingDown', 15_000)
@@ -216,6 +221,7 @@ describe('dev mode', () => {
     runner = await spawnRunner({ mode: 'dev', dirs: runner.dirs })
     await runner.waitReady()
     const again = await connectRpc(runner.rpcUrl, runner.dirs.devToken)
+    expect(events(runner.output(), 'runner.engine_workspace')).toEqual([expect.objectContaining({ result: 'existing', id: ws.id })])
     const list = await again.invoke<Array<{ id: string }>>('sessions:get', ws.id)
     expect(list.map(s => s.id)).toContain(session.id)
 

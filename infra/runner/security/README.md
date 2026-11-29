@@ -274,9 +274,9 @@ command they run; the runner sets `NEXGILE_COMMAND_NPROC` for them.
 Every 30 s the runner reads how full the volume (`/data`) and `/tmp` are, as `df` counts (blocks in use over
 blocks in use plus blocks free for an unprivileged user). From 95% used on the volume the workspace is full:
 
-- `sessions:create`, `sessions:import` and `sessions:importRemoteTransfer` answer `DISK_FULL` ("This cloud
+- `sessions:create` and `sessions:import` answer `DISK_FULL` ("This cloud
   workspace is out of disk space. Delete files or ask an admin for more space.", which clients show from en.json
-  `cloud.errors.diskFull`), before any handler runs;
+  `cloud.errors.diskFull`), through a runner override after the channel guard's checks (RUN-10);
 - thread starts are refused with the same words (`@nexgile/shared/utils/new-work-guard`, asked by the
   coordinator's `createThread`; a scheduled run is Skipped with them), and RUN-03's clone asks the same guard;
 - every client gets `cloud-workspace:status-changed` with `{ "diskFull": true }`, and the log `runner.disk`

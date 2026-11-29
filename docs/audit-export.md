@@ -46,3 +46,22 @@ the first line that does not match.
 
 CSV cells that start with `=`, `+`, `-`, `@` or a tab are prefixed with `'` so
 spreadsheets do not run them as formulas.
+
+## Cloud audit exports
+
+An organisation's audit log exported from the cloud (platform-api,
+`docs/cloud/audit-log.md`) uses the same JSON Lines chain, so "Verify a file…"
+checks it too. Its records:
+
+| type | Contents |
+|---|---|
+| `audit_export` | First record: `app` (`nexgile-platform-api` and its version), `scope` (`kind: "organization"`, `orgId`, `orgSlug`), `requestedBy` (actor type and id), the range and `filters`, and `sealedThrough` (`seq` and time of the newest sealed event when the export started, or null). No `host`. |
+| `platform_event` | One audit event: `id`, `orgId`, `actor` (`type`, `id`), `action`, `target` (`type`, `id`, or null), `outcome` (`success`, `denied`, `failure`), `requestId`, `ip`, `userAgent`, `details` (keys sorted), and `chainSeq` and `chainHash`, its place in the organisation's chain in the database |
+| `audit_export_end` | Last record: `counts.platformEvents` |
+
+Events hold ids, never names or email addresses. A cloud export is a download,
+so there is no `.sha256` file next to it; the chain inside the file is the
+check. The CSV form has one line per event (`seq`, `timestamp`, actor, action,
+target, outcome, `ip`, `user_agent`, `request_id`, `details` as JSON,
+`chain_seq`, `chain_hash`, and `actor_name`, the person's current display
+name) and cannot be verified.

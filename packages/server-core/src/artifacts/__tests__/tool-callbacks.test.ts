@@ -1163,7 +1163,7 @@ describe('the render check of a visual artifact (ART-20)', () => {
     expect(a.images).toHaveLength(0)
 
     const b = await raw(ctxFor(chat, { renderCheck: { enabled: () => true, checker: null } }), 'create_artifact', { type: 'svg', name: 'Small mark', description: 'A mark.', icon: 'image', content: SAMPLE.svg })
-    expect(b.json.renderCheck).toContain('not checked, because the render check runs in the desktop app, which is not drawing here')
+    expect(b.json.renderCheck).toContain('not checked, because the render check is not available where this agent runs')
     const saved = await service.getVersion(workspace, b.json.id, 1)
     if ('error' in saved) throw new Error('unreadable')
     expect(saved.version.check?.render?.status).toBe('unavailable')

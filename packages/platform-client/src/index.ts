@@ -2,10 +2,11 @@
  * @nexgile/platform-client: the route table and typed client of apps/platform-api (browser-safe).
  *
  * - `ROUTES`, `RouteId` and the route definitions (`defineRoute`, `RouteDef`, PLT-01), with the route rules;
- * - `createPlatformClient`, `PlatformApiError`, `paginate`;
+ * - `createPlatformClient` (`call` for JSON routes, `download` for streamed files), `PlatformApiError`, `paginate`;
  * - the common schemas (`Id`, `Timestamp`, `Slug`, `Email`, `Locale`, `PageQuery`, `Page`);
  * - organisation roles and what each may do (`ORG_ROLES`, `ROLE_ACTIONS`, PLT-04);
- * - `workspaceRpcUrl` and `GATEWAY_CLOSE_CODES` of the runner gateway (PLT-08).
+ * - `workspaceRpcUrl` and `GATEWAY_CLOSE_CODES` of the runner gateway (PLT-08);
+ * - secrets and their name rules (`SECRET_ROUTES`, `secretNameProblem`) and the platform's public keys (`Jwks`, PLT-09).
  * The runner's internal API lives in the `@nexgile/platform-client/internal` subpath.
  */
 export * from './client.ts'
@@ -15,11 +16,14 @@ export * from './gateway.ts'
 export * from './pagination.ts'
 export * from './route-rules.ts'
 export * from './routes.ts'
+export * from './schemas/audit.ts'
 export * from './schemas/auth.ts'
 export * from './schemas/common.ts'
 export * from './schemas/health.ts'
 export * from './schemas/invitations.ts'
+export * from './schemas/keys.ts'
 export * from './schemas/me.ts'
 export * from './schemas/members.ts'
 export * from './schemas/orgs.ts'
 export * from './schemas/roles.ts'
+export * from './schemas/secrets.ts'

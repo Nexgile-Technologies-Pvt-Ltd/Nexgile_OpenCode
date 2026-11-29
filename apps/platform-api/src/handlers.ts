@@ -3,10 +3,12 @@
  * startup (the binder). Each endpoint issue adds its module's handlers here.
  */
 import type { ROUTES } from '@nexgile/platform-client'
+import { auditHandlers } from './audit/handlers.ts'
 import type { Handlers } from './http/bind-routes.ts'
 import type { AppDeps } from './http/deps.ts'
 import { healthHandlers } from './modules/health/handlers.ts'
 import { identityHandlers } from './modules/identity/handlers.ts'
+import { keyHandlers } from './modules/keys/handlers.ts'
 import { orgHandlers } from './modules/orgs/handlers.ts'
 
 export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
@@ -14,5 +16,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...healthHandlers(deps),
     ...identityHandlers(deps),
     ...orgHandlers(deps),
+    ...keyHandlers(deps),
+    ...auditHandlers(deps),
   }
 }

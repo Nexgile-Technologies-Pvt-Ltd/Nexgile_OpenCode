@@ -145,6 +145,7 @@ export const REQUIRED_OWNER_PATTERNS = [
   ...['identity', 'orgs', 'gateway', 'runners', 'keys', 'storage', 'sso', 'oauth', 'git'].map(
     m => `apps/platform-api/src/modules/${m}/**`,
   ),
+  'apps/platform-api/scripts/keys.ts',
   'apps/platform-api/src/mcp/**',
   'apps/platform-api/src/admin/**',
   'packages/platform-client/src/internal/**',

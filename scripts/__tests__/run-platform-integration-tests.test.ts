@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
-import { findIntegrationTests, leakedSecrets, PLATFORM_TEST_FOLDERS, ROOT, secretsToFind } from '../run-platform-integration-tests.ts'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { findIntegrationTests, leakedSecrets, PLATFORM_TEST_FOLDERS, readGuardedValues, ROOT, SECRET_GUARD_FILE_VAR, secretsToFind } from '../run-platform-integration-tests.ts'
+import { SECRET_GUARD_FILE_VAR as HELPER_VAR } from '../../apps/platform-api/test/helpers/secret-guard.ts'
 
 const SCRIPT = join(ROOT, 'scripts/run-platform-integration-tests.ts')
 
@@ -53,5 +56,20 @@ describe('test:platform runner', () => {
     expect(secrets.sort()).toEqual(['app-pass', 'nexgile-dev', 's3cret-admin'])
     expect(leakedSecrets('connected as app:app-pass@h', secrets)).toEqual(['app-pass'])
     expect(leakedSecrets('all clean', secrets)).toEqual([])
+  })
+
+  test('the log guard file: one value per line, short lines ignored, the same variable as the test helper (PLT-09)', () => {
+    expect(SECRET_GUARD_FILE_VAR).toBe(HELPER_VAR)
+    const dir = mkdtempSync(join(tmpdir(), 'guard-test-'))
+    try {
+      const file = join(dir, 'values.txt')
+      expect(readGuardedValues(file)).toEqual([])
+      const v = 'Zq8xLr2mNw4vBp6tYk0sHc3jFg5dAe7uWi9oQl1n'
+      writeFileSync(file, `${v}\n${v}\nshort\n\n`)
+      expect(readGuardedValues(file)).toEqual([v])
+      expect(leakedSecrets(`log line with ${v}`, readGuardedValues(file))).toEqual([v])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

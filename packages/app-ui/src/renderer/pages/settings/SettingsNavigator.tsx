@@ -20,7 +20,7 @@ import { DropdownMenuProvider } from '@/components/ui/menu-context'
 import { cn } from '@/lib/utils'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import type { SettingsSubpage } from '../../../shared/types'
-import { SETTINGS_ITEMS } from '../../../shared/menu-schema'
+import { useSettingsMenuItems } from '@/host/settings-pages'
 import { getSettingsNavigatorPage } from '../../../shared/settings-registry'
 import { SETTINGS_ICONS } from '@/components/icons/SettingsIcons'
 
@@ -138,15 +138,16 @@ export default function SettingsNavigator({
   onSelectSubpage,
 }: SettingsNavigatorProps) {
   const { t } = useTranslation()
+  const menuItems = useSettingsMenuItems()
 
   const settingsItems: SettingsItem[] = useMemo(() =>
-    SETTINGS_ITEMS.map((item) => ({
+    menuItems.map((item) => ({
       id: item.id,
       label: t(item.labelKey),
       icon: SETTINGS_ICONS[item.id],
       description: t(item.descriptionKey),
     })),
-    [t]
+    [t, menuItems]
   )
 
   return (

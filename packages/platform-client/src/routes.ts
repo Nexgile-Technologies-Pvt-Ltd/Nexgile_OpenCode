@@ -2,12 +2,15 @@
  * ROUTES: the one route table of apps/platform-api, assembled from the schema files of each area.
  * Every endpoint issue adds its schema file under `schemas/` and its routes here (PLT-13 owns the route rules).
  */
+import { AUDIT_ROUTES } from './schemas/audit.ts'
 import { AUTH_ROUTES } from './schemas/auth.ts'
 import { HEALTH_ROUTES } from './schemas/health.ts'
 import { INVITATION_ROUTES } from './schemas/invitations.ts'
+import { KEY_ROUTES } from './schemas/keys.ts'
 import { ME_ROUTES } from './schemas/me.ts'
 import { MEMBER_ROUTES } from './schemas/members.ts'
 import { ORG_ROUTES } from './schemas/orgs.ts'
+import { SECRET_ROUTES } from './schemas/secrets.ts'
 
 export const ROUTES = {
   ...HEALTH_ROUTES,
@@ -16,6 +19,9 @@ export const ROUTES = {
   ...ORG_ROUTES,
   ...MEMBER_ROUTES,
   ...INVITATION_ROUTES,
+  ...SECRET_ROUTES,
+  ...KEY_ROUTES,
+  ...AUDIT_ROUTES,
 } as const
 
 export type Routes = typeof ROUTES

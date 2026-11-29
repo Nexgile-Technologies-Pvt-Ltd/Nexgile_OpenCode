@@ -96,7 +96,7 @@ export function renderCheckSkippedText(version: number, why: RenderCheckSkip, de
 		why === "off"
 			? "the render check is turned off (Settings, Artifacts, or your organisation's policy)"
 			: why === "unavailable"
-				? "the render check runs in the desktop app, which is not drawing here"
+				? "the render check is not available where this agent runs"
 				: `the check could not draw it${detail ? ` (${detail})` : ""}`
 	return `${renderCheckHeader(version)}: not checked, because ${reason}. Version ${version} is saved as it is.`
 }

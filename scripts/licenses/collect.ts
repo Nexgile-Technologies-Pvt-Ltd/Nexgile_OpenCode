@@ -27,6 +27,7 @@
  * Without `--out`, `--check` only checks and writes nothing.
  *
  * OPS-14 adds an entry mode for apps/web, apps/platform-api and apps/cloud-runner to this script.
+ * `productionDependencies()` is the same walk for OPS-05's dependency audit (scripts/security/audit-deployables.ts).
  */
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
@@ -616,6 +617,59 @@ export function dependencyChains(root: string, targets: Set<string>): Map<string
     }
   }
   return chains
+}
+
+export interface ProductionPackage {
+  name: string
+  version: string
+  /** The installed folder (real path). */
+  dir: string
+  /** A shortest chain from an entry, e.g. ["@nexgile/platform-api", "hono"]. */
+  chain: string[]
+}
+
+/**
+ * The installed third-party packages a deployable runs with (OPS-05's dependency audit): breadth first from
+ * each entry folder through `dependencies`, `optionalDependencies` and `peerDependencies`, never
+ * `devDependencies`, resolved the way Node does from the installed node_modules. Workspace packages the
+ * entries use are walked through (their own `devDependencies` are left out too) but not returned. Sorted by
+ * name and version.
+ */
+export function productionDependencies(root: string, entries: string[]): ProductionPackage[] {
+  const workspaces = new Map<string, string>()
+  for (const dir of workspaceDirs(root)) workspaces.set(readPackageJson(dir).name ?? basename(dir), realpathSync(dir))
+  const parent = new Map<string, string | null>()
+  const queue: string[] = []
+  for (const entry of entries) {
+    const dir = realpathSync(entry)
+    if (!parent.has(dir)) {
+      parent.set(dir, null)
+      queue.push(dir)
+    }
+  }
+  const found: ProductionPackage[] = []
+  while (queue.length) {
+    const dir = queue.shift()!
+    const pkg = readPackageJson(dir)
+    if (!isFirstParty(root, dir)) {
+      const chain: string[] = []
+      for (let at: string | null = dir; at; at = parent.get(at) ?? null) chain.unshift(readPackageJson(at).name ?? basename(at))
+      found.push({ name: pkg.name ?? basename(dir), version: pkg.version ?? '0.0.0', dir, chain })
+    }
+    const names = new Set([
+      ...Object.keys(pkg.dependencies ?? {}),
+      ...Object.keys(pkg.optionalDependencies ?? {}),
+      ...Object.keys(pkg.peerDependencies ?? {}),
+    ])
+    for (const name of [...names].sort()) {
+      const child = resolveDependency(root, dir, name, workspaces)
+      if (child && !parent.has(child)) {
+        parent.set(child, dir)
+        queue.push(child)
+      }
+    }
+  }
+  return found.sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version) || a.dir.localeCompare(b.dir))
 }
 
 /** An exception names the package (or `prefix-*`) and the exact licence value it was reviewed for. */

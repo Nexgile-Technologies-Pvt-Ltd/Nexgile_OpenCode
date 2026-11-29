@@ -309,7 +309,8 @@ export function loadRunnerConfigOrExit(env: Env, write: (line: string) => void =
   }
 }
 
-function isInside(path: string, root: string): boolean {
+/** Whether `path` is `root` or inside it (both absolute). */
+export function isInside(path: string, root: string): boolean {
   const rel = relative(root, path)
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
 }

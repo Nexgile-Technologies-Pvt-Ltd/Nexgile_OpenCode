@@ -13,7 +13,8 @@
  */
 import { statfsSync } from 'node:fs'
 import { CodedError, RPC_CHANNELS } from '@nexgile/shared/protocol'
-import type { NewWorkKind } from '@nexgile/shared/utils/new-work-guard'
+import { newWorkRefusal, type NewWorkKind } from '@nexgile/shared/utils/new-work-guard'
+import type { ChannelOverride } from './channel-guard.ts'
 
 export const DISK_FULL_AT = 0.95
 export const DISK_CLEAR_BELOW = 0.9
@@ -120,9 +121,18 @@ export function createDiskWatch(opts: DiskWatchOptions): DiskWatch {
 /**
  * The RPC channels the runner refuses while full: each makes a new session (thread starts are refused
  * inside the engine, clones by RUN-03). Everything else, sending to an existing session included, goes on.
+ * `sessions:importRemoteTransfer` also makes one, but the cloud does not offer it (HND-05).
  */
-export const DISK_FULL_CHANNELS: ReadonlySet<string> = new Set([
-  RPC_CHANNELS.sessions.CREATE,
-  RPC_CHANNELS.sessions.IMPORT,
-  RPC_CHANNELS.sessions.IMPORT_REMOTE_TRANSFER,
-])
+export const DISK_FULL_CHANNELS: ReadonlySet<string> = new Set([RPC_CHANNELS.sessions.CREATE, RPC_CHANNELS.sessions.IMPORT])
+
+/**
+ * The runner's override (RUN-10) for each of `DISK_FULL_CHANNELS`: after the channel guard's own checks,
+ * refuse with the new-work guard's error (`DISK_FULL` while full, set by index.ts), else run core's handler.
+ */
+export function diskFullOverride(): ChannelOverride {
+  return core => (ctx, ...args: unknown[]) => {
+    const refusal = newWorkRefusal('session')
+    if (refusal) throw refusal
+    return core(ctx, ...args)
+  }
+}

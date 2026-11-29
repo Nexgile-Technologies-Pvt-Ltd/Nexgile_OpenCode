@@ -1,0 +1,19 @@
+# gitleaks configuration for the `secrets` job of .github/workflows/security.yml (OPS-05 step 2,
+# docs/ci.md "Security scans"). It starts from gitleaks' own rules and allow list.
+#
+# An entry here is an exception (docs/security/vulnerability-management.md, "Exceptions"): it names what it
+# allows as narrowly as it can and says why. Never allow a real secret: rotate it and follow
+# docs/runbooks/security-incident.md, "A leaked secret". Test keys are built from parts at run time (as the
+# tests of packages/shared/src/artifacts/secret-check.ts do), so no scanner ever sees a whole one, and need no
+# entry. A finding in an old commit that was a test value gets a fingerprint line in .gitleaksignore with
+# its reason on the line above.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "bun.lock integrity values: the public SHA-512 checksums of npm packages, not secrets. gitleaks' default list allows the other lockfiles but not bun.lock."
+condition = "AND"
+paths = ['''(?:^|/)bun\.lock$''']
+regexTarget = "match"
+regexes = ['''sha512-[A-Za-z0-9+/]{86}={0,2}''']

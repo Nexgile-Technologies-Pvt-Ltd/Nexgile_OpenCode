@@ -15,7 +15,7 @@
 import { createAuditWriter, type AuditWriter, type Db, type Tx } from '@nexgile/db'
 import type { NexgileEnv } from '../config.ts'
 import type { Logger } from '../observability/logger.ts'
-import { MetricsRegistry, type Counter } from '../observability/metrics.ts'
+import { MetricsRegistry, type Counter, type Gauge, type Histogram } from '../observability/metrics.ts'
 import { AUDIT_ACTIONS, isAuditAction, type AuditAction, type AuditActionSpec, type AuditDetailsOf } from './catalogue.ts'
 
 export type AuditActorType = 'user' | 'api_token' | 'runner' | 'system' | 'webhook' | 'anonymous' | 'operator'
@@ -55,7 +55,18 @@ export class AuditDetailsInvalidError extends Error {
 export interface AuditMetrics {
   written: Counter
   detailsInvalid: Counter
+  /** Sealing time minus `occurred_at`, per sealed row. */
+  sealLag: Histogram
+  /** Rows not sealed yet, over every chain. */
+  unsealed: Gauge
+  /** Broken chains found by the weekly `audit.verify` job. */
+  verifyFailures: Counter
+  /** Exports by format and result: success, aborted, error (streamed), running, too_large, rate_limited (refused). */
+  exports: Counter
 }
+
+/** Seal lag buckets, 0.1 s to 5 min (the alert: p99 above 60 s for 10 minutes). */
+export const AUDIT_SEAL_LAG_BUCKETS = [0.1, 0.5, 1, 2, 5, 10, 30, 60, 120, 300] as const
 
 const metricsByRegistry = new WeakMap<MetricsRegistry, AuditMetrics>()
 
@@ -66,6 +77,10 @@ export function auditMetricsFor(registry: MetricsRegistry): AuditMetrics {
     metrics = {
       written: registry.counter('audit_events_written_total', 'Audit events written, by outcome.', ['outcome']),
       detailsInvalid: registry.counter('audit_details_invalid_total', "Audit events whose details did not match their action's schema (stored as invalidDetails), by action.", ['action']),
+      sealLag: registry.histogram('audit_seal_lag_seconds', 'Time from an audit event to its sealing into the hash chain.', [], AUDIT_SEAL_LAG_BUCKETS),
+      unsealed: registry.gauge('audit_unsealed_rows', 'Audit rows not sealed into their chain yet.'),
+      verifyFailures: registry.counter('audit_chain_verify_failures_total', 'Audit chains the weekly verification found broken.'),
+      exports: registry.counter('audit_exports_total', 'Audit exports, by format and result (success, aborted, error, running, too_large, rate_limited).', ['format', 'result']),
     }
     metricsByRegistry.set(registry, metrics)
   }

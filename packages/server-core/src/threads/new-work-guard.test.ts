@@ -131,7 +131,8 @@ describe('new-work guard and thread starts', () => {
     expect(run()).toEqual({ skipped: DISK_FULL_MESSAGE })
     expect(readThreadsIndex(root, project.slug).threads).toEqual([])
     full = false
-    expect(run()?.threadId).toBeTruthy()
+    const started = run()
+    expect(started && 'threadId' in started ? started.threadId : undefined).toBeTruthy()
     expect(readThreadsIndex(root, project.slug).threads.map(th => th.scheduled?.taskId)).toEqual(['audit'])
   })
 

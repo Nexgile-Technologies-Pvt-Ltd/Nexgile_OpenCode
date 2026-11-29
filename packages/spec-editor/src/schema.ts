@@ -34,6 +34,8 @@ const SpecAttributes = Extension.create({
       { types: [N.heading], attributes: { setext: hidden(false) } },
       { types: [N.bulletList], attributes: { marker: hidden('-'), tight: hidden(true) } },
       { types: [N.orderedList], attributes: { delimiter: hidden('.'), tight: hidden(true) } },
+      // An ordered list item's number as written (the grammar's criterion ids are what is written); null for a new item, which takes the next one.
+      { types: [N.listItem], attributes: { number: hidden(null) } },
       { types: [N.hardBreak], attributes: { marker: hidden('\\') } },
       { types: [N.bold], attributes: { delim: hidden('**') } },
       { types: [N.italic], attributes: { delim: hidden('_') } },

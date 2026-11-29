@@ -21,6 +21,11 @@ export type RunnerLogEvent =
   | 'runner.uv_cache'
   | 'runner.events_outbox'
   | 'runner.upgrade_refused'
+  | 'runner.override_unused'
+  | 'runner.trash'
+  | 'runner.engine_workspace'
+  | 'rpc.refused'
+  | 'rpc.path_refused'
   | 'runner.process_limits'
   | 'runner.disk'
   // The egress gateway (egress-gateway.ts, RUN-09): one decision line per connection, never a path or a body

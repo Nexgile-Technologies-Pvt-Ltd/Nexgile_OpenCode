@@ -45,6 +45,7 @@ COPY packages/server-core/package.json packages/server-core/
 COPY packages/session-mcp-server/package.json packages/session-mcp-server/
 COPY packages/session-tools-core/package.json packages/session-tools-core/
 COPY packages/shared/package.json packages/shared/
+COPY packages/spec-editor/package.json packages/spec-editor/
 COPY packages/spec-model/package.json packages/spec-model/
 COPY packages/ui/package.json packages/ui/
 # --ignore-scripts: no lifecycle script is needed for the build or the runner (sharp and the SDK binaries come

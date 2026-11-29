@@ -320,7 +320,7 @@ export async function buildArtifactExportFiles(
 
   const visual = builders.visual === undefined ? visualExporter : builders.visual
   if (!visual) {
-    throw new ArtifactExportError('unavailable', `${artifactExportFormatLabel(format)} of a ${type} artifact is drawn by the desktop app, which is not running here.`)
+    throw new ArtifactExportError('unavailable', `${artifactExportFormatLabel(format)} of a ${type} artifact cannot be drawn where this agent runs.`)
   }
   const request: ArtifactVisualExportRequest = { type, name, content, format: format as ArtifactVisualFormat }
   if (format === 'pdf' && type === 'doc') {

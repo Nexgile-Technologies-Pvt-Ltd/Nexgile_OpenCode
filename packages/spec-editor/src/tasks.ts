@@ -1,0 +1,642 @@
+/**
+ * The task reader and the task edits (SPC-15 step 6): the tasks of a spec document's task lists, read
+ * the way both `tasks.md` readers read them, and the edits SPC-10 and SPC-13 make to them. Each edit
+ * changes only the lines it names; the serializer then writes a changed state or meta value as one
+ * replaced character or value in the line's source, as the grammar's own edits do (README).
+ *
+ * Reading follows the spec grammar (`parseTasks`): a task line opens a task; a line belongs to the
+ * innermost open task it is indented under (a tab counts four columns); a heading, and any block
+ * outside a task list other than fenced code, ends every open task; fenced code is transparent. Ids
+ * follow `parseTasksMd`, so every task can be named: the id as written, `t<line>` for a task without
+ * one, `<id>@<line>` for a later task whose id is already taken.
+ */
+
+import type { JSONContent } from '@tiptap/core'
+import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
+import type { Transaction } from '@tiptap/pm/state'
+import { specIdList } from '@nexgile/spec-model/grammar/spec/tasks'
+import { specDocMetaOf } from './codec.ts'
+import { nodeHash } from './fingerprint.ts'
+import { indentOf, metaLine, splitLines, taskLine } from './lines.ts'
+import { END_OF_DOCUMENT, N, TASK_STATES, type TaskStateChar } from './nodes.ts'
+import { specSchema } from './schema.ts'
+import { serializeDocumentLines, taskLineIndent } from './serialize.ts'
+
+/** A task of a spec document, as `readSpecTasks` reads it. */
+export interface SpecTaskNode {
+  /** The id `parseTasksMd` gives it: as written; `t<line>` without one; `<id>@<line>` when an earlier task has that id. */
+  id: string
+  /** The id as written, or null. */
+  writtenId: string | null
+  /** The character in the box: `' '` pending, `'~'` queued, `'-'` in progress, `'x'` or `'X'` done. */
+  state: TaskStateChar
+  /** Marked optional (`[ ]*`), or under an optional task (both readers read it so). */
+  optional: boolean
+  /** The title as the grammar reads it: the Markdown after the id. */
+  title: string
+  /** The id of the task it is indented under, or null. */
+  parentId: string | null
+  /** The ids of the tasks indented directly under it. */
+  children: string[]
+  /** Every `_Key: value_` line of the task, by key lower-cased (spaces collapsed), values in order. */
+  meta: Record<string, string[]>
+  /** Criterion ids of its `_Requirements:_` lines, as the grammar reads them. */
+  requirements: string[]
+  /** Task ids of its `_Depends:_` lines, as the grammar reads them. */
+  depends: string[]
+  /** Its other lines (the grammar's `details`), without their bullets. */
+  details: string[]
+  /** The value of its `_Item:_` line (SPC-10), or null. */
+  itemKey: string | null
+  /** The 1-based line of the task in the Markdown the document serializes to. */
+  line: number
+  /** The ProseMirror position of the task's line node. */
+  pos: number
+  /** The position after the last line of its task list that it owns (its meta and detail lines and its sub-tasks). */
+  end: number
+}
+
+/** What `insertTask` writes. */
+export interface NewSpecTask {
+  title: string
+  /** The task to put it under; null or left out for the top level. */
+  parentId?: string | null
+  /** The sibling to put it after (after that sibling's sub-tasks); left out for the end of its parent (or of the plan). */
+  afterId?: string | null
+  /** The id to write; left out for the next free id at that level (none when its siblings have none). */
+  id?: string
+  state?: TaskStateChar
+  optional?: boolean
+  /** Meta lines to write under it, in order (`Item`, `Requirements` …). */
+  meta?: Readonly<Record<string, string>> | ReadonlyArray<readonly [string, string]>
+}
+
+/** The grammar's meta keys (`specTaskMetaEdit`): a letter, then letters, digits, spaces and hyphens, at most 40. */
+const META_KEY = /^[A-Za-z][A-Za-z0-9 -]{0,39}$/
+const TASK_ID = /^\d+(?:\.\d+)*$/
+/** The grammar's `DETAIL_BULLET`. */
+const DETAIL_BULLET = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/
+const DONE = new Set(['x', 'X'])
+
+type KnownKey = 'requirements' | 'depends'
+const KNOWN_KEYS: Record<string, KnownKey> = { requirements: 'requirements', requirement: 'requirements', depends: 'depends', 'depends on': 'depends' }
+
+/** A meta key as both readers compare keys: trimmed, lower-cased, spaces collapsed. */
+function normalKey(key: string): string {
+  return key.trim().toLowerCase().replace(/\s+/g, ' ')
+}
+
+/** Whether a written key is this key: a known key by any of its names (`Requirement`, `Requirements`), any other key without regard to case. */
+function sameMetaKey(written: string, key: string): boolean {
+  const known = KNOWN_KEYS[normalKey(key)]
+  if (known) return KNOWN_KEYS[normalKey(written)] === known
+  return normalKey(written) === normalKey(key)
+}
+
+/** A value as the grammar writes one (`specTaskMetaEdit`): line breaks, underscores and backticks dropped, trimmed. */
+function cleanMetaValue(value: string): string {
+  return value.replace(/[\r\n_`]/g, '').trim()
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Walking the task lists
+
+/** A line of a task list: its list's index among the document's blocks and position, and its index in the list. */
+interface LineRef {
+  block: number
+  listPos: number
+  index: number
+}
+
+interface MetaEntry extends LineRef {
+  key: string
+  value: string
+  pos: number
+}
+
+interface TaskEntry {
+  writtenId: string | null
+  /** Set when it needs no line number: the first task with its written id. */
+  id: string | undefined
+  node: ProseMirrorNode
+  pos: number
+  /** The index of its task list among the document's blocks, the list's position, and its index in the list. */
+  block: number
+  listPos: number
+  index: number
+  indent: number
+  optional: boolean
+  parent: TaskEntry | undefined
+  children: TaskEntry[]
+  meta: MetaEntry[]
+  /** The detail lines it owns. */
+  details: LineRef[]
+  /** The last index of its list it owns. */
+  endIndex: number
+  /** The last line of its own block (before its first sub-task): a line of a task list, or fenced code at the margin after it. A new meta line goes after it. */
+  ownLast: LineRef | BlockRef
+}
+
+/** A top-level block: its index among the document's blocks, and its position. */
+interface BlockRef {
+  block: number
+  pos: number
+}
+
+interface TaskWalk {
+  tasks: TaskEntry[]
+  byPos: Map<number, TaskEntry>
+}
+
+const walks = new WeakMap<ProseMirrorNode, TaskWalk>()
+
+/** A detail line the grammar skips without closing any task: a box it does not read as a task (`CHECKBOX_LIKE`). */
+function isCheckboxLike(line: ProseMirrorNode): boolean {
+  if (!/^[-*+]$/.test(String(line.attrs.marker ?? ''))) return false
+  const first = line.firstChild
+  if (!first?.isText || first.marks.length) return false
+  return /^\[[^\]\n]{0,3}\](?!\()/.test(first.text ?? '')
+}
+
+function walkTasks(doc: ProseMirrorNode): TaskWalk {
+  const cached = walks.get(doc)
+  if (cached) return cached
+  const tasks: TaskEntry[] = []
+  const seen = new Set<string>()
+  let stack: TaskEntry[] = []
+  doc.forEach((block, offset, b) => {
+    const type = block.type.name
+    if (type === N.specTaskList) {
+      const listPos = offset
+      const close = (keep: (open: TaskEntry) => boolean, index: number) => {
+        while (stack.length && !keep(stack[stack.length - 1]!)) {
+          const open = stack.pop()!
+          if (open.block === b) open.endIndex = index - 1
+        }
+      }
+      block.forEach((line, lineOffset, index) => {
+        const pos = listPos + 1 + lineOffset
+        const lineType = line.type.name
+        const ref: LineRef = { block: b, listPos, index }
+        // Every open task without sub-tasks yet runs to this line (the grammar's own block of a task).
+        const reach = () => {
+          for (const open of stack) if (!open.children.length) open.ownLast = ref
+        }
+        if (lineType === N.specCodeBlock || (lineType === N.specListLine && isCheckboxLike(line))) return reach()
+        const indent = indentOf(taskLineIndent(lineType, line.attrs))
+        close((open) => open.indent < indent, index)
+        if (lineType === N.specTaskItem) {
+          const parent = stack[stack.length - 1]
+          const writtenId = typeof line.attrs.id === 'string' && TASK_ID.test(line.attrs.id) ? line.attrs.id : null
+          const first = writtenId !== null && !seen.has(writtenId)
+          if (writtenId !== null) seen.add(writtenId)
+          const entry: TaskEntry = {
+            writtenId,
+            id: first ? writtenId! : undefined,
+            node: line,
+            pos,
+            block: b,
+            listPos,
+            index,
+            indent,
+            optional: line.attrs.optional === true || parent?.optional === true,
+            parent,
+            children: [],
+            meta: [],
+            details: [],
+            endIndex: block.childCount - 1,
+            ownLast: ref,
+          }
+          parent?.children.push(entry)
+          tasks.push(entry)
+          stack.push(entry)
+          return
+        }
+        const owner = stack[stack.length - 1]
+        if (!owner) return
+        reach()
+        if (lineType === N.specMetaLine) owner.meta.push({ key: String(line.attrs.key ?? ''), value: String(line.attrs.value ?? ''), pos, ...ref })
+        else owner.details.push(ref)
+      })
+      // Tasks still open own the rest of their list.
+      for (const open of stack) if (open.block === b) open.endIndex = block.childCount - 1
+      return
+    }
+    // Fenced code is transparent (and part of the own block of an open task), and so are the blank
+    // lines at the start; any other block ends every open task.
+    if (type === N.specCodeBlock) {
+      for (const open of stack) if (!open.children.length) open.ownLast = { block: b, pos: offset }
+      return
+    }
+    if (type === N.paragraph && block.childCount === 0) return
+    stack = []
+  })
+  const walk = { tasks, byPos: new Map(tasks.map((task) => [task.pos, task])) }
+  walks.set(doc, walk)
+  return walk
+}
+
+/** The line (0-based) each task-list line starts on, and the lines themselves, of the Markdown the document serializes to. */
+interface DocLines {
+  texts: string[]
+  lineOf: (line: LineRef) => number
+}
+
+const docLines = new WeakMap<ProseMirrorNode, DocLines>()
+
+/** The document's Markdown lines; `json` is its JSON when the caller gave JSON (made from the node otherwise). */
+function linesOf(doc: ProseMirrorNode, json?: JSONContent): DocLines {
+  const cached = docLines.get(doc)
+  if (cached) return cached
+  const source = json ?? (doc.toJSON() as JSONContent)
+  const { markdown, lines } = serializeDocumentLines(source, specDocMetaOf(source))
+  const texts = splitLines(markdown).map((line) => line.text)
+  if (texts[0]?.startsWith('\uFEFF')) texts[0] = texts[0].slice(1)
+  const blocks = source.content ?? []
+  const result: DocLines = {
+    texts,
+    lineOf: (line) => lines.get(blocks[line.block]!.content![line.index]!) ?? 0,
+  }
+  docLines.set(doc, result)
+  return result
+}
+
+/** Every task's id: the ones `walkTasks` could not give need line numbers. */
+function idsOf(doc: ProseMirrorNode, walk: TaskWalk, json?: JSONContent): Map<TaskEntry, string> {
+  const ids = new Map<TaskEntry, string>()
+  const lines = walk.tasks.some((task) => task.id === undefined) ? linesOf(doc, json) : undefined
+  for (const task of walk.tasks) {
+    if (task.id !== undefined) ids.set(task, task.id)
+    else {
+      const number = lines!.lineOf(task) + 1
+      ids.set(task, task.writtenId === null ? `t${number}` : `${task.writtenId}@${number}`)
+    }
+  }
+  return ids
+}
+
+function isProseMirrorNode(doc: unknown): doc is ProseMirrorNode {
+  return typeof (doc as ProseMirrorNode).toJSON === 'function' && typeof (doc as ProseMirrorNode).nodeSize === 'number'
+}
+
+/** Any spec document's JSON as a ProseMirror node: the steering schema holds every node of every kind (front matter optional). */
+function toNode(doc: JSONContent | ProseMirrorNode): ProseMirrorNode {
+  return isProseMirrorNode(doc) ? doc : specSchema('steering').nodeFromJSON(doc)
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The reader
+
+/** The tasks of a spec document's task lists, in document order (SPC-10, SPC-13). */
+export function readSpecTasks(doc: JSONContent | ProseMirrorNode): SpecTaskNode[] {
+  // JSON the caller gave is written as given; a node's JSON is made only when its lines are not cached.
+  const json = isProseMirrorNode(doc) ? undefined : doc
+  const node = toNode(doc)
+  const walk = walkTasks(node)
+  if (!walk.tasks.length) return []
+  const lines = linesOf(node, json)
+  const ids = idsOf(node, walk, json)
+  const text = (line: LineRef) => lines.texts[lines.lineOf(line)] ?? ''
+  return walk.tasks.map((task) => {
+    const meta: Record<string, string[]> = {}
+    const requirements: string[] = []
+    const depends: string[] = []
+    for (const entry of task.meta) {
+      // The key and value as the Markdown holds them (the grammar reads the text).
+      const written = metaLine(text(entry)) ?? { key: entry.key, value: entry.value }
+      const key = normalKey(written.key)
+      ;(meta[key] ??= []).push(written.value.trim())
+      const known = KNOWN_KEYS[key]
+      if (known === 'requirements') requirements.push(...specIdList(written.value))
+      else if (known === 'depends') depends.push(...specIdList(written.value))
+    }
+    const own = node.child(task.block)
+    const lastLine = own.child(task.endIndex)
+    let end = task.listPos + 1
+    own.forEach((child, offset, index) => {
+      if (index === task.endIndex) end = task.listPos + 1 + offset + lastLine.nodeSize
+    })
+    const item = meta.item?.find((value) => value)
+    return {
+      id: ids.get(task)!,
+      writtenId: task.writtenId,
+      state: (TASK_STATES as readonly string[]).includes(String(task.node.attrs.state)) ? (task.node.attrs.state as TaskStateChar) : ' ',
+      optional: task.optional,
+      title: (taskLine(text(task))?.title ?? '').trim(),
+      parentId: task.parent ? ids.get(task.parent)! : null,
+      children: task.children.map((child) => ids.get(child)!),
+      meta,
+      requirements,
+      depends,
+      details: task.details.map((line) => text(line).replace(DETAIL_BULLET, '').trim()),
+      itemKey: item ?? null,
+      line: lines.lineOf(task) + 1,
+      pos: task.pos,
+      end,
+    }
+  })
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The edits
+
+/** The task of a document an id names, as `readSpecTasks` gives it. */
+function taskById(doc: ProseMirrorNode, taskId: string): TaskEntry | undefined {
+  const walk = walkTasks(doc)
+  if (TASK_ID.test(taskId)) return walk.tasks.find((task) => task.id === taskId)
+  if (!/^t\d+$|^\d+(?:\.\d+)*@\d+$/.test(taskId) || !walk.tasks.some((task) => task.id === undefined)) return undefined
+  const ids = idsOf(doc, walk)
+  return walk.tasks.find((task) => ids.get(task) === taskId)
+}
+
+/** Where a task line of `tr.before` is in the transaction's document now, if it is still there. */
+function mappedTaskPos(tr: Transaction, task: TaskEntry): number | undefined {
+  // The line is still there when its two ends map to the two ends of a line node (an insertion right before it moves both).
+  const start = tr.mapping.map(task.pos, 1)
+  const end = tr.mapping.map(task.pos + task.node.nodeSize, -1)
+  const node = tr.doc.nodeAt(start)
+  return node && node.type.name === N.specTaskItem && end - start === node.nodeSize ? start : undefined
+}
+
+/**
+ * The task an id names, in the transaction's document now. Ids name the tasks of the document as the
+ * transaction found it (`tr.before`), so a batch of edits in one transaction can use the ids one
+ * `readSpecTasks` call gave, even after an earlier edit added lines above them. An id that names no
+ * task still there names a task the transaction added (one no line of `tr.before` maps to), by its id
+ * in the document now: the id `insertTask` returned, for one. A generated id (`t<line>`, `<id>@<line>`)
+ * names a line, so a new task without an id is named by it only while no edit moves its line and no
+ * task of `tr.before` still has that id.
+ */
+function resolveTask(tr: Transaction, taskId: string): TaskEntry | undefined {
+  const before = tr.before
+  const found = taskById(before, taskId)
+  if (tr.doc === before) return found
+  const walk = walkTasks(tr.doc)
+  const pos = found && mappedTaskPos(tr, found)
+  if (pos !== undefined) return walk.byPos.get(pos)
+  const added = taskById(tr.doc, taskId)
+  if (!added) return undefined
+  for (const task of walkTasks(before).tasks) if (mappedTaskPos(tr, task) === added.pos) return undefined
+  return added
+}
+
+/** Set a task's state character. False when no task has that id. `'x'` on a `[X]` task leaves the author's capital. */
+export function setTaskState(tr: Transaction, taskId: string, state: TaskStateChar): boolean {
+  if (!(TASK_STATES as readonly string[]).includes(state)) throw new RangeError(`"${String(state)}" is not a task state`)
+  const task = resolveTask(tr, taskId)
+  if (!task) return false
+  const current = String(task.node.attrs.state)
+  if (current === state || (DONE.has(current) && DONE.has(state))) return true
+  tr.setNodeAttribute(task.pos, 'state', state)
+  return true
+}
+
+/**
+ * Write a task's `_<key>: <value>_` line, or remove its lines of that key (`null`). An existing line
+ * of the key (a known key by any of its names) gets the value; otherwise a new line goes after the
+ * task's own lines, before its first sub-task, indented like its other meta lines (as the grammar's
+ * `specTaskMetaEdit` writes it). The value is cleaned as the grammar cleans it. False when no task has
+ * that id; throws for a key the grammar does not read.
+ */
+export function setTaskMeta(tr: Transaction, taskId: string, key: string, value: string | null): boolean {
+  const name = key.trim()
+  if (!META_KEY.test(name)) throw new RangeError(`"${key}" is not a tasks.md meta key`)
+  const task = resolveTask(tr, taskId)
+  if (!task) return false
+  const own = task.meta.filter((entry) => sameMetaKey(entry.key, name))
+  if (value === null) {
+    for (const entry of [...own].sort((a, b) => b.pos - a.pos)) removeLines(tr, tr.doc.resolve(entry.pos).before(), [entry.pos])
+    return true
+  }
+  const clean = cleanMetaValue(value)
+  const first = own[0]
+  if (first) {
+    if (first.value !== clean) tr.setNodeAttribute(first.pos, 'value', clean)
+    return true
+  }
+  const last = task.ownLast
+  const metaIndent = task.meta[0] ? taskLineIndent(N.specMetaLine, tr.doc.nodeAt(task.meta[0].pos)!.attrs) : undefined
+  const indent = metaIndent ?? leadingWhitespaceOf(task.node) + '  '
+  const line = tr.doc.type.schema.nodes[N.specMetaLine]!.create({ key: name, value: clean, bullet: '-', indent })
+  if ('listPos' in last) insertLines(tr, last.listPos, tr.doc.nodeAt(last.listPos)!, last.index, [line])
+  else insertAfterBlock(tr, last, line, `${indent}- _${name}: ${clean}_`)
+  return true
+}
+
+/**
+ * Write a new task line (and its meta lines): after `afterId`'s sub-tasks, else at the end of
+ * `parentId`'s, else at the end of the plan (a new task list at the end of the document when there is
+ * none). Its id is `id`, or the next free id at its level; its marker and indentation are its
+ * siblings'. Returns its id as `readSpecTasks` of the transaction's document gives it, or null when
+ * `parentId` or `afterId` names no task, or `afterId` is not under `parentId`.
+ */
+export function insertTask(tr: Transaction, task: NewSpecTask): string | null {
+  if (task.id !== undefined && !TASK_ID.test(task.id)) throw new RangeError(`"${task.id}" is not a task id`)
+  if (task.state !== undefined && !(TASK_STATES as readonly string[]).includes(task.state)) throw new RangeError(`"${String(task.state)}" is not a task state`)
+  const meta = Array.isArray(task.meta) ? (task.meta as ReadonlyArray<readonly [string, string]>) : Object.entries(task.meta ?? {})
+  for (const [key] of meta) if (!META_KEY.test(key.trim())) throw new RangeError(`"${key}" is not a tasks.md meta key`)
+
+  const after = task.afterId ? resolveTask(tr, task.afterId) : undefined
+  if (task.afterId && !after) return null
+  const named = task.parentId ? resolveTask(tr, task.parentId) : undefined
+  if (task.parentId && !named) return null
+  if (after && task.parentId !== undefined && (named?.pos ?? null) !== (after.parent?.pos ?? null)) return null
+  const parent = after ? after.parent : named
+
+  const walk = walkTasks(tr.doc)
+  const siblings = parent ? parent.children : walk.tasks.filter((entry) => !entry.parent)
+  const reference = after ?? siblings[siblings.length - 1]
+  const schema = tr.doc.type.schema
+  const id = task.id ?? nextFreeId(walk, parent, siblings)
+  const indentText = reference ? leadingWhitespaceOf(reference.node) : parent ? leadingWhitespaceOf(parent.node) + '  ' : ''
+  // A sibling's marker (the next number of an ordered one); a first sub-task's parent's bullet.
+  const marker = reference ? nextMarker(reference.node.attrs.marker) : /^[-*+]$/.test(String(parent?.node.attrs.marker)) ? String(parent!.node.attrs.marker) : '-'
+  const title = task.title.replace(/[\r\n]+/g, ' ').trim()
+  const lines = [
+    schema.nodes[N.specTaskItem]!.create(
+      { state: task.state ?? ' ', optional: task.optional === true, id, idDot: null, marker, indent: indentText },
+      title ? schema.text(title) : null,
+    ),
+    ...meta.map(([key, value]) => schema.nodes[N.specMetaLine]!.create({ key: key.trim(), value: cleanMetaValue(value), bullet: '-', indent: indentText + '  ' })),
+  ]
+
+  // After the lines the sibling (or the parent) owns in its list: its meta and detail lines and sub-tasks.
+  const anchor = after ?? parent ?? reference
+  let pos: number
+  if (anchor) {
+    const list = tr.doc.nodeAt(anchor.listPos)!
+    pos = insertLines(tr, anchor.listPos, list, anchor.endIndex, lines)
+  } else {
+    pos = tr.doc.content.size + 1
+    tr.insert(tr.doc.content.size, schema.nodes[N.specTaskList]!.create(null, Fragment.from(withGaps(lines, eolOf(tr.doc)))))
+  }
+  const inserted = walkTasks(tr.doc).byPos.get(pos)
+  if (!inserted) return null
+  return idsOf(tr.doc, walkTasks(tr.doc)).get(inserted) ?? null
+}
+
+/** Remove a task line, with the lines it owns in its task list (its meta and detail lines and sub-tasks). False when no task has that id. */
+export function removeTask(tr: Transaction, taskId: string): boolean {
+  const task = resolveTask(tr, taskId)
+  if (!task) return false
+  const list = tr.doc.nodeAt(task.listPos)!
+  const positions: number[] = []
+  list.forEach((_line, offset, index) => {
+    if (index >= task.index && index <= task.endIndex) positions.push(task.listPos + 1 + offset)
+  })
+  removeLines(tr, task.listPos, positions)
+  return true
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Lines in a task list, with the text between them
+
+function leadingWhitespaceOf(line: ProseMirrorNode): string {
+  return taskLineIndent(line.type.name, line.attrs)
+}
+
+/** The next free id under a parent (or at the top level): one more than its siblings' largest; none when its siblings have ids and none of them is numbered. */
+function nextFreeId(walk: TaskWalk, parent: TaskEntry | undefined, siblings: readonly TaskEntry[]): string | null {
+  if (parent && parent.writtenId === null) return null
+  if (siblings.length && siblings.every((sibling) => sibling.writtenId === null)) return null
+  const prefix = parent ? parent.writtenId + '.' : ''
+  let next = 1
+  for (const sibling of siblings) {
+    const id = sibling.writtenId
+    if (id === null || !id.startsWith(prefix)) continue
+    const rest = id.slice(prefix.length)
+    if (/^\d+$/.test(rest)) next = Math.max(next, Number(rest) + 1)
+  }
+  const taken = new Set(walk.tasks.map((entry) => entry.writtenId))
+  while (taken.has(prefix + next)) next++
+  return prefix + next
+}
+
+/** A sibling's marker: the same bullet, or the next number of an ordered marker (`3.` after `2.`). */
+function nextMarker(marker: unknown): string {
+  const text = typeof marker === 'string' ? marker : '-'
+  const ordered = /^(\d{1,9})([.)])$/.exec(text)
+  if (ordered) return `${Math.min(Number(ordered[1]) + 1, 999_999_999)}${ordered[2]}`
+  return /^[-*+]$/.test(text) ? text : '-'
+}
+
+function countNewlines(text: string): number {
+  let count = 0
+  for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) count++
+  return count
+}
+
+/** The first line ending of a gap, or undefined. */
+function lineEndingOf(gap: unknown): string | undefined {
+  if (typeof gap !== 'string') return undefined
+  const at = gap.indexOf('\n')
+  if (at === -1) return undefined
+  return at > 0 && gap[at - 1] === '\r' ? '\r\n' : '\n'
+}
+
+/** The document's line ending, as its sources show it. */
+function eolOf(doc: ProseMirrorNode): string {
+  let eol: string | undefined
+  doc.descendants((node) => {
+    if (eol !== undefined) return false
+    eol = lineEndingOf(node.attrs.gap) ?? lineEndingOf(node.attrs.src)
+    return eol === undefined && (node.type.name === N.doc || node.type.name === N.specTaskList || node.type.name === N.bulletList || node.type.name === N.orderedList)
+  })
+  return eol ?? '\n'
+}
+
+/** New lines with a line ending after each but the last (the last takes the gap of the line it follows). */
+function withGaps(lines: readonly ProseMirrorNode[], eol: string, lastGap: string | null = null): ProseMirrorNode[] {
+  return lines.map((line, k) => line.type.create({ ...line.attrs, gap: k < lines.length - 1 ? eol : lastGap }, line.content, line.marks))
+}
+
+/**
+ * Insert lines into a task list after its line `afterIndex`, as a text edit would: the line before
+ * keeps its line ending, and the last new line takes what followed it (its blank lines), so the
+ * blank lines stay where they were. Returns the position of the first new line.
+ */
+function insertLines(tr: Transaction, listPos: number, list: ProseMirrorNode, afterIndex: number, lines: readonly ProseMirrorNode[]): number {
+  let prevPos = listPos + 1
+  list.forEach((_line, offset, index) => {
+    if (index === afterIndex) prevPos = listPos + 1 + offset
+  })
+  const prev = list.child(afterIndex)
+  const isLast = afterIndex === list.childCount - 1
+  const gap = typeof prev.attrs.gap === 'string' && prev.attrs.gap.includes('\n') ? (prev.attrs.gap as string) : undefined
+  const eol = lineEndingOf(gap) ?? lineEndingOf(list.attrs.gap) ?? eolOf(tr.doc)
+  const at = prevPos + prev.nodeSize
+  tr.insert(at, Fragment.from(withGaps(lines, eol, isLast ? null : (gap ?? eol))))
+  if (prev.attrs.gap !== eol) tr.setNodeAttribute(prevPos, 'gap', eol)
+  return at
+}
+
+/**
+ * A meta line right after fenced code at the margin, where the grammar's `specTaskMetaEdit` writes it
+ * when the code ends a task's own block: the first line of the task list that starts on the next
+ * line, or a task list of its own. That list carries its own source, so the text around it stays
+ * as it was (one line ending after the fence, the fence's blank lines after the new line).
+ */
+function insertAfterBlock(tr: Transaction, ref: BlockRef, line: ProseMirrorNode, text: string): void {
+  const code = tr.doc.child(ref.block)
+  const gap = typeof code.attrs.gap === 'string' ? (code.attrs.gap as string) : undefined
+  const eol = lineEndingOf(gap) ?? eolOf(tr.doc)
+  const after = ref.pos + code.nodeSize
+  const next = ref.block + 1 < tr.doc.childCount ? tr.doc.child(ref.block + 1) : undefined
+  if (next?.type.name === N.specTaskList && gap === eol) {
+    tr.insert(after + 1, line.type.create({ ...line.attrs, gap: eol }, line.content, line.marks))
+    return
+  }
+  const schema = tr.doc.type.schema
+  const draft = schema.nodes[N.specTaskList]!.create(null, line)
+  const hash = nodeHash(draft.toJSON() as JSONContent)
+  const list = schema.nodes[N.specTaskList]!.create(
+    { src: text, srcHash: hash, gap: gap === undefined || !gap.includes('\n') ? '' : gap, srcNext: code.attrs.srcNext ?? END_OF_DOCUMENT },
+    line,
+  )
+  tr.insert(after, list)
+  tr.setNodeAttribute(ref.pos, 'gap', eol)
+  tr.setNodeAttribute(ref.pos, 'srcNext', hash)
+}
+
+/**
+ * Remove lines (by position, in order, all in one task list) as a text edit would, with the blank
+ * lines around them: the line before them is followed by whichever of the two texts around the
+ * removed lines held more line endings. A list left with no lines is removed, and an emptied
+ * document gets an empty paragraph.
+ */
+function removeLines(tr: Transaction, listPos: number, positions: readonly number[]): void {
+  const list = tr.doc.nodeAt(listPos)!
+  const remove = new Set(positions)
+  const kept: number[] = []
+  const children: { pos: number; node: ProseMirrorNode; index: number }[] = []
+  list.forEach((line, offset, index) => {
+    const pos = listPos + 1 + offset
+    children.push({ pos, node: line, index })
+    if (!remove.has(pos)) kept.push(index)
+  })
+  if (!kept.length) {
+    tr.delete(listPos, listPos + list.nodeSize)
+    if (tr.doc.childCount === 0) tr.insert(0, tr.doc.type.schema.nodes[N.paragraph]!.create())
+    return
+  }
+  // Each run of removed lines, last first, so earlier positions stay valid.
+  const runs: { from: number; to: number }[] = []
+  for (const child of children) {
+    if (!remove.has(child.pos)) continue
+    const run = runs[runs.length - 1]
+    if (run && run.to === child.index - 1) run.to = child.index
+    else runs.push({ from: child.index, to: child.index })
+  }
+  for (const run of runs.reverse()) {
+    const first = children[run.from]!
+    const last = children[run.to]!
+    const before = children[run.from - 1]
+    const hasNext = run.to < children.length - 1
+    if (before && hasNext) {
+      const lastGap = typeof last.node.attrs.gap === 'string' ? (last.node.attrs.gap as string) : ''
+      const beforeGap = typeof before.node.attrs.gap === 'string' ? (before.node.attrs.gap as string) : ''
+      if (countNewlines(lastGap) > countNewlines(beforeGap)) tr.setNodeAttribute(before.pos, 'gap', lastGap)
+    }
+    tr.delete(first.pos, last.pos + last.node.nodeSize)
+  }
+}

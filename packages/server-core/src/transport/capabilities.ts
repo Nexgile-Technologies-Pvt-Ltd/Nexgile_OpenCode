@@ -43,39 +43,43 @@ export const LOCAL_CLIENT_CAPABILITIES: readonly string[] = [
  * Ask a specific client to open a URL in its default browser.
  *
  * Returns `{ opened: true }` on success.
- * Returns `{ opened: false, error, authUrl }` on failure — caller can
- * show authUrl to user for manual "copy link / open" action.
+ * Returns `{ opened: false, error, authUrl, code }` on failure — caller can
+ * show authUrl to user for manual "copy link / open" action. `code` is the
+ * transport's (`CAPABILITY_UNAVAILABLE` when the client cannot open links,
+ * as a web tab without the capability), so a caller can pass it on typed.
  */
 export async function requestClientOpenExternal(
   server: RpcServer,
   clientId: string,
   url: string,
-): Promise<{ opened: boolean; error?: string; authUrl?: string }> {
+): Promise<{ opened: boolean; error?: string; authUrl?: string; code?: string }> {
   try {
     await server.invokeClient(clientId, CLIENT_OPEN_EXTERNAL, url)
     return { opened: true }
   } catch (err) {
     const code = (err as any)?.code
     const message = err instanceof Error ? err.message : String(err)
-    return { opened: false, error: `${code ?? 'UNKNOWN'}: ${message}`, authUrl: url }
+    return { opened: false, error: `${code ?? 'UNKNOWN'}: ${message}`, authUrl: url, ...(typeof code === 'string' ? { code } : {}) }
   }
 }
 
 /**
  * Ask the client to open a file with the OS default application.
- * Equivalent to Electron's `shell.openPath()`.
+ * Equivalent to Electron's `shell.openPath()`. On a transport failure `code`
+ * is the transport's error code (see `requestClientOpenExternal`).
  */
 export async function requestClientOpenPath(
   server: RpcServer,
   clientId: string,
   path: string,
-): Promise<{ error?: string }> {
+): Promise<{ error?: string; code?: string }> {
   try {
     const result = await server.invokeClient(clientId, CLIENT_OPEN_PATH, path)
     return result ?? {}
   } catch (err) {
+    const code = (err as any)?.code
     const message = err instanceof Error ? err.message : String(err)
-    return { error: message }
+    return { error: message, ...(typeof code === 'string' ? { code } : {}) }
   }
 }
 

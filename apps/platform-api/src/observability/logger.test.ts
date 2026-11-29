@@ -100,6 +100,25 @@ describe('logger', () => {
     expect(line).not.toContain('abc')
   })
 
+  test('the ids of keys and secrets are kept (PLT-09); any other field named like a credential is still replaced', () => {
+    const { logger, entries } = createCapturingLogger()
+    logger.error('A secret or key failed to decrypt', {
+      event: 'secret_decrypt_failed',
+      secret_id: '0190a000-0000-7000-8000-000000000001',
+      key_version: 2,
+      kek_id: '1a2b3c4d',
+      kek_ids: ['1a2b3c4d', '5e6f7a8b'],
+      master_key_id: '9c0d1e2f',
+      key_provider: 'local',
+      secret_value: 'must-not-appear',
+      api_key: 'must-not-appear-either',
+    })
+    const [line] = entries()
+    expect(line).toMatchObject({ secret_id: '0190a000-0000-7000-8000-000000000001', key_version: 2, kek_id: '1a2b3c4d', kek_ids: ['1a2b3c4d', '5e6f7a8b'], master_key_id: '9c0d1e2f', key_provider: 'local' })
+    expect(line?.secret_value).toBe('[REDACTED]')
+    expect(line?.api_key).toBe('[REDACTED]')
+  })
+
   test('redactText keeps the prefixes readable', () => {
     expect(redactText(CLASSIC_GHS)).toBe('ghs_[REDACTED]')
     expect(redactText(STATELESS_GHS)).toBe('ghs_[REDACTED]')

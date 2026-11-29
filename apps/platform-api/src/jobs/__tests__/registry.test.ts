@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { redactSensitiveValues } from '@nexgile/shared/utils/redaction'
+import { AUDIT_ANCHOR_EVERY_SECONDS, AUDIT_RETENTION_EVERY_SECONDS, AUDIT_SEAL_EVERY_SECONDS, AUDIT_VERIFY_EVERY_SECONDS } from '../../audit/jobs.ts'
 import { registerPlatformJobs, RATE_LIMIT_CLEANUP_EVERY_SECONDS, RETENTION_SWEEP_EVERY_SECONDS } from '../platform-jobs.ts'
 import { defaultJobRegistry, JobRegistry } from '../registry.ts'
 
@@ -9,6 +10,10 @@ describe('job registry', () => {
     registerPlatformJobs(registry)
     registerPlatformJobs(registry) // twice is harmless
     expect(registry.names.sort()).toEqual([
+      'audit.anchor',
+      'audit.retention',
+      'audit.seal',
+      'audit.verify',
       'idempotency.cleanup',
       'identity.cleanup',
       'invitations.cleanup',
@@ -25,6 +30,12 @@ describe('job registry', () => {
     expect(registry.get('idempotency.cleanup')!.schedule).toEqual({ everySeconds: 3600 })
     expect(registry.get('retention.sweep')!.schedule).toEqual({ everySeconds: RETENTION_SWEEP_EVERY_SECONDS })
     expect(registry.get('rate_limit.cleanup')!.schedule).toEqual({ everySeconds: RATE_LIMIT_CLEANUP_EVERY_SECONDS })
+    // The audit log (PLT-10): sealing every 2 s, verification weekly, anchors and retention daily.
+    expect(registry.get('audit.seal')!.schedule).toEqual({ everySeconds: AUDIT_SEAL_EVERY_SECONDS })
+    expect(registry.get('audit.verify')!.schedule).toEqual({ everySeconds: AUDIT_VERIFY_EVERY_SECONDS })
+    expect(registry.get('audit.anchor')!.schedule).toEqual({ everySeconds: AUDIT_ANCHOR_EVERY_SECONDS })
+    expect(registry.get('audit.retention')!.schedule).toEqual({ everySeconds: AUDIT_RETENTION_EVERY_SECONDS })
+    expect([AUDIT_SEAL_EVERY_SECONDS, AUDIT_VERIFY_EVERY_SECONDS, AUDIT_ANCHOR_EVERY_SECONDS, AUDIT_RETENTION_EVERY_SECONDS]).toEqual([2, 604_800, 86_400, 86_400])
     expect(RETENTION_SWEEP_EVERY_SECONDS).toBe(86_400)
     expect(RATE_LIMIT_CLEANUP_EVERY_SECONDS).toBe(300)
   })
