@@ -18,21 +18,24 @@ import type { SessionManager } from '../SessionManager'
  *    with the agent), regardless of session.
  * 2. A session-bound {@link RemoteBrowserPaneManager} when `rpcServer` is set.
  *    Cached in `remoteBpms` so repeat lookups don't allocate.
- * 3. `null` when there's neither a local BPM nor an RPC server.
+ * 3. `null` when there's neither a local BPM nor an RPC server, or the session is unknown.
+ *
+ * `workspaceId` is for a session that is being created and is not in `sessions` yet (a branch
+ * builds its agent before it is registered); without it such a session gets `null`.
  */
-export function getBrowserPaneManagerForSession(this: SessionManager, sid: string): IBrowserPaneManager | null {
+export function getBrowserPaneManagerForSession(this: SessionManager, sid: string, workspaceId?: string): IBrowserPaneManager | null {
   if (this.browserPaneManager) return this.browserPaneManager
   if (!this.rpcServer) return null
 
   const cached = this.remoteBpms.get(sid)
   if (cached) return cached
 
-  const session = this.sessions.get(sid)
-  if (!session) return null
+  const owningWorkspaceId = this.sessions.get(sid)?.workspace.id ?? workspaceId
+  if (!owningWorkspaceId) return null
 
   const bridge = new RemoteBrowserPaneManager({
     sessionId: sid,
-    workspaceId: session.workspace.id,
+    workspaceId: owningWorkspaceId,
     rpcServer: this.rpcServer,
     getHostClient: () => this.getBrowserHostClient(sid),
   })

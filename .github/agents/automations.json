@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "automations": {
+    "SessionStatusChange": [
+      {
+        "name": "CLI Validate Condition Blocked",
+        "matcher": "in-progress",
+        "conditions": [
+          { "condition": "state", "field": "sessionStatus", "to": "cli-validate-never" }
+        ],
+        "actions": [
+          { "type": "prompt", "prompt": "This automation's condition never matches; if this session exists, the condition check is broken." }
+        ]
+      },
+      {
+        "name": "CLI Validate Condition Pass",
+        "matcher": "in-progress",
+        "conditions": [
+          { "condition": "not", "conditions": [{ "condition": "state", "field": "sessionStatus", "to": "cli-validate-never" }] }
+        ],
+        "labels": ["cli-validate-label"],
+        "permissionMode": "safe",
+        "actions": [
+          { "type": "prompt", "prompt": "Reply with one short sentence saying that the CLI validation automation ran." },
+          { "type": "webhook", "url": "http://127.0.0.1:19999/cli-validate-webhook", "method": "POST", "body": { "event": "SessionStatusChange", "session": "${NEXGILE_SESSION_NAME}" } }
+        ]
+      }
+    ]
+  }
+}

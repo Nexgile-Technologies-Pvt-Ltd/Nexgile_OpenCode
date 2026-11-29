@@ -611,6 +611,7 @@ export async function createSession(
             }
             if (m) m.autoRetryPending = undefined
             this.sessions.delete(id)
+            this.remoteBpms.delete(id)
           },
           deleteStoredSession,
         })

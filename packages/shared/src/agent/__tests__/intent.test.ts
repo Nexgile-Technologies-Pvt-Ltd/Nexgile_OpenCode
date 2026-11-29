@@ -98,6 +98,35 @@ describe('detectMessageIntent', () => {
     expect(isConfidentQuestion(result)).toBe(false);
   });
 
+  describe('"use the X tool to <verb>" is read by the verb after "to"', () => {
+    it('reads tool instructions as actions', () => {
+      expect(detectMessageIntent('Use the Bash tool to run: echo TOOL_VALIDATION_OK')).toMatchObject({ intent: 'action', signal: 'use_to_action' });
+      expect(detectMessageIntent('Use the source_test tool to test the stitch-mcp source. Report the result.').intent).toBe('action');
+      expect(detectMessageIntent('call the deploy script to publish the docs').intent).toBe('action');
+    });
+
+    it('reads a shell command with a heredoc whose text has an info verb as an action', () => {
+      // The CLI validation step that writes a skill: the SKILL.md text says "Check the … temperature"
+      const message = [
+        'Use the Bash tool to run this exact command:',
+        'mkdir -p "/tmp/ws/.nexgile/skills/x" && cat > "/tmp/ws/.nexgile/skills/x/SKILL.md" << \'SKILLEOF\'',
+        '---',
+        'name: "CLI Validate Skill"',
+        '---',
+        'This skill does two things:',
+        '1. Check the current water temperature of Lake Balaton (search the web or estimate based on the season)',
+        '2. Use the Cat Facts source to get a random cat fact',
+        'SKILLEOF',
+      ].join('\n');
+      expect(detectMessageIntent(message).intent).toBe('action');
+    });
+
+    it('keeps a tool used to read or list as a question, and an unknown verb as no signal', () => {
+      expect(detectMessageIntent('Use the list_sessions tool to list all sessions.')).toMatchObject({ intent: 'question', signal: 'use_to_info' });
+      expect(detectMessageIntent('Use the get_session_info tool to get info about the current session.').intent).toBe('unclear');
+    });
+  });
+
   it('handles curly apostrophes', () => {
     expect(detectMessageIntent('What’s wrong with this query?').intent).toBe('question');
     expect(detectMessageIntent('Let’s add a retry').intent).toBe('action');

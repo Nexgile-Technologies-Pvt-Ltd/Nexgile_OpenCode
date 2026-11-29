@@ -543,8 +543,8 @@ export class SessionManager implements ISessionManager {
     sessionLog.info('[browser-pane] setRpcServer called — remote browser bridge is now available')
   }
 
-  getBrowserPaneManagerForSession(sid: string): IBrowserPaneManager | null {
-    return browserClients.getBrowserPaneManagerForSession.call(this, sid)
+  getBrowserPaneManagerForSession(sid: string, workspaceId?: string): IBrowserPaneManager | null {
+    return browserClients.getBrowserPaneManagerForSession.call(this, sid, workspaceId)
   }
 
   setLastMessageClientId(sid: string, callerClientId: string | undefined): void {

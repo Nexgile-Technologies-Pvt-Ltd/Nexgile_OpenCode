@@ -85,6 +85,26 @@ const PREFERENCES_FILE = join(CONFIG_DIR, 'preferences.json');
 // Debounce delay in milliseconds
 const DEBOUNCE_MS = 100;
 
+/**
+ * Bun before 1.4.4 on Linux (1.3.10 is the pinned version) reports nothing inside a folder created
+ * after a recursive `fs.watch` started (oven-sh/bun#15939, #15085), so a skill or source folder that
+ * an agent's shell command makes is never seen on a headless server or cloud runner. The watcher
+ * follows each new folder with a watch of its own and handles what it already holds. (Node, so the
+ * desktop app, macOS, Windows and Bun 1.4.4 see these already; 1.3.10 also drops all but the first
+ * of events that arrive together, which only a newer Bun fixes.)
+ */
+const RECURSIVE_WATCH_MISSES_NEW_FOLDERS = platform() === 'linux' && runningBunBefore('1.4.4');
+
+function runningBunBefore(version: string): boolean {
+  const bun = (globalThis as { Bun?: { version?: string; semver?: { order(a: string, b: string): number } } }).Bun;
+  if (!bun?.version || !bun.semver) return false;
+  return bun.semver.order(bun.version, version) < 0;
+}
+/** Folders the session manager writes itself; external edits there are not followed. */
+const UNFOLLOWED_TOP_FOLDERS = new Set(['sessions']);
+const MAX_FOLLOWED_FOLDERS = 256;
+const MAX_FOLLOW_SCAN_ENTRIES = 200;
+
 // Longer debounce for session metadata on Windows where fs.watch() fires
 // aggressively for atomic writes (unlink + rename = 2+ events)
 const SESSION_META_DEBOUNCE_MS = platform() === 'win32' ? 300 : DEBOUNCE_MS;
@@ -233,6 +253,9 @@ export class ConfigWatcher {
   private workspaceId: string;
   private callbacks: ConfigWatcherCallbacks;
   private watchers: FSWatcher[] = [];
+  /** Folders created after the workspace watch started, each with its own watch (see RECURSIVE_WATCH_MISSES_NEW_FOLDERS) */
+  private followedFolders: Map<string, FSWatcher> = new Map();
+  private followNewFolders = RECURSIVE_WATCH_MISSES_NEW_FOLDERS;
   private debounceTimers: Map<string, NodeJS.Timeout> = new Map();
   private isRunning = false;
 
@@ -380,6 +403,10 @@ export class ConfigWatcher {
       watcher.close();
     }
     this.watchers = [];
+    for (const watcher of this.followedFolders.values()) {
+      watcher.close();
+    }
+    this.followedFolders.clear();
 
     this.knownSources.clear();
     this.knownSkills.clear();
@@ -435,7 +462,7 @@ export class ConfigWatcher {
 
         // Normalize path separators
         const normalizedPath = filename.replace(/\\/g, '/');
-        this.handleWorkspaceFileChange(normalizedPath, eventType);
+        this.onWorkspaceEvent(normalizedPath, eventType);
       });
 
       this.watchers.push(watcher);
@@ -443,6 +470,70 @@ export class ConfigWatcher {
     } catch (error) {
       debug('[ConfigWatcher] Error watching workspace directory:', error);
     }
+  }
+
+  private onWorkspaceEvent(relativePath: string, eventType: string): void {
+    if (this.followNewFolders && eventType === 'rename') this.followNewFolder(relativePath);
+    this.handleWorkspaceFileChange(relativePath, eventType);
+  }
+
+  /**
+   * A folder that appeared under the workspace gets a watch of its own, and what was already
+   * written into it is handled as changes; a folder that went away loses its watch.
+   */
+  private followNewFolder(relativePath: string): void {
+    if (!this.isRunning) return;
+    const parts = relativePath.split('/').filter(Boolean);
+    if (parts.length === 0 || UNFOLLOWED_TOP_FOLDERS.has(parts[0]!)) return;
+    const absPath = join(this.workspaceDir, ...parts);
+    let isDir = false;
+    try {
+      isDir = statSync(absPath).isDirectory();
+    } catch {
+      this.unfollowFolder(absPath);
+      return;
+    }
+    if (!isDir || this.followedFolders.has(absPath)) return;
+    if (this.followedFolders.size >= MAX_FOLLOWED_FOLDERS) {
+      debug('[ConfigWatcher] Not following another new folder (limit reached):', relativePath);
+      return;
+    }
+    const base = parts.join('/');
+    let watcher: FSWatcher;
+    try {
+      watcher = watch(absPath, { recursive: true }, (eventType, filename) => {
+        if (!filename) return;
+        this.onWorkspaceEvent(`${base}/${filename.replace(/\\/g, '/')}`, eventType);
+      });
+    } catch (error) {
+      debug('[ConfigWatcher] Cannot follow new folder:', relativePath, error);
+      return;
+    }
+    watcher.on('error', () => this.unfollowFolder(absPath));
+    this.followedFolders.set(absPath, watcher);
+    debug('[ConfigWatcher] Following new folder:', relativePath);
+    for (const entry of listFolderTree(absPath, MAX_FOLLOW_SCAN_ENTRIES)) {
+      this.handleWorkspaceFileChange(`${base}/${entry}`, 'rename');
+    }
+  }
+
+  private unfollowFolder(absPath: string): void {
+    for (const [path, watcher] of this.followedFolders) {
+      if (path === absPath || path.startsWith(`${absPath}/`)) {
+        watcher.close();
+        this.followedFolders.delete(path);
+      }
+    }
+  }
+
+  /** Test hook: follow new folders on any platform. */
+  _followNewFoldersForTests(): void {
+    this.followNewFolders = true;
+  }
+
+  /** Test hook: the folders followed since the watch started (relative to the workspace). */
+  _followedFoldersForTests(): string[] {
+    return [...this.followedFolders.keys()].map(path => relative(this.workspaceDir, path).replace(/\\/g, '/')).sort();
   }
 
   /**
@@ -1235,6 +1326,28 @@ export class ConfigWatcher {
  * Create and start a config watcher for a specific workspace.
  * Returns the watcher instance for later cleanup.
  */
+/** Paths under `root` (folders before what they hold), at most `limit`, relative with `/`. */
+function listFolderTree(root: string, limit: number): string[] {
+  const out: string[] = [];
+  const queue: string[] = [''];
+  while (queue.length > 0 && out.length < limit) {
+    const rel = queue.shift()!;
+    let entries: import('fs').Dirent[];
+    try {
+      entries = readdirSync(rel ? join(root, rel) : root, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (out.length >= limit) break;
+      const path = rel ? `${rel}/${entry.name}` : entry.name;
+      out.push(path);
+      if (entry.isDirectory()) queue.push(path);
+    }
+  }
+  return out;
+}
+
 export function createConfigWatcher(
   workspaceId: string,
   callbacks: ConfigWatcherCallbacks

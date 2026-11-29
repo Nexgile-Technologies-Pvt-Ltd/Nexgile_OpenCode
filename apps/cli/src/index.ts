@@ -863,7 +863,14 @@ export interface ValidateContext {
   /** Provider hint (from --provider, default 'anthropic') */
   provider?: string
   workspaceId?: string
+  /**
+   * The workspace's data folder, where skills, automations.json and the automation history live:
+   * the `rootPath` the server reports (`<folder>/.nexgile` since workspace data moved out of the
+   * project folder), not the folder that was registered.
+   */
   workspaceRootPath?: string
+  /** The temp folder registered as the workspace, removed at cleanup when this run created it. */
+  createdWorkspaceFolder?: string
   createdWorkspace?: boolean
   createdSessionId?: string
   createdSourceSlug?: string
@@ -1074,9 +1081,9 @@ export function getValidateSteps(): ValidateStep[] {
         if (ctx.workspaceDir) {
           const { resolve } = await import('path')
           const absPath = resolve(ctx.workspaceDir)
-          const ws = (await client.invoke('workspaces:create', absPath, 'ci-workspace')) as { id: string }
+          const ws = (await client.invoke('workspaces:create', absPath, 'ci-workspace')) as { id: string; rootPath?: string }
           ctx.workspaceId = ws.id
-          ctx.workspaceRootPath = absPath
+          ctx.workspaceRootPath = ws.rootPath ?? absPath
           await client.invoke('window:switchWorkspace', ws.id)
           return `registered: ${absPath}`
         }
@@ -1093,9 +1100,10 @@ export function getValidateSteps(): ValidateStep[] {
         const { mkdtemp } = await import('fs/promises')
         const { tmpdir } = await import('os')
         const tmpDir = await mkdtemp(`${tmpdir()}/craft-validate-`)
-        const ws = (await client.invoke('workspaces:create', tmpDir, 'validate-workspace')) as { id: string }
+        const ws = (await client.invoke('workspaces:create', tmpDir, 'validate-workspace')) as { id: string; rootPath?: string }
         ctx.workspaceId = ws.id
-        ctx.workspaceRootPath = tmpDir
+        ctx.workspaceRootPath = ws.rootPath ?? tmpDir
+        ctx.createdWorkspaceFolder = tmpDir
         ctx.createdWorkspace = true
         await client.invoke('window:switchWorkspace', ws.id)
         return `0 found → created temp workspace`
@@ -1906,10 +1914,11 @@ export async function runValidation(
     } catch {
       // best effort
     }
-    if (ctx.workspaceRootPath) {
+    const folder = ctx.createdWorkspaceFolder ?? ctx.workspaceRootPath
+    if (folder) {
       try {
         const { rm } = await import('fs/promises')
-        await rm(ctx.workspaceRootPath, { recursive: true, force: true })
+        await rm(folder, { recursive: true, force: true })
       } catch {
         // best effort
       }

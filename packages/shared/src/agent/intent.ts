@@ -79,6 +79,11 @@ const ACTION_PHRASES = /^(?:go ahead|do it|do that|do this|ship it|yes,? (?:plea
 const YES_NO_SUBJECT = /^\S+ (?:not )?(?:i|we|you|u|it|they|he|she|there|this|that|these|those)\b/;
 const YES_NO_SUBJECT_AFTER_DO = /^do (?:not )?(?:i|we|you|u|they)\b/;
 const SUGGESTION_REQUEST = /^(?:why don't you|why dont you|how about you|what about you|maybe you could|perhaps you could|could you also|can you also) (\w[\w-]*)/;
+/**
+ * "Use the Bash tool to run …", "call the deploy script to publish it": the verb after "to" is the
+ * instruction ("use" itself is neither an action nor a question).
+ */
+const USE_TO_REQUEST = /^(?:use|using|call|invoke)\b[^.:;?]{0,80}?\bto (\w[\w-]*)/;
 
 const FILLER = /^(?:(?:hey|hi|hello|ok|okay|so|um|uh|hmm|well|alright|right|also|and|but|now|great|thanks|thank you|cool|nice|yes|yeah|yep|no|nope|please|pls|plz|quick one|btw|also,?)[\s,!.:-]+)+/;
 
@@ -153,6 +158,14 @@ function classifyClause(raw: string, endsWithQuestionMark: boolean): SentenceVer
   if (suggestion) {
     const intent = verbIntent(suggestion[1]!, clause.slice(clause.indexOf(suggestion[1]!)));
     return { intent: intent ?? 'action', confidence: 0.8, signal: 'suggestion_request' };
+  }
+
+  const useTo = clause.match(USE_TO_REQUEST);
+  if (useTo) {
+    const verb = useTo[1]!;
+    const intent = verbIntent(verb, clause.slice(useTo.index! + useTo[0].length - verb.length));
+    if (intent === 'action') return { intent, confidence: 0.85, signal: 'use_to_action' };
+    if (intent === 'question') return { intent, confidence: endsWithQuestionMark ? 0.9 : 0.8, signal: 'use_to_info' };
   }
 
   const polite = clause.match(POLITE_REQUEST);

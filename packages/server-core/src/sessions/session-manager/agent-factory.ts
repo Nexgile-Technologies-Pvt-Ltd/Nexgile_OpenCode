@@ -536,7 +536,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     })
     if (this.browserPaneManager || this.rpcServer) {
       const sid = managed.id
-      const bpm = this.getBrowserPaneManagerForSession(sid)
+      // A branch builds its agent before it joins `sessions`, so name its workspace
+      const bpm = this.getBrowserPaneManagerForSession(sid, managed.workspace.id)
       if (!bpm) {
         throw new Error('Browser pane manager unavailable despite passing the gate — this is a bug.')
       }
