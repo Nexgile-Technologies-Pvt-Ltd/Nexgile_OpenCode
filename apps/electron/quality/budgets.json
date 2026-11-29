@@ -37,7 +37,7 @@
     "totalMemoryMb": 1400
   },
   "installer": {
-    "$comment": "PROVISIONAL (test branch only): generous numbers so the measuring dry run prints every size; linux-x64 is lowered on purpose to show a failing job.",
+    "$comment": "PROVISIONAL (test branch only): generous numbers so the measuring dry run prints every size.",
     "darwin-arm64": {
       "maxDownloadMb": 1500,
       "maxInstalledMb": 3000
@@ -63,7 +63,7 @@
       "maxInstalledMb": 3000
     },
     "linux-x64": {
-      "maxDownloadMb": 100,
+      "maxDownloadMb": 1500,
       "maxInstalledMb": 3000
     },
     "linux-x64-deb": {
