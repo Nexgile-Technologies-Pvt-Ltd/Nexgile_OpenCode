@@ -23,6 +23,7 @@ export type RunnerLogEvent =
   | 'runner.upgrade_refused'
   | 'runner.override_unused'
   | 'runner.trash'
+  | 'runner.engine_workspace'
   | 'rpc.refused'
   | 'rpc.path_refused'
 

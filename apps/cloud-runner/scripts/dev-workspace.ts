@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 /**
- * Creates the runner's engine workspace in a config folder before the runner starts, as RUN-03 will do
- * at start. Since RUN-10 a client cannot create one (`workspaces:create` is not offered in the cloud),
- * so the tests and the manual checks run this first.
+ * Creates the runner's engine workspace in a config folder before the runner starts. The runner makes
+ * the same one itself at start when the folder lists none (`src/engine-workspace.ts`; a client cannot
+ * create one in the cloud since RUN-10); tests use this when they need the workspace's id first.
  *
  *   bun run apps/cloud-runner/scripts/dev-workspace.ts --config /tmp/runner-cfg --root /tmp/runner-ws [--name Workspace]
  *

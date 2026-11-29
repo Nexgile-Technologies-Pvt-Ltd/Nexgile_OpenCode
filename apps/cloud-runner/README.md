@@ -27,11 +27,13 @@ Always from this folder (see "Working folder" below): `bun run --cwd apps/cloud-
 
 ### `dev` mode (your machine, no platform)
 
-The engine workspace must exist before the runner starts, as RUN-03 will make it at start: a client cannot create one
-(`workspaces:create` is not offered in the cloud). `scripts/dev-workspace.ts` makes it (running it again keeps it):
+A client cannot create a workspace in the cloud (`workspaces:create` is not offered there), so the runner makes its one
+engine workspace at start, rooted at `NEXGILE_WORKSPACE_ROOT`, when its config folder lists none
+(`runner.engine_workspace` in the log; `src/engine-workspace.ts`). A restart keeps it. RUN-03 takes this over with the
+platform's workspace. Tests that need the workspace's id before the start make it with
+`scripts/dev-workspace.ts --config <NEXGILE_CONFIG_DIR> --root <NEXGILE_WORKSPACE_ROOT>` (running it again keeps it).
 
 ```bash
-bun run apps/cloud-runner/scripts/dev-workspace.ts --config /tmp/runner-cfg --root /tmp/runner-ws
 printf '%s' "$(openssl rand -hex 24)" > /tmp/runner-dev-token
 NEXGILE_RUNNER_DEV_TOKEN_FILE=/tmp/runner-dev-token NEXGILE_CONFIG_DIR=/tmp/runner-cfg HOME=/tmp/runner-home \
   NEXGILE_WORKSPACE_ROOT=/tmp/runner-ws bun run --cwd apps/cloud-runner dev
@@ -52,7 +54,6 @@ Ctrl+C prints `Shutting down (SIGINT)...` and exits within 25 s; the sessions ar
 ### `platform` mode against the fake platform
 
 ```bash
-bun run apps/cloud-runner/scripts/dev-workspace.ts --config /tmp/runner-cfg --root /tmp/runner-ws
 bun run apps/cloud-runner/scripts/dev-platform.ts serve --dir /tmp/fake-platform     # leave it running
 set -a; . /tmp/fake-platform/runner.env; set +a
 NEXGILE_RUNNER_MODE=platform NEXGILE_ENV=development NEXGILE_CONFIG_DIR=/tmp/runner-cfg HOME=/tmp/runner-home \
@@ -272,7 +273,7 @@ One line per event, `<time> <LEVEL> <event> <json>`: `runner.start`, `runner.con
 `runner.ready_changed`, `runner.jwks_fetch`, `runner.shutdown_step`, `runner.platform_call`,
 `runner.platform_request`, `runner.platform_skipped`, `runner.credential`, `runner.tool_env`,
 `runner.events_outbox`, `runner.upgrade_refused`, `runner.uv_cache`, `runner.override_unused`, `runner.trash`,
-`rpc.refused` and `rpc.path_refused`. The engine's own lines are interleaved. RUN-12 turns them into JSON
+`runner.engine_workspace`, `rpc.refused` and `rpc.path_refused`. The engine's own lines are interleaved. RUN-12 turns them into JSON
 lines and metrics.
 
 ## Tests

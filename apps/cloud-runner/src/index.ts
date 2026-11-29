@@ -149,6 +149,7 @@ const [
   { createRunnerGuard, registerRunnerHandlers },
   { createCloudRunnerPlatform },
   { installRunnerHosts },
+  { ensureEngineWorkspace },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
   import('@nexgile/server-core/handlers/rpc'),
@@ -160,11 +161,20 @@ const [
   import('./handlers.ts'),
   import('./platform.ts'),
   import('./hosts.ts'),
+  import('./engine-workspace.ts'),
 ])
 type HandlerDeps = import('@nexgile/server-core/handlers').HandlerDeps
 type SessionManagerT = InstanceType<typeof SessionManager>
 
 if (process.env.NEXGILE_DEBUG === 'true' || process.env.NEXGILE_DEBUG === '1') enableDebug()
+
+// The one engine workspace: a client cannot create one in the cloud (RUN-10), so the runner does.
+try {
+  const engineWorkspace = await ensureEngineWorkspace(cfg.workspaceRoot)
+  logEvent('runner.engine_workspace', { result: engineWorkspace.created ? 'created' : 'existing', id: engineWorkspace.id })
+} catch (error) {
+  fail(`NEXGILE_CONFIG_DIR: the engine workspace cannot be created (${error instanceof Error ? error.message : String(error)})`, 1)
+}
 
 // RUN-10: every call is checked against the cloud channel table (host, status, role, platform callers).
 const guard = createRunnerGuard(cfg.testHandlers)

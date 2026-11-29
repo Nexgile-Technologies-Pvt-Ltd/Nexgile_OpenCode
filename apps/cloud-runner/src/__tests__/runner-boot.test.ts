@@ -16,7 +16,7 @@ import { join } from 'node:path'
 import { connectRpc, expectRefusal, HandshakeRefused, probeUpgrade, silentSocket, type RpcConn } from './helpers/rpc-client.ts'
 import { JWKS_PATH, startFakePlatform, type FakePlatform } from './helpers/fake-platform.ts'
 import { canDropRoot, isRoot } from './helpers/run-as.ts'
-import { listeningSockets, runnerDirs, runnerMustExit, seedEngineWorkspace, spawnRunner, type RunnerProcess } from './helpers/runner-process.ts'
+import { listeningSockets, runnerDirs, runnerMustExit, spawnRunner, type RunnerProcess } from './helpers/runner-process.ts'
 import { foreignKeyToken, hs256Token, personClaims, personToken, platformCallToken, unsignedToken } from './helpers/test-tokens.ts'
 
 const WS_ID = '11111111-2222-4333-8444-555555555555'
@@ -197,12 +197,13 @@ describe('dev mode', () => {
   })
 
   it('on SIGTERM: pushes server:shuttingDown, says "Shutting down", exits 0; a restart lists the session', async () => {
-    // `workspaces:create` is not offered in the cloud (RUN-10): seed the engine workspace and start again on it
-    expect(await runner.stop('SIGTERM')).toBe(0)
-    const ws = seedEngineWorkspace(runner.dirs)
-    runner = await spawnRunner({ mode: 'dev', dirs: runner.dirs })
-    await runner.waitReady()
     const c = await connectRpc(runner.rpcUrl, runner.dirs.devToken)
+    // The runner made its engine workspace at start (a client cannot create one in the cloud, RUN-10)
+    const workspaces = await c.invoke<Array<{ id: string; rootPath: string }>>('workspaces:get')
+    expect(workspaces).toHaveLength(1)
+    const ws = workspaces[0]!
+    expect(ws.rootPath.startsWith(runner.dirs.workspace)).toBe(true)
+    expect(events(runner.output(), 'runner.engine_workspace')).toEqual([expect.objectContaining({ result: 'created', id: ws.id })])
     await c.invoke('window:switchWorkspace', ws.id)
     const session = await c.invoke<{ id: string }>('sessions:create', ws.id, { permissionMode: 'allow-all', unattended: true })
     const shuttingDown = c.waitEvent('server:shuttingDown', 15_000)
@@ -220,6 +221,7 @@ describe('dev mode', () => {
     runner = await spawnRunner({ mode: 'dev', dirs: runner.dirs })
     await runner.waitReady()
     const again = await connectRpc(runner.rpcUrl, runner.dirs.devToken)
+    expect(events(runner.output(), 'runner.engine_workspace')).toEqual([expect.objectContaining({ result: 'existing', id: ws.id })])
     const list = await again.invoke<Array<{ id: string }>>('sessions:get', ws.id)
     expect(list.map(s => s.id)).toContain(session.id)
 

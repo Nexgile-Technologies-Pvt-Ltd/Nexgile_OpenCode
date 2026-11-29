@@ -120,7 +120,7 @@ certificate file, no `.git`; the licence files equal the repository's; the artif
 the Claude binary; sharp; the working folder; the uv cache copied; the five OCI labels; no token or key value in
 the history, environment or labels; `HEALTHCHECK` healthy; bubblewrap in a user namespace; `pdf-tool`,
 `docx-tool` and `xlsx-tool` with `--network none`; RPC through the engine's own client
-([`smoke-no-key.ts`](smoke-no-key.ts): handshake, credential store, a workspace and a session made and deleted,
+([`smoke-no-key.ts`](smoke-no-key.ts): handshake, credential store, the runner's own workspace, a session made and deleted,
 an XLSX export of a sheet artifact); with `ANTHROPIC_API_KEY` (or `DEEPSEEK_API_KEY`) set,
 `apps/cli --validate-server` against the container; `docker stop` within 30 s with exit code 0; and the starts the
 runner must refuse (no volume, root, dev mode in production), each with exit code 78. It exits 1 on any `FAIL`.
