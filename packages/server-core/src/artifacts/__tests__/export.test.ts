@@ -187,6 +187,10 @@ describe('buildArtifactExportFiles', () => {
     expect(drawn[0]).toMatchObject({ type: 'doc', format: 'pdf' })
     expect(drawn[0]!.document).toContain('<h1')
     await expect(buildArtifactExportFiles({ type: 'slides', name: 'Deck', content: '{}' }, 'pptx', { visual: null })).rejects.toMatchObject({ code: 'unavailable' })
+    // RUN-10: the words fit wherever the agent runs (the cloud runner has no drawing host)
+    const refusal = (await buildArtifactExportFiles({ type: 'doc', name: 'Brief', content: '# Brief' }, 'pdf', { visual: null }).catch((e: unknown) => e)) as Error
+    expect(refusal.message).toBe('PDF of a doc artifact cannot be drawn where this agent runs.')
+    expect(refusal.message).not.toContain('desktop')
   })
 })
 

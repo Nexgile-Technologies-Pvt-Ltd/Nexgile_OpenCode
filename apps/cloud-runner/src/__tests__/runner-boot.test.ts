@@ -16,7 +16,7 @@ import { join } from 'node:path'
 import { connectRpc, expectRefusal, HandshakeRefused, probeUpgrade, silentSocket, type RpcConn } from './helpers/rpc-client.ts'
 import { JWKS_PATH, startFakePlatform, type FakePlatform } from './helpers/fake-platform.ts'
 import { canDropRoot, isRoot } from './helpers/run-as.ts'
-import { listeningSockets, runnerDirs, runnerMustExit, spawnRunner, type RunnerProcess } from './helpers/runner-process.ts'
+import { listeningSockets, runnerDirs, runnerMustExit, seedEngineWorkspace, spawnRunner, type RunnerProcess } from './helpers/runner-process.ts'
 import { foreignKeyToken, hs256Token, personClaims, personToken, platformCallToken, unsignedToken } from './helpers/test-tokens.ts'
 
 const WS_ID = '11111111-2222-4333-8444-555555555555'
@@ -197,8 +197,12 @@ describe('dev mode', () => {
   })
 
   it('on SIGTERM: pushes server:shuttingDown, says "Shutting down", exits 0; a restart lists the session', async () => {
+    // `workspaces:create` is not offered in the cloud (RUN-10): seed the engine workspace and start again on it
+    expect(await runner.stop('SIGTERM')).toBe(0)
+    const ws = seedEngineWorkspace(runner.dirs)
+    runner = await spawnRunner({ mode: 'dev', dirs: runner.dirs })
+    await runner.waitReady()
     const c = await connectRpc(runner.rpcUrl, runner.dirs.devToken)
-    const ws = await c.invoke<{ id: string }>('workspaces:create', join(runner.dirs.workspace, 'w1'), 'boot-test')
     await c.invoke('window:switchWorkspace', ws.id)
     const session = await c.invoke<{ id: string }>('sessions:create', ws.id, { permissionMode: 'allow-all', unattended: true })
     const shuttingDown = c.waitEvent('server:shuttingDown', 15_000)

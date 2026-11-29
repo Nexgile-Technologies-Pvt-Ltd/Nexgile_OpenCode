@@ -93,8 +93,10 @@ export type ErrorCode =
   | 'BROWSER_INSTANCE_NOT_OWNED'
   | 'BROWSER_REMOTE_UPLOAD_NOT_SUPPORTED'
   | 'BROWSER_REMOTE_EVALUATE_BLOCKED'
-  /** The cloud runner does not offer this channel to this caller (RUN-01: a platform service outside its allow-list). */
+  /** The cloud runner does not offer this channel to this caller (RUN-01, RUN-10: not served by the runner, or outside a platform service's allow-list). */
   | 'NOT_OFFERED_IN_CLOUD'
+  /** The caller's workspace role is below the channel's `minRole` in the cloud table (RUN-10). */
+  | 'FORBIDDEN_ROLE'
 
 const KNOWN_ERROR_CODES: ReadonlySet<string> = new Set<ErrorCode>([
   'HANDLER_ERROR',
@@ -116,6 +118,7 @@ const KNOWN_ERROR_CODES: ReadonlySet<string> = new Set<ErrorCode>([
   'BROWSER_REMOTE_UPLOAD_NOT_SUPPORTED',
   'BROWSER_REMOTE_EVALUATE_BLOCKED',
   'NOT_OFFERED_IN_CLOUD',
+  'FORBIDDEN_ROLE',
 ])
 
 export function isErrorCode(value: unknown): value is ErrorCode {

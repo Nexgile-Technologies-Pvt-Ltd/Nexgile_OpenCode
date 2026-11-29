@@ -244,6 +244,7 @@
     "./automations/schedule-describe": "./src/automations/schedule-describe.ts",
     "./automations/schedule-text": "./src/automations/schedule-text.ts",
     "./protocol": "./src/protocol/index.ts",
+    "./protocol/cloud-availability": "./src/protocol/cloud-availability.ts",
     "./pr-watch": "./src/pr-watch/index.ts",
     "./tasks": "./src/tasks/index.ts",
     "./i18n": "./src/i18n/index.ts",

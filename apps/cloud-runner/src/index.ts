@@ -140,14 +140,15 @@ if (verifier.jwks) {
 // 4. The engine, loaded only now so CONFIG_DIR is the runner's.
 const [
   { bootstrapServer },
-  { registerCoreRpcHandlers, cleanupRpcClientResources },
+  { cleanupRpcClientResources },
   { SessionManager, setSessionPlatform, setSessionRuntimeHooks },
   { initModelRefreshService, setFetcherPlatform },
   { setSearchPlatform, setImageProcessor },
   { getCredentialManager },
   { enableDebug },
-  { createPlatformCallerGuard },
-  { registerTestHandlers },
+  { createRunnerGuard, registerRunnerHandlers },
+  { createCloudRunnerPlatform },
+  { installRunnerHosts },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
   import('@nexgile/server-core/handlers/rpc'),
@@ -156,15 +157,17 @@ const [
   import('@nexgile/server-core/services'),
   import('@nexgile/shared/credentials'),
   import('@nexgile/shared/utils/debug'),
-  import('./platform-callers.ts'),
-  import('./test-handlers.ts'),
+  import('./handlers.ts'),
+  import('./platform.ts'),
+  import('./hosts.ts'),
 ])
 type HandlerDeps = import('@nexgile/server-core/handlers').HandlerDeps
 type SessionManagerT = InstanceType<typeof SessionManager>
 
 if (process.env.NEXGILE_DEBUG === 'true' || process.env.NEXGILE_DEBUG === '1') enableDebug()
 
-const guard = createPlatformCallerGuard()
+// RUN-10: every call is checked against the cloud channel table (host, status, role, platform callers).
+const guard = createRunnerGuard(cfg.testHandlers)
 
 let refusedUpgrades = 0
 const verifyUpgrade = (req: IncomingMessage): boolean => {
@@ -198,16 +201,11 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   maxClients: cfg.maxClients,
   authorizeRequest: guard.authorizeRequest,
   canReceivePush: guard.canReceivePush,
+  platformFactory: () => createCloudRunnerPlatform(cfg, { appVersion: version }),
   applyPlatformToSubsystems: (platform) => {
     setFetcherPlatform(platform)
     setSessionPlatform(platform)
-    setSessionRuntimeHooks({
-      updateBadgeCount: () => {},
-      captureException: (error) => {
-        const err = error instanceof Error ? error : new Error(String(error))
-        platform.captureError?.(err)
-      },
-    })
+    installRunnerHosts(null, platform, setSessionRuntimeHooks)
     setSearchPlatform(platform)
     setImageProcessor(platform.imageProcessor)
   },
@@ -227,10 +225,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   createSessionManager: () => new SessionManager(),
   bindRpcServer: (sm, server) => sm.setRpcServer(server),
   createHandlerDeps: ({ sessionManager, platform, oauthFlowStore }) => ({ sessionManager, platform, oauthFlowStore }),
-  registerAllRpcHandlers: (server, deps, serverCtx) => {
-    registerCoreRpcHandlers(server, deps, serverCtx)
-    if (cfg.testHandlers) registerTestHandlers(server)
-  },
+  registerAllRpcHandlers: (server, deps, serverCtx) => registerRunnerHandlers(guard, server, deps, serverCtx, { testHandlers: cfg.testHandlers }),
   setSessionEventSink: (sessionManager, sink) => sessionManager.setEventSink(sink),
   initializeSessionManager: async (sessionManager) => {
     await sessionManager.initialize()

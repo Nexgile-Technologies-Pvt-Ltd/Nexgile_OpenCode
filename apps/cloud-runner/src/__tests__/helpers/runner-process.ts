@@ -32,6 +32,21 @@ export function runnerDirs(): RunnerDirs {
   return { root, config: join(root, 'config'), workspace: join(root, 'ws'), home: join(root, 'home'), devTokenFile, devToken }
 }
 
+/**
+ * Creates the engine workspace in `dirs.config` with its root at `dirs.workspace`, as RUN-03 will at start
+ * (`scripts/dev-workspace.ts`). Call before `spawnRunner`.
+ */
+export function seedEngineWorkspace(dirs: RunnerDirs, name = 'Workspace'): { id: string; rootPath: string } {
+  const out = Bun.spawnSync([process.execPath, 'run', 'scripts/dev-workspace.ts', '--config', dirs.config, '--root', dirs.workspace, '--name', name], {
+    cwd: RUNNER_DIR,
+    env: { PATH: process.env.PATH ?? '', HOME: dirs.home },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  if (out.exitCode !== 0) throw new Error(`dev-workspace.ts failed: ${out.stderr.toString()}`)
+  return JSON.parse(out.stdout.toString().trim().split('\n').at(-1)!) as { id: string; rootPath: string }
+}
+
 export function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const srv = net.createServer()

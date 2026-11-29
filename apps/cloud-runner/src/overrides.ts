@@ -1,0 +1,283 @@
+/**
+ * The runner's replacements for core handlers that read or write files by path (RUN-10 step 4).
+ *
+ * On the desktop these handlers accept the person's home folder, the temporary folder and the
+ * workspace's folders (`validateFilePath`), because the computer is the person's. On a runner the
+ * home folder (`/data/home`) is the runner's own, holding tool state such as `~/.claude` and Git and
+ * GitHub CLI settings, so:
+ *
+ * - `file:readUserAttachment`, which on the desktop reads any absolute path ("the path implies
+ *   consent", `handlers/rpc/files.ts`), reads only a file inside `<workspace root>/.nexgile/uploads/`
+ *   (WEB-02's upload folder), by its real path; anything else answers `null` and logs `rpc.path_refused`
+ *   (channel and `principal.sub`, never the path);
+ * - the other path channels (`CONFINED_PATH_CHANNELS`: files and folders by path, Git in a folder, the
+ *   composer's `#folder`, Library copies, and the folder whose `.nexgile` settings are read or written)
+ *   accept only paths whose real path is inside the workspace's folders (`getWorkbenchAllowedDirs`: its
+ *   root, working folder and its sessions' folders) or the temporary folder, then call core's handler,
+ *   which applies its own checks too. A refused path throws "Access denied" like core's own check does.
+ *
+ * Session working directories (a session, task or project created with any folder) are RUN-03's: until
+ * then a session's folder is one of the workspace's folders wherever it is.
+ */
+import { tmpdir, homedir } from 'node:os'
+import { realpath } from 'node:fs/promises'
+import { basename, dirname, isAbsolute, join, normalize } from 'node:path'
+import type { HandlerDeps } from '@nexgile/server-core/handlers'
+import { getWorkbenchAllowedDirs } from '@nexgile/server-core/handlers/rpc/workbench'
+import type { RequestContext } from '@nexgile/server-core/transport'
+import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import type { ChannelOverride } from './channel-guard.ts'
+import { isInside } from './config.ts'
+import { logEvent } from './log.ts'
+
+/** WEB-02's upload folder, inside the engine workspace's root. */
+export const UPLOADS_FOLDER = join('.nexgile', 'uploads')
+
+async function realOrNull(path: string): Promise<string | null> {
+  try {
+    return await realpath(path)
+  } catch {
+    return null
+  }
+}
+
+/** The real path of a file that may not exist yet: its nearest existing folder's, plus the rest. */
+async function realPathOf(path: string): Promise<string> {
+  const real = await realOrNull(path)
+  if (real) return real
+  const parent = dirname(path)
+  return parent === path ? path : join(await realPathOf(parent), basename(path))
+}
+
+function pathRefused(ctx: RequestContext, channel: string): void {
+  logEvent('rpc.path_refused', { channel, sub: ctx.principal?.sub ?? null }, 'warn')
+}
+
+/** The caller's workspace root, or null when the caller has none. */
+const engineWorkspaceRoot = (workspaceId: string): string | null => getWorkspaceByNameOrId(workspaceId)?.rootPath ?? null
+
+/** `file:readUserAttachment`: only files in the workspace's uploads folder. */
+export function readUserAttachmentOverride(
+  options: { channel?: string; workspaceRoot?: (workspaceId: string) => string | null } = {},
+): ChannelOverride {
+  const channel = options.channel ?? RPC_CHANNELS.file.READ_USER_ATTACHMENT
+  const workspaceRoot = options.workspaceRoot ?? engineWorkspaceRoot
+  return core => async (ctx, path: unknown, ...rest: unknown[]) => {
+    const refuse = () => {
+      pathRefused(ctx, channel)
+      return null
+    }
+    const root = ctx.workspaceId ? workspaceRoot(ctx.workspaceId) : null
+    if (!root || typeof path !== 'string' || !isAbsolute(path)) return refuse()
+    const uploads = await realOrNull(join(root, UPLOADS_FOLDER))
+    const real = await realOrNull(path)
+    if (!uploads || !real || real === uploads || !isInside(real, uploads)) return refuse()
+    const result = await core(ctx, real, ...rest)
+    // Read by its real path; a folder swapped for a link meanwhile is caught here and the result dropped.
+    if ((await realOrNull(real)) !== real) return refuse()
+    return result
+  }
+}
+
+/** What a path extractor may ask about the call: the folders of a session (its working directory first). */
+export interface PathContext {
+  sessionFolders(sessionId: unknown): string[]
+}
+
+/** Which arguments of a call are paths (`undefined` and `null` are optional paths left out). */
+export type PathsOf = (args: unknown[], at: PathContext) => unknown[]
+
+const record = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' ? value as Record<string, unknown> : {})
+const asList = (value: unknown): unknown[] => (Array.isArray(value) ? value : [value])
+/** The argument at `i`. */
+const arg = (i: number): PathsOf => args => [args[i]]
+/** The argument at `i`, a path or a list of paths. */
+const list = (i: number): PathsOf => args => asList(args[i])
+/** A field of the object at `i`, a path or a list of paths. */
+const field = (i: number, key: string): PathsOf => args => asList(record(args[i])[key])
+const both = (...parts: PathsOf[]): PathsOf => (args, at) => parts.flatMap(part => part(args, at))
+const firstArg = arg(0)
+const searchArgs: PathsOf = both(field(0, 'root'), field(0, 'roots'), field(0, 'paths'), field(0, 'skipPaths'))
+
+/**
+ * A `#folder` typed in the composer (`chatContext:resolve`'s `argument`, `chatContext:suggest`'s
+ * `query`): as server-core reads it (`resolveUserPath`), relative to each of the session's folders, or
+ * to the home folder when it has none, so `#folder ../../config` and `#folder .ssh` are caught too.
+ */
+const contextFolder = (key: 'argument' | 'query'): PathsOf => (args, at) => {
+  const request = record(args[0])
+  const out: unknown[] = [request.workingDirectory]
+  const typed = typeof request[key] === 'string' ? (request[key] as string).trim() : ''
+  if (request.provider === 'folder' && typed) {
+    if (typed === '~' || typed.startsWith('~/') || typed.startsWith('~\\') || isAbsolute(typed)) out.push(typed)
+    else {
+      const bases = typeof request.workingDirectory === 'string' && request.workingDirectory ? [request.workingDirectory] : at.sessionFolders(request.sessionId)
+      out.push(...(bases.length ? bases : [homedir()]).map(base => join(base, typed)))
+    }
+  }
+  return out
+}
+
+/**
+ * Channels that take a path, and where it is in their arguments: files and folders read or written by
+ * path, Git run in a folder, and the folder whose `.nexgile` settings are read or written (the
+ * `workingDirectory` most settings channels take). Session working directories themselves (sessions,
+ * tasks and projects that name a folder) are RUN-03's.
+ */
+export const CONFINED_PATH_CHANNELS: Readonly<Record<string, PathsOf>> = {
+  [RPC_CHANNELS.file.EXISTS]: firstArg,
+  [RPC_CHANNELS.file.READ]: firstArg,
+  [RPC_CHANNELS.file.READ_DATA_URL]: firstArg,
+  [RPC_CHANNELS.file.READ_PREVIEW_DATA_URL]: firstArg,
+  [RPC_CHANNELS.file.READ_BINARY]: firstArg,
+  [RPC_CHANNELS.file.READ_ATTACHMENT]: firstArg,
+  [RPC_CHANNELS.file.OFFICE_PREVIEW]: firstArg,
+  [RPC_CHANNELS.shell.OPEN_FILE]: firstArg,
+  [RPC_CHANNELS.shell.SHOW_IN_FOLDER]: firstArg,
+  [RPC_CHANNELS.fs.SEARCH]: firstArg,
+  [RPC_CHANNELS.fs.LIST_DIRECTORY]: firstArg,
+  [RPC_CHANNELS.workbench.READ_TEXT_FILE]: firstArg,
+  [RPC_CHANNELS.workbench.WRITE_TEXT_FILE]: firstArg,
+  [RPC_CHANNELS.workbench.LIST_FILES]: firstArg,
+  [RPC_CHANNELS.workbench.READ_DIRECTORY]: firstArg,
+  [RPC_CHANNELS.workbench.EXPLORER_STATUS]: firstArg,
+  [RPC_CHANNELS.workbench.WATCH_FILES]: list(0),
+  [RPC_CHANNELS.workbench.WATCH_FOLDERS]: list(0),
+  [RPC_CHANNELS.workbench.SEARCH_TEXT]: searchArgs,
+  [RPC_CHANNELS.workbench.REPLACE_TEXT]: searchArgs,
+  // Git in a folder: fileDiff shows an untracked file's text, init and stage would take in any folder
+  [RPC_CHANNELS.sourceControl.STATUS]: firstArg,
+  [RPC_CHANNELS.sourceControl.INIT]: firstArg,
+  [RPC_CHANNELS.sourceControl.STAGE]: firstArg,
+  [RPC_CHANNELS.sourceControl.UNSTAGE]: firstArg,
+  [RPC_CHANNELS.sourceControl.DISCARD]: firstArg,
+  [RPC_CHANNELS.sourceControl.FILE_DIFF]: firstArg,
+  [RPC_CHANNELS.sourceControl.COMMIT]: firstArg,
+  [RPC_CHANNELS.sourceControl.BRANCHES]: firstArg,
+  [RPC_CHANNELS.sourceControl.CREATE_BRANCH]: firstArg,
+  [RPC_CHANNELS.sourceControl.SWITCH_BRANCH]: firstArg,
+  [RPC_CHANNELS.sourceControl.FETCH]: firstArg,
+  [RPC_CHANNELS.sourceControl.PULL]: firstArg,
+  [RPC_CHANNELS.sourceControl.PUSH]: firstArg,
+  [RPC_CHANNELS.sourceControl.SYNC]: firstArg,
+  [RPC_CHANNELS.sourceControl.GENERATE_COMMIT_MESSAGE]: arg(1),
+  [RPC_CHANNELS.git.GET_BRANCH]: firstArg,
+  [RPC_CHANNELS.git.LIST_REPOS]: list(1),
+  [RPC_CHANNELS.git.CREATE_WORKTREE]: both(field(1, 'gitDir'), list(2)),
+  // The composer's context: #folder reads up to 120,000 characters of a folder's files
+  [RPC_CHANNELS.chatContext.RESOLVE]: contextFolder('argument'),
+  [RPC_CHANNELS.chatContext.SUGGEST]: contextFolder('query'),
+  [RPC_CHANNELS.chatContext.STATUS]: field(0, 'workingDirectory'),
+  [RPC_CHANNELS.chatContext.CHECK_FILES]: field(0, 'paths'),
+  // Copied into a project's Library, so readable afterwards
+  [RPC_CHANNELS.projects.CHECK_FOLDER]: arg(1),
+  [RPC_CHANNELS.projects.LIBRARY_ADD_FILES]: list(2),
+  [RPC_CHANNELS.projects.LIBRARY_ADD_FOLDER]: arg(2),
+  [RPC_CHANNELS.plugins.INSTALL_FROM_FOLDER]: arg(1),
+  [RPC_CHANNELS.plugins.LIST_INVOCATIONS]: arg(1),
+  [RPC_CHANNELS.plugins.RESOLVE_INVOCATION]: arg(2),
+  [RPC_CHANNELS.plugins.COMMANDS_LIST]: arg(1),
+  [RPC_CHANNELS.plugins.COMMANDS_CREATE]: arg(1),
+  // Its file argument is checked by core against the command files it lists
+  [RPC_CHANNELS.plugins.COMMANDS_DELETE]: arg(1),
+  [RPC_CHANNELS.mcpConfig.PROJECT_DECIDE]: arg(1),
+  [RPC_CHANNELS.threads.CHECK_GITHUB_CLI]: arg(1),
+  [RPC_CHANNELS.designSystem.GET]: firstArg,
+  [RPC_CHANNELS.designSystem.SAVE_AS_DEFAULT]: firstArg,
+  [RPC_CHANNELS.designSystem.EDIT]: firstArg,
+  // The folder whose .nexgile settings (skills, specs, steering, agents, modes, hooks) are read or written
+  [RPC_CHANNELS.skills.GET]: arg(1),
+  [RPC_CHANNELS.skills.GET_SETTINGS]: arg(1),
+  [RPC_CHANNELS.skills.GET_POLICY]: arg(1),
+  [RPC_CHANNELS.skills.CREATE]: field(1, 'workingDirectory'),
+  [RPC_CHANNELS.skills.DELETE_AT]: field(1, 'workingDirectory'),
+  [RPC_CHANNELS.skills.SET_MODES]: field(1, 'workingDirectory'),
+  [RPC_CHANNELS.skills.MARKETPLACE_DETAIL]: arg(1),
+  [RPC_CHANNELS.skills.MARKETPLACE_INSTALLED]: field(1, 'workingDirectory'),
+  [RPC_CHANNELS.specs.LIST]: arg(1),
+  [RPC_CHANNELS.specs.GET]: arg(2),
+  [RPC_CHANNELS.specs.CREATE]: field(1, 'workingDirectory'),
+  [RPC_CHANNELS.specs.DELETE]: arg(2),
+  [RPC_CHANNELS.specs.APPROVE_PHASE]: arg(3),
+  [RPC_CHANNELS.specs.REOPEN_PHASE]: arg(3),
+  [RPC_CHANNELS.specs.RUN_TASKS]: field(2, 'workingDirectory'),
+  [RPC_CHANNELS.specs.SYNC_FILES]: arg(2),
+  [RPC_CHANNELS.specs.PREPARE_PROPERTY_TESTS]: arg(2),
+  [RPC_CHANNELS.steering.LIST]: arg(1),
+  [RPC_CHANNELS.steering.GET]: arg(1),
+  [RPC_CHANNELS.steering.CREATE]: arg(1),
+  [RPC_CHANNELS.steering.SAVE]: arg(1),
+  [RPC_CHANNELS.steering.DELETE]: arg(1),
+  [RPC_CHANNELS.steeringDocs.GENERATE]: arg(1),
+  [RPC_CHANNELS.customAgents.LIST]: arg(1),
+  [RPC_CHANNELS.customAgents.CREATE]: arg(1),
+  [RPC_CHANNELS.modes.LIST]: arg(1),
+  [RPC_CHANNELS.modes.SAVE]: arg(1),
+  [RPC_CHANNELS.modes.DELETE_CHECK]: arg(1),
+  [RPC_CHANNELS.modes.DELETE]: arg(1),
+  [RPC_CHANNELS.modes.EXPORT]: arg(1),
+  [RPC_CHANNELS.modes.IMPORT]: arg(1),
+  [RPC_CHANNELS.modes.SYSTEM_PROMPT]: arg(1),
+  [RPC_CHANNELS.modes.RULES_HAS_CONTENT]: arg(1),
+  [RPC_CHANNELS.hooks.LIST]: arg(1),
+  [RPC_CHANNELS.hooks.GET]: arg(3),
+  [RPC_CHANNELS.hooks.SAVE]: arg(2),
+  [RPC_CHANNELS.hooks.DELETE]: arg(3),
+  [RPC_CHANNELS.hooks.SET_ENABLED]: arg(4),
+  [RPC_CHANNELS.hooks.RUN]: arg(3),
+  [RPC_CHANNELS.hooks.GET_TRUST]: arg(1),
+  [RPC_CHANNELS.hooks.APPROVE]: arg(1),
+  [RPC_CHANNELS.hooks.NEVER]: arg(1),
+  [RPC_CHANNELS.hooks.REVOKE]: arg(1),
+  [RPC_CHANNELS.hooks.RETRY_MIGRATION]: arg(1),
+  // An export to a folder writes a file there; a shared artifact is read from the path given
+  [RPC_CHANNELS.artifacts.EXPORT]: field(1, 'folder'),
+  [RPC_CHANNELS.artifacts.IMPORT_SHARED]: field(1, 'path'),
+}
+
+/** Whether every path is inside the workspace's folders or the temporary folder. */
+export async function insideWorkspaceFolders(paths: unknown[], allowedDirs: string[]): Promise<boolean> {
+  const allowed = (await Promise.all([...allowedDirs, tmpdir()].filter(Boolean).map(dir => realOrNull(normalize(dir))))).filter((d): d is string => !!d)
+  for (const value of paths) {
+    if (value === undefined || value === null) continue
+    if (typeof value !== 'string') return false
+    const expanded = value === '~' || value.startsWith('~/') ? join(homedir(), value.slice(1)) : value
+    if (!isAbsolute(expanded)) return false
+    const real = await realPathOf(normalize(expanded))
+    if (!allowed.some(dir => isInside(real, dir))) return false
+  }
+  return true
+}
+
+/** A session's folders, its working directory first, from the session manager. */
+export function sessionFoldersOf(deps: HandlerDeps): PathContext['sessionFolders'] {
+  return sessionId => {
+    if (typeof sessionId !== 'string' || !sessionId) return []
+    const sm = deps.sessionManager as Partial<{
+      getSessionWorkingDirectory(id: string): string | undefined | null
+      getSessionSnapshot(id: string): { workingDirectory?: string | null; additionalDirectories?: string[] } | undefined | null
+    }>
+    const snapshot = sm.getSessionSnapshot?.(sessionId)
+    const folders = [sm.getSessionWorkingDirectory?.(sessionId) ?? snapshot?.workingDirectory, ...(snapshot?.additionalDirectories ?? [])]
+    return folders.filter((f): f is string => typeof f === 'string' && f.length > 0)
+  }
+}
+
+export function confinedPathOverride(channel: string, deps: HandlerDeps, pathsOf: PathsOf): ChannelOverride {
+  const at: PathContext = { sessionFolders: sessionFoldersOf(deps) }
+  return core => async (ctx, ...args: unknown[]) => {
+    if (!(await insideWorkspaceFolders(pathsOf(args, at), getWorkbenchAllowedDirs(deps, ctx.workspaceId)))) {
+      pathRefused(ctx, channel)
+      throw new Error('Access denied: in the cloud, only paths inside the workspace\'s folders')
+    }
+    return core(ctx, ...args)
+  }
+}
+
+/** Every override the runner installs over core's handlers. */
+export function runnerOverrides(deps: HandlerDeps): Record<string, ChannelOverride> {
+  const out: Record<string, ChannelOverride> = { [RPC_CHANNELS.file.READ_USER_ATTACHMENT]: readUserAttachmentOverride() }
+  for (const [channel, pathsOf] of Object.entries(CONFINED_PATH_CHANNELS)) out[channel] = confinedPathOverride(channel, deps, pathsOf)
+  return out
+}

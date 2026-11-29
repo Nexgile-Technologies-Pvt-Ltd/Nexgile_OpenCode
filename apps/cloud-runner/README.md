@@ -16,8 +16,10 @@ RUN-01 (#391): the runner starts the engine headless, checks a token on every We
 each request, answers `/health` and `/ready`, stops gracefully, keeps every token out of reach of agent commands and
 ships the fake platform the tests and manual checks use. RUN-02 (#403) adds the container image
 ([`infra/runner/README.md`](../../infra/runner/README.md)): `bun run runner:image` and `bun run runner:smoke`. Later
-issues add repositories (RUN-03), the volume, `register` and workspace secrets (RUN-04), heartbeats and events (RUN-05, RUN-08), the channel
-table (RUN-10) and the per-command sandbox (RUN-16).
+issues add repositories (RUN-03), the volume, `register` and workspace secrets (RUN-04), heartbeats and events (RUN-05, RUN-08)
+and the per-command sandbox (RUN-16). RUN-10 (#387) checks every call against the cloud channel table (see "Channels in the
+cloud" below), confines the channels that take a path to the workspace's folders, adds the runner's trash and installs the
+engine's host hooks.
 
 ## Run it
 
@@ -25,7 +27,11 @@ Always from this folder (see "Working folder" below): `bun run --cwd apps/cloud-
 
 ### `dev` mode (your machine, no platform)
 
+The engine workspace must exist before the runner starts, as RUN-03 will make it at start: a client cannot create one
+(`workspaces:create` is not offered in the cloud). `scripts/dev-workspace.ts` makes it (running it again keeps it):
+
 ```bash
+bun run apps/cloud-runner/scripts/dev-workspace.ts --config /tmp/runner-cfg --root /tmp/runner-ws
 printf '%s' "$(openssl rand -hex 24)" > /tmp/runner-dev-token
 NEXGILE_RUNNER_DEV_TOKEN_FILE=/tmp/runner-dev-token NEXGILE_CONFIG_DIR=/tmp/runner-cfg HOME=/tmp/runner-home \
   NEXGILE_WORKSPACE_ROOT=/tmp/runner-ws bun run --cwd apps/cloud-runner dev
@@ -46,6 +52,7 @@ Ctrl+C prints `Shutting down (SIGINT)...` and exits within 25 s; the sessions ar
 ### `platform` mode against the fake platform
 
 ```bash
+bun run apps/cloud-runner/scripts/dev-workspace.ts --config /tmp/runner-cfg --root /tmp/runner-ws
 bun run apps/cloud-runner/scripts/dev-platform.ts serve --dir /tmp/fake-platform     # leave it running
 set -a; . /tmp/fake-platform/runner.env; set +a
 NEXGILE_RUNNER_MODE=platform NEXGILE_ENV=development NEXGILE_CONFIG_DIR=/tmp/runner-cfg HOME=/tmp/runner-home \
@@ -158,7 +165,8 @@ and 3 failed fetches in a row, `/ready` fails with `jwks`.
 `sub` = `platform:<service>`, `act.sub` = the person or automation it acts for, `scope` = `platform_call`). Its
 principal has `kind: 'platform'`, `role: 'platform'` and `actingFor`. It may call only its service's `channels` from
 PLT-15's `PLATFORM_SERVICES` (`@nexgile/platform-client/internal`), and receives only its `pushes`; anything else
-answers `NOT_OFFERED_IN_CLOUD`. A person may not call those channels. An unknown service is refused at the handshake.
+answers `NOT_OFFERED_IN_CLOUD`. A person may not call those channels (`callers: 'platform'` in the cloud table). An
+unknown service is refused at the handshake. The channel guard (below) enforces both.
 
 **Who sent a request.** Every handler's `RequestContext` carries `principal` (`sub`, `orgId`, `workspaceId`, `role`,
 `name`, `kind`, `tokenId` = the `jti`, `actingFor`). A reconnect by another `sub` is a new client and gets no event
@@ -182,6 +190,59 @@ right after reading; on a read-only mount the runner logs `credential file is re
 on (the token is single use). In `dev` mode both files stay. Every `NEXGILE_RUNNER_*` variable whose name contains
 `TOKEN` or `CREDENTIAL`, and `NEXGILE_SERVER_TOKEN`, is removed from the environment before any agent command can
 start. No log line holds a token: anything that looks like one (`eyJ...`, `nrb_...`, `nrs_...`) is replaced.
+
+## Channels in the cloud
+
+Every RPC channel has one entry in the cloud table, `packages/shared/src/protocol/cloud-availability.ts`
+(`CLOUD_CHANNELS`): who answers it (`runner`, `web`, `platform` or `none`), whether it works today or which issue delivers
+it, the lowest workspace role that may call it, and a note. `docs/cloud-features.md` is generated from it
+(`bun run scripts/cloud-availability/render-docs.ts`), `bun run scripts/cloud-availability/draft.ts --report` prints the
+counts, and `docs/adr-transport-locality.md` explains how it relates to the desktop's routing and client capabilities.
+
+**The guard** (`src/channel-guard.ts`) wraps every handler as it is registered (`src/handlers.ts`), so it runs before the
+handler, in this order: no principal → `AUTH_FAILED`; an entry that is not `runner` + `available` (or no entry, or a push)
+→ `NOT_OFFERED_IN_CLOUD`, even when the engine has a handler; a platform caller outside its service, or a person on a
+`callers: 'platform'` channel → `NOT_OFFERED_IN_CLOUD`; a role below the entry's `minRole` → `FORBIDDEN_ROLE`, with the
+words `<channel> needs the <role> role in this workspace`. A channel the runner has no handler for answers
+`CHANNEL_NOT_FOUND`. Each refusal is logged once per client and channel (`rpc.refused`: channel, code, `principal.sub`,
+never the arguments), remembering at most 10,000 pairs. `dev` mode gives every client the owner role.
+
+**Overrides** (`src/overrides.ts`) replace the engine's handler where the cloud needs other rules. Each overridden
+channel's note in the table ends with "(runner override)", and the runner logs `runner.override_unused` at start for an
+override whose channel the engine never registered.
+
+- `file:readUserAttachment` reads only files inside the workspace's uploads folder
+  (`<workspace>/.nexgile/uploads`, where WEB-02's `file:uploadToWorkspace` puts them), by real path, regular files only,
+  and answers `null` for anything else (a link out of the folder, `/proc`, the config folder).
+- The channels that take a path (file reads, the file explorer, search, source control and git, the composer's
+  `#folder` context, Library copies, artifact exports to a folder and shared-artifact imports, and every settings channel
+  that takes a working folder: skills, specs, steering, agents, modes, hooks, design systems, plugin commands) accept only
+  paths inside the workspace's folders (its root, its working folder, its sessions' working and extra folders) or the
+  temporary folder, by real path. Anything else answers `Access denied: <path> is outside the workspace's folders` and
+  logs `rpc.path_refused` (the channel only). The full list is `CONFINED_PATH_CHANNELS`. A session's or project's
+  working folder is still the creator's choice until RUN-03 confines it to the workspace, and so is the workspace's own
+  working folder (`workspaceSettings:update`, owner only).
+
+**The trash** (`src/platform.ts`). The runner's `PlatformServices` add `trashItem`: a deleted custom mode's file
+(`modes:delete`) moves to `${NEXGILE_CONFIG_DIR}/.trash/<yyyy-mm-dd>/` (UTC day), never overwriting (`name (2).ext`),
+across volumes by copy then delete, and logs `runner.trash` with the name and day only. `openPath`, `openExternal`,
+`showItemInFolder`, `quit` and `systemDarkMode` stay undefined: handlers ask the person's tab through client capabilities
+(`client:openExternal`, `client:openPath`, …), and a tab without one gets `CAPABILITY_UNAVAILABLE`.
+
+**Host hooks** (`src/hosts.ts`, `RUNNER_HOSTS`): what the runner installs in place of the desktop's hosts.
+
+| Hook | Runner | Note |
+|---|---|---|
+| `updateBadgeCount` | installed | No-op: a runner has no dock badge. |
+| `threadsFocus` | installed | Returns `{ focused: false, clientId: null }`, so no notice is dropped; WEB-15 avoids double alerts in the browser. |
+| `captureException` | installed | The platform's `captureError` (a log line) until RUN-12. |
+| `keepThreadsAwake` | installed | `null`: the setting says "Not available on this computer"; RUN-08 keeps a working runner awake. |
+| `onSessionStarted`, `onSessionStopped` | RUN-08 | The activity tracker for idle stop. |
+| `notifyThreads` | RUN-08 | Runner events to PLT-15, turned into notifications by PLT-12 and shown by WEB-15. |
+| `setBrowserPaneManager`, `setProjectFolderResolver` | RUN-06 | The agent's browser on headless Chromium. |
+| `setChromeBrowserBridge`, `setBrowserPaneFnsOverride`, `setComputerUseHost`, `setArtifactWebHost` | not installed | The person's Chrome, computer use and the desktop's artifact web host are not offered. |
+| `setPageThumbnailer`, `setArtifactThumbnailer`, `setArtifactVisualExporter`, `setArtifactRenderChecker` | RUN-15 | Until then thumbnails are missing and the render check and visual exports answer unavailable. |
+| `setOsSecretProtector` | RUN-04 | The cloud secret protector. |
 
 ## Health
 
@@ -210,7 +271,8 @@ While the runner is not ready, WebSocket upgrades are refused with HTTP 403 (the
 One line per event, `<time> <LEVEL> <event> <json>`: `runner.start`, `runner.config_warning`, `runner.handshake`,
 `runner.ready_changed`, `runner.jwks_fetch`, `runner.shutdown_step`, `runner.platform_call`,
 `runner.platform_request`, `runner.platform_skipped`, `runner.credential`, `runner.tool_env`,
-`runner.events_outbox`, `runner.upgrade_refused`, `runner.uv_cache`. The engine's own lines are interleaved. RUN-12 turns them into JSON
+`runner.events_outbox`, `runner.upgrade_refused`, `runner.uv_cache`, `runner.override_unused`, `runner.trash`,
+`rpc.refused` and `rpc.path_refused`. The engine's own lines are interleaved. RUN-12 turns them into JSON
 lines and metrics.
 
 ## Tests
@@ -218,6 +280,12 @@ lines and metrics.
 ```bash
 bun test apps/cloud-runner packages/server-core/src/transport
 ```
+
+`channel-guard.test.ts`, `overrides.test.ts`, `platform.test.ts` and `channel-coverage.test.ts` check the guard, the
+overrides, the trash and hooks, and that the runner's handlers and the cloud table agree. `runner-channels.test.ts` runs
+the real runner in `platform` mode with a token per role (refusals, uploads, the confinement, the trash, capabilities),
+and `namespace-smoke.test.ts` makes one read and one write in every area the table offers (`namespace-smoke-calls.ts`;
+an issue that makes a `planned` area available adds its calls there).
 
 `runner-boot.test.ts` spawns the real runner in both modes (about a minute: it waits out the JWKS cooldown and retry).
 `platform` mode cannot run as root, so when the tests run as root it runs the runner as uid 65534 with `setpriv`, and

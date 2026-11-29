@@ -21,6 +21,10 @@ export type RunnerLogEvent =
   | 'runner.uv_cache'
   | 'runner.events_outbox'
   | 'runner.upgrade_refused'
+  | 'runner.override_unused'
+  | 'runner.trash'
+  | 'rpc.refused'
+  | 'rpc.path_refused'
 
 export type LogLevel = 'info' | 'warn' | 'error'
 
