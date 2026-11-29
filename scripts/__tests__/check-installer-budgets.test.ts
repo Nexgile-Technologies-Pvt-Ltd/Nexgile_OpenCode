@@ -172,6 +172,14 @@ describe('folderBytes', () => {
   })
 })
 
+describe('folderBytes and loops', () => {
+  it('does not follow a symbolic link that points back up the tree', () => {
+    const release = makeRelease({ 'app/Contents/file': 100 })
+    symlinkSync('..', join(release, 'app/Contents/loop'))
+    expect(folderBytes(join(release, 'app'))).toBe(100 + 2)
+  })
+})
+
 describe('renderInstallerTable', () => {
   it('has a row per check with size, budget, % used and result', () => {
     const checks = checkInstallerBudgets(makeRelease({ 'Nexgile-Code-x64.AppImage': MIB / 2, 'linux-unpacked/a': 3 * MIB }), 'linux', 'x64', ONE_MB)

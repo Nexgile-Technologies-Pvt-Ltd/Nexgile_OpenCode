@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -87,7 +87,9 @@ describe('parseReportFile', () => {
     expect(() => parseReportFile('{"hello": 1}', 'x.json')).toThrow('x.json: neither a bundle report')
     expect(() => parseReportFile('[]', 'x.json')).toThrow('x.json: no bundle checks')
     expect(() => parseReportFile('[{"name": "a", "actual": "1", "budget": 2}]', 'x.json')).toThrow('x.json: check 0 needs name, actual and budget')
-    expect(() => parseReportFile('{"metrics": {"firstReplyMs": null}}', 'x.json')).toThrow('x.json: metrics.firstReplyMs is not a number')
+    expect(() => parseReportFile('[{"name": "a", "actual": -1, "budget": 2}]', 'x.json')).toThrow('x.json: check 0 needs name, actual and budget (numbers, not negative)')
+    expect(() => parseReportFile('{"metrics": {"firstReplyMs": -3}}', 'x.json')).toThrow('x.json: metrics.firstReplyMs is not a number of 0 or more')
+    expect(() => parseReportFile('{"metrics": {"firstReplyMs": null}}', 'x.json')).toThrow('x.json: metrics.firstReplyMs is not a number of 0 or more')
     expect(() => parseReportFile('{"metrics": {}}', 'x.json')).toThrow('x.json: no metrics')
   })
 
@@ -218,6 +220,27 @@ describe('buildReport', () => {
     expect(result.stdout.find(l => l.startsWith('::notice'))).toContain(`main's bundle.json could not be read (${join(dir, 'bundle.json')}: not valid JSON`)
   })
 
+  it("does not compare with a baseline from another OS (numbers compare within one CI job only)", () => {
+    const dir = tempDir()
+    const mac = JSON.parse(readFileSync(join(BASELINE, 'performance.json'), 'utf-8'))
+    writeFileSync(join(dir, 'performance.json'), JSON.stringify({ ...mac, platform: 'darwin' }))
+    const result = buildReport(args({ current: [join(CURRENT, 'performance.json')], baselineDir: dir }))
+    expect(result.exitCode).toBe(0)
+    expect(result.stdout).toContain("::notice title=No baseline from main::main's performance.json is from darwin, this run's from linux")
+    expect(rowOf(result.markdown, 'Send to first reply')).toContain('no baseline from main')
+  })
+
+  it('reads files from folders with spaces and non-ASCII names', () => {
+    const dir = join(tempDir(), 'Nexgile Code – perf ü')
+    const baseline = join(dir, 'main run')
+    for (const d of [dir, baseline]) mkdirSync(d, { recursive: true })
+    writeFileSync(join(dir, 'bundle.json'), readFileSync(join(CURRENT, 'bundle.json')))
+    writeFileSync(join(baseline, 'bundle.json'), readFileSync(join(BASELINE, 'bundle.json')))
+    const result = buildReport(args({ current: [join(dir, 'bundle.json')], baselineDir: baseline }))
+    expect(result.exitCode).toBe(0)
+    expect(rowOf(result.markdown, 'Renderer initial CSS (1 files)')).toContain('+50 KB (+20.2%)')
+  })
+
   it('fails with the path when a file of this run cannot be parsed', () => {
     const broken = join(FIXTURES, 'broken', 'bundle.json')
     const result = buildReport(args({ current: [broken, join(CURRENT, 'performance.json')] }))
@@ -244,6 +267,11 @@ describe('buildReport', () => {
 })
 
 describe('renderTable', () => {
+  it('escapes a | in a name so the row keeps its columns', () => {
+    const markdown = renderTable('T', compareNumbers([{ ...number('aKb', 1), name: 'Chunk a|b' }], null))
+    expect(markdown).toContain('| Chunk a\\|b | 1 KB | 100 KB | 1% | no baseline from main |')
+  })
+
   it('leaves out empty groups', () => {
     const markdown = renderTable('T', compareNumbers([number('aKb', 1)], null))
     expect(markdown).toContain('| **Bundle (perf:bundle)** |')

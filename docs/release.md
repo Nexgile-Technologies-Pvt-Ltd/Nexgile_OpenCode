@@ -34,6 +34,11 @@ The **Release** workflow (`.github/workflows/release.yml`) then:
      "Verified publisher" Windows shows), and a timestamp;
    - Linux: the AppImage, `.deb`, `.rpm` and `.pacman` are all there and the
      `.rpm`'s OpenPGP signature verifies against the release key;
+
+   then checks each installer's size and the installed (unpacked) app's size
+   against the `installer` budgets in `apps/electron/quality/budgets.json`
+   (`scripts/check-installer-budgets.ts`, dry runs too; docs/quality.md
+   "Installer and installed-size budgets");
 4. installs the Linux packages it built on every supported distribution, updates
    and uninstalls them ([Linux packages](#linux-packages), `linux-packages.yml`
    called with `release-artifacts: true`); nothing is published unless that passes;

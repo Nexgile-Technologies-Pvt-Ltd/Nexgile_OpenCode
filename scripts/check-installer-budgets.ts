@@ -184,7 +184,7 @@ export function renderInstallerTable(platform: string, arch: string, checks: Ins
     const budget = c.budgetMb === null ? 'no budget' : `${c.budgetMb} MB`
     const used = c.bytes !== null && c.budgetMb !== null ? `${Math.round((c.bytes / (c.budgetMb * MIB)) * 100)}%` : '–'
     const result = { ok: 'ok', warn: '⚠ above 90%', over: '**over budget**', 'no-budget': '⚠ no budget', missing: '⚠ not built' }[c.status]
-    out.push(`| ${c.key ?? '–'} | ${c.what} | ${size} | ${budget} | ${used} | ${result} |`)
+    out.push(`| ${c.key ?? '–'} | ${c.what.replace(/\|/g, '\\|')} | ${size} | ${budget} | ${used} | ${result} |`)
   }
   out.push('', 'MB = MiB (1,048,576 bytes). Budgets: `installer` in `apps/electron/quality/budgets.json` (docs/quality.md).', '')
   return out.join('\n')

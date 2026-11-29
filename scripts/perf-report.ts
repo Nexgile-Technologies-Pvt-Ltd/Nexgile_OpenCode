@@ -84,6 +84,11 @@ function finite(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
 }
 
+/** Sizes, times and counts are never negative: a negative one is a broken file. */
+function measurement(value: unknown): value is number {
+  return finite(value) && value >= 0
+}
+
 /** A bundle check written before checks had an `id`: its name without the file count. */
 function legacyBundleId(name: string): string {
   return name.replace(/\s*\(\d+ files?\)$/, '')
@@ -100,8 +105,8 @@ export function parseReportFile(text: string, path: string): ReportFile {
   const name = basename(path)
   if (Array.isArray(data)) {
     const numbers = data.map((item, index): PerfNumber => {
-      if (!isObject(item) || typeof item.name !== 'string' || !finite(item.actual) || !finite(item.budget)) {
-        throw new ReportFileError(path, `check ${index} needs name, actual and budget`)
+      if (!isObject(item) || typeof item.name !== 'string' || !measurement(item.actual) || !measurement(item.budget)) {
+        throw new ReportFileError(path, `check ${index} needs name, actual and budget (numbers, not negative)`)
       }
       const id = typeof item.id === 'string' && item.id ? item.id : legacyBundleId(item.name)
       return { id, name: item.name, value: item.actual, budget: item.budget, unit: typeof item.unit === 'string' ? item.unit : '', group: 'bundle' }
@@ -113,10 +118,13 @@ export function parseReportFile(text: string, path: string): ReportFile {
     const budgets = isObject(data.budgets) ? data.budgets : {}
     const group: NumberGroup = name.startsWith('packaged') ? 'packaged' : 'runtime'
     const numbers: PerfNumber[] = []
-    for (const [id, value] of Object.entries(data.metrics)) {
-      if (!finite(value)) throw new ReportFileError(path, `metrics.${id} is not a number`)
+    // In budgets.json's order (the order the docs list them), then any number without a budget
+    const metrics = data.metrics
+    const ids = [...Object.keys(budgets).filter(id => id in metrics), ...Object.keys(metrics).filter(id => !(id in budgets))]
+    for (const [id, value] of ids.map(id => [id, metrics[id]] as const)) {
+      if (!measurement(value)) throw new ReportFileError(path, `metrics.${id} is not a number of 0 or more`)
       const budget = budgets[id]
-      numbers.push({ id, name: NAMES[id] ?? id, value, budget: finite(budget) ? budget : null, unit: unitOf(id), group })
+      numbers.push({ id, name: NAMES[id] ?? id, value, budget: measurement(budget) ? budget : null, unit: unitOf(id), group })
     }
     if (numbers.length === 0) throw new ReportFileError(path, 'no metrics')
     return { path, name, platform: typeof data.platform === 'string' ? data.platform : undefined, numbers }
@@ -224,6 +232,11 @@ const GROUP_TITLES: Record<NumberGroup, string> = {
   packaged: 'Installed app (installed-package.e2e.ts)',
 }
 
+/** A table cell's text: a `|` in a name would end the cell. */
+function cell(text: string): string {
+  return text.replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ')
+}
+
 /** The Markdown table of `rows`, grouped by kind of number. */
 export function renderTable(title: string, rows: Row[]): string {
   const out = [`### ${title}`, '', '| Number | Value | Budget | Used | Change from main |', '|---|---:|---:|---:|---|']
@@ -234,7 +247,7 @@ export function renderTable(title: string, rows: Row[]): string {
     for (const row of inGroup) {
       const value = row.value === null ? '–' : amount(row.value, row.unit)
       const budget = row.budget === null ? 'no budget' : amount(row.budget, row.unit)
-      out.push(`| ${row.name} | ${value} | ${budget} | ${used(row)} | ${formatChange(row.change, row.unit)} |`)
+      out.push(`| ${cell(row.name)} | ${value} | ${budget} | ${used(row)} | ${formatChange(row.change, row.unit)} |`)
     }
   }
   out.push('', `⚠ marks a number above ${WARN_PERCENT}% of its budget. Budgets: \`apps/electron/quality/budgets.json\`; changing one: docs/quality.md.`, '')
@@ -327,7 +340,14 @@ export function buildReport(args: ReportArgs): ReportResult {
         notices.push(reason)
       } else {
         try {
-          baseline = parseReportFile(readFileSync(join(args.baselineDir!, file.name), 'utf-8'), join(args.baselineDir!, file.name)).numbers
+          const base = parseReportFile(readFileSync(join(args.baselineDir!, file.name), 'utf-8'), join(args.baselineDir!, file.name))
+          if (base.platform && file.platform && base.platform !== file.platform) {
+            // Numbers only compare within the same CI job (docs/quality.md "Trend report")
+            baseline = null
+            notices.push(`main's ${file.name} is from ${base.platform}, this run's from ${file.platform}`)
+          } else {
+            baseline = base.numbers
+          }
         } catch (error) {
           baseline = null
           notices.push(`main's ${file.name} could not be read (${(error as Error).message})`)

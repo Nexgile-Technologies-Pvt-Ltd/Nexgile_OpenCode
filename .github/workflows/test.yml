@@ -219,19 +219,6 @@ jobs:
         shell: bash
         run: tar $([ "$RUNNER_OS" = Windows ] && echo --force-local) -xf "$RUNNER_TEMP/e2e-build.tar"
 
-      # Bundle budgets (apps/electron/quality/budgets.json, docs/quality.md). The bundle is the
-      # same on every OS, so one Linux shard checks it. Runtime budgets and the accessibility targets
-      # are e2e tests (performance.e2e.ts, accessibility.e2e.ts) and run on all three.
-      # bundle.json is for the perf-report job (DSK-10); the second run prints the table and fails
-      # the step when a budget is exceeded.
-      - name: Check bundle budgets
-        if: runner.os == 'Linux' && matrix.shard == 1
-        shell: bash
-        run: |
-          mkdir -p "$RUNNER_TEMP/perf"
-          bun run perf:bundle --json > "$RUNNER_TEMP/perf/bundle.json" || true
-          bun run perf:bundle
-
       # performance.e2e.ts writes its numbers to NEXGILE_PERF_REPORT in whichever shard runs it.
       - name: Run end-to-end tests (Linux)
         if: runner.os == 'Linux'
@@ -244,6 +231,20 @@ jobs:
         run: bun run test:e2e -- --shard=${{ matrix.shard }}/4
         env:
           NEXGILE_PERF_REPORT: ${{ runner.temp }}/perf/performance.json
+
+      # Bundle budgets (apps/electron/quality/budgets.json, docs/quality.md). The bundle is the
+      # same on every OS, so one Linux shard checks it. Runtime budgets and the accessibility targets
+      # are e2e tests (performance.e2e.ts, accessibility.e2e.ts) and run on all three.
+      # It runs after the tests, so a bundle over budget does not stop them (and the trend report
+      # still gets every number). bundle.json is for the perf-report job (DSK-10); the second run
+      # prints the table and fails the step when a budget is exceeded.
+      - name: Check bundle budgets
+        if: ${{ !cancelled() && runner.os == 'Linux' && matrix.shard == 1 }}
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/perf"
+          bun run perf:bundle --json > "$RUNNER_TEMP/perf/bundle.json" || true
+          bun run perf:bundle
 
       - name: Keep the performance numbers
         if: ${{ !cancelled() }}
