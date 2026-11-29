@@ -13,6 +13,11 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      e2e-files:
+        description: "Only these end-to-end test files, space-separated (for example performance.e2e.ts for the per-OS runtime numbers, docs/quality.md); empty runs them all"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -219,35 +224,44 @@ jobs:
         shell: bash
         run: tar $([ "$RUNNER_OS" = Windows ] && echo --force-local) -xf "$RUNNER_TEMP/e2e-build.tar"
 
-      # performance.e2e.ts writes its numbers to NEXGILE_PERF_REPORT in whichever shard runs it.
-      - name: Run end-to-end tests (Linux)
-        if: runner.os == 'Linux'
-        run: xvfb-run -a -s "-screen 0 1440x900x24" bun run test:e2e -- --shard=${{ matrix.shard }}/4
-        env:
-          NEXGILE_PERF_REPORT: ${{ runner.temp }}/perf/performance.json
-
-      - name: Run end-to-end tests (macOS, Windows)
-        if: runner.os != 'Linux'
-        run: bun run test:e2e -- --shard=${{ matrix.shard }}/4
-        env:
-          NEXGILE_PERF_REPORT: ${{ runner.temp }}/perf/performance.json
-
-      # Bundle budgets (apps/electron/quality/budgets.json, docs/quality.md). The bundle is the
-      # same on every OS, so one Linux shard checks it. Runtime budgets and the accessibility targets
-      # are e2e tests (performance.e2e.ts, accessibility.e2e.ts) and run on all three.
-      # It runs after the tests, so a bundle over budget does not stop them (and the trend report
-      # still gets every number). bundle.json is for the perf-report job (DSK-10); the second run
-      # prints the table and fails the step when a budget is exceeded.
-      - name: Check bundle budgets
-        if: ${{ !cancelled() && runner.os == 'Linux' && matrix.shard == 1 }}
+      # Bundle sizes for the perf-report job (DSK-10), measured before the tests so a shard that
+      # runs out of time still has them; the budgets are checked after the tests.
+      - name: Measure the bundle
+        if: runner.os == 'Linux' && matrix.shard == 1
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/perf"
           bun run perf:bundle --json > "$RUNNER_TEMP/perf/bundle.json" || true
-          bun run perf:bundle
 
+      # performance.e2e.ts writes its numbers to NEXGILE_PERF_REPORT in whichever shard runs it.
+      # A run started by hand can name the test files to run (the e2e-files input).
+      - name: Run end-to-end tests (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: xvfb-run -a -s "-screen 0 1440x900x24" bun run test:e2e -- --shard=${{ matrix.shard }}/4 ${E2E_FILES:+--pass-with-no-tests $E2E_FILES}
+        env:
+          NEXGILE_PERF_REPORT: ${{ runner.temp }}/perf/performance.json
+          E2E_FILES: ${{ inputs.e2e-files }}
+
+      - name: Run end-to-end tests (macOS, Windows)
+        if: runner.os != 'Linux'
+        shell: bash
+        run: bun run test:e2e -- --shard=${{ matrix.shard }}/4 ${E2E_FILES:+--pass-with-no-tests $E2E_FILES}
+        env:
+          NEXGILE_PERF_REPORT: ${{ runner.temp }}/perf/performance.json
+          E2E_FILES: ${{ inputs.e2e-files }}
+
+      # Bundle budgets (apps/electron/quality/budgets.json, docs/quality.md). The bundle is the
+      # same on every OS, so one Linux shard checks it. Runtime budgets and the accessibility targets
+      # are e2e tests (performance.e2e.ts, accessibility.e2e.ts) and run on all three. It runs after
+      # the tests, also when they failed, so a bundle over budget does not stop them.
+      - name: Check bundle budgets
+        if: ${{ !cancelled() && runner.os == 'Linux' && matrix.shard == 1 }}
+        run: bun run perf:bundle
+
+      # always(): also when the shard ran out of time, so the report gets the numbers it has.
       - name: Keep the performance numbers
-        if: ${{ !cancelled() }}
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: perf-parts-${{ matrix.os }}-${{ matrix.shard }}

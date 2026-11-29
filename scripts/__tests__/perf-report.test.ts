@@ -241,20 +241,33 @@ describe('buildReport', () => {
     expect(rowOf(result.markdown, 'Renderer initial CSS (1 files)')).toContain('+50 KB (+20.2%)')
   })
 
-  it('fails with the path when a file of this run cannot be parsed', () => {
+  it('fails with the path when a file of this run cannot be parsed, and still shows the other file', () => {
     const broken = join(FIXTURES, 'broken', 'bundle.json')
     const result = buildReport(args({ current: [broken, join(CURRENT, 'performance.json')] }))
     expect(result.exitCode).toBe(1)
-    expect(result.markdown).toBe('')
-    expect(result.stdout).toHaveLength(1)
     expect(result.stdout[0]).toStartWith(`::error title=Performance report::${broken}: not valid JSON`)
     expect(result.stdout[0]).toEndWith('(a file of this run)')
+    expect(rowOf(result.markdown, 'Send to first reply')).toBe('| Send to first reply | 920 ms | 6,000 ms | 15% | −30 ms (−3.2%) |')
+    expect(result.markdown).toContain(`> **Not measured in this run:** ${broken}: not valid JSON`)
+    expect(result.markdown).not.toContain('Bundle (perf:bundle)')
   })
 
-  it('fails with the path when a file of this run is missing', () => {
+  it('fails with the path when a file of this run is missing (a shard that ran out of time)', () => {
     const result = buildReport(args({ current: [join(CURRENT, 'bundle.json'), '/no/such/performance.json'] }))
     expect(result.exitCode).toBe(1)
     expect(result.stdout[0]).toBe('::error title=Performance report::/no/such/performance.json: not found (a file of this run)')
+    expect(rowOf(result.markdown, 'Renderer initial CSS (1 files)')).toContain('+50 KB (+20.2%)')
+    expect(result.markdown).toContain('> **Not measured in this run:** /no/such/performance.json: not found')
+  })
+
+  it('fails with an empty summary when no file of this run can be read', () => {
+    const result = buildReport(args({ current: ['/no/such/bundle.json', '/no/such/performance.json'] }))
+    expect(result.exitCode).toBe(1)
+    expect(result.markdown).toBe('')
+    expect(result.stdout).toEqual([
+      '::error title=Performance report::/no/such/bundle.json: not found (a file of this run)',
+      '::error title=Performance report::/no/such/performance.json: not found (a file of this run)',
+    ])
   })
 
   it('shows the installed app start without a budget and without comparing', () => {

@@ -110,6 +110,11 @@ before the budgets are checked, so a run over budget still has its numbers.
 
 PER_OS_TABLE
 
+To measure them, start **Actions > Tests > Run workflow** three times on the
+same commit with **e2e-files** set to `performance.e2e.ts` (only that file
+runs, in one shard per OS), and read the numbers from each run's
+`perf-report` summary or the e2e log (`Runtime budgets on <os>:`).
+
 `runtime.byPlatform.<platform>` (`darwin`, `win32`, `linux`) in `budgets.json`
 can replace some of the common numbers on one OS. Add an override only when
 that OS's median, from three green runs of `performance.e2e.ts` on the same
@@ -184,7 +189,9 @@ the next run compares with them.
 - **90% warning.** A number above 90% of its budget gets a `::warning::`
   annotation, and one over its budget another. The report never fails a run
   on a budget: `perf:bundle` and `performance.e2e.ts` do. It fails only when a
-  file of this run is missing or cannot be read, and names the file.
+  file of this run is missing or cannot be read, and names the file; the
+  numbers it does have are still in the table. A shard that runs out of time
+  still uploads what it measured, and the bundle is measured before the tests.
 - No pull-request comment is written (it would need a token with write
   access); open the run's summary.
 

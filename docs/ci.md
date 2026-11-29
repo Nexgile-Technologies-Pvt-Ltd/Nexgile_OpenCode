@@ -66,10 +66,13 @@ branch (`cancel-in-progress: true`); Release and Main health never cancel.
   the build and runs `bun run test:e2e -- --shard=<n>/4` (under `xvfb-run` on
   Linux). In CI the Playwright config writes a blob report
   (`apps/electron/e2e/blob-report/`), uploaded as `blob-report-<os>-<n>` (1 day).
-  Linux shard 1 also runs `bun run perf:bundle` after its tests, also when they
-  failed (and writes `bundle.json` for the trend report), and `performance.e2e.ts` writes `performance.json` in
-  whichever shard runs it; each shard uploads what it wrote as
-  `perf-parts-<os>-<n>` (1 day). A failed shard uploads its
+  Linux shard 1 also measures the bundle before its tests (`bundle.json` for the
+  trend report) and checks its budgets (`bun run perf:bundle`) after them, also
+  when they failed. `performance.e2e.ts` writes `performance.json` in whichever
+  shard runs it; each shard uploads what it wrote as `perf-parts-<os>-<n>`
+  (1 day), also when it ran out of time. A run started by hand can run only
+  some test files (the **e2e-files** input, for example `performance.e2e.ts`;
+  the shards that get none of them pass). A failed shard uploads its
   `test-results/` (`e2e-test-results-<os>-<n>`, 14 days).
 - **`merge-reports`** (one per OS, 10 minutes, runs unless the run was
   cancelled): downloads that OS's blobs, merges them with

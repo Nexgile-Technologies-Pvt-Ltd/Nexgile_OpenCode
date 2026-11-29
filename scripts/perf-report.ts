@@ -19,8 +19,9 @@
  *   the budget checks themselves are `perf:bundle` and the e2e tests.
  * - `::notice::` when there is nothing to compare with (no `main` run has the artifact yet, it expired,
  *   or its download failed): the change column says "no baseline from main" and the exit code is 0.
- * - `::error::` and exit 1 when a file of this run is missing or cannot be parsed, naming the file.
- * A missing or unparsable baseline file is never an error.
+ * - `::error::` and exit 1 when a file of this run is missing or cannot be parsed, naming the file
+ *   (the files that could be read are still shown). A missing or unparsable baseline file is never
+ *   an error.
  */
 import { existsSync, readFileSync, appendFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
@@ -311,23 +312,29 @@ export function parseArgs(argv: string[]): ReportArgs {
 
 export interface ReportResult {
   exitCode: number
-  /** What goes to the step summary (empty when a current file failed). */
+  /** What goes to the step summary (empty when no file of this run could be read). */
   markdown: string
   /** Lines for stdout: annotations, then the table. */
   stdout: string[]
 }
 
-/** The whole report: reads the files, compares, renders. Never throws. */
+/**
+ * The whole report: reads the files, compares, renders. Never throws. A file of this run that is
+ * missing or unreadable is an error (exit code 1) naming it; the files that could be read are still
+ * shown, so a shard that ran out of time does not hide the numbers that were measured.
+ */
 export function buildReport(args: ReportArgs): ReportResult {
   const files: ReportFile[] = []
+  const errors: string[] = []
   for (const path of args.current) {
     try {
       files.push(readReportFile(path))
     } catch (error) {
-      const message = error instanceof ReportFileError ? error.message : `${path}: ${(error as Error).message}`
-      return { exitCode: 1, markdown: '', stdout: [`::error title=Performance report::${oneLine(message)} (a file of this run)`] }
+      errors.push(oneLine(error instanceof ReportFileError ? error.message : `${path}: ${(error as Error).message}`))
     }
   }
+  const errorLines = errors.map(message => `::error title=Performance report::${message} (a file of this run)`)
+  if (files.length === 0) return { exitCode: 1, markdown: '', stdout: errorLines }
 
   const notices: string[] = []
   const rows: Row[] = []
@@ -360,13 +367,14 @@ export function buildReport(args: ReportArgs): ReportResult {
   const platform = files.find(f => f.platform)?.platform
   const title = platform ? `${args.title} (${platform})` : args.title
   let markdown = renderTable(title, rows)
-  const stdout = budgetWarnings(rows)
+  const stdout = [...errorLines, ...budgetWarnings(rows)]
+  for (const message of errors) markdown += `\n> **Not measured in this run:** ${message}\n`
   for (const notice of [...new Set(notices)]) {
     stdout.push(`::notice title=No baseline from main::${oneLine(notice)}`)
     markdown += `\n> No baseline from main: ${oneLine(notice)}\n`
   }
   stdout.push(markdown)
-  return { exitCode: 0, markdown, stdout }
+  return { exitCode: errors.length > 0 ? 1 : 0, markdown, stdout }
 }
 
 /** Why there is no baseline file for `name`, or null when there is one to read. */
