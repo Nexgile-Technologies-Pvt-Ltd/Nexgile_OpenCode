@@ -51,6 +51,12 @@ never writes one. `specMetaFromWorkflowState` and `specFlowFromMeta` convert bet
   (`grammar/spec/ears.ts`, the agent's checkpoint) disagree on purpose until the owner picks the
   reference one; `src/__tests__/ears-linters.test.ts` records where.
 
+## The spec editor
+
+The editor schema and the lossless Markdown codec of collaborative specs are in
+[`@nexgile/spec-editor`](../spec-editor/README.md) (SPC-15). Its corpus holds the spec samples of
+this package's tests and the output of its templates.
+
 ## Adding a rule
 
 Write it here, in the file it belongs to, with a test next to the others in `src/__tests__/` (or

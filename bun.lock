@@ -446,6 +446,19 @@
         "zod": ">=4.0.0",
       },
     },
+    "packages/spec-editor": {
+      "name": "@nexgile/spec-editor",
+      "version": "0.15.11",
+      "dependencies": {
+        "@nexgile/spec-model": "workspace:*",
+        "@tiptap/core": "^3.20.0",
+        "@tiptap/extension-code": "^3.20.0",
+        "@tiptap/extension-image": "^3.20.0",
+        "@tiptap/extension-link": "^3.20.0",
+        "@tiptap/pm": "^3.20.0",
+        "@tiptap/starter-kit": "^3.20.0",
+      },
+    },
     "packages/spec-model": {
       "name": "@nexgile/spec-model",
       "version": "0.15.11",
@@ -1067,6 +1080,8 @@
     "@nexgile/session-tools-core": ["@nexgile/session-tools-core@workspace:packages/session-tools-core"],
 
     "@nexgile/shared": ["@nexgile/shared@workspace:packages/shared"],
+
+    "@nexgile/spec-editor": ["@nexgile/spec-editor@workspace:packages/spec-editor"],
 
     "@nexgile/spec-model": ["@nexgile/spec-model@workspace:packages/spec-model"],
 

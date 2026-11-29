@@ -1,0 +1,2 @@
+    - _Properties: P1, P2_
+    - _Branch: nexgile/batch-1a2b3c4d/02-items_

@@ -1,0 +1,3 @@
+- [ ] 1. Code
+- [ ]* 2. Update the README
+  - [ ] 2.1 Document the new function

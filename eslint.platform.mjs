@@ -1,13 +1,14 @@
 /**
  * ESLint base config for the cloud and specs packages (FND-02, docs/ci.md):
- * apps/web, apps/cloud-runner, packages/browser-host and packages/spec-model
+ * apps/web, apps/cloud-runner, packages/browser-host, packages/spec-model and
+ * packages/spec-editor
  * (apps/platform-api, packages/db and packages/platform-client use
  * packages/shared's config directly).
  *
  * It starts from packages/shared's config (flat config, the TypeScript parser and
  * shared's two rules). Each of those packages has an eslint.config.mjs that
  * re-exports it; a package that needs more rules adds them there. The root
- * `bun run lint:platform` (part of `bun run lint`) lints all seven.
+ * `bun run lint:platform` (part of `bun run lint`) lints all eight.
  */
 
 import tsParser from '@typescript-eslint/parser'
