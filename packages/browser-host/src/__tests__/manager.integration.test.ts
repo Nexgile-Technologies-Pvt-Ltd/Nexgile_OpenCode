@@ -1,0 +1,609 @@
+/**
+ * RUN-06 milestone 2: the headless browser host end to end, on real Chromium, against a fixture
+ * site this test serves on 127.0.0.1. The network is `loopbackOnlyNetwork`: only 127.0.0.1 may be
+ * reached, so a refused request is every other address (localhost, example.com) and nothing leaves
+ * the machine.
+ *
+ * Chromium's sandbox needs a user it can drop to: as root it cannot start. The test asks Chromium to
+ * start sandboxed first; when that fails it starts it without the sandbox and says why (the test's
+ * own launcher, never the host's: the host always asks for the sandbox, which the first test checks).
+ * Without a Chromium for this Playwright the whole file is skipped with the reason.
+ */
+
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { chromium, type Browser, type LaunchOptions } from 'playwright-core'
+import { BrowserCDP, type CdpTarget } from '@nexgile/server-core/browser'
+import recordedFixture from '../../../server-core/src/browser/__tests__/fixtures/fixture-page.axtree.json'
+import { HeadlessBrowserPaneManager } from '../manager'
+import { loopbackOnlyNetwork } from '../network'
+import { mainProfileFile } from '../profiles'
+
+// -- Chromium: sandboxed if it can be, else the reason --------------------------
+
+async function probeChromium(): Promise<{ available: boolean; sandbox: boolean; reason?: string }> {
+  try {
+    const browser = await chromium.launch({ headless: true, chromiumSandbox: true })
+    await browser.close()
+    return { available: true, sandbox: true }
+  } catch (sandboxed) {
+    try {
+      const browser = await chromium.launch({ headless: true, chromiumSandbox: false })
+      await browser.close()
+      return { available: true, sandbox: false, reason: String((sandboxed as Error).message).split('\n').find(line => /sandbox|root/i.test(line)) ?? 'the sandbox did not start' }
+    } catch (error) {
+      return { available: false, sandbox: false, reason: String((error as Error).message).split('\n')[0] }
+    }
+  }
+}
+
+const probe = await probeChromium()
+if (!probe.available) console.log(`[browser-host] integration tests skipped: no Chromium for playwright-core here (${probe.reason})`)
+else if (!probe.sandbox) console.log(`[browser-host] Chromium's sandbox cannot start for this user (${probe.reason}); the test's launcher starts it unsandboxed. Run as a non-root user for the sandboxed run.`)
+
+const launches: LaunchOptions[] = []
+const browsers: Browser[] = []
+const launch = async (options: LaunchOptions): Promise<Browser> => {
+  launches.push(options)
+  const browser = await chromium.launch({ ...options, chromiumSandbox: probe.sandbox && options.chromiumSandbox })
+  browsers.push(browser)
+  return browser
+}
+
+// -- The fixture site ------------------------------------------------------------
+
+const PAGE = `<!doctype html><html><head><title>Fixture shop</title></head><body>
+<h1>Fixture shop</h1>
+<p id="status">ready</p>
+<button id="go" onclick="document.getElementById('status').textContent='clicked'">Press me</button>
+<label>Name <input id="name"></label>
+<label>Colour <select id="colour"><option>red</option><option>blue</option></select></label>
+<label>File <input id="file" type="file"></label>
+<textarea id="notes" aria-label="Notes"></textarea>
+<p id="copyme">copy this text</p>
+<a href="/second">Second page</a>
+<img src="/missing.png" alt="missing">
+<script>
+console.log('plain log'); console.debug('a debug line'); console.warn('a warning'); console.error('an error');
+fetch('/api/items').then(r => r.json()).then(j => { document.getElementById('status').dataset.items = j.items.length })
+</script>
+</body></html>`
+
+const SECOND = '<!doctype html><title>Second</title><h1>Second page</h1>'
+
+/** The page whose tree milestone 1 recorded for the desktop's tests (server-core's fixtures). */
+const RECORDED_PAGE = readFileSync(join(import.meta.dir, '../../../server-core/src/browser/__tests__/fixtures/fixture-page.html'), 'utf8')
+
+let server: ReturnType<typeof Bun.serve>
+let origin = ''
+let configDir = ''
+let sessionDir = ''
+let workspace = ''
+let manager: HeadlessBrowserPaneManager
+
+function html(body: string, headers: Record<string, string> = {}): Response {
+  return new Response(body, { headers: { 'content-type': 'text/html; charset=utf-8', ...headers } })
+}
+
+const describeChromium = probe.available ? describe : describe.skip
+
+describeChromium('the headless browser host on Chromium (RUN-06)', () => {
+  beforeAll(() => {
+    server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch(request, srv) {
+        const url = new URL(request.url)
+        switch (url.pathname) {
+          case '/': return html(PAGE)
+          case '/second': return html(SECOND)
+          case '/recorded': return html(RECORDED_PAGE)
+          case '/api/items': return Response.json({ items: [1, 2, 3] })
+          case '/cookie': return html('<meta name="viewport" content="width=device-width, initial-scale=1"><title>Cookie</title><p>set</p>', { 'set-cookie': 'shop=kept; Path=/; Max-Age=3600' })
+          case '/download': return new Response('a,b\n1,2\n', { headers: { 'content-type': 'text/csv', 'content-disposition': 'attachment; filename="report.csv"' } })
+          case '/popup': return html(`<title>Popup</title><button onclick="window.open('/second')">Open window</button>`)
+          case '/dialog': return html(`<title>Dialog</title><button onclick="document.title = String(confirm('Delete everything?'))">Ask</button>`)
+          case '/throws': return html(`<title>Throws</title><script>setTimeout(() => { throw new Error('boom') }, 0)</script>`)
+          case '/redirect-out': return new Response(null, { status: 302, headers: { location: 'http://example.com/' } })
+          case '/fetch-out': return html(`<title>Out</title><script>fetch('http://localhost:${url.port}/api/items').catch(() => { document.title = 'refused' })</script>`)
+          case '/socket': return html(`<title>Socket</title><script>
+            const results = {}
+            const open = (name, address) => { const ws = new WebSocket(address); ws.onopen = () => ws.send('ping'); ws.onmessage = e => { results[name] = String(e.data); ws.close() }; ws.onerror = () => { results[name] = 'error' }; ws.onclose = e => { if (!results[name]) results[name] = 'closed ' + e.code } }
+            open('allowed', 'ws://127.0.0.1:${url.port}/ws'); open('refused', 'ws://localhost:${url.port}/ws'); window.results = results
+          </script>`)
+          case '/ws': return srv.upgrade(request, { data: {} }) ? undefined : new Response('no upgrade', { status: 400 })
+          case '/worker': return html(`<title>Worker</title><script>navigator.serviceWorker ? navigator.serviceWorker.register('/sw.js').then(() => { document.title = 'registered' }, () => { document.title = 'refused' }) : (document.title = 'no service workers')</script>`)
+          case '/sw.js': return new Response('self.addEventListener("fetch", () => {})', { headers: { 'content-type': 'text/javascript' } })
+          case '/drag': return html(`<title>Drag</title><div id="pad" style="position:absolute;left:0;top:0;width:600px;height:400px;background:#eee"></div><script>
+            window.moves = []
+            const pad = document.getElementById('pad')
+            pad.addEventListener('mousedown', e => { window.moves.push('down ' + e.clientX + ',' + e.clientY) })
+            pad.addEventListener('mouseup', e => { window.moves.push('up ' + e.clientX + ',' + e.clientY) })
+          </script>`)
+          case '/tall': return html(`<title>Tall</title><style>body{margin:0}</style><div style="width:1280px;height:10000px;background:linear-gradient(red,blue)">tall</div>`)
+          case '/long': return html(`<title>Long</title><div style="height:3000px;background:linear-gradient(red,blue)">tall</div>`)
+          case '/a11y': return html(`<title>A11y</title><main><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><button></button></main>`)
+          case '/file-escape': return html(`<title>Escape</title><a id="out" href="file:///etc/hostname">file</a>`)
+          default: return new Response('not found', { status: 404 })
+        }
+      },
+      websocket: { message(ws, message) { ws.send(`echo ${message}`) } },
+    })
+    origin = `http://127.0.0.1:${server.port}`
+    configDir = mkdtempSync(join(tmpdir(), 'browser-host-config-'))
+    sessionDir = mkdtempSync(join(tmpdir(), 'browser-host-session-'))
+    workspace = mkdtempSync(join(tmpdir(), 'browser-host-workspace-'))
+    mkdirSync(join(workspace, '.nexgile'), { recursive: true })
+    writeFileSync(join(workspace, '.nexgile', 'browser.json'), JSON.stringify({
+      environments: { local: { kind: 'local', url: origin, accounts: { admin: { email: 'admin@shop.example', password: 'env:NX_TEST_PASSWORD' } } } },
+    }))
+    writeFileSync(join(workspace, 'upload.txt'), 'hello upload')
+    manager = new HeadlessBrowserPaneManager({
+      configDir,
+      network: loopbackOnlyNetwork(),
+      launch,
+      sweep: false,
+      memberOf: sessionId => (sessionId.startsWith('member-b') ? 'member-b' : 'member-a'),
+      projectFolderOf: () => workspace,
+      uploadRules: () => ({ allowedDirs: [workspace], configDir, workspaceRoot: workspace }),
+    })
+    manager.setSessionPathResolver(() => sessionDir)
+  })
+
+  afterAll(async () => {
+    await manager?.shutdown()
+    for (const browser of browsers) await browser.close().catch(() => {})
+    server?.stop(true)
+    for (const dir of [configDir, sessionDir, workspace]) if (dir) rmSync(dir, { recursive: true, force: true })
+  })
+
+  test('Chromium is always asked for its sandbox, with the runner in charge of shutdown and WebRTC kept to the proxy', async () => {
+    const id = await manager.createForSessionAsync('chat-1')
+    await manager.navigate(id, `${origin}/`)
+    const options = launches[0]!
+    expect(options.chromiumSandbox).toBe(true)
+    expect(options.headless).toBe(true)
+    expect(options.handleSIGTERM).toBe(false)
+    expect(options.args).toContain('--force-webrtc-ip-handling-policy=disable_non_proxied_udp')
+    expect(options.args?.some(arg => /no-sandbox/.test(arg))).toBe(false)
+  })
+
+  test('no Chromium process of this user runs without the sandbox', async () => {
+    if (!probe.sandbox) {
+      console.log('[browser-host] process check skipped: this user cannot run the sandbox, so the test launched Chromium without it')
+      return
+    }
+    const id = await manager.createForSessionAsync('chat-1')
+    await manager.navigate(id, `${origin}/`)
+    const uid = process.getuid?.()
+    const commandLines: string[] = []
+    for (const pid of readdirSync('/proc').filter(name => /^\d+$/.test(name))) {
+      try {
+        if (statSync(`/proc/${pid}`).uid !== uid) continue
+        const cmdline = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').join(' ')
+        if (/chrom/i.test(cmdline)) commandLines.push(cmdline)
+      } catch {
+        // The process ended
+      }
+    }
+    expect(commandLines.length).toBeGreaterThan(0)
+    expect(commandLines.filter(line => /--no-sandbox/.test(line))).toEqual([])
+  })
+
+  test('navigate, snapshot and the desktop\'s address rules', async () => {
+    const id = await manager.createForSessionAsync('chat-1')
+    expect(await manager.createForSessionAsync('chat-1')).toBe(id)
+    const result = await manager.navigate(id, `${origin}/`)
+    expect(result).toEqual({ url: `${origin}/`, title: 'Fixture shop' })
+    const snapshot = await manager.getAccessibilitySnapshot(id)
+    expect(snapshot.title).toBe('Fixture shop')
+    expect(snapshot.nodes.some(node => node.role === 'heading' && node.name === 'Fixture shop')).toBe(true)
+    expect(snapshot.nodes.some(node => node.role === 'button' && node.name === 'Press me')).toBe(true)
+    expect(manager.getInstance(id)).toMatchObject({ ownerType: 'session', ownerSessionId: 'chat-1', isVisible: false, currentUrl: `${origin}/` })
+  })
+
+  test('the snapshot of a live page equals the desktop\'s snapshot of the same page\'s recorded tree', async () => {
+    // A browser of its own: refs keep their numbers across a browser's snapshots, as on desktop.
+    const id = await manager.createForSessionAsync('chat-recorded')
+    await manager.navigate(id, `${origin}/recorded`)
+    const live = await manager.getAccessibilitySnapshot(id)
+    manager.destroyForSession('chat-recorded')
+    const recordedTarget: CdpTarget = {
+      attach() {},
+      detach() {},
+      send: async (method) => (method === 'Accessibility.getFullAXTree' ? recordedFixture.tree : {}),
+      onEvent: () => () => {},
+      onDetach: () => () => {},
+      isDestroyed: () => false,
+      url: () => `${origin}/recorded`,
+      title: () => 'Fixture shop',
+    }
+    const recorded = await new BrowserCDP(recordedTarget).getAccessibilitySnapshot()
+    const shape = (nodes: typeof live.nodes) => nodes.map(node => `${node.ref} ${node.role} ${node.name}`)
+    expect(recorded.nodes.length).toBe(15)
+    expect(shape(live.nodes)).toEqual(shape(recorded.nodes))
+    expect(live.nodes).toEqual(recorded.nodes)
+  })
+
+  test('click, fill, type, select and keys reach the page', async () => {
+    const id = await manager.createForSessionAsync('chat-1')
+    await manager.navigate(id, `${origin}/`)
+    const snapshot = await manager.getAccessibilitySnapshot(id)
+    const ref = (role: string, name: string) => snapshot.nodes.find(node => node.role === role && node.name === name)!.ref
+    const click = await manager.clickElement(id, ref('button', 'Press me'))
+    expect(click.via).toBe('mouse')
+    expect(await manager.evaluate(id, `document.getElementById('status').textContent`)).toBe('clicked')
+    await manager.fillElement(id, ref('textbox', 'Name'), 'Ada')
+    expect(await manager.evaluate(id, `document.getElementById('name').value`)).toBe('Ada')
+    await manager.typeText(id, ' Lovelace')
+    expect(await manager.evaluate(id, `document.getElementById('name').value`)).toBe('Ada Lovelace')
+    await manager.sendKey(id, { key: 'Backspace' })
+    expect(await manager.evaluate(id, `document.getElementById('name').value`)).toBe('Ada Lovelac')
+    await manager.selectOption(id, ref('combobox', 'Colour'), 'blue')
+    expect(await manager.evaluate(id, `document.getElementById('colour').value`)).toBe('blue')
+    await manager.clickElement(id, ref('link', 'Second page'), { waitFor: 'navigation' })
+    expect(manager.getInstance(id)?.currentUrl).toBe(`${origin}/second`)
+    await manager.goBack(id)
+    await manager.waitFor(id, { kind: 'url', value: `${origin}/`, timeoutMs: 5_000 })
+    expect(manager.listInstances().find(info => info.id === id)?.canGoForward).toBe(true)
+  })
+
+  test('scroll, drag, back and forward, and secrets left as they are', async () => {
+    const id = await manager.createForSessionAsync('chat-1')
+    await manager.navigate(id, `${origin}/long`)
+    expect(await manager.evaluate(id, 'scrollY')).toBe(0)
+    await manager.scroll(id, 'down', 500)
+    expect(Number(await manager.evaluate(id, 'scrollY'))).toBeGreaterThan(0)
+    await manager.scroll(id, 'up', 500)
+    expect(await manager.evaluate(id, 'scrollY')).toBe(0)
+    await manager.navigate(id, `${origin}/drag`)
+    await manager.drag(id, 50, 60, 300, 200)
+    expect(await manager.evaluate(id, 'window.moves')).toEqual(['down 50,60', 'up 300,200'])
+    await manager.goBack(id)
+    await manager.waitFor(id, { kind: 'url', value: `${origin}/long`, timeoutMs: 5_000 })
+    await manager.goForward(id)
+    await manager.waitFor(id, { kind: 'url', value: `${origin}/drag`, timeoutMs: 5_000 })
+    expect(manager.getInstance(id)?.currentUrl).toBe(`${origin}/drag`)
+    // No saved value can be typed in the cloud yet, so there is nothing to take out of a text.
+    expect(await manager.redactBrowserSecretsAsync('chat-1', 'password hunter2 and token abc')).toBe('password hunter2 and token abc')
+  })
+
+  test('console and network logs read as on desktop, and a request can be read in full', async () => {
+    const id = await manager.createForSessionAsync('chat-1')
+    await manager.navigate(id, `${origin}/`)
+    await manager.waitFor(id, { kind: 'network-idle', idleMs: 200, timeoutMs: 5_000 })
+    const consoleLogs = manager.getConsoleLogs(id, { limit: 50 })
+    expect(consoleLogs.map(entry => [entry.level, entry.message])).toEqual(expect.arrayContaining([
+      ['info', 'plain log'], ['log', 'a debug line'], ['warn', 'a warning'], ['error', 'an error'],
+    ]))
+    expect(manager.getConsoleLogs(id, { level: 'error' }).every(entry => entry.level === 'error')).toBe(true)
+    const network = manager.getNetworkLogs(id, { limit: 50 })
+    const items = network.find(entry => entry.url === `${origin}/api/items`)!
+    expect(items).toMatchObject({ method: 'GET', status: 200, resourceType: 'xhr', ok: true })
+    expect('details' in items).toBe(false)
+    expect(network.find(entry => entry.url.endsWith('/missing.png'))).toMatchObject({ status: 404, ok: false, resourceType: 'image' })
+    expect(manager.getNetworkLogs(id, { status: 'failed' }).every(entry => !entry.ok)).toBe(true)
+    const detail = await manager.browserPageToolAsync('chat-1', undefined, { op: 'network-request', index: items.index! })
+    expect(detail.text).toContain(`Request #${items.index}: GET ${origin}/api/items`)
+    expect(detail.text).toContain('Status: 200 OK')
+    expect(detail.text).toContain('{"items":[1,2,3]}')
+    const health = await manager.takePageHealthAsync('chat-1')
+    expect(health).toContain('Page health since the last step')
+    expect(health).toContain('missing.png')
+  })
+
+  test('an uncaught exception is a console error the desktop way', async () => {
+    const id = await manager.createForSessionAsync('chat-1')
+    await manager.navigate(id, `${origin}/throws`)
+    await manager.waitFor(id, { kind: 'network-idle', idleMs: 150, timeoutMs: 5_000 })
+    await Bun.sleep(100)
+    expect(manager.getConsoleLogs(id, { level: 'error' }).some(entry => entry.message === 'Uncaught Error: boom')).toBe(true)
+  })
+
+  test('the network refuses every address but the allowed ones: pages, redirects, requests and WebSockets', async () => {
+    const id = await manager.createForSessionAsync('chat-1')
+    await expect(manager.navigate(id, 'http://example.com/')).rejects.toThrow(/example\.com is not on this browser's allow-list/)
+    await expect(manager.navigate(id, `${origin}/redirect-out`)).rejects.toThrow(/example\.com is not on this browser's allow-list/)
+    expect(String(await manager.evaluate(id, 'location.href'))).not.toContain('example.com')
+    await expect(manager.navigate(id, 'file:///etc/passwd')).rejects.toThrow(/file:\/\/ pages cannot be opened/)
+    await expect(manager.navigate(id, 'chrome://version')).rejects.toThrow(/cannot be opened/)
+    await manager.navigate(id, `${origin}/fetch-out`)
+    await manager.waitFor(id, { kind: 'text', value: '', timeoutMs: 200 }).catch(() => {})
+    await Bun.sleep(300)
+    expect(await manager.evaluate(id, 'document.title')).toBe('refused')
+    const health = await manager.takePageHealthAsync('chat-1')
+    expect(health).toMatch(/blocked/i)
+    await manager.navigate(id, `${origin}/socket`)
+    await Bun.sleep(800)
+    const results = await manager.evaluate(id, 'window.results') as Record<string, string>
+    expect(results.allowed).toBe('echo ping')
+    expect(results.refused).not.toBe('echo ping')
+  })
+
+  test('a page cannot leave the web: a file: link goes nowhere', async () => {
+    const id = await manager.createForSessionAsync('chat-1')
+    await manager.navigate(id, `${origin}/file-escape`)
+    await manager.evaluate(id, `document.getElementById('out').click()`)
+    await Bun.sleep(300)
+    await manager.evaluate(id, `location.href = 'file:///etc/hostname'`).catch(() => {})
+    await Bun.sleep(300)
+    const url = String(await manager.evaluate(id, 'location.href'))
+    expect(url.startsWith('file:')).toBe(false)
+  })
+
+  test('service workers are off', async () => {
+    const id = await manager.createForSessionAsync('chat-1')
+    await manager.navigate(id, `${origin}/worker`)
+    await Bun.sleep(300)
+    // Playwright's block answers the page's register() and registers nothing
+    expect(await manager.evaluate(id, 'navigator.serviceWorker.getRegistrations().then(list => list.length)')).toBe(0)
+    expect(manager.getNetworkLogs(id).some(entry => entry.url.endsWith('/sw.js'))).toBe(false)
+  })
+
+  test('routes answer the page\'s requests and are listed, then removed', async () => {
+    const added = await manager.browserPageToolAsync('chat-1', undefined, { op: 'route', pattern: '**/api/items', status: 500, body: '{"error":"down"}', contentType: 'application/json' })
+    expect(added.text).toContain('**/api/items')
+    const id = await manager.createForSessionAsync('chat-1')
+    await manager.navigate(id, `${origin}/`)
+    await manager.waitFor(id, { kind: 'network-idle', idleMs: 200, timeoutMs: 5_000 })
+    const items = manager.getNetworkLogs(id).filter(entry => entry.url === `${origin}/api/items`).at(-1)!
+    expect(items).toMatchObject({ status: 500, answeredBy: 'mock' })
+    const body = await manager.browserPageToolAsync('chat-1', undefined, { op: 'network-request', index: items.index!, part: 'response-body' })
+    expect(body.text).toBe('{"error":"down"}')
+    expect((await manager.browserPageToolAsync('chat-1', undefined, { op: 'route-list' })).text).toContain('**/api/items')
+    await expect(manager.browserPageToolAsync('chat-1', undefined, { op: 'route', pattern: 'http://example.com/**', status: 200 })).rejects.toThrow(/do not allow http:\/\/example\.com/)
+    expect((await manager.browserPageToolAsync('chat-1', undefined, { op: 'unroute' })).text).toMatch(/1 route/i)
+    expect(manager.listInstances().find(info => info.id === id)?.mocked).toBeUndefined()
+  })
+
+  test('each browser has its own clipboard: a copy in one is never pasted in another', async () => {
+    const a = await manager.createForSessionAsync('chat-1')
+    const b = await manager.createForSessionAsync('member-b-chat')
+    expect(b).not.toBe(a)
+    await manager.navigate(a, `${origin}/`)
+    await manager.navigate(b, `${origin}/`)
+    // A copy of the selection in A
+    await manager.evaluate(a, `getSelection().selectAllChildren(document.getElementById('copyme'))`)
+    await manager.sendKey(a, { key: 'c', modifiers: ['control'] })
+    await Bun.sleep(50)
+    expect(await manager.getClipboard(a)).toBe('copy this text')
+    expect(await manager.getClipboard(b)).toBe('')
+    // The page's own clipboard API reads the browser's clipboard only
+    expect(await manager.evaluate(b, 'navigator.clipboard.readText()')).toBe('')
+    await manager.evaluate(b, `navigator.clipboard.writeText('from b')`)
+    expect(await manager.getClipboard(b)).toBe('from b')
+    expect(await manager.getClipboard(a)).toBe('copy this text')
+    // Paste types A's clipboard into A's page
+    await manager.evaluate(a, `document.getElementById('notes').focus()`)
+    await manager.sendKey(a, { key: 'v', modifiers: ['control'] })
+    expect(await manager.evaluate(a, `document.getElementById('notes').value`)).toBe('copy this text')
+    // No context was granted clipboard-read
+    expect(await manager.evaluate(a, `navigator.permissions.query({ name: 'clipboard-read' }).then(s => s.state)`)).not.toBe('granted')
+    await manager.setClipboard(a, 'set by the agent')
+    expect(await manager.evaluate(a, 'navigator.clipboard.readText()')).toBe('set by the agent')
+  })
+
+  test('a popup is closed and the click says so; a dialog is dismissed and the next result says so', async () => {
+    const id = await manager.createForSessionAsync('chat-1')
+    await manager.navigate(id, `${origin}/popup`)
+    const snapshot = await manager.getAccessibilitySnapshot(id)
+    const click = await manager.clickElement(id, snapshot.nodes.find(node => node.name === 'Open window')!.ref)
+    expect(click.popup).toContain(`The page opened a new window (${origin}/second)`)
+    await Bun.sleep(200)
+    expect(manager.inspect(id)!.live!.context.pages()).toHaveLength(1)
+    await manager.navigate(id, `${origin}/dialog`)
+    const dialog = await manager.getAccessibilitySnapshot(id)
+    await manager.clickElement(id, dialog.nodes.find(node => node.name === 'Ask')!.ref)
+    await Bun.sleep(100)
+    expect(await manager.evaluate(id, 'document.title')).toBe('false')
+    const health = await manager.takePageHealthAsync('chat-1')
+    expect(health).toContain('The page showed a confirm dialog ("Delete everything?")')
+    expect(await manager.takePageHealthAsync('chat-1')).not.toContain('confirm dialog')
+  })
+
+  test('a download is saved in the session\'s folder and listed', async () => {
+    const id = await manager.createForSessionAsync('chat-1')
+    await manager.navigate(id, `${origin}/`)
+    await manager.evaluate(id, `(() => { const a = document.createElement('a'); a.href = '/download'; document.body.append(a); a.click() })()`)
+    const downloads = await manager.getDownloads(id, { action: 'wait', timeoutMs: 5_000 })
+    const entry = downloads.at(-1)!
+    expect(entry).toMatchObject({ filename: 'report.csv', state: 'completed', bytesReceived: 8 })
+    expect(entry.savePath).toBe(join(sessionDir, 'downloads', 'report.csv'))
+    expect(readFileSync(entry.savePath!, 'utf8')).toBe('a,b\n1,2\n')
+  })
+
+  test('screenshots: the viewport, a region, the whole page in parts, a named file', async () => {
+    const id = await manager.createForSessionAsync('chat-1')
+    await manager.navigate(id, `${origin}/long`)
+    const shot = await manager.screenshot(id, { mode: 'raw' })
+    expect(shot.imageFormat).toBe('png')
+    expect(shot.imageBuffer.subarray(1, 4).toString()).toBe('PNG')
+    expect(shot.imageBuffer.readUInt32BE(16)).toBe(1280)
+    const region = await manager.screenshotRegion(id, { selector: 'div', padding: 0 })
+    expect(region.imageBuffer.length).toBeGreaterThan(100)
+    const full = await manager.screenshot(id, { fullPage: true })
+    expect(full.pageSize?.height).toBeGreaterThanOrEqual(3000)
+    expect(full.parts!.length).toBeGreaterThanOrEqual(2)
+    const named = await manager.screenshot(id, { name: 'home page' })
+    expect(named.savedPaths?.length).toBe(1)
+    expect(existsSync(named.savedPaths![0]!)).toBe(true)
+    expect(named.savedPaths![0]!.startsWith(join(configDir, 'browser', 'artifacts'))).toBe(true)
+    // A 1280 x 10000 page: the parts cover 1280 x 4000 CSS pixels at most, and the result says so.
+    await manager.navigate(id, `${origin}/tall`)
+    const tall = await manager.screenshot(id, { fullPage: true })
+    expect(tall.pageSize).toEqual({ width: 1280, height: 10000 })
+    const bottom = Math.max(...tall.parts!.map(part => part.area.y + part.area.height))
+    const right = Math.max(...tall.parts!.map(part => part.area.x + part.area.width))
+    expect([right, bottom]).toEqual([1280, 4000])
+    expect((tall.metadata as { warnings?: string[] } | undefined)?.warnings?.join(' ')).toContain('covers at most 1280x4000 px')
+  })
+
+  test('a phone is the whole screen, cookies stay, and desktop puts it back; window-resize sizes the page', async () => {
+    const id = await manager.createForSessionAsync('chat-1')
+    await manager.navigate(id, `${origin}/cookie`)
+    const phone = await manager.browserEmulationAsync('chat-1', undefined, { op: 'device', device: 'phone', reload: true })
+    expect(phone.text).toContain('cookies')
+    expect(await manager.evaluate(id, 'innerWidth')).toBe(412)
+    expect(await manager.evaluate(id, 'screen.width')).toBe(412)
+    expect(await manager.evaluate(id, 'devicePixelRatio')).toBe(2.625)
+    expect(await manager.evaluate(id, "matchMedia('(pointer: coarse)').matches")).toBe(true)
+    expect(String(await manager.evaluate(id, 'navigator.userAgent'))).toContain('Android')
+    expect(await manager.evaluate(id, 'document.cookie')).toContain('shop=kept')
+    expect(() => manager.windowResize(id, 800, 600)).toThrow(/This session is a phone/)
+    await manager.browserEmulationAsync('chat-1', undefined, { op: 'device', device: 'desktop', reload: true })
+    expect(await manager.evaluate(id, 'innerWidth')).toBe(1280)
+    expect(manager.windowResize(id, 800, 600)).toEqual({ width: 800, height: 600 })
+    expect(await manager.evaluate(id, 'innerWidth')).toBe(800)
+    expect(manager.windowResize(id, 5000, 100)).toEqual({ width: 1280, height: 240 })
+    manager.windowResize(id, 1280, 800)
+    const offline = await manager.browserEmulationAsync('chat-1', undefined, { op: 'network', state: 'offline' })
+    expect(offline.text).toContain('offline')
+    expect(await manager.evaluate(id, 'navigator.onLine')).toBe(false)
+    await manager.browserEmulationAsync('chat-1', undefined, { op: 'network', state: 'online' })
+    expect(await manager.evaluate(id, 'navigator.onLine')).toBe(true)
+  })
+
+  test('waits: selector, text, url and their timeout', async () => {
+    const id = await manager.createForSessionAsync('chat-1')
+    await manager.navigate(id, `${origin}/`)
+    expect((await manager.waitFor(id, { kind: 'selector', value: '#go' })).detail).toBe('selector matched: #go')
+    expect((await manager.waitFor(id, { kind: 'text', value: 'Fixture shop' })).ok).toBe(true)
+    await expect(manager.waitFor(id, { kind: 'selector', value: '#nothing', timeoutMs: 200 })).rejects.toThrow('Wait timed out after 200ms (selector)')
+  })
+
+  test('evaluate says why a script did not run or what it threw', async () => {
+    const id = await manager.createForSessionAsync('chat-1')
+    await manager.navigate(id, `${origin}/`)
+    expect(await manager.evaluate(id, '1 + 1')).toBe(2)
+    expect(await manager.evaluate(id, 'Promise.resolve({ a: 1 })')).toEqual({ a: 1 })
+    await expect(manager.evaluate(id, 'function (')).rejects.toThrow(/^The script did not run: SyntaxError/)
+    await expect(manager.evaluate(id, 'throw new TypeError("nope")')).rejects.toThrow('The script threw: TypeError: nope')
+  })
+
+  test('uploads: a workspace file is given to the page; the runner\'s own files never are', async () => {
+    const id = await manager.createForSessionAsync('chat-1')
+    await manager.navigate(id, `${origin}/`)
+    const snapshot = await manager.getAccessibilitySnapshot(id)
+    const file = snapshot.nodes.find(node => node.name === 'File')!.ref
+    await manager.uploadFile(id, file, [join(workspace, 'upload.txt')])
+    expect(await manager.evaluate(id, `document.getElementById('file').files[0].name`)).toBe('upload.txt')
+    await expect(manager.uploadFile(id, file, ['/proc/self/environ'])).rejects.toThrow(/runner's own files/)
+    await expect(manager.uploadFile(id, file, [join(workspace, '.env')])).rejects.toThrow(/Access denied|not found/)
+    await expect(manager.browserPageToolAsync('chat-1', undefined, { op: 'drop', ref: file, paths: ['/etc/shadow'] })).rejects.toThrow(/Access denied/)
+  })
+
+  test('a test account\'s name is refused, never typed', async () => {
+    const id = await manager.createForSessionAsync('chat-1')
+    await manager.navigate(id, `${origin}/`)
+    const snapshot = await manager.getAccessibilitySnapshot(id)
+    const name = snapshot.nodes.find(node => node.role === 'textbox' && node.name === 'Name')!.ref
+    await manager.fillElement(id, name, '')
+    await expect(manager.fillElement(id, name, 'LOCAL_ADMIN_PASSWORD')).rejects.toThrow('LOCAL_ADMIN_PASSWORD is a test account of this project\'s .nexgile/browser.json. Test accounts are not available in the cloud yet. Nothing was typed.')
+    await expect(manager.typeText(id, 'LOCAL_ADMIN_EMAIL')).rejects.toThrow(/Nothing was typed/)
+    expect(await manager.evaluate(id, `document.getElementById('name').value`)).toBe('')
+  })
+
+  test('the accessibility check runs axe-core in its own world', async () => {
+    const id = await manager.createForSessionAsync('chat-1')
+    await manager.navigate(id, `${origin}/a11y`)
+    const result = await manager.browserPageToolAsync('chat-1', undefined, { op: 'accessibility' })
+    expect(result.problems).toBeGreaterThanOrEqual(1)
+    expect(result.text).toMatch(/image-alt|button-name/)
+    expect(await manager.evaluate(id, 'typeof window.axe')).toBe('undefined')
+  })
+
+  test('steps: a command is a step with a thumbnail, a screenshot is kept as its file', async () => {
+    const id = await manager.createForSessionAsync('chat-1')
+    await manager.navigate(id, `${origin}/`)
+    const start = await manager.browserStepAsync('chat-1', undefined, { op: 'start', command: ['screenshot'] })
+    await manager.screenshot(id)
+    await manager.browserStepAsync('chat-1', undefined, { op: 'finish', id: start!.id, command: ['screenshot'], startedAt: Date.now(), ok: true })
+    const step = manager.inspect(id)!.steps.find(start!.id)!
+    expect(step.artifact?.kind).toBe('screenshot')
+    expect(existsSync(step.artifact!.path)).toBe(true)
+    const click = await manager.browserStepAsync('chat-1', undefined, { op: 'start', command: ['click', '@e1'] })
+    await manager.browserStepAsync('chat-1', undefined, { op: 'finish', id: click!.id, command: ['click', '@e1'], startedAt: Date.now(), ok: false, error: 'Element @e1 not found' })
+    await Bun.sleep(300)
+    const failed = manager.inspect(id)!.steps.find(click!.id)!
+    expect(failed.status).toBe('error')
+    expect(failed.summary).toContain('@e1')
+    expect(failed.thumbnail?.data.length).toBeGreaterThan(100)
+  })
+
+  test('the cloud has no window and no takeover yet: each says so', async () => {
+    const id = await manager.createForSessionAsync('chat-1')
+    expect(() => manager.focus(id)).toThrow(/no window to show/)
+    await expect(manager.browserTakeoverAsync('chat-1', undefined, { op: 'challenge', reason: 'captcha' })).rejects.toThrow('Taking over the browser is not available in the cloud yet.')
+    expect(await manager.browserTakeoverAsync('chat-1', undefined, { op: 'gate', call: { command: 'click' } })).toEqual({ exists: true, takeover: null, ended: null, gate: { pass: true } })
+    expect(await manager.browserTakeoverAsync('nobody', undefined, { op: 'gate', call: { command: 'click' } })).toMatchObject({ exists: false, gate: { pass: true } })
+    expect(await manager.pageCardsAsync('chat-1', undefined, { op: 'status' })).toEqual({ exists: true, card: null })
+    await expect(manager.browserRecordingAsync('chat-1', undefined, { op: 'start', kind: 'gif' } as never)).rejects.toThrow('Recording is not available in the cloud yet.')
+  })
+
+  test('named sessions keep their own cookies; main\'s profile is saved for the member, owner only', async () => {
+    const main = await manager.createForSessionAsync('chat-1')
+    await manager.navigate(main, `${origin}/cookie`)
+    const other = await manager.createForSessionAsync('chat-1', { browserSession: 'buyer' })
+    expect(other).not.toBe(main)
+    await manager.navigate(other, `${origin}/`)
+    expect(await manager.evaluate(other, 'document.cookie')).toBe('')
+    // Another member's main session never has the first member's cookie.
+    expect(await manager.evaluate(main, 'document.cookie')).toBe('shop=kept')
+    const otherMember = await manager.createForSessionAsync('member-b-cookies')
+    await manager.navigate(otherMember, `${origin}/`)
+    expect(await manager.evaluate(otherMember, 'document.cookie')).toBe('')
+    manager.destroyForSession('member-b-cookies')
+    await manager.park(manager.inspect(main)!, 'test')
+    const file = mainProfileFile(configDir, 'member-a')
+    expect(existsSync(file)).toBe(true)
+    expect(statSync(file).mode & 0o777).toBe(0o600)
+    expect(readFileSync(file, 'utf8')).toContain('"shop"')
+  })
+
+  test('a parked page opens again where it was, signed in', async () => {
+    const id = await manager.createForSessionAsync('chat-1')
+    await manager.navigate(id, `${origin}/cookie`)
+    const record = manager.inspect(id)!
+    record.lastUsedAt = 0
+    await manager.sweep()
+    expect(record.live).toBeNull()
+    const snapshot = await manager.getAccessibilitySnapshot(id)
+    expect(snapshot.url).toBe(`${origin}/cookie`)
+    expect(await manager.evaluate(id, 'document.cookie')).toContain('shop=kept')
+  })
+
+  test('when Chromium goes away the session ends as lost, and the next call starts it again', async () => {
+    const id = await manager.createForSessionAsync('chat-lost')
+    await manager.navigate(id, `${origin}/`)
+    const running = browsers.filter(browser => browser.isConnected())
+    expect(running).toHaveLength(1)
+    // Not the host's own close: as a crash
+    await running[0]!.close()
+    await Bun.sleep(200)
+    expect(await manager.takeBrowserSessionEndAsync('chat-lost', undefined, { consume: false })).toEqual({ reason: 'lost', detail: 'the browser process ended' })
+    expect(await manager.takeBrowserSessionEndAsync('chat-lost')).toMatchObject({ reason: 'lost' })
+    expect(await manager.takeBrowserSessionEndAsync('chat-lost')).toBeNull()
+    const again = await manager.createForSessionAsync('chat-lost')
+    expect(again).not.toBe(id)
+    expect((await manager.navigate(again, `${origin}/second`)).title).toBe('Second')
+  })
+
+  test('the session\'s browser closes with it; an idle Chromium closes', async () => {
+    const id = await manager.createForSessionAsync('chat-close')
+    await manager.navigate(id, `${origin}/`)
+    manager.destroyForSession('chat-close')
+    expect(manager.getInstance(id)).toBeUndefined()
+    for (const instance of manager.listInstances()) manager.destroyInstance(instance.id)
+    expect(manager.isChromiumRunning()).toBe(true)
+    const idle = new HeadlessBrowserPaneManager({ configDir, network: loopbackOnlyNetwork(), launch, sweep: false, chromiumIdleCloseMs: 0 })
+    const idleId = await idle.createForSessionAsync('chat-idle')
+    await idle.navigate(idleId, `${origin}/`)
+    idle.destroyInstance(idleId)
+    await Bun.sleep(100)
+    await idle.sweep()
+    expect(idle.isChromiumRunning()).toBe(false)
+    await idle.shutdown()
+  })
+})
