@@ -114,7 +114,7 @@ export function orgHandlers(
   'me.currentOrg.set': HandlerDef<Routes['me.currentOrg.set']>
 } {
   const { config } = deps
-  const store = storeOverride ?? new OrgStore(deps.db, deps.now, config.orgs)
+  const store = storeOverride ?? new OrgStore(deps.db, deps.now, config.orgs, deps.auditSink)
 
   /** 429 after `INVITATIONS_PER_ORG_HOUR` invitations of one organisation in an hour (only members reach this). */
   const invitationQuota = async (orgId: string) => {

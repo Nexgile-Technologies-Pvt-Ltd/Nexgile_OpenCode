@@ -1,6 +1,6 @@
 /**
  * The database in platform-api (PLT-02): connecting, the startup checks, the `database` readiness check, the db
- * metrics and log events, and the audit hook that writes `audit_events`. The data layer itself is `@nexgile/db`.
+ * metrics and log events. Audit rows go through PLT-10's `AuditSink` (src/audit/). The data layer itself is `@nexgile/db`.
  *
  * Log events: `db_slow_query` (a query over 500 ms, with its name only), `db_system` (debug, each `Db.system()`
  * call), `db_pool_timeout` and `db_statement_timeout` (answered 503 by the error handler in http/app.ts).
@@ -10,17 +10,12 @@
 import {
   assertAppRole,
   checkMigrations,
-  createAuditWriter,
   createDb,
   DbUnavailableError,
   MIGRATIONS_DIR,
-  type AuditActorType,
-  type AuditWriter,
   type Db,
   type DbObserver,
 } from '@nexgile/db'
-import type { AuditEvent, AuditHook } from './audit.ts'
-import { logAuditHook } from './audit.ts'
 import type { PlatformConfig } from './config.ts'
 import type { ReadinessRegistry } from './modules/health/readiness.ts'
 import type { Logger } from './observability/logger.ts'
@@ -109,59 +104,6 @@ export async function checkStartupMigrations(db: Db, dir = MIGRATIONS_DIR): Prom
 /** GET /readyz `database`: `select 1` on the ping connection (the registry gives it 2 s). */
 export function registerDatabaseReadiness(readiness: ReadinessRegistry, db: Db): void {
   readiness.register({ name: 'database', check: () => db.ping() })
-}
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-/** The actor of an audit row: the principal kind and its id. */
-export function auditActor(principal: AuditEvent['principal']): { actorType: AuditActorType; actorId: string | null; orgId: string | null } {
-  const p = principal as { kind: string } & Record<string, unknown>
-  const str = (v: unknown) => (typeof v === 'string' ? v : null)
-  switch (p.kind) {
-    case 'operator':
-      return { actorType: 'operator', actorId: str(p.name), orgId: null }
-    case 'user':
-      return { actorType: 'user', actorId: str(p.userId), orgId: null }
-    case 'api_token':
-      return { actorType: 'api_token', actorId: str(p.tokenId), orgId: str(p.orgId) }
-    case 'runner':
-      return { actorType: 'runner', actorId: str(p.runnerInstanceId), orgId: str(p.orgId) }
-    default:
-      return { actorType: 'anonymous', actorId: null, orgId: null }
-  }
-}
-
-/**
- * The audit hook of PLT-02: each event goes to `audit_events` through the AuditWriter (and to the log, as PLT-01's
- * hook did). The organisation is the caller's (API token, runner) or the target's `org_id`; without either the row
- * is a platform row. PLT-10 replaces this with its AuditSink.
- */
-export function dbAuditHook(writer: AuditWriter, logger: Logger): AuditHook {
-  const log = logAuditHook(logger)
-  return {
-    async record(event) {
-      await log.record(event)
-      const actor = auditActor(event.principal)
-      const targetOrg = event.target?.org_id && UUID.test(event.target.org_id) ? event.target.org_id : null
-      const [targetType, targetId] = Object.entries(event.target ?? {}).find(([k]) => k !== 'org_id') ?? [targetOrg ? 'organization' : null, targetOrg]
-      await writer.record({
-        orgId: actor.orgId ?? targetOrg,
-        actorType: actor.actorType,
-        actorId: actor.actorId,
-        action: event.action,
-        targetType: targetType ? targetType.replace(/_id$/, '') : null,
-        targetId: targetId ?? null,
-        outcome: event.outcome,
-        requestId: event.requestId,
-        ip: event.clientIp,
-        details: { route: event.routeId, status: event.status, ...(event.details ?? {}) },
-      })
-    },
-  }
-}
-
-export function createDbAuditHook(db: Db, logger: Logger): AuditHook {
-  return dbAuditHook(createAuditWriter(db), logger)
 }
 
 /** A Db that refuses everything (the default of createDeps when no database is given). */

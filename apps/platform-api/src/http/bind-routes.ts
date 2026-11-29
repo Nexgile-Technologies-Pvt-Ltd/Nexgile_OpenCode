@@ -39,6 +39,7 @@ import type { Context, Hono } from 'hono'
 import { timeout } from 'hono/timeout'
 import type { z } from 'zod'
 import { AUDIT_ACTION_PATTERN, type AuditAction, type AuditEvent } from '../audit.ts'
+import { isAuditAction } from '../audit/catalogue.ts'
 import { isAction, type Action } from '../authz/actions.ts'
 import { AuthzRefusal, bindAuthorizer, memberIdOf, type AuthzTarget, type Denied, type ResourceRef } from '../authz/authorize.ts'
 import type { PlatformConfig } from '../config.ts'
@@ -312,6 +313,8 @@ export function validateRoute(id: string, route: AnyRouteDef, handler: AnyHandle
     if (!isReason(handler.audit.none)) throw new RouteBindingError(id, 'audit { none } needs a reason')
   } else if (!AUDIT_ACTION_PATTERN.test(handler.audit)) {
     throw new RouteBindingError(id, `audit action "${handler.audit}" must look like "area.verb"`)
+  } else if (!isAuditAction(handler.audit)) {
+    throw new RouteBindingError(id, `audit action "${handler.audit}" is not in the audit catalogue (src/audit/catalogue.ts, PLT-10)`)
   }
 
   return rulesOf(id, handler.rateLimit)
@@ -533,6 +536,8 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
   const { config } = deps
   const limit = routeBodyLimit(route, config)
   const action = typeof handler.audit === 'string' ? handler.audit : null
+  // `action` is shadowed by the authorization action inside the organisation branch below.
+  const auditAction = action
   const takeover = takeoverSeconds(route, config.requestTimeoutMs)
   const orgRule = isOrgAuthz(handler.authz) ? handler.authz : null
   return async (c: Context<AppEnv>): Promise<Response> => {
@@ -557,24 +562,20 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
     const header = idempotencyKeyOf(route, ctx)
     const input = await readInput(c, route, limit)
     const idem = header ? { ...header, scope: keyScope(route, input.params) } : undefined
-    const audit = (outcome: AuditEvent['outcome'], status: number) =>
-      action
-        ? recordAudit(
-            deps,
-            {
-              action,
-              outcome,
-              status,
-              routeId: route.id,
-              requestId: ctx.requestId,
-              principal: ctx.principal,
-              clientIp: ctx.clientIp,
-              target: ctx.audit.target,
-              details: ctx.audit.details,
-            },
-            ctx,
-          )
-        : Promise.resolve()
+    const userAgent = ctx.headers.get('user-agent')
+    const routeEvent = (act: AuditAction, outcome: AuditEvent['outcome'], status: number): AuditEvent => ({
+      action: act,
+      outcome,
+      status,
+      routeId: route.id,
+      requestId: ctx.requestId,
+      principal: ctx.principal,
+      clientIp: ctx.clientIp,
+      userAgent,
+      target: ctx.audit.target,
+      details: ctx.audit.details,
+    })
+    const audit = (outcome: AuditEvent['outcome'], status: number) => (action ? recordAudit(deps, routeEvent(action, outcome, status), ctx) : Promise.resolve())
 
     if (typeof handler.authz === 'function') {
       const decision = await handler.authz(ctx, input)
@@ -660,6 +661,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
           requestId: ctx.requestId,
           principal: ctx.principal,
           clientIp: ctx.clientIp,
+          userAgent,
           target: denial.target,
           details: { action: denial.action, reason: denial.reason },
         },
@@ -700,6 +702,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
         ctx.org = decided.value
       } else {
         let started = false
+        let auditedInTx = false
         let result: Awaited<ReturnType<typeof deps.authorizer.inOrg<{ res: Response; replayed: boolean }>>>
         try {
           result = await deps.authorizer.inOrg(
@@ -712,7 +715,13 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
               if (replay) return { res: replay, replayed: true }
               started = true
               const out = await handler.handle(ctx, input)
-              return { res: buildResponse(route, handler, out, ctx, config, redirectOrigins), replayed: false }
+              const res = buildResponse(route, handler, out, ctx, config, redirectOrigins)
+              // The success row is part of the route's transaction (PLT-10): a failed audit write rolls the change back.
+              if (auditAction && scope.tx) {
+                await deps.audit.record(routeEvent(auditAction, 'success', route.status ?? 200), scope.tx)
+                auditedInTx = true
+              }
+              return { res, replayed: false }
             },
             { name: `route.${route.id}` },
           )
@@ -725,7 +734,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
         }
         if (!result.allowed) return refuse(result.decision)
         if (result.value.replayed) return result.value.res
-        await audit('success', route.status ?? 200)
+        if (!auditedInTx) await audit('success', route.status ?? 200)
         return finish(result.value.res)
       }
     }

@@ -35,8 +35,12 @@ import type {
   AuditToolCallRecord,
   AuditVerifyResult,
 } from './types.ts'
+import { AUDIT_GENESIS_HASH, chainHash, verifyAuditJsonl } from './chain.ts'
+import { csvCell } from './csv.ts'
 
-export const AUDIT_GENESIS_HASH = '0'.repeat(64)
+// The chain helpers live in chain.ts (and csvCell in csv.ts) so a server can import them without this file's desktop
+// session storage; `@nexgile/shared/audit` keeps exporting them from here.
+export { AUDIT_GENESIS_HASH, chainHash, verifyAuditJsonl }
 
 /** Longest content string per field (tool output can be huge). */
 export const AUDIT_MAX_CONTENT_CHARS = 100_000
@@ -268,22 +272,10 @@ function compact<T extends object>(record: T): T {
   return JSON.parse(JSON.stringify(record)) as T
 }
 
-export function chainHash(prevHash: string, unhashedLine: string): string {
-  return createHash('sha256').update(prevHash).update(unhashedLine).digest('hex')
-}
-
 const CSV_COLUMNS = [
   'seq', 'type', 'timestamp', 'workspace_id', 'session_id', 'session_name', 'role', 'tool_name', 'tool_use_id',
   'status', 'is_error', 'duration_ms', 'model', 'content_length', 'content', 'details',
 ] as const
-
-function csvCell(value: unknown): string {
-  if (value === undefined || value === null) return ''
-  const text = typeof value === 'string' ? value : JSON.stringify(value)
-  // Neutralize spreadsheet formulas (CSV injection) and quote when needed
-  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text
-  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
-}
 
 function csvRow(seq: number, record: AuditRecord): string {
   const r = record as Record<string, any>
@@ -356,27 +348,4 @@ export async function verifyAuditFile(filePath: string): Promise<AuditVerifyResu
     if (!result.fileHashMatches) result.ok = false
   }
   return { filePath, ...result }
-}
-
-export function verifyAuditJsonl(text: string): AuditVerifyResult {
-  const lines = text.split('\n')
-  if (lines.at(-1) === '') lines.pop()
-  let prevHash = AUDIT_GENESIS_HASH
-  for (let i = 0; i < lines.length; i++) {
-    let parsed: Record<string, unknown>
-    try {
-      parsed = JSON.parse(lines[i]!)
-    } catch {
-      return { ok: false, records: i, brokenAtLine: i + 1, error: 'not JSON' }
-    }
-    const { hash, ...rest } = parsed
-    if (rest.seq !== i + 1) return { ok: false, records: i, brokenAtLine: i + 1, error: 'sequence number out of order' }
-    if (rest.prevHash !== prevHash) return { ok: false, records: i, brokenAtLine: i + 1, error: 'previous hash does not match' }
-    if (chainHash(prevHash, JSON.stringify(rest)) !== hash) return { ok: false, records: i, brokenAtLine: i + 1, error: 'record was changed' }
-    prevHash = hash as string
-    if (i === 0 && rest.type !== 'audit_export') return { ok: false, records: i, brokenAtLine: 1, error: 'missing export header' }
-    if (i === lines.length - 1 && rest.type !== 'audit_export_end') return { ok: false, records: i + 1, brokenAtLine: i + 1, error: 'export is incomplete (no end record)' }
-  }
-  if (lines.length === 0) return { ok: false, records: 0, error: 'empty file' }
-  return { ok: true, records: lines.length }
 }

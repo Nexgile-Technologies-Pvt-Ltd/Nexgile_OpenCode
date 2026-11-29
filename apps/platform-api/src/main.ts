@@ -18,7 +18,6 @@ import {
   checkDatabaseRole,
   checkStartupMigrations,
   connectDatabase,
-  createDbAuditHook,
   createDbMetrics,
   createDbObserver,
   MigrationsMissingError,
@@ -30,6 +29,8 @@ import { splitByListener } from './http/bind-routes.ts'
 import { createDeps, type AppDeps } from './http/deps.ts'
 import { PostgresIdempotencyStore } from './http/middleware/idempotency.ts'
 import { registerPlatformJobs } from './jobs/platform-jobs.ts'
+import { auditSinkHook } from './audit/route-hook.ts'
+import { createAuditSink } from './audit/sink.ts'
 import { defaultJobRegistry, type JobRegistry } from './jobs/registry.ts'
 import { startWorker, type WorkerHandle } from './jobs/worker.ts'
 import { defaultLifecycle } from './lifecycle.ts'
@@ -96,12 +97,15 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   }
 
   const rateLimitStore = options.deps?.rateLimitStore ?? (config.rateLimitStore === 'postgres' ? new PostgresRateLimitStore(db) : undefined)
+  // PLT-10: every audit row goes through one AuditSink (catalogue check, cleaned text, the caller's transaction).
+  const auditSink = options.deps?.auditSink ?? createAuditSink({ db, env: config.env, registry: metrics.registry, logger })
   // The session cookie of every request (PLT-03): looked up in the database each time, never cached.
-  const sessionAuth = createSessionAuth({ config, db, now: options.deps?.now ?? Date.now, logger })
+  const sessionAuth = createSessionAuth({ config, db, now: options.deps?.now ?? Date.now, logger, audit: auditSink })
   const deps = createDeps(config, logger, {
     lifecycle: defaultLifecycle,
     readiness: defaultReadiness,
-    audit: createDbAuditHook(db, logger),
+    audit: auditSinkHook(auditSink, logger),
+    auditSink,
     // Instances share the stored answers, so it is always the database (the table is global; see GLOBAL_TABLES.md).
     idempotency: new PostgresIdempotencyStore(db),
     authenticator: sessionAuth.authenticator,

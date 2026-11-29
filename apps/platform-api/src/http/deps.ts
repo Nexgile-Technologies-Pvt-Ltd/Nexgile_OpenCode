@@ -4,6 +4,7 @@
 import type { Db } from '@nexgile/db'
 import type { PlatformConfig } from '../config.ts'
 import { logAuditHook, type AuditHook } from '../audit.ts'
+import { createAuditSink, type AuditSink } from '../audit/sink.ts'
 import { dbAuthorizer, type Authorizer } from '../authz/authorize.ts'
 import { notConnectedDb } from '../database.ts'
 import { Lifecycle } from '../lifecycle.ts'
@@ -27,7 +28,10 @@ export interface AppDeps {
   idempotency: IdempotencyStore
   authenticator: Authenticator
   csrfVerifier: CsrfVerifier
+  /** The binder's hook: `authz.denied` and route-level audit actions (`auditSinkHook` in main.ts; log-only by default). */
   audit: AuditHook
+  /** PLT-10's `AuditSink`: every module writes its audit events through it, in its own transaction. */
+  auditSink: AuditSink
   readiness: ReadinessRegistry
   lifecycle: Lifecycle
   /** The database (PLT-02). Tests without PostgreSQL pass the fake of test/helpers/fake-db.ts. */
@@ -63,6 +67,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     authenticator: overrides.authenticator ?? anonymousAuthenticator,
     csrfVerifier: overrides.csrfVerifier ?? refuseAllCsrfVerifier,
     audit: overrides.audit ?? logAuditHook(logger),
+    auditSink: overrides.auditSink ?? createAuditSink({ db, env: config.env, registry: metrics.registry, logger }),
     readiness: overrides.readiness ?? new ReadinessRegistry(),
     lifecycle: overrides.lifecycle ?? new Lifecycle(),
     db,
