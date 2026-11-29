@@ -33,6 +33,7 @@ COPY apps/cloud-runner/package.json apps/cloud-runner/
 COPY apps/electron/package.json apps/electron/
 COPY apps/platform-api/package.json apps/platform-api/
 COPY apps/web/package.json apps/web/
+COPY packages/agent-resources/package.json packages/agent-resources/
 COPY packages/app-ui/package.json packages/app-ui/
 COPY packages/browser-host/package.json packages/browser-host/
 COPY packages/core/package.json packages/core/
@@ -95,6 +96,7 @@ RUN set -eu; \
     mv apps/electron/dist/resources /tmp/resources; \
     find apps/electron apps/cli apps/platform-api apps/web packages/app-ui packages/db \
       -mindepth 1 -maxdepth 1 ! -name package.json -exec rm -rf {} +; \
+    rm -rf packages/agent-resources/resources; \
     mkdir -p apps/electron/dist; \
     mv /tmp/resources apps/electron/dist/resources; \
     chmod -R go-w /app
@@ -177,7 +179,7 @@ RUN --mount=type=secret,id=extra_ca,required=false \
 # this seed so that a volume first started by an older image gets this image's packages.
 ENV UV_PYTHON_INSTALL_DIR=/opt/uv/python \
     NEXGILE_UV_CACHE_SEED=/opt/uv/cache
-COPY apps/electron/resources/scripts/ /tmp/doc-scripts/
+COPY packages/agent-resources/resources/scripts/ /tmp/doc-scripts/
 RUN --mount=type=secret,id=extra_ca,required=false \
     set -eu; \
     if [ -s /run/secrets/extra_ca ]; then export SSL_CERT_FILE=/run/secrets/extra_ca; fi; \

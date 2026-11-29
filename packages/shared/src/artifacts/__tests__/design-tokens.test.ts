@@ -20,10 +20,11 @@ import {
   hexToHsl,
 } from '../design-tokens.ts'
 import { ARTIFACT_KIT_LIBRARIES } from '../kit-catalog.ts'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
 const REPO = join(import.meta.dir, '..', '..', '..', '..', '..')
 const UI_CSS = join(REPO, 'packages', 'ui', 'src', 'styles', 'artifact-theme.css')
-const KIT = join(REPO, 'apps', 'electron', 'resources', 'artifact-kit')
+const KIT = join(AGENT_RESOURCES_ROOT, 'resources', 'artifact-kit')
 
 /** The `--art-*` declarations of the block a selector opens, in the CSS text. */
 function blockTokens(css: string, selector: string): Map<string, string> {

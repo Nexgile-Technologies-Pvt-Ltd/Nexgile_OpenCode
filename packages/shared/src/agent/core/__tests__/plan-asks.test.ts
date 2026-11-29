@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources';
 import { cleanupModeState, initializeModeState } from '../../mode-manager.ts';
 import { ensureDefaultPermissions } from '../../permissions-config.ts';
 import { setBundledAssetsRoot } from '../../../utils/paths.ts';
@@ -19,10 +20,10 @@ let plans: string;
 let remembered: Set<string>;
 
 // Safe mode's read-only commands (git log, …) come from the app's default rules
-// (apps/electron/resources/permissions/default.json), which the app installs at start:
+// (permissions/default.json in packages/agent-resources), which the app installs at start:
 // do the same here, so the file passes when it runs alone
 beforeAll(() => {
-  setBundledAssetsRoot(join(import.meta.dir, '../../../../../../apps/electron'));
+  setBundledAssetsRoot(AGENT_RESOURCES_ROOT);
   ensureDefaultPermissions();
 });
 

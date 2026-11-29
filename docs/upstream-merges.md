@@ -40,9 +40,15 @@ Folders this repository moved that upstream still has at their old paths. One ro
 | `apps/electron/src/renderer/` | `packages/app-ui/src/renderer/` | `cc05c931` | folder reorganisation |
 | `apps/electron/src/shared/` | `packages/app-ui/src/shared/` | `cc05c931` | folder reorganisation |
 | `apps/electron/src/transport/` | `packages/app-ui/src/transport/` | `cc05c931` | folder reorganisation |
+| `apps/electron/resources/docs/` | `packages/agent-resources/resources/docs/` | 2026-11-29 | FND-05 (#440) |
+| `apps/electron/resources/permissions/` | `packages/agent-resources/resources/permissions/` | 2026-11-29 | FND-05 (#440) |
+| `apps/electron/resources/scripts/` | `packages/agent-resources/resources/scripts/` | 2026-11-29 | FND-05 (#440) |
+| `apps/electron/resources/themes/` | `packages/agent-resources/resources/themes/` | 2026-11-29 | FND-05 (#440) |
+| `apps/electron/resources/tool-icons/` | `packages/agent-resources/resources/tool-icons/` | 2026-11-29 | FND-05 (#440) |
+| `apps/electron/resources/config-defaults.json` | `packages/agent-resources/resources/config-defaults.json` | 2026-11-29 | FND-05 (#440) |
 <!-- rename-map:end -->
 
-Planned moves add their rows when they land: `packages/shared/src/protocol/` to `packages/protocol/src/` (FND-04) and the agent-facing parts of `apps/electron/resources/` to `packages/agent-resources/resources/` (FND-05). `packages/shared/src/specs`, `packages/shared/src/steering` and `packages/shared/src/modes/plan-review.ts`, whose pure parts FND-06 moved to `packages/spec-model/src/` (one-line re-exports stay at the old paths), are not upstream files and need no row.
+Planned moves add their rows when they land: `packages/shared/src/protocol/` to `packages/protocol/src/` (FND-04). FND-05 moved only the upstream folders listed above with rows; the other agent-facing folders it moved (`artifact-kit`, `modes`, `skills`, `policy`, `workflow-recipes`) exist only in this repository and need none. `packages/shared/src/specs`, `packages/shared/src/steering` and `packages/shared/src/modes/plan-review.ts`, whose pure parts FND-06 moved to `packages/spec-model/src/` (one-line re-exports stay at the old paths), are not upstream files and need no row.
 
 ## Removed here, still upstream
 

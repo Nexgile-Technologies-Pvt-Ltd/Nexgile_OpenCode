@@ -5,7 +5,7 @@
  *   bun scripts/build-nexgile-site.ts [outDir]     (default: dist/nexgile-site)
  *
  * Output:
- *   docs/index.html, docs/<page>/index.html   Product docs rendered from apps/electron/resources/docs/*.md
+ *   docs/index.html, docs/<page>/index.html   Product docs rendered from packages/agent-resources/resources/docs/*.md
  *   auth/callback/index.html                  OAuth relay page (Slack and self-hosted callbacks)
  *   install-app.sh, install-app.ps1           Command-line installers (read the releases/ feed)
  *
@@ -16,9 +16,10 @@
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'fs'
 import { basename, join, resolve } from 'path'
 import { Marked } from 'marked'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
 const REPO_ROOT = resolve(import.meta.dir, '..')
-export const DEFAULT_DOCS_DIR = join(REPO_ROOT, 'apps', 'electron', 'resources', 'docs')
+export const DEFAULT_DOCS_DIR = join(AGENT_RESOURCES_ROOT, 'resources', 'docs')
 export const DEFAULT_OUT_DIR = join(REPO_ROOT, 'dist', 'nexgile-site')
 
 /** GitHub-style heading slug (same rule the app uses to scroll to an anchor). */

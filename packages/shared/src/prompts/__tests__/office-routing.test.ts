@@ -7,8 +7,9 @@ import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { OFFICE_TOOL_ROUTING } from '../office-routing.ts'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
-const RESOURCES = join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'resources')
+const RESOURCES = join(AGENT_RESOURCES_ROOT, 'resources')
 const flat = (text: string) => text.replace(/\s+/g, ' ').trim()
 
 /** The paragraphs of a click script's `cli` group docstring: what `<tool> --help` prints first. */

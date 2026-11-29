@@ -17,6 +17,7 @@ import { overlappingNodes, type WhiteboardContent } from '@nexgile/shared/artifa
 import { readArtifactBuiltPage } from '@nexgile/shared/artifacts/store'
 import { setAppBuildKit, stopAppBuildWorker } from '../app-build'
 import { builtKitReader } from '../../../../shared/src/artifacts/__tests__/kit-source'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
 let workspace: ArtifactWorkspace
 let service: ArtifactService
@@ -24,7 +25,7 @@ let events: ArtifactChangedEvent[]
 let confirmations: string[]
 
 const registry = getSessionToolRegistry()
-const DOCS_DIR = join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'resources', 'docs')
+const DOCS_DIR = join(AGENT_RESOURCES_ROOT, 'resources', 'docs')
 
 function ctxFor(facts: ArtifactSessionFacts, overrides: Partial<ArtifactToolDeps> = {}): SessionToolContext {
   const artifacts = buildArtifactToolCallbacks({

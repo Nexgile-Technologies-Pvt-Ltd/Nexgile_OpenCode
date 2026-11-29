@@ -95,7 +95,7 @@ passed; `--channel beta` puts any version there. A beta release moves only
 when it is the newest overall, so beta users never stay behind stable. The app
 reads `latest/` on the Stable channel and `beta/` on Beta (Settings > App >
 Update channel, or the organization's `updateChannel` managed setting, see
-`apps/electron/resources/docs/managed-settings.md`). Versioned installers are
+`packages/agent-resources/resources/docs/managed-settings.md`). Versioned installers are
 cached as immutable; `latest/` feeds and `versions.json` are served `no-cache`.
 
 ## Secrets and settings

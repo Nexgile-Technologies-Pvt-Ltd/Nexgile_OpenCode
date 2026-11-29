@@ -39,8 +39,9 @@ import { ARTIFACT_KIT_FONTS, ARTIFACT_KIT_GUIDANCE, ARTIFACT_KIT_LIBRARIES } fro
 import { DOC_REFS, loadBundledDocsFrom } from '../../docs/index.ts';
 import { APP_STARTERS, appStarterFile } from '../app-starters.ts';
 import { ARTIFACT_KIT_APP_LIBRARIES } from '../kit-catalog.ts';
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources';
 
-const DOCS_DIR = join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'resources', 'docs');
+const DOCS_DIR = join(AGENT_RESOURCES_ROOT, 'resources', 'docs');
 const options = { docsDir: DOCS_DIR };
 const read = (rel: string) => readFileSync(join(DOCS_DIR, ...rel.split('/')), 'utf-8');
 
@@ -501,7 +502,7 @@ describe('the designed templates keep the page contract', () => {
 });
 
 describe('the template example text left on a page', () => {
-  const docsDir = join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'resources', 'docs');
+  const docsDir = join(AGENT_RESOURCES_ROOT, 'resources', 'docs');
 
   it('names a template sentence still on the page, across tags and entities, and nothing for the page\'s own words', () => {
     expect(leftTemplateText('<main><p class="ui-muted">Status for the steering group, Friday 20 November 2026.</p></main>', { docsDir }))

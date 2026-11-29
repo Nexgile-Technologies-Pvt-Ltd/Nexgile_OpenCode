@@ -9,10 +9,11 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { renameUpstreamPreset } from '../storage/themes.ts'
 import { removeUpstreamCliToolIcon } from '../storage/config-file.ts'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
 const dir = mkdtempSync(join(tmpdir(), 'upstream-names-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
-const BUNDLED = resolve(import.meta.dir, '../../../../../apps/electron/resources')
+const BUNDLED = resolve(AGENT_RESOURCES_ROOT, 'resources')
 
 describe('bundled resources', () => {
   it('carry no upstream names', () => {

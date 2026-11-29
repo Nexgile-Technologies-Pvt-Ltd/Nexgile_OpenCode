@@ -17,7 +17,7 @@
  *     `apps/electron/vite-plugins/bundled-modules.ts` for the renderer, and `copied-*.json` for package
  *     files the build copies as they are);
  *   - every package that `electron-builder.yml` ships through `files` or `extraResources` (parsed);
- *   - the artifact kit's components (`resources/artifact-kit/manifest.json`);
+ *   - the artifact kit's components (`packages/agent-resources/resources/artifact-kit/manifest.json`);
  *   - downloaded programs (Bun, uv, ripgrep) from `scripts/licenses/binaries.json`, with their licence
  *     texts checked in under `scripts/licenses/texts/`, and Electron itself.
  *
@@ -349,6 +349,15 @@ function findInstalled(root: string, name: string, version: string, near: string
     if (isPackageDir(dir) && readPackageJson(dir).version === version) return realpathSync(dir)
   }
   return null
+}
+
+/**
+ * The artifact kit's folder, whose manifest names its components: packages/agent-resources since FND-05
+ * (#440) moved it out of apps/electron/resources. artifactKitEntries finds nothing in a folder without a
+ * manifest, so this must name the kit's real place.
+ */
+export function artifactKitDir(root: string): string {
+  return join(root, 'packages', 'agent-resources', 'resources', 'artifact-kit')
 }
 
 /**
@@ -720,7 +729,7 @@ export function collectDesktopLicences(options: CollectOptions): CollectResult {
     if (options.staged) errors.push(message)
     else warnings.push(`${message} (scripts/build.ts stages it before packaging and lists it then)`)
   }
-  located.push(...artifactKitEntries(join(entryDir, 'resources', 'artifact-kit'), root))
+  located.push(...artifactKitEntries(artifactKitDir(root), root))
   try {
     located.push(...binaryEntries(root, binariesFile))
   } catch (error) {

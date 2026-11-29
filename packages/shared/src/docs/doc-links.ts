@@ -3,7 +3,7 @@
  * Summaries provide quick context; "Learn more" opens the full docs.
  *
  * Every page is a Markdown file bundled with the app in
- * apps/electron/resources/docs/ and synced to ~/.nexgile-opencode/docs/ on launch, so
+ * packages/agent-resources/resources/docs/ and synced to ~/.nexgile-opencode/docs/ on launch, so
  * the docs work offline. Doc URLs use the Nexgile docs site
  * (`<site>/docs/<page>#<anchor>`, built from the same files by
  * scripts/build-nexgile-site.ts); the desktop app intercepts them and opens the

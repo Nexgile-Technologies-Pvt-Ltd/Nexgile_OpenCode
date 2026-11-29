@@ -4,8 +4,11 @@
  * such as `resources/bin/pdf-tool` (which runs `"$NEXGILE_UV" run ... "$NEXGILE_SCRIPTS/pdf_tool.py"`)
  * work in a cloud session as on the desktop.
  *
- * `resourcesBase` is `NEXGILE_BUNDLED_ASSETS_ROOT`: `apps/electron` in a checkout (what the root
- * `server:dev` script passes), `/app/apps/electron/dist` in RUN-02's image; both hold `resources/`.
+ * `resourcesBase` is `NEXGILE_BUNDLED_ASSETS_ROOT`, the folder whose `resources/` holds the agent files and
+ * the document tools' scripts: `packages/agent-resources` in a checkout (what the root `server:dev` script
+ * passes, FND-05), `/app/apps/electron/dist` in RUN-02's image. The wrappers in `resources/bin` and the
+ * bundled uv stayed in `apps/electron/resources` as desktop packaging, so in a checkout they come from
+ * there (`toolBinBase`); a built `dist` holds both.
  * `NEXGILE_COMMANDS_ENTRY` and `NEXGILE_CLI_ENTRY` stay unset: the desktop points them at packages this
  * repository does not have.
  */
@@ -14,13 +17,28 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { basename, delimiter, dirname, isAbsolute, join } from 'node:path'
 
 export interface ToolEnvBase {
+  /** `NEXGILE_BUNDLED_ASSETS_ROOT`: its `resources/scripts` holds the document tools' Python scripts. */
   resourcesBase: string
+  /**
+   * The folder whose `resources/bin` holds the tool wrappers and the bundled uv, and whose `vendor/bun` a
+   * vendored Bun (`toolBinBase`). Defaults to `resourcesBase`.
+   */
+  binBase?: string
   appRoot: string
   version: string
   /** `${process.platform}-${process.arch}`, the folder of the bundled uv. */
   platformKey: string
   /** The Bun running the runner (default `process.execPath` when it is Bun); null when there is none. */
   bunRuntime?: string | null
+}
+
+/**
+ * Where `resources/bin` is: `resourcesBase` when it has one (a built `dist`, RUN-02's image), else
+ * `apps/electron` of the checkout, where FND-05 left `bin/` (desktop packaging) when it moved the scripts
+ * and the other agent files to packages/agent-resources.
+ */
+export function toolBinBase(resourcesBase: string, repoRoot: string): string {
+  return existsSync(join(resourcesBase, 'resources', 'bin')) ? resourcesBase : join(repoRoot, 'apps', 'electron')
 }
 
 /** Variables the runner removes because the desktop's values point at packages that do not exist here. */
@@ -32,7 +50,8 @@ export function buildToolEnv(
   warn: (binary: string, detail: string) => void = () => {},
 ): Record<string, string> {
   const win = base.platformKey.startsWith('win32')
-  const binDir = join(base.resourcesBase, 'resources', 'bin')
+  const binBase = base.binBase ?? base.resourcesBase
+  const binDir = join(binBase, 'resources', 'bin')
   const uvPlatformDir = join(binDir, base.platformKey)
   const scriptsDir = join(base.resourcesBase, 'resources', 'scripts')
   const bundledUv = join(uvPlatformDir, win ? 'uv.exe' : 'uv')
@@ -62,13 +81,15 @@ export function buildToolEnv(
   }
 
   // Bun: a vendored one (packaged layout), else the Bun running the runner.
-  const vendoredBun = join(base.resourcesBase, 'vendor', 'bun', win ? 'bun.exe' : 'bun')
+  const vendoredBun = join(binBase, 'vendor', 'bun', win ? 'bun.exe' : 'bun')
   const runtime = base.bunRuntime === undefined ? currentBun() : base.bunRuntime
   if (isExecutable(vendoredBun)) out.NEXGILE_BUN = vendoredBun
   else if (runtime && isExecutable(runtime)) out.NEXGILE_BUN = runtime
   else warn('bun', 'no vendored Bun and the runner does not run on Bun: scripts that need Bun use the one on PATH')
 
-  if (!existsSync(scriptsDir)) warn('scripts', `${join('resources', 'scripts')} is missing under NEXGILE_BUNDLED_ASSETS_ROOT`)
+  if (!existsSync(scriptsDir)) {
+    warn('scripts', `${join('resources', 'scripts')} is missing under NEXGILE_BUNDLED_ASSETS_ROOT (packages/agent-resources in a checkout)`)
+  }
   return out
 }
 

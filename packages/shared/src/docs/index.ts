@@ -5,7 +5,7 @@
  * when performing configuration tasks (sources, agents, permissions, etc.).
  *
  * Docs are stored at ~/.nexgile-opencode/docs/ and synced from bundled assets.
- * Source content lives in apps/electron/resources/docs/*.md for easier editing.
+ * Source content lives in packages/agent-resources/resources/docs/*.md for easier editing.
  */
 
 import { dirname, join } from 'path';

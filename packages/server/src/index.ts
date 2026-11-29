@@ -18,12 +18,12 @@
  *   NEXGILE_RPC_TLS_CA           — path to PEM CA chain file (optional)
  *   NEXGILE_APP_ROOT             — app root path (default: cwd)
  *   NEXGILE_RESOURCES_PATH       — resources path (default: cwd/resources)
+ *   NEXGILE_BUNDLED_ASSETS_ROOT  — folder whose resources/ holds the agent files (default: packages/agent-resources)
  *   NEXGILE_IS_PACKAGED          — 'true' for production (default: false)
  *   NEXGILE_VERSION              — app version (default: 0.0.0-dev)
  *   NEXGILE_DEBUG                — 'true' for debug logging
  */
 
-import { join } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { version as packageVersion } from '../package.json'
 import { enableDebug } from '@nexgile/shared/utils/debug'
@@ -56,10 +56,9 @@ if (process.env.NEXGILE_DEBUG === 'true' || process.env.NEXGILE_DEBUG === '1') {
   enableDebug()
 }
 
-// In dev (monorepo), bundled assets root is the repo root (4 levels up from this file).
-// In packaged mode, use NEXGILE_BUNDLED_ASSETS_ROOT env or cwd.
-const bundledAssetsRoot = process.env.NEXGILE_BUNDLED_ASSETS_ROOT
-  ?? join(import.meta.dir, '..', '..', '..', '..')
+// The folder whose resources/ holds the agent-facing files. Unset, bootstrapServer uses
+// packages/agent-resources (FND-05).
+const bundledAssetsRoot = process.env.NEXGILE_BUNDLED_ASSETS_ROOT || undefined
 
 // TLS configuration — when cert + key paths are provided, server listens on wss://
 let tls: WsRpcTlsOptions | undefined

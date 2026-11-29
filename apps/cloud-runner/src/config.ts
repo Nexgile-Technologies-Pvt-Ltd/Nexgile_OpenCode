@@ -52,7 +52,10 @@ export interface RunnerConfig {
   allowedOrigins: string[]
   shutdownMs: number
   maxClients: number
-  /** Root of the desktop resources (resources/bin, resources/scripts) for the tool environment. */
+  /**
+   * Folder whose `resources/` holds the agent files (docs, skills, permissions, the document tools'
+   * scripts): `packages/agent-resources` in a checkout (FND-05), a built `apps/electron/dist` in the image.
+   */
   bundledAssetsRoot: string
   /** Register the `test:*` handlers (development and test only). */
   testHandlers: boolean
@@ -200,7 +203,8 @@ export function readRunnerConfig(env: Env): RunnerConfig {
   const allowedOrigins = origins('NEXGILE_RUNNER_ALLOWED_ORIGINS')
   const shutdownMs = int('NEXGILE_RUNNER_SHUTDOWN_MS', 25_000, 1_000, 600_000)
   const maxClients = int('NEXGILE_RUNNER_MAX_CLIENTS', 50, 1, 10_000)
-  const bundledAssetsRoot = path('NEXGILE_BUNDLED_ASSETS_ROOT', join(REPO_ROOT, 'apps', 'electron')) ?? join(REPO_ROOT, 'apps', 'electron')
+  const agentResources = join(REPO_ROOT, 'packages', 'agent-resources')
+  const bundledAssetsRoot = path('NEXGILE_BUNDLED_ASSETS_ROOT', agentResources) ?? agentResources
 
   const testHandlersRaw = get('NEXGILE_RUNNER_TEST_HANDLERS')
   const testHandlers = testHandlersRaw === '1' || testHandlersRaw === 'true'

@@ -15,12 +15,13 @@ import { ArtifactService, type ArtifactWorkspace } from '../service'
 import { DEFAULT_ARTIFACTS_POLICY } from '@nexgile/shared/artifacts/policy'
 import { buildArtifactToolCallbacks, defaultArtifactQuickstart, type ArtifactToolDeps } from '../tool-callbacks'
 import type { ArtifactSessionFacts } from '../provenance'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
 let workspace: ArtifactWorkspace
 let service: ArtifactService
 
 const registry = getSessionToolRegistry()
-const DOCS_DIR = join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'resources', 'docs')
+const DOCS_DIR = join(AGENT_RESOURCES_ROOT, 'resources', 'docs')
 const chat: ArtifactSessionFacts = { sessionId: 'chat-1', turnId: 'msg-1' }
 
 function ctxFor(facts: ArtifactSessionFacts = chat, overrides: Partial<ArtifactToolDeps> = {}): SessionToolContext {

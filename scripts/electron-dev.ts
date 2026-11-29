@@ -5,10 +5,11 @@
 
 import { spawn, type Subprocess } from "bun";
 import { buildAppBuildWorker } from "./build/app-build-worker";
-import { existsSync, rmSync, cpSync, readFileSync, readdirSync, statSync, mkdirSync } from "fs";
+import { existsSync, rmSync, readFileSync, statSync, mkdirSync } from "fs";
 import { join, basename } from "path";
 import * as esbuild from "esbuild";
 import { downloadUv, type Platform, type Arch } from "./build/common";
+import { copyResources as copyResourceFolders } from "./build/resource-copy";
 
 const ROOT_DIR = join(import.meta.dir, "..");
 const ELECTRON_DIR = join(ROOT_DIR, "apps/electron");
@@ -186,16 +187,16 @@ function cleanViteCache(): void {
   }
 }
 
-// Copy resources to dist
+// Copy apps/electron/resources/ and packages/agent-resources/resources/ to dist (FND-05). Each copied
+// entry is replaced, so a file removed from a source folder doesn't linger in dist/.
 function copyResources(): void {
-  const srcDir = join(ELECTRON_DIR, "resources");
-  const destDir = join(ELECTRON_DIR, "dist/resources");
-  if (existsSync(srcDir)) {
-    // Replace each copied entry, so a file removed from resources/ doesn't linger in dist/
-    for (const entry of readdirSync(srcDir)) rmSync(join(destDir, entry), { recursive: true, force: true });
-    cpSync(srcDir, destDir, { recursive: true, force: true });
-    console.log("📦 Copied resources to dist");
+  try {
+    copyResourceFolders(join(ELECTRON_DIR, "dist/resources"));
+  } catch (err) {
+    console.error("❌ Resource copy failed:", err instanceof Error ? err.message : String(err));
+    process.exit(1);
   }
+  console.log("📦 Copied resources to dist");
 }
 
 // Build the Pi agent server subprocess (one-time, no watch needed)
@@ -264,7 +265,9 @@ function getElectronEnv(): Record<string, string> {
 //   resolves correctly. Mirror of the same flag in `scripts/electron-build-main.ts`
 //   and `apps/electron/package.json` build:main.
 // node-pty (session terminals) is a native module: loaded from node_modules at runtime.
-const MAIN_BUNDLE_EXTERNALS = ["electron", "@anthropic-ai/claude-agent-sdk", "@lydell/node-pty"];
+// @nexgile/agent-resources reads import.meta.url, which the CJS bundle does not have; bootstrapServer
+// imports it only without a root, and the desktop always passes one (FND-05, as electron-build-main.ts).
+const MAIN_BUNDLE_EXTERNALS = ["electron", "@anthropic-ai/claude-agent-sdk", "@lydell/node-pty", "@nexgile/agent-resources"];
 
 // Run a one-shot esbuild using the JavaScript API
 async function runEsbuild(

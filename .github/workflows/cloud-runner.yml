@@ -10,6 +10,8 @@ on:
       - "apps/cloud-runner/**"
       - "apps/electron/resources/**"
       - "apps/electron/scripts/copy-assets.ts"
+      - "packages/agent-resources/**"
+      - "scripts/build/resource-copy.ts"
       - "packages/server-core/**"
       - "packages/shared/**"
       - "packages/session-tools-core/**"

@@ -1,6 +1,6 @@
 /**
  * Rewrites the generated blocks of the artifacts guide
- * (`apps/electron/resources/docs/artifacts.md`) from the code they come from:
+ * (`packages/agent-resources/resources/docs/artifacts.md`) from the code they come from:
  * the design look (`@nexgile/shared/artifacts/design-guide`) and the kit list
  * (`@nexgile/shared/artifacts/kit-catalog`). Run it after changing either; the
  * unit test `packages/shared/src/artifacts/__tests__/guides.test.ts` fails until
@@ -11,9 +11,10 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 import { withGeneratedGuideBlocks } from '../packages/shared/src/artifacts/guides.ts'
 
-const file = join(import.meta.dir, '..', 'apps', 'electron', 'resources', 'docs', 'artifacts.md')
+const file = join(AGENT_RESOURCES_ROOT, 'resources', 'docs', 'artifacts.md')
 const current = readFileSync(file, 'utf-8')
 const next = withGeneratedGuideBlocks(current)
 

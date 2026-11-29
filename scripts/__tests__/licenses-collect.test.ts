@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import yaml from 'js-yaml'
 import {
-  applyPolicy, artifactKitEntries, binaryEntries, builderPackageDirs, collectDesktopLicences, counted, dependencyChains, exceptionCovers,
+  applyPolicy, artifactKitDir, artifactKitEntries, binaryEntries, builderPackageDirs, collectDesktopLicences, counted, dependencyChains, exceptionCovers,
   main, mergeEntries, metafileInputs, packageDirsFromMetafiles, packagePathOf, packagesFromMetafiles, parseCliArgs,
   parseThirdPartyList, readmeLicenceSection, readPackageLicence, readPolicy, renderThirdPartyList, staticPrefix, versionFrom,
   NOTICE_FILES, REPO_ROOT, type LicenceEntry,
@@ -327,7 +327,7 @@ describe('the list', () => {
   })
 
   it('lists the artifact kit\'s npm components and the packages its app modules contain', () => {
-    const kit = join(entryDir, 'resources', 'artifact-kit')
+    const kit = artifactKitDir(root)
     writeTree(kit, {
       'manifest.json': { files: [
         { file: 'chart.js', name: 'Chart.js', version: '4.5.1', license: 'MIT', licenseFile: 'licenses/chart.js.txt', source: 'npm:chart.js@4.5.1/dist/chart.umd.min.js' },
@@ -434,5 +434,10 @@ describe('the repository', () => {
 
   it('resolves the release scripts from the repository root', () => {
     expect(resolve(import.meta.dir, '..', '..')).toBe(REPO_ROOT)
+  })
+
+  it('reads the artifact kit where it is, so its components are listed (FND-05)', () => {
+    expect(existsSync(join(artifactKitDir(REPO_ROOT), 'manifest.json'))).toBe(true)
+    expect(artifactKitEntries(artifactKitDir(REPO_ROOT), REPO_ROOT).map(entry => entry.name)).toContain('katex')
   })
 })

@@ -14,9 +14,10 @@ import { ArtifactService, type ArtifactWorkspace } from '../service'
 import { buildArtifactToolCallbacks, defaultArtifactQuickstart, type ArtifactToolDeps } from '../tool-callbacks'
 import { dashboardBrandFor, designSystemGuide, offSystemRenderFinding, withDesignSystemDashboardBrand, withDesignSystemDeckTheme } from '../design-system'
 import { compileDataArtifact } from '@nexgile/shared/artifacts/data'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
 const registry = getSessionToolRegistry()
-const DOCS_DIR = join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'resources', 'docs')
+const DOCS_DIR = join(AGENT_RESOURCES_ROOT, 'resources', 'docs')
 const chat = { sessionId: 'chat-1', turnId: 'msg-1' }
 
 let root: string

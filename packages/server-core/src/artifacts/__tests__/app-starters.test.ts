@@ -23,14 +23,15 @@ import { lintRenders } from '@nexgile/shared/artifacts/render-check'
 import type { RenderEvents, RenderMeasure, RenderOfOne } from '@nexgile/shared/artifacts/render-check'
 import { builtKitReader } from '../../../../shared/src/artifacts/__tests__/kit-source'
 import { appBuildErrorText, buildAppArtifact, setAppBuildKit, stopAppBuildWorker } from '../app-build'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
 type Browser = import('playwright').Browser
 type Page = import('playwright').Page
 
 const REPO = path.join(import.meta.dir, '..', '..', '..', '..', '..')
-const DOCS = path.join(REPO, 'apps', 'electron', 'resources', 'docs')
-const TYPES = path.join(REPO, 'apps', 'electron', 'resources', 'artifact-kit', 'app', 'nexgile-ui.d.ts')
-const HOOK_TYPES = path.join(REPO, 'apps', 'electron', 'resources', 'artifact-kit', 'app', 'nexgile-artifact.d.ts')
+const DOCS = path.join(AGENT_RESOURCES_ROOT, 'resources', 'docs')
+const TYPES = path.join(AGENT_RESOURCES_ROOT, 'resources', 'artifact-kit', 'app', 'nexgile-ui.d.ts')
+const HOOK_TYPES = path.join(AGENT_RESOURCES_ROOT, 'resources', 'artifact-kit', 'app', 'nexgile-artifact.d.ts')
 const SHOTS = process.env.NEXGILE_APP_STARTER_SHOTS
 const WIDTHS = [390, 1280] as const
 const THEMES = ['light', 'dark'] as const

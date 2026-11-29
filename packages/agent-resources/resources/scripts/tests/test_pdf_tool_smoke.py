@@ -1,8 +1,8 @@
 """Smoke tests for pdf_tool hardening behaviors.
 
 Run manually:
-    cd /Users/balintorosz/Documents/GitHub/craft-agents
-    python3 -m unittest apps.electron.resources.scripts.tests.test_pdf_tool_smoke
+    cd packages/agent-resources/resources
+    python3 -m unittest scripts.tests.test_pdf_tool_smoke
 """
 
 from __future__ import annotations

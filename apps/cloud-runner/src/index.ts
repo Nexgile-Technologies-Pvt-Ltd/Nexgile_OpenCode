@@ -29,7 +29,7 @@ import { createPlatformApi } from './platform-api.ts'
 import { setRunnerContext } from './runner-context.ts'
 import { readRunnerSecrets, RunnerSecretError, scrubSecretEnv } from './secrets.ts'
 import { createShutdown, installSignalHandlers } from './shutdown.ts'
-import { buildToolEnv, seedUvCache, TOOL_ENV_UNSET } from './tool-env.ts'
+import { buildToolEnv, seedUvCache, TOOL_ENV_UNSET, toolBinBase } from './tool-env.ts'
 
 // Bun ends the process on an unhandled rejection; an aborted agent subprocess can cause one.
 process.on('unhandledRejection', (reason) => {
@@ -84,7 +84,13 @@ process.env.NEXGILE_WORKSPACE_ROOT = cfg.workspaceRoot
 process.env.NEXGILE_BUNDLED_ASSETS_ROOT = cfg.bundledAssetsRoot
 process.env.NEXGILE_VERSION = version
 const toolEnv = buildToolEnv(
-  { resourcesBase: cfg.bundledAssetsRoot, appRoot: REPO_ROOT, version, platformKey: `${process.platform}-${process.arch}` },
+  {
+    resourcesBase: cfg.bundledAssetsRoot,
+    binBase: toolBinBase(cfg.bundledAssetsRoot, REPO_ROOT),
+    appRoot: REPO_ROOT,
+    version,
+    platformKey: `${process.platform}-${process.arch}`,
+  },
   process.env,
   (binary, detail) => logEvent('runner.tool_env', { missing: binary, detail }, 'warn'),
 )

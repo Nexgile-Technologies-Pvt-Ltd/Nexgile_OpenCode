@@ -6,7 +6,7 @@ import { lockHolderMatchesLock, parseTasklistImageName, type LockIdentity } from
 import { OAuthFlowStore } from '@nexgile/shared/auth'
 import { ensureConfigDir, loadStoredConfig, saveConfig } from '@nexgile/shared/config'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
-import { setBundledAssetsRoot } from '@nexgile/shared/utils'
+import { getBundledAssetsDir, setBundledAssetsRoot } from '@nexgile/shared/utils'
 import { WsRpcServer, type WsRpcTlsOptions } from '../transport/server'
 import type { EventSink, Principal, RequestContext, RpcServer } from '../transport/types'
 import { createHeadlessPlatform } from '../runtime/platform-headless'
@@ -342,6 +342,31 @@ function ensureGlobalConfigExists(platform: PlatformServices): void {
   platform.logger.info('[bootstrap] Initialized missing global config')
 }
 
+/**
+ * The folder whose `resources/` holds the agent files: the option, else `NEXGILE_BUNDLED_ASSETS_ROOT`,
+ * else the agent-resources package (FND-05); an empty value counts as unset. The package is imported
+ * only when neither is given: it reads import.meta.url, which the desktop's CommonJS bundle (always
+ * given a root, `__dirname`) does not have.
+ */
+export async function resolveBundledAssetsRoot(
+  option?: string,
+  env: Record<string, string | undefined> = process.env,
+): Promise<string> {
+  return option || env.NEXGILE_BUNDLED_ASSETS_ROOT || (await import('@nexgile/agent-resources')).AGENT_RESOURCES_ROOT
+}
+
+/**
+ * Said when the agent files cannot be found from `root` (FND-05): a root still set to apps/electron,
+ * where they were before the move, or a mistyped one. Without them the agent has no built-in docs,
+ * skills or permission defaults, so the server says so instead of starting quietly without them.
+ */
+export function missingAgentResourcesWarning(root: string): string | undefined {
+  if (getBundledAssetsDir('docs')) return undefined
+  return `[bootstrap] The agent's resources are not in ${join(root, 'resources')} (no docs folder there): `
+    + 'built-in docs, skills and permission defaults will be missing. Set NEXGILE_BUNDLED_ASSETS_ROOT to the folder '
+    + 'whose resources/ holds them (packages/agent-resources in a checkout), or leave it unset.'
+}
+
 export async function bootstrapServer<TSessionManager, THandlerDeps>(
   options: ServerBootstrapOptions<TSessionManager, THandlerDeps>,
 ): Promise<ServerInstance<TSessionManager>> {
@@ -358,14 +383,14 @@ export async function bootstrapServer<TSessionManager, THandlerDeps>(
 
   const platform = options.platformFactory?.() ?? createHeadlessPlatform({ appVersion: options.serverVersion })
 
-  const bundledAssetsRoot = options.bundledAssetsRoot
-    ?? process.env.NEXGILE_BUNDLED_ASSETS_ROOT
-    ?? process.cwd()
+  const bundledAssetsRoot = await resolveBundledAssetsRoot(options.bundledAssetsRoot)
   setBundledAssetsRoot(bundledAssetsRoot)
 
   if (entropy?.warning) {
     platform.logger.warn(`[bootstrap] ${entropy.warning}`)
   }
+  const resourcesWarning = missingAgentResourcesWarning(bundledAssetsRoot)
+  if (resourcesWarning) platform.logger.warn(resourcesWarning)
 
   options.applyPlatformToSubsystems?.(platform)
 

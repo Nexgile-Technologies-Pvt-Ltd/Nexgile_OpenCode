@@ -9,6 +9,7 @@ import { COORDINATOR_APP_RULE, WHEN_TABLE, artifactsSectionAutoCreates, getArtif
 import { COORDINATOR_PROMPT } from '../../modes/prompts/coordinator-prompt.ts'
 import { getSystemPrompt } from '../system.ts'
 import { ensureConfigDir } from '../../config/storage.ts'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
 // The prompt reads config-defaults.json, which the test run's throwaway config folder needs first
 ensureConfigDir()
@@ -124,7 +125,7 @@ describe('in the system prompt', () => {
 
 describe('the artifacts guide', () => {
   it('has the same when-to-make table, word for word', () => {
-    const guide = readFileSync(join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'resources', 'docs', 'artifacts.md'), 'utf-8')
+    const guide = readFileSync(join(AGENT_RESOURCES_ROOT, 'resources', 'docs', 'artifacts.md'), 'utf-8')
     expect(guide).toContain('## When to make one')
     expect(guide).toContain(WHEN_TABLE)
   })

@@ -6,8 +6,9 @@ import { join, resolve } from 'node:path'
 import { strToU8, zipSync } from 'fflate'
 import { sheetFormatOf, xlsxToSheetContent, XlsxImportError } from '../xlsx-import.ts'
 import { computeSheetContent, sheetToXlsxSpec, type SheetContent } from '../sheet.ts'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
-const SCRIPT = resolve(import.meta.dir, '../../../../../../apps/electron/resources/scripts/xlsx_tool.py')
+const SCRIPT = resolve(AGENT_RESOURCES_ROOT, 'resources/scripts/xlsx_tool.py')
 const uv = process.env.NEXGILE_UV || 'uv'
 const hasUv = spawnSync(uv, ['--version']).status === 0
 

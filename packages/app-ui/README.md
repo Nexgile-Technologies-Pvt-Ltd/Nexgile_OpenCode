@@ -20,8 +20,10 @@ The move kept every file at the same depth, so relative imports inside these fol
 - The Electron main process and preload import `@nexgile/app-ui/shared/<file>` and `@nexgile/app-ui/transport/<file>`
   (extensionless; the `exports` map in `package.json` adds `.ts`). Tests that reach into the renderer import
   `@nexgile/app-ui/renderer/<path>.ts(x)` with an explicit extension.
-- Theme JSON files and the artifact-kit manifest still live in `apps/electron/resources`; two renderer files import them from there
-  (`src/renderer/context/ThemeContext.tsx`, `src/renderer/pages/settings/ArtifactKitLicences.tsx`).
+- Theme JSON files and the artifact-kit manifest live in `packages/agent-resources/resources` (`@nexgile/agent-resources`, FND-05);
+  two renderer files import them from there: `src/renderer/context/ThemeContext.tsx` globs the themes by relative path
+  (`import.meta.glob` takes no package name) and `src/renderer/pages/settings/ArtifactKitLicences.tsx` imports
+  `@nexgile/agent-resources/resources/artifact-kit/manifest.json`.
 
 ## Commands
 

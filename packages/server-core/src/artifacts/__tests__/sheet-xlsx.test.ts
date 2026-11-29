@@ -3,8 +3,9 @@ import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { unzipSync, strFromU8 } from 'fflate'
 import { exportSheetXlsx, SheetExportError } from '../sheet-xlsx'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
-const SCRIPT = resolve(import.meta.dir, '../../../../../apps/electron/resources/scripts/xlsx_tool.py')
+const SCRIPT = resolve(AGENT_RESOURCES_ROOT, 'resources/scripts/xlsx_tool.py')
 const hasUv = spawnSync(process.env.NEXGILE_UV || 'uv', ['--version']).status === 0
 
 const SHEET = JSON.stringify({

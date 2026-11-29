@@ -354,6 +354,7 @@
     "zod": ">=4.0.0"
   },
   "devDependencies": {
+    "@nexgile/agent-resources": "workspace:*",
     "@types/shell-quote": "^1.7.5",
     "@types/uuid": "^11.0.0"
   }

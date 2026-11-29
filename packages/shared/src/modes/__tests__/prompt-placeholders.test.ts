@@ -15,6 +15,7 @@ import {
   specAuditScriptCandidates,
 } from '../prompt-placeholders.ts';
 import { getSessionModePromptSection, getSessionModeSwitchNotice } from '../session-prompt.ts';
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources';
 
 const REPO_ROOT = join(import.meta.dir, '..', '..', '..', '..', '..');
 
@@ -44,7 +45,7 @@ describe('mode prompt placeholders (the Coding Agent\'s prompt-placeholders.ts)'
   });
 
   it('the app ships the audit script and the Mermaid runtime', () => {
-    const script = join(REPO_ROOT, 'apps', 'electron', 'resources', 'modes', 'spec-audit.mjs');
+    const script = join(AGENT_RESOURCES_ROOT, 'resources', 'modes', 'spec-audit.mjs');
     expect(existsSync(script)).toBe(true);
     expect(readFileSync(script, 'utf8')).toContain('Implements all nine audits');
     expect(existsSync(join(REPO_ROOT, 'node_modules', 'mermaid', 'dist', 'mermaid.min.js'))).toBe(true);
@@ -57,7 +58,7 @@ describe('mode prompt placeholders (the Coding Agent\'s prompt-placeholders.ts)'
     const cwd = process.cwd();
     try {
       process.chdir(REPO_ROOT);
-      expect(locateFirst(specAuditScriptCandidates(), 'fb')).toEndWith('apps/electron/resources/modes/spec-audit.mjs');
+      expect(locateFirst(specAuditScriptCandidates(), 'fb')).toEndWith('packages/agent-resources/resources/modes/spec-audit.mjs');
       expect(locateFirst(mermaidScriptCandidates(), 'fb')).toEndWith('node_modules/mermaid/dist/mermaid.min.js');
     } finally {
       process.chdir(cwd);

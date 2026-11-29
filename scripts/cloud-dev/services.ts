@@ -104,7 +104,7 @@ export function runnerEnv(ctx: DevContext): Record<string, string> {
     NEXGILE_HEALTH_HOST: '127.0.0.1',
     NEXGILE_RPC_PORT: String(port(ctx.env, 'NEXGILE_DEV_RUNNER_RPC_PORT')),
     NEXGILE_HEALTH_PORT: String(port(ctx.env, 'NEXGILE_DEV_RUNNER_HEALTH_PORT')),
-    NEXGILE_BUNDLED_ASSETS_ROOT: join(root, 'apps', 'electron'),
+    NEXGILE_BUNDLED_ASSETS_ROOT: join(root, 'packages', 'agent-resources'),
     NEXGILE_ENV: 'development',
     NEXGILE_DEBUG: 'true',
     // The stand-in (packages/server) reads its token here (16 characters or more).

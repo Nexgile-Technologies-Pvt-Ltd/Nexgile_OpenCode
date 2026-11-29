@@ -8,7 +8,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[5]
 BIN_DIR = REPO_ROOT / "apps" / "electron" / "resources" / "bin"
-SCRIPTS_DIR = REPO_ROOT / "apps" / "electron" / "resources" / "scripts"
+SCRIPTS_DIR = REPO_ROOT / "packages" / "agent-resources" / "resources" / "scripts"
 
 
 def resolve_platform_key() -> str:

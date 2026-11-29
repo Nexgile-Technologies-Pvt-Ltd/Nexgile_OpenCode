@@ -96,6 +96,7 @@
     "ws": "^8.19.0"
   },
   "devDependencies": {
+    "@nexgile/agent-resources": "workspace:*",
     "@types/ws": "^8.18.1"
   }
 }

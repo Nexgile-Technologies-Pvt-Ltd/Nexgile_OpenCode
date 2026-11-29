@@ -7,7 +7,7 @@
  * `@import` or a CSS `url()`. In the desktop app the read-only `kit:` protocol serves exactly the files
  * `manifest.json` lists, each checked against its sha256 (apps/electron `main/artifact-kit-protocol.ts`);
  * an export puts the files into the page itself (`artifacts/kit.ts` `inlineArtifactKit`), so exported
- * HTML works anywhere. The files live in `apps/electron/resources/artifact-kit/` with their licences.
+ * HTML works anywhere. The files live in `packages/agent-resources/resources/artifact-kit/` with their licences.
  *
  * Ported from the Coding Agent (AR-8, #1099, branch feat/artifacts: `packages/types/src/artifact-kit.ts`).
  * `ARTIFACT_KIT_GUIDANCE` is the model-facing text, written once: the artifacts guide (`artifacts.md`,

@@ -6,7 +6,7 @@ import { isPlainMcpVerb, isReadOnlyMcpToolName, mcpToolActionName, mcpToolNameWo
 import { shouldAllowToolInMode } from '../mode-manager.ts';
 import { permissionsConfigCache } from '../permissions-config.ts';
 
-/** The read verbs shipped in apps/electron/resources/permissions/default.json. */
+/** The read verbs shipped in packages/agent-resources/resources/permissions/default.json. */
 const DEFAULT_VERBS = ['search', 'list', 'get', 'read', 'info', 'describe', 'show', 'view', 'find', 'query', 'count', 'exists', 'status', 'inspect', 'fetch'];
 
 describe('mcp tool name parsing', () => {

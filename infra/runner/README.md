@@ -24,7 +24,7 @@ amd64 machine, QEMU: `docker run --privileged --rm tonistiigi/binfmt --install a
 | The runner, the engine and their production install | `/app` | `apps/cloud-runner`, `packages/{core,server-core,shared,session-tools-core,ui,platform-client}` and the root, installed with `bun install --frozen-lockfile --production` for those workspaces only |
 | The Pi agent server | `/app/packages/pi-agent-server/dist` | the Pi agent subprocess, built in the image (`server:build:subprocess`) |
 | The Claude Code native binary | `/app/node_modules/@anthropic-ai/claude-agent-sdk-linux-<arch>/claude` | the Claude agent subprocess; the glibc build, which is why the base is Debian and never Alpine (the musl builds are removed) |
-| The bundled resources | `/app/apps/electron/dist/resources` (`NEXGILE_BUNDLED_ASSETS_ROOT=/app/apps/electron/dist`) | the document tool wrappers (`resources/bin`), their Python scripts, the artifact kit with its built app modules, and the rest of what the desktop app ships, made by `copy-assets.ts --resources-only` (no desktop licence collection: the image carries its own notices) |
+| The bundled resources | `/app/apps/electron/dist/resources` (`NEXGILE_BUNDLED_ASSETS_ROOT=/app/apps/electron/dist`) | the document tool wrappers (`resources/bin`), their Python scripts, the artifact kit with its built app modules, and the rest of what the desktop app ships, made by `copy-assets.ts --resources-only` from `apps/electron/resources` and `packages/agent-resources/resources` (no desktop licence collection: the image carries its own notices); the package's own folder is then removed, so the files are in the image once |
 | Git, ripgrep, bubblewrap, socat, curl | Debian 13 packages | Git for clones and commits; ripgrep for the engine's search (it falls back to `rg` on `PATH`); bubblewrap and socat for RUN-09's sandbox; curl for the `HEALTHCHECK` |
 | tini | `/usr/bin/tini`, PID 1 | forwards `SIGTERM` to the runner and reaps the agents' subprocesses |
 | The GitHub CLI 2.106.0 | `/usr/bin/gh` | pull requests from a session |
@@ -88,7 +88,7 @@ docker run --rm --read-only --tmpfs /tmp:rw,size=1g --tmpfs /run/nexgile:rw,size
 
 ### Document tools
 
-At build time each script in `apps/electron/resources/scripts` is locked (`uv lock --script`, which writes
+At build time each script in `packages/agent-resources/resources/scripts` is locked (`uv lock --script`, which writes
 `<tool>.py.lock` next to the copy in `/app/apps/electron/dist/resources/scripts`) and run once, so the locked
 packages are in `/opt/uv/cache`. With a lock, `uv run` asks no package index: without one, uv revalidates its
 cached index pages once they are ten minutes old, and the tools would need the network after all.
