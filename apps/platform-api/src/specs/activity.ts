@@ -5,11 +5,17 @@
  * 2. hands the same event to PLT-10's `AuditSink` (the audit log, the action from the catalogue, `details` = the
  *    activity row's `data`), so a change, its activity row and its audit row commit or roll back together.
  * Event data are ids, codes and counts (the catalogue's schema for the verb); never a name, title or document text.
+ * The project's feed (`specs.activity.list`, newest first) reads the rows back.
  */
 import type { OrgTx } from '@nexgile/db'
+import type { SPECS_ROUTES } from '@nexgile/platform-client'
 import type { AuditAction, AuditDetailsOf } from '../audit/catalogue.ts'
 import type { AuditActorType, AuditSink } from '../audit/sink.ts'
+import { orgScope } from '../authz/authorize.ts'
+import type { Handlers } from '../http/bind-routes.ts'
+import { ApiError } from '../http/errors.ts'
 import type { SpecsActor } from './authz.ts'
+import { projectResource, READS } from './http.ts'
 
 /** Every specs verb is an audit action of the catalogue (src/audit/catalogue.ts). */
 export type SpecsVerb = Extract<AuditAction, `specs.${string}`>
@@ -121,5 +127,64 @@ export async function recordSpecsEvent<V extends SpecsVerb>(tx: OrgTx, audit: Au
     actorUserId,
     data,
     at: row.at,
+  }
+}
+
+// ---- the project's activity feed (GET …/spec-projects/:projectId/activity) ----
+
+const badCursor = () => new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
+
+export const encodeActivityCursor = (id: string) => Buffer.from(`a.${id}`, 'utf8').toString('base64url')
+
+export function decodeActivityCursor(cursor: string | undefined): string | null {
+  if (cursor === undefined) return null
+  const text = /^[A-Za-z0-9_-]{1,40}$/.test(cursor) ? Buffer.from(cursor, 'base64url').toString('utf8') : ''
+  const m = /^a\.([1-9][0-9]{0,18})$/.exec(text)
+  if (!m) throw badCursor()
+  return m[1] as string
+}
+
+/** The project's activity, newest first (by id, the order the rows were written). */
+export async function listActivity(tx: OrgTx, projectId: string, page: { limit: number; cursor?: string }): Promise<{ items: ActivityEntry[]; nextCursor: string | null }> {
+  const before = decodeActivityCursor(page.cursor)
+  const rows = await tx.named('specs.activity.list')<ActivityEntry>`
+    select id::text as id, verb, object_type as "objectType", object_id as "objectId", source, source_ref as "sourceRef",
+           chain_depth as "chainDepth", actor_user_id as "actorUserId", data, at
+    from spec_activity
+    where org_id = ${tx.orgId} and project_id = ${projectId} and (${before}::bigint is null or id < ${before}::bigint)
+    order by id desc
+    limit ${page.limit + 1}`
+  const more = rows.length > page.limit
+  const items = rows.slice(0, page.limit)
+  const last = items[items.length - 1]
+  return { items, nextCursor: more && last ? encodeActivityCursor(last.id) : null }
+}
+
+/** The feed route: newest first, for everyone who can view the project. */
+export function activityHandlers(): Pick<Handlers<typeof SPECS_ROUTES>, 'specs.activity.list'> {
+  return {
+    'specs.activity.list': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const page = await listActivity(orgScope(ctx).tx, params.projectId, query)
+        return {
+          items: page.items.map((e) => ({
+            id: e.id,
+            verb: e.verb,
+            objectType: e.objectType,
+            objectId: e.objectId,
+            source: e.source,
+            sourceRef: e.sourceRef,
+            chainDepth: e.chainDepth,
+            actorUserId: e.actorUserId,
+            data: e.data,
+            at: e.at.toISOString(),
+          })),
+          nextCursor: page.nextCursor,
+        }
+      },
+    },
   }
 }

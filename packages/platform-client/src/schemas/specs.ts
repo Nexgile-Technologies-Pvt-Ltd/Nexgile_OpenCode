@@ -1,0 +1,543 @@
+/**
+ * Spec projects, their members and connected repositories, specs, documents and activity (SPC-01 step 4).
+ *
+ * GET    /api/v1/orgs/:orgId/spec-projects                                  specs.projects.list         org.read (projects the caller can view)
+ * POST   /api/v1/orgs/:orgId/spec-projects                                  specs.projects.create       specs.project.create
+ * GET    /api/v1/orgs/:orgId/spec-projects/by-key/:key                      specs.projects.getByKey     specs.project.view
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId                       specs.projects.get          specs.project.view
+ * PATCH  /api/v1/orgs/:orgId/spec-projects/:projectId                       specs.projects.update       specs.project.manage
+ * DELETE /api/v1/orgs/:orgId/spec-projects/:projectId                       specs.projects.delete       specs.project.delete (202, archived)
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/members               specs.members.list          specs.project.view
+ * PUT    /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId       specs.members.put           specs.members.manage
+ * DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId       specs.members.remove        specs.members.manage
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/repositories          specs.repositories.list     specs.project.view
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/repositories          specs.repositories.connect  specs.repositories.manage
+ * DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId  specs.repositories.disconnect
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/specs                 specs.specs.list            specs.document.read
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/specs                 specs.specs.create          specs.spec.create
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/specs/by-slug/:slug   specs.specs.getBySlug       specs.document.read
+ * GET    /api/v1/orgs/:orgId/specs/:specId                                  specs.specs.get             specs.document.read
+ * PATCH  /api/v1/orgs/:orgId/specs/:specId                                  specs.specs.update          specs.document.edit
+ * DELETE /api/v1/orgs/:orgId/specs/:specId                                  specs.specs.delete          specs.spec.delete (restorable 30 days)
+ * POST   /api/v1/orgs/:orgId/specs/:specId/restore                          specs.specs.restore         specs.spec.delete
+ * GET    /api/v1/orgs/:orgId/documents/:documentId                          specs.document.get          specs.document.read
+ * GET    /api/v1/orgs/:orgId/documents/:documentId/markdown                 specs.document.markdown     specs.document.read (text/markdown, ETag)
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/activity              specs.activity.list         specs.project.view
+ *
+ * A project the caller cannot see, or one of another organisation, answers 404 like one that does not exist. Names,
+ * titles and descriptions are plain text (trimmed, no control characters; descriptions may hold line breaks and
+ * tabs). Later SPC issues add their routes in their own `schemas/specs-<area>.ts` file.
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Id, Page, PageQuery, Timestamp } from './common.ts'
+
+/** Project roles, highest first (the permission matrix is in apps/platform-api/src/specs/authz.ts and docs/specs/roles.md). */
+export const SPECS_ROLES = ['owner', 'admin', 'editor', 'commenter', 'viewer'] as const
+export type SpecsRole = (typeof SPECS_ROLES)[number]
+export const SpecsRoleSchema = z.enum(SPECS_ROLES)
+
+/** What a project role may do (`allowed` in a project's answer). */
+export const SPECS_ACTIONS = [
+  'project.view',
+  'project.manage',
+  'project.delete',
+  'members.manage',
+  'repositories.manage',
+  'spec.create',
+  'spec.delete',
+  'document.read',
+  'document.edit',
+  'document.suggest',
+  'document.comment',
+  'suggestion.decide',
+  'comment.moderate',
+  'phase.approve',
+  'phase.reopen',
+  'version.name',
+  'version.restore',
+  'workItem.write',
+  'workItem.delete',
+  'repo.export',
+  'repo.import',
+] as const
+export type SpecsAction = (typeof SPECS_ACTIONS)[number]
+export const SpecsActionSchema = z.enum(SPECS_ACTIONS)
+
+export const SPEC_PROJECT_VISIBILITIES = ['private', 'organisation'] as const
+export const SpecProjectVisibilitySchema = z.enum(SPEC_PROJECT_VISIBILITIES)
+
+/** A project key as the server stores it; a request may send any text, which the server refuses with 422 `invalid_key`. */
+export const SPEC_PROJECT_KEY_PATTERN = /^[A-Z][A-Z0-9]{1,5}$/
+
+/** Kept in step with `@nexgile/spec-model` (this package imports only zod). */
+export const SpecTypeSchema = z.enum(['feature', 'bugfix'])
+export const SpecFlowSchema = z.enum(['requirements-first', 'design-first', 'bugfix', 'quick'])
+export const SpecDesignLevelSchema = z.enum(['high-level', 'low-level'])
+/** The documents of a spec, and the project-level documents of later issues. */
+export const SpecDocumentKindSchema = z.enum(['requirements', 'bugfix', 'design', 'tasks', 'product', 'steering', 'system_design'])
+export const SpecDocumentLockSchema = z.enum(['none', 'approved'])
+export const SPEC_ACTIVITY_SOURCES = ['person', 'agent', 'automation', 'mcp', 'api', 'github', 'system'] as const
+export const SpecActivitySourceSchema = z.enum(SPEC_ACTIVITY_SOURCES)
+
+/** Largest Markdown of one document, in UTF-8 bytes (SPECS_MAX_DOCUMENT_BYTES may lower it). */
+export const SPEC_DOCUMENT_MAX_BYTES = 524_288
+
+/** Text on one line: no control characters (names, titles). */
+const ONE_LINE = /^[^\p{Cc}]*$/u
+/** Text that may hold line breaks and tabs, but no other control characters (descriptions). */
+const MULTI_LINE = /^(?:[^\p{Cc}]|[\t\n\r])*$/u
+
+const nameText = (max: number) =>
+  z.string().trim().min(1).max(max).regex(ONE_LINE, { message: 'must not contain control characters' })
+const descriptionText = (max: number) => z.string().max(max).regex(MULTI_LINE, { message: 'must not contain control characters other than line breaks and tabs' })
+
+/**
+ * A folder of a connected repository: a relative POSIX path of at most 200 characters, with no leading `/`, no
+ * backslash, no empty segment and no `.`, `..` or `.git` segment.
+ */
+export const SpecRepositoryRoot = z
+  .string()
+  .min(1)
+  .max(200)
+  .regex(/^(?!.*(?:^|\/)\.{1,2}(?:\/|$))(?!.*(?:^|\/)\.git(?:\/|$))[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/i, {
+    message: 'must be a relative path without "..", "." or ".git" segments',
+  })
+
+// ---- projects ----
+
+export const SpecProject = z.strictObject({
+  id: Id,
+  key: z.string().max(6),
+  name: z.string().max(120),
+  description: z.string().max(2000).nullable(),
+  visibility: SpecProjectVisibilitySchema,
+  createdBy: Id.nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+})
+
+/** A project in the list, with the caller's effective role on it. */
+export const SpecProjectListItem = SpecProject.extend({ myRole: SpecsRoleSchema })
+
+/** A project with the caller's effective role and what it allows. */
+export const SpecProjectDetail = SpecProject.extend({
+  myRole: SpecsRoleSchema,
+  allowed: z.array(SpecsActionSchema).max(SPECS_ACTIONS.length),
+})
+
+export const SpecProjectsPage = Page(SpecProjectListItem)
+
+export const CreateSpecProjectBody = z.strictObject({
+  name: nameText(120),
+  /** 2 to 6 capital letters and digits, starting with a letter (`NEX`); anything else answers 422 `invalid_key`. */
+  key: z.string().max(32),
+  description: descriptionText(2000).nullable().optional(),
+  visibility: SpecProjectVisibilitySchema,
+})
+
+export const UpdateSpecProjectBody = z.strictObject({
+  name: nameText(120).optional(),
+  /** null clears it. */
+  description: descriptionText(2000).nullable().optional(),
+  visibility: SpecProjectVisibilitySchema.optional(),
+  /** Refused with 409 `key_locked` once a work item of the project exists. */
+  key: z.string().max(32).optional(),
+})
+
+export const SpecProjectArchived = z.strictObject({
+  id: Id,
+  archivedAt: Timestamp,
+  /** When the project and everything in it is deleted for good. */
+  purgeAfter: Timestamp,
+})
+
+// ---- members ----
+
+export const SpecProjectMember = z.strictObject({
+  userId: Id,
+  displayName: z.string().max(200).nullable(),
+  role: SpecsRoleSchema,
+  addedBy: Id.nullable(),
+  addedAt: Timestamp,
+  updatedAt: Timestamp,
+})
+
+export const SpecProjectMembersPage = Page(SpecProjectMember)
+
+export const PutSpecProjectMemberBody = z.strictObject({ role: SpecsRoleSchema })
+
+// ---- connected repositories ----
+
+export const SpecProjectRepository = z.strictObject({
+  /** The connection's id (what a spec's `repositoryId` names). */
+  id: Id,
+  /** The organisation's repository (`repositories.list`, PLT-05). */
+  gitRepositoryId: Id,
+  fullName: z.string().max(512),
+  defaultBranch: z.string().max(255).nullable(),
+  /** True once the repository left its GitHub installation (the connection stays until someone disconnects it). */
+  removed: z.boolean(),
+  specsRoot: z.string().max(200),
+  steeringRoot: z.string().max(200),
+  workspaceId: Id.nullable(),
+  connectedBy: Id.nullable(),
+  connectedAt: Timestamp,
+})
+
+export const SpecProjectRepositoriesPage = Page(SpecProjectRepository)
+
+export const ConnectSpecRepositoryBody = z.strictObject({
+  gitRepositoryId: Id,
+  /** `.nexgile/specs` when left out. */
+  specsRoot: SpecRepositoryRoot.optional(),
+  /** `.nexgile/steering` when left out. */
+  steeringRoot: SpecRepositoryRoot.optional(),
+})
+
+// ---- specs ----
+
+const PhaseApproval = z.strictObject({ approvedAt: Timestamp })
+
+/** A spec's workflow (the desktop app's `workflow.json` without its chat session). */
+export const SpecWorkflow = z.strictObject({
+  version: z.literal(1),
+  flow: SpecFlowSchema,
+  designLevel: SpecDesignLevelSchema.optional(),
+  approvals: z.strictObject({
+    requirements: PhaseApproval.optional(),
+    bugfix: PhaseApproval.optional(),
+    design: PhaseApproval.optional(),
+    tasks: PhaseApproval.optional(),
+  }),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+})
+
+export const SpecDocumentSummary = z.strictObject({
+  id: Id,
+  kind: SpecDocumentKindSchema,
+  title: z.string().max(200),
+  revision: z.number().int().min(1),
+  sizeBytes: z.number().int().min(0),
+  updatedAt: Timestamp,
+})
+
+/** A spec with its documents (without their text: `specs.document.get` and `specs.document.markdown` read it). */
+export const Spec = z.strictObject({
+  id: Id,
+  projectId: Id,
+  /** The folder name in a repository; it never changes. */
+  slug: z.string().max(64),
+  title: z.string().max(200),
+  type: SpecTypeSchema,
+  workflow: SpecWorkflow,
+  /** The connected repository (`SpecProjectRepository.id`) the spec belongs to, if any. */
+  repositoryId: Id.nullable(),
+  documents: z.array(SpecDocumentSummary).max(10),
+  createdBy: Id.nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+})
+
+export const SpecsPage = Page(Spec)
+
+export const CreateSpecBody = z.strictObject({
+  /** What a person typed; the slug is made from it as the desktop app does, the title is the trimmed name. */
+  name: nameText(400),
+  type: SpecTypeSchema,
+  /** Ignored for a bugfix spec, which always gets `bugfix`. */
+  flow: SpecFlowSchema.optional(),
+  designLevel: SpecDesignLevelSchema.optional(),
+  /** Written into the starter documents. */
+  description: descriptionText(10_000).optional(),
+  repositoryId: Id.nullable().optional(),
+})
+
+export const UpdateSpecBody = z.strictObject({
+  /** Renaming the slug is not possible (it is the repository folder). */
+  title: nameText(400).optional(),
+})
+
+// ---- documents ----
+
+export const SpecDocument = z.strictObject({
+  id: Id,
+  projectId: Id,
+  /** null for a project-level document (product, steering, system design). */
+  specId: Id.nullable(),
+  kind: SpecDocumentKindSchema,
+  /** The name of a project-level document; null for a spec's document. */
+  name: z.string().max(64).nullable(),
+  title: z.string().max(200),
+  markdown: z.string().max(SPEC_DOCUMENT_MAX_BYTES),
+  markdownSha256: z.string().regex(/^[0-9a-f]{64}$/).max(64),
+  sizeBytes: z.number().int().min(0),
+  revision: z.number().int().min(1),
+  lock: SpecDocumentLockSchema,
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+})
+
+/** The Markdown route's media type, and the Content-Type it answers with. */
+export const SPEC_MARKDOWN_MEDIA_TYPE = 'text/markdown'
+export const SPEC_MARKDOWN_CONTENT_TYPE = 'text/markdown; charset=utf-8'
+
+// ---- activity ----
+
+export const SpecActivityEntry = z.strictObject({
+  /** Increasing; the event stream of SPC-02 resumes from it. */
+  id: z.string().regex(/^[1-9][0-9]{0,18}$/).max(19),
+  /** The full event name, such as `specs.spec.created` (docs/cloud/audit-log.md). */
+  verb: z.string().max(100),
+  objectType: z.string().max(63),
+  objectId: z.string().max(200),
+  source: SpecActivitySourceSchema,
+  sourceRef: z.string().max(200).nullable(),
+  chainDepth: z.number().int().min(0).max(100),
+  actorUserId: Id.nullable(),
+  /** Ids, codes and counts (the event's details); never names or document text. */
+  data: z.record(z.string().max(100), z.unknown()),
+  at: Timestamp,
+})
+
+export const SpecActivityPage = Page(SpecActivityEntry)
+
+export type SpecProject = z.infer<typeof SpecProject>
+export type SpecProjectListItem = z.infer<typeof SpecProjectListItem>
+export type SpecProjectDetail = z.infer<typeof SpecProjectDetail>
+export type SpecProjectMember = z.infer<typeof SpecProjectMember>
+export type SpecProjectRepository = z.infer<typeof SpecProjectRepository>
+export type Spec = z.infer<typeof Spec>
+export type SpecDocumentSummary = z.infer<typeof SpecDocumentSummary>
+export type SpecDocument = z.infer<typeof SpecDocument>
+export type SpecActivityEntry = z.infer<typeof SpecActivityEntry>
+export type CreateSpecProjectRequest = z.input<typeof CreateSpecProjectBody>
+export type CreateSpecRequest = z.input<typeof CreateSpecBody>
+
+const OrgParams = z.strictObject({ orgId: Id })
+const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
+const SpecParams = z.strictObject({ orgId: Id, specId: Id })
+const DocumentParams = z.strictObject({ orgId: Id, documentId: Id })
+
+export const SPECS_ROUTES = {
+  'specs.projects.list': defineRoute({
+    id: 'specs.projects.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects',
+    params: OrgParams,
+    query: PageQuery,
+    response: SpecProjectsPage,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.projects.create': defineRoute({
+    id: 'specs.projects.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects',
+    params: OrgParams,
+    body: CreateSpecProjectBody,
+    response: SpecProjectDetail,
+    status: 201,
+    idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.projects.getByKey': defineRoute({
+    id: 'specs.projects.getByKey',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/by-key/:key',
+    params: z.strictObject({ orgId: Id, key: z.string().min(1).max(32) }),
+    response: SpecProjectDetail,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.projects.get': defineRoute({
+    id: 'specs.projects.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId',
+    params: ProjectParams,
+    response: SpecProjectDetail,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.projects.update': defineRoute({
+    id: 'specs.projects.update',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId',
+    params: ProjectParams,
+    body: UpdateSpecProjectBody,
+    response: SpecProjectDetail,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.projects.delete': defineRoute({
+    id: 'specs.projects.delete',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId',
+    params: ProjectParams,
+    response: SpecProjectArchived,
+    status: 202,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.members.list': defineRoute({
+    id: 'specs.members.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/members',
+    params: ProjectParams,
+    query: PageQuery,
+    response: SpecProjectMembersPage,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.members.put': defineRoute({
+    id: 'specs.members.put',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId',
+    params: z.strictObject({ orgId: Id, projectId: Id, userId: Id }),
+    body: PutSpecProjectMemberBody,
+    response: SpecProjectMember,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.members.remove': defineRoute({
+    id: 'specs.members.remove',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId',
+    params: z.strictObject({ orgId: Id, projectId: Id, userId: Id }),
+    response: z.undefined(),
+    status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.repositories.list': defineRoute({
+    id: 'specs.repositories.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/repositories',
+    params: ProjectParams,
+    query: PageQuery,
+    response: SpecProjectRepositoriesPage,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.repositories.connect': defineRoute({
+    id: 'specs.repositories.connect',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/repositories',
+    params: ProjectParams,
+    body: ConnectSpecRepositoryBody,
+    response: SpecProjectRepository,
+    status: 201,
+    idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.repositories.disconnect': defineRoute({
+    id: 'specs.repositories.disconnect',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId',
+    params: z.strictObject({ orgId: Id, projectId: Id, repositoryId: Id }),
+    response: z.undefined(),
+    status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.specs.list': defineRoute({
+    id: 'specs.specs.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/specs',
+    params: ProjectParams,
+    query: PageQuery,
+    response: SpecsPage,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.specs.create': defineRoute({
+    id: 'specs.specs.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/specs',
+    params: ProjectParams,
+    body: CreateSpecBody,
+    response: Spec,
+    status: 201,
+    idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.specs.getBySlug': defineRoute({
+    id: 'specs.specs.getBySlug',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/specs/by-slug/:slug',
+    params: z.strictObject({ orgId: Id, projectId: Id, slug: z.string().min(1).max(64) }),
+    response: Spec,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.specs.get': defineRoute({
+    id: 'specs.specs.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/specs/:specId',
+    params: SpecParams,
+    response: Spec,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.specs.update': defineRoute({
+    id: 'specs.specs.update',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/specs/:specId',
+    params: SpecParams,
+    body: UpdateSpecBody,
+    response: Spec,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.specs.delete': defineRoute({
+    id: 'specs.specs.delete',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/specs/:specId',
+    params: SpecParams,
+    response: z.undefined(),
+    status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.specs.restore': defineRoute({
+    id: 'specs.specs.restore',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/specs/:specId/restore',
+    params: SpecParams,
+    response: Spec,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.document.get': defineRoute({
+    id: 'specs.document.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/documents/:documentId',
+    params: DocumentParams,
+    response: SpecDocument,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.document.markdown': defineRoute({
+    id: 'specs.document.markdown',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/markdown',
+    params: DocumentParams,
+    response: { kind: 'stream', contentTypes: [SPEC_MARKDOWN_MEDIA_TYPE] },
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.activity.list': defineRoute({
+    id: 'specs.activity.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/activity',
+    params: ProjectParams,
+    query: PageQuery,
+    response: SpecActivityPage,
+    auth: 'session',
+    scope: 'org',
+  }),
+} as const

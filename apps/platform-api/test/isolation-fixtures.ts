@@ -16,6 +16,7 @@
 import { createHash } from 'node:crypto'
 import type { RouteId } from '@nexgile/platform-client'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
+import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
 
@@ -133,6 +134,67 @@ async function aAccess(ctx: TwoOrgContext, workspaceId: string, userId: string, 
   await ctx.world.t.admin`
     insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at)
     values (${workspaceId}, ${ctx.orgA.id}, ${userId}, ${role}, ${ctx.members.A.owner.userId}, ${new Date(ctx.world.clock.now)})`
+}
+
+/** Project keys of this run: `I`, two random letters, then a counter (unique across the suite's fixtures). */
+const KEY_PREFIX = `I${Math.random().toString(36).slice(2, 4).toUpperCase().replace(/[^A-Z]/g, 'Q')}`
+const nextKey = () => `${KEY_PREFIX}${(++n % 46_656).toString(36).toUpperCase().padStart(3, '0')}`
+
+interface ASpecProject {
+  projectId: string
+  key: string
+  name: string
+  specId: string
+  slug: string
+  documentIds: string[]
+  /** The connected repository (its connection id) and the organisation's repository it names. */
+  connectionId: string | null
+  repoId: string | null
+  ids: string[]
+}
+
+/**
+ * A spec project of A (SPC-01) made through the specs service, as the routes make it: visible to the whole
+ * organisation and owned by A's owner, with a feature spec (its three documents), and, when asked, a connected
+ * repository and A's viewer as a commenter. A's admin acts as the project's admin and A's editor and viewer as
+ * viewers, so the role matrix sees their refusals (403). The fixture context has no project limit (the suite makes
+ * hundreds of projects in A).
+ */
+async function aSpecProject(ctx: TwoOrgContext, opts: { repository?: boolean; member?: boolean } = {}): Promise<ASpecProject> {
+  const owner = ctx.members.A.owner.userId
+  const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 1_000_000 }, now: () => ctx.world.clock.now }
+  const actor = { userId: owner, source: 'person' as const }
+  const key = nextKey()
+  const name = `A secret project ${key}`
+  const inst = opts.repository ? await aInstallation(ctx) : null
+  return ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    async (tx) => {
+      const project = await createProject(tx, sctx, actor, { name, key, description: 'Only for A', visibility: 'organisation' })
+      const { spec, documents } = await createSpec(tx, sctx, actor, project.id, { name: `A secret spec ${key}`, type: 'feature', description: 'A secret' })
+      const connection = inst ? await connectRepository(tx, sctx, actor, project.id, { gitRepositoryId: inst.repoId }) : null
+      if (opts.member) await putMember(tx, sctx, actor, project.id, ctx.members.A.viewer.userId, 'commenter')
+      const documentIds = documents.map((d) => d.id)
+      const ids = [project.id, name, spec.id, spec.slug, spec.title, ...documentIds, ...documents.map((d) => d.markdownSha256)]
+      if (connection && inst) ids.push(connection.id, inst.repoId, inst.fullName)
+      return { projectId: project.id, key, name, specId: spec.id, slug: spec.slug, documentIds, connectionId: connection?.id ?? null, repoId: inst?.repoId ?? null, ids }
+    },
+    { userId: owner },
+  )
+}
+
+/** The same request with B's organisation (the mixed-ids pass): A's project, spec or document ids under B. */
+const underB = (ctx: TwoOrgContext, req: { params: Record<string, string>; query?: Record<string, string>; body?: unknown }) => ({ ...req, params: { ...req.params, orgId: ctx.orgB.id } })
+
+/** A fixture of a route that names A's project (or its spec or document) in its path. */
+function specFixture(make: (p: ASpecProject, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, opts: { repository?: boolean; member?: boolean } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx, opts)
+      const input = make(p, ctx)
+      return { input, ids: p.ids, mixed: underB(ctx, input) }
+    },
+  }
 }
 
 const A = (ctx: TwoOrgContext) => ctx.orgA.id
@@ -402,4 +464,43 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body } }
     },
   },
+
+  // SPC-01. Every route names a project, spec or document of A (made by aSpecProject); the list and create routes
+  // name only A's organisation.
+  'specs.projects.list': {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      return { input: { params: { orgId: A(ctx) }, query: { limit: '100' } }, ids: p.ids }
+    },
+  },
+  'specs.projects.create': {
+    setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { name: 'Taken over by B', key: nextKey(), visibility: 'organisation' } }, ids: [] }),
+  },
+  'specs.projects.getByKey': specFixture((p, ctx) => ({ params: { orgId: A(ctx), key: p.key } })),
+  'specs.projects.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.projects.update': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { name: 'Renamed by B', visibility: 'private' } })),
+  'specs.projects.delete': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.members.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '100' } }), { member: true }),
+  'specs.members.put': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, userId: ctx.members.A.viewer.userId }, body: { role: 'owner' } }), { member: true }),
+  'specs.members.remove': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, userId: ctx.members.A.viewer.userId } }), { member: true }),
+  'specs.repositories.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '100' } }), { repository: true }),
+  'specs.repositories.connect': {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const inst = await aInstallation(ctx)
+      const input = { params: { orgId: A(ctx), projectId: p.projectId }, body: { gitRepositoryId: inst.repoId } }
+      return { input, ids: [...p.ids, inst.repoId, inst.fullName], mixed: underB(ctx, input) }
+    },
+  },
+  'specs.repositories.disconnect': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string } }), { repository: true }),
+  'specs.specs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '100' } })),
+  'specs.specs.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { name: `B was here ${p.key}`, type: 'bugfix' } })),
+  'specs.specs.getBySlug': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, slug: p.slug } })),
+  'specs.specs.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
+  'specs.specs.update': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId }, body: { title: 'Retitled by B' } })),
+  'specs.specs.delete': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
+  'specs.specs.restore': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
+  'specs.document.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string } })),
+  'specs.document.markdown': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string } })),
+  'specs.activity.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '100' } })),
 }

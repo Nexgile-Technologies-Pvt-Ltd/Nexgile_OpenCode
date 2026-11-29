@@ -12,6 +12,7 @@ import { identityHandlers } from './modules/identity/handlers.ts'
 import { keyHandlers } from './modules/keys/handlers.ts'
 import { orgHandlers } from './modules/orgs/handlers.ts'
 import { workspaceHandlers } from './modules/runners/handlers.ts'
+import { specsHandlers } from './specs/index.ts'
 
 export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
   return {
@@ -22,5 +23,6 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...auditHandlers(deps),
     ...gitHandlers(deps),
     ...workspaceHandlers(deps),
+    ...specsHandlers(deps),
   }
 }

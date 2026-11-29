@@ -8,7 +8,7 @@
  *
  * Later issues add their own sections here and document them in docs/cloud/platform-api.md:
  * `GITHUB_*` (PLT-05), `RUNNER_*` with `PLATFORM_DEFAULT_MAX_WORKSPACES`, `PLATFORM_DEFAULT_MAX_RUNNING` and
- * `WORKSPACE_VOLUME_RETENTION_DAYS` (PLT-07), `OBJECT_STORAGE_*` (PLT-17).
+ * `WORKSPACE_VOLUME_RETENTION_DAYS` (PLT-07), `OBJECT_STORAGE_*` (PLT-17), `SPECS_MAX_*` (SPC-01).
  * The database section (`DATABASE_*`, `PLATFORM_RATE_LIMIT_STORE`, `PLATFORM_JOBS_*`) is PLT-02's; the sign-in
  * section (`PLATFORM_OIDC_*`, `PLATFORM_SESSION_*`, `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS`) is PLT-03's; the keys
  * section (`PLATFORM_KEY_PROVIDER`, `PLATFORM_MASTER_KEY*`, `PLATFORM_ALLOW_LOCAL_KEYS`, `PLATFORM_DEK_CACHE_SECONDS`)
@@ -108,6 +108,8 @@ export interface PlatformConfig {
   platformSecrets: Readonly<Record<PlatformSecretName, string | null>>
   /** Workspaces and their runners (PLT-07): the provider, the runner image, timings and the default limits. */
   runners: RunnersConfig
+  /** The limits of the specs module (SPC-01 step 6); PLT-11 may lower them per plan. */
+  specs: SpecsConfig
 }
 
 /**
@@ -260,6 +262,22 @@ export const MIN_WEBHOOK_SECRET_LENGTH = 32
 
 /** The message of a missing master key (PLT-09 step 1); there is no built-in development key. */
 export const MASTER_KEY_REQUIRED = 'PLATFORM_MASTER_KEY is required (base64 of 32 bytes; see docs/cloud/secrets-and-keys.md)'
+
+/** Limits of spec projects (SPC-01 step 6). Over one: 422 `limit_reached` naming it. */
+export interface SpecsConfig {
+  /** SPECS_MAX_PROJECTS_PER_ORG: live (not archived) projects of an organisation; default 200. */
+  maxProjectsPerOrg: number
+  /** SPECS_MAX_MEMBERS_PER_PROJECT: default 500. */
+  maxMembersPerProject: number
+  /** SPECS_MAX_SPECS_PER_PROJECT: live (not deleted) specs of a project; default 500. */
+  maxSpecsPerProject: number
+  /** SPECS_MAX_DOCUMENTS_PER_PROJECT: default 1000. */
+  maxDocumentsPerProject: number
+  /** SPECS_MAX_DOCUMENT_BYTES: the Markdown of one document in UTF-8 bytes, at most 524288 (the database's check); default 524288. */
+  maxDocumentBytes: number
+  /** SPECS_MAX_TITLE_CHARS: spec titles, at most 200 (the database's check); default 200. */
+  maxTitleChars: number
+}
 
 /** Organisation limits (PLT-04). */
 export interface OrgsConfig {
@@ -431,6 +449,12 @@ const EnvSchema = z.object({
   PLATFORM_DEFAULT_MAX_WORKSPACES: int(1, 100_000).default(20),
   PLATFORM_DEFAULT_MAX_RUNNING: int(1, 100_000).default(3),
   WORKSPACE_VOLUME_RETENTION_DAYS: int(0, 3650).default(7),
+  SPECS_MAX_PROJECTS_PER_ORG: int(1, 100_000).default(200),
+  SPECS_MAX_MEMBERS_PER_PROJECT: int(1, 100_000).default(500),
+  SPECS_MAX_SPECS_PER_PROJECT: int(1, 100_000).default(500),
+  SPECS_MAX_DOCUMENTS_PER_PROJECT: int(1, 1_000_000).default(1000),
+  SPECS_MAX_DOCUMENT_BYTES: int(1024, 524_288).default(524_288),
+  SPECS_MAX_TITLE_CHARS: int(1, 200).default(200),
   RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
   RUNNER_EGRESS_PRIVATE_ALLOW: z.string().max(2048).optional(),
   RUNNER_DOCKER_NETWORK: z.string().max(200).default('nexgile-runners'),
@@ -910,6 +934,14 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     github,
     platformSecrets: Object.freeze(Object.fromEntries(PLATFORM_SECRET_NAMES.map((name) => [name, e[name] ?? null])) as Record<PlatformSecretName, string | null>),
     runners,
+    specs: {
+      maxProjectsPerOrg: e.SPECS_MAX_PROJECTS_PER_ORG,
+      maxMembersPerProject: e.SPECS_MAX_MEMBERS_PER_PROJECT,
+      maxSpecsPerProject: e.SPECS_MAX_SPECS_PER_PROJECT,
+      maxDocumentsPerProject: e.SPECS_MAX_DOCUMENTS_PER_PROJECT,
+      maxDocumentBytes: e.SPECS_MAX_DOCUMENT_BYTES,
+      maxTitleChars: e.SPECS_MAX_TITLE_CHARS,
+    },
   }
 }
 
@@ -977,6 +1009,12 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     default_max_workspaces: config.runners.maxWorkspaces,
     default_max_running: config.runners.maxRunning,
     workspace_volume_retention_days: config.runners.volumeRetentionDays,
+    specs_max_projects_per_org: config.specs.maxProjectsPerOrg,
+    specs_max_members_per_project: config.specs.maxMembersPerProject,
+    specs_max_specs_per_project: config.specs.maxSpecsPerProject,
+    specs_max_documents_per_project: config.specs.maxDocumentsPerProject,
+    specs_max_document_bytes: config.specs.maxDocumentBytes,
+    specs_max_title_chars: config.specs.maxTitleChars,
     runner_otlp_endpoint_set: config.runners.otlpEndpoint !== null,
     runner_egress_private_allow: config.runners.egressPrivateAllow,
     ...(config.runners.provider === 'docker'

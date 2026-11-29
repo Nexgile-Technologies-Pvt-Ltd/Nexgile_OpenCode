@@ -238,6 +238,8 @@ export interface HttpMetrics {
   runnerOrphansRemoved: Counter
   /** Runner provider calls that threw, by method (PLT-07). */
   runnerProviderErrors: Counter
+  /** `specs_limit_reached_total{limit}` (SPC-01). */
+  specsLimitReached: Counter
   residentMemory: Gauge
 }
 
@@ -280,6 +282,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     runnerRestarts: registry.counter('runner_restarts_total', 'Crash restarts of runners.'),
     runnerOrphansRemoved: registry.counter('runner_orphans_removed_total', 'Runners removed by the orphan clean-up.'),
     runnerProviderErrors: registry.counter('runner_provider_errors_total', 'Runner provider calls that threw, by method.', ['method']),
+    specsLimitReached: registry.counter('specs_limit_reached_total', 'Specs changes refused with 422 limit_reached, by limit (SPC-01).', ['limit']),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
   }
 }

@@ -3,7 +3,8 @@
  *
  * `authorizeSpecs` is not a second permission path: every decision goes through PLT-04's `decide()` (the route
  * binder's `authorize()`), and the actions of a project come from the `ResourceGrantResolver`s registered here for
- * `spec_project`, `spec` and `spec_document`. A resolver answers the actions of the caller's effective role:
+ * `spec_project` (and `spec_project_key`, the same project named by its key), `spec` and `spec_document`. A resolver
+ * answers the actions of the caller's effective role:
  *
  * - The caller must be a member of the organisation (PLT-04 answers 404 otherwise, before any resolver runs).
  * - The effective role is the higher of the project membership role and what the organisation gives: an
@@ -19,40 +20,15 @@
  * `spec_comment_thread` and `spec_comment` SPC-05, `spec_document_version` SPC-06, `work_item` SPC-10, …).
  */
 import type { OrgTx } from '@nexgile/db'
-import type { OrgRole } from '@nexgile/platform-client'
+import { SPEC_PROJECT_KEY_PATTERN, SPECS_ACTIONS, SPECS_ROLES, type OrgRole, type SpecsAction, type SpecsRole } from '@nexgile/platform-client'
 import type { Action } from '../authz/actions.ts'
 import { decide, defaultResourceGrants, memberIdOf, scopesOf, type ResourceGrantRegistry, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
 import type { Principal } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
 
-/** Project roles, highest first. */
-export const SPECS_ROLES = ['owner', 'admin', 'editor', 'commenter', 'viewer'] as const
-export type SpecsRole = (typeof SPECS_ROLES)[number]
-
-export const SPECS_ACTIONS = [
-  'project.view',
-  'project.manage',
-  'project.delete',
-  'members.manage',
-  'repositories.manage',
-  'spec.create',
-  'spec.delete',
-  'document.read',
-  'document.edit',
-  'document.suggest',
-  'document.comment',
-  'suggestion.decide',
-  'comment.moderate',
-  'phase.approve',
-  'phase.reopen',
-  'version.name',
-  'version.restore',
-  'workItem.write',
-  'workItem.delete',
-  'repo.export',
-  'repo.import',
-] as const
-export type SpecsAction = (typeof SPECS_ACTIONS)[number]
+/** Project roles (highest first) and project actions: the client's lists (packages/platform-client/src/schemas/specs.ts). */
+export { SPECS_ACTIONS, SPECS_ROLES }
+export type { SpecsAction, SpecsRole }
 
 /** The PLT-04 action of a specs action: `specs.<action>`. */
 export type SpecsAuthzAction = `specs.${SpecsAction}`
@@ -142,6 +118,16 @@ export function combineRoles(orgRole: OrgRole | null, projectRole: SpecsRole | n
   return role
 }
 
+/**
+ * The SQL condition "`combineRoles(orgRole, pm.role, p.visibility)` is not null" for project lists, where `p` is
+ * the project row and `pm` the caller's membership row of it (left joined): an organisation owner or admin sees every
+ * project, anyone else the organisation-wide ones and those they are a member of.
+ */
+export function viewableProjectCondition(tx: OrgTx, orgRole: OrgRole) {
+  if (orgRole === 'owner' || orgRole === 'admin') return tx.fragment`true`
+  return tx.fragment`(p.visibility = 'organisation' or pm.role is not null)`
+}
+
 export interface SpecsProjectRef {
   id: string
   orgId: string
@@ -203,12 +189,15 @@ async function resolveActions(tx: OrgTx, principal: Principal, info: SpecsTarget
   return actions
 }
 
-/** A resolver for one object type of the specs module, from a lookup of the object's project (and lock). */
-export function specsResolver(type: string, find: (tx: OrgTx, id: string) => Promise<SpecsTargetInfo | null>): ResourceGrantResolver {
+/**
+ * A resolver for one object type of the specs module, from a lookup of the object's project (and lock). `idPattern`
+ * is what an id of the type looks like (a UUID unless said otherwise); any other id answers null (404) unread.
+ */
+export function specsResolver(type: string, find: (tx: OrgTx, id: string) => Promise<SpecsTargetInfo | null>, idPattern: RegExp = UUID): ResourceGrantResolver {
   return {
     type,
     async resolve(tx, principal, ref: ResourceRef) {
-      if (ref.orgId !== tx.orgId || !UUID.test(ref.id)) return null
+      if (ref.orgId !== tx.orgId || !idPattern.test(ref.id)) return null
       return resolveActions(tx, principal, await find(tx, ref.id))
     },
   }
@@ -232,10 +221,18 @@ export function registerSpecsResolver(
   )
 }
 
-/** The three resolvers of this issue. */
+/** The resolvers of this issue: a project by id or by key (`GET …/spec-projects/by-key/:key`), a spec, a document. */
 export function specsCoreResolvers(): ResourceGrantResolver[] {
   return [
     specsResolver('spec_project', async (_tx, id) => ({ projectId: id })),
+    specsResolver(
+      'spec_project_key',
+      async (tx, key) => {
+        const rows = await tx.named('specs.authz.project_key')<{ id: string }>`select id from spec_projects where org_id = ${tx.orgId} and key = ${key} and archived_at is null`
+        return rows[0] ? { projectId: rows[0].id } : null
+      },
+      SPEC_PROJECT_KEY_PATTERN,
+    ),
     // A soft-deleted spec still resolves (its restore route needs it); the handlers answer 404 for everything else.
     specsResolver('spec', async (tx, id) => {
       const rows = await tx.named('specs.authz.spec')<{ projectId: string }>`select project_id as "projectId" from specs where id = ${id} and org_id = ${tx.orgId}`

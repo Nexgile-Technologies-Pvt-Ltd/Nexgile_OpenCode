@@ -136,6 +136,12 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `RUNNER_DOCKER_PLATFORM_URL` | `http://host.docker.internal:<PLATFORM_INTERNAL_PORT>` | platform-api's internal listener as a runner container reaches it (the runner's `NEXGILE_PLATFORM_URL`; `http://host.docker.internal:4101` in the local stack). On Linux, `host.docker.internal` is the bridge network's gateway, so the internal listener must listen there too (`PLATFORM_INTERNAL_HOST`) |
 | `RUNNER_DOCKER_BOOTSTRAP_DIR` | `.data/runner-bootstrap` | Where the Docker provider writes each runner's bootstrap token file before it starts (created with mode 0700), relative to the folder platform-api runs from (`apps/platform-api/.data/runner-bootstrap`, ignored by git). No comma |
 | `RUNNER_DOCKER_DEV_GH_CA_FILE` | `../../infra/.data/fake-github/tls/cert.pem` | In `development` only: the fake GitHub's public certificate (OPS-01). When the file exists, runners get `NEXGILE_DEV_GH_HOST=host.docker.internal:4112`, `NEXGILE_DEV_GH_CA_FILE` and a read-only mount of it; when it is missing, `runner_dev_gh_ca_missing` is logged once. No comma |
+| `SPECS_MAX_PROJECTS_PER_ORG` | `200` | 1–100000 spec projects per organisation, archived ones excluded (SPC-01); the next create answers 422 `limit_reached` (`details.limit: 'projects_per_org'`) |
+| `SPECS_MAX_MEMBERS_PER_PROJECT` | `500` | 1–100000 explicit members of one spec project (`details.limit: 'members_per_project'`) |
+| `SPECS_MAX_SPECS_PER_PROJECT` | `500` | 1–100000 specs of one project, soft-deleted ones excluded (`details.limit: 'specs_per_project'`; a restore checks it again) |
+| `SPECS_MAX_DOCUMENTS_PER_PROJECT` | `1000` | 1–1000000 documents of one project's live specs (`details.limit: 'documents_per_project'`) |
+| `SPECS_MAX_DOCUMENT_BYTES` | `524288` | 1024–524288 bytes of one document's Markdown (UTF-8; `details.limit: 'document_bytes'`) |
+| `SPECS_MAX_TITLE_CHARS` | `200` | 1–200 characters of a spec title (`details.limit: 'title_chars'`). Each refusal counts in `specs_limit_reached_total{limit}` and logs `specs.limit_reached` |
 
 Secrets can come from files: `PLATFORM_METRICS_TOKEN_FILE`, `PLATFORM_OPERATOR_TOKEN_FILE`, `DATABASE_URL_FILE`,
 `DATABASE_SYSTEM_URL_FILE`, `PLATFORM_OIDC_CLIENT_SECRET_FILE`, `PLATFORM_MASTER_KEY_FILE`,
@@ -147,7 +153,7 @@ line (`event: startup`) prints the configuration without secrets (`metrics_prote
 `kek_provider`, `master_kek_id`, `previous_master_kek_ids`, `allow_local_kek`, `dek_cache_seconds`, `platform_env_set`,
 `github_api_url`, `github_web_url`, `github_app_id`, `github_app_slug`, `github_app_client_id`,
 `github_webhook_rotation`, `runner_provider`, `runner_image`, the runner timings, the workspace limits,
-`runner_otlp_endpoint_set`, `runner_egress_private_allow`, and with the Docker provider `runner_docker_network`,
+`runner_otlp_endpoint_set`, `runner_egress_private_allow`, the `specs_max_*` limits, and with the Docker provider `runner_docker_network`,
 `runner_docker_platform_url` and `runner_docker_bootstrap_dir`).
 
 The six `GITHUB_APP_*` settings come together: with none set, the GitHub routes answer 503 `unavailable`

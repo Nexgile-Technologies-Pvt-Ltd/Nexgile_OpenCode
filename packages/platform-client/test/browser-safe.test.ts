@@ -60,7 +60,8 @@ export function importProblems(root: string): ImportProblem[] {
     const specifiers: string[] = []
     for (const re of [
       /\b(?:import|export)\b[^'";]*?\bfrom\s*['"]([^'"]+)['"]/g,
-      /\bimport\s*['"]([^'"]+)['"]/g,
+      // A side-effect import; not the end of a string such as SPC-01's action 'repo.import'.
+      /(?<![.\w$])import\s*['"]([^'"]+)['"]/g,
       /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
       /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
     ]) {
