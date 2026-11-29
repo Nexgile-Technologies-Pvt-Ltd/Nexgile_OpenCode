@@ -12,7 +12,7 @@
 
 What the repository has on `cc05c931`: `zod` `^4.0.0` is a root dependency (`package.json:188`), resolved to 4.3.5 in `bun.lock`; `hono@4.11.4` is in `bun.lock` only as a dependency of `@modelcontextprotocol/sdk@1.29.0` (and a peer of that package's own dependency `@hono/node-server@1.19.9`); `express@5.2.1` is there for the same reason. `apps/platform-api/src/index.ts` is a scaffold (`export {}`). Bun 1.3.10 serves HTTP and WebSockets with `Bun.serve`; the headless server uses it for its health endpoint (`startHealthHttpServer`, `packages/server-core/src/bootstrap/headless-start.ts:502`), while its RPC transport runs the `ws` package on `node:http` (`packages/server-core/src/transport/server.ts:10-12`), the same server the desktop app starts in its Electron main process (plan §3.2).
 
-PLT-01 (in progress) builds the service on Hono 4.11.4 and `Bun.serve` with Zod 4: WebSocket routes go through `Bun.serve` directly (`registerWebSocketRoute`), not through Hono; one JSON error shape `{ "error": { "code", "message", "requestId", "details"? } }` with the codes in `packages/platform-client/src/errors.ts`; `defineRoute` in `packages/platform-client/src/define.ts`; every object schema is `z.strictObject`.
+PLT-01 (on `main` since `1b24f2bb`) builds the service this way: `hono` 4.11.4 and `zod` 4.3.5 are exact dependencies of `apps/platform-api/package.json`, and `apps/platform-api/src/server.ts` runs the Hono app and the WebSocket routes on `Bun.serve` (WebSocket routes do not go through Hono); one JSON error shape `{ "error": { "code", "message", "requestId", "details"? } }` with the codes in `packages/platform-client/src/errors.ts`; `defineRoute` in `packages/platform-client/src/define.ts`; every object schema is `z.strictObject`.
 
 ## Options
 

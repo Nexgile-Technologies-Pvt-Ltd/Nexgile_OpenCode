@@ -31,7 +31,7 @@ OpenTelemetry and JSON logs for the cloud services; the desktop keeps its existi
 
 | Topic | Convention |
 |---|---|
-| Logs | One JSON object per line on stdout; snake_case fields `ts`, `level`, `service`, `env`, `version`, `msg`, `event`, `trace_id`, `span_id`, `request_id`, `org_id`, `workspace_id`, `runner_id`; no secrets, tokens, prompts, file contents or email addresses (OPS-04 owns the schema, PLT-01's logger writes it, RUN-12's runner logger uses the same field names) |
+| Logs | One JSON object per line on stdout; the snake_case fields of PLT-01's logger (`STANDARD_FIELDS` in `apps/platform-api/src/observability/logger.ts`: `ts`, `level`, `service`, `env`, `version`, `msg`, `event`, `trace_id`, `span_id`, `request_id`, `route`, `method`, `status`, `duration_ms`, `org_id`, `workspace_id`, `user_id`), plus `runner_id` in the runner; no secrets, tokens, prompts, file contents or email addresses (OPS-04 owns the schema; RUN-12's runner logger uses the same names) |
 | Service names | `nexgile-platform-api`, `nexgile-runner` (as in RUN-12 and the runner token audience `nexgile-runner:<workspaceId>`), `nexgile-coediting` |
 | Traces | OTLP/HTTP with W3C `traceparent` from the browser request through platform-api and the gateway to the runner; resource attributes `service.name`, `service.version`, `deployment.environment` |
 | Metrics | Prometheus text on each service's internal listener (PLT-01 `/metrics`, RUN-12), scraped by the collector, plus OTLP sums; durations in seconds with a `_seconds` suffix in Prometheus names and unit `s` in OpenTelemetry; no person, session, thread or repository id as a label |
