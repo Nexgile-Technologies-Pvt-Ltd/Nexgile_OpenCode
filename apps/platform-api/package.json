@@ -7,6 +7,16 @@
   "type": "module",
   "main": "src/index.ts",
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "dev": "bun --watch src/index.ts",
+    "start": "bun src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src/",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@nexgile/platform-client": "workspace:*",
+    "@nexgile/shared": "workspace:*",
+    "hono": "4.11.4",
+    "zod": "4.3.5"
   }
 }

@@ -1,0 +1,101 @@
+/**
+ * Build the platform-api apps with fake dependencies, for tests that run in plain `bun test` (no database, no
+ * network). PLT-02 adds a fake `Db` here. Requests go straight to the Hono apps (`request`), or through a real
+ * listener with `startTestServer`.
+ */
+import { ROUTES, type RouteTable } from '@nexgile/platform-client'
+import { testConfig, type PlatformConfig } from '../../src/config.ts'
+import { createHandlers } from '../../src/handlers.ts'
+import { createInternalApp, createPublicApp, type PlatformApp } from '../../src/http/app.ts'
+import { splitByListener } from '../../src/http/bind-routes.ts'
+import { createDeps, type AppDeps } from '../../src/http/deps.ts'
+import { MemoryRateLimitStore } from '../../src/http/middleware/rate-limit.ts'
+import { createCapturingLogger } from '../../src/observability/logger.ts'
+import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../src/server.ts'
+
+export interface TestAppOptions {
+  config?: Partial<PlatformConfig>
+  /** Route table; ROUTES by default. */
+  routes?: RouteTable
+  /** Handlers by route id; the real handlers of ROUTES by default. */
+  handlers?: Record<string, unknown>
+  /** Handlers added to the real ones (or to `handlers`), built on the app's own dependencies. */
+  extraHandlers?(deps: AppDeps): Record<string, unknown>
+  deps?: Partial<AppDeps>
+}
+
+export interface TestRequestOptions extends RequestInit {
+  /** The socket address the request comes from (default 127.0.0.1). */
+  socketIp?: string
+  listener?: 'public' | 'internal'
+}
+
+export interface TestApp {
+  config: PlatformConfig
+  deps: AppDeps
+  publicApp: PlatformApp
+  internalApp: PlatformApp
+  /** Captured log lines, parsed. */
+  logs(): Record<string, unknown>[]
+  /** Raw captured log lines. */
+  lines: string[]
+  request(path: string, init?: TestRequestOptions): Promise<Response>
+}
+
+export function buildTestApp(options: TestAppOptions = {}): TestApp {
+  const config = testConfig(options.config)
+  const { logger, lines, entries } = createCapturingLogger({ env: config.env, version: config.version })
+  const deps = createDeps(config, logger, {
+    rateLimitStore: new MemoryRateLimitStore({ cleanupIntervalMs: 0 }),
+    ...options.deps,
+  })
+  const routes = options.routes ?? ROUTES
+  const handlers = {
+    ...(options.handlers ?? (createHandlers(deps) as Record<string, unknown>)),
+    ...options.extraHandlers?.(deps),
+  } as Record<string, unknown>
+  const split = splitByListener(routes)
+  const pick = (table: RouteTable) => Object.fromEntries(Object.keys(table).filter((id) => id in handlers).map((id) => [id, handlers[id]]))
+  const extra = Object.keys(handlers).filter((id) => !(id in routes))
+  // Handlers for routes that are not in the table still reach the binder, which refuses them.
+  const publicHandlers = { ...pick(split.public), ...Object.fromEntries(extra.map((id) => [id, handlers[id]])) }
+  const publicApp = createPublicApp(deps, split.public, publicHandlers)
+  const internalApp = createInternalApp(deps, split.internal, pick(split.internal))
+  return {
+    config,
+    deps,
+    publicApp,
+    internalApp,
+    logs: entries,
+    lines,
+    request(path, init = {}) {
+      const { socketIp = '127.0.0.1', listener = 'public', ...rest } = init
+      const base = listener === 'public' ? 'http://localhost:8080' : 'http://localhost:8081'
+      const app = listener === 'public' ? publicApp.app : internalApp.app
+      return Promise.resolve(app.fetch(new Request(`${base}${path}`, rest), { socketIp }))
+    },
+  }
+}
+
+export interface TestServer extends TestApp {
+  servers: RunningServers
+  publicUrl: string
+  internalUrl: string
+  webSockets: WebSocketRouteRegistry
+  stop(): void
+}
+
+/** Build the apps and serve them on real listeners on port 0. */
+export function startTestServer(options: TestAppOptions & { webSockets?: WebSocketRouteRegistry } = {}): TestServer {
+  const app = buildTestApp({ ...options, config: { port: 0, internalPort: 0, ...options.config } })
+  const webSockets = options.webSockets ?? new WebSocketRouteRegistry()
+  const servers = startServers({ deps: app.deps, publicApp: app.publicApp, internalApp: app.internalApp, webSockets })
+  return {
+    ...app,
+    servers,
+    webSockets,
+    publicUrl: `http://127.0.0.1:${servers.public.port}`,
+    internalUrl: `http://127.0.0.1:${servers.internal?.port}`,
+    stop: () => servers.forceClose(),
+  }
+}

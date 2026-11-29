@@ -1,0 +1,226 @@
+/**
+ * Counters, gauges and histograms with Prometheus text output (exposition format 0.0.4), served on the internal
+ * listener only. Labels hold route ids, methods and status codes, never raw paths, ids or client addresses.
+ */
+
+type Labels = Record<string, string>
+
+function escapeLabelValue(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/"/g, '\\"')
+}
+
+function escapeHelp(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/\n/g, '\\n')
+}
+
+function formatLabels(labelNames: readonly string[], values: readonly string[], extra?: [string, string]): string {
+  const parts = labelNames.map((name, i) => `${name}="${escapeLabelValue(values[i] ?? '')}"`)
+  if (extra) parts.push(`${extra[0]}="${escapeLabelValue(extra[1])}"`)
+  return parts.length > 0 ? `{${parts.join(',')}}` : ''
+}
+
+function formatNumber(value: number): string {
+  if (Number.isNaN(value)) return 'NaN'
+  if (value === Infinity) return '+Inf'
+  if (value === -Infinity) return '-Inf'
+  return String(value)
+}
+
+const METRIC_NAME = /^[a-zA-Z_:][a-zA-Z0-9_:]*$/
+const LABEL_NAME = /^[a-zA-Z_][a-zA-Z0-9_]*$/
+
+/** Most label combinations one metric keeps; beyond this new combinations are folded into one `overflow` series. */
+const MAX_SERIES = 10_000
+
+interface Metric {
+  readonly name: string
+  render(): string
+}
+
+abstract class LabeledMetric<T> implements Metric {
+  protected readonly series = new Map<string, { values: string[]; state: T }>()
+
+  constructor(
+    readonly name: string,
+    readonly help: string,
+    readonly labelNames: readonly string[],
+  ) {
+    if (!METRIC_NAME.test(name)) throw new Error(`Invalid metric name: ${name}`)
+    for (const label of labelNames) if (!LABEL_NAME.test(label)) throw new Error(`Invalid label name: ${label}`)
+  }
+
+  protected entry(labels: Labels | undefined, init: () => T): T {
+    const values = this.labelNames.map((name) => String(labels?.[name] ?? ''))
+    let key = values.join('\u0000')
+    let found = this.series.get(key)
+    if (!found && this.series.size >= MAX_SERIES) {
+      const overflow = this.labelNames.map(() => 'overflow')
+      key = overflow.join('\u0000')
+      found = this.series.get(key)
+      if (!found) {
+        found = { values: overflow, state: init() }
+        this.series.set(key, found)
+      }
+    }
+    if (!found) {
+      found = { values, state: init() }
+      this.series.set(key, found)
+    }
+    return found.state
+  }
+
+  abstract render(): string
+}
+
+export class Counter extends LabeledMetric<{ value: number }> {
+  inc(labels?: Labels, value = 1): void {
+    if (!Number.isFinite(value) || value < 0) return
+    this.entry(labels, () => ({ value: 0 })).value += value
+  }
+
+  get(labels?: Labels): number {
+    const values = this.labelNames.map((name) => String(labels?.[name] ?? ''))
+    return this.series.get(values.join('\u0000'))?.state.value ?? 0
+  }
+
+  render(): string {
+    const lines = [`# HELP ${this.name} ${escapeHelp(this.help)}`, `# TYPE ${this.name} counter`]
+    for (const { values, state } of this.series.values()) {
+      lines.push(`${this.name}${formatLabels(this.labelNames, values)} ${formatNumber(state.value)}`)
+    }
+    return lines.join('\n')
+  }
+}
+
+export class Gauge extends LabeledMetric<{ value: number }> {
+  private collector: (() => number) | null = null
+
+  set(value: number, labels?: Labels): void {
+    this.entry(labels, () => ({ value: 0 })).value = value
+  }
+
+  inc(labels?: Labels, value = 1): void {
+    this.entry(labels, () => ({ value: 0 })).value += value
+  }
+
+  dec(labels?: Labels, value = 1): void {
+    this.entry(labels, () => ({ value: 0 })).value -= value
+  }
+
+  get(labels?: Labels): number {
+    const values = this.labelNames.map((name) => String(labels?.[name] ?? ''))
+    return this.series.get(values.join('\u0000'))?.state.value ?? 0
+  }
+
+  /** Read the value when /metrics is scraped (unlabelled gauges only). */
+  collect(fn: () => number): this {
+    this.collector = fn
+    return this
+  }
+
+  render(): string {
+    if (this.collector) this.set(this.collector())
+    const lines = [`# HELP ${this.name} ${escapeHelp(this.help)}`, `# TYPE ${this.name} gauge`]
+    for (const { values, state } of this.series.values()) {
+      lines.push(`${this.name}${formatLabels(this.labelNames, values)} ${formatNumber(state.value)}`)
+    }
+    return lines.join('\n')
+  }
+}
+
+export class Histogram extends LabeledMetric<{ counts: number[]; sum: number; count: number }> {
+  readonly buckets: readonly number[]
+
+  constructor(name: string, help: string, labelNames: readonly string[], buckets: readonly number[]) {
+    super(name, help, labelNames)
+    if (labelNames.includes('le')) throw new Error('Histogram label "le" is reserved')
+    this.buckets = [...buckets].sort((a, b) => a - b)
+  }
+
+  observe(labels: Labels | undefined, value: number): void {
+    if (!Number.isFinite(value)) return
+    const state = this.entry(labels, () => ({ counts: this.buckets.map(() => 0), sum: 0, count: 0 }))
+    for (let i = 0; i < this.buckets.length; i++) {
+      if (value <= (this.buckets[i] as number)) state.counts[i] = (state.counts[i] as number) + 1
+    }
+    state.sum += value
+    state.count += 1
+  }
+
+  render(): string {
+    const lines = [`# HELP ${this.name} ${escapeHelp(this.help)}`, `# TYPE ${this.name} histogram`]
+    for (const { values, state } of this.series.values()) {
+      this.buckets.forEach((bound, i) => {
+        lines.push(`${this.name}_bucket${formatLabels(this.labelNames, values, ['le', formatNumber(bound)])} ${state.counts[i]}`)
+      })
+      lines.push(`${this.name}_bucket${formatLabels(this.labelNames, values, ['le', '+Inf'])} ${state.count}`)
+      lines.push(`${this.name}_sum${formatLabels(this.labelNames, values)} ${formatNumber(state.sum)}`)
+      lines.push(`${this.name}_count${formatLabels(this.labelNames, values)} ${state.count}`)
+    }
+    return lines.join('\n')
+  }
+}
+
+export class MetricsRegistry {
+  private readonly metrics = new Map<string, Metric>()
+
+  private add<M extends Metric>(metric: M): M {
+    if (this.metrics.has(metric.name)) throw new Error(`Metric registered twice: ${metric.name}`)
+    this.metrics.set(metric.name, metric)
+    return metric
+  }
+
+  counter(name: string, help: string, labelNames: readonly string[] = []): Counter {
+    return this.add(new Counter(name, help, labelNames))
+  }
+
+  gauge(name: string, help: string, labelNames: readonly string[] = []): Gauge {
+    return this.add(new Gauge(name, help, labelNames))
+  }
+
+  histogram(name: string, help: string, labelNames: readonly string[], buckets: readonly number[]): Histogram {
+    return this.add(new Histogram(name, help, labelNames, buckets))
+  }
+
+  /** Prometheus text exposition format 0.0.4. */
+  render(): string {
+    return `${[...this.metrics.values()].map((m) => m.render()).join('\n')}\n`
+  }
+}
+
+export const PROMETHEUS_CONTENT_TYPE = 'text/plain; version=0.0.4; charset=utf-8'
+
+/** Request duration buckets, 5 ms to 10 s. */
+export const HTTP_DURATION_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10] as const
+
+/** The metrics of the HTTP layer, created once per registry. */
+export interface HttpMetrics {
+  registry: MetricsRegistry
+  requestsTotal: Counter
+  requestDuration: Histogram
+  inFlight: Gauge
+  rateLimitRefusals: Counter
+  residentMemory: Gauge
+}
+
+export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics {
+  return {
+    registry,
+    requestsTotal: registry.counter('http_requests_total', 'HTTP requests answered, by route id, method and status.', ['route', 'method', 'status']),
+    requestDuration: registry.histogram(
+      'http_request_duration_seconds',
+      'Time to answer an HTTP request, by route id and method.',
+      ['route', 'method'],
+      HTTP_DURATION_BUCKETS,
+    ),
+    inFlight: registry.gauge('http_requests_in_flight', 'HTTP requests being handled now.'),
+    rateLimitRefusals: registry.counter('rate_limit_refusals_total', 'Requests refused with 429 by a rate limit, by route id.', ['route']),
+    residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
+  }
+}
+
+/** The method label: the five route methods plus HEAD and OPTIONS; anything else is OTHER. */
+export function methodLabel(method: string): string {
+  const m = method.toUpperCase()
+  return ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].includes(m) ? m : 'OTHER'
+}

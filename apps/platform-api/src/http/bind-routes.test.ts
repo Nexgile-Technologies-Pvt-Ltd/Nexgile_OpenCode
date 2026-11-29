@@ -1,0 +1,557 @@
+import { describe, expect, test } from 'bun:test'
+import { defineRoute, type RouteTable } from '@nexgile/platform-client'
+import { Hono } from 'hono'
+import { z } from 'zod'
+import { buildTestApp } from '../../test/helpers/test-app.ts'
+import { allow, orgThingsList, publicHandler, sessionWrite, thingsCreate } from '../../test/helpers/routes.ts'
+import type { AuditEvent } from '../audit.ts'
+import { testConfig } from '../config.ts'
+import { createCapturingLogger } from '../observability/logger.ts'
+import { bindRoutes, isAllowedRedirect, RouteBindingError, WithStatus, type HandlerDef } from './bind-routes.ts'
+import type { AppEnv } from './context.ts'
+import { createDeps } from './deps.ts'
+import { ApiError } from './errors.ts'
+
+function bind(routes: RouteTable, handlers: Record<string, unknown>, listener: 'public' | 'internal' = 'public', config = testConfig()) {
+  const { logger, entries } = createCapturingLogger()
+  const deps = createDeps(config, logger)
+  const app = new Hono<AppEnv>()
+  const bound = bindRoutes(app, routes, handlers as never, { listener, deps })
+  return { bound, logs: entries }
+}
+
+function bindError(routes: RouteTable, handlers: Record<string, unknown>, listener: 'public' | 'internal' = 'public'): RouteBindingError {
+  try {
+    bind(routes, handlers, listener)
+  } catch (err) {
+    expect(err).toBeInstanceOf(RouteBindingError)
+    return err as RouteBindingError
+  }
+  throw new Error('expected bindRoutes to throw')
+}
+
+const postRoute = defineRoute({
+  id: 'things.make',
+  method: 'POST',
+  path: '/api/v1/make',
+  body: z.strictObject({ a: z.string().max(5) }),
+  response: z.strictObject({ ok: z.boolean() }),
+  auth: 'session',
+})
+
+const sessionHandler = (overrides: Partial<HandlerDef> = {}): HandlerDef =>
+  ({ authz: allow, rateLimit: { key: 'user', limit: 10, windowSeconds: 60 }, audit: 'things.make', handle: async () => ({ ok: true }), ...overrides }) as HandlerDef
+
+describe('startup refusals', () => {
+  test('a route without a handler', () => {
+    const err = bindError({ 'things.make': postRoute }, {})
+    expect(err.message).toContain('things.make')
+    expect(err.message).toContain('no handler')
+  })
+
+  test('a POST route with audit: null', () => {
+    const err = bindError({ 'things.make': postRoute }, { 'things.make': sessionHandler({ audit: null }) })
+    expect(err.message).toContain('things.make')
+    expect(err.message).toContain('audit')
+  })
+
+  test('a public route without a reason', () => {
+    for (const authz of [{ public: '' }, { public: '   ' }, allow, undefined]) {
+      const err = bindError({ 'things.create': thingsCreate }, { 'things.create': publicHandler({ authz: authz as never }) })
+      expect(err.message).toContain('things.create')
+      expect(err.message).toContain('public')
+    }
+  })
+
+  test('a route without rateLimit', () => {
+    const err = bindError({ 'things.make': postRoute }, { 'things.make': sessionHandler({ rateLimit: undefined as never }) })
+    expect(err.message).toContain('things.make')
+    expect(err.message).toContain('rateLimit')
+  })
+
+  test('rateLimit { exempt } on a route whose id does not start with health. stops startup naming the route', () => {
+    const err = bindError({ 'things.make': postRoute }, { 'things.make': sessionHandler({ rateLimit: { exempt: 'busy' } }) })
+    expect(err.message).toContain('things.make')
+    expect(err.message).toContain('health.')
+  })
+
+  test('bad rate limit rules', () => {
+    for (const rule of [[], { key: 'planet', limit: 1, windowSeconds: 1 }, { key: 'ip', limit: 0, windowSeconds: 60 }, { key: 'ip', limit: 1.5, windowSeconds: 60 }, { key: 'ip', limit: 1, windowSeconds: 0 }, { key: 'ip', limit: 1, windowSeconds: 90_000 }]) {
+      expect(bindError({ 'things.make': postRoute }, { 'things.make': sessionHandler({ rateLimit: rule as never }) }).message).toContain('things.make')
+    }
+  })
+
+  test('a session route with { public } authz, and a bad audit action', () => {
+    expect(bindError({ 'things.make': postRoute }, { 'things.make': sessionHandler({ authz: { public: 'x' } as never }) }).message).toContain('authorization rule')
+    expect(bindError({ 'things.make': postRoute }, { 'things.make': sessionHandler({ audit: 'Make Things' }) }).message).toContain('area.verb')
+    expect(bindError({ 'things.make': postRoute }, { 'things.make': sessionHandler({ audit: { none: '' } }) }).message).toContain('reason')
+  })
+
+  test('a runner or an operator route on the public listener stops startup naming the route', () => {
+    const runner = defineRoute({ id: 'runner.heartbeat', method: 'POST', path: '/internal/v1/runner/heartbeat', response: z.strictObject({}), auth: 'runner' })
+    const operator = defineRoute({ id: 'ops.reindex', method: 'POST', path: '/internal/v1/ops/reindex', response: z.strictObject({}), auth: 'operator' })
+    const h = sessionHandler({ audit: 'ops.reindex' })
+    expect(bindError({ 'runner.heartbeat': runner }, { 'runner.heartbeat': h }).message).toContain('runner.heartbeat')
+    expect(bindError({ 'runner.heartbeat': runner }, { 'runner.heartbeat': h }).message).toContain('public listener')
+    expect(bindError({ 'ops.reindex': operator }, { 'ops.reindex': h }).message).toContain('ops.reindex')
+    // and public routes are refused on the internal listener
+    expect(bindError({ 'things.make': postRoute }, { 'things.make': sessionHandler() }, 'internal').message).toContain('internal listener')
+  })
+
+  test('internal routes must live under their prefixes', () => {
+    const runner = defineRoute({ id: 'runner.misplaced', method: 'GET', path: '/api/v1/runner', response: z.strictObject({}), auth: 'runner' })
+    expect(bindError({ 'runner.misplaced': runner }, { 'runner.misplaced': sessionHandler({ audit: null }) }, 'internal').message).toContain('/internal/v1/runner/')
+  })
+
+  test('table consistency: extra handlers, ids, duplicate paths, path parameters without a schema, GET with a body', () => {
+    expect(bindError({}, { 'things.ghost': sessionHandler() }).message).toContain('things.ghost')
+    expect(bindError({ 'things.other': postRoute }, { 'things.other': sessionHandler() }).message).toContain('different id')
+    const dup = defineRoute({ ...postRoute, id: 'things.again' })
+    expect(bindError({ 'things.make': postRoute, 'things.again': dup }, { 'things.make': sessionHandler(), 'things.again': sessionHandler() }).message).toContain('already bound')
+    const noParams = defineRoute({ id: 'orgs.get', method: 'GET', path: '/api/v1/orgs/:orgId', response: z.strictObject({}), auth: 'session' })
+    expect(bindError({ 'orgs.get': noParams }, { 'orgs.get': sessionHandler({ audit: null }) }).message).toContain('params schema')
+    const getBody = defineRoute({ id: 'things.peek', method: 'GET', path: '/api/v1/peek', body: z.strictObject({}), response: z.strictObject({}), auth: 'session' })
+    expect(bindError({ 'things.peek': getBody }, { 'things.peek': sessionHandler({ audit: null }) }).message).toContain('GET')
+    const badPath = defineRoute({ id: 'things.bad', method: 'GET', path: 'api/v1/bad', response: z.strictObject({}), auth: 'session' })
+    expect(bindError({ 'things.bad': badPath }, { 'things.bad': sessionHandler({ audit: null }) }).message).toContain('path')
+  })
+
+  test('a POST route with audit { none } starts and prints the reason', () => {
+    const { bound, logs } = bind({ 'things.create': thingsCreate }, { 'things.create': publicHandler({ audit: { none: 'changes nothing' } }) })
+    expect(bound.map((b) => b.id)).toEqual(['things.create'])
+    const line = logs().find((l) => l.event === 'route_bound' && l.route === 'things.create')
+    expect(line?.audit).toBe('none: changes nothing')
+    expect(line?.authz).toBe('public: test route')
+  })
+
+  test('health routes may be exempt from rate limits and the reason is printed', () => {
+    const { logs } = bind(
+      { 'health.live': defineRoute({ id: 'health.live', method: 'GET', path: '/healthz', response: z.strictObject({}), auth: 'public' }) },
+      { 'health.live': publicHandler({ audit: null, rateLimit: { exempt: 'probes' } }) },
+    )
+    expect(logs().find((l) => l.route === 'health.live')?.rate_limit).toBe('exempt: probes')
+  })
+
+  test('operator routes are not bound while PLATFORM_OPERATOR_TOKEN is unset', () => {
+    const operator = defineRoute({ id: 'ops.ping', method: 'GET', path: '/internal/v1/ops/ping', response: z.strictObject({}), auth: 'operator' })
+    const { bound, logs } = bind({ 'ops.ping': operator }, { 'ops.ping': sessionHandler({ audit: null }) }, 'internal')
+    expect(bound).toEqual([])
+    expect(logs().find((l) => l.route === 'ops.ping')?.reason).toContain('PLATFORM_OPERATOR_TOKEN')
+  })
+})
+
+describe('input validation', () => {
+  const app = () =>
+    buildTestApp({
+      routes: { 'things.create': thingsCreate, 'things.list': orgThingsList },
+      handlers: {
+        'things.create': publicHandler({ handle: async (_ctx, input) => ({ ok: true, name: (input.body as { name: string }).name }) }),
+        'things.list': publicHandler({ audit: null, handle: async () => ({ items: ['a'] }) }),
+      },
+    })
+  const post = (t: ReturnType<typeof app>, body: string, headers: Record<string, string> = { 'Content-Type': 'application/json' }) =>
+    t.request('/api/v1/things', { method: 'POST', body, headers })
+
+  test('a valid body reaches the handler and answers the route status', async () => {
+    const res = await post(app(), JSON.stringify({ name: 'ok' }))
+    expect(res.status).toBe(201)
+    expect(await res.json()).toEqual({ ok: true, name: 'ok' })
+  })
+
+  test('unknown key, string over max(), wrong type: 400 validation_failed with details[].path', async () => {
+    const t = app()
+    const cases: Array<[unknown, string]> = [
+      [{ name: 'ok', extra: 1 }, 'body.extra'],
+      [{ name: 'x'.repeat(11) }, 'body.name'],
+      [{ name: 5 }, 'body.name'],
+      [{ name: 'ok', tags: ['ok', 7] }, 'body.tags.1'],
+      [{}, 'body.name'],
+      [[], 'body'],
+      ['a string', 'body'],
+    ]
+    for (const [body, path] of cases) {
+      const res = await post(t, JSON.stringify(body))
+      const json = (await res.json()) as { error: { code: string; details: Array<{ path: string; message: string }>; requestId: string } }
+      expect(res.status).toBe(400)
+      expect(json.error.code).toBe('validation_failed')
+      expect(json.error.requestId).toBeTruthy()
+      expect(json.error.details.some((d) => d.path.startsWith(path))).toBe(true)
+    }
+  })
+
+  test('__proto__ in a JSON body is an unknown key, never a prototype change', async () => {
+    const res = await post(app(), '{"name":"ok","__proto__":{"polluted":true}}')
+    expect(res.status).toBe(400)
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+  })
+
+  test('invalid JSON answers 400 bad_request before validation', async () => {
+    for (const body of ['{"a":', 'not json', '{"name":"ok"}x']) {
+      const res = await post(app(), body)
+      expect(res.status).toBe(400)
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe('bad_request')
+    }
+  })
+
+  test('a body that is not UTF-8 answers 400 bad_request', async () => {
+    const res = await app().request('/api/v1/things', { method: 'POST', body: new Uint8Array([0x7b, 0xff, 0xfe, 0x7d]), headers: { 'Content-Type': 'application/json' } })
+    expect(res.status).toBe(400)
+  })
+
+  test('Content-Type text/plain on a JSON route answers 415, and so does a missing content type with a body', async () => {
+    const t = app()
+    expect((await post(t, '{"name":"ok"}', { 'Content-Type': 'text/plain' })).status).toBe(415)
+    expect((await post(t, '{"name":"ok"}', { 'Content-Type': 'application/xml' })).status).toBe(415)
+    const res = await t.request('/api/v1/things', { method: 'POST', body: new Blob(['{"name":"ok"}']) })
+    expect(res.status).toBe(415)
+    expect((await post(t, '{"name":"ok"}', { 'Content-Type': 'application/json; charset=utf-8' })).status).toBe(201)
+  })
+
+  test('path parameters and query are validated', async () => {
+    const t = app()
+    expect((await t.request('/api/v1/orgs/not-a-uuid/things')).status).toBe(400)
+    expect((await t.request('/api/v1/orgs/0193b6f2-0000-7000-8000-000000000001/things')).status).toBe(200)
+    expect((await t.request('/api/v1/orgs/0193b6f2-0000-7000-8000-000000000001/things?limit=5')).status).toBe(200)
+    const bad = await t.request('/api/v1/orgs/0193b6f2-0000-7000-8000-000000000001/things?limit=500')
+    expect(bad.status).toBe(400)
+    expect(JSON.stringify(await bad.json())).toContain('query.limit')
+    expect((await t.request('/api/v1/orgs/0193b6f2-0000-7000-8000-000000000001/things?sneaky=1')).status).toBe(400)
+  })
+})
+
+describe('body limits', () => {
+  let calls = 0
+  const small = defineRoute({ ...thingsCreate, id: 'things.small', path: '/api/v1/small', maxBodyBytes: 32 })
+  const app = () =>
+    buildTestApp({
+      routes: { 'things.small': small },
+      handlers: {
+        'things.small': publicHandler({
+          handle: async () => {
+            calls++
+            return { ok: true, name: 'x' }
+          },
+        }),
+      },
+    })
+
+  test('a body over the limit by Content-Length answers 413 without the handler running', async () => {
+    calls = 0
+    const res = await app().request('/api/v1/small', { method: 'POST', body: JSON.stringify({ name: 'x'.repeat(40) }), headers: { 'Content-Type': 'application/json' } })
+    expect(res.status).toBe(413)
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe('payload_too_large')
+    expect(calls).toBe(0)
+  })
+
+  test('a streamed body without Content-Length that grows past the limit answers 413 and the handler never runs', async () => {
+    calls = 0
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"name":"'))
+        for (let i = 0; i < 10; i++) controller.enqueue(new TextEncoder().encode('xxxxxxxxxx'))
+        controller.enqueue(new TextEncoder().encode('"}'))
+        controller.close()
+      },
+    })
+    const req = new Request('http://localhost:8080/api/v1/small', { method: 'POST', body: stream, headers: { 'Content-Type': 'application/json' } })
+    expect(req.headers.get('content-length')).toBeNull()
+    const t = app()
+    const res = await t.publicApp.app.fetch(req, { socketIp: '127.0.0.1' })
+    expect(res.status).toBe(413)
+    expect(calls).toBe(0)
+  })
+
+  test('a body at exactly the limit is accepted', async () => {
+    calls = 0
+    const body = JSON.stringify({ name: 'xxxxxxxx' }).padEnd(32, ' ')
+    expect(body.length).toBe(32)
+    const res = await app().request('/api/v1/small', { method: 'POST', body, headers: { 'Content-Type': 'application/json' } })
+    expect(res.status).toBe(201)
+    expect(calls).toBe(1)
+  })
+
+  test('a malformed Content-Length answers 400', async () => {
+    const req = new Request('http://localhost:8080/api/v1/small', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' } })
+    req.headers.set('content-length', 'abc')
+    const res = await app().publicApp.app.fetch(req, { socketIp: '127.0.0.1' })
+    expect(res.status).toBe(400)
+  })
+})
+
+describe('handler results and errors', () => {
+  test('a handler that throws answers 500 internal with no stack; the log line with the same requestId has the stack', async () => {
+    const t = buildTestApp({
+      routes: { 'things.create': thingsCreate },
+      handlers: {
+        'things.create': publicHandler({
+          handle: async () => {
+            throw new Error('database exploded at /srv/secret/path with token=abc123secret')
+          },
+        }),
+      },
+    })
+    const res = await t.request('/api/v1/things', { method: 'POST', body: '{"name":"a"}', headers: { 'Content-Type': 'application/json' } })
+    const text = await res.text()
+    expect(res.status).toBe(500)
+    const body = JSON.parse(text) as { error: { code: string; requestId: string; message: string } }
+    expect(body.error.code).toBe('internal')
+    expect(text).not.toContain('exploded')
+    expect(text).not.toContain('at ')
+    expect(body.error.requestId).toBe(res.headers.get('x-request-id') as string)
+    const failed = t.logs().find((l) => l.event === 'request_failed')
+    expect(failed?.request_id).toBe(body.error.requestId)
+    const err = failed?.err as { stack: string; message: string }
+    expect(err.stack).toContain('exploded')
+    expect(err.stack).toContain('bind-routes.test.ts')
+    expect(JSON.stringify(failed)).not.toContain('abc123secret')
+  })
+
+  test('an ApiError keeps its code, status, message, details and headers', async () => {
+    const t = buildTestApp({
+      routes: { 'things.create': thingsCreate },
+      handlers: {
+        'things.create': publicHandler({
+          handle: async () => {
+            throw new ApiError('conflict', 'Name taken.', { details: { field: 'name' }, headers: { 'X-Hint': 'rename' } })
+          },
+        }),
+      },
+    })
+    const res = await t.request('/api/v1/things', { method: 'POST', body: '{"name":"a"}', headers: { 'Content-Type': 'application/json' } })
+    expect(res.status).toBe(409)
+    expect(res.headers.get('x-hint')).toBe('rename')
+    const body = (await res.json()) as { error: Record<string, unknown> }
+    expect(body.error.code).toBe('conflict')
+    expect(body.error.message).toBe('Name taken.')
+    expect(body.error.details).toEqual({ field: 'name' })
+  })
+
+  test('in NEXGILE_ENV=test a response that does not match its schema answers 500 and the log names the route id', async () => {
+    const t = buildTestApp({
+      routes: { 'things.create': thingsCreate },
+      handlers: { 'things.create': publicHandler({ handle: async () => ({ ok: true, name: 'way too long a name', secret: 1 }) }) },
+    })
+    const res = await t.request('/api/v1/things', { method: 'POST', body: '{"name":"a"}', headers: { 'Content-Type': 'application/json' } })
+    expect(res.status).toBe(500)
+    const line = t.logs().find((l) => l.event === 'response_invalid')
+    expect(line?.route).toBe('things.create')
+  })
+
+  test('in production responses are not validated unless PLATFORM_VALIDATE_RESPONSES=1', async () => {
+    const make = (validateResponses: boolean) =>
+      buildTestApp({
+        config: { validateResponses },
+        routes: { 'things.create': thingsCreate },
+        handlers: { 'things.create': publicHandler({ handle: async () => ({ ok: true, name: 'way too long a name' }) }) },
+      })
+    const req = { method: 'POST', body: '{"name":"a"}', headers: { 'Content-Type': 'application/json' } }
+    expect((await make(false).request('/api/v1/things', req)).status).toBe(201)
+    expect((await make(true).request('/api/v1/things', req)).status).toBe(500)
+  })
+
+  test('WithStatus answers another status with a body that still passes the schema', async () => {
+    const t = buildTestApp({
+      routes: { 'things.create': thingsCreate },
+      handlers: { 'things.create': publicHandler({ handle: async () => new WithStatus(202, { ok: true, name: 'later' }) }) },
+    })
+    const res = await t.request('/api/v1/things', { method: 'POST', body: '{"name":"a"}', headers: { 'Content-Type': 'application/json' } })
+    expect(res.status).toBe(202)
+  })
+
+  test('a session route answers 401 to an anonymous caller', async () => {
+    const t = buildTestApp({ routes: { 'things.update': sessionWrite }, handlers: { 'things.update': sessionHandler({ audit: 'things.update' }) } })
+    const res = await t.request('/api/v1/session-things', { method: 'POST', body: '{"value":"a"}', headers: { 'Content-Type': 'application/json' } })
+    expect(res.status).toBe(401)
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe('unauthenticated')
+  })
+
+  test('authorization: deny answers 403 and is audited as denied; not_found answers 404; allow runs the handler and is audited', async () => {
+    const events: AuditEvent[] = []
+    const decision = { value: 'deny' as 'allow' | 'deny' | 'not_found' }
+    const t = buildTestApp({
+      routes: { 'things.update': sessionWrite },
+      handlers: {
+        'things.update': sessionHandler({
+          audit: 'things.update',
+          authz: async () => decision.value,
+          handle: async (ctx) => {
+            ctx.audit.target = { thing_id: 't1' }
+            return { ok: true }
+          },
+        }),
+      },
+      deps: {
+        audit: { record: (e) => void events.push(e) },
+        authenticator: { authenticate: async () => ({ kind: 'user', userId: 'u1', sessionId: 's1' }) as never },
+      },
+    })
+    const send = () => t.request('/api/v1/session-things', { method: 'POST', body: '{"value":"a"}', headers: { 'Content-Type': 'application/json' } })
+    expect((await send()).status).toBe(403)
+    decision.value = 'not_found'
+    expect((await send()).status).toBe(404)
+    decision.value = 'allow'
+    expect((await send()).status).toBe(200)
+    expect(events.map((e) => e.outcome)).toEqual(['denied', 'success'])
+    expect(events[1]?.target).toEqual({ thing_id: 't1' })
+    expect(events[1]?.action).toBe('things.update')
+  })
+
+  test('a handler failure is audited as failure', async () => {
+    const events: AuditEvent[] = []
+    const t = buildTestApp({
+      routes: { 'things.update': sessionWrite },
+      handlers: {
+        'things.update': sessionHandler({
+          audit: 'things.update',
+          handle: async () => {
+            throw new ApiError('conflict')
+          },
+        }),
+      },
+      deps: { audit: { record: (e) => void events.push(e) }, authenticator: { authenticate: async () => ({ kind: 'user', userId: 'u1', sessionId: 's1' }) as never } },
+    })
+    await t.request('/api/v1/session-things', { method: 'POST', body: '{"value":"a"}', headers: { 'Content-Type': 'application/json' } })
+    expect(events.map((e) => [e.outcome, e.status])).toEqual([['failure', 409]])
+  })
+})
+
+describe('request timeout', () => {
+  test('a handler that waits 1 s answers 503 unavailable in under 400 ms with a request_timeout line and its signal aborted', async () => {
+    let signal: AbortSignal | undefined
+    const t = buildTestApp({
+      config: { requestTimeoutMs: 200 },
+      routes: { 'things.create': thingsCreate },
+      handlers: {
+        'things.create': publicHandler({
+          handle: async (ctx) => {
+            signal = ctx.signal
+            await Bun.sleep(1000)
+            return { ok: true, name: 'late' }
+          },
+        }),
+      },
+    })
+    const started = performance.now()
+    const res = await t.request('/api/v1/things', { method: 'POST', body: '{"name":"a"}', headers: { 'Content-Type': 'application/json' } })
+    const elapsed = performance.now() - started
+    expect(res.status).toBe(503)
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe('unavailable')
+    expect(elapsed).toBeLessThan(400)
+    expect(signal?.aborted).toBe(true)
+    expect(t.logs().some((l) => l.event === 'request_timeout' && l.route === 'things.create')).toBe(true)
+  })
+
+  test('a rawBody route with timeoutSeconds: 2 is not cut at 200 ms', async () => {
+    const upload = defineRoute({
+      id: 'things.upload',
+      method: 'PUT',
+      path: '/api/v1/upload',
+      response: z.strictObject({ bytes: z.number() }),
+      auth: 'public',
+      rawBody: { contentTypes: ['application/octet-stream'], timeoutSeconds: 2 },
+    })
+    const t = buildTestApp({
+      config: { requestTimeoutMs: 200 },
+      routes: { 'things.upload': upload },
+      handlers: {
+        'things.upload': publicHandler({
+          handle: async (_ctx, input) => {
+            await Bun.sleep(500)
+            const bytes = await new Response(input.bodyStream).arrayBuffer()
+            return { bytes: bytes.byteLength }
+          },
+        }),
+      },
+    })
+    const res = await t.request('/api/v1/upload', { method: 'PUT', body: new Uint8Array(100), headers: { 'Content-Type': 'application/octet-stream' } })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ bytes: 100 })
+    const wrongType = await t.request('/api/v1/upload', { method: 'PUT', body: '{}', headers: { 'Content-Type': 'application/json' } })
+    expect(wrongType.status).toBe(415)
+  })
+})
+
+describe('redirects', () => {
+  const redirect = defineRoute({
+    id: 'auth.callback',
+    method: 'GET',
+    path: '/api/v1/go',
+    query: z.strictObject({ to: z.string().max(200) }),
+    response: { kind: 'redirect' },
+    auth: 'public',
+  })
+  const t = () =>
+    buildTestApp({
+      routes: { 'auth.callback': redirect },
+      handlers: {
+        'auth.callback': publicHandler({
+          audit: null,
+          redirectOrigins: () => ['https://idp.example.com'],
+          handle: async (_ctx, input) => ({ location: (input.query as { to: string }).to }),
+        }),
+      },
+    })
+
+  test('answers 302 for a local path and for an origin listed in redirectOrigins', async () => {
+    const app = t()
+    for (const to of ['/o/acme/agents', 'https://idp.example.com/authorize?x=1', 'http://localhost:8080/o/acme']) {
+      const res = await app.request(`/api/v1/go?to=${encodeURIComponent(to)}`)
+      expect(res.status).toBe(302)
+      expect(res.headers.get('location')).toBe(to)
+    }
+  })
+
+  test('answers 500 with a redirect_blocked line for other targets, without logging the URL', async () => {
+    const app = t()
+    for (const to of ['https://evil.example/x', '//evil.example', '/\\evil.example', '/\t/evil.example', 'javascript:alert(1)', 'https://user@idp.example.com/', 'http://idp.example.com/']) {
+      const res = await app.request(`/api/v1/go?to=${encodeURIComponent(to)}`)
+      expect(res.status).toBe(500)
+    }
+    const blocked = app.logs().filter((l) => l.event === 'redirect_blocked')
+    expect(blocked.length).toBe(7)
+    expect(blocked.every((l) => l.route === 'auth.callback')).toBe(true)
+    expect(app.lines.join('\n')).not.toContain('evil.example')
+  })
+
+  test('isAllowedRedirect: http only outside production', () => {
+    const origins = new Set(['http://localhost:8080'])
+    expect(isAllowedRedirect('http://localhost:8080/x', origins, 'development')).toBe(true)
+    expect(isAllowedRedirect('http://localhost:8080/x', origins, 'production')).toBe(false)
+    expect(isAllowedRedirect('', origins, 'test')).toBe(false)
+    expect(isAllowedRedirect('/'.padEnd(5000, 'a'), origins, 'test')).toBe(false)
+  })
+})
+
+describe('not found and method not allowed', () => {
+  test('GET /api/v1/nope answers 404 not_found; POST /healthz answers 405 method_not_allowed; both with the security headers', async () => {
+    const t = buildTestApp()
+    const nope = await t.request('/api/v1/nope')
+    expect(nope.status).toBe(404)
+    const body = (await nope.json()) as { error: { code: string; message: string; requestId: string } }
+    expect(body.error.code).toBe('not_found')
+    expect(typeof body.error.message).toBe('string')
+    expect(body.error.requestId).toBe(nope.headers.get('x-request-id') as string)
+    const post = await t.request('/healthz', { method: 'POST' })
+    expect(post.status).toBe(405)
+    expect(post.headers.get('allow')).toBe('GET, HEAD')
+    expect(((await post.json()) as { error: { code: string } }).error.code).toBe('method_not_allowed')
+    for (const res of [nope, post]) {
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff')
+      expect(res.headers.get('content-security-policy')).toBe("default-src 'none'; frame-ancestors 'none'")
+      expect(res.headers.get('referrer-policy')).toBe('no-referrer')
+      expect(res.headers.get('cross-origin-resource-policy')).toBe('same-origin')
+    }
+  })
+
+  test('a trailing slash or a different case is not the same route', async () => {
+    const t = buildTestApp()
+    expect((await t.request('/healthz/')).status).toBe(404)
+    expect((await t.request('/HEALTHZ')).status).toBe(404)
+  })
+
+  test('HEAD on a GET route answers without a body', async () => {
+    const res = await buildTestApp().request('/healthz', { method: 'HEAD' })
+    expect(res.status).toBe(200)
+    expect(await res.text()).toBe('')
+  })
+})

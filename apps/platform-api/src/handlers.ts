@@ -1,0 +1,14 @@
+/**
+ * The handler of every route in ROUTES. A route without a handler fails `bun run typecheck:platform` (the type) and
+ * startup (the binder). Each endpoint issue adds its module's handlers here.
+ */
+import type { ROUTES } from '@nexgile/platform-client'
+import type { Handlers } from './http/bind-routes.ts'
+import type { AppDeps } from './http/deps.ts'
+import { healthHandlers } from './modules/health/handlers.ts'
+
+export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
+  return {
+    ...healthHandlers(deps),
+  }
+}

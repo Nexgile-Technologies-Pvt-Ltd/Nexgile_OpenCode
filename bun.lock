@@ -203,6 +203,12 @@
     "apps/platform-api": {
       "name": "@nexgile/platform-api",
       "version": "0.0.0",
+      "dependencies": {
+        "@nexgile/platform-client": "workspace:*",
+        "@nexgile/shared": "workspace:*",
+        "hono": "4.11.4",
+        "zod": "4.3.5",
+      },
     },
     "apps/web": {
       "name": "@nexgile/web",
@@ -316,6 +322,9 @@
     "packages/platform-client": {
       "name": "@nexgile/platform-client",
       "version": "0.0.0",
+      "dependencies": {
+        "zod": "4.3.5",
+      },
     },
     "packages/server": {
       "name": "@nexgile/server",

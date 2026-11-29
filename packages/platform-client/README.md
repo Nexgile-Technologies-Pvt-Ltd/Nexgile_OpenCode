@@ -9,5 +9,8 @@ It must stay browser-safe (no Node-only imports).
 
 ## Status
 
-Scaffold only: this folder holds no working code yet. It exists so the repository has its target layout
-(see [the platform restructure plan](../../docs/platform-restructure-plan.md), section 5). The work is tracked in the GitHub issues for this folder.
+- `defineRoute` and the route types (`RouteDef`, `NonJsonResponse`, `RouteParams`, `RouteBody`, `RouteResponse`);
+- `ERROR_CODES` (code, status, i18n key), `ApiErrorBody` and its schema;
+- `ROUTES`, the route table both the service and the web app use (health routes today).
+
+The typed fetch client is added by PLT-13. See [docs/cloud/platform-api.md](../../docs/cloud/platform-api.md).

@@ -1,6 +1,10 @@
 /**
- * @nexgile/platform-client: Typed client of apps/platform-api.
+ * @nexgile/platform-client: typed client of apps/platform-api.
  *
- * Scaffold only. See README.md and docs/platform-restructure-plan.md (section 5).
+ * PLT-01 provides the route definitions (`define.ts`), the error shape and codes (`errors.ts`) and the health routes;
+ * PLT-13 builds the typed client and the full schema set on them.
  */
-export {}
+export * from './define.ts'
+export * from './errors.ts'
+export * from './routes.ts'
+export * from './schemas/health.ts'

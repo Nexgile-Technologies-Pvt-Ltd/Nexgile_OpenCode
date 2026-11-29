@@ -1,6 +1,20 @@
 /**
- * @nexgile/platform-api: Control plane, specs service, runner gateway and MCP endpoint.
+ * @nexgile/platform-api: control plane, specs service, runner gateway and MCP endpoint.
  *
- * Scaffold only. See README.md and docs/platform-restructure-plan.md (section 5).
+ * Start it from this folder (`bun run dev`, `bun run start`, `bun src/index.ts`): Bun reads bunfig.toml only from the
+ * current folder, and the repository root's bunfig.toml preloads the AI fetch interceptor, which must never run here.
  */
-export {}
+import { INTERCEPTOR_FILE, loadedInterceptor } from './interceptor-guard.ts'
+import { createLogger } from './observability/logger.ts'
+
+const interceptor = loadedInterceptor()
+if (interceptor) {
+  createLogger({ env: 'development', version: process.env.NEXGILE_VERSION || 'dev', level: 'info', format: 'json' }).fatal(
+    `The AI fetch interceptor (${INTERCEPTOR_FILE}) is loaded; platform-api must not run with it. Start the service from apps/platform-api (bun run --cwd apps/platform-api start), not from the repository root.`,
+    { event: 'interceptor_loaded', path: interceptor.replace(/^.*\/(packages\/)/, '$1') },
+  )
+  process.exit(1)
+}
+
+const { main } = await import('./main.ts')
+await main()

@@ -23,6 +23,9 @@ export const SENSITIVE_HEADER_NAMES = [
   'cookie',
   'set-cookie',
   'x-api-key',
+  'x-csrf-token',
+  'x-gitlab-token',
+  'x-hub-signature-256',
 ] as const;
 
 const SENSITIVE_HEADER_SET = new Set<string>(SENSITIVE_HEADER_NAMES);
@@ -146,7 +149,9 @@ const TEXT_SECRET_PATTERNS: Array<[RegExp, string]> = [
   [/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|password|passwd|token)["']?\s*[:=]\s*["']?)[^\s"',;&]+/gi, `$1${REDACTED_VALUE}`],
   // Well-known token shapes
   [/\b(sk-(?:ant-)?)[A-Za-z0-9_-]{16,}/g, `$1${REDACTED_VALUE}`],
-  [/\b(gh[pousr]_)[A-Za-z0-9]{20,}/g, `$1${REDACTED_VALUE}`],
+  // GitHub tokens: classic `ghs_` + 36 letters and digits, and the stateless installation token
+  // `ghs_<app id>_<JWT>` (dots, dashes and underscores) GitHub began rolling out on 2026-04-27.
+  [/\b(gh[pousr]_)[A-Za-z0-9_.-]{20,}/g, `$1${REDACTED_VALUE}`],
   [/\b(xox[abprs]-)[A-Za-z0-9-]{10,}/g, `$1${REDACTED_VALUE}`],
   [/\b(AKIA)[A-Z0-9]{16}\b/g, `$1${REDACTED_VALUE}`],
   // user:password@host in URLs

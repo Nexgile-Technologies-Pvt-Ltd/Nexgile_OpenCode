@@ -11,4 +11,6 @@ Planned contents:
 
 ## Status
 
-Empty for now. See [the platform restructure plan](../docs/platform-restructure-plan.md), sections 5 and 7.2. The work is tracked in GitHub issues.
+- `Dockerfile.api` is in place (PLT-01); see [docs/cloud/platform-api.md](../docs/cloud/platform-api.md#image).
+- The rest is tracked in GitHub issues; see [the platform restructure plan](../docs/platform-restructure-plan.md),
+  sections 5 and 7.2.

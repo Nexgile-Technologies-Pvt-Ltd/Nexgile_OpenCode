@@ -1,0 +1,124 @@
+import { describe, expect, test } from 'bun:test'
+import { buildTestApp } from '../../test/helpers/test-app.ts'
+import { createCapturingLogger, createLogger, redactText } from './logger.ts'
+
+const OPS04_REQUEST_FIELDS = ['ts', 'level', 'service', 'env', 'version', 'msg', 'request_id', 'route', 'method', 'status', 'duration_ms']
+
+const CLASSIC_GHS = `ghs_${'A1b2C3d4E5'.repeat(3)}abcdef`
+const STATELESS_GHS = 'ghs_1234567_eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiIxMjM0NTY3IiwiZXhwIjoxNzAwMDAwMDAwfQ.c2lnbmF0dXJlLXZhbHVlLXNpZ25lZA'
+
+describe('logger', () => {
+  test('every log line of a request carries the OPS-04 fields', async () => {
+    const t = buildTestApp()
+    await t.request('/healthz')
+    await t.request('/missing')
+    const lines = t.logs().filter((l) => l.event === 'request')
+    expect(lines.length).toBe(2)
+    for (const line of lines) {
+      for (const field of OPS04_REQUEST_FIELDS) expect([field, line[field] !== undefined]).toEqual([field, true])
+      expect(line.service).toBe('nexgile-platform-api')
+      expect(line.env).toBe('test')
+      expect(line.version).toBe('dev')
+      expect(typeof line.duration_ms).toBe('number')
+      expect(typeof line.status).toBe('number')
+      expect(Number.isNaN(Date.parse(line.ts as string))).toBe(false)
+      expect(line.trace_id).toMatch(/^[0-9a-f]{32}$/)
+      expect(line.span_id).toMatch(/^[0-9a-f]{16}$/)
+    }
+  })
+
+  test('the standard fields come first, in OPS-04 order, as snake_case', () => {
+    const { logger, lines } = createCapturingLogger()
+    logger.info('hello', { zeta: 1, request_id: 'r1', event: 'x', status: 200, org_id: 'o1' })
+    expect(Object.keys(JSON.parse(lines[0] as string))).toEqual(['ts', 'level', 'service', 'env', 'version', 'msg', 'event', 'request_id', 'status', 'org_id', 'zeta'])
+  })
+
+  test('levels below the configured level are dropped', () => {
+    const lines: string[] = []
+    const logger = createLogger({ env: 'test', version: 'v', level: 'warn', format: 'json', write: (l) => lines.push(l) })
+    logger.info('no')
+    logger.warn('yes')
+    logger.child({ a: 1 }).error('yes too')
+    expect(lines.length).toBe(2)
+    expect(logger.isLevelEnabled('debug')).toBe(false)
+  })
+
+  test('headers, cookies, CSRF tokens and token shapes never reach the captured output', async () => {
+    const { logger, lines } = createCapturingLogger()
+    logger.info(`call failed with ${CLASSIC_GHS} and ${STATELESS_GHS}`, {
+      headers: {
+        Authorization: 'Bearer ngp_xSecretPersonalToken123',
+        Cookie: 'nexgile_session=cookie-secret-value',
+        'X-CSRF-Token': 'csrf-secret-value',
+        'X-Hub-Signature-256': 'sha256=hub-secret-value',
+        'X-Gitlab-Token': 'gitlab-secret-value',
+        'X-Api-Key': 'api-secret-value',
+        Accept: 'application/json',
+      },
+      note: 'runner token nrb_runnerSecretValue and nrs_sessionSecretValue and ngs_serviceSecretValue',
+      nested: { password: 'p@ss-secret', list: [`Bearer ${CLASSIC_GHS}`] },
+      err: new Error(`failed for ${STATELESS_GHS}`),
+    })
+    const out = lines.join('\n')
+    for (const secret of [
+      'ngp_xSecretPersonalToken123',
+      'cookie-secret-value',
+      'csrf-secret-value',
+      'hub-secret-value',
+      'gitlab-secret-value',
+      'api-secret-value',
+      CLASSIC_GHS.slice(4),
+      STATELESS_GHS.slice(4),
+      'eyJhbGciOiJSUzI1NiJ9',
+      'runnerSecretValue',
+      'sessionSecretValue',
+      'serviceSecretValue',
+      'p@ss-secret',
+    ]) {
+      expect([secret, out.includes(secret)]).toEqual([secret, false])
+    }
+    const entry = JSON.parse(lines[0] as string) as { headers: Record<string, string> }
+    expect(entry.headers.Accept).toBe('application/json')
+    expect(entry.headers.Authorization).toBe('[REDACTED]')
+  })
+
+  test('a real request with Authorization, Cookie and X-CSRF-Token logs none of their values', async () => {
+    const t = buildTestApp()
+    await t.request(`/healthz?token=abc`, {
+      headers: { Authorization: 'Bearer ngp_xAbcdefSecret', Cookie: 'sid=cookie-value-123', 'X-CSRF-Token': 'csrf-value-123' },
+    })
+    const out = t.lines.join('\n')
+    for (const secret of ['ngp_xAbcdefSecret', 'cookie-value-123', 'csrf-value-123']) expect(out).not.toContain(secret)
+  })
+
+  test('the access line of GET /healthz?token=abc contains neither token=abc nor abc', async () => {
+    const t = buildTestApp()
+    await t.request('/healthz?token=abc')
+    const line = t.lines.find((l) => l.includes('"event":"request"')) as string
+    expect(line).toBeTruthy()
+    expect(line).not.toContain('token=abc')
+    expect(line).not.toContain('abc')
+  })
+
+  test('redactText keeps the prefixes readable', () => {
+    expect(redactText(CLASSIC_GHS)).toBe('ghs_[REDACTED]')
+    expect(redactText(STATELESS_GHS)).toBe('ghs_[REDACTED]')
+    expect(redactText('id nrb_abcdef12')).toBe('id nrb_[REDACTED]')
+  })
+
+  test('an unserialisable field never breaks logging', () => {
+    const { logger, lines } = createCapturingLogger()
+    const cyclic: Record<string, unknown> = {}
+    cyclic.self = cyclic
+    logger.info('cyclic', { data: cyclic, big: 10n })
+    expect(lines.length).toBe(1)
+    expect(lines[0]).toContain('[Circular]')
+  })
+
+  test('pretty format is one readable line', () => {
+    const lines: string[] = []
+    const logger = createLogger({ env: 'development', version: 'dev', level: 'info', format: 'pretty', write: (l) => lines.push(l) })
+    logger.info('hello', { event: 'x', status: 200 })
+    expect(lines[0]).toMatch(/^\d\d:\d\d:\d\d\.\d{3} INFO  hello event=x status=200$/)
+  })
+})
