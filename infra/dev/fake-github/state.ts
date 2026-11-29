@@ -1,0 +1,343 @@
+/**
+ * The fake GitHub's memory (OPS-01 step 5): tokens, pull requests, check runs, commit statuses
+ * and review comments, over the bare repositories. REST and GraphQL read and change the same
+ * objects, so "a PR was opened" or "a check was posted" can be asserted either way.
+ */
+import { randomBytes } from 'node:crypto'
+import type { FakeGitHubFixtures, FixtureAccount, FixtureInstallation, FixtureRepository, FixtureUser } from './fixtures.ts'
+import { bareRepoPath, commits, git, isAncestor, listBranches, revParse } from './repos.ts'
+
+export const INSTALLATION_TOKEN_MINUTES = 60
+
+export interface InstallationToken {
+  token: string
+  installationId: number
+  expiresAt: number
+  permissions: Record<string, string>
+  /** Limited to these repositories (the `repositories` of the token request), or every one of the installation. */
+  repositories?: string[]
+}
+
+export interface UserToken { token: string; login: string }
+
+export interface Pull {
+  repo: string
+  number: number
+  id: number
+  nodeId: string
+  title: string
+  body: string
+  head: string
+  base: string
+  draft: boolean
+  state: 'open' | 'closed'
+  merged: boolean
+  author: string
+  createdAt: string
+  updatedAt: string
+  closedAt: string | null
+  mergedAt: string | null
+  mergeCommitSha: string | null
+  /** Head and base commit when the PR was closed or merged (the branch may move on). */
+  frozenHeadSha: string | null
+  frozenBaseSha: string | null
+  autoMerge: 'MERGE' | 'SQUASH' | 'REBASE' | null
+  comments: PullComment[]
+  reviews: PullReview[]
+  reviewComments: ReviewComment[]
+}
+
+export interface PullComment { id: number; author: string; body: string; createdAt: string }
+export interface PullReview { id: number; author: string; state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED'; body: string; submittedAt: string }
+export interface ReviewComment { id: number; author: string; body: string; path: string; line: number; createdAt: string; resolved: boolean }
+
+export interface CheckRun {
+  id: number
+  repo: string
+  name: string
+  headSha: string
+  status: 'queued' | 'in_progress' | 'completed'
+  conclusion: string | null
+  detailsUrl: string | null
+  externalId: string | null
+  output: { title?: string; summary?: string; text?: string } | null
+  startedAt: string
+  completedAt: string | null
+  appSlug: string
+}
+
+export interface CommitStatus { id: number; repo: string; sha: string; state: 'error' | 'failure' | 'pending' | 'success'; context: string; description: string | null; targetUrl: string | null; createdAt: string }
+
+export type Actor = { kind: 'installation'; token: InstallationToken } | { kind: 'user'; user: FixtureUser }
+
+export class FakeState {
+  readonly installationTokens = new Map<string, InstallationToken>()
+  readonly userTokens = new Map<string, UserToken>()
+  /** OAuth codes issued by the authorize page, one use each. */
+  readonly oauthCodes = new Map<string, string>()
+  readonly pulls: Pull[] = []
+  readonly checkRuns: CheckRun[] = []
+  readonly statuses: CommitStatus[] = []
+  private nextId = 1
+  private readonly nextNumber = new Map<string, number>()
+
+  constructor(readonly fixtures: FakeGitHubFixtures, readonly gitRoot: string, readonly now: () => number) {}
+
+  iso(): string { return new Date(this.now()).toISOString() }
+  id(): number { return this.nextId++ }
+
+  // ─── fixtures ─────────────────────────────────────────────────────────
+
+  get app() { return this.fixtures.app }
+  get botLogin(): string { return `${this.app.slug}[bot]` }
+
+  repo(fullName: string): FixtureRepository | undefined {
+    return this.fixtures.repositories.find(r => r.fullName.toLowerCase() === fullName.toLowerCase())
+  }
+
+  installation(id: number): FixtureInstallation | undefined {
+    return this.fixtures.installations.find(i => i.id === id)
+  }
+
+  account(login: string): FixtureAccount | undefined {
+    return this.fixtures.accounts.find(a => a.login.toLowerCase() === login.toLowerCase())
+  }
+
+  user(login: string): FixtureUser | undefined {
+    return this.fixtures.users.find(u => u.login.toLowerCase() === login.toLowerCase())
+  }
+
+  installationRepos(inst: FixtureInstallation): FixtureRepository[] {
+    const names = inst.repositorySelection === 'all'
+      ? this.fixtures.repositories.filter(r => r.fullName.split('/')[0]!.toLowerCase() === inst.account.toLowerCase()).map(r => r.fullName)
+      : inst.repositories
+    return names.map(n => this.repo(n)).filter((r): r is FixtureRepository => !!r)
+  }
+
+  /** Installations whose `GET /user/installations` lists this person. */
+  userInstallations(login: string): FixtureInstallation[] {
+    return this.fixtures.installations.filter(i => !i.users || i.users.some(u => u.toLowerCase() === login.toLowerCase()))
+  }
+
+  // ─── tokens ───────────────────────────────────────────────────────────
+
+  createInstallationToken(installationId: number, repositories?: string[]): InstallationToken {
+    const inst = this.installation(installationId)
+    if (!inst) throw new Error(`no installation ${installationId}`)
+    const token: InstallationToken = {
+      token: `ghs_fake_${randomBytes(18).toString('hex')}`,
+      installationId,
+      expiresAt: this.now() + INSTALLATION_TOKEN_MINUTES * 60_000,
+      permissions: inst.permissions ?? this.app.permissions,
+      repositories,
+    }
+    this.installationTokens.set(token.token, token)
+    return token
+  }
+
+  /** The token's installation token, or why it is refused. */
+  installationToken(token: string): InstallationToken | null {
+    const t = this.installationTokens.get(token)
+    if (!t || t.expiresAt <= this.now()) return null
+    return t
+  }
+
+  createUserToken(login: string): UserToken {
+    const t = { token: `ghu_fake_${randomBytes(18).toString('hex')}`, login }
+    this.userTokens.set(t.token, t)
+    return t
+  }
+
+  // ─── access ───────────────────────────────────────────────────────────
+
+  reposOf(actor: Actor): FixtureRepository[] {
+    if (actor.kind === 'installation') {
+      const inst = this.installation(actor.token.installationId)
+      if (!inst) return []
+      const all = this.installationRepos(inst)
+      return actor.token.repositories ? all.filter(r => actor.token.repositories!.some(n => n.toLowerCase() === r.fullName.toLowerCase() || n.toLowerCase() === r.fullName.split('/')[1]!.toLowerCase())) : all
+    }
+    const seen = new Map<string, FixtureRepository>()
+    for (const inst of this.userInstallations(actor.user.login)) for (const r of this.installationRepos(inst)) seen.set(r.fullName, r)
+    return [...seen.values()]
+  }
+
+  canRead(actor: Actor, fullName: string): boolean {
+    return this.reposOf(actor).some(r => r.fullName.toLowerCase() === fullName.toLowerCase())
+  }
+
+  canWrite(actor: Actor, fullName: string, permission: 'contents' | 'pull_requests' | 'checks' | 'statuses' = 'contents'): boolean {
+    if (!this.canRead(actor, fullName)) return false
+    if (actor.kind === 'user') return true
+    const p = actor.token.permissions[permission]
+    return p === 'write' || p === 'admin'
+  }
+
+  actorLogin(actor: Actor): string {
+    return actor.kind === 'installation' ? this.botLogin : actor.user.login
+  }
+
+  // ─── git ──────────────────────────────────────────────────────────────
+
+  gitDir(fullName: string): string {
+    const r = this.repo(fullName)
+    return bareRepoPath(this.gitRoot, r ? r.fullName : fullName)
+  }
+
+  branches(fullName: string) { return listBranches(this.gitDir(fullName)) }
+  sha(fullName: string, ref: string): string | null { return revParse(this.gitDir(fullName), ref) }
+  commits(fullName: string, ref: string, limit = 20) { return commits(this.gitDir(fullName), ref, limit) }
+
+  // ─── pull requests ────────────────────────────────────────────────────
+
+  pullsOf(fullName: string): Pull[] {
+    return this.pulls.filter(p => p.repo.toLowerCase() === fullName.toLowerCase())
+  }
+
+  pull(fullName: string, number: number): Pull | undefined {
+    return this.pullsOf(fullName).find(p => p.number === number)
+  }
+
+  pullByNodeId(nodeId: string): Pull | undefined {
+    return this.pulls.find(p => p.nodeId === nodeId)
+  }
+
+  headSha(p: Pull): string | null { return p.frozenHeadSha ?? this.sha(p.repo, p.head) }
+  baseSha(p: Pull): string | null { return p.frozenBaseSha ?? this.sha(p.repo, p.base) }
+
+  /** GitHub's `mergeable`: whether head merges into base without conflicts. */
+  mergeable(p: Pull): 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN' {
+    if (p.state !== 'open') return 'UNKNOWN'
+    const head = this.headSha(p)
+    const base = this.baseSha(p)
+    if (!head || !base) return 'UNKNOWN'
+    const dir = this.gitDir(p.repo)
+    if (isAncestor(dir, base, head)) return 'MERGEABLE'
+    const r = git(['merge-tree', '--write-tree', '--quiet', base, head], { cwd: dir })
+    return r.code === 0 ? 'MERGEABLE' : r.code === 1 ? 'CONFLICTING' : 'UNKNOWN'
+  }
+
+  /** Opens a PR (REST and the `createPullRequest` mutation). Throws a GitHub validation message. */
+  createPull(fullName: string, input: { title: string; body?: string; head: string; base?: string; draft?: boolean; author: string }): Pull {
+    const repo = this.repo(fullName)
+    if (!repo) throw new FakeGitHubError(404, 'Not Found')
+    const head = input.head.includes(':') ? input.head.split(':').slice(1).join(':') : input.head
+    const base = input.base || repo.defaultBranch
+    if (!input.title?.trim()) throw new FakeGitHubError(422, 'Validation Failed', [{ resource: 'PullRequest', field: 'title', code: 'missing_field' }])
+    if (!this.sha(fullName, head)) throw new FakeGitHubError(422, 'Validation Failed', [{ resource: 'PullRequest', field: 'head', code: 'invalid' }])
+    if (!this.sha(fullName, base)) throw new FakeGitHubError(422, 'Validation Failed', [{ resource: 'PullRequest', field: 'base', code: 'invalid' }])
+    if (head === base) throw new FakeGitHubError(422, 'Validation Failed', [{ resource: 'PullRequest', code: 'custom', message: `No commits between ${base} and ${head}` }])
+    const owner = repo.fullName.split('/')[0]
+    if (this.pullsOf(fullName).some(p => p.state === 'open' && p.head === head && p.base === base)) {
+      throw new FakeGitHubError(422, 'Validation Failed', [{ resource: 'PullRequest', code: 'custom', message: `A pull request already exists for ${owner}:${head}.` }])
+    }
+    const number = this.nextNumber.get(repo.fullName) ?? 1
+    this.nextNumber.set(repo.fullName, number + 1)
+    const now = this.iso()
+    const id = this.id()
+    const p: Pull = {
+      repo: repo.fullName, number, id, nodeId: `PR_fake${id}`, title: input.title, body: input.body ?? '', head, base,
+      draft: !!input.draft, state: 'open', merged: false, author: input.author, createdAt: now, updatedAt: now,
+      closedAt: null, mergedAt: null, mergeCommitSha: null, frozenHeadSha: null, frozenBaseSha: null, autoMerge: null,
+      comments: [], reviews: [], reviewComments: [],
+    }
+    this.pulls.push(p)
+    return p
+  }
+
+  updatePull(p: Pull, changes: { title?: string; body?: string; base?: string; state?: 'open' | 'closed' }): Pull {
+    if (changes.title !== undefined) p.title = changes.title
+    if (changes.body !== undefined) p.body = changes.body
+    if (changes.base !== undefined) {
+      if (!this.sha(p.repo, changes.base)) throw new FakeGitHubError(422, 'Validation Failed', [{ resource: 'PullRequest', field: 'base', code: 'invalid' }])
+      p.base = changes.base
+    }
+    if (changes.state === 'closed' && p.state === 'open') {
+      p.frozenHeadSha = this.sha(p.repo, p.head)
+      p.frozenBaseSha = this.sha(p.repo, p.base)
+      p.state = 'closed'
+      p.closedAt = this.iso()
+    } else if (changes.state === 'open' && p.state === 'closed' && !p.merged) {
+      p.state = 'open'
+      p.closedAt = null
+      p.frozenHeadSha = null
+      p.frozenBaseSha = null
+    }
+    p.updatedAt = this.iso()
+    return p
+  }
+
+  /**
+   * Merges a PR. A stale `expectedHeadOid` fails as on GitHub. The base branch is not moved here
+   * (SPC-13 adds that): the PR is marked merged at its head commit.
+   */
+  mergePull(p: Pull, opts: { expectedHeadOid?: string | null; method?: string }): Pull {
+    if (p.merged) throw new FakeGitHubError(405, 'Pull Request is not mergeable')
+    if (p.state !== 'open') throw new FakeGitHubError(422, 'Pull Request is not open')
+    if (p.draft) throw new FakeGitHubError(405, 'Pull Request is still a draft')
+    const head = this.headSha(p)
+    if (opts.expectedHeadOid && head !== opts.expectedHeadOid) throw new FakeGitHubError(409, 'Head branch was modified. Review and try the merge again.')
+    if (this.mergeable(p) === 'CONFLICTING') throw new FakeGitHubError(405, 'Pull Request is not mergeable')
+    p.frozenHeadSha = head
+    p.frozenBaseSha = this.sha(p.repo, p.base)
+    p.merged = true
+    p.state = 'closed'
+    p.mergedAt = p.closedAt = p.updatedAt = this.iso()
+    p.mergeCommitSha = head
+    p.autoMerge = null
+    return p
+  }
+
+  // ─── checks and statuses ──────────────────────────────────────────────
+
+  createCheckRun(fullName: string, input: { name: string; head_sha: string; status?: CheckRun['status']; conclusion?: string | null; details_url?: string; external_id?: string; output?: CheckRun['output']; started_at?: string; completed_at?: string }): CheckRun {
+    if (!input.name) throw new FakeGitHubError(422, 'Validation Failed', [{ resource: 'CheckRun', field: 'name', code: 'missing_field' }])
+    const sha = this.sha(fullName, input.head_sha)
+    if (!sha) throw new FakeGitHubError(422, 'Validation Failed', [{ resource: 'CheckRun', field: 'head_sha', code: 'invalid' }])
+    const status = input.conclusion ? 'completed' : input.status ?? 'queued'
+    const run: CheckRun = {
+      id: this.id(), repo: this.repo(fullName)!.fullName, name: input.name, headSha: sha, status, conclusion: input.conclusion ?? null,
+      detailsUrl: input.details_url ?? null, externalId: input.external_id ?? null, output: input.output ?? null,
+      startedAt: input.started_at ?? this.iso(), completedAt: status === 'completed' ? input.completed_at ?? this.iso() : null, appSlug: this.app.slug,
+    }
+    this.checkRuns.push(run)
+    return run
+  }
+
+  updateCheckRun(run: CheckRun, input: { name?: string; status?: CheckRun['status']; conclusion?: string | null; details_url?: string; output?: CheckRun['output']; completed_at?: string }): CheckRun {
+    if (input.name) run.name = input.name
+    if (input.details_url !== undefined) run.detailsUrl = input.details_url
+    if (input.output !== undefined) run.output = input.output
+    if (input.conclusion !== undefined && input.conclusion !== null) { run.conclusion = input.conclusion; run.status = 'completed' }
+    else if (input.status) run.status = input.status
+    if (run.status === 'completed' && !run.completedAt) run.completedAt = input.completed_at ?? this.iso()
+    return run
+  }
+
+  checkRunsFor(fullName: string, sha: string): CheckRun[] {
+    return this.checkRuns.filter(c => c.repo.toLowerCase() === fullName.toLowerCase() && c.headSha === sha)
+  }
+
+  statusesFor(fullName: string, sha: string): CommitStatus[] {
+    // The newest status of each context, as GitHub's combined status shows them.
+    const latest = new Map<string, CommitStatus>()
+    for (const s of this.statuses) if (s.repo.toLowerCase() === fullName.toLowerCase() && s.sha === sha) latest.set(s.context, s)
+    return [...latest.values()]
+  }
+
+  /** GitHub's combined state of a commit's statuses. */
+  combinedState(statuses: CommitStatus[]): 'failure' | 'pending' | 'success' {
+    if (statuses.some(s => s.state === 'error' || s.state === 'failure')) return 'failure'
+    if (statuses.length === 0 || statuses.some(s => s.state === 'pending')) return 'pending'
+    return 'success'
+  }
+}
+
+/** An error the fake answers with GitHub's status and body. */
+export class FakeGitHubError extends Error {
+  constructor(readonly status: number, message: string, readonly errors?: unknown[]) { super(message) }
+}
+
+export function tokenSecret(): string {
+  return randomBytes(20).toString('hex')
+}

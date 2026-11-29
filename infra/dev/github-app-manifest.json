@@ -1,0 +1,34 @@
+{
+  "name": "nexgile-dev-REPLACE-WITH-YOUR-GITHUB-LOGIN",
+  "url": "http://localhost:5180",
+  "description": "A developer's own test App for the Nexgile local cloud stack (bun run cloud:dev --github=app). Development only: install it on a throwaway repository.",
+  "public": false,
+  "hook_attributes": {
+    "url": "https://smee.io/REPLACE-WITH-YOUR-CHANNEL",
+    "active": true
+  },
+  "redirect_url": "http://localhost:5180/api/v1/git/github/callback",
+  "callback_urls": ["http://localhost:5180/api/v1/git/github/callback"],
+  "setup_url": "http://localhost:5180/api/v1/git/github/callback",
+  "setup_on_update": true,
+  "request_oauth_on_install": false,
+  "default_permissions": {
+    "metadata": "read",
+    "contents": "write",
+    "pull_requests": "write",
+    "issues": "write",
+    "checks": "write",
+    "statuses": "read",
+    "actions": "read"
+  },
+  "default_events": [
+    "repository",
+    "pull_request",
+    "pull_request_review",
+    "pull_request_review_comment",
+    "push",
+    "check_suite",
+    "check_run",
+    "status"
+  ]
+}

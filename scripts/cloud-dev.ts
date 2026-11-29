@@ -5,7 +5,9 @@
  * Docs: docs/cloud/local-stack.md. Helpers live in scripts/cloud-dev/.
  */
 import { FlagError, HELP, parseFlags } from './cloud-dev/flags.ts'
-import { doctorCommand, downCommand, resetCommand, statusCommand, upCommand } from './cloud-dev/stack.ts'
+import { doctorCommand, downCommand, previewEnv, resetCommand, statusCommand, upCommand } from './cloud-dev/stack.ts'
+import { stackPaths } from './cloud-dev/paths.ts'
+import { sendDevWebhook } from './cloud-dev/webhook.ts'
 
 async function main(argv: string[]): Promise<number> {
   let flags
@@ -25,9 +27,7 @@ async function main(argv: string[]): Promise<number> {
     case 'down': return downCommand(flags)
     case 'reset': return resetCommand(flags)
     case 'status': return statusCommand(flags)
-    case 'webhook':
-      process.stderr.write('cloud:dev webhook: the fake GitHub is not part of the stack yet (OPS-01 M3).\n')
-      return 1
+    case 'webhook': return sendDevWebhook(flags, previewEnv(stackPaths()))
   }
 }
 

@@ -1,0 +1,13 @@
+import { describe, expect, it } from 'bun:test'
+import { greet } from './greet.ts'
+
+describe('greet', () => {
+  it('greets a person by name', () => {
+    expect(greet('Ada')).toBe('Hello, Ada!')
+  })
+
+  it('greets the world when the name is empty or blank', () => {
+    expect(greet('')).toBe('Hello, world!')
+    expect(greet('   ')).toBe('Hello, world!')
+  })
+})

@@ -1,0 +1,529 @@
+#!/usr/bin/env bun
+/**
+ * The fake GitHub of the local cloud stack (OPS-01 step 5, service `fake-github`, ports 4110 and
+ * 4112). It implements only what PLT-05, RUN-03 and SAG-06 call, with GitHub's JSON field names:
+ * the App JWT and installation tokens, the user authorization, repositories, branches, pull
+ * requests, check runs and statuses, Git smart HTTP over bare repositories, webhooks with
+ * GitHub's signature, and (on the HTTPS listener, for the `gh` CLI) the REST routes under
+ * `/api/v3` and GraphQL at `/api/graphql`.
+ *
+ * Every test uses `startFakeGitHub({ port: 0, fixtures })` with its own fixtures: there is no
+ * second fake. Later issues add their routes here (docs/cloud/local-stack.md, "Fake GitHub").
+ *
+ * Usage: bun infra/dev/fake-github/server.ts [--port 4110] [--tls-port 4112] [--data-dir infra/.data]
+ *        [--fixtures infra/dev/fake-github/fixtures.json] [--webhook-target <url>]
+ * Development and test only.
+ */
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import type { Server } from 'bun'
+import { refuseOutsideDevelopment } from '../guard.ts'
+import { loadFixtures, type FakeGitHubFixtures, type FixtureUser } from './fixtures.ts'
+import { gitHttpBackend, isPushRequest, parseGitPath } from './git-http.ts'
+import { handleGraphql } from './graphql.ts'
+import { ensureAppKey, publicKeyOf, verifyAppJwt } from './keys.ts'
+import { ensureFixtureRepos } from './repos.ts'
+import { appJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullJson, repoJson, reviewCommentJson, statusJson, userJson, type Bases } from './rest.ts'
+import { FakeGitHubError, FakeState, tokenSecret, type Actor, type InstallationToken, type Pull } from './state.ts'
+import { ensureTlsCert } from './tls.ts'
+import { splitEvent, webhookHeaders, type WebhookDelivery } from './webhooks.ts'
+
+export type { FakeGitHubFixtures } from './fixtures.ts'
+
+const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
+
+export interface RecordedRequest {
+  method: string
+  path: string
+  status: number
+  /** How the request authenticated (never the token). */
+  auth: 'none' | 'jwt' | 'installation' | 'user' | 'invalid'
+  at: string
+  /** GraphQL: the operation and the error messages of the answer (a field a newer `gh` needs shows up here). */
+  operationName?: string
+  graphqlErrors?: string[]
+  /** GraphQL: the query, kept only when it failed (first 8000 characters), to see what a newer client asked for. */
+  graphqlQuery?: string
+}
+
+export interface StartFakeGitHubOptions {
+  /** 0 picks a free port. */
+  port: number
+  /** HTTPS listener for `gh` (0 picks a free port); none when undefined, or when openssl is missing. */
+  tlsPort?: number
+  fixtures?: FakeGitHubFixtures
+  /** Where the App key, the certificate and the bare repositories live; a temporary folder (deleted by stop()) by default. */
+  dataDir?: string
+  /** Folder that fixture `source` paths are relative to (default: this repository). */
+  repoRoot?: string
+  /** Where `sendWebhook` posts (the stack: platform-api's `/api/v1/webhooks/github`). */
+  webhookTarget?: string
+  webhookSecret?: string
+  clientSecret?: string
+  /** Where the install and authorize pages send the person back (default NEXGILE_DEV_GITHUB_SETUP_URL). */
+  callbackUrl?: string
+  /** Clock in milliseconds (tests move it to expire tokens). */
+  now?: () => number
+  log?: (line: string) => void
+}
+
+export interface FakeGitHub {
+  apiUrl: string
+  webUrl: string
+  appId: string
+  appSlug: string
+  clientId: string
+  clientSecret: string
+  privateKeyPem: string
+  webhookSecret: string
+  /** `localhost:<tls port>` for `GH_HOST`, when the HTTPS listener runs. */
+  ghHost?: string
+  /** The HTTPS listener's certificate, for `SSL_CERT_FILE`. */
+  caFile?: string
+  /** Why there is no HTTPS listener, when one was asked for. */
+  tlsError?: string
+  port: number
+  tlsPort?: number
+  dataDir: string
+  gitRoot: string
+  requests: RecordedRequest[]
+  deliveries: WebhookDelivery[]
+  state: FakeState
+  sendWebhook(event: string, payload: unknown): Promise<Response>
+  /** The payload `POST /_dev/webhooks/:event` sends for an event, or an error naming what is missing. */
+  webhookPayload(event: string, opts?: { repo?: string; installation?: number }): unknown
+  stop(): Promise<void>
+}
+
+const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...headers } })
+
+const notFound = () => json({ message: 'Not Found', documentation_url: 'https://docs.github.com/rest' }, 404)
+const unauthorized = (message = 'Requires authentication') => json({ message, documentation_url: 'https://docs.github.com/rest' }, 401)
+const forbidden = (message = 'Resource not accessible by integration') => json({ message, documentation_url: 'https://docs.github.com/rest' }, 403)
+
+type Auth =
+  | { kind: 'none' }
+  | { kind: 'jwt'; token: string }
+  | { kind: 'installation'; token: InstallationToken }
+  | { kind: 'user'; user: FixtureUser }
+  | { kind: 'invalid'; message: string }
+
+export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<FakeGitHub> {
+  const fixtures = opts.fixtures ?? loadFixtures()
+  const ownDataDir = !opts.dataDir
+  const dataDir = opts.dataDir ?? mkdtempSync(join(tmpdir(), 'fake-github-'))
+  const gitRoot = join(dataDir, 'git')
+  mkdirSync(gitRoot, { recursive: true })
+  ensureFixtureRepos(gitRoot, fixtures, opts.repoRoot ?? REPO_ROOT)
+  const privateKeyPem = ensureAppKey(join(dataDir, 'fake-github', 'app-key.pem'))
+  const publicKey = publicKeyOf(privateKeyPem)
+  const now = opts.now ?? (() => Date.now())
+  const state = new FakeState(fixtures, gitRoot, now)
+  const webhookSecret = opts.webhookSecret || process.env.NEXGILE_DEV_GITHUB_WEBHOOK_SECRET || tokenSecret()
+  const clientSecret = opts.clientSecret || process.env.GITHUB_APP_CLIENT_SECRET || tokenSecret()
+  const callbackUrl = opts.callbackUrl ?? process.env.NEXGILE_DEV_GITHUB_SETUP_URL ?? 'http://localhost:5180/api/v1/git/github/callback'
+  const requests: RecordedRequest[] = []
+  const deliveries: WebhookDelivery[] = []
+  const log = opts.log ?? (() => {})
+
+  const authOf = (req: Request): Auth => {
+    const header = req.headers.get('authorization')
+    if (!header) return { kind: 'none' }
+    const basic = /^basic\s+(.+)$/i.exec(header)
+    const token = basic ? Buffer.from(basic[1]!, 'base64').toString('utf8').split(':').slice(1).join(':') : /^(?:token|bearer)\s+(\S+)$/i.exec(header)?.[1]
+    if (!token) return { kind: 'invalid', message: 'Bad credentials' }
+    if (token.split('.').length === 3 && !basic) return { kind: 'jwt', token }
+    if (token.startsWith('ghs_')) {
+      const t = state.installationToken(token)
+      return t ? { kind: 'installation', token: t } : { kind: 'invalid', message: 'Bad credentials' }
+    }
+    const u = state.userTokens.get(token)
+    const user = u && state.user(u.login)
+    return user ? { kind: 'user', user } : { kind: 'invalid', message: 'Bad credentials' }
+  }
+  const actorOf = (auth: Auth): Actor | null => auth.kind === 'installation' ? { kind: 'installation', token: auth.token } : auth.kind === 'user' ? { kind: 'user', user: auth.user } : null
+
+  const sendWebhook = async (event: string, payload: unknown): Promise<Response> => {
+    const target = opts.webhookTarget
+    const body = JSON.stringify(payload)
+    const headers = webhookHeaders(splitEvent(event).event, body, webhookSecret, fixtures.app)
+    const delivery: WebhookDelivery = { id: headers['x-github-delivery']!, event: headers['x-github-event']!, target: target ?? '', status: null, at: state.iso() }
+    deliveries.push(delivery)
+    if (!target) {
+      delivery.error = 'no webhook target is set'
+      return json({ message: delivery.error }, 502)
+    }
+    try {
+      const res = await fetch(target, { method: 'POST', headers, body, redirect: 'manual' })
+      delivery.status = res.status
+      log(`webhook ${event} ${delivery.id} -> ${target}: ${res.status}`)
+      return res
+    } catch (error) {
+      delivery.error = error instanceof Error ? error.message : String(error)
+      log(`webhook ${event} ${delivery.id} -> ${target}: ${delivery.error}`)
+      return json({ message: `could not reach ${target}: ${delivery.error}` }, 502)
+    }
+  }
+
+  const webhookPayload = (name: string, o: { repo?: string; installation?: number } = {}, b: Bases = { api: apiUrl, web: webUrl }): unknown => {
+    const { event, action } = splitEvent(name)
+    const sender = fixtures.users[0] ? userJson(fixtures.users[0], b) : botJson(state, b)
+    const installationFor = (repo?: string) => {
+      if (o.installation) return state.installation(o.installation)
+      if (repo) return fixtures.installations.find(i => state.installationRepos(i).some(r => r.fullName.toLowerCase() === repo.toLowerCase()))
+      return fixtures.installations[0]
+    }
+    const shortRepo = (r: { id: number; fullName: string; private: boolean }) => ({ id: r.id, node_id: `R_fake${r.id}`, name: r.fullName.split('/')[1], full_name: r.fullName, private: r.private })
+    if (event === 'installation' || event === 'installation_repositories') {
+      const inst = installationFor()
+      if (!inst) throw new FakeGitHubError(400, 'the fixtures have no installation')
+      const repos = state.installationRepos(inst).map(shortRepo)
+      if (event === 'installation') return { action: action ?? 'created', installation: installationJson(state, inst, b), repositories: repos, requester: null, sender }
+      return { action: action ?? 'added', installation: installationJson(state, inst, b), repository_selection: inst.repositorySelection, repositories_added: action === 'removed' ? [] : repos, repositories_removed: action === 'removed' ? repos : [], requester: null, sender }
+    }
+    const repoName = o.repo ?? fixtures.repositories[0]?.fullName
+    const repo = repoName ? state.repo(repoName) : undefined
+    if (!repo) throw new FakeGitHubError(400, `unknown repository ${repoName ?? '(none in the fixtures)'}`)
+    const inst = installationFor(repo.fullName)
+    const installation = inst ? { id: inst.id, node_id: `MDIzOkludGVncmF0aW9uSW5zdGFsbGF0aW9u${inst.id}` } : undefined
+    if (event === 'push') {
+      const [head] = state.commits(repo.fullName, repo.defaultBranch, 1)
+      if (!head) throw new FakeGitHubError(400, `${repo.fullName} has no commit on ${repo.defaultBranch}`)
+      const commitJson = (c: typeof head) => ({
+        id: c.sha, tree_id: c.tree, distinct: true, message: c.message, timestamp: c.committer.date, url: `${b.web}/${repo.fullName}/commit/${c.sha}`,
+        author: { name: c.author.name, email: c.author.email }, committer: { name: c.committer.name, email: c.committer.email }, added: [], removed: [], modified: [],
+      })
+      return {
+        ref: `refs/heads/${repo.defaultBranch}`, before: head.parents[0] ?? '0000000000000000000000000000000000000000', after: head.sha,
+        created: head.parents.length === 0, deleted: false, forced: false, base_ref: null, compare: `${b.web}/${repo.fullName}/commit/${head.sha}`,
+        commits: [commitJson(head)], head_commit: commitJson(head), repository: repoJson(state, repo, b),
+        pusher: { name: head.committer.name, email: head.committer.email }, sender, ...(installation ? { installation } : {}),
+      }
+    }
+    if (event === 'pull_request') {
+      const pr = [...state.pullsOf(repo.fullName)].sort((x, y) => y.number - x.number)[0]
+      if (!pr) throw new FakeGitHubError(400, `${repo.fullName} has no pull request yet: open one first`)
+      return { action: action ?? 'opened', number: pr.number, pull_request: pullJson(state, pr, b), repository: repoJson(state, repo, b), sender, ...(installation ? { installation } : {}) }
+    }
+    if (event === 'ping') return { zen: 'Keep it logically awesome.', hook_id: 1, hook: { type: 'App', id: 1, active: true, events: fixtures.app.events, app_id: fixtures.app.id }, sender }
+    throw new FakeGitHubError(400, `no default payload for ${name}: send one in the body as { "payload": { ... } } (defaults exist for installation.*, installation_repositories.*, push, pull_request.*, ping)`)
+  }
+
+  // ─── routes ───────────────────────────────────────────────────────────
+
+  const route = async (req: Request, url: URL, path: string, b: Bases, auth: Auth): Promise<Response> => {
+    const method = req.method
+    const seg = path.split('/').filter(Boolean).map(decodeURIComponent)
+    const needActor = (): Actor | Response => {
+      if (auth.kind === 'none') return unauthorized()
+      if (auth.kind === 'invalid') return unauthorized(auth.message)
+      if (auth.kind === 'jwt') return unauthorized('A JSON web token cannot be used here: use an installation access token')
+      return actorOf(auth)!
+    }
+    const needJwt = (): Response | null => {
+      if (auth.kind === 'none') return unauthorized('A JSON web token could not be decoded')
+      if (auth.kind !== 'jwt') return unauthorized(auth.kind === 'invalid' ? auth.message : 'A JSON web token could not be decoded')
+      const check = verifyAppJwt(auth.token, publicKey, fixtures.app, Math.floor(now() / 1000))
+      return check.ok ? null : unauthorized(check.message)
+    }
+
+    if (method === 'GET' && path === '/healthz') return json({ ok: true, tls: !!tlsServer, ...(tlsError ? { tlsError } : {}) })
+
+    // The App (JWT).
+    if (seg[0] === 'app') {
+      const bad = needJwt()
+      if (bad) return bad
+      if (method === 'GET' && seg.length === 1) return json(appJson(state, b))
+      if (method === 'GET' && seg[1] === 'installations' && seg.length === 2) {
+        const { page, link } = paginate(fixtures.installations.map(i => installationJson(state, i, b)), url)
+        return json(page, 200, link ? { link } : {})
+      }
+      const inst = seg[1] === 'installations' ? state.installation(Number(seg[2])) : undefined
+      if (seg[1] === 'installations' && !inst) return notFound()
+      if (method === 'GET' && inst && seg.length === 3) return json(installationJson(state, inst, b))
+      if (method === 'POST' && inst && seg[3] === 'access_tokens' && seg.length === 4) {
+        const body = await req.json().catch(() => ({})) as { repositories?: string[]; repository_ids?: number[] }
+        const reachable = state.installationRepos(inst)
+        let names: string[] | undefined
+        if (body.repositories || body.repository_ids) {
+          names = [
+            ...(body.repositories ?? []).map(n => reachable.find(r => r.fullName.split('/')[1]!.toLowerCase() === n.toLowerCase() || r.fullName.toLowerCase() === n.toLowerCase())?.fullName),
+            ...(body.repository_ids ?? []).map(id => reachable.find(r => r.id === id)?.fullName),
+          ].filter((n): n is string => !!n)
+          if (names.length !== (body.repositories?.length ?? 0) + (body.repository_ids?.length ?? 0)) {
+            return json({ message: 'There is at least one repository that does not exist or is not accessible to the parent installation.', documentation_url: 'https://docs.github.com/rest' }, 422)
+          }
+        }
+        const t = state.createInstallationToken(inst.id, names)
+        const repos = names ? reachable.filter(r => names!.includes(r.fullName)) : undefined
+        return json({
+          token: t.token, expires_at: new Date(t.expiresAt).toISOString().replace(/\.\d{3}Z$/, 'Z'), permissions: t.permissions,
+          repository_selection: names ? 'selected' : inst.repositorySelection, ...(repos ? { repositories: repos.map(r => repoJson(state, r, b)) } : {}),
+        }, 201)
+      }
+      return notFound()
+    }
+
+    // The user authorization PLT-05 uses during installation.
+    if (method === 'GET' && path === '/login/oauth/authorize') {
+      const login = url.searchParams.get('login') ?? url.searchParams.get('login_hint') ?? fixtures.users[0]?.login
+      const user = login ? state.user(login) : undefined
+      if (!user) return json({ message: `unknown person ${login}` }, 400)
+      const code = randomUUID().replaceAll('-', '')
+      state.oauthCodes.set(code, user.login)
+      const back = new URL(url.searchParams.get('redirect_uri') || callbackUrl)
+      back.searchParams.set('code', code)
+      if (url.searchParams.get('state')) back.searchParams.set('state', url.searchParams.get('state')!)
+      return new Response(null, { status: 302, headers: { location: back.toString() } })
+    }
+    if (method === 'POST' && path === '/login/oauth/access_token') {
+      const type = req.headers.get('content-type') ?? ''
+      const raw = await req.text()
+      const params = type.includes('json') ? Object.fromEntries(Object.entries(JSON.parse(raw || '{}')).map(([k, v]) => [k, String(v)])) : Object.fromEntries(new URLSearchParams(raw))
+      for (const [k, v] of url.searchParams) params[k] ??= v
+      const wantsJson = (req.headers.get('accept') ?? '').includes('json')
+      const answer = (body: Record<string, string>) => wantsJson ? json(body) : new Response(new URLSearchParams(body).toString(), { headers: { 'content-type': 'application/x-www-form-urlencoded' } })
+      if (params.client_id !== fixtures.app.clientId || params.client_secret !== clientSecret) return answer({ error: 'incorrect_client_credentials', error_description: 'The client_id and/or client_secret passed are incorrect.' })
+      const login = params.code ? state.oauthCodes.get(params.code) : undefined
+      if (!login) return answer({ error: 'bad_verification_code', error_description: 'The code passed is incorrect or expired.' })
+      state.oauthCodes.delete(params.code!)
+      return answer({ access_token: state.createUserToken(login).token, token_type: 'bearer', scope: '' })
+    }
+
+    if (method === 'POST' && seg[0] === '_dev' && seg[1] === 'webhooks' && seg.length === 3) {
+      const body = await req.json().catch(() => ({})) as { payload?: unknown; repo?: string; installation?: number }
+      let payload: unknown
+      try {
+        payload = body.payload ?? webhookPayload(seg[2]!, { repo: body.repo ?? url.searchParams.get('repo') ?? undefined, installation: body.installation }, b)
+      } catch (error) {
+        if (error instanceof FakeGitHubError) return json({ message: error.message }, error.status)
+        throw error
+      }
+      const res = await sendWebhook(seg[2]!, payload)
+      const delivery = deliveries.at(-1)!
+      const text = await res.text().catch(() => '')
+      return json({ event: delivery.event, delivery: delivery.id, target: delivery.target, status: delivery.status, error: delivery.error, response: text.slice(0, 500) }, res.ok ? 200 : 502)
+    }
+
+    if (method === 'GET' && seg[0] === 'users' && seg.length === 2) {
+      const found = loginJson(state, seg[1]!, b)
+      return found ? json(found) : notFound()
+    }
+    if (method === 'GET' && path === '/meta') return notFound()
+
+    const actorOrResponse = needActor()
+    if (actorOrResponse instanceof Response) return actorOrResponse
+    const actor = actorOrResponse
+
+    if (method === 'GET' && path === '/user') return json(actor.kind === 'installation' ? botJson(state, b) : userJson(actor.user, b))
+    if (method === 'GET' && path === '/user/installations') {
+      if (actor.kind !== 'user') return forbidden('You must authenticate with an access token authorized to a GitHub App in order to list installations')
+      const list = state.userInstallations(actor.user.login).map(i => installationJson(state, i, b))
+      const { page, link } = paginate(list, url)
+      return json({ total_count: list.length, installations: page }, 200, link ? { link } : {})
+    }
+    if (method === 'GET' && path === '/installation/repositories') {
+      if (actor.kind !== 'installation') return forbidden('This endpoint requires an installation access token')
+      const inst = state.installation(actor.token.installationId)!
+      const repos = state.reposOf(actor)
+      const { page, link } = paginate(repos.map(r => repoJson(state, r, b)), url)
+      return json({ total_count: repos.length, repository_selection: actor.token.repositories ? 'selected' : inst.repositorySelection, repositories: page }, 200, link ? { link } : {})
+    }
+
+    if (seg[0] === 'repos' && seg.length >= 3) {
+      const fullName = `${seg[1]}/${seg[2]}`
+      const repo = state.repo(fullName)
+      if (!repo || !state.canRead(actor, fullName)) return notFound()
+      const rest = seg.slice(3)
+      const write = (permission: Parameters<FakeState['canWrite']>[2]) => state.canWrite(actor, fullName, permission) ? null : forbidden()
+      const paged = (items: unknown[]) => { const { page, link } = paginate(items, url); return json(page, 200, link ? { link } : {}) }
+      if (method === 'GET' && rest.length === 0) {
+        const push = state.canWrite(actor, fullName)
+        return json(repoJson(state, repo, b, { admin: false, push, pull: true }))
+      }
+      if (method === 'GET' && rest[0] === 'branches' && rest.length === 1) {
+        return paged(state.branches(fullName).map(br => ({ name: br.name, commit: { sha: br.sha, url: `${b.api}/repos/${repo.fullName}/commits/${br.sha}` }, protected: false })))
+      }
+      if (method === 'GET' && rest[0] === 'branches' && rest.length >= 2) {
+        const name = rest.slice(1).join('/')
+        const br = state.branches(fullName).find(x => x.name === name)
+        if (!br) return json({ message: 'Branch not found', documentation_url: 'https://docs.github.com/rest' }, 404)
+        const c = state.commits(fullName, br.sha, 1)[0]
+        return json({ name: br.name, protected: false, commit: { sha: br.sha, url: `${b.api}/repos/${repo.fullName}/commits/${br.sha}`, commit: c ? { message: c.message, author: c.author, committer: c.committer } : null } })
+      }
+      if (rest[0] === 'pulls' && rest.length === 1) {
+        if (method === 'GET') {
+          const st = url.searchParams.get('state') ?? 'open'
+          const head = url.searchParams.get('head')
+          const base = url.searchParams.get('base')
+          const list = state.pullsOf(fullName)
+            .filter(p => st === 'all' || p.state === st)
+            .filter(p => !head || p.head === (head.includes(':') ? head.split(':').slice(1).join(':') : head))
+            .filter(p => !base || p.base === base)
+            .sort((x, y) => y.number - x.number)
+          return paged(list.map(p => pullJson(state, p, b)))
+        }
+        if (method === 'POST') {
+          const denied = write('pull_requests')
+          if (denied) return denied
+          const body = await req.json().catch(() => ({})) as { title?: string; body?: string; head?: string; base?: string; draft?: boolean }
+          const p = state.createPull(fullName, { title: body.title ?? '', body: body.body, head: body.head ?? '', base: body.base, draft: body.draft, author: state.actorLogin(actor) })
+          return json(pullJson(state, p, b), 201)
+        }
+      }
+      if (method === 'GET' && rest[0] === 'pulls' && rest[2] === 'comments' && rest.length === 3) {
+        const p = state.pull(fullName, Number(rest[1]))
+        if (!p) return notFound()
+        return paged(p.reviewComments.map(c => reviewCommentJson(state, p, c, b)))
+      }
+      if (rest[0] === 'check-runs') {
+        if (method === 'POST' && rest.length === 1) {
+          const denied = write('checks')
+          if (denied) return denied
+          const body = await req.json().catch(() => ({})) as Parameters<FakeState['createCheckRun']>[1]
+          return json(checkRunJson(state, state.createCheckRun(fullName, body), b), 201)
+        }
+        const run = state.checkRuns.find(c => c.id === Number(rest[1]) && c.repo === repo.fullName)
+        if (!run) return notFound()
+        if (method === 'PATCH' && rest.length === 2) {
+          const denied = write('checks')
+          if (denied) return denied
+          const body = await req.json().catch(() => ({})) as Parameters<FakeState['updateCheckRun']>[1]
+          return json(checkRunJson(state, state.updateCheckRun(run, body), b))
+        }
+        if (method === 'GET' && rest.length === 2) return json(checkRunJson(state, run, b))
+      }
+      if (method === 'GET' && rest[0] === 'commits' && rest.length >= 3 && (rest.at(-1) === 'check-runs' || rest.at(-1) === 'status')) {
+        const ref = rest.slice(1, -1).join('/')
+        const sha = state.sha(fullName, ref)
+        if (!sha) return json({ message: `No commit found for SHA: ${ref}`, documentation_url: 'https://docs.github.com/rest' }, 422)
+        if (rest.at(-1) === 'check-runs') {
+          const runs = state.checkRunsFor(fullName, sha).map(c => checkRunJson(state, c, b))
+          const { page, link } = paginate(runs, url)
+          return json({ total_count: runs.length, check_runs: page }, 200, link ? { link } : {})
+        }
+        const statuses = state.statusesFor(fullName, sha)
+        return json({ state: state.combinedState(statuses), sha, total_count: statuses.length, statuses: statuses.map(s => statusJson(s, b)), repository: repoJson(state, repo, b), commit_url: `${b.api}/repos/${repo.fullName}/commits/${sha}`, url: `${b.api}/repos/${repo.fullName}/commits/${sha}/status` })
+      }
+      if (method === 'POST' && rest[0] === 'statuses' && rest.length === 2) {
+        const denied = write('statuses')
+        if (denied) return denied
+        const sha = state.sha(fullName, rest[1]!)
+        if (!sha) return json({ message: `No commit found for SHA: ${rest[1]}`, documentation_url: 'https://docs.github.com/rest' }, 422)
+        const body = await req.json().catch(() => ({})) as { state?: string; context?: string; description?: string; target_url?: string }
+        if (!['error', 'failure', 'pending', 'success'].includes(body.state ?? '')) return json({ message: 'Validation Failed', errors: [{ resource: 'Status', field: 'state', code: 'custom' }] }, 422)
+        const s = { id: state.id(), repo: repo.fullName, sha, state: body.state as 'success', context: body.context || 'default', description: body.description ?? null, targetUrl: body.target_url ?? null, createdAt: state.iso() }
+        state.statuses.push(s)
+        return json(statusJson(s, b), 201)
+      }
+      return notFound()
+    }
+    return notFound()
+  }
+
+  const handle = async (req: Request): Promise<Response> => {
+    const url = new URL(req.url)
+    const web = `${url.protocol}//${url.host}`
+    let path = url.pathname.replace(/\/+$/, '') || '/'
+    const apiV3 = path === '/api/v3' || path.startsWith('/api/v3/')
+    if (apiV3) path = path.slice('/api/v3'.length) || '/'
+    const b: Bases = { api: apiV3 ? `${web}/api/v3` : web, web }
+    const auth = authOf(req)
+    const record: RecordedRequest = { method: req.method, path: url.pathname, status: 0, auth: auth.kind, at: state.iso() }
+    requests.push(record)
+    let res: Response
+    try {
+      const gitPath = parseGitPath(url.pathname)
+      if (gitPath) res = await serveGit(req, url, gitPath, auth)
+      else if (req.method === 'POST' && (path === '/graphql' || url.pathname === '/api/graphql')) {
+        if (auth.kind === 'none') res = unauthorized('This endpoint requires you to be authenticated.')
+        else if (auth.kind === 'invalid' || auth.kind === 'jwt') res = unauthorized('Bad credentials')
+        else {
+          const body = await req.json().catch(() => null) as { query?: string; variables?: Record<string, unknown>; operationName?: string } | null
+          const out = await handleGraphql(state, actorOf(auth)!, body, b)
+          record.operationName = out.operationName
+          if (out.errors.length) { record.graphqlErrors = out.errors; record.graphqlQuery = body?.query?.slice(0, 8000); log(`graphql ${out.operationName ?? '(anonymous)'}: ${out.errors.join('; ')}`) }
+          res = json(out.body)
+        }
+      } else if (apiV3 && auth.kind === 'none' && path !== '/meta') res = unauthorized()
+      else res = await route(req, url, path, b, auth)
+    } catch (error) {
+      if (error instanceof FakeGitHubError) res = json({ message: error.message, ...(error.errors ? { errors: error.errors } : {}), documentation_url: 'https://docs.github.com/rest' }, error.status)
+      else {
+        log(`error on ${req.method} ${url.pathname}: ${error instanceof Error ? error.stack ?? error.message : String(error)}`)
+        res = json({ message: error instanceof Error ? error.message : String(error) }, 500)
+      }
+    }
+    record.status = res.status
+    return res
+  }
+
+  const serveGit = async (req: Request, url: URL, gitPath: NonNullable<ReturnType<typeof parseGitPath>>, auth: Auth): Promise<Response> => {
+    const challenge = { 'www-authenticate': 'Basic realm="GitHub"', 'content-type': 'text/plain' }
+    const actor = actorOf(auth)
+    if (!actor) return new Response(auth.kind === 'none' ? 'Authentication required\n' : 'Invalid username or token. Password authentication is not supported for Git operations.\n', { status: 401, headers: challenge })
+    const repo = state.repo(gitPath.fullName)
+    if (!repo || !state.canRead(actor, repo.fullName)) return new Response('Repository not found.\n', { status: 404, headers: { 'content-type': 'text/plain' } })
+    if (isPushRequest(url.pathname, url.searchParams) && !state.canWrite(actor, repo.fullName)) {
+      return new Response(`Permission to ${repo.fullName}.git denied to ${state.actorLogin(actor)}.\n`, { status: 403, headers: { 'content-type': 'text/plain' } })
+    }
+    const pathInfo = gitPath.pathInfo.replace(`/${gitPath.fullName}.git`, `/${repo.fullName}.git`)
+    return gitHttpBackend(req, { gitRoot, pathInfo, remoteUser: state.actorLogin(actor) })
+  }
+
+  const httpServer = Bun.serve({ port: opts.port, hostname: '127.0.0.1', fetch: handle, idleTimeout: 120 })
+  let tlsServer: Server<undefined> | undefined
+  let caFile: string | undefined
+  let tlsError: string | undefined
+  if (opts.tlsPort !== undefined) {
+    const files = ensureTlsCert(join(dataDir, 'fake-github', 'tls'))
+    if ('error' in files) tlsError = files.error
+    else {
+      tlsServer = Bun.serve({ port: opts.tlsPort, hostname: '127.0.0.1', fetch: handle, idleTimeout: 120, tls: { cert: Bun.file(files.certFile), key: Bun.file(files.keyFile) } })
+      caFile = files.certFile
+    }
+  }
+  const apiUrl = `http://127.0.0.1:${httpServer.port}`
+  const webUrl = apiUrl
+
+  return {
+    apiUrl, webUrl, appId: String(fixtures.app.id), appSlug: fixtures.app.slug, clientId: fixtures.app.clientId, clientSecret, privateKeyPem, webhookSecret,
+    ghHost: tlsServer ? `localhost:${tlsServer.port}` : undefined, caFile, tlsError,
+    port: httpServer.port!, tlsPort: tlsServer?.port, dataDir, gitRoot, requests, deliveries, state,
+    sendWebhook, webhookPayload: (event, o) => webhookPayload(event, o),
+    async stop() {
+      httpServer.stop(true)
+      tlsServer?.stop(true)
+      if (ownDataDir) rmSync(dataDir, { recursive: true, force: true })
+    },
+  }
+}
+
+export type { Pull }
+
+// ─── the stack's service ──────────────────────────────────────────────────
+
+if (import.meta.main) {
+  refuseOutsideDevelopment('fake-github')
+  const args = process.argv.slice(2)
+  const flag = (name: string) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : undefined }
+  const port = Number(flag('port') ?? process.env.NEXGILE_DEV_GITHUB_PORT ?? 4110)
+  const tlsPort = Number(flag('tls-port') ?? process.env.NEXGILE_DEV_GITHUB_TLS_PORT ?? 4112)
+  const dataDir = resolve(flag('data-dir') ?? join(REPO_ROOT, 'infra', '.data'))
+  const fixturesFile = flag('fixtures')
+  const target = flag('webhook-target') ?? process.env.NEXGILE_DEV_GITHUB_WEBHOOK_TARGET ?? `http://127.0.0.1:${process.env.NEXGILE_DEV_PLATFORM_PORT ?? 4100}/api/v1/webhooks/github`
+  if (!existsSync(dataDir)) mkdirSync(dataDir, { recursive: true })
+  const gh = await startFakeGitHub({
+    port, tlsPort, dataDir, fixtures: fixturesFile ? loadFixtures(resolve(fixturesFile)) : undefined, webhookTarget: target,
+    log: line => console.log(`[fake-github] ${line}`),
+  })
+  console.log(`[fake-github] API and Git on ${gh.apiUrl} (clone ${gh.webUrl}/git/<owner>/<repo>.git with x-access-token:<installation token>)`)
+  console.log(gh.ghHost ? `[fake-github] gh: GH_HOST=${gh.ghHost} SSL_CERT_FILE=${gh.caFile}` : `[fake-github] no HTTPS listener for gh: ${gh.tlsError}`)
+  console.log(`[fake-github] App ${gh.appSlug} (${gh.appId}, client ${gh.clientId}); webhooks to ${target}`)
+  const stop = async () => { await gh.stop(); process.exit(0) }
+  process.on('SIGTERM', () => { void stop() })
+  process.on('SIGINT', () => { void stop() })
+}

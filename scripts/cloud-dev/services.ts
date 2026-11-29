@@ -11,9 +11,9 @@ import type { Flags } from './flags.ts'
 import type { StackPaths } from './paths.ts'
 import { port } from './ports.ts'
 
-export type DevServiceId = 'fake-github' | 'fake-llm' | 'dev-oidc' | 'platform-api' | 'web' | 'runner'
+export type DevServiceId = 'fake-github' | 'fake-llm' | 'dev-oidc' | 'platform-api' | 'web' | 'runner' | 'webhook-proxy'
 
-export const DEV_SERVICE_IDS: DevServiceId[] = ['fake-github', 'fake-llm', 'dev-oidc', 'platform-api', 'web', 'runner']
+export const DEV_SERVICE_IDS: DevServiceId[] = ['fake-github', 'fake-llm', 'dev-oidc', 'platform-api', 'web', 'runner', 'webhook-proxy']
 
 export interface DevContext {
   paths: StackPaths
@@ -49,14 +49,20 @@ export interface DevService {
   addedBy: string
   /** Prefix of its lines in the terminal. */
   logPrefix: string
-  port(env: Record<string, string>): number
+  /** The port it listens on, or null for a service that listens on none (the webhook forwarder). */
+  port(env: Record<string, string>): number | null
+  /** Its other listeners (not a conflict for cloud:doctor while it runs). */
+  otherPorts?(env: Record<string, string>): number[]
   /** The URL shown in the ready table. */
   url(env: Record<string, string>): string
-  health(env: Record<string, string>): Health
+  /** Null: healthy once it has run for a moment without exiting (a service with no port). */
+  health(env: Record<string, string>): Health | null
   dependsOn: DevServiceId[]
   env(ctx: DevContext): Record<string, string>
   /** Why the service does not start for these flags (for example `--no-web`), or null. */
-  disabledBy?(flags: Flags): string | null
+  disabledBy?(flags: Flags, env: Record<string, string>): string | null
+  /** A remark for the ready table and cloud:status once it is healthy (for example a listener that stays off). */
+  note?(env: Record<string, string>): Promise<string | null>
   /** Files whose content must never appear in its output (replaced by [redacted]). */
   secretFiles?(ctx: DevContext): string[]
   /** A different way to start for these flags (for example `--web=dist`), or null for the default. */
@@ -84,6 +90,9 @@ export function platformApiWithheld(repoRoot: string, env: Record<string, string
 
 const localhost = (p: number, path = '') => `http://127.0.0.1:${p}${path}`
 
+/** smee-client's command (root devDependency). */
+export const SMEE_BIN = 'node_modules/smee-client/bin/smee.js'
+
 /** The host runner `runner-1`'s environment (step 3): absolute paths, never the developer's own config folder. */
 export function runnerEnv(ctx: DevContext): Record<string, string> {
   const root = ctx.paths.repoRoot
@@ -110,16 +119,28 @@ export function runnerEnv(ctx: DevContext): Record<string, string> {
 export const DEV_SERVICES: DevService[] = [
   {
     id: 'fake-github',
-    command: ctx => ['bun', '--watch', 'infra/dev/fake-github/server.ts', '--port', String(port(ctx.env, 'NEXGILE_DEV_GITHUB_PORT')), '--tls-port', String(port(ctx.env, 'NEXGILE_DEV_GITHUB_TLS_PORT'))],
+    command: ctx => [
+      'bun', '--watch', 'infra/dev/fake-github/server.ts',
+      '--port', String(port(ctx.env, 'NEXGILE_DEV_GITHUB_PORT')), '--tls-port', String(port(ctx.env, 'NEXGILE_DEV_GITHUB_TLS_PORT')),
+      '--data-dir', ctx.paths.dataDir,
+      '--webhook-target', `http://127.0.0.1:${port(ctx.env, 'NEXGILE_DEV_PLATFORM_PORT')}/api/v1/webhooks/github`,
+    ],
     requires: 'infra/dev/fake-github/server.ts',
-    addedBy: 'OPS-01 M3',
+    addedBy: 'OPS-01',
     logPrefix: '[github]',
     port: env => port(env, 'NEXGILE_DEV_GITHUB_PORT'),
+    otherPorts: env => [port(env, 'NEXGILE_DEV_GITHUB_TLS_PORT')],
     url: env => `${localhost(port(env, 'NEXGILE_DEV_GITHUB_PORT'))}, gh https://localhost:${port(env, 'NEXGILE_DEV_GITHUB_TLS_PORT')}`,
     health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_GITHUB_PORT'), '/healthz'), expectStatus: 200, timeoutMs: 30_000 }),
     dependsOn: [],
     env: () => ({}),
     disabledBy: flags => (flags.github === 'app' ? '--github=app' : null),
+    // Without openssl the HTTPS listener for gh stays off (step 5); say so instead of a silent gap.
+    note: async (env) => {
+      const res = await fetch(localhost(port(env, 'NEXGILE_DEV_GITHUB_PORT'), '/healthz'), { signal: AbortSignal.timeout(2000) }).catch(() => null)
+      const body = (await res?.json().catch(() => null)) as { tls?: boolean; tlsError?: string } | null
+      return body && body.tls === false ? `no HTTPS listener for gh: ${body.tlsError ?? 'openssl is not installed'}` : null
+    },
   },
   {
     id: 'fake-llm',
@@ -151,6 +172,7 @@ export const DEV_SERVICES: DevService[] = [
     addedBy: 'PLT-01',
     logPrefix: '[api]',
     port: env => port(env, 'NEXGILE_DEV_PLATFORM_PORT'),
+    otherPorts: env => [port(env, 'NEXGILE_DEV_PLATFORM_INTERNAL_PORT')],
     url: env => `${localhost(port(env, 'NEXGILE_DEV_PLATFORM_PORT'))} (internal ${localhost(port(env, 'NEXGILE_DEV_PLATFORM_INTERNAL_PORT'))})`,
     health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_PLATFORM_PORT'), '/healthz'), expectStatus: 200, timeoutMs: 60_000 }),
     dependsOn: ['fake-github', 'dev-oidc'],
@@ -163,6 +185,7 @@ export const DEV_SERVICES: DevService[] = [
     addedBy: 'WEB-01',
     logPrefix: '[web]',
     port: env => port(env, 'NEXGILE_DEV_WEB_PORT'),
+    otherPorts: env => [port(env, 'NEXGILE_DEV_FRAMES_PORT')],
     url: env => `http://localhost:${port(env, 'NEXGILE_DEV_WEB_PORT')} (frames http://localhost:${port(env, 'NEXGILE_DEV_FRAMES_PORT')})`,
     health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_WEB_PORT'), '/'), expectStatus: 200, timeoutMs: 90_000 }),
     dependsOn: ['platform-api'],
@@ -187,11 +210,33 @@ export const DEV_SERVICES: DevService[] = [
     addedBy: 'RUN-01',
     logPrefix: '[runner]',
     port: env => port(env, 'NEXGILE_DEV_RUNNER_RPC_PORT'),
+    otherPorts: env => [port(env, 'NEXGILE_DEV_RUNNER_HEALTH_PORT')],
     url: env => `ws://127.0.0.1:${port(env, 'NEXGILE_DEV_RUNNER_RPC_PORT')} (health ${localhost(port(env, 'NEXGILE_DEV_RUNNER_HEALTH_PORT'), '/health')})`,
     health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_RUNNER_HEALTH_PORT'), '/health'), expectStatus: 200, timeoutMs: 120_000 }),
     dependsOn: ['fake-llm'],
     env: runnerEnv,
     secretFiles: ctx => [ctx.paths.runnerTokenFile],
+  },
+  {
+    // Step 6: a test App's webhooks reach the laptop through smee.io (NEXGILE_DEV_WEBHOOK_PROXY_URL).
+    id: 'webhook-proxy',
+    command: ctx => [
+      'bun', SMEE_BIN, '--url', ctx.env.NEXGILE_DEV_WEBHOOK_PROXY_URL ?? '',
+      '--target', `http://127.0.0.1:${port(ctx.env, 'NEXGILE_DEV_PLATFORM_PORT')}/api/v1/webhooks/github`,
+    ],
+    requires: SMEE_BIN,
+    addedBy: 'OPS-01',
+    logPrefix: '[smee]',
+    port: () => null,
+    url: env => `${env.NEXGILE_DEV_WEBHOOK_PROXY_URL ?? 'smee.io'} -> platform-api webhooks`,
+    health: () => null,
+    dependsOn: ['platform-api'],
+    env: () => ({}),
+    disabledBy: (flags, env) =>
+      flags.github !== 'app' ? '--github=app only'
+      : !env.NEXGILE_DEV_WEBHOOK_PROXY_URL ? 'NEXGILE_DEV_WEBHOOK_PROXY_URL is not set'
+      : !/^https:\/\/\S+$/.test(env.NEXGILE_DEV_WEBHOOK_PROXY_URL) ? 'NEXGILE_DEV_WEBHOOK_PROXY_URL is not an https address'
+      : null,
   },
 ]
 
@@ -221,7 +266,7 @@ export type Plan =
 
 /** How a service starts on this checkout (or why it does not). */
 export function planService(service: DevService, ctx: DevContext): Plan {
-  const disabled = service.disabledBy?.(ctx.flags)
+  const disabled = service.disabledBy?.(ctx.flags, ctx.env)
   if (disabled) return { kind: 'skip', reason: `not started (${disabled})` }
   const variant = service.variant?.(ctx)
   if (variant) return variant

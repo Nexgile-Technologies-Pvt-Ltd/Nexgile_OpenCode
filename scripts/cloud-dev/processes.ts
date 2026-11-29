@@ -103,13 +103,36 @@ export interface StartOptions {
   onLine?: (line: string) => void
 }
 
+/**
+ * Credentials in the developer's own shell that the stack's services never inherit, so a service
+ * never reaches a real account by accident (step 10): GitHub sign-ins and cloud keys always, model
+ * keys with `--llm=fake`. Values from infra/.env.local are not affected.
+ */
+export const SHELL_CREDENTIALS = [
+  'GITHUB_TOKEN', 'GH_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GH_HOST', 'GH_REPO', 'GH_CONFIG_DIR',
+  'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN', 'AWS_PROFILE', 'GOOGLE_APPLICATION_CREDENTIALS',
+  'AZURE_CLIENT_SECRET', 'AZURE_CLIENT_ID', 'AZURE_TENANT_ID',
+] as const
+export const SHELL_MODEL_KEYS = [
+  'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'OPENAI_API_KEY', 'DEEPSEEK_API_KEY', 'LLM_API_KEY',
+  'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'OPENROUTER_API_KEY', 'MISTRAL_API_KEY', 'GROQ_API_KEY', 'XAI_API_KEY', 'AZURE_OPENAI_API_KEY',
+] as const
+
+/** The developer's shell environment without its credentials (see SHELL_CREDENTIALS). */
+export function inheritedEnv(shell: Record<string, string | undefined>, llm: 'fake' | 'real'): Record<string, string> {
+  const drop = new Set<string>([...SHELL_CREDENTIALS, ...(llm === 'fake' ? SHELL_MODEL_KEYS : [])])
+  const out: Record<string, string> = {}
+  for (const [key, value] of Object.entries(shell)) if (value !== undefined && !drop.has(key)) out[key] = value
+  return out
+}
+
 /** Starts the supervisor of one service. */
 export function startService(service: DevService, plan: Extract<Plan, { command: string[] }>, ctx: DevContext, opts: StartOptions): Started {
   const logFile = join(ctx.paths.logsDir, `${service.id}.log`)
   const pidFile = join(ctx.paths.pidsDir, `${service.id}.json`)
   appendFileSync(logFile, `${START_MARKER} ${new Date().toISOString()} ${plan.command.join(' ')} (cwd ${plan.cwd})\n`)
   const env: Record<string, string> = {
-    ...(process.env as Record<string, string>),
+    ...inheritedEnv(process.env, ctx.flags.llm),
     ...ctx.env,
     ...service.env(ctx),
     NEXGILE_DEV_REDACT_FILES: (service.secretFiles?.(ctx) ?? []).join(','),
@@ -151,7 +174,12 @@ export function startService(service: DevService, plan: Extract<Plan, { command:
 }
 
 /** Polls the health URL until it answers the expected status, the process exits, or the timeout. */
-export async function waitHealthy(health: Health, started: Pick<Started, 'exitCode'>, intervalMs = 250): Promise<{ ok: true } | { ok: false; reason: string }> {
+export async function waitHealthy(health: Health | null, started: Pick<Started, 'exitCode'>, intervalMs = 250, settleMs = 2000): Promise<{ ok: true } | { ok: false; reason: string }> {
+  // No health URL (a service with no port): healthy once it has run for a moment without exiting.
+  if (!health) {
+    await new Promise(r => setTimeout(r, settleMs))
+    return started.exitCode === null ? { ok: true } : { ok: false, reason: `exited with code ${started.exitCode} during start` }
+  }
   const deadline = Date.now() + health.timeoutMs
   let last = 'no answer'
   while (Date.now() < deadline) {
@@ -169,7 +197,8 @@ export async function waitHealthy(health: Health, started: Pick<Started, 'exitCo
 }
 
 /** One check of a health URL (cloud:status). */
-export async function checkHealth(health: Health): Promise<boolean> {
+export async function checkHealth(health: Health | null): Promise<boolean> {
+  if (!health) return true // its supervisor is alive (the caller checked)
   try {
     const res = await fetch(health.url, { signal: AbortSignal.timeout(3000), redirect: 'manual' })
     return res.status === health.expectStatus

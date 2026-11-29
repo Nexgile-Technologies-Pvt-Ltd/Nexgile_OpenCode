@@ -1,0 +1,37 @@
+{
+  "app": {
+    "id": 100001,
+    "slug": "nexgile-dev",
+    "name": "Nexgile Dev",
+    "clientId": "Iv1.nexgiledev0001",
+    "ownerLogin": "acme-dev",
+    "botUserId": 100001001,
+    "permissions": { "actions": "read", "checks": "write", "contents": "write", "issues": "write", "metadata": "read", "pull_requests": "write", "statuses": "read" },
+    "events": ["check_run", "check_suite", "pull_request", "pull_request_review", "pull_request_review_comment", "push", "repository", "status"]
+  },
+  "users": [
+    { "login": "acme-owner", "id": 2001, "name": "Olivia Owner", "email": "owner@acme.test" },
+    { "login": "acme-admin", "id": 2002, "name": "Adam Admin", "email": "admin@acme.test" },
+    { "login": "acme-editor", "id": 2003, "name": "Eddie Editor", "email": "editor@acme.test" },
+    { "login": "acme-member", "id": 2004, "name": "Mia Member", "email": "member@acme.test" },
+    { "login": "acme-viewer", "id": 2005, "name": "Victor Viewer", "email": "viewer@acme.test" },
+    { "login": "globex-owner", "id": 2101, "name": "Grace Globex Owner", "email": "owner@globex.test" },
+    { "login": "globex-member", "id": 2102, "name": "Gus Globex Member", "email": "member@globex.test" },
+    { "login": "globex-viewer", "id": 2103, "name": "Gina Globex Viewer", "email": "viewer@globex.test" }
+  ],
+  "accounts": [
+    { "login": "acme-dev", "id": 3001, "type": "Organization" }
+  ],
+  "installations": [
+    {
+      "id": 1001,
+      "account": "acme-dev",
+      "repositorySelection": "selected",
+      "repositories": ["acme-dev/hello-world", "acme-dev/specs-demo"]
+    }
+  ],
+  "repositories": [
+    { "fullName": "acme-dev/hello-world", "id": 4001, "private": true, "defaultBranch": "main", "description": "A small TypeScript project with one failing test", "source": "infra/dev/fixtures/hello-world" },
+    { "fullName": "acme-dev/specs-demo", "id": 4002, "private": true, "defaultBranch": "main", "description": "A repository with the demo feature spec", "source": "infra/dev/fixtures/specs-demo" }
+  ]
+}

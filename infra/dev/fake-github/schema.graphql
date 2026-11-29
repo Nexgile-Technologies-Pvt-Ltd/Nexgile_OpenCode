@@ -1,0 +1,682 @@
+# The part of GitHub's GraphQL schema the fake GitHub serves (OPS-01 step 5): the types and
+# fields that `gh` 2.89 selects for `pr list`, `pr create`, `pr view`, `pr edit`, `pr merge` and
+# `repo view`, and the PR watcher's queries (packages/server-core/src/services/pr-watch/
+# github-queries.ts). Names and types follow https://docs.github.com/graphql. A field a newer `gh`
+# needs fails validation with its name, which the fake records (`requests[].graphqlErrors`): add it
+# here and in graphql.ts.
+
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+scalar DateTime
+scalar URI
+scalar GitObjectID
+scalar GitTimestamp
+scalar HTML
+scalar BigInt
+
+type Query {
+  repository(owner: String!, name: String!, followRenames: Boolean): Repository
+  viewer: User!
+  user(login: String!): User
+  rateLimit(dryRun: Boolean): RateLimit
+  node(id: ID!): Node
+}
+
+type Mutation {
+  createPullRequest(input: CreatePullRequestInput!): CreatePullRequestPayload
+  updatePullRequest(input: UpdatePullRequestInput!): UpdatePullRequestPayload
+  mergePullRequest(input: MergePullRequestInput!): MergePullRequestPayload
+  closePullRequest(input: ClosePullRequestInput!): ClosePullRequestPayload
+  reopenPullRequest(input: ReopenPullRequestInput!): ReopenPullRequestPayload
+  enablePullRequestAutoMerge(input: EnablePullRequestAutoMergeInput!): EnablePullRequestAutoMergePayload
+  disablePullRequestAutoMerge(input: DisablePullRequestAutoMergeInput!): DisablePullRequestAutoMergePayload
+}
+
+interface Node {
+  id: ID!
+}
+
+interface Actor {
+  login: String!
+  avatarUrl(size: Int): URI!
+  url: URI!
+  resourcePath: URI!
+}
+
+interface RepositoryOwner {
+  id: ID!
+  login: String!
+  avatarUrl(size: Int): URI!
+  url: URI!
+  resourcePath: URI!
+}
+
+type User implements Node & Actor & RepositoryOwner {
+  id: ID!
+  databaseId: Int
+  login: String!
+  name: String
+  email: String!
+  avatarUrl(size: Int): URI!
+  url: URI!
+  resourcePath: URI!
+  isViewer: Boolean!
+}
+
+type Bot implements Node & Actor {
+  id: ID!
+  databaseId: Int
+  login: String!
+  avatarUrl(size: Int): URI!
+  url: URI!
+  resourcePath: URI!
+}
+
+type Organization implements Node & Actor & RepositoryOwner {
+  id: ID!
+  databaseId: Int
+  login: String!
+  name: String
+  avatarUrl(size: Int): URI!
+  url: URI!
+  resourcePath: URI!
+}
+
+type Mannequin implements Node & Actor {
+  id: ID!
+  login: String!
+  avatarUrl(size: Int): URI!
+  url: URI!
+  resourcePath: URI!
+}
+
+type Team implements Node {
+  id: ID!
+  # String! on GitHub. gh selects `...on User{name}` and `...on Team{name}` side by side (pr edit),
+  # which graphql-js's overlapping-fields rule refuses when one is non-null; GitHub accepts it.
+  name: String
+  slug: String!
+  organization: Organization!
+}
+
+union RequestedReviewer = Bot | Mannequin | Team | User
+union Assignee = Bot | Mannequin | Organization | User
+
+type RateLimit {
+  cost: Int!
+  limit: Int!
+  nodeCount: Int!
+  remaining: Int!
+  resetAt: DateTime!
+  used: Int!
+}
+
+type PageInfo {
+  endCursor: String
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+  startCursor: String
+}
+
+enum RepositoryPermission { ADMIN MAINTAIN READ TRIAGE WRITE }
+enum RepositoryVisibility { INTERNAL PRIVATE PUBLIC }
+enum PullRequestMergeMethod { MERGE REBASE SQUASH }
+enum PullRequestState { CLOSED MERGED OPEN }
+enum PullRequestUpdateState { CLOSED OPEN }
+enum MergeableState { CONFLICTING MERGEABLE UNKNOWN }
+enum MergeStateStatus { BEHIND BLOCKED CLEAN DIRTY DRAFT HAS_HOOKS UNKNOWN UNSTABLE }
+enum PullRequestReviewDecision { APPROVED CHANGES_REQUESTED REVIEW_REQUIRED }
+enum PullRequestReviewState { APPROVED CHANGES_REQUESTED COMMENTED DISMISSED PENDING }
+enum CommentAuthorAssociation { COLLABORATOR CONTRIBUTOR FIRST_TIMER FIRST_TIME_CONTRIBUTOR MANNEQUIN MEMBER NONE OWNER }
+enum StatusState { ERROR EXPECTED FAILURE PENDING SUCCESS }
+enum CheckStatusState { COMPLETED IN_PROGRESS PENDING QUEUED REQUESTED WAITING }
+enum CheckConclusionState { ACTION_REQUIRED CANCELLED FAILURE NEUTRAL SKIPPED STALE STARTUP_FAILURE SUCCESS TIMED_OUT }
+enum OrderDirection { ASC DESC }
+enum IssueOrderField { COMMENTS CREATED_AT UPDATED_AT }
+enum ReactionContent { CONFUSED EYES HEART HOORAY LAUGH ROCKET THUMBS_DOWN THUMBS_UP }
+
+input IssueOrder {
+  field: IssueOrderField!
+  direction: OrderDirection!
+}
+
+type Repository implements Node {
+  id: ID!
+  databaseId: Int
+  name: String!
+  nameWithOwner: String!
+  owner: RepositoryOwner!
+  description: String
+  url: URI!
+  sshUrl: String!
+  homepageUrl: URI
+  isPrivate: Boolean!
+  isFork: Boolean!
+  isArchived: Boolean!
+  isInOrganization: Boolean!
+  isTemplate: Boolean!
+  isEmpty: Boolean!
+  visibility: RepositoryVisibility!
+  hasIssuesEnabled: Boolean!
+  hasWikiEnabled: Boolean!
+  hasProjectsEnabled: Boolean!
+  hasDiscussionsEnabled: Boolean!
+  viewerPermission: RepositoryPermission
+  viewerCanAdminister: Boolean!
+  viewerDefaultMergeMethod: PullRequestMergeMethod!
+  mergeCommitAllowed: Boolean!
+  squashMergeAllowed: Boolean!
+  rebaseMergeAllowed: Boolean!
+  autoMergeAllowed: Boolean!
+  deleteBranchOnMerge: Boolean!
+  defaultBranchRef: Ref
+  parent: Repository
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  pushedAt: DateTime
+  ref(qualifiedName: String!): Ref
+  pullRequest(number: Int!): PullRequest
+  pullRequests(states: [PullRequestState!], headRefName: String, baseRefName: String, labels: [String!], first: Int, last: Int, after: String, before: String, orderBy: IssueOrder): PullRequestConnection!
+}
+
+type Ref implements Node {
+  id: ID!
+  name: String!
+  prefix: String!
+  target: GitObject
+}
+
+interface GitObject {
+  id: ID!
+  oid: GitObjectID!
+  abbreviatedOid: String!
+}
+
+type GitActor {
+  name: String
+  email: String
+  date: GitTimestamp
+  user: User
+}
+
+type Commit implements Node & GitObject {
+  id: ID!
+  oid: GitObjectID!
+  abbreviatedOid: String!
+  message: String!
+  messageHeadline: String!
+  messageBody: String!
+  committedDate: DateTime!
+  authoredDate: DateTime!
+  author: GitActor
+  committer: GitActor
+  url: URI!
+  statusCheckRollup: StatusCheckRollup
+}
+
+type StatusCheckRollup implements Node {
+  id: ID!
+  state: StatusState!
+  contexts(first: Int, last: Int, after: String, before: String): StatusCheckRollupContextConnection!
+}
+
+union StatusCheckRollupContext = CheckRun | StatusContext
+
+type StatusCheckRollupContextConnection {
+  nodes: [StatusCheckRollupContext]
+  totalCount: Int!
+  pageInfo: PageInfo!
+  checkRunCount: Int!
+  statusContextCount: Int!
+  checkRunCountsByState: [CheckRunStateCount!]
+  statusContextCountsByState: [StatusContextStateCount!]
+}
+
+type CheckRunStateCount {
+  count: Int!
+  state: CheckRunState!
+}
+
+type StatusContextStateCount {
+  count: Int!
+  state: StatusState!
+}
+
+enum CheckRunState { ACTION_REQUIRED CANCELLED COMPLETED FAILURE IN_PROGRESS NEUTRAL PENDING QUEUED SKIPPED STALE STARTUP_FAILURE SUCCESS TIMED_OUT WAITING }
+
+type CheckRun implements Node {
+  id: ID!
+  databaseId: Int
+  name: String!
+  status: CheckStatusState!
+  conclusion: CheckConclusionState
+  detailsUrl: URI
+  url: URI!
+  startedAt: DateTime
+  completedAt: DateTime
+  title: String
+  summary: String
+  checkSuite: CheckSuite!
+  isRequired(pullRequestId: ID, pullRequestNumber: Int): Boolean!
+}
+
+type CheckSuite implements Node {
+  id: ID!
+  app: App
+  workflowRun: WorkflowRun
+}
+
+type App implements Node {
+  id: ID!
+  name: String!
+  slug: String!
+}
+
+type WorkflowRun implements Node {
+  id: ID!
+  databaseId: Int
+  event: String!
+  workflow: Workflow!
+}
+
+type Workflow implements Node {
+  id: ID!
+  name: String!
+}
+
+type StatusContext implements Node {
+  id: ID!
+  context: String!
+  state: StatusState!
+  description: String
+  targetUrl: URI
+  avatarUrl(size: Int): URI
+  createdAt: DateTime!
+  isRequired(pullRequestId: ID, pullRequestNumber: Int): Boolean!
+}
+
+type PullRequestConnection {
+  nodes: [PullRequest]
+  edges: [PullRequestEdge]
+  totalCount: Int!
+  pageInfo: PageInfo!
+}
+
+type PullRequestEdge {
+  cursor: String!
+  node: PullRequest
+}
+
+type AutoMergeRequest {
+  mergeMethod: PullRequestMergeMethod!
+  enabledAt: DateTime
+  enabledBy: Actor
+  authorEmail: String
+  commitHeadline: String
+  commitBody: String
+}
+
+type PullRequest implements Node {
+  id: ID!
+  databaseId: Int
+  fullDatabaseId: BigInt
+  number: Int!
+  title: String!
+  body: String!
+  bodyHTML: HTML!
+  bodyText: String!
+  url: URI!
+  permalink: URI!
+  resourcePath: URI!
+  state: PullRequestState!
+  isDraft: Boolean!
+  closed: Boolean!
+  locked: Boolean!
+  merged: Boolean!
+  mergedAt: DateTime
+  mergedBy: Actor
+  closedAt: DateTime
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  author: Actor
+  authorAssociation: CommentAuthorAssociation!
+  headRefName: String!
+  headRefOid: GitObjectID!
+  headRef: Ref
+  headRepository: Repository
+  headRepositoryOwner: RepositoryOwner
+  baseRefName: String!
+  baseRefOid: GitObjectID!
+  baseRef: Ref
+  baseRepository: Repository
+  repository: Repository!
+  isCrossRepository: Boolean!
+  maintainerCanModify: Boolean!
+  mergeable: MergeableState!
+  mergeStateStatus: MergeStateStatus!
+  reviewDecision: PullRequestReviewDecision
+  autoMergeRequest: AutoMergeRequest
+  viewerCanEnableAutoMerge: Boolean!
+  viewerCanDisableAutoMerge: Boolean!
+  viewerCanMergeAsAdmin: Boolean!
+  viewerCanUpdate: Boolean!
+  additions: Int!
+  deletions: Int!
+  changedFiles: Int!
+  totalCommentsCount: Int
+  mergeCommit: Commit
+  potentialMergeCommit: Commit
+  commits(first: Int, last: Int, after: String, before: String): PullRequestCommitConnection!
+  comments(first: Int, last: Int, after: String, before: String): IssueCommentConnection!
+  reviews(first: Int, last: Int, after: String, before: String, states: [PullRequestReviewState!]): PullRequestReviewConnection
+  latestReviews(first: Int, last: Int, after: String, before: String): PullRequestReviewConnection
+  latestOpinionatedReviews(first: Int, last: Int, after: String, before: String, writersOnly: Boolean): PullRequestReviewConnection
+  reviewRequests(first: Int, last: Int, after: String, before: String): ReviewRequestConnection
+  reviewThreads(first: Int, last: Int, after: String, before: String): PullRequestReviewThreadConnection!
+  assignees(first: Int, last: Int, after: String, before: String): UserConnection!
+  labels(first: Int, last: Int, after: String, before: String): LabelConnection
+  milestone: Milestone
+  projectCards(first: Int, last: Int, after: String, before: String): ProjectCardConnection!
+  projectItems(first: Int, last: Int, after: String, before: String, includeArchived: Boolean): ProjectV2ItemConnection!
+  closingIssuesReferences(first: Int, last: Int, after: String, before: String): IssueConnection
+  files(first: Int, last: Int, after: String, before: String): PullRequestChangedFileConnection
+  reactionGroups: [ReactionGroup!]
+}
+
+type PullRequestCommit implements Node {
+  id: ID!
+  commit: Commit!
+  url: URI!
+}
+
+type PullRequestCommitConnection {
+  nodes: [PullRequestCommit]
+  totalCount: Int!
+  pageInfo: PageInfo!
+}
+
+type IssueComment implements Node {
+  id: ID!
+  databaseId: Int
+  author: Actor
+  authorAssociation: CommentAuthorAssociation!
+  body: String!
+  createdAt: DateTime!
+  includesCreatedEdit: Boolean!
+  isMinimized: Boolean!
+  minimizedReason: String
+  url: URI!
+  viewerDidAuthor: Boolean!
+  reactionGroups: [ReactionGroup!]
+}
+
+type IssueCommentConnection {
+  nodes: [IssueComment]
+  totalCount: Int!
+  pageInfo: PageInfo!
+}
+
+type PullRequestReview implements Node {
+  id: ID!
+  databaseId: Int
+  author: Actor
+  authorAssociation: CommentAuthorAssociation!
+  body: String!
+  state: PullRequestReviewState!
+  submittedAt: DateTime
+  createdAt: DateTime!
+  includesCreatedEdit: Boolean!
+  url: URI!
+  commit: Commit
+  reactionGroups: [ReactionGroup!]
+}
+
+type PullRequestReviewConnection {
+  nodes: [PullRequestReview]
+  totalCount: Int!
+  pageInfo: PageInfo!
+}
+
+type ReviewRequest implements Node {
+  id: ID!
+  requestedReviewer: RequestedReviewer
+  asCodeOwner: Boolean!
+}
+
+type ReviewRequestConnection {
+  nodes: [ReviewRequest]
+  totalCount: Int!
+  pageInfo: PageInfo!
+}
+
+type PullRequestReviewComment implements Node {
+  id: ID!
+  databaseId: Int
+  author: Actor
+  authorAssociation: CommentAuthorAssociation!
+  body: String!
+  path: String!
+  line: Int
+  createdAt: DateTime!
+  url: URI!
+}
+
+type PullRequestReviewCommentConnection {
+  nodes: [PullRequestReviewComment]
+  totalCount: Int!
+  pageInfo: PageInfo!
+}
+
+type PullRequestReviewThread implements Node {
+  id: ID!
+  isResolved: Boolean!
+  isOutdated: Boolean!
+  path: String!
+  line: Int
+  comments(first: Int, last: Int, after: String, before: String): PullRequestReviewCommentConnection!
+}
+
+type PullRequestReviewThreadConnection {
+  nodes: [PullRequestReviewThread]
+  totalCount: Int!
+  pageInfo: PageInfo!
+}
+
+type UserConnection {
+  nodes: [User]
+  totalCount: Int!
+  pageInfo: PageInfo!
+}
+
+type Label implements Node {
+  id: ID!
+  name: String!
+  color: String!
+  description: String
+}
+
+type LabelConnection {
+  nodes: [Label]
+  totalCount: Int!
+  pageInfo: PageInfo!
+}
+
+type Milestone implements Node {
+  id: ID!
+  number: Int!
+  title: String!
+  description: String
+  dueOn: DateTime
+}
+
+type ProjectCard implements Node {
+  id: ID!
+}
+
+type ProjectCardConnection {
+  nodes: [ProjectCard]
+  totalCount: Int!
+  pageInfo: PageInfo!
+}
+
+type ProjectV2Item implements Node {
+  id: ID!
+  project: ProjectV2!
+  fieldValueByName(name: String!): ProjectV2ItemFieldValue
+}
+
+type ProjectV2 implements Node {
+  id: ID!
+  title: String!
+  number: Int!
+}
+
+union ProjectV2ItemFieldValue = ProjectV2ItemFieldSingleSelectValue | ProjectV2ItemFieldTextValue
+
+type ProjectV2ItemFieldSingleSelectValue {
+  optionId: String
+  name: String
+}
+
+type ProjectV2ItemFieldTextValue {
+  text: String
+}
+
+type ProjectV2ItemConnection {
+  nodes: [ProjectV2Item]
+  totalCount: Int!
+  pageInfo: PageInfo!
+}
+
+type Issue implements Node {
+  id: ID!
+  number: Int!
+  title: String!
+  url: URI!
+}
+
+type IssueConnection {
+  nodes: [Issue]
+  totalCount: Int!
+  pageInfo: PageInfo!
+}
+
+type PullRequestChangedFile {
+  path: String!
+  additions: Int!
+  deletions: Int!
+}
+
+type PullRequestChangedFileConnection {
+  nodes: [PullRequestChangedFile]
+  totalCount: Int!
+  pageInfo: PageInfo!
+}
+
+type ReactionGroup {
+  content: ReactionContent!
+  users(first: Int, last: Int, after: String, before: String): ReactingUserConnection!
+}
+
+type ReactingUserConnection {
+  totalCount: Int!
+}
+
+input CreatePullRequestInput {
+  repositoryId: ID!
+  baseRefName: String!
+  headRefName: String!
+  headRepositoryId: ID
+  title: String!
+  body: String
+  draft: Boolean
+  maintainerCanModify: Boolean
+  clientMutationId: String
+}
+
+type CreatePullRequestPayload {
+  clientMutationId: String
+  pullRequest: PullRequest
+}
+
+input UpdatePullRequestInput {
+  pullRequestId: ID!
+  title: String
+  body: String
+  baseRefName: String
+  state: PullRequestUpdateState
+  maintainerCanModify: Boolean
+  assigneeIds: [ID!]
+  labelIds: [ID!]
+  milestoneId: ID
+  projectIds: [ID!]
+  clientMutationId: String
+}
+
+type UpdatePullRequestPayload {
+  clientMutationId: String
+  pullRequest: PullRequest
+}
+
+input MergePullRequestInput {
+  pullRequestId: ID!
+  expectedHeadOid: GitObjectID
+  mergeMethod: PullRequestMergeMethod
+  commitHeadline: String
+  commitBody: String
+  authorEmail: String
+  clientMutationId: String
+}
+
+type MergePullRequestPayload {
+  clientMutationId: String
+  pullRequest: PullRequest
+}
+
+input ClosePullRequestInput {
+  pullRequestId: ID!
+  clientMutationId: String
+}
+
+type ClosePullRequestPayload {
+  clientMutationId: String
+  pullRequest: PullRequest
+}
+
+input ReopenPullRequestInput {
+  pullRequestId: ID!
+  clientMutationId: String
+}
+
+type ReopenPullRequestPayload {
+  clientMutationId: String
+  pullRequest: PullRequest
+}
+
+input EnablePullRequestAutoMergeInput {
+  pullRequestId: ID!
+  mergeMethod: PullRequestMergeMethod
+  expectedHeadOid: GitObjectID
+  commitHeadline: String
+  commitBody: String
+  authorEmail: String
+  clientMutationId: String
+}
+
+type EnablePullRequestAutoMergePayload {
+  clientMutationId: String
+  pullRequest: PullRequest
+}
+
+input DisablePullRequestAutoMergeInput {
+  pullRequestId: ID!
+  clientMutationId: String
+}
+
+type DisablePullRequestAutoMergePayload {
+  clientMutationId: String
+  pullRequest: PullRequest
+}

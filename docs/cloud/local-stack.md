@@ -59,6 +59,7 @@ development secret is generated into `infra/.env.local` on first start.
 | `bun run cloud:reset` | Asks "Delete all local cloud data? [y/N]" (`--yes` skips it), runs `docker compose down -v`, deletes `infra/.data/`, then does what `cloud:dev` does. It keeps `infra/.env.local` and never touches `~/.nexgile-opencode`. |
 | `bun run cloud:status` | The health table; exits 0 only when every started service is healthy. |
 | `bun run cloud:doctor` | The prerequisite check alone. |
+| `bun run cloud:dev webhook <event> [--repo owner/name]` | Asks the running fake GitHub to send that webhook to platform-api, signed as GitHub signs it (see "Fake GitHub"). |
 | `bun run cloud:dev help` | Every command and flag. |
 
 Flags of `cloud:dev` and `cloud:reset`:
@@ -208,12 +209,13 @@ them in dependency order and waits for each health check before the services tha
 
 | Id | Starts | Port | Health | Until its issue lands |
 |---|---|---|---|---|
-| `fake-github` | `bun --watch infra/dev/fake-github/server.ts` | 4110, 4112 | `GET /healthz` | skipped (added by OPS-01 M3) |
+| `fake-github` | `bun --watch infra/dev/fake-github/server.ts` (not with `--github=app`) | 4110, 4112 | `GET /healthz` | always on |
 | `fake-llm` | `bun infra/dev/fake-llm.ts` | 4120 | `GET /v1/models` | always on |
 | `dev-oidc` | `bun apps/platform-api/scripts/dev-oidc.ts --users infra/dev/seed/users.json` | 9400 | OIDC discovery | skipped (added by PLT-03) |
 | `platform-api` | `bun run dev` in `apps/platform-api`, with `PLATFORM_PORT=4100`, `PLATFORM_INTERNAL_PORT=4101` | 4100, 4101 | `GET /healthz` | always on (PLT-01) |
 | `web` | `bun run dev` in `apps/web`, with `NEXGILE_WEB_PORT=5180` | 5180, 5181 | `GET /` | skipped (added by WEB-01) |
 | `runner` | `bun run dev` in `apps/cloud-runner`; until then the stand-in `bun run packages/server/src/index.ts` (after `bun run server:build:subprocess`) | 9100 RPC, 9101 health | `GET /health` | stand-in |
+| `webhook-proxy` | `smee-client` from `NEXGILE_DEV_WEBHOOK_PROXY_URL` to platform-api's webhook route; only with `--github=app` and that variable set | none | runs without exiting | off with `--github=fake` |
 
 A service whose package has no `dev` script (or whose helper file does not exist) shows
 "skipped (added by <ID>)" and does not fail the command; adding the script makes it start, with
@@ -227,6 +229,13 @@ loaded there.
   `PLATFORM_*` variables its `KNOWN_PLATFORM_VARIABLES` (`apps/platform-api/src/config.ts`) lists
   and prints the others it holds back; an issue that adds one to that list gets it with no change
   to the stack.
+- **Your own credentials stay out.** The host services inherit your shell's environment without
+  its GitHub sign-ins (`GITHUB_TOKEN`, `GH_TOKEN`, `GH_ENTERPRISE_TOKEN`, `GH_HOST`, `GH_REPO`,
+  `GH_CONFIG_DIR`, ...) and cloud keys (`AWS_*` keys and profile, `GOOGLE_APPLICATION_CREDENTIALS`,
+  `AZURE_CLIENT_*`), and with `--llm=fake` without model keys (`ANTHROPIC_API_KEY`,
+  `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, ...), so nothing in the stack reaches a real account by
+  accident (`SHELL_CREDENTIALS` in `scripts/cloud-dev/processes.ts`). Values in
+  `infra/.env.local` are passed as they are.
 - **Logs.** Every line goes to the terminal with the service's prefix (`[runner]`, `[llm]`, ...)
   and to `infra/.data/logs/<service id>.log`. A supervisor (`scripts/cloud-dev/run-service.ts`)
   runs each service in its own process group and writes its pid file in `infra/.data/pids/`.
@@ -282,6 +291,126 @@ desktop's Add connection screen builds), and makes it the default. Tasks then ru
 and no cost. With `--llm=real` it adds nothing: enter your own key (WEB-06, or the RPC call
 `settings:setupLlmConnection`).
 
+## Fake GitHub
+
+`infra/dev/fake-github/` is the stack's one fake GitHub (service `fake-github`). It implements only
+what PLT-05, RUN-03 and SAG-06 call, with GitHub's JSON field names, over the bare repositories in
+`infra/.data/git/`:
+
+| Listener | For |
+|---|---|
+| `http://127.0.0.1:4110` | platform-api (`GITHUB_API_URL`, `GITHUB_WEB_URL`), RUN-03's API calls, and Git |
+| `https://localhost:4112` | the `gh` CLI, which talks HTTPS only to a host other than github.com: the same routes under `/api/v3/`, GraphQL at `/api/graphql`. Its certificate is made with `openssl` on first start in `infra/.data/fake-github/tls/` (names `localhost`, `127.0.0.1`, `host.docker.internal`); without `openssl` this listener stays off and `cloud:status` says so. |
+
+**The fake App** (`infra/dev/fake-github/fixtures.json`): id `100001`, slug `nexgile-dev`, client
+id `Iv1.nexgiledev0001`, bot user `nexgile-dev[bot]` (id `100001001`), with the permissions and
+events of `infra/dev/github-app-manifest.json`. Its private key is made on first start at
+`infra/.data/fake-github/app-key.pem`, which is `GITHUB_APP_PRIVATE_KEY_FILE`. Installation `1001`
+on the organisation `acme-dev` reaches two private repositories, built on first start from the
+folders in `infra/dev/fixtures/` (files there ending in `.fixture` lose that suffix in the
+repository, so this repository's own test run does not pick them up):
+
+- `acme-dev/hello-world`: a small TypeScript project whose one unit test fails until an agent
+  fixes `src/greet.ts`, and a `.nexgile/steering/` file for repository-trust tests.
+- `acme-dev/specs-demo`: the feature spec `demo` in `.nexgile/specs/demo/`
+  (`requirements.md`, `design.md`, `tasks.md`).
+
+The eight development people (`infra/dev/seed/users.json`) are GitHub users too (`acme-owner`,
+`acme-admin`, ..., `globex-viewer`); the user authorization gives each of them installation 1001.
+
+| Endpoint | Behaviour |
+|---|---|
+| `POST /app/installations/:id/access_tokens` | Needs `Authorization: Bearer <App JWT>` (RS256, `iss` the App id or its client id, `exp` at most 10 minutes ahead, 60 s of clock drift allowed) signed with the App's key. Returns `ghs_fake_<random>` for 60 minutes, narrowed by `repositories` or `repository_ids` (422 for one the installation cannot reach). |
+| `GET /app`, `GET /app/installations`, `GET /app/installations/:id` | The App and its installations (App JWT). |
+| `GET /login/oauth/authorize`, `POST /login/oauth/access_token`, `GET /user/installations` | The user authorization PLT-05 uses during installation: the authorize page sends the person back to `NEXGILE_DEV_GITHUB_SETUP_URL` with a code (`?login=<user>` picks who, default `acme-owner`); the code gives a `ghu_fake_` token. |
+| `GET /user`, `GET /users/:login` | The token's identity (`nexgile-dev[bot]` for an installation token), a fixture user, the bot or an organisation. |
+| `GET /installation/repositories` | The token's repositories, with `per_page` and `page` and a `Link` header. |
+| `GET /repos/:owner/:repo`, `.../branches`, `.../branches/:name` | The repository (`default_branch`) and the branches of its bare repository. |
+| `POST`, `GET /repos/:owner/:repo/pulls`, `GET .../pulls/:n/comments` | Pull requests kept in memory, numbered from 1 per repository; a second open PR from the same branch is a 422 as on GitHub. |
+| `POST`, `PATCH`, `GET /repos/:owner/:repo/check-runs[/:id]`, `GET .../commits/:ref/check-runs`, `GET .../commits/:ref/status`, `POST .../statuses/:sha` | Check runs and commit statuses kept in memory. A token needs the App's `checks` (write) or `statuses` (write) permission to post them, as on GitHub. |
+| `POST /api/graphql`, `POST /graphql` | GraphQL, served by graphql-js from `infra/dev/fake-github/schema.graphql`: what `gh pr list`, `pr create`, `pr view`, `pr edit` and `pr merge`, `repo view` and the PR watcher's queries select. A stale `expectedHeadOid` fails with "Head branch was modified. Review and try the merge again." A field the schema does not have fails validation with its name, recorded with the request. |
+| `/<owner>/<repo>.git/*`, `/git/<owner>/<repo>.git/*` | Git smart HTTP through `git http-backend`, Basic auth `x-access-token:<token>`; push needs `contents: write`. |
+| `POST /_dev/webhooks/:event` | Sends a webhook to platform-api's `/api/v1/webhooks/github` (see below). |
+
+Every `/api/v3` and GraphQL request without a `token` or `bearer` header answers 401, and an
+expired or unknown token answers 401 "Bad credentials".
+
+**A token for a manual check.** `bun infra/dev/fake-github/token.ts` prints an installation token
+of the running fake (it signs an App JWT with the key in `infra/.data/` and asks for one, as
+platform-api does). Then:
+
+```bash
+TOKEN=$(bun infra/dev/fake-github/token.ts)
+git clone "http://x-access-token:$TOKEN@127.0.0.1:4110/acme-dev/hello-world.git"
+GH_HOST=localhost:4112 GH_ENTERPRISE_TOKEN=$TOKEN SSL_CERT_FILE=infra/.data/fake-github/tls/cert.pem \
+  GH_REPO=localhost:4112/acme-dev/hello-world gh pr list
+```
+
+These are the settings RUN-03's `gh` wrapper gives `gh` in `development` and `test`
+(`NEXGILE_DEV_GH_HOST`, `NEXGILE_DEV_GH_CA_FILE`; it also drops a `--hostname` equal to
+`GH_HOST`, which `gh api` refuses). `gh` reads `SSL_CERT_FILE` on Linux; on Windows and macOS its
+TLS uses the system's certificate store, so the `gh` test skips there (CI and container runners
+are Linux).
+
+**Webhooks.** `bun run cloud:dev webhook <event>` asks the fake to send one, signed with
+`X-Hub-Signature-256` (HMAC-SHA256 of the body with `NEXGILE_DEV_GITHUB_WEBHOOK_SECRET`, which is
+also `GITHUB_APP_WEBHOOK_SECRET`) and with `X-GitHub-Event` and `X-GitHub-Delivery`. The fake
+builds the payload for `installation.<action>` and `installation_repositories.<action>`
+(installation 1001), `push` (the newest commit of the default branch of `acme-dev/hello-world`,
+or `--repo owner/name`), `pull_request.<action>` (the newest PR of the repository) and `ping`. For
+any other event, post your own payload: `curl -X POST http://127.0.0.1:4110/_dev/webhooks/<event>
+-H 'content-type: application/json' -d '{"payload": {...}}'`. The command prints the delivery id
+and platform-api's answer, and exits 1 when platform-api does not take it.
+
+**In tests.** Every test that needs GitHub starts its own fake on a free port, with its own
+fixtures when it needs others; there is no second fake:
+
+```ts
+import { startFakeGitHub } from '../../infra/dev/fake-github/server.ts'
+
+const github = await startFakeGitHub({ port: 0, fixtures, webhookTarget, tlsPort: 0 })
+// github.apiUrl, webUrl, appId, appSlug, clientId, clientSecret, privateKeyPem, webhookSecret,
+// ghHost and caFile (with tlsPort), requests (method, path, status, how it authenticated,
+// GraphQL errors), deliveries, state (pull requests, check runs, statuses), sendWebhook(), stop()
+await github.stop() // frees the ports and deletes its temporary data folder
+```
+
+**Later issues add their routes here**, in their own pull requests, and a line to this list:
+PLT-05 (install page, installation `1003`, stateless tokens), WEB-04 (HTML install page,
+`/_dev/faults`), SPC-12 (`/_dev/pulls/...`, issue comments), SPC-13 (Git Data routes; the merge
+route then moves the base branch, which it does not do yet), SAG-06 (`refs/pull/<n>/head`,
+`GET .../pulls/:number`), OPS-07 and OPS-12 (`DELETE /app/installations/:id`, the isolation
+fixtures).
+
+## Test GitHub App (`--github=app`)
+
+For a manual check against real GitHub, each developer uses their own test App on their own
+account: no shared secret, nobody to ask.
+
+1. Open https://smee.io/new and keep the channel's address (`https://smee.io/<channel>`): it
+   forwards your App's webhooks to your machine.
+2. On GitHub: **Settings → Developer settings → GitHub Apps → New GitHub App**, and fill it in
+   from `infra/dev/github-app-manifest.json`: a name of your own (`nexgile-dev-<your login>`),
+   homepage `http://localhost:5180`, callback URL and setup URL
+   `http://localhost:5180/api/v1/git/github/callback` (with "Redirect on update"), webhook URL your
+   smee channel, a webhook secret you choose (`openssl rand -hex 32`), the repository permissions
+   and the events of the manifest, and "Only on this account". (`installation` and
+   `installation_repositories` are not in the list: every App receives them.)
+3. On the App's page: note the App ID, the slug (in its address) and the client ID; generate a
+   client secret; generate a private key and save the `.pem` file outside the repository
+   (`infra/.data/` is deleted by `cloud:reset`).
+4. Install the App on a throwaway repository of yours.
+5. In `infra/.env.local`: `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY_FILE` (the
+   absolute path of the `.pem`), `GITHUB_APP_WEBHOOK_SECRET`, `GITHUB_APP_CLIENT_ID`,
+   `GITHUB_APP_CLIENT_SECRET`, and `NEXGILE_DEV_WEBHOOK_PROXY_URL` (the smee channel).
+6. `bun run cloud:dev --github=app`. The fake GitHub does not start, `GITHUB_API_URL` and
+   `GITHUB_WEB_URL` become `https://api.github.com` and `https://github.com` (a GitHub Enterprise
+   address you set is kept), and the `webhook-proxy` service forwards the channel to platform-api.
+
+`cloud:dev --github=app` refuses to start while any of those values is still the fake App's, or the
+key file is missing, and names each one. With your own values in `infra/.env.local`,
+`--github=fake` still works: it uses the fake App's values and says so.
+
 ## Seeds
 
 `infra/dev/seed/` holds the seeds; `cloud:dev` runs every seed that has not run on this data
@@ -331,6 +460,13 @@ again from the seeded state. It keeps `infra/.env.local` and never touches `~/.n
   (`sudo usermod -aG docker $USER`) and log in again.
 - **WSL path.** "the repository is under /mnt/c": clone it again inside the Linux file system
   (`cd ~ && mkdir -p src && cd src && git clone ...`).
+- **"no HTTPS listener for gh" in the ready table.** `openssl` is missing, so the fake GitHub
+  made no certificate for `gh`; install it (`apt install openssl`, `brew install openssl`, or Git
+  for Windows' copy) and run `cloud:dev` again. Everything but `gh` works without it.
+- **`cloud:dev --github=app` stopped.** It lists each `GITHUB_APP_*` value that is still the fake
+  App's or missing: fill them in from your test App ("Test GitHub App").
+- **`cloud:dev webhook` says platform-api did not take it.** Its signature check (PLT-05) refused
+  the delivery, or platform-api is not running (`cloud:status`).
 - **Apple silicon images.** Every image is a multi-architecture index, so Docker pulls the `arm64`
   variant. If an image runs under emulation (very slow), check `docker version` reports
   `linux/arm64` and that Docker Desktop's "Use Rosetta" setting is not forcing `amd64`.

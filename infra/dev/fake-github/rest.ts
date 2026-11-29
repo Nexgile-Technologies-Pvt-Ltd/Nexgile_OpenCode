@@ -1,0 +1,126 @@
+/**
+ * GitHub REST shapes of the fake's objects (OPS-01 step 5), with GitHub's JSON field names. `api`
+ * is the request's API base (`http://127.0.0.1:4110` or `https://localhost:4112/api/v3`), `web`
+ * its web base, so every URL in an answer points back at the listener that was asked.
+ */
+import type { FixtureAccount, FixtureInstallation, FixtureRepository, FixtureUser } from './fixtures.ts'
+import type { CheckRun, CommitStatus, FakeState, Pull, ReviewComment } from './state.ts'
+
+export interface Bases { api: string; web: string }
+
+const nodeId = (kind: string, id: number) => `${kind}_fake${id}`
+
+export function userJson(u: FixtureUser, b: Bases) {
+  return {
+    login: u.login, id: u.id, node_id: nodeId('U', u.id), type: 'User', site_admin: false, name: u.name, email: u.email,
+    avatar_url: `${b.web}/avatars/${u.login}`, url: `${b.api}/users/${u.login}`, html_url: `${b.web}/${u.login}`,
+  }
+}
+
+export function botJson(s: FakeState, b: Bases) {
+  return {
+    login: s.botLogin, id: s.app.botUserId, node_id: nodeId('BOT', s.app.botUserId), type: 'Bot', site_admin: false, name: s.botLogin, email: null,
+    avatar_url: `${b.web}/avatars/${s.app.slug}`, url: `${b.api}/users/${encodeURIComponent(s.botLogin)}`, html_url: `${b.web}/apps/${s.app.slug}`,
+  }
+}
+
+export function accountJson(a: FixtureAccount, b: Bases) {
+  return { login: a.login, id: a.id, node_id: nodeId('O', a.id), type: a.type, site_admin: false, url: `${b.api}/users/${a.login}`, html_url: `${b.web}/${a.login}` }
+}
+
+/** The person, bot or account named `login`, as `GET /users/:login` answers. */
+export function loginJson(s: FakeState, login: string, b: Bases) {
+  if (login.toLowerCase() === s.botLogin.toLowerCase()) return botJson(s, b)
+  const u = s.user(login)
+  if (u) return userJson(u, b)
+  const a = s.account(login)
+  return a ? accountJson(a, b) : null
+}
+
+export function appJson(s: FakeState, b: Bases) {
+  const owner = s.account(s.app.ownerLogin)
+  return {
+    id: s.app.id, slug: s.app.slug, node_id: nodeId('A', s.app.id), client_id: s.app.clientId, name: s.app.name,
+    owner: owner ? accountJson(owner, b) : null, description: 'The fake GitHub App of the local cloud stack', external_url: b.web,
+    html_url: `${b.web}/apps/${s.app.slug}`, permissions: s.app.permissions, events: s.app.events, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
+  }
+}
+
+export function installationJson(s: FakeState, i: FixtureInstallation, b: Bases) {
+  const account = s.account(i.account)!
+  return {
+    id: i.id, account: accountJson(account, b), repository_selection: i.repositorySelection,
+    access_tokens_url: `${b.api}/app/installations/${i.id}/access_tokens`, repositories_url: `${b.api}/installation/repositories`,
+    html_url: `${b.web}/organizations/${account.login}/settings/installations/${i.id}`, app_id: s.app.id, app_slug: s.app.slug,
+    target_id: account.id, target_type: account.type, permissions: i.permissions ?? s.app.permissions, events: s.app.events,
+    created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', single_file_name: null, suspended_at: null, suspended_by: null,
+  }
+}
+
+export function repoJson(s: FakeState, r: FixtureRepository, b: Bases, permissions?: { admin: boolean; push: boolean; pull: boolean }) {
+  const [owner, name] = r.fullName.split('/')
+  const account = s.account(owner!) ?? { login: owner!, id: 0, type: 'Organization' as const }
+  return {
+    id: r.id, node_id: nodeId('R', r.id), name, full_name: r.fullName, private: r.private, visibility: r.private ? 'private' : 'public',
+    owner: accountJson(account, b), html_url: `${b.web}/${r.fullName}`, description: r.description ?? null, fork: false,
+    url: `${b.api}/repos/${r.fullName}`, clone_url: `${b.web}/${r.fullName}.git`, default_branch: r.defaultBranch,
+    archived: false, disabled: false, allow_merge_commit: true, allow_squash_merge: true, allow_rebase_merge: true, allow_auto_merge: true,
+    delete_branch_on_merge: false, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', pushed_at: '2026-01-01T00:00:00Z',
+    ...(permissions ? { permissions: { ...permissions, maintain: permissions.admin, triage: permissions.push } } : {}),
+  }
+}
+
+function refJson(s: FakeState, p: Pull, branch: string, sha: string | null, b: Bases) {
+  const repo = s.repo(p.repo)!
+  return { label: `${p.repo.split('/')[0]}:${branch}`, ref: branch, sha, repo: repoJson(s, repo, b), user: repoJson(s, repo, b).owner }
+}
+
+export function authorJson(s: FakeState, login: string, b: Bases) {
+  return loginJson(s, login, b) ?? { login, id: 0, type: 'User' }
+}
+
+export function pullJson(s: FakeState, p: Pull, b: Bases) {
+  const mergeable = s.mergeable(p)
+  return {
+    url: `${b.api}/repos/${p.repo}/pulls/${p.number}`, id: p.id, node_id: p.nodeId, html_url: `${b.web}/${p.repo}/pull/${p.number}`,
+    number: p.number, state: p.state, locked: false, title: p.title, body: p.body, user: authorJson(s, p.author, b),
+    created_at: p.createdAt, updated_at: p.updatedAt, closed_at: p.closedAt, merged_at: p.mergedAt, merge_commit_sha: p.mergeCommitSha,
+    draft: p.draft, head: refJson(s, p, p.head, s.headSha(p), b), base: refJson(s, p, p.base, s.baseSha(p), b),
+    merged: p.merged, mergeable: p.state === 'open' ? mergeable === 'MERGEABLE' : null,
+    mergeable_state: p.state !== 'open' ? 'unknown' : mergeable === 'CONFLICTING' ? 'dirty' : p.draft ? 'draft' : 'clean',
+    comments: p.comments.length, review_comments: p.reviewComments.length, auto_merge: p.autoMerge ? { merge_method: p.autoMerge.toLowerCase() } : null,
+  }
+}
+
+export function reviewCommentJson(s: FakeState, p: Pull, c: ReviewComment, b: Bases) {
+  return {
+    id: c.id, node_id: nodeId('PRRC', c.id), url: `${b.api}/repos/${p.repo}/pulls/comments/${c.id}`, html_url: `${b.web}/${p.repo}/pull/${p.number}#discussion_r${c.id}`,
+    pull_request_url: `${b.api}/repos/${p.repo}/pulls/${p.number}`, body: c.body, path: c.path, line: c.line, side: 'RIGHT',
+    user: authorJson(s, c.author, b), created_at: c.createdAt, updated_at: c.createdAt, commit_id: s.headSha(p),
+  }
+}
+
+export function checkRunJson(s: FakeState, c: CheckRun, b: Bases) {
+  return {
+    id: c.id, node_id: nodeId('CR', c.id), name: c.name, head_sha: c.headSha, status: c.status, conclusion: c.conclusion,
+    external_id: c.externalId, details_url: c.detailsUrl, html_url: `${b.web}/${c.repo}/runs/${c.id}`, url: `${b.api}/repos/${c.repo}/check-runs/${c.id}`,
+    started_at: c.startedAt, completed_at: c.completedAt, output: { title: c.output?.title ?? null, summary: c.output?.summary ?? null, text: c.output?.text ?? null, annotations_count: 0 },
+    app: { id: s.app.id, slug: c.appSlug, name: s.app.name }, pull_requests: [],
+  }
+}
+
+export function statusJson(c: CommitStatus, b: Bases) {
+  return { id: c.id, node_id: nodeId('SC', c.id), url: `${b.api}/repos/${c.repo}/statuses/${c.sha}`, state: c.state, context: c.context, description: c.description, target_url: c.targetUrl, created_at: c.createdAt, updated_at: c.createdAt }
+}
+
+/** GitHub's pagination: `per_page` (default 30, at most 100) and `page`, with a `Link` header. */
+export function paginate<T>(items: T[], url: URL): { page: T[]; link: string | null } {
+  const perPage = Math.min(100, Math.max(1, Number.parseInt(url.searchParams.get('per_page') ?? '30', 10) || 30))
+  const page = Math.max(1, Number.parseInt(url.searchParams.get('page') ?? '1', 10) || 1)
+  const last = Math.max(1, Math.ceil(items.length / perPage))
+  const at = (n: number) => { const u = new URL(url); u.searchParams.set('per_page', String(perPage)); u.searchParams.set('page', String(n)); return u.toString() }
+  const links: string[] = []
+  if (page < last) links.push(`<${at(page + 1)}>; rel="next"`, `<${at(last)}>; rel="last"`)
+  if (page > 1) links.push(`<${at(1)}>; rel="first"`, `<${at(page - 1)}>; rel="prev"`)
+  return { page: items.slice((page - 1) * perPage, page * perPage), link: links.length ? links.join(', ') : null }
+}

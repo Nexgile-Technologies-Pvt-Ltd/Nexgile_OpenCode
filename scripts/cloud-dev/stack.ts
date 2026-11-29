@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { buildStackEnv, loadStackEnv, parseEnvFile } from './env.ts'
 import { doctorPassed, formatDoctor, realProbe, runDoctor } from './doctor.ts'
+import { applyGitHubMode, fakeGitHubValues } from './github-mode.ts'
 import { COMPOSE_SERVICES, composeArgs, composeDown, composePs, composeUp, containerHealthy, declaredProfiles, writeComposeLog, type ComposeContainer } from './compose.ts'
 import { exec } from './exec.ts'
 import { port } from './ports.ts'
@@ -30,7 +31,7 @@ const log = (msg: string) => process.stderr.write(`${msg}\n`)
 const seconds = (since: number) => `${((performance.now() - since) / 1000).toFixed(1)} s`
 
 /** The run's environment without writing anything (the doctor runs before .env.local exists). */
-function previewEnv(paths: StackPaths): Record<string, string> {
+export function previewEnv(paths: StackPaths): Record<string, string> {
   const source = existsSync(paths.envLocal) ? paths.envLocal : paths.envExample
   return buildStackEnv({ file: parseEnvFile(readFileSync(source, 'utf8')), shell: process.env, repoRoot: paths.repoRoot })
 }
@@ -46,7 +47,7 @@ export async function doctorCommand(flags: Flags, paths = stackPaths()): Promise
   const own = await ownPorts(paths, env).catch(() => new Set<number>())
   for (const info of await livePidFiles(paths)) {
     const service = DEV_SERVICES.find(s => s.id === info.id)
-    if (service) own.add(service.port(env))
+    for (const p of [service?.port(env), ...(service?.otherPorts?.(env) ?? [])]) if (p) own.add(p)
   }
   const results = await runDoctor({ repoRoot: paths.repoRoot, env, profiles: flags.profiles, ownPorts: own })
   console.log(formatDoctor(results))
@@ -144,9 +145,19 @@ export async function upCommand(flags: Flags, paths = stackPaths(), opts: UpOpti
   }
 
   // 2. infra/.env.local, and the data folders.
-  const { env, sync } = loadStackEnv(paths.envExample, paths.envLocal, paths.repoRoot)
+  const loaded = loadStackEnv(paths.envExample, paths.envLocal, paths.repoRoot)
+  const { sync } = loaded
   if (sync.created) log('Wrote infra/.env.local from infra/.env.example (with generated development secrets)')
   if (sync.added.length) log(`Added to infra/.env.local: ${sync.added.join(', ')}`)
+  // --github=fake or --github=app (steps 5 and 6).
+  const fakeGitHub = fakeGitHubValues(parseEnvFile(readFileSync(paths.envExample, 'utf8')), parseEnvFile(readFileSync(paths.envLocal, 'utf8')), process.env, paths.repoRoot)
+  const mode = applyGitHubMode(loaded.env, flags.github, fakeGitHub)
+  for (const note of mode.notes) log(note)
+  if (mode.problems.length) {
+    log(`\ncloud:dev stopped: --github=app needs your own test App's values in infra/.env.local (docs/cloud/local-stack.md, "Test GitHub App"):\n${mode.problems.map(p => `  - ${p}`).join('\n')}`)
+    return 1
+  }
+  const env = mode.env
   for (const dir of [paths.dataDir, paths.logsDir, paths.pidsDir]) mkdirSync(dir, { recursive: true })
 
   const profileError = await checkProfiles(paths, env, flags.profiles)
@@ -218,6 +229,8 @@ export async function upCommand(flags: Flags, paths = stackPaths(), opts: UpOpti
       const row = rows.get(id)!
       row.healthy = true
       row.status = row.status.replace(/^starting/, 'healthy')
+      const note = await serviceById(id).note?.(env).catch(() => null)
+      if (note) row.status += ` (${note})`
     }
   }
 
@@ -311,7 +324,8 @@ export async function statusCommand(flags: Flags, paths = stackPaths()): Promise
     const info = live.get(service.id)
     if (info) {
       const healthy = await checkHealth(service.health(env))
-      rows.push({ service: service.id, url: service.url(env), status: healthy ? `healthy (pid ${info.supervisorPid})` : `unhealthy (pid ${info.supervisorPid}; infra/.data/logs/${service.id}.log)`, healthy, started: true })
+      const note = healthy ? await service.note?.(env).catch(() => null) : null
+      rows.push({ service: service.id, url: service.url(env), status: healthy ? `healthy (pid ${info.supervisorPid})${note ? ` (${note})` : ''}` : `unhealthy (pid ${info.supervisorPid}; infra/.data/logs/${service.id}.log)`, healthy, started: true })
     } else {
       const plan = planService(service, ctx)
       rows.push({ service: service.id, url: service.url(env), status: plan.kind === 'skip' ? plan.reason : 'not running', healthy: plan.kind === 'skip', started: false })

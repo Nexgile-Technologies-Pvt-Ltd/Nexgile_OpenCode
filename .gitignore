@@ -58,6 +58,8 @@ pnpm-lock.yaml
 
 # Craft Agent local data (sessions, credentials, config)
 .nexgile/
+# The fixture repositories of the local cloud stack carry their own .nexgile/ (steering, specs).
+!infra/dev/fixtures/*/.nexgile/
 
 # SSH keys and secrets
 *.pem

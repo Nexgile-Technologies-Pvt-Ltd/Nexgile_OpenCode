@@ -14,7 +14,7 @@ import { parseFlags } from '../flags.ts'
 import { stackPaths } from '../paths.ts'
 import { STACK_PORTS } from '../ports.ts'
 import { DEV_SERVICES, planService, platformApiWithheld, runnerEnv, serviceById, startOrder, type DevContext, type DevService } from '../services.ts'
-import { startService } from '../processes.ts'
+import { checkHealth, inheritedEnv, startService, waitHealthy } from '../processes.ts'
 
 const SUPERVISOR = resolve(import.meta.dir, '..', 'run-service.ts')
 const DEFAULT_ENV: Record<string, string> = Object.fromEntries(STACK_PORTS.map(p => [p.env, String(p.default)]))
@@ -51,7 +51,7 @@ describe('dependency order', () => {
     expect(startOrder(DEV_SERVICES)).toEqual([
       ['fake-github', 'fake-llm', 'dev-oidc'],
       ['platform-api', 'runner'],
-      ['web'],
+      ['web', 'webhook-proxy'],
     ])
   })
 
@@ -96,7 +96,7 @@ describe('skip when no dev script, start once it exists', () => {
 
   it('a helper is skipped until its file exists', () => {
     expect(plan('dev-oidc', ctx(checkout()))).toEqual({ kind: 'skip', reason: 'skipped (added by PLT-03)' })
-    expect(plan('fake-github', ctx(checkout()))).toEqual({ kind: 'skip', reason: 'skipped (added by OPS-01 M3)' })
+    expect(plan('fake-github', ctx(checkout()))).toEqual({ kind: 'skip', reason: 'skipped (added by OPS-01)' })
     const root = checkout({ 'apps/platform-api/scripts/dev-oidc.ts': '', 'infra/dev/fake-llm.ts': '' })
     expect(plan('dev-oidc', ctx(root))).toEqual({ kind: 'command', cwd: root, command: ['bun', 'apps/platform-api/scripts/dev-oidc.ts', '--port', '9400', '--users', 'infra/dev/seed/users.json'] })
     expect(plan('fake-llm', ctx(root))).toEqual({ kind: 'command', cwd: root, command: ['bun', 'infra/dev/fake-llm.ts', '--port', '4120'] })
@@ -106,6 +106,7 @@ describe('skip when no dev script, start once it exists', () => {
     const root = checkout({ 'apps/web/package.json': pkg({ dev: 'vite' }), 'infra/dev/fake-github/server.ts': '' })
     expect(plan('web', ctx(root, ['up', '--no-web']))).toEqual({ kind: 'skip', reason: 'not started (--no-web)' })
     expect(plan('fake-github', ctx(root, ['up', '--github=app']))).toEqual({ kind: 'skip', reason: 'not started (--github=app)' })
+    expect(plan('fake-github', ctx(root))).toMatchObject({ kind: 'command', command: ['bun', '--watch', 'infra/dev/fake-github/server.ts', '--port', '4110', '--tls-port', '4112', '--data-dir', join(root, 'infra', '.data'), '--webhook-target', 'http://127.0.0.1:4100/api/v1/webhooks/github'] })
     expect(plan('web', ctx(root, ['up', '--web=dist']))).toEqual({ kind: 'skip', reason: 'skipped (--web=dist added by WEB-10)' })
     const withDist = checkout({ 'apps/web/package.json': pkg({ dev: 'vite' }) }, { 'web:build': 'x', 'web:serve': 'y' })
     expect(plan('web', ctx(withDist, ['up', '--web=dist']))).toEqual({ kind: 'command', cwd: withDist, command: ['sh', '-c', 'bun run web:build && exec bun run web:serve'] })
@@ -113,20 +114,59 @@ describe('skip when no dev script, start once it exists', () => {
 })
 
 describe('ports and health', () => {
-  it('every service has a port, a loopback health URL and a log prefix', () => {
+  it('every service has a port and a loopback health URL (or neither), and a log prefix', () => {
     const prefixes = new Set<string>()
     for (const s of DEV_SERVICES) {
-      expect(s.port(DEFAULT_ENV)).toBeGreaterThan(0)
-      expect(new URL(s.health(DEFAULT_ENV).url).hostname).toBe('127.0.0.1')
-      expect(s.health(DEFAULT_ENV).timeoutMs).toBeGreaterThan(0)
+      const p = s.port(DEFAULT_ENV)
+      const health = s.health(DEFAULT_ENV)
+      if (p === null) expect(health).toBeNull()
+      else {
+        expect(p).toBeGreaterThan(0)
+        expect(new URL(health!.url).hostname).toBe('127.0.0.1')
+        expect(health!.timeoutMs).toBeGreaterThan(0)
+      }
+      for (const other of s.otherPorts?.(DEFAULT_ENV) ?? []) expect(other).toBeGreaterThan(0)
       prefixes.add(s.logPrefix)
     }
     expect(prefixes.size).toBe(DEV_SERVICES.length)
+    // Only the webhook forwarder listens on nothing.
+    expect(DEV_SERVICES.filter(s => s.port(DEFAULT_ENV) === null).map(s => s.id)).toEqual(['webhook-proxy'])
+  })
+
+  it('the webhook forwarder runs only with --github=app and an https NEXGILE_DEV_WEBHOOK_PROXY_URL', () => {
+    const root = checkout({ 'node_modules/smee-client/bin/smee.js': '' })
+    const withUrl = (url?: string, argv = ['up', '--github=app']) => plan('webhook-proxy', { ...ctx(root, argv), env: { ...DEFAULT_ENV, ...(url ? { NEXGILE_DEV_WEBHOOK_PROXY_URL: url } : {}) } })
+    expect(withUrl('https://smee.io/abc', ['up'])).toEqual({ kind: 'skip', reason: 'not started (--github=app only)' })
+    expect(withUrl()).toEqual({ kind: 'skip', reason: 'not started (NEXGILE_DEV_WEBHOOK_PROXY_URL is not set)' })
+    expect(withUrl('http://smee.io/abc')).toEqual({ kind: 'skip', reason: 'not started (NEXGILE_DEV_WEBHOOK_PROXY_URL is not an https address)' })
+    expect(withUrl('https://smee.io/abc')).toEqual({ kind: 'command', cwd: root, command: ['bun', 'node_modules/smee-client/bin/smee.js', '--url', 'https://smee.io/abc', '--target', 'http://127.0.0.1:4100/api/v1/webhooks/github'] })
+    expect(plan('webhook-proxy', { ...ctx(checkout(), ['up', '--github=app']), env: { ...DEFAULT_ENV, NEXGILE_DEV_WEBHOOK_PROXY_URL: 'https://smee.io/abc' } })).toEqual({ kind: 'skip', reason: 'skipped (added by OPS-01)' })
+  })
+
+  it('a service with no health URL is healthy once it has run for a moment without exiting', async () => {
+    expect(await waitHealthy(null, { exitCode: null }, 10, 20)).toEqual({ ok: true })
+    expect(await waitHealthy(null, { exitCode: 1 }, 10, 20)).toEqual({ ok: false, reason: 'exited with code 1 during start' })
+    expect(await checkHealth(null)).toBe(true)
+  })
+
+  it('the ready table and cloud:status say when the fake GitHub has no HTTPS listener for gh', async () => {
+    let body: unknown = { ok: true, tls: false, tlsError: 'openssl is not installed' }
+    const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => Response.json(body) })
+    try {
+      const env = { ...DEFAULT_ENV, NEXGILE_DEV_GITHUB_PORT: String(server.port) }
+      const note = serviceById('fake-github').note!
+      expect(await note(env)).toBe('no HTTPS listener for gh: openssl is not installed')
+      body = { ok: true, tls: true }
+      expect(await note(env)).toBeNull()
+    } finally {
+      server.stop(true)
+    }
+    expect(await serviceById('fake-github').note!({ ...DEFAULT_ENV, NEXGILE_DEV_GITHUB_PORT: '9' })).toBeNull()
   })
 
   it('a changed port in the environment moves the service', () => {
     const env = { ...DEFAULT_ENV, NEXGILE_DEV_LLM_PORT: '4999' }
-    expect(serviceById('fake-llm').health(env).url).toBe('http://127.0.0.1:4999/v1/models')
+    expect(serviceById('fake-llm').health(env)!.url).toBe('http://127.0.0.1:4999/v1/models')
     expect(plan('fake-llm', { ...ctx(checkout({ 'infra/dev/fake-llm.ts': '' })), env })).toMatchObject({ command: ['bun', 'infra/dev/fake-llm.ts', '--port', '4999'] })
   })
 })
@@ -166,6 +206,34 @@ describe('platform-api\'s typo guard (PLT-01)', () => {
     const log = readFileSync(started.logFile, 'utf8')
     expect(log).toContain('keep=yes drop=unset')
     expect(log).toContain('[cloud:dev] not passed to fake-llm: DROP_ME (test)')
+  })
+})
+
+describe('the developer\'s own credentials', () => {
+  const shell = { PATH: '/usr/bin', HOME: '/home/dev', GITHUB_TOKEN: 'ghp_x', GH_TOKEN: 'gho_x', GH_CONFIG_DIR: '/home/dev/.config/gh', AWS_SECRET_ACCESS_KEY: 's', ANTHROPIC_API_KEY: 'sk-ant', DEEPSEEK_API_KEY: 'sk-ds' }
+
+  it('never reach a service: GitHub and cloud sign-ins always, model keys with --llm=fake', () => {
+    expect(inheritedEnv(shell, 'fake')).toEqual({ PATH: '/usr/bin', HOME: '/home/dev' })
+    expect(inheritedEnv(shell, 'real')).toEqual({ PATH: '/usr/bin', HOME: '/home/dev', ANTHROPIC_API_KEY: 'sk-ant', DEEPSEEK_API_KEY: 'sk-ds' })
+  })
+
+  it('a started service does not see the shell\'s GitHub token, but sees infra/.env.local\'s values', async () => {
+    const root = tempDir()
+    const REPO = resolve(import.meta.dir, '..', '..', '..')
+    const c = { ...ctx(REPO), paths: { ...stackPaths(REPO), logsDir: join(root, 'logs'), pidsDir: join(root, 'pids') }, env: { ...DEFAULT_ENV, GITHUB_APP_ID: '100001' } }
+    mkdirSync(c.paths.logsDir, { recursive: true })
+    mkdirSync(c.paths.pidsDir, { recursive: true })
+    const saved = process.env.GH_TOKEN
+    process.env.GH_TOKEN = 'gho_from_the_shell'
+    try {
+      const service: DevService = { ...serviceById('fake-llm'), env: () => ({}) }
+      const started = startService(service, { kind: 'command', cwd: root, command: ['bun', '-e', 'console.log(`gh=${process.env.GH_TOKEN ?? "unset"} app=${process.env.GITHUB_APP_ID}`)'] }, c, { detach: false })
+      expect(await started.exited).toBe(0)
+      expect(readFileSync(started.logFile, 'utf8')).toContain('gh=unset app=100001')
+    } finally {
+      if (saved === undefined) delete process.env.GH_TOKEN
+      else process.env.GH_TOKEN = saved
+    }
   })
 })
 
