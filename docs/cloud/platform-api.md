@@ -9,9 +9,13 @@ model, the middleware order and the reasons behind them.
 
 ```bash
 bun install --frozen-lockfile
+# PostgreSQL 16 on 127.0.0.1:5442 (or `bun run cloud:dev`, which starts it), then the schema:
+export DATABASE_URL=postgres://nexgile:nexgile-dev@127.0.0.1:5442/nexgile
+bun run db:migrate
 bun run --cwd apps/platform-api dev      # watch mode
 bun run --cwd apps/platform-api start    # plain start
 bun run --cwd apps/platform-api test     # unit and listener tests, no database or network
+TEST_DATABASE_URL=postgres://nexgile:nexgile-dev@127.0.0.1:5442/postgres bun run test:platform   # database tests
 bun run typecheck:platform
 ```
 
@@ -19,9 +23,14 @@ The public listener starts on `127.0.0.1:8080`, the internal one on `127.0.0.1:8
 
 ```bash
 curl -i localhost:8080/healthz           # 200 {"status":"ok","version":"dev"}
-curl -i localhost:8080/readyz            # 200 {"status":"ready","checks":{}}
+curl -i localhost:8080/readyz            # 200 {"status":"ready","checks":{"database":"ok"}}
 curl localhost:8081/metrics              # Prometheus text
 ```
+
+Startup needs the database (see [database.md](database.md)): the service refuses to start when PostgreSQL cannot be
+reached (`database_unavailable`) or a migration of its release is not applied (`migrations_missing`, "run bun run
+db:migrate"). In `staging` and `production` it first checks that `DATABASE_URL`'s role is not a superuser, has no
+`BYPASSRLS` and owns no table (`database_role_unsafe`).
 
 Always start the service from `apps/platform-api` (the scripts above do). Bun reads `bunfig.toml` only from the
 current folder, and the repository root's `bunfig.toml` preloads the desktop app's AI fetch interceptor
@@ -36,7 +45,9 @@ own values through `testConfig()`.
 
 ```bash
 docker build -f infra/Dockerfile.api -t nexgile/platform-api:dev .
-docker run --rm -p 8080:8080 nexgile/platform-api:dev
+docker run --rm -p 8080:8080 -e DATABASE_URL=postgres://nexgile:nexgile-dev@host.docker.internal:5442/nexgile nexgile/platform-api:dev
+# the migration task uses the same image (in staging and production with DATABASE_URL set to DATABASE_MIGRATOR_URL):
+docker run --rm -e DATABASE_URL=… -w /app/packages/db nexgile/platform-api:dev bun src/migrate.ts up
 ```
 
 The image is `oven/bun:1.3.10-slim` with only the production dependencies of platform-api, runs as the base image's
@@ -72,6 +83,15 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_VALIDATE_RESPONSES` | on outside `production` | `1/0`, `true/false`, `yes/no`, `on/off`. Checks every JSON answer against its route's `response` schema |
 | `OTEL_SERVICE_NAME` | `nexgile-platform-api` | Service name in logs, metrics and traces |
 | `NEXGILE_OTEL_ENABLED` and the `OTEL_EXPORTER_OTLP_*` variables | off | OTLP traces, as in [OpenTelemetry](../opentelemetry.md) |
+| `DATABASE_URL` (or `DATABASE_URL_FILE`) | required | `postgres://` URL of the app role `nexgile_app` (subject to row-level security). A secret: never logged; problems name the variable only. `sslmode=require` or `sslmode=verify-full` in `staging` and `production`. In `development` and `test` a superuser URL (the local container's) is accepted: tenant queries then run as `nexgile_app` with the local password |
+| `DATABASE_SYSTEM_URL` (or `DATABASE_SYSTEM_URL_FILE`) | `DATABASE_URL` in `development` and `test` | URL of `nexgile_system` (`BYPASSRLS`), used only by `Db.system()`. Required in `staging` and `production`, with `sslmode` as above, and different from `DATABASE_URL` |
+| `DATABASE_POOL_MAX` | `20` | 1–1000 connections per pool (the app pool and the system pool each; plus one for `/readyz` and one for LISTEN). Bun opens connections ahead of need, so size PostgreSQL's `max_connections` for 2 × this + 2 per instance |
+| `DATABASE_STATEMENT_TIMEOUT_MS` | `15000` | 100–3600000; a statement running longer is cancelled and the request answers 503 `unavailable` (`db_statement_timeout`) |
+| `DATABASE_ACQUIRE_TIMEOUT_MS` | `5000` | 1–600000; how long a request waits for a free connection before 503 `unavailable` (`db_pool_timeout`) |
+| `PLATFORM_RATE_LIMIT_STORE` | `memory`; `postgres` in `staging` and `production` | `memory` (one instance, sliding window) or `postgres` (shared by every instance, fixed windows); `memory` is refused in `staging` and `production` |
+| `PLATFORM_JOBS_POLL_MS` | `1000` | 10–600000; how often the worker role looks for due jobs |
+| `PLATFORM_JOBS_CONCURRENCY` | `8` | 1–256 jobs one worker runs at once |
+| `PLATFORM_JOBS_LOCK_SECONDS` | `300` | 1–86400; a claimed job's lock, extended every third of it while the job runs. A job whose worker died is claimed again when it passes |
 
 Secrets can come from files: `PLATFORM_METRICS_TOKEN_FILE` and `PLATFORM_OPERATOR_TOKEN_FILE` hold a path whose
 content is used as the value, with one trailing newline (`\n` or `\r\n`) removed. An empty file, an unreadable file,
@@ -228,12 +248,14 @@ Unknown paths answer 404 `not_found`; a known path with another method answers 4
 ## Health and shutdown
 
 - `/healthz` is liveness: 200 `{ status, version }` as long as the process answers.
-- `/readyz` is readiness: every check registered with `registerReadinessCheck(name, fn)` (the database in PLT-02)
-  runs with a 2 s limit; any failure or timeout answers 503 with the check's state (`failed` or `timeout`).
+- `/readyz` is readiness: every check registered with `registerReadinessCheck(name, fn)` runs with a 2 s limit; any
+  failure or timeout answers 503 with the check's state (`failed` or `timeout`). `database` runs `select 1` on a
+  connection of its own, so a busy pool does not make the instance look down.
 - SIGTERM or SIGINT: `/readyz` answers 503 at once (`checks.shutdown: failed`), the listeners stop accepting new
   connections, answers on open connections carry `Connection: close`, running requests get
-  `PLATFORM_SHUTDOWN_GRACE_MS`, then the `onShutdown(name, fn)` hooks run (the worker, PLT-08's gateway, database
-  pools), remaining sockets close with 1001, and the process exits 0. A second signal exits 1 at once.
+  `PLATFORM_SHUTDOWN_GRACE_MS`, then the `onShutdown(name, fn)` hooks run (the worker claims nothing new and waits
+  for its running jobs; PLT-08's gateway), remaining sockets close with 1001, the database pools close, and the
+  process exits 0. A second signal exits 1 at once.
 
 ## Logs, metrics and traces
 
@@ -246,7 +268,16 @@ hold ids, never email addresses, names, bodies or query strings.
 
 Metrics (Prometheus text 0.0.4 on the internal listener): `http_requests_total{route,method,status}`,
 `http_request_duration_seconds{route,method}`, `http_requests_in_flight`, `rate_limit_refusals_total{route}`,
-`process_resident_memory_bytes`. Labels use the route id, never the raw path, so ids in URLs never become series.
+`process_resident_memory_bytes`; the database's `db_query_duration_seconds{name}`, `db_pool_in_use{pool}`,
+`db_pool_waiting{pool}`, `db_system_access_total{task}`; the worker's `jobs_claimed_total{kind}`,
+`jobs_failed_total{kind}`, `jobs_dead_total{kind}`, `jobs_queue_depth{kind}`. Labels use the route id, query name,
+task or job kind, never the raw path or SQL text, so ids never become series.
+
+Database and job log events: `db_slow_query` (over 500 ms, name only), `db_pool_timeout`, `db_statement_timeout`,
+`db_unavailable`, `db_system` (debug), `migrations_newer`, `worker_started`, `worker_stopped`, `job_failed`,
+`job_dead`, `job_lock_lost`, `job_finish_failed`, `worker_poll_failed`, `worker_poll_recovered`, `retention_sweep`.
+The migration task (`migrate.ts up`) logs `migration_applied`, `migration_failed` and the others listed in
+[database.md](database.md#migrations).
 
 On call: the error body shows `requestId`; search the logs for that `request_id`; `/readyz` names the failed check;
 `http_requests_total{status=~"5.."}` by `route` shows which endpoint fails. Suggested alerts: 5xx over 1% for

@@ -1,31 +1,216 @@
 /**
  * The worker role: runs background jobs in the same binary as the API (PLATFORM_ROLE=worker or api,worker).
- * PLT-02 adds the jobs table and the polling loop; until then the worker only takes part in startup and shutdown.
+ *
+ * Every PLATFORM_JOBS_POLL_MS (default 1 s) it enqueues the scheduled kinds that are due (once per period across all
+ * instances) and claims up to PLATFORM_JOBS_CONCURRENCY (default 8) running jobs in total, with a lock of
+ * PLATFORM_JOBS_LOCK_SECONDS (default 300) that a heartbeat extends while the handler runs. A worker that dies leaves
+ * its jobs `running`; another claims them when the lock passes. At shutdown it stops claiming and waits for the
+ * jobs it is running (the shutdown hook has the rest of PLATFORM_SHUTDOWN_GRACE_MS).
+ *
+ * Log events: `worker_started`, `worker_stopped`, `job_failed` (kind, id, attempt), `job_dead` (the last attempt),
+ * `worker_poll_failed`. Metrics: `jobs_claimed_total{kind}`, `jobs_failed_total{kind}`, `jobs_dead_total{kind}`,
+ * `jobs_queue_depth{kind}` (sampled every 30 s).
  */
+import { createJobQueue, scheduleKey, type ClaimedJob, type Db, type JobQueue } from '@nexgile/db'
+import { randomBytes } from 'node:crypto'
+import { hostname } from 'node:os'
+import type { JobsConfig } from '../config.ts'
 import type { Lifecycle } from '../lifecycle.ts'
 import type { Logger } from '../observability/logger.ts'
+import { MetricsRegistry, type Counter, type Gauge } from '../observability/metrics.ts'
+import { defaultJobRegistry, type JobRegistry } from './registry.ts'
+
+export const QUEUE_DEPTH_INTERVAL_MS = 30_000
+/** Longest pause between polls while the database is failing. */
+export const MAX_POLL_BACKOFF_MS = 30_000
 
 export interface WorkerHandle {
   readonly running: boolean
+  readonly workerId: string
+  /** Jobs this worker is running now. */
+  readonly active: number
   stop(): Promise<void>
 }
 
 export interface WorkerOptions {
   logger: Logger
   lifecycle: Lifecycle
+  db: Db
+  jobs: JobsConfig
+  registry?: JobRegistry
+  metrics?: MetricsRegistry
+  now?: () => Date
+  workerId?: string
 }
 
-export function startWorker({ logger, lifecycle }: WorkerOptions): WorkerHandle {
-  let running = true
-  logger.info('Worker started', { event: 'worker_started' })
+export interface JobMetrics {
+  claimed: Counter
+  failed: Counter
+  dead: Counter
+  depth: Gauge
+}
+
+export function createJobMetrics(registry: MetricsRegistry): JobMetrics {
+  return {
+    claimed: registry.counter('jobs_claimed_total', 'Jobs claimed by this worker, by kind.', ['kind']),
+    failed: registry.counter('jobs_failed_total', 'Job attempts that threw, by kind.', ['kind']),
+    dead: registry.counter('jobs_dead_total', 'Jobs that failed their last attempt, by kind.', ['kind']),
+    depth: registry.gauge('jobs_queue_depth', 'Jobs waiting to run (queued or waiting for a retry), by kind.', ['kind']),
+  }
+}
+
+export function startWorker(options: WorkerOptions): WorkerHandle {
+  const { logger, lifecycle, db } = options
+  const registry = options.registry ?? defaultJobRegistry
+  const now = options.now ?? (() => new Date())
+  const { pollMs, concurrency, lockSeconds } = options.jobs
+  const workerId = options.workerId ?? `${hostname().slice(0, 60)}:${process.pid}:${randomBytes(3).toString('hex')}`
+  const metrics = createJobMetrics(options.metrics ?? new MetricsRegistry())
+  const queue: JobQueue = createJobQueue(db)
+  for (const [kind, def] of registry.entries()) if (def.schedule) queue.schedule({ kind, everySeconds: def.schedule.everySeconds, payload: def.schedule.payload })
+  const lastScheduled = new Map<string, string>()
+
+  const running = new Map<string, Promise<void>>()
+  let stopping = false
+  let pollTimer: ReturnType<typeof setTimeout> | null = null
+  let ticking = false
+  let failures = 0
+  let lastFailureLog = 0
+
+  const schedulePoll = (delayMs: number) => {
+    if (stopping) return
+    if (pollTimer) clearTimeout(pollTimer)
+    pollTimer = setTimeout(() => void poll(), delayMs)
+  }
+
+  async function enqueueDue(): Promise<void> {
+    const at = now()
+    for (const s of queue.schedules) {
+      const key = scheduleKey(s.kind, s.everySeconds, at.getTime())
+      if (lastScheduled.get(s.kind) === key) continue
+      const def = registry.get(s.kind)
+      await queue.enqueue({ kind: s.kind, payload: s.payload ?? {}, dedupeKey: key, maxAttempts: def?.maxAttempts })
+      lastScheduled.set(s.kind, key)
+    }
+  }
+
+  async function poll(): Promise<void> {
+    pollTimer = null
+    if (stopping || ticking) return
+    ticking = true
+    let next = pollMs
+    try {
+      await enqueueDue()
+      const free = concurrency - running.size
+      if (free > 0 && !stopping) {
+        const jobs = await queue.claim(workerId, registry.names, free, lockSeconds)
+        for (const job of jobs) startJob(job)
+      }
+      if (failures > 0) logger.info('Worker polls the database again', { event: 'worker_poll_recovered', failures })
+      failures = 0
+    } catch (err) {
+      failures += 1
+      next = Math.min(MAX_POLL_BACKOFF_MS, pollMs * 2 ** Math.min(failures, 10))
+      if (failures === 1 || Date.now() - lastFailureLog > MAX_POLL_BACKOFF_MS) {
+        lastFailureLog = Date.now()
+        logger.warn('Worker could not poll for jobs', { event: 'worker_poll_failed', failures, retry_ms: next, err })
+      }
+    } finally {
+      ticking = false
+      schedulePoll(next)
+    }
+  }
+
+  function startJob(job: ClaimedJob): void {
+    const def = registry.get(job.kind)
+    const log = logger.child({ job_id: job.id, kind: job.kind })
+    metrics.claimed.inc({ kind: job.kind })
+    const lost = new AbortController()
+    const heartbeat = setInterval(
+      () => {
+        queue.extendLock(job.id, workerId, lockSeconds).then(
+          (held) => {
+            if (!held) lost.abort(new Error('the job lock passed to another worker'))
+          },
+          () => {},
+        )
+      },
+      Math.max(500, (lockSeconds * 1000) / 3),
+    )
+    const run = (async () => {
+      try {
+        if (!def) throw new Error(`no handler for job kind ${job.kind}`)
+        await def.handler(job.payload, {
+          jobId: job.id,
+          kind: job.kind,
+          orgId: job.orgId,
+          attempt: job.attempt,
+          maxAttempts: job.maxAttempts,
+          log,
+          signal: lost.signal,
+          db,
+          queue,
+          now,
+        })
+        clearInterval(heartbeat)
+        if (!(await queue.complete(job.id, workerId))) log.warn('Job finished after its lock passed to another worker', { event: 'job_lock_lost', attempt: job.attempt })
+      } catch (err) {
+        clearInterval(heartbeat)
+        metrics.failed.inc({ kind: job.kind })
+        const result = await queue.fail(job.id, workerId, err).catch((e: unknown) => {
+          log.warn('Could not record the job failure; the job runs again when its lock passes', { event: 'job_finish_failed', err: e })
+          return null
+        })
+        if (result?.status === 'dead') {
+          metrics.dead.inc({ kind: job.kind })
+          log.error('Job failed its last attempt', { event: 'job_dead', attempt: job.attempt, max_attempts: job.maxAttempts, err })
+        } else if (result) {
+          log.warn('Job failed; it will be retried', { event: 'job_failed', attempt: job.attempt, retry_at: result.runAt.toISOString(), err })
+        }
+      } finally {
+        clearInterval(heartbeat)
+        running.delete(job.id)
+        // A free slot: look for more work soon instead of waiting for the next poll.
+        if (!stopping) schedulePoll(Math.min(pollMs, 50))
+      }
+    })()
+    running.set(job.id, run)
+  }
+
+  async function sampleDepth(): Promise<void> {
+    try {
+      const depth = await queue.depth()
+      for (const kind of new Set([...registry.names, ...Object.keys(depth)])) metrics.depth.set(depth[kind] ?? 0, { kind })
+    } catch {
+      // the next sample tries again; poll failures are logged by poll()
+    }
+  }
+  const depthTimer = setInterval(() => void sampleDepth(), QUEUE_DEPTH_INTERVAL_MS)
+  ;(depthTimer as { unref?: () => void }).unref?.()
+  void sampleDepth()
+
+  logger.info('Worker started', { event: 'worker_started', worker_id: workerId, kinds: registry.names, concurrency, poll_ms: pollMs, lock_seconds: lockSeconds })
+  schedulePoll(0)
+
+  let stopped: Promise<void> | null = null
   const handle: WorkerHandle = {
     get running() {
-      return running
+      return !stopping
     },
-    async stop() {
-      if (!running) return
-      running = false
-      logger.info('Worker stopped', { event: 'worker_stopped' })
+    workerId,
+    get active() {
+      return running.size
+    },
+    stop() {
+      stopped ??= (async () => {
+        stopping = true
+        if (pollTimer) clearTimeout(pollTimer)
+        clearInterval(depthTimer)
+        const waiting = running.size
+        await Promise.allSettled([...running.values()])
+        logger.info('Worker stopped', { event: 'worker_stopped', worker_id: workerId, jobs_finished_at_stop: waiting })
+      })()
+      return stopped
     },
   }
   lifecycle.onShutdown('worker', () => handle.stop())

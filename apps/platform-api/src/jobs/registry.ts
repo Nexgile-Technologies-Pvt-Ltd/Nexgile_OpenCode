@@ -1,0 +1,80 @@
+/**
+ * Job kinds of the worker role. Each kind is registered once with its handler and a sample payload; a recurring
+ * kind also gives `schedule`. Later issues register their own kinds here (for example PLT-10's `audit.seal`):
+ *
+ *   registerJobKind('audit.seal', { handler: async (payload, ctx) => { ... }, samplePayload: { org_id: '…' } })
+ *
+ * Payloads hold ids, never secrets: registry.test.ts passes every sample payload through `redactSensitiveValues`
+ * and expects no change. A handler that throws is retried with backoff (`min(2^attempts × 10 s, 1 h)`) and the
+ * job is `dead` after its last attempt. Delivery is at least once: a handler must be safe to run twice.
+ */
+import { JOB_KIND, type Db, type JobQueue } from '@nexgile/db'
+import type { Logger } from '../observability/logger.ts'
+
+export interface JobContext {
+  jobId: string
+  kind: string
+  /** The job's organisation; null for a platform job. Use `db.withOrg(orgId, …)` for its rows. */
+  orgId: string | null
+  /** 1 for the first run. */
+  attempt: number
+  maxAttempts: number
+  /** Bound to job_id and kind. */
+  log: Logger
+  /** Aborted when this worker lost the job (its lock passed to another worker). */
+  signal: AbortSignal
+  db: Db
+  queue: JobQueue
+  /** The worker's clock (a fake one in tests). */
+  now(): Date
+}
+
+export type JobHandler = (payload: Record<string, unknown>, ctx: JobContext) => Promise<void>
+
+export interface JobKindDefinition {
+  handler: JobHandler
+  /** A realistic payload, checked by the redaction test. */
+  samplePayload: Record<string, unknown>
+  /** A recurring kind: enqueued once per period across every worker instance. */
+  schedule?: { everySeconds: number; payload?: Record<string, unknown> }
+  /** Attempts before the job is dead (default 8). */
+  maxAttempts?: number
+}
+
+export class JobRegistry {
+  private readonly kinds = new Map<string, JobKindDefinition>()
+
+  register(kind: string, definition: JobKindDefinition): void {
+    if (!JOB_KIND.test(kind)) throw new Error(`Job kind must look like "area.action": ${kind}`)
+    if (this.kinds.has(kind)) throw new Error(`Job kind registered twice: ${kind}`)
+    if (typeof definition.handler !== 'function') throw new Error(`Job kind ${kind} has no handler`)
+    if (!definition.samplePayload || typeof definition.samplePayload !== 'object') throw new Error(`Job kind ${kind} has no samplePayload`)
+    if (definition.schedule && (!Number.isInteger(definition.schedule.everySeconds) || definition.schedule.everySeconds < 1)) {
+      throw new Error(`Job kind ${kind}: schedule.everySeconds must be a whole number of at least 1`)
+    }
+    this.kinds.set(kind, definition)
+  }
+
+  get(kind: string): JobKindDefinition | undefined {
+    return this.kinds.get(kind)
+  }
+
+  has(kind: string): boolean {
+    return this.kinds.has(kind)
+  }
+
+  get names(): string[] {
+    return [...this.kinds.keys()]
+  }
+
+  entries(): Array<[string, JobKindDefinition]> {
+    return [...this.kinds.entries()]
+  }
+}
+
+/** The process-wide registry the worker role runs. */
+export const defaultJobRegistry = new JobRegistry()
+
+export function registerJobKind(kind: string, definition: JobKindDefinition): void {
+  defaultJobRegistry.register(kind, definition)
+}

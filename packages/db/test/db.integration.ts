@@ -1,0 +1,150 @@
+/** createDb against PostgreSQL 16: pool and statement timeouts, the ping pool, an outage and recovery, observer hooks. */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { createDb } from '../src/connect.ts'
+import { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError } from '../src/errors.ts'
+import { ORG_A, startTcpProxy, twoOrgFixture } from '../src/testing.ts'
+import { testDb, waitFor } from './helpers.ts'
+
+let t: Awaited<ReturnType<typeof testDb>>
+beforeAll(async () => {
+  t = await testDb()
+  await twoOrgFixture(t.db)
+})
+afterAll(async () => {
+  await t?.drop()
+})
+
+describe('timeouts', () => {
+  test('with one connection held, a second transaction gives up after the acquire timeout', async () => {
+    const db = await createDb({ url: t.url, env: 'test', poolMax: 1, acquireTimeoutMs: 500 })
+    try {
+      const holder = db.withOrg(ORG_A.id, (tx) => tx.sql`select pg_sleep(1.5)`, { name: 'test.hold' })
+      await Bun.sleep(50)
+      const started = performance.now()
+      const err = await db.withOrg(ORG_A.id, (tx) => tx.sql`select 1`, { name: 'test.waiter' }).catch((e: unknown) => e)
+      const waited = performance.now() - started
+      expect(err).toBeInstanceOf(DbPoolTimeoutError)
+      expect((err as DbPoolTimeoutError).queryName).toBe('test.waiter')
+      expect(waited).toBeGreaterThan(450)
+      expect(waited).toBeLessThan(1200)
+      // the readiness ping has its own connection and still answers
+      await db.ping()
+      await holder
+      expect(await db.withOrg(ORG_A.id, (tx) => tx.sql`select 1 as one`)).toEqual([{ one: 1 }])
+    } finally {
+      await db.close()
+    }
+  })
+
+  test('a statement over the statement timeout is cancelled with DbStatementTimeoutError and the query name', async () => {
+    const db = await createDb({ url: t.url, env: 'test', poolMax: 2, statementTimeoutMs: 300 })
+    try {
+      const started = performance.now()
+      const err = await db.withOrg(ORG_A.id, (tx) => tx.named('test.sleep')`select pg_sleep(2)`).catch((e: unknown) => e)
+      expect(err).toBeInstanceOf(DbStatementTimeoutError)
+      expect((err as DbStatementTimeoutError).queryName).toBe('test.sleep')
+      expect(performance.now() - started).toBeLessThan(1500)
+      // the timeout is per transaction: the connection is clean afterwards
+      expect(await db.withOrg(ORG_A.id, (tx) => tx.sql`select current_setting('statement_timeout') as v`)).toEqual([{ v: '300ms' }])
+      expect(await db.system('jobs.claim', (tx) => tx.sql`select pg_sleep(0.1)`)).toHaveLength(1)
+    } finally {
+      await db.close()
+    }
+  })
+})
+
+describe('outage', () => {
+  test('ping fails while PostgreSQL is unreachable and recovers when it is back; queries recover too', async () => {
+    const target = new URL(t.url)
+    const proxy = startTcpProxy({ host: target.hostname, port: Number(target.port) })
+    const url = new URL(t.url)
+    url.port = String(proxy.port)
+    const db = await createDb({ url: url.toString(), env: 'test', poolMax: 2, acquireTimeoutMs: 1000 })
+    try {
+      await db.ping()
+      expect(await db.withOrg(ORG_A.id, (tx) => tx.sql`select 1 as one`)).toEqual([{ one: 1 }])
+      proxy.down()
+      const started = performance.now()
+      const err = await db.ping().catch((e: unknown) => e)
+      expect(err).toBeInstanceOf(DbUnavailableError)
+      expect((err as DbUnavailableError).reason).toBe('connection')
+      expect(performance.now() - started).toBeLessThan(3000)
+      const q = await db.withOrg(ORG_A.id, (tx) => tx.sql`select 1`).catch((e: unknown) => e)
+      expect(q).toBeInstanceOf(DbUnavailableError)
+      proxy.up()
+      const back = performance.now()
+      expect(
+        await waitFor(async () => {
+          try {
+            await db.ping()
+            return true
+          } catch {
+            return false
+          }
+        }, 5000, 100),
+      ).toBe(true)
+      console.log(`[db] ping answered again ${Math.round(performance.now() - back)} ms after the database came back`)
+      expect(await db.withOrg(ORG_A.id, (tx) => tx.sql`select 1 as one`)).toEqual([{ one: 1 }])
+    } finally {
+      proxy.stop()
+      await db.close()
+    }
+  })
+
+  test('createDb against a stopped server fails with DbUnavailableError and no connection string in the message', async () => {
+    const err = await createDb({ url: 'postgres://nexgile:nexgile-dev@127.0.0.1:1/x', env: 'test' }).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(DbUnavailableError)
+    expect(String((err as Error).message)).not.toContain('nexgile-dev')
+  })
+})
+
+describe('client', () => {
+  test('staging and production need DATABASE_SYSTEM_URL', async () => {
+    await expect(createDb({ url: t.url, env: 'production' })).rejects.toThrow('DATABASE_SYSTEM_URL is required in staging and production')
+    await expect(createDb({ url: t.url, env: 'staging' })).rejects.toThrow('DATABASE_SYSTEM_URL is required')
+  })
+
+  test('after close every call fails with DbUnavailableError', async () => {
+    const db = await createDb({ url: t.url, env: 'test', poolMax: 1 })
+    await db.close()
+    await db.close()
+    await expect(db.withOrg(ORG_A.id, (tx) => tx.sql`select 1`)).rejects.toBeInstanceOf(DbUnavailableError)
+  })
+
+  test('transaction names are checked', async () => {
+    await expect(t.db.withOrg(ORG_A.id, (tx) => tx.sql`select 1`, { name: 'select * from x' })).rejects.toThrow('transaction name must match')
+  })
+
+  test('the observer sees query names and durations, pool use and system tasks', async () => {
+    const queries: Array<[string, boolean]> = []
+    const pools: Array<[string, number, number]> = []
+    const tasks: string[] = []
+    const db = await createDb({
+      url: t.url,
+      env: 'test',
+      poolMax: 1,
+      observer: { onQuery: (n, ms, failed) => (expect(ms).toBeGreaterThanOrEqual(0), queries.push([n, failed])), onPool: (p, u, w) => pools.push([p, u, w]), onSystemAccess: (task) => tasks.push(task) },
+    })
+    try {
+      await db.withOrg(ORG_A.id, async (tx) => {
+        await tx.sql`select 1`
+        await tx.named('orgs.read')`select 2`
+        await tx.sql`select * from no_such_table`.catch(() => {})
+      }, { name: 'test.observe' }).catch(() => {})
+      await db.system('retention.sweep', (tx) => tx.sql`select 1`)
+      await Promise.all([db.withOrg(ORG_A.id, (tx) => tx.sql`select pg_sleep(0.05)`), db.withOrg(ORG_A.id, (tx) => tx.sql`select 1`)])
+      expect(queries.slice(0, 3)).toEqual([
+        ['test.observe', false],
+        ['orgs.read', false],
+        ['test.observe', true],
+      ])
+      expect(queries).toContainEqual(['system.retention.sweep', false])
+      expect(tasks).toEqual(['retention.sweep'])
+      expect(pools).toContainEqual(['app', 1, 1])
+      expect(pools).toContainEqual(['system', 1, 0])
+      expect(pools.at(-1)).toEqual(['app', 0, 0])
+    } finally {
+      await db.close()
+    }
+  })
+})

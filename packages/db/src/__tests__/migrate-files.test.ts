@@ -1,0 +1,160 @@
+import { afterEach, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import {
+  checkSequence,
+  jsonReporter,
+  MIGRATIONS_DIR,
+  MigrationFileError,
+  pad,
+  planMigrations,
+  readGlobalTables,
+  readMigrationFiles,
+  sha256,
+  wantsJson,
+  type MigrationFile,
+} from '../migrate.ts'
+
+const dirs: string[] = []
+function folder(files: Record<string, string>): string {
+  const dir = mkdtempSync(join(tmpdir(), 'nexgile-migrations-'))
+  dirs.push(dir)
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text)
+  return dir
+}
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
+})
+
+function file(id: number, name = `m${id}`, sql = `select ${id};`): MigrationFile {
+  return { id, name, file: `${pad(id)}_${name}.sql`, sql, sha256: sha256(sql) }
+}
+
+describe('readMigrationFiles', () => {
+  test('reads files in number order with their sha256', () => {
+    const dir = folder({ '0002_second.sql': 'select 2;', '0001_first.sql': 'select 1;', 'README.md': 'not a migration' })
+    const files = readMigrationFiles(dir)
+    expect(files.map((f) => f.file)).toEqual(['0001_first.sql', '0002_second.sql'])
+    expect(files[0]).toMatchObject({ id: 1, name: 'first', sql: 'select 1;' })
+    expect(files[0]!.sha256).toBe(sha256('select 1;'))
+    expect(files[0]!.sha256).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  test('the real folder starts with 0001_base.sql and has no gap', () => {
+    const files = readMigrationFiles(MIGRATIONS_DIR)
+    expect(files[0]?.file).toBe('0001_base.sql')
+    files.forEach((f, i) => expect(f.id).toBe(i + 1))
+  })
+
+  test('a missing number is refused naming the number', () => {
+    const dir = folder({ '0001_a.sql': 'select 1;', '0003_c.sql': 'select 3;' })
+    expect(() => readMigrationFiles(dir)).toThrow(MigrationFileError)
+    expect(() => readMigrationFiles(dir)).toThrow('migration 0002 is missing (found 0003_c.sql instead)')
+  })
+
+  test('a folder that does not start at 0001 is refused', () => {
+    const dir = folder({ '0002_b.sql': 'select 2;' })
+    expect(() => readMigrationFiles(dir)).toThrow('migration 0001 is missing')
+  })
+
+  test('two files with one number are refused naming both', () => {
+    const dir = folder({ '0001_a.sql': 'select 1;', '0001_b.sql': 'select 1;' })
+    expect(() => readMigrationFiles(dir)).toThrow('two migration files have number 0001: 0001_a.sql and 0001_b.sql')
+  })
+
+  test.each([['1_short.sql'], ['0001-dash.sql'], ['0001_Upper.sql'], ['0001_.sql'], ['00001_five.sql'], ['0001_space name.sql']])('bad file name %s is refused', (name) => {
+    const dir = folder({ [name]: 'select 1;' })
+    expect(() => readMigrationFiles(dir)).toThrow(MigrationFileError)
+    expect(() => readMigrationFiles(dir)).toThrow('NNNN_name.sql')
+  })
+
+  test('a missing folder is refused', () => {
+    expect(() => readMigrationFiles(join(tmpdir(), 'nexgile-no-such-folder'))).toThrow('migrations folder not found')
+  })
+
+  test('an empty folder has no migrations', () => {
+    expect(readMigrationFiles(folder({}))).toEqual([])
+  })
+
+  test('a one-byte change gives another checksum', () => {
+    expect(sha256('select 1;')).not.toBe(sha256('select 1; '))
+  })
+})
+
+describe('checkSequence', () => {
+  test('sorts by number', () => {
+    expect(checkSequence([file(2), file(1), file(3)]).map((f) => f.id)).toEqual([1, 2, 3])
+  })
+})
+
+describe('planMigrations', () => {
+  test('nothing applied: everything is pending', () => {
+    const plan = planMigrations([file(1), file(2)], [])
+    expect(plan.pending.map((f) => f.id)).toEqual([1, 2])
+    expect(plan.changed).toEqual([])
+    expect(plan.unknown).toEqual([])
+  })
+
+  test('applied files with the same checksum are not pending', () => {
+    const files = [file(1), file(2)]
+    const plan = planMigrations(files, [{ id: 1, name: 'm1', sha256: files[0]!.sha256 }])
+    expect(plan.pending.map((f) => f.id)).toEqual([2])
+    expect(plan.changed).toEqual([])
+  })
+
+  test('an applied file whose text changed is reported as changed', () => {
+    const plan = planMigrations([file(1, 'm1', 'select 10;')], [{ id: 1, name: 'm1', sha256: sha256('select 1;') }])
+    expect(plan.changed.map((f) => f.file)).toEqual(['0001_m1.sql'])
+    expect(plan.pending).toEqual([])
+  })
+
+  test('an applied id with no file (a newer release ran it) is unknown, not an error', () => {
+    const plan = planMigrations([file(1)], [
+      { id: 1, name: 'm1', sha256: file(1).sha256 },
+      { id: 3, name: 'm3', sha256: 'x' },
+      { id: 2, name: 'm2', sha256: 'y' },
+    ])
+    expect(plan.unknown.map((u) => u.id)).toEqual([2, 3])
+    expect(plan.pending).toEqual([])
+    expect(plan.changed).toEqual([])
+  })
+})
+
+describe('readGlobalTables', () => {
+  test('reads the backticked names of the table', () => {
+    const names = readGlobalTables(MIGRATIONS_DIR)
+    expect([...names].sort()).toEqual(['organizations', 'rate_limit_windows', 'schema_migrations'])
+  })
+
+  test('a folder without the file lists nothing', () => {
+    expect(readGlobalTables(folder({})).size).toBe(0)
+  })
+
+  test('only first-column names in backticks count', () => {
+    const dir = folder({ 'GLOBAL_TABLES.md': '| Table | Why |\n|---|---|\n| `users` | people |\n| plain | no backticks |\nText `ignored` here\n' })
+    expect([...readGlobalTables(dir)]).toEqual(['users'])
+  })
+})
+
+describe('the output of up', () => {
+  test('JSON with --json and by default in staging and production; --text wins', () => {
+    expect(wantsJson([], undefined)).toBe(false)
+    expect(wantsJson([], 'development')).toBe(false)
+    expect(wantsJson([], 'test')).toBe(false)
+    expect(wantsJson(['--json'], 'development')).toBe(true)
+    expect(wantsJson([], 'staging')).toBe(true)
+    expect(wantsJson([], 'production')).toBe(true)
+    expect(wantsJson(['--text'], 'production')).toBe(false)
+  })
+
+  test('a JSON line has time, level, service, env, msg, event and the fields', () => {
+    const lines: string[] = []
+    jsonReporter('production', (l) => lines.push(l))({ level: 'info', event: 'migration_applied', msg: 'applied 0001_base.sql in 12 ms', migration: '0001_base.sql', duration_ms: 12 })
+    jsonReporter(undefined, (l) => lines.push(l))({ level: 'info', event: 'migrations_up_to_date', msg: 'nothing to apply' })
+    const [applied, upToDate] = lines.map((l) => JSON.parse(l) as Record<string, unknown>)
+    expect(Object.keys(applied!)).toEqual(['time', 'level', 'service', 'env', 'msg', 'event', 'migration', 'duration_ms'])
+    expect(applied).toMatchObject({ level: 'info', service: 'nexgile-migrate', env: 'production', event: 'migration_applied', migration: '0001_base.sql', duration_ms: 12 })
+    expect(upToDate).toMatchObject({ env: 'development', event: 'migrations_up_to_date' })
+  })
+})

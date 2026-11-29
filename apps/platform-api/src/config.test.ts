@@ -2,14 +2,21 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ConfigError, loadConfig, redactedConfig } from './config.ts'
+import { checkDatabaseTls, ConfigError, loadConfig as load, redactedConfig, TEST_DUMMY_DATABASE_URL } from './config.ts'
+
+/** Database URLs that pass in every environment, so the tests below see only their own problems. */
+const DB = {
+  DATABASE_URL: 'postgres://nexgile_app:app-secret-pw@db.internal:5432/nexgile?sslmode=verify-full',
+  DATABASE_SYSTEM_URL: 'postgres://nexgile_system:system-secret-pw@db.internal:5432/nexgile?sslmode=verify-full',
+}
+const loadConfig = (env: Record<string, string> = {}) => load({ ...DB, ...env })
 
 const dir = mkdtempSync(join(tmpdir(), 'platform-api-config-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
-function problems(env: Record<string, string>): string[] {
+function problems(env: Record<string, string>, base: Record<string, string> = DB): string[] {
   try {
-    loadConfig(env)
+    load({ ...base, ...env })
   } catch (err) {
     expect(err).toBeInstanceOf(ConfigError)
     return [...(err as ConfigError).problems]
@@ -173,5 +180,89 @@ describe('redactedConfig', () => {
     expect(text).not.toContain('operator-secret-value')
     expect(redactedConfig(c).metrics_protected).toBe(true)
     expect(redactedConfig(c).operator_routes_enabled).toBe(true)
+  })
+})
+
+describe('database settings (PLT-02)', () => {
+  const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }
+
+  test('defaults', () => {
+    const c = loadConfig()
+    expect(c.database).toEqual({ url: DB.DATABASE_URL, systemUrl: DB.DATABASE_SYSTEM_URL, poolMax: 20, statementTimeoutMs: 15000, acquireTimeoutMs: 5000 })
+    expect(c.rateLimitStore).toBe('memory')
+    expect(c.jobs).toEqual({ pollMs: 1000, concurrency: 8, lockSeconds: 300 })
+    expect(loadConfig(prod).rateLimitStore).toBe('postgres')
+  })
+
+  test('values parse', () => {
+    const c = loadConfig({ DATABASE_POOL_MAX: '1', DATABASE_STATEMENT_TIMEOUT_MS: '500', DATABASE_ACQUIRE_TIMEOUT_MS: '250', PLATFORM_RATE_LIMIT_STORE: 'postgres', PLATFORM_JOBS_POLL_MS: '50', PLATFORM_JOBS_CONCURRENCY: '2', PLATFORM_JOBS_LOCK_SECONDS: '2' })
+    expect(c.database).toMatchObject({ poolMax: 1, statementTimeoutMs: 500, acquireTimeoutMs: 250 })
+    expect(c.rateLimitStore).toBe('postgres')
+    expect(c.jobs).toEqual({ pollMs: 50, concurrency: 2, lockSeconds: 2 })
+  })
+
+  test('DATABASE_URL is required and must be a postgres URL; the value is never echoed', () => {
+    expect(problems({}, {}).join('\n')).toContain('DATABASE_URL: required')
+    const p = problems({ DATABASE_URL: 'mysql://u:hunter2@h/db' })
+    expect(p).toContain('DATABASE_URL: must be a postgres:// URL')
+    expect(p.join('\n')).not.toContain('hunter2')
+    expect(problems({ DATABASE_SYSTEM_URL: 'nope' })).toContain('DATABASE_SYSTEM_URL: must be a postgres:// URL')
+  })
+
+  test('development and test need no system URL', () => {
+    expect(load({ DATABASE_URL: 'postgres://nexgile:nexgile-dev@127.0.0.1:5442/nexgile' }).database.systemUrl).toBeNull()
+    expect(load({ NEXGILE_ENV: 'test', DATABASE_URL: TEST_DUMMY_DATABASE_URL }).database.url).toBe(TEST_DUMMY_DATABASE_URL)
+  })
+
+  test('staging and production need DATABASE_SYSTEM_URL, different from DATABASE_URL', () => {
+    expect(problems(prod, { DATABASE_URL: DB.DATABASE_URL }).join('\n')).toContain('DATABASE_SYSTEM_URL: required in production')
+    expect(problems({ ...prod, DATABASE_SYSTEM_URL: DB.DATABASE_URL })).toContain('DATABASE_SYSTEM_URL: must not be the same as DATABASE_URL')
+  })
+
+  test('production refuses a DATABASE_URL without sslmode=require or verify-full, naming the variable and not the value', () => {
+    for (const url of ['postgres://nexgile_app:pw-123456@db.internal/nexgile', 'postgres://nexgile_app:pw-123456@db.internal/nexgile?sslmode=prefer', 'postgres://nexgile_app:pw-123456@db.internal/nexgile?sslmode=disable']) {
+      const p = problems({ ...prod, DATABASE_URL: url })
+      expect(p).toContain('DATABASE_URL: must set sslmode=require or sslmode=verify-full in production')
+      expect(p.join('\n')).not.toContain('pw-123456')
+      expect(p.join('\n')).not.toContain('db.internal')
+    }
+    expect(problems({ ...prod, DATABASE_SYSTEM_URL: 'postgres://s:p@db.internal/nexgile' })).toContain('DATABASE_SYSTEM_URL: must set sslmode=require or sslmode=verify-full in production')
+    expect(() => loadConfig({ ...prod, DATABASE_URL: 'postgres://a:b@db.internal/nexgile?sslmode=require' })).not.toThrow()
+  })
+
+  test('checkDatabaseTls applies to staging and production only', () => {
+    const plain = { DATABASE_URL: 'postgres://u:p@h/db' }
+    expect(checkDatabaseTls('development', plain)).toEqual([])
+    expect(checkDatabaseTls('test', plain)).toEqual([])
+    expect(checkDatabaseTls('staging', plain)).toEqual(['DATABASE_URL: must set sslmode=require or sslmode=verify-full in staging'])
+    expect(checkDatabaseTls('production', { DATABASE_URL: 'postgres://u:p@h/db?sslmode=verify-full', DATABASE_SYSTEM_URL: null })).toEqual([])
+  })
+
+  test('staging and production need the postgres rate-limit store', () => {
+    expect(problems({ ...prod, PLATFORM_RATE_LIMIT_STORE: 'memory' }).join('\n')).toContain('PLATFORM_RATE_LIMIT_STORE: must be postgres in production')
+    expect(problems({ PLATFORM_RATE_LIMIT_STORE: 'redis' }).join('\n')).toContain('PLATFORM_RATE_LIMIT_STORE')
+  })
+
+  test('bad numbers name the variable', () => {
+    expect(problems({ DATABASE_POOL_MAX: '0' }).join('\n')).toContain('DATABASE_POOL_MAX')
+    expect(problems({ DATABASE_STATEMENT_TIMEOUT_MS: '10' }).join('\n')).toContain('DATABASE_STATEMENT_TIMEOUT_MS')
+    expect(problems({ DATABASE_ACQUIRE_TIMEOUT_MS: 'x' }).join('\n')).toContain('DATABASE_ACQUIRE_TIMEOUT_MS')
+    expect(problems({ PLATFORM_JOBS_CONCURRENCY: '0' }).join('\n')).toContain('PLATFORM_JOBS_CONCURRENCY')
+    expect(problems({ PLATFORM_JOBS_LOCK_SECONDS: '0' }).join('\n')).toContain('PLATFORM_JOBS_LOCK_SECONDS')
+    expect(problems({ PLATFORM_JOBS_POLL_MS: '1' }).join('\n')).toContain('PLATFORM_JOBS_POLL_MS')
+  })
+
+  test('DATABASE_URL_FILE is read like the other secrets', () => {
+    const path = join(dir, 'database-url')
+    writeFileSync(path, `${DB.DATABASE_URL}\n`)
+    expect(load({ DATABASE_URL_FILE: path }).database.url).toBe(DB.DATABASE_URL)
+  })
+
+  test('redactedConfig holds no connection string or password', () => {
+    const text = JSON.stringify(redactedConfig(loadConfig()))
+    expect(text).not.toContain('app-secret-pw')
+    expect(text).not.toContain('system-secret-pw')
+    expect(text).not.toContain('postgres://')
+    expect(redactedConfig(loadConfig())).toMatchObject({ database_system_url_set: true, database_pool_max: 20, rate_limit_store: 'memory' })
   })
 })

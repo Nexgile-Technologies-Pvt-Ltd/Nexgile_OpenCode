@@ -1,0 +1,57 @@
+/**
+ * The data access interfaces. Every tenant query runs inside `withOrg`, which sets `app.org_id` for the transaction
+ * so row-level security only shows that organisation's rows. Cross-organisation access exists only as `system()`
+ * with a named task, listed with its reason in apps/platform-api/src/SYSTEM_DB_USES.md.
+ */
+import type { SqlTag } from './sql-tag.ts'
+
+export interface Tx {
+  /** Tagged template; every interpolated value is a bound parameter. Named after the transaction. */
+  sql: SqlTag
+  /** The same transaction with another query name (for the query duration metric and the slow query log). */
+  named(name: string): SqlTag
+}
+
+export interface OrgTx extends Tx {
+  readonly orgId: string
+}
+
+/** Cross-organisation tasks. Extended only by code review, with a line in SYSTEM_DB_USES.md (step 6 of PLT-02). */
+export const SYSTEM_TASKS = ['webhook.route', 'runner.reconcile', 'jobs.claim', 'retention.sweep', 'identity.lookup', 'migrations'] as const
+export type SystemTask = (typeof SYSTEM_TASKS)[number]
+
+/** A LISTEN/NOTIFY channel; each user names its own (PLT-12, SPC-02). */
+export type NotifyChannel = string
+export const NOTIFY_CHANNEL = /^[a-z][a-z0-9_]{0,62}$/
+
+export interface TxOptions {
+  /** Query name for metrics and the slow query log (default `tx`). Never SQL text. */
+  name?: string
+}
+
+export interface ListenOptions {
+  /** Called on every (re)subscription. Notifications are hints: re-read the database here after a reconnect. */
+  onListen?(): void
+}
+
+export interface Db {
+  /** Runs fn in a transaction with `app.org_id` set; every tenant query goes through this. */
+  withOrg<T>(orgId: string, fn: (tx: OrgTx) => Promise<T>, opts?: TxOptions & { userId?: string }): Promise<T>
+  /** Runs fn with only `app.user_id` set: queries across a person's own organisations (memberships, sessions). */
+  withUser<T>(userId: string, fn: (tx: Tx) => Promise<T>, opts?: TxOptions): Promise<T>
+  /** Cross-organisation access for named system tasks only (webhook routing, reconciler, retention). */
+  system<T>(task: SystemTask, fn: (tx: Tx) => Promise<T>, opts?: TxOptions): Promise<T>
+  /** `pg_notify`; inside a transaction use `tx.sql\`select pg_notify(...)\`` so it is sent only on commit. */
+  notify(channel: NotifyChannel, payload: string): Promise<void>
+  listen(channel: NotifyChannel, onPayload: (payload: string) => void, opts?: ListenOptions): Promise<{ unlisten(): Promise<void> }>
+  /** `select 1` on a connection of its own, for the readiness check. */
+  ping(): Promise<void>
+  close(): Promise<void>
+}
+
+/** Hooks the service connects to its metrics and logger; the package itself logs nothing. */
+export interface DbObserver {
+  onQuery?(name: string, durationMs: number, failed: boolean): void
+  onSystemAccess?(task: SystemTask): void
+  onPool?(pool: 'app' | 'system', inUse: number, waiting: number): void
+}

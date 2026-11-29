@@ -1,0 +1,77 @@
+import { describe, expect, test } from 'bun:test'
+import { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, isConnectionError, isDbUnavailable, mapDbError, sqlState } from '../errors.ts'
+import { inetOrNull, AUDIT_ACTION } from '../audit-writer.ts'
+
+const pgError = (errno: string) => Object.assign(new Error(`pg ${errno}`), { errno })
+
+describe('database errors', () => {
+  test('sqlState reads Bun (errno) and postgres package (code) errors', () => {
+    expect(sqlState(pgError('57014'))).toBe('57014')
+    expect(sqlState(Object.assign(new Error('x'), { code: '42P01' }))).toBe('42P01')
+    expect(sqlState(Object.assign(new Error('x'), { code: 'ERR_POSTGRES_CONNECTION_CLOSED' }))).toBeUndefined()
+    expect(sqlState(null)).toBeUndefined()
+    expect(sqlState('57014')).toBeUndefined()
+  })
+
+  test.each([['ERR_POSTGRES_CONNECTION_CLOSED'], ['ECONNREFUSED'], ['ECONNRESET'], ['ERR_POSTGRES_CONNECTION_TIMEOUT']])('code %s is a connection error', (code) => {
+    expect(isConnectionError(Object.assign(new Error('x'), { code }))).toBe(true)
+  })
+
+  test.each([['08006'], ['08001'], ['57P01'], ['57P03']])('SQLSTATE %s is a connection error', (state) => {
+    expect(isConnectionError(pgError(state))).toBe(true)
+  })
+
+  test.each([['42501'], ['23505'], ['57014'], ['42601']])('SQLSTATE %s is not a connection error', (state) => {
+    expect(isConnectionError(pgError(state))).toBe(false)
+  })
+
+  test('mapDbError', () => {
+    expect(mapDbError(pgError('57014'), 'q')).toBeInstanceOf(DbStatementTimeoutError)
+    const lost = mapDbError(pgError('57P01'), 'q') as DbUnavailableError
+    expect(lost).toBeInstanceOf(DbUnavailableError)
+    expect(lost.reason).toBe('connection')
+    const unique = pgError('23505')
+    expect(mapDbError(unique, 'q')).toBe(unique)
+    const timeout = new DbPoolTimeoutError('q', 5000)
+    expect(mapDbError(timeout, 'other')).toBe(timeout)
+    expect(isDbUnavailable(timeout)).toBe(true)
+    expect(isDbUnavailable(unique)).toBe(false)
+  })
+
+  test('messages hold no SQL text or connection string', () => {
+    const e = mapDbError(Object.assign(new Error('connect postgres://u:secret@h/db'), { code: 'ECONNREFUSED' }), 'q') as Error
+    expect(e.message).toBe('The database connection failed')
+    expect(new DbPoolTimeoutError('orgs.list', 5003).message).toBe('No free database connection after 5003 ms')
+  })
+})
+
+describe('audit field checks', () => {
+  test('inetOrNull keeps addresses and drops anything else', () => {
+    expect(inetOrNull('203.0.113.7')).toBe('203.0.113.7')
+    expect(inetOrNull('2001:db8::1')).toBe('2001:db8::1')
+    expect(inetOrNull('::ffff:10.0.0.1')).toBe('::ffff:10.0.0.1')
+    expect(inetOrNull('fe80::1%eth0')).toBe('fe80::1')
+    expect(inetOrNull('::1')).toBe('::1')
+    expect(inetOrNull('999.1.1.1')).toBeNull()
+    expect(inetOrNull('unknown')).toBeNull()
+    expect(inetOrNull("1.1.1.1'; drop")).toBeNull()
+    expect(inetOrNull(undefined)).toBeNull()
+  })
+
+  test('actions look like area.verb', () => {
+    expect(AUDIT_ACTION.test('org.create')).toBe(true)
+    expect(AUDIT_ACTION.test('api_token.revoke')).toBe(true)
+    expect(AUDIT_ACTION.test('create')).toBe(false)
+    expect(AUDIT_ACTION.test('Org.Create')).toBe(false)
+  })
+})
+
+describe('isDbUnavailable', () => {
+  test('recognises the errors of another copy of the module by name and reason', () => {
+    const copy = Object.assign(new Error('No free database connection after 5000 ms'), { name: 'DbPoolTimeoutError', reason: 'pool_timeout' })
+    expect(isDbUnavailable(copy)).toBe(true)
+    expect(isDbUnavailable(Object.assign(new Error('x'), { name: 'DbPoolTimeoutError', reason: 'other' }))).toBe(false)
+    expect(isDbUnavailable(Object.assign(new Error('x'), { name: 'TypeError', reason: 'pool_timeout' }))).toBe(false)
+    expect(isDbUnavailable({ name: 'DbPoolTimeoutError', reason: 'pool_timeout' })).toBe(false)
+  })
+})

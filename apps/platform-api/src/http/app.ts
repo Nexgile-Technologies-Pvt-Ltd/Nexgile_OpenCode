@@ -8,6 +8,7 @@ import { HTTPException } from 'hono/http-exception'
 import { ERROR_CODES, type ErrorCode } from '@nexgile/platform-client'
 import { ANONYMOUS, type AppEnv } from './context.ts'
 import type { AppDeps } from './deps.ts'
+import { isDbUnavailable } from '@nexgile/db'
 import { ApiError, toErrorResponse } from './errors.ts'
 import { bindRoutes, type BoundRoute, type Listener } from './bind-routes.ts'
 import { bearerToken } from './middleware/authenticate.ts'
@@ -80,6 +81,11 @@ function onError(deps: AppDeps) {
       if (err.unknownCode) log.error('Error code is not in ERROR_CODES', { event: 'request_failed', reason: 'unknown_error_code', code: err.unknownCode, err })
     } else if (err instanceof HTTPException) {
       apiError = new ApiError(codeForStatus(err.status))
+    } else if (isDbUnavailable(err)) {
+      // A busy pool, a cancelled statement or a lost connection: 503, never a 500 (PLT-02).
+      const event = err.reason === 'pool_timeout' ? 'db_pool_timeout' : err.reason === 'statement_timeout' ? 'db_statement_timeout' : 'db_unavailable'
+      log.warn(err.message, { event, route: c.get('routeId') ?? 'unmatched', query: err.queryName })
+      apiError = new ApiError('unavailable', undefined, { headers: { 'Retry-After': '1' } })
     } else {
       log.error('Request failed', { event: 'request_failed', route: c.get('routeId') ?? 'unmatched', err })
       apiError = new ApiError('internal')

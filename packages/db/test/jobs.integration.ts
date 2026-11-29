@@ -1,0 +1,280 @@
+/**
+ * The job queue against PostgreSQL 16: concurrent claimers, retries with backoff, dead jobs, dedupe, schedules on
+ * several instances, expired locks, retention, and jobs enqueued inside a transaction.
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { createDb } from '../src/connect.ts'
+import type { Db } from '../src/db.ts'
+import { createJobQueue, MAX_ERROR_LENGTH, scheduleKey } from '../src/jobs.ts'
+import { ORG_A, ORG_B, twoOrgFixture } from '../src/testing.ts'
+import { testDb } from './helpers.ts'
+
+let t: Awaited<ReturnType<typeof testDb>>
+const extra: Db[] = []
+beforeAll(async () => {
+  t = await testDb()
+  await twoOrgFixture(t.db)
+})
+afterAll(async () => {
+  for (const d of extra) await d.close()
+  await t?.drop()
+})
+
+async function anotherDb(): Promise<Db> {
+  const d = await createDb({ url: t.url, env: 'test', poolMax: 4 })
+  extra.push(d)
+  return d
+}
+
+async function jobRow(id: string) {
+  const [row] = await t.admin`select status, attempts, run_at, locked_by, locked_until, last_error, finished_at, org_id from jobs where id = ${id}`
+  return row as { status: string; attempts: number; run_at: Date; locked_by: string | null; locked_until: Date | null; last_error: string | null; finished_at: Date | null; org_id: string | null }
+}
+
+/** Make a waiting job due now (instead of sleeping through its backoff). */
+async function makeDue(id: string) {
+  await t.admin`update jobs set run_at = now() - interval '1 second' where id = ${id}`
+}
+
+describe('claiming', () => {
+  test('200 jobs and 4 concurrent claimers: every job runs and completes exactly once', async () => {
+    const kind = 'test.many'
+    const queue = createJobQueue(t.db)
+    const ids = new Set<string>()
+    for (let i = 0; i < 200; i++) ids.add(await queue.enqueue({ kind, payload: { n: i } }))
+    expect(ids.size).toBe(200)
+
+    const runs = new Map<string, number>()
+    const completedBy = new Map<string, string>()
+    const claimers = await Promise.all([0, 1, 2, 3].map(async () => createJobQueue(await anotherDb())))
+    await Promise.all(
+      claimers.map(async (q, w) => {
+        const workerId = `worker-${w}`
+        let idle = 0
+        while (idle < 3) {
+          const jobs = await q.claim(workerId, [kind], 7, 60)
+          if (jobs.length === 0) {
+            idle++
+            await Bun.sleep(5)
+            continue
+          }
+          idle = 0
+          await Promise.all(
+            jobs.map(async (job) => {
+              runs.set(job.id, (runs.get(job.id) ?? 0) + 1)
+              await Bun.sleep(Math.random() * 3)
+              expect(await q.complete(job.id, workerId)).toBe(true)
+              completedBy.set(job.id, workerId)
+            }),
+          )
+        }
+      }),
+    )
+    expect(runs.size).toBe(200)
+    expect([...runs.values()].every((n) => n === 1)).toBe(true)
+    expect(new Set(completedBy.values()).size).toBeGreaterThan(1)
+    const rows = await t.admin`select status, attempts, count(*)::int as n from jobs where kind = ${kind} group by 1, 2`
+    expect(rows as unknown).toEqual([{ status: 'done', attempts: 1, n: 200 }])
+  }, 60_000)
+
+  test('claim takes only the asked kinds and only due jobs', async () => {
+    const queue = createJobQueue(t.db)
+    const later = await queue.enqueue({ kind: 'test.later', payload: {}, runAt: new Date(Date.now() + 60_000) })
+    await queue.enqueue({ kind: 'test.other', payload: {} })
+    expect(await queue.claim('w', ['test.later'], 10, 60)).toEqual([])
+    await makeDue(later)
+    const [job] = await queue.claim('w', ['test.later'], 10, 60)
+    expect(job).toMatchObject({ id: later, kind: 'test.later', attempt: 1, orgId: null })
+    expect(await queue.claim('w', [], 10, 60)).toEqual([])
+    expect(await queue.claim('w', ['test.other'], 0, 60)).toEqual([])
+  })
+
+  test('a job whose lock expired (its worker died) is claimed again with the next attempt', async () => {
+    const queue = createJobQueue(t.db)
+    const other = createJobQueue(await anotherDb())
+    const id = await queue.enqueue({ kind: 'test.lock', payload: {} })
+    const [first] = await queue.claim('dead-worker', ['test.lock'], 1, 1)
+    expect(first!.attempt).toBe(1)
+    expect(await other.claim('live-worker', ['test.lock'], 1, 60)).toEqual([])
+    await Bun.sleep(1200)
+    const [again] = await other.claim('live-worker', ['test.lock'], 1, 60)
+    expect(again).toMatchObject({ id, attempt: 2 })
+    // the first worker comes back: it no longer holds the job
+    expect(await queue.complete(id, 'dead-worker')).toBe(false)
+    expect(await queue.fail(id, 'dead-worker', new Error('late'))).toBeNull()
+    expect(await other.complete(id, 'live-worker')).toBe(true)
+    expect((await jobRow(id)).status).toBe('done')
+  })
+
+  test('a heartbeat keeps the lock; only the holder can extend it', async () => {
+    const queue = createJobQueue(t.db)
+    const id = await queue.enqueue({ kind: 'test.heartbeat', payload: {} })
+    await queue.claim('holder', ['test.heartbeat'], 1, 1)
+    for (let i = 0; i < 3; i++) {
+      await Bun.sleep(500)
+      expect(await queue.extendLock(id, 'holder', 1)).toBe(true)
+    }
+    expect(await queue.claim('other', ['test.heartbeat'], 1, 60)).toEqual([])
+    expect(await queue.extendLock(id, 'other', 60)).toBe(false)
+    expect(await queue.complete(id, 'holder')).toBe(true)
+    expect(await queue.extendLock(id, 'holder', 60)).toBe(false)
+  })
+
+  test('a job whose lock expired on its last attempt is dead', async () => {
+    const queue = createJobQueue(t.db)
+    const id = await queue.enqueue({ kind: 'test.lastlock', payload: {}, maxAttempts: 1 })
+    await queue.claim('w1', ['test.lastlock'], 1, 1)
+    await Bun.sleep(1200)
+    expect(await queue.claim('w2', ['test.lastlock'], 1, 60)).toEqual([])
+    const row = await jobRow(id)
+    expect(row.status).toBe('dead')
+    expect(row.last_error).toBe('the worker stopped while running the last attempt')
+    expect(row.finished_at).not.toBeNull()
+  })
+})
+
+describe('retries', () => {
+  test('a job that throws is retried with growing delays and ends dead after max_attempts', async () => {
+    const queue = createJobQueue(t.db)
+    const id = await queue.enqueue({ kind: 'test.flaky', payload: {}, maxAttempts: 4 })
+    const delays: number[] = []
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      const [job] = await queue.claim('w', ['test.flaky'], 1, 60)
+      expect(job).toMatchObject({ id, attempt, maxAttempts: 4 })
+      const before = Date.now()
+      const result = await queue.fail(id, 'w', new Error(`attempt ${attempt} failed`))
+      expect(result!.attempts).toBe(attempt)
+      if (attempt < 4) {
+        expect(result!.status).toBe('failed')
+        const delay = result!.runAt.getTime() - before
+        delays.push(delay)
+        // min(2^attempts × 10 s, 1 h), allowing for the clock difference between this process and PostgreSQL
+        expect(Math.abs(delay - 2 ** attempt * 10_000)).toBeLessThan(2000)
+        // not due yet
+        expect(await queue.claim('w', ['test.flaky'], 1, 60)).toEqual([])
+        expect((await jobRow(id)).status).toBe('failed')
+        await makeDue(id)
+      } else {
+        expect(result!.status).toBe('dead')
+      }
+    }
+    expect(delays[1]!).toBeGreaterThan(delays[0]!)
+    expect(delays[2]!).toBeGreaterThan(delays[1]!)
+    const row = await jobRow(id)
+    expect(row).toMatchObject({ status: 'dead', attempts: 4, locked_by: null, last_error: 'Error: attempt 4 failed' })
+    expect(row.finished_at).not.toBeNull()
+    await makeDue(id)
+    expect(await queue.claim('w', ['test.flaky'], 1, 60)).toEqual([])
+  })
+
+  test('last_error is redacted and cut to 2,000 characters', async () => {
+    const queue = createJobQueue(t.db)
+    const id = await queue.enqueue({ kind: 'test.secret', payload: {} })
+    await queue.claim('w', ['test.secret'], 1, 60)
+    await queue.fail(id, 'w', new Error(`fetch failed with token=supersecretvalue123 at postgres://u:pw1234@h/db ${'x'.repeat(5000)}`))
+    const row = await jobRow(id)
+    expect(row.last_error).not.toContain('supersecretvalue123')
+    expect(row.last_error).not.toContain('pw1234')
+    expect(row.last_error!.length).toBe(MAX_ERROR_LENGTH)
+  })
+})
+
+describe('enqueue', () => {
+  test('a second enqueue with one dedupeKey returns the same id and leaves one row', async () => {
+    const queue = createJobQueue(t.db)
+    const a = await queue.enqueue({ kind: 'test.dedupe', payload: { v: 1 }, dedupeKey: 'dedupe-1' })
+    const b = await queue.enqueue({ kind: 'test.dedupe', payload: { v: 2 }, dedupeKey: 'dedupe-1' })
+    expect(b).toBe(a)
+    const rows = await t.admin`select id, payload from jobs where dedupe_key = 'dedupe-1'`
+    expect(rows as unknown).toEqual([{ id: a, payload: { v: 1 } }])
+  })
+
+  test('concurrent enqueues with one dedupeKey from two instances leave one row', async () => {
+    const q1 = createJobQueue(t.db)
+    const q2 = createJobQueue(await anotherDb())
+    const ids = await Promise.all(Array.from({ length: 10 }, (_, i) => (i % 2 ? q1 : q2).enqueue({ kind: 'test.race', payload: {}, dedupeKey: 'race-1' })))
+    expect(new Set(ids).size).toBe(1)
+    expect((await t.admin`select count(*)::int as n from jobs where dedupe_key = 'race-1'`) as unknown).toEqual([{ n: 1 }])
+  })
+
+  test('dedupe within an organisation; a key taken by another organisation is reported', async () => {
+    const queue = createJobQueue(t.db)
+    const a = await queue.enqueue({ kind: 'test.org', payload: {}, orgId: ORG_A.id, dedupeKey: 'org-key' })
+    expect(await queue.enqueue({ kind: 'test.org', payload: {}, orgId: ORG_A.id, dedupeKey: 'org-key' })).toBe(a)
+    await expect(queue.enqueue({ kind: 'test.org', payload: {}, orgId: ORG_B.id, dedupeKey: 'org-key' })).rejects.toThrow('taken by a job this transaction cannot see')
+    expect((await jobRow(a)).org_id).toBe(ORG_A.id)
+  })
+
+  test('a payload over 64 KiB is refused naming the kind and adds no row', async () => {
+    const queue = createJobQueue(t.db)
+    await expect(queue.enqueue({ kind: 'test.huge', payload: { blob: 'x'.repeat(70_000) } })).rejects.toThrow('job payload for "test.huge" is over 64 KiB')
+    expect((await t.admin`select count(*)::int as n from jobs where kind = 'test.huge'`) as unknown).toEqual([{ n: 0 }])
+  })
+
+  test('a job enqueued inside a transaction exists only if the transaction commits', async () => {
+    const queue = createJobQueue(t.db)
+    let rolledBack = ''
+    await t.db
+      .withOrg(ORG_A.id, async (tx) => {
+        rolledBack = await queue.enqueue({ kind: 'test.tx', payload: { n: 1 } }, tx)
+        throw new Error('the change failed')
+      })
+      .catch(() => {})
+    expect(await jobRow(rolledBack)).toBeUndefined()
+    const committed = await t.db.withOrg(ORG_A.id, (tx) => queue.enqueue({ kind: 'test.tx', payload: { n: 2 } }, tx))
+    expect((await jobRow(committed)).org_id).toBe(ORG_A.id)
+    await expect(t.db.withOrg(ORG_A.id, (tx) => queue.enqueue({ kind: 'test.tx', payload: {}, orgId: ORG_B.id }, tx))).rejects.toThrow("orgId must be the transaction's organisation")
+  })
+
+  test('an organisation job is claimed with its orgId', async () => {
+    const queue = createJobQueue(t.db)
+    const id = await queue.enqueue({ kind: 'test.orgclaim', payload: { x: 1 }, orgId: ORG_B.id })
+    const [job] = await queue.claim('w', ['test.orgclaim'], 1, 60)
+    expect(job).toMatchObject({ id, orgId: ORG_B.id, payload: { x: 1 } })
+  })
+
+  test('depth counts queued and waiting jobs by kind', async () => {
+    const queue = createJobQueue(t.db)
+    for (let i = 0; i < 3; i++) await queue.enqueue({ kind: 'test.depth', payload: {} })
+    const depth = await queue.depth()
+    expect(depth['test.depth']).toBe(3)
+    expect(depth['test.many']).toBeUndefined()
+  })
+})
+
+describe('schedules', () => {
+  test('two workers polling in the same minute enqueue one job; the next minute adds one more', async () => {
+    const q1 = createJobQueue(t.db)
+    const q2 = createJobQueue(await anotherDb())
+    for (const q of [q1, q2]) q.schedule({ kind: 'test.tick', everySeconds: 60, payload: { from: 'schedule' } })
+    const minute = Math.floor(Date.now() / 60_000) * 60_000
+    const now = new Date(minute + 5_000)
+    await Promise.all([q1.enqueueDue(now), q2.enqueueDue(now), q1.enqueueDue(new Date(minute + 30_000)), q2.enqueueDue(new Date(minute + 59_000))])
+    const rows = await t.admin`select dedupe_key, payload from jobs where kind = 'test.tick'`
+    expect(rows as unknown).toEqual([{ dedupe_key: scheduleKey('test.tick', 60, now.getTime()), payload: { from: 'schedule' } }])
+    await Promise.all([q1.enqueueDue(new Date(minute + 60_000)), q2.enqueueDue(new Date(minute + 61_000))])
+    expect((await t.admin`select count(*)::int as n from jobs where kind = 'test.tick'`) as unknown).toEqual([{ n: 2 }])
+  })
+})
+
+describe('retention', () => {
+  test('deleteFinished removes done and dead jobs finished before the cut-off and keeps the rest (fake clock)', async () => {
+    const queue = createJobQueue(t.db)
+    const mk = async (status: string, finishedDaysAgo: number | null) => {
+      const id = await queue.enqueue({ kind: 'test.retention', payload: {} })
+      await t.admin`update jobs set status = ${status}, finished_at = case when ${finishedDaysAgo}::int is null then null else now() - make_interval(days => ${finishedDaysAgo}::int) end where id = ${id}`
+      return id
+    }
+    const oldDone = await mk('done', 8)
+    const oldDead = await mk('dead', 30)
+    const newDone = await mk('done', 6)
+    const newDead = await mk('dead', 1)
+    const queued = await mk('queued', null)
+    const oldFailed = await mk('failed', 9) // waiting for a retry: never deleted
+    const cutOff = new Date(Date.now() - 7 * 86_400_000)
+    expect(await queue.deleteFinished(cutOff)).toBe(2)
+    for (const id of [oldDone, oldDead]) expect(await jobRow(id)).toBeUndefined()
+    for (const id of [newDone, newDead, queued, oldFailed]) expect(await jobRow(id)).toBeDefined()
+    expect(await queue.deleteFinished(cutOff)).toBe(0)
+  })
+})

@@ -1,0 +1,272 @@
+# Database
+
+The control plane keeps its data in PostgreSQL 16. `packages/db` (`@nexgile/db`) holds the schema, the migrations,
+the data access layer, the job queue, the shared rate-limit store, the audit writer and the test harness. Only
+`apps/platform-api` uses it. Runners and clients never connect to the database.
+
+Queries go through Bun's built-in `SQL` client. LISTEN uses one connection per process from the `postgres` package
+(3.4.7, Unlicense), because Bun's `SQL` only delivers notifications from Bun 1.4.0 and the CI pin is 1.3.10. When the
+pin reaches 1.4.0, `packages/db/src/listen.ts` switches to `sql.listen` and the package goes. The `Db` interface stays
+the same.
+
+## Local database
+
+```bash
+docker run --name nexgile-pg -e POSTGRES_USER=nexgile -e POSTGRES_PASSWORD=nexgile-dev -e POSTGRES_DB=nexgile \
+  -p 127.0.0.1:5442:5432 -d postgres:16
+docker exec nexgile-pg pg_isready -U nexgile          # accepting connections
+DATABASE_URL=postgres://nexgile:nexgile-dev@127.0.0.1:5442/nexgile bun run db:migrate
+docker exec nexgile-pg psql -U nexgile -d nexgile -c '\dt'
+```
+
+`bun run cloud:dev` (OPS-01, [local-stack.md](local-stack.md)) starts the same server from `infra/compose.yaml` on the
+same port and runs `bun run db:migrate` for you. Port 5442 keeps clear of a PostgreSQL you may already run on 5432.
+
+In `development` and `test`, `db:migrate` creates the database when it is missing and lets `nexgile_app` log in
+with the local password `nexgile-dev`. With a superuser `DATABASE_URL` (the container's `nexgile` user), the service
+then runs every tenant query as `nexgile_app`. A superuser bypasses even forced row-level security, so isolation bugs
+would otherwise stay hidden on a developer machine. Migrations and `Db.system()` use the URL as given.
+
+## Roles
+
+| Role | Attributes | Used by | URL |
+|---|---|---|---|
+| `nexgile_app` | no `BYPASSRLS`; `SELECT, INSERT, UPDATE, DELETE` on tenant tables, only `SELECT, INSERT` on `audit_events` | request handlers, `withOrg`, `withUser` | `DATABASE_URL` |
+| `nexgile_system` | `BYPASSRLS` | `Db.system(task)` only | `DATABASE_SYSTEM_URL` |
+| `nexgile_migrator` | `BYPASSRLS`, owns the schema | `migrate.ts` only (OPS-03's migration task) | `DATABASE_MIGRATOR_URL`, given to the task as `DATABASE_URL` |
+
+`0001_base.sql` creates each role only when it is missing, and sets no password. Roles belong to the whole server and
+the test harness migrates many databases on one server. In staging and production the roles and their passwords are
+created before the first migration with `infra/db/bootstrap-roles.sql` (OPS-02), so these blocks do nothing.
+`nexgile_migrator` needs `BYPASSRLS` because `force row level security` applies to the table owner too. Without it, a
+backfill in a migration would see no rows and silently change nothing.
+
+`0001_base.sql` runs `alter default privileges in schema public grant select, insert, update, delete on tables to
+nexgile_app, nexgile_system`. Every table that a later migration creates with the same migrating role gets those
+grants. `audit_events` then loses `UPDATE` and `DELETE` for `nexgile_app`.
+
+In `staging` and `production`, platform-api refuses to start when `DATABASE_URL`'s role is a superuser, has
+`BYPASSRLS` or owns a table: `database role must not be a superuser, have BYPASSRLS or own tables (…)`. Both URLs
+must carry `sslmode=require` or `sslmode=verify-full`. Bun's client reads `sslmode` from the URL. The settings are in
+[platform-api.md](platform-api.md#configuration).
+
+## Row-level security
+
+Every table holding customer data has `org_id uuid not null references organizations(id)`, an index that starts with
+`org_id`, and:
+
+```sql
+alter table <t> enable row level security;
+alter table <t> force row level security;
+create policy org_isolation on <t>
+  using (org_id = nullif(current_setting('app.org_id', true), '')::uuid)
+  with check (org_id = nullif(current_setting('app.org_id', true), '')::uuid);
+```
+
+`withOrg(orgId, fn)` begins a transaction and sets `app.org_id` (and `app.user_id`, and `statement_timeout`) with
+`set_config(…, true)`, so the settings end with the transaction and never leak to the next user of the connection.
+Inside `withOrg(B)` a row of organisation A cannot be read, updated or deleted (it is not visible), and an insert or an
+update with A's `org_id` fails with `new row violates row-level security policy` (SQLSTATE `42501`). Without
+`app.org_id` (`withUser`), no tenant row is visible.
+
+The base tables:
+
+- `organizations`: the policy is on `id`, so `withOrg(X)` sees only X's row and can create only X. PLT-04 adds a
+  read-only policy for a person's own organisations in `withUser`.
+- `audit_events` and `jobs`: `org_id` may be null for platform rows. Their `with check` also accepts
+  `org_id is null` when `app.org_id` is unset, so a platform row can be inserted only outside `withOrg`. `using` never
+  matches null, so no `nexgile_app` query ever reads a platform row. Platform rows are read through `Db.system()`.
+- `rate_limit_windows` (unlogged) and `schema_migrations` are global. They are listed with their reasons in
+  `packages/db/migrations/GLOBAL_TABLES.md`.
+
+`bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
+from zero and fails when:
+
+- a table with `org_id` lacks RLS enabled and forced, the `org_isolation` policy on `app.org_id`, an index starting
+  with `org_id`, `org_id not null`, or one of the four `nexgile_app` grants;
+- `nexgile_app` holds `UPDATE` or `DELETE` on `audit_events`;
+- a table has no `org_id` and no row in `GLOBAL_TABLES.md`;
+- `organizations` loses its policy on `id`.
+
+## Writing queries
+
+```ts
+import type { Db } from '@nexgile/db'
+
+const rows = await db.withOrg(orgId, (tx) => tx.sql`select id, name from workspaces where id = ${id}`, { name: 'workspaces.get' })
+await db.withOrg(orgId, async (tx) => {
+  await tx.named('workspaces.rename')`update workspaces set name = ${name} where id = ${id}`
+  await audit.record({ actorType: 'user', actorId: userId, action: 'workspaces.rename', outcome: 'success' }, tx)
+})
+```
+
+- The only way to run SQL is the tagged template. Every interpolated value is a bound parameter. No exported function
+  takes SQL text, and `tx.sql('select …')` throws.
+- Bun's helper form works for rows, update sets and lists: ``tx.sql`insert into t ${tx.sql(rows)}` `` and
+  ``tx.sql`… where id in ${tx.sql(ids)}` ``. On Bun 1.3.10 a JavaScript array passed as a plain value fails. Use the
+  `in ${tx.sql(list)}` form. Objects go in as `${obj}::jsonb`.
+- Give each transaction and query a name (`{ name }`, `tx.named(…)`): `^[a-z][a-zA-Z0-9_.:-]{0,99}$`. Names are
+  the label of `db_query_duration_seconds` and the `db_slow_query` line. SQL text never is.
+- `withUser(userId, fn)` sets only `app.user_id`, for a person's rows across organisations (memberships, sessions).
+- Ids are UUIDv7 made in the application (`Bun.randomUUIDv7()`), so they sort by time. `withOrg` and `withUser`
+  refuse an id that is not a UUID.
+- A transaction that throws is rolled back whole.
+
+### Cross-organisation access
+
+`db.system(task, fn)` runs as `nexgile_system` for the named tasks of `SYSTEM_TASKS` in `packages/db/src/db.ts`:
+`webhook.route`, `runner.reconcile`, `jobs.claim`, `retention.sweep`, `identity.lookup` and `migrations`. Each call
+increments `db_system_access_total{task}` and logs `db_system` at debug level. Every call site is listed with its
+reason in `apps/platform-api/src/SYSTEM_DB_USES.md`. `src/__tests__/system-db-uses.test.ts` fails, naming the file and
+line, when a `db.system('<task>', …)` call in `apps/platform-api/src` or `packages/db/src` is not listed. Adding a
+task is a code review decision: extend `SystemTask` and the table in the same pull request.
+
+## Migrations
+
+Files are `packages/db/migrations/NNNN_name.sql`: four digits, lower case, underscores. `bun run db:migrate` (`bun
+packages/db/src/migrate.ts up`) applies the pending ones in order:
+
+- Two runs never migrate at once: each takes `pg_advisory_lock(727001)`, and a second run waits, then finds nothing
+  to apply.
+- Each file runs in its own transaction that starts with `set local lock_timeout = '5s'`. A migration that cannot get
+  its lock gives up with exit 1 instead of queueing behind a long query while every request queues behind it.
+- A file that fails part-way is rolled back whole: no table from its first statements and no `schema_migrations` row.
+  The run prints `failed <file>: <PostgreSQL's message> (SQLSTATE …)`, exits 1, and the next run retries the file.
+- Each applied file is recorded with its sha256. An applied file that was edited stops the run with exit 2 naming the
+  file. So does a missing or duplicated number.
+- Output: `applied 0001_base.sql in 41 ms` per file, or `nothing to apply`. With `--json`, and by default in staging
+  and production, each line is a JSON log line instead (`service: "nexgile-migrate"`, the text line as `msg`) with the
+  event `migration_applied` (`migration`, `duration_ms`), `migrations_up_to_date`, `migration_failed`,
+  `migration_changed`, `migration_unknown`, `database_created` or `migrate_error`; `--text` forces the plain lines. The
+  connection string never appears in either.
+- `bun packages/db/src/migrate.ts status` lists applied and pending files. `verify` is the lint above.
+- Exit codes: 0 done; 1 a file failed, a lock timeout, lint problems or no database; 2 the files themselves are wrong.
+
+Policy:
+
+- **Forward only, no down migrations.** Disaster recovery is a restore from backup (OPS-06).
+- **Expand, then contract.** Every migration must work with the previous application version still running. Add a
+  column and backfill it in one release, and drop the old one in a later release. A rolled-back image keeps working on
+  the newer schema: platform-api accepts a database with applied migrations it does not know (`migrations_newer` in
+  the log) and refuses only one that misses a migration of its own release (`migrations_missing`, "run bun run
+  db:migrate").
+- **Numbering.** Each issue takes the next free number when it merges, for example `<next>_oauth.sql`. When two issues
+  developed in parallel pick the same number, the one that merges second renumbers its file before merging. Never
+  renumber after: the checksum guard refuses a change to an applied file.
+- In staging and production OPS-03's migration task runs `migrate.ts up` from the platform-api image with
+  `DATABASE_URL` set to `DATABASE_MIGRATOR_URL`. Request handlers and workers never get that URL.
+
+## Jobs
+
+`createJobQueue(db)` in `packages/db/src/jobs.ts`; the worker role of platform-api runs them
+(`apps/platform-api/src/jobs/worker.ts`).
+
+- `enqueue({ kind, payload, orgId?, runAt?, dedupeKey?, maxAttempts? }, tx?)` returns the job id. With `tx`, the job
+  exists only if that transaction commits, and `orgId` defaults to the transaction's organisation. A second enqueue
+  with the same `dedupeKey` adds nothing and returns the existing id. Kinds look like `area.action`. Payloads are JSON
+  objects of at most 64 KiB, refused at enqueue naming the kind.
+- `claim` uses `select … for update skip locked`, so concurrent workers never take the same job. It sets
+  `locked_until` to `now() + PLATFORM_JOBS_LOCK_SECONDS`, and the worker extends the lock every third of that while
+  the handler runs. A worker that dies leaves the job `running`. The job is claimed again with the next attempt when
+  its lock passes, or marked `dead` when that was its last attempt.
+- A handler that throws is retried after `min(2^attempts × 10 s, 1 h)`. After `max_attempts` (default 8) the job is
+  `dead`. `last_error` is stored after `redactSecretsInText`, cut to 2,000 characters. The worker logs `job_failed`
+  (kind, id, attempt) and `job_dead` at the last attempt.
+- Delivery is at least once. A handler must be safe to run twice.
+- Recurring kinds: `schedule({ kind, everySeconds })`. Each poll enqueues every due kind with the dedupe key
+  `schedule:<kind>:<floor(epoch seconds / everySeconds)>`, so all instances together enqueue it once per period.
+- Kinds are registered in `apps/platform-api/src/jobs/registry.ts` with
+  `registerJobKind(kind, { handler: (payload, ctx) => Promise<void>, samplePayload, schedule?, maxAttempts? })`.
+  Payloads hold ids, never secrets. `registry.test.ts` passes each sample payload through `redactSensitiveValues` and
+  expects no change.
+- Platform jobs: `retention.sweep` runs daily. It deletes `done` and `dead` jobs that finished more than 7 days ago
+  (OPS-07 owns the retention policy) and rate-limit windows that have ended. `rate_limit.cleanup` deletes ended
+  windows every 5 minutes.
+
+## Rate limits shared by instances
+
+`PLATFORM_RATE_LIMIT_STORE=postgres` (required in staging and production) uses `PostgresRateLimitStore`: one
+`insert … on conflict do update set hits = hits + 1 returning hits` per request on `rate_limit_windows`. Windows are
+fixed and aligned to the rule's `windowSeconds`. `resetAt` is the end of the window. A fixed window can let up to
+twice the limit through around a window boundary: a burst at the end of one window and another at the start of the
+next. The memory store of one instance uses a sliding window and does not have this edge. The window is computed from
+each instance's clock, so instances must keep their clocks in sync (NTP).
+
+## Audit rows
+
+`createAuditWriter(db).record(event, tx?)` inserts one row into `audit_events`. With `tx` it is part of the same
+transaction, so a rolled-back change leaves no audit row. `details` pass `redactSensitiveValues`. Malformed IP
+addresses are stored as null, and long fields are cut. platform-api's route binder records each audited route through
+it: `success`, `failure`, and `denied` for 403 refusals. PLT-10 adds the hash chain, queries and export. `ip` and
+`user_agent` are personal data.
+
+## LISTEN and NOTIFY
+
+`db.notify(channel, payload)` runs `select pg_notify($1, $2)`. To notify only when a change commits, run
+``tx.sql`select pg_notify(${channel}, ${payload})` `` inside the change's `withOrg`. PostgreSQL delivers a notification
+sent in a transaction only at commit. `db.listen(channel, onPayload, { onListen })` keeps one connection per process.
+It reconnects on its own and calls `onListen` after every subscription. Notifications are hints only: PostgreSQL does
+not keep one for a session that is not listening. Re-read the database in `onListen`, and keep polling as the path
+that guarantees delivery (PLT-07, PLT-12). Channels match `^[a-z][a-z0-9_]{0,62}$`.
+
+## Timeouts and outages
+
+- Each transaction sets `statement_timeout` to `DATABASE_STATEMENT_TIMEOUT_MS` (15 s). A cancelled statement
+  (SQLSTATE `57014`) is `DbStatementTimeoutError`. The request answers 503 `unavailable` and logs
+  `db_statement_timeout` with the query name.
+- Bun's pool waits without limit for a free connection when every connection is taken by a transaction. `createDb`
+  gates each pool. A transaction that waits longer than `DATABASE_ACQUIRE_TIMEOUT_MS` (5 s) fails with
+  `DbPoolTimeoutError`: 503 `unavailable` and `db_pool_timeout`.
+- A lost connection is `DbUnavailableError`: 503 and `db_unavailable`. The pools reconnect when PostgreSQL is back.
+- `/readyz` checks `database` with `select 1` on a connection of its own, within 2 s. It answers 503 with
+  `"database": "failed"` or `"timeout"` within 3 s of an outage, and 200 again within 5 s of recovery.
+
+Connection budget: Bun's pool opens connections ahead of need. One instance can hold up to
+`2 × DATABASE_POOL_MAX + 2` connections: the app pool, the system pool, the readiness connection and the LISTEN
+connection. PostgreSQL's `max_connections` must cover every instance, the migration task and on-call sessions.
+
+## Tests
+
+- Plain `bun test` never needs a database. platform-api's unit tests use the fake `Db` of
+  `apps/platform-api/test/helpers/fake-db.ts`: `ping` resolves, and every other method throws
+  `fake Db: not available in unit tests`.
+- Database tests are `*.integration.ts` files under the folders of `PLATFORM_TEST_FOLDERS` in
+  `scripts/run-platform-integration-tests.ts` (`packages/db`, `apps/platform-api`). Run them with:
+
+  ```bash
+  TEST_DATABASE_URL=postgres://nexgile:nexgile-dev@127.0.0.1:5442/postgres bun run test:platform
+  bun run test:platform migrate        # only files whose path contains "migrate"
+  bun packages/db/src/testing.ts --drop-all   # drop every nexgile_test_* database afterwards (development and test only)
+  ```
+
+  The runner exits 1 with `TEST_DATABASE_URL is not set or not reachable; start PostgreSQL (docs/cloud/database.md)`
+  when there is no server. It runs each file with `bun test ./<file>`, one at a time. The leading `./` matters: on Bun
+  1.3.10 a bare path is read as a name filter. It fails when the captured output holds `nexgile-dev` or the password
+  of any database URL in its environment.
+- In a test, `createTestDatabase()` from `@nexgile/db/src/testing.ts` copies a fresh `nexgile_test_<random>` database
+  from a template migrated once per set of migration files: `nexgile_test_template_<12 hex of their sha256>`, under
+  `pg_advisory_lock(727002)`. It returns `{ db, url, name, createdMs, drop }`. Its `db` runs tenant queries as
+  `nexgile_app`, never as the superuser of `TEST_DATABASE_URL`. `rls.integration.ts` has a guard test for that.
+  `twoOrgFixture(db)` creates organisations A (`00000000-0000-7000-8000-00000000000a`, `test-a`) and B
+  (`…0b`, `test-b`). `startTcpProxy(target)` puts a proxy in front of PostgreSQL to simulate an outage (`down()`,
+  `up()`).
+- `drop-all.integration.ts` runs `--drop-all` for real, so run one `test:platform` at a time against one PostgreSQL
+  server (a second run's databases would be dropped).
+- CI runs `bun run test:platform` with a `postgres:16` service (OPS-03).
+
+Measured on PostgreSQL 16 in Docker (bench.integration.ts and the harness): migration from zero about 40 ms, a test
+database copied from the template in about 50 ms, `withOrg` overhead about 0.4 ms per transaction at p95.
+
+## Runbook
+
+- **Stuck or failing jobs** (through the system connection):
+  `select kind, status, attempts, last_error from jobs where status in ('failed','dead') order by created_at desc limit 20`.
+  A `dead` job does not run again. Fix the cause, then enqueue a new job.
+- **`db_pool_waiting` above 0** for minutes: requests queue for connections. Look for slow queries
+  (`db_slow_query`, `db_query_duration_seconds` by name), then raise `DATABASE_POOL_MAX` within the connection budget.
+- **`db_statement_timeout` lines**: the named query needs an index or a smaller batch.
+- **A migration exits 1 with `lock timeout`**: a long transaction holds a lock on the table. Find it in
+  `pg_stat_activity` and run the migration again when it is gone.
+- **`/readyz` `database` failing**: check PostgreSQL, the network, and `database_unavailable` lines.
+- Suggested alerts (OPS-04): any increase of `jobs_dead_total` in 15 minutes (ticket); `db_pool_waiting` above 0 for
+  5 minutes (page); `jobs_queue_depth` of one kind above 1,000 for 15 minutes; `/readyz` `database` failing.

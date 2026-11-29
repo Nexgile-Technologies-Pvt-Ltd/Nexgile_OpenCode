@@ -4,7 +4,7 @@
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { INTERCEPTOR_FILE, loadedInterceptor } from '../src/interceptor-guard.ts'
-import { baseEnv, REPO_ROOT, spawnPlatform, type PlatformProcess } from './helpers/process.ts'
+import { baseEnv, DUMMY_DATABASE_URL, REPO_ROOT, spawnPlatform, type PlatformProcess } from './helpers/process.ts'
 
 const processes: PlatformProcess[] = []
 afterAll(() => {
@@ -26,16 +26,19 @@ describe('interceptor guard', () => {
     expect(p.entries().some((e) => e.event === 'listening' || e.event === 'startup')).toBe(false)
   }, 20_000)
 
-  test('`bun run --cwd apps/platform-api start` from the root serves /healthz', async () => {
+  test('`bun run --cwd apps/platform-api start` from the root passes the guard and gets to the database check', async () => {
+    // No PostgreSQL in plain `bun test`: the real entry stops at the database with its own fatal line, which shows
+    // the interceptor guard let it through. test/start.integration.ts serves /healthz and /readyz with a database.
     const p = spawnPlatform(['bun', 'run', '--cwd', 'apps/platform-api', 'start'], { cwd: REPO_ROOT, env: baseEnv() })
     processes.push(p)
-    const { publicPort } = await p.waitForListening()
-    const res = await fetch(`http://127.0.0.1:${publicPort}/healthz`)
-    expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ status: 'ok', version: 'dev' })
-    p.kill('SIGTERM')
-    expect(await p.exited).toBe(0)
-    expect(p.entries().some((e) => e.level === 'fatal')).toBe(false)
+    const timer = setTimeout(() => p.kill('SIGKILL'), 15_000)
+    const code = await p.exited
+    clearTimeout(timer)
+    expect(code).toBe(1)
+    const fatal = p.entries().find((e) => e.level === 'fatal')
+    expect(fatal?.event).toBe('database_unavailable')
+    expect(p.entries().some((e) => e.event === 'interceptor_loaded')).toBe(false)
+    expect(p.lines.join('\n')).not.toContain(DUMMY_DATABASE_URL)
   }, 20_000)
 
   test('loadedInterceptor reads the module cache', () => {

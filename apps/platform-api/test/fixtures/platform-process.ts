@@ -1,12 +1,24 @@
 /**
- * The real platform-api process (`main()`, signals, shutdown) with one extra test route, for test/server.test.ts:
- * `GET /api/v1/test/slow?ms=<n>` answers `{ ok: true }` after n milliseconds. Run it from apps/platform-api.
+ * The real platform-api process (`main()`, signals, shutdown) with extra test routes and a test job kind, for
+ * test/server.test.ts and the `*.integration.ts` tests. Run it from apps/platform-api.
+ *
+ * - `GET /api/v1/test/slow?ms=<n>` answers `{ ok: true }` after n milliseconds.
+ * - `GET /api/v1/test/db-sleep?s=<n>` runs `select pg_sleep(n)` in a transaction (pool and statement timeouts).
+ * - `GET /api/v1/test/limited` is limited to 10 requests per caller address per 60 s (shared rate limits).
+ * - `POST /api/v1/test/audited` is audited as `test.audited` (the audit hook writes audit_events).
+ * - Job kinds `test.sleep` and `test.fail` (job-kinds.ts).
+ *
+ * With NEXGILE_TEST_FAKE_DB=1 (the default of test/helpers/process.ts `baseEnv`) it uses the fake Db and skips the
+ * migration check, so the unit tests need no PostgreSQL.
  */
 import { defineRoute } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { HandlerDef } from '../../src/http/bind-routes.ts'
+import type { AppDeps } from '../../src/http/deps.ts'
 import { INTERCEPTOR_FILE, loadedInterceptor } from '../../src/interceptor-guard.ts'
 import { main } from '../../src/main.ts'
+import { fakeDb } from '../helpers/fake-db.ts'
+import './job-kinds.ts'
 
 if (loadedInterceptor()) throw new Error(`${INTERCEPTOR_FILE} is loaded; run this fixture from apps/platform-api`)
 
@@ -29,4 +41,72 @@ const slowHandler: HandlerDef = {
   },
 }
 
-await main(process.env, { extraRoutes: { 'test.slow': slow }, extraHandlers: () => ({ 'test.slow': slowHandler }) })
+const dbSleep = defineRoute({
+  id: 'test.db_sleep',
+  method: 'GET',
+  path: '/api/v1/test/db-sleep',
+  query: z.strictObject({ s: z.coerce.number().min(0).max(30) }),
+  response: z.strictObject({ ok: z.literal(true) }),
+  auth: 'public',
+})
+
+const dbSleepHandler: HandlerDef = {
+  authz: { public: 'test route' },
+  rateLimit: { key: 'ip', limit: 1000, windowSeconds: 60 },
+  audit: null,
+  handle: async (_ctx, input) => {
+    const seconds = (input.query as { s: number }).s
+    await deps().db.withUser('00000000-0000-7000-8000-0000000000ff', (tx) => tx.named('test.db_sleep')`select pg_sleep(${seconds})`, { name: 'test.db_sleep' })
+    return { ok: true }
+  },
+}
+
+const limited = defineRoute({
+  id: 'test.limited',
+  method: 'GET',
+  path: '/api/v1/test/limited',
+  response: z.strictObject({ ok: z.literal(true) }),
+  auth: 'public',
+})
+
+const limitedHandler: HandlerDef = {
+  authz: { public: 'test route' },
+  rateLimit: { key: 'ip', limit: 10, windowSeconds: 60 },
+  audit: null,
+  handle: async () => ({ ok: true }),
+}
+
+const audited = defineRoute({
+  id: 'test.audited',
+  method: 'POST',
+  path: '/api/v1/test/audited',
+  body: z.strictObject({ note: z.string().max(100) }),
+  response: z.strictObject({ ok: z.literal(true) }),
+  auth: 'public',
+})
+
+const auditedHandler: HandlerDef = {
+  authz: { public: 'test route' },
+  rateLimit: { key: 'ip', limit: 1000, windowSeconds: 60 },
+  audit: 'test.audited',
+  handle: async (ctx, input) => {
+    ctx.audit.details = { note: (input.body as { note: string }).note, password: 'never-stored' }
+    return { ok: true }
+  },
+}
+
+let appDeps: AppDeps | null = null
+const deps = (): AppDeps => {
+  if (!appDeps) throw new Error('not started')
+  return appDeps
+}
+
+const fake = process.env.NEXGILE_TEST_FAKE_DB === '1'
+await main(process.env, {
+  ...(fake ? { deps: { db: fakeDb() }, migrationCheck: false } : {}),
+  extraRoutes: { 'test.slow': slow, 'test.db_sleep': dbSleep, 'test.limited': limited, 'test.audited': audited },
+  extraHandlers: (d) => {
+    appDeps = d
+    return { 'test.slow': slowHandler, 'test.db_sleep': dbSleepHandler, 'test.limited': limitedHandler, 'test.audited': auditedHandler }
+  },
+})

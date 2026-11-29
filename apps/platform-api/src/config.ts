@@ -7,7 +7,8 @@
  * - `staging` and `production` refuse settings that are only safe on a developer machine.
  *
  * Later issues add their own sections here and document them in docs/cloud/platform-api.md:
- * `DATABASE_URL` (PLT-02), `PLATFORM_OIDC_*` (PLT-03), `GITHUB_*` (PLT-05), `RUNNER_*` (PLT-07), `OBJECT_STORAGE_*` (PLT-17).
+ * `PLATFORM_OIDC_*` (PLT-03), `GITHUB_*` (PLT-05), `RUNNER_*` (PLT-07), `OBJECT_STORAGE_*` (PLT-17).
+ * The database section (`DATABASE_*`, `PLATFORM_RATE_LIMIT_STORE`, `PLATFORM_JOBS_*`) is PLT-02's.
  */
 import { readFileSync } from 'node:fs'
 import { z } from 'zod'
@@ -20,6 +21,25 @@ export type LogLevel = (typeof LOG_LEVELS)[number]
 
 export const PLATFORM_ROLES = ['api', 'worker'] as const
 export type PlatformRole = (typeof PLATFORM_ROLES)[number]
+
+export const RATE_LIMIT_STORES = ['memory', 'postgres'] as const
+export type RateLimitStoreKind = (typeof RATE_LIMIT_STORES)[number]
+
+export interface DatabaseConfig {
+  /** DATABASE_URL (a secret: never logged). */
+  url: string
+  /** DATABASE_SYSTEM_URL for `Db.system()`; null in development and test, where `url` serves it. */
+  systemUrl: string | null
+  poolMax: number
+  statementTimeoutMs: number
+  acquireTimeoutMs: number
+}
+
+export interface JobsConfig {
+  pollMs: number
+  concurrency: number
+  lockSeconds: number
+}
 
 export interface PlatformConfig {
   env: NexgileEnv
@@ -47,10 +67,14 @@ export interface PlatformConfig {
   /** Check every JSON response against its schema (development and test, or PLATFORM_VALIDATE_RESPONSES=1). */
   validateResponses: boolean
   otelServiceName: string
+  database: DatabaseConfig
+  /** PLATFORM_RATE_LIMIT_STORE: `memory` (one instance) or `postgres` (shared; required in staging and production). */
+  rateLimitStore: RateLimitStoreKind
+  jobs: JobsConfig
 }
 
 /** Secrets that may be given as `<NAME>_FILE`. */
-export const SECRET_VARIABLES = ['PLATFORM_METRICS_TOKEN', 'PLATFORM_OPERATOR_TOKEN'] as const
+export const SECRET_VARIABLES = ['PLATFORM_METRICS_TOKEN', 'PLATFORM_OPERATOR_TOKEN', 'DATABASE_URL', 'DATABASE_SYSTEM_URL'] as const
 
 /** Every `PLATFORM_*` variable this service reads. Anything else starting with `PLATFORM_` stops startup. */
 export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
@@ -70,7 +94,11 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_SHUTDOWN_GRACE_MS',
   'PLATFORM_REQUEST_TIMEOUT_MS',
   'PLATFORM_VALIDATE_RESPONSES',
-  ...SECRET_VARIABLES.map((name) => `${name}_FILE`),
+  'PLATFORM_RATE_LIMIT_STORE',
+  'PLATFORM_JOBS_POLL_MS',
+  'PLATFORM_JOBS_CONCURRENCY',
+  'PLATFORM_JOBS_LOCK_SECONDS',
+  ...SECRET_VARIABLES.filter((name) => name.startsWith('PLATFORM_')).map((name) => `${name}_FILE`),
 ]
 
 /** Minimum length of a bearer token in staging and production. */
@@ -121,7 +149,51 @@ const EnvSchema = z.object({
   PLATFORM_REQUEST_TIMEOUT_MS: int(1, 600_000).default(30000),
   PLATFORM_VALIDATE_RESPONSES: bool.optional(),
   OTEL_SERVICE_NAME: z.string().min(1).max(255).default('nexgile-platform-api'),
+  DATABASE_URL: z.string().max(4096).optional(),
+  DATABASE_SYSTEM_URL: z.string().max(4096).optional(),
+  DATABASE_POOL_MAX: int(1, 1000).default(20),
+  DATABASE_STATEMENT_TIMEOUT_MS: int(100, 3_600_000).default(15000),
+  DATABASE_ACQUIRE_TIMEOUT_MS: int(1, 600_000).default(5000),
+  PLATFORM_RATE_LIMIT_STORE: z.enum(RATE_LIMIT_STORES).optional(),
+  PLATFORM_JOBS_POLL_MS: int(10, 600_000).default(1000),
+  PLATFORM_JOBS_CONCURRENCY: int(1, 256).default(8),
+  PLATFORM_JOBS_LOCK_SECONDS: int(1, 86_400).default(300),
 })
+
+/** A postgres:// or postgresql:// URL with a host. */
+function isDatabaseUrl(value: string): boolean {
+  try {
+    const u = new URL(value)
+    return (u.protocol === 'postgres:' || u.protocol === 'postgresql:') && u.hostname !== ''
+  } catch {
+    return false
+  }
+}
+
+/** The sslmode values that encrypt the connection; staging and production need one of them. */
+export const REQUIRED_SSL_MODES = ['require', 'verify-full'] as const
+
+/**
+ * The TLS rule of staging and production: each database URL given must carry `sslmode=require` or
+ * `sslmode=verify-full`. Returns problems naming the variable, never its value. Exported for the startup test.
+ */
+export function checkDatabaseTls(env: NexgileEnv, urls: Record<string, string | null | undefined>): string[] {
+  if (env !== 'staging' && env !== 'production') return []
+  const problems: string[] = []
+  for (const [name, value] of Object.entries(urls)) {
+    if (!value) continue
+    let mode: string | null = null
+    try {
+      mode = new URL(value).searchParams.get('sslmode')
+    } catch {
+      continue
+    }
+    if (!mode || !(REQUIRED_SSL_MODES as readonly string[]).includes(mode)) {
+      problems.push(`${name}: must set sslmode=require or sslmode=verify-full in ${env}`)
+    }
+  }
+  return problems
+}
 
 /** Read `<NAME>_FILE` secrets into `<NAME>`. Problems name the variable, never the file content. */
 function resolveSecretFiles(env: Env, problems: string[]): Env {
@@ -251,6 +323,17 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     }
   }
 
+  const databaseUrl = e.DATABASE_URL ?? null
+  const systemUrl = e.DATABASE_SYSTEM_URL ?? null
+  if (!databaseUrl) problems.push('DATABASE_URL: required (a postgres:// URL; see docs/cloud/database.md)')
+  else if (!isDatabaseUrl(databaseUrl)) problems.push('DATABASE_URL: must be a postgres:// URL')
+  if (systemUrl && !isDatabaseUrl(systemUrl)) problems.push('DATABASE_SYSTEM_URL: must be a postgres:// URL')
+  if (strict && !systemUrl) problems.push(`DATABASE_SYSTEM_URL: required in ${e.NEXGILE_ENV} (the nexgile_system role, for Db.system())`)
+  if (strict && databaseUrl && systemUrl && databaseUrl === systemUrl) problems.push('DATABASE_SYSTEM_URL: must not be the same as DATABASE_URL')
+  problems.push(...checkDatabaseTls(e.NEXGILE_ENV, { DATABASE_URL: databaseUrl, DATABASE_SYSTEM_URL: systemUrl }))
+  const rateLimitStore: RateLimitStoreKind = e.PLATFORM_RATE_LIMIT_STORE ?? (strict ? 'postgres' : 'memory')
+  if (strict && rateLimitStore !== 'postgres') problems.push(`PLATFORM_RATE_LIMIT_STORE: must be postgres in ${e.NEXGILE_ENV} (instances share the limits)`)
+
   if (problems.length > 0) throw new ConfigError(problems)
 
   return {
@@ -274,6 +357,15 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     requestTimeoutMs: e.PLATFORM_REQUEST_TIMEOUT_MS,
     validateResponses: e.PLATFORM_VALIDATE_RESPONSES ?? (e.NEXGILE_ENV === 'development' || e.NEXGILE_ENV === 'test'),
     otelServiceName: e.OTEL_SERVICE_NAME,
+    database: {
+      url: databaseUrl as string,
+      systemUrl,
+      poolMax: e.DATABASE_POOL_MAX,
+      statementTimeoutMs: e.DATABASE_STATEMENT_TIMEOUT_MS,
+      acquireTimeoutMs: e.DATABASE_ACQUIRE_TIMEOUT_MS,
+    },
+    rateLimitStore,
+    jobs: { pollMs: e.PLATFORM_JOBS_POLL_MS, concurrency: e.PLATFORM_JOBS_CONCURRENCY, lockSeconds: e.PLATFORM_JOBS_LOCK_SECONDS },
   }
 }
 
@@ -299,10 +391,21 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     request_timeout_ms: config.requestTimeoutMs,
     validate_responses: config.validateResponses,
     otel_service_name: config.otelServiceName,
+    database_system_url_set: config.database.systemUrl !== null,
+    database_pool_max: config.database.poolMax,
+    database_statement_timeout_ms: config.database.statementTimeoutMs,
+    database_acquire_timeout_ms: config.database.acquireTimeoutMs,
+    rate_limit_store: config.rateLimitStore,
+    jobs_poll_ms: config.jobs.pollMs,
+    jobs_concurrency: config.jobs.concurrency,
+    jobs_lock_seconds: config.jobs.lockSeconds,
   }
 }
 
+/** The DATABASE_URL of unit tests: nothing listens there (the test app uses a fake Db). */
+export const TEST_DUMMY_DATABASE_URL = 'postgres://unit-test@127.0.0.1:1/unit_test'
+
 /** A configuration for tests: defaults of `test` with overrides. */
 export function testConfig(overrides: Partial<PlatformConfig> = {}): PlatformConfig {
-  return { ...loadConfig({ NEXGILE_ENV: 'test' }), ...overrides }
+  return { ...loadConfig({ NEXGILE_ENV: 'test', DATABASE_URL: TEST_DUMMY_DATABASE_URL }), ...overrides }
 }

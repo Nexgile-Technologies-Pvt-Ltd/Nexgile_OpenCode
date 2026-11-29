@@ -1,0 +1,57 @@
+/** PLT-02 step 6: every cross-organisation call site is listed in SYSTEM_DB_USES.md with its reason. */
+import { describe, expect, test } from 'bun:test'
+import { SYSTEM_TASKS } from '@nexgile/db'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { findSystemCalls, readListedUses, systemUseProblems } from '../../test/helpers/system-db-uses.ts'
+
+const ROOT = resolve(import.meta.dir, '../../../..')
+const SCANNED = ['apps/platform-api/src', 'packages/db/src']
+const markdown = readFileSync(resolve(import.meta.dir, '../SYSTEM_DB_USES.md'), 'utf8')
+
+describe('SYSTEM_DB_USES.md', () => {
+  test('every db.system() call site is listed with its reason, and every row has a call', () => {
+    const calls = findSystemCalls(ROOT, SCANNED)
+    expect(calls.length).toBeGreaterThan(0)
+    expect(systemUseProblems(calls, readListedUses(markdown), SYSTEM_TASKS)).toEqual([])
+  })
+
+  test('lists the tasks this issue uses: jobs.claim, migrations, retention.sweep', () => {
+    expect([...new Set(readListedUses(markdown).map((r) => r.task))].sort()).toEqual(['jobs.claim', 'migrations', 'retention.sweep'])
+  })
+
+  test('a new call in an unlisted file fails with the file and line', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'system-db-uses-'))
+    try {
+      mkdirSync(join(dir, 'src'))
+      writeFileSync(join(dir, 'src/sneaky.ts'), "import type { Db } from '@nexgile/db'\n\nexport const x = (db: Db) =>\n  db.system('jobs.claim', (tx) => tx.sql`select * from jobs`)\n")
+      writeFileSync(join(dir, 'src/multi.ts'), "export const y = (db: any) => db.system(\n  'retention.sweep',\n  async () => 1,\n)\n")
+      writeFileSync(join(dir, 'src/dynamic.ts'), 'export const z = (db: any, task: any) => db.system(task, async () => 1)\n')
+      const problems = systemUseProblems(findSystemCalls(dir, ['src']), readListedUses(markdown), SYSTEM_TASKS)
+      expect(problems).toContain("src/sneaky.ts:4: db.system('jobs.claim') is not listed in apps/platform-api/src/SYSTEM_DB_USES.md")
+      expect(problems).toContain("src/multi.ts:1: db.system('retention.sweep') is not listed in apps/platform-api/src/SYSTEM_DB_USES.md")
+      expect(problems).toContain('src/dynamic.ts:1: db.system() must name its task as a string literal')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('a row without a reason, with an unknown task or without a call is reported', () => {
+    const calls = [{ file: 'a.ts', line: 1, task: 'jobs.claim' }]
+    const problems = systemUseProblems(calls, [{ task: 'jobs.claim', file: 'a.ts', why: 'x' }, { task: 'oauth.verify', file: 'b.ts', why: 'a long enough reason here' }], SYSTEM_TASKS)
+    expect(problems).toContain('SYSTEM_DB_USES.md: the row for jobs.claim in a.ts needs a reason')
+    expect(problems).toContain('SYSTEM_DB_USES.md: oauth.verify is not a SystemTask')
+    expect(problems).toContain("SYSTEM_DB_USES.md: b.ts no longer calls db.system('oauth.verify'); remove the row")
+  })
+
+  test('comments that mention Db.system() are not calls', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'system-db-uses-'))
+    try {
+      writeFileSync(join(dir, 'c.ts'), '/** Db.system() runs as nexgile_system; see db.system(). */\nexport {}\n')
+      expect(findSystemCalls(dir, ['.'])).toEqual([])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})

@@ -20,14 +20,21 @@ export interface PlatformProcess {
   kill(signal?: NodeJS.Signals): void
 }
 
-/** The variables a child needs, without the developer's PLATFORM_* or NEXGILE_* settings. */
+/** Where nothing listens: the fixture's fake Db never connects to it. */
+export const DUMMY_DATABASE_URL = 'postgres://unit-test@127.0.0.1:1/unit_test'
+
+/**
+ * The variables a child needs, without the developer's PLATFORM_*, NEXGILE_* or DATABASE_* settings. The fixture
+ * runs with its fake Db (NEXGILE_TEST_FAKE_DB=1); integration tests pass `NEXGILE_TEST_FAKE_DB: '0'` and a real
+ * DATABASE_URL.
+ */
 export function baseEnv(extra: Record<string, string> = {}): Record<string, string> {
   const env: Record<string, string> = {}
   for (const key of ['PATH', 'HOME', 'TMPDIR', 'BUN_INSTALL']) {
     const value = process.env[key]
     if (value) env[key] = value
   }
-  return { ...env, PLATFORM_PORT: '0', PLATFORM_INTERNAL_PORT: '0', ...extra }
+  return { ...env, PLATFORM_PORT: '0', PLATFORM_INTERNAL_PORT: '0', DATABASE_URL: DUMMY_DATABASE_URL, NEXGILE_TEST_FAKE_DB: '1', ...extra }
 }
 
 export function spawnPlatform(cmd: string[], options: { cwd?: string; env?: Record<string, string> } = {}): PlatformProcess {

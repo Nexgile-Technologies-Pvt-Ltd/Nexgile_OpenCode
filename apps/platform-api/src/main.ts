@@ -1,26 +1,48 @@
 /**
- * Start platform-api: read the configuration, start the roles of PLATFORM_ROLE (`api` serves the route table;
- * `worker` runs background jobs; a worker-only process still serves /healthz, /readyz and /metrics), and stop cleanly.
+ * Start platform-api: read the configuration, check and connect the database, start the roles of PLATFORM_ROLE
+ * (`api` serves the route table; `worker` runs background jobs; a worker-only process still serves /healthz,
+ * /readyz and /metrics), and stop cleanly.
+ *
+ * Startup with the database (PLT-02): in staging and production the role of DATABASE_URL is checked first (not a
+ * superuser, no BYPASSRLS, owns no table); then the pools open, and the service refuses to serve when a migration of
+ * this release is not applied ("run bun run db:migrate"). A database migrated by a newer release is accepted.
  *
  * Shutdown (SIGTERM or SIGINT): /readyz answers 503 at once, the listeners stop accepting new connections, running
- * requests get PLATFORM_SHUTDOWN_GRACE_MS, the onShutdown hooks run, then the process exits 0. A second signal exits 1.
+ * requests get PLATFORM_SHUTDOWN_GRACE_MS, the onShutdown hooks run (the worker finishes its running jobs), the
+ * database pools close, then the process exits 0. A second signal exits 1.
  */
+import { DbUnavailableError, isDbUnavailable, PostgresRateLimitStore, UnsafeDatabaseRoleError, type Db } from '@nexgile/db'
 import { HEALTH_ROUTES, ROUTES, type RouteTable } from '@nexgile/platform-client'
 import { ConfigError, loadConfig, redactedConfig, type PlatformConfig } from './config.ts'
+import {
+  checkDatabaseRole,
+  checkStartupMigrations,
+  connectDatabase,
+  createDbAuditHook,
+  createDbMetrics,
+  createDbObserver,
+  MigrationsMissingError,
+  registerDatabaseReadiness,
+} from './database.ts'
 import { createHandlers } from './handlers.ts'
 import { createInternalApp, createPublicApp } from './http/app.ts'
 import { splitByListener } from './http/bind-routes.ts'
 import { createDeps, type AppDeps } from './http/deps.ts'
-import { startWorker } from './jobs/worker.ts'
+import { registerPlatformJobs } from './jobs/platform-jobs.ts'
+import { defaultJobRegistry, type JobRegistry } from './jobs/registry.ts'
+import { startWorker, type WorkerHandle } from './jobs/worker.ts'
 import { defaultLifecycle } from './lifecycle.ts'
 import { defaultReadiness } from './modules/health/readiness.ts'
 import { createLogger, type Logger } from './observability/logger.ts'
+import { createHttpMetrics } from './observability/metrics.ts'
 import { defaultWebSocketRoutes, startServers, type RunningServers } from './server.ts'
 
 export interface StartedPlatform {
   config: PlatformConfig
   deps: AppDeps
   servers: RunningServers
+  /** The worker role, when PLATFORM_ROLE has it. */
+  worker: WorkerHandle | null
   /** Run the shutdown sequence; resolves with the exit code. */
   shutdown(signal: string): Promise<number>
 }
@@ -41,11 +63,47 @@ export interface StartOptions {
   /** Routes served next to the route table, with their handlers (test fixtures that run the real process). */
   extraRoutes?: RouteTable
   extraHandlers?(deps: AppDeps): Record<string, unknown>
+  /** Refuse to start when a migration of this release is missing (default true; false with the unit tests' fake Db). */
+  migrationCheck?: boolean
+  /** The job kinds of the worker role (default: the process-wide registry, with the platform jobs added). */
+  jobRegistry?: JobRegistry
 }
 
-/** Start the service with an already validated configuration. Used by `main()` and by tests that run in-process. */
-export function startPlatform(config: PlatformConfig, logger: Logger, options: StartOptions = {}): StartedPlatform {
-  const deps = createDeps(config, logger, { lifecycle: defaultLifecycle, readiness: defaultReadiness, ...options.deps })
+/** Open the database of `config` after the staging and production role check. */
+async function openDatabase(config: PlatformConfig, logger: Logger, metrics: ReturnType<typeof createHttpMetrics>): Promise<Db> {
+  if (config.env === 'staging' || config.env === 'production') await checkDatabaseRole(config.database.url)
+  return connectDatabase(config, createDbObserver(createDbMetrics(metrics.registry), logger))
+}
+
+/**
+ * Start the service with an already validated configuration. Used by `main()` and by tests that run in-process.
+ * Rejects with UnsafeDatabaseRoleError, DbUnavailableError or MigrationsMissingError before any port opens.
+ */
+export async function startPlatform(config: PlatformConfig, logger: Logger, options: StartOptions = {}): Promise<StartedPlatform> {
+  const metrics = options.deps?.metrics ?? createHttpMetrics()
+  const ownDb = !options.deps?.db
+  const db = options.deps?.db ?? (await openDatabase(config, logger, metrics))
+  try {
+    if (options.migrationCheck !== false) {
+      const { unknown } = await checkStartupMigrations(db)
+      if (unknown.length > 0) logger.info('The database has migrations of a newer release', { event: 'migrations_newer', migration_ids: unknown })
+    }
+  } catch (err) {
+    if (ownDb) await db.close()
+    throw err
+  }
+
+  const rateLimitStore = options.deps?.rateLimitStore ?? (config.rateLimitStore === 'postgres' ? new PostgresRateLimitStore(db) : undefined)
+  const deps = createDeps(config, logger, {
+    lifecycle: defaultLifecycle,
+    readiness: defaultReadiness,
+    audit: createDbAuditHook(db, logger),
+    ...options.deps,
+    ...(rateLimitStore ? { rateLimitStore } : {}),
+    metrics,
+    db,
+  })
+  registerDatabaseReadiness(deps.readiness, db)
   logger.info('platform-api starting', { event: 'startup', config: redactedConfig(config) })
 
   const routes: RouteTable = { ...(config.roles.has('api') ? ROUTES : HEALTH_ROUTES), ...options.extraRoutes }
@@ -56,7 +114,12 @@ export function startPlatform(config: PlatformConfig, logger: Logger, options: S
   const internalApp = createInternalApp(deps, split.internal, pick(split.internal))
   const servers = startServers({ deps, publicApp, internalApp, webSockets: defaultWebSocketRoutes })
 
-  if (config.roles.has('worker')) startWorker({ logger, lifecycle: deps.lifecycle })
+  let worker: WorkerHandle | null = null
+  if (config.roles.has('worker')) {
+    const registry = options.jobRegistry ?? defaultJobRegistry
+    registerPlatformJobs(registry)
+    worker = startWorker({ logger, lifecycle: deps.lifecycle, db, jobs: config.jobs, registry, metrics: metrics.registry })
+  }
 
   let shutdownRun: Promise<number> | null = null
   const shutdown = (signal: string): Promise<number> => {
@@ -76,6 +139,7 @@ export function startPlatform(config: PlatformConfig, logger: Logger, options: S
       if (!idle) logger.warn('Grace time ended with requests still running', { event: 'shutdown_grace_ended', in_flight: servers.inFlight() })
       await deps.lifecycle.runHooks(Math.max(500, deadline - Date.now()), logger)
       servers.forceClose()
+      if (ownDb) await Promise.race([db.close().catch(() => {}), Bun.sleep(3000)])
       await Promise.race([deps.tracer.shutdown().catch(() => {}), Bun.sleep(2000)])
       logger.info('Shut down', { event: 'shutdown_done', duration_ms: Date.now() - started })
       return 0
@@ -83,7 +147,21 @@ export function startPlatform(config: PlatformConfig, logger: Logger, options: S
     return shutdownRun
   }
 
-  return { config, deps, servers, shutdown }
+  return { config, deps, servers, worker, shutdown }
+}
+
+/** The fatal line for a startup failure: what went wrong, never a connection string. */
+function startupFailure(err: unknown): { msg: string; fields: Record<string, unknown> } {
+  if (err instanceof UnsafeDatabaseRoleError) return { msg: err.message, fields: { event: 'database_role_unsafe', reasons: err.reasons } }
+  if (err instanceof MigrationsMissingError) return { msg: err.message, fields: { event: 'migrations_missing', pending: err.pending } }
+  if (isDbUnavailable(err)) {
+    const cause = (err as DbUnavailableError).cause as { code?: unknown; errno?: unknown } | undefined
+    return {
+      msg: 'Cannot reach the database of DATABASE_URL; check that PostgreSQL runs and the URL is right (see docs/cloud/database.md)',
+      fields: { event: 'database_unavailable', reason: (err as DbUnavailableError).reason, code: typeof cause?.code === 'string' ? cause.code : undefined },
+    }
+  }
+  return { msg: err instanceof Error ? err.message : 'Startup failed', fields: { event: 'startup_failed', err } }
 }
 
 /** The process entry: configuration errors and startup failures exit 1 with a `fatal` line. */
@@ -99,14 +177,11 @@ export async function main(env: Record<string, string | undefined> = process.env
   }
 
   const logger = createLogger({ env: config.env, version: config.version, level: config.logLevel, format: config.logFormat })
-  let platform: StartedPlatform
-  try {
-    platform = startPlatform(config, logger, options)
-  } catch (err) {
-    logger.fatal(err instanceof Error ? err.message : 'Startup failed', { event: 'startup_failed', err })
-    process.exit(1)
-  }
 
+  // Signals are handled from the start: one that arrives while the database is checked stops the service as soon as
+  // startup finishes (nothing serves before that).
+  let platform: StartedPlatform | null = null
+  let pending: string | null = null
   let signals = 0
   const onSignal = (signal: string) => {
     signals += 1
@@ -114,10 +189,27 @@ export async function main(env: Record<string, string | undefined> = process.env
       logger.warn('Second signal: exiting now', { event: 'shutdown_forced', reason: signal })
       process.exit(1)
     }
+    if (!platform) {
+      pending = signal
+      logger.info('Signal during startup: stopping once started', { event: 'shutdown_pending', reason: signal })
+      return
+    }
     void platform.shutdown(signal).then((code) => process.exit(code))
   }
   // The root @types/node 25 and bun-types 1.4 disagree on process.on's overloads; signals are plain events here.
   const signalSource = process as unknown as { on(event: 'SIGTERM' | 'SIGINT', listener: () => void): void }
   signalSource.on('SIGTERM', () => onSignal('SIGTERM'))
   signalSource.on('SIGINT', () => onSignal('SIGINT'))
+
+  try {
+    platform = await startPlatform(config, logger, options)
+  } catch (err) {
+    const { msg, fields } = startupFailure(err)
+    logger.fatal(msg, fields)
+    process.exit(1)
+  }
+  if (pending) {
+    const started = platform
+    void started.shutdown(pending).then((code) => process.exit(code))
+  }
 }

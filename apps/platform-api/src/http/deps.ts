@@ -1,8 +1,10 @@
 /**
  * Everything the HTTP layer depends on, passed in once so tests can swap any part (test/helpers/test-app.ts).
  */
+import type { Db } from '@nexgile/db'
 import type { PlatformConfig } from '../config.ts'
 import { logAuditHook, type AuditHook } from '../audit.ts'
+import { notConnectedDb } from '../database.ts'
 import { Lifecycle } from '../lifecycle.ts'
 import { ReadinessRegistry } from '../modules/health/readiness.ts'
 import type { Logger } from '../observability/logger.ts'
@@ -23,6 +25,8 @@ export interface AppDeps {
   audit: AuditHook
   readiness: ReadinessRegistry
   lifecycle: Lifecycle
+  /** The database (PLT-02). Tests without PostgreSQL pass the fake of test/helpers/fake-db.ts. */
+  db: Db
 }
 
 export function createDeps(config: PlatformConfig, logger: Logger, overrides: Partial<AppDeps> = {}): AppDeps {
@@ -44,5 +48,6 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     audit: overrides.audit ?? logAuditHook(logger),
     readiness: overrides.readiness ?? new ReadinessRegistry(),
     lifecycle: overrides.lifecycle ?? new Lifecycle(),
+    db: overrides.db ?? notConnectedDb(),
   }
 }

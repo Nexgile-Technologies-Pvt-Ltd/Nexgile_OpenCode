@@ -1,0 +1,231 @@
+/**
+ * The job queue on the `jobs` table: at-least-once delivery, retries with backoff, `dead` after `max_attempts`.
+ * Claiming uses `select … for update skip locked`, so concurrent workers never take the same row; a job whose lock
+ * expired (its worker died) is claimed again with the next attempt. Payloads hold ids, never secrets.
+ */
+import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
+import type { Db, Tx } from './db.ts'
+
+export const MAX_PAYLOAD_BYTES = 64 * 1024
+export const MAX_ERROR_LENGTH = 2000
+export const DEFAULT_MAX_ATTEMPTS = 8
+export const JOB_KIND = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/
+
+export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'dead'
+
+export interface EnqueueInput {
+  kind: string
+  payload: Record<string, unknown>
+  orgId?: string | null
+  runAt?: Date
+  /** A second enqueue with the same key returns the existing job and adds nothing. */
+  dedupeKey?: string
+  maxAttempts?: number
+}
+
+export interface ClaimedJob {
+  id: string
+  orgId: string | null
+  kind: string
+  payload: Record<string, unknown>
+  attempt: number
+  maxAttempts: number
+}
+
+export interface Schedule {
+  kind: string
+  everySeconds: number
+  payload?: Record<string, unknown>
+}
+
+export interface FailResult {
+  status: 'failed' | 'dead'
+  attempts: number
+  runAt: Date
+}
+
+/** Delay before the next attempt after `attempts` failed ones: min(2^attempts × 10 s, 1 h). */
+export function backoffMs(attempts: number): number {
+  return Math.min(2 ** Math.max(0, attempts) * 10_000, 3_600_000)
+}
+
+/** The dedupe key of a recurring job for the period that contains `nowMs`. */
+export function scheduleKey(kind: string, everySeconds: number, nowMs: number): string {
+  return `schedule:${kind}:${Math.floor(nowMs / 1000 / everySeconds)}`
+}
+
+/** Redacted, at most 2,000 characters. */
+export function errorText(err: unknown): string {
+  const raw = err instanceof Error ? `${err.name}: ${err.message}` : String(err)
+  return redactSecretsInText(raw).slice(0, MAX_ERROR_LENGTH)
+}
+
+/** Checks an enqueue before any database call; throws naming the kind. */
+export function checkEnqueue(input: EnqueueInput): void {
+  if (!JOB_KIND.test(input.kind)) throw new TypeError(`job kind must look like "area.action": ${JSON.stringify(input.kind)}`)
+  if (!input.payload || typeof input.payload !== 'object' || Array.isArray(input.payload)) throw new TypeError(`job payload for "${input.kind}" must be an object`)
+  const json = JSON.stringify(input.payload)
+  if (Buffer.byteLength(json) > MAX_PAYLOAD_BYTES) throw new RangeError(`job payload for "${input.kind}" is over 64 KiB`)
+  if (input.maxAttempts !== undefined && (!Number.isInteger(input.maxAttempts) || input.maxAttempts < 1 || input.maxAttempts > 100)) {
+    throw new RangeError('maxAttempts must be a whole number from 1 to 100')
+  }
+  if (input.dedupeKey !== undefined && (typeof input.dedupeKey !== 'string' || input.dedupeKey.length < 1 || input.dedupeKey.length > 300)) {
+    throw new TypeError('dedupeKey must be 1 to 300 characters')
+  }
+}
+
+async function insertJob(tx: Tx, input: EnqueueInput, orgId: string | null): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  const runAt = input.runAt ?? new Date()
+  const rows = await tx.named('jobs.enqueue')`
+    insert into jobs (id, org_id, kind, payload, run_at, max_attempts, dedupe_key)
+    values (${id}, ${orgId}, ${input.kind}, ${input.payload}::jsonb, ${runAt}, ${input.maxAttempts ?? DEFAULT_MAX_ATTEMPTS}, ${input.dedupeKey ?? null})
+    on conflict (dedupe_key) do nothing`
+  // No RETURNING: a platform row (null org_id) is not visible to nexgile_app, and RETURNING would need it to be.
+  if (rows.count === 1) return id
+  const existing = await tx.named('jobs.enqueue')`select id from jobs where dedupe_key = ${input.dedupeKey ?? null}`
+  if (existing.length === 0) throw new Error(`job dedupe key of "${input.kind}" is taken by a job this transaction cannot see`)
+  return existing[0]!.id as string
+}
+
+export interface JobQueue {
+  /** Add a job. With `tx` it is part of that transaction (it exists only if the change commits); `orgId` defaults to the transaction's. Returns the id. */
+  enqueue(input: EnqueueInput, tx?: Tx & { orgId?: string }): Promise<string>
+  /** Register a recurring job; `enqueueDue` adds it once per period across all instances. */
+  schedule(schedule: Schedule): void
+  readonly schedules: readonly Schedule[]
+  /** Enqueue every scheduled kind due in the period that contains `now`. Returns the kinds enqueued. */
+  enqueueDue(now?: Date): Promise<void>
+  /** Take up to `limit` due jobs of these kinds; marks them running with a lock of `lockSeconds`. */
+  claim(workerId: string, kinds: readonly string[], limit: number, lockSeconds: number): Promise<ClaimedJob[]>
+  /** Push the lock of a running job `lockSeconds` forward (a heartbeat); false when this worker no longer holds it. */
+  extendLock(id: string, workerId: string, lockSeconds: number): Promise<boolean>
+  /** Mark done; false when this worker no longer holds the job (its lock expired and another took it). */
+  complete(id: string, workerId: string): Promise<boolean>
+  /** Retry later with backoff, or `dead` after the last attempt; null when this worker no longer holds the job. */
+  fail(id: string, workerId: string, error: unknown): Promise<FailResult | null>
+  /** Delete `done` and `dead` jobs that finished before `before`. Returns how many. */
+  deleteFinished(before: Date): Promise<number>
+  /** Queued and failed (waiting for a retry) jobs by kind. */
+  depth(): Promise<Record<string, number>>
+}
+
+export function createJobQueue(db: Db): JobQueue {
+  const schedules: Schedule[] = []
+  const queue: JobQueue = {
+    schedules,
+    async enqueue(input, tx) {
+      checkEnqueue(input)
+      const orgId = input.orgId ?? tx?.orgId ?? null
+      if (tx) {
+        if (tx.orgId !== undefined && orgId !== tx.orgId) throw new Error(`job "${input.kind}": orgId must be the transaction's organisation`)
+        return insertJob(tx, input, orgId)
+      }
+      if (orgId) return db.withOrg(orgId, (t) => insertJob(t, input, orgId), { name: 'jobs.enqueue' })
+      // A platform job (no organisation) is invisible to nexgile_app, so its dedupe lookup needs the system role.
+      return db.system('jobs.claim', (t) => insertJob(t, input, null), { name: 'jobs.enqueue' })
+    },
+    schedule(s) {
+      if (!JOB_KIND.test(s.kind)) throw new TypeError(`job kind must look like "area.action": ${s.kind}`)
+      if (!Number.isInteger(s.everySeconds) || s.everySeconds < 1) throw new RangeError('everySeconds must be a whole number of at least 1')
+      if (schedules.some((x) => x.kind === s.kind)) throw new Error(`job kind scheduled twice: ${s.kind}`)
+      schedules.push(s)
+    },
+    async enqueueDue(now = new Date()) {
+      for (const s of schedules) {
+        await queue.enqueue({ kind: s.kind, payload: s.payload ?? {}, dedupeKey: scheduleKey(s.kind, s.everySeconds, now.getTime()) })
+      }
+    },
+    async claim(workerId, kinds, limit, lockSeconds) {
+      if (kinds.length === 0 || limit < 1) return []
+      return db.system(
+        'jobs.claim',
+        async (tx) => {
+          // A job whose lock expired after its last attempt is dead: its worker died every time.
+          await tx.sql`
+            update jobs set status = 'dead', finished_at = now(), locked_by = null, locked_until = null,
+              last_error = coalesce(last_error, 'the worker stopped while running the last attempt')
+            where status = 'running' and locked_until < now() and attempts >= max_attempts`
+          const rows = await tx.sql`
+            with picked as (
+              select id from jobs
+              where kind in ${tx.sql([...kinds])}
+                and ((status in ('queued', 'failed') and run_at <= now()) or (status = 'running' and locked_until < now()))
+              order by run_at, id
+              limit ${limit}
+              for update skip locked)
+            update jobs j set status = 'running', attempts = j.attempts + 1, locked_by = ${workerId},
+              locked_until = now() + make_interval(secs => ${lockSeconds})
+            from picked where j.id = picked.id
+            returning j.id, j.org_id, j.kind, j.payload, j.attempts, j.max_attempts`
+          return rows.map((r) => ({
+            id: r.id as string,
+            orgId: (r.org_id as string | null) ?? null,
+            kind: r.kind as string,
+            payload: (r.payload as Record<string, unknown>) ?? {},
+            attempt: r.attempts as number,
+            maxAttempts: r.max_attempts as number,
+          }))
+        },
+        { name: 'jobs.claim' },
+      )
+    },
+    async extendLock(id, workerId, lockSeconds) {
+      const rows = await db.system(
+        'jobs.claim',
+        (tx) => tx.sql`
+          update jobs set locked_until = now() + make_interval(secs => ${lockSeconds})
+          where id = ${id} and locked_by = ${workerId} and status = 'running'
+          returning id`,
+        { name: 'jobs.extend_lock' },
+      )
+      return rows.length > 0
+    },
+    async complete(id, workerId) {
+      const rows = await db.system(
+        'jobs.claim',
+        (tx) => tx.sql`
+          update jobs set status = 'done', finished_at = now(), locked_by = null, locked_until = null
+          where id = ${id} and locked_by = ${workerId} and status = 'running'
+          returning id`,
+        { name: 'jobs.complete' },
+      )
+      return rows.length > 0
+    },
+    async fail(id, workerId, error) {
+      const text = errorText(error)
+      const rows = await db.system(
+        'jobs.claim',
+        (tx) => tx.sql`
+          update jobs set
+            status = case when attempts >= max_attempts then 'dead' else 'failed' end,
+            run_at = case when attempts >= max_attempts then run_at
+                          else now() + make_interval(secs => least(power(2, attempts) * 10, 3600)) end,
+            finished_at = case when attempts >= max_attempts then now() else null end,
+            last_error = ${text}, locked_by = null, locked_until = null
+          where id = ${id} and locked_by = ${workerId} and status = 'running'
+          returning status, attempts, run_at`,
+        { name: 'jobs.fail' },
+      )
+      const r = rows[0]
+      return r ? { status: r.status as 'failed' | 'dead', attempts: r.attempts as number, runAt: new Date(r.run_at as string) } : null
+    },
+    async deleteFinished(before) {
+      const rows = await db.system(
+        'retention.sweep',
+        (tx) => tx.sql`delete from jobs where status in ('done', 'dead') and finished_at < ${before} returning id`,
+        { name: 'jobs.retention' },
+      )
+      return rows.length
+    },
+    async depth() {
+      const rows = await db.system(
+        'jobs.claim',
+        (tx) => tx.sql`select kind, count(*)::int as n from jobs where status in ('queued', 'failed') group by kind`,
+        { name: 'jobs.depth' },
+      )
+      return Object.fromEntries(rows.map((r) => [r.kind as string, r.n as number]))
+    },
+  }
+  return queue
+}

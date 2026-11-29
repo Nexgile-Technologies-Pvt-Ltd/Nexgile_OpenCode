@@ -1,0 +1,44 @@
+import { describe, expect, test } from 'bun:test'
+import { redactSensitiveValues } from '@nexgile/shared/utils/redaction'
+import { registerPlatformJobs, RATE_LIMIT_CLEANUP_EVERY_SECONDS, RETENTION_SWEEP_EVERY_SECONDS } from '../platform-jobs.ts'
+import { defaultJobRegistry, JobRegistry } from '../registry.ts'
+
+describe('job registry', () => {
+  test('the platform jobs are registered with their schedules', () => {
+    const registry = new JobRegistry()
+    registerPlatformJobs(registry)
+    registerPlatformJobs(registry) // twice is harmless
+    expect(registry.names.sort()).toEqual(['rate_limit.cleanup', 'retention.sweep'])
+    expect(registry.get('retention.sweep')!.schedule).toEqual({ everySeconds: RETENTION_SWEEP_EVERY_SECONDS })
+    expect(registry.get('rate_limit.cleanup')!.schedule).toEqual({ everySeconds: RATE_LIMIT_CLEANUP_EVERY_SECONDS })
+    expect(RETENTION_SWEEP_EVERY_SECONDS).toBe(86_400)
+    expect(RATE_LIMIT_CLEANUP_EVERY_SECONDS).toBe(300)
+  })
+
+  test('no sample payload of a registered kind holds a secret (redactSensitiveValues changes nothing)', async () => {
+    registerPlatformJobs(defaultJobRegistry)
+    // the job kinds of the test fixture too, as later issues' kinds will be
+    await import('../../../test/fixtures/job-kinds.ts')
+    const entries = defaultJobRegistry.entries()
+    expect(entries.length).toBeGreaterThanOrEqual(3)
+    for (const [kind, def] of entries) {
+      expect({ kind, payload: redactSensitiveValues(def.samplePayload) }).toEqual({ kind, payload: def.samplePayload })
+    }
+  })
+
+  test('the redaction check would catch a token in a payload', () => {
+    const payload = { installation_id: 42, access_token: 'ghs_abc' }
+    expect(redactSensitiveValues(payload)).not.toEqual(payload)
+  })
+
+  test('refuses bad kinds, duplicates and missing parts', () => {
+    const registry = new JobRegistry()
+    const def = { handler: async () => {}, samplePayload: {} }
+    registry.register('x.one', def)
+    expect(() => registry.register('x.one', def)).toThrow('registered twice')
+    expect(() => registry.register('nodot', def)).toThrow('area.action')
+    expect(() => registry.register('x.two', { samplePayload: {} } as never)).toThrow('no handler')
+    expect(() => registry.register('x.three', { handler: async () => {} } as never)).toThrow('no samplePayload')
+    expect(() => registry.register('x.four', { ...def, schedule: { everySeconds: 0 } })).toThrow('everySeconds')
+  })
+})

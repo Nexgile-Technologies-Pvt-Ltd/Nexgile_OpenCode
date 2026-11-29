@@ -1,0 +1,475 @@
+/**
+ * Migration runner. Forward-only SQL files `migrations/NNNN_name.sql`, applied in order, each in its own transaction
+ * (with `lock_timeout` 5 s), under `pg_advisory_lock(727001)` so two instances never migrate at once. An applied
+ * file is recorded with its sha256; a changed applied file or a missing number stops the run (exit 2).
+ *
+ *   bun packages/db/src/migrate.ts up       apply pending files (DATABASE_URL)
+ *   bun packages/db/src/migrate.ts status   list applied and pending files
+ *   bun packages/db/src/migrate.ts verify   migrate a scratch database from zero and lint it (RLS, grants, global tables)
+ *
+ * Options: `--dir <folder>` reads migrations from another folder (tests). Exit codes: 0 done, 1 failed (a file
+ * failed, lock timeout, lint problems, no database), 2 the migration files themselves are wrong.
+ */
+import { SQL } from 'bun'
+import { createHash, randomBytes } from 'node:crypto'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import type { Db } from './db.ts'
+import { DEV_APP_PASSWORD, DEV_APP_ROLE } from './connect.ts'
+import { isConnectionError, sqlState } from './errors.ts'
+import { databaseName, isPostgresUrl, withCredentials } from './url.ts'
+
+export const MIGRATIONS_DIR = resolve(import.meta.dir, '../migrations')
+export const MIGRATION_LOCK_ID = 727001
+export const MIGRATION_LOCK_TIMEOUT = '5s'
+const FILE_NAME = /^(\d{4})_([a-z0-9_]+)\.sql$/
+
+export interface MigrationFile {
+  id: number
+  name: string
+  file: string
+  sql: string
+  sha256: string
+}
+
+export interface AppliedMigration {
+  id: number
+  name: string
+  sha256: string
+}
+
+/** The migration files themselves are wrong (exit 2): bad name, duplicate or missing number, changed applied file. */
+export class MigrationFileError extends Error {
+  override readonly name = 'MigrationFileError'
+}
+
+export function sha256(text: string): string {
+  return createHash('sha256').update(text).digest('hex')
+}
+
+/** Read and check the migration folder: names, order, no duplicate or missing number. */
+export function readMigrationFiles(dir = MIGRATIONS_DIR): MigrationFile[] {
+  if (!existsSync(dir)) throw new MigrationFileError(`migrations folder not found: ${dir}`)
+  const files: MigrationFile[] = []
+  for (const file of readdirSync(dir).sort()) {
+    if (!file.endsWith('.sql')) continue
+    const m = FILE_NAME.exec(file)
+    if (!m) throw new MigrationFileError(`${file}: migration files are named NNNN_name.sql (four digits, lower case, underscores)`)
+    const text = readFileSync(join(dir, file), 'utf8')
+    files.push({ id: Number(m[1]), name: m[2]!, file, sql: text, sha256: sha256(text) })
+  }
+  return checkSequence(files)
+}
+
+/** Files sorted by id; throws on a duplicate id or a gap (0001, 0003). */
+export function checkSequence(files: MigrationFile[]): MigrationFile[] {
+  const sorted = [...files].sort((a, b) => a.id - b.id)
+  for (let i = 0; i < sorted.length; i++) {
+    const f = sorted[i]!
+    if (i > 0 && sorted[i - 1]!.id === f.id) throw new MigrationFileError(`two migration files have number ${pad(f.id)}: ${sorted[i - 1]!.file} and ${f.file}`)
+    if (f.id !== i + 1) throw new MigrationFileError(`migration ${pad(i + 1)} is missing (found ${f.file} instead)`)
+  }
+  return sorted
+}
+
+export function pad(id: number): string {
+  return String(id).padStart(4, '0')
+}
+
+export interface MigrationPlan {
+  pending: MigrationFile[]
+  /** Applied rows whose file changed since. */
+  changed: MigrationFile[]
+  /** Applied ids with no file here (a newer release migrated this database). */
+  unknown: AppliedMigration[]
+}
+
+/** Compare the files with the applied rows. */
+export function planMigrations(files: MigrationFile[], applied: AppliedMigration[]): MigrationPlan {
+  const byId = new Map(applied.map((a) => [a.id, a]))
+  const fileIds = new Set(files.map((f) => f.id))
+  return {
+    pending: files.filter((f) => !byId.has(f.id)),
+    changed: files.filter((f) => byId.has(f.id) && byId.get(f.id)!.sha256 !== f.sha256),
+    unknown: applied.filter((a) => !fileIds.has(a.id)).sort((a, b) => a.id - b.id),
+  }
+}
+
+export interface RunOptions {
+  url: string
+  dir?: string
+  /** NEXGILE_ENV: development and test may create a missing database and set the dev password of nexgile_app. */
+  env?: string
+  /** Output lines (default: console.log). */
+  print?(line: string): void
+  /** Structured output, one call per line (default: prints `msg` through `print`). The CLI's JSON mode uses it. */
+  report?(event: MigrationEvent): void
+}
+
+/** One line of `up`: `msg` is the text line; `event` and the other fields are for log search. */
+export interface MigrationEvent {
+  level: 'info' | 'warn' | 'error'
+  event:
+    | 'migration_applied'
+    | 'migration_failed'
+    | 'migration_changed'
+    | 'migration_unknown'
+    | 'migrations_up_to_date'
+    | 'database_created'
+    | 'migrate_error'
+  msg: string
+  migration?: string
+  duration_ms?: number
+  database?: string
+}
+
+export interface RunResult {
+  code: 0 | 1 | 2
+  applied: string[]
+}
+
+const BOOTSTRAP = `create table if not exists schema_migrations (
+  id int primary key, name text not null, sha256 text not null,
+  applied_at timestamptz not null default now(), duration_ms int not null)`
+
+function relaxedEnv(env: string | undefined): boolean {
+  return !env || env === 'development' || env === 'test'
+}
+
+function describe(err: unknown): string {
+  if (isConnectionError(err)) return 'cannot connect to the database'
+  const message = err instanceof Error ? err.message : String(err)
+  const state = sqlState(err)
+  return state ? `${message} (SQLSTATE ${state})` : message
+}
+
+/** Create the database of `url` when it does not exist (development and test only). */
+export async function ensureDatabase(url: string): Promise<boolean> {
+  const name = databaseName(url)
+  if (!name || !/^[A-Za-z0-9_]{1,63}$/.test(name)) throw new Error('DATABASE_URL must name a database of letters, digits and underscores')
+  const probe = new SQL(url, { max: 1, connectionTimeout: 5 })
+  try {
+    await probe`select 1`
+    return false
+  } catch (err) {
+    if (sqlState(err) !== '3D000') throw err
+  } finally {
+    await probe.close().catch(() => {})
+  }
+  const admin = new SQL(withCredentials(url, { database: 'postgres' }), { max: 1, connectionTimeout: 5 })
+  try {
+    await admin.unsafe(`create database "${name}"`)
+    return true
+  } catch (err) {
+    if (sqlState(err) === '42P04') return false // created by a concurrent run
+    throw err
+  } finally {
+    await admin.close().catch(() => {})
+  }
+}
+
+/** Apply pending migrations. Never throws: returns the exit code and prints what happened. */
+export async function runMigrations(options: RunOptions): Promise<RunResult> {
+  const print = options.print ?? ((line: string) => console.log(line))
+  const report = options.report ?? ((e: MigrationEvent) => print(e.msg))
+  const fail = (msg: string) => report({ level: 'error', event: 'migrate_error', msg: `error: ${msg}` })
+  const applied: string[] = []
+  let files: MigrationFile[]
+  try {
+    files = readMigrationFiles(options.dir)
+  } catch (err) {
+    fail((err as Error).message)
+    return { code: 2, applied }
+  }
+  if (!isPostgresUrl(options.url)) {
+    fail('DATABASE_URL is not set or is not a postgres:// URL')
+    return { code: 1, applied }
+  }
+  const relaxed = relaxedEnv(options.env)
+  if (relaxed) {
+    try {
+      const database = databaseName(options.url) ?? ''
+      if (await ensureDatabase(options.url)) report({ level: 'info', event: 'database_created', msg: `created database ${database}`, database })
+    } catch (err) {
+      fail(describe(err))
+      return { code: 1, applied }
+    }
+  }
+
+  const sql = new SQL(options.url, { max: 1, connectionTimeout: 10 })
+  let conn: Awaited<ReturnType<SQL['reserve']>> | null = null
+  try {
+    conn = await sql.reserve()
+    await conn`select pg_advisory_lock(${MIGRATION_LOCK_ID})`
+    await conn.unsafe(BOOTSTRAP)
+    const rows = (await conn`select id, name, sha256 from schema_migrations order by id`) as AppliedMigration[]
+    const plan = planMigrations(files, rows)
+    if (plan.changed.length > 0) {
+      for (const f of plan.changed) {
+        report({ level: 'error', event: 'migration_changed', msg: `error: ${f.file} was changed after it was applied (sha256 differs); add a new migration instead`, migration: f.file })
+      }
+      return { code: 2, applied }
+    }
+    for (const u of plan.unknown) {
+      const migration = `${pad(u.id)}_${u.name}.sql`
+      report({ level: 'info', event: 'migration_unknown', msg: `note: migration ${pad(u.id)}_${u.name} is applied but not in this release (a newer release ran it)`, migration })
+    }
+    if (plan.pending.length === 0) report({ level: 'info', event: 'migrations_up_to_date', msg: 'nothing to apply' })
+    for (const f of plan.pending) {
+      const started = performance.now()
+      try {
+        // Manual BEGIN/COMMIT: on Bun 1.3.10 a failing `reserved.begin()` leaves an unhandled rejection behind.
+        await conn`begin`
+        await conn.unsafe(`set local lock_timeout = '${MIGRATION_LOCK_TIMEOUT}'`)
+        await conn.unsafe(f.sql)
+        const ms = Math.round(performance.now() - started)
+        await conn`insert into schema_migrations (id, name, sha256, duration_ms) values (${f.id}, ${f.name}, ${f.sha256}, ${ms})`
+        await conn`commit`
+        applied.push(f.file)
+        report({ level: 'info', event: 'migration_applied', msg: `applied ${f.file} in ${ms} ms`, migration: f.file, duration_ms: ms })
+      } catch (err) {
+        await conn`rollback`.catch(() => {})
+        report({ level: 'error', event: 'migration_failed', msg: `failed ${f.file}: ${describe(err)}`, migration: f.file })
+        return { code: 1, applied }
+      }
+    }
+    if (relaxed) await setDevAppPassword(conn)
+    return { code: 0, applied }
+  } catch (err) {
+    fail(describe(err))
+    return { code: 1, applied }
+  } finally {
+    if (conn) {
+      await conn`select pg_advisory_unlock(${MIGRATION_LOCK_ID})`.catch(() => {})
+      conn.release()
+    }
+    await sql.close().catch(() => {})
+  }
+}
+
+/** Development and test: let `nexgile_app` log in with the local password, when the migrating user may do that. */
+async function setDevAppPassword(conn: SQL): Promise<void> {
+  const [me] = await conn`select rolsuper, rolcreaterole from pg_roles where rolname = current_user`
+  if (!me?.rolsuper && !me?.rolcreaterole) return
+  await conn.unsafe(`alter role ${DEV_APP_ROLE} login password '${DEV_APP_PASSWORD}'`)
+}
+
+export interface StatusResult {
+  code: 0 | 1 | 2
+  applied: AppliedMigration[]
+  pending: MigrationFile[]
+}
+
+export async function migrationStatus(options: RunOptions): Promise<StatusResult> {
+  const print = options.print ?? ((line: string) => console.log(line))
+  let files: MigrationFile[]
+  try {
+    files = readMigrationFiles(options.dir)
+  } catch (err) {
+    print(`error: ${(err as Error).message}`)
+    return { code: 2, applied: [], pending: [] }
+  }
+  const sql = new SQL(options.url, { max: 1, connectionTimeout: 10 })
+  try {
+    const exists = (await sql`select to_regclass('public.schema_migrations') as t`)[0]?.t
+    const rows = exists ? ((await sql`select id, name, sha256 from schema_migrations order by id`) as AppliedMigration[]) : []
+    const plan = planMigrations(files, rows)
+    for (const r of rows) print(`applied ${pad(r.id)}_${r.name}.sql${plan.changed.some((c) => c.id === r.id) ? ' (file changed since)' : ''}`)
+    for (const p of plan.pending) print(`pending ${p.file}`)
+    if (rows.length === 0 && plan.pending.length === 0) print('no migrations')
+    return { code: plan.changed.length > 0 ? 2 : 0, applied: rows, pending: plan.pending }
+  } catch (err) {
+    print(`error: ${describe(err)}`)
+    return { code: 1, applied: [], pending: [] }
+  } finally {
+    await sql.close().catch(() => {})
+  }
+}
+
+/** Tables that may hold platform rows with a null `org_id` (their policy allows it only outside withOrg). */
+export const PLATFORM_ROW_TABLES = ['audit_events', 'jobs']
+/** Tables where the app may only insert and read. */
+export const INSERT_ONLY_TABLES = ['audit_events']
+const APP_ROLE = 'nexgile_app'
+const PRIVILEGES = ['SELECT', 'INSERT', 'UPDATE', 'DELETE'] as const
+
+/** Table names listed in GLOBAL_TABLES.md (first column, in backticks). */
+export function readGlobalTables(dir = MIGRATIONS_DIR): Set<string> {
+  const path = join(dir, 'GLOBAL_TABLES.md')
+  const names = new Set<string>()
+  if (!existsSync(path)) return names
+  for (const line of readFileSync(path, 'utf8').split('\n')) {
+    const m = /^\|\s*`([a-z_][a-z0-9_]*)`\s*\|/.exec(line)
+    if (m) names.add(m[1]!)
+  }
+  return names
+}
+
+/** Check the RLS convention, the grants and the global table list on a migrated database. Returns problems. */
+export async function lintSchema(sql: SQL, globalTables: Set<string>): Promise<string[]> {
+  const problems: string[] = []
+  const tables = (await sql`
+    select c.relname as name, c.relrowsecurity as rls, c.relforcerowsecurity as forced,
+      (select a.attnotnull from pg_attribute a where a.attrelid = c.oid and a.attname = 'org_id' and not a.attisdropped) as org_id_not_null,
+      exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'org_id' and not a.attisdropped) as has_org_id,
+      exists (
+        select 1 from pg_index i join pg_attribute a on a.attrelid = c.oid and a.attnum = i.indkey[0]
+        where i.indrelid = c.oid and a.attname = 'org_id') as org_id_index
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind in ('r', 'p')
+    order by c.relname`) as Array<{ name: string; rls: boolean; forced: boolean; org_id_not_null: boolean | null; has_org_id: boolean; org_id_index: boolean }>
+  const policies = (await sql`select tablename, policyname, qual, with_check from pg_policies where schemaname = 'public'`) as Array<{
+    tablename: string
+    policyname: string
+    qual: string | null
+    with_check: string | null
+  }>
+  const roleExists = (await sql`select 1 from pg_roles where rolname = ${APP_ROLE}`).length > 0
+  if (!roleExists) problems.push(`role ${APP_ROLE} does not exist`)
+
+  for (const t of tables) {
+    const own = policies.filter((p) => p.tablename === t.name)
+    const isolation = own.find((p) => p.policyname === 'org_isolation')
+    if (t.name === 'organizations') {
+      if (!t.rls || !t.forced) problems.push('organizations: row-level security must be enabled and forced')
+      if (!isolation || !/\bid\b/.test(isolation.qual ?? '') || !(isolation.qual ?? '').includes('app.org_id')) {
+        problems.push('organizations: needs the org_isolation policy on id = app.org_id')
+      }
+      continue
+    }
+    if (!t.has_org_id) {
+      if (!globalTables.has(t.name)) problems.push(`${t.name}: has no org_id column and is not listed in GLOBAL_TABLES.md`)
+      continue
+    }
+    if (!t.rls) problems.push(`${t.name}: has org_id but row-level security is not enabled`)
+    if (!t.forced) problems.push(`${t.name}: has org_id but row-level security is not forced`)
+    if (!isolation) problems.push(`${t.name}: has org_id but no org_isolation policy`)
+    else if (!(isolation.qual ?? '').includes('app.org_id') || !(isolation.with_check ?? '').includes('app.org_id')) {
+      problems.push(`${t.name}: the org_isolation policy must compare org_id with app.org_id in using and with check`)
+    }
+    if (!t.org_id_index) problems.push(`${t.name}: needs an index that starts with org_id`)
+    if (!t.org_id_not_null && !PLATFORM_ROW_TABLES.includes(t.name)) problems.push(`${t.name}: org_id must be not null`)
+    if (roleExists) {
+      for (const privilege of PRIVILEGES) {
+        const [row] = await sql`select has_table_privilege(${APP_ROLE}, ${`public.${t.name}`}, ${privilege}) as ok`
+        const insertOnly = INSERT_ONLY_TABLES.includes(t.name)
+        const shouldHave = !insertOnly || privilege === 'SELECT' || privilege === 'INSERT'
+        if (shouldHave && !row?.ok) problems.push(`${t.name}: ${APP_ROLE} lacks ${privilege}`)
+        if (!shouldHave && row?.ok) problems.push(`${t.name}: ${APP_ROLE} must not have ${privilege} (insert-only table)`)
+      }
+    }
+  }
+  return problems
+}
+
+export interface VerifyOptions {
+  /** A URL whose user may create and drop databases (DATABASE_URL in development and CI). */
+  url: string
+  dir?: string
+  print?(line: string): void
+}
+
+/** Migrate a scratch database from zero and lint it. */
+export async function verifyMigrations(options: VerifyOptions): Promise<{ code: 0 | 1 | 2; problems: string[] }> {
+  const print = options.print ?? ((line: string) => console.log(line))
+  try {
+    readMigrationFiles(options.dir)
+  } catch (err) {
+    print(`error: ${(err as Error).message}`)
+    return { code: 2, problems: [(err as Error).message] }
+  }
+  const scratch = `nexgile_verify_${randomBytes(6).toString('hex')}`
+  const admin = new SQL(withCredentials(options.url, { database: 'postgres' }), { max: 1, connectionTimeout: 10 })
+  const url = withCredentials(options.url, { database: scratch })
+  try {
+    await admin.unsafe(`create database "${scratch}"`)
+  } catch (err) {
+    print(`error: ${describe(err)}`)
+    await admin.close().catch(() => {})
+    return { code: 1, problems: [describe(err)] }
+  }
+  try {
+    const lines: string[] = []
+    const run = await runMigrations({ url, dir: options.dir, env: 'test', print: (l) => lines.push(l) })
+    if (run.code !== 0) {
+      for (const l of lines) print(l)
+      return { code: run.code, problems: lines }
+    }
+    const sql = new SQL(url, { max: 1 })
+    try {
+      const problems = await lintSchema(sql, readGlobalTables(options.dir))
+      for (const p of problems) print(`problem: ${p}`)
+      print(problems.length === 0 ? `verify passed (${plural(run.applied.length, 'migration')})` : `verify failed: ${plural(problems.length, 'problem')}`)
+      return { code: problems.length === 0 ? 0 : 1, problems }
+    } finally {
+      await sql.close().catch(() => {})
+    }
+  } finally {
+    await admin.unsafe(`drop database if exists "${scratch}" with (force)`).catch(() => {})
+    await admin.close().catch(() => {})
+  }
+}
+
+export interface MigrationCheck {
+  /** Files of this release not applied to the database. */
+  pending: string[]
+  /** Applied ids this release does not know (a newer release migrated; accepted). */
+  unknown: number[]
+}
+
+/** For the service at startup: which migrations of this release are missing (through `system('migrations')`). */
+export async function checkMigrations(db: Db, dir = MIGRATIONS_DIR): Promise<MigrationCheck> {
+  const files = readMigrationFiles(dir)
+  const rows = await db.system('migrations', async (tx) => {
+    const [t] = await tx.sql`select to_regclass('public.schema_migrations') as t`
+    if (!t?.t) return [] as AppliedMigration[]
+    return (await tx.sql`select id, name, sha256 from schema_migrations`) as unknown as AppliedMigration[]
+  })
+  const plan = planMigrations(files, rows)
+  return { pending: plan.pending.map((p) => p.file), unknown: plan.unknown.map((u) => u.id) }
+}
+
+function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? '' : 's'}`
+}
+
+function argValue(args: string[], name: string): string | undefined {
+  const i = args.indexOf(name)
+  return i >= 0 ? args[i + 1] : undefined
+}
+
+/**
+ * A JSON log line per event, in the shape of platform-api's logger (`time`, `level`, `service`, `env`, `msg`, `event`,
+ * fields), for the migration task of staging and production. Never contains the connection string.
+ */
+export function jsonReporter(env: string | undefined, write: (line: string) => void = (l) => console.log(l)): (e: MigrationEvent) => void {
+  return ({ level, msg, ...fields }) => write(JSON.stringify({ time: new Date().toISOString(), level, service: 'nexgile-migrate', env: env || 'development', msg, ...fields }))
+}
+
+/** `up` prints JSON lines with `--json`, and by default in staging and production (where its output goes to the log store). */
+export function wantsJson(args: string[], env: string | undefined): boolean {
+  if (args.includes('--text')) return false
+  return args.includes('--json') || env === 'staging' || env === 'production'
+}
+
+export async function cli(argv: string[], env: Record<string, string | undefined> = process.env): Promise<number> {
+  const [command = 'up', ...rest] = argv
+  const dir = argValue(rest, '--dir') ? resolve(argValue(rest, '--dir')!) : undefined
+  const url = env.DATABASE_URL ?? ''
+  if (!isPostgresUrl(url)) {
+    console.error('error: DATABASE_URL is not set or is not a postgres:// URL (see docs/cloud/database.md)')
+    return 1
+  }
+  if (command === 'up') {
+    const report = wantsJson(rest, env.NEXGILE_ENV) ? jsonReporter(env.NEXGILE_ENV) : undefined
+    return (await runMigrations({ url, dir, env: env.NEXGILE_ENV, ...(report ? { report } : {}) })).code
+  }
+  if (command === 'status') return (await migrationStatus({ url, dir, env: env.NEXGILE_ENV })).code
+  if (command === 'verify') return (await verifyMigrations({ url, dir })).code
+  console.error(`usage: bun packages/db/src/migrate.ts [up|status|verify] [--dir <folder>] [--json|--text]`)
+  return 2
+}
+
+if (import.meta.main) {
+  process.exit(await cli(process.argv.slice(2)))
+}

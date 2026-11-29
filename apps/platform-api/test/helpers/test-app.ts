@@ -1,7 +1,7 @@
 /**
  * Build the platform-api apps with fake dependencies, for tests that run in plain `bun test` (no database, no
- * network). PLT-02 adds a fake `Db` here. Requests go straight to the Hono apps (`request`), or through a real
- * listener with `startTestServer`.
+ * network). The `Db` is the fake of fake-db.ts unless a test passes its own. Requests go straight to the Hono apps
+ * (`request`), or through a real listener with `startTestServer`.
  */
 import { ROUTES, type RouteTable } from '@nexgile/platform-client'
 import { testConfig, type PlatformConfig } from '../../src/config.ts'
@@ -12,6 +12,7 @@ import { createDeps, type AppDeps } from '../../src/http/deps.ts'
 import { MemoryRateLimitStore } from '../../src/http/middleware/rate-limit.ts'
 import { createCapturingLogger } from '../../src/observability/logger.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../src/server.ts'
+import { fakeDb } from './fake-db.ts'
 
 export interface TestAppOptions {
   config?: Partial<PlatformConfig>
@@ -47,6 +48,7 @@ export function buildTestApp(options: TestAppOptions = {}): TestApp {
   const { logger, lines, entries } = createCapturingLogger({ env: config.env, version: config.version })
   const deps = createDeps(config, logger, {
     rateLimitStore: new MemoryRateLimitStore({ cleanupIntervalMs: 0 }),
+    db: fakeDb(),
     ...options.deps,
   })
   const routes = options.routes ?? ROUTES

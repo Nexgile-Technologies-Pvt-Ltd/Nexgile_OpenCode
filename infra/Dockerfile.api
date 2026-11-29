@@ -2,7 +2,8 @@
 # The image of apps/platform-api (control plane, specs service, runner gateway, MCP endpoint).
 #
 #   docker build -f infra/Dockerfile.api -t nexgile/platform-api:dev .
-#   docker run --rm -p 8080:8080 nexgile/platform-api:dev
+#   docker run --rm -p 8080:8080 -e DATABASE_URL=postgres://… nexgile/platform-api:dev
+#   docker run --rm -e DATABASE_URL=postgres://… -w /app/packages/db nexgile/platform-api:dev bun src/migrate.ts up
 #
 # Build from the repository root. Only the workspace packages platform-api needs are copied in; the other
 # package.json files are copied because `bun install --frozen-lockfile` checks the whole workspace against bun.lock.
@@ -51,6 +52,8 @@ ENV NODE_ENV=production \
 COPY --from=deps /app /app
 # Sources only (the package.json files came with the install); .dockerignore drops tests.
 COPY packages/platform-client/src packages/platform-client/src
+COPY packages/db/src packages/db/src
+COPY packages/db/migrations packages/db/migrations
 COPY packages/shared/src packages/shared/src
 COPY apps/platform-api/src apps/platform-api/src
 COPY NOTICE /app/
