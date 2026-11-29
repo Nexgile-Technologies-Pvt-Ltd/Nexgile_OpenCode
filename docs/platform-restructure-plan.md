@@ -439,6 +439,8 @@ Sizes are rough and relative (S, M, L, XL), not estimates in days.
 
 ## 11. Decisions needed from Aryan
 
+These decisions, with D7 to D12 added during planning, are recorded as Architecture Decision Records in `docs/adr/` (FND-01); the ADRs hold their current status and answers.
+
 | # | Decision | Recommendation |
 |---|----------|----------------|
 | D1 | Keep merging upstream Craft Agents releases? | Yes for now, which is why the plan adds instead of moving. Revisit before Phase 5. |
