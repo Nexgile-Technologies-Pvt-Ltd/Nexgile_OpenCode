@@ -56,7 +56,7 @@ export function withArtifactFramePolicy(html: string, options: { scripts?: boole
 /**
  * Where the kit comes from when the viewer is not the app's window: Open in browser serves the
  * creation to the person's browser from 127.0.0.1 (apps/electron `main/artifact-web-server.ts`),
- * which has no `kit:` protocol. Set there to the server's origin, the frames load the kit from
+ * which has no `kit:` protocol, and the web app serves it from its frames origin (WEB-13). Set there to the server's origin, the frames load the kit from
  * `<origin>/kit/<file>` and their policy allows that origin where it allowed `kit:`. Null (the app)
  * leaves pages as they are.
  */
@@ -64,6 +64,28 @@ let kitOrigin: string | null = null;
 
 export function setArtifactFrameKitOrigin(origin: string | null): void {
   kitOrigin = origin && /^https?:\/\/[^/\s"';]+$/.test(origin) ? origin : null;
+}
+
+/** The origin set with `setArtifactFrameKitOrigin`, or null (HTML previews read it too, WEB-13). */
+export function artifactFrameKitOrigin(): string | null {
+  return kitOrigin;
+}
+
+/**
+ * Where the app's own document reads kit files (the artifact look's faces, a dashboard's faces, the
+ * fonts a canvas export carries): `kit:<file>`, which the desktop app's protocol answers. The web
+ * app has no such protocol and sets its frames origin here (WEB-13), so those read
+ * `<origin>/kit/<file>` instead. Open in browser leaves it unset, as before.
+ */
+let documentKitOrigin: string | null = null;
+
+export function setArtifactDocumentKitOrigin(origin: string | null): void {
+  documentKitOrigin = origin && /^https?:\/\/[^/\s"';]+$/.test(origin) ? origin : null;
+}
+
+/** A kit file's address for the app's own document, `fonts/fraunces.css` → `kit:fonts/fraunces.css`. */
+export function artifactDocumentKitUrl(file: string): string {
+  return documentKitOrigin ? `${documentKitOrigin}/kit/${file}` : `kit:${file}`;
 }
 
 function policyMeta(policy: string): string {

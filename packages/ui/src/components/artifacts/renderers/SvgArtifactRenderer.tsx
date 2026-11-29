@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { sanitizeSvg } from '@nexgile/shared/artifacts/svg'
 import { cn } from '../../../lib/utils'
 import { ArtifactState } from '../ArtifactState'
+import { IsolatedFrame } from '../../frames/IsolatedFrame'
 import { useArtifactTheme } from '../artifact-theme'
 import { svgDrawnSize, svgFrameDocument, svgNaturalSize } from './svg-frame'
 import type { ArtifactRendererProps } from './types'
@@ -78,10 +79,13 @@ export function SvgArtifactRenderer({ artifact, content, theme, zoom, surface }:
         tabIndex={zoom === 'fit' ? undefined : 0}
       >
         {drawn && page && (
-          <iframe
+          <IsolatedFrame
             title={artifact.name}
             sandbox=""
-            srcDoc={page}
+            scripts={false}
+            component="SvgArtifactRenderer"
+            stateTheme={theme}
+            html={page}
             width={drawn.width}
             height={drawn.height}
             style={{ colorScheme: theme }}

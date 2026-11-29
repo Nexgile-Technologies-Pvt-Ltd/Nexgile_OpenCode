@@ -6,7 +6,8 @@
  *   the shared screens import, the theme files and the artifact kit manifest, are in
  *   `packages/agent-resources` since FND-05;
  * - the development runner connection (`DEV_RUNNER_MARKER`) must not reach a production chunk,
- *   nor the call counter of the development and test builds (`PENDING_CALLS_GLOBAL`, WEB-02);
+ *   nor the call counter of the development and test builds (`PENDING_CALLS_GLOBAL`, WEB-02), nor
+ *   their frame reports (`FRAME_REPORTS_GLOBAL`, WEB-13);
  * - `dist/bundle-report.json` records the initial JavaScript and CSS of the shell entry and of the
  *   shared app's lazy chunk group, in bytes and gzip bytes (WEB-12 enforces budgets on it).
  */
@@ -19,6 +20,9 @@ export const DEV_RUNNER_MARKER_TEXT = 'nexgile-dev-runner'
 
 /** `PENDING_CALLS_GLOBAL` of `src/host/call-counter.ts`: development and test builds only. */
 export const PENDING_CALLS_GLOBAL_TEXT = '__nexgileWebPendingCalls'
+
+/** `FRAME_REPORTS_GLOBAL` of `src/host/frames.ts` (WEB-13): development and test builds only. */
+export const FRAME_REPORTS_GLOBAL_TEXT = '__nexgileWebFrameReports'
 
 const ELECTRON_SOURCE = '/apps/electron/src/'
 const ELECTRON_RESOURCES = '/apps/electron/resources/'
@@ -140,6 +144,10 @@ export function webBuildGuards(options: WebBuildGuardOptions = {}): Plugin {
       const counted = chunksWithDevRunnerMarker(bundle, PENDING_CALLS_GLOBAL_TEXT)
       if (counted.length > 0) {
         this.error(`The call counter of development builds is in a production chunk (${counted.join(', ')}): keep it behind \`import.meta.env.DEV\` (src/host/call-counter.ts).`)
+      }
+      const frameReports = chunksWithDevRunnerMarker(bundle, FRAME_REPORTS_GLOBAL_TEXT)
+      if (frameReports.length > 0) {
+        this.error(`The frame reports of development builds are in a production chunk (${frameReports.join(', ')}): keep them behind \`import.meta.env.DEV\` (src/host/frames.ts).`)
       }
       this.emitFile({
         type: 'asset',

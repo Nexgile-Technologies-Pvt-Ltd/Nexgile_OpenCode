@@ -187,10 +187,11 @@ export const DEV_SERVICES: DevService[] = [
     logPrefix: '[web]',
     port: env => port(env, 'NEXGILE_DEV_WEB_PORT'),
     otherPorts: env => [port(env, 'NEXGILE_DEV_FRAMES_PORT')],
-    url: env => `http://localhost:${port(env, 'NEXGILE_DEV_WEB_PORT')} (frames http://localhost:${port(env, 'NEXGILE_DEV_FRAMES_PORT')})`,
+    url: env => `http://localhost:${port(env, 'NEXGILE_DEV_WEB_PORT')} (frames http://127.0.0.1:${port(env, 'NEXGILE_DEV_FRAMES_PORT')})`,
     health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_WEB_PORT'), '/'), expectStatus: 200, timeoutMs: 90_000 }),
     dependsOn: ['platform-api'],
-    env: ctx => ({ NEXGILE_WEB_PORT: String(port(ctx.env, 'NEXGILE_DEV_WEB_PORT')) }),
+    // The package's dev script also serves the frames origin (WEB-13) on its port
+    env: ctx => ({ NEXGILE_WEB_PORT: String(port(ctx.env, 'NEXGILE_DEV_WEB_PORT')), NEXGILE_FRAMES_PORT: String(port(ctx.env, 'NEXGILE_DEV_FRAMES_PORT')) }),
     disabledBy: flags => (flags.noWeb ? '--no-web' : null),
     // --web=dist: the production build served by WEB-10's web:serve, so security tests see its headers.
     variant: (ctx) => {

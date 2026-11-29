@@ -297,6 +297,8 @@ export {
 
 // Rendered pages in a sandboxed frame: no-network policy and sandbox flags (ART-02 #235)
 export { prepareHtmlPreview, htmlPreviewSandbox, HTML_PREVIEW_SCRIPTED_CSP, HTML_PREVIEW_ASSET_SCHEME, htmlPreviewCsp, htmlPreviewAssetBase } from './components/overlay/html-preview-frame'
+// WEB-13: the frame agent- and person-made documents are drawn in (srcdoc on the desktop, the frames origin in the web)
+export { IsolatedFrame, isolatedFrameHost, setIsolatedFrameHost, type FrameProblem, type FrameProblemReport, type IsolatedFrameHost, type IsolatedFrameProps } from './components/frames'
 
 // How a delivered file opens: rendered, previewed, or as today (ART-02 #235)
 export { classifyDeliverable, deliverableExtension, type DeliverableKind } from './lib/deliverable-classification'
