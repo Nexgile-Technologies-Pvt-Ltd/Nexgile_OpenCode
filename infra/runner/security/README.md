@@ -143,6 +143,13 @@ requests and `CONNECT` on port 3128, and for each connection:
    below, and connects to an address it checked. It looks a name up once per connection, so a name whose
    answer changes between the check and the connection gets nowhere.
 
+Each plain HTTP request is checked on its own, on a kept-alive connection too, and goes out with the checked
+host as its `Host` header. A request without a host in its first line gets 400, and requests sent together
+before an answer (pipelined) close the connection, since Bun's HTTP server drops it. Through `CONNECT` the
+gateway sees the host and port only, not what the TLS connection names inside it, so another site served from
+the same CDN address as a listed host can be reached that way (domain fronting); closing that needs TLS
+interception, which RUN-09 does not do.
+
 ### The allow-list
 
 The gateway starts from the engine's `DEFAULT_ALLOWED_DOMAINS` (the package registries, `github.com` and

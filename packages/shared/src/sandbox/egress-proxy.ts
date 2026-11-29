@@ -386,9 +386,12 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
       const headers = { ...req.headers };
       delete headers['proxy-connection'];
       delete headers['proxy-authorization'];
+      // With checkAddress: the Host header names the host that was checked, so a request cannot reach another
+      // site served from the same address (a CDN) by naming it in Host
+      if (admission.addresses) headers.host = target.host;
       if (via?.auth) headers['proxy-authorization'] = via.auth;
       const forward = http.request({
-        // With checkAddress: the address that was checked, the request's own Host header kept
+        // With checkAddress: the address that was checked (the Host header is the checked host, above)
         host: admission.addresses ? admission.addresses[0] : via ? via.host : host,
         port: via ? via.port : port,
         method: req.method,

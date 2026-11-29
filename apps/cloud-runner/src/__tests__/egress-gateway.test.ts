@@ -327,6 +327,49 @@ describe('the gateway on real sockets', () => {
     expect(closedLines().map(line => line.kind).sort()).toEqual(['connect', 'http'])
   })
 
+  it('checks each request on a kept-alive connection, sends the checked host as Host, and refuses a request without a host', async () => {
+    answers['model.internal'] = [['127.0.0.1']]
+    const gw = await start({ NEXGILE_ENV: 'staging', NEXGILE_EGRESS_ALLOWED_DOMAINS: `model.internal:${target.port}`, NEXGILE_EGRESS_PRIVATE_ALLOW: `model.internal:${target.port}` })
+    // Two requests one after the other on one connection: the second, to a host off the list, is refused on its own
+    const both = await new Promise<string[]>((resolve) => {
+      const socket = net.connect(gw.port, '127.0.0.1')
+      const answers: string[] = []
+      let text = ''
+      socket.on('data', (d) => {
+        text += d
+        if (answers.length === 0 && text.includes('target /first')) {
+          answers.push(text)
+          text = ''
+          socket.write('GET http://example.com/second HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n')
+        }
+      })
+      const done = () => { socket.destroy(); resolve([...answers, text]) }
+      socket.on('end', done)
+      socket.on('error', done)
+      setTimeout(done, 3000)
+      socket.write(`GET http://model.internal:${target.port}/first HTTP/1.1\r\nHost: model.internal:${target.port}\r\n\r\n`)
+    })
+    expect(both[0]).toContain('target /first')
+    expect(both[1]).toMatch(/^HTTP\/1\.1 403/)
+    expect(both[1]).toContain('X-Nexgile-Egress-Reason: not_allowed')
+    // Sent together (pipelined), Bun's HTTP server drops the connection: nothing reaches either host
+    const pipelined = await viaGateway(gw.port, `GET http://model.internal:${target.port}/p1 HTTP/1.1\r\nHost: model.internal:${target.port}\r\n\r\nGET http://example.com/p2 HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n`)
+    expect(pipelined.text).not.toContain('target /p2')
+    expect(target.hits.some(hit => hit.includes('/second') || hit.includes('/p2'))).toBe(false)
+    // A Host header naming another site goes to the checked address with the checked host
+    const fronted = await viaGateway(gw.port, `GET http://model.internal:${target.port}/fronted HTTP/1.1\r\nHost: other-site.example\r\nConnection: close\r\n\r\n`)
+    expect(fronted.text).toContain('target /fronted')
+    expect(target.hits).toContain(`GET model.internal:${target.port} /fronted `)
+    // Origin form (no host in the request line) is not a proxy request
+    const originForm = await viaGateway(gw.port, `GET /x HTTP/1.1\r\nHost: model.internal:${target.port}\r\nConnection: close\r\n\r\n`)
+    expect(originForm.text).toMatch(/^HTTP\/1\.1 400/)
+    await Bun.sleep(50)
+    const seen = decisions().map(d => [d.host, d.allowed, d.reason ?? null])
+    expect(seen.slice(0, 2)).toEqual([['model.internal', true, null], ['example.com', false, 'not_allowed']])
+    expect(seen.at(-1)).toEqual(['model.internal', true, null])
+    expect(seen.filter(([host, allowed]) => host === 'example.com' && allowed)).toEqual([])
+  })
+
   it('refuses a name off the list with 403 within 1 s and resolves nothing', async () => {
     const gw = await start({ NEXGILE_ENV: 'production' })
     for (const [request, host] of [
