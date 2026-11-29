@@ -1,0 +1,133 @@
+/**
+ * The runner's HTTP helper for PLT-15's internal API (RUN-01 step 1, "Internal API"): every call the
+ * runner makes to platform-api goes through `createPlatformApi`, under `/internal/v1/runner/`.
+ *
+ * - 10 s timeout per attempt; 3 retries with jittered exponential backoff on 5xx answers and network
+ *   errors, never on 4xx (a 4xx is the platform's answer and retrying cannot change it).
+ * - The token (PLT-15's bootstrap `nrb_` token for `register`, the session `nrs_` token after it) goes
+ *   in the Authorization header and is never logged; each attempt writes one `runner.platform_call`
+ *   line with the route, status and attempt.
+ *
+ * PLT-15 owns every route and field; RUN-04 makes the first call (`register`) and owns the session
+ * token refresh.
+ */
+import type { z } from 'zod'
+import { logEvent } from './log.ts'
+
+export const INTERNAL_RUNNER_PREFIX = '/internal/v1/runner/'
+
+export interface PlatformApiOptions {
+  baseUrl: string
+  fetch?: (url: string, init: RequestInit) => Promise<Response>
+  /** Per attempt (default 10 s). */
+  timeoutMs?: number
+  /** Retries after the first attempt (default 3). */
+  retries?: number
+  /** First backoff (default 500 ms), doubled per retry, with ±50% jitter. */
+  backoffMs?: number
+  sleep?: (ms: number) => Promise<void>
+  random?: () => number
+}
+
+export class PlatformApiError extends Error {
+  constructor(
+    readonly route: string,
+    readonly status: number | null,
+    /** The `error` or `code` field of a JSON error answer, when there is one. */
+    readonly code: string | undefined,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'PlatformApiError'
+  }
+}
+
+export interface PlatformRequest<T> {
+  method: 'GET' | 'POST'
+  /** The part after `/internal/v1/runner/`, for example `events`. */
+  route: string
+  token: string
+  body?: unknown
+  /** Checks the answer (PLT-15's response schema from `@nexgile/platform-client/internal`). */
+  schema?: z.ZodType<T>
+}
+
+export interface PlatformApi {
+  readonly baseUrl: string
+  call<T = unknown>(request: PlatformRequest<T>): Promise<T>
+}
+
+export function createPlatformApi(opts: PlatformApiOptions): PlatformApi {
+  const baseUrl = opts.baseUrl.replace(/\/+$/, '')
+  const doFetch = opts.fetch ?? ((url, init) => fetch(url, init))
+  const timeoutMs = opts.timeoutMs ?? 10_000
+  const retries = opts.retries ?? 3
+  const backoffMs = opts.backoffMs ?? 500
+  const sleep = opts.sleep ?? (ms => new Promise<void>(r => setTimeout(r, ms)))
+  const random = opts.random ?? Math.random
+
+  async function call<T>(req: PlatformRequest<T>): Promise<T> {
+    if (!/^[a-z][a-z0-9/_-]*$/.test(req.route)) throw new Error(`invalid internal route ${JSON.stringify(req.route)}`)
+    const path = `${INTERNAL_RUNNER_PREFIX}${req.route}`
+    const route = `${req.method} ${path}`
+    let lastError: PlatformApiError | null = null
+    for (let attempt = 1; attempt <= retries + 1; attempt++) {
+      const started = performance.now()
+      let response: Response
+      try {
+        response = await doFetch(`${baseUrl}${path}`, {
+          method: req.method,
+          headers: {
+            authorization: `Bearer ${req.token}`,
+            accept: 'application/json',
+            ...(req.body !== undefined ? { 'content-type': 'application/json' } : {}),
+          },
+          ...(req.body !== undefined ? { body: JSON.stringify(req.body) } : {}),
+          signal: AbortSignal.timeout(timeoutMs),
+        })
+      } catch (error) {
+        const reason = error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'network'
+        logEvent('runner.platform_call', { route, status: reason, attempt, ms: Math.round(performance.now() - started) }, 'warn')
+        lastError = new PlatformApiError(route, null, reason, `${route}: ${reason}`)
+        if (attempt <= retries) { await sleep(backoff(attempt)); continue }
+        throw lastError
+      }
+      logEvent('runner.platform_call', { route, status: response.status, attempt, ms: Math.round(performance.now() - started) }, response.ok ? 'info' : 'warn')
+      if (response.ok) {
+        const text = await response.text()
+        let data: unknown
+        try {
+          data = text === '' ? undefined : JSON.parse(text)
+        } catch {
+          throw new PlatformApiError(route, response.status, 'invalid_json', `${route}: the answer is not JSON`)
+        }
+        if (!req.schema) return data as T
+        const parsed = req.schema.safeParse(data)
+        if (!parsed.success) throw new PlatformApiError(route, response.status, 'invalid_answer', `${route}: the answer does not match the schema`)
+        return parsed.data
+      }
+      const code = await errorCode(response)
+      lastError = new PlatformApiError(route, response.status, code, `${route} answered ${response.status}${code ? ` ${code}` : ''}`)
+      if (response.status >= 500 && attempt <= retries) { await sleep(backoff(attempt)); continue }
+      throw lastError
+    }
+    throw lastError ?? new PlatformApiError(route, null, undefined, `${route}: no attempt made`)
+  }
+
+  function backoff(attempt: number): number {
+    const base = backoffMs * 2 ** (attempt - 1)
+    return Math.round(base * (0.5 + random()))
+  }
+
+  return { baseUrl, call }
+}
+
+async function errorCode(response: Response): Promise<string | undefined> {
+  try {
+    const body = await response.json() as { error?: unknown; code?: unknown }
+    const code = typeof body.error === 'string' ? body.error : typeof body.code === 'string' ? body.code : undefined
+    return code && /^[a-z0-9_.-]{1,64}$/i.test(code) ? code : undefined
+  } catch {
+    return undefined
+  }
+}

@@ -136,6 +136,14 @@
     "apps/cloud-runner": {
       "name": "@nexgile/cloud-runner",
       "version": "0.0.0",
+      "dependencies": {
+        "@nexgile/core": "workspace:*",
+        "@nexgile/platform-client": "workspace:*",
+        "@nexgile/server-core": "workspace:*",
+        "@nexgile/shared": "workspace:*",
+        "jose": "^6.0.0",
+        "zod": "4.3.5",
+      },
     },
     "apps/electron": {
       "name": "@nexgile/electron",

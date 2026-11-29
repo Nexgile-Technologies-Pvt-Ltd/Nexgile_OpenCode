@@ -1,23 +1,30 @@
 {
   "compilerOptions": {
-    "lib": [
-      "ESNext"
-    ],
+    "lib": ["ESNext"],
     "target": "ESNext",
     "module": "ESNext",
     "moduleDetection": "force",
+    "allowJs": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
-    "resolveJsonModule": true,
     "noEmit": true,
     "strict": true,
     "skipLibCheck": true,
-    "types": [
-      "bun"
-    ]
+    "types": ["node", "bun"],
+    "noFallthroughCasesInSwitch": true,
+    "baseUrl": ".",
+    "paths": {
+      "@nexgile/shared": ["../../packages/shared/src/index.ts"],
+      "@nexgile/shared/*": ["../../packages/shared/src/*"],
+      "@nexgile/server-core": ["../../packages/server-core/src/index.ts"],
+      "@nexgile/server-core/*": ["../../packages/server-core/src/*"],
+      "@nexgile/core": ["../../packages/core/src/index.ts"],
+      "@nexgile/core/*": ["../../packages/core/src/*"]
+    }
   },
-  "include": [
-    "src/**/*"
-  ]
+  "include": ["src/**/*", "scripts/**/*", "../../packages/shared/src/agent/bash-parser.d.ts"],
+  "exclude": ["node_modules", "dist"]
 }

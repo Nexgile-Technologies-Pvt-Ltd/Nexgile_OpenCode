@@ -1,0 +1,315 @@
+/**
+ * The runner configuration (RUN-01 step 3), read from environment variables before any engine module
+ * is imported. `packages/shared/src/config/paths.ts` computes `CONFIG_DIR` once when it loads, so this
+ * file must not import `@nexgile/shared` or `@nexgile/server-core` (checked by config.test.ts).
+ *
+ * Every problem names the variable, never its value, and the runner exits with code 78 (EX_CONFIG).
+ * The variables, their defaults and their meaning are in README.md, "Runner contract".
+ */
+import { accessSync, constants, statSync } from 'node:fs'
+import { isAbsolute, join, relative, resolve } from 'node:path'
+import { z } from 'zod'
+
+/** Exit code for a configuration the runner refuses (sysexits EX_CONFIG). */
+export const EXIT_CONFIG = 78
+
+export const RUNNER_ENVIRONMENTS = ['development', 'test', 'staging', 'production'] as const
+export type RunnerEnvironment = (typeof RUNNER_ENVIRONMENTS)[number]
+
+export interface RunnerTlsFiles {
+  cert: string
+  key: string
+  ca?: string
+}
+
+export interface RunnerConfig {
+  mode: 'platform' | 'dev'
+  environment: RunnerEnvironment
+  /** Cloud workspace id (`dev` in dev mode); client tokens must have `aud` = `nexgile-runner:<id>`. */
+  workspaceId: string
+  /** This runner instance (`dev-runner` in dev mode). */
+  runnerId: string
+  /** platform-api's base URL for the internal calls; undefined in dev mode without one. */
+  platformUrl?: string
+  /** PLT-15's single-use bootstrap token file; set whenever `platformUrl` is. */
+  credentialFile?: string
+  /** Expected `iss` of client tokens (platform mode). */
+  tokenIssuer?: string
+  /** PLT-09's JWKS (platform mode). */
+  jwksUrl?: string
+  dataDir: string
+  configDir: string
+  homeDir: string
+  workspaceRoot: string
+  rpcHost: string
+  rpcPort: number
+  tls?: RunnerTlsFiles
+  healthHost: string
+  healthPort: number
+  /** Dev mode only: file with the static client token. */
+  devTokenFile?: string
+  /** Origins accepted on the WebSocket upgrade; empty refuses any request with an Origin header. */
+  allowedOrigins: string[]
+  shutdownMs: number
+  maxClients: number
+  /** Root of the desktop resources (resources/bin, resources/scripts) for the tool environment. */
+  bundledAssetsRoot: string
+  /** Register the `test:*` handlers (development and test only). */
+  testHandlers: boolean
+  /** Lines worth a warning at start (for example a folder outside the data folder in development). */
+  warnings: string[]
+}
+
+export class RunnerConfigError extends Error {
+  constructor(readonly problems: string[]) {
+    super(`invalid runner configuration:\n${problems.join('\n')}`)
+    this.name = 'RunnerConfigError'
+  }
+}
+
+/** The repository root, from apps/cloud-runner/src. */
+export const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
+
+const DEFAULT_CREDENTIAL_FILE = '/run/nexgile/runner-credential'
+const MIN_DEV_TOKEN_LENGTH = 32
+
+const uuid = z.uuid()
+const httpUrl = z.url({ protocol: /^https?$/ })
+
+type Env = Record<string, string | undefined>
+
+/**
+ * Reads and checks the configuration. Throws `RunnerConfigError` listing every problem (one line
+ * each, naming the variable); `loadRunnerConfigOrExit` prints them and exits with code 78.
+ */
+export function readRunnerConfig(env: Env): RunnerConfig {
+  const problems: string[] = []
+  const warnings: string[] = []
+  const get = (name: string): string | undefined => {
+    const v = env[name]
+    return v === undefined || v.trim() === '' ? undefined : v.trim()
+  }
+
+  const modeRaw = get('NEXGILE_RUNNER_MODE')
+  const mode = modeRaw === 'platform' || modeRaw === 'dev' ? modeRaw : undefined
+  if (!modeRaw) problems.push('NEXGILE_RUNNER_MODE is required: platform or dev')
+  else if (!mode) problems.push('NEXGILE_RUNNER_MODE must be platform or dev')
+
+  const envRaw = get('NEXGILE_ENV') ?? 'development'
+  const environment = (RUNNER_ENVIRONMENTS as readonly string[]).includes(envRaw) ? envRaw as RunnerEnvironment : undefined
+  if (!environment) problems.push(`NEXGILE_ENV must be one of ${RUNNER_ENVIRONMENTS.join(', ')}`)
+  const deployed = environment === 'staging' || environment === 'production'
+
+  if (mode === 'dev' && deployed) problems.push(`NEXGILE_RUNNER_MODE=dev is refused when NEXGILE_ENV is ${environment}`)
+
+  // Paths: absolute only (the runner's working folder is apps/cloud-runner, so a relative path would point elsewhere).
+  const path = (name: string, fallback: string | undefined, requiredInDev = false): string | undefined => {
+    const v = get(name)
+    if (v === undefined) {
+      if (mode === 'dev' && requiredInDev) {
+        problems.push(`${name} is required in dev mode (so the runner never writes under /data or into your own config folder)`)
+        return undefined
+      }
+      return fallback
+    }
+    if (!isAbsolute(v)) {
+      problems.push(`${name} must be an absolute path`)
+      return undefined
+    }
+    return resolve(v)
+  }
+
+  const dataDirExplicit = get('NEXGILE_RUNNER_DATA_DIR') !== undefined
+  const dataDir = path('NEXGILE_RUNNER_DATA_DIR', '/data') ?? '/data'
+  const configDir = path('NEXGILE_CONFIG_DIR', join(dataDir, 'config'), true)
+  const workspaceRoot = path('NEXGILE_WORKSPACE_ROOT', join(dataDir, 'workspace'), true)
+  // HOME: in platform mode the provider sets it to the volume; in dev mode the developer's scratch folder.
+  const homeDir = mode === 'platform' && get('HOME') === undefined ? join(dataDir, 'home') : path('HOME', join(dataDir, 'home'))
+
+  if (mode === 'platform') {
+    for (const [name, dir] of [['NEXGILE_CONFIG_DIR', configDir], ['HOME', homeDir], ['NEXGILE_WORKSPACE_ROOT', workspaceRoot]] as const) {
+      if (!dir || isInside(dir, dataDir)) continue
+      // Staging and production keep everything on the volume; a developer's platform-mode run may use scratch folders.
+      if (deployed || dataDirExplicit) problems.push(`${name} must be inside NEXGILE_RUNNER_DATA_DIR`)
+      else warnings.push(`${name} is outside NEXGILE_RUNNER_DATA_DIR (allowed in ${environment ?? 'development'} only)`)
+    }
+  }
+  if (configDir && workspaceRoot && (isInside(workspaceRoot, configDir) || isInside(configDir, workspaceRoot))) {
+    problems.push('NEXGILE_WORKSPACE_ROOT and NEXGILE_CONFIG_DIR must not be inside one another')
+  }
+
+  // Platform identity and the token checks.
+  let workspaceId = 'dev'
+  let runnerId = 'dev-runner'
+  let platformUrl: string | undefined
+  let tokenIssuer: string | undefined
+  let jwksUrl: string | undefined
+  let credentialFile: string | undefined
+  if (mode === 'platform') {
+    const ws = get('NEXGILE_WORKSPACE_ID')
+    if (!ws) problems.push('NEXGILE_WORKSPACE_ID is required in platform mode')
+    else if (!uuid.safeParse(ws).success) problems.push('NEXGILE_WORKSPACE_ID must be a workspace id (uuid)')
+    else workspaceId = ws.toLowerCase()
+    const rid = get('NEXGILE_RUNNER_ID')
+    if (!rid) problems.push('NEXGILE_RUNNER_ID is required in platform mode')
+    else if (!uuid.safeParse(rid).success) problems.push('NEXGILE_RUNNER_ID must be a runner instance id (uuid)')
+    else runnerId = rid.toLowerCase()
+    platformUrl = url('NEXGILE_PLATFORM_URL', true)
+    tokenIssuer = get('NEXGILE_RUNNER_TOKEN_ISSUER')
+    if (!tokenIssuer) problems.push('NEXGILE_RUNNER_TOKEN_ISSUER is required in platform mode')
+    else if (!z.url().safeParse(tokenIssuer).success) problems.push('NEXGILE_RUNNER_TOKEN_ISSUER must be a URL')
+    jwksUrl = url('NEXGILE_RUNNER_JWKS_URL', false) ?? (platformUrl ? `${platformUrl.replace(/\/+$/, '')}/internal/v1/jwks.json` : undefined)
+    credentialFile = path('NEXGILE_RUNNER_CREDENTIAL_FILE', DEFAULT_CREDENTIAL_FILE)
+    if (get('NEXGILE_RUNNER_DEV_TOKEN_FILE')) problems.push('NEXGILE_RUNNER_DEV_TOKEN_FILE is only for NEXGILE_RUNNER_MODE=dev')
+  } else if (mode === 'dev') {
+    platformUrl = url('NEXGILE_PLATFORM_URL', false)
+    if (platformUrl) {
+      credentialFile = path('NEXGILE_RUNNER_CREDENTIAL_FILE', undefined)
+      if (!get('NEXGILE_RUNNER_CREDENTIAL_FILE')) problems.push('NEXGILE_RUNNER_CREDENTIAL_FILE is required in dev mode when NEXGILE_PLATFORM_URL is set')
+    }
+  }
+  const devTokenFile = mode === 'dev' ? path('NEXGILE_RUNNER_DEV_TOKEN_FILE', undefined, true) : undefined
+
+  // Listeners.
+  const rpcHost = host('NEXGILE_RPC_HOST')
+  const rpcPort = int('NEXGILE_RPC_PORT', 9100, 0, 65535)
+  const healthHost = host('NEXGILE_HEALTH_HOST')
+  const healthPort = int('NEXGILE_HEALTH_PORT', 9101, 0, 65535)
+  if (rpcPort !== 0 && rpcPort === healthPort) problems.push('NEXGILE_HEALTH_PORT must differ from NEXGILE_RPC_PORT')
+
+  // TLS: required in platform mode outside development and test.
+  const cert = path('NEXGILE_RPC_TLS_CERT', undefined)
+  const key = path('NEXGILE_RPC_TLS_KEY', undefined)
+  const ca = path('NEXGILE_RPC_TLS_CA', undefined)
+  let tls: RunnerTlsFiles | undefined
+  if (cert || key) {
+    if (!cert || !key) problems.push('NEXGILE_RPC_TLS_CERT and NEXGILE_RPC_TLS_KEY must be set together')
+    else {
+      for (const [name, file] of [['NEXGILE_RPC_TLS_CERT', cert], ['NEXGILE_RPC_TLS_KEY', key], ...(ca ? [['NEXGILE_RPC_TLS_CA', ca]] : [])] as const) {
+        if (!readable(file)) problems.push(`${name} names a file the runner cannot read`)
+      }
+      tls = { cert, key, ...(ca ? { ca } : {}) }
+    }
+  } else if (ca) {
+    problems.push('NEXGILE_RPC_TLS_CA needs NEXGILE_RPC_TLS_CERT and NEXGILE_RPC_TLS_KEY')
+  }
+  if (mode === 'platform' && deployed && !tls) {
+    problems.push(`NEXGILE_RPC_TLS_CERT and NEXGILE_RPC_TLS_KEY are required in platform mode when NEXGILE_ENV is ${environment}`)
+  }
+
+  const allowedOrigins = origins('NEXGILE_RUNNER_ALLOWED_ORIGINS')
+  const shutdownMs = int('NEXGILE_RUNNER_SHUTDOWN_MS', 25_000, 1_000, 600_000)
+  const maxClients = int('NEXGILE_RUNNER_MAX_CLIENTS', 50, 1, 10_000)
+  const bundledAssetsRoot = path('NEXGILE_BUNDLED_ASSETS_ROOT', join(REPO_ROOT, 'apps', 'electron')) ?? join(REPO_ROOT, 'apps', 'electron')
+
+  const testHandlersRaw = get('NEXGILE_RUNNER_TEST_HANDLERS')
+  const testHandlers = testHandlersRaw === '1' || testHandlersRaw === 'true'
+  if (testHandlersRaw && !testHandlers && testHandlersRaw !== '0' && testHandlersRaw !== 'false') problems.push('NEXGILE_RUNNER_TEST_HANDLERS must be 1 or 0')
+  if (testHandlers && deployed) problems.push(`NEXGILE_RUNNER_TEST_HANDLERS is refused when NEXGILE_ENV is ${environment}`)
+
+  if (problems.length > 0) throw new RunnerConfigError(problems)
+
+  return {
+    mode: mode!,
+    environment: environment!,
+    workspaceId,
+    runnerId,
+    ...(platformUrl ? { platformUrl } : {}),
+    ...(credentialFile ? { credentialFile } : {}),
+    ...(tokenIssuer ? { tokenIssuer } : {}),
+    ...(jwksUrl ? { jwksUrl } : {}),
+    dataDir,
+    configDir: configDir!,
+    homeDir: homeDir!,
+    workspaceRoot: workspaceRoot!,
+    rpcHost,
+    rpcPort,
+    ...(tls ? { tls } : {}),
+    healthHost,
+    healthPort,
+    ...(devTokenFile ? { devTokenFile } : {}),
+    allowedOrigins,
+    shutdownMs,
+    maxClients,
+    bundledAssetsRoot,
+    testHandlers,
+    warnings,
+  }
+
+  function url(name: string, required: boolean): string | undefined {
+    const v = get(name)
+    if (!v) {
+      if (required) problems.push(`${name} is required in platform mode`)
+      return undefined
+    }
+    if (!httpUrl.safeParse(v).success) {
+      problems.push(`${name} must be an http or https URL`)
+      return undefined
+    }
+    return v.replace(/\/+$/, '')
+  }
+
+  function int(name: string, fallback: number, min: number, max: number): number {
+    const v = get(name)
+    if (v === undefined) return fallback
+    const n = /^\d+$/.test(v) ? Number(v) : NaN
+    if (!Number.isInteger(n) || n < min || n > max) {
+      problems.push(`${name} must be a whole number from ${min} to ${max}`)
+      return fallback
+    }
+    return n
+  }
+
+  function host(name: string): string {
+    const v = get(name)
+    if (v === undefined) return '127.0.0.1'
+    // An IP literal or a host name; no scheme, port or path.
+    if (!/^[A-Za-z0-9.:-]+$/.test(v) || v.includes('://')) {
+      problems.push(`${name} must be an address or host name`)
+      return '127.0.0.1'
+    }
+    return v
+  }
+
+  function origins(name: string): string[] {
+    const v = get(name)
+    if (!v) return []
+    const out: string[] = []
+    for (const part of v.split(',').map(s => s.trim()).filter(Boolean)) {
+      let parsed: URL | null = null
+      try { parsed = new URL(part) } catch { /* reported below */ }
+      if (!parsed || (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || parsed.origin !== part.replace(/\/$/, '').toLowerCase()) {
+        problems.push(`${name} must be a comma-separated list of origins (scheme, host and port; no path)`)
+        return []
+      }
+      if (!out.includes(parsed.origin)) out.push(parsed.origin)
+    }
+    return out
+  }
+}
+
+/** Reads the configuration, or prints one line per problem and exits with code 78. */
+export function loadRunnerConfigOrExit(env: Env, write: (line: string) => void = line => console.error(line)): RunnerConfig {
+  try {
+    return readRunnerConfig(env)
+  } catch (error) {
+    if (!(error instanceof RunnerConfigError)) throw error
+    write('runner configuration refused (exit 78):')
+    for (const problem of error.problems) write(`  ${problem}`)
+    process.exit(EXIT_CONFIG)
+  }
+}
+
+function isInside(path: string, root: string): boolean {
+  const rel = relative(root, path)
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+}
+
+function readable(file: string): boolean {
+  try {
+    accessSync(file, constants.R_OK)
+    return statSync(file).isFile()
+  } catch {
+    return false
+  }
+}

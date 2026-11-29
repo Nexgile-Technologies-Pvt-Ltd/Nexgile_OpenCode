@@ -7,6 +7,16 @@
   "type": "module",
   "main": "src/index.ts",
   "scripts": {
+    "start": "bun run src/index.ts",
+    "dev": "bun run --cwd ../.. server:build:subprocess && NEXGILE_RUNNER_MODE=dev bun run src/index.ts",
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@nexgile/core": "workspace:*",
+    "@nexgile/platform-client": "workspace:*",
+    "@nexgile/server-core": "workspace:*",
+    "@nexgile/shared": "workspace:*",
+    "jose": "^6.0.0",
+    "zod": "4.3.5"
   }
 }
