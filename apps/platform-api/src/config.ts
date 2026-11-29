@@ -91,6 +91,15 @@ export interface PlatformConfig {
   jobs: JobsConfig
   identity: IdentityConfig
   orgs: OrgsConfig
+  audit: AuditConfig
+}
+
+/** The audit log and activity feed (PLT-10). */
+export interface AuditConfig {
+  /** PLATFORM_AUDIT_RETENTION_DAYS: sealed audit rows older than this are deleted daily (default 400; at least 90). */
+  retentionDays: number
+  /** PLATFORM_ACTIVITY_RETENTION_DAYS: activity events older than this are deleted daily (default 90). */
+  activityRetentionDays: number
 }
 
 /** Organisation limits (PLT-04). */
@@ -134,6 +143,8 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS',
   'PLATFORM_MAX_ORGS_PER_USER',
   'PLATFORM_DEFAULT_MAX_MEMBERS',
+  'PLATFORM_AUDIT_RETENTION_DAYS',
+  'PLATFORM_ACTIVITY_RETENTION_DAYS',
   ...SECRET_VARIABLES.filter((name) => name.startsWith('PLATFORM_')).map((name) => `${name}_FILE`),
 ]
 
@@ -206,6 +217,9 @@ const EnvSchema = z.object({
   PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS: z.string().max(8192).optional(),
   PLATFORM_MAX_ORGS_PER_USER: int(1, 10_000).default(10),
   PLATFORM_DEFAULT_MAX_MEMBERS: int(1, 1_000_000).default(50),
+  // The audit log's guard trigger refuses deleting anything younger than 90 days (PLT-10, migration 0006).
+  PLATFORM_AUDIT_RETENTION_DAYS: int(90, 36_500).default(400),
+  PLATFORM_ACTIVITY_RETENTION_DAYS: int(1, 36_500).default(90),
 })
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1', '0.0.0.0', '[::]'])
@@ -464,6 +478,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     jobs: { pollMs: e.PLATFORM_JOBS_POLL_MS, concurrency: e.PLATFORM_JOBS_CONCURRENCY, lockSeconds: e.PLATFORM_JOBS_LOCK_SECONDS },
     identity,
     orgs: { maxOrgsPerUser: e.PLATFORM_MAX_ORGS_PER_USER, defaultMaxMembers: e.PLATFORM_DEFAULT_MAX_MEMBERS },
+    audit: { retentionDays: e.PLATFORM_AUDIT_RETENTION_DAYS, activityRetentionDays: e.PLATFORM_ACTIVITY_RETENTION_DAYS },
   }
 }
 
@@ -505,6 +520,8 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     signin_allowed_email_domains: config.identity.allowedEmailDomains,
     max_orgs_per_user: config.orgs.maxOrgsPerUser,
     default_max_members: config.orgs.defaultMaxMembers,
+    audit_retention_days: config.audit.retentionDays,
+    activity_retention_days: config.audit.activityRetentionDays,
   }
 }
 

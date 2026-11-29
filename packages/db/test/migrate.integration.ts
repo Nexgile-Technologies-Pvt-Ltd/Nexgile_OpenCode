@@ -38,6 +38,8 @@ describe('bun run db:migrate', () => {
 
     const tables = await e.admin`select tablename from pg_tables where schemaname = 'public' order by tablename`
     expect(tables.map((r: { tablename: string }) => r.tablename)).toEqual([
+      'audit_anchors',
+      'audit_chain_heads',
       'audit_events',
       'idempotency_keys',
       'invitations',

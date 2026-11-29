@@ -137,7 +137,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   let worker: WorkerHandle | null = null
   if (config.roles.has('worker')) {
     const registry = options.jobRegistry ?? defaultJobRegistry
-    registerPlatformJobs(registry)
+    registerPlatformJobs(registry, { auditRetentionDays: config.audit.retentionDays, metrics: metrics.registry })
     worker = startWorker({ logger, lifecycle: deps.lifecycle, db, jobs: config.jobs, registry, metrics: metrics.registry })
   }
 

@@ -336,3 +336,28 @@ describe('identity settings (PLT-03)', () => {
     expect(redactedConfig(loadConfig()).oidc_client_secret_set).toBe(false)
   })
 })
+
+describe('audit settings (PLT-10)', () => {
+  test('defaults: audit rows kept 400 days, activity 90; both are in the startup line', () => {
+    const config = loadConfig()
+    expect(config.audit).toEqual({ retentionDays: 400, activityRetentionDays: 90 })
+    expect(redactedConfig(config)).toMatchObject({ audit_retention_days: 400, activity_retention_days: 90 })
+  })
+
+  test('PLATFORM_AUDIT_RETENTION_DAYS below 90 stops startup naming the variable; 90 is accepted', () => {
+    for (const value of ['89', '0', '-1', 'forever', '1.5']) {
+      const err = (() => {
+        try {
+          loadConfig({ PLATFORM_AUDIT_RETENTION_DAYS: value })
+          return null
+        } catch (e) {
+          return e as Error
+        }
+      })()
+      expect(err).toBeInstanceOf(ConfigError)
+      expect(err!.message).toContain('PLATFORM_AUDIT_RETENTION_DAYS')
+    }
+    expect(loadConfig({ PLATFORM_AUDIT_RETENTION_DAYS: '90', PLATFORM_ACTIVITY_RETENTION_DAYS: '30' }).audit).toEqual({ retentionDays: 90, activityRetentionDays: 30 })
+    expect(() => loadConfig({ PLATFORM_ACTIVITY_RETENTION_DAYS: '0' })).toThrow('PLATFORM_ACTIVITY_RETENTION_DAYS')
+  })
+})

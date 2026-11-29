@@ -56,6 +56,75 @@ a sample. Then regenerate the table below:
 cd apps/platform-api && bun scripts/audit.ts catalogue --markdown
 ```
 
+## The hash chain
+
+Each organisation's events form one chain; events without an organisation form the platform chain (`chain_id`
+`00000000-0000-0000-0000-000000000000`). A row is written unsealed, then the `audit.seal` job of the worker role
+(every 2 s, `Db.system('audit.seal')`) gives it its place: `seq` (1, 2, … per chain), `prev_hash` (the previous row's
+hash, 64 zeros for the first) and `hash` = sha256(`prev_hash` + the row's canonical line), and moves the chain's head
+in `audit_chain_heads` in the same transaction.
+
+- **Canonical line** (`apps/platform-api/src/audit/canonical.ts`): `JSON.stringify({ seq, prevHash, type:
+  'platform_event', id, orgId, timestamp, actor: { type, id }, action, target, outcome, requestId, ip, userAgent,
+  details })`, with `null` for missing values, `timestamp` as ISO 8601 UTC with milliseconds and `details` keys sorted
+  at every depth (PostgreSQL `jsonb` does not keep key order).
+- **Order.** Rows are sealed in batches of up to 1,000 per chain `order by occurred_at, id`. A row committed late is
+  sealed in a later batch with a higher `seq`: `seq` is the order of the chain, not of `occurred_at`. Writes never wait
+  for the chain; two sealers on one chain take turns on its head row, so `seq` never repeats, and a sealing
+  transaction that fails or whose worker dies is rolled back whole.
+- **Who may change what.** `nexgile_app` (requests) may only insert and read audit rows. `nexgile_system` may set
+  `seq`, `prev_hash`, `hash` and `sealed_at`, once, on an unsealed row, and delete rows older than 90 days. The trigger
+  `audit_events_guard` refuses, for every role, any other change, a change to a sealed row and the deletion of a row
+  younger than 90 days. `chain_id` is set by an insert trigger from `org_id`, so a release that does not know the
+  column still writes valid rows.
+
+### What the chain proves, and what it does not
+
+Editing, deleting or reordering sealed rows is detected unless the person also rewrites every later hash, the chain
+head and every anchor, including the copies of the heads in the log store (`audit.anchor` log lines). It does not
+prevent changes: someone with superuser rights can still change rows; the chain makes it visible.
+
+## Verifying
+
+```sh
+cd apps/platform-api && bun scripts/audit.ts verify --all          # or --org <id>, or --platform
+```
+
+It walks each chain in `seq` order from the genesis hash, or from the chain's newest `retention` anchor, recomputing
+every hash, and prints one line per chain: `ok chain <id>: <n> rows checked, seq <from>..<to>`, or
+`BROKEN chain <id> at seq <n>: <reason>` (a changed row, a missing row, rows out of order, rows missing after the last
+one, or an anchor that no longer matches its row). It exits 1 when any chain is broken. It reads `DATABASE_URL`
+(and `DATABASE_SYSTEM_URL`, required outside development and test) and only reads.
+
+The weekly `audit.verify` job runs the same check on every chain; a broken chain logs `audit.chain_broken` at error
+level (chain id, seq, reason) and increments `audit_chain_verify_failures_total`. A broken chain is reported, never
+repaired automatically: follow the security-incident runbook (OPS-05, `docs/runbooks/security-incident.md`).
+
+The daily `audit.anchor` job copies every chain head into `audit_anchors` (`reason = 'daily'`) and logs it
+(`msg: "audit.anchor"`, `chainId`, `seq`, `hash`), so an independent copy of each head lives in the log store.
+
+## Retention
+
+| Variable | Default | Rule |
+|---|---|---|
+| `PLATFORM_AUDIT_RETENTION_DAYS` | 400 | Sealed audit rows older than this are deleted daily; startup refuses less than 90. |
+| `PLATFORM_ACTIVITY_RETENTION_DAYS` | 90 | Activity events older than this are deleted daily. |
+
+The daily `audit.retention` job, per chain, takes the last row older than the limit that has no newer row before it
+in the chain, writes it as a `retention` anchor in the same transaction as the first batch of deletions, and deletes
+sealed rows up to it in batches of 5,000. `verify` then starts from that anchor. A soft-deleted organisation keeps its
+audit rows until retention or OPS-07 removes them.
+
+## Operations
+
+- Metrics: `audit_events_written_total{outcome}`, `audit_details_invalid_total{action}`, `audit_unsealed_rows`,
+  `audit_seal_lag_seconds`, `audit_chain_verify_failures_total`.
+- Suggested alerts (OPS-04): `audit_seal_lag_seconds` p99 above 60 s for 10 minutes (ticket); `audit_unsealed_rows`
+  above 100,000 (page); any `audit.chain_broken` log line or increase of `audit_chain_verify_failures_total` (page,
+  security-incident runbook); any increase of `audit_details_invalid_total` (ticket for the team that owns the action).
+- A missing event: every row carries the request id of its request's log lines (`request_id`). Sealing progress:
+  `select chain_id, seq, updated_at from audit_chain_heads`.
+
 ## What is recorded
 
 <!-- catalogue:start (generated by `bun scripts/audit.ts catalogue --markdown`; catalogue.test.ts checks it) -->

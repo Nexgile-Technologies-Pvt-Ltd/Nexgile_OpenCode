@@ -6,11 +6,14 @@
  * - `idempotency.cleanup`, hourly: deletes stored Idempotency-Key answers older than 24 hours (PLT-13);
  * - `identity.cleanup`, daily: deletes sign-in attempts older than a day and sessions revoked or expired more than
  *   30 days ago (PLT-03);
- * - the organisation jobs `org.on_deleted`, `invitations.cleanup` and `org_slugs.cleanup` (PLT-04, modules/orgs/jobs.ts).
+ * - the organisation jobs `org.on_deleted`, `invitations.cleanup` and `org_slugs.cleanup` (PLT-04, modules/orgs/jobs.ts);
+ * - the audit jobs `audit.seal`, `audit.verify`, `audit.anchor` and `audit.retention` (PLT-10, audit/jobs.ts).
  */
 import { createJobQueue, PostgresRateLimitStore } from '@nexgile/db'
 import { IDEMPOTENCY_CLEANUP_EVERY_SECONDS, PostgresIdempotencyStore } from '../http/middleware/idempotency.ts'
+import { registerAuditJobs } from '../audit/jobs.ts'
 import { cleanupIdentity } from '../modules/identity/store.ts'
+import type { MetricsRegistry } from '../observability/metrics.ts'
 import { registerOrgJobs } from '../modules/orgs/jobs.ts'
 import { defaultJobRegistry, type JobRegistry } from './registry.ts'
 
@@ -19,7 +22,14 @@ export const RETENTION_SWEEP_EVERY_SECONDS = 86_400
 export const RATE_LIMIT_CLEANUP_EVERY_SECONDS = 300
 export const IDENTITY_CLEANUP_EVERY_SECONDS = 86_400
 
-export function registerPlatformJobs(registry: JobRegistry = defaultJobRegistry): void {
+export interface PlatformJobOptions {
+  /** PLATFORM_AUDIT_RETENTION_DAYS (default 400). */
+  auditRetentionDays?: number
+  /** Where the jobs' metrics are counted (the service's registry). */
+  metrics?: MetricsRegistry
+}
+
+export function registerPlatformJobs(registry: JobRegistry = defaultJobRegistry, options: PlatformJobOptions = {}): void {
   if (!registry.has('retention.sweep')) {
     registry.register('retention.sweep', {
       samplePayload: {},
@@ -67,4 +77,5 @@ export function registerPlatformJobs(registry: JobRegistry = defaultJobRegistry)
     })
   }
   registerOrgJobs(registry)
+  registerAuditJobs(registry, { auditRetentionDays: options.auditRetentionDays ?? 400, metrics: options.metrics })
 }
