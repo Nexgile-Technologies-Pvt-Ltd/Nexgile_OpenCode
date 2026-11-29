@@ -436,6 +436,11 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
 // ---------------------------------------------------------------------------
 
 export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
+  // cloud workspace — the cloud runner's connected repositories (RUN-03)
+  RPC_CHANNELS.cloudWorkspace.GET_STATUS,
+  RPC_CHANNELS.cloudWorkspace.SYNC_REPOSITORIES,
+  RPC_CHANNELS.cloudWorkspace.STATUS_CHANGED,
+
   // server — server-level operations (no workspace context needed)
   RPC_CHANNELS.server.GET_WORKSPACES,
   RPC_CHANNELS.server.CREATE_WORKSPACE,

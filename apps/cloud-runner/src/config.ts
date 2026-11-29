@@ -6,10 +6,11 @@
  * Every problem names the variable, never its value, and the runner exits with code 78 (EX_CONFIG).
  * The variables, their defaults and their meaning are in README.md, "Runner contract".
  */
-import { accessSync, constants, statSync } from 'node:fs'
+import { accessSync, constants, existsSync, statSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { z } from 'zod'
 import { readEgressRules } from './egress-allow-list.ts'
+import { readGitHubHost, type DevGhSettings, type GitHubHost } from './github/host.ts'
 
 /** Exit code for a configuration the runner refuses (sysexits EX_CONFIG). */
 export const EXIT_CONFIG = 78
@@ -67,6 +68,19 @@ export interface RunnerConfig {
   bundledAssetsRoot: string
   /** Register the `test:*` handlers (development and test only). */
   testHandlers: boolean
+  /** RUN-03: `GITHUB_API_URL` and `GITHUB_WEB_URL`, checked (`github/host.ts`). */
+  github: GitHubHost
+  /** RUN-03, development and test only: OPS-01's fake GitHub HTTPS listener for `gh`. */
+  devGh: DevGhSettings
+  /**
+   * RUN-03: the Git credential socket (`NEXGILE_GIT_CREDENTIAL_SOCKET`); unset, the runner uses
+   * `/run/nexgile/git-credentials.sock` when that folder is writable, else `<HOME>/.nexgile/git-credentials.sock`.
+   */
+  gitCredentialSocket?: string
+  /** RUN-03: the folder of `git-credential-nexgile` and the `gh` wrapper (`/opt/nexgile/bin` in the image). */
+  gitHelpersDir: string
+  /** RUN-03: clone and fetch timeout (`NEXGILE_GIT_CLONE_TIMEOUT_MS`, default 10 minutes). */
+  cloneTimeoutMs: number
   /** Lines worth a warning at start (for example a folder outside the data folder in development). */
   warnings: string[]
 }
@@ -82,6 +96,10 @@ export class RunnerConfigError extends Error {
 export const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 
 const DEFAULT_CREDENTIAL_FILE = '/run/nexgile/runner-credential'
+/** The image's helper folder (infra/Dockerfile.runner); a checkout uses infra/runner/bin. */
+const IMAGE_GIT_HELPERS_DIR = '/opt/nexgile/bin'
+/** A Unix socket path must fit `sun_path` (108 bytes on Linux, 104 on macOS). */
+const MAX_SOCKET_PATH_BYTES = 100
 const MIN_DEV_TOKEN_LENGTH = 32
 
 const uuid = z.uuid()
@@ -234,6 +252,14 @@ export function readRunnerConfig(env: Env): RunnerConfig {
   // an entry naming host.docker.internal outside development stops the runner as it stops the gateway.
   if (environment) problems.push(...readEgressRules({ NEXGILE_ENV: environment, NEXGILE_EGRESS_ALLOWED_DOMAINS: env.NEXGILE_EGRESS_ALLOWED_DOMAINS }, 'runner').problems)
 
+  // RUN-03: the GitHub host, the credential socket and the Git helpers.
+  const { github, devGh } = readGitHubHost(get, environment, problems)
+  const gitCredentialSocket = path('NEXGILE_GIT_CREDENTIAL_SOCKET', undefined)
+  if (gitCredentialSocket && Buffer.byteLength(gitCredentialSocket) > MAX_SOCKET_PATH_BYTES) problems.push(`NEXGILE_GIT_CREDENTIAL_SOCKET must be at most ${MAX_SOCKET_PATH_BYTES} bytes long (a Unix socket path)`)
+  const defaultHelpers = existsSync(join(IMAGE_GIT_HELPERS_DIR, 'git-credential-nexgile')) ? IMAGE_GIT_HELPERS_DIR : join(REPO_ROOT, 'infra', 'runner', 'bin')
+  const gitHelpersDir = path('NEXGILE_GIT_HELPERS_DIR', defaultHelpers) ?? defaultHelpers
+  const cloneTimeoutMs = int('NEXGILE_GIT_CLONE_TIMEOUT_MS', 600_000, 1_000, 3_600_000)
+
   if (problems.length > 0) throw new RunnerConfigError(problems)
 
   return {
@@ -263,6 +289,11 @@ export function readRunnerConfig(env: Env): RunnerConfig {
     maxClients,
     bundledAssetsRoot,
     testHandlers,
+    github,
+    devGh,
+    ...(gitCredentialSocket ? { gitCredentialSocket } : {}),
+    gitHelpersDir,
+    cloneTimeoutMs,
     warnings,
   }
 

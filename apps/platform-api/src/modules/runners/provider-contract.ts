@@ -86,6 +86,20 @@ export function runProviderContract(name: string, make: () => Promise<ContractHa
     created.push({ ref: providerRef, volume: volumeRef })
     await h.provider.start(providerRef)
     await until(async () => (await h.provider.status(providerRef)).phase === 'running', h.runningWithinMs ?? 30_000, 'the runner reports running')
+    // Running as a process is not serving yet: wait for its health check, as the reconciler does before `running`, so a
+    // stop that follows reaches a runner that handles SIGTERM (a process that has not set its handlers yet, PID 1 in
+    // a container, ignores it and is killed after the grace time).
+    const healthUrl = (await h.provider.status(providerRef)).endpoint?.healthUrl
+    if (healthUrl) {
+      await until(
+        async () =>
+          fetch(healthUrl, { signal: AbortSignal.timeout(2000) })
+            .then((r) => r.status === 200)
+            .catch(() => false),
+        h.runningWithinMs ?? 30_000,
+        'the runner answers its health check',
+      )
+    }
     return { spec, providerRef, volumeRef }
   }
 

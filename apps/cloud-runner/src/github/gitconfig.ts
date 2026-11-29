@@ -1,0 +1,79 @@
+/**
+ * The runner's `~/.gitconfig` (RUN-03 steps 4 and 8), written at each start and whenever the commit identity
+ * changes: what depends on the GitHub host, and the commit identity. The image's `/etc/gitconfig`
+ * (`infra/runner/gitconfig`) holds the part that does not, and names no host.
+ *
+ * - `[credential]` and `[credential "<GITHUB_WEB_URL>"]`: an empty `helper` (clears any other helper), then
+ *   `git-credential-nexgile`, with `useHttpPath` so the helper sees which repository Git asks for.
+ * - `[url "<GITHUB_WEB_URL>/"] insteadOf = git@<host>:` and `ssh://git@<host>/`, so SSH remotes use HTTPS.
+ * - Transport rules: `protocol.allow = never`, `protocol.https.allow = always`, and `protocol.http.allow = always`
+ *   only in development and test (the plain-HTTP fake GitHub), so a `.gitmodules` or remote that uses `ext::`,
+ *   `file://`, `ssh://` or `git://` cannot make the runner's Git run a command or read a local folder.
+ * - `[user]`: the App's bot (PLT-05's `botIdentity()`, from the token answer).
+ *
+ * The file starts with a marker line. A `.gitconfig` without it (a person's own HOME in dev mode) is never
+ * overwritten: the runner then logs `github.git_home_config` `skipped` and its own Git commands still pass the
+ * credential and transport settings on the command line.
+ */
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { logEvent } from '../log.ts'
+import type { GitHubHost } from './host.ts'
+
+export const GITCONFIG_MARKER = '# Written by the Nexgile cloud runner at each start (RUN-03). Your own settings go in ~/.config/git/config.'
+
+export interface GitConfigOptions {
+  homeDir: string
+  host: GitHubHost
+  helpersDir: string
+  allowHttp: boolean
+  identity?: { name: string; email: string } | null
+}
+
+/** The file's text. Values are quoted for Git's config syntax. */
+export function renderGitConfig(opts: GitConfigOptions): string {
+  const helper = join(opts.helpersDir, 'git-credential-nexgile')
+  const web = opts.host.webBase
+  const q = (value: string) => `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+  const lines = [
+    GITCONFIG_MARKER,
+    '[credential]',
+    '\thelper =',
+    `\thelper = ${q(helper)}`,
+    '\tuseHttpPath = true',
+    `[credential ${q(web)}]`,
+    '\thelper =',
+    `\thelper = ${q(helper)}`,
+    '\tuseHttpPath = true',
+    `[url ${q(`${web}/`)}]`,
+    `\tinsteadOf = ${q(`git@${opts.host.hostname}:`)}`,
+    `\tinsteadOf = ${q(`ssh://git@${opts.host.hostname}/`)}`,
+    '[protocol]',
+    '\tallow = never',
+    '[protocol "https"]',
+    '\tallow = always',
+    ...(opts.allowHttp ? ['[protocol "http"]', '\tallow = always'] : []),
+    ...(opts.identity ? ['[user]', `\tname = ${q(opts.identity.name)}`, `\temail = ${q(opts.identity.email)}`] : []),
+    '',
+  ]
+  return lines.join('\n')
+}
+
+/** Writes `<home>/.gitconfig`; `skipped` when a file the runner did not write is there. */
+export function writeRunnerGitConfig(opts: GitConfigOptions): 'written' | 'unchanged' | 'skipped' {
+  const file = join(opts.homeDir, '.gitconfig')
+  const text = renderGitConfig(opts)
+  if (existsSync(file)) {
+    const current = readFileSync(file, 'utf8')
+    if (!current.startsWith(GITCONFIG_MARKER)) {
+      logEvent('github.git_home_config', { result: 'skipped', reason: 'not_written_by_runner' }, 'warn')
+      return 'skipped'
+    }
+    if (current === text) return 'unchanged'
+  }
+  const tmp = `${file}.tmp-${process.pid}`
+  writeFileSync(tmp, text, { mode: 0o644 })
+  renameSync(tmp, file)
+  logEvent('github.git_home_config', { result: 'written', host: opts.host.host, identity: opts.identity ? opts.identity.name : null })
+  return 'written'
+}

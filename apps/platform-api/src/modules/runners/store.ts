@@ -8,6 +8,7 @@
 import type { Db, OrgTx, Tx } from '@nexgile/db'
 import type { OrgRole, ResourceClassName, WorkspaceAccessLevel, WorkspaceDesiredState, WorkspaceKind, WorkspaceState } from '@nexgile/platform-client'
 import { encodeCursor, type Cursor } from '../orgs/store.ts'
+import { effectiveRole } from './access.ts'
 import { assertTransition } from './lifecycle.ts'
 
 export interface WorkspaceRow {
@@ -377,24 +378,40 @@ export async function stopInstance(tx: OrgTx, id: string, reason: string, at: Da
 
 export interface WorkspaceView extends WorkspaceRow {
   ownerDisplayName: string | null
+  /** The owner left the organisation (the workspace waits for an admin's transfer). */
+  ownerLeft: boolean
+  /** The caller is an organisation owner or admin (`workspace.manage`), whatever their workspace role. */
+  orgAdmin: boolean
   repositories: Array<{ id: string; fullName: string; removed: boolean }>
   myAccess: WorkspaceAccessLevel | null
 }
 
 const ADMIN_ROLES: readonly OrgRole[] = ['owner', 'admin']
 
-/** The caller's access to a workspace: their workspace role, else `manage` for an organisation owner or admin. */
+/**
+ * The caller's access to a workspace: their workspace role (an `editor` who is an organisation `viewer` counts as
+ * `viewer`, access.ts), else `manage` for an organisation owner or admin.
+ */
 export function accessLevel(role: 'owner' | 'editor' | 'viewer' | null, orgRole: OrgRole): WorkspaceAccessLevel | null {
-  if (role) return role
+  const own = effectiveRole(role, orgRole)
+  if (own) return own
   return ADMIN_ROLES.includes(orgRole) ? 'manage' : null
 }
 
-type RawView = RawWorkspace & { owner_display_name: string | null; repositories: Array<{ id: string; full_name: string; removed: boolean }> | null; my_role: 'owner' | 'editor' | 'viewer' | null; us: string }
+type RawView = RawWorkspace & {
+  owner_display_name: string | null
+  owner_member: boolean
+  repositories: Array<{ id: string; full_name: string; removed: boolean }> | null
+  my_role: 'owner' | 'editor' | 'viewer' | null
+  us: string
+}
 
 function viewOf(r: RawView, orgRole: OrgRole): WorkspaceView {
   return {
     ...workspaceOf(r),
     ownerDisplayName: r.owner_display_name,
+    ownerLeft: !r.owner_member,
+    orgAdmin: ADMIN_ROLES.includes(orgRole),
     repositories: (r.repositories ?? []).map((x) => ({ id: x.id, fullName: x.full_name, removed: x.removed })),
     myAccess: r.kind === 'specs_agent' ? (ADMIN_ROLES.includes(orgRole) ? 'manage' : null) : accessLevel(r.my_role, orgRole),
   }
@@ -404,6 +421,7 @@ function viewOf(r: RawView, orgRole: OrgRole): WorkspaceView {
 export async function workspaceView(tx: OrgTx, workspaceId: string, viewerId: string, orgRole: OrgRole): Promise<WorkspaceView | null> {
   const rows = await tx.named('runners.workspace_view')<RawView>`
     select w.*, u.display_name as owner_display_name, '0' as us,
+      exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.owner_user_id) as owner_member,
       (select json_agg(json_build_object('id', r.id, 'full_name', r.full_name, 'removed', r.removed_at is not null) order by wr.position)
          from workspace_repositories wr join repositories r on r.id = wr.repository_id where wr.workspace_id = w.id) as repositories,
       (select a.role from workspace_access a where a.workspace_id = w.id and a.user_id = ${viewerId}) as my_role
@@ -424,6 +442,7 @@ export async function listWorkspaceViews(
   const after = q.cursor
   const rows = await tx.named('runners.workspaces_list')<RawView>`
     select w.*, u.display_name as owner_display_name, (extract(epoch from w.created_at) * 1000000)::bigint::text as us,
+      exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.owner_user_id) as owner_member,
       (select json_agg(json_build_object('id', r.id, 'full_name', r.full_name, 'removed', r.removed_at is not null) order by wr.position)
          from workspace_repositories wr join repositories r on r.id = wr.repository_id where wr.workspace_id = w.id) as repositories,
       a.role as my_role

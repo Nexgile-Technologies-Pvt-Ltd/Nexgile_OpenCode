@@ -2,7 +2,8 @@
  * RUN-01 step 12: the fake platform itself, so every runner issue can trust it. Its JWKS, the tokens
  * it mints (checked against PLT-09's and PLT-15's claim schemas), its routes and what it records.
  * Each issue adds its routes' default answers here, parsed with the schemas of
- * `@nexgile/platform-client/internal` (RUN-04: register, refresh, protector-key, secrets, heartbeat).
+ * `@nexgile/platform-client/internal` (RUN-04: register, refresh, protector-key, secrets, heartbeat; RUN-03:
+ * workspace and git-credentials, with and without the fake GitHub).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { mkdtempSync, readFileSync, statSync } from 'node:fs'
@@ -14,7 +15,8 @@ import { readRunnerConfig } from '../config.ts'
 import { JwksCache } from '../jwks.ts'
 import { setLogWriters } from '../log.ts'
 import { PlatformCallClaims, PLATFORM_CALL_TOKEN_TYP, RUNNER_ACCESS_TOKEN_TYP, RunnerTokenClaims } from '../token-claims.ts'
-import { ProtectorKeyResponse, RunnerHeartbeat, RunnerHeartbeatResponse, RunnerRefreshRequest, RunnerRefreshResponse, RunnerRegisterRequest, RunnerRegisterResponse, WorkspaceSecretsResponse } from '@nexgile/platform-client/internal'
+import { GitCredentialsRequest, GitCredentialsResponse, ProtectorKeyResponse, RunnerHeartbeat, RunnerHeartbeatResponse, RunnerRefreshRequest, RunnerRefreshResponse, RunnerRegisterRequest, RunnerRegisterResponse, WorkspaceInfo, WorkspaceSecretsResponse } from '@nexgile/platform-client/internal'
+import { startFakeGitHub } from '../../../../infra/dev/fake-github/server.ts'
 import { clientTokenClaims, generateSigningKey, signToken, JWKS_PATH, startFakePlatform, TEST_DATA_KEY, type FakePlatform } from './helpers/fake-platform.ts'
 
 let platform: FakePlatform
@@ -96,8 +98,8 @@ describe('fake platform', () => {
   })
 
   it('answers 404 not_faked for runner routes it has no answer for, and 404 not_found elsewhere', async () => {
-    // RUN-03's route has no default answer yet
-    const runner = await fetch(`${platform.url}/internal/v1/runner/git-credentials`, { method: 'POST', body: '{}' })
+    // A runner route no issue has given a default answer
+    const runner = await fetch(`${platform.url}/internal/v1/runner/not-a-route`, { method: 'POST', body: '{}' })
     expect(runner.status).toBe(404)
     expect(await runner.json()).toEqual({ error: 'not_faked' })
     const other = await fetch(`${platform.url}/api/v1/me`)
@@ -185,6 +187,64 @@ describe("fake platform: RUN-04's default answers, in PLT-15's shapes", () => {
       for (const secret of [p.bootstrapToken, reg.sessionToken, refreshed.sessionToken, TEST_DATA_KEY.key]) expect(recorded).not.toContain(secret)
     } finally {
       await p.stop()
+    }
+  })
+
+  it('RUN-03 without a fake GitHub: GET workspace lists no repository, git-credentials answers no credential', async () => {
+    const p = await startFakePlatform()
+    try {
+      const reg = RunnerRegisterResponse.parse(await (await call(p, 'POST', 'register', p.bootstrapToken, { runnerVersion: '1', protocolVersion: 1 })).json())
+      expect((await call(p, 'GET', 'workspace', p.bootstrapToken)).status).toBe(401)
+      expect((await call(p, 'POST', 'git-credentials', p.bootstrapToken, {})).status).toBe(401)
+      const info = WorkspaceInfo.parse(await (await call(p, 'GET', 'workspace', reg.sessionToken)).json())
+      expect(info).toMatchObject({ id: p.workspaceId, orgId: p.orgId, repositories: [], repositoriesVersion: '1' })
+      expect(GitCredentialsResponse.parse(await (await call(p, 'POST', 'git-credentials', reg.sessionToken, GitCredentialsRequest.parse({}))).json())).toEqual({ credentials: [] })
+    } finally {
+      await p.stop()
+    }
+  })
+
+  it('RUN-03 with the fake GitHub: register and GET workspace list the repositories, git-credentials mints a real installation token', async () => {
+    const gh = await startFakeGitHub({ port: 0 })
+    let seen: Array<{ token: string; expiresAt: number }> = []
+    const p = await startFakePlatform({
+      github: { apiUrl: gh.apiUrl, webUrl: gh.webUrl, appId: gh.appId, appSlug: gh.appSlug, privateKeyPem: gh.privateKeyPem, installationId: 1001, repositories: ['acme-dev/hello-world'], mountRoot: '/data/workspace', tokenTtlSeconds: 360, onToken: (token, expiresAt) => seen.push({ token, expiresAt }) },
+    })
+    try {
+      const reg = RunnerRegisterResponse.parse(await (await call(p, 'POST', 'register', p.bootstrapToken, { runnerVersion: '1', protocolVersion: 1 })).json())
+      expect(reg.workspace.repositories).toEqual([{ id: 'repo-acme-dev-hello-world', fullName: 'acme-dev/hello-world', cloneUrl: `${gh.webUrl}/acme-dev/hello-world.git`, defaultBranch: 'main', mountPath: '/data/workspace/acme-dev/hello-world' }])
+      const answer = GitCredentialsResponse.parse(await (await call(p, 'POST', 'git-credentials', reg.sessionToken, {})).json())
+      expect(answer.credentials).toHaveLength(1)
+      const credential = answer.credentials[0]!
+      expect(credential).toMatchObject({ provider: 'github', host: new URL(gh.webUrl).host, apiUrl: gh.apiUrl, username: 'x-access-token', repositories: ['acme-dev/hello-world'], botLogin: 'nexgile-dev[bot]', commitIdentity: { name: 'nexgile-dev[bot]', email: '100001001+nexgile-dev[bot]@users.noreply.github.com' } })
+      expect(credential.token).toMatch(/^ghs_/)
+      // At most tokenTtlSeconds away, and the same token the fake GitHub knows
+      const left = Date.parse(credential.expiresAt) - Date.now()
+      expect(left).toBeGreaterThan(355_000)
+      expect(left).toBeLessThanOrEqual(360_000)
+      expect(seen.map(s => s.token)).toEqual([credential.token])
+      expect(p.gitTokens().map(t => t.token)).toEqual([credential.token])
+      expect(gh.state.installationToken(credential.token)).toBeTruthy()
+      expect(JSON.stringify(p.requests)).not.toContain(credential.token)
+
+      // A new list raises repositoriesVersion, which GET workspace and the heartbeat answer carry
+      p.setRepositories(['acme-dev/hello-world', 'acme-dev/specs-demo'])
+      const info = WorkspaceInfo.parse(await (await call(p, 'GET', 'workspace', reg.sessionToken)).json())
+      expect(info.repositories.map(r => r.fullName)).toEqual(['acme-dev/hello-world', 'acme-dev/specs-demo'])
+      expect(info.repositoriesVersion).toBe('2')
+      expect(RunnerHeartbeatResponse.parse(await (await call(p, 'POST', 'heartbeat', reg.sessionToken, heartbeat)).json()).repositoriesVersion).toBe('2')
+      // One repository by id; an id outside the workspace is refused
+      const one = GitCredentialsResponse.parse(await (await call(p, 'POST', 'git-credentials', reg.sessionToken, { repositoryIds: [info.repositories[1]!.id] })).json())
+      expect(one.credentials[0]!.repositories).toEqual(['acme-dev/specs-demo'])
+      expect((await call(p, 'POST', 'git-credentials', reg.sessionToken, { repositoryIds: ['repo-elsewhere'] })).status).toBe(403)
+      // The fake GitHub is down: 502
+      const undo = gh.fault({ method: 'POST', path: /access_tokens$/, status: 500, body: { message: 'boom' } })
+      expect((await call(p, 'POST', 'git-credentials', reg.sessionToken, {})).status).toBe(502)
+      undo()
+    } finally {
+      await p.stop()
+      await gh.stop()
+      seen = []
     }
   })
 

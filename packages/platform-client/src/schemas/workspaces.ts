@@ -10,6 +10,10 @@
  * POST   /api/v1/orgs/:orgId/workspaces/:workspaceId/stop       workspaces.stop         the owner, editors or workspace.manage
  * DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId            workspaces.delete       the owner or workspace.manage
  * GET    /api/v1/orgs/:orgId/workspaces/:workspaceId/events     workspaces.events.list  workspace.connect or workspace.manage
+ * GET    /api/v1/orgs/:orgId/workspaces/:workspaceId/access     workspaces.access.list  workspace.connect or workspace.manage
+ * PUT    /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId  workspaces.access.set     the owner
+ * DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId  workspaces.access.remove  the owner
+ * POST   /api/v1/orgs/:orgId/workspaces/:workspaceId/transfer   workspaces.transfer     workspace.manage, once the owner left
  *
  * The API only says what a workspace should be (`desiredState`); the platform moves `state` towards it in the
  * background, so a create, start, stop or delete answers at once and a client reads the workspace again (or connects
@@ -81,6 +85,7 @@ export const WorkspaceName = z
 export const IdleStopMinutes = z.number().int().min(IDLE_STOP_MINUTES_MIN).max(IDLE_STOP_MINUTES_MAX)
 
 export const WorkspaceParams = z.strictObject({ orgId: Id, workspaceId: Id })
+export const WorkspaceAccessParams = z.strictObject({ orgId: Id, workspaceId: Id, userId: Id })
 export const WorkspacesParams = z.strictObject({ orgId: Id })
 
 export const WorkspaceRepository = z.strictObject({
@@ -103,7 +108,12 @@ export const Workspace = z.strictObject({
   resourceClass: z.enum(RESOURCE_CLASS_NAMES),
   idleStopMinutes: z.number().int(),
   timeZone: z.string().max(TIME_ZONE_MAX),
-  owner: z.strictObject({ userId: Id, displayName: z.string().max(200).nullable() }),
+  owner: z.strictObject({
+    userId: Id,
+    displayName: z.string().max(200).nullable(),
+    /** The owner left the organisation: the workspace is stopped until an admin transfers it (`workspaces.transfer`). */
+    left: z.boolean(),
+  }),
   repositories: z.array(WorkspaceRepository).max(WORKSPACE_REPOSITORIES_MAX),
   lastActiveAt: Timestamp.nullable(),
   createdAt: Timestamp,
@@ -163,8 +173,44 @@ export const WorkspaceEvent = z.strictObject({
 
 export const WorkspaceEventsPage = Page(WorkspaceEvent)
 
+/** The roles the owner gives (D11): `editor` works in the sessions with the owner's AI connections; `viewer` reads. */
+export const WORKSPACE_MEMBER_ROLES = ['editor', 'viewer'] as const
+export type WorkspaceMemberRole = (typeof WORKSPACE_MEMBER_ROLES)[number]
+export const WORKSPACE_ROLES = ['owner', ...WORKSPACE_MEMBER_ROLES] as const
+export type WorkspaceRole = (typeof WORKSPACE_ROLES)[number]
+
+/** People on a workspace's access list at most (the owner included). */
+export const WORKSPACE_ACCESS_MAX = 1000
+
+export const WorkspaceAccessEntry = z.strictObject({
+  userId: Id,
+  displayName: z.string().max(200).nullable(),
+  /**
+   * The role that applies: an `editor` whose organisation role is `viewer` is shown (and connects) as `viewer`.
+   */
+  role: z.enum(WORKSPACE_ROLES),
+  /** Who added them (the owner, or the creator for the owner's own row); null when unknown. */
+  addedBy: Id.nullable(),
+  createdAt: Timestamp,
+})
+
+export const WorkspaceAccessList = z.strictObject({ items: z.array(WorkspaceAccessEntry).max(WORKSPACE_ACCESS_MAX) })
+
+export const SetWorkspaceAccessBody = z.strictObject({
+  /** An organisation member whose role is `viewer` can only be a workspace `viewer` (403 otherwise). */
+  role: z.enum(WORKSPACE_MEMBER_ROLES),
+})
+
+export const WorkspaceAccessAnswer = z.strictObject({ access: WorkspaceAccessEntry })
+
+export const TransferWorkspaceBody = z.strictObject({
+  /** A member whose organisation role is owner, admin or editor. */
+  toUserId: Id,
+})
+
 export type Workspace = z.infer<typeof Workspace>
 export type WorkspaceEvent = z.infer<typeof WorkspaceEvent>
+export type WorkspaceAccessEntry = z.infer<typeof WorkspaceAccessEntry>
 
 export const WORKSPACE_ROUTES = {
   'workspaces.create': defineRoute({
@@ -244,6 +290,45 @@ export const WORKSPACE_ROUTES = {
     params: WorkspaceParams,
     query: PageQuery,
     response: WorkspaceEventsPage,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'workspaces.access.list': defineRoute({
+    id: 'workspaces.access.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/workspaces/:workspaceId/access',
+    params: WorkspaceParams,
+    response: WorkspaceAccessList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'workspaces.access.set': defineRoute({
+    id: 'workspaces.access.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId',
+    params: WorkspaceAccessParams,
+    body: SetWorkspaceAccessBody,
+    response: WorkspaceAccessAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'workspaces.access.remove': defineRoute({
+    id: 'workspaces.access.remove',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId',
+    params: WorkspaceAccessParams,
+    response: z.undefined(),
+    status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'workspaces.transfer': defineRoute({
+    id: 'workspaces.transfer',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/workspaces/:workspaceId/transfer',
+    params: WorkspaceParams,
+    body: TransferWorkspaceBody,
+    response: WorkspaceAnswer,
     auth: 'session',
     scope: 'org',
   }),

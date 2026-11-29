@@ -188,10 +188,15 @@ rule once at startup:
 ```ts
 import { registerActivityVisibility } from './audit/activity.ts'
 
-// PLT-07: the members of a workspace see its activity.
-registerActivityVisibility('workspace', (sql, userId) =>
-  sql`exists (select 1 from workspace_access w where w.workspace_id = a.workspace_id and w.user_id = ${userId}::uuid)`)
+// PLT-07 (apps/platform-api/src/modules/runners/access.ts): the people on a workspace's access list see its rows.
+registerActivityVisibility('workspace', (sql, userId) => sql`exists (
+  select 1 from workspace_access wa join workspaces w on w.id = wa.workspace_id
+  where wa.user_id::text = ${userId} and w.kind = 'interactive' and w.state <> 'deleted'
+    and (wa.workspace_id = a.workspace_id or wa.workspace_id::text = a.object_id))`)
 ```
+
+So a workspace's owner, editors and viewers (everyone with `workspace.connect`) see its rows; organisation admins who
+were not added see none, and nobody sees the rows of a `specs_agent` workspace.
 
 A rule returns an `exists (…)` condition over the row alias `a`, written with `tx.fragment` (packages/db), so the
 person's id is a bound parameter and no SQL is built from text. The rules are part of the list query, never applied

@@ -185,6 +185,12 @@ function printed(llm: FakeLlmServer, tag: string): string[] {
 }
 
 /** A Bash command that prints the variable base64-encoded between `<tag>:` and `:END`. */
+/**
+ * The sessions here work in their own session folder: since RUN-03 a new session starts in the checkouts folder
+ * (`NEXGILE_WORKSPACE_ROOT`), which is not trusted until RUN-05, so its commands would ask first.
+ */
+const FAKE_SESSION = { permissionMode: 'allow-all', llmConnection: 'fake-llm', workingDirectory: 'none' } as const
+
 const printVar = (tag: string, name: string) => `printf '${tag}:%s:END\\n' "$(printf %s "$${name}" | base64 | tr -d '\\n')"`
 
 describe.skipIf(!platformModeRunnable)('the credential store and the workspace secrets on a running runner (RUN-04)', () => {
@@ -258,7 +264,7 @@ describe.skipIf(!platformModeRunnable)('the credential store and the workspace s
     if (isRoot()) expect(readFileSync(`/proc/${runner!.proc.pid}/environ`, 'latin1')).not.toContain('DEPLOY_TOKEN')
 
     // Session A runs a 6 s command; the secrets change to version 2 while it runs
-    const a = await conn.invoke<{ id: string }>('sessions:create', wsId, { permissionMode: 'allow-all', llmConnection: 'fake-llm' })
+    const a = await conn.invoke<{ id: string }>('sessions:create', wsId, FAKE_SESSION)
     const from = conn.events.length
     await conn.invoke('sessions:sendMessage', a.id, 'RUN04_LONG please')
     const called = performance.now() + 60_000
@@ -285,7 +291,7 @@ describe.skipIf(!platformModeRunnable)('the credential store and the workspace s
 
     // After version 2: the same session's next command, and a new session's, have OTHER and no DEPLOY_TOKEN
     await runTurn(conn, a.id, 'RUN04_NOW in A')
-    const b = await conn.invoke<{ id: string }>('sessions:create', wsId, { permissionMode: 'allow-all', llmConnection: 'fake-llm' })
+    const b = await conn.invoke<{ id: string }>('sessions:create', wsId, FAKE_SESSION)
     await runTurn(conn, b.id, 'RUN04_NOW in B')
     expect(printed(llm, 'NOW')).toEqual([''])
     expect(printed(llm, 'OTHER')).toEqual(['other-value'])
@@ -310,7 +316,7 @@ describe.skipIf(!platformModeRunnable)('the credential store and the workspace s
     const { conn, wsId } = await connect(platform, runner)
     const slugs = (await conn.invoke<Array<{ slug: string }>>('LLM_Connection:list')).map(c => c.slug)
     expect(slugs).toEqual(expect.arrayContaining(['anthropic-run04', 'fake-llm']))
-    const s = await conn.invoke<{ id: string }>('sessions:create', wsId, { permissionMode: 'allow-all', llmConnection: 'fake-llm' })
+    const s = await conn.invoke<{ id: string }>('sessions:create', wsId, FAKE_SESSION)
     await runTurn(conn, s.id, 'hello after the restart')
     const after = llm.requests.slice(before).filter(r => r.url.endsWith('/chat/completions'))
     expect(after.length).toBeGreaterThan(0)

@@ -3,17 +3,26 @@
  * update, start, stop, delete, events), inputs, roles, limits, idempotency, audit, and the reconciler: transitions,
  * crash restarts, crash loops, provider errors with backoff, a stop that never returns, adoption after a crash, two
  * reconcilers on one workspace, deletion with the volume kept for the retention time, and `ensureRunning`.
+ * M3: the access list (D11) through the routes and `authorize()`'s `workspace` resolver, the `workspace_access`
+ * notifications, members who leave, transfers, the hooks of PLT-04 and PLT-05, and project agent workspaces.
  *
  * The reconciler is driven by the test (`reconcileOne` with the world's fake clock), so every transition happens at a
  * time the test chose. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { createAuditSink } from '../src/audit/sink.ts'
+import { decide } from '../src/authz/authorize.ts'
 import { testConfig, type PlatformConfig } from '../src/config.ts'
+import type { Principal } from '../src/http/context.ts'
+import { runRepositoriesRemovedHooks } from '../src/modules/git/hooks.ts'
+import { orgDeletedHooks } from '../src/modules/orgs/hooks.ts'
+import { WORKSPACE_ACCESS_CHANNEL, workspaceRoleFor } from '../src/modules/runners/access.ts'
+import { registerRunnerHooks } from '../src/modules/runners/hooks.ts'
 import { createRunnerServices, WorkspaceUnavailableError, type RunnerServices } from '../src/modules/runners/index.ts'
 import { deleteWorkspaceVolume } from '../src/modules/runners/jobs.ts'
 import { FakeRunnerProvider } from '../src/modules/runners/providers/fake.ts'
 import { VOLUME_DELETE_JOB } from '../src/modules/runners/reconciler.ts'
+import { getWorkspace } from '../src/modules/runners/store.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
 import { createHttpMetrics } from '../src/observability/metrics.ts'
 import { addMember, createOrg, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
@@ -638,5 +647,397 @@ describe('ensureRunning', () => {
     expect(answer.runnerInstanceId).toBe((await instances(ws.id)).at(-1)?.id)
     expect((await events(ws.id)).some((e) => e.to_state === 'starting' && e.reason === 'connect')).toBe(true)
     await expect(driven.ensureRunning(A(), Bun.randomUUIDv7(), 'connect')).rejects.toMatchObject({ reason: 'not_found' })
+  })
+})
+
+// ---- M3: access (D11), transfer, project agent workspaces, hooks ----
+
+const accessPath = (orgId: string, id: string, userId?: string) => wsPath(orgId, id, `/access${userId ? `/${userId}` : ''}`)
+const userPrincipal = (userId: string): Principal => ({ kind: 'user', userId, sessionId: 'test-session' })
+
+/** The decision of `authorize()` on a workspace for `userId`, through the registered `workspace` resolver. */
+async function decideOn(orgId: string, workspaceId: string, userId: string, action: 'workspace.connect' | 'workspace.secret.manage' | 'workspace.manage') {
+  return w.t.db.withOrg(orgId, (tx) => decide(tx, userPrincipal(userId), action, { orgId, resource: { type: 'workspace', id: workspaceId, orgId } }), { userId })
+}
+
+async function roleFor(orgId: string, workspaceId: string, userId: string) {
+  return w.t.db.withOrg(orgId, (tx) => workspaceRoleFor(tx, workspaceId, userId), { userId })
+}
+
+/** A new member of A with `role`, signed in. */
+async function newMember(role: 'admin' | 'editor' | 'viewer', name: string = role): Promise<Person> {
+  const p = await w.signIn(uniqueEmail(`m3-${name}`))
+  await addMember(w, A(), p, role)
+  return p
+}
+
+let removeHooks: (() => void) | null = null
+let notifications: Array<Record<string, unknown>> = []
+let unlisten: (() => Promise<void>) | null = null
+beforeAll(async () => {
+  removeHooks = registerRunnerHooks({ runners, auditSink: createAuditSink({ db: w.t.db, env: 'test' }), logger: captured.logger })
+  const l = await w.t.db.listen(WORKSPACE_ACCESS_CHANNEL, (payload) => notifications.push(JSON.parse(payload)))
+  unlisten = l.unlisten
+})
+afterAll(async () => {
+  removeHooks?.()
+  await unlisten?.()
+})
+
+/** The access notifications of `workspaceId` received so far (they arrive on commit, a moment later). */
+async function notified(workspaceId: string, count: number): Promise<Array<Record<string, unknown>>> {
+  for (let i = 0; i < 100; i++) {
+    const got = notifications.filter((x) => x.workspace_id === workspaceId)
+    if (got.length >= count) return got
+    await Bun.sleep(20)
+  }
+  return notifications.filter((x) => x.workspace_id === workspaceId)
+}
+
+describe('who may connect (D11)', () => {
+  test('the owner adds an editor and a viewer: both get workspace.connect with that role, the list shows all three, and each change is audited and notified', async () => {
+    const owner = ctx.members.A.owner
+    const editor = await newMember('editor')
+    const viewer = await newMember('editor', 'second')
+    const ws = await newWorkspace(owner)
+    const added = await app.call(owner, 'PUT', accessPath(A(), ws.id, editor.userId), { role: 'editor' })
+    expect(added.status).toBe(200)
+    expect(added.body.access).toMatchObject({ userId: editor.userId, role: 'editor', addedBy: owner.userId })
+    expect((await app.call(owner, 'PUT', accessPath(A(), ws.id, viewer.userId), { role: 'viewer' })).status).toBe(200)
+
+    const list = await app.call(editor, 'GET', accessPath(A(), ws.id))
+    expect(list.status).toBe(200)
+    expect(list.headers.get('cache-control')).toBe('no-store')
+    expect(list.body.items.map((i: { userId: string; role: string }) => [i.userId, i.role])).toEqual([
+      [owner.userId, 'owner'],
+      [editor.userId, 'editor'],
+      [viewer.userId, 'viewer'],
+    ])
+    expect((await app.call(viewer, 'GET', accessPath(A(), ws.id))).status).toBe(200)
+
+    // authorize(): connect for all three with their role (PLT-08's role claim), secrets for the owner only.
+    for (const [who, role] of [
+      [owner, 'owner'],
+      [editor, 'editor'],
+      [viewer, 'viewer'],
+    ] as const) {
+      expect(await decideOn(A(), ws.id, who.userId, 'workspace.connect')).toMatchObject({ allow: true })
+      expect(await roleFor(A(), ws.id, who.userId)).toBe(role)
+      expect((await app.call(who, 'GET', wsPath(A(), ws.id))).body.workspace.myAccess).toBe(role)
+    }
+    expect(await decideOn(A(), ws.id, owner.userId, 'workspace.secret.manage')).toMatchObject({ allow: true })
+    expect(await decideOn(A(), ws.id, editor.userId, 'workspace.secret.manage')).toEqual({ allow: false, reason: 'resource', status: 403 })
+    // An organisation admin who was not added manages it but may not connect.
+    const admin = ctx.members.A.admin
+    expect((await app.call(admin, 'GET', wsPath(A(), ws.id))).body.workspace.myAccess).toBe('manage')
+    expect(await decideOn(A(), ws.id, admin.userId, 'workspace.connect')).toEqual({ allow: false, reason: 'resource', status: 403 })
+    expect(await decideOn(A(), ws.id, admin.userId, 'workspace.manage')).toMatchObject({ allow: true, role: 'admin' })
+    expect(await roleFor(A(), ws.id, admin.userId)).toBeNull()
+    expect((await app.call(admin, 'GET', accessPath(A(), ws.id))).status).toBe(200)
+    // Unknown workspace: 404 from the resolver.
+    expect(await decideOn(A(), Bun.randomUUIDv7(), owner.userId, 'workspace.connect')).toEqual({ allow: false, reason: 'resource', status: 404 })
+
+    // The same role again changes nothing; viewer → editor records the previous role.
+    expect((await app.call(owner, 'PUT', accessPath(A(), ws.id, viewer.userId), { role: 'viewer' })).status).toBe(200)
+    const promoted = await app.call(owner, 'PUT', accessPath(A(), ws.id, viewer.userId), { role: 'editor' })
+    expect(promoted.body.access.role).toBe('editor')
+    const granted = await auditOf(A(), 'workspace.access_granted', ws.id)
+    expect(granted.map((r) => r.details)).toEqual([
+      { user_id: editor.userId, role: 'editor' },
+      { user_id: viewer.userId, role: 'viewer' },
+      { user_id: viewer.userId, role: 'editor', previous_role: 'viewer' },
+    ])
+    expect(granted.every((r) => r.actor_id === owner.userId && r.outcome === 'success')).toBe(true)
+
+    const removed = await app.call(owner, 'DELETE', accessPath(A(), ws.id, viewer.userId))
+    expect(removed.status).toBe(204)
+    expect((await auditOf(A(), 'workspace.access_revoked', ws.id)).map((r) => r.details)).toEqual([{ user_id: viewer.userId, role: 'editor', reason: 'removed_by_owner' }])
+    expect(await decideOn(A(), ws.id, viewer.userId, 'workspace.connect')).toEqual({ allow: false, reason: 'resource', status: 403 })
+    expect((await app.call(viewer, 'GET', wsPath(A(), ws.id))).status).toBe(403)
+
+    // One notification per change, on commit (PLT-08 closes that person's connections).
+    const got = await notified(ws.id, 4)
+    expect(got.map((x) => [x.user_id, x.role])).toEqual([
+      [editor.userId, 'editor'],
+      [viewer.userId, 'viewer'],
+      [viewer.userId, 'editor'],
+      [viewer.userId, null],
+    ])
+    expect(got.every((x) => x.org_id === A())).toBe(true)
+  })
+
+  test('refusals: an organisation viewer only as viewer (403), editors and admins cannot change the list (403), the owner row (409), non-members (404), bad bodies (400), signed out (401)', async () => {
+    const owner = ctx.members.A.owner
+    const ws = await newWorkspace(owner)
+    const orgViewer = await newMember('viewer')
+    const asEditor = await app.call(owner, 'PUT', accessPath(A(), ws.id, orgViewer.userId), { role: 'editor' })
+    expect([asEditor.status, asEditor.body.error.code, asEditor.body.error.details?.reason]).toEqual([403, 'forbidden', 'org_viewer'])
+    expect((await app.call(owner, 'PUT', accessPath(A(), ws.id, orgViewer.userId), { role: 'viewer' })).status).toBe(200)
+
+    const editor = await newMember('editor')
+    await app.call(owner, 'PUT', accessPath(A(), ws.id, editor.userId), { role: 'editor' })
+    const before = await auditOf(A(), 'workspace.access_granted', ws.id)
+    const byEditor = await app.call(editor, 'PUT', accessPath(A(), ws.id, orgViewer.userId), { role: 'viewer' })
+    expect([byEditor.status, byEditor.body.error.code]).toEqual([403, 'forbidden'])
+    expect((await app.call(editor, 'DELETE', accessPath(A(), ws.id, orgViewer.userId))).status).toBe(403)
+    expect((await app.call(ctx.members.A.admin, 'PUT', accessPath(A(), ws.id, orgViewer.userId), { role: 'viewer' })).status).toBe(403)
+    expect((await auditOf(A(), 'authz.denied')).filter((r) => r.actor_id === editor.userId && r.details.reason === 'not_workspace_owner').length).toBe(2)
+    expect(await auditOf(A(), 'workspace.access_granted', ws.id)).toEqual(before)
+
+    const self = await app.call(owner, 'PUT', accessPath(A(), ws.id, owner.userId), { role: 'viewer' })
+    expect([self.status, self.body.error.details?.reason]).toEqual([409, 'owner'])
+    expect((await app.call(owner, 'DELETE', accessPath(A(), ws.id, owner.userId))).status).toBe(409)
+    expect((await app.call(owner, 'PUT', accessPath(A(), ws.id, ctx.members.B.editor.userId), { role: 'viewer' })).status).toBe(404)
+    expect((await app.call(owner, 'PUT', accessPath(A(), ws.id, Bun.randomUUIDv7()), { role: 'viewer' })).status).toBe(404)
+    expect((await app.call(owner, 'DELETE', accessPath(A(), ws.id, ctx.members.A.admin.userId))).status).toBe(404)
+    for (const body of [{ role: 'owner' }, { role: 'manage' }, {}, { role: 'viewer', extra: 1 }]) {
+      const res = await app.call(owner, 'PUT', accessPath(A(), ws.id, editor.userId), body)
+      expect([JSON.stringify(body), res.status, res.body.error.code]).toEqual([JSON.stringify(body), 400, 'validation_failed'])
+    }
+    expect((await app.call(owner, 'PUT', `${wsPath(A(), ws.id)}/access/not-a-uuid`, { role: 'viewer' })).status).toBe(400)
+    for (const [method, path, body] of [
+      ['GET', accessPath(A(), ws.id)],
+      ['PUT', accessPath(A(), ws.id, editor.userId), { role: 'viewer' }],
+      ['DELETE', accessPath(A(), ws.id, editor.userId)],
+      ['POST', wsPath(A(), ws.id, '/transfer'), { toUserId: editor.userId }],
+    ] as const) {
+      expect([method, path, (await app.call(null, method, path, body)).status]).toEqual([method, path, 401])
+    }
+    // A deleted workspace's list cannot change.
+    await app.call(owner, 'DELETE', wsPath(A(), ws.id), { confirmName: ws.name })
+    const late = await app.call(owner, 'PUT', accessPath(A(), ws.id, orgViewer.userId), { role: 'viewer' })
+    expect([late.status, late.body.error.details?.reason]).toEqual([409, 'workspace_deleted'])
+    expect(await decideOn(A(), ws.id, editor.userId, 'workspace.connect')).toEqual({ allow: false, reason: 'resource', status: 403 })
+  })
+
+  test('an editor who becomes an organisation viewer counts as a viewer; an admin who was added as editor still manages', async () => {
+    const owner = ctx.members.A.owner
+    const ws = await newWorkspace(owner)
+    await settle(ws.id)
+    const editor = await newMember('editor')
+    await app.call(owner, 'PUT', accessPath(A(), ws.id, editor.userId), { role: 'editor' })
+    await w.t.admin`update memberships set role = 'viewer' where org_id = ${A()} and user_id = ${editor.userId}`
+    expect(await roleFor(A(), ws.id, editor.userId)).toBe('viewer')
+    expect((await app.call(editor, 'GET', wsPath(A(), ws.id))).body.workspace.myAccess).toBe('viewer')
+    expect((await app.call(owner, 'GET', accessPath(A(), ws.id))).body.items.find((i: { userId: string }) => i.userId === editor.userId)?.role).toBe('viewer')
+    expect((await app.call(editor, 'POST', wsPath(A(), ws.id, '/stop'))).status).toBe(403)
+    expect((await app.call(editor, 'POST', wsPath(A(), ws.id, '/start'))).status).toBe(200)
+
+    const admin = await newMember('admin')
+    await app.call(owner, 'PUT', accessPath(A(), ws.id, admin.userId), { role: 'viewer' })
+    expect((await app.call(admin, 'GET', wsPath(A(), ws.id))).body.workspace.myAccess).toBe('viewer')
+    expect((await app.call(admin, 'PATCH', wsPath(A(), ws.id), { idleStopMinutes: 90 })).status).toBe(200)
+    expect((await app.call(admin, 'POST', wsPath(A(), ws.id, '/stop'))).status).toBe(200)
+    expect((await app.call(admin, 'PUT', accessPath(A(), ws.id, editor.userId), { role: 'viewer' })).status).toBe(403)
+  })
+})
+
+describe('members who leave, and transfers', () => {
+  test("leaving removes a member's access; removing the owner stops the workspace until an admin transfers it to an editor", async () => {
+    const owner = await newMember('editor', 'leaving-owner')
+    const helper = await newMember('editor', 'helper')
+    const ws = await newWorkspace(owner)
+    const other = await newWorkspace(ctx.members.A.owner)
+    await settle(ws.id)
+    expect((await app.call(owner, 'PUT', accessPath(A(), ws.id, helper.userId), { role: 'editor' })).status).toBe(200)
+    expect((await app.call(ctx.members.A.owner, 'PUT', accessPath(A(), other.id, helper.userId), { role: 'viewer' })).status).toBe(200)
+
+    // The helper leaves: both rows go, audited and notified, in the same transaction as the membership.
+    expect((await app.call(helper, 'DELETE', `/api/v1/orgs/${A()}/members/${helper.userId}`)).status).toBe(204)
+    expect((await w.t.admin`select count(*)::int as n from workspace_access where user_id = ${helper.userId}`)[0].n).toBe(0)
+    const revoked = [...(await auditOf(A(), 'workspace.access_revoked', ws.id)), ...(await auditOf(A(), 'workspace.access_revoked', other.id))]
+    expect(revoked.map((r) => [r.target_id, r.details])).toEqual([
+      [ws.id, { user_id: helper.userId, role: 'editor', reason: 'left_organization' }],
+      [other.id, { user_id: helper.userId, role: 'viewer', reason: 'left_organization' }],
+    ])
+    expect(revoked.every((r) => r.actor_id === helper.userId)).toBe(true)
+    expect((await notified(ws.id, 2)).at(-1)).toMatchObject({ user_id: helper.userId, role: null })
+    expect((await row(ws.id)).desired_state).toBe('running')
+
+    // An admin removes the owner: the workspace is asked to stop (owner_left) with a reconcile queued.
+    const admin = ctx.members.A.admin
+    expect((await app.call(admin, 'DELETE', `/api/v1/orgs/${A()}/members/${owner.userId}`)).status).toBe(204)
+    const r = await row(ws.id)
+    expect([r.desired_state, r.desired_reason, r.owner_user_id]).toEqual(['stopped', 'owner_left', owner.userId])
+    expect((await auditOf(A(), 'workspace.stopped', ws.id)).at(-1)).toMatchObject({ actor_id: admin.userId, details: { reason: 'owner_left', from_state: 'running' } })
+    expect((await w.t.admin`select count(*)::int as n from jobs where kind = 'runner.reconcile' and payload->>'workspace_id' = ${ws.id}`)[0].n).toBeGreaterThanOrEqual(1)
+    expect((await w.t.admin`select count(*)::int as n from workspace_access where workspace_id = ${ws.id}`)[0].n).toBe(0)
+    await settle(ws.id)
+    expect([(await row(ws.id)).state, (await row(ws.id)).state_reason]).toEqual(['stopped', 'owner_left'])
+    const seen = await app.call(admin, 'GET', wsPath(A(), ws.id))
+    expect(seen.body.workspace.owner).toMatchObject({ userId: owner.userId, left: true })
+
+    // It does not start while nobody owns it.
+    const start = await app.call(admin, 'POST', wsPath(A(), ws.id, '/start'))
+    expect([start.status, start.body.error.details?.reason]).toEqual([409, 'owner_left'])
+    await expect(runners.ensureRunning(A(), ws.id, 'connect')).rejects.toMatchObject({ reason: 'owner_left' })
+
+    // Transfers: only while the owner is gone, only by admins, only to members who may own one.
+    const transfer = (who: Person, id: string, toUserId: string) => app.call(who, 'POST', wsPath(A(), id, '/transfer'), { toUserId })
+    const early = await transfer(admin, other.id, ctx.members.A.editor.userId)
+    expect([early.status, early.body.error.details?.reason]).toEqual([409, 'owner_is_member'])
+    expect((await transfer(ctx.members.A.editor, ws.id, ctx.members.A.editor.userId)).status).toBe(403)
+    const toViewer = await transfer(admin, ws.id, ctx.members.A.viewer.userId)
+    expect([toViewer.status, toViewer.body.error.details?.reason]).toEqual([403, 'org_viewer'])
+    expect((await transfer(admin, ws.id, owner.userId)).status).toBe(404)
+    expect((await transfer(admin, ws.id, ctx.members.B.owner.userId)).status).toBe(404)
+    const done = await transfer(admin, ws.id, ctx.members.A.editor.userId)
+    expect(done.status).toBe(200)
+    expect(done.body.workspace).toMatchObject({ owner: { userId: ctx.members.A.editor.userId, left: false }, myAccess: 'manage', desiredState: 'stopped' })
+    expect((await auditOf(A(), 'workspace.transferred', ws.id)).map((x) => [x.actor_id, x.details])).toEqual([[admin.userId, { from_user_id: owner.userId, to_user_id: ctx.members.A.editor.userId }]])
+    expect(((await w.t.admin`select user_id, role from workspace_access where workspace_id = ${ws.id}`) as Array<{ user_id: string; role: string }>).map((x) => [x.user_id, x.role])).toEqual([[ctx.members.A.editor.userId, 'owner']])
+    expect((await notified(ws.id, 1)).at(-1)).toMatchObject({ user_id: ctx.members.A.editor.userId, role: 'owner' })
+    // The new owner opens and starts it; a second transfer is refused (the owner is a member again).
+    expect((await app.call(ctx.members.A.editor, 'GET', wsPath(A(), ws.id))).body.workspace.myAccess).toBe('owner')
+    expect((await app.call(ctx.members.A.editor, 'POST', wsPath(A(), ws.id, '/start'))).status).toBe(200)
+    expect((await transfer(admin, ws.id, ctx.members.A.admin.userId)).status).toBe(409)
+  })
+
+  test('a transfer to an editor of the workspace makes their row the owner row', async () => {
+    const owner = await newMember('editor', 'owner-two')
+    const ws = await newWorkspace(owner)
+    const editor = await newMember('editor', 'heir')
+    await app.call(owner, 'PUT', accessPath(A(), ws.id, editor.userId), { role: 'editor' })
+    await app.call(ctx.members.A.owner, 'DELETE', `/api/v1/orgs/${A()}/members/${owner.userId}`)
+    expect((await app.call(ctx.members.A.owner, 'POST', wsPath(A(), ws.id, '/transfer'), { toUserId: editor.userId })).status).toBe(200)
+    const rows = (await w.t.admin`select user_id, role from workspace_access where workspace_id = ${ws.id}`) as Array<{ user_id: string; role: string }>
+    expect(rows.map((x) => [x.user_id, x.role])).toEqual([[editor.userId, 'owner']])
+    expect(await roleFor(A(), ws.id, editor.userId)).toBe('owner')
+  })
+})
+
+describe('hooks from other modules', () => {
+  test("after the organisation is deleted, every one of its workspaces is asked to be deleted, once", async () => {
+    const owner = await w.signIn(uniqueEmail('doomed-org'))
+    const org = await createOrg(w, owner, 'Doomed', `doomed-${Date.now().toString(36)}`)
+    const repos = await repositories(org.id)
+    const ids: string[] = []
+    for (const name of ['one', 'two']) ids.push((await create(owner, org.id, { name, repositoryIds: repos.ids })).body.workspace.id)
+    await settle(ids[0]!, org.id)
+    await w.t.admin`update organizations set deleted_at = ${new Date(w.clock.now)} where id = ${org.id}`
+    const hook = orgDeletedHooks().find(([name]) => name === 'runners.workspaces')?.[1]
+    expect(hook).toBeDefined()
+    const hookCtx = { db: w.t.db, log: captured.logger, now: () => new Date(w.clock.now) }
+    await hook!(org.id, hookCtx)
+    for (const id of ids) expect([(await row(id)).desired_state, (await row(id)).desired_reason]).toEqual(['deleted', 'org_deleted'])
+    expect((await auditOf(org.id, 'workspace.deleted')).map((r) => [r.target_id, r.actor_type, r.actor_id])).toEqual(ids.sort().map((id) => [id, 'system', 'org.on_deleted']))
+    // Safe to run again (the job retries): nothing more is written.
+    await hook!(org.id, hookCtx)
+    expect(await auditOf(org.id, 'workspace.deleted')).toHaveLength(2)
+    for (const id of ids) await settle(id, org.id)
+    for (const id of ids) expect((await row(id)).state).toBe('deleted')
+  })
+
+  test('repositories removed: running workspaces that use them stop with repository_removed, once; the others keep running', async () => {
+    const repos = await repositories(A(), 2)
+    const using = await newWorkspace(ctx.members.A.owner, A(), {})
+    await w.t.admin`update workspace_repositories set repository_id = ${repos.ids[0]} where workspace_id = ${using.id}`
+    const other = await create(ctx.members.A.owner, A(), { name: 'other-repo', repositoryIds: [repos.ids[1]] })
+    const stopped = await create(ctx.members.A.owner, A(), { name: 'stopped-user', repositoryIds: [repos.ids[0]] })
+    await app.call(ctx.members.A.owner, 'POST', wsPath(A(), stopped.body.workspace.id, '/stop'))
+    for (const id of [using.id, other.body.workspace.id, stopped.body.workspace.id]) await settle(id)
+    await w.t.admin`update repositories set removed_at = ${new Date(w.clock.now)} where id = ${repos.ids[0]}`
+    const event = { orgId: A(), installationId: Bun.randomUUIDv7(), repositoryIds: [repos.ids[0]!], reason: 'sync' as const }
+    await runRepositoriesRemovedHooks(event, { db: w.t.db, log: captured.logger })
+    expect([(await row(using.id)).desired_state, (await row(using.id)).desired_reason]).toEqual(['stopped', 'repository_removed'])
+    expect((await row(other.body.workspace.id)).desired_state).toBe('running')
+    expect((await auditOf(A(), 'workspace.stopped', using.id)).at(-1)).toMatchObject({ actor_type: 'system', actor_id: 'runners.hooks', details: { reason: 'repository_removed', from_state: 'running' } })
+    expect((await auditOf(A(), 'workspace.stopped', stopped.body.workspace.id)).map((r) => r.details.reason)).toEqual(['api_stop'])
+    await runRepositoriesRemovedHooks(event, { db: w.t.db, log: captured.logger })
+    expect((await auditOf(A(), 'workspace.stopped', using.id)).filter((r) => r.details.reason === 'repository_removed')).toHaveLength(1)
+    await settle(using.id)
+    expect([(await row(using.id)).state, (await row(using.id)).state_reason]).toEqual(['stopped', 'repository_removed'])
+    const shown = await app.call(ctx.members.A.owner, 'GET', wsPath(A(), using.id))
+    expect(shown.body.workspace.repositories).toEqual([{ id: repos.ids[0], fullName: repos.names[0], removed: true }])
+  })
+})
+
+describe('project agent workspaces (SAG-01)', () => {
+  test('createAgentWorkspace with no repositories starts a specs_agent workspace nobody connects to, once per spec project; admins stop and delete it', async () => {
+    const owner = ctx.members.A.editor
+    const specProjectId = Bun.randomUUIDv7()
+    const ws = await runners.createAgentWorkspace({ orgId: A(), ownerUserId: owner.userId, specProjectId, repositoryIds: [] })
+    expect(ws).toMatchObject({ kind: 'specs_agent', specProjectId, ownerUserId: owner.userId, desiredState: 'running', state: 'pending', name: 'Project agent' })
+    expect(await settle(ws.id)).toBe('settled')
+    expect((await row(ws.id)).state).toBe('running')
+    expect((await w.t.admin`select count(*)::int as n from workspace_access where workspace_id = ${ws.id}`)[0].n).toBe(0)
+    expect((await auditOf(A(), 'workspace.created', ws.id)).map((r) => [r.actor_type, r.actor_id, r.details])).toEqual([
+      ['system', 'runners.agent_workspace', { kind: 'specs_agent', resource_class: 'small', repositories: 0, idle_stop_minutes: 30 }],
+    ])
+    // Once per spec project: a second call returns it.
+    const again = await runners.createAgentWorkspace({ orgId: A(), ownerUserId: owner.userId, specProjectId, repositoryIds: [] })
+    expect(again.id).toBe(ws.id)
+    expect((await w.t.admin`select count(*)::int as n from workspaces where spec_project_id = ${specProjectId}`)[0].n).toBe(1)
+
+    // Nobody connects, not even its owner or an organisation owner.
+    for (const who of [owner, ctx.members.A.owner, ctx.members.A.admin]) {
+      expect(await decideOn(A(), ws.id, who.userId, 'workspace.connect')).toEqual({ allow: false, reason: 'resource', status: 403 })
+      expect(await roleFor(A(), ws.id, who.userId)).toBeNull()
+    }
+    expect((await app.call(owner, 'GET', wsPath(A(), ws.id))).status).toBe(403)
+    expect((await app.call(owner, 'POST', wsPath(A(), ws.id, '/start'))).status).toBe(403)
+    expect((await app.call(owner, 'GET', wsPath(A(), undefined, '?limit=100'))).body.items.map((i: { id: string }) => i.id)).not.toContain(ws.id)
+    const admin = ctx.members.A.admin
+    expect((await app.call(admin, 'GET', wsPath(A(), undefined, '?limit=100'))).body.items.map((i: { id: string }) => i.id)).not.toContain(ws.id)
+    const agents = await app.call(admin, 'GET', wsPath(A(), undefined, '?kind=specs_agent&limit=100'))
+    expect(agents.body.items.find((i: { id: string }) => i.id === ws.id)).toMatchObject({ kind: 'specs_agent', myAccess: 'manage' })
+    for (const [method, tail, body] of [
+      ['GET', '/access'],
+      ['PUT', `/access/${owner.userId}`, { role: 'viewer' }],
+      ['DELETE', `/access/${owner.userId}`],
+    ] as const) {
+      const res = await app.call(admin, method, wsPath(A(), ws.id, tail), body)
+      expect([method, tail, res.status, res.body.error?.details?.reason]).toEqual([method, tail, 409, 'specs_agent'])
+    }
+    expect((await app.call(admin, 'POST', wsPath(A(), ws.id, '/transfer'), { toUserId: admin.userId })).status).toBe(409)
+
+    // An admin stops and deletes it.
+    expect((await app.call(admin, 'POST', wsPath(A(), ws.id, '/stop'))).status).toBe(200)
+    await settle(ws.id)
+    expect((await row(ws.id)).state).toBe('stopped')
+    expect((await app.call(admin, 'DELETE', wsPath(A(), ws.id), { confirmName: 'Project agent' })).status).toBe(202)
+    await settle(ws.id)
+    expect((await row(ws.id)).state).toBe('deleted')
+    // A deleted one does not count: the next call makes a new one.
+    const fresh = await runners.createAgentWorkspace({ orgId: A(), ownerUserId: owner.userId, specProjectId, repositoryIds: [] })
+    expect(fresh.id).not.toBe(ws.id)
+  })
+
+  test('createAgentWorkspace inputs: repositories as for the route, an owner who is not a member, malformed ids', async () => {
+    const owner = ctx.members.A.owner.userId
+    const base = { orgId: A(), ownerUserId: owner, repositoryIds: [] as string[] }
+    const repos = await repositories(A(), 1, 1)
+    const withRepo = await runners.createAgentWorkspace({ ...base, specProjectId: Bun.randomUUIDv7(), repositoryIds: repos.ids, name: 'Spec agent', resourceClass: 'medium', timeZone: 'Europe/Berlin' })
+    expect(withRepo).toMatchObject({ name: 'Spec agent', resourceClass: 'medium', timeZone: 'Europe/Berlin' })
+    await expect(runners.createAgentWorkspace({ ...base, specProjectId: Bun.randomUUIDv7(), repositoryIds: repos.removedIds })).rejects.toMatchObject({ code: 'conflict', details: { reason: 'repository_removed' } })
+    const bRepos = await repositories(ctx.orgB.id)
+    await expect(runners.createAgentWorkspace({ ...base, specProjectId: Bun.randomUUIDv7(), repositoryIds: bRepos.ids })).rejects.toMatchObject({ code: 'not_found' })
+    await expect(runners.createAgentWorkspace({ ...base, ownerUserId: ctx.members.B.owner.userId, specProjectId: Bun.randomUUIDv7() })).rejects.toMatchObject({ code: 'conflict', details: { reason: 'owner_not_member' } })
+    const six = Array.from({ length: 6 }, () => Bun.randomUUIDv7())
+    await expect(runners.createAgentWorkspace({ ...base, specProjectId: Bun.randomUUIDv7(), repositoryIds: six })).rejects.toThrow(TypeError)
+    await expect(runners.createAgentWorkspace({ ...base, specProjectId: 'not-a-uuid' })).rejects.toThrow(TypeError)
+    await expect(runners.createAgentWorkspace({ ...base, specProjectId: Bun.randomUUIDv7(), name: '  ' })).rejects.toThrow(TypeError)
+  })
+
+  test("transferAgentWorkspace stops the runner first and records owner_changed; the same owner changes nothing", async () => {
+    const specProjectId = Bun.randomUUIDv7()
+    const ws = await runners.createAgentWorkspace({ orgId: A(), ownerUserId: ctx.members.A.owner.userId, specProjectId, repositoryIds: [] })
+    await settle(ws.id)
+    const moved = await runners.transferAgentWorkspace(A(), ws.id, ctx.members.A.editor.userId)
+    expect(moved).toMatchObject({ ownerUserId: ctx.members.A.editor.userId, desiredState: 'stopped', desiredReason: 'owner_changed' })
+    expect((await auditOf(A(), 'workspace.owner_changed', ws.id)).map((r) => r.details)).toEqual([{ from_user_id: ctx.members.A.owner.userId, to_user_id: ctx.members.A.editor.userId, spec_project_id: specProjectId }])
+    expect((await auditOf(A(), 'workspace.stopped', ws.id)).map((r) => r.details)).toEqual([{ reason: 'owner_changed', from_state: 'running' }])
+    await settle(ws.id)
+    expect([(await row(ws.id)).state, (await row(ws.id)).state_reason]).toEqual(['stopped', 'owner_changed'])
+    await runners.transferAgentWorkspace(A(), ws.id, ctx.members.A.editor.userId)
+    expect(await auditOf(A(), 'workspace.owner_changed', ws.id)).toHaveLength(1)
+    // The next job starts it with the new owner's connection (platform_call through ensureRunning).
+    expect(await w.t.db.withOrg(A(), async (tx) => runners.requestRunning(tx, (await getWorkspace(tx, ws.id))!, 'platform_call'))).toBe(true)
+    await expect(runners.transferAgentWorkspace(A(), ws.id, ctx.members.B.owner.userId)).rejects.toMatchObject({ details: { reason: 'owner_not_member' } })
+    const interactive = await newWorkspace()
+    await expect(runners.transferAgentWorkspace(A(), interactive.id, ctx.members.A.editor.userId)).rejects.toMatchObject({ details: { reason: 'not_specs_agent' } })
+    await expect(runners.transferAgentWorkspace(A(), Bun.randomUUIDv7(), ctx.members.A.editor.userId)).rejects.toMatchObject({ code: 'not_found' })
+    await expect(runners.transferAgentWorkspace(ctx.orgB.id, ws.id, ctx.members.B.owner.userId)).rejects.toMatchObject({ code: 'not_found' })
+    await expect(runners.transferAgentWorkspace(A(), 'x', ctx.members.A.editor.userId)).rejects.toThrow(TypeError)
   })
 })

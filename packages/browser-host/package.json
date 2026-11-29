@@ -7,7 +7,14 @@
   "type": "module",
   "main": "src/index.ts",
   "scripts": {
+    "test": "bun test src",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src/"
+  },
+  "dependencies": {
+    "@nexgile/server-core": "workspace:*",
+    "@nexgile/shared": "workspace:*",
+    "axe-core": "4.14.0",
+    "playwright-core": "1.63.0"
   }
 }

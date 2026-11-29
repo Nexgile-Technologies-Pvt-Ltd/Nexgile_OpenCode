@@ -128,3 +128,37 @@ export const RunnerHeartbeatResponse = z.object({
   disabledFeatures: z.array(z.string().max(100)).max(200).optional(),
 })
 export type RunnerHeartbeatResponse = z.infer<typeof RunnerHeartbeatResponse>
+
+/**
+ * `POST /internal/v1/runner/git-credentials` (PLT-15 step 3; RUN-03 uses it). `repositoryIds` asks for a subset of
+ * the workspace's repositories (by `RunnerRepository.id`); absent means all of them.
+ */
+export const GitCredentialsRequest = z.strictObject({
+  repositoryIds: z.array(z.string().min(1).max(100)).max(100).optional(),
+})
+export type GitCredentialsRequest = z.infer<typeof GitCredentialsRequest>
+
+/**
+ * One Git host's credential. `host` is the host of `GITHUB_WEB_URL` as the runner reaches it, with its port when it
+ * has one (`127.0.0.1:4110` with the fake GitHub), as Git's credential protocol sends it; `apiUrl` is
+ * `GITHUB_API_URL`. `repositories` are `owner/name` values the token covers. `botLogin` and `commitIdentity` come
+ * from PLT-05's `botIdentity()`. No length is assumed for `token`: GitHub's stateless installation tokens
+ * (`ghs_<app id>_<JWT>`) are longer than the classic 40 characters.
+ */
+export const GitCredential = z.object({
+  provider: z.literal('github'),
+  host: z.string().min(1).max(255).regex(/^[A-Za-z0-9.-]+(?::\d{1,5})?$/),
+  apiUrl: z.url(),
+  username: z.literal('x-access-token'),
+  token: z.string().min(1).max(8192).regex(/^[\x21-\x7e]+$/),
+  expiresAt: iso,
+  repositories: z.array(z.string().min(1).max(200)).max(100),
+  botLogin: z.string().min(1).max(100),
+  commitIdentity: z.object({ name: z.string().min(1).max(200), email: z.string().min(3).max(320) }),
+})
+export type GitCredential = z.infer<typeof GitCredential>
+
+export const GitCredentialsResponse = z.object({
+  credentials: z.array(GitCredential).max(20),
+})
+export type GitCredentialsResponse = z.infer<typeof GitCredentialsResponse>

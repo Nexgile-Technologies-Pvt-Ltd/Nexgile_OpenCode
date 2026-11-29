@@ -237,6 +237,11 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
     { channel: 'designSystem:get', args: fx => [fx.root] },
     { channel: 'designSystem:edit', args: fx => [fx.root] },
   ],
+  // RUN-03: the runner's own channels; with no repository connected the sync reads the list and clones nothing
+  cloudWorkspace: [
+    { channel: 'cloud-workspace:get-status', args: none },
+    { channel: 'cloud-workspace:sync-repositories', args: none },
+  ],
 }
 
 /** Namespaces with writes whose smoke has none, and why. */

@@ -41,6 +41,7 @@ import { createSessionAuth, startActiveSessionSampler } from './modules/identity
 import { startKeyServices, UnknownMasterKeyError } from './modules/keys/index.ts'
 import { registerKeyJobs } from './modules/keys/jobs.ts'
 import { registerGitJobs, registerGitOrgHooks } from './modules/git/jobs.ts'
+import { registerRunnerHooks } from './modules/runners/hooks.ts'
 import { registerRunnerJobs } from './modules/runners/jobs.ts'
 import { registerSpecsResolvers } from './specs/authz.ts'
 import { createLogger, type Logger } from './observability/logger.ts'
@@ -127,6 +128,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerDatabaseReadiness(deps.readiness, db)
   // SPC-01: spec projects, specs and documents resolve to the person's project role (idempotent)
   registerSpecsResolvers()
+  // Every role: a member is removed by an API request, an organisation deleted and repositories removed by jobs.
+  registerRunnerHooks({ runners: deps.runners, auditSink: deps.auditSink, logger })
   if (options.keyStartup !== false) {
     try {
       const keys = await startKeyServices(deps.keys, db, logger)

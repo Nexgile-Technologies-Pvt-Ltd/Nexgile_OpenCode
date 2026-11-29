@@ -82,10 +82,38 @@ export interface GitHubSourceLike {
   getToken(): Promise<string | null>
 }
 
-/** Source candidates apply to github.com only (a source's token belongs to its own host). */
+/**
+ * A token the host gives for its own GitHub (the cloud runner's installation token, RUN-03): tried first,
+ * before the workspace's sources and `gh`, for its host only. The desktop never sets one.
+ */
+export interface PlatformGitHubTokenSource {
+  /** Stable id for TokenChain's cache, e.g. `platform` */
+  id: string
+  /** Shown in the card footer ("via <label>") */
+  label: string
+  /** The lower-cased host name it serves, without a port, as `parseRemoteUrl` gives it */
+  host: string
+  getToken(host: string): Promise<string | null>
+}
+
+let platformToken: PlatformGitHubTokenSource | null = null
+
+/** Sets (or clears, with null) the host's token source. */
+export function setPlatformGitHubToken(source: PlatformGitHubTokenSource | null): void {
+  platformToken = source
+}
+
+/**
+ * The host's token first (for its own host), then the sources (github.com only: a source's token belongs
+ * to its own host), then `gh`.
+ */
 export function tokenCandidates(host: string, sources: readonly GitHubSourceLike[]): TokenCandidate[] {
+  const source = platformToken
+  const fromPlatform = source && source.host === host.toLowerCase()
+    ? [{ id: source.id, label: source.label, getToken: () => source.getToken(host) }]
+    : []
   const fromSources = isGitHubDotCom(host)
     ? sources.map(source => ({ id: `source:${source.slug}`, label: source.name, getToken: source.getToken }))
     : []
-  return [...fromSources, ghCandidate(host)]
+  return [...fromPlatform, ...fromSources, ghCandidate(host)]
 }

@@ -19,7 +19,7 @@ import { createAuditSink, type AuditEventInput, type AuditSink } from '../../aud
 import type { InvitableRole, OrgRole } from '@nexgile/platform-client'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { ApiError } from '../../http/errors.ts'
-import { seatsAvailable } from './hooks.ts'
+import { runMemberRemovedHooks, seatsAvailable } from './hooks.ts'
 import { emailHash, INVITATION_TTL_MS, maskEmail, newInvitationToken } from './invitation-token.ts'
 import { reservationCutoff } from './slug.ts'
 
@@ -410,6 +410,15 @@ export class OrgStore {
     if (target.role === 'owner' && owners.length <= 1) throw lastOwner()
     await tx.named('orgs.member_delete')`delete from memberships where org_id = ${tx.orgId} and user_id = ${targetId}`
     await this.record(tx, actor, self ? 'member.left' : 'member.removed', { type: 'user', id: targetId }, { role: target.role })
+    await runMemberRemovedHooks(tx, {
+      orgId: tx.orgId,
+      userId: targetId,
+      role: target.role,
+      reason: self ? 'left' : 'removed',
+      actor: { userId: actor.userId, requestId: actor.requestId, ip: actor.ip, userAgent: actor.userAgent },
+      at: this.clock(),
+      audit: this.audit,
+    })
     return self ? 'left' : 'removed'
   }
 

@@ -165,6 +165,26 @@ tool_ok() { # name, command, expected text in the first line (optional)
 }
 tool_ok git "git --version"
 tool_ok gh "gh --version" "2.106.0"
+
+# RUN-03: the gh wrapper first on PATH, the Git credential helper, and an /etc/gitconfig that names no host.
+gh_path="$(exsh 'command -v gh')"
+if [ "$gh_path" = /opt/nexgile/bin/gh ]; then pass "gh on PATH is the wrapper /opt/nexgile/bin/gh (the real one: /usr/bin/gh)"; else fail "gh on PATH is $gh_path, not /opt/nexgile/bin/gh"; fi
+helper_modes="$(exsh 'stat -c "%U %a" /opt/nexgile/bin/git-credential-nexgile /opt/nexgile/bin/gh /etc/gitconfig' | tr '\n' ' ')"
+if [ "$helper_modes" = "root 755 root 755 root 644 " ]; then pass "git-credential-nexgile and gh are root 0755, /etc/gitconfig root 0644"; else fail "helper owners and modes: $helper_modes"; fi
+if exsh "! grep -qi 'github\\.com' /etc/gitconfig" \
+  && [ "$(exsh 'git config --system --get protocol.allow')" = never ] \
+  && [ "$(exsh 'git config --system --get-all credential.helper | tail -n 1')" = /opt/nexgile/bin/git-credential-nexgile ]; then
+  pass "/etc/gitconfig names no host, allows only https, and asks git-credential-nexgile"
+else
+  fail "/etc/gitconfig: $(exsh 'git config --system --list' | tr '\n' ' ')"
+fi
+# Dev mode has no platform, so no credential socket: the helper says so and stops Git from prompting.
+helper_out="$(exsh "printf 'protocol=https\nhost=github.com\npath=acme/app.git\n\n' | /opt/nexgile/bin/git-credential-nexgile get 2>&1")"
+if [[ "$helper_out" == *"quit=1"* && "$helper_out" == *"credential socket is not running"* ]]; then
+  pass "without a credential socket git-credential-nexgile answers quit=1 with the reason"
+else
+  fail "git-credential-nexgile without a socket: $helper_out"
+fi
 tool_ok ripgrep "rg --version"
 tool_ok bubblewrap "bwrap --version"
 tool_ok socat "socat -V | grep -m1 'socat version'"

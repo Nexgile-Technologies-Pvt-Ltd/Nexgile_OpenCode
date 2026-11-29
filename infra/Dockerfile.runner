@@ -204,6 +204,10 @@ RUN --mount=type=secret,id=extra_ca,required=false \
 COPY --from=build /app /app
 COPY --from=prod-deps /prod/ /app/
 COPY LICENSE NOTICE TRADEMARK.md /usr/share/doc/nexgile-runner/
+# RUN-03: Git's credential helper and the gh wrapper (first on PATH, before /usr/bin/gh), and the system Git
+# rules, which name no host (the runner writes the host's part into $HOME/.gitconfig at start).
+COPY --chmod=0755 infra/runner/bin/git-credential-nexgile infra/runner/bin/gh /opt/nexgile/bin/
+COPY --chmod=0644 infra/runner/gitconfig /etc/gitconfig
 
 # Every import in the code the runner loads (its entry, the network interceptor, the Pi agent server's bundle)
 # resolves from the production install, so a runtime import that only a devDependency provides fails the
@@ -231,8 +235,13 @@ RUN set -eu; \
     for script in *.py; do test -s "$script.lock"; done; \
     cd /; \
     test ! -e /app/.git; \
-    test ! -e /etc/nexgile/managed-settings.json
+    test ! -e /etc/nexgile/managed-settings.json; \
+    test "$(stat -c '%U %a' /opt/nexgile/bin/git-credential-nexgile /opt/nexgile/bin/gh /etc/gitconfig | tr '\n' ' ')" = "root 755 root 755 root 644 "; \
+    ! grep -qi 'github\.com' /etc/gitconfig
 
+# BUN_RUNTIME_TRANSPILER_CACHE_PATH (RUN-03): Bun keeps the transpiled copy of every source file over 50 KB in
+# $HOME/.bun/install/cache, which would put the engine's code (its redaction rules name `ghs_`) on the volume and
+# grow it with each image version; the temporary folder keeps it for the container's life only.
 ENV NEXGILE_RUNNER_MODE=platform \
     NEXGILE_RPC_HOST=0.0.0.0 \
     NEXGILE_RPC_PORT=9100 \
@@ -245,8 +254,11 @@ ENV NEXGILE_RUNNER_MODE=platform \
     UV_CACHE_DIR=/data/home/.cache/uv \
     NEXGILE_UV=/usr/local/bin/uv \
     NEXGILE_SCRIPTS=/app/apps/electron/dist/resources/scripts \
-    PATH=/app/apps/electron/dist/resources/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bun-node-fallback-bin \
-    TMPDIR=/tmp
+    NEXGILE_GIT_HELPERS_DIR=/opt/nexgile/bin \
+    NEXGILE_REAL_GH=/usr/bin/gh \
+    PATH=/opt/nexgile/bin:/app/apps/electron/dist/resources/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bun-node-fallback-bin \
+    TMPDIR=/tmp \
+    BUN_RUNTIME_TRANSPILER_CACHE_PATH=/tmp/bun-transpiler-cache
 
 USER 10001:10001
 # The runner starts from its package folder, so the root bunfig.toml preload (the network interceptor) does

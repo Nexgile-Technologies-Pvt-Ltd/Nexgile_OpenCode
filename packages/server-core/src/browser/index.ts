@@ -1,6 +1,10 @@
 /**
  * Browser code shared by the desktop's browser and the cloud runner's headless Chromium (RUN-06):
- * the CDP core (snapshots, `@eN` refs, input, emulation) and security challenge detection.
+ * the CDP core (snapshots, `@eN` refs, input, emulation), security challenge detection, the page's
+ * own diagnostics (console and request issues, page speed) and full-page screenshot parts.
  */
 
 export * from './browser-cdp'
+export * from './security-challenge'
+export * from './page-diagnostics'
+export * from './screenshot-parts'

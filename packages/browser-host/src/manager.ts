@@ -1,0 +1,1517 @@
+/**
+ * `IBrowserPaneManager` on headless Chromium (RUN-06 milestone 2): the agent's browser on a cloud
+ * runner, with the desktop's tool results.
+ *
+ * One record per chat session and browser session (BRW-02, "main" by default). Its page opens on the
+ * first call that needs it, in a browser context of its own: `main` with the member's saved profile
+ * (`<configDir>/browser/profiles/<member>/main/storage.json`, saved every minute and on close), a
+ * named session with an empty one kept in memory. A page nobody used for ten minutes is parked
+ * (profile kept, context closed) and opens again at the same address on the next call; Chromium
+ * itself closes when no page has been open for ten minutes. When Chromium goes away every open
+ * session ends as `lost`, and the next call starts it again and is told so.
+ *
+ * Every request of the page goes through `network.check` (RUN-06's network modes, milestone 3):
+ * refused requests fail as blocked by the client, before anything leaves the browser. Service
+ * workers are off (their requests would pass no check) and WebSockets are checked too.
+ *
+ * What the cloud has no window for: `focus` says there is no window (the agent tells the user), the
+ * user cannot take over yet (RUN-14), dialogs are dismissed and popups closed (and the next result
+ * says so), recordings, page cards and test accounts are refused with a sentence the agent passes on.
+ */
+
+import { randomUUID } from 'node:crypto'
+import { mkdirSync, statSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { BrowserContext, Dialog, Page, Request, Route, WebSocketRoute } from 'playwright-core'
+import {
+  BrowserCDP,
+  PAGE_SPEED_SCRIPT,
+  PAGE_SPEED_SIGNAL_PREFIX,
+  SECURITY_CHALLENGE_CONFIRM_DELAY_MS,
+  SECURITY_CHALLENGE_PAGE_SCRIPT,
+  classifySecurityChallenge,
+  consoleDiagnostic,
+  countActionableAxNodes,
+  noSecurityChallenge,
+  requestDiagnostic,
+  type ElementGeometry,
+  type SecurityChallengeFacts,
+} from '@nexgile/server-core/browser'
+import {
+  getWorkspaceAllowedDirs,
+  type AccessibilitySnapshot,
+  type BrowserClickResult,
+  type BrowserConsoleEntry,
+  type BrowserConsoleOptions,
+  type BrowserDownloadEntry,
+  type BrowserDownloadOptions,
+  type BrowserInstanceSnapshot,
+  type BrowserKeyArgs,
+  type BrowserNetworkEntry,
+  type BrowserNetworkOptions,
+  type BrowserScreenshotOptions,
+  type BrowserScreenshotRegionTarget,
+  type BrowserScreenshotResult,
+  type BrowserWaitArgs,
+  type BrowserWaitResult,
+  type IBrowserPaneManager,
+} from '@nexgile/server-core/handlers'
+import { readBrowserProjectFile } from '@nexgile/shared/config/browser-project-approval'
+import { findFillTarget } from '@nexgile/shared/config/browser-test-accounts'
+import {
+  BROWSER_STEP_THUMBNAIL,
+  DEFAULT_BROWSER_SESSION,
+  NO_THUMBNAIL_COMMANDS,
+  PAGE_HEALTH_LABEL,
+  browserMockFor,
+  browserMockedLine,
+  captionForBrowserCommand,
+  displayStepUrl,
+  formatBrowserMockList,
+  formatPageHealth,
+  isMobileBrowserDevice,
+  isPageSpeedMetric,
+  normalizeBrowserSessionName,
+  summarizeBrowserStepFailure,
+  type BrowserEmulationAction,
+  type BrowserEmulationResult,
+  type BrowserInstanceInfo,
+  type BrowserPageCardAction,
+  type BrowserPageCardStatus,
+  type BrowserPageToolRequest,
+  type BrowserPageToolResult,
+  type BrowserRecordingAction,
+  type BrowserRecordingResult,
+  type BrowserSecurityChallenge,
+  type BrowserSessionEndReason,
+  type BrowserStepAction,
+  type BrowserStepArtifact,
+  type BrowserStepArtifactKind,
+  type BrowserTakeoverAction,
+  type BrowserTakeoverStatus,
+} from '@nexgile/shared/protocol'
+import { CHROMIUM_IDLE_CLOSE_MS, ChromiumHost, type ChromiumLauncher } from './chromium'
+import { cdpEmulationOf, emulate } from './emulation'
+import {
+  DEFAULT_WAIT_POLL_MS,
+  DEFAULT_WAIT_TIMEOUT_MS,
+  NETWORK_BODY_MAX_CHARS,
+  desktopConsoleLevel,
+  desktopResourceType,
+  electronConsoleLevel,
+  newInstance,
+  notePageEvent,
+  pageEventMark,
+  pushConsole,
+  pushDownload,
+  pushNetwork,
+  recordDiagnostic,
+  scopeLogsToPage,
+  type HeadlessInstance,
+  type HeadlessNetworkEntry,
+  type LivePage,
+} from './instances'
+import { SILENT_LOG, hostForLog, type BrowserHostLog } from './log'
+import { schemeRefusal, type BrowserNetwork, type BrowserNetworkDecision } from './network'
+import { CLIPBOARD_READ_BINDING, CLIPBOARD_SCRIPT, CLIPBOARD_WRITE_BINDING, POPUP_BINDING, POPUP_SCRIPT, PageScripts } from './page-scripts'
+import { headlessPageTool } from './page-tools'
+import {
+  DEFAULT_VIEWPORT,
+  PROFILE_SAVE_INTERVAL_MS,
+  downloadsDirOf,
+  loadStorageState,
+  mainProfileFile,
+  safeDownloadName,
+  uniqueFilename,
+  writeStorageState,
+} from './profiles'
+import { saveNamedScreenshot, screenshot as takeScreenshot, screenshotRegion as takeScreenshotRegion } from './screenshots'
+import { checkUploadPaths, type UploadRules } from './uploads'
+import { playwrightCdpTarget, refreshTitle } from './playwright-target'
+
+/** A page nobody used for this long is parked: its profile kept, its context closed. */
+export const PAGE_PARK_AFTER_MS = 10 * 60_000
+/** How often parked pages and an idle Chromium are looked for. */
+export const SWEEP_INTERVAL_MS = 60_000
+/** The longest page `navigate` waits for, as on desktop. */
+export const NAVIGATION_TIMEOUT_MS = 30_000
+/** The page sizes `window-resize` gives: up to the largest screenshot (1280 x 4000). */
+export const RESIZE_LIMITS = { minWidth: 320, maxWidth: 1280, minHeight: 240, maxHeight: 4000 } as const
+
+export const NO_WINDOW_MESSAGE = 'The cloud browser has no window to show: it runs on the runner, out of sight. Its pages are read with snapshot and screenshot.'
+export const TAKEOVER_NOT_AVAILABLE = 'Taking over the browser is not available in the cloud yet.'
+export const RECORDING_NOT_AVAILABLE = 'Recording is not available in the cloud yet.'
+export const TEST_ACCOUNTS_NOT_AVAILABLE = 'Test accounts are not available in the cloud yet. Nothing was typed.'
+const PAGE_CARD_NOT_AVAILABLE: Record<Exclude<BrowserPageCardAction['op'], 'status'>, string> = {
+  dialog: 'Answering page dialogs is not available in the cloud yet: the cloud browser dismisses them, and the result says so.',
+  upload: 'File choosers are not available in the cloud yet: upload files to a file field with upload @ref --path instead.',
+  pick: 'The field picker is not available in the cloud yet: choose the option with select @ref instead.',
+}
+
+export interface HeadlessBrowserPaneManagerOptions {
+  /** The runner's config folder (`NEXGILE_CONFIG_DIR`): profiles and step files go under `browser/`. */
+  configDir: string
+  /** Which requests may leave the browser (milestone 3's modes; `loopbackOnlyNetwork` in tests). */
+  network: BrowserNetwork
+  log?: BrowserHostLog
+  /** Starts Chromium (tests pass their own); `chromium.launch` with the sandbox on otherwise. */
+  launch?: ChromiumLauncher
+  executablePath?: string
+  /** Extra Chromium flags (the runner's limits). */
+  chromiumArgs?: string[]
+  /** The member whose `main` profile a chat session uses (RUN-01's principal sub); null: the workspace's. */
+  memberOf?: (sessionId: string) => string | null
+  /** The project folder whose `.nexgile/browser.json` applies to a session. */
+  projectFolderOf?: (sessionId: string, workspaceId: string | null) => string | null
+  /** Which files a page may be given; the workspace's folders under server-core's rules by default. */
+  uploadRules?: (workspaceId: string | null) => UploadRules
+  viewport?: { width: number; height: number }
+  now?: () => number
+  parkAfterMs?: number
+  chromiumIdleCloseMs?: number
+  /** Look for idle pages on a timer (off in unit tests that sweep by hand). */
+  sweep?: boolean
+}
+
+function originOf(url: string): string {
+  try {
+    return new URL(url).origin
+  } catch {
+    return 'null'
+  }
+}
+
+function sessionKey(sessionId: string, browserSession: string): string {
+  return `${sessionId}\u0000${browserSession}`
+}
+
+/** What the agent typed, as the desktop resolves an address: a host gets https, anything else is searched. */
+export function normalizeNavigationUrl(url: string): string {
+  const trimmed = url.trim()
+  const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)
+  if (hasScheme || trimmed.startsWith('about:') || /^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^[\w-]+(?:\.[\w-]+)*:\d+/.test(trimmed)) return trimmed
+  const looksLikeHost = /^(localhost|\d{1,3}(?:\.\d{1,3}){3}|[\w-]+(?:\.[\w-]+)+)(?::\d+)?(?:\/|$)/i.test(trimmed)
+  return looksLikeHost ? `https://${trimmed}` : `https://duckduckgo.com/?q=${encodeURIComponent(trimmed)}`
+}
+
+/** Requests a route may answer: the page's own requests over http(s), not page or frame loads and not CORS preflights. */
+function mockMayAnswer(request: Request): boolean {
+  if (request.resourceType() === 'document') return false
+  if (request.method().toUpperCase() === 'OPTIONS') return false
+  return /^https?:\/\//i.test(request.url())
+}
+
+const NULL_BODY_STATUSES = new Set([204, 205, 304])
+
+
+function withTimeout<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return Promise.race([
+    work,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(message)), ms)
+    }),
+  ]).finally(() => {
+    if (timer) clearTimeout(timer)
+  })
+}
+
+const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
+
+export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
+  private readonly instances = new Map<string, HeadlessInstance>()
+  /** Why a session's browser ended since its last call (`closed`, `lost`), until a call reads it. */
+  private readonly ended = new Map<string, { reason: BrowserSessionEndReason; detail?: string }>()
+  private readonly intents = new Map<string, { displayName?: string; intent?: string }>()
+  private readonly chromium: ChromiumHost
+  private readonly log: BrowserHostLog
+  private readonly now: () => number
+  private sessionPathResolver: ((sessionId: string) => string | null) | null = null
+  private sweepTimer: ReturnType<typeof setInterval> | null = null
+  /** When the last page closed or parked; Chromium closes once none has been open for a while. */
+  private noPageSince: number | null = null
+  private shuttingDown = false
+  /** Requests the network refused, mocked or answered offline: listed as the desktop lists them. */
+  private readonly refused = new WeakSet<Request>()
+  private readonly mocked = new WeakMap<Request, string>()
+  private readonly requestStartedAt = new WeakMap<Request, number>()
+  /** The last popup the page said it opened, so a popup is told once. */
+  private readonly lastPopupAt = new WeakMap<HeadlessInstance, number>()
+  /** Pages that went away on their own, until Chromium says whether it went too. */
+  private readonly pendingLost = new Set<HeadlessInstance>()
+
+  constructor(private readonly options: HeadlessBrowserPaneManagerOptions) {
+    this.log = options.log ?? SILENT_LOG
+    this.now = options.now ?? Date.now
+    this.chromium = new ChromiumHost({
+      log: this.log,
+      launch: options.launch,
+      executablePath: options.executablePath,
+      // WebRTC must not reach the network around the gateway: only proxied traffic leaves
+      args: ['--force-webrtc-ip-handling-policy=disable_non_proxied_udp', ...(options.network.chromiumArgs ?? []), ...(options.chromiumArgs ?? [])],
+      proxy: options.network.proxy,
+      now: this.now,
+      onLost: detail => this.onChromiumLost(detail),
+    })
+    if (options.sweep !== false) {
+      this.sweepTimer = setInterval(() => { void this.sweep() }, SWEEP_INTERVAL_MS)
+      this.sweepTimer.unref?.()
+    }
+  }
+
+  // -- Records --------------------------------------------------------------
+
+  private find(sessionId: string, browserSession?: string): HeadlessInstance | undefined {
+    const name = normalizeBrowserSessionName(browserSession)
+    const all = [...this.instances.values()].filter(instance => instance.browserSession === name)
+    return all.find(instance => instance.boundSessionId === sessionId) ?? all.find(instance => instance.ownerSessionId === sessionId)
+  }
+
+  private require(id: string): HeadlessInstance {
+    const instance = this.instances.get(id)
+    if (!instance) throw new Error(`Browser instance not found: ${id}`)
+    return instance
+  }
+
+  private requireForSession(sessionId: string, browserSession: string | undefined): HeadlessInstance {
+    const instance = this.find(sessionId, browserSession)
+    if (!instance) throw new Error('No browser is open in this session yet. Open one with open or navigate first.')
+    return instance
+  }
+
+  private create(sessionId: string, workspaceId: string | null, browserSession: string): HeadlessInstance {
+    const instance = newInstance({
+      id: `browser-${randomUUID().slice(0, 8)}`,
+      ownerSessionId: sessionId,
+      workspaceId,
+      browserSession,
+      member: this.options.memberOf?.(sessionId) ?? null,
+      now: this.now(),
+      viewport: this.options.viewport ?? DEFAULT_VIEWPORT,
+    })
+    instance.agentIntent = this.intents.get(sessionKey(sessionId, browserSession)) ?? null
+    this.instances.set(instance.id, instance)
+    this.log.info(`[browser-host] browser created id=${instance.id} session=${sessionId} name=${browserSession}`)
+    return instance
+  }
+
+  /** The page, opened (or opened again at its address) if it is not; the call counts as use. */
+  private async use(instance: HeadlessInstance): Promise<LivePage> {
+    instance.lastUsedAt = this.now()
+    if (instance.settling) await instance.settling
+    if (instance.live) return instance.live
+    if (!this.instances.has(instance.id)) throw new Error('This browser session was closed. Open it again with open or navigate.')
+    instance.opening ??= this.openPage(instance).finally(() => { instance.opening = null })
+    return instance.opening
+  }
+
+  /** Runs `work` on the page; a busy page is never parked. */
+  private async withPage<T>(id: string, work: (live: LivePage, instance: HeadlessInstance) => Promise<T>): Promise<T> {
+    const instance = this.require(id)
+    instance.busy++
+    try {
+      const live = await this.use(instance)
+      return await work(live, instance)
+    } finally {
+      instance.busy--
+      instance.lastUsedAt = this.now()
+    }
+  }
+
+  // -- Pages ----------------------------------------------------------------
+
+  private profileFile(instance: HeadlessInstance): string {
+    return mainProfileFile(this.options.configDir, instance.member)
+  }
+
+  private async openPage(instance: HeadlessInstance): Promise<LivePage> {
+    const browser = await this.chromium.get()
+    const storageState = instance.browserSession === DEFAULT_BROWSER_SESSION
+      ? loadStorageState(this.profileFile(instance), this.log)
+      : instance.memoryState
+    // No permission is granted: the clipboard is the browser's own (page-scripts.ts)
+    const context = await browser.newContext({
+      viewport: { ...instance.viewport },
+      acceptDownloads: true,
+      serviceWorkers: 'block',
+      ...(storageState ? { storageState } : {}),
+    })
+    try {
+      await context.route('**/*', (route, request) => this.handleRoute(instance, route, request))
+      await context.routeWebSocket(/.*/, ws => this.handleWebSocket(ws))
+      await context.exposeBinding(CLIPBOARD_WRITE_BINDING, (_source, text: unknown) => { instance.clipboard = String(text ?? '') })
+      await context.exposeBinding(CLIPBOARD_READ_BINDING, () => instance.clipboard)
+      await context.exposeBinding(POPUP_BINDING, (_source, url: unknown) => { this.notePopup(instance, String(url ?? 'about:blank')) })
+      await context.addInitScript({ content: PAGE_SPEED_SCRIPT })
+      await context.addInitScript({ content: CLIPBOARD_SCRIPT })
+      await context.addInitScript({ content: POPUP_SCRIPT })
+      const page = await context.newPage()
+      const live: LivePage = {
+        context,
+        page,
+        cdp: new BrowserCDP(playwrightCdpTarget(page), { log: this.log }),
+        scripts: new PageScripts(page),
+        saveTimer: null,
+        inFlight: 0,
+        lastNetworkActivityAt: this.now(),
+        loading: false,
+      }
+      this.watchPage(instance, live)
+      // A window the page opens: the cloud shows none, so it is closed and the next result says so
+      context.on('page', (popup) => {
+        if (popup === live.page) return
+        this.notePopup(instance, popup.url())
+        void popup.close().catch(() => {})
+      })
+      if (instance.browserSession === DEFAULT_BROWSER_SESSION) {
+        live.saveTimer = setInterval(() => { void this.saveProfile(instance, live) }, PROFILE_SAVE_INTERVAL_MS)
+        live.saveTimer.unref?.()
+      }
+      instance.live = live
+      this.noPageSince = null
+      await this.applyEmulation(instance, live)
+      // Parked: open again where it was
+      const parkedAt = instance.url
+      if (parkedAt && parkedAt !== 'about:blank') {
+        const decision = this.check(parkedAt)
+        if (decision.allowed) {
+          await withTimeout(page.goto(parkedAt, { waitUntil: 'load', timeout: 0 }), NAVIGATION_TIMEOUT_MS, 'timed out').catch((error) => {
+            this.log.warn(`[browser-host] page not opened again at ${hostForLog(parkedAt)} id=${instance.id}: ${error instanceof Error ? error.message : String(error)}`)
+          })
+        }
+        await this.afterLoad(instance, live)
+      }
+      this.log.info(`[browser-host] page opened id=${instance.id} profile=${instance.browserSession === DEFAULT_BROWSER_SESSION ? (storageState ? 'saved' : 'new') : 'memory'}`)
+      return live
+    } catch (error) {
+      instance.live = null
+      await context.close().catch(() => {})
+      throw error
+    }
+  }
+
+  private watchPage(instance: HeadlessInstance, live: LivePage): void {
+    const { page } = live
+    const pendingNavigation: { origin: string; startedAt: number } = { origin: '', startedAt: 0 }
+
+    page.on('console', (message) => {
+      const text = message.text()
+      if (this.notePageSpeed(instance, text)) return
+      const type = message.type()
+      pushConsole(instance, { timestamp: this.now(), level: desktopConsoleLevel(type), message: text })
+      const location = message.location()
+      const issue = consoleDiagnostic(electronConsoleLevel(type), text, { url: location.url || undefined, line: Number.isFinite(location.lineNumber) ? location.lineNumber + 1 : undefined })
+      if (issue) recordDiagnostic(instance, { ...issue, pageUrl: page.url() || undefined })
+    })
+    page.on('pageerror', (error) => {
+      // As Chromium's console words an uncaught exception
+      const text = `Uncaught ${error.name && error.message ? `${error.name}: ${error.message}` : String(error)}`
+      pushConsole(instance, { timestamp: this.now(), level: 'error', message: text })
+      const issue = consoleDiagnostic(3, text, { url: page.url() || undefined })
+      if (issue) recordDiagnostic(instance, { ...issue, pageUrl: page.url() || undefined })
+    })
+
+    page.on('request', (request) => {
+      live.inFlight++
+      live.lastNetworkActivityAt = this.now()
+      this.requestStartedAt.set(request, this.now())
+      // A redirect's next address never reaches the request handler: it is checked here, and the
+      // network's own rule (the gateway, or test mode's name rules) keeps it from loading
+      if (request.redirectedFrom()) {
+        const decision = this.check(request.url())
+        if (!decision.allowed) {
+          this.refused.add(request)
+          recordDiagnostic(instance, { level: 'blocked', kind: 'blocked', text: `Blocked: ${decision.message}`, url: request.url(), resourceType: this.resourceTypeOf(instance, request) })
+          if (request.isNavigationRequest() && request.frame() === page.mainFrame()) live.refusedNavigation = decision.message
+          this.log.info(`[browser-host] redirect refused id=${instance.id} host=${hostForLog(request.url())} reason=${decision.reason}`)
+        }
+      }
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+        pendingNavigation.origin = originOf(request.url())
+        pendingNavigation.startedAt = this.now()
+        live.loading = true
+      }
+    })
+    page.on('requestfinished', (request) => {
+      live.inFlight = Math.max(0, live.inFlight - 1)
+      live.lastNetworkActivityAt = this.now()
+      void this.logFinished(instance, live, request)
+    })
+    page.on('requestfailed', (request) => {
+      live.inFlight = Math.max(0, live.inFlight - 1)
+      live.lastNetworkActivityAt = this.now()
+      this.logFailed(instance, live, request)
+    })
+
+    page.on('framenavigated', (frame) => {
+      if (frame !== page.mainFrame()) return
+      const url = frame.url()
+      // Only web pages (and Chromium's own page for a load that failed): a page that reached
+      // another scheme is sent back to the empty page
+      let scheme: BrowserNetworkDecision | null = null
+      try {
+        scheme = url.startsWith('chrome-error:') ? null : schemeRefusal(new URL(url))
+      } catch {
+        scheme = null
+      }
+      if (scheme && !scheme.allowed) {
+        this.log.warn(`[browser-host] page left the web id=${instance.id} scheme=${url.split(':')[0]}`)
+        notePageEvent(instance, `The page went to a ${url.split(':')[0]}: address, which the cloud browser does not open; it is back on an empty page.`)
+        void page.goto('about:blank').catch(() => {})
+        return
+      }
+      const origin = originOf(url)
+      scopeLogsToPage(instance, origin, pendingNavigation.origin === origin ? pendingNavigation.startedAt : this.now())
+      pendingNavigation.origin = ''
+      instance.url = url
+      live.inFlight = 0
+      live.lastNetworkActivityAt = this.now()
+      void this.refreshHistory(instance, live)
+    })
+    page.on('load', () => {
+      live.loading = false
+      void refreshTitle(page).then((title) => { if (instance.live === live) instance.title = title })
+    })
+    page.on('domcontentloaded', () => {
+      void refreshTitle(page).then((title) => { if (instance.live === live) instance.title = title })
+    })
+
+    page.on('dialog', (dialog) => { void this.dismissDialog(instance, dialog) })
+    page.on('download', (download) => { void this.saveDownload(instance, download) })
+
+    page.on('crash', () => {
+      this.log.warn(`[browser-host] page crashed id=${instance.id}`)
+      this.endSession(instance, 'lost', 'the page crashed')
+    })
+    page.on('close', () => {
+      // Closed by the host (park, close) after it let go of the page; otherwise the page went away
+      if (instance.live !== live) return
+      instance.live = null
+      this.stopLive(live)
+      this.notePageGone()
+      // Chromium going away closes its pages first: wait a moment to say which it was
+      this.pendingLost.add(instance)
+      setTimeout(() => {
+        if (this.pendingLost.delete(instance) && this.instances.get(instance.id) === instance) {
+          this.endSession(instance, 'lost', this.chromium.isRunning() ? 'the page closed' : 'the browser process ended')
+        }
+      }, 100)
+    })
+  }
+
+  private async afterLoad(instance: HeadlessInstance, live: LivePage): Promise<void> {
+    instance.url = live.page.url()
+    instance.title = await refreshTitle(live.page)
+    await this.refreshHistory(instance, live)
+  }
+
+  private async refreshHistory(instance: HeadlessInstance, live: LivePage): Promise<void> {
+    try {
+      const history = await live.scripts.send('Page.getNavigationHistory')
+      const index = Number(history?.currentIndex ?? 0)
+      const count = Array.isArray(history?.entries) ? history.entries.length : 0
+      instance.canGoBack = index > 0
+      instance.canGoForward = index < count - 1
+    } catch {
+      // The page went away: its history with it
+    }
+  }
+
+  private notePageSpeed(instance: HeadlessInstance, text: string): boolean {
+    if (!text.startsWith(PAGE_SPEED_SIGNAL_PREFIX)) return false
+    try {
+      const report = JSON.parse(text.slice(PAGE_SPEED_SIGNAL_PREFIX.length)) as { load?: unknown; url?: unknown; name?: unknown; value?: unknown }
+      if (typeof report.load === 'string' && typeof report.url === 'string' && isPageSpeedMetric(report.name) && typeof report.value === 'number') {
+        instance.pageSpeed.note(instance.id, report.load, report.url, report.name, report.value)
+      }
+    } catch {
+      // Not a report: ignored
+    }
+    return true
+  }
+
+  private notePopup(instance: HeadlessInstance, url: string): void {
+    const now = this.now()
+    const last = this.lastPopupAt.get(instance)
+    this.lastPopupAt.set(instance, now)
+    if (last !== undefined && now - last < 2_000) return
+    notePageEvent(instance, `The page opened a new window (${url}). The cloud browser shows no windows, so it was closed: open the address with navigate to read it.`)
+  }
+
+  private async dismissDialog(instance: HeadlessInstance, dialog: Dialog): Promise<void> {
+    const type = dialog.type()
+    const message = dialog.message().replace(/\s+/g, ' ').slice(0, 200)
+    try {
+      // Leaving a page goes ahead; anything else the page asks is answered no
+      if (type === 'beforeunload') await dialog.accept()
+      else await dialog.dismiss()
+    } catch {
+      // The page went away with it
+    }
+    if (type === 'beforeunload') return
+    notePageEvent(instance, `The page showed a ${type} dialog${message ? ` ("${message}")` : ''}. The cloud browser cannot answer dialogs yet, so it was dismissed${type === 'confirm' ? ' (Cancel)' : ''}.`)
+  }
+
+  private async saveDownload(instance: HeadlessInstance, download: import('playwright-core').Download): Promise<void> {
+    const sessionPath = this.sessionPathResolver?.(instance.ownerSessionId) ?? null
+    const dir = downloadsDirOf(sessionPath) ?? join(this.options.configDir, 'browser', 'downloads', instance.ownerSessionId.replace(/[^A-Za-z0-9._-]/g, '_'))
+    mkdirSync(dir, { recursive: true })
+    const filename = uniqueFilename(dir, safeDownloadName(download.suggestedFilename()))
+    const savePath = join(dir, filename)
+    const entry: BrowserDownloadEntry = {
+      id: `dl-${this.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      timestamp: this.now(),
+      url: download.url(),
+      filename,
+      state: 'started',
+      bytesReceived: 0,
+      totalBytes: 0,
+      mimeType: 'application/octet-stream',
+      savePath,
+    }
+    pushDownload(instance, entry)
+    try {
+      await download.saveAs(savePath)
+      const size = statSync(savePath).size
+      entry.bytesReceived = size
+      entry.totalBytes = size
+      entry.state = 'completed'
+      instance.steps.note(`The page downloaded ${filename}`, { url: this.stepUrl(instance), artifact: { kind: 'download', path: savePath } })
+    } catch (error) {
+      entry.state = (await download.failure().catch(() => null)) === 'canceled' ? 'cancelled' : 'interrupted'
+      if (entry.state === 'interrupted') instance.steps.note(`A download did not finish: ${filename}`, { url: this.stepUrl(instance) })
+      this.log.warn(`[browser-host] download not saved id=${instance.id}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  // -- The network ----------------------------------------------------------
+
+  private check(url: string): BrowserNetworkDecision {
+    let parsed: URL
+    try {
+      parsed = new URL(url)
+    } catch {
+      return { allowed: false, reason: 'scheme', message: `"${url}" is not an address the browser can open.` }
+    }
+    return schemeRefusal(parsed) ?? this.options.network.check(parsed)
+  }
+
+  private async handleRoute(instance: HeadlessInstance, route: Route, request: Request): Promise<void> {
+    const url = request.url()
+    const decision = this.check(url)
+    if (!decision.allowed) {
+      this.refused.add(request)
+      recordDiagnostic(instance, {
+        level: 'blocked',
+        kind: 'blocked',
+        text: `Blocked: ${decision.message}`,
+        url,
+        resourceType: this.resourceTypeOf(instance, request),
+      })
+      this.log.info(`[browser-host] request refused id=${instance.id} host=${hostForLog(url)} reason=${decision.reason}`)
+      await route.abort('blockedbyclient').catch(() => {})
+      return
+    }
+    if (instance.offline) {
+      await route.abort('internetdisconnected').catch(() => {})
+      return
+    }
+    const mock = instance.mocks.length > 0 && mockMayAnswer(request) ? browserMockFor(instance.mocks, url) : undefined
+    if (mock) {
+      this.mocked.set(request, mock.body)
+      const headers: Record<string, string> = { 'cache-control': 'no-store' }
+      if (mock.contentType) headers['content-type'] = mock.contentType
+      const requestOrigin = request.headers().origin
+      const origin = requestOrigin && requestOrigin !== 'null' ? requestOrigin : originOf(instance.url) !== 'null' ? originOf(instance.url) : undefined
+      if (origin) {
+        headers['access-control-allow-origin'] = origin
+        headers['access-control-allow-credentials'] = 'true'
+        headers.vary = 'Origin'
+      }
+      await route.fulfill({ status: mock.status, headers, body: NULL_BODY_STATUSES.has(mock.status) ? '' : mock.body }).catch(() => {})
+      return
+    }
+    await route.continue().catch(() => {})
+  }
+
+  /** A WebSocket goes to the network only where a request could: the same check. */
+  private handleWebSocket(ws: WebSocketRoute): void {
+    const decision = this.check(ws.url().replace(/^ws/i, 'http'))
+    if (!decision.allowed) {
+      void ws.close({ code: 1008, reason: 'Blocked by the browser\'s network rules' }).catch(() => {})
+      return
+    }
+    ws.connectToServer()
+  }
+
+  private resourceTypeOf(instance: HeadlessInstance, request: Request): string {
+    let mainFrame = false
+    try {
+      mainFrame = request.frame() === instance.live?.page.mainFrame()
+    } catch {
+      mainFrame = false
+    }
+    return desktopResourceType(request.resourceType(), mainFrame)
+  }
+
+  private async requestDetails(request: Request): Promise<{ requestHeaders?: Record<string, string>; requestBody?: string }> {
+    const requestHeaders = await request.allHeaders().catch(() => undefined)
+    const body = request.postData()
+    return {
+      ...(requestHeaders ? { requestHeaders } : {}),
+      ...(body !== null ? { requestBody: body.length > NETWORK_BODY_MAX_CHARS ? `${body.slice(0, NETWORK_BODY_MAX_CHARS)}… (cut at ${NETWORK_BODY_MAX_CHARS / 1024} KB)` : body } : {}),
+    }
+  }
+
+  private async logFinished(instance: HeadlessInstance, live: LivePage, request: Request): Promise<void> {
+    const startedAt = this.requestStartedAt.get(request) ?? this.now()
+    const response = await request.response().catch(() => null)
+    const status = response?.status() ?? 0
+    const resourceType = this.resourceTypeOf(instance, request)
+    const mockBody = this.mocked.get(request)
+    const mocked = mockBody !== undefined
+    const statusLine = response ? `HTTP/1.1 ${status} ${response.statusText()}`.trim() : undefined
+    const failed = requestDiagnostic({ method: request.method(), url: request.url(), statusCode: status, statusLine, resourceType })
+    if (failed && instance.live === live) recordDiagnostic(instance, mocked ? { ...failed, answeredBy: 'mock' } : failed)
+    const responseHeaders = response ? await response.allHeaders().catch(() => undefined) : undefined
+    const entry: HeadlessNetworkEntry = {
+      timestamp: this.now(),
+      method: request.method(),
+      url: request.url(),
+      status,
+      resourceType,
+      ok: status >= 200 && status < 400,
+      ...(mocked ? { answeredBy: 'mock' as const } : {}),
+      details: {
+        ...(await this.requestDetails(request)),
+        ...(responseHeaders ? { responseHeaders } : {}),
+        ...(statusLine ? { statusLine } : {}),
+        ...(mocked ? { mockBody } : {}),
+        ...(response ? { readBody: () => response.body().catch(() => null) } : {}),
+      },
+    }
+    if (instance.live === live) pushNetwork(instance, entry, startedAt)
+  }
+
+  private logFailed(instance: HeadlessInstance, live: LivePage, request: Request): void {
+    const startedAt = this.requestStartedAt.get(request) ?? this.now()
+    const error = request.failure()?.errorText ?? 'net::ERR_FAILED'
+    const refused = this.refused.has(request)
+    const offline = instance.offline && /ERR_INTERNET_DISCONNECTED/.test(error)
+    const resourceType = this.resourceTypeOf(instance, request)
+    // A request the network refused is already listed as blocked
+    const failed = refused ? null : requestDiagnostic({ method: request.method(), url: request.url(), error, resourceType })
+    if (failed) recordDiagnostic(instance, offline ? { ...failed, answeredBy: 'offline' } : failed)
+    void this.requestDetails(request).then((details) => {
+      if (instance.live !== live) return
+      pushNetwork(instance, {
+        timestamp: this.now(),
+        method: request.method(),
+        url: request.url(),
+        status: 0,
+        resourceType,
+        ok: false,
+        ...(offline ? { answeredBy: 'offline' as const } : {}),
+        details: { ...details, error },
+      }, startedAt)
+    })
+  }
+
+  // -- Emulation (BRW-10) ---------------------------------------------------
+
+  private async applyEmulation(instance: HeadlessInstance, live: LivePage): Promise<void> {
+    const browser = live.context.browser()
+    await live.cdp.setEmulation(cdpEmulationOf(instance, `Chrome/${browser?.version() ?? ''}`))
+    await live.context.setOffline(instance.offline)
+  }
+
+  // -- Parking, loss and shutdown -------------------------------------------
+
+  private stopLive(live: LivePage): void {
+    if (live.saveTimer) clearInterval(live.saveTimer)
+    live.saveTimer = null
+    live.scripts.detach()
+  }
+
+  private notePageGone(): void {
+    if ([...this.instances.values()].some(instance => instance.live)) return
+    this.noPageSince ??= this.now()
+  }
+
+  private async saveProfile(instance: HeadlessInstance, live: LivePage): Promise<void> {
+    try {
+      const state = await live.context.storageState()
+      if (instance.browserSession === DEFAULT_BROWSER_SESSION) writeStorageState(this.profileFile(instance), state)
+      else instance.memoryState = state
+    } catch (error) {
+      this.log.warn(`[browser-host] profile not saved id=${instance.id}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  /** Close the page, keeping its profile (main on disk, a named session in memory) and its address. */
+  async park(instance: HeadlessInstance, reason: string): Promise<void> {
+    const live = instance.live
+    if (!live) return
+    instance.url = live.page.url() || instance.url
+    await this.saveProfile(instance, live)
+    instance.live = null
+    this.stopLive(live)
+    await live.context.close().catch(() => {})
+    this.log.info(`[browser-host] page parked id=${instance.id} reason=${reason}`)
+    this.notePageGone()
+  }
+
+  /** Parks pages nobody used for a while; closes Chromium once no page has been open for a while. */
+  async sweep(): Promise<void> {
+    const now = this.now()
+    const parkAfter = this.options.parkAfterMs ?? PAGE_PARK_AFTER_MS
+    for (const instance of this.instances.values()) {
+      if (instance.live && !instance.opening && instance.busy === 0 && now - instance.lastUsedAt >= parkAfter) {
+        await this.park(instance, 'idle')
+      }
+    }
+    const idleClose = this.options.chromiumIdleCloseMs ?? CHROMIUM_IDLE_CLOSE_MS
+    if (this.noPageSince !== null && now - this.noPageSince >= idleClose && this.chromium.isRunning()) {
+      await this.chromium.close('idle')
+    }
+  }
+
+  /** The session's browser ended: the next call starts it again, and that call is told why. */
+  private endSession(instance: HeadlessInstance, reason: BrowserSessionEndReason, detail?: string): void {
+    this.ended.set(sessionKey(instance.ownerSessionId, instance.browserSession), { reason, ...(detail ? { detail } : {}) })
+    this.forget(instance)
+  }
+
+  private forget(instance: HeadlessInstance): void {
+    this.instances.delete(instance.id)
+    const live = instance.live
+    instance.live = null
+    if (live) {
+      this.stopLive(live)
+      void live.context.close().catch(() => {})
+    }
+    this.notePageGone()
+  }
+
+  private onChromiumLost(detail: string): void {
+    if (this.shuttingDown) return
+    for (const instance of [...this.instances.values()]) {
+      const pending = this.pendingLost.delete(instance)
+      if (instance.live || instance.opening || pending) this.endSession(instance, 'lost', detail)
+    }
+  }
+
+  /** The runner stops: every main profile is saved, then Chromium closes. */
+  async shutdown(): Promise<void> {
+    this.shuttingDown = true
+    if (this.sweepTimer) clearInterval(this.sweepTimer)
+    this.sweepTimer = null
+    for (const instance of this.instances.values()) {
+      if (instance.live) await this.park(instance, 'shutdown')
+    }
+    await this.chromium.close('shutdown')
+  }
+
+  /** Whether Chromium runs now (metrics, tests). */
+  isChromiumRunning(): boolean {
+    return this.chromium.isRunning()
+  }
+
+  /** The record of a browser (tests, RUN-14's live view). */
+  inspect(id: string): HeadlessInstance | undefined {
+    return this.instances.get(id)
+  }
+
+  // -- Session lifecycle ----------------------------------------------------
+
+  setSessionPathResolver(fn: (sessionId: string) => string | null): void {
+    this.sessionPathResolver = fn
+  }
+
+  destroyForSession(sessionId: string): void {
+    for (const instance of [...this.instances.values()]) {
+      if (instance.boundSessionId === sessionId || instance.ownerSessionId === sessionId) this.destroyInstance(instance.id)
+    }
+  }
+
+  async clearVisualsForSession(sessionId: string): Promise<void> {
+    this.clearAgentControl(sessionId)
+  }
+
+  unbindAllForSession(sessionId: string): void {
+    for (const instance of this.instances.values()) {
+      if (instance.boundSessionId === sessionId) instance.boundSessionId = null
+    }
+  }
+
+  getOrCreateForSession(sessionId: string, options?: { workspaceId?: string | null; browserSession?: string }): string {
+    return this.createForSession(sessionId, options)
+  }
+
+  async getOrCreateForSessionAsync(sessionId: string, options?: { workspaceId?: string | null; browserSession?: string }): Promise<string> {
+    return this.createForSession(sessionId, options)
+  }
+
+  setAgentControl(sessionId: string, meta: { displayName?: string; intent?: string }, options?: { workspaceId?: string | null; browserSession?: string }): void {
+    const name = normalizeBrowserSessionName(options?.browserSession)
+    const intent = { ...(meta.displayName ? { displayName: meta.displayName } : {}), ...(meta.intent ? { intent: meta.intent } : {}) }
+    this.intents.set(sessionKey(sessionId, name), intent)
+    const instance = this.find(sessionId, name)
+    if (instance) {
+      instance.agentIntent = intent
+      if (options?.workspaceId !== undefined && instance.workspaceId === null) instance.workspaceId = options.workspaceId
+    }
+  }
+
+  // -- Instance management --------------------------------------------------
+
+  /**
+   * The session's own browser: an earlier turn's, else a new one. A cloud browser is never handed
+   * to another chat: each keeps its own page, and `main` shares only the member's saved profile.
+   */
+  createForSession(sessionId: string, options?: { show?: boolean; workspaceId?: string | null; browserSession?: string }): string {
+    if (this.shuttingDown) throw new Error('The cloud browser is shutting down with the runner.')
+    const name = normalizeBrowserSessionName(options?.browserSession)
+    const own = [...this.instances.values()].find(instance => instance.ownerSessionId === sessionId && instance.browserSession === name)
+    if (own) {
+      own.boundSessionId = sessionId
+      if (options?.workspaceId !== undefined) own.workspaceId = options.workspaceId
+      return own.id
+    }
+    return this.create(sessionId, options?.workspaceId ?? null, name).id
+  }
+
+  async createForSessionAsync(sessionId: string, options?: { show?: boolean; workspaceId?: string | null; browserSession?: string }): Promise<string> {
+    return this.createForSession(sessionId, options)
+  }
+
+  getInstance(id: string): BrowserInstanceSnapshot | undefined {
+    const instance = this.instances.get(id)
+    if (!instance) return undefined
+    return {
+      ownerType: instance.boundSessionId ? 'session' : 'manual',
+      ownerSessionId: instance.ownerSessionId,
+      isVisible: false,
+      title: instance.title,
+      currentUrl: instance.url,
+    }
+  }
+
+  async getInstanceAsync(id: string): Promise<BrowserInstanceSnapshot | undefined> {
+    return this.getInstance(id)
+  }
+
+  private toInfo(instance: HeadlessInstance): BrowserInstanceInfo {
+    const mocked = instance.mocks.length > 0 || instance.offline
+    return {
+      id: instance.id,
+      url: instance.url,
+      title: instance.title,
+      favicon: null,
+      isLoading: !!instance.live?.loading,
+      canGoBack: instance.canGoBack,
+      canGoForward: instance.canGoForward,
+      boundSessionId: instance.boundSessionId,
+      ownerType: instance.boundSessionId ? 'session' : 'manual',
+      ownerSessionId: instance.ownerSessionId,
+      isVisible: false,
+      agentControlActive: !!instance.agentIntent,
+      themeColor: null,
+      workspaceId: instance.workspaceId,
+      browserSession: instance.browserSession,
+      ...(mocked ? { mocked: { routes: instance.mocks.map(mock => mock.pattern), offline: instance.offline } } : {}),
+      stepCount: instance.steps.list().length,
+      issueCount: instance.diagnostics.length,
+      ...(instance.device ? { device: instance.device } : {}),
+      ...(Object.keys(instance.media).length > 0 ? { media: { ...instance.media } } : {}),
+      ...(instance.offline ? { offline: true } : {}),
+    }
+  }
+
+  listInstances(): BrowserInstanceInfo[] {
+    return [...this.instances.values()].map(instance => this.toInfo(instance))
+  }
+
+  async listInstancesAsync(): Promise<BrowserInstanceInfo[]> {
+    return this.listInstances()
+  }
+
+  focusBoundForSession(sessionId: string, options?: { workspaceId?: string | null; browserSession?: string }): string {
+    return this.createForSession(sessionId, { ...options, show: false })
+  }
+
+  async focusBoundForSessionAsync(sessionId: string, options?: { workspaceId?: string | null; browserSession?: string }): Promise<string> {
+    return this.focusBoundForSession(sessionId, options)
+  }
+
+  async takeBrowserSessionEndAsync(sessionId: string, browserSession?: string, options?: { consume?: boolean }): Promise<{ reason: BrowserSessionEndReason; detail?: string } | null> {
+    const key = sessionKey(sessionId, normalizeBrowserSessionName(browserSession))
+    const ended = this.ended.get(key) ?? null
+    if (ended && options?.consume !== false) this.ended.delete(key)
+    return ended
+  }
+
+  async browserTakeoverAsync(sessionId: string, browserSession: string | undefined, action: BrowserTakeoverAction): Promise<BrowserTakeoverStatus> {
+    if (action.op === 'request' || action.op === 'challenge') throw new Error(TAKEOVER_NOT_AVAILABLE)
+    const instance = this.find(sessionId, browserSession)
+    if (action.op === 'gate') {
+      // Nothing pauses a cloud browser yet (RUN-14): every call goes ahead
+      if (!instance) return action.holdId ? { exists: false, takeover: null, ended: null } : { exists: false, takeover: null, ended: null, gate: { pass: true } }
+      return { exists: true, takeover: null, ended: null, gate: { pass: true } }
+    }
+    return { exists: !!instance, takeover: null, ended: null }
+  }
+
+  handBackBrowserForSession(_sessionId: string): void {}
+
+  endTakeoverRequestsForSession(_sessionId: string): void {}
+
+  async takePageHealthAsync(sessionId: string, browserSession?: string): Promise<string | null> {
+    const instance = this.find(sessionId, browserSession)
+    if (!instance) return null
+    const events = instance.pageEvents.map(event => event.text)
+    instance.pageEvents = []
+    const health = formatPageHealth(instance.pageHealth.take(), PAGE_HEALTH_LABEL, instance.pageSpeed.take())
+    const mocked = browserMockedLine(instance.mocks, instance.offline)
+    const lines = [...new Set(events), ...(mocked ? [mocked] : []), ...(health ? [health] : [])]
+    return lines.length > 0 ? lines.join('\n') : null
+  }
+
+  // -- Steps (BRW-05) -------------------------------------------------------
+
+  private stepUrl(instance: HeadlessInstance): string | undefined {
+    const url = instance.url
+    if (!url || url === 'about:blank') return undefined
+    return displayStepUrl(url)
+  }
+
+  /** Where a browser's step files are kept: the runner's own folder, never the project's. */
+  stepArtifactDir(instance: HeadlessInstance, kind: BrowserStepArtifactKind): string {
+    const owner = instance.ownerSessionId.replace(/[^A-Za-z0-9._-]/g, '_')
+    return join(this.options.configDir, 'browser', 'artifacts', owner, `${kind}s`)
+  }
+
+  private saveStepScreenshot(instance: HeadlessInstance): BrowserStepArtifact | undefined {
+    const shot = instance.lastScreenshot
+    if (!shot) return undefined
+    instance.lastScreenshot = null
+    try {
+      const dir = this.stepArtifactDir(instance, 'screenshot')
+      mkdirSync(dir, { recursive: true })
+      const file = join(dir, `screenshot-${new Date(this.now()).toISOString().replace(/[:.]/g, '-')}.${shot.format === 'jpeg' ? 'jpg' : 'png'}`)
+      writeFileSync(file, shot.buffer)
+      return { kind: 'screenshot', path: file }
+    } catch (error) {
+      this.log.warn(`[browser-host] step screenshot not kept id=${instance.id}: ${error instanceof Error ? error.message : String(error)}`)
+      return undefined
+    }
+  }
+
+  async browserStepAsync(sessionId: string, browserSession: string | undefined, action: BrowserStepAction): Promise<{ id: string } | null> {
+    const instance = this.find(sessionId, browserSession)
+    if (!instance || !Array.isArray(action?.command)) return null
+    const command = action.command.map(String)
+    const name = command[0]?.toLowerCase()
+    const caption = captionForBrowserCommand(command, ref => instance.live?.cdp.describeRef(ref)?.name)
+    if (action.op === 'start') {
+      instance.lastScreenshot = null
+      return { id: instance.steps.start(name, caption).id }
+    }
+    let id = action.id && instance.steps.find(action.id) ? action.id : undefined
+    if (!id) id = instance.steps.start(name, caption, Number.isFinite(action.startedAt) ? action.startedAt : this.now()).id
+    const artifact = action.ok && (name === 'screenshot' || name === 'screenshot-region') ? this.saveStepScreenshot(instance) : undefined
+    instance.steps.finish(id, {
+      ok: !!action.ok,
+      url: this.stepUrl(instance),
+      ...(action.ok ? {} : { summary: summarizeBrowserStepFailure(action.error) }),
+      ...(artifact ? { artifact } : {}),
+    })
+    if (name && !NO_THUMBNAIL_COMMANDS.has(name)) void this.stepThumbnail(instance, id)
+    return { id }
+  }
+
+  /** A small JPEG of the page after a step; a page that is not open has none, and the step keeps its words. */
+  private async stepThumbnail(instance: HeadlessInstance, stepId: string): Promise<void> {
+    const live = instance.live
+    if (!live || !instance.url || instance.url === 'about:blank') return
+    try {
+      const viewport = await live.cdp.getViewportMetrics()
+      const scale = Math.min(BROWSER_STEP_THUMBNAIL.width / viewport.width, BROWSER_STEP_THUMBNAIL.height / viewport.height, 1)
+      const image = await withTimeout(
+        live.cdp.captureClip({ x: viewport.scrollX, y: viewport.scrollY, width: viewport.width, height: viewport.height, scale }, { format: 'jpeg', quality: 70 }),
+        5_000,
+        'timed out',
+      )
+      if (!this.instances.has(instance.id)) return
+      instance.steps.setThumbnail(stepId, {
+        data: image.toString('base64'),
+        width: Math.max(1, Math.round(viewport.width * scale)),
+        height: Math.max(1, Math.round(viewport.height * scale)),
+      })
+    } catch (error) {
+      this.log.info(`[browser-host] no thumbnail for step ${stepId}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  // -- What the cloud has no window for yet ---------------------------------
+
+  async pageCardsAsync(sessionId: string, browserSession: string | undefined, action: BrowserPageCardAction): Promise<BrowserPageCardStatus> {
+    if (action.op !== 'status') throw new Error(PAGE_CARD_NOT_AVAILABLE[action.op])
+    return { exists: !!this.find(sessionId, browserSession), card: null }
+  }
+
+  async browserRecordingAsync(_sessionId: string, _browserSession: string | undefined, _action: BrowserRecordingAction): Promise<BrowserRecordingResult> {
+    throw new Error(RECORDING_NOT_AVAILABLE)
+  }
+
+  async redactBrowserSecretsAsync(_sessionId: string, text: string): Promise<string> {
+    // No test account value is ever typed in the cloud yet, so there is nothing to take out
+    return text
+  }
+
+  /** A test account's name is refused, never typed as text (the agent would type its name into the page). */
+  private refuseTestAccount(instance: HeadlessInstance, text: string): void {
+    const folder = this.options.projectFolderOf?.(instance.ownerSessionId, instance.workspaceId)
+    if (!folder) return
+    let target
+    try {
+      target = findFillTarget(readBrowserProjectFile(folder).parsed, text)
+    } catch (error) {
+      throw new Error(`${error instanceof Error ? error.message : String(error)} Nothing was typed.`)
+    }
+    if (target) throw new Error(`${target.name} is a test account of this project's .nexgile/browser.json. ${TEST_ACCOUNTS_NOT_AVAILABLE}`)
+  }
+
+  // -- Page tools and emulation ---------------------------------------------
+
+  private uploadRulesFor(instance: HeadlessInstance): UploadRules {
+    if (this.options.uploadRules) return this.options.uploadRules(instance.workspaceId)
+    const allowedDirs = getWorkspaceAllowedDirs(instance.workspaceId)
+    return { allowedDirs, configDir: this.options.configDir, workspaceRoot: allowedDirs[0] ?? null }
+  }
+
+  async browserPageToolAsync(sessionId: string, browserSession: string | undefined, request: BrowserPageToolRequest): Promise<BrowserPageToolResult> {
+    if (request.op === 'route-list') {
+      const instance = this.find(sessionId, browserSession)
+      return { text: formatBrowserMockList(instance?.mocks ?? [], instance?.offline ?? false) }
+    }
+    const instance = this.requireForSession(sessionId, browserSession)
+    return this.withPage(instance.id, (live) => headlessPageTool({
+      instance,
+      live,
+      scripts: live.scripts,
+      network: { ...this.options.network, check: url => this.check(url.href) },
+      uploadRules: this.uploadRulesFor(instance),
+    }, request))
+  }
+
+  async browserEmulationAsync(sessionId: string, browserSession: string | undefined, action: BrowserEmulationAction): Promise<BrowserEmulationResult> {
+    const id = this.createForSession(sessionId, { browserSession })
+    return this.withPage(id, (live, instance) => emulate(instance, action, {
+      apply: () => this.applyEmulation(instance, live),
+      reload: async () => { await live.page.reload({ waitUntil: 'load', timeout: NAVIGATION_TIMEOUT_MS }).catch(() => {}) },
+      onPage: !!instance.url && instance.url !== 'about:blank',
+    }))
+  }
+
+  // -- Window methods -------------------------------------------------------
+
+  bindSession(id: string, sessionId: string, options?: { workspaceId?: string | null }): void {
+    const instance = this.instances.get(id)
+    if (!instance) return
+    // A cloud browser stays with the chat that opened it
+    if (instance.ownerSessionId !== sessionId) throw new Error(`Browser window "${id}" belongs to another chat.`)
+    instance.boundSessionId = sessionId
+    if (options?.workspaceId !== undefined) instance.workspaceId = options.workspaceId
+  }
+
+  focus(_id: string): void {
+    throw new Error(NO_WINDOW_MESSAGE)
+  }
+
+  destroyInstance(id: string): void {
+    const instance = this.instances.get(id)
+    if (!instance) return
+    this.instances.delete(id)
+    const live = instance.live
+    instance.live = null
+    if (live) {
+      this.stopLive(live)
+      void (async () => {
+        // Sign-ins of `main` are kept for the member's next chat
+        if (instance.browserSession === DEFAULT_BROWSER_SESSION) await this.saveProfile(instance, live)
+        await live.context.close().catch(() => {})
+      })()
+    }
+    this.log.info(`[browser-host] browser closed id=${id}`)
+    this.notePageGone()
+  }
+
+  hide(_id: string): void {}
+
+  clearAgentControl(sessionId: string): void {
+    for (const [key] of this.intents) if (key.startsWith(`${sessionId}\u0000`)) this.intents.delete(key)
+    for (const instance of this.instances.values()) {
+      if (instance.boundSessionId === sessionId || instance.ownerSessionId === sessionId) instance.agentIntent = null
+    }
+  }
+
+  clearAgentControlForInstance(instanceId: string, sessionId?: string): { released: boolean; reason?: string } {
+    const instance = this.instances.get(instanceId)
+    if (!instance) return { released: false, reason: `Browser window "${instanceId}" not found.` }
+    if (sessionId && instance.ownerSessionId !== sessionId) {
+      return { released: false, reason: `Browser window "${instanceId}" is currently owned by session ${instance.ownerSessionId}.` }
+    }
+    if (!instance.agentIntent) return { released: false, reason: 'No active agent overlay on the target window.' }
+    instance.agentIntent = null
+    this.intents.delete(sessionKey(instance.ownerSessionId, instance.browserSession))
+    return { released: true }
+  }
+
+  // -- Navigation -----------------------------------------------------------
+
+  async navigate(id: string, url: string): Promise<{ url: string; title: string; notes?: string[] }> {
+    const normalized = normalizeNavigationUrl(url)
+    const decision = this.check(normalized)
+    if (!decision.allowed) throw new Error(decision.message)
+    return this.withPage(id, async (live, instance) => {
+      live.refusedNavigation = undefined
+      try {
+        await withTimeout(live.page.goto(normalized, { waitUntil: 'load', timeout: 0 }), NAVIGATION_TIMEOUT_MS, `Navigation to "${normalized}" timed out after ${NAVIGATION_TIMEOUT_MS / 1000}s`)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        if (/Download is starting/i.test(message)) {
+          await this.afterLoad(instance, live)
+          return { url: instance.url, title: instance.title, notes: ['The address is a file: the browser downloaded it. List it with downloads.'] }
+        }
+        // An allowed address that redirected to one the network refuses
+        if (live.refusedNavigation) throw new Error(live.refusedNavigation)
+        if (/ERR_BLOCKED_BY_CLIENT/.test(message)) {
+          const blocked = [...instance.diagnostics].reverse().find(entry => entry.kind === 'blocked' && entry.resourceType === 'mainFrame')
+          const refusal = blocked?.url ? this.check(blocked.url) : null
+          if (refusal && !refusal.allowed) throw new Error(refusal.message)
+        }
+        throw error
+      }
+      if (live.refusedNavigation) throw new Error(live.refusedNavigation)
+      await this.afterLoad(instance, live)
+      return { url: instance.url, title: instance.title }
+    })
+  }
+
+  async goBack(id: string): Promise<void> {
+    await this.withPage(id, async (live, instance) => {
+      await live.page.goBack({ waitUntil: 'commit', timeout: NAVIGATION_TIMEOUT_MS }).catch(() => null)
+      await this.refreshHistory(instance, live)
+    })
+  }
+
+  async goForward(id: string): Promise<void> {
+    await this.withPage(id, async (live, instance) => {
+      await live.page.goForward({ waitUntil: 'commit', timeout: NAVIGATION_TIMEOUT_MS }).catch(() => null)
+      await this.refreshHistory(instance, live)
+    })
+  }
+
+  // -- Interaction ----------------------------------------------------------
+
+  async getAccessibilitySnapshot(id: string): Promise<AccessibilitySnapshot> {
+    return this.withPage(id, async (live, instance) => {
+      instance.title = await refreshTitle(live.page)
+      return live.cdp.getAccessibilitySnapshot()
+    })
+  }
+
+  async clickElement(id: string, ref: string, options?: { waitFor?: 'none' | 'navigation' | 'network-idle'; timeoutMs?: number }): Promise<BrowserClickResult> {
+    return this.withPage(id, async (live, instance) => {
+      const mark = pageEventMark()
+      const waitFor = options?.waitFor ?? 'none'
+      const timeoutMs = Math.max(100, options?.timeoutMs ?? DEFAULT_WAIT_TIMEOUT_MS)
+      const navigated = waitFor === 'navigation'
+        ? live.page.waitForEvent('framenavigated', { predicate: frame => frame === live.page.mainFrame(), timeout: timeoutMs }).then(() => true, () => false)
+        : null
+      try {
+        const { via, note, point: _point, ...geometry } = await live.cdp.clickElement(ref)
+        instance.lastAction = { tool: 'browser_click', ref, status: 'succeeded', geometry, timestamp: this.now() }
+        if (navigated && !(await navigated)) {
+          throw new Error(
+            `Click navigation wait timed out after ${timeoutMs}ms (no navigation event observed). `
+            + `Tip: retry with "click ${ref}" (no navigation wait), then use "wait url <pattern>" or "wait network-idle".`,
+          )
+        }
+        if (waitFor === 'network-idle') await this.waitFor(id, { kind: 'network-idle', timeoutMs: options?.timeoutMs })
+        // A popup the click opened is told with the click, not again later
+        const popups = instance.pageEvents.filter(event => event.seq > mark && event.text.startsWith('The page opened a new window'))
+        instance.pageEvents = instance.pageEvents.filter(event => !popups.includes(event))
+        const popup = popups.length > 0 ? [...new Set(popups.map(event => event.text))].join('\n') : undefined
+        return { via, ...(note ? { note } : {}), ...(popup ? { popup } : {}) }
+      } catch (error) {
+        instance.lastAction = { tool: 'browser_click', ref, status: 'failed', timestamp: this.now() }
+        throw error
+      }
+    })
+  }
+
+  private async recordAction<T>(instance: HeadlessInstance, tool: string, ref: string | undefined, work: () => Promise<T>, geometryOf?: (result: T) => ElementGeometry | undefined): Promise<T> {
+    try {
+      const result = await work()
+      const geometry = geometryOf?.(result)
+      instance.lastAction = { tool, ...(ref ? { ref } : {}), status: 'succeeded', ...(geometry ? { geometry } : {}), timestamp: this.now() }
+      return result
+    } catch (error) {
+      instance.lastAction = { tool, ...(ref ? { ref } : {}), status: 'failed', timestamp: this.now() }
+      throw error
+    }
+  }
+
+  async clickAtCoordinates(id: string, x: number, y: number): Promise<void> {
+    await this.withPage(id, (live, instance) => this.recordAction(instance, 'browser_click_at', undefined, () => live.cdp.clickAtCoordinates(x, y)))
+  }
+
+  async drag(id: string, x1: number, y1: number, x2: number, y2: number): Promise<void> {
+    await this.withPage(id, (live, instance) => this.recordAction(instance, 'browser_drag', undefined, () => live.cdp.drag(x1, y1, x2, y2)))
+  }
+
+  async fillElement(id: string, ref: string, value: string): Promise<void> {
+    await this.withPage(id, (live, instance) => this.recordAction(instance, 'browser_fill', ref, async () => {
+      this.refuseTestAccount(instance, value)
+      const { isPassword: _isPassword, ...geometry } = await live.cdp.fillElement(ref, value)
+      return geometry
+    }, geometry => geometry))
+  }
+
+  async typeText(id: string, text: string): Promise<void> {
+    await this.withPage(id, (live, instance) => this.recordAction(instance, 'browser_type', undefined, async () => {
+      this.refuseTestAccount(instance, text)
+      await live.cdp.typeText(text)
+    }))
+  }
+
+  async selectOption(id: string, ref: string, value: string): Promise<void> {
+    await this.withPage(id, (live, instance) => this.recordAction(instance, 'browser_select', ref, () => live.cdp.selectOption(ref, value), geometry => geometry))
+  }
+
+  /** The browser's own clipboard (page-scripts.ts): never the machine's, never another browser's. */
+  async setClipboard(id: string, text: string): Promise<void> {
+    this.require(id).clipboard = String(text)
+  }
+
+  async getClipboard(id: string): Promise<string> {
+    return this.require(id).clipboard
+  }
+
+  async scroll(id: string, direction: 'up' | 'down' | 'left' | 'right', amount = 500): Promise<void> {
+    const deltaX = direction === 'left' ? -amount : direction === 'right' ? amount : 0
+    const deltaY = direction === 'up' ? -amount : direction === 'down' ? amount : 0
+    await this.withPage(id, async (live) => {
+      await live.scripts.evaluate(`window.scrollBy(${Number(deltaX) || 0}, ${Number(deltaY) || 0})`)
+    })
+  }
+
+  async sendKey(id: string, args: BrowserKeyArgs): Promise<void> {
+    const key = args.key?.trim()
+    if (!key) throw new Error('browser_key requires key')
+    const modifiers = (args.modifiers ?? []) as Array<'shift' | 'control' | 'alt' | 'meta'>
+    await this.withPage(id, async (live, instance) => {
+      if (await live.cdp.pressKey(key, modifiers)) return
+      const shortcut = modifiers.includes('control') || modifiers.includes('meta')
+      const letter = key.length === 1 ? key.toLowerCase() : ''
+      // Paste, copy and cut use the browser's own clipboard (page-scripts.ts)
+      if (shortcut && letter === 'v') {
+        if (instance.clipboard) await live.page.keyboard.insertText(instance.clipboard)
+        return
+      }
+      if (shortcut && (letter === 'c' || letter === 'x' || letter === 'a')) {
+        const command = letter === 'c' ? 'copy' : letter === 'x' ? 'cut' : 'selectAll'
+        await live.scripts.evaluate(`document.execCommand(${JSON.stringify(command)})`)
+        return
+      }
+      const names: Record<string, string> = { shift: 'Shift', control: 'Control', alt: 'Alt', meta: 'Meta' }
+      const combo = [...modifiers.map(modifier => names[modifier] ?? modifier), key].join('+')
+      await live.page.keyboard.press(combo)
+    })
+  }
+
+  async uploadFile(id: string, ref: string, filePaths: string[]): Promise<ElementGeometry> {
+    return this.withPage(id, async (live, instance) => {
+      // Every file is checked before the page is given any (a page is untrusted)
+      const safe = await checkUploadPaths(filePaths, this.uploadRulesFor(instance))
+      return live.cdp.setFileInputFiles(ref, safe)
+    })
+  }
+
+  async evaluate(id: string, expression: string): Promise<unknown> {
+    return this.withPage(id, live => live.scripts.evaluate(expression))
+  }
+
+  // -- Screenshot -----------------------------------------------------------
+
+  async screenshot(id: string, options?: BrowserScreenshotOptions): Promise<BrowserScreenshotResult> {
+    return this.withPage(id, async (live, instance) => {
+      const result = await takeScreenshot(instance, live, live.scripts, options)
+      instance.lastScreenshot = { buffer: result.imageBuffer, format: result.imageFormat }
+      if (options?.name) result.savedPaths = saveNamedScreenshot(this.stepArtifactDir(instance, 'screenshot'), options.name, result)
+      return result
+    })
+  }
+
+  async screenshotRegion(id: string, target: BrowserScreenshotRegionTarget): Promise<BrowserScreenshotResult> {
+    return this.withPage(id, async (live, instance) => {
+      const result = await takeScreenshotRegion(live, target)
+      instance.lastScreenshot = { buffer: result.imageBuffer, format: result.imageFormat }
+      return result
+    })
+  }
+
+  // -- Monitoring -----------------------------------------------------------
+
+  getConsoleLogs(id: string, options?: BrowserConsoleOptions): BrowserConsoleEntry[] {
+    const instance = this.require(id)
+    const level = options?.level ?? 'all'
+    const limit = Math.max(1, Math.min(500, Number(options?.limit ?? 50)))
+    const filtered = level === 'all' ? instance.consoleLogs : instance.consoleLogs.filter(entry => entry.level === level)
+    return filtered.slice(-limit)
+  }
+
+  windowResize(id: string, width: number, height: number): { width: number; height: number } {
+    const instance = this.require(id)
+    if (isMobileBrowserDevice(instance.device)) {
+      throw new Error(`This session is a ${instance.device}: its screen is the device's. Run "device desktop" first to size the window yourself.`)
+    }
+    const applied = {
+      width: Math.min(RESIZE_LIMITS.maxWidth, Math.max(RESIZE_LIMITS.minWidth, Math.floor(width))),
+      height: Math.min(RESIZE_LIMITS.maxHeight, Math.max(RESIZE_LIMITS.minHeight, Math.floor(height))),
+    }
+    instance.viewport = applied
+    const live = instance.live
+    if (live) {
+      // The next call on the page waits for the new size
+      const before = instance.settling ?? Promise.resolve()
+      const settling: Promise<void> = before.then(() => live.page.setViewportSize(applied)).catch(() => {}).finally(() => {
+        if (instance.settling === settling) instance.settling = null
+      })
+      instance.settling = settling
+    }
+    return applied
+  }
+
+  getNetworkLogs(id: string, options?: BrowserNetworkOptions): BrowserNetworkEntry[] {
+    const instance = this.require(id)
+    const statusFilter = options?.status ?? 'all'
+    const limit = Math.max(1, Math.min(500, Number(options?.limit ?? 50)))
+    const method = options?.method?.toUpperCase()
+    const resourceType = options?.resourceType?.toLowerCase()
+    const filtered = instance.networkLogs.filter((entry) => {
+      if (method && entry.method !== method) return false
+      if (resourceType && entry.resourceType.toLowerCase() !== resourceType) return false
+      if (statusFilter === 'all') return true
+      if (statusFilter === 'failed') return !entry.ok
+      if (statusFilter === '2xx') return entry.status >= 200 && entry.status < 300
+      if (statusFilter === '3xx') return entry.status >= 300 && entry.status < 400
+      if (statusFilter === '4xx') return entry.status >= 400 && entry.status < 500
+      if (statusFilter === '5xx') return entry.status >= 500 && entry.status < 600
+      return true
+    })
+    // The list without each request in full: `network-request` gives one (BRW-14)
+    return filtered.slice(-limit).map(({ details: _details, ...entry }) => entry)
+  }
+
+  async waitFor(id: string, args: BrowserWaitArgs): Promise<BrowserWaitResult> {
+    const timeoutMs = Math.max(100, args.timeoutMs ?? DEFAULT_WAIT_TIMEOUT_MS)
+    const pollMs = Math.max(25, args.pollMs ?? DEFAULT_WAIT_POLL_MS)
+    const idleMs = Math.max(100, args.idleMs ?? 700)
+    return this.withPage(id, async (live, instance) => {
+      const started = this.now()
+      const until = async (predicate: () => Promise<boolean>, detail: string): Promise<BrowserWaitResult> => {
+        while (this.now() - started <= timeoutMs) {
+          if (await predicate().catch(() => false)) return { ok: true, kind: args.kind, elapsedMs: this.now() - started, detail }
+          await sleep(pollMs)
+        }
+        throw new Error(`Wait timed out after ${timeoutMs}ms (${args.kind})`)
+      }
+      if (args.kind === 'selector') {
+        const selector = args.value?.trim()
+        if (!selector) throw new Error('browser_wait selector requires value')
+        return until(async () => Boolean(await live.scripts.evaluate(`Boolean(document.querySelector(${JSON.stringify(selector)}))`)), `selector matched: ${selector}`)
+      }
+      if (args.kind === 'text') {
+        const text = args.value?.trim()
+        if (!text) throw new Error('browser_wait text requires value')
+        return until(async () => Boolean(await live.scripts.evaluate(`Boolean(document.body && document.body.innerText && document.body.innerText.includes(${JSON.stringify(text)}))`)), `text found: ${text}`)
+      }
+      if (args.kind === 'url') {
+        const needle = args.value?.trim()
+        if (!needle) throw new Error('browser_wait url requires value')
+        return until(async () => instance.url.includes(needle), `url matched: ${needle}`)
+      }
+      if (args.kind === 'network-idle') {
+        return until(async () => live.inFlight === 0 && this.now() - live.lastNetworkActivityAt >= idleMs, `network idle for ${idleMs}ms`)
+      }
+      throw new Error(`Unknown wait kind: ${args.kind}`)
+    })
+  }
+
+  async getDownloads(id: string, options?: BrowserDownloadOptions): Promise<BrowserDownloadEntry[]> {
+    const instance = this.require(id)
+    const action = options?.action ?? 'list'
+    const limit = Math.max(1, Math.min(200, Number(options?.limit ?? 20)))
+    if (action === 'wait') {
+      const timeoutMs = Math.max(100, Number(options?.timeoutMs ?? DEFAULT_WAIT_TIMEOUT_MS))
+      const started = this.now()
+      instance.busy++
+      try {
+        while (this.now() - started <= timeoutMs) {
+          if (instance.downloads.some(entry => entry.state === 'completed' || entry.state === 'interrupted' || entry.state === 'cancelled')) break
+          await sleep(100)
+        }
+      } finally {
+        instance.busy--
+      }
+    }
+    return instance.downloads.slice(-limit)
+  }
+
+  /** Classifies the page (security-challenge.ts): `detected` only once a second look confirms it. */
+  async detectSecurityChallenge(id: string): Promise<BrowserSecurityChallenge> {
+    const instance = this.instances.get(id)
+    if (!instance?.live) return noSecurityChallenge()
+    const first = await this.checkSecurityChallenge(instance)
+    let verdict = first
+    if (first.detected) {
+      await sleep(SECURITY_CHALLENGE_CONFIRM_DELAY_MS)
+      verdict = instance.live ? await this.checkSecurityChallenge(instance) : noSecurityChallenge()
+    }
+    if (verdict.detected || verdict.suspected) {
+      this.log.info(`[browser-host] security challenge ${verdict.detected ? 'detected' : 'suspected'} id=${id} provider=${verdict.provider} signals=[${verdict.signals.join(', ')}]`)
+    }
+    return verdict
+  }
+
+  private async checkSecurityChallenge(instance: HeadlessInstance): Promise<BrowserSecurityChallenge> {
+    const live = instance.live
+    if (!live) return noSecurityChallenge()
+    const url = instance.url
+    const facts: SecurityChallengeFacts = { url, loading: live.loading, urlChanged: false, page: null, ax: null }
+    if (!facts.loading) {
+      try {
+        facts.page = (await live.scripts.evaluate(SECURITY_CHALLENGE_PAGE_SCRIPT)) as SecurityChallengeFacts['page']
+      } catch {
+        // Without the page's facts there is no verdict
+      }
+      if (facts.page) {
+        try {
+          const snapshot = await live.cdp.getAccessibilitySnapshot()
+          facts.ax = { nodes: snapshot.nodes.length, actionable: countActionableAxNodes(snapshot.nodes) }
+        } catch {
+          // Context only
+        }
+      }
+      facts.urlChanged = instance.url !== url
+    }
+    try {
+      return classifySecurityChallenge(facts)
+    } catch {
+      return noSecurityChallenge()
+    }
+  }
+}
