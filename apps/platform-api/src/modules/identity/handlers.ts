@@ -69,8 +69,8 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
 } {
   const { config, metrics } = deps
   const names = cookieNames(config)
-  const store = storeOverride ?? new IdentityStore(deps.db, config.identity, deps.now, deps.logger)
-  const orgs = new OrgStore(deps.db, deps.now, config.orgs)
+  const store = storeOverride ?? new IdentityStore(deps.db, config.identity, deps.now, deps.logger, deps.auditSink)
+  const orgs = new OrgStore(deps.db, deps.now, config.orgs, deps.auditSink)
   const redirectUri = callbackUrl(config.publicUrl)
   const signedIn = async (ctx: RequestContext) => (ctx.principal.kind === 'user' ? 'allow' : 'deny') as 'allow' | 'deny'
 

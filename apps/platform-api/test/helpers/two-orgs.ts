@@ -12,7 +12,8 @@
 import { ORG_ROLES, type OrgRole } from '@nexgile/platform-client'
 import { startFakeOidcServer, type FakeOidcServer } from '../../../../packages/server-core/src/account/__tests__/fake-oidc-server.ts'
 import { testConfig, type PlatformConfig } from '../../src/config.ts'
-import { createDbAuditHook } from '../../src/database.ts'
+import { auditSinkHook } from '../../src/audit/route-hook.ts'
+import { createAuditSink } from '../../src/audit/sink.ts'
 import type { AppDeps } from '../../src/http/deps.ts'
 import { MemoryRateLimitStore } from '../../src/http/middleware/rate-limit.ts'
 import { createCapturingLogger } from '../../src/observability/logger.ts'
@@ -93,7 +94,7 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
         now: () => clock.now,
         rateLimitStore: new MemoryRateLimitStore({ cleanupIntervalMs: 0, now: () => clock.now }),
         // audit_events rows, as main.ts writes them
-        audit: createDbAuditHook(t.db, createCapturingLogger({ env: 'test', version: 'test' }).logger),
+        audit: auditSinkHook(createAuditSink({ db: t.db, env: 'test' }), createCapturingLogger({ env: 'test', version: 'test' }).logger),
         ...o.deps,
       },
       ...(o.routes ? { routes: o.routes as never } : {}),

@@ -13,7 +13,9 @@
  * Times that rules depend on (deletion, invitation expiry and closing, slug reservations) come from the service
  * clock (`now`), so tests can move it.
  */
-import { createAuditWriter, createJobQueue, sqlState, type AuditWriter, type Db, type OrgTx, type Tx } from '@nexgile/db'
+import { createJobQueue, sqlState, type Db, type OrgTx, type Tx } from '@nexgile/db'
+import type { AuditAction } from '../../audit/catalogue.ts'
+import { createAuditSink, type AuditEventInput, type AuditSink } from '../../audit/sink.ts'
 import type { InvitableRole, OrgRole } from '@nexgile/platform-client'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -109,28 +111,30 @@ async function lock(tx: Tx, key: string): Promise<void> {
 }
 
 export class OrgStore {
-  readonly audit: AuditWriter
+  readonly audit: AuditSink
 
   constructor(
     private readonly db: Db,
     private readonly now: () => number,
     private readonly limits: { maxOrgsPerUser: number; defaultMaxMembers: number },
+    /** PLT-10's sink (`deps.auditSink`); a strict one of its own when absent (tests). */
+    audit?: AuditSink,
   ) {
-    this.audit = createAuditWriter(db)
+    this.audit = audit ?? createAuditSink({ db, env: 'development' })
   }
 
   private clock(): Date {
     return new Date(this.now())
   }
 
-  private record(tx: OrgTx, actor: Actor, action: string, target: { type: string; id: string }, details: Record<string, unknown> = {}): Promise<string> {
+  /** One audit row in the change's transaction (PLT-10 `AuditSink`; `details` checked against the catalogue). */
+  private record<A extends AuditAction>(tx: OrgTx, actor: Actor, action: A, target: { type: string; id: string }, details: AuditEventInput<A>['details'] = {} as AuditEventInput<A>['details']): Promise<void> {
     return this.audit.record(
       {
-        actorType: 'user',
-        actorId: actor.userId,
+        orgId: tx.orgId,
+        actor: { type: 'user', id: actor.userId },
         action,
-        targetType: target.type,
-        targetId: target.id,
+        target,
         outcome: 'success',
         requestId: actor.requestId,
         ip: actor.ip,
@@ -249,8 +253,8 @@ export class OrgStore {
       select id, slug, name, created_at from organizations where id = ${tx.orgId} and deleted_at is null for update`
     const current = rows[0]
     if (!current) throw new ApiError('not_found')
-    const fields: string[] = []
-    const details: Record<string, unknown> = {}
+    const fields: Array<'name' | 'slug'> = []
+    const details: { slug?: { from: string; to: string } } = {}
     const name = input.name !== undefined && input.name !== current.name ? input.name : current.name
     if (name !== current.name) fields.push('name')
     const slug = input.slug !== undefined && input.slug !== current.slug ? input.slug : current.slug

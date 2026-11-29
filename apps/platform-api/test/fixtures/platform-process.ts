@@ -5,7 +5,7 @@
  * - `GET /api/v1/test/slow?ms=<n>` answers `{ ok: true }` after n milliseconds.
  * - `GET /api/v1/test/db-sleep?s=<n>` runs `select pg_sleep(n)` in a transaction (pool and statement timeouts).
  * - `GET /api/v1/test/limited` is limited to 10 requests per caller address per 60 s (shared rate limits).
- * - `POST /api/v1/test/audited` is audited as `test.audited` (the audit hook writes audit_events).
+ * - `POST /api/v1/test/audited` is audited as `org.updated` (the audit hook writes audit_events through PLT-10's AuditSink).
  * - Job kinds `test.sleep` and `test.fail` (job-kinds.ts).
  *
  * With NEXGILE_TEST_FAKE_DB=1 (the default of test/helpers/process.ts `baseEnv`) it uses the fake Db and skips the
@@ -92,9 +92,11 @@ const audited = defineRoute({
 const auditedHandler: HandlerDef = {
   authz: { public: 'test route' },
   rateLimit: { key: 'ip', limit: 1000, windowSeconds: 60 },
-  audit: 'test.audited',
+  audit: 'org.updated',
   handle: async (ctx, input) => {
-    ctx.audit.details = { note: (input.body as { note: string }).note, password: 'never-stored' }
+    // Details follow the catalogue's schema of the action (PLT-10); the note itself is not recorded.
+    void input
+    ctx.audit.details = { fields: ['name'] }
     return { ok: true }
   },
 }

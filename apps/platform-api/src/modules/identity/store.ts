@@ -11,7 +11,8 @@
  * `session_revoked` notification is sent with `pg_notify` inside it, so it goes out only on commit (PLT-08 listens).
  */
 import { isIP } from 'node:net'
-import { createAuditWriter, sqlState, type AuditEventInput, type AuditWriter, type Db, type Tx } from '@nexgile/db'
+import { sqlState, type Db, type Tx } from '@nexgile/db'
+import { createAuditSink, type AuditEventInput, type AuditSink } from '../../audit/sink.ts'
 import type { IdentityConfig } from '../../config.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { VerifiedIdentity } from './provider.ts'
@@ -116,16 +117,21 @@ function bytes(value: Uint8Array): Buffer {
 /** A concurrent first sign-in of the same identity committed during ours: the transaction is rolled back and run again. */
 class SignInRaced extends Error {}
 
+/** Who an audit row names (PLT-10 `AuditEventInput`). */
+type AuditWho = Pick<AuditEventInput, 'orgId' | 'actor' | 'ip' | 'userAgent' | 'requestId'>
+
 export class IdentityStore {
-  readonly audit: AuditWriter
+  readonly audit: AuditSink
 
   constructor(
     private readonly db: Db,
     private readonly config: IdentityConfig,
     private readonly now: () => number,
     private readonly log?: Logger,
+    /** PLT-10's sink (`deps.auditSink`); a strict one of its own when absent (tests). */
+    audit?: AuditSink,
   ) {
-    this.audit = createAuditWriter(db)
+    this.audit = audit ?? createAuditSink({ db, env: 'development' })
   }
 
   private logEnded(ended: Ended): void {
@@ -191,10 +197,9 @@ export class IdentityStore {
     const displayName = cut(identity.name, 200)
     const domains = this.config.allowedEmailDomains
     const domainAllowed = domains.length === 0 || (identity.emailVerified && domains.includes(emailDomain(email) ?? ''))
-    const actor = (userId: string | null): Pick<AuditEventInput, 'actorType' | 'actorId' | 'ip' | 'userAgent' | 'requestId' | 'orgId'> => ({
+    const actor = (userId: string | null): AuditWho => ({
       orgId: null,
-      actorType: userId ? 'user' : 'anonymous',
-      actorId: userId,
+      actor: { type: userId ? 'user' : 'anonymous', id: userId },
       ip: input.ip,
       userAgent: input.userAgent,
       requestId: input.requestId,
@@ -244,7 +249,7 @@ export class IdentityStore {
           await tx.sql`
             insert into user_identities (id, user_id, provider, subject, email, created_at)
             values (${Bun.randomUUIDv7()}, ${userId}, ${identity.provider}, ${identity.subject}, ${email}, ${now})`
-          await this.audit.record({ ...actor(userId), action: 'user.created', outcome: 'success', targetType: 'user', targetId: userId, details: { provider: identity.provider } }, tx)
+          await this.audit.record({ ...actor(userId), action: 'user.created', outcome: 'success', target: { type: 'user', id: userId }, details: { provider: identity.provider } }, tx)
         }
 
         if (input.previousTokenHash) {
@@ -266,7 +271,7 @@ export class IdentityStore {
           values (${sessionId}, ${userId}, ${bytes(sha256(token))}, ${bytes(sha256(csrfTokenFor(token)))}, ${now}, ${now}, ${limits.idleExpiresAt},
             ${limits.absoluteExpiresAt}, ${inetValue(input.ip)}::inet, ${cut(input.userAgent, 512)}, ${authenticatedAt})`
         await this.audit.record(
-          { ...actor(userId), action: 'auth.sign_in.succeeded', outcome: 'success', targetType: 'session', targetId: sessionId, details: { provider: identity.provider, user_id: userId } },
+          { ...actor(userId), action: 'auth.sign_in.succeeded', outcome: 'success', target: { type: 'session', id: sessionId }, details: { provider: identity.provider, user_id: userId } },
           tx,
         )
         return { kind: 'ok', userId, sessionId, token, created, absoluteExpiresAt: limits.absoluteExpiresAt } as FinishResult
@@ -281,16 +286,15 @@ export class IdentityStore {
   async recordFailure(reason: string, input: { ip: string; userAgent: string | null; requestId: string; userId: string | null; details?: Record<string, unknown> }): Promise<void> {
     await this.audit.record({
       orgId: null,
-      actorType: input.userId ? 'user' : 'anonymous',
-      actorId: input.userId,
+      actor: { type: input.userId ? 'user' : 'anonymous', id: input.userId },
       action: 'auth.sign_in.failed',
       outcome: 'failure',
-      targetType: input.userId ? 'user' : null,
-      targetId: input.userId,
+      target: input.userId ? { type: 'user', id: input.userId } : undefined,
       ip: input.ip,
       userAgent: input.userAgent,
       requestId: input.requestId,
-      details: { reason, ...input.details },
+      // Checked against the catalogue's schema by the sink.
+      details: { reason, ...input.details } as AuditEventInput<'auth.sign_in.failed'>['details'],
     })
   }
 
@@ -402,7 +406,7 @@ export class IdentityStore {
           return exists.length > 0 ? 'ok' : 'not_found'
         }
         for (const row of rows) {
-          await this.revoked(tx, row, reason, { orgId: null, actorType: 'user', actorId: userId, ip: ctx.ip, userAgent: ctx.userAgent, requestId: ctx.requestId }, ended)
+          await this.revoked(tx, row, reason, { orgId: null, actor: { type: 'user', id: userId }, ip: ctx.ip, userAgent: ctx.userAgent, requestId: ctx.requestId }, ended)
         }
         return 'ok'
       },
@@ -424,7 +428,7 @@ export class IdentityStore {
           where id <> ${keepSessionId} and revoked_at is null and idle_expires_at > ${now} and absolute_expires_at > ${now}
           returning id, user_id`
         for (const row of rows) {
-          await this.revoked(tx, row, 'others', { orgId: null, actorType: 'user', actorId: userId, ip: ctx.ip, userAgent: ctx.userAgent, requestId: ctx.requestId }, ended)
+          await this.revoked(tx, row, 'others', { orgId: null, actor: { type: 'user', id: userId }, ip: ctx.ip, userAgent: ctx.userAgent, requestId: ctx.requestId }, ended)
         }
         return rows.length
       },
@@ -448,7 +452,7 @@ export class IdentityStore {
           ended.push({ id: row.id, reason: 'sign_out' })
         }
         await this.audit.record(
-          { orgId: null, actorType: 'user', actorId: userId, action: 'auth.sign_out', outcome: 'success', targetType: 'session', targetId: sessionId, ip: ctx.ip, userAgent: ctx.userAgent, requestId: ctx.requestId },
+          { orgId: null, actor: { type: 'user', id: userId }, action: 'auth.sign_out', outcome: 'success', target: { type: 'session', id: sessionId }, details: {}, ip: ctx.ip, userAgent: ctx.userAgent, requestId: ctx.requestId },
           tx,
         )
       },
@@ -470,8 +474,8 @@ export class IdentityStore {
         await tx.sql`update users set disabled_at = coalesce(disabled_at, ${now}) where id = ${userId}`
         const rows = await tx.sql<RevokedRow>`
           update user_sessions set revoked_at = ${now}, revoked_reason = 'user_disabled' where user_id = ${userId} and revoked_at is null returning id, user_id`
-        const who = { orgId: null, actorType: 'system' as const, actorId: null, ip: null, userAgent: null, requestId: null }
-        await this.audit.record({ ...who, action: 'user.disabled', outcome: 'success', targetType: 'user', targetId: userId, details: { reason: cut(reason, 200) } }, tx)
+        const who: AuditWho = { orgId: null, actor: { type: 'system', id: null }, ip: null, userAgent: null, requestId: null }
+        await this.audit.record({ ...who, action: 'user.disabled', outcome: 'success', target: { type: 'user', id: userId }, details: { reason: cut(reason, 200) ?? '' } }, tx)
         for (const row of rows) await this.revoked(tx, row, 'user_disabled', who, ended)
         return rows.length
       },
@@ -495,13 +499,13 @@ export class IdentityStore {
     tx: Tx,
     row: RevokedRow,
     reason: RevokeReason,
-    who: Pick<AuditEventInput, 'orgId' | 'actorType' | 'actorId' | 'ip' | 'userAgent' | 'requestId'>,
+    who: AuditWho,
     ended: Ended,
   ): Promise<void> {
     await this.notifyRevoked(tx, row, reason)
     ended.push({ id: row.id, reason })
     await this.audit.record(
-      { ...who, action: 'auth.session.revoked', outcome: 'success', targetType: 'session', targetId: row.id, details: { reason, user_id: row.user_id, by: who.actorId ?? 'system' } },
+      { ...who, action: 'auth.session.revoked', outcome: 'success', target: { type: 'session', id: row.id }, details: { reason, user_id: row.user_id, by: who.actor.id ?? 'system' } },
       tx,
     )
   }

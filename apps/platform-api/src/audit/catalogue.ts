@@ -1,0 +1,259 @@
+/**
+ * The audit action catalogue (PLT-10): every action any product writes to the audit log, with the target it names
+ * and a strict schema for its `details`. `AuditAction` (the union of its keys) is the type of every audit action in
+ * platform-api, so an action that is not listed here does not compile; `AuditSink.record` parses `details` with the
+ * action's schema (see sink.ts).
+ *
+ * Rules for an entry (catalogue.test.ts checks them):
+ * - the name matches `^[a-z_]+(\.[a-z_]+)+$`;
+ * - `details` is a `z.strictObject`; ids, codes, counts and hashes only: never a person's name, email address,
+ *   secret or token (no key named `email`, `name`, `displayName`, `token`, `secret`, `password`, `key` or `value`);
+ *   every string has a `max()` of at most 200 (host names: 253, the length of a DNS name);
+ * - `sample` passes the schema and comes through `redactSensitiveValues` unchanged;
+ * - `activity` (optional) puts a successful event in the activity feed every member reads (activity.ts, M4).
+ *
+ * Each issue that adds an audit action adds its entry here in its own change (PLT-05, PLT-07, PLT-09, PLT-11, …).
+ * Runner-side actions (RUN-05's `repository.trusted`, RUN-11's and RUN-18's) arrive as runner events and are
+ * recorded by `auditRunnerEventSink` (runner-event-sink.ts) with `actor.type = 'runner'`.
+ *
+ * `docs/cloud/audit-log.md` holds the table `bun scripts/audit.ts catalogue --markdown` prints (a test keeps it current).
+ */
+import { INVITABLE_ROLES, ORG_ROLES } from '@nexgile/platform-client'
+import { z } from 'zod'
+
+export interface AuditActionSpec {
+  /** The type of `target` this action names ('organization', 'user', …); null when it varies or there is none. */
+  targetType: string | null
+  /** A `z.strictObject` of ids, codes and counts; every string has a max() (see the rules above). */
+  details: z.ZodType
+  /** A successful event of this action is also an activity event every member of the organisation can read. */
+  activity?: { verb: string; visibility: 'org' | 'resource' }
+  /** One line for docs/cloud/audit-log.md. */
+  description: string
+  /** A realistic `details` value (catalogue.test.ts parses it; the docs show its keys). */
+  sample: Record<string, unknown>
+}
+
+const Uuid = z.uuid()
+const Code = z.string().max(64).regex(/^[a-z0-9_.:-]{1,64}$/)
+const Role = z.enum(ORG_ROLES)
+const InvitableRole = z.enum(INVITABLE_ROLES)
+const Count = z.number().int().min(0).max(1_000_000_000)
+const IsoTime = z.iso.datetime({ offset: false })
+/** A DNS name or `*.` wildcard of the egress allow list (PLT-04 `EgressHost`, at most 253 characters). */
+const Host = z.string().max(253)
+
+/** The filters an audit export was asked for (PLT-10 step 9), as stored with `audit.exported`. */
+export const AuditExportFilters = z.strictObject({
+  actorType: z.enum(['user', 'api_token', 'runner', 'system', 'webhook', 'anonymous', 'operator']).optional(),
+  actorId: z.string().max(200).optional(),
+  action: z.array(z.string().max(200)).max(20).optional(),
+  targetType: z.string().max(100).optional(),
+  targetId: z.string().max(200).optional(),
+  outcome: z.enum(['success', 'denied', 'failure']).optional(),
+})
+
+/** What every audit row from a runner event keeps: which event (its id is the idempotency key) and which runner. */
+const RunnerEventDetails = z.strictObject({
+  runner_event_id: Uuid,
+  runner_instance_id: z.string().max(200),
+  session_id: z.string().max(200).optional(),
+  thread_id: z.string().max(200).optional(),
+})
+
+const ORG = 'organization'
+
+export const AUDIT_ACTIONS = {
+  // PLT-03: identity and sessions (platform rows: no organisation).
+  'user.created': {
+    targetType: 'user',
+    details: z.strictObject({ provider: Code }),
+    description: 'A person signed in for the first time and their account was made.',
+    sample: { provider: 'oidc' },
+  },
+  'user.disabled': {
+    targetType: 'user',
+    details: z.strictObject({ reason: z.string().max(200) }),
+    description: 'A person was disabled; their sessions end and they cannot sign in.',
+    sample: { reason: 'operator_request' },
+  },
+  'auth.sign_in.succeeded': {
+    targetType: 'session',
+    details: z.strictObject({ provider: Code, user_id: Uuid }),
+    description: 'A person signed in and a session started.',
+    sample: { provider: 'oidc', user_id: '01a2273d-97a2-7000-9e62-918f72541c7c' },
+  },
+  'auth.sign_in.failed': {
+    targetType: 'user',
+    details: z.strictObject({
+      reason: Code,
+      provider: Code.optional(),
+      stage: Code.optional(),
+      provider_unavailable: z.boolean().optional(),
+      provider_error: Code.optional(),
+    }),
+    description: 'A sign-in was refused (state, token, provider, disabled person, domain); the person is named when known.',
+    sample: { reason: 'token_invalid', provider: 'oidc', provider_error: 'other' },
+  },
+  'auth.sign_out': {
+    targetType: 'session',
+    details: z.strictObject({}),
+    description: 'A person signed out.',
+    sample: {},
+  },
+  'auth.session.revoked': {
+    targetType: 'session',
+    details: z.strictObject({ reason: Code, user_id: Uuid, by: z.string().max(200) }),
+    description: 'A session was ended other than by signing out (replaced, revoked by its person, or the person was disabled).',
+    sample: { reason: 'others', user_id: '01a2273d-97a2-7000-9e62-918f72541c7c', by: '01a2273d-97a2-7000-9e62-918f72541c7c' },
+  },
+
+  // PLT-04: organisations, members, invitations and refusals.
+  'authz.denied': {
+    targetType: null,
+    details: z.strictObject({ action: Code, reason: Code }),
+    description: 'A request was refused by authorize(): the action asked for and why (not a member, role, resource).',
+    sample: { action: 'audit.read', reason: 'role' },
+  },
+  'org.created': {
+    targetType: ORG,
+    details: z.strictObject({ slug: z.string().max(40) }),
+    activity: { verb: 'org.created', visibility: 'org' },
+    description: 'An organisation was created; its creator is its owner.',
+    sample: { slug: 'acme' },
+  },
+  'org.updated': {
+    targetType: ORG,
+    details: z.strictObject({
+      fields: z.array(z.enum(['name', 'slug'])).min(1).max(2),
+      slug: z.strictObject({ from: z.string().max(40), to: z.string().max(40) }).optional(),
+    }),
+    activity: { verb: 'org.updated', visibility: 'org' },
+    description: "An organisation's name or slug changed (the slug change is recorded, the name is not).",
+    sample: { fields: ['name', 'slug'], slug: { from: 'acme', to: 'acme-labs' } },
+  },
+  'org.egress_changed': {
+    targetType: ORG,
+    details: z.strictObject({ added: z.array(Host).max(200), removed: z.array(Host).max(200), count: Count }),
+    description: "The organisation's egress allow list changed: the hosts added and removed.",
+    sample: { added: ['api.example.com'], removed: ['*.example.org'], count: 1 },
+  },
+  'org.deleted': {
+    targetType: ORG,
+    details: z.strictObject({ invitations_revoked: Count }),
+    description: 'An organisation was deleted (soft delete; its data goes when retention or OPS-07 removes it).',
+    sample: { invitations_revoked: 2 },
+  },
+  'org.transferred': {
+    targetType: 'user',
+    details: z.strictObject({ from_user_id: Uuid, previous_role: Role }),
+    activity: { verb: 'org.transferred', visibility: 'org' },
+    description: 'Ownership moved to another member; the previous owner became an admin.',
+    sample: { from_user_id: '01a2273d-97a2-7000-9e62-918f72541c7c', previous_role: 'admin' },
+  },
+  'member.role_changed': {
+    targetType: 'user',
+    details: z.strictObject({ from: Role, to: Role }),
+    activity: { verb: 'member.role_changed', visibility: 'org' },
+    description: "A member's role changed.",
+    sample: { from: 'viewer', to: 'editor' },
+  },
+  'member.left': {
+    targetType: 'user',
+    details: z.strictObject({ role: Role }),
+    activity: { verb: 'member.left', visibility: 'org' },
+    description: 'A member left the organisation.',
+    sample: { role: 'editor' },
+  },
+  'member.removed': {
+    targetType: 'user',
+    details: z.strictObject({ role: Role }),
+    activity: { verb: 'member.removed', visibility: 'org' },
+    description: 'A member was removed by an owner or admin.',
+    sample: { role: 'viewer' },
+  },
+  'invitation.created': {
+    targetType: 'invitation',
+    details: z.strictObject({
+      email_sha256: z.string().max(64).regex(/^[0-9a-f]{64}$/),
+      role: InvitableRole,
+      replaced_invitation_id: Uuid.optional(),
+    }),
+    description: 'Someone was invited (the address is stored only as its SHA-256).',
+    sample: { email_sha256: 'a'.repeat(64), role: 'editor' },
+  },
+  'invitation.revoked': {
+    targetType: 'invitation',
+    details: z.strictObject({}),
+    description: 'An open invitation was revoked.',
+    sample: {},
+  },
+  'invitation.resent': {
+    targetType: 'invitation',
+    details: z.strictObject({}),
+    description: 'An invitation was sent again with a new link.',
+    sample: {},
+  },
+  'invitation.accepted': {
+    targetType: 'invitation',
+    details: z.strictObject({ role: InvitableRole }),
+    activity: { verb: 'member.joined', visibility: 'org' },
+    description: 'An invitation was accepted; the person joined with its role.',
+    sample: { role: 'editor' },
+  },
+
+  // RUN-05: repository trust in the cloud, reported by the runner (PLT-15 runner events, auditRunnerEventSink).
+  // actor = { type: 'runner', id: the person the event names }; the workspace and runner come from the credential.
+  'repository.trusted': {
+    targetType: 'workspace',
+    details: RunnerEventDetails.extend({ repository: z.string().max(200).optional(), commit: z.string().max(64).optional(), path: z.string().max(200).optional() }),
+    description: "A person trusted a workspace's repository checkout in the cloud, so its project settings may run (RUN-05).",
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c7d', runner_instance_id: 'ri_1', repository: 'acme/app', commit: 'a'.repeat(40), path: '/workspace/app' },
+  },
+  'repository.untrusted': {
+    targetType: 'workspace',
+    details: RunnerEventDetails.extend({ repository: z.string().max(200).optional(), path: z.string().max(200).optional(), reason: Code.optional() }),
+    description: "A workspace's repository checkout lost its trust (taken back, or its record no longer matched) (RUN-05).",
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c7e', runner_instance_id: 'ri_1', repository: 'acme/app', reason: 'record_mismatch' },
+  },
+
+  // PLT-10: the audit log itself.
+  'audit.exported': {
+    targetType: ORG,
+    details: z.strictObject({
+      format: z.enum(['jsonl', 'csv']),
+      from: IsoTime,
+      to: IsoTime,
+      filters: AuditExportFilters,
+      rows: Count,
+    }),
+    description: "The audit log was exported (format, range, filters, rows); outcome failure when the download stopped early.",
+    sample: { format: 'jsonl', from: '2026-11-01T00:00:00.000Z', to: '2026-11-29T00:00:00.000Z', filters: { action: ['member.*'] }, rows: 2500 },
+  },
+} as const satisfies Record<string, AuditActionSpec>
+
+export type AuditAction = keyof typeof AUDIT_ACTIONS
+
+/** The `details` type of an action. */
+export type AuditDetailsOf<A extends AuditAction> = z.infer<(typeof AUDIT_ACTIONS)[A]['details']>
+
+export const AUDIT_ACTION_NAME = /^[a-z_]+(\.[a-z_]+)+$/
+
+export function isAuditAction(value: unknown): value is AuditAction {
+  return typeof value === 'string' && Object.hasOwn(AUDIT_ACTIONS, value)
+}
+
+export function auditActionSpec(action: AuditAction): AuditActionSpec {
+  return AUDIT_ACTIONS[action]
+}
+
+/** The catalogue as a Markdown table (docs/cloud/audit-log.md, `bun scripts/audit.ts catalogue --markdown`). */
+export function catalogueMarkdown(): string {
+  const rows = (Object.entries(AUDIT_ACTIONS) as Array<[string, AuditActionSpec]>).map(([action, spec]) => {
+    const keys = Object.keys((spec.details as z.ZodObject).shape ?? {})
+    const details = keys.length > 0 ? keys.map((k) => `\`${k}\``).join(', ') : '(none)'
+    const activity = spec.activity ? `\`${spec.activity.verb}\` (${spec.activity.visibility})` : ''
+    return `| \`${action}\` | ${spec.targetType ? `\`${spec.targetType}\`` : 'varies'} | ${details} | ${activity} | ${spec.description} |`
+  })
+  return ['| Action | Target | Details | Activity | What it records |', '|---|---|---|---|---|', ...rows].join('\n')
+}

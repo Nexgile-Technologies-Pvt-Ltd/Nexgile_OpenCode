@@ -9,6 +9,6 @@ import type { AppDeps } from '../../http/deps.ts'
 import { IdentityStore } from './store.ts'
 
 /** Returns the number of sessions ended. Calling it again for a disabled person changes nothing and returns 0. */
-export function disableUser(deps: Pick<AppDeps, 'db' | 'config' | 'now' | 'logger'>, userId: string, reason: string): Promise<number> {
-  return new IdentityStore(deps.db, deps.config.identity, deps.now, deps.logger).disableUser(userId, reason)
+export function disableUser(deps: Pick<AppDeps, 'db' | 'config' | 'now' | 'logger' | 'auditSink'>, userId: string, reason: string): Promise<number> {
+  return new IdentityStore(deps.db, deps.config.identity, deps.now, deps.logger, deps.auditSink).disableUser(userId, reason)
 }

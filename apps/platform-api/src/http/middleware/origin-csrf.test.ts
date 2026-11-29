@@ -19,7 +19,7 @@ function app(authenticator = user) {
       'things.update': {
         authz: allow,
         rateLimit: { key: 'user', limit: 1000, windowSeconds: 60 },
-        audit: 'things.update',
+        audit: 'org.updated',
         handle: async () => {
           calls++
           return { ok: true }
@@ -92,7 +92,7 @@ describe('Origin and CSRF checks', () => {
     const handlers = Object.fromEntries(
       Object.keys(routes).map((id) => [
         id,
-        { authz: allow, rateLimit: { key: 'user', limit: 100, windowSeconds: 60 }, audit: id === 'things.get' ? null : 'things.change', handle: async () => ({ ok: true }) } as HandlerDef,
+        { authz: allow, rateLimit: { key: 'user', limit: 100, windowSeconds: 60 }, audit: id === 'things.get' ? null : 'org.updated', handle: async () => ({ ok: true }) } as HandlerDef,
       ]),
     )
     const t = buildTestApp({ routes, handlers, deps: { authenticator: user, csrfVerifier: verifier } })
@@ -113,7 +113,7 @@ describe('Origin and CSRF checks', () => {
     const t = buildTestApp({
       config: { allowedOrigins: ['http://localhost:8080', 'http://localhost:5180'] },
       routes: { 'things.tokenUpdate': tokenRoute },
-      handlers: { 'things.tokenUpdate': { authz: allow, rateLimit: { key: 'token', limit: 100, windowSeconds: 60 }, audit: 'things.update', handle: async () => ({ ok: true }) } as HandlerDef },
+      handlers: { 'things.tokenUpdate': { authz: allow, rateLimit: { key: 'token', limit: 100, windowSeconds: 60 }, audit: 'org.updated', handle: async () => ({ ok: true }) } as HandlerDef },
       deps: { authenticator: apiToken, csrfVerifier: verifier },
     })
     const go = (headers: Record<string, string>) => t.request('/api/v1/token-things', { method: 'POST', body: '{"value":"a"}', headers: { 'Content-Type': 'application/json', ...headers } })
@@ -125,7 +125,7 @@ describe('Origin and CSRF checks', () => {
   test('the default verifier of createDeps (no sessions) accepts no token', async () => {
     const t = buildTestApp({
       routes: { 'things.update': sessionWrite },
-      handlers: { 'things.update': { authz: allow, rateLimit: { key: 'ip', limit: 10, windowSeconds: 60 }, audit: 'things.update', handle: async () => ({ ok: true }) } as HandlerDef },
+      handlers: { 'things.update': { authz: allow, rateLimit: { key: 'ip', limit: 10, windowSeconds: 60 }, audit: 'org.updated', handle: async () => ({ ok: true }) } as HandlerDef },
       deps: { authenticator: user },
     })
     const res = await t.request('/api/v1/session-things', { method: 'POST', body: '{"value":"a"}', headers: { 'Content-Type': 'application/json', Cookie: 'sid=1', Origin: 'http://localhost:8080', 'X-CSRF-Token': 'anything' } })

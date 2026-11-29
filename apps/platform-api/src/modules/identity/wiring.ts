@@ -3,6 +3,7 @@
  * verifier of every request, and the `auth_sessions_active` sampler of the api role.
  */
 import type { Db } from '@nexgile/db'
+import type { AuditSink } from '../../audit/sink.ts'
 import type { PlatformConfig } from '../../config.ts'
 import type { Authenticator } from '../../http/middleware/authenticate.ts'
 import type { CsrfVerifier } from '../../http/middleware/csrf.ts'
@@ -20,8 +21,8 @@ export interface SessionAuth {
 }
 
 /** The session cookie authenticator and the CSRF verifier, over the database of `db`. */
-export function createSessionAuth(input: { config: PlatformConfig; db: Db; now: () => number; logger?: Logger }): SessionAuth {
-  const store = new IdentityStore(input.db, input.config.identity, input.now, input.logger)
+export function createSessionAuth(input: { config: PlatformConfig; db: Db; now: () => number; logger?: Logger; audit?: AuditSink }): SessionAuth {
+  const store = new IdentityStore(input.db, input.config.identity, input.now, input.logger, input.audit)
   return {
     store,
     authenticator: createSessionAuthenticator({ store, names: cookieNames(input.config), limits: input.config.identity, now: input.now }),

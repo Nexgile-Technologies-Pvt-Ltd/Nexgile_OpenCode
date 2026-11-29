@@ -114,7 +114,7 @@ describe('Idempotency-Key through the binder (memory store)', () => {
     expect(world.created).toHaveLength(1)
     expect(t.deps.metrics.idempotencyReplays.get({ route: 'items.create' })).toBe(3)
     // A replay writes no audit event (nothing happened); the first request wrote one.
-    expect(audits.filter((a) => a.action === 'items.create')).toHaveLength(1)
+    expect(audits.filter((a) => a.action === 'org.created')).toHaveLength(1)
     const replayed = t.logs().filter((l) => l.event === 'idempotency_replayed')
     expect(replayed).toHaveLength(3)
     expect(replayed[0]).toMatchObject({ route: 'items.create', principal: 'user', idempotency_hash: keyHash('k-1') })

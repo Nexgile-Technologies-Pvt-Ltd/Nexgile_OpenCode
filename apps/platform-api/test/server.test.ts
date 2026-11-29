@@ -346,7 +346,7 @@ describe('streamed request bodies on the real listener', () => {
       routes: { ...HEALTH_ROUTES, 'things.create': thingsCreate },
       extraHandlers: () => ({
         'things.create': publicHandler({
-          audit: 'things.create',
+          audit: 'org.created',
           handle: async () => {
             calls++
             return { ok: true, name: 'x' }
@@ -369,7 +369,7 @@ describe('streamed request bodies on the real listener', () => {
   })
 
   test('a declared Content-Length over the limit answers 413 before any body byte is sent', async () => {
-    const s = serve({ config: { maxBodyBytes: 1024 }, routes: { ...HEALTH_ROUTES, 'things.create': thingsCreate }, extraHandlers: () => ({ 'things.create': publicHandler({ audit: 'things.create' }) }) })
+    const s = serve({ config: { maxBodyBytes: 1024 }, routes: { ...HEALTH_ROUTES, 'things.create': thingsCreate }, extraHandlers: () => ({ 'things.create': publicHandler({ audit: 'org.created' }) }) })
     const conn = await RawHttpConnection.open(Number(new URL(s.publicUrl).port))
     conn.write('POST /api/v1/things HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 999999\r\n\r\n')
     const res = await conn.readResponse()
@@ -380,7 +380,7 @@ describe('streamed request bodies on the real listener', () => {
   test('a small chunked JSON body is accepted', async () => {
     const s = serve({
       routes: { ...HEALTH_ROUTES, 'things.create': thingsCreate },
-      extraHandlers: () => ({ 'things.create': publicHandler({ audit: 'things.create', handle: async (_c, input) => ({ ok: true, name: (input.body as { name: string }).name }) }) }),
+      extraHandlers: () => ({ 'things.create': publicHandler({ audit: 'org.created', handle: async (_c, input) => ({ ok: true, name: (input.body as { name: string }).name }) }) }),
     })
     const conn = await RawHttpConnection.open(Number(new URL(s.publicUrl).port))
     conn.write('POST /api/v1/things HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n')
