@@ -14,3 +14,17 @@ export { createAuditWriter, type AuditActorType, type AuditEventInput, type Audi
 export { assertAppRole, UNSAFE_ROLE_MESSAGE, UnsafeDatabaseRoleError } from './roles.ts'
 export { databasePassword, databaseUser, redactDatabaseUrl, sslMode } from './url.ts'
 export type { FragmentTag, QueryResult, Row, SqlFragment, SqlTag } from './sql-tag.ts'
+export type {
+  SpecActivityRow,
+  SpecActivitySource,
+  SpecDocumentKindName,
+  SpecDocumentRow,
+  SpecDocumentVersionKind,
+  SpecDocumentVersionRow,
+  SpecProjectMemberRow,
+  SpecProjectRepositoryRow,
+  SpecProjectRow,
+  SpecProjectVisibility,
+  SpecRow,
+  SpecsRoleName,
+} from './schema/specs.ts'

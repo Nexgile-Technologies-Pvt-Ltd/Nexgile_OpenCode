@@ -8,12 +8,15 @@
  * invitations handlers after `authorize()` allowed the action.
  */
 import { ORG_ROLES, type OrgRole } from '@nexgile/platform-client'
-import type { Action } from './actions.ts'
+import { SPECS_RESOURCE_ACTION_NAMES, type Action } from './actions.ts'
 
 const ALL: readonly OrgRole[] = ORG_ROLES
 const ADMINS: readonly OrgRole[] = ['owner', 'admin']
 const WRITERS: readonly OrgRole[] = ['owner', 'admin', 'editor']
 const OWNER: readonly OrgRole[] = ['owner']
+
+/** Every action inside a spec project comes from the project's resolvers (src/specs/authz.ts), never from the role alone. */
+const SPECS_RESOURCE_POLICY = Object.fromEntries(SPECS_RESOURCE_ACTION_NAMES.map((a) => [a, 'resource'])) as Record<(typeof SPECS_RESOURCE_ACTION_NAMES)[number], 'resource'>
 
 export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> = {
   'org.read': ALL,
@@ -38,6 +41,8 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'workspace.manage': ADMINS,
   'workspace.connect': 'resource',
   'workspace.secret.manage': 'resource',
+  'specs.project.create': WRITERS,
+  ...SPECS_RESOURCE_POLICY,
 }
 
 /** True when `role` may do `action` on its organisation without a resource grant. */

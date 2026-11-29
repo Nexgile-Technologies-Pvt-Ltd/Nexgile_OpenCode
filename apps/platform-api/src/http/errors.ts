@@ -27,6 +27,13 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   payload_too_large: 'The request body is too large.',
   unsupported_media_type: 'This content type is not accepted here.',
   rate_limited: 'Too many requests. Try again later.',
+  key_taken: 'Another project of this organisation uses this key.',
+  key_locked: 'The project key cannot change once a work item exists.',
+  last_owner: 'A project needs at least one owner.',
+  invalid_key: 'A project key is 2 to 6 capital letters and digits, starting with a letter.',
+  invalid_name: 'This name has no letters or digits to make a spec name from.',
+  not_org_member: 'This person is not a member of the organisation.',
+  limit_reached: 'A limit has been reached.',
   internal: 'Something went wrong on our side.',
   unavailable: 'The service is unavailable. Try again later.',
 }

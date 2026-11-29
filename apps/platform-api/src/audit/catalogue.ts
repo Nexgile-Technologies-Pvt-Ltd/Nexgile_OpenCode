@@ -50,6 +50,9 @@ const Uuid = z.uuid()
 const Code = z.string().max(64).regex(/^[a-z0-9_.:-]{1,64}$/)
 const Role = z.enum(ORG_ROLES)
 const InvitableRole = z.enum(INVITABLE_ROLES)
+/** SPC-01: spec project roles and visibility. */
+const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
+const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
 const IsoTime = z.iso.datetime({ offset: false })
 /** A DNS name or `*.` wildcard of the egress allow list (PLT-04 `EgressHost`, at most 253 characters). */
@@ -417,6 +420,94 @@ export const AUDIT_ACTIONS = {
     details: RunnerEventDetails.extend({ repository: z.string().max(200).optional(), path: z.string().max(200).optional(), reason: Code.optional() }),
     description: "A workspace's repository checkout lost its trust (taken back, or its record no longer matched) (RUN-05).",
     sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c7e', runner_instance_id: 'ri_1', repository: 'acme/app', reason: 'record_mismatch' },
+  },
+
+  // SPC-01: spec projects, members, connected repositories and specs (apps/platform-api/src/specs). The same event is
+  // the project's activity row (spec_activity.data = details). Ids, codes and counts only: never a project, spec or
+  // document name, title or text. The target is the object the event is about; `project_id` names its project.
+  'specs.project.created': {
+    targetType: 'spec_project',
+    details: z.strictObject({ visibility: SpecVisibility }),
+    description: 'A spec project was created; its creator is its first owner.',
+    sample: { visibility: 'private' },
+  },
+  'specs.project.updated': {
+    targetType: 'spec_project',
+    details: z.strictObject({ fields: z.array(z.enum(['name', 'description', 'visibility', 'key'])).min(1).max(4) }),
+    description: "A spec project's name, description, visibility or key changed (which fields; never their text).",
+    sample: { fields: ['name', 'visibility'] },
+  },
+  'specs.project.archived': {
+    targetType: 'spec_project',
+    details: z.strictObject({ specs: Count }),
+    description: 'A spec project was deleted (archived); it is purged after 30 days.',
+    sample: { specs: 3 },
+  },
+  'specs.project.deleted': {
+    targetType: 'spec_project',
+    details: z.strictObject({ specs: Count, documents: Count }),
+    description: 'An archived spec project was purged with its specs, documents, versions and activity.',
+    sample: { specs: 3, documents: 9 },
+  },
+  'specs.member.added': {
+    targetType: 'user',
+    details: z.strictObject({ project_id: Uuid, role: SpecRole }),
+    description: 'A person was added to a spec project with a role.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', role: 'editor' },
+  },
+  'specs.member.role_changed': {
+    targetType: 'user',
+    details: z.strictObject({ project_id: Uuid, from: SpecRole, to: SpecRole }),
+    description: "A spec project member's role changed.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', from: 'viewer', to: 'commenter' },
+  },
+  'specs.member.removed': {
+    targetType: 'user',
+    details: z.strictObject({ project_id: Uuid, role: SpecRole }),
+    description: 'A person was removed from a spec project (their role when removed).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', role: 'viewer' },
+  },
+  'specs.repository.connected': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, git_repository_id: Uuid }),
+    description: 'A repository of the organisation (PLT-05) was connected to a spec project.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.repository.disconnected': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, git_repository_id: Uuid }),
+    description: 'A repository was disconnected from a spec project.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.spec.created': {
+    targetType: 'spec',
+    details: z.strictObject({ project_id: Uuid, type: z.enum(['feature', 'bugfix']), flow: z.enum(['requirements-first', 'design-first', 'bugfix', 'quick']), documents: Count }),
+    description: 'A spec was created with its starter documents (type, flow and how many documents).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', type: 'feature', flow: 'requirements-first', documents: 3 },
+  },
+  'specs.spec.updated': {
+    targetType: 'spec',
+    details: z.strictObject({ project_id: Uuid, fields: z.array(z.enum(['title'])).min(1).max(1) }),
+    description: "A spec's title changed (never its text).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fields: ['title'] },
+  },
+  'specs.spec.deleted': {
+    targetType: 'spec',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'A spec was deleted; it can be restored for 30 days.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.spec.restored': {
+    targetType: 'spec',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'A deleted spec was restored.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.spec.purged': {
+    targetType: 'spec',
+    details: z.strictObject({ project_id: Uuid, documents: Count }),
+    description: 'A spec deleted more than 30 days ago was purged with its documents, versions and activity.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', documents: 3 },
   },
 
   // PLT-10: the audit log itself.
