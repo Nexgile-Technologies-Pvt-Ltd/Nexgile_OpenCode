@@ -265,7 +265,7 @@ export function readAuthenticode(files: string[], exec: CommandRunner, scratch: 
     writeFileSync(listFile, JSON.stringify(files))
     const script = [
       '$ErrorActionPreference = "Stop"',
-      `$files = @(Get-Content -Raw -LiteralPath '${listFile.replace(/'/g, "''")}' | ConvertFrom-Json)`,
+      `$files = Get-Content -Raw -LiteralPath '${listFile.replace(/'/g, "''")}' | ConvertFrom-Json`,
       '$out = foreach ($f in $files) { $s = Get-AuthenticodeSignature -LiteralPath $f; [pscustomobject]@{ Path = $f; Status = [string]$s.Status; StatusMessage = $s.StatusMessage; Subject = $s.SignerCertificate.Subject; TimeStamper = $s.TimeStamperCertificate.Subject } }',
       'ConvertTo-Json -InputObject @($out) -Compress',
     ].join('; ')
