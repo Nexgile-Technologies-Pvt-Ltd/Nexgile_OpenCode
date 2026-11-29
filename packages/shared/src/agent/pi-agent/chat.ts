@@ -48,6 +48,7 @@ export async function* chatImpl(
   const compactEpoch = this.compactionEpoch;
   // Reset state for new turn
   this._isProcessing = true;
+  this.agentRunActive = false;
   this.abortReason = undefined;
   this.turnAbort = new AbortController();
   this.eventQueue.reset();
@@ -331,6 +332,7 @@ export async function* chatImpl(
     yield { type: 'complete' };
   } finally {
     this._isProcessing = false;
+    this.agentRunActive = false;
     if (turnThinkingOverride) {
       try {
         this.send({ type: 'set_thinking_level', level: this._thinkingLevel });

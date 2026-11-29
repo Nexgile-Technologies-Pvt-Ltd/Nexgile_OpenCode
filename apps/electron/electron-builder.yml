@@ -132,6 +132,9 @@ mac:
     # Voice input in the composer: macOS asks once before the app may record (without this
     # key the request is refused silently and the mic never works)
     NSMicrophoneUsageDescription: "Nexgile Code uses the microphone when you dictate a message with voice input."
+    # Crafty (spike) asks a browser for the address of the page you called it from. Under the
+    # hardened runtime this also needs the apple-events entitlement (build/entitlements.mac.plist).
+    NSAppleEventsUsageDescription: "Nexgile Assist reads the address of the page you're on when you call it from a browser."
   # One app per build job's arch (arm64 and x64 jobs, see the linux section for why
   # there is no arch list here)
   target:
@@ -164,6 +167,20 @@ mac:
       to: app/node_modules/typescript-language-server
     - from: node_modules/typescript
       to: app/node_modules/typescript
+    # Crafty (spike): selection-hook, loaded by dist/crafty-native.cjs, plus node-gyp-build, which
+    # finds its prebuilt N-API binary. Declared in the root package.json, like ripgrep: as an app
+    # dependency, @electron/rebuild compiles it from source (it doesn't recognise the prebuild's
+    # file name). The build (scripts/electron-build-main.ts buildCraftyNative) fails if the root
+    # node_modules lacks either. macOS only, and only the target arch's prebuild.
+    - from: ../../node_modules/selection-hook
+      to: app/node_modules/selection-hook
+      filter:
+        - package.json
+        - index.js
+        - LICENSE
+        - prebuilds/darwin-${arch}/**
+    - from: ../../node_modules/node-gyp-build
+      to: app/node_modules/node-gyp-build
   # Exclude binaries for other platforms. The first entry repeats a root
   # pattern on purpose (see the linux section).
   files:

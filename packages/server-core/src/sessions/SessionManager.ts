@@ -1,6 +1,6 @@
 import type { EventSink, RpcServer } from '@nexgile/server-core/transport'
 import { artifactSessionFacts } from '../artifacts/session-facts'
-import type { ISessionManager, IBrowserPaneManager, ExecutePromptAutomationInput, WorkflowCommandHandler, SessionActivityEvent } from '@nexgile/server-core/handlers'
+import type { ISessionManager, IBrowserPaneManager, ExecutePromptAutomationInput, WorkflowCommandHandler, SessionActivityEvent, AdmittedMessage, MessageAdmission } from '@nexgile/server-core/handlers'
 import { RemoteBrowserPaneManager } from './RemoteBrowserPaneManager'
 import {
   type AgentEvent,
@@ -41,6 +41,8 @@ import type {
   SessionCheckpoint,
   CheckpointRestorePreview,
   CheckpointRestoreOutcome,
+  ProjectMoveResult,
+  SessionProjectState,
 } from '@nexgile/shared/protocol'
 import type { CheckpointFileEntry, TurnBaseline } from '@nexgile/shared/checkpoints'
 
@@ -59,7 +61,7 @@ import { endSessionsForQuit, SESSION_END_QUIT_BUDGET_MS } from './session-manage
 import type { ModeProfileOutcome } from '@nexgile/shared/modes'
 import { HANDOFF_SUMMARY_WAIT_MS } from './session-manager/constants'
 import type { AgentInstance, RunningBackgroundTask, ManagedSession } from './session-manager/managed-session'
-import type { PendingDelta, SessionCompletionEvent } from './session-manager/turn-helpers'
+import type { AdmissionSlot, PendingDelta, SessionCompletionEvent } from './session-manager/turn-helpers'
 import * as decisionLayer from './session-manager/decision-layer'
 import * as autoModel from './session-manager/auto-model'
 import * as miniCompletion from './session-manager/mini-completion'
@@ -224,6 +226,11 @@ export class SessionManager implements ISessionManager {
    * subprocess can race the resulting `chat` against the still-pending update.
    */
   agentRefreshLocks: Map<string, Promise<void>> = new Map()
+  /**
+   * Tail of each session's admission chain: sends to one session are admitted one at a time, each
+   * until it is queued, steered or has started its turn (see `sendMessage`).
+   */
+  admissionTails: Map<string, Promise<void>> = new Map()
   /** Monotonic clock to ensure strictly increasing message timestamps */
   lastTimestamp = 0
   browserPaneManager: IBrowserPaneManager | null = null
@@ -842,16 +849,16 @@ export class SessionManager implements ISessionManager {
     workspaceId: string,
     options?: import('@nexgile/shared/protocol').CreateSessionOptions,
     // Transport concern, deliberately NOT on the wire DTO: by default every created session is
-    // announced to the renderer (see notifySessionCreated). Callers that register the session
-    // themselves — the `sessions:create` RPC adds it from the return value — pass
-    // `{ emitCreatedEvent: false }` to avoid a redundant hydrate.
+    // announced to the renderer (see notifySessionCreated). Callers that announce it themselves
+    // pass `{ emitCreatedEvent: false }`: the `sessions:create` RPC tells every client but the
+    // caller, which adds the session from the return value.
     internal?: { emitCreatedEvent?: boolean },
   ): Promise<Session> {
     return createSessionModule.createSession.call(this, workspaceId, options, internal)
   }
 
-  notifySessionCreated(workspaceId: string, sessionId: string): void {
-    return createSessionModule.notifySessionCreated.call(this, workspaceId, sessionId)
+  notifySessionCreated(workspaceId: string, sessionId: string, options: { exclude?: string } = {}): void {
+    return createSessionModule.notifySessionCreated.call(this, workspaceId, sessionId, options)
   }
 
   getSessionWorkingDirectory(sessionId: string): string | undefined {
@@ -921,8 +928,13 @@ export class SessionManager implements ISessionManager {
     return sessionState.setSessionStatus.call(this, sessionId, sessionStatus)
   }
 
-  setSessionConnection(sessionId: string, connectionSlug: string): Promise<void> {
-    return sessionState.setSessionConnection.call(this, sessionId, connectionSlug)
+  setSessionConnection(sessionId: string, connectionSlug: string, switchAccount = false): Promise<void> {
+    return sessionState.setSessionConnection.call(this, sessionId, connectionSlug, switchAccount)
+  }
+
+  /** A Claude connection's access token, refreshed if due (a seam the tests replace). */
+  getClaudeAccountToken(connectionSlug: string): Promise<{ accessToken: string | null; transientRefreshError?: string }> {
+    return sessionState.getClaudeAccountToken(connectionSlug)
   }
 
   setPendingPlanExecution(sessionId: string, planPath: string, draftInputSnapshot?: string): Promise<void> {
@@ -1101,13 +1113,13 @@ export class SessionManager implements ISessionManager {
     existingMessageId?: string,
     _isAuthRetry?: boolean,
     /**
-     * Internal hook fired after the user message has been pushed to
-     * `managed.messages` and persisted to disk, but before the model-streaming
-     * work begins. The RPC handler uses this to send a synchronous "accepted"
-     * ack to the client so a crash mid-stream doesn't lose the user message
-     * (#616). Pre-persist errors still reject the outer promise as before.
+     * Internal hook fired once the user message is persisted to disk and admitted: queued or
+     * steered into the running turn, or, for an idle session, after its turn has claimed the
+     * session and before agent setup and model streaming. The RPC handler uses this to send a
+     * synchronous "accepted" ack to the client so a crash mid-stream doesn't lose the user
+     * message (#616). Errors before the ack still reject the outer promise as before.
      */
-    onAck?: (messageId: string) => void,
+    onAck?: (messageId: string, outcome: MessageAdmission) => void,
     /**
      * Optional transport context. The `sessions.sendMessage` RPC handler passes
      * `{ callerClientId: ctx.clientId }` so the SM can pin the desktop client
@@ -1117,6 +1129,63 @@ export class SessionManager implements ISessionManager {
     rpcContext?: { callerClientId?: string },
   ): Promise<void> {
     return sendMessageModule.sendMessage.call(this, sessionId, message, attachments, storedAttachments, options, existingMessageId, _isAuthRetry, onAck, rpcContext)
+  }
+
+  /** Hand a message to a session without waiting for its turn (see ISessionManager.admitMessage). */
+  admitMessage(
+    sessionId: string,
+    message: string,
+    attachments?: FileAttachment[],
+    storedAttachments?: StoredAttachment[],
+    options?: SendMessageOptions,
+  ): Promise<AdmittedMessage> {
+    return sendMessageModule.admitMessage.call(this, sessionId, message, attachments, storedAttachments, options)
+  }
+
+  /** Takes the session's next admission slot now, synchronously: a send reserved later waits for it. */
+  reserveAdmission(sessionId: string): AdmissionSlot {
+    return sendMessageModule.reserveAdmission.call(this, sessionId)
+  }
+
+  /** Marks a replay of the queue as due (see send-message.ts); returns its idempotent release. */
+  reserveQueueReplay(managed: ManagedSession): () => void {
+    return sendMessageModule.reserveQueueReplay(managed)
+  }
+
+  /** Runs a send in its slot once the slot is ready; the slot is released when the send ends, if not before. */
+  sendInSlot(slot: AdmissionSlot, send: (endAdmission: () => void) => Promise<void>): Promise<void> {
+    return sendMessageModule.sendInSlot(slot, send)
+  }
+
+  /** `sendMessage` once admitted; calls `endAdmission` as soon as the message is admitted. */
+  sendAdmittedMessage(
+    endAdmission: () => void,
+    sessionId: string,
+    message: string,
+    attachments?: FileAttachment[],
+    storedAttachments?: StoredAttachment[],
+    options?: SendMessageOptions,
+    existingMessageId?: string,
+    _isAuthRetry?: boolean,
+    onAck?: (messageId: string, outcome: MessageAdmission) => void,
+    rpcContext?: { callerClientId?: string },
+  ): Promise<void> {
+    return sendMessageModule.sendAdmittedMessage.call(this, endAdmission, sessionId, message, attachments, storedAttachments, options, existingMessageId, _isAuthRetry, onAck, rpcContext)
+  }
+
+  /** The agent a claimed turn runs on: sources, servers and credentials ready (a seam the tests replace). */
+  setUpTurnAgent(managed: ManagedSession, sendSpan: Parameters<typeof sendMessageModule.setUpTurnAgent>[1]): Promise<AgentInstance> {
+    return sendMessageModule.setUpTurnAgent.call(this, managed, sendSpan)
+  }
+
+  /** `send_agent_message` from the `sender` session; resolves once the target admitted it. */
+  deliverAgentMessage(
+    sender: ManagedSession,
+    sessionId: string,
+    message: string,
+    attachments?: Array<{ path: string; name?: string }>,
+  ): Promise<{ delivery: MessageAdmission }> {
+    return sendMessageModule.deliverAgentMessage.call(this, sender, sessionId, message, attachments)
   }
 
   cancelProcessing(sessionId: string, silent = false): Promise<void> {
@@ -1209,8 +1278,12 @@ export class SessionManager implements ISessionManager {
     return turnLifecycle.onProcessingStopped.call(this, sessionId, reason)
   }
 
-  processNextQueuedMessage(sessionId: string): void {
-    return turnLifecycle.processNextQueuedMessage.call(this, sessionId)
+  processNextQueuedMessage(sessionId: string, reservedReplay?: () => void): void {
+    return turnLifecycle.processNextQueuedMessage.call(this, sessionId, reservedReplay)
+  }
+
+  takeQueuedTurn(managed: ManagedSession): ManagedSession['messageQueue'][number] {
+    return turnLifecycle.takeQueuedTurn.call(this, managed)
   }
 
   stopBackgroundTask(sessionId: string, taskId: string): Promise<StopBackgroundTaskResult> {
@@ -1283,8 +1356,12 @@ export class SessionManager implements ISessionManager {
     return tasks.applyTaskLabel.call(this, sessionId, opts)
   }
 
-  setSessionProjectId(sessionId: string, projectId: string | null): Promise<void> {
-    return tasks.setSessionProjectId.call(this, sessionId, projectId)
+  setSessionProjectId(sessionId: string, projectId: string | null, additionalSessionIds: readonly string[] = []): Promise<ProjectMoveResult> {
+    return tasks.setSessionProjectId.call(this, sessionId, projectId, additionalSessionIds)
+  }
+
+  restoreSessionProjects(sessionId: string, states: readonly SessionProjectState[]): Promise<ProjectMoveResult> {
+    return tasks.restoreSessionProjects.call(this, sessionId, states)
   }
 
   setKanbanColumn(sessionId: string, column: string | null): Promise<void> {
@@ -1455,8 +1532,9 @@ export class SessionManager implements ISessionManager {
     return turnLifecycle.onTurnComplete.call(this, listener)
   }
 
-  sendEvent(event: SessionEvent, workspaceId?: string): void {
-    return eventStream.sendEvent.call(this, event, workspaceId)
+  /** `exclude`: a client id that doesn't get it. */
+  sendEvent(event: SessionEvent, workspaceId?: string, exclude?: string): void {
+    return eventStream.sendEvent.call(this, event, workspaceId, exclude)
   }
 
   queueDelta(sessionId: string, workspaceId: string, delta: string, turnId?: string): void {
@@ -1490,9 +1568,17 @@ export class SessionManager implements ISessionManager {
     return handoff.generateSessionHandoffSummary.call(this, managed)
   }
 
-  /** The one-shot agent that writes a handoff summary (a seam the tests replace). */
-  createHandoffSummaryAgent(managed: ManagedSession): AgentInstance {
-    return handoff.createHandoffSummaryAgent.call(this, managed)
+  /** One completion outside any session, for Nexgile Assist's Rewrite and Translate. */
+  runUtilityCompletion(workspaceId: string, prompt: string, options: { llmConnection?: string; model?: string } = {}): Promise<string> {
+    return handoff.runUtilityCompletion.call(this, workspaceId, prompt, options)
+  }
+
+  /** A throwaway agent for one completion (a handoff summary, a Nexgile Assist one-shot); a seam the tests replace. */
+  createUtilityAgent(
+    workspace: ManagedSession['workspace'],
+    options: { id: string; llmConnection?: string; model?: string; managed?: ManagedSession },
+  ): AgentInstance {
+    return handoff.createUtilityAgent.call(this, workspace, options)
   }
 
   exportRemoteSessionTransfer(sessionId: string, workspaceId: string): Promise<RemoteSessionTransferPayload | null> {

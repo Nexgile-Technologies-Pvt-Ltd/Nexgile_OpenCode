@@ -4,7 +4,7 @@ import { useAllowedModels } from '@/hooks/useManagedSettings'
 import { useExtendedContext } from '@/hooks/useExtendedContext'
 import { isContext1MModelId, withContext1MEntries, withoutContext1M } from '@config/context-1m'
 import { ANTHROPIC_MODELS, getModelDisplayName } from '@config/models'
-import { resolveEffectiveConnectionSlug, isCompatProvider } from '@config/llm-connections'
+import { canSwitchClaudeAccount, resolveEffectiveConnectionSlug, isCompatProvider, type LlmConnectionWithStatus } from '@config/llm-connections'
 import { useOptionalAppShellContext } from '@/context/AppShellContext'
 import { isAutoModel } from '@nexgile/shared/agent/model-router'
 import { derivePickerMode } from './picker-mode'
@@ -15,22 +15,26 @@ import { groupConnectionsByProvider, stripPiPrefixForDisplay } from './model-pic
  * connection's models (those the organization allows, 1M entries after theirs), which of the four
  * picker UIs, the model's name, whether it thinks, and the connections by provider. Every model
  * chip uses it (the chat's in FreeFormInput, the project chat's for its coordinator and a
- * thread's), so they list and name models alike.
+ * thread's, the compact drawer's and Crafty's panel), so they list and name models alike.
  */
-export function useModelPickerState({ currentModel, currentConnection, connectionUnavailable = false, isEmptySession }: {
+export function useModelPickerState({ currentModel, currentConnection, connectionUnavailable = false, isEmptySession, ...explicit }: {
   currentModel: string
   currentConnection?: string
   /** The connection was removed or failed: no models are listed */
   connectionUnavailable?: boolean
   /** Nothing sent yet: the connection can still change (the picker's switcher) */
   isEmptySession: boolean
+  /** The connections to use instead of the app shell's (Crafty's panel has no app shell) */
+  llmConnections?: LlmConnectionWithStatus[]
+  /** With `llmConnections`: the workspace default connection to use instead of the app shell's */
+  workspaceDefaultConnection?: string
 }) {
   const { t } = useTranslation()
-  // Read connection default model, connections, and workspace info from context.
+  // Read connection default model, connections, and workspace info from context unless given.
   // Uses optional variant so playground (no provider) doesn't crash.
   const appShellCtx = useOptionalAppShellContext()
-  const llmConnections = appShellCtx?.llmConnections ?? []
-  const workspaceDefaultConnection = appShellCtx?.workspaceDefaultLlmConnection
+  const llmConnections = explicit.llmConnections ?? appShellCtx?.llmConnections ?? []
+  const workspaceDefaultConnection = explicit.llmConnections ? explicit.workspaceDefaultConnection : appShellCtx?.workspaceDefaultLlmConnection
 
   // Derive connectionDefaultModel per-session from the effective connection.
   // Only non-null for compat providers (custom endpoints with fixed models).
@@ -137,8 +141,15 @@ export function useModelPickerState({ currentModel, currentConnection, connectio
     return llmConnections.find(c => c.slug === effectiveConnection) ?? null
   }, [llmConnections, effectiveConnection])
 
+  // Signed-in Claude accounts a started chat can move to (`canSwitchClaudeAccount`, upstream OSS #1155);
+  // empty before the first message
+  const accountSwitchTargets = React.useMemo(() => !isEmptySession && pickerMode === 'flat'
+    ? llmConnections.filter(conn => conn.isAuthenticated && canSwitchClaudeAccount(currentConnectionDetails, conn, currentModel))
+    : [], [isEmptySession, pickerMode, llmConnections, currentConnectionDetails, currentModel])
+
   return {
     llmConnections,
+    accountSwitchTargets,
     workspaceDefaultConnection,
     connectionDefaultModel,
     pickerMode,

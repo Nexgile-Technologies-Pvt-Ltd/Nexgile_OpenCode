@@ -3,6 +3,7 @@
  * Extracted from the SessionManager callback so the inheritance rules are unit-testable.
  */
 
+import { resolve } from 'node:path'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 
@@ -18,6 +19,9 @@ export interface SpawnOverrides {
   projectId?: string
   /** The child's mode (MSH-02); Code when omitted */
   modeSlug?: string
+  codingMode?: boolean
+  /** An existing git worktree: the child works there, in Coding mode */
+  worktreePath?: string
 }
 
 /** The spawning session's fields a child inherits. */
@@ -50,11 +54,18 @@ export function spawnedSessionOptions(request: SpawnOverrides, parent: SpawnPare
     labels: request.labels ?? parent.labels,
     // The parent's folder (a Coding child works in the same checkout), unless the child moves to
     // another project: createSession then uses that project's folder.
-    workingDirectory: request.workingDirectory ?? (projectId === parent.projectId ? parent.workingDirectory : undefined),
-    projectId,
+    workingDirectory: request.worktreePath
+      ?? request.workingDirectory
+      ?? (projectId === parent.projectId ? parent.workingDirectory : undefined),
+    // Only a project the request names is passed: createSession inherits the parent's own, which
+    // can't be a stale copy, and a parent project deleted since leaves the child without one
+    // instead of failing the spawn ("Project … not found").
+    projectId: request.projectId,
+    // A child put in another project than its parent's stays there when the parent moves
+    projectOverride: request.projectId !== undefined && request.projectId !== parent.projectId ? true : undefined,
     ...(request.modeSlug ? { modeSlug: request.modeSlug } : {}),
-    // The parent's mode both ways, never the workspace default (branches do the same).
-    codingMode: parent.codingMode === true,
+    // Requested, else the parent's mode both ways, never the workspace default (branches do the same).
+    codingMode: request.worktreePath ? true : request.codingMode ?? parent.codingMode === true,
     // Spawned sessions become subtasks of the spawning session.
     parentSessionId: parent.id,
     // Sub-agents read their parent's memory (same project) but never write it (KR-106), and a
@@ -62,4 +73,26 @@ export function spawnedSessionOptions(request: SpawnOverrides, parent: SpawnPare
     memoryReadOnly: true,
     ...(parent.memoryEnabled === false ? { memoryEnabled: false } : {}),
   }
+}
+
+/**
+ * Why `request` can't be spawned as asked, or undefined. `gitTopLevel` returns null when a folder
+ * is missing or not inside a git work tree.
+ */
+export async function spawnRequestError(
+  request: SpawnOverrides,
+  gitTopLevel: (dir: string) => Promise<string | null>,
+): Promise<string | undefined> {
+  const { worktreePath, workingDirectory, codingMode } = request
+  if (!worktreePath) return undefined
+  if (codingMode === false) {
+    return 'worktreePath starts the session in Coding mode: omit codingMode, or pass the folder as workingDirectory for a default-mode session.'
+  }
+  if (workingDirectory && resolve(workingDirectory) !== resolve(worktreePath)) {
+    return 'Pass the folder once: worktreePath or workingDirectory, not both.'
+  }
+  if (!(await gitTopLevel(worktreePath))) {
+    return `worktreePath ${worktreePath} is not inside a git work tree. Create the worktree first (e.g. git worktree add <path> -b <branch>), then pass its path.`
+  }
+  return undefined
 }

@@ -441,6 +441,9 @@ export async function createSession(
     labels: this.canonicalLabels(workspaceRootPath, options?.labels),
     isFlagged: options?.isFlagged,
     projectId: resolvedProjectId,
+    // Only the caller knows a child's project was chosen apart from its parent's (a spawn_session
+    // that names one); a project passed for any other reason (a task's own) doesn't make one.
+    projectOverride: options?.projectOverride && inheritFromSessionId ? true : undefined,
     parentSessionId: options?.parentSessionId,
     taskSlug: options?.taskSlug,
     taskRunId: options?.taskRunId,
@@ -678,8 +681,9 @@ export async function createSession(
  *
  * `createSession` calls this by default, so server-side creators get it for free. Use it
  * directly only for sessions built outside `createSession` (e.g. the SessionBundle import
- * path, which assembles a ManagedSession by hand). The renderer handler is idempotent.
+ * path, which assembles a ManagedSession by hand) or to leave out the client that created it
+ * (`exclude`, a client id: the `sessions:create` RPC). The renderer handler is idempotent.
  */
-export function notifySessionCreated(this: SessionManager, workspaceId: string, sessionId: string): void {
-  this.sendEvent({ type: 'session_created', sessionId }, workspaceId)
+export function notifySessionCreated(this: SessionManager, workspaceId: string, sessionId: string, options: { exclude?: string } = {}): void {
+  this.sendEvent({ type: 'session_created', sessionId }, workspaceId, options.exclude)
 }

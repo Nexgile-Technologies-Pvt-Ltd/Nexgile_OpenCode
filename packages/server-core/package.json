@@ -39,7 +39,7 @@
     "node-html-parser": "^6.1.0",
     "ws": "^8.19.0",
     "sharp": "0.34.5",
-    "@earendil-works/pi-ai": "1.1.0"
+    "@earendil-works/pi-ai": "1.6.1"
   },
   "devDependencies": {
     "typescript": "^5.8.2",

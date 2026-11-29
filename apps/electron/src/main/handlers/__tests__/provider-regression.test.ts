@@ -37,7 +37,8 @@ import { resolveModelForProvider } from '@nexgile/shared/agent/backend/factory'
 import { apiSetupMethodToConnectionSetup, BASE_SLUG_FOR_METHOD } from '@nexgile/app-ui/renderer/hooks/useOnboarding.ts'
 import type { ApiSetupMethod } from '@nexgile/app-ui/renderer/components/onboarding/APISetupStep.tsx'
 import { resolveCustomEndpointPayload, resolvePiAuthProviderForSubmit } from '@nexgile/app-ui/renderer/components/apisetup/submit-helpers.ts'
-import { customEndpointProviderConfig, prefersCustomEndpoint, storeProviderCredential, type ProviderRoutingConfig } from '../../../../../../packages/pi-agent-server/src/provider-runtime.ts'
+import { customEndpointProviderConfig, type ProviderRoutingConfig } from '../../../../../../packages/pi-agent-server/src/provider-runtime.ts'
+import { connectionPiProvider, hasCustomEndpoint, syncPiCredentialStore } from '../../../../../../packages/pi-agent-server/src/credential-routing.ts'
 import { providerEndpointEnv, providerEndpointOverrides } from '../../../../../../packages/pi-agent-server/src/provider-endpoint-env.ts'
 import { normalizeCustomEndpointModelEntry } from '../../../../../../packages/pi-agent-server/src/custom-endpoint-models.ts'
 import { resolvePiModel } from '../../../../../../packages/pi-agent-server/src/model-resolution.ts'
@@ -303,12 +304,14 @@ async function piRequest(connection: LlmConnection): Promise<{ request?: SeenReq
     // What the Pi agent sends the subprocess at init (pi-agent/subprocess.ts)
     const runtime = agent.config.runtime
     const piAuth = await agent.getPiAuth()
-    const legacyApiKey = !piAuth && !runtime.customEndpoint ? await agent.getApiKey() : undefined
+    const mayUseLegacyKey = !runtime.piAuthProvider || runtime.piAuthProvider === 'anthropic'
+    const legacyApiKey = !piAuth && !runtime.customEndpoint && mayUseLegacyKey ? await agent.getApiKey() : undefined
     Object.assign(process.env, agent.buildAwsEnv(piAuth, runtime), await agent.buildProviderEnv(runtime))
     const init: ProviderRoutingConfig & { model: string; customModels?: unknown[]; providerOptions?: unknown } = {
       apiKey: legacyApiKey || '',
       model: agent._model,
       piAuth: piAuth ? { ...piAuth, provider: toPiProviderId(piAuth.provider) } : undefined,
+      piAuthProvider: runtime.piAuthProvider ? toPiProviderId(runtime.piAuthProvider) : undefined,
       baseUrl: runtime.baseUrl,
       customEndpoint: runtime.customEndpoint,
       customModels: runtime.customModels,
@@ -317,7 +320,7 @@ async function piRequest(connection: LlmConnection): Promise<{ request?: SeenReq
     // What the subprocess does with it (pi-agent-server/src/index.ts)
     Object.assign(process.env, providerEndpointEnv(init.piAuth?.provider, init.baseUrl))
     const credentials = new InMemoryCredentialStore()
-    await storeProviderCredential(credentials, init)
+    await syncPiCredentialStore(credentials, init, () => {})
     const modelRuntime = await ModelRuntime.create({ credentials, modelsPath: null, modelsStore: new InMemoryModelsStore() } as never)
     const registry = new ModelRegistry(modelRuntime)
     if (init.baseUrl?.trim() && init.customEndpoint) {
@@ -327,7 +330,7 @@ async function piRequest(connection: LlmConnection): Promise<{ request?: SeenReq
     } else {
       for (const override of providerEndpointOverrides(init.piAuth?.provider, init.baseUrl, connection.providerOptions)) registry.registerProvider(override.provider, override.config as never)
     }
-    const model = resolvePiModel(registry, init.model, init.piAuth?.provider, prefersCustomEndpoint(init))
+    const model = resolvePiModel(registry, init.model, connectionPiProvider(init), hasCustomEndpoint(init))
     if (!model) return { model: init.model, error: `model ${init.model} not found` }
     const seen: SeenRequest[] = []
     stubNetwork(seen)

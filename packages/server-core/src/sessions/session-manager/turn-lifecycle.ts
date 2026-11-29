@@ -243,154 +243,168 @@ export async function onProcessingStopped(
   managed.acceptedSteers?.clear()
 
   // 1. Cleanup state
-  this.setProcessing(managed, false)
-  managed.stopRequested = false  // Reset for next turn
-  // The request is over unless a source activation is about to re-send it.
-  if (!managed.autoRetryTimer && managed.pendingActivationResend === undefined) {
-    this.finishSuggestionTrace(managed)
-    finishLargeResultExcerpts(managed.id)
-  }
-
-  // 1b. Orphan backstop: with the default per-turn subprocess model, any
-  // background sub-agent still marked `running` dies when this turn's
-  // subprocess is torn down. Flip those registry entries to `orphaned` so a
-  // later "status?" query never reports a dead task as running. Suppressed
-  // when WS2 keep-alive keeps the query alive across turns.
-  this.markOrphanedBackgroundTasks(sessionId)
-
-  const turnStartFinalMessageId = managed.turnStartFinalMessageId
-  managed.turnStartFinalMessageId = undefined
-
-  // Clear agent control overlay between turns. The session keeps browser
-  // ownership (boundSessionId) — only the visual overlay is removed.
-  // Full unbind happens below when the queue is empty (session truly done).
-  const turnBpm = this.getBrowserPaneManagerForSession(sessionId)
-  if (turnBpm) {
-    // Same guard as the queue-empty teardown below: a remote BPM throw on a
-    // headless server must not abort processing-stop handling.
-    try {
-      // Stopped or failed: the agent no longer waits for its requests to take over (BRW03-021)
-      if (reason !== 'complete') turnBpm.endTakeoverRequestsForSession?.(sessionId)
-      await turnBpm.clearVisualsForSession(sessionId)
-    } catch (err) {
-      sessionLog.warn(`Browser-pane visual clear failed for ${sessionId} (continuing):`, err)
-    }
-  }
-
-  // 2. Handle unread state based on whether user is viewing this session
-  //    This is the explicit state machine for NEW badge:
-  //    - If user is viewing: mark as read (they saw it complete)
-  //    - If user is NOT viewing: mark as unread (they have new content)
-  //    IMPORTANT: only apply this when the turn produced a NEW final assistant message.
-  const isViewing = this.isSessionBeingViewed(sessionId, managed.workspace.id)
-  const currentFinalMessageId = this.getLastFinalAssistantMessageId(managed.messages)
-  const didReceiveNewFinalMessage = !!currentFinalMessageId && currentFinalMessageId !== turnStartFinalMessageId
-
-  if (reason === 'complete' && didReceiveNewFinalMessage) {
-    if (isViewing) {
-      // User is watching - mark as read immediately
-      await this.markSessionRead(sessionId)
-    } else {
-      // User is not watching - mark as unread for NEW badge
-      if (!managed.hasUnread) {
-        managed.hasUnread = true
-        await updateSessionMetadata(managed.workspace.rootPath, sessionId, { hasUnread: true })
-        this.emitUnreadSummaryChanged()
-      }
-    }
-  }
-
-  // 3. Auto-complete mini agent sessions to avoid session list clutter
-  //    Mini agents are spawned from EditPopovers for quick config edits
-  //    and should automatically move to 'done' when finished
-  if (reason === 'complete' && managed.systemPromptPreset === 'mini' && managed.sessionStatus !== 'done') {
-    sessionLog.info(`Auto-completing mini agent session ${sessionId}`)
-    await this.setSessionStatus(sessionId, 'done')
-  }
-
-  // 4. Apply deferred external metadata updates captured while processing.
-  if (managed.pendingExternalMetadata) {
-    const pendingHeader = managed.pendingExternalMetadata
-    managed.pendingExternalMetadata = undefined
-    sessionLog.info(`Applying deferred external metadata for session ${sessionId} after processing stop`)
-    this.applyExternalSessionMetadata(managed, pendingHeader)
-  }
-
-  // 5. Check queue and process or complete
+  // Queued messages replay before anything sent from here on: their replay is due before the
+  // session reads as idle, so a message sent while the steps below run is queued behind them.
+  // The replay starts in step 5.
+  let releaseReplay = managed.messageQueue.length > 0 ? this.reserveQueueReplay(managed) : undefined
   try {
-    await this.recoverMissingSessionConnection(sessionId)
-  } catch (error) {
-    sessionLog.warn(`Could not recover the connection after session ${sessionId} stopped:`, error)
-  }
-  if (managed.messageQueue.length > 0) {
-    // Has queued messages - process next
-    this.processNextQueuedMessage(sessionId)
-  } else {
-    // Session is truly done — release browser ownership.
-    // The window stays alive (hidden) and becomes reusable by future sessions.
-    // On the next turn, getOrCreateForSession() will re-bind it.
-    const doneBpm = this.getBrowserPaneManagerForSession(sessionId)
-    if (doneBpm) {
-      // Teardown must never block completion. On a headless/WebUI server the BPM is
-      // remote and these calls throw (BROWSER_NO_CAPABLE_CLIENT) when no desktop
-      // browser client is connected — which previously aborted onProcessingStopped
-      // before emitSessionComplete, hanging the Tasks Conductor completion seam.
+    this.setProcessing(managed, false)
+    managed.stopRequested = false  // Reset for next turn
+    // The request is over unless a source activation is about to re-send it.
+    if (!managed.autoRetryTimer && managed.pendingActivationResend === undefined) {
+      this.finishSuggestionTrace(managed)
+      finishLargeResultExcerpts(managed.id)
+    }
+
+    // 1b. Orphan backstop: with the default per-turn subprocess model, any
+    // background sub-agent still marked `running` dies when this turn's
+    // subprocess is torn down. Flip those registry entries to `orphaned` so a
+    // later "status?" query never reports a dead task as running. Suppressed
+    // when WS2 keep-alive keeps the query alive across turns.
+    this.markOrphanedBackgroundTasks(sessionId)
+
+    const turnStartFinalMessageId = managed.turnStartFinalMessageId
+    managed.turnStartFinalMessageId = undefined
+
+    // Clear agent control overlay between turns. The session keeps browser
+    // ownership (boundSessionId) — only the visual overlay is removed.
+    // Full unbind happens below when the queue is empty (session truly done).
+    const turnBpm = this.getBrowserPaneManagerForSession(sessionId)
+    if (turnBpm) {
+      // Same guard as the queue-empty teardown below: a remote BPM throw on a
+      // headless server must not abort processing-stop handling.
       try {
-        await doneBpm.clearVisualsForSession(sessionId)
-        doneBpm.unbindAllForSession(sessionId)
+        // Stopped or failed: the agent no longer waits for its requests to take over (BRW03-021)
+        if (reason !== 'complete') turnBpm.endTakeoverRequestsForSession?.(sessionId)
+        await turnBpm.clearVisualsForSession(sessionId)
       } catch (err) {
-        sessionLog.warn(`Browser-pane teardown failed for ${sessionId} (continuing to completion):`, err)
+        sessionLog.warn(`Browser-pane visual clear failed for ${sessionId} (continuing):`, err)
       }
     }
 
-    // No queue - emit complete to UI (include tokenUsage and hasUnread for state updates)
-    this.sendEvent({
-      type: 'complete',
-      sessionId,
-      tokenUsage: managed.tokenUsage,
-      hasUnread: managed.hasUnread,  // Propagate unread state to renderer
-      // WS2: when keep-alive keeps the persistent query open across turns, the
-      // turn ending does NOT kill background sub-agents. Tell the renderer so its
-      // chip orphan-backstop does not falsely flip live tasks to `orphaned`; a
-      // real `task_completed` will arrive when the agent actually finishes.
-      backgroundTasksAlive: this.keepBackgroundTasksAlive,
-    }, managed.workspace.id)
+    // 2. Handle unread state based on whether user is viewing this session
+    //    This is the explicit state machine for NEW badge:
+    //    - If user is viewing: mark as read (they saw it complete)
+    //    - If user is NOT viewing: mark as unread (they have new content)
+    //    IMPORTANT: only apply this when the turn produced a NEW final assistant message.
+    const isViewing = this.isSessionBeingViewed(sessionId, managed.workspace.id)
+    const currentFinalMessageId = this.getLastFinalAssistantMessageId(managed.messages)
+    const didReceiveNewFinalMessage = !!currentFinalMessageId && currentFinalMessageId !== turnStartFinalMessageId
 
-    // Tasks Conductor seam: signal true completion (queue empty) with the stop
-    // reason + this turn's final assistant message, so the Conductor can advance
-    // the corresponding node. In-process only; never sent to the renderer/agents.
-    // attempt_completion's result is the turn's answer (the Coding Agent's completion row); taken once
-    const completionResult = managed.turnCompletionResult
-    managed.turnCompletionResult = undefined
-    const turnFinalMessageId = didReceiveNewFinalMessage ? currentFinalMessageId : undefined
-    this.emitSessionComplete({
-      sessionId,
-      workspaceId: managed.workspace.id,
-      reason,
-      finalMessageId: turnFinalMessageId,
-      // attempt_completion's result is the turn's answer (the Coding Agent's completion row)
-      finalText: completionResult ?? (turnFinalMessageId
-        ? managed.messages.find(m => m.id === turnFinalMessageId)?.content
-        : undefined),
-      backgroundWorkRunning: this.countRunningBackgroundWork(managed),
-      fromUser: managed.turnFromUser !== false,
-      tokenUsage: managed.tokenUsage,
-    })
-
-    // Hidden/mini sessions have no status worth changing; task sessions are the Conductor's.
-    if (reason === 'complete' && didReceiveNewFinalMessage && currentFinalMessageId
-        && !managed.hidden && managed.systemPromptPreset !== 'mini' && !managed.taskRunId && !managed.taskSlug) {
-      void this.applyTurnOutcome(managed, currentFinalMessageId)
-      if (!managed.triggeredBy) void this.refreshTitleIfDrifted(managed)
-      // Suggest skills from my work (SKL-08): after the task, never awaited by it
-      void this.proposeSkillAfterTurn(managed)
-      // Suggest next message: the grey guess in the empty message box (Claude's engine sends its own)
-      void this.suggestNextPromptAfterTurn(managed, currentFinalMessageId)
+    if (reason === 'complete' && didReceiveNewFinalMessage) {
+      if (isViewing) {
+        // User is watching - mark as read immediately
+        await this.markSessionRead(sessionId)
+      } else {
+        // User is not watching - mark as unread for NEW badge
+        if (!managed.hasUnread) {
+          managed.hasUnread = true
+          await updateSessionMetadata(managed.workspace.rootPath, sessionId, { hasUnread: true })
+          this.emitUnreadSummaryChanged()
+        }
+      }
     }
-  }
 
-  // 6. Always persist
-  this.persistSession(managed)
+    // 3. Auto-complete mini agent sessions to avoid session list clutter
+    //    Mini agents are spawned from EditPopovers for quick config edits
+    //    and should automatically move to 'done' when finished
+    if (reason === 'complete' && managed.systemPromptPreset === 'mini' && managed.sessionStatus !== 'done') {
+      sessionLog.info(`Auto-completing mini agent session ${sessionId}`)
+      await this.setSessionStatus(sessionId, 'done')
+    }
+
+    // 4. Apply deferred external metadata updates captured while processing.
+    if (managed.pendingExternalMetadata) {
+      const pendingHeader = managed.pendingExternalMetadata
+      managed.pendingExternalMetadata = undefined
+      sessionLog.info(`Applying deferred external metadata for session ${sessionId} after processing stop`)
+      this.applyExternalSessionMetadata(managed, pendingHeader)
+    }
+
+    // 5. Check queue and process or complete
+    try {
+      await this.recoverMissingSessionConnection(sessionId)
+    } catch (error) {
+      sessionLog.warn(`Could not recover the connection after session ${sessionId} stopped:`, error)
+    }
+    if (managed.messageQueue.length > 0) {
+      // Has queued messages - process next
+      this.processNextQueuedMessage(sessionId, releaseReplay)
+      releaseReplay = undefined
+    } else if (managed.isProcessing) {
+      // A turn started while the steps above ran (a message sent when none was queued, or this
+      // turn's end reported twice): the session isn't done, and that turn's own end completes it.
+      sessionLog.info(`Session ${sessionId} is running another turn; not reporting completion`)
+    } else {
+      // Session is truly done — release browser ownership.
+      // The window stays alive (hidden) and becomes reusable by future sessions.
+      // On the next turn, getOrCreateForSession() will re-bind it.
+      const doneBpm = this.getBrowserPaneManagerForSession(sessionId)
+      if (doneBpm) {
+        // Teardown must never block completion. On a headless/WebUI server the BPM is
+        // remote and these calls throw (BROWSER_NO_CAPABLE_CLIENT) when no desktop
+        // browser client is connected — which previously aborted onProcessingStopped
+        // before emitSessionComplete, hanging the Tasks Conductor completion seam.
+        try {
+          await doneBpm.clearVisualsForSession(sessionId)
+          doneBpm.unbindAllForSession(sessionId)
+        } catch (err) {
+          sessionLog.warn(`Browser-pane teardown failed for ${sessionId} (continuing to completion):`, err)
+        }
+      }
+
+      // No queue - emit complete to UI (include tokenUsage and hasUnread for state updates)
+      this.sendEvent({
+        type: 'complete',
+        sessionId,
+        tokenUsage: managed.tokenUsage,
+        hasUnread: managed.hasUnread,  // Propagate unread state to renderer
+        // WS2: when keep-alive keeps the persistent query open across turns, the
+        // turn ending does NOT kill background sub-agents. Tell the renderer so its
+        // chip orphan-backstop does not falsely flip live tasks to `orphaned`; a
+        // real `task_completed` will arrive when the agent actually finishes.
+        backgroundTasksAlive: this.keepBackgroundTasksAlive,
+      }, managed.workspace.id)
+
+      // Tasks Conductor seam: signal true completion (queue empty) with the stop
+      // reason + this turn's final assistant message, so the Conductor can advance
+      // the corresponding node. In-process only; never sent to the renderer/agents.
+      // attempt_completion's result is the turn's answer (the Coding Agent's completion row); taken once
+      const completionResult = managed.turnCompletionResult
+      managed.turnCompletionResult = undefined
+      const turnFinalMessageId = didReceiveNewFinalMessage ? currentFinalMessageId : undefined
+      this.emitSessionComplete({
+        sessionId,
+        workspaceId: managed.workspace.id,
+        reason,
+        finalMessageId: turnFinalMessageId,
+        // attempt_completion's result is the turn's answer (the Coding Agent's completion row)
+        finalText: completionResult ?? (turnFinalMessageId
+          ? managed.messages.find(m => m.id === turnFinalMessageId)?.content
+          : undefined),
+        backgroundWorkRunning: this.countRunningBackgroundWork(managed),
+        fromUser: managed.turnFromUser !== false,
+        tokenUsage: managed.tokenUsage,
+      })
+
+      // Hidden/mini sessions have no status worth changing; task sessions are the Conductor's.
+      if (reason === 'complete' && didReceiveNewFinalMessage && currentFinalMessageId
+          && !managed.hidden && managed.systemPromptPreset !== 'mini' && !managed.taskRunId && !managed.taskSlug) {
+        void this.applyTurnOutcome(managed, currentFinalMessageId)
+        if (!managed.triggeredBy) void this.refreshTitleIfDrifted(managed)
+        // Suggest skills from my work (SKL-08): after the task, never awaited by it
+        void this.proposeSkillAfterTurn(managed)
+        // Suggest next message: the grey guess in the empty message box (Claude's engine sends its own)
+        void this.suggestNextPromptAfterTurn(managed, currentFinalMessageId)
+      }
+    }
+
+    // 6. Always persist
+    this.persistSession(managed)
+  } finally {
+    // Not handed to a replay: the queue emptied meanwhile, or a step above threw.
+    releaseReplay?.()
+  }
 
   // 7. The agent switched mode with switch_mode (MSH-02): continue the task in the new mode,
   // whose tools reach the model only with a new message. A stopped or failed turn does not.
@@ -436,13 +450,80 @@ export async function onProcessingStopped(
 }
 
 /**
- * Process the next message in the queue.
- * Called by onProcessingStopped when queue has messages.
+ * Replay the queue's next message, with the continuations merged into it, as a new turn.
+ * Called when the turn before it ends (onProcessingStopped) or queued messages are recovered from
+ * disk, with the replay reserved there (reserveQueueReplay). Nothing leaves the queue until the
+ * replay holds the session's admission slot and finds the session idle: when another turn holds
+ * the session instead, that turn's end replays the queue, which still has every entry.
  */
-export function processNextQueuedMessage(this: SessionManager, sessionId: string): void {
+export function processNextQueuedMessage(this: SessionManager, sessionId: string, reservedReplay?: () => void): void {
   const managed = this.sessions.get(sessionId)
-  if (!managed || managed.messageQueue.length === 0) return
+  if (!managed) {
+    reservedReplay?.()
+    return
+  }
+  const releaseReplay = reservedReplay ?? this.reserveQueueReplay(managed)
+  let next: ManagedSession['messageQueue'][number] | undefined
+  let claimed = false
 
+  // Process message (use setImmediate to allow current stack to clear)
+  setImmediate(() => {
+    this.sendInSlot(this.reserveAdmission(sessionId), async endAdmission => {
+      if (this.sessions.get(sessionId) !== managed || managed.isProcessing || managed.messageQueue.length === 0) {
+        sessionLog.info('replay not started', { sessionId, busy: managed.isProcessing, queueLength: managed.messageQueue.length })
+        releaseReplay()
+        return
+      }
+      next = this.takeQueuedTurn(managed)
+      await this.sendAdmittedMessage(
+        () => {
+          claimed = true
+          releaseReplay()
+          endAdmission()
+        },
+        sessionId,
+        next.message,
+        next.attachments,
+        next.storedAttachments,
+        next.options,
+        next.messageId,
+      )
+    }).catch(err => {
+      sessionLog.error('replay failed', {
+        sessionId,
+        messageId: next?.messageId,
+        error: err instanceof Error ? err.message : String(err),
+      })
+      // Report queued message failures via runtime hooks
+      sessionRuntimeHooks.captureException(err, { errorSource: 'chat-queue', sessionId })
+      // Surface a typed error so the UI can show a clear, actionable banner
+      // instead of a generic "Unknown error" (#616).
+      this.sendEvent({
+        type: 'typed_error',
+        sessionId,
+        error: {
+          code: 'queued_message_replay_failed',
+          title: 'Queued message could not be sent',
+          message: 'A message you sent while the agent was running could not be re-sent automatically. Tap retry to send it now.',
+          actions: [{ key: 'r', label: 'Retry', action: 'retry' }],
+          canRetry: true,
+          originalError: err instanceof Error ? err.message : String(err),
+        },
+      }, managed.workspace.id)
+      // Ends the replay's own turn, or finishes what the turn before it left (the next queued
+      // message, or the session's completion); never another turn that holds the session.
+      if (claimed || !managed.isProcessing) this.onProcessingStopped(sessionId, 'error')
+    }).finally(releaseReplay)
+  })
+}
+
+/**
+ * Takes the queue's next message off the queue, with the continuations judged to belong to it
+ * (`mergeWith`), and shows it as processing. Only for a replay that holds the admission slot of an
+ * idle session (see processNextQueuedMessage), so the turn it starts is the session's next one.
+ */
+export function takeQueuedTurn(this: SessionManager, managed: ManagedSession): ManagedSession['messageQueue'][number] {
+  const sessionId = managed.id
   const first = managed.messageQueue.shift()!
   // Mid-turn messages: entries judged to continue this one are replayed with it as one turn.
   const merged: typeof managed.messageQueue = []
@@ -488,42 +569,7 @@ export function processNextQueuedMessage(this: SessionManager, sessionId: string
       }, managed.workspace.id)
     }
   }
-
-  // Process message (use setImmediate to allow current stack to clear)
-  setImmediate(() => {
-    this.sendMessage(
-      sessionId,
-      next.message,
-      next.attachments,
-      next.storedAttachments,
-      next.options,
-      next.messageId
-    ).catch(err => {
-      sessionLog.error('replay failed', {
-        sessionId,
-        messageId: next.messageId,
-        error: err instanceof Error ? err.message : String(err),
-      })
-      // Report queued message failures via runtime hooks
-      sessionRuntimeHooks.captureException(err, { errorSource: 'chat-queue', sessionId })
-      // Surface a typed error so the UI can show a clear, actionable banner
-      // instead of a generic "Unknown error" (#616).
-      this.sendEvent({
-        type: 'typed_error',
-        sessionId,
-        error: {
-          code: 'queued_message_replay_failed',
-          title: 'Queued message could not be sent',
-          message: 'A message you sent while the agent was running could not be re-sent automatically. Tap retry to send it now.',
-          actions: [{ key: 'r', label: 'Retry', action: 'retry' }],
-          canRetry: true,
-          originalError: err instanceof Error ? err.message : String(err),
-        },
-      }, managed.workspace.id)
-      // Call onProcessingStopped to handle cleanup and check for more queued messages
-      this.onProcessingStopped(sessionId, 'error')
-    })
-  })
+  return next
 }
 
 export function onTurnComplete(this: SessionManager, listener: (sessionId: string) => void): () => void {

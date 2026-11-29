@@ -37,28 +37,39 @@ const MODEL_CARD_INSETS = { top: 48, right: 8, bottom: 32, left: 8 }
 const ITEM_NAME = 'text-label font-medium'
 const ITEM_DESCRIPTION = 'text-label-sm text-tertiary'
 
-interface ComposerModelMenuProps {
+export interface ComposerModelMenuProps {
   /** What useModelPickerState worked out for `currentModel` on its connection (the host's call) */
   state: ModelPickerState
   /** Opened from outside (the project chat's `/model`, `/effort`); absent: it opens on its own */
   open?: boolean
   onOpenChange?: (open: boolean) => void
   connectionUnavailable: boolean
+  /** A started Claude chat cannot switch accounts while a reply runs (its host says when) */
+  disableAccountSwitch?: boolean
   currentModel: string
   isEmptySession: boolean
   onModelChange: (model: string, connection?: string) => void
-  onConnectionChange?: (connectionSlug: string) => void
+  onConnectionChange?: (connectionSlug: string, switchAccount?: boolean) => void
   /** The host's vision toggle (the chat shares one with its image warning); absent: its own */
   onToggleVision?: ToggleModelVision
   thinkingLevel: ThinkingLevel
   onThinkingLevelChange?: (level: ThinkingLevel) => void
-  contextDisplay: ReturnType<typeof getContextDisplay>
-  contextLabels: ReturnType<typeof getContextDisplayLabels>
+  /** The context-usage footer; left out when not given (Crafty's short sessions). */
+  contextDisplay?: ReturnType<typeof getContextDisplay>
+  contextLabels?: ReturnType<typeof getContextDisplayLabels>
   isCompacting?: boolean
   /** A reply is running: a chat that started cannot move to another provider meanwhile */
   isProcessing?: boolean
   /** The chip's test id (the project chat's chips; the chat's has none) */
   testId?: string
+  /**
+   * Radix's modal menu blocks pointer events outside it. Crafty's click-through window passes
+   * false: there, a blocked panel reads as the pointer leaving it, and the next click falls through
+   * to the app underneath.
+   */
+  modal?: boolean
+  /** Restyles the trigger chip (Crafty's quieter, smaller one). */
+  triggerClassName?: string
 }
 
 /** Per-model image-input toggle (pi_compat connections only). */
@@ -130,9 +141,11 @@ export function ComposerModelMenu({
   open: openProp,
   onOpenChange: onOpenChangeProp,
   connectionUnavailable,
+  disableAccountSwitch,
   currentModel,
   isEmptySession,
   onModelChange,
+  onConnectionChange,
   onToggleVision: onToggleVisionProp,
   thinkingLevel,
   onThinkingLevelChange,
@@ -141,12 +154,15 @@ export function ComposerModelMenu({
   isCompacting,
   isProcessing = false,
   testId,
+  modal,
+  triggerClassName,
 }: ComposerModelMenuProps) {
   const {
     llmConnections,
     effectiveConnection,
     effectiveConnectionDetails,
     currentConnectionDetails,
+    accountSwitchTargets,
     connectionsByProvider,
     connectionDefaultModel,
     pickerMode,
@@ -250,7 +266,7 @@ export function ComposerModelMenu({
   }
 
   return (
-    <DropdownMenu open={open} onOpenChange={onOpenChange}>
+    <DropdownMenu open={open} onOpenChange={onOpenChange} modal={modal}>
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
@@ -260,6 +276,7 @@ export function ComposerModelMenu({
                 COMPOSER_CHIP,
                 // Truncates first when the toolbar runs out of room (FreeFormInput right group)
                 'shrink gap-1 pl-2.5 pr-2',
+                triggerClassName,
                 // Tooltip and menu triggers share this node, so its data-state is the tooltip's
                 open && 'bg-fill-hover text-foreground',
                 connectionUnavailable && 'text-destructive hover:text-destructive',
@@ -389,6 +406,25 @@ export function ComposerModelMenu({
                 <div className={MENU_GROUP_LABEL}>
                   <span>{t('chat.usingConnection', { name: currentConnectionDetails.name })}</span>
                 </div>
+                {onConnectionChange && accountSwitchTargets.length > 0 && (
+                  <DropdownMenuSub>
+                    <StyledDropdownMenuSubTrigger disabled={disableAccountSwitch} className="min-h-6">
+                      {t('chat.modelPicker.switchAccount')}
+                    </StyledDropdownMenuSubTrigger>
+                    <StyledDropdownMenuSubContent className="min-w-[220px]">
+                      {accountSwitchTargets.map(conn => (
+                        <StyledDropdownMenuItem
+                          key={conn.slug}
+                          className="min-h-6 gap-2"
+                          onSelect={() => onConnectionChange(conn.slug, true)}
+                        >
+                          <ConnectionIcon connection={conn} size={14} />
+                          <span className="truncate">{conn.name}</span>
+                        </StyledDropdownMenuItem>
+                      ))}
+                    </StyledDropdownMenuSubContent>
+                  </DropdownMenuSub>
+                )}
                 <StyledDropdownMenuSeparator className="my-1" />
               </>
             )}
@@ -445,7 +481,7 @@ export function ComposerModelMenu({
         )}
 
         {/* Context usage footer - snapshot-aware occupancy, not cumulative billing. */}
-        {contextDisplay.visible && (
+        {contextDisplay?.visible && contextLabels && (
           <>
             <StyledDropdownMenuSeparator className="my-1" />
             <div className="px-2 py-1.5 select-none">

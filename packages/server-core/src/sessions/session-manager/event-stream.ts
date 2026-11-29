@@ -11,7 +11,8 @@ import { DELTA_BATCH_INTERVAL_MS } from './constants'
 import type { SessionManager } from '../SessionManager'
 import { delegatorsOf } from './delegation'
 
-export function sendEvent(this: SessionManager, event: SessionEvent, workspaceId?: string): void {
+/** `exclude`: a client id that doesn't get it. */
+export function sendEvent(this: SessionManager, event: SessionEvent, workspaceId?: string, exclude?: string): void {
   if (event.type === 'complete') {
     for (const listener of this.turnCompleteListeners) {
       try {
@@ -37,7 +38,7 @@ export function sendEvent(this: SessionManager, event: SessionEvent, workspaceId
     return
   }
 
-  this.eventSink(RPC_CHANNELS.sessions.EVENT, { to: 'workspace', workspaceId }, event)
+  this.eventSink(RPC_CHANNELS.sessions.EVENT, { to: 'workspace', workspaceId, ...(exclude && { exclude }) }, event)
 }
 
 /**

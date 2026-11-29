@@ -97,6 +97,7 @@ export function forceAbort(this: PiAgent, reason: AbortReason): void {
 
   this.abortReason = reason;
   this._isProcessing = false;
+  this.agentRunActive = false;
 
   // Reject all pending permissions
   for (const [, pending] of this.pendingPermissions) {

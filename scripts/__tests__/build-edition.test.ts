@@ -56,7 +56,7 @@ describe('edition defines and marker', () => {
     const root = join(import.meta.dir, '..', '..')
     const main = readFileSync(join(root, 'scripts/electron-build-main.ts'), 'utf-8')
     expect(main).toContain('editionDefineFlag(edition)')
-    expect(main).toContain('...editionBunDefineArgs(edition)')
+    expect(main).toContain('define: editionViteDefine(edition)')
     expect(main).toContain('EDITION_MARKER_FILE')
     expect(readFileSync(join(root, 'apps/electron/vite.config.ts'), 'utf-8')).toContain('define: editionViteDefine(resolveBuildEdition(process.argv, process.env))')
     expect(readFileSync(join(root, 'scripts/electron-build-renderer.ts'), 'utf-8')).toContain('EDITION_MARKER_FILE')

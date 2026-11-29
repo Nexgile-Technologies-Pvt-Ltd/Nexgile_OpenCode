@@ -110,6 +110,7 @@ import { useModeText } from './mode-text'
 import { getAllModes, listedModes, normalizeSessionModeSlug } from '@nexgile/shared/modes'
 import { isSkillAvailableInMode } from '@nexgile/shared/skills/mode-availability'
 import type { SpecType } from '@nexgile/shared/specs/types'
+import { CraftyComposerChip } from '@/components/crafty/CraftyComposerChip'
 import { ComposerModelMenu } from './ComposerModelMenu'
 import { ComposerModeChip } from './ComposerModeChip'
 import { ContextUsageChip } from './ContextUsageChip'
@@ -278,7 +279,7 @@ export interface FreeFormInputProps {
   /** Current LLM connection slug (locked after first message) */
   currentConnection?: string
   /** Callback when connection changes (only works when session is empty) */
-  onConnectionChange?: (connectionSlug: string) => void
+  onConnectionChange?: (connectionSlug: string, switchAccount?: boolean) => void
   /** When true, the session's locked connection has been removed */
   connectionUnavailable?: boolean
   /**
@@ -2396,6 +2397,9 @@ export function FreeFormInput({
               project={scheduleProject}
             />
           )}
+
+          {/* Crafty chip — only in the session Crafty sends to (macOS) */}
+          <CraftyComposerChip sessionId={sessionId} workspaceId={workspaceId} />
           </div>
 
           {/* Spacer — doubles as a tap / hover target while the input is
@@ -2447,6 +2451,7 @@ export function FreeFormInput({
                 onThinkingLevelChange={onThinkingLevelChange}
                 isEmptySession={isEmptySession}
                 connectionUnavailable={connectionUnavailable}
+                disableAccountSwitch={isProcessing}
                 contextStatus={contextStatus}
               />
             )
@@ -2456,6 +2461,7 @@ export function FreeFormInput({
               open={modelDropdownOpen}
               onOpenChange={setModelDropdownOpen}
               connectionUnavailable={connectionUnavailable}
+              disableAccountSwitch={isProcessing}
               currentModel={currentModel}
               isEmptySession={isEmptySession}
               onModelChange={onModelChange}

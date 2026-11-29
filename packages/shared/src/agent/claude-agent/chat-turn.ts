@@ -230,11 +230,10 @@ export async function* chatTurn(
     const wants1M = isContext1MModelId(this._model);
 
     // Log provider context for diagnostics (custom base URL = third-party provider)
-    const defaultConnSlug = getDefaultLlmConnection();
-    const defaultConn = defaultConnSlug ? getLlmConnection(defaultConnSlug) : null;
-    const activeBaseUrl = defaultConn?.baseUrl;
+    const connSlug = this.config.connectionSlug ?? getDefaultLlmConnection();
+    const activeBaseUrl = connSlug ? getLlmConnection(connSlug)?.baseUrl : undefined;
     if (activeBaseUrl) {
-      debug(`[chat] Custom provider: baseUrl=${activeBaseUrl}, model=${model}, hasApiKey=${!!process.env.ANTHROPIC_API_KEY}`);
+      debug(`[chat] Custom provider: baseUrl=${activeBaseUrl}, model=${model}, hasApiKey=${!!this.connectionEnv?.ANTHROPIC_API_KEY}`);
     }
 
     // A per-turn override (adaptive thinking) applies to this turn only.
@@ -1657,8 +1656,10 @@ This is a branched conversation. All prior messages in this conversation are par
         // Run diagnostics to identify specific cause (2s timeout)
         // Derive authType from the default LLM connection
         const { getDefaultLlmConnection, getLlmConnection } = await import('../../config/storage.ts');
-        const defaultConnSlug = getDefaultLlmConnection();
-        const connection = defaultConnSlug ? getLlmConnection(defaultConnSlug) : null;
+        // The session's own connection: its base URL is the endpoint the CLI used (the
+        // diagnostics fall back to process.env, which holds no connection's endpoint).
+        const connSlug = this.config.connectionSlug ?? getDefaultLlmConnection();
+        const connection = connSlug ? getLlmConnection(connSlug) : null;
         // Map connection authType to legacy AuthType format for diagnostics
         let diagnosticAuthType: AuthType | undefined;
         if (connection) {

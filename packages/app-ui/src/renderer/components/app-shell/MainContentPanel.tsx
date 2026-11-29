@@ -54,6 +54,7 @@ import { WorkflowsPage } from '../workflows/WorkflowsPage'
 import type { ExecutionEntry } from '../automations/types'
 import { automationsAtom } from '@/atoms/automations'
 import { SendResourceToWorkspaceDialog, type SendResourceType } from './SendResourceToWorkspaceDialog'
+import { sharedProjectId } from '@/lib/project-move'
 
 // The board view, an automation's details and the detail pages below load on demand, outside the startup bundle.
 const KanbanBoardContainer = React.lazy(() => import('./kanban/KanbanBoardContainer').then(m => ({ default: m.KanbanBoardContainer })))
@@ -93,6 +94,8 @@ export function MainContentPanel({
     onSessionStatusChange,
     onArchiveSession,
     onSessionLabelsChange,
+    projectMenuOptions,
+    onSetSessionProjects,
     sessionStatuses,
     labels,
     onTestAutomation,
@@ -212,6 +215,13 @@ export function MainContentPanel({
       onSessionStatusChange(sessionId, status)
     })
   }, [selectedIds, onSessionStatusChange])
+
+  const activeProjectId = useMemo(() => sharedProjectId(selectedMetas, selectedIds.size), [selectedMetas, selectedIds])
+
+  // One command for the whole selection: the server moves the chats nested under them too
+  const handleBatchSetProject = useCallback((projectId: string | null) => {
+    onSetSessionProjects?.([...selectedIds], projectId)
+  }, [selectedIds, onSetSessionProjects])
 
   const handleBatchArchive = useCallback(() => {
     selectedIds.forEach(sessionId => {
@@ -522,6 +532,9 @@ export function MainContentPanel({
             labels={labels}
             appliedLabelIds={appliedLabelIds}
             onToggleLabel={handleBatchToggleLabel}
+            projects={projectMenuOptions}
+            activeProjectId={activeProjectId}
+            onSetProject={onSetSessionProjects ? handleBatchSetProject : undefined}
             onArchive={handleBatchArchive}
             onClearSelection={clearMultiSelect}
           />
