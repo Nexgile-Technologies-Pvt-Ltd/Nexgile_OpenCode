@@ -5,14 +5,18 @@
  * - `runner.reconcile` (payload `{ workspace_id }`), queued by the API and `ensureRunning`: one workspace, driven
  *   until it settles or 30 s passed;
  * - `runner.volume_delete` (payload `{ workspace_id }`), WORKSPACE_VOLUME_RETENTION_DAYS after a delete: the volume,
- *   then PLT-09's `deleteWorkspaceSecrets` (the workspace's own secrets and protector keys), with an audit row.
+ *   then PLT-09's `deleteWorkspaceSecrets` (the workspace's own secrets and protector keys), with an audit row;
+ * - `runner.idle_check`, every minute: stops running workspaces nobody uses (idle.ts; logs `runner_idle_check`);
+ * - `runner.orphans`, every 10 minutes: removes runners without an active runner instance, and RUN-09's egress
+ *   gateways of workspaces with none, after RUNNER_ORPHAN_GRACE_SECONDS (logs `runner_orphan_sweep`).
  * Without a provider (staging or production with RUNNER_PROVIDER unset) none of them is registered.
  */
 import type { AuditSink } from '../../audit/sink.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import type { KeyServices } from '../keys/index.ts'
 import type { RunnerServices } from './index.ts'
-import { RECONCILE_ALL_JOB, RECONCILE_JOB, RECONCILER_ACTOR, VOLUME_DELETE_JOB } from './reconciler.ts'
+import { IDLE_CHECK_SECONDS } from './idle.ts'
+import { IDLE_CHECK_JOB, ORPHAN_SWEEP_SECONDS, ORPHANS_JOB, RECONCILE_ALL_JOB, RECONCILE_JOB, RECONCILER_ACTOR, VOLUME_DELETE_JOB } from './reconciler.ts'
 
 const SAMPLE_ID = '01934f5e-7a1b-7c3d-8e9f-00000000000b'
 
@@ -63,7 +67,7 @@ export function registerRunnerJobs(registry: JobRegistry, deps: RunnerJobDeps): 
       maxAttempts: 1,
       async handler(_payload, ctx) {
         const result = await runners.require().reconciler.pass()
-        ctx.log.info('Reconciler pass done', { event: 'runner_reconcile_pass', workspaces: result.workspaces, duration_ms: Math.round(result.ms), ...result.results, actor: RECONCILER_ACTOR.id })
+        ctx.log.info('Reconciler pass done', { event: 'runner_reconcile_pass', workspaces: result.workspaces, woken: result.woken, duration_ms: Math.round(result.ms), ...result.results, actor: RECONCILER_ACTOR.id })
       },
     })
   }
@@ -75,6 +79,36 @@ export function registerRunnerJobs(registry: JobRegistry, deps: RunnerJobDeps): 
         const workspaceId = typeof payload.workspace_id === 'string' ? payload.workspace_id : null
         if (!workspaceId || !ctx.orgId) throw new Error(`${RECONCILE_JOB} needs an organisation and payload.workspace_id`)
         await runners.require().reconciler.reconcileUntilSettled(ctx.orgId, workspaceId, { signal: ctx.signal })
+      },
+    })
+  }
+  if (!registry.has(IDLE_CHECK_JOB)) {
+    registry.register(IDLE_CHECK_JOB, {
+      samplePayload: {},
+      schedule: { everySeconds: IDLE_CHECK_SECONDS },
+      maxAttempts: 1,
+      async handler(_payload, ctx) {
+        const r = await runners.require().reconciler.idleCheck()
+        ctx.log.info('Idle check done', { event: 'runner_idle_check', checked: r.checked, ...r.verdicts, stopped: r.stopped.length })
+      },
+    })
+  }
+  if (!registry.has(ORPHANS_JOB)) {
+    registry.register(ORPHANS_JOB, {
+      samplePayload: {},
+      schedule: { everySeconds: ORPHAN_SWEEP_SECONDS },
+      maxAttempts: 1,
+      async handler(_payload, ctx) {
+        const r = await runners.require().reconciler.sweepOrphans()
+        ctx.log.info('Orphan clean-up done', {
+          event: 'runner_orphan_sweep',
+          runners_seen: r.runners.seen,
+          runner_orphans: r.runners.orphans,
+          runners_removed: r.runners.removed,
+          resources_seen: r.resources.seen,
+          resource_orphans: r.resources.orphans,
+          resources_removed: r.resources.removed,
+        })
       },
     })
   }

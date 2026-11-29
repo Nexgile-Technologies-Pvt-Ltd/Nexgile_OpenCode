@@ -46,6 +46,9 @@ export const DEV_GH_CA_TARGET = '/etc/nexgile-dev/fake-github-ca.pem'
 /** RUN-02's tmpfs mounts, used when `security.profile` is `none`. */
 export const RUNNER_TMPFS: readonly string[] = Object.freeze(['/tmp:rw,nosuid,nodev,size=1g', '/run/nexgile:rw,nosuid,nodev,noexec,size=1m,uid=10001,gid=10001'])
 export const CONTAINER_PREFIX = 'nexgile-runner-'
+/** RUN-09's egress gateway: its container and network are `nexgile-egress-<workspace>`, labelled with the workspace. */
+export const EGRESS_PREFIX = 'nexgile-egress-'
+export const EGRESS_LABEL = 'nexgile.egress.workspace'
 export const VOLUME_PREFIX = 'nexgile-ws-'
 
 /** Ids are UUIDs; anything else never reaches a `docker` argument or a path. */
@@ -546,6 +549,35 @@ export class DockerRunnerProvider implements RunnerProvider {
       out.push({ providerRef: name, workspaceId, runnerInstanceId })
     }
     return out
+  }
+
+  /**
+   * Workspaces with an egress gateway container or network of RUN-09 (label `nexgile.egress.workspace`, names
+   * `nexgile-egress-<workspace>`), for the orphan clean-up of step 6.
+   */
+  async listWorkspaceResources(): Promise<string[]> {
+    const format = `{{.Label "${EGRESS_LABEL}"}}`
+    const containers = await this.run(['container', 'ls', '--all', '--filter', `label=${EGRESS_LABEL}`, '--format', format], { timeoutMs: 30_000 })
+    const networks = await this.run(['network', 'ls', '--filter', `label=${EGRESS_LABEL}`, '--format', format], { timeoutMs: 30_000 })
+    const ids = new Set<string>()
+    for (const line of `${containers.stdout}\n${networks.stdout}`.split('\n')) {
+      const id = line.trim()
+      if (ID.test(id)) ids.add(id)
+    }
+    return [...ids].sort()
+  }
+
+  /** The workspace's egress gateway and its network (RUN-09's `stop` when registered); never the volume. */
+  async deleteWorkspaceResources(workspaceId: string): Promise<void> {
+    if (!ID.test(workspaceId)) return
+    const egress = registeredEgress
+    if (egress) {
+      await egress.stop(workspaceId)
+      return
+    }
+    const name = `${EGRESS_PREFIX}${workspaceId}`
+    await this.run(['container', 'rm', '--force', name], { ok: ['not_found', 'in_progress'] })
+    await this.run(['network', 'rm', name], { ok: ['not_found'] })
   }
 
   async onRunning(providerRef: string): Promise<void> {

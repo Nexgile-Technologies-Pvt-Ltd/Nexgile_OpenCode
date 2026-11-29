@@ -138,6 +138,11 @@ export interface RunnersConfig {
   reconcileIntervalSeconds: number
   /** RUNNER_MAX_RESTARTS: crash restarts allowed within 10 minutes before the workspace ends `failed` (`crash_loop`); default 3. */
   maxRestarts: number
+  /**
+   * RUNNER_ORPHAN_GRACE_SECONDS: a runner the provider still has without an active runner instance (or an egress
+   * gateway of a workspace with none) is removed once the orphan clean-up has seen it for this long; default 3600.
+   */
+  orphanGraceSeconds: number
   /** PLATFORM_DEFAULT_MAX_WORKSPACES: workspaces of an organisation until PLT-11's plans; default 20. */
   maxWorkspaces: number
   /** PLATFORM_DEFAULT_MAX_RUNNING: workspaces of an organisation that may run at once until PLT-11; default 3. */
@@ -446,6 +451,7 @@ const EnvSchema = z.object({
   RUNNER_STOP_GRACE_SECONDS: int(0, 600).default(60),
   RUNNER_RECONCILE_INTERVAL_SECONDS: int(1, 3600).default(15),
   RUNNER_MAX_RESTARTS: int(0, 100).default(3),
+  RUNNER_ORPHAN_GRACE_SECONDS: int(60, 604_800).default(3600),
   PLATFORM_DEFAULT_MAX_WORKSPACES: int(1, 100_000).default(20),
   PLATFORM_DEFAULT_MAX_RUNNING: int(1, 100_000).default(3),
   WORKSPACE_VOLUME_RETENTION_DAYS: int(0, 3650).default(7),
@@ -543,6 +549,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
     stopGraceSeconds: e.RUNNER_STOP_GRACE_SECONDS,
     reconcileIntervalSeconds: e.RUNNER_RECONCILE_INTERVAL_SECONDS,
     maxRestarts: e.RUNNER_MAX_RESTARTS,
+    orphanGraceSeconds: e.RUNNER_ORPHAN_GRACE_SECONDS,
     maxWorkspaces: e.PLATFORM_DEFAULT_MAX_WORKSPACES,
     maxRunning: e.PLATFORM_DEFAULT_MAX_RUNNING,
     volumeRetentionDays: e.WORKSPACE_VOLUME_RETENTION_DAYS,
@@ -1006,6 +1013,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     runner_stop_grace_seconds: config.runners.stopGraceSeconds,
     runner_reconcile_interval_seconds: config.runners.reconcileIntervalSeconds,
     runner_max_restarts: config.runners.maxRestarts,
+    runner_orphan_grace_seconds: config.runners.orphanGraceSeconds,
     default_max_workspaces: config.runners.maxWorkspaces,
     default_max_running: config.runners.maxRunning,
     workspace_volume_retention_days: config.runners.volumeRetentionDays,

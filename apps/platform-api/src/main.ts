@@ -130,6 +130,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerSpecsResolvers()
   // Every role: a member is removed by an API request, an organisation deleted and repositories removed by jobs.
   registerRunnerHooks({ runners: deps.runners, auditSink: deps.auditSink, logger })
+  deps.lifecycle.onShutdown('runners.state_listener', () => deps.runners.close())
   if (options.keyStartup !== false) {
     try {
       const keys = await startKeyServices(deps.keys, db, logger)

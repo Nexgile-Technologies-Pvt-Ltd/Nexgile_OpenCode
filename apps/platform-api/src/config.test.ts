@@ -504,6 +504,7 @@ describe('runner settings (PLT-07)', () => {
       stopGraceSeconds: 60,
       reconcileIntervalSeconds: 15,
       maxRestarts: 3,
+      orphanGraceSeconds: 3600,
       maxWorkspaces: 20,
       maxRunning: 3,
       volumeRetentionDays: 7,
@@ -591,17 +592,20 @@ describe('runner settings (PLT-07)', () => {
       RUNNER_STOP_GRACE_SECONDS: '0',
       RUNNER_RECONCILE_INTERVAL_SECONDS: '5',
       RUNNER_MAX_RESTARTS: '0',
+      RUNNER_ORPHAN_GRACE_SECONDS: '60',
       PLATFORM_DEFAULT_MAX_WORKSPACES: '100',
       PLATFORM_DEFAULT_MAX_RUNNING: '10',
       WORKSPACE_VOLUME_RETENTION_DAYS: '0',
     })
-    expect(c.runners).toMatchObject({ provider: 'fake', image: 'registry.example.com:5000/team/runner:v1.2', startTimeoutSeconds: 30, stopGraceSeconds: 0, reconcileIntervalSeconds: 5, maxRestarts: 0, maxWorkspaces: 100, maxRunning: 10, volumeRetentionDays: 0 })
+    expect(c.runners).toMatchObject({ provider: 'fake', image: 'registry.example.com:5000/team/runner:v1.2', startTimeoutSeconds: 30, stopGraceSeconds: 0, reconcileIntervalSeconds: 5, maxRestarts: 0, orphanGraceSeconds: 60, maxWorkspaces: 100, maxRunning: 10, volumeRetentionDays: 0 })
     for (const [name, value] of [
       ['RUNNER_START_TIMEOUT_SECONDS', '0'],
       ['RUNNER_START_TIMEOUT_SECONDS', '3601'],
       ['RUNNER_STOP_GRACE_SECONDS', '601'],
       ['RUNNER_RECONCILE_INTERVAL_SECONDS', '0'],
       ['RUNNER_MAX_RESTARTS', '-1'],
+      ['RUNNER_ORPHAN_GRACE_SECONDS', '59'],
+      ['RUNNER_ORPHAN_GRACE_SECONDS', '604801'],
       ['PLATFORM_DEFAULT_MAX_WORKSPACES', '0'],
       ['PLATFORM_DEFAULT_MAX_RUNNING', 'many'],
       ['WORKSPACE_VOLUME_RETENTION_DAYS', '1.5'],

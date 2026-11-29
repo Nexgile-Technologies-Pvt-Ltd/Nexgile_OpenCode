@@ -296,6 +296,7 @@ audit rows until retention or OPS-07 removes them.
 | `workspace.owner_changed` | `workspace` | `from_user_id`, `to_user_id`, `spec_project_id` |  | A project agent's workspace got the spec project's new owner (SAG-01); its runner is stopped first. |
 | `runner.failed` | `workspace` | `reason`, `runner_instance_id`, `restarts` |  | A workspace ended failed: start_timeout, crash_loop, provider_error or quota (the owner presses Start to try again). |
 | `runner.orphan_removed` | `workspace` | `runner_instance_id`, `provider` |  | A runner the provider still ran without an active runner instance was removed (orphan clean-up, every 10 minutes). |
+| `platform.setting_changed` | `platform_setting` | `setting`, `deleted`, `changed_fields`, `image`, `canary_image`, `canary_percent` |  | A platform setting was set or removed by an operator or a deploy job (runner_image: its images and canary share). |
 | `repository.trusted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `commit`, `path` |  | A person trusted a workspace's repository checkout in the cloud, so its project settings may run (RUN-05). |
 | `repository.untrusted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `path`, `reason` |  | A workspace's repository checkout lost its trust (taken back, or its record no longer matched) (RUN-05). |
 | `specs.project.created` | `spec_project` | `visibility` |  | A spec project was created; its creator is its first owner. |

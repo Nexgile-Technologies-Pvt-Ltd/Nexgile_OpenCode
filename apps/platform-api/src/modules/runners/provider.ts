@@ -98,6 +98,13 @@ export interface RunnerProvider {
   status(providerRef: string): Promise<RunnerStatus>
   /** Every runner this provider manages (label `nexgile.managed=1`), with the ids of its labels. */
   listManaged(): Promise<ManagedRunner[]>
+  /**
+   * Optional: the workspaces that have resources of their own besides their runner (RUN-09's egress gateway and its
+   * network on the Docker provider), so the orphan clean-up can remove those of a workspace with no active runner.
+   */
+  listWorkspaceResources?(): Promise<string[]>
+  /** Optional, with `listWorkspaceResources`: remove those resources of one workspace (idempotent; never its volume). */
+  deleteWorkspaceResources?(workspaceId: string): Promise<void>
   /** Called once by the reconciler when the instance becomes running (the Docker provider deletes the bootstrap file). */
   onRunning?(providerRef: string): Promise<void>
 }
