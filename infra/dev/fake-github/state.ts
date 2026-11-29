@@ -5,7 +5,8 @@
  */
 import { randomBytes } from 'node:crypto'
 import type { FakeGitHubFixtures, FixtureAccount, FixtureInstallation, FixtureRepository, FixtureUser } from './fixtures.ts'
-import { bareRepoPath, commits, git, isAncestor, listBranches, revParse } from './repos.ts'
+import { existsSync } from 'node:fs'
+import { bareRepoPath, buildFixtureRepo, commits, git, isAncestor, listBranches, revParse } from './repos.ts'
 
 export const INSTALLATION_TOKEN_MINUTES = 60
 
@@ -81,7 +82,11 @@ export class FakeState {
   private nextId = 1
   private readonly nextNumber = new Map<string, number>()
 
-  constructor(readonly fixtures: FakeGitHubFixtures, readonly gitRoot: string, readonly now: () => number) {}
+  /**
+   * @param repoRoot With it, a fixture repository whose bare repository is missing is built on first use (the
+   *   `lazyRepos` option of `startFakeGitHub`, for tests with hundreds of repositories).
+   */
+  constructor(readonly fixtures: FakeGitHubFixtures, readonly gitRoot: string, readonly now: () => number, private readonly repoRoot?: string) {}
 
   iso(): string { return new Date(this.now()).toISOString() }
   id(): number { return this.nextId++ }
@@ -121,14 +126,33 @@ export class FakeState {
 
   // ─── tokens ───────────────────────────────────────────────────────────
 
-  createInstallationToken(installationId: number, repositories?: string[]): InstallationToken {
+  /** The installation's permissions (its own, or the App's). */
+  installationPermissions(inst: FixtureInstallation): Record<string, string> {
+    return inst.permissions ?? this.app.permissions
+  }
+
+  /**
+   * A token for the installation, narrowed to `repositories` and `permissions` when given. Throws a 422 as GitHub
+   * does for a permission the installation does not have (or a write where it has read).
+   */
+  createInstallationToken(installationId: number, repositories?: string[], permissions?: Record<string, string>): InstallationToken {
     const inst = this.installation(installationId)
     if (!inst) throw new Error(`no installation ${installationId}`)
+    const granted = this.installationPermissions(inst)
+    if (permissions) {
+      const rank = (level: string | undefined) => (level === 'admin' ? 3 : level === 'write' ? 2 : level === 'read' ? 1 : 0)
+      for (const [name, level] of Object.entries(permissions)) {
+        if (rank(level) === 0 || rank(level) > rank(granted[name])) {
+          throw new FakeGitHubError(422, 'The permissions requested are not granted to this installation.')
+        }
+      }
+    }
     const token: InstallationToken = {
-      token: `ghs_fake_${randomBytes(18).toString('hex')}`,
+      token: this.fixtures.statelessTokens ? statelessToken(this.app.id) : `ghs_fake_${randomBytes(18).toString('hex')}`,
       installationId,
       expiresAt: this.now() + INSTALLATION_TOKEN_MINUTES * 60_000,
-      permissions: inst.permissions ?? this.app.permissions,
+      // GitHub adds metadata read to every narrowed token.
+      permissions: permissions ? { ...permissions, metadata: permissions.metadata ?? 'read' } : granted,
       repositories,
     }
     this.installationTokens.set(token.token, token)
@@ -181,7 +205,9 @@ export class FakeState {
 
   gitDir(fullName: string): string {
     const r = this.repo(fullName)
-    return bareRepoPath(this.gitRoot, r ? r.fullName : fullName)
+    const dir = bareRepoPath(this.gitRoot, r ? r.fullName : fullName)
+    if (r && this.repoRoot !== undefined && !existsSync(dir)) buildFixtureRepo(r, dir, this.repoRoot)
+    return dir
   }
 
   branches(fullName: string) { return listBranches(this.gitDir(fullName)) }
@@ -340,4 +366,10 @@ export class FakeGitHubError extends Error {
 
 export function tokenSecret(): string {
   return randomBytes(20).toString('hex')
+}
+
+/** GitHub's stateless installation token shape, `ghs_<app id>_<base64url header>.<base64url claims>.<base64url signature>`. */
+export function statelessToken(appId: number): string {
+  const part = (n: number) => randomBytes(n).toString('base64url')
+  return `ghs_${appId}_${part(27)}.${part(96)}.${part(64)}`
 }

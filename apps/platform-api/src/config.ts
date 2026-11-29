@@ -13,7 +13,7 @@
  * section (`PLATFORM_KEY_PROVIDER`, `PLATFORM_MASTER_KEY*`, `PLATFORM_ALLOW_LOCAL_KEYS`, `PLATFORM_DEK_CACHE_SECONDS`)
  * and the platform secrets (`GOOGLE_OAUTH_*`, `MICROSOFT_OAUTH_CLIENT_ID`, `SLACK_OAUTH_*`) are PLT-09's.
  */
-import { randomBytes } from 'node:crypto'
+import { createPrivateKey, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { z } from 'zod'
 import { kekIdOf } from './modules/keys/kek-id.ts'
@@ -97,6 +97,8 @@ export interface PlatformConfig {
   orgs: OrgsConfig
   audit: AuditConfig
   keys: KeysConfig
+  /** The GitHub App (PLT-05): where GitHub is, and the App's settings (null until all of them are set). */
+  github: GitHubConfig
   /** Platform secrets from the environment (PLT-09 `getPlatformSecret`); null when unset. Never logged. */
   platformSecrets: Readonly<Record<PlatformSecretName, string | null>>
 }
@@ -145,6 +147,46 @@ export const PLATFORM_SECRET_NAMES = [
 ] as const
 export type PlatformSecretName = (typeof PLATFORM_SECRET_NAMES)[number]
 
+/** The GitHub App's settings (PLT-05 step 2): one App per environment (docs/cloud/github-app.md). */
+export interface GitHubAppConfig {
+  /** GITHUB_APP_ID: the App's numeric id. */
+  id: string
+  /** GITHUB_APP_SLUG: the App's URL name (`https://github.com/apps/<slug>`). */
+  slug: string
+  /** GITHUB_APP_CLIENT_ID: the issuer of the App JWT and the client of the user authorization during installation. */
+  clientId: string
+  /** GITHUB_APP_CLIENT_SECRET (or `_FILE`). Never logged. */
+  clientSecret: string
+  /** GITHUB_APP_PRIVATE_KEY (or `_FILE`): the App's PEM private key, which signs the App JWT. Never logged. */
+  privateKeyPem: string
+  /** GITHUB_APP_WEBHOOK_SECRET (or `_FILE`): the HMAC key of `X-Hub-Signature-256`. Never logged. */
+  webhookSecret: string
+  /** GITHUB_APP_WEBHOOK_SECRET_PREVIOUS (or `_FILE`): also accepted while the webhook secret is rotated. */
+  webhookSecretPrevious: string | null
+}
+
+export interface GitHubConfig {
+  /** GITHUB_API_URL (default https://api.github.com), without a trailing slash. */
+  apiUrl: string
+  /** GITHUB_WEB_URL (default https://github.com), without a trailing slash. */
+  webUrl: string
+  /** Null when none of the App settings is set: the GitHub routes then answer 503 `github_app_not_configured`. */
+  app: GitHubAppConfig | null
+}
+
+/** The App settings that come together: set all of them or none. */
+export const GITHUB_APP_VARIABLES = [
+  'GITHUB_APP_ID',
+  'GITHUB_APP_SLUG',
+  'GITHUB_APP_CLIENT_ID',
+  'GITHUB_APP_CLIENT_SECRET',
+  'GITHUB_APP_PRIVATE_KEY',
+  'GITHUB_APP_WEBHOOK_SECRET',
+] as const
+
+/** Shortest webhook secret accepted in staging and production (GitHub's docs ask for a random one; 32 bytes here). */
+export const MIN_WEBHOOK_SECRET_LENGTH = 32
+
 /** The message of a missing master key (PLT-09 step 1); there is no built-in development key. */
 export const MASTER_KEY_REQUIRED = 'PLATFORM_MASTER_KEY is required (base64 of 32 bytes; see docs/cloud/secrets-and-keys.md)'
 
@@ -166,6 +208,10 @@ export const SECRET_VARIABLES = [
   'PLATFORM_MASTER_KEY',
   'PLATFORM_MASTER_KEYS_PREVIOUS',
   ...PLATFORM_SECRET_NAMES,
+  'GITHUB_APP_CLIENT_SECRET',
+  'GITHUB_APP_PRIVATE_KEY',
+  'GITHUB_APP_WEBHOOK_SECRET',
+  'GITHUB_APP_WEBHOOK_SECRET_PREVIOUS',
 ] as const
 
 /** Every `PLATFORM_*` variable this service reads. Anything else starting with `PLATFORM_` stops startup. */
@@ -290,7 +336,78 @@ const EnvSchema = z.object({
   MICROSOFT_OAUTH_CLIENT_ID: z.string().max(4096).optional(),
   SLACK_OAUTH_CLIENT_ID: z.string().max(4096).optional(),
   SLACK_OAUTH_CLIENT_SECRET: z.string().max(4096).optional(),
+  GITHUB_API_URL: z.string().max(2048).default('https://api.github.com'),
+  GITHUB_WEB_URL: z.string().max(2048).default('https://github.com'),
+  GITHUB_APP_ID: z.string().regex(/^\d{1,20}$/, 'must be the App\'s numeric id').optional(),
+  GITHUB_APP_SLUG: z.string().regex(/^[a-z0-9][a-z0-9-]{0,99}$/, 'must be the App\'s URL name (lower-case letters, digits and -)').optional(),
+  GITHUB_APP_CLIENT_ID: z
+    .string()
+    .max(255)
+    .regex(/^[\x21-\x7e]+$/, 'must be visible ASCII characters without spaces')
+    .optional(),
+  GITHUB_APP_CLIENT_SECRET: z.string().max(4096).optional(),
+  GITHUB_APP_PRIVATE_KEY: z.string().max(16384).optional(),
+  GITHUB_APP_WEBHOOK_SECRET: z.string().max(4096).optional(),
+  GITHUB_APP_WEBHOOK_SECRET_PREVIOUS: z.string().max(4096).optional(),
 })
+
+/** A GitHub base URL without its trailing slash, or a problem. https only in staging and production. */
+function githubUrl(name: string, value: string, strict: boolean, problems: string[]): string {
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') problems.push(`${name}: must be an http or https URL`)
+    else if (strict && url.protocol !== 'https:') problems.push(`${name}: must be https in staging and production`)
+    if (url.username || url.password || url.search || url.hash) problems.push(`${name}: must not contain a user name, password, query or fragment`)
+    return url.href.replace(/\/+$/, '')
+  } catch {
+    problems.push(`${name}: not a valid URL`)
+    return value
+  }
+}
+
+/** The GitHub section (PLT-05 step 2): all App settings or none; the private key must be a PEM private key. */
+function parseGitHub(e: z.infer<typeof EnvSchema>, strict: boolean, problems: string[]): GitHubConfig {
+  const apiUrl = githubUrl('GITHUB_API_URL', e.GITHUB_API_URL, strict, problems)
+  const webUrl = githubUrl('GITHUB_WEB_URL', e.GITHUB_WEB_URL, strict, problems)
+  const set = GITHUB_APP_VARIABLES.filter((name) => e[name] !== undefined)
+  if (set.length === 0) {
+    if (e.GITHUB_APP_WEBHOOK_SECRET_PREVIOUS !== undefined) problems.push('GITHUB_APP_WEBHOOK_SECRET_PREVIOUS: set only with the other GITHUB_APP_* settings')
+    return { apiUrl, webUrl, app: null }
+  }
+  const missing = GITHUB_APP_VARIABLES.filter((name) => e[name] === undefined)
+  if (missing.length > 0) {
+    problems.push(`GitHub App: ${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} missing (set every GITHUB_APP_* setting, or none to run without GitHub; see docs/cloud/github-app.md)`)
+    return { apiUrl, webUrl, app: null }
+  }
+  // A key pasted into one line keeps its line breaks as \n.
+  const privateKeyPem = e.GITHUB_APP_PRIVATE_KEY!.includes('\\n') && !e.GITHUB_APP_PRIVATE_KEY!.includes('\n') ? e.GITHUB_APP_PRIVATE_KEY!.replace(/\\n/g, '\n') : e.GITHUB_APP_PRIVATE_KEY!
+  try {
+    const key = createPrivateKey(privateKeyPem)
+    if (key.asymmetricKeyType !== 'rsa') problems.push('GITHUB_APP_PRIVATE_KEY: must be the App\'s RSA private key (GitHub hands out RSA keys)')
+  } catch {
+    problems.push('GITHUB_APP_PRIVATE_KEY: is not a PEM private key')
+  }
+  const webhookSecret = e.GITHUB_APP_WEBHOOK_SECRET!
+  const previous = e.GITHUB_APP_WEBHOOK_SECRET_PREVIOUS ?? null
+  if (strict) {
+    if (webhookSecret.length < MIN_WEBHOOK_SECRET_LENGTH) problems.push(`GITHUB_APP_WEBHOOK_SECRET: must be at least ${MIN_WEBHOOK_SECRET_LENGTH} characters in staging and production`)
+    if (previous !== null && previous.length < MIN_WEBHOOK_SECRET_LENGTH) problems.push(`GITHUB_APP_WEBHOOK_SECRET_PREVIOUS: must be at least ${MIN_WEBHOOK_SECRET_LENGTH} characters in staging and production`)
+  }
+  if (previous !== null && previous === webhookSecret) problems.push('GITHUB_APP_WEBHOOK_SECRET_PREVIOUS: is the same as GITHUB_APP_WEBHOOK_SECRET')
+  return {
+    apiUrl,
+    webUrl,
+    app: {
+      id: e.GITHUB_APP_ID!,
+      slug: e.GITHUB_APP_SLUG!,
+      clientId: e.GITHUB_APP_CLIENT_ID!,
+      clientSecret: e.GITHUB_APP_CLIENT_SECRET!,
+      privateKeyPem,
+      webhookSecret,
+      webhookSecretPrevious: previous,
+    },
+  }
+}
 
 /** Bytes of a master key. */
 export const MASTER_KEY_BYTES = 32
@@ -569,6 +686,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   if (strict && rateLimitStore !== 'postgres') problems.push(`PLATFORM_RATE_LIMIT_STORE: must be postgres in ${e.NEXGILE_ENV} (instances share the limits)`)
   const identity = parseIdentity(e, problems)
   const keys = parseKeys(e, problems)
+  const github = parseGitHub(e, strict, problems)
 
   if (problems.length > 0) throw new ConfigError(problems)
 
@@ -606,6 +724,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     orgs: { maxOrgsPerUser: e.PLATFORM_MAX_ORGS_PER_USER, defaultMaxMembers: e.PLATFORM_DEFAULT_MAX_MEMBERS },
     audit: { retentionDays: e.PLATFORM_AUDIT_RETENTION_DAYS, activityRetentionDays: e.PLATFORM_ACTIVITY_RETENTION_DAYS },
     keys,
+    github,
     platformSecrets: Object.freeze(Object.fromEntries(PLATFORM_SECRET_NAMES.map((name) => [name, e[name] ?? null])) as Record<PlatformSecretName, string | null>),
   }
 }
@@ -658,6 +777,13 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     allow_local_kek: config.keys.allowLocalKeys,
     dek_cache_seconds: config.keys.dekCacheSeconds,
     platform_env_set: PLATFORM_SECRET_NAMES.filter((name) => config.platformSecrets[name] !== null),
+    github_api_url: config.github.apiUrl,
+    github_web_url: config.github.webUrl,
+    github_app_id: config.github.app?.id ?? null,
+    github_app_slug: config.github.app?.slug ?? null,
+    github_app_client_id: config.github.app?.clientId ?? null,
+    // "secret" in a field name would be masked by the logger: these say only whether a value is set.
+    github_webhook_rotation: config.github.app ? config.github.app.webhookSecretPrevious !== null : false,
   }
 }
 

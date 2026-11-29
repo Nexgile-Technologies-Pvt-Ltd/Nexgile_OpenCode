@@ -17,12 +17,14 @@ describe('SYSTEM_DB_USES.md', () => {
     expect(systemUseProblems(calls, readListedUses(markdown), SYSTEM_TASKS)).toEqual([])
   })
 
-  test('lists the tasks in use: jobs.claim, migrations, retention.sweep (PLT-02), idempotency (PLT-13), identity.lookup (PLT-03), invitations.lookup (PLT-04), audit.seal, audit.verify, audit.anchor, audit.retention (PLT-10) and keys.master, keys.signing (PLT-09)', () => {
+  test('lists the tasks in use: jobs.claim, migrations, retention.sweep (PLT-02), idempotency (PLT-13), identity.lookup (PLT-03), invitations.lookup (PLT-04), audit.seal, audit.verify, audit.anchor, audit.retention (PLT-10), keys.master, keys.signing (PLT-09) and git.installation.attach, git.sync, webhook.route (PLT-05)', () => {
     expect([...new Set(readListedUses(markdown).map((r) => r.task))].sort()).toEqual([
       'audit.anchor',
       'audit.retention',
       'audit.seal',
       'audit.verify',
+      'git.installation.attach',
+      'git.sync',
       'idempotency',
       'identity.lookup',
       'invitations.lookup',
@@ -31,6 +33,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'keys.signing',
       'migrations',
       'retention.sweep',
+      'webhook.route',
     ])
   })
 

@@ -92,6 +92,13 @@ The base tables:
   (wrapped with the master key), its secret values and its workspaces' runner protector keys, all encrypted
   ([secrets-and-keys.md](secrets-and-keys.md)). `signing_keys` is global (the platform's signing keys); the request role
   has no grant on it, and only `Db.system('keys.signing')` reaches it.
+- `git_installations`, `repositories` and `git_install_attempts` (PLT-05) follow the tenant convention. An installation
+  belongs to one organisation at a time: the partial unique index on `(provider, external_id) where removed_at is
+  null` holds across organisations whatever row-level security shows (a second attach gets `23505`), and the attach
+  check reads only the other row's `org_id` through `Db.system('git.installation.attach')`. `git_install_attempts`
+  also has a `user_attempts` policy on `user_id = app.user_id`, because the install callback knows the person before the
+  organisation and reads the attempt through `withUser`. `webhook_deliveries` is global: a delivery arrives before its
+  organisation is known, so only `Db.system('webhook.route')` reaches it ([github-app.md](github-app.md)).
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
@@ -138,10 +145,12 @@ await db.withOrg(orgId, async (tx) => {
 `db.system(task, fn)` runs as `nexgile_system` for the named tasks of `SYSTEM_TASKS` in `packages/db/src/db.ts`:
 `webhook.route`, `runner.reconcile`, `jobs.claim`, `retention.sweep`, `identity.lookup`, `invitations.lookup`
 (PLT-04: an invitation by its token hash), `migrations`, `idempotency` (PLT-13's `Idempotency-Key` store),
-`keys.signing` (PLT-09: the global `signing_keys` table) and `keys.master` (PLT-09: organisation keys by master key
-id across organisations, for the startup check, `keys.ts rotate-master` and `keys.ts verify`), and `audit.seal`,
+`keys.signing` (PLT-09: the global `signing_keys` table), `keys.master` (PLT-09: organisation keys by master key
+id across organisations, for the startup check, `keys.ts rotate-master` and `keys.ts verify`), `audit.seal`,
 `audit.verify`, `audit.anchor` and `audit.retention` (PLT-10: sealing, verifying, anchoring and retention of the
-audit chains, and retention of the activity feed). Each call
+audit chains, and retention of the activity feed), and `git.installation.attach` (PLT-05: which organisation holds
+an installation, during the install callback) and `git.sync` (PLT-05: every attached installation, for the 6-hourly
+sync). PLT-05 uses `webhook.route` for GitHub deliveries. Each call
 increments `db_system_access_total{task}` and logs `db_system` at debug level. Every call site is listed with its
 reason in `apps/platform-api/src/SYSTEM_DB_USES.md`. `src/__tests__/system-db-uses.test.ts` fails, naming the file and
 line, when a `db.system('<task>', …)` call in `apps/platform-api/src` or `packages/db/src` is not listed. Adding a

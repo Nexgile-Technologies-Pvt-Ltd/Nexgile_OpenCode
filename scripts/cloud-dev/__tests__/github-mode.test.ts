@@ -124,12 +124,19 @@ describe('infra/dev/github-app-manifest.json', () => {
   })
 
   it('is a valid manifest with placeholder URLs, private', () => {
-    for (const key of ['name', 'url', 'hook_attributes', 'redirect_url', 'callback_urls', 'setup_url', 'public', 'default_permissions', 'default_events']) expect(manifest).toHaveProperty(key)
+    for (const key of ['name', 'url', 'hook_attributes', 'redirect_url', 'callback_urls', 'request_oauth_on_install', 'public', 'default_permissions', 'default_events']) expect(manifest).toHaveProperty(key)
     expect(manifest.public).toBe(false)
     expect(manifest.name).toContain('REPLACE-WITH')
     expect(manifest.hook_attributes.url).toContain('REPLACE-WITH')
-    expect(manifest.setup_url).toBe('http://localhost:5180/api/v1/git/github/callback')
-    expect(manifest.callback_urls).toEqual([manifest.setup_url])
+    expect(manifest.callback_urls).toEqual(['http://localhost:5180/api/v1/git/github/callback'])
+  })
+
+  it('asks for the user authorization during installation (PLT-05 step 1), so GitHub sends the person to the callback URL', () => {
+    // GitHub Docs, "Registering a GitHub App": with "Request user authorization (OAuth) during installation" no setup
+    // URL can be entered; users are redirected to the callback URL instead.
+    expect(manifest.request_oauth_on_install).toBe(true)
+    expect(manifest.setup_url).toBeUndefined()
+    expect(manifest.setup_on_update).toBeUndefined()
   })
 
   it('matches the fake App, so the fake behaves like a registered App', () => {

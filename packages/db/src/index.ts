@@ -8,7 +8,7 @@ export { createDb, isSuperuserUrl, DEV_APP_ROLE, type CreateDbOptions, type DbEn
 export { NOTIFY_CHANNEL, SYSTEM_TASKS, type Db, type DbObserver, type ListenOptions, type NotifyChannel, type OrgTx, type SystemTask, type Tx, type TxOptions } from './db.ts'
 export { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, isConnectionError, isDbUnavailable, sqlState } from './errors.ts'
 export { checkMigrations, MIGRATIONS_DIR, readMigrationFiles, runMigrations, verifyMigrations, type MigrationCheck } from './migrate.ts'
-export { backoffMs, createJobQueue, JOB_KIND, MAX_PAYLOAD_BYTES, scheduleKey, type ClaimedJob, type EnqueueInput, type JobQueue, type Schedule } from './jobs.ts'
+export { backoffMs, createJobQueue, errorText, JOB_KIND, MAX_PAYLOAD_BYTES, scheduleKey, type ClaimedJob, type EnqueueInput, type JobQueue, type Schedule } from './jobs.ts'
 export { fixedWindow, PostgresRateLimitStore, type RateLimitResult } from './rate-limit-store.ts'
 export { createAuditWriter, type AuditActorType, type AuditEventInput, type AuditOutcome, type AuditWriter } from './audit-writer.ts'
 export { assertAppRole, UNSAFE_ROLE_MESSAGE, UnsafeDatabaseRoleError } from './roles.ts'

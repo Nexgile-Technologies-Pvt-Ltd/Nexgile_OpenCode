@@ -13,6 +13,7 @@
  * - or `exempt: '<reason>'` when the route holds no organisation data (public routes, the caller's own session).
  * `setup` runs before every call, so each call has fresh data (an open invitation to revoke, a new slug to create).
  */
+import { createHash } from 'node:crypto'
 import type { RouteId } from '@nexgile/platform-client'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
@@ -75,6 +76,37 @@ async function aSecret(ctx: TwoOrgContext, scope: 'org' | 'workspace'): Promise<
 
 /** The body a member of B sends to overwrite one of A's secrets. */
 const intruderValue = () => ({ value: guardedValue(), kind: 'env' })
+
+/**
+ * A GitHub installation of A with one repository (rows written directly, as the install flow and the sync would),
+ * and an open install attempt of A's admin whose state the caller knows.
+ */
+async function aInstallation(ctx: TwoOrgContext): Promise<{ id: string; login: string; repoId: string; fullName: string; externalId: string }> {
+  const id = Bun.randomUUIDv7()
+  const repoId = Bun.randomUUIDv7()
+  const externalId = String(700_000 + ++n)
+  const login = `acme-a-iso-${n}-${Date.now().toString(36)}`
+  const fullName = `${login}/secret-repo-${n}`
+  const now = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`
+    insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+    values (${id}, ${ctx.orgA.id}, 'github', ${externalId}, ${login}, 'organization', 'selected', ${{ metadata: 'read', contents: 'write' }}::jsonb, ${ctx.members.A.admin.userId}, ${now}, ${now})`
+  await ctx.world.t.admin`
+    insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, pushed_at, synced_at)
+    values (${repoId}, ${ctx.orgA.id}, ${id}, 'github', ${String(900_000 + n)}, ${fullName}, 'main', true, ${`https://github.com/${fullName}`}, ${`https://github.com/${fullName}.git`}, ${now}, ${now})`
+  return { id, login, repoId, fullName, externalId }
+}
+
+/** An open install attempt of A's admin; returns its state (only its hash is stored). */
+async function aInstallAttempt(ctx: TwoOrgContext): Promise<string> {
+  const state = `iso-state-${++n}-${Date.now().toString(36)}-${Bun.randomUUIDv7()}`
+  const hash = createHash('sha256').update(state).digest()
+  const now = ctx.world.clock.now
+  await ctx.world.t.admin`
+    insert into git_install_attempts (state_hash, org_id, user_id, created_at, expires_at)
+    values (${hash}, ${ctx.orgA.id}, ${ctx.members.A.admin.userId}, ${new Date(now)}, ${new Date(now + 15 * 60_000)})`
+  return state
+}
 
 const A = (ctx: TwoOrgContext) => ctx.orgA.id
 const B = (ctx: TwoOrgContext) => ctx.orgB.id
@@ -200,6 +232,61 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       }
     },
   },
+  'webhooks.github': {
+    exempt: "GitHub's webhook: signed with the App's secret and takes no organisation id; deliveries are routed by their installation (github-webhooks.integration.ts)",
+  },
+  'git.callback': {
+    // A's install attempt in the hands of B's member: their own attempts do not include it, so it is refused
+    // (state_invalid) without naming A, and nothing is attached or consumed.
+    setup: async (ctx) => {
+      const state = await aInstallAttempt(ctx)
+      return { input: { query: { state, code: 'iso-code', installation_id: '42', setup_action: 'install' } }, ids: [ctx.orgA.slug], expect: 302 }
+    },
+  },
+  'git.install': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'git.installations.list': {
+    setup: async (ctx) => {
+      const inst = await aInstallation(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids: [inst.id, inst.login] }
+    },
+  },
+  'git.installations.detach': {
+    setup: async (ctx) => {
+      const inst = await aInstallation(ctx)
+      return {
+        input: { params: { orgId: A(ctx), id: inst.id }, body: { confirm: inst.login } },
+        ids: [inst.id, inst.login],
+        mixed: { params: { orgId: B(ctx), id: inst.id }, body: { confirm: inst.login } },
+      }
+    },
+  },
+  'repositories.list': {
+    setup: async (ctx) => {
+      const inst = await aInstallation(ctx)
+      return { input: { params: { orgId: A(ctx) }, query: { limit: '100' } }, ids: [inst.repoId, inst.fullName, inst.id] }
+    },
+  },
+  'repositories.branches.list': {
+    setup: async (ctx) => {
+      const inst = await aInstallation(ctx)
+      return {
+        input: { params: { orgId: A(ctx), repositoryId: inst.repoId } },
+        ids: [inst.repoId, inst.fullName],
+        mixed: { params: { orgId: B(ctx), repositoryId: inst.repoId } },
+      }
+    },
+  },
+  'repositories.sync': {
+    setup: async (ctx) => {
+      const inst = await aInstallation(ctx)
+      return {
+        input: { params: { orgId: A(ctx) }, body: { installationId: inst.id } },
+        ids: [inst.id],
+        mixed: { params: { orgId: B(ctx) }, body: { installationId: inst.id } },
+      }
+    },
+  },
+
   'secrets.workspace.delete': {
     setup: async (ctx) => {
       const sec = await aSecret(ctx, 'workspace')

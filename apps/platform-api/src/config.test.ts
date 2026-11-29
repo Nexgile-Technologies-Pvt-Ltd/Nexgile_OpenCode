@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test'
+import { generateKeyPairSync } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -410,5 +411,82 @@ describe('key settings (PLT-09)', () => {
     expect(shown).toContain('GOOGLE_OAUTH_CLIENT_SECRET')
     expect(shown).not.toContain('google-client-secret-value')
     expect(shown).not.toContain('google-client-id-value')
+  })
+})
+
+describe('GitHub App settings (PLT-05)', () => {
+  const rsa = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs1', format: 'pem' }).toString()
+  const ec = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
+  const app = {
+    GITHUB_APP_ID: '100001',
+    GITHUB_APP_SLUG: 'nexgile-staging',
+    GITHUB_APP_CLIENT_ID: 'Iv23liExample0001',
+    GITHUB_APP_CLIENT_SECRET: 'client-secret-value-0123456789abcdef',
+    GITHUB_APP_PRIVATE_KEY: rsa,
+    GITHUB_APP_WEBHOOK_SECRET: 'w'.repeat(40),
+  }
+  const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }
+
+  test('none set: no App (the GitHub routes answer 503), github.com by default', () => {
+    const c = loadConfig({})
+    expect(c.github).toEqual({ apiUrl: 'https://api.github.com', webUrl: 'https://github.com', app: null })
+    expect(loadConfig(prod).github.app).toBeNull()
+  })
+
+  test('all set: the App, with a trailing slash dropped from the URLs', () => {
+    const c = loadConfig({ ...app, GITHUB_API_URL: 'http://127.0.0.1:5185/api/v3/', GITHUB_WEB_URL: 'http://127.0.0.1:5185/' })
+    expect(c.github.apiUrl).toBe('http://127.0.0.1:5185/api/v3')
+    expect(c.github.webUrl).toBe('http://127.0.0.1:5185')
+    expect(c.github.app).toEqual({ id: '100001', slug: 'nexgile-staging', clientId: 'Iv23liExample0001', clientSecret: app.GITHUB_APP_CLIENT_SECRET, privateKeyPem: rsa, webhookSecret: app.GITHUB_APP_WEBHOOK_SECRET, webhookSecretPrevious: null })
+  })
+
+  test('some set: startup stops naming each missing one', () => {
+    const { GITHUB_APP_CLIENT_SECRET: _s, GITHUB_APP_WEBHOOK_SECRET: _w, ...partial } = app
+    const p = problems(partial).join('\n')
+    expect(p).toContain('GITHUB_APP_CLIENT_SECRET, GITHUB_APP_WEBHOOK_SECRET are missing')
+    expect(problems({ GITHUB_APP_WEBHOOK_SECRET_PREVIOUS: 'x'.repeat(40) }).join('\n')).toContain('GITHUB_APP_WEBHOOK_SECRET_PREVIOUS: set only with')
+  })
+
+  test('the private key: PEM RSA, from a file or with \\n escapes; an EC key or garbage is refused without echoing it', () => {
+    const file = join(dir, 'github-app.pem')
+    writeFileSync(file, rsa)
+    const { GITHUB_APP_PRIVATE_KEY: _k, ...noKey } = app
+    expect(loadConfig({ ...noKey, GITHUB_APP_PRIVATE_KEY_FILE: file }).github.app!.privateKeyPem.trim()).toBe(rsa.trim())
+    expect(loadConfig({ ...app, GITHUB_APP_PRIVATE_KEY: rsa.trim().replace(/\n/g, '\\n') }).github.app!.privateKeyPem).toBe(rsa.trim())
+    expect(problems({ ...app, GITHUB_APP_PRIVATE_KEY: ec }).join('\n')).toContain('must be the App\'s RSA private key')
+    const garbage = problems({ ...app, GITHUB_APP_PRIVATE_KEY: 'not-a-key-but-secret-text' }).join('\n')
+    expect(garbage).toContain('GITHUB_APP_PRIVATE_KEY: is not a PEM private key')
+    expect(garbage).not.toContain('not-a-key-but-secret-text')
+  })
+
+  test('bad id, slug, client id and URLs name the variable', () => {
+    expect(problems({ ...app, GITHUB_APP_ID: 'abc' }).join('\n')).toContain('GITHUB_APP_ID')
+    expect(problems({ ...app, GITHUB_APP_SLUG: 'Nexgile App' }).join('\n')).toContain('GITHUB_APP_SLUG')
+    expect(problems({ ...app, GITHUB_APP_CLIENT_ID: 'has space' }).join('\n')).toContain('GITHUB_APP_CLIENT_ID')
+    expect(problems({ GITHUB_API_URL: 'ftp://github.test' }).join('\n')).toContain('GITHUB_API_URL: must be an http or https URL')
+    expect(problems({ GITHUB_WEB_URL: 'https://user:pw@github.test' }).join('\n')).toContain('GITHUB_WEB_URL: must not contain')
+    expect(problems({ GITHUB_API_URL: 'not a url' }).join('\n')).toContain('GITHUB_API_URL: not a valid URL')
+  })
+
+  test('staging and production: https only and webhook secrets of at least 32 characters; development accepts the fake on http', () => {
+    expect(problems({ ...prod, ...app, GITHUB_API_URL: 'http://github.internal' }).join('\n')).toContain('GITHUB_API_URL: must be https in staging and production')
+    const short = problems({ ...prod, ...app, GITHUB_APP_WEBHOOK_SECRET: 'short-secret' }).join('\n')
+    expect(short).toContain('GITHUB_APP_WEBHOOK_SECRET: must be at least 32 characters')
+    expect(short).not.toContain('short-secret')
+    expect(problems({ ...prod, ...app, GITHUB_APP_WEBHOOK_SECRET_PREVIOUS: 'old' }).join('\n')).toContain('GITHUB_APP_WEBHOOK_SECRET_PREVIOUS: must be at least 32')
+    expect(loadConfig({ ...prod, ...app }).github.app?.slug).toBe('nexgile-staging')
+    expect(loadConfig({ ...app, GITHUB_APP_WEBHOOK_SECRET: 'dev', GITHUB_API_URL: 'http://127.0.0.1:5185' }).github.app?.webhookSecret).toBe('dev')
+  })
+
+  test('the previous webhook secret is accepted during a rotation, but not the same as the current one', () => {
+    expect(loadConfig({ ...app, GITHUB_APP_WEBHOOK_SECRET_PREVIOUS: 'p'.repeat(40) }).github.app!.webhookSecretPrevious).toBe('p'.repeat(40))
+    expect(problems({ ...app, GITHUB_APP_WEBHOOK_SECRET_PREVIOUS: app.GITHUB_APP_WEBHOOK_SECRET }).join('\n')).toContain('is the same as GITHUB_APP_WEBHOOK_SECRET')
+  })
+
+  test('redactedConfig shows the App id, slug and client id, never a secret or the key', () => {
+    const c = loadConfig({ ...app, GITHUB_APP_WEBHOOK_SECRET_PREVIOUS: 'p'.repeat(40) })
+    const shown = JSON.stringify(redactedConfig(c))
+    expect(redactedConfig(c)).toMatchObject({ github_app_id: '100001', github_app_slug: 'nexgile-staging', github_app_client_id: 'Iv23liExample0001', github_webhook_rotation: true })
+    for (const secret of [app.GITHUB_APP_CLIENT_SECRET, app.GITHUB_APP_WEBHOOK_SECRET, 'p'.repeat(40), rsa.split('\n')[1]!]) expect(shown).not.toContain(secret)
   })
 })

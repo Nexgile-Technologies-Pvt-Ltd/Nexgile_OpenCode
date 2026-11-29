@@ -43,6 +43,8 @@ describe('bun run db:migrate', () => {
       'audit_chain_heads',
       'audit_events',
       'audit_export_locks',
+      'git_install_attempts',
+      'git_installations',
       'idempotency_keys',
       'invitations',
       'jobs',
@@ -51,6 +53,7 @@ describe('bun run db:migrate', () => {
       'org_slugs',
       'organizations',
       'rate_limit_windows',
+      'repositories',
       'schema_migrations',
       'secrets',
       'sign_in_attempts',
@@ -58,6 +61,7 @@ describe('bun run db:migrate', () => {
       'user_identities',
       'user_sessions',
       'users',
+      'webhook_deliveries',
       'workspace_keys',
     ])
     const rows = await e.admin`select id, name, sha256, duration_ms from schema_migrations order by id`

@@ -6,6 +6,7 @@ import type { ROUTES } from '@nexgile/platform-client'
 import { auditHandlers } from './audit/handlers.ts'
 import type { Handlers } from './http/bind-routes.ts'
 import type { AppDeps } from './http/deps.ts'
+import { gitHandlers } from './modules/git/handlers.ts'
 import { healthHandlers } from './modules/health/handlers.ts'
 import { identityHandlers } from './modules/identity/handlers.ts'
 import { keyHandlers } from './modules/keys/handlers.ts'
@@ -18,5 +19,6 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...orgHandlers(deps),
     ...keyHandlers(deps),
     ...auditHandlers(deps),
+    ...gitHandlers(deps),
   }
 }

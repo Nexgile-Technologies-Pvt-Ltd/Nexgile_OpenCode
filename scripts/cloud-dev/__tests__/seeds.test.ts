@@ -168,9 +168,15 @@ describe('registry', () => {
 
   it('reserves the names later issues use; the seeds that landed use theirs', () => {
     expect([...RESERVED_SEED_NAMES]).toEqual(['orgs-and-members', 'github-installation', 'workspace', 'spec-project', 'spec-work-items', 'isolation-fixtures'])
-    // orgs-and-members: PLT-04 (its test is apps/platform-api/test/seed-orgs-and-members.integration.ts)
-    expect(SEEDS.map(s => s.name)).toEqual(['github-fixtures', 'runner-fake-llm', 'object-storage-buckets', 'orgs-and-members'])
+    // orgs-and-members: PLT-04 (its test is apps/platform-api/test/seed-orgs-and-members.integration.ts);
+    // github-installation: PLT-05 (apps/platform-api/test/seed-github-installation.integration.ts)
+    expect(SEEDS.map(s => s.name)).toEqual(['github-fixtures', 'runner-fake-llm', 'object-storage-buckets', 'orgs-and-members', 'github-installation'])
     expect(SEEDS.find(s => s.name === 'github-fixtures')!.services).toEqual(['fake-github'])
+    expect(SEEDS.find(s => s.name === 'github-installation')!).toMatchObject({ services: ['fake-github'], dependsOn: ['orgs-and-members', 'github-fixtures'] })
+    // it runs after both seeds it needs
+    const order = seedOrder(SEEDS).map(s => s.name)
+    expect(order.indexOf('github-installation')).toBeGreaterThan(order.indexOf('orgs-and-members'))
+    expect(order.indexOf('github-installation')).toBeGreaterThan(order.indexOf('github-fixtures'))
   })
 })
 

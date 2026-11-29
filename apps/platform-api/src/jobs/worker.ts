@@ -18,7 +18,7 @@ import type { JobsConfig } from '../config.ts'
 import type { Lifecycle } from '../lifecycle.ts'
 import type { Logger } from '../observability/logger.ts'
 import { MetricsRegistry, type Counter, type Gauge } from '../observability/metrics.ts'
-import { defaultJobRegistry, type JobRegistry } from './registry.ts'
+import { defaultJobRegistry, RetryJobAt, type JobRegistry } from './registry.ts'
 
 export const QUEUE_DEPTH_INTERVAL_MS = 30_000
 /** Longest pause between polls while the database is failing. */
@@ -157,7 +157,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
       } catch (err) {
         clearInterval(heartbeat)
         metrics.failed.inc({ kind: job.kind })
-        const result = await queue.fail(job.id, workerId, err).catch((e: unknown) => {
+        const result = await queue.fail(job.id, workerId, err, err instanceof RetryJobAt ? { retryAt: err.retryAt } : undefined).catch((e: unknown) => {
           log.warn('Could not record the job failure; the job runs again when its lock passes', { event: 'job_finish_failed', err: e })
           return null
         })

@@ -21,6 +21,7 @@ import type { HandlerDef } from '../src/http/bind-routes.ts'
 import { ApiError } from '../src/http/errors.ts'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
 import { ISOLATION_FIXTURES, type IsolationFixture } from './isolation-fixtures.ts'
+import { unreachableGitHubConfig } from './helpers/github.ts'
 import { crossOrgPass, missingFixtures, mixedIdsPass, roleMatrixPass, signedOutPass, type PassInput } from './helpers/isolation.ts'
 import { orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext } from './helpers/two-orgs.ts'
 
@@ -28,7 +29,8 @@ let w: OrgsWorld
 let ctx: TwoOrgContext
 let handlers: Record<string, unknown>
 beforeAll(async () => {
-  w = await orgsWorld()
+  // The GitHub routes need the App to be configured; none of them reaches GitHub for a member of B.
+  w = await orgsWorld({ config: { github: unreachableGitHubConfig() } })
   ctx = await twoOrgs(w, 'iso')
   handlers = createHandlers(w.deps) as unknown as Record<string, unknown>
 })

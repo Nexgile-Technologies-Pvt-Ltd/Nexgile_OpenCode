@@ -9,9 +9,13 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createPlatformClient, isPlatformApiError, ROUTES, type PlatformClient, type RouteId } from '@nexgile/platform-client'
 import { startTcpProxy, type TcpProxy } from '@nexgile/db/src/testing.ts'
+import { createHmac } from 'node:crypto'
+import { startFakeGitHub, type FakeGitHub } from '../../../infra/dev/fake-github/server.ts'
 import { startFakeOidcServer, type FakeOidcServer } from '../../../packages/server-core/src/account/__tests__/fake-oidc-server.ts'
 import type { PlatformProcess } from './helpers/process.ts'
 import { platformTestDb, spawnOnDb, within, type PlatformTestDb } from './helpers/platform-db.ts'
+import { githubEnvOf } from './helpers/github.ts'
+import { testFixtures } from './helpers/github-world.ts'
 import { checkGuardedValues, describeGuard, guardedValue, guardText } from './helpers/secret-guard.ts'
 import { signIn, type SignedIn } from './helpers/sign-in.ts'
 
@@ -20,6 +24,8 @@ let proxy: TcpProxy
 let p: PlatformProcess
 let client: PlatformClient
 let oidc: FakeOidcServer
+/** OPS-01's fake GitHub (PLT-05): the App the process is configured with. */
+let github: FakeGitHub
 let baseUrl = ''
 /** Every answer of the fixtures, for the log guard. */
 const answers: string[] = []
@@ -32,6 +38,7 @@ const PUBLIC_URL = 'http://localhost:5180'
 beforeAll(async () => {
   t = await platformTestDb()
   oidc = await startFakeOidcServer({ clientId: 'nexgile-web-contract', clientSecret: 'contract-secret', users: [], license: null })
+  github = await startFakeGitHub({ port: 0, fixtures: testFixtures(), lazyRepos: true })
   const target = new URL(t.url)
   proxy = startTcpProxy({ host: target.hostname, port: Number(target.port) })
   const url = new URL(t.url)
@@ -42,6 +49,7 @@ beforeAll(async () => {
     PLATFORM_OIDC_ISSUER: oidc.issuer,
     PLATFORM_OIDC_CLIENT_ID: 'nexgile-web-contract',
     PLATFORM_OIDC_CLIENT_SECRET: 'contract-secret',
+    ...githubEnvOf(github),
   })
   const { publicPort, internalPort } = await p.waitForListening()
   baseUrl = `http://127.0.0.1:${publicPort}`
@@ -56,6 +64,7 @@ afterAll(async () => {
   p?.kill('SIGKILL')
   proxy?.stop()
   await oidc?.close()
+  await github?.stop()
   await t?.drop()
 })
 
@@ -77,6 +86,7 @@ const WORKSPACE_GRANT = 'needs the workspace grant resolver of PLT-07 (until the
 const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'auth.signIn': 'redirect route: test/identity.integration.ts',
   'auth.callback': 'redirect route: test/identity.integration.ts',
+  'git.callback': 'redirect route: test/github-install.integration.ts',
   'secrets.workspace.list': WORKSPACE_GRANT,
   'secrets.workspace.put': WORKSPACE_GRANT,
   'secrets.workspace.delete': WORKSPACE_GRANT,
@@ -187,6 +197,62 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     await o.c.call('secrets.org.put', { params: { orgId: o.orgId, name: 'CONTRACT_GONE' }, body: { value: guardedValue(), kind: 'env' } })
     return (await o.c.call('secrets.org.delete', { params: { orgId: o.orgId, name: 'CONTRACT_GONE' } })) ?? 'no content'
   },
+  // PLT-05. The install callback is a redirect (github-install.integration.ts attaches through it); here the shared
+  // organisation gets the fake's installation 42 (3 repositories) and 44 (to detach) as rows, as the callback and the
+  // sync job would leave them.
+  'git.install': async () => {
+    const o = await shared()
+    const out = await o.c.call('git.install', { params: { orgId: o.orgId } })
+    expect(out.url).toStartWith(`${github.webUrl}/apps/${github.appSlug}/installations/new?state=`)
+    return out
+  },
+  'git.installations.list': async () => {
+    const g = await attached()
+    const out = await g.c.call('git.installations.list', { params: { orgId: g.orgId } })
+    expect(out.items.map((i) => i.accountLogin).sort()).toEqual(['octo-big', 'octo-org'])
+    return out
+  },
+  'git.installations.detach': async () => {
+    const g = await attached()
+    return g.c.call('git.installations.detach', { params: { orgId: g.orgId, id: g.toDetach }, body: { confirm: 'octo-big' } })
+  },
+  'webhooks.github': async () => {
+    // GitHub signs the raw body; the client sends none for this route, so the "GitHub" fetch sets body and headers
+    const body = JSON.stringify({ zen: 'Keep it logically awesome.', hook_id: 1, installation: { id: 42 } })
+    const signed = createPlatformClient({
+      baseUrl,
+      // no cookie goes with it (the fetch below sends none): GitHub is not signed in
+      auth: { type: 'cookie' },
+      clientName: 'contract-test/1',
+      retryDelaysMs: [],
+      fetch: ((url: string | URL | Request, init?: RequestInit) => {
+        const headers = new Headers(init?.headers)
+        headers.set('content-type', 'application/json')
+        headers.set('x-github-event', 'ping')
+        headers.set('x-github-delivery', `contract-${Date.now().toString(36)}`)
+        headers.set('x-hub-signature-256', `sha256=${createHmac('sha256', github.webhookSecret).update(body).digest('hex')}`)
+        return fetch(url, { ...init, headers, body })
+      }) as typeof fetch,
+    })
+    return signed.call('webhooks.github', {})
+  },
+  'repositories.list': async () => {
+    const g = await attached()
+    const out = await g.c.call('repositories.list', { params: { orgId: g.orgId }, query: { limit: 10 } })
+    expect(out.items.map((r) => r.fullName).sort()).toEqual(['octo-org/alpha', 'octo-org/beta', 'octo-org/gamma'])
+    return out
+  },
+  'repositories.branches.list': async () => {
+    // live from the fake GitHub, with an installation token the process asks for
+    const g = await attached()
+    const out = await g.c.call('repositories.branches.list', { params: { orgId: g.orgId, repositoryId: g.alpha }, query: {} })
+    expect(out.items.map((b) => b.name)).toEqual(['main'])
+    return out
+  },
+  'repositories.sync': async () => {
+    const g = await attached()
+    return g.c.call('repositories.sync', { params: { orgId: g.orgId }, body: { installationId: g.installationId } })
+  },
   'keys.jwks': async () => {
     const jwks = await internal.call('keys.jwks', {})
     // the process made its first signing key at startup
@@ -225,6 +291,27 @@ async function newOrg(name: string) {
 
 let sharedOnce: ReturnType<typeof newOrg> | null = null
 const shared = () => (sharedOnce ??= newOrg('shared'))
+
+/** The shared organisation with the fake's installations 42 (alpha, beta, gamma) and 44 attached, as rows. */
+let attachedOnce: Promise<Awaited<ReturnType<typeof newOrg>> & { installationId: string; toDetach: string; alpha: string }> | null = null
+const attached = () =>
+  (attachedOnce ??= (async () => {
+    const o = await shared()
+    const installationId = Bun.randomUUIDv7()
+    const toDetach = Bun.randomUUIDv7()
+    // an object: Bun's SQL sends it to the jsonb parameter as JSON
+    const permissions = { metadata: 'read', contents: 'write', pull_requests: 'write', issues: 'write', checks: 'write', statuses: 'read', actions: 'read' }
+    await t.admin`insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by)
+      values (${installationId}, ${o.orgId}, 'github', '42', 'octo-org', 'Organization', 'selected', ${permissions}::jsonb, ${o.person.userId}),
+             (${toDetach}, ${o.orgId}, 'github', '44', 'octo-big', 'Organization', 'all', ${permissions}::jsonb, ${o.person.userId})`
+    const ids: Record<string, string> = {}
+    for (const [name, externalId] of [['alpha', '50001'], ['beta', '50002'], ['gamma', '50003']] as const) {
+      ids[name] = Bun.randomUUIDv7()
+      await t.admin`insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+        values (${ids[name]}, ${o.orgId}, ${installationId}, 'github', ${externalId}, ${`octo-org/${name}`}, 'main', true, ${`${github.webUrl}/octo-org/${name}`}, ${`${github.webUrl}/octo-org/${name}.git`}, now())`
+    }
+    return { ...o, installationId, toDetach, alpha: ids.alpha! }
+  })())
 
 /** A member of `o` with `role`, through an invitation the owner makes and the invited person accepts. */
 async function addMember(o: Awaited<ReturnType<typeof newOrg>>, role: 'admin' | 'editor' | 'viewer') {

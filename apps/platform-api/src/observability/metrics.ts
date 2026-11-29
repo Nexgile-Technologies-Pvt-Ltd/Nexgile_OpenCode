@@ -216,6 +216,14 @@ export interface HttpMetrics {
   secretsDecrypt: Counter
   /** When a key rotation last succeeded, by kind (`signing`), in seconds since the epoch (PLT-09). */
   keysRotationLastSuccess: Gauge
+  /** GitHub webhook deliveries, by event and outcome: on receipt `accepted`, `duplicate`, `requeued`, `signature_invalid`, `bad_request`; when the job ends `done`, `ignored`, `failed`, `dead` (PLT-05). */
+  githubWebhooks: Counter
+  /** Calls to GitHub's API, by endpoint id and status (`error` for no answer) (PLT-05). */
+  githubApiRequests: Counter
+  /** `x-ratelimit-remaining` of GitHub's last answer, by installation (GitHub's id; `app` for App JWT calls) (PLT-05). */
+  githubRateLimitRemaining: Gauge
+  /** Installation tokens handed out, by permission set and whether the cache had it (PLT-05). */
+  githubTokensIssued: Counter
   residentMemory: Gauge
 }
 
@@ -244,6 +252,10 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     authzDecisions: registry.counter('authz_decisions_total', 'Decisions of authorize(), by action and whether it allowed it.', ['action', 'allowed']),
     secretsDecrypt: registry.counter('secrets_decrypt_total', 'Decryptions of organisation secrets and keys, by outcome (success or failure).', ['outcome']),
     keysRotationLastSuccess: registry.gauge('keys_rotation_last_success_timestamp', 'When the newest signing key was created (kind signing), in seconds since the epoch.', ['kind']),
+    githubWebhooks: registry.counter('github_webhooks_total', 'GitHub webhook deliveries, by event and outcome.', ['event', 'outcome']),
+    githubApiRequests: registry.counter('github_api_requests_total', "Calls to GitHub's API, by endpoint id and status.", ['endpoint', 'status']),
+    githubRateLimitRemaining: registry.gauge('github_rate_limit_remaining', "GitHub's x-ratelimit-remaining after the last call, by installation.", ['installation']),
+    githubTokensIssued: registry.counter('github_tokens_issued_total', 'GitHub installation tokens handed out, by permission set and cache.', ['permission_set', 'cached']),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
   }
 }

@@ -9,9 +9,7 @@
   },
   "redirect_url": "http://localhost:5180/api/v1/git/github/callback",
   "callback_urls": ["http://localhost:5180/api/v1/git/github/callback"],
-  "setup_url": "http://localhost:5180/api/v1/git/github/callback",
-  "setup_on_update": true,
-  "request_oauth_on_install": false,
+  "request_oauth_on_install": true,
   "default_permissions": {
     "metadata": "read",
     "contents": "write",

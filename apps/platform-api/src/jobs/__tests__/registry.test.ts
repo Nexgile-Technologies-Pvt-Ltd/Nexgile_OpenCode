@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { redactSensitiveValues } from '@nexgile/shared/utils/redaction'
 import { AUDIT_ANCHOR_EVERY_SECONDS, AUDIT_RETENTION_EVERY_SECONDS, AUDIT_SEAL_EVERY_SECONDS, AUDIT_VERIFY_EVERY_SECONDS } from '../../audit/jobs.ts'
 import { registerPlatformJobs, RATE_LIMIT_CLEANUP_EVERY_SECONDS, RETENTION_SWEEP_EVERY_SECONDS } from '../platform-jobs.ts'
+import type { GitServices } from '../../modules/git/index.ts'
+import { registerGitJobs } from '../../modules/git/jobs.ts'
 import { defaultJobRegistry, JobRegistry } from '../registry.ts'
 
 describe('job registry', () => {
@@ -48,6 +50,20 @@ describe('job registry', () => {
     expect(entries.length).toBeGreaterThanOrEqual(3)
     for (const [kind, def] of entries) {
       expect({ kind, payload: redactSensitiveValues(def.samplePayload) }).toEqual({ kind, payload: def.samplePayload })
+    }
+  })
+
+  test('the Git jobs (PLT-05): their kinds and schedules, and sample payloads without a secret', () => {
+    const registry = new JobRegistry()
+    registerGitJobs(registry, {} as GitServices)
+    expect(registry.names.sort()).toEqual(['git.repositories.removed', 'github.deliveries.cleanup', 'github.repositories.sync', 'github.repositories.sync_all', 'github.webhook'])
+    expect(registry.get('github.repositories.sync_all')!.schedule).toEqual({ everySeconds: 6 * 3600 })
+    expect(registry.get('github.deliveries.cleanup')!.schedule).toEqual({ everySeconds: 86_400 })
+    expect(registry.get('github.webhook')!.schedule).toBeUndefined()
+    for (const [kind, def] of registry.entries()) {
+      expect({ kind, payload: redactSensitiveValues(def.samplePayload) }).toEqual({ kind, payload: def.samplePayload })
+      // a payload names rows and deliveries, never a token or a webhook body
+      expect(JSON.stringify(def.samplePayload)).not.toMatch(/gh[supor]_|token|secret|payload/i)
     }
   })
 

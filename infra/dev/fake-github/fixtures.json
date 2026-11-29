@@ -20,7 +20,8 @@
     { "login": "globex-viewer", "id": 2103, "name": "Gina Globex Viewer", "email": "viewer@globex.test" }
   ],
   "accounts": [
-    { "login": "acme-dev", "id": 3001, "type": "Organization" }
+    { "login": "acme-dev", "id": 3001, "type": "Organization" },
+    { "login": "acme-sandbox", "id": 3002, "type": "Organization" }
   ],
   "installations": [
     {
@@ -28,10 +29,17 @@
       "account": "acme-dev",
       "repositorySelection": "selected",
       "repositories": ["acme-dev/hello-world", "acme-dev/specs-demo"]
+    },
+    {
+      "id": 1003,
+      "account": "acme-sandbox",
+      "repositorySelection": "selected",
+      "repositories": ["acme-sandbox/sandbox"]
     }
   ],
   "repositories": [
     { "fullName": "acme-dev/hello-world", "id": 4001, "private": true, "defaultBranch": "main", "description": "A small TypeScript project with one failing test", "source": "infra/dev/fixtures/hello-world" },
-    { "fullName": "acme-dev/specs-demo", "id": 4002, "private": true, "defaultBranch": "main", "description": "A repository with the demo feature spec", "source": "infra/dev/fixtures/specs-demo" }
+    { "fullName": "acme-dev/specs-demo", "id": 4002, "private": true, "defaultBranch": "main", "description": "A repository with the demo feature spec", "source": "infra/dev/fixtures/specs-demo" },
+    { "fullName": "acme-sandbox/sandbox", "id": 4101, "private": true, "defaultBranch": "main", "description": "An empty repository for the manual install check (no seed attaches its installation)" }
   ]
 }

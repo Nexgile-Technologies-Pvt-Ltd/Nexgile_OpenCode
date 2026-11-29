@@ -14,6 +14,7 @@ import { createHttpMetrics, type HttpMetrics } from '../observability/metrics.ts
 import { createTracer, type Tracer } from '../observability/tracing.ts'
 import { identityProviderFor, type IdentityProvider } from '../modules/identity/provider.ts'
 import { createKeyServices, type KeyServices } from '../modules/keys/index.ts'
+import { createGitServices, type GitServices } from '../modules/git/index.ts'
 import { anonymousAuthenticator, type Authenticator } from './middleware/authenticate.ts'
 import { refuseAllCsrfVerifier, type CsrfVerifier } from './middleware/csrf.ts'
 import { MemoryIdempotencyStore, type IdempotencyStore } from './middleware/idempotency.ts'
@@ -51,6 +52,11 @@ export interface AppDeps {
    * and the platform's signing keys, over `db` and `now`.
    */
   keys: KeyServices
+  /**
+   * Git hosting (PLT-05): the GitHub client, App JWT, installation tokens, bot identity, the Git event bus and the
+   * job queue the module enqueues on.
+   */
+  git: GitServices
 }
 
 export function createDeps(config: PlatformConfig, logger: Logger, overrides: Partial<AppDeps> = {}): AppDeps {
@@ -84,5 +90,6 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       overrides.authorizer ??
       dbAuthorizer(db, { onDecision: (action, decision) => metrics.authzDecisions.inc({ action, allowed: String(decision.allow) }) }),
     keys: overrides.keys ?? createKeyServices({ config, db, logger, metrics, now: overrides.now ?? Date.now, audit: auditSink }),
+    git: overrides.git ?? createGitServices({ config, db, logger, metrics, auditSink, now: overrides.now ?? Date.now }),
   }
 }
