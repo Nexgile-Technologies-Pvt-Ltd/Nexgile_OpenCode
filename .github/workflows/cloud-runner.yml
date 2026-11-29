@@ -1,6 +1,8 @@
 # The cloud runner image (RUN-02, infra/runner/README.md): build linux/amd64 and linux/arm64 with the GitHub
 # Actions cache, smoke test the amd64 image, scan both for secrets and vulnerabilities, make an SPDX SBOM of
 # each, and check each size against infra/runner/image-size.json (10% growth budget). Publishing is OPS-03.
+# The security job checks RUN-09's runner security profile (infra/runner/security/README.md); run by hand
+# with jobs=security, it runs alone.
 name: Cloud runner image
 
 on:
@@ -24,6 +26,12 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      jobs:
+        description: "Which jobs to run"
+        type: choice
+        options: [all, security]
+        default: all
 
 permissions:
   contents: read
@@ -38,8 +46,76 @@ env:
   TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
 
 jobs:
+  # RUN-09's security profile (infra/runner/security/README.md) on a host with AppArmor and Ubuntu's
+  # restriction of unprivileged user namespaces left on: the profile's own "userns," rule must be enough.
+  # Uses a small image with the runner image's base, bubblewrap and uid 10001, so it does not wait for the
+  # full image build.
+  security:
+    name: security profile (Ubuntu 24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.3.10"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Host
+        run: |
+          uname -r
+          grep -E '^(PRETTY_NAME|VERSION_ID)=' /etc/os-release
+          sysctl kernel.apparmor_restrict_unprivileged_userns kernel.yama.ptrace_scope || true
+          docker version --format 'Docker {{.Server.Version}}'
+          apparmor_parser --version | head -n 1
+
+      - name: Load the AppArmor profile
+        run: sudo infra/runner/security/load-apparmor.sh --require
+
+      - name: Build the probe image
+        run: |
+          docker build -t nexgile/runner-security-probe:ci - <<'EOF'
+          FROM oven/bun:1.3.10-slim@sha256:5d5863f35ad9b3acceee8dc134fb2b89f07831129eaeec81af2b19a23dabe3e0
+          RUN apt-get update -qq \
+           && apt-get install -y -qq --no-install-recommends bubblewrap > /dev/null \
+           && rm -rf /var/lib/apt/lists/* \
+           && groupadd --gid 10001 nexgile && useradd --uid 10001 --gid 10001 --no-create-home nexgile \
+           && find / -xdev -perm /6000 -type f -exec chmod a-s {} +
+          USER 10001:10001
+          WORKDIR /tmp
+          EOF
+
+      - name: Profile tests
+        env:
+          RUNNER_SECURITY_IMAGE: nexgile/runner-security-probe:ci
+          # Not development, so the Docker host check requires AppArmor
+          NEXGILE_ENV: test
+        run: bun test infra/runner/security
+
+      # bwrap stops at its first refused step, so a failure shows one refusal. This lists what the profile
+      # refused, then runs the container checks again with the profile in complain mode and lists everything
+      # else it would refuse.
+      - name: AppArmor refusals (on failure)
+        if: failure()
+        env:
+          RUNNER_SECURITY_IMAGE: nexgile/runner-security-probe:ci
+        run: |
+          kernel_log() { { sudo dmesg; sudo journalctl -k -o cat --no-pager 2>/dev/null; } | sed -E 's/^\[[^]]*\] //; s/audit\([^)]*\): //; s/ pid=[0-9]+//' | sort -u; }
+          echo "Refused by nexgile-runner:"
+          kernel_log | grep 'apparmor="DENIED"' | grep 'profile="nexgile-runner' || echo "(none logged)"
+          sudo apparmor_parser -r -W -C infra/runner/security/apparmor-runner
+          bun test infra/runner/security/__tests__/docker-profile.test.ts > /dev/null 2>&1 || true
+          echo "Would also refuse (complain mode):"
+          kernel_log | grep 'apparmor="ALLOWED"' | grep 'profile="nexgile-runner' || echo "(none logged)"
+
   image:
     name: image (${{ matrix.arch }})
+    if: github.event_name != 'workflow_dispatch' || inputs.jobs == 'all'
     strategy:
       fail-fast: false
       matrix:

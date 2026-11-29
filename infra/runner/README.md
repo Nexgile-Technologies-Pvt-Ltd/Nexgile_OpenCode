@@ -107,9 +107,9 @@ No file in the image has a setuid or setgid bit: bubblewrap runs unprivileged in
 default seccomp and AppArmor profiles forbid creating one, and its masked `/proc` paths forbid mounting a new
 `/proc` in one (bubblewrap's `--proc /proc`, which the engine's sandbox probe uses), so the smoke test starts its
 bubblewrap container with `--security-opt seccomp=unconfined --security-opt apparmor=unconfined
---security-opt systempaths=unconfined`. Which profile a workspace runs with in production is RUN-09's decision.
-On Ubuntu 23.10 and later the host must also allow unprivileged user namespaces
-(`kernel.apparmor_restrict_unprivileged_userns`).
+--security-opt systempaths=unconfined`. Runners start with RUN-09's profile instead
+([`security/README.md`](security/README.md): `dockerRunArgs()`, a seccomp profile and the AppArmor profile
+`nexgile-runner`, whose `userns,` rule covers Ubuntu 23.10's `kernel.apparmor_restrict_unprivileged_userns`).
 
 ## Smoke test
 
