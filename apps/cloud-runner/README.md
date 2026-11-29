@@ -115,6 +115,7 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_VERSION` | the root `package.json` version | Reported in the handshake and to the agent |
 | `NEXGILE_DEBUG` | unset | `1` or `true` turns on the engine's debug logging |
 | `NEXGILE_EGRESS_ALLOWED_DOMAINS` | empty | The gateway's extra allow-list entries (infra/runner/security/README.md, "Network"), checked at start with the gateway's rules: an IP address, a path or a name that is not a host refuses to start, and so does `host.docker.internal` unless `NEXGILE_ENV` is `development` |
+| `NEXGILE_COMMAND_NPROC` | set by the runner | Not for you to set: the runner writes the process cap for commands here at start, for `limit-run` (see "Processes") |
 
 A configuration problem prints one line per problem, naming the variable and never its value, and exits with 78.
 Every path must be absolute.
@@ -197,12 +198,35 @@ On `NEXGILE_HEALTH_HOST`:`NEXGILE_HEALTH_PORT`, started before the engine loads:
 
 While the runner is not ready, WebSocket upgrades are refused with HTTP 403 (the listener starts during bootstrap).
 
+## Processes
+
+What the runner starts for an agent, a hook or an MCP server runs at nice 10, with `oom_score_adj` 1000 and at
+most the container's PID limit minus 256 processes (`RLIMIT_NPROC`), through `bin/limit-run`
+(`/opt/nexgile/bin/limit-run` in the image; `src/process-limits.ts`). The engine spawns the Pi agent's
+subprocess (so the agent's commands), command hooks and MCP servers over stdio through it, with the cap as an
+argument (`limit-run --nproc=<n>`). A checkout without the file gets the same chain inline (`prlimit`, `nice`,
+`sh`). At start the runner logs `runner.process_limits` once: the PID limit and where it was read, the cap, how
+the limits are applied (`limit-run`, `inline`, or `false` with the reason) and the runner's own nice, OOM score
+and cap. It is an error when the container has no PID limit (`pids.max` is `max`, or unreadable): commands then
+get 768. Where the limits cannot be applied at all (not Linux, or no `prlimit`), `development` and `test` start
+with a warning and `staging` and `production` exit 1. infra/runner/security/README.md, "Processes", has the
+rules and what a command cannot undo.
+
+## Disk
+
+Every 30 s the runner reads how full the volume (`NEXGILE_RUNNER_DATA_DIR`) and `/tmp` are (`src/disk-watch.ts`).
+From 95% used on the volume, `sessions:create`, `sessions:import` and `sessions:importRemoteTransfer` answer
+`DISK_FULL` ("This cloud workspace is out of disk space. Delete files or ask an admin for more space.", en.json `cloud.errors.diskFull` for clients), and so
+do thread starts; every client gets the push `cloud-workspace:status-changed` with `{ "diskFull": true }`, and
+the log `runner.disk` at error. Below 90% the refusal is lifted (`{ "diskFull": false }`, `runner.disk` at
+info); in between nothing changes. Existing sessions keep working, so the agent or the person can delete files.
+
 ## Exit codes
 
 | Code | When |
 |---|---|
 | 0 | Stopped on SIGTERM or SIGINT within `NEXGILE_RUNNER_SHUTDOWN_MS` |
-| 1 | The engine did not start, the health port could not be opened, or a stop step hung past the limit (the step is logged) |
+| 1 | The engine did not start, the health port could not be opened, a stop step hung past the limit (the step is logged), or in `staging` and `production` the process limits cannot be applied (`runner.process_limits`) |
 | 78 | Configuration problem (`EX_CONFIG`): a missing or invalid variable, a folder that cannot be created, an unreadable or invalid token file, or `platform` mode as root |
 | 130 | A second SIGTERM or SIGINT during the stop |
 
@@ -211,7 +235,7 @@ While the runner is not ready, WebSocket upgrades are refused with HTTP 403 (the
 One line per event, `<time> <LEVEL> <event> <json>`: `runner.start`, `runner.config_warning`, `runner.handshake`,
 `runner.ready_changed`, `runner.jwks_fetch`, `runner.shutdown_step`, `runner.platform_call`,
 `runner.platform_request`, `runner.platform_skipped`, `runner.credential`, `runner.tool_env`,
-`runner.events_outbox`, `runner.upgrade_refused`, `runner.uv_cache`. The engine's own lines are interleaved. RUN-12 turns them into JSON
+`runner.events_outbox`, `runner.upgrade_refused`, `runner.uv_cache`, `runner.process_limits`, `runner.disk`. The engine's own lines are interleaved. RUN-12 turns them into JSON
 lines and metrics.
 
 The egress gateway (`bun run src/egress-gateway.ts`, the same image) logs `egress.listening`, `egress.decision`,

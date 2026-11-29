@@ -65,6 +65,8 @@ export const OPTIONAL_IMPORTS: Readonly<Record<string, string>> = {
 export function runnerEntries(rootDir: string, mode: CheckMode): string[] {
   const entries = [
     join(rootDir, 'apps/cloud-runner/src/index.ts'),
+    // The egress gateway is a mode of the same image (RUN-09, infra/runner/security/README.md "Network")
+    join(rootDir, 'apps/cloud-runner/src/egress-gateway.ts'),
     join(rootDir, 'packages/shared/src/unified-network-interceptor.ts'),
   ]
   if (mode === 'resolve') entries.push(join(rootDir, 'packages/pi-agent-server/dist/index.js'))

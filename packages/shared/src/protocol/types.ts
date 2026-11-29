@@ -95,6 +95,8 @@ export type ErrorCode =
   | 'BROWSER_REMOTE_EVALUATE_BLOCKED'
   /** The cloud runner does not offer this channel to this caller (RUN-01: a platform service outside its allow-list). */
   | 'NOT_OFFERED_IN_CLOUD'
+  /** The cloud workspace's volume is full: new sessions, threads and clones are refused (RUN-09). */
+  | 'DISK_FULL'
 
 const KNOWN_ERROR_CODES: ReadonlySet<string> = new Set<ErrorCode>([
   'HANDLER_ERROR',
@@ -116,6 +118,7 @@ const KNOWN_ERROR_CODES: ReadonlySet<string> = new Set<ErrorCode>([
   'BROWSER_REMOTE_UPLOAD_NOT_SUPPORTED',
   'BROWSER_REMOTE_EVALUATE_BLOCKED',
   'NOT_OFFERED_IN_CLOUD',
+  'DISK_FULL',
 ])
 
 export function isErrorCode(value: unknown): value is ErrorCode {

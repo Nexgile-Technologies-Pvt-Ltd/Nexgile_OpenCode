@@ -16,8 +16,10 @@ anyone, a prompt injection, a tool the person installed.
 | [`generate.ts`](generate.ts) | Writes `profile.schema.json` and `seccomp-runner.json`; `--check` fails when one is out of date |
 | [`docker-egress.ts`](docker-egress.ts) | The workspace's internal network and egress gateway on Docker, for PLT-07's local provider ("Network") |
 | [`apps/cloud-runner/src/egress-gateway.ts`](../../../apps/cloud-runner/src/egress-gateway.ts) | The egress gateway, a mode of the runner image; its rules are in [`egress-allow-list.ts`](../../../apps/cloud-runner/src/egress-allow-list.ts) |
+| [`apps/cloud-runner/bin/limit-run`](../../../apps/cloud-runner/bin/limit-run) | Runs a command under the process controls ("Processes"); the runner's rules are in [`process-limits.ts`](../../../apps/cloud-runner/src/process-limits.ts) |
+| [`apps/cloud-runner/src/disk-watch.ts`](../../../apps/cloud-runner/src/disk-watch.ts) | The disk watcher ("Disk") |
 
-The process limits and the break-out suite come with RUN-09's next milestones.
+The break-out suite comes with RUN-09's next milestone.
 
 ## The profile
 
@@ -220,12 +222,78 @@ From a runner on the internal network without the proxy, `__tests__/docker-egres
 both bridges, `1.1.1.1:443` and `169.254.169.254:80` refuse the connection (`ECONNREFUSED`), and a DNS lookup
 fail (`ESERVFAIL`).
 
+## Processes
+
+Every process the runner starts for an agent, a hook or an MCP server runs under `limit-run`
+(`/opt/nexgile/bin/limit-run` in the image, from `apps/cloud-runner/bin/limit-run`):
+
+| Control | Value | Why |
+|---|---|---|
+| nice | 10 | the runner's own work (RPC, pushes, health, shutdown) gets the CPU first |
+| `oom_score_adj` | 1000 | the kernel's OOM killer picks a command before the runner (0) |
+| `RLIMIT_NPROC`, soft and hard | the container's PID limit minus 256 | a fork bomb stops at the cap (`EAGAIN`, "Cannot fork") while the runner keeps 256 PIDs to answer and to stop cleanly |
+
+At start the runner reads the PID limit from the cgroup (`/sys/fs/cgroup/pids.max`, cgroup v2, else
+`/sys/fs/cgroup/pids/pids.max`, v1). `max` means the provider set none: the runner logs an error and commands
+get 768; so does a limit it cannot read. A limit that leaves fewer than 64 processes after the runner's 256
+gives commands half of it, and the cap is never above the runner's own hard limit. It logs one
+`runner.process_limits` line with what it found and applied.
+
+The engine starts the Pi agent's subprocess (so every command the agent runs, its children), command hooks
+and MCP servers over stdio (in sessions and in Test connection) through `limit-run --nproc=<n>`
+(`@nexgile/shared/utils/child-command-wrapper`, set only by the runner). The cap is an argument because the
+engine builds some children's environment from scratch: an MCP server over stdio gets only `HOME`, `PATH` and a
+few more, so a cap read from the environment would refuse to start it. `limit-run` runs `prlimit`, `nice` and
+`sh` by their own paths, so a command's `PATH` only has to find the command, and each step `exec`s the next:
+the command keeps the process id the engine spawned (timeouts and stops work as before), its environment and
+its arguments. It exits 125 without running anything when the cap is not a whole number from 1, there is no
+command, or the OOM score cannot be raised. A checkout without the file gets the same chain inline. Where
+the limits cannot be applied (not Linux, no `prlimit`), `staging` and `production` refuse to start.
+
+What a command cannot undo, as uid 10001 with no capability (checked as an unprivileged user in
+`apps/cloud-runner/src/__tests__/process-limits.test.ts`): it cannot raise its cap (`prlimit` answers
+`EPERM`), lower its nice, or set an `oom_score_adj` below the container's starting value. It can write its OOM
+score back down to that starting value (0): the kernel lets an unprivileged process return to
+`oom_score_adj_min`, which only a privileged writer moves, and nothing in an unprivileged container can move
+it. A command that does so stands level with the runner, not ahead of it, and the OOM killer then picks the
+process using the most memory.
+
+`RLIMIT_NPROC` counts the processes and threads of the user id in its user namespace, not of the container.
+Without user namespaces (Docker's default), every runner container on one host runs as uid 10001 and they all
+count together, so with several runners on one Docker host commands reach the cap sooner. With Kubernetes
+`hostUsers: false` (the profile's `podUserNamespace`) each pod has its own range of host user ids and counts
+alone. The container's PID limit stays the hard cap either way.
+
+Not yet under `limit-run`: the Claude Code subprocess (the Agent SDK starts it, and its
+`spawnClaudeCodeProcess` option would drop the SDK's handling of the process's errors), the workspace's setup
+commands and the terminal. RUN-16's sandbox launcher and RUN-07's terminal put `limit-run` in front of each
+command they run; the runner sets `NEXGILE_COMMAND_NPROC` for them.
+
+## Disk
+
+Every 30 s the runner reads how full the volume (`/data`) and `/tmp` are, as `df` counts (blocks in use over
+blocks in use plus blocks free for an unprivileged user). From 95% used on the volume the workspace is full:
+
+- `sessions:create`, `sessions:import` and `sessions:importRemoteTransfer` answer `DISK_FULL` ("This cloud
+  workspace is out of disk space. Delete files or ask an admin for more space.", which clients show from en.json
+  `cloud.errors.diskFull`), before any handler runs;
+- thread starts are refused with the same words (`@nexgile/shared/utils/new-work-guard`, asked by the
+  coordinator's `createThread`; a scheduled run is Skipped with them), and RUN-03's clone asks the same guard;
+- every client gets `cloud-workspace:status-changed` with `{ "diskFull": true }`, and the log `runner.disk`
+  at error.
+
+Below 90% the refusal is lifted (`{ "diskFull": false }`, `runner.disk` at info). Between the two nothing
+changes, so a volume near the line does not flap. Existing sessions keep working: the agent or the person can
+delete files (a permanent deletion still asks the person). `/tmp` (a 1 GiB tmpfs) is read and logged, never
+refused on. When the volume cannot be read the last state stays, and the runner warns at start. PLT-15's status
+heartbeat carries `diskFull` from the same watcher once the runner sends one (RUN-01).
+
 ## Hosts
 
 | Host | Kernel | Docker | AppArmor | Result |
 |---|---|---|---|---|
-| Ubuntu 24.04 container on a Firecracker VM (development) | 6.18.44 | 29.9.3, cgroup v1 | none (no Yama either) | `bun test infra/runner/security` with `RUNNER_SECURITY_IMAGE`: 60 of 60, 3 times; the AppArmor check is skipped (the host has none) |
-| Ubuntu 24.04.5, GitHub Actions `ubuntu-24.04` (the `security` job) | 7.0.0-1018-aws (2 runs), 7.0.0-1020-azure (1 run) | 28.0.4 | parser 4.0.1, `apparmor_restrict_unprivileged_userns` 1, Yama 1 | 60 of 60 with `nexgile-runner (enforce)`, 3 runs in a row; the first run, with `/**` in the mount rules, failed at "Failed to make / slave" |
+| Ubuntu 24.04 container on a Firecracker VM (development) | 6.18.44 | 29.9.3, cgroup v1 | none (no Yama either) | `bun test infra/runner/security` with `RUNNER_SECURITY_IMAGE`: 71 of 71, 3 times; the AppArmor check is skipped (the host has none) |
+| Ubuntu 24.04.5, GitHub Actions `ubuntu-24.04` (the `security` job) | 7.0.0-1018-aws (2 runs), 7.0.0-1020-azure (1 run) | 28.0.4 | parser 4.0.1, `apparmor_restrict_unprivileged_userns` 1, Yama 1 | 71 of 71 with `nexgile-runner (enforce)`, 3 runs in a row (60 of 60 before the network checks, 3 runs); the first run, with `/**` in the mount rules, failed at "Failed to make / slave" |
 | Debian 12 | | | 3.0 | not run yet: no Debian 12 host was available |
 
 A host without AppArmor (some kernels, WSL, Docker Desktop's VM) is for development only: Docker ignores

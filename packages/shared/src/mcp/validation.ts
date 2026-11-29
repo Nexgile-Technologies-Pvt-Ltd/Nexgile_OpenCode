@@ -13,6 +13,7 @@ import { debug } from '../utils/debug.ts';
 import { appendOutputLog, createLineSplitter } from '../output-logs/store.ts';
 import { normalizeMcpUrl } from '../sources/server-builder.ts';
 import type { McpTransport } from '../sources/types.ts';
+import { wrapChildCommand } from '../utils/child-command-wrapper.ts';
 
 export interface InvalidProperty {
   toolName: string;
@@ -436,9 +437,11 @@ async function runStdioValidation(
   };
 
   try {
+    // Through the cloud runner's process limits when it set them (RUN-09)
+    const launch = wrapChildCommand(command, args);
     transport = new StdioClientTransport({
-      command,
-      args,
+      command: launch.command,
+      args: launch.args,
       env: { ...processEnv, ...env },
       stderr: 'pipe',
     });

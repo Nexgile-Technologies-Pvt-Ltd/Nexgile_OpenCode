@@ -210,7 +210,8 @@ COPY LICENSE NOTICE TRADEMARK.md /usr/share/doc/nexgile-runner/
 # loaded only behind a guard, are listed there with the reason).
 RUN bun /app/apps/cloud-runner/scripts/check-imports.ts --mode resolve
 
-# The user, the mount points, and nothing writable or setuid: /app, /opt and /usr belong to root and are
+# The user, the mount points, RUN-09's limit-run (process controls for what the runner starts: prlimit from
+# util-linux, nice), and nothing writable or setuid: /app, /opt and /usr belong to root and are
 # writable by no one else (the stages above drop group and other write before copying, so no layer here
 # rewrites them), and no file keeps a setuid or setgid bit (bubblewrap runs unprivileged inside a user
 # namespace, RUN-09).
@@ -218,6 +219,8 @@ RUN set -eu; \
     groupadd --gid 10001 nexgile; \
     useradd --uid 10001 --gid 10001 --home-dir /data/home --no-create-home --shell /usr/sbin/nologin nexgile; \
     install -d -o 10001 -g 10001 -m 0700 /data /run/nexgile; \
+    install -D -m 0755 /app/apps/cloud-runner/bin/limit-run /opt/nexgile/bin/limit-run; \
+    prlimit --version > /dev/null; \
     test -z "$(find /app /opt /usr/local/bin /usr/share/doc/nexgile-runner -xdev ! -type l \( ! -user 0 -o -perm /022 \) -print -quit)"; \
     find / -xdev -perm /6000 -type f -exec chmod a-s {} +; \
     test -z "$(find / -xdev -perm /6000 -type f)"; \

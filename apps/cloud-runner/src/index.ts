@@ -22,9 +22,11 @@ import { join } from 'node:path'
 import type { IncomingMessage } from 'node:http'
 import { EXIT_CONFIG, loadRunnerConfigOrExit, REPO_ROOT, type RunnerConfig } from './config.ts'
 import { createTokenVerifierHandle } from './auth.ts'
+import { createDiskWatch, DISK_FULL_CHANNELS, STATUS_CHANGED_PUSH, type DiskState } from './disk-watch.ts'
 import { configureEventsOutbox } from './events-outbox.ts'
 import { isReadyForUpgrades, registerReadinessCheck, runnerState, startHealthServer } from './health.ts'
 import { logEvent } from './log.ts'
+import { commandLimits, commandWrapper, NPROC_ENV, readNprocHardLimit, readPidsMax, readProcessLimits } from './process-limits.ts'
 import { createPlatformApi } from './platform-api.ts'
 import { setRunnerContext } from './runner-context.ts'
 import { readRunnerSecrets, RunnerSecretError, scrubSecretEnv } from './secrets.ts'
@@ -103,6 +105,30 @@ else if (uvCache.reason === 'seed_missing' || uvCache.reason === 'failed') {
   logEvent('runner.uv_cache', { seeded: false, reason: uvCache.reason, detail: uvCache.detail, effect: 'the document tools download their packages on first use' }, 'warn')
 }
 
+// Process controls for what the engine starts (RUN-09 step 5): nice 10, OOM score 1000 and a process cap
+// that leaves the runner 256 PIDs, through limit-run in front of the agent's subprocess, hooks and MCP servers.
+const pidsMax = readPidsMax()
+const limits = commandLimits(pidsMax.value, readNprocHardLimit())
+process.env[NPROC_ENV] = String(limits.nproc)
+const wrapper = commandWrapper(limits)
+if (wrapper.argv) {
+  const { setChildCommandWrapper } = await import('@nexgile/shared/utils/child-command-wrapper')
+  setChildCommandWrapper(wrapper.argv)
+} else if (cfg.environment === 'staging' || cfg.environment === 'production') {
+  fail(`process limits cannot be applied: ${wrapper.reason}`, 1)
+}
+logEvent('runner.process_limits', {
+  pidsMax: pidsMax.value,
+  ...(pidsMax.file ? { pidsMaxFile: pidsMax.file } : {}),
+  commandNproc: limits.nproc,
+  nice: limits.nice,
+  oomScoreAdj: limits.oomScoreAdj,
+  applied: wrapper.argv ? wrapper.via : false,
+  ...(wrapper.argv ? {} : { reason: wrapper.reason }),
+  ...(limits.problem ? { problem: limits.problem } : {}),
+  runner: readProcessLimits(),
+}, limits.problem ? 'error' : wrapper.argv ? 'info' : 'warn')
+
 // 3. Health first, so /health answers and /ready says not_ready from the start.
 let health: ReturnType<typeof startHealthServer>
 try {
@@ -129,6 +155,25 @@ setRunnerContext({
     return token
   },
 })
+
+// The disk watcher (RUN-09 step 6): at 95% used on the volume, no new session, thread or clone (DISK_FULL)
+// until it is below 90% again. The status push goes out once the engine listens.
+let pushStatus: ((state: DiskState) => void) | null = null
+const disk = createDiskWatch({
+  dataDir: cfg.dataDir,
+  onChange: (state) => {
+    logEvent('runner.disk', { diskFull: state.full, data: state.data, tmp: state.tmp }, state.full ? 'error' : 'info')
+    pushStatus?.(state)
+  },
+})
+disk.start()
+if (disk.state().data.usedRatio === null) {
+  logEvent('runner.disk', { diskFull: false, data: disk.state().data, effect: 'the volume cannot be read: DISK_FULL is never raised' }, 'warn')
+}
+{
+  const { setNewWorkGuard } = await import('@nexgile/shared/utils/new-work-guard')
+  setNewWorkGuard(kind => disk.refusal(kind))
+}
 
 const verifier = createTokenVerifierHandle(cfg, { devToken: secrets.devToken })
 if (verifier.jwks) {
@@ -196,7 +241,13 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   authenticateToken: verifier.verify,
   verifyUpgrade,
   maxClients: cfg.maxClients,
-  authorizeRequest: guard.authorizeRequest,
+  authorizeRequest: (ctx, channel) => {
+    guard.authorizeRequest(ctx, channel)
+    if (DISK_FULL_CHANNELS.has(channel)) {
+      const refusal = disk.refusal('session')
+      if (refusal) throw refusal
+    }
+  },
   canReceivePush: guard.canReceivePush,
   applyPlatformToSubsystems: (platform) => {
     setFetcherPlatform(platform)
@@ -259,6 +310,7 @@ const shutdown = createShutdown({
   steps: [
     { name: 'engine', run: async () => { const instance = await boot.catch(() => null); await instance?.stop() } },
     { name: 'jwks', run: () => verifier.jwks?.stop() },
+    { name: 'disk', run: () => disk.stop() },
     { name: 'health', run: () => health.stop() },
   ],
 })
@@ -269,6 +321,8 @@ const instance = await boot.catch((error: unknown) => {
 })
 runnerState.bootstrapDone = true
 await health.refresh()
+pushStatus = (state) => instance!.wsServer.push(STATUS_CHANGED_PUSH, { to: 'all' }, { diskFull: state.full })
+if (disk.isFull()) pushStatus(disk.state())
 
 const loopback = cfg.rpcHost === '127.0.0.1' || cfg.rpcHost === 'localhost' || cfg.rpcHost === '::1'
 if (!loopback && instance!.protocol === 'ws') {

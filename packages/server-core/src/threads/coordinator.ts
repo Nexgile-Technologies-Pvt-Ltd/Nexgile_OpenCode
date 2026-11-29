@@ -152,6 +152,7 @@ function projectArtifactsForWake(root: string, projectId: string, slug: string, 
 import { runScheduleTool } from './schedule-tool'
 import { hiddenStatusBoardId, shownStatusBoard } from './status-board-id'
 import { coordinatorTurnArtifacts } from './coordinator-artifacts'
+import { newWorkRefusal } from '@nexgile/shared/utils/new-work-guard'
 
 /** THR-20: a thread the Daily cap refused to start: a scheduled run is skipped with the reason, not failed. */
 export class ThreadStartRefusal extends Error {}
@@ -1248,6 +1249,9 @@ export class ProjectCoordinator {
       }
       throw new ThreadStartRefusal(capRefusal)
     }
+    // RUN-09: the cloud runner refuses new threads while its volume is full (the host's own guard)
+    const workRefusal = newWorkRefusal('thread')
+    if (workRefusal) throw new ThreadStartRefusal(workRefusal.message)
     // THR-10: its waits are checked: at most 10, threads of this project, no loop, and not from the
     // project folder on a thread with a branch of its own.
     const waitsFor = [...new Set((fields.waitsFor ?? []).map(id => String(id).trim()).filter(Boolean))]

@@ -23,6 +23,7 @@
  */
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { wrapChildCommand } from '../utils/child-command-wrapper.ts';
 import { existsSync, statSync } from 'node:fs';
 import { basename, isAbsolute, resolve } from 'node:path';
 import { appendOutputLog } from '../output-logs/store.ts';
@@ -319,8 +320,10 @@ export const runHookCommand: HookCommandRunner = (spec) => {
     // Windows runs .cmd / .bat files only through cmd.exe
     const viaShell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(executable);
     const verbatim = viaShell ? undefined : cmdExeVerbatimArgs(executable, spec.args);
+    // Through the cloud runner's process limits when it set them (RUN-09; never on Windows)
+    const launch = verbatim || viaShell ? { command: executable, args: verbatim ?? spec.args } : wrapChildCommand(executable, spec.args);
     try {
-      child = spawn(executable, verbatim ?? spec.args, {
+      child = spawn(launch.command, launch.args, {
         cwd: spec.cwd,
         env: spec.env,
         shell: viaShell,
