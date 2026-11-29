@@ -1,0 +1,75 @@
+/**
+ * The permission matrix of PLT-04 step 2, written out cell by cell: every action × every role. A change of POLICY
+ * that does not change this table (and the issue's matrix) fails here.
+ */
+import { describe, expect, test } from 'bun:test'
+import { ORG_ROLES, type OrgRole } from '@nexgile/platform-client'
+import { ACTIONS, isAction, RESOURCE_ONLY_ACTION_NAMES, type Action } from './actions.ts'
+import { actionsOfRole, POLICY, roleAllows } from './policy.ts'
+
+// owner admin editor viewer; R = only a resource grant gives it
+const MATRIX: Record<Action, string> = {
+  'org.read': '✓ ✓ ✓ ✓',
+  'org.update': '✓ ✓ · ·',
+  'org.delete': '✓ · · ·',
+  'org.transfer': '✓ · · ·',
+  'member.list': '✓ ✓ ✓ ✓',
+  'member.leave': '✓ ✓ ✓ ✓',
+  'member.invite': '✓ ✓ · ·',
+  'member.remove': '✓ ✓ · ·',
+  'member.role.update': '✓ ✓ · ·',
+  'repo.list': '✓ ✓ ✓ ✓',
+  'git.installation.manage': '✓ ✓ · ·',
+  'secret.org.manage': '✓ ✓ · ·',
+  'audit.read': '✓ ✓ · ·',
+  'usage.read': '✓ ✓ · ·',
+  'api_token.service.manage': '✓ ✓ · ·',
+  'billing.manage': '✓ · · ·',
+  'workspace.list': '✓ ✓ ✓ ✓',
+  'workspace.create': '✓ ✓ ✓ ·',
+  'workspace.manage': '✓ ✓ · ·',
+  'workspace.connect': 'R R R R',
+  'workspace.secret.manage': 'R R R R',
+}
+
+describe('POLICY', () => {
+  test('has a row for every action and nothing else', () => {
+    expect(Object.keys(POLICY).sort()).toEqual([...ACTIONS].sort())
+    expect(Object.keys(MATRIX).sort()).toEqual([...ACTIONS].sort())
+  })
+
+  for (const action of ACTIONS) {
+    const cells = MATRIX[action].split(' ')
+    for (const [i, role] of ORG_ROLES.entries()) {
+      const want = cells[i] === '✓'
+      test(`${role} ${want ? 'may' : 'may not'} ${action}${cells[i] === 'R' ? ' without a resource grant' : ''}`, () => {
+        expect(roleAllows(role, action)).toBe(want)
+      })
+    }
+  }
+
+  test("'resource' marks exactly the resource-only actions", () => {
+    expect((Object.keys(POLICY) as Action[]).filter((a) => POLICY[a] === 'resource').sort()).toEqual([...RESOURCE_ONLY_ACTION_NAMES].sort())
+  })
+
+  test('roles are nested: each role has every action of the role below it', () => {
+    const order: OrgRole[] = ['viewer', 'editor', 'admin', 'owner']
+    for (let i = 1; i < order.length; i++) {
+      const lower = new Set(actionsOfRole(order[i - 1] as OrgRole))
+      const higher = new Set(actionsOfRole(order[i] as OrgRole))
+      for (const a of lower) expect(higher.has(a)).toBe(true)
+    }
+  })
+
+  test('actionsOfRole is sorted and only the ✓ cells', () => {
+    for (const [i, role] of ORG_ROLES.entries()) {
+      const want = ACTIONS.filter((a) => MATRIX[a].split(' ')[i] === '✓').sort()
+      expect(actionsOfRole(role)).toEqual(want)
+    }
+  })
+
+  test('isAction accepts the actions only', () => {
+    for (const a of ACTIONS) expect(isAction(a)).toBe(true)
+    for (const v of ['', 'org', 'org.READ', 'org.read ', 'workspace.*', null, undefined, 3, {}]) expect(isAction(v)).toBe(false)
+  })
+})

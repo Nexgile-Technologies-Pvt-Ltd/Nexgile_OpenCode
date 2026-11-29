@@ -1,0 +1,363 @@
+/**
+ * Organisations, members, invitations and the session's current organisation (PLT-04 step 5).
+ *
+ * POST   /api/v1/orgs                                       orgs.create               session, CSRF
+ * GET    /api/v1/orgs                                       orgs.list                 session
+ * GET    /api/v1/orgs/:orgId                                orgs.get                  org.read
+ * PATCH  /api/v1/orgs/:orgId                                orgs.update               org.update
+ * GET    /api/v1/orgs/:orgId/settings/egress                orgs.egress.get           org.read
+ * PUT    /api/v1/orgs/:orgId/settings/egress                orgs.egress.set           org.update
+ * DELETE /api/v1/orgs/:orgId                                orgs.delete               org.delete, recent sign-in
+ * POST   /api/v1/orgs/:orgId/transfer                       orgs.transfer             org.transfer, recent sign-in
+ * GET    /api/v1/orgs/:orgId/members                        orgs.members.list         member.list
+ * PATCH  /api/v1/orgs/:orgId/members/:userId                orgs.members.update       member.role.update
+ * DELETE /api/v1/orgs/:orgId/members/:userId                orgs.members.remove       member.remove (member.leave for yourself)
+ * POST   /api/v1/orgs/:orgId/invitations                    orgs.invitations.create   member.invite
+ * GET    /api/v1/orgs/:orgId/invitations                    orgs.invitations.list     member.invite
+ * DELETE /api/v1/orgs/:orgId/invitations/:invitationId      orgs.invitations.revoke   member.invite
+ * POST   /api/v1/orgs/:orgId/invitations/:invitationId/resend  orgs.invitations.resend  member.invite
+ * POST   /api/v1/invitations/lookup                         invitations.lookup        session
+ * POST   /api/v1/invitations/accept                         invitations.accept        session, CSRF
+ * PUT    /api/v1/me/current-org                             me.currentOrg.set         session, CSRF
+ *
+ * Organisation routes declare their action and the binder authorizes them (http/bind-routes.ts); each handler runs
+ * on the binder's transaction (`orgScope(ctx).tx`) and writes its audit rows there, so a change and its audit row
+ * commit together (the binder's audit setting says so).
+ */
+import type { OrgRole, ROUTES } from '@nexgile/platform-client'
+import { orgScope } from '../../authz/authorize.ts'
+import type { HandlerDef } from '../../http/bind-routes.ts'
+import type { RequestContext } from '../../http/context.ts'
+import type { AppDeps } from '../../http/deps.ts'
+import { ApiError } from '../../http/errors.ts'
+import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { cut } from '../identity/store.ts'
+import { requireRecentAuth } from '../identity/recent-auth.ts'
+import { sessionOf } from '../identity/sessions.ts'
+import { acceptUrl, invitationTokenHash } from './invitation-token.ts'
+import { decodeCursor, OrgStore, type Actor, type InvitationRow, type MemberRow, type OrgRow } from './store.ts'
+
+type Routes = typeof ROUTES
+
+/** Organisation deletion and ownership transfer need a sign-in within this many seconds (PLT-03 `requireRecentAuth`). */
+export const RECENT_AUTH_SECONDS = 300
+
+/** Invitations (created or resent) per organisation and hour, counted after authorization (step 7). */
+export const INVITATIONS_PER_ORG_HOUR = 50
+
+const OWN_AUDIT = 'the organisations module writes its own audit rows in the same transaction as the change'
+
+const READS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 60 }
+const WRITES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
+const INVITES: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 3600 }
+const TOKEN_USE: RateLimitRule[] = [
+  { key: 'user', limit: 20, windowSeconds: 600 },
+  { key: 'ip', limit: 20, windowSeconds: 600 },
+]
+
+const iso = (d: Date) => d.toISOString()
+
+function orgJson(o: OrgRow) {
+  return { id: o.id, slug: o.slug, name: o.name, createdAt: iso(o.createdAt) }
+}
+
+/** A member as the caller may see them: emails only for owners and admins (privacy). */
+function memberJson(m: MemberRow, callerRole: OrgRole) {
+  const base = { userId: m.userId, displayName: m.displayName, role: m.role, joinedAt: iso(m.joinedAt) }
+  return callerRole === 'owner' || callerRole === 'admin' ? { ...base, email: m.email } : base
+}
+
+function invitationJson(i: InvitationRow, nowMs: number) {
+  return {
+    id: i.id,
+    email: i.email,
+    role: i.role,
+    invitedBy: i.invitedBy,
+    createdAt: iso(i.createdAt),
+    expiresAt: iso(i.expiresAt),
+    expired: i.expiresAt.getTime() <= nowMs,
+  }
+}
+
+function signedInUser(ctx: RequestContext): { userId: string; sessionId: string } {
+  if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
+  return { userId: ctx.principal.userId, sessionId: ctx.principal.sessionId }
+}
+
+function actorOf(ctx: RequestContext): Actor {
+  return { userId: signedInUser(ctx).userId, requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
+}
+
+const signedIn = async (ctx: RequestContext) => (ctx.principal.kind === 'user' ? 'allow' : 'deny') as 'allow' | 'deny'
+
+export function orgHandlers(
+  deps: AppDeps,
+  storeOverride?: OrgStore,
+): {
+  'orgs.create': HandlerDef<Routes['orgs.create']>
+  'orgs.list': HandlerDef<Routes['orgs.list']>
+  'orgs.get': HandlerDef<Routes['orgs.get']>
+  'orgs.update': HandlerDef<Routes['orgs.update']>
+  'orgs.egress.get': HandlerDef<Routes['orgs.egress.get']>
+  'orgs.egress.set': HandlerDef<Routes['orgs.egress.set']>
+  'orgs.delete': HandlerDef<Routes['orgs.delete']>
+  'orgs.transfer': HandlerDef<Routes['orgs.transfer']>
+  'orgs.members.list': HandlerDef<Routes['orgs.members.list']>
+  'orgs.members.update': HandlerDef<Routes['orgs.members.update']>
+  'orgs.members.remove': HandlerDef<Routes['orgs.members.remove']>
+  'orgs.invitations.create': HandlerDef<Routes['orgs.invitations.create']>
+  'orgs.invitations.list': HandlerDef<Routes['orgs.invitations.list']>
+  'orgs.invitations.revoke': HandlerDef<Routes['orgs.invitations.revoke']>
+  'orgs.invitations.resend': HandlerDef<Routes['orgs.invitations.resend']>
+  'invitations.lookup': HandlerDef<Routes['invitations.lookup']>
+  'invitations.accept': HandlerDef<Routes['invitations.accept']>
+  'me.currentOrg.set': HandlerDef<Routes['me.currentOrg.set']>
+} {
+  const { config } = deps
+  const store = storeOverride ?? new OrgStore(deps.db, deps.now, config.orgs)
+
+  /** 429 after `INVITATIONS_PER_ORG_HOUR` invitations of one organisation in an hour (only members reach this). */
+  const invitationQuota = async (orgId: string) => {
+    const result = await deps.rateLimitStore.hit(`orgs.invitations:${orgId}`, INVITATIONS_PER_ORG_HOUR, 3600)
+    if (result.allowed) return
+    const retryAfter = Math.max(1, Math.ceil((result.resetAt - Date.now()) / 1000))
+    deps.metrics.rateLimitRefusals.inc({ route: 'orgs.invitations' })
+    throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(retryAfter) }, details: { retryAfterSeconds: retryAfter } })
+  }
+
+  const withLink = (r: { invitation: InvitationRow; token: string }) => ({
+    invitation: invitationJson(r.invitation, deps.now()),
+    acceptUrl: acceptUrl(config.publicUrl, r.token),
+  })
+
+  const tokenHash = (token: string) => {
+    const hash = invitationTokenHash(token)
+    if (!hash) throw new ApiError('not_found')
+    return hash
+  }
+
+  return {
+    'orgs.create': {
+      authz: signedIn,
+      rateLimit: { key: 'user', limit: 10, windowSeconds: 3600 },
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        const org = await store.createOrg(actorOf(ctx), body)
+        return { org: orgJson(org) }
+      },
+    },
+
+    'orgs.list': {
+      authz: signedIn,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        const rows = await store.listForUser(signedInUser(ctx).userId)
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return { items: rows.map((r) => ({ id: r.orgId, slug: r.slug, name: r.name, createdAt: iso(r.createdAt), role: r.role })) }
+      },
+    },
+
+    'orgs.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        const { tx, role } = orgScope(ctx)
+        const org = await store.getOrg(tx)
+        return { org: orgJson(org), myRole: role, memberCount: org.memberCount }
+      },
+    },
+
+    'orgs.update': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        const org = await store.updateOrg(orgScope(ctx).tx, actorOf(ctx), body)
+        return { org: orgJson(org) }
+      },
+    },
+
+    'orgs.egress.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        return { allowedHosts: await store.egressHosts(orgScope(ctx).tx) }
+      },
+    },
+
+    'orgs.egress.set': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        return { allowedHosts: await store.setEgressHosts(orgScope(ctx).tx, actorOf(ctx), body.allowedHosts) }
+      },
+    },
+
+    'orgs.delete': {
+      authz: { action: 'org.delete', orgFrom: 'params.orgId' },
+      rateLimit: { key: 'user', limit: 10, windowSeconds: 3600 },
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        const { tx } = orgScope(ctx)
+        await store.confirmSlug(tx, body.confirmSlug)
+        requireRecentAuth(ctx, RECENT_AUTH_SECONDS)
+        return { deletedAt: iso(await store.markDeleted(tx, actorOf(ctx))) }
+      },
+    },
+
+    'orgs.transfer': {
+      authz: { action: 'org.transfer', orgFrom: 'params.orgId' },
+      rateLimit: { key: 'user', limit: 10, windowSeconds: 3600 },
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        requireRecentAuth(ctx, RECENT_AUTH_SECONDS)
+        const actor = actorOf(ctx)
+        await store.transfer(orgScope(ctx).tx, actor, body.toUserId)
+        return { ownerUserId: body.toUserId, previousOwnerUserId: actor.userId }
+      },
+    },
+
+    'orgs.members.list': {
+      authz: { action: 'member.list', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { query }) {
+        const { tx, role } = orgScope(ctx)
+        const page = await store.listMembers(tx, { limit: query.limit, cursor: decodeCursor(query.cursor) })
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return { items: page.items.map((m) => memberJson(m, role)), nextCursor: page.nextCursor }
+      },
+    },
+
+    'orgs.members.update': {
+      authz: { action: 'member.role.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { tx, role } = orgScope(ctx)
+        await store.updateRole(tx, actorOf(ctx), role, params.userId, body.role)
+        const member = await store.member(tx, params.userId)
+        if (!member) throw new ApiError('not_found')
+        // The caller's role may have changed (an owner demoting themselves): read it again for the email rule.
+        const me = await store.member(tx, actorOf(ctx).userId)
+        return memberJson(member, me?.role ?? 'viewer')
+      },
+    },
+
+    'orgs.members.remove': {
+      authz: {
+        // Removing yourself (leaving) needs no role; removing someone else is member.remove.
+        action: (input, ctx) => (ctx.principal.kind === 'user' && ctx.principal.userId === input.params.userId ? 'member.leave' : 'member.remove'),
+        orgFrom: 'params.orgId',
+      },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const { tx, role } = orgScope(ctx)
+        await store.removeMember(tx, actorOf(ctx), role, params.userId)
+        return undefined
+      },
+    },
+
+    'orgs.invitations.create': {
+      authz: { action: 'member.invite', orgFrom: 'params.orgId' },
+      rateLimit: INVITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        const { tx, orgId } = orgScope(ctx)
+        await invitationQuota(orgId)
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return withLink(await store.createInvitation(tx, actorOf(ctx), { email: body.email, role: body.role }))
+      },
+    },
+
+    'orgs.invitations.list': {
+      authz: { action: 'member.invite', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { query }) {
+        const page = await store.listInvitations(orgScope(ctx).tx, { limit: query.limit, cursor: decodeCursor(query.cursor) })
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        const now = deps.now()
+        return { items: page.items.map((i) => invitationJson(i, now)), nextCursor: page.nextCursor }
+      },
+    },
+
+    'orgs.invitations.revoke': {
+      authz: { action: 'member.invite', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        await store.revokeInvitation(orgScope(ctx).tx, actorOf(ctx), params.invitationId)
+        return undefined
+      },
+    },
+
+    'orgs.invitations.resend': {
+      authz: { action: 'member.invite', orgFrom: 'params.orgId' },
+      rateLimit: INVITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const { tx, orgId } = orgScope(ctx)
+        await invitationQuota(orgId)
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return withLink(await store.resendInvitation(tx, actorOf(ctx), params.invitationId))
+      },
+    },
+
+    'invitations.lookup': {
+      authz: signedIn,
+      rateLimit: TOKEN_USE,
+      audit: { none: 'read-only lookup by token' },
+      async handle(ctx, { body }) {
+        const { userId } = signedInUser(ctx)
+        const found = await store.findOpenInvitation(tokenHash(body.token))
+        if (!found) throw new ApiError('not_found')
+        const me = await store.ownEmail(userId)
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return {
+          orgName: found.orgName,
+          inviterName: found.inviterName,
+          role: found.role,
+          expiresAt: iso(found.expiresAt),
+          emailMatches: me.verified && me.email !== null && me.email.toLowerCase() === found.email.toLowerCase(),
+        }
+      },
+    },
+
+    'invitations.accept': {
+      authz: signedIn,
+      rateLimit: TOKEN_USE,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        const { sessionId } = signedInUser(ctx)
+        const found = await store.findOpenInvitation(tokenHash(body.token))
+        if (!found) throw new ApiError('not_found')
+        return store.acceptInvitation({ ...actorOf(ctx), sessionId }, { id: found.id, orgId: found.orgId })
+      },
+    },
+
+    'me.currentOrg.set': {
+      authz: signedIn,
+      rateLimit: WRITES,
+      audit: { none: "a preference of the person's own session" },
+      async handle(ctx, { body }) {
+        const { userId, sessionId } = signedInUser(ctx)
+        await store.setCurrentOrg(userId, sessionId, body.orgId)
+        return { currentOrgId: body.orgId }
+      },
+    },
+  }
+}
+
+/** `/me`'s organisations part (PLT-04): memberships and the session's current organisation. */
+export async function meOrganisations(store: OrgStore, ctx: RequestContext) {
+  const session = sessionOf(ctx.principal)
+  if (!session) throw new ApiError('unauthenticated')
+  const { memberships, currentOrgId } = await store.meOrganisations(session.userId, session.sessionId)
+  return { memberships: memberships.map((m) => ({ orgId: m.orgId, slug: m.slug, name: m.name, role: m.role })), currentOrgId }
+}

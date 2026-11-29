@@ -5,11 +5,13 @@
  * - `rate_limit.cleanup`, every 5 minutes: deletes rate-limit windows that have ended;
  * - `idempotency.cleanup`, hourly: deletes stored Idempotency-Key answers older than 24 hours (PLT-13);
  * - `identity.cleanup`, daily: deletes sign-in attempts older than a day and sessions revoked or expired more than
- *   30 days ago (PLT-03).
+ *   30 days ago (PLT-03);
+ * - the organisation jobs `org.on_deleted`, `invitations.cleanup` and `org_slugs.cleanup` (PLT-04, modules/orgs/jobs.ts).
  */
 import { createJobQueue, PostgresRateLimitStore } from '@nexgile/db'
 import { IDEMPOTENCY_CLEANUP_EVERY_SECONDS, PostgresIdempotencyStore } from '../http/middleware/idempotency.ts'
 import { cleanupIdentity } from '../modules/identity/store.ts'
+import { registerOrgJobs } from '../modules/orgs/jobs.ts'
 import { defaultJobRegistry, type JobRegistry } from './registry.ts'
 
 export const FINISHED_JOB_RETENTION_DAYS = 7
@@ -64,4 +66,5 @@ export function registerPlatformJobs(registry: JobRegistry = defaultJobRegistry)
       },
     })
   }
+  registerOrgJobs(registry)
 }

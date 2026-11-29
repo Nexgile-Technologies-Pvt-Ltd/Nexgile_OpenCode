@@ -1,0 +1,623 @@
+/**
+ * The organisation tables (PLT-04): organisations, memberships, invitations and slugs.
+ *
+ * Inside an organisation route everything runs on the transaction the binder opened (`withOrg(orgId, { userId })`,
+ * where the caller's membership was read), so a lookup by id is `where org_id = <the path's organisation>` and
+ * row-level security hides other organisations' rows even if a query forgot it. Across organisations:
+ * - the caller's own organisations and memberships (`GET /api/v1/orgs`, `/me`) run through `Db.withUser`;
+ * - creating an organisation runs in `withOrg(<new id>)`, which also shows the caller's own memberships;
+ * - finding an invitation by its token, before the person is a member, is the system task `invitations.lookup`;
+ * - taking a slug whose 30-day reservation by another organisation has ended deletes that reservation through
+ *   `retention.sweep` (row-level security hides it otherwise).
+ *
+ * Times that rules depend on (deletion, invitation expiry and closing, slug reservations) come from the service
+ * clock (`now`), so tests can move it.
+ */
+import { createAuditWriter, createJobQueue, sqlState, type AuditWriter, type Db, type OrgTx, type Tx } from '@nexgile/db'
+import type { InvitableRole, OrgRole } from '@nexgile/platform-client'
+import { AuthzRefusal } from '../../authz/authorize.ts'
+import { ApiError } from '../../http/errors.ts'
+import { seatsAvailable } from './hooks.ts'
+import { emailHash, INVITATION_TTL_MS, maskEmail, newInvitationToken } from './invitation-token.ts'
+import { reservationCutoff } from './slug.ts'
+
+/** Who did it, for the audit rows the store writes in the transaction of the change. */
+export interface Actor {
+  userId: string
+  requestId: string
+  ip: string
+  userAgent: string | null
+}
+
+export interface OrgRow {
+  id: string
+  slug: string
+  name: string
+  createdAt: Date
+}
+
+export interface MemberRow {
+  userId: string
+  displayName: string | null
+  email: string | null
+  role: OrgRole
+  joinedAt: Date
+}
+
+export interface InvitationRow {
+  id: string
+  email: string
+  role: InvitableRole
+  invitedBy: string
+  createdAt: Date
+  expiresAt: Date
+}
+
+export interface MembershipRow {
+  orgId: string
+  slug: string
+  name: string
+  role: OrgRole
+  createdAt: Date
+}
+
+export const ORG_ON_DELETED = 'org.on_deleted'
+
+/** Days a closed (accepted, revoked or expired) invitation is kept, email included, before `invitations.cleanup`. */
+export const CLOSED_INVITATION_RETENTION_DAYS = 30
+
+/** Most organisations listed for one person (the schema's cap). */
+export const MAX_LISTED_ORGS = 1000
+
+// ---- cursors: (created_at in microseconds, id), base64url ----
+
+export interface Cursor {
+  us: string
+  id: string
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export function encodeCursor(us: string, id: string): string {
+  return Buffer.from(`${us}.${id}`, 'utf8').toString('base64url')
+}
+
+/** The position after which the next page starts; 400 `validation_failed` for a cursor this service did not make. */
+export function decodeCursor(cursor: string | undefined): Cursor | null {
+  if (cursor === undefined) return null
+  const text = /^[A-Za-z0-9_-]{1,200}$/.test(cursor) ? Buffer.from(cursor, 'base64url').toString('utf8') : ''
+  const m = /^(\d{1,19})\.([0-9a-f-]{36})$/i.exec(text)
+  if (!m || !UUID.test(m[2] as string)) {
+    throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
+  }
+  return { us: m[1] as string, id: (m[2] as string).toLowerCase() }
+}
+
+// ---- errors ----
+
+export const slugTaken = () => new ApiError('conflict', 'This slug is taken.', { details: { reason: 'slug_taken' } })
+const lastOwner = () => new ApiError('conflict', 'An organisation needs at least one owner.', { details: { reason: 'last_owner' } })
+const membersFull = (max: number | null) =>
+  new ApiError('quota_exceeded', 'This organisation has no free seat.', { details: max === null ? { limit: 'members' } : { limit: 'members', max } })
+
+function isUniqueViolation(err: unknown): boolean {
+  return sqlState(err) === '23505'
+}
+
+async function lock(tx: Tx, key: string): Promise<void> {
+  await tx.named('orgs.lock')`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`
+}
+
+export class OrgStore {
+  readonly audit: AuditWriter
+
+  constructor(
+    private readonly db: Db,
+    private readonly now: () => number,
+    private readonly limits: { maxOrgsPerUser: number; defaultMaxMembers: number },
+  ) {
+    this.audit = createAuditWriter(db)
+  }
+
+  private clock(): Date {
+    return new Date(this.now())
+  }
+
+  private record(tx: OrgTx, actor: Actor, action: string, target: { type: string; id: string }, details: Record<string, unknown> = {}): Promise<string> {
+    return this.audit.record(
+      {
+        actorType: 'user',
+        actorId: actor.userId,
+        action,
+        targetType: target.type,
+        targetId: target.id,
+        outcome: 'success',
+        requestId: actor.requestId,
+        ip: actor.ip,
+        userAgent: actor.userAgent,
+        details,
+      },
+      tx,
+    )
+  }
+
+  // ---- organisations ----
+
+  /** Deletes a reservation of `slug` released more than 30 days ago (by any organisation), so it can be taken. */
+  private async reclaimSlug(slug: string): Promise<void> {
+    const cutoff = reservationCutoff(this.now())
+    await this.db.system('retention.sweep', (tx) => tx.sql`delete from org_slugs where slug = ${slug} and released_at is not null and released_at <= ${cutoff}`, {
+      name: 'orgs.slug_reclaim',
+    })
+  }
+
+  /** A new organisation with the caller as its owner (`org.created`). */
+  async createOrg(actor: Actor, input: { name: string; slug: string }): Promise<OrgRow> {
+    await this.reclaimSlug(input.slug)
+    const id = Bun.randomUUIDv7()
+    try {
+      return await this.db.withOrg(
+        id,
+        async (tx) => {
+          // One person's creations one at a time, so the quota holds under parallel requests.
+          await lock(tx, `orgs.create:${actor.userId}`)
+          const counted = await tx.named('orgs.count_created')<{ n: number }>`
+            select count(*)::int as n from memberships m join organizations o on o.id = m.org_id
+            where m.user_id = ${actor.userId} and o.created_by = ${actor.userId} and o.deleted_at is null`
+          const max = this.limits.maxOrgsPerUser
+          if ((counted[0]?.n ?? 0) >= max) {
+            throw new ApiError('quota_exceeded', 'You have created as many organisations as allowed.', { details: { limit: 'orgs_per_user', max } })
+          }
+          const rows = await tx.named('orgs.insert')<{ created_at: Date }>`
+            insert into organizations (id, slug, name, created_by) values (${id}, ${input.slug}, ${input.name}, ${actor.userId}) returning created_at`
+          const slug = await tx.named('orgs.slug_insert')`insert into org_slugs (slug, org_id) values (${input.slug}, ${id}) on conflict (slug) do nothing returning slug`
+          if (slug.length === 0) throw slugTaken()
+          await tx.named('orgs.member_insert')`insert into memberships (org_id, user_id, role) values (${id}, ${actor.userId}, 'owner')`
+          await this.record(tx, actor, 'org.created', { type: 'organization', id }, { slug: input.slug })
+          return { id, slug: input.slug, name: input.name, createdAt: rows[0]?.created_at as Date }
+        },
+        { userId: actor.userId, name: 'orgs.create' },
+      )
+    } catch (err) {
+      if (isUniqueViolation(err)) throw slugTaken()
+      throw err
+    }
+  }
+
+  /** The person's organisations with their role, by name. */
+  async listForUser(userId: string): Promise<MembershipRow[]> {
+    const rows = await this.db.withUser(
+      userId,
+      (tx) => tx.named('orgs.list')<{ id: string; slug: string; name: string; role: OrgRole; created_at: Date }>`
+        select o.id, o.slug, o.name, m.role, o.created_at
+        from memberships m join organizations o on o.id = m.org_id
+        where m.user_id = ${userId} and o.deleted_at is null
+        order by o.name, o.id
+        limit ${MAX_LISTED_ORGS}`,
+      { name: 'orgs.list' },
+    )
+    return rows.map((r) => ({ orgId: r.id, slug: r.slug, name: r.name, role: r.role, createdAt: r.created_at }))
+  }
+
+  /** `/me`: the person's organisations and the organisation their session chose (null when they left it). */
+  async meOrganisations(userId: string, sessionId: string): Promise<{ memberships: MembershipRow[]; currentOrgId: string | null }> {
+    return this.db.withUser(
+      userId,
+      async (tx) => {
+        const rows = await tx.named('orgs.me_memberships')<{ id: string; slug: string; name: string; role: OrgRole; created_at: Date }>`
+          select o.id, o.slug, o.name, m.role, o.created_at
+          from memberships m join organizations o on o.id = m.org_id
+          where m.user_id = ${userId} and o.deleted_at is null
+          order by o.name, o.id
+          limit ${MAX_LISTED_ORGS}`
+        const session = await tx.named('orgs.me_current')<{ current_org_id: string | null }>`select current_org_id from user_sessions where id = ${sessionId}`
+        const memberships = rows.map((r) => ({ orgId: r.id, slug: r.slug, name: r.name, role: r.role, createdAt: r.created_at }))
+        const current = session[0]?.current_org_id ?? null
+        return { memberships, currentOrgId: current && memberships.some((m) => m.orgId === current) ? current : null }
+      },
+      { name: 'orgs.me' },
+    )
+  }
+
+  /** `PUT /api/v1/me/current-org`: 404 unless the person is a member of the organisation (nothing changes then). */
+  async setCurrentOrg(userId: string, sessionId: string, orgId: string): Promise<void> {
+    await this.db.withUser(
+      userId,
+      async (tx) => {
+        const member = await tx.named('orgs.current_member')`
+          select 1 from memberships m join organizations o on o.id = m.org_id
+          where m.user_id = ${userId} and m.org_id = ${orgId} and o.deleted_at is null`
+        if (member.length === 0) throw new ApiError('not_found')
+        await tx.named('orgs.current_set')`update user_sessions set current_org_id = ${orgId} where id = ${sessionId} and user_id = ${userId}`
+      },
+      { name: 'orgs.current_org' },
+    )
+  }
+
+  async getOrg(tx: OrgTx): Promise<OrgRow & { memberCount: number }> {
+    const rows = await tx.named('orgs.get')<{ id: string; slug: string; name: string; created_at: Date; member_count: number }>`
+      select o.id, o.slug, o.name, o.created_at, (select count(*) from memberships m where m.org_id = o.id)::int as member_count
+      from organizations o where o.id = ${tx.orgId} and o.deleted_at is null`
+    const r = rows[0]
+    if (!r) throw new ApiError('not_found')
+    return { id: r.id, slug: r.slug, name: r.name, createdAt: r.created_at, memberCount: r.member_count }
+  }
+
+  /** Rename and/or change the slug (`org.updated` with the changed fields); the old slug stays reserved 30 days. */
+  async updateOrg(tx: OrgTx, actor: Actor, input: { name?: string; slug?: string }): Promise<OrgRow> {
+    const rows = await tx.named('orgs.lock_row')<{ id: string; slug: string; name: string; created_at: Date }>`
+      select id, slug, name, created_at from organizations where id = ${tx.orgId} and deleted_at is null for update`
+    const current = rows[0]
+    if (!current) throw new ApiError('not_found')
+    const fields: string[] = []
+    const details: Record<string, unknown> = {}
+    const name = input.name !== undefined && input.name !== current.name ? input.name : current.name
+    if (name !== current.name) fields.push('name')
+    const slug = input.slug !== undefined && input.slug !== current.slug ? input.slug : current.slug
+    if (slug !== current.slug) {
+      const now = this.clock()
+      const own = await tx.named('orgs.slug_own')<{ released_at: Date | null }>`select released_at from org_slugs where slug = ${slug} and org_id = ${tx.orgId}`
+      if (own.length > 0) {
+        // Taking back a slug this organisation gave up earlier.
+        await tx.named('orgs.slug_retake')`update org_slugs set released_at = null where slug = ${slug} and org_id = ${tx.orgId}`
+      } else {
+        await this.reclaimSlug(slug)
+        const inserted = await tx.named('orgs.slug_insert')`insert into org_slugs (slug, org_id) values (${slug}, ${tx.orgId}) on conflict (slug) do nothing returning slug`
+        if (inserted.length === 0) throw slugTaken()
+      }
+      await tx.named('orgs.slug_release')`update org_slugs set released_at = ${now} where slug = ${current.slug} and org_id = ${tx.orgId}`
+      fields.push('slug')
+      details.slug = { from: current.slug, to: slug }
+    }
+    if (fields.length === 0) return { id: current.id, slug: current.slug, name: current.name, createdAt: current.created_at }
+    try {
+      await tx.named('orgs.update')`update organizations set name = ${name}, slug = ${slug} where id = ${tx.orgId}`
+    } catch (err) {
+      if (isUniqueViolation(err)) throw slugTaken()
+      throw err
+    }
+    await this.record(tx, actor, 'org.updated', { type: 'organization', id: tx.orgId }, { fields, ...details })
+    return { id: current.id, slug, name, createdAt: current.created_at }
+  }
+
+  async egressHosts(tx: OrgTx): Promise<string[]> {
+    const rows = await tx.named('orgs.egress_get')<{ hosts: unknown }>`
+      select settings->'egress'->'allowedHosts' as hosts from organizations where id = ${tx.orgId} and deleted_at is null`
+    if (rows.length === 0) throw new ApiError('not_found')
+    const hosts = rows[0]?.hosts
+    return Array.isArray(hosts) ? hosts.filter((h): h is string => typeof h === 'string') : []
+  }
+
+  /** Replace the egress allow list (duplicates removed, first order kept); `org.egress_changed` with what changed. */
+  async setEgressHosts(tx: OrgTx, actor: Actor, hosts: readonly string[]): Promise<string[]> {
+    const rows = await tx.named('orgs.egress_lock')<{ hosts: unknown }>`
+      select settings->'egress'->'allowedHosts' as hosts from organizations where id = ${tx.orgId} and deleted_at is null for update`
+    if (rows.length === 0) throw new ApiError('not_found')
+    const before = Array.isArray(rows[0]?.hosts) ? (rows[0]?.hosts as string[]) : []
+    const next = [...new Set(hosts)]
+    const added = next.filter((h) => !before.includes(h))
+    const removed = before.filter((h) => !next.includes(h))
+    const egress = { allowedHosts: next }
+    await tx.named('orgs.egress_set')`update organizations set settings = jsonb_set(settings, '{egress}', ${egress}::jsonb, true) where id = ${tx.orgId}`
+    if (added.length > 0 || removed.length > 0) {
+      await this.record(tx, actor, 'org.egress_changed', { type: 'organization', id: tx.orgId }, { added, removed, count: next.length })
+    }
+    return next
+  }
+
+  /**
+   * Soft delete (`org.deleted`), after the handler's checks (the slug was confirmed, the sign-in is recent): sets
+   * `deleted_at`, revokes the open invitations, and enqueues `org.on_deleted` in the same transaction, so the hooks
+   * run once the deletion has committed.
+   */
+  async markDeleted(tx: OrgTx, actor: Actor): Promise<Date> {
+    const now = this.clock()
+    const rows = await tx.named('orgs.delete')`update organizations set deleted_at = ${now} where id = ${tx.orgId} and deleted_at is null returning id`
+    if (rows.length === 0) throw new ApiError('not_found')
+    const revoked = await tx.named('orgs.delete_invitations')`
+      update invitations set revoked_at = ${now} where org_id = ${tx.orgId} and accepted_at is null and revoked_at is null returning id`
+    await createJobQueue(this.db).enqueue({ kind: ORG_ON_DELETED, payload: { org_id: tx.orgId }, dedupeKey: `${ORG_ON_DELETED}:${tx.orgId}` }, tx)
+    await this.record(tx, actor, 'org.deleted', { type: 'organization', id: tx.orgId }, { invitations_revoked: revoked.length })
+    return now
+  }
+
+  /** 400 `confirm_mismatch` unless `confirmSlug` is the organisation's slug (checked before anything changes). */
+  async confirmSlug(tx: OrgTx, confirmSlug: string): Promise<void> {
+    const rows = await tx.named('orgs.slug_of')<{ slug: string }>`select slug from organizations where id = ${tx.orgId} and deleted_at is null for update`
+    if (!rows[0]) throw new ApiError('not_found')
+    if (confirmSlug !== rows[0].slug) throw new ApiError('confirm_mismatch', "The slug you typed is not this organisation's slug.")
+  }
+
+  // ---- members ----
+
+  /** Locks the owner rows of the organisation (the last-owner rule): a second change of an owner waits here. */
+  private async lockOwners(tx: OrgTx): Promise<string[]> {
+    const owners = await tx.named('orgs.owners_lock')<{ user_id: string }>`
+      select user_id from memberships where org_id = ${tx.orgId} and role = 'owner' order by user_id for update`
+    return owners.map((o) => o.user_id)
+  }
+
+  private async memberForUpdate(tx: OrgTx, userId: string): Promise<{ role: OrgRole } | null> {
+    const rows = await tx.named('orgs.member_lock')<{ role: OrgRole }>`select role from memberships where org_id = ${tx.orgId} and user_id = ${userId} for update`
+    return rows[0] ?? null
+  }
+
+  async member(tx: OrgTx, userId: string): Promise<MemberRow | null> {
+    const rows = await tx.named('orgs.member_get')<{ user_id: string; role: OrgRole; created_at: Date; display_name: string | null; primary_email: string | null }>`
+      select m.user_id, m.role, m.created_at, u.display_name, u.primary_email
+      from memberships m join users u on u.id = m.user_id
+      where m.org_id = ${tx.orgId} and m.user_id = ${userId}`
+    const r = rows[0]
+    return r ? { userId: r.user_id, role: r.role, joinedAt: r.created_at, displayName: r.display_name, email: r.primary_email } : null
+  }
+
+  /** One page of members by (joinedAt, userId). */
+  async listMembers(tx: OrgTx, page: { limit: number; cursor: Cursor | null }): Promise<{ items: MemberRow[]; nextCursor: string | null }> {
+    const after = page.cursor
+    const rows = await tx.named('orgs.members_list')<{ user_id: string; role: OrgRole; created_at: Date; us: string; display_name: string | null; primary_email: string | null }>`
+      select m.user_id, m.role, m.created_at, (extract(epoch from m.created_at) * 1000000)::bigint::text as us, u.display_name, u.primary_email
+      from memberships m join users u on u.id = m.user_id
+      where m.org_id = ${tx.orgId}
+        and (${after?.us ?? null}::bigint is null
+             or (m.created_at, m.user_id) > (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
+      order by m.created_at, m.user_id
+      limit ${page.limit + 1}`
+    const more = rows.length > page.limit
+    const items = rows.slice(0, page.limit)
+    const last = items[items.length - 1]
+    return {
+      items: items.map((r) => ({ userId: r.user_id, role: r.role, joinedAt: r.created_at, displayName: r.display_name, email: r.primary_email })),
+      nextCursor: more && last ? encodeCursor(last.us, last.user_id) : null,
+    }
+  }
+
+  /**
+   * Change a member's role (`member.role_changed`). `callerRole` is the role `authorize()` allowed the request with.
+   * Admins cannot change an owner or make one (403); the last owner keeps the role (409 `last_owner`). The owner
+   * rows are locked first, so two owners demoting each other at once end with one owner (the second waits, then
+   * answers 409).
+   */
+  async updateRole(tx: OrgTx, actor: Actor, callerRole: OrgRole, targetId: string, role: OrgRole): Promise<void> {
+    const owners = await this.lockOwners(tx)
+    const target = await this.memberForUpdate(tx, targetId)
+    if (!target) throw new ApiError('not_found')
+    if (callerRole !== 'owner' && (target.role === 'owner' || role === 'owner')) {
+      throw new AuthzRefusal('member.role.update', 'owner_protected', 'forbidden', { message: 'Only an owner can change an owner or make one.', target: { user_id: targetId } })
+    }
+    if (target.role === role) return
+    if (target.role === 'owner' && owners.length <= 1) throw lastOwner()
+    await tx.named('orgs.member_role')`update memberships set role = ${role} where org_id = ${tx.orgId} and user_id = ${targetId}`
+    await this.record(tx, actor, 'member.role_changed', { type: 'user', id: targetId }, { from: target.role, to: role })
+  }
+
+  /**
+   * Remove a member (`member.removed`), or leave when the target is the caller (`member.left`; authorize() allowed
+   * `member.leave` or `member.remove` accordingly). Admins cannot remove an owner (403); the last owner cannot go
+   * (409 `last_owner`).
+   */
+  async removeMember(tx: OrgTx, actor: Actor, callerRole: OrgRole, targetId: string): Promise<'left' | 'removed'> {
+    const owners = await this.lockOwners(tx)
+    const self = targetId === actor.userId
+    const target = await this.memberForUpdate(tx, targetId)
+    if (!target) throw new ApiError('not_found')
+    if (!self && callerRole !== 'owner' && target.role === 'owner') {
+      throw new AuthzRefusal('member.remove', 'owner_protected', 'forbidden', { message: 'Only an owner can remove an owner.', target: { user_id: targetId } })
+    }
+    if (target.role === 'owner' && owners.length <= 1) throw lastOwner()
+    await tx.named('orgs.member_delete')`delete from memberships where org_id = ${tx.orgId} and user_id = ${targetId}`
+    await this.record(tx, actor, self ? 'member.left' : 'member.removed', { type: 'user', id: targetId }, { role: target.role })
+    return self ? 'left' : 'removed'
+  }
+
+  /** Make `toUserId` (a member) the owner; the caller (an owner) becomes an admin (`org.transferred`). */
+  async transfer(tx: OrgTx, actor: Actor, toUserId: string): Promise<void> {
+    await this.lockOwners(tx)
+    const target = await this.memberForUpdate(tx, toUserId)
+    if (!target) throw new ApiError('not_found')
+    if (toUserId === actor.userId) throw new ApiError('conflict', 'You already own this organisation.', { details: { reason: 'already_owner' } })
+    // The caller's own row, locked: a transfer racing a change of the caller's role runs after it.
+    const caller = await this.memberForUpdate(tx, actor.userId)
+    if (caller?.role !== 'owner') throw new AuthzRefusal('org.transfer', 'role', 'forbidden')
+    await tx.named('orgs.transfer_to')`update memberships set role = 'owner' where org_id = ${tx.orgId} and user_id = ${toUserId}`
+    await tx.named('orgs.transfer_from')`update memberships set role = 'admin' where org_id = ${tx.orgId} and user_id = ${actor.userId}`
+    await this.record(tx, actor, 'org.transferred', { type: 'user', id: toUserId }, { from_user_id: actor.userId, previous_role: target.role })
+  }
+
+  // ---- invitations ----
+
+  private async checkSeats(tx: OrgTx, exclude: { invitationId?: string; email?: string }): Promise<void> {
+    const ok = await seatsAvailable(
+      { tx, orgId: tx.orgId, now: this.clock(), ...(exclude.invitationId ? { excludeInvitationId: exclude.invitationId } : {}), ...(exclude.email ? { excludeEmail: exclude.email } : {}) },
+      this.limits.defaultMaxMembers,
+    )
+    if (!ok) throw membersFull(this.limits.defaultMaxMembers)
+  }
+
+  /**
+   * A new invitation (`invitation.created`, the email as its SHA-256). It replaces an open invitation for the same
+   * address; a person who is already a member gives 409 `already_member`; a full organisation 402.
+   */
+  async createInvitation(tx: OrgTx, actor: Actor, input: { email: string; role: InvitableRole }): Promise<{ invitation: InvitationRow; token: string }> {
+    // Seats are counted one change at a time per organisation.
+    await lock(tx, `orgs.seats:${tx.orgId}`)
+    const member = await tx.named('orgs.invite_member_check')`
+      select 1 from memberships m join users u on u.id = m.user_id
+      where m.org_id = ${tx.orgId} and u.primary_email = ${input.email}::citext and u.deleted_at is null`
+    if (member.length > 0) throw new ApiError('conflict', 'This person is already a member.', { details: { reason: 'already_member' } })
+    await this.checkSeats(tx, { email: input.email })
+    const now = this.clock()
+    const replaced = await tx.named('orgs.invite_replace')<{ id: string }>`
+      update invitations set revoked_at = ${now}
+      where org_id = ${tx.orgId} and email = ${input.email}::citext and accepted_at is null and revoked_at is null returning id`
+    const { token, hash } = newInvitationToken()
+    const id = Bun.randomUUIDv7()
+    const expiresAt = new Date(now.getTime() + INVITATION_TTL_MS)
+    const rows = await tx.named('orgs.invite_insert')<{ created_at: Date }>`
+      insert into invitations (id, org_id, email, role, token_hash, invited_by, created_at, expires_at)
+      values (${id}, ${tx.orgId}, ${input.email}, ${input.role}, ${Buffer.from(hash)}, ${actor.userId}, ${now}, ${expiresAt}) returning created_at`
+    await this.record(tx, actor, 'invitation.created', { type: 'invitation', id }, {
+      email_sha256: emailHash(input.email),
+      role: input.role,
+      ...(replaced[0] ? { replaced_invitation_id: replaced[0].id } : {}),
+    })
+    return { invitation: { id, email: input.email, role: input.role, invitedBy: actor.userId, createdAt: rows[0]?.created_at ?? now, expiresAt }, token }
+  }
+
+  /** One page of open invitations (expired ones included, flagged), by (createdAt, id). */
+  async listInvitations(tx: OrgTx, page: { limit: number; cursor: Cursor | null }): Promise<{ items: InvitationRow[]; nextCursor: string | null }> {
+    const after = page.cursor
+    const rows = await tx.named('orgs.invitations_list')<{ id: string; email: string; role: InvitableRole; invited_by: string; created_at: Date; expires_at: Date; us: string }>`
+      select id, email::text as email, role, invited_by, created_at, expires_at, (extract(epoch from created_at) * 1000000)::bigint::text as us
+      from invitations
+      where org_id = ${tx.orgId} and accepted_at is null and revoked_at is null
+        and (${after?.us ?? null}::bigint is null
+             or (created_at, id) > (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
+      order by created_at, id
+      limit ${page.limit + 1}`
+    const more = rows.length > page.limit
+    const items = rows.slice(0, page.limit)
+    const last = items[items.length - 1]
+    return {
+      items: items.map((r) => ({ id: r.id, email: r.email, role: r.role, invitedBy: r.invited_by, createdAt: r.created_at, expiresAt: r.expires_at })),
+      nextCursor: more && last ? encodeCursor(last.us, last.id) : null,
+    }
+  }
+
+  /** Revoke an open invitation (`invitation.revoked`); 404 for one that is closed or not this organisation's. */
+  async revokeInvitation(tx: OrgTx, actor: Actor, invitationId: string): Promise<void> {
+    const now = this.clock()
+    const rows = await tx.named('orgs.invite_revoke')`
+      update invitations set revoked_at = ${now} where org_id = ${tx.orgId} and id = ${invitationId} and accepted_at is null and revoked_at is null returning id`
+    if (rows.length === 0) throw new ApiError('not_found')
+    await this.record(tx, actor, 'invitation.revoked', { type: 'invitation', id: invitationId })
+  }
+
+  /** A new token and 7 more days for an open invitation (`invitation.resent`); the old token stops working. */
+  async resendInvitation(tx: OrgTx, actor: Actor, invitationId: string): Promise<{ invitation: InvitationRow; token: string }> {
+    await lock(tx, `orgs.seats:${tx.orgId}`)
+    const rows = await tx.named('orgs.invite_lock')<{ id: string; email: string; role: InvitableRole; invited_by: string; created_at: Date; expires_at: Date }>`
+      select id, email::text as email, role, invited_by, created_at, expires_at from invitations
+      where org_id = ${tx.orgId} and id = ${invitationId} and accepted_at is null and revoked_at is null for update`
+    const current = rows[0]
+    if (!current) throw new ApiError('not_found')
+    const now = this.clock()
+    // An expired invitation holds no seat; making it open again needs one.
+    if (current.expires_at.getTime() <= now.getTime()) await this.checkSeats(tx, { invitationId })
+    const { token, hash } = newInvitationToken()
+    const expiresAt = new Date(now.getTime() + INVITATION_TTL_MS)
+    await tx.named('orgs.invite_resend')`update invitations set token_hash = ${Buffer.from(hash)}, expires_at = ${expiresAt} where id = ${invitationId} and org_id = ${tx.orgId}`
+    await this.record(tx, actor, 'invitation.resent', { type: 'invitation', id: invitationId })
+    return {
+      invitation: { id: current.id, email: current.email, role: current.role, invitedBy: current.invited_by, createdAt: current.created_at, expiresAt },
+      token,
+    }
+  }
+
+  /** Finds an open invitation by its token hash (system task `invitations.lookup`); null when it is not open. */
+  async findOpenInvitation(hash: Uint8Array): Promise<{
+    id: string
+    orgId: string
+    email: string
+    role: InvitableRole
+    expiresAt: Date
+    orgName: string
+    inviterName: string | null
+  } | null> {
+    const rows = await this.db.system(
+      'invitations.lookup',
+      (tx) => tx.named('orgs.invite_by_token')<{
+        id: string
+        org_id: string
+        email: string
+        role: InvitableRole
+        expires_at: Date
+        accepted_at: Date | null
+        revoked_at: Date | null
+        org_name: string
+        deleted_at: Date | null
+        inviter_name: string | null
+      }>`
+        select i.id, i.org_id, i.email::text as email, i.role, i.expires_at, i.accepted_at, i.revoked_at, o.name as org_name, o.deleted_at, u.display_name as inviter_name
+        from invitations i join organizations o on o.id = i.org_id left join users u on u.id = i.invited_by
+        where i.token_hash = ${Buffer.from(hash)}`,
+      { name: 'invitations.lookup' },
+    )
+    const r = rows[0]
+    if (!r || r.accepted_at || r.revoked_at || r.deleted_at || r.expires_at.getTime() <= this.now()) return null
+    return { id: r.id, orgId: r.org_id, email: r.email, role: r.role, expiresAt: r.expires_at, orgName: r.org_name, inviterName: r.inviter_name }
+  }
+
+  /** The signed-in person's email and whether it is verified (their own row). */
+  async ownEmail(userId: string): Promise<{ email: string | null; verified: boolean }> {
+    const rows = await this.db.withUser(userId, (tx) => tx.named('orgs.own_email')<{ primary_email: string | null; email_verified: boolean }>`
+      select primary_email::text as primary_email, email_verified from users where id = ${userId} and deleted_at is null`, { name: 'orgs.own_email' })
+    return { email: rows[0]?.primary_email ?? null, verified: rows[0]?.email_verified ?? false }
+  }
+
+  /**
+   * Accept an invitation (`invitation.accepted`): the invitation row is locked, so two accepts at once make one
+   * membership and the other answers 404. The signed-in person's verified email must be the invited one.
+   */
+  async acceptInvitation(actor: Actor & { sessionId: string }, invitation: { id: string; orgId: string }): Promise<{ orgId: string; role: InvitableRole }> {
+    return this.db.withOrg(
+      invitation.orgId,
+      async (tx) => {
+        await lock(tx, `orgs.seats:${tx.orgId}`)
+        const rows = await tx.named('orgs.accept_lock')<{ email: string; role: InvitableRole; invited_by: string; expires_at: Date; accepted_at: Date | null; revoked_at: Date | null }>`
+          select email::text as email, role, invited_by, expires_at, accepted_at, revoked_at from invitations where org_id = ${tx.orgId} and id = ${invitation.id} for update`
+        const inv = rows[0]
+        const now = this.clock()
+        if (!inv || inv.accepted_at || inv.revoked_at || inv.expires_at.getTime() <= now.getTime()) throw new ApiError('not_found')
+        const org = await tx.named('orgs.accept_org')`select 1 from organizations where id = ${tx.orgId} and deleted_at is null`
+        if (org.length === 0) throw new ApiError('not_found')
+        const me = await tx.named('orgs.accept_me')<{ primary_email: string | null; email_verified: boolean }>`
+          select primary_email::text as primary_email, email_verified from users where id = ${actor.userId} and deleted_at is null`
+        const target = { org_id: tx.orgId, invitation_id: invitation.id }
+        if (!me[0]?.email_verified || !me[0].primary_email) {
+          throw new AuthzRefusal('invitation.accept', 'email_unverified', 'forbidden', {
+            message: 'Verify your email address to accept this invitation.',
+            details: { reason: 'email_unverified' },
+            target,
+          })
+        }
+        if (me[0].primary_email.toLowerCase() !== inv.email.toLowerCase()) {
+          throw new AuthzRefusal('invitation.accept', 'email_mismatch', 'forbidden', {
+            message: 'This invitation is for another email address.',
+            details: { reason: 'email_mismatch', invitedEmail: maskEmail(inv.email) },
+            target,
+          })
+        }
+        const member = await tx.named('orgs.accept_member')`select 1 from memberships where org_id = ${tx.orgId} and user_id = ${actor.userId}`
+        if (member.length > 0) throw new ApiError('conflict', 'You are already a member of this organisation.', { details: { reason: 'already_member' } })
+        await this.checkSeats(tx, { invitationId: invitation.id })
+        await tx.named('orgs.accept_insert')`insert into memberships (org_id, user_id, role, invited_by) values (${tx.orgId}, ${actor.userId}, ${inv.role}, ${inv.invited_by})`
+        await tx.named('orgs.accept_close')`update invitations set accepted_at = ${now}, accepted_by = ${actor.userId} where id = ${invitation.id} and org_id = ${tx.orgId}`
+        await tx.named('orgs.accept_current')`update user_sessions set current_org_id = ${tx.orgId} where id = ${actor.sessionId} and user_id = ${actor.userId}`
+        await this.record(tx, actor, 'invitation.accepted', { type: 'invitation', id: invitation.id }, { role: inv.role })
+        return { orgId: tx.orgId, role: inv.role }
+      },
+      { userId: actor.userId, name: 'invitations.accept' },
+    )
+  }
+}
+
+/** `invitations.cleanup`: deletes invitations accepted, revoked or expired more than 30 days ago (every organisation). */
+export async function cleanupInvitations(db: Db, nowMs: number): Promise<number> {
+  const cutoff = new Date(nowMs - CLOSED_INVITATION_RETENTION_DAYS * 86_400_000)
+  const rows = await db.system(
+    'retention.sweep',
+    (tx) => tx.named('invitations.cleanup')`
+      delete from invitations where coalesce(accepted_at, revoked_at, expires_at) <= ${cutoff} or expires_at <= ${cutoff} returning id`,
+    { name: 'invitations.cleanup' },
+  )
+  return rows.length
+}
+
+/** `org_slugs.cleanup`: deletes slug reservations whose 30 days have ended (every organisation). */
+export async function cleanupSlugReservations(db: Db, nowMs: number): Promise<number> {
+  const cutoff = reservationCutoff(nowMs)
+  const rows = await db.system('retention.sweep', (tx) => tx.named('org_slugs.cleanup')`delete from org_slugs where released_at is not null and released_at <= ${cutoff} returning slug`, {
+    name: 'org_slugs.cleanup',
+  })
+  return rows.length
+}

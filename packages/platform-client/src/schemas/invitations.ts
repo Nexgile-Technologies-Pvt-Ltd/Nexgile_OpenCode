@@ -1,0 +1,119 @@
+/**
+ * Invitations (PLT-04). An owner or admin invites an email address with a role; the answer holds `acceptUrl`
+ * (`<PLATFORM_PUBLIC_URL>/invite#token=<token>`, the token after `#` so it never reaches a server log or a Referer).
+ * The invited person signs in with that verified email, looks the invitation up and accepts it. Emails go out with
+ * PLT-12; until then the inviter copies the link.
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Email, Id, Page, PageQuery, Timestamp } from './common.ts'
+import { InvitableRoleSchema } from './roles.ts'
+
+/** 32 random bytes, base64url without padding. */
+export const InvitationToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'is not an invitation token')
+
+export const Invitation = z.strictObject({
+  id: Id,
+  email: z.string().max(320),
+  role: InvitableRoleSchema,
+  invitedBy: Id,
+  createdAt: Timestamp,
+  expiresAt: Timestamp,
+  /** Past `expiresAt`: it can no longer be accepted (resend makes a new link). */
+  expired: z.boolean(),
+})
+
+export const InvitationParams = z.strictObject({ orgId: Id, invitationId: Id })
+
+export const CreateInvitationBody = z.strictObject({ email: Email, role: InvitableRoleSchema })
+
+export const InvitationWithLink = z.strictObject({
+  invitation: Invitation,
+  /** Give it to the invited person; it is shown once (only the token's hash is stored). */
+  acceptUrl: z.string().max(2600),
+})
+
+export const InvitationsPage = Page(Invitation)
+
+export const TokenBody = z.strictObject({ token: InvitationToken })
+
+export const InvitationLookupResponse = z.strictObject({
+  orgName: z.string().max(80),
+  inviterName: z.string().max(200).nullable(),
+  role: InvitableRoleSchema,
+  expiresAt: Timestamp,
+  /** The signed-in person's verified email is the invited one. */
+  emailMatches: z.boolean(),
+})
+
+export const AcceptInvitationResponse = z.strictObject({
+  orgId: Id,
+  role: InvitableRoleSchema,
+})
+
+export type InvitationSummary = z.infer<typeof Invitation>
+
+const TOKEN_IN_ANSWER = 'the answer holds the invitation token, which is never stored'
+
+export const INVITATION_ROUTES = {
+  'orgs.invitations.create': defineRoute({
+    id: 'orgs.invitations.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/invitations',
+    params: z.strictObject({ orgId: Id }),
+    body: CreateInvitationBody,
+    response: InvitationWithLink,
+    status: 201,
+    auth: 'session',
+    scope: 'org',
+    idempotency: { refuse: TOKEN_IN_ANSWER },
+  }),
+  'orgs.invitations.list': defineRoute({
+    id: 'orgs.invitations.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/invitations',
+    params: z.strictObject({ orgId: Id }),
+    query: PageQuery,
+    response: InvitationsPage,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.invitations.revoke': defineRoute({
+    id: 'orgs.invitations.revoke',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/invitations/:invitationId',
+    params: InvitationParams,
+    response: z.undefined(),
+    status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.invitations.resend': defineRoute({
+    id: 'orgs.invitations.resend',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/invitations/:invitationId/resend',
+    params: InvitationParams,
+    response: InvitationWithLink,
+    auth: 'session',
+    scope: 'org',
+    idempotency: { refuse: TOKEN_IN_ANSWER },
+  }),
+  'invitations.lookup': defineRoute({
+    id: 'invitations.lookup',
+    method: 'POST',
+    path: '/api/v1/invitations/lookup',
+    body: TokenBody,
+    response: InvitationLookupResponse,
+    auth: 'session',
+    scope: 'user',
+  }),
+  'invitations.accept': defineRoute({
+    id: 'invitations.accept',
+    method: 'POST',
+    path: '/api/v1/invitations/accept',
+    body: TokenBody,
+    response: AcceptInvitationResponse,
+    auth: 'session',
+    scope: 'user',
+  }),
+} as const

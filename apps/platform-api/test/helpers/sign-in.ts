@@ -117,6 +117,8 @@ export interface MeBody {
   user: { id: string; email: string | null; emailVerified: boolean; displayName: string | null }
   csrfToken: string
   session: { id: string; createdAt: string; expiresAt: string }
+  memberships: Array<{ orgId: string; slug: string; name: string; role: string }>
+  currentOrgId: string | null
   error?: { code: string }
 }
 

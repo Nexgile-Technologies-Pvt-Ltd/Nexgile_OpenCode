@@ -161,10 +161,10 @@ describe('each rule fires and names the route', () => {
 
   test('a route that is not org and takes an orgId field, unless exempted', () => {
     const body = z.strictObject({ orgId: Id })
-    const t = table(route({ id: 'me.currentOrg.set', method: 'PUT', path: '/api/v1/me/current-org', body }))
-    expect(problems(t)).toEqual(['me.currentOrg.set [org_id_field]'])
-    expect(routeRuleProblems(t, { orgIdField: { 'me.currentOrg.set': 'chooses the current organisation' } })).toEqual([])
-    expect(routeRuleProblems(t, { orgIdField: { 'me.currentOrg.set': '  ' } }).map((p) => p.rule)).toEqual(['org_id_field'])
+    const t = table(route({ id: 'me.defaultOrg.set', method: 'PUT', path: '/api/v1/me/default-org', body }))
+    expect(problems(t)).toEqual(['me.defaultOrg.set [org_id_field]'])
+    expect(routeRuleProblems(t, { orgIdField: { 'me.defaultOrg.set': 'chooses an organisation of the signed-in person' } })).toEqual([])
+    expect(routeRuleProblems(t, { orgIdField: { 'me.defaultOrg.set': '  ' } }).map((p) => p.rule)).toEqual(['org_id_field'])
     // Found through optional, pipe and union wrappers, and in the query.
     const wrapped = table(route({ id: 'me.search', path: '/api/v1/me/search', query: z.union([z.strictObject({ q: z.string().max(9) }), z.strictObject({ orgId: Id })]).optional() }))
     expect(problems(wrapped)).toEqual(['me.search [org_id_field]'])

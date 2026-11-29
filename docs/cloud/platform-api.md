@@ -106,6 +106,8 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_SESSION_IDLE_DAYS` | `7` | 1–365; a session not used for this long ends. At most `PLATFORM_SESSION_MAX_DAYS` |
 | `PLATFORM_SESSION_MAX_DAYS` | `30` | 1–365; a session ends this long after sign-in, however often it is used |
 | `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS` | unset (every domain) | Comma-separated domains such as `acme.com`; only a verified email of one of them may sign in (`/sign-in?error=domain_not_allowed`) |
+| `PLATFORM_MAX_ORGS_PER_USER` | `10` | 1–10000; organisations one person may create; the next answers 402 `quota_exceeded` ([organisations-and-roles.md](organisations-and-roles.md)) |
+| `PLATFORM_DEFAULT_MAX_MEMBERS` | `50` | 1–1000000; members plus open invitations per organisation until PLT-11's plans register the seats hook |
 
 Secrets can come from files: `PLATFORM_METRICS_TOKEN_FILE`, `PLATFORM_OPERATOR_TOKEN_FILE`, `DATABASE_URL_FILE`,
 `DATABASE_SYSTEM_URL_FILE` and `PLATFORM_OIDC_CLIENT_SECRET_FILE` hold a path whose
@@ -148,12 +150,16 @@ The service gives each route a handler (`src/handlers.ts`, one module per area):
 
 ```ts
 const handler: HandlerDef<typeof thingsCreate> = {
-  authz: async (ctx, input) => (await isMember(ctx.principal, input.params.orgId) ? 'allow' : 'not_found'),
+  authz: { action: 'workspace.create', orgFrom: 'params.orgId' },   // an organisation route: authorize() decides
   rateLimit: { key: 'user', limit: 30, windowSeconds: 60 },
   audit: 'things.create',
-  handle: async (ctx, input) => ({ id: await createThing(input.params.orgId, input.body.name) }),
+  handle: async (ctx, input) => ({ id: await createThing(orgScope(ctx).tx, input.body.name) }),
 }
 ```
+
+`authz` is `{ action, orgFrom: 'params.orgId', resource?, transaction? }` on every organisation route that is not
+public (see [Organisation routes](#organisation-routes)), a rule function `(ctx, input) => 'allow' | 'deny' |
+'not_found'` on `user` and `none` routes, and `{ public: '<reason>' }` on public routes.
 
 `bindRoutes` checks the whole table at startup and refuses to start, naming the route, when:
 
@@ -161,6 +167,9 @@ const handler: HandlerDef<typeof thingsCreate> = {
 - an id is not `area.action`, a path is malformed, two routes share a method and path, a path parameter has no
   `params` schema, or a `GET` route has a body;
 - a `public` route has no `authz: { public: '<reason>' }`, or a non-public route has `{ public }` instead of a rule;
+- an organisation route has a rule function instead of `{ action, orgFrom: 'params.orgId' }`, names an action that is
+  not in `src/authz/actions.ts`, or is a redirect, stream, SSE or HTML route without `transaction: 'authz-only'`;
+  a `user` or `none` route has `{ action, orgFrom }`;
 - a route has no `rateLimit`, or `{ exempt }` on a route whose id does not start with `health.`;
 - an unsafe route (`POST`, `PUT`, `PATCH`, `DELETE`) has `audit: null` (give an action like `things.create`, or
   `{ none: '<reason>' }` for one that changes nothing);
@@ -183,19 +192,42 @@ the startup log shows every exception.
    `idempotency` on a create route; add the area's routes to `ROUTES` in `src/routes.ts`.
 2. `cd packages/platform-client && bun test`: `routes.test.ts` names any route rule the new route breaks. A real
    exception goes into `test/route-exemptions.ts` with its reason, in the same pull request.
-3. A handler with `authz` (an organisation-scoped route uses PLT-04's `authorize()` once it lands), `rateLimit` and
-   `audit`, added to `src/handlers.ts` (a missing one fails `bun run typecheck:platform`).
+3. A handler with `authz` (an organisation route declares its action: `{ action, orgFrom: 'params.orgId' }`, and a
+   new action follows [Adding an action](organisations-and-roles.md#adding-an-action)), `rateLimit` and `audit`,
+   added to `src/handlers.ts` (a missing one fails `bun run typecheck:platform`).
 4. Error codes from `ERROR_CODES` only; a new code goes into the registry with its status and i18n key, and its
    string into `en.json` under `cloud.errors.*`.
-5. Tests: the happy path, each refusal (401, 403 or 404, 400 `validation_failed`, 429), for an organisation route
-   PLT-04's isolation fixture (another organisation's id answers 404), and a fixture in
-   `test/contract.integration.ts` (the typed client against the real server; routes without one are listed as
-   skipped).
+5. Tests: the happy path, each refusal (401, 403 or 404, 400 `validation_failed`, 429), **an isolation fixture in
+   `test/isolation-fixtures.ts` for every route** ([Tenant isolation](#tenant-isolation-required-for-every-route);
+   the type makes a missing one a compile error), and a fixture in `test/contract.integration.ts` (the typed client
+   against the real server; routes without one are listed as skipped).
 6. `bun run --cwd apps/platform-api test`, `bun run typecheck:platform` and, with PostgreSQL,
    `bun run test:platform`.
 
 The web app then calls it as `client.call('things.create', { params: { orgId }, body: { name } }, { idempotencyKey })`
 with the input and the answer typed from the same schemas.
+
+### Organisation routes
+
+An organisation route (`scope: 'org'`) declares the action it needs, and the binder is its only permission check:
+it opens `Db.withOrg(orgId, { userId })`, runs `authorize()`'s decision (membership read in that transaction, role or
+resource grant, API token scopes), and on allow runs the `Idempotency-Key` step and the handler in the same
+transaction, which commits once. The handler reads its organisation, the caller's role and the transaction with
+`orgScope(ctx)`, and every query of the request goes through `orgScope(ctx).tx`. A caller outside the organisation,
+or an organisation that is deleted, answers 404 `not_found`; a member whose role lacks the action answers 403
+`forbidden`. Both write the audit row `authz.denied` (action, reason) and log `authz_denied`. The matrix, the options
+(`action` from the input, `resource`, `transaction: 'authz-only'`) and resource grant resolvers are in
+[organisations-and-roles.md](organisations-and-roles.md).
+
+### Tenant isolation (required for every route)
+
+`test/tenant-isolation.integration.ts` runs every route of `ROUTES` as members of another organisation (every role),
+with mixed ids (the caller's organisation and another's resource id), signed out, and through the role matrix, and
+checks the status, that no value of the other organisation is in the answer, and that none of its rows changed. Every
+route needs an entry in `test/isolation-fixtures.ts` (a `setup` that makes the resource and returns the request, or
+`{ exempt: '<reason>' }` for a route without organisation data), added in the same commit as the route; the suite
+names any route without one, and the type `Record<RouteId, IsolationFixture>` makes it a compile error.
+[Writing a fixture](organisations-and-roles.md#the-tenant-isolation-suite-and-writing-a-fixture).
 
 ### Idempotency-Key
 
@@ -297,7 +329,8 @@ Then, per route:
     `ctx.signal` is aborted and the answer is 503 `unavailable` with a `request_timeout` line.
 12. **Handler**: the `Idempotency-Key` header is checked (400 on a route that does not support it, a bad key or an
     anonymous caller), params, query and body are parsed (`{"a":` is 400 `bad_request`; schema failures are 400
-    `validation_failed` with `details[].path`), `authz` runs (`deny` 403, `not_found` 404), a stored answer for the
+    `validation_failed` with `details[].path`), `authz` runs (`deny` 403, `not_found` 404; on an organisation route
+    `authorize()` and everything after it up to the answer run in one `withOrg` transaction), a stored answer for the
     key is replayed (or 409, see [Idempotency-Key](#idempotency-key)), `handle` runs, the answer is checked against
     `response` (a mismatch is 500 `internal` and a `response_invalid` line naming the route), redirect targets are
     checked (a local path or an allowed origin; anything else is 500 with `redirect_blocked`), the audit hook
@@ -340,7 +373,7 @@ hold ids, never email addresses, names, bodies or query strings.
 
 Metrics (Prometheus text 0.0.4 on the internal listener): `http_requests_total{route,method,status}`,
 `http_request_duration_seconds{route,method}`, `http_requests_in_flight`, `rate_limit_refusals_total{route}`,
-`idempotency_replays_total{route}`, `idempotency_conflicts_total{route,reason}`, `process_resident_memory_bytes`; the database's `db_query_duration_seconds{name}`, `db_pool_in_use{pool}`,
+`idempotency_replays_total{route}`, `idempotency_conflicts_total{route,reason}`, `authz_decisions_total{action,allowed}`, `process_resident_memory_bytes`; the database's `db_query_duration_seconds{name}`, `db_pool_in_use{pool}`,
 `db_pool_waiting{pool}`, `db_system_access_total{task}`; the worker's `jobs_claimed_total{kind}`,
 `jobs_failed_total{kind}`, `jobs_dead_total{kind}`, `jobs_queue_depth{kind}`. Labels use the route id, query name,
 task or job kind, never the raw path or SQL text, so ids never become series.
@@ -351,7 +384,8 @@ Database and job log events: `db_slow_query` (over 500 ms, name only), `db_pool_
 `idempotency_cleanup`. Idempotency events: `idempotency_replayed` and `idempotency_taken_over` (route id, principal
 kind and `idempotency_hash`, a short SHA-256 of the key; never the key or a body) and `idempotency_failed`. A sudden
 rise of `idempotency_conflicts_total{reason="idempotency_key_reused"}` for one route points to a client that reuses
-keys across different requests.
+keys across different requests. Authorization: `authz_denied` (action, reason, user id, org id, route id), one per
+refusal, with the audit row `authz.denied`.
 The migration task (`migrate.ts up`) logs `migration_applied`, `migration_failed` and the others listed in
 [database.md](database.md#migrations).
 

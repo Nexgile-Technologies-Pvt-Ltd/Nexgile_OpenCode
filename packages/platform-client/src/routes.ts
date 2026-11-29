@@ -4,12 +4,18 @@
  */
 import { AUTH_ROUTES } from './schemas/auth.ts'
 import { HEALTH_ROUTES } from './schemas/health.ts'
+import { INVITATION_ROUTES } from './schemas/invitations.ts'
 import { ME_ROUTES } from './schemas/me.ts'
+import { MEMBER_ROUTES } from './schemas/members.ts'
+import { ORG_ROUTES } from './schemas/orgs.ts'
 
 export const ROUTES = {
   ...HEALTH_ROUTES,
   ...AUTH_ROUTES,
   ...ME_ROUTES,
+  ...ORG_ROUTES,
+  ...MEMBER_ROUTES,
+  ...INVITATION_ROUTES,
 } as const
 
 export type Routes = typeof ROUTES

@@ -1,7 +1,8 @@
 /**
  * Test routes and handlers for the Idempotency-Key tests (unit tests with the memory store, and
  * test/idempotency.integration.ts with PostgreSQL). A test authenticator turns `X-Test-User: <uuid>` into a signed-in
- * person; organisation membership is a set the test changes, checked by the authorization rule (a non-member gets 404).
+ * person; organisation membership is a set the test changes, checked by the world's authorizer (pass it as
+ * `deps.authorizer`; a non-member gets 404).
  */
 import { defineRoute, type RouteTable } from '@nexgile/platform-client'
 import { z } from 'zod'
@@ -9,6 +10,7 @@ import type { HandlerDef } from '../../src/http/bind-routes.ts'
 import type { Principal } from '../../src/http/context.ts'
 import { ApiError } from '../../src/http/errors.ts'
 import type { Authenticator } from '../../src/http/middleware/authenticate.ts'
+import { memoryAuthorizer, type MemoryAuthorizer } from './memory-authorizer.ts'
 
 export const ORG_A = '01934f5e-7a1b-7c3d-8e9f-00000000000a'
 export const ORG_B = '01934f5e-7a1b-7c3d-8e9f-00000000000b'
@@ -95,6 +97,8 @@ export interface ItemsWorld {
   /** The next this many `items.create` calls throw (a 500), then it works again. */
   failNext: { count: number }
   handlers: Record<string, HandlerDef>
+  /** `deps.authorizer` of the app: members of `members` are editors. */
+  authorizer: MemoryAuthorizer
 }
 
 export function itemsWorld(): ItemsWorld {
@@ -102,7 +106,8 @@ export function itemsWorld(): ItemsWorld {
   const created: ItemsWorld['created'] = []
   const failNext = { count: 0 }
   const userOf = (p: Principal) => (p.kind === 'user' ? p.userId : '')
-  const memberRule = async (ctx: { principal: Principal }, input: { params: { orgId: string } }) => (members.has(`${input.params.orgId}:${userOf(ctx.principal)}`) ? 'allow' : 'not_found')
+  const authorizer = memoryAuthorizer((orgId, userId) => (members.has(`${orgId}:${userId}`) ? 'editor' : null))
+  const memberRule = { action: 'org.read', orgFrom: 'params.orgId' } as const
   const rateLimit = { key: 'user', limit: 10_000, windowSeconds: 60 } as const
   const handlers: Record<string, HandlerDef> = {
     'items.create': {
@@ -152,7 +157,7 @@ export function itemsWorld(): ItemsWorld {
       handle: async () => ({ ok: true }),
     } as HandlerDef,
   }
-  return { members, created, failNext, handlers }
+  return { members, created, failNext, handlers, authorizer }
 }
 
 /** A JSON POST as `user` (none: anonymous) with an optional Idempotency-Key. */

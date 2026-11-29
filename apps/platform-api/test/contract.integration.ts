@@ -83,6 +83,110 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     return out ?? 'no content'
   },
   'me.sessions.revokeOthers': async () => (await signedIn('others')).call('me.sessions.revokeOthers', {}),
+  // PLT-04. One owner and one shared organisation (sign-in start allows 20 a minute from one address, and a person
+  // creates at most 10 organisations an hour); deletion and transfer get organisations of their own.
+  'orgs.create': async () => (await shared()).created,
+  'orgs.list': async () => (await owner()).c.call('orgs.list', {}),
+  'orgs.get': async () => {
+    const o = await shared()
+    return o.c.call('orgs.get', { params: { orgId: o.orgId } })
+  },
+  'orgs.update': async () => {
+    const o = await shared()
+    return o.c.call('orgs.update', { params: { orgId: o.orgId }, body: { name: 'Contract renamed' } })
+  },
+  'orgs.egress.get': async () => {
+    const o = await shared()
+    return o.c.call('orgs.egress.get', { params: { orgId: o.orgId } })
+  },
+  'orgs.egress.set': async () => {
+    const o = await shared()
+    return o.c.call('orgs.egress.set', { params: { orgId: o.orgId }, body: { allowedHosts: ['api.example.com', '*.example.org'] } })
+  },
+  'orgs.delete': async () => {
+    const o = await newOrg('delete')
+    return o.c.call('orgs.delete', { params: { orgId: o.orgId }, body: { confirmSlug: o.slug } })
+  },
+  'orgs.transfer': async () => {
+    const o = await newOrg('transfer')
+    const m = await addMember(o, 'admin')
+    return o.c.call('orgs.transfer', { params: { orgId: o.orgId }, body: { toUserId: m.person.userId } })
+  },
+  'orgs.members.list': async () => {
+    const o = await shared()
+    return o.c.call('orgs.members.list', { params: { orgId: o.orgId }, query: { limit: 10 } })
+  },
+  'orgs.members.update': async () => {
+    const o = await shared()
+    const m = await addMember(o, 'viewer')
+    return o.c.call('orgs.members.update', { params: { orgId: o.orgId, userId: m.person.userId }, body: { role: 'editor' } })
+  },
+  'orgs.members.remove': async () => {
+    const o = await shared()
+    const m = await addMember(o, 'viewer')
+    return (await o.c.call('orgs.members.remove', { params: { orgId: o.orgId, userId: m.person.userId } })) ?? 'no content'
+  },
+  'orgs.invitations.create': async () => {
+    const o = await shared()
+    return o.c.call('orgs.invitations.create', { params: { orgId: o.orgId }, body: { email: uniqueAddress('invited'), role: 'editor' } })
+  },
+  'orgs.invitations.list': async () => {
+    const o = await shared()
+    return o.c.call('orgs.invitations.list', { params: { orgId: o.orgId } })
+  },
+  'orgs.invitations.revoke': async () => {
+    const o = await shared()
+    const inv = await o.c.call('orgs.invitations.create', { params: { orgId: o.orgId }, body: { email: uniqueAddress('revoked'), role: 'viewer' } })
+    return (await o.c.call('orgs.invitations.revoke', { params: { orgId: o.orgId, invitationId: inv.invitation.id } })) ?? 'no content'
+  },
+  'orgs.invitations.resend': async () => {
+    const o = await shared()
+    const inv = await o.c.call('orgs.invitations.create', { params: { orgId: o.orgId }, body: { email: uniqueAddress('resent'), role: 'viewer' } })
+    return o.c.call('orgs.invitations.resend', { params: { orgId: o.orgId, invitationId: inv.invitation.id } })
+  },
+  'invitations.lookup': async () => {
+    const o = await shared()
+    const email = uniqueAddress('looker')
+    const inv = await o.c.call('orgs.invitations.create', { params: { orgId: o.orgId }, body: { email, role: 'viewer' } })
+    const invited = clientOf(await signIn(baseUrl, email))
+    return invited.call('invitations.lookup', { body: { token: tokenOf(inv.acceptUrl) } })
+  },
+  'invitations.accept': async () => (await addMember(await shared(), 'editor')).accepted,
+  'me.currentOrg.set': async () => {
+    const o = await shared()
+    return o.c.call('me.currentOrg.set', { body: { orgId: o.orgId } })
+  },
+}
+
+let counter = 0
+const uniqueAddress = (name: string) => `${name}-${++counter}-${Date.now().toString(36)}@acme.test`
+const tokenOf = (acceptUrl: string) => acceptUrl.split('#token=')[1] as string
+
+let ownerOnce: Promise<{ person: SignedIn; c: PlatformClient }> | null = null
+const owner = () =>
+  (ownerOnce ??= (async () => {
+    const person = await signIn(baseUrl, uniqueAddress('owner'))
+    return { person, c: clientOf(person) }
+  })())
+
+/** A new organisation of the owner, created through the client. */
+async function newOrg(name: string) {
+  const { c, person } = await owner()
+  const slug = `contract-${name}-${++counter}-${Date.now().toString(36)}`.slice(0, 40).replace(/-+$/, '')
+  const created = await c.call('orgs.create', { body: { name: `Contract ${name}`, slug } })
+  return { c, person, orgId: created.org.id, slug, created }
+}
+
+let sharedOnce: ReturnType<typeof newOrg> | null = null
+const shared = () => (sharedOnce ??= newOrg('shared'))
+
+/** A member of `o` with `role`, through an invitation the owner makes and the invited person accepts. */
+async function addMember(o: Awaited<ReturnType<typeof newOrg>>, role: 'admin' | 'editor' | 'viewer') {
+  const email = uniqueAddress(role)
+  const inv = await o.c.call('orgs.invitations.create', { params: { orgId: o.orgId }, body: { email, role } })
+  const person = await signIn(baseUrl, email)
+  const accepted = await clientOf(person).call('invitations.accept', { body: { token: tokenOf(inv.acceptUrl) } })
+  return { person, accepted }
 }
 
 describe('client against the real server', () => {

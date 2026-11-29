@@ -2,6 +2,7 @@
  * The request context every handler gets, and the Hono environment of the platform-api apps.
  */
 import type { AnyRouteDef } from '@nexgile/platform-client'
+import type { OrgScope } from '../authz/authorize.ts'
 import type { PlatformConfig } from '../config.ts'
 import type { Logger } from '../observability/logger.ts'
 
@@ -44,6 +45,11 @@ export interface RequestContext {
   spanId: string
   /** Fill in to describe the audited action. */
   audit: AuditDetails
+  /**
+   * Organisation routes (PLT-04): the organisation of the path, the caller's role in it and the transaction the
+   * binder read the membership in (`orgScope(ctx)` in authz/authorize.ts). Absent on other routes.
+   */
+  org?: OrgScope
 }
 
 /** Values the middleware keeps on the Hono context. */

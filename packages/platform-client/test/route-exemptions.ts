@@ -7,7 +7,7 @@ import type { RouteRuleExemptions } from '../src/route-rules.ts'
 export const ROUTE_EXEMPTIONS: RouteRuleExemptions = {
   /** Routes that are not `scope: 'org'` but take an `orgId` body or query field. */
   orgIdField: {
-    // 'me.currentOrg.set': 'PUT /api/v1/me/current-org chooses the current organisation of the signed-in person (PLT-04)',
+    'me.currentOrg.set': 'PUT /api/v1/me/current-org chooses the current organisation of the signed-in person (PLT-04)',
   },
   /** `/internal/` paths of the internal listener that are neither runner nor operator routes. */
   internalPaths: {

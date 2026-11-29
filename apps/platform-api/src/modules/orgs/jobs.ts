@@ -1,0 +1,57 @@
+/**
+ * The organisation jobs of the worker role (PLT-04):
+ * - `org.on_deleted`, enqueued by `DELETE /api/v1/orgs/:orgId` in the transaction of the deletion (dedupe key
+ *   `org.on_deleted:<orgId>`): calls every `registerOnOrgDeleted` hook. A hook that throws fails the job, which the
+ *   queue retries with backoff; a job that stays failing becomes `dead` and raises PLT-02's dead-job alert;
+ * - `invitations.cleanup`, daily: deletes invitations accepted, revoked or expired more than 30 days ago;
+ * - `org_slugs.cleanup`, daily: deletes slug reservations whose 30 days have ended.
+ */
+import type { JobRegistry } from '../../jobs/registry.ts'
+import { orgDeletedHooks } from './hooks.ts'
+import { cleanupInvitations, cleanupSlugReservations, ORG_ON_DELETED } from './store.ts'
+
+export const ORG_CLEANUP_EVERY_SECONDS = 86_400
+
+export function registerOrgJobs(registry: JobRegistry): void {
+  if (!registry.has(ORG_ON_DELETED)) {
+    registry.register(ORG_ON_DELETED, {
+      samplePayload: { org_id: '01934f5e-7a1b-7c3d-8e9f-00000000000a' },
+      maxAttempts: 8,
+      async handler(payload, ctx) {
+        const orgId = typeof payload.org_id === 'string' ? payload.org_id : ctx.orgId
+        if (!orgId) throw new Error('org.on_deleted needs payload.org_id')
+        for (const [name, hook] of orgDeletedHooks()) {
+          try {
+            await hook(orgId, { db: ctx.db, log: ctx.log, now: () => ctx.now() })
+          } catch (err) {
+            ctx.log.warn('An onOrgDeleted hook failed', { event: 'org_on_deleted_failed', hook: name, org_id: orgId, err })
+            throw err
+          }
+        }
+        ctx.log.info('Organisation deletion hooks done', { event: 'org_on_deleted', org_id: orgId, hooks: orgDeletedHooks().length })
+      },
+    })
+  }
+  if (!registry.has('invitations.cleanup')) {
+    registry.register('invitations.cleanup', {
+      samplePayload: {},
+      schedule: { everySeconds: ORG_CLEANUP_EVERY_SECONDS },
+      maxAttempts: 3,
+      async handler(_payload, ctx) {
+        const deleted = await cleanupInvitations(ctx.db, ctx.now().getTime())
+        ctx.log.info('Invitation cleanup done', { event: 'invitations_cleanup', invitations_deleted: deleted })
+      },
+    })
+  }
+  if (!registry.has('org_slugs.cleanup')) {
+    registry.register('org_slugs.cleanup', {
+      samplePayload: {},
+      schedule: { everySeconds: ORG_CLEANUP_EVERY_SECONDS },
+      maxAttempts: 3,
+      async handler(_payload, ctx) {
+        const deleted = await cleanupSlugReservations(ctx.db, ctx.now().getTime())
+        if (deleted > 0) ctx.log.info('Expired slug reservations deleted', { event: 'org_slugs_cleanup', reservations_deleted: deleted })
+      },
+    })
+  }
+}

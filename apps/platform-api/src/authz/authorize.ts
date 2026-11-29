@@ -1,0 +1,232 @@
+/**
+ * `authorize()`: the one permission check of every organisation route (PLT-04 step 3).
+ *
+ * Rules, in order:
+ * 1. The caller must be a member of `target.orgId`, and the organisation must not be deleted; otherwise `not_member`,
+ *    answered 404 so the organisation's existence is not revealed.
+ * 2. An API token (PLT-14) must carry the action in its scopes; otherwise `scope` (403).
+ * 3. The member's role must allow the action (policy.ts), or a registered resource grant resolver must give it on
+ *    `target.resource`; otherwise `role` or `resource` (403). A resolver that does not find the resource in the
+ *    organisation answers 404 (`resource`).
+ *
+ * The membership row is read in the transaction of the request (no cache), so a removed member loses access on
+ * their next request. Routes do not call this themselves: an `org` route declares
+ * `authz: { action, orgFrom: 'params.orgId', resource? }` and the binder (http/bind-routes.ts) runs `decide()` and
+ * then the handler in one `Db.withOrg(orgId, { userId })` transaction. `authorize(ctx, …)` is for a second check
+ * inside such a handler, on the same transaction.
+ */
+import type { Db, OrgTx } from '@nexgile/db'
+import type { OrgRole } from '@nexgile/platform-client'
+import type { Principal, RequestContext } from '../http/context.ts'
+import { ApiError } from '../http/errors.ts'
+import type { Action } from './actions.ts'
+import { POLICY, roleAllows } from './policy.ts'
+
+export type DenyReason = 'not_member' | 'role' | 'scope' | 'resource'
+
+export type Decision = { allow: true; role: OrgRole } | Denied
+
+export interface Denied {
+  allow: false
+  reason: DenyReason
+  /** 404 for `not_member` and for a resource the organisation does not have; 403 otherwise. */
+  status: 403 | 404
+}
+
+export interface ResourceRef {
+  /** `workspace` (PLT-07); `spec_project`, `spec`, `spec_document` (SPC-01); … */
+  type: string
+  id: string
+  orgId: string
+}
+
+export interface AuthzTarget {
+  orgId: string
+  resource?: ResourceRef
+}
+
+export interface ResourceGrantResolver {
+  type: string
+  /**
+   * The actions `principal` has on `ref` through a grant, read inside `tx` (the organisation's transaction).
+   * Null when the organisation has no such resource (answered 404).
+   */
+  resolve(tx: OrgTx, principal: Principal, ref: ResourceRef): Promise<ReadonlySet<Action> | null>
+}
+
+const RESOURCE_TYPE = /^[a-z][a-z0-9_]{0,62}$/
+
+/** The resource grant resolvers, one per resource type. */
+export class ResourceGrantRegistry {
+  private readonly resolvers = new Map<string, ResourceGrantResolver>()
+
+  register(resolver: ResourceGrantResolver): void {
+    if (!RESOURCE_TYPE.test(resolver.type)) throw new TypeError(`resource type must be lower snake case: ${JSON.stringify(resolver.type)}`)
+    if (this.resolvers.has(resolver.type)) throw new Error(`a resource grant resolver for "${resolver.type}" is already registered`)
+    this.resolvers.set(resolver.type, resolver)
+  }
+
+  get(type: string): ResourceGrantResolver | undefined {
+    return this.resolvers.get(type)
+  }
+
+  types(): string[] {
+    return [...this.resolvers.keys()].sort()
+  }
+}
+
+/** The registry `authorize()` uses in the service; PLT-07 and the SPC issues register theirs at startup. */
+export const defaultResourceGrants = new ResourceGrantRegistry()
+
+/** Register the resolver of one resource type; a second resolver for a type throws. */
+export function registerResourceGrantResolver(resolver: ResourceGrantResolver): void {
+  defaultResourceGrants.register(resolver)
+}
+
+/** The person a principal acts for as an organisation member: a signed-in person, or the owner of an API token. */
+export function memberIdOf(principal: Principal): string | null {
+  const p = principal as { kind: string; userId?: unknown }
+  if ((p.kind === 'user' || p.kind === 'api_token') && typeof p.userId === 'string') return p.userId
+  return null
+}
+
+/** The scopes of an API token (PLT-14); null for callers without scopes (a session has its role's rights). */
+export function scopesOf(principal: Principal): readonly string[] | null {
+  const p = principal as { kind: string; scopes?: unknown }
+  if (p.kind !== 'api_token') return null
+  return Array.isArray(p.scopes) ? (p.scopes as string[]) : []
+}
+
+const NOT_MEMBER: Denied = Object.freeze({ allow: false, reason: 'not_member', status: 404 })
+
+function denied(reason: DenyReason, status: 403 | 404): Denied {
+  return { allow: false, reason, status }
+}
+
+/** The decision for `action` on `target`, read in `tx` (a transaction of `target.orgId`). */
+export async function decide(tx: OrgTx, principal: Principal, action: Action, target: AuthzTarget, grants: ResourceGrantRegistry = defaultResourceGrants): Promise<Decision> {
+  if (tx.orgId !== target.orgId) throw new Error(`authorize(${action}): the transaction is for another organisation`)
+  const userId = memberIdOf(principal)
+  if (!userId) return NOT_MEMBER
+  const rows = await tx.named('authz.membership')<{ role: OrgRole }>`
+    select m.role from memberships m join organizations o on o.id = m.org_id
+    where m.org_id = ${target.orgId} and m.user_id = ${userId} and o.deleted_at is null`
+  const role = rows[0]?.role
+  if (!role) return NOT_MEMBER
+  const scopes = scopesOf(principal)
+  if (scopes && !scopes.includes(action)) return denied('scope', 403)
+  if (roleAllows(role, action)) return { allow: true, role }
+  const resource = target.resource
+  if (!resource) return denied(POLICY[action] === 'resource' ? 'resource' : 'role', 403)
+  if (resource.orgId !== target.orgId) return denied('resource', 404)
+  const resolver = grants.get(resource.type)
+  if (!resolver) throw new Error(`authorize(${action}): no resource grant resolver for "${resource.type}" is registered`)
+  const granted = await resolver.resolve(tx, principal, resource)
+  if (granted === null) return denied('resource', 404)
+  return granted.has(action) ? { allow: true, role } : denied('resource', 403)
+}
+
+/** What an organisation route's handler gets from the binder: the organisation, the caller's role, the transaction. */
+export interface OrgScope {
+  orgId: string
+  role: OrgRole
+  /** The transaction the membership was read in; absent for `transaction: 'authz-only'` routes. */
+  tx?: OrgTx
+}
+
+/** The organisation scope of an organisation route's handler, with its transaction; throws on any other route. */
+export function orgScope(ctx: RequestContext): OrgScope & { tx: OrgTx } {
+  const scope = ctx.org
+  if (!scope?.tx) throw new Error(`route ${ctx.route.id} has no organisation transaction (not an org route, or transaction: 'authz-only')`)
+  return scope as OrgScope & { tx: OrgTx }
+}
+
+export type AuthorizedResult<T> = { allowed: true; value: T } | { allowed: false; decision: Denied }
+
+/** How the binder authorizes organisation routes (tests without PostgreSQL swap it in AppDeps). */
+export interface Authorizer {
+  /**
+   * Opens a `withOrg(target.orgId, { userId })` transaction, decides, and on allow runs `fn` in the same
+   * transaction. A denial runs nothing and commits nothing.
+   */
+  inOrg<T>(principal: Principal, action: Action, target: AuthzTarget, fn: (scope: OrgScope & { tx: OrgTx }) => Promise<T>, opts?: { name?: string }): Promise<AuthorizedResult<T>>
+  /** The decision on a transaction already open for `target.orgId`. */
+  check(tx: OrgTx, principal: Principal, action: Action, target: AuthzTarget): Promise<Decision>
+}
+
+export interface DbAuthorizerOptions {
+  grants?: ResourceGrantRegistry
+  /** Called with every decision (the binder counts `authz_decisions_total` here). */
+  onDecision?(action: Action, decision: Decision): void
+}
+
+/** The authorizer of the service: memberships and organisations in PostgreSQL. */
+export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authorizer {
+  const grants = options.grants ?? defaultResourceGrants
+  const seen = (action: Action, decision: Decision): Decision => {
+    options.onDecision?.(action, decision)
+    return decision
+  }
+  return {
+    async inOrg(principal, action, target, fn, opts) {
+      const userId = memberIdOf(principal)
+      if (!userId) return { allowed: false, decision: seen(action, NOT_MEMBER) as Denied }
+      let refusal: Denied | null = null
+      const value = await db.withOrg(
+        target.orgId,
+        async (tx) => {
+          const decision = seen(action, await decide(tx, principal, action, target, grants))
+          if (!decision.allow) {
+            refusal = decision
+            return undefined
+          }
+          return fn({ orgId: target.orgId, role: decision.role, tx })
+        },
+        { userId, name: opts?.name ?? `authz.${action}` },
+      )
+      return refusal ? { allowed: false, decision: refusal } : { allowed: true, value: value as Awaited<ReturnType<typeof fn>> }
+    },
+    async check(tx, principal, action, target) {
+      return seen(action, await decide(tx, principal, action, target, grants))
+    },
+  }
+}
+
+/**
+ * A refusal a handler decides after `authorize()` allowed the route's action, by a rule about the target (an admin
+ * acting on an owner, an invitation for another email address). The binder answers it like any refusal: the
+ * transaction rolls back, and it writes `authz.denied` with the action and reason and logs `authz_denied`.
+ */
+export class AuthzRefusal extends ApiError {
+  constructor(
+    readonly action: string,
+    readonly reason: string,
+    code: 'forbidden' | 'not_found' = 'forbidden',
+    options: { message?: string; details?: Record<string, unknown>; target?: Record<string, string> } = {},
+  ) {
+    super(code, options.message, options.details ? { details: options.details } : {})
+    this.auditTarget = options.target
+  }
+
+  /** Ids for the audit row (the organisation's `org_id` is added on organisation routes). */
+  readonly auditTarget: Record<string, string> | undefined
+}
+
+const AUTHORIZERS = new WeakMap<RequestContext, Authorizer>()
+
+/** The binder records the authorizer of a request, so `authorize(ctx, …)` inside its handler uses the same one. */
+export function bindAuthorizer(ctx: RequestContext, authorizer: Authorizer): void {
+  AUTHORIZERS.set(ctx, authorizer)
+}
+
+/**
+ * A second permission check inside an organisation route's handler, on the handler's own transaction (for example
+ * a handler that also needs `member.remove` for someone else). Only for `target.orgId` = the route's organisation.
+ */
+export async function authorize(ctx: RequestContext, action: Action, target: AuthzTarget): Promise<Decision> {
+  const authorizer = AUTHORIZERS.get(ctx)
+  const tx = ctx.org?.tx
+  if (!authorizer || !ctx.org || !tx) throw new Error(`authorize(${action}) is only for the handler of an organisation route that runs in its transaction`)
+  if (target.orgId !== ctx.org.orgId) throw new Error(`authorize(${action}): another organisation than the route's`)
+  return authorizer.check(tx, ctx.principal, action, target)
+}

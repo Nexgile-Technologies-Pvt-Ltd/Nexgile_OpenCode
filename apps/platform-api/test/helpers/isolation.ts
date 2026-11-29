@@ -1,0 +1,224 @@
+/**
+ * The passes of the tenant-isolation suite (PLT-04 step 9), as functions that return the problems they find (an
+ * empty list is a pass), so the suite's meta tests can show that a missing fixture or a leaking route is caught.
+ *
+ * - cross-organisation: each member of B (every role) calls each route with A's ids;
+ * - mixed ids: B's owner calls each route that takes a resource id with B's organisation and A's resource id;
+ * - signed out: every route that is not public, with no cookie and with a revoked session's cookie;
+ * - role matrix: A's own members call each organisation route whose action their role does not have.
+ * Each call must answer the expected status, its body must hold none of A's values (ids, names, slugs, emails,
+ * display names) and no row of A may change (an md5 of A's rows before and after).
+ */
+import { ORG_ROLES, pathParamNames, type AnyRouteDef, type OrgRole, type RouteTable } from '@nexgile/platform-client'
+import { isAction, type Action } from '../../src/authz/actions.ts'
+import { roleAllows } from '../../src/authz/policy.ts'
+import { isOrgAuthz, type HandlerDef } from '../../src/http/bind-routes.ts'
+import type { RequestContext } from '../../src/http/context.ts'
+import type { FixtureRequest, FixtureSetup, IsolationFixture } from '../isolation-fixtures.ts'
+import type { Answer, Person, TwoOrgContext, WorldApp } from './two-orgs.ts'
+
+export interface PassInput {
+  app: WorldApp
+  routes: RouteTable
+  fixtures: Record<string, IsolationFixture | undefined>
+  ctx: TwoOrgContext
+  /** The handlers the app runs (the role matrix reads each route's declared action). */
+  handlers: Record<string, unknown>
+}
+
+export interface PassResult {
+  problems: string[]
+  calls: number
+}
+
+/** Route ids of `routes` without a fixture or an exemption with a reason. */
+export function missingFixtures(routes: RouteTable, fixtures: Record<string, IsolationFixture | undefined>): string[] {
+  return Object.keys(routes)
+    .filter((id) => {
+      const f = fixtures[id]
+      if (!f) return true
+      if ('exempt' in f && f.exempt !== undefined) return !(typeof f.exempt === 'string' && f.exempt.trim().length > 0)
+      return typeof f.setup !== 'function'
+    })
+    .sort()
+}
+
+const ZERO = '00000000-0000-7000-8000-000000000000'
+
+/** The method, path and body of a request to `route`; missing path parameters become an id nobody has. */
+export function requestFor(route: AnyRouteDef, req: FixtureRequest): { method: string; path: string; body: unknown } {
+  let path = route.path
+  for (const name of pathParamNames(route.path)) path = path.replace(`:${name}`, encodeURIComponent(req.params?.[name] ?? ZERO))
+  const query = req.query ? `?${new URLSearchParams(req.query).toString()}` : ''
+  const body = req.body !== undefined ? req.body : route.body ? {} : undefined
+  return { method: route.method, path: `${path}${query}`, body }
+}
+
+/**
+ * An md5 of every row of organisation A, its members' people and sessions, and its jobs. `authz.denied` audit rows
+ * are left out: a refused call records itself in A's audit log (the role matrix checks that it does).
+ */
+export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
+  const a = ctx.orgA.id
+  const [row] = await ctx.world.t.admin`
+    select md5(coalesce(string_agg(t, '|' order by t), '')) as h from (
+      select 'o' || row_to_json(o)::text as t from organizations o where id = ${a}
+      union all select 'm' || row_to_json(m)::text from memberships m where org_id = ${a}
+      union all select 'i' || row_to_json(i)::text from invitations i where org_id = ${a}
+      union all select 's' || row_to_json(s)::text from org_slugs s where org_id = ${a}
+      union all select 'a' || row_to_json(e)::text from audit_events e where org_id = ${a} and action <> 'authz.denied'
+      union all select 'j' || row_to_json(j)::text from jobs j where org_id = ${a}
+      union all select 'u' || row_to_json(u)::text from users u where id in (select user_id from memberships where org_id = ${a})
+      union all select 'x' || row_to_json(x)::text from user_sessions x where user_id in (select user_id from memberships where org_id = ${a})
+    ) rows`
+  return (row as { h: string }).h
+}
+
+/** Values of A that no answer to B may hold. */
+export async function valuesOfA(ctx: TwoOrgContext): Promise<string[]> {
+  const a = ctx.orgA.id
+  const rows = (await ctx.world.t.admin`
+    select v from (
+      select id::text as v from organizations where id = ${a}
+      union all select name from organizations where id = ${a}
+      union all select slug from org_slugs where org_id = ${a}
+      union all select user_id::text from memberships where org_id = ${a}
+      union all select primary_email::text from users where id in (select user_id from memberships where org_id = ${a})
+      union all select display_name from users where id in (select user_id from memberships where org_id = ${a})
+      union all select id::text from invitations where org_id = ${a}
+      union all select email::text from invitations where org_id = ${a}
+      union all select id::text from user_sessions where user_id in (select user_id from memberships where org_id = ${a})
+    ) v where v is not null and length(v) >= 6`) as Array<{ v: string }>
+  return [...new Set(rows.map((r) => r.v.toLowerCase()))]
+}
+
+function leaked(answer: Answer, values: readonly string[]): string[] {
+  const text = answer.text.toLowerCase()
+  return values.filter((v) => text.includes(v))
+}
+
+async function check(
+  input: PassInput,
+  label: string,
+  who: Person | null,
+  route: AnyRouteDef,
+  req: FixtureRequest,
+  expected: number,
+  extraIds: readonly string[],
+): Promise<string[]> {
+  const before = await snapshotA(input.ctx)
+  const values = [...(await valuesOfA(input.ctx)), ...extraIds.map((id) => id.toLowerCase())]
+  const { method, path, body } = requestFor(route, req)
+  const answer = await input.app.call(who, method, path, body)
+  const problems: string[] = []
+  if (answer.status !== expected) problems.push(`${route.id} [${label}]: ${method} ${path} answered ${answer.status}, expected ${expected} (${answer.text.slice(0, 200)})`)
+  const found = leaked(answer, values)
+  if (found.length > 0) problems.push(`${route.id} [${label}]: the answer holds A's ${found.slice(0, 3).join(', ')}`)
+  if ((await snapshotA(input.ctx)) !== before) problems.push(`${route.id} [${label}]: a row of A changed`)
+  return problems
+}
+
+async function setupOf(fixture: IsolationFixture | undefined, ctx: TwoOrgContext): Promise<FixtureSetup | null> {
+  return fixture && typeof fixture.setup === 'function' ? fixture.setup(ctx) : null
+}
+
+/** B's members (every role) call every route with A's ids. */
+export async function crossOrgPass(input: PassInput, roles: readonly OrgRole[] = ORG_ROLES): Promise<PassResult> {
+  const problems: string[] = []
+  let calls = 0
+  for (const [id, route] of Object.entries(input.routes)) {
+    if (!setupOfExists(input.fixtures[id])) continue
+    for (const role of roles) {
+      const s = (await setupOf(input.fixtures[id], input.ctx)) as FixtureSetup
+      problems.push(...(await check(input, `B ${role}`, input.ctx.members.B[role], route, s.input, s.expect ?? 404, s.ids)))
+      calls++
+    }
+  }
+  return { problems, calls }
+}
+
+function setupOfExists(f: IsolationFixture | undefined): boolean {
+  return !!f && typeof f.setup === 'function'
+}
+
+/** B's owner calls each route that takes a resource id with B's organisation and A's resource id: 404, nothing of A. */
+export async function mixedIdsPass(input: PassInput): Promise<PassResult> {
+  const problems: string[] = []
+  let calls = 0
+  for (const [id, route] of Object.entries(input.routes)) {
+    const s = await setupOf(input.fixtures[id], input.ctx)
+    if (!s?.mixed) continue
+    problems.push(...(await check(input, 'mixed ids, B owner', input.ctx.members.B.owner, route, s.mixed, 404, s.ids)))
+    calls++
+  }
+  return { problems, calls }
+}
+
+/** Every route that is not public answers 401 `unauthenticated` without a cookie and with a revoked session's cookie. */
+export async function signedOutPass(input: PassInput, revoked: Pick<Person, 'cookie' | 'csrfToken'>): Promise<PassResult> {
+  const problems: string[] = []
+  let calls = 0
+  for (const [id, route] of Object.entries(input.routes)) {
+    if (route.auth === 'public') continue
+    const s = await setupOf(input.fixtures[id], input.ctx)
+    for (const [label, who] of [
+      ['no cookie', null],
+      ['revoked session', revoked],
+    ] as const) {
+      const { method, path, body } = requestFor(route, s?.input ?? {})
+      const answer = await input.app.call(who, method, path, body)
+      calls++
+      if (answer.status !== 401 || answer.body?.error?.code !== 'unauthenticated') {
+        problems.push(`${id} [${label}]: ${method} ${path} answered ${answer.status} ${answer.body?.error?.code ?? ''}, expected 401 unauthenticated`)
+      }
+    }
+  }
+  return { problems, calls }
+}
+
+/** The action an organisation route asks about for `input` from `who` (null for routes that are not organisation routes). */
+export function routeAction(handler: unknown, req: FixtureRequest, who: Person): Action | null {
+  const authz = (handler as HandlerDef | undefined)?.authz
+  if (!isOrgAuthz(authz)) return null
+  const fakeCtx = { principal: { kind: 'user', userId: who.userId, sessionId: who.sessionId } } as unknown as RequestContext
+  const action = typeof authz.action === 'function' ? authz.action({ params: req.params ?? {}, query: req.query ?? {}, body: req.body } as never, fakeCtx) : authz.action
+  return isAction(action) ? action : null
+}
+
+async function deniedRowsOfA(ctx: TwoOrgContext, actorId: string, action: Action): Promise<number> {
+  const [row] = await ctx.world.t.admin`
+    select count(*)::int as n from audit_events
+    where org_id = ${ctx.orgA.id} and actor_id = ${actorId} and action = 'authz.denied' and outcome = 'denied' and details->>'action' = ${action}`
+  return (row as { n: number }).n
+}
+
+/** A's own members call each organisation route whose action their role does not have: 403, and nothing changes. */
+export async function roleMatrixPass(input: PassInput): Promise<PassResult & { pairs: string[] }> {
+  const problems: string[] = []
+  const pairs: string[] = []
+  let calls = 0
+  for (const [id, route] of Object.entries(input.routes)) {
+    if (route.scope !== 'org') continue
+    for (const role of ORG_ROLES) {
+      const who = input.ctx.members.A[role]
+      const s = await setupOf(input.fixtures[id], input.ctx)
+      if (!s) continue
+      const action = routeAction(input.handlers[id], s.input, who)
+      if (!action) {
+        problems.push(`${id}: no declared action`)
+        break
+      }
+      if (roleAllows(role, action)) continue
+      pairs.push(`${id}:${role}`)
+      const before = await snapshotA(input.ctx)
+      const deniedBefore = await deniedRowsOfA(input.ctx, who.userId, action)
+      const { method, path, body } = requestFor(route, s.input)
+      const answer = await input.app.call(who, method, path, body)
+      calls++
+      if (answer.status !== 403) problems.push(`${id} [A ${role}, ${action}]: answered ${answer.status}, expected 403`)
+      if ((await snapshotA(input.ctx)) !== before) problems.push(`${id} [A ${role}]: a row of A changed`)
+      if ((await deniedRowsOfA(input.ctx, who.userId, action)) !== deniedBefore + 1) problems.push(`${id} [A ${role}]: no authz.denied row in A's audit log`)
+    }
+  }
+  return { problems, calls, pairs }
+}

@@ -166,9 +166,10 @@ describe('registry', () => {
     expect(() => seedOrder(SEEDS)).not.toThrow()
   })
 
-  it('reserves the names later issues use, and no seed of this issue takes one', () => {
+  it('reserves the names later issues use; the seeds that landed use theirs', () => {
     expect([...RESERVED_SEED_NAMES]).toEqual(['orgs-and-members', 'github-installation', 'workspace', 'spec-project', 'spec-work-items', 'isolation-fixtures'])
-    expect(SEEDS.map(s => s.name)).toEqual(['github-fixtures', 'runner-fake-llm', 'object-storage-buckets'])
+    // orgs-and-members: PLT-04 (its test is apps/platform-api/test/seed-orgs-and-members.integration.ts)
+    expect(SEEDS.map(s => s.name)).toEqual(['github-fixtures', 'runner-fake-llm', 'object-storage-buckets', 'orgs-and-members'])
     expect(SEEDS.find(s => s.name === 'github-fixtures')!.services).toEqual(['fake-github'])
   })
 })

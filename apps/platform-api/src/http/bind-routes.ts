@@ -11,6 +11,14 @@
  * Origin → authenticate → CSRF → rate limit → request timeout → handler (principal check, Idempotency-Key header
  * check, input validation, authorization, stored answer lookup (middleware/idempotency.ts), the handler, response
  * check, audit, storing the answer).
+ *
+ * Organisation routes (`scope: 'org'`, not public) declare `authz: { action, orgFrom: 'params.orgId', resource? }`
+ * (PLT-04); startup refuses a function rule there and an `OrgAuthz` anywhere else. The binder then runs
+ * `authorize()`'s decision, the stored answer lookup, the handler and the response check in one
+ * `Db.withOrg(orgId, { userId })` transaction (`ctx.org`), so the membership is read in the transaction of the work
+ * and an answer that fails its schema rolls the change back. A refusal answers 404 (not a member, a deleted
+ * organisation, a resource of another organisation) or 403 (the role or token scope), logs `authz_denied` and
+ * writes the audit event `authz.denied` (action, reason).
  */
 import {
   UNSAFE_METHODS,
@@ -31,6 +39,8 @@ import type { Context, Hono } from 'hono'
 import { timeout } from 'hono/timeout'
 import type { z } from 'zod'
 import { AUDIT_ACTION_PATTERN, type AuditAction, type AuditEvent } from '../audit.ts'
+import { isAction, type Action } from '../authz/actions.ts'
+import { AuthzRefusal, bindAuthorizer, memberIdOf, type AuthzTarget, type Denied, type ResourceRef } from '../authz/authorize.ts'
 import type { PlatformConfig } from '../config.ts'
 import type { AppEnv, RequestContext } from './context.ts'
 import type { AppDeps } from './deps.ts'
@@ -49,8 +59,28 @@ export type Listener = 'public' | 'internal'
 
 export type AuthzDecision = 'allow' | 'deny' | 'not_found'
 
-/** Until PLT-04 provides `authorize()`, an authorization rule is a function of the request and its input. */
+/** The authorization rule of a `user` or `none` route: a function of the request and its input. */
 export type AuthzRule<Route extends AnyRouteDef = AnyRouteDef> = (ctx: RequestContext, input: RouteInput<Route>) => Promise<AuthzDecision>
+
+/** The authorization of an organisation route (PLT-04): the binder calls `authorize()` with it. */
+export interface OrgAuthz<Route extends AnyRouteDef = AnyRouteDef> {
+  /** The action, or a function of the input for a route whose action depends on it (removing yourself is `member.leave`). */
+  action: Action | ((input: RouteInput<Route>, ctx: RequestContext) => Action)
+  /** Where the organisation comes from: always the path. */
+  orgFrom: 'params.orgId'
+  /** The resource the action is on, for resource grants (PLT-07 workspaces, SPC-01 spec projects). */
+  resource?: (input: RouteInput<Route>) => ResourceRef | undefined
+  /**
+   * `handler` (default): the decision and the handler share one transaction (`ctx.org.tx`). `authz-only`: the
+   * decision has its own transaction and the handler runs without one (handlers that call outside services or
+   * stream, PLT-05, PLT-07); its writes then open their own `withOrg`.
+   */
+  transaction?: 'handler' | 'authz-only'
+}
+
+export function isOrgAuthz(value: unknown): value is OrgAuthz {
+  return typeof value === 'object' && value !== null && 'orgFrom' in value
+}
 
 export interface RouteInput<Route extends AnyRouteDef = AnyRouteDef> {
   params: RouteParams<Route>
@@ -107,8 +137,11 @@ export type RouteOutput<Route extends AnyRouteDef = AnyRouteDef> = IsAnyRoute<Ro
           : JsonOutput<Route>
 
 export interface HandlerDef<Route extends AnyRouteDef = AnyRouteDef> {
-  /** Who may call it; `{ public: reason }` only for `auth: 'public'` routes. */
-  authz: AuthzRule<Route> | { public: string }
+  /**
+   * Who may call it: `{ public: reason }` only for `auth: 'public'` routes, `OrgAuthz` for every other `org` route,
+   * and a rule function for `user` and `none` routes.
+   */
+  authz: AuthzRule<Route> | OrgAuthz<Route> | { public: string }
   /** Every route sets its own limit; `{ exempt: reason }` only for `health.*` routes. */
   rateLimit: RateLimitRule | readonly RateLimitRule[] | { exempt: string }
   /** The audit action; `{ none: reason }` for an unsafe route that changes nothing; `null` only for GET. */
@@ -247,8 +280,27 @@ export function validateRoute(id: string, route: AnyRouteDef, handler: AnyHandle
     if (!(typeof handler.authz === 'object' && handler.authz !== null && 'public' in handler.authz && isReason(handler.authz.public))) {
       throw new RouteBindingError(id, 'is public; give authz { public: "<reason>" }')
     }
+  } else if (route.scope === 'org') {
+    const rule = handler.authz
+    if (!isOrgAuthz(rule)) {
+      throw new RouteBindingError(id, "is an organisation route; give authz { action, orgFrom: 'params.orgId' } so the binder calls authorize(), not a rule function or { public }")
+    }
+    if (rule.orgFrom !== 'params.orgId' || !pathParamNames(route.path).includes('orgId')) throw new RouteBindingError(id, "authz.orgFrom must be 'params.orgId' and the path must have :orgId")
+    if (typeof rule.action !== 'function' && !isAction(rule.action)) throw new RouteBindingError(id, `authz.action "${String(rule.action)}" is not an action of authz/actions.ts`)
+    if (rule.resource !== undefined && typeof rule.resource !== 'function') throw new RouteBindingError(id, 'authz.resource must be a function of the input')
+    if (rule.transaction !== undefined && rule.transaction !== 'handler' && rule.transaction !== 'authz-only') {
+      throw new RouteBindingError(id, "authz.transaction must be 'handler' or 'authz-only'")
+    }
+    if (rule.transaction !== 'authz-only' && responseKind(route) !== 'json') {
+      throw new RouteBindingError(id, "a redirect, stream, SSE or HTML organisation route needs authz.transaction 'authz-only'")
+    }
   } else if (typeof handler.authz !== 'function') {
-    throw new RouteBindingError(id, `is a "${route.auth}" route; give an authorization rule function, not { public }`)
+    throw new RouteBindingError(
+      id,
+      isOrgAuthz(handler.authz)
+        ? `is a "${route.scope}" route; authz { action, orgFrom } is only for organisation routes, give a rule function`
+        : `is a "${route.auth}" route; give an authorization rule function, not { public }`,
+    )
   }
 
   // Audit
@@ -482,6 +534,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
   const limit = routeBodyLimit(route, config)
   const action = typeof handler.audit === 'string' ? handler.audit : null
   const takeover = takeoverSeconds(route, config.requestTimeoutMs)
+  const orgRule = isOrgAuthz(handler.authz) ? handler.authz : null
   return async (c: Context<AppEnv>): Promise<Response> => {
     const ctx: RequestContext = {
       requestId: c.get('requestId'),
@@ -533,7 +586,9 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
     }
 
     let attemptId: string | undefined
-    if (idem) {
+    /** Looks up the stored answer of the Idempotency-Key: the answer to replay, or null (go on; `attemptId` is set). */
+    const begin = async (): Promise<Response | null> => {
+      if (!idem) return null
       const begun = await deps.idempotency.begin({ ...idem, routeId: route.id, requestHash: requestHash(route.id, input), takeoverSeconds: takeover })
       const logFields = { route: route.id, principal: ctx.principal.kind, idempotency_hash: keyHash(idem.key) }
       switch (begun.kind) {
@@ -553,6 +608,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
         case 'started':
           attemptId = begun.attemptId
           if (begun.tookOver) ctx.log.info('Idempotency-Key taken over from an attempt that did not finish', { event: 'idempotency_taken_over', ...logFields })
+          return null
       }
     }
     /** Removes the in-progress row so the client can retry (an error, or an answer that is not 2xx). */
@@ -564,13 +620,125 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
         ctx.log.error('Idempotency-Key could not be released', { event: 'idempotency_failed', route: route.id, err })
       }
     }
+    /** Stores the answer of the Idempotency-Key (2xx JSON), or releases it. */
+    const finish = async (res: Response): Promise<Response> => {
+      if (idem && attemptId !== undefined) {
+        const json = SENT_JSON.get(res)
+        if (res.status >= 200 && res.status < 300 && json !== undefined) {
+          // Stored before the answer leaves, so a retry that arrives after it always finds it. If storing fails the
+          // caller still gets its answer; the row stays in progress until the takeover time.
+          try {
+            await deps.idempotency.complete({ ...idem, attemptId, status: res.status, bodyText: json })
+          } catch (err) {
+            ctx.log.error('Idempotency-Key answer could not be stored', { event: 'idempotency_failed', route: route.id, err })
+          }
+        } else {
+          await release()
+        }
+      }
+      return res
+    }
+
+    /** Logs `authz_denied` and writes the audit event `authz.denied` (action, reason). */
+    const writeDenied = async (denial: { action: string; reason: string; status: number; orgId?: string; target?: Record<string, string> }) => {
+      ctx.log.info('Authorization refused', {
+        event: 'authz_denied',
+        action: denial.action,
+        reason: denial.reason,
+        user_id: memberIdOf(ctx.principal) ?? undefined,
+        org_id: denial.orgId,
+        route: route.id,
+        status: denial.status,
+      })
+      await recordAudit(
+        deps,
+        {
+          action: 'authz.denied',
+          outcome: 'denied',
+          status: denial.status,
+          routeId: route.id,
+          requestId: ctx.requestId,
+          principal: ctx.principal,
+          clientIp: ctx.clientIp,
+          target: denial.target,
+          details: { action: denial.action, reason: denial.reason },
+        },
+        ctx,
+      )
+    }
+    /** A handler's error after it started: an `AuthzRefusal` is audited as `authz.denied`, anything else as a failure. */
+    const handlerFailed = async (err: unknown, orgId?: string) => {
+      if (err instanceof AuthzRefusal) {
+        const target = orgId ? { org_id: orgId, ...err.auditTarget } : err.auditTarget
+        await writeDenied({ action: err.action, reason: err.reason, status: err.status, orgId, target })
+      } else {
+        await audit('failure', err instanceof ApiError ? err.status : 500)
+      }
+    }
+
+    if (orgRule) {
+      const action = typeof orgRule.action === 'function' ? orgRule.action(input as never, ctx) : orgRule.action
+      if (!isAction(action)) {
+        ctx.log.error('Organisation route asked about an unknown action', { event: 'authz_invalid', route: route.id })
+        throw new ApiError('internal')
+      }
+      const orgId = (input.params as { orgId: string }).orgId
+      const resource = orgRule.resource?.(input as never)
+      const target: AuthzTarget = resource ? { orgId, resource } : { orgId }
+      bindAuthorizer(ctx, deps.authorizer)
+      const refuse = async (decision: Denied): Promise<never> => {
+        // A caller outside the organisation gets a platform row (the organisation may not exist); members get theirs.
+        const auditTarget: Record<string, string> =
+          decision.reason === 'not_member' ? { organization_id: orgId } : resource ? { org_id: orgId, [`${resource.type}_id`]: resource.id } : { org_id: orgId }
+        await writeDenied({ action, reason: decision.reason, status: decision.status, orgId, target: auditTarget })
+        throw new ApiError(decision.status === 404 ? 'not_found' : 'forbidden')
+      }
+
+      if (orgRule.transaction === 'authz-only') {
+        const decided = await deps.authorizer.inOrg(ctx.principal, action, target, async (scope) => ({ orgId: scope.orgId, role: scope.role }), { name: `authz.${route.id}` })
+        if (!decided.allowed) return refuse(decided.decision)
+        ctx.org = decided.value
+      } else {
+        let started = false
+        let result: Awaited<ReturnType<typeof deps.authorizer.inOrg<{ res: Response; replayed: boolean }>>>
+        try {
+          result = await deps.authorizer.inOrg(
+            ctx.principal,
+            action,
+            target,
+            async (scope) => {
+              ctx.org = scope
+              const replay = await begin()
+              if (replay) return { res: replay, replayed: true }
+              started = true
+              const out = await handler.handle(ctx, input)
+              return { res: buildResponse(route, handler, out, ctx, config, redirectOrigins), replayed: false }
+            },
+            { name: `route.${route.id}` },
+          )
+        } catch (err) {
+          if (started) {
+            await release()
+            await handlerFailed(err, orgId)
+          }
+          throw err
+        }
+        if (!result.allowed) return refuse(result.decision)
+        if (result.value.replayed) return result.value.res
+        await audit('success', route.status ?? 200)
+        return finish(result.value.res)
+      }
+    }
+
+    const replay = await begin()
+    if (replay) return replay
 
     let out: unknown
     try {
       out = await handler.handle(ctx, input)
     } catch (err) {
       await release()
-      await audit('failure', err instanceof ApiError ? err.status : 500)
+      await handlerFailed(err, ctx.org?.orgId)
       throw err
     }
     await audit('success', route.status ?? 200)
@@ -581,21 +749,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
       await release()
       throw err
     }
-    if (idem && attemptId !== undefined) {
-      const json = SENT_JSON.get(res)
-      if (res.status >= 200 && res.status < 300 && json !== undefined) {
-        // Stored before the answer leaves, so a retry that arrives after it always finds it. If storing fails the
-        // caller still gets its answer; the row stays in progress until the takeover time.
-        try {
-          await deps.idempotency.complete({ ...idem, attemptId, status: res.status, bodyText: json })
-        } catch (err) {
-          ctx.log.error('Idempotency-Key answer could not be stored', { event: 'idempotency_failed', route: route.id, err })
-        }
-      } else {
-        await release()
-      }
-    }
-    return res
+    return finish(res)
   }
 }
 
@@ -626,7 +780,9 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
 
   for (const { id, route, handler, rules } of plan) {
     const reasons: Record<string, unknown> = {}
-    if (typeof handler.authz === 'object') reasons.authz = `public: ${handler.authz.public}`
+    const rule = handler.authz
+    if (isOrgAuthz(rule)) reasons.authz = typeof rule.action === 'string' ? rule.action : 'action from the input'
+    else if (typeof rule === 'object' && 'public' in rule) reasons.authz = `public: ${rule.public}`
     if (typeof handler.rateLimit === 'object' && 'exempt' in handler.rateLimit) reasons.rate_limit = `exempt: ${handler.rateLimit.exempt}`
     if (handler.audit && typeof handler.audit === 'object') reasons.audit = `none: ${handler.audit.none}`
 

@@ -4,6 +4,7 @@
 import type { Db } from '@nexgile/db'
 import type { PlatformConfig } from '../config.ts'
 import { logAuditHook, type AuditHook } from '../audit.ts'
+import { dbAuthorizer, type Authorizer } from '../authz/authorize.ts'
 import { notConnectedDb } from '../database.ts'
 import { Lifecycle } from '../lifecycle.ts'
 import { ReadinessRegistry } from '../modules/health/readiness.ts'
@@ -35,13 +36,20 @@ export interface AppDeps {
   now: () => number
   /** Who people are (PLT-03); null when PLATFORM_OIDC_CLIENT_ID is not set (development and test only). */
   identityProvider: IdentityProvider | null
+  /**
+   * The permission check of organisation routes (PLT-04): `dbAuthorizer(db)`, which counts
+   * `authz_decisions_total`. Unit tests without PostgreSQL pass one over an in-memory membership set.
+   */
+  authorizer: Authorizer
 }
 
 export function createDeps(config: PlatformConfig, logger: Logger, overrides: Partial<AppDeps> = {}): AppDeps {
+  const metrics = overrides.metrics ?? createHttpMetrics()
+  const db = overrides.db ?? notConnectedDb()
   return {
     config,
     logger,
-    metrics: overrides.metrics ?? createHttpMetrics(),
+    metrics,
     tracer:
       overrides.tracer ??
       createTracer({
@@ -57,8 +65,11 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     audit: overrides.audit ?? logAuditHook(logger),
     readiness: overrides.readiness ?? new ReadinessRegistry(),
     lifecycle: overrides.lifecycle ?? new Lifecycle(),
-    db: overrides.db ?? notConnectedDb(),
+    db,
     now: overrides.now ?? Date.now,
     identityProvider: overrides.identityProvider !== undefined ? overrides.identityProvider : identityProviderFor(config.identity, { now: overrides.now ?? Date.now }),
+    authorizer:
+      overrides.authorizer ??
+      dbAuthorizer(db, { onDecision: (action, decision) => metrics.authzDecisions.inc({ action, allowed: String(decision.allow) }) }),
   }
 }

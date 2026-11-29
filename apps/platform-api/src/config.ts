@@ -90,6 +90,15 @@ export interface PlatformConfig {
   rateLimitStore: RateLimitStoreKind
   jobs: JobsConfig
   identity: IdentityConfig
+  orgs: OrgsConfig
+}
+
+/** Organisation limits (PLT-04). */
+export interface OrgsConfig {
+  /** PLATFORM_MAX_ORGS_PER_USER: organisations one person may create and still belong to (default 10). */
+  maxOrgsPerUser: number
+  /** PLATFORM_DEFAULT_MAX_MEMBERS: members plus open invitations of an organisation until PLT-11's plans (default 50). */
+  defaultMaxMembers: number
 }
 
 /** Secrets that may be given as `<NAME>_FILE`. */
@@ -123,6 +132,8 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_SESSION_IDLE_DAYS',
   'PLATFORM_SESSION_MAX_DAYS',
   'PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS',
+  'PLATFORM_MAX_ORGS_PER_USER',
+  'PLATFORM_DEFAULT_MAX_MEMBERS',
   ...SECRET_VARIABLES.filter((name) => name.startsWith('PLATFORM_')).map((name) => `${name}_FILE`),
 ]
 
@@ -193,6 +204,8 @@ const EnvSchema = z.object({
   PLATFORM_SESSION_IDLE_DAYS: int(1, 365).default(7),
   PLATFORM_SESSION_MAX_DAYS: int(1, 365).default(30),
   PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS: z.string().max(8192).optional(),
+  PLATFORM_MAX_ORGS_PER_USER: int(1, 10_000).default(10),
+  PLATFORM_DEFAULT_MAX_MEMBERS: int(1, 1_000_000).default(50),
 })
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1', '0.0.0.0', '[::]'])
@@ -450,6 +463,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     rateLimitStore,
     jobs: { pollMs: e.PLATFORM_JOBS_POLL_MS, concurrency: e.PLATFORM_JOBS_CONCURRENCY, lockSeconds: e.PLATFORM_JOBS_LOCK_SECONDS },
     identity,
+    orgs: { maxOrgsPerUser: e.PLATFORM_MAX_ORGS_PER_USER, defaultMaxMembers: e.PLATFORM_DEFAULT_MAX_MEMBERS },
   }
 }
 
@@ -489,6 +503,8 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     session_idle_days: config.identity.sessionIdleDays,
     session_max_days: config.identity.sessionMaxDays,
     signin_allowed_email_domains: config.identity.allowedEmailDomains,
+    max_orgs_per_user: config.orgs.maxOrgsPerUser,
+    default_max_members: config.orgs.defaultMaxMembers,
   }
 }
 

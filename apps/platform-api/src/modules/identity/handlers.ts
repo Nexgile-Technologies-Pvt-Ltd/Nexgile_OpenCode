@@ -4,7 +4,7 @@
  * GET  /api/v1/auth/sign-in        auth.signIn            public, 302 to the provider
  * GET  /api/v1/auth/callback       auth.callback          public, 302 to `returnTo` or `/sign-in?error=<code>`
  * POST /api/v1/auth/sign-out       auth.signOut           session, CSRF
- * GET  /api/v1/me                  me.get                 session
+ * GET  /api/v1/me                  me.get                 session (with the organisations of PLT-04)
  * GET  /api/v1/me/sessions         me.sessions.list       session
  * DELETE /api/v1/me/sessions/:id   me.sessions.revoke     session, CSRF
  * POST /api/v1/me/sessions/revoke-others  me.sessions.revokeOthers  session, CSRF
@@ -17,6 +17,8 @@ import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { meOrganisations } from '../orgs/handlers.ts'
+import { OrgStore } from '../orgs/store.ts'
 import { clearSessionCookie, clearSignInCookie, cookieNames, readCookie, sessionCookie, signInCookie } from './cookie.ts'
 import { IdentityRejectedError, ProviderUnavailableError } from './provider.ts'
 import { safeReturnTo } from './return-to.ts'
@@ -68,6 +70,7 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
   const { config, metrics } = deps
   const names = cookieNames(config)
   const store = storeOverride ?? new IdentityStore(deps.db, config.identity, deps.now, deps.logger)
+  const orgs = new OrgStore(deps.db, deps.now, config.orgs)
   const redirectUri = callbackUrl(config.publicUrl)
   const signedIn = async (ctx: RequestContext) => (ctx.principal.kind === 'user' ? 'allow' : 'deny') as 'allow' | 'deny'
 
@@ -238,11 +241,14 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
         const s = session(ctx)
         const me = await store.me(s.userId)
         if (!me) throw new ApiError('unauthenticated', undefined, { headers: { 'Set-Cookie': clearSessionCookie(names) } })
+        const { memberships, currentOrgId } = await meOrganisations(orgs, ctx)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return {
           user: { id: me.id, email: me.email, emailVerified: me.emailVerified, displayName: me.displayName },
           csrfToken: csrfTokenFor(s.token),
           session: { id: s.sessionId, createdAt: s.createdAt.toISOString(), expiresAt: effectiveExpiry(s).toISOString() },
+          memberships,
+          currentOrgId,
         }
       },
     },

@@ -40,7 +40,10 @@ describe('bun run db:migrate', () => {
     expect(tables.map((r: { tablename: string }) => r.tablename)).toEqual([
       'audit_events',
       'idempotency_keys',
+      'invitations',
       'jobs',
+      'memberships',
+      'org_slugs',
       'organizations',
       'rate_limit_windows',
       'schema_migrations',

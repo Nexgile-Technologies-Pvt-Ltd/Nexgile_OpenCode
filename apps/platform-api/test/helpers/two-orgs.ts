@@ -1,0 +1,186 @@
+/**
+ * Organisations for integration tests (PLT-04 step 9): an in-process platform-api on a test database with the
+ * session authenticator of main.ts, the fake OIDC server (any `login_hint` signs that person in with a verified
+ * email), a fake clock, and two organisations with a member of every role.
+ *
+ *   const w = await orgsWorld()
+ *   const ctx = await twoOrgs(w, 'iso')          // orgA, orgB, members.A.owner … members.B.viewer
+ *   const res = await w.call(ctx.members.B.owner, 'GET', `/api/v1/orgs/${ctx.orgA.id}`)
+ *
+ * Later issues reuse `twoOrgs` for the isolation fixtures of their routes (test/isolation-fixtures.ts).
+ */
+import { ORG_ROLES, type OrgRole } from '@nexgile/platform-client'
+import { startFakeOidcServer, type FakeOidcServer } from '../../../../packages/server-core/src/account/__tests__/fake-oidc-server.ts'
+import { testConfig, type PlatformConfig } from '../../src/config.ts'
+import { createDbAuditHook } from '../../src/database.ts'
+import type { AppDeps } from '../../src/http/deps.ts'
+import { MemoryRateLimitStore } from '../../src/http/middleware/rate-limit.ts'
+import { createCapturingLogger } from '../../src/observability/logger.ts'
+import { platformTestDb, type PlatformTestDb } from './platform-db.ts'
+import { authHeaders, signIn, testAppFetch, type FetchLike, type SignedIn } from './sign-in.ts'
+import { buildTestApp, type TestApp } from './test-app.ts'
+
+export const BASE = 'http://localhost:8080'
+const CLIENT_SECRET = 'orgs-integration-secret'
+
+export interface Answer {
+  status: number
+  /** The parsed JSON body ({} when there is none). */
+  body: any
+  /** The raw body, for searching. */
+  text: string
+  headers: Headers
+}
+
+export interface Person extends SignedIn {
+  email: string
+}
+
+export interface WorldApp extends TestApp {
+  fetch: FetchLike
+  /** A request as `who` (null: no cookie); unsafe methods carry Origin and the CSRF token. */
+  call(who: Pick<SignedIn, 'cookie' | 'csrfToken'> | null, method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<Answer>
+  signIn(email: string, options?: { prompt?: 'login' }): Promise<Person>
+}
+
+export interface OrgsWorld extends WorldApp {
+  t: PlatformTestDb
+  oidc: FakeOidcServer
+  /** The clock of sessions, invitations and slugs (epoch ms); move it with `clock.now += …`. */
+  clock: { now: number }
+  /** Another app on the same database and clock (another configuration, or more routes). */
+  app(options?: { config?: Partial<PlatformConfig>; deps?: Partial<AppDeps>; routes?: Record<string, unknown>; handlers?: Record<string, unknown> }): WorldApp
+  close(): Promise<void>
+}
+
+let counter = 0
+/** A unique address for a test person: `<name>-<n>-<run>@<domain>`. */
+export function uniqueEmail(name: string, domain = 'acme.test'): string {
+  return `${name}-${++counter}-${Date.now().toString(36)}@${domain}`
+}
+
+async function answer(res: Response): Promise<Answer> {
+  const text = await res.text()
+  let body: unknown = {}
+  try {
+    body = text ? JSON.parse(text) : {}
+  } catch {
+    body = {}
+  }
+  return { status: res.status, body, text, headers: res.headers }
+}
+
+export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = {}): Promise<OrgsWorld> {
+  const t = await platformTestDb()
+  const clock = { now: Date.now() }
+  const oidc = await startFakeOidcServer({ clientId: 'nexgile-web-orgs', clientSecret: CLIENT_SECRET, users: [], license: null, now: () => clock.now })
+  const origin = new URL(BASE).origin
+
+  const makeApp = (o: { config?: Partial<PlatformConfig>; deps?: Partial<AppDeps>; routes?: Record<string, unknown>; handlers?: Record<string, unknown> } = {}): WorldApp => {
+    const base = testConfig()
+    const a = buildTestApp({
+      config: {
+        publicUrl: BASE,
+        publicOrigin: origin,
+        allowedOrigins: [origin],
+        identity: { ...base.identity, issuer: oidc.issuer, clientId: oidc.clientId, clientSecret: CLIENT_SECRET },
+        ...options.config,
+        ...o.config,
+      },
+      sessions: true,
+      deps: {
+        db: t.db,
+        now: () => clock.now,
+        rateLimitStore: new MemoryRateLimitStore({ cleanupIntervalMs: 0, now: () => clock.now }),
+        // audit_events rows, as main.ts writes them
+        audit: createDbAuditHook(t.db, createCapturingLogger({ env: 'test', version: 'test' }).logger),
+        ...o.deps,
+      },
+      ...(o.routes ? { routes: o.routes as never } : {}),
+      ...(o.handlers ? { extraHandlers: () => o.handlers as Record<string, unknown> } : {}),
+    })
+    // Each request comes from its own address (`x-test-ip` picks one), so per-address limits of one test stay its own.
+    let ips = 0
+    const nextIp = () => `10.9.${Math.floor(++ips / 250) % 250}.${(ips % 250) + 1}`
+    const f: FetchLike = (url, init = {}) => {
+      const headers = new Headers(init.headers)
+      const ip = headers.get('x-test-ip') ?? nextIp()
+      headers.delete('x-test-ip')
+      return testAppFetch(a, ip)(url, { ...init, headers })
+    }
+    return {
+      ...a,
+      fetch: f,
+      async call(who, method, path, body, headers = {}) {
+        const unsafe = method !== 'GET' && method !== 'HEAD'
+        const h: Record<string, string> = { ...(who ? (unsafe ? authHeaders(who, origin) : { cookie: who.cookie }) : unsafe ? { origin } : {}), ...headers }
+        if (body !== undefined) h['content-type'] = 'application/json'
+        return answer(await f(`${BASE}${path}`, { method, headers: h, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }))
+      },
+      async signIn(email, opts = {}) {
+        const s = await signIn(BASE, email, { fetch: f, ...(opts.prompt ? { prompt: opts.prompt } : {}) })
+        return { ...s, email }
+      },
+    }
+  }
+
+  const main = makeApp()
+  return {
+    ...main,
+    t,
+    oidc,
+    clock,
+    app: makeApp,
+    async close() {
+      await oidc.close()
+      await t.drop()
+    },
+  }
+}
+
+export interface OrgRef {
+  id: string
+  slug: string
+  name: string
+}
+
+export interface TwoOrgContext {
+  baseUrl: string
+  world: OrgsWorld
+  orgA: OrgRef
+  orgB: OrgRef
+  /** A member of every role in each organisation (`<role>-a-<run>@a.test`, `<role>-b-<run>@b.test`). */
+  members: { A: Record<OrgRole, Person>; B: Record<OrgRole, Person> }
+}
+
+/** Create an organisation as `owner` through the API. */
+export async function createOrg(w: WorldApp, owner: Person, name: string, slug: string): Promise<OrgRef> {
+  const res = await w.call(owner, 'POST', '/api/v1/orgs', { name, slug })
+  if (res.status !== 201) throw new Error(`creating ${slug} answered ${res.status} ${res.text}`)
+  return res.body.org as OrgRef
+}
+
+/** Give `person` `role` in `orgId` directly (as an accepted invitation would). */
+export async function addMember(w: OrgsWorld, orgId: string, person: Pick<Person, 'userId'>, role: OrgRole): Promise<void> {
+  await w.t.admin`insert into memberships (org_id, user_id, role) values (${orgId}, ${person.userId}, ${role})`
+}
+
+/** Two organisations, A and B, each with an owner (who created it through the API), an admin, an editor and a viewer. */
+export async function twoOrgs(w: OrgsWorld, tag = 'two'): Promise<TwoOrgContext> {
+  const run = `${tag}-${++counter}-${Date.now().toString(36)}`.slice(0, 30)
+  const people = async (side: 'a' | 'b') => {
+    const out = {} as Record<OrgRole, Person>
+    // The two sides' addresses differ before the @ too, so no value of one is part of a value of the other.
+    for (const role of ORG_ROLES) out[role] = await w.signIn(`${role}-${side}-${run}@${side}.test`)
+    return out
+  }
+  const A = await people('a')
+  const B = await people('b')
+  const orgA = await createOrg(w, A.owner, `Org A ${run}`, `a-${run}`.replace(/[^a-z0-9-]/g, '-').slice(0, 40))
+  const orgB = await createOrg(w, B.owner, `Org B ${run}`, `b-${run}`.replace(/[^a-z0-9-]/g, '-').slice(0, 40))
+  for (const role of ['admin', 'editor', 'viewer'] as const) {
+    await addMember(w, orgA.id, A[role], role)
+    await addMember(w, orgB.id, B[role], role)
+  }
+  return { baseUrl: BASE, world: w, orgA, orgB, members: { A, B } }
+}

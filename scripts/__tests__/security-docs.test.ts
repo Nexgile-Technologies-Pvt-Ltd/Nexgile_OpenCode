@@ -133,13 +133,16 @@ export const CHECKLIST_TOPICS: { topic: string; title: RegExp; mentions: string 
   { topic: 'tests in OPS-12 updated', title: /tests updated/i, mentions: 'OPS-12' },
 ]
 
-/** OPS-05 step 6: the CODEOWNERS paths, `modules/{...}` written out (CODEOWNERS has no braces). */
+/**
+ * OPS-05 step 6: the CODEOWNERS paths, `modules/{...}` written out (CODEOWNERS has no braces), plus the
+ * security-relevant folders later issues added (`modules/orgs`: PLT-04, organisations, members and invitations).
+ */
 export const REQUIRED_OWNER_PATTERNS = [
   'apps/platform-api/src/auth/**',
   'apps/platform-api/src/authz/**',
   'apps/platform-api/src/http/**',
   'apps/platform-api/src/audit/**',
-  ...['identity', 'gateway', 'runners', 'keys', 'storage', 'sso', 'oauth', 'git'].map(
+  ...['identity', 'orgs', 'gateway', 'runners', 'keys', 'storage', 'sso', 'oauth', 'git'].map(
     m => `apps/platform-api/src/modules/${m}/**`,
   ),
   'apps/platform-api/src/mcp/**',

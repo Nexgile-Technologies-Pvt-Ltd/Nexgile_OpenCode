@@ -33,7 +33,7 @@ function setup() {
   const t = buildTestApp({
     routes: IDEMPOTENCY_ROUTES,
     handlers: world.handlers,
-    deps: { authenticator: testUserAuthenticator, idempotency: store, audit: { record: (e) => void audits.push(e) } },
+    deps: { authenticator: testUserAuthenticator, authorizer: world.authorizer, idempotency: store, audit: { record: (e) => void audits.push(e) } },
   })
   const create = (orgId: string, body: unknown, opts: { user?: string; key?: string } = {}) => t.request(`/api/v1/orgs/${orgId}/items`, post(body, { user: ALICE, ...opts }))
   return { t, store, world, clock, audits, create }

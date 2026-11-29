@@ -8,8 +8,20 @@ describe('job registry', () => {
     const registry = new JobRegistry()
     registerPlatformJobs(registry)
     registerPlatformJobs(registry) // twice is harmless
-    expect(registry.names.sort()).toEqual(['idempotency.cleanup', 'identity.cleanup', 'rate_limit.cleanup', 'retention.sweep'])
+    expect(registry.names.sort()).toEqual([
+      'idempotency.cleanup',
+      'identity.cleanup',
+      'invitations.cleanup',
+      'org.on_deleted',
+      'org_slugs.cleanup',
+      'rate_limit.cleanup',
+      'retention.sweep',
+    ])
     expect(registry.get('identity.cleanup')!.schedule).toEqual({ everySeconds: 86_400 })
+    expect(registry.get('invitations.cleanup')!.schedule).toEqual({ everySeconds: 86_400 })
+    expect(registry.get('org_slugs.cleanup')!.schedule).toEqual({ everySeconds: 86_400 })
+    // Enqueued by an organisation deletion, never on a schedule.
+    expect(registry.get('org.on_deleted')!.schedule).toBeUndefined()
     expect(registry.get('idempotency.cleanup')!.schedule).toEqual({ everySeconds: 3600 })
     expect(registry.get('retention.sweep')!.schedule).toEqual({ everySeconds: RETENTION_SWEEP_EVERY_SECONDS })
     expect(registry.get('rate_limit.cleanup')!.schedule).toEqual({ everySeconds: RATE_LIMIT_CLEANUP_EVERY_SECONDS })

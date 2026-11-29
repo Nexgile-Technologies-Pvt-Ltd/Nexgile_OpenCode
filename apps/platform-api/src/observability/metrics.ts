@@ -210,6 +210,8 @@ export interface HttpMetrics {
   authSessionsActive: Gauge
   /** Time the sign-in callback spends itself, without the provider's answers (PLT-03). */
   authCallbackDuration: Histogram
+  /** Decisions of `authorize()`, by action and `allowed` (`true` or `false`) (PLT-04). */
+  authzDecisions: Counter
   residentMemory: Gauge
 }
 
@@ -235,6 +237,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
       [],
       HTTP_DURATION_BUCKETS,
     ),
+    authzDecisions: registry.counter('authz_decisions_total', 'Decisions of authorize(), by action and whether it allowed it.', ['action', 'allowed']),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
   }
 }

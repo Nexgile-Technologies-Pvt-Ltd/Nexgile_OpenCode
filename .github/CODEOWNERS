@@ -17,6 +17,7 @@
 /apps/platform-api/src/audit/**
 /apps/platform-api/src/audit.ts
 /apps/platform-api/src/modules/identity/**
+/apps/platform-api/src/modules/orgs/**
 /apps/platform-api/src/modules/gateway/**
 /apps/platform-api/src/modules/runners/**
 /apps/platform-api/src/modules/keys/**

@@ -1,0 +1,173 @@
+/**
+ * Organisations (PLT-04): create, list, read, rename, the egress allow list, delete and ownership transfer.
+ * Members are in `members.ts`, invitations in `invitations.ts`. docs/cloud/organisations-and-roles.md has the rules.
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Id, Slug, Timestamp } from './common.ts'
+import { OrgRoleSchema } from './roles.ts'
+
+/** Slugs that are never given to an organisation (they name parts of the product). */
+export const RESERVED_SLUGS = ['api', 'admin', 'www', 'app', 'auth', 'static', 'docs', 'status', 'nexgile'] as const
+
+/** An organisation's name as people see it: 1 to 80 characters after trimming, no control characters. */
+export const OrgName = z
+  .string()
+  .max(200)
+  .trim()
+  .min(1)
+  .max(80)
+  .regex(/^[^\p{Cc}]*$/u, 'must not contain control characters')
+
+/** A slug a person may choose: PLT-13's `Slug`, and not one of `RESERVED_SLUGS`. */
+export const OrgSlug = Slug.refine((s) => !(RESERVED_SLUGS as readonly string[]).includes(s), { message: 'this slug is reserved' })
+
+export const Org = z.strictObject({
+  id: Id,
+  slug: Slug,
+  name: z.string().max(80),
+  createdAt: Timestamp,
+})
+
+export const OrgParams = z.strictObject({ orgId: Id })
+
+export const CreateOrgBody = z.strictObject({ name: OrgName, slug: OrgSlug })
+export const OrgResponse = z.strictObject({ org: Org })
+
+export const OrgListItem = z.strictObject({
+  id: Id,
+  slug: Slug,
+  name: z.string().max(80),
+  createdAt: Timestamp,
+  /** The caller's role in it. */
+  role: OrgRoleSchema,
+})
+export const OrgListResponse = z.strictObject({
+  /** The caller's organisations, by name. */
+  items: z.array(OrgListItem).max(1000),
+})
+
+export const OrgDetailResponse = z.strictObject({
+  org: Org,
+  myRole: OrgRoleSchema,
+  memberCount: z.number().int().min(1),
+})
+
+export const UpdateOrgBody = z
+  .strictObject({ name: OrgName.optional(), slug: OrgSlug.optional() })
+  .refine((b) => b.name !== undefined || b.slug !== undefined, { message: 'give name, slug or both' })
+
+/** Hosts in the egress allow list: at most this many entries. */
+export const EGRESS_MAX_HOSTS = 200
+
+/**
+ * One entry of the egress allow list: an exact lower-case host name (`api.example.com`) or `*.` followed by one
+ * (`*.example.com`); at most 253 characters, no scheme, port, path or IP address.
+ */
+export const EgressHost = z
+  .string()
+  .max(253)
+  .regex(/^(?:\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/, 'must be a lower-case host name such as api.example.com, or *.example.com')
+
+export const EgressSettings = z.strictObject({
+  /** Extra hosts the organisation's workspaces may reach through the egress gateway (RUN-09), without duplicates. */
+  allowedHosts: z.array(EgressHost).max(EGRESS_MAX_HOSTS),
+})
+
+export const DeleteOrgBody = z.strictObject({
+  /** The organisation's slug, typed again by the person to confirm. */
+  confirmSlug: z.string().min(1).max(40),
+})
+export const DeleteOrgResponse = z.strictObject({ deletedAt: Timestamp })
+
+export const TransferOrgBody = z.strictObject({ toUserId: Id })
+export const TransferOrgResponse = z.strictObject({
+  /** The new owner. */
+  ownerUserId: Id,
+  /** The previous owner, now an admin. */
+  previousOwnerUserId: Id,
+})
+
+export type OrgSummary = z.infer<typeof Org>
+export type OrgListEntry = z.infer<typeof OrgListItem>
+
+export const ORG_ROUTES = {
+  'orgs.create': defineRoute({
+    id: 'orgs.create',
+    method: 'POST',
+    path: '/api/v1/orgs',
+    body: CreateOrgBody,
+    response: OrgResponse,
+    status: 201,
+    auth: 'session',
+    scope: 'user',
+    idempotency: 'supported',
+  }),
+  'orgs.list': defineRoute({
+    id: 'orgs.list',
+    method: 'GET',
+    path: '/api/v1/orgs',
+    response: OrgListResponse,
+    auth: 'session',
+    scope: 'user',
+  }),
+  'orgs.get': defineRoute({
+    id: 'orgs.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId',
+    params: OrgParams,
+    response: OrgDetailResponse,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.update': defineRoute({
+    id: 'orgs.update',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId',
+    params: OrgParams,
+    body: UpdateOrgBody,
+    response: OrgResponse,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.egress.get': defineRoute({
+    id: 'orgs.egress.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/settings/egress',
+    params: OrgParams,
+    response: EgressSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.egress.set': defineRoute({
+    id: 'orgs.egress.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/settings/egress',
+    params: OrgParams,
+    body: EgressSettings,
+    response: EgressSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.delete': defineRoute({
+    id: 'orgs.delete',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId',
+    params: OrgParams,
+    body: DeleteOrgBody,
+    response: DeleteOrgResponse,
+    status: 202,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.transfer': defineRoute({
+    id: 'orgs.transfer',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/transfer',
+    params: OrgParams,
+    body: TransferOrgBody,
+    response: TransferOrgResponse,
+    auth: 'session',
+    scope: 'org',
+  }),
+} as const

@@ -7,10 +7,12 @@ import type { Handlers } from './http/bind-routes.ts'
 import type { AppDeps } from './http/deps.ts'
 import { healthHandlers } from './modules/health/handlers.ts'
 import { identityHandlers } from './modules/identity/handlers.ts'
+import { orgHandlers } from './modules/orgs/handlers.ts'
 
 export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
   return {
     ...healthHandlers(deps),
     ...identityHandlers(deps),
+    ...orgHandlers(deps),
   }
 }

@@ -28,7 +28,7 @@ function instance(world = itemsWorld()) {
   const app = buildTestApp({
     routes: IDEMPOTENCY_ROUTES,
     handlers: world.handlers,
-    deps: { db: t.db, authenticator: testUserAuthenticator, idempotency: new PostgresIdempotencyStore(t.db, { now: () => clock.now }) },
+    deps: { db: t.db, authenticator: testUserAuthenticator, authorizer: world.authorizer, idempotency: new PostgresIdempotencyStore(t.db, { now: () => clock.now }) },
   })
   const create = (orgId: string, body: unknown, opts: { user?: string; key?: string } = {}) => app.request(`/api/v1/orgs/${orgId}/items`, post(body, { user: ALICE, ...opts }))
   return { app, world, create }

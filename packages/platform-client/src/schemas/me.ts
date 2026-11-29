@@ -1,10 +1,18 @@
 /**
- * The signed-in person (PLT-03): who they are, the CSRF token of cookie mode, and their sessions. PLT-04 adds
- * `memberships` and `currentOrgId` to `me.get`.
+ * The signed-in person (PLT-03): who they are, the CSRF token of cookie mode, and their sessions; their
+ * organisations and the session's current organisation (PLT-04).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { Id, Slug, Timestamp } from './common.ts'
+import { OrgRoleSchema } from './roles.ts'
+
+export const MembershipItem = z.strictObject({
+  orgId: Id,
+  slug: Slug,
+  name: z.string().max(80),
+  role: OrgRoleSchema,
+})
 
 export const MeResponse = z.strictObject({
   user: z.strictObject({
@@ -21,7 +29,14 @@ export const MeResponse = z.strictObject({
     /** When the session ends if it is not used before then (the idle limit, never past the absolute limit). */
     expiresAt: Timestamp,
   }),
+  /** The person's organisations, by name (PLT-04). */
+  memberships: z.array(MembershipItem).max(1000),
+  /** The organisation this session last chose (`PUT /api/v1/me/current-org`), or null. */
+  currentOrgId: Id.nullable(),
 })
+
+export const CurrentOrgBody = z.strictObject({ orgId: Id })
+export const CurrentOrgResponse = z.strictObject({ currentOrgId: Id })
 
 export const SessionItem = z.strictObject({
   id: Id,
@@ -48,6 +63,7 @@ export const RevokeOthersResponse = z.strictObject({
 
 export type Me = z.infer<typeof MeResponse>
 export type SessionListItem = z.infer<typeof SessionItem>
+export type Membership = z.infer<typeof MembershipItem>
 
 export const ME_ROUTES = {
   'me.get': defineRoute({
@@ -81,6 +97,15 @@ export const ME_ROUTES = {
     method: 'POST',
     path: '/api/v1/me/sessions/revoke-others',
     response: RevokeOthersResponse,
+    auth: 'session',
+    scope: 'user',
+  }),
+  'me.currentOrg.set': defineRoute({
+    id: 'me.currentOrg.set',
+    method: 'PUT',
+    path: '/api/v1/me/current-org',
+    body: CurrentOrgBody,
+    response: CurrentOrgResponse,
     auth: 'session',
     scope: 'user',
   }),

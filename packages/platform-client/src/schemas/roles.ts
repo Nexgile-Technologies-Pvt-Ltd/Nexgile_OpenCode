@@ -1,0 +1,45 @@
+/**
+ * Organisation roles and what each one may do without a resource grant (PLT-04).
+ *
+ * The server decides with `authorize()` (apps/platform-api/src/authz/policy.ts); this table is for clients, which
+ * cannot import the server: the web app hides the pages and buttons a role cannot use (WEB-07 `allowedPages`).
+ * It is kept by hand next to `policy.ts`, and `apps/platform-api/src/authz/__tests__/role-actions.test.ts` fails when
+ * the two differ, so a change of the matrix edits both files in one commit.
+ */
+import { z } from 'zod'
+
+export const ORG_ROLES = ['owner', 'admin', 'editor', 'viewer'] as const
+export type OrgRole = (typeof ORG_ROLES)[number]
+export const OrgRoleSchema = z.enum(ORG_ROLES)
+
+/** Roles an invitation can give: owners are made only by an ownership transfer. */
+export const INVITABLE_ROLES = ['admin', 'editor', 'viewer'] as const
+export type InvitableRole = (typeof INVITABLE_ROLES)[number]
+export const InvitableRoleSchema = z.enum(INVITABLE_ROLES)
+
+const EVERY_MEMBER = ['org.read', 'member.list', 'member.leave', 'repo.list', 'workspace.list'] as const
+const ADMINS = [
+  'org.update',
+  'member.invite',
+  'member.remove',
+  'member.role.update',
+  'git.installation.manage',
+  'secret.org.manage',
+  'audit.read',
+  'usage.read',
+  'api_token.service.manage',
+  'workspace.manage',
+] as const
+
+/** The actions each role has on its organisation without a resource grant, sorted. */
+export const ROLE_ACTIONS: Readonly<Record<OrgRole, readonly string[]>> = {
+  owner: [...EVERY_MEMBER, ...ADMINS, 'workspace.create', 'org.delete', 'org.transfer', 'billing.manage'].sort(),
+  admin: [...EVERY_MEMBER, ...ADMINS, 'workspace.create'].sort(),
+  editor: [...EVERY_MEMBER, 'workspace.create'].sort(),
+  viewer: [...EVERY_MEMBER].sort(),
+}
+
+/** True when `role` may do `action` on its organisation without a resource grant. */
+export function roleAllows(role: OrgRole, action: string): boolean {
+  return ROLE_ACTIONS[role].includes(action)
+}

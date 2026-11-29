@@ -1,0 +1,52 @@
+/**
+ * The permission matrix (PLT-04 step 2): which organisation roles may do each action without a resource grant.
+ * `'resource'` marks an action that only a registered resource grant resolver can give (authorize.ts).
+ *
+ * The client copy is `ROLE_ACTIONS` in packages/platform-client/src/schemas/roles.ts; role-actions.test.ts fails
+ * when the two differ, so a change of the matrix edits both files in one commit. Rules that depend on the target
+ * person (an admin cannot change, remove or invite owners; the last owner stays) are checked by the members and
+ * invitations handlers after `authorize()` allowed the action.
+ */
+import { ORG_ROLES, type OrgRole } from '@nexgile/platform-client'
+import type { Action } from './actions.ts'
+
+const ALL: readonly OrgRole[] = ORG_ROLES
+const ADMINS: readonly OrgRole[] = ['owner', 'admin']
+const WRITERS: readonly OrgRole[] = ['owner', 'admin', 'editor']
+const OWNER: readonly OrgRole[] = ['owner']
+
+export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> = {
+  'org.read': ALL,
+  'member.list': ALL,
+  'repo.list': ALL,
+  'workspace.list': ALL,
+  // Removing yourself from an organisation needs no role.
+  'member.leave': ALL,
+  'org.update': ADMINS,
+  'org.delete': OWNER,
+  'org.transfer': OWNER,
+  'member.invite': ADMINS,
+  'member.remove': ADMINS,
+  'member.role.update': ADMINS,
+  'git.installation.manage': ADMINS,
+  'secret.org.manage': ADMINS,
+  'audit.read': ADMINS,
+  'usage.read': ADMINS,
+  'api_token.service.manage': ADMINS,
+  'billing.manage': OWNER,
+  'workspace.create': WRITERS,
+  'workspace.manage': ADMINS,
+  'workspace.connect': 'resource',
+  'workspace.secret.manage': 'resource',
+}
+
+/** True when `role` may do `action` on its organisation without a resource grant. */
+export function roleAllows(role: OrgRole, action: Action): boolean {
+  const roles = POLICY[action]
+  return roles !== 'resource' && roles.includes(role)
+}
+
+/** The actions `role` has without a resource grant, sorted (compared with ROLE_ACTIONS). */
+export function actionsOfRole(role: OrgRole): Action[] {
+  return (Object.keys(POLICY) as Action[]).filter((action) => roleAllows(role, action)).sort()
+}

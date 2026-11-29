@@ -72,7 +72,14 @@ update with A's `org_id` fails with `new row violates row-level security policy`
 The base tables:
 
 - `organizations`: the policy is on `id`, so `withOrg(X)` sees only X's row and can create only X. PLT-04 adds a
-  read-only policy for a person's own organisations in `withUser`.
+  read-only policy (`org_member_read`) for the organisations a person is a member of, so `withUser` lists them.
+- `memberships`, `invitations` and `org_slugs` (PLT-04) follow the tenant convention. `memberships` also has a
+  read-only `member_self` policy on `user_id = app.user_id`, so `withUser` reads a person's own memberships, and
+  `users` has a read-only `org_members_read` policy for the members of `app.org_id`, so a member list shows names
+  inside `withOrg`. Finding an invitation by its token, before the person is a member, is the system task
+  `invitations.lookup`. `org_slugs` holds every slug in use and those given up by a rename (reserved for 30 days):
+  its primary key keeps a slug unique across organisations whatever row-level security shows. See
+  [organisations-and-roles.md](organisations-and-roles.md).
 - `audit_events` and `jobs`: `org_id` may be null for platform rows. Their `with check` also accepts
   `org_id is null` when `app.org_id` is unset, so a platform row can be inserted only outside `withOrg`. `using` never
   matches null, so no `nexgile_app` query ever reads a platform row. Platform rows are read through `Db.system()`.
@@ -122,8 +129,8 @@ await db.withOrg(orgId, async (tx) => {
 ### Cross-organisation access
 
 `db.system(task, fn)` runs as `nexgile_system` for the named tasks of `SYSTEM_TASKS` in `packages/db/src/db.ts`:
-`webhook.route`, `runner.reconcile`, `jobs.claim`, `retention.sweep`, `identity.lookup`, `migrations` and
-`idempotency` (PLT-13's `Idempotency-Key` store). Each call
+`webhook.route`, `runner.reconcile`, `jobs.claim`, `retention.sweep`, `identity.lookup`, `invitations.lookup`
+(PLT-04: an invitation by its token hash), `migrations` and `idempotency` (PLT-13's `Idempotency-Key` store). Each call
 increments `db_system_access_total{task}` and logs `db_system` at debug level. Every call site is listed with its
 reason in `apps/platform-api/src/SYSTEM_DB_USES.md`. `src/__tests__/system-db-uses.test.ts` fails, naming the file and
 line, when a `db.system('<task>', …)` call in `apps/platform-api/src` or `packages/db/src` is not listed. Adding a

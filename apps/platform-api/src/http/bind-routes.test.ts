@@ -2,9 +2,12 @@ import { describe, expect, test } from 'bun:test'
 import { defineRoute, type RouteTable } from '@nexgile/platform-client'
 import { Hono } from 'hono'
 import { z } from 'zod'
+import { testUserAuthenticator } from '../../test/helpers/idempotency-routes.ts'
+import { memoryAuthorizer } from '../../test/helpers/memory-authorizer.ts'
 import { buildTestApp } from '../../test/helpers/test-app.ts'
 import { allow, orgThingsList, publicHandler, sessionWrite, thingsCreate } from '../../test/helpers/routes.ts'
 import type { AuditEvent } from '../audit.ts'
+import { AuthzRefusal } from '../authz/authorize.ts'
 import { testConfig } from '../config.ts'
 import { createCapturingLogger } from '../observability/logger.ts'
 import { bindRoutes, isAllowedRedirect, RouteBindingError, WithStatus, type HandlerDef } from './bind-routes.ts'
@@ -573,5 +576,139 @@ describe('not found and method not allowed', () => {
     const res = await buildTestApp().request('/healthz', { method: 'HEAD' })
     expect(res.status).toBe(200)
     expect(await res.text()).toBe('')
+  })
+})
+
+describe('organisation routes (PLT-04)', () => {
+  const ORG = '01934f5e-7a1b-7c3d-8e9f-00000000000a'
+  const ALICE = '01934f5e-7a1b-7c3d-8e9f-0000000a11ce'
+  const BOB = '01934f5e-7a1b-7c3d-8e9f-000000000b0b'
+  const orgGet = defineRoute({
+    id: 'things.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/things/:thingId',
+    params: z.strictObject({ orgId: z.uuid(), thingId: z.string().max(10) }),
+    response: z.strictObject({ role: z.string(), org: z.string(), thing: z.string() }),
+    auth: 'session',
+    scope: 'org',
+  })
+  const orgPost = defineRoute({
+    id: 'things.rename',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/things/:thingId/rename',
+    params: z.strictObject({ orgId: z.uuid(), thingId: z.string().max(10) }),
+    body: z.strictObject({ self: z.boolean().optional(), refuse: z.boolean().optional() }),
+    response: z.strictObject({ ok: z.boolean() }),
+    auth: 'session',
+    scope: 'org',
+  })
+  const rl = { key: 'user', limit: 1000, windowSeconds: 60 } as const
+  const orgHandler = (overrides: Partial<HandlerDef> = {}): HandlerDef =>
+    ({
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: rl,
+      audit: null,
+      handle: async (ctx: { org?: { role: string; orgId: string } }, input: { params: { thingId: string } }) => ({ role: ctx.org?.role, org: ctx.org?.orgId, thing: input.params.thingId }),
+      ...overrides,
+    }) as HandlerDef
+
+  test('startup refuses a rule function or { public } on an organisation route', () => {
+    for (const authz of [allow, { public: 'x' }, undefined]) {
+      const err = bindError({ 'things.get': orgGet }, { 'things.get': orgHandler({ authz: authz as never }) })
+      expect(err.message).toContain('things.get')
+      expect(err.message).toContain("orgFrom: 'params.orgId'")
+    }
+  })
+
+  test('startup refuses an unknown action, a bad orgFrom, a bad resource or transaction, and OrgAuthz on a user route', () => {
+    const bad = (authz: unknown) => bindError({ 'things.get': orgGet }, { 'things.get': orgHandler({ authz: authz as never }) }).message
+    expect(bad({ action: 'things.read', orgFrom: 'params.orgId' })).toContain('"things.read" is not an action')
+    expect(bad({ action: 'org.read', orgFrom: 'body.orgId' })).toContain("orgFrom must be 'params.orgId'")
+    expect(bad({ action: 'org.read', orgFrom: 'params.orgId', resource: { type: 'workspace' } })).toContain('authz.resource must be a function')
+    expect(bad({ action: 'org.read', orgFrom: 'params.orgId', transaction: 'none' })).toContain("authz.transaction must be 'handler' or 'authz-only'")
+    const userRoute = defineRoute({ id: 'things.mine', method: 'GET', path: '/api/v1/me/things', response: z.strictObject({}), auth: 'session', scope: 'user' })
+    expect(bindError({ 'things.mine': userRoute }, { 'things.mine': orgHandler() }).message).toContain('only for organisation routes')
+    // a redirect organisation route cannot share the handler's transaction
+    const redirect = defineRoute({ ...orgGet, id: 'things.go', path: '/api/v1/orgs/:orgId/go/:thingId', response: { kind: 'redirect' } })
+    expect(bindError({ 'things.go': redirect }, { 'things.go': orgHandler() }).message).toContain("needs authz.transaction 'authz-only'")
+    // an action computed from the input binds, and the log says so
+    const { logs } = bind({ 'things.get': orgGet }, { 'things.get': orgHandler({ authz: { action: () => 'org.read', orgFrom: 'params.orgId' } as never }) })
+    expect(logs().find((l) => l.event === 'route_bound' && l.route === 'things.get')?.authz).toBe('action from the input')
+    expect(bind({ 'things.get': orgGet }, { 'things.get': orgHandler() }).logs().find((l) => l.route === 'things.get')?.authz).toBe('org.read')
+  })
+
+  function orgApp(roles: Record<string, 'owner' | 'admin' | 'editor' | 'viewer'>, handlers: Record<string, HandlerDef>) {
+    const authorizer = memoryAuthorizer((orgId, userId) => (orgId === ORG ? (roles[userId] ?? null) : null))
+    const audits: AuditEvent[] = []
+    const t = buildTestApp({
+      routes: { 'things.get': orgGet, 'things.rename': orgPost },
+      handlers: { 'things.get': orgHandler(), 'things.rename': orgHandler({ audit: 'things.rename', handle: async () => ({ ok: true }) }), ...handlers },
+      deps: { authenticator: testUserAuthenticator, authorizer, audit: { record: (e) => void audits.push(e) } },
+    })
+    const get = (orgId: string, user?: string) => t.request(`/api/v1/orgs/${orgId}/things/t1`, { headers: user ? { 'x-test-user': user } : {} })
+    const post = (orgId: string, user: string, body: unknown = {}) =>
+      t.request(`/api/v1/orgs/${orgId}/things/t1/rename`, {
+        method: 'POST',
+        headers: { 'x-test-user': user, 'content-type': 'application/json', origin: t.config.publicOrigin },
+        body: JSON.stringify(body),
+      })
+    return { t, authorizer, audits, get, post }
+  }
+
+  test('a member runs the handler with ctx.org (organisation and role); outsiders get 404, before any handler', async () => {
+    let ran = 0
+    const { get, authorizer, audits } = orgApp({ [ALICE]: 'viewer' }, {
+      'things.get': orgHandler({
+        handle: async (ctx: { org?: { role: string; orgId: string } }) => {
+          ran++
+          return { role: ctx.org?.role ?? '', org: ctx.org?.orgId ?? '', thing: 't1' }
+        },
+      } as never),
+    })
+    const ok = await get(ORG, ALICE)
+    expect(ok.status).toBe(200)
+    expect(await ok.json()).toEqual({ role: 'viewer', org: ORG, thing: 't1' })
+    const out = await get(ORG, BOB)
+    expect(out.status).toBe(404)
+    expect(((await out.json()) as { error: { code: string } }).error.code).toBe('not_found')
+    const other = await get('01934f5e-7a1b-7c3d-8e9f-0000000000ff', ALICE)
+    expect(other.status).toBe(404)
+    expect(ran).toBe(1)
+    expect(authorizer.decisions.map((d) => [d.action, d.decision.allow])).toEqual([
+      ['org.read', true],
+      ['org.read', false],
+      ['org.read', false],
+    ])
+    // the refusals are audited as authz.denied with the action and reason
+    const denied = audits.filter((a) => a.action === 'authz.denied')
+    expect(denied).toHaveLength(2)
+    expect(denied[0]).toMatchObject({ outcome: 'denied', details: { action: 'org.read', reason: 'not_member' } })
+    // signed out is 401, not 404
+    expect((await get(ORG)).status).toBe(401)
+  })
+
+  test("a role without the action gets 403; the action can depend on the input; a handler's AuthzRefusal is a denial", async () => {
+    const { post, audits } = orgApp(
+      { [ALICE]: 'viewer', [BOB]: 'admin' },
+      {
+        'things.rename': orgHandler({
+          authz: { action: (input: { body: { self?: boolean } }) => (input.body.self ? 'member.leave' : 'member.remove'), orgFrom: 'params.orgId' },
+          audit: 'things.rename',
+          handle: async (_ctx: unknown, input: { body: { refuse?: boolean } }) => {
+            if (input.body.refuse) throw new AuthzRefusal('member.remove', 'owner_protected', 'forbidden', { target: { user_id: ALICE } })
+            return { ok: true }
+          },
+        } as never),
+      },
+    )
+    expect((await post(ORG, ALICE, {})).status).toBe(403)
+    expect((await post(ORG, ALICE, { self: true })).status).toBe(200)
+    expect((await post(ORG, BOB, {})).status).toBe(200)
+    const refused = await post(ORG, BOB, { refuse: true })
+    expect(refused.status).toBe(403)
+    const denied = audits.filter((a) => a.action === 'authz.denied')
+    expect(denied.map((d) => (d.details as { reason: string }).reason)).toEqual(['role', 'owner_protected'])
+    expect(denied[1]?.target).toMatchObject({ org_id: ORG, user_id: ALICE })
+    expect(audits.filter((a) => a.action === 'things.rename' && a.outcome === 'success')).toHaveLength(2)
   })
 })

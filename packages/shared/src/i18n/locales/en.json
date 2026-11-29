@@ -1806,6 +1806,7 @@
   "chatInput.queue.remove": "Remove",
   "chatInput.queue.sendNow": "Send now",
   "cloud.errors.badRequest": "The request could not be read.",
+  "cloud.errors.confirmMismatch": "That doesn't match. Check what you typed and try again.",
   "cloud.errors.conflict": "Someone else changed this. Reload and try again.",
   "cloud.errors.csrfInvalid": "This page is out of date. Reload it and try again.",
   "cloud.errors.forbidden": "You don't have permission to do that.",

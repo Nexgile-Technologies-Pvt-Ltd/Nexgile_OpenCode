@@ -1,0 +1,64 @@
+/**
+ * Members of an organisation (PLT-04): list, change a role, remove, and leave (removing yourself).
+ * Emails are shown only to owners and admins; an editor or viewer gets items without an `email` key.
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Id, Page, Timestamp } from './common.ts'
+import { OrgRoleSchema } from './roles.ts'
+
+export const MemberItem = z.strictObject({
+  userId: Id,
+  displayName: z.string().max(200).nullable(),
+  /** Only for owners and admins. */
+  email: z.string().max(320).nullable().optional(),
+  role: OrgRoleSchema,
+  joinedAt: Timestamp,
+})
+
+export const MembersQuery = z.strictObject({
+  /** 1 to 100 members a page (50 by default), ordered by when they joined. */
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  cursor: z.string().min(1).max(512).optional(),
+})
+
+export const MembersPage = Page(MemberItem)
+
+export const MemberParams = z.strictObject({ orgId: Id, userId: Id })
+
+export const UpdateMemberBody = z.strictObject({ role: OrgRoleSchema })
+
+export type Member = z.infer<typeof MemberItem>
+
+export const MEMBER_ROUTES = {
+  'orgs.members.list': defineRoute({
+    id: 'orgs.members.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/members',
+    params: z.strictObject({ orgId: Id }),
+    query: MembersQuery,
+    response: MembersPage,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.members.update': defineRoute({
+    id: 'orgs.members.update',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/members/:userId',
+    params: MemberParams,
+    body: UpdateMemberBody,
+    response: MemberItem,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.members.remove': defineRoute({
+    id: 'orgs.members.remove',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/members/:userId',
+    params: MemberParams,
+    response: z.undefined(),
+    status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+} as const

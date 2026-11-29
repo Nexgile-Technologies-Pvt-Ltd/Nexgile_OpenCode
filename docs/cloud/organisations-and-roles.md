@@ -1,0 +1,280 @@
+# Organisations, members and roles
+
+Everything in the cloud product belongs to one organisation: repositories, workspaces, secrets, specs and work items.
+A person may be a member of several organisations, with one role in each. This page covers the roles and what they
+allow, how `authorize()` decides, the organisation, member and invitation endpoints, and the steps for code that adds
+an action, a resource grant or a route (PLT-04, issue #468).
+
+Code: `apps/platform-api/src/authz/` (actions, policy, `authorize()`), `apps/platform-api/src/modules/orgs/`
+(handlers, store, hooks, jobs), `packages/platform-client/src/schemas/{roles,orgs,members,invitations}.ts` (routes and
+schemas), migration `packages/db/migrations/0005_orgs.sql`.
+
+## Roles and the permission matrix
+
+| Action | owner | admin | editor | viewer |
+|---|---|---|---|---|
+| `org.read`, `member.list`, `repo.list`, `workspace.list` | ✓ | ✓ | ✓ | ✓ |
+| `member.leave` (remove yourself) | ✓ | ✓ | ✓ | ✓ |
+| `org.update` (name, slug, egress settings) | ✓ | ✓ | | |
+| `org.delete`, `org.transfer` | ✓ | | | |
+| `member.invite`, `member.remove`, `member.role.update` | ✓ | ✓ (not to or from owner) | | |
+| `git.installation.manage`, `secret.org.manage`, `audit.read`, `usage.read`, `api_token.service.manage` | ✓ | ✓ | | |
+| `billing.manage` | ✓ | | | |
+| `workspace.create` | ✓ | ✓ | ✓ | |
+| `workspace.manage` (stop or delete any workspace of the organisation) | ✓ | ✓ | | |
+| `workspace.connect`, `workspace.secret.manage` | resource grant only (PLT-07) | | | |
+
+The server's copy is `POLICY` in `apps/platform-api/src/authz/policy.ts`; `src/authz/policy.test.ts` checks every
+cell. Clients cannot import the server, so `ROLE_ACTIONS` in `packages/platform-client/src/schemas/roles.ts` holds the
+✓ cells for them (the web app hides what a role cannot use); `src/authz/__tests__/role-actions.test.ts` fails when the
+two differ. Only `authorize()` decides; the client table only hides buttons.
+
+Rules that depend on the person acted on are checked by the handlers after `authorize()` allowed the action:
+
+- an admin cannot change, remove or invite an owner, or make someone owner (403 `forbidden`, `details.reason:
+  'owner_protected'`); owners are made only by an ownership transfer, and an invitation's role is `admin`, `editor` or
+  `viewer` (`owner` is 400 `validation_failed`);
+- the last owner stays: demoting or removing them, or the last owner leaving, is 409 `conflict` with `details.reason:
+  'last_owner'`. Every role change and removal first locks the organisation's owner rows
+  (`select … where role = 'owner' for update`), so two owners demoting each other at the same moment end with one
+  owner: the first answer is 200, the second waits for the lock and answers 409 `last_owner`.
+
+## How `authorize()` decides
+
+An organisation route (`scope: 'org'`, path `/api/v1/orgs/:orgId/…`) declares its action instead of a rule function:
+
+```ts
+'orgs.members.update': {
+  authz: { action: 'member.role.update', orgFrom: 'params.orgId' },
+  rateLimit: { key: 'user', limit: 60, windowSeconds: 60 },
+  audit: { none: 'the module writes its own audit rows' },
+  async handle(ctx, input) {
+    const { tx, role } = orgScope(ctx)           // the request's transaction, and the caller's role
+    …
+  },
+}
+```
+
+The binder (`src/http/bind-routes.ts`) opens `Db.withOrg(orgId, { userId })`, runs `decide()` in it, and on allow runs
+the handler (and its `Idempotency-Key` step) in the same transaction, which commits once. There is no other
+permission path: startup refuses an organisation route with a rule function or `{ public }`, an action that is not in
+`authz/actions.ts`, and `{ action, orgFrom }` on a route that is not an organisation route.
+
+`decide()` (`src/authz/authorize.ts`), in order:
+
+1. the caller must be a member of the organisation, and the organisation must not be deleted, else `not_member`,
+   answered **404** `not_found` so another organisation's existence is not revealed. The membership row is read in
+   the request's transaction, never cached: a removed member gets 404 on their next request;
+2. an API token (PLT-14) must also carry the action in its scopes, else `scope` (403);
+3. the role must allow the action, or a registered resource grant resolver must give it on `target.resource`, else
+   `role` or `resource` (403). A resource the organisation does not have is 404 (`resource`).
+
+Options of `authz`: `action` may be a function of the input (`orgs.members.remove` asks `member.leave` when the
+caller removes themself and `member.remove` otherwise); `resource: (input) => ({ type, id, orgId })` names the
+resource for a grant; `transaction: 'authz-only'` decides in a transaction of its own and runs the handler outside
+it (needed by redirect, stream, SSE and HTML routes). Inside a handler, `authorize(ctx, action, target)` makes a
+second check on the same transaction.
+
+A handler that refuses for a rule about the target throws `AuthzRefusal(action, reason, code, { details, target })`;
+the binder treats it like any denial. Every denial (404 or 403) rolls the transaction back, logs `authz_denied`
+(action, reason, user id, org id, route id), writes the audit row `authz.denied` with outcome `denied` and
+`details: { action, reason }`, and counts `authz_decisions_total{action,allowed="false"}`. A non-member's denial
+is written without `org_id` (the organisation may not exist) and with `target_id` set to the organisation id; a
+member's denial belongs to the organisation. On-call answers "why can't this person do X" from that person's
+`authz.denied` rows. OPS-04 alerts when one person's `authz.denied` rows exceed 100 in 10 minutes (probing).
+
+`authorize()` costs one indexed membership read: p95 under 0.5 ms locally on 1,000 organisations and 20,000
+memberships (`apps/platform-api/test/authorize.integration.ts`, which prints it; the limit is 2 ms).
+
+## Endpoints
+
+| Route id | Method and path | Action | Notes |
+|---|---|---|---|
+| `orgs.create` | `POST /api/v1/orgs` `{ name, slug }` | signed in | 201; the caller is `owner`; `Idempotency-Key` supported |
+| `orgs.list` | `GET /api/v1/orgs` | signed in | the caller's organisations with their role |
+| `orgs.get` | `GET /api/v1/orgs/:orgId` | `org.read` | `{ org, myRole, memberCount }` |
+| `orgs.update` | `PATCH /api/v1/orgs/:orgId` `{ name?, slug? }` | `org.update` | audited `org.updated` with the changed fields |
+| `orgs.egress.get` / `orgs.egress.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/egress` `{ allowedHosts }` | `org.read` / `org.update` | audited `org.egress_changed` with the added and removed hosts |
+| `orgs.delete` | `DELETE /api/v1/orgs/:orgId` `{ confirmSlug }` | `org.delete` | 202 `{ deletedAt }`; sign-in within 5 minutes |
+| `orgs.transfer` | `POST /api/v1/orgs/:orgId/transfer` `{ toUserId }` | `org.transfer` | sign-in within 5 minutes; the previous owner becomes `admin` |
+| `orgs.members.list` | `GET /api/v1/orgs/:orgId/members?limit&cursor` | `member.list` | `email` only for owners and admins |
+| `orgs.members.update` | `PATCH /api/v1/orgs/:orgId/members/:userId` `{ role }` | `member.role.update` | |
+| `orgs.members.remove` | `DELETE /api/v1/orgs/:orgId/members/:userId` | `member.remove`, or `member.leave` for yourself | |
+| `orgs.invitations.create` | `POST /api/v1/orgs/:orgId/invitations` `{ email, role }` | `member.invite` | 201 `{ invitation, acceptUrl }`; `Idempotency-Key` refused |
+| `orgs.invitations.list` | `GET /api/v1/orgs/:orgId/invitations` | `member.invite` | open invitations, expired ones marked `expired` |
+| `orgs.invitations.revoke` | `DELETE /api/v1/orgs/:orgId/invitations/:invitationId` | `member.invite` | 204 |
+| `orgs.invitations.resend` | `POST /api/v1/orgs/:orgId/invitations/:invitationId/resend` | `member.invite` | a new token and 7 more days; the old token stops working |
+| `invitations.lookup` | `POST /api/v1/invitations/lookup` `{ token }` | the token | `{ orgName, inviterName, role, expiresAt, emailMatches }` |
+| `invitations.accept` | `POST /api/v1/invitations/accept` `{ token }` | the token and the verified email | 200 `{ orgId, role }` |
+| `me.currentOrg.set` | `PUT /api/v1/me/current-org` `{ orgId }` | member | stored on the session; `GET /api/v1/me` returns it with `memberships` |
+
+Lists take `limit` 1 to 100 (default 25 for invitations, 50 for members) and the opaque `nextCursor` of the previous
+page; members are ordered by `joinedAt`, then `userId`. At 10,000 members, a page of 100 answers in about 13 ms at
+p95 locally (`authorize.integration.ts`; the limit is 100 ms).
+
+### Organisations and slugs
+
+A slug is PLT-13's `Slug` (3 to 40 of `a–z 0–9 -`, no dash at either end) and not one of the reserved words (`api`,
+`admin`, `www`, `app`, `auth`, `static`, `docs`, `status`, `nexgile`). Every slug in use is a row of `org_slugs`,
+whose primary key makes it unique whatever row-level security shows; a slug in use answers 409 `conflict` with
+`details.reason: 'slug_taken'`. A rename keeps the old slug for the organisation for 30 days (`released_at`): only that
+organisation may take it back during that time; then anyone may, and the daily `org_slugs.cleanup` job deletes the
+reservation.
+
+A person may create `PLATFORM_MAX_ORGS_PER_USER` organisations (default 10); the next one answers 402
+`quota_exceeded` with `details: { limit: 'orgs_per_user', max }`. Creates of one person are serialised by an advisory
+lock, so parallel requests cannot pass the limit.
+
+**Deletion.** `DELETE /api/v1/orgs/:orgId` needs `{ confirmSlug }` equal to the organisation's slug (else 400
+`confirm_mismatch`) and a sign-in within the last 5 minutes (else 401 `reauth_required`; the web app signs in again
+with `prompt=login`). It sets `deleted_at`, revokes the open invitations, and in the same transaction enqueues the job
+`org.on_deleted` (dedupe key `org.on_deleted:<orgId>`, up to 8 attempts with backoff). From then on every route of
+the organisation answers 404. The job calls every hook registered with `registerOnOrgDeleted(name, hook)`
+(`src/modules/orgs/hooks.ts`): PLT-07 stops runners, PLT-14 revokes tokens, PLT-08 closes gateway connections. A hook
+that throws fails the job, which runs again later, so **every hook must be idempotent**; a dead job raises OPS-04's
+dead-job alert. Restore and hard deletion are OPS-07's.
+
+**Transfer.** `POST …/transfer { toUserId }`: the target must be a member of this organisation (anyone else, a member
+of another organisation included, is 404). The target becomes `owner` and the caller `admin`.
+
+**Egress settings.** `allowedHosts` holds the extra hosts the organisation's workspaces may reach through RUN-09's
+egress gateway: exact lower-case host names or `*.` followed by one, at most 253 characters, no scheme, port, path or
+IP address, at most 200 entries, duplicates removed. They are stored in `organizations.settings.egress.allowedHosts`;
+PLT-07 passes them to a workspace when it starts.
+
+### Invitations
+
+An owner or admin invites an email address with a role. The answer holds `acceptUrl`,
+`<PLATFORM_PUBLIC_URL>/invite#token=<token>`. The token is 32 random bytes (base64url); only its SHA-256 is stored.
+It sits after `#` because browsers never send the fragment to a server: it does not appear in access logs, proxies or
+`Referer` headers. Until PLT-12 sends emails, the inviter copies the link. An invitation expires 7 days after it is made
+or resent; a new invitation for the same address replaces the open one; inviting a member is 409
+`already_member`. Create and resend refuse `Idempotency-Key`, because the answer holds the token, which is never
+stored.
+
+The invited person signs in, the web page looks the token up (`emailMatches` says whether the signed-in person's
+verified email is the invited one) and accepts. Accept requires, in this order: an open, unexpired invitation of an
+organisation that is not deleted (else 404, the same for a bad, expired, revoked, accepted or replaced token); a
+verified email (else 403 `email_unverified`) equal to the invited address, ignoring case (else 403 `email_mismatch`,
+with the invited address partly masked in `details.invitedEmail`, for example `b**@e******.com`); not already a member
+(409 `already_member`); a free seat (402 `quota_exceeded`, `details.limit: 'members'`). Accept locks the invitation
+row, so two accepts at once make one membership and the other answers 404. It then sets the session's current
+organisation.
+
+**Seats.** `registerSeatsHook(hook)` is where PLT-11's plans decide whether one more person fits. Until then the limit
+is `PLATFORM_DEFAULT_MAX_MEMBERS` (default 50), counting members plus open, unexpired invitations, checked on invite,
+on resend of an expired invitation and on accept, under a per-organisation lock.
+
+**Retention.** The daily `invitations.cleanup` job deletes invitations accepted, revoked or expired more than 30 days
+ago, so an invited address is kept only that long after the invitation closed. Audit rows hold the SHA-256 of the
+address, never the address.
+
+### Rate limits
+
+| What | Limit |
+|---|---|
+| Create an organisation | 10 an hour per person |
+| Invitations (create and resend) | 20 an hour per inviter, and 50 an hour per organisation (counted after authorization, so outsiders cannot use up an organisation's budget) |
+| Look up and accept an invitation | 20 per 10 minutes per person and per address |
+| Delete, transfer | 10 an hour per person |
+| Other changes | 60 a minute per person |
+| Reads | 300 a minute per person |
+
+### Audit events
+
+`org.created`, `org.updated` (changed fields; slug from and to), `org.deleted`, `org.transferred`, `org.egress_changed`
+(added, removed, count), `member.role_changed` (from, to), `member.removed`, `member.left`, `invitation.created`
+(`email_sha256`, role, replaced invitation), `invitation.revoked`, `invitation.resent`, `invitation.accepted`, and
+`authz.denied` (action, reason) for every refusal. The module writes them in the transaction of the change.
+
+## Adding an action
+
+1. Add it to `ROLE_ACTION_NAMES` in `apps/platform-api/src/authz/actions.ts` (or to `RESOURCE_ONLY_ACTION_NAMES` when
+   only a resource grant gives it). An action outside these lists does not compile.
+2. Give it its row in `POLICY` (`policy.ts`): the roles that have it, or `'resource'`.
+3. Add its cells to `MATRIX` in `policy.test.ts`, and, when a role has it without a grant, to `ROLE_ACTIONS` in
+   `packages/platform-client/src/schemas/roles.ts`, in the same commit (role-actions.test.ts compares them).
+4. Use it in the routes: `authz: { action: 'workspace.create', orgFrom: 'params.orgId' }`.
+
+## Writing a resource grant resolver
+
+A resolver gives actions on one resource type through per-resource grants (a workspace shared with a person, a spec
+project role). Register it at startup, once per type (a second one for the same type throws):
+
+```ts
+registerResourceGrantResolver({
+  type: 'workspace',                                   // lower snake case
+  async resolve(tx, principal, ref) {
+    // tx is the request's withOrg transaction: row-level security already limits it to ref.orgId
+    const rows = await tx.sql`select actions from workspace_grants where workspace_id = ${ref.id} and user_id = ${memberIdOf(principal)}`
+    const [w] = await tx.sql`select 1 from workspaces where id = ${ref.id}`
+    if (!w) return null                                // the organisation has no such workspace: 404
+    return new Set(rows.flatMap((r) => r.actions))     // the actions granted; missing ones are 403
+  },
+})
+```
+
+The route names the resource: `authz: { action: 'workspace.connect', orgFrom: 'params.orgId', resource: (input) =>
+({ type: 'workspace', id: input.params.workspaceId, orgId: input.params.orgId }) }`. A role that has the action needs
+no grant; a reference to another organisation is 404 before the resolver runs. Types registered by later issues:
+`workspace` (PLT-07); `spec_project`, `spec`, `spec_document` (SPC-01); `spec_suggestion` (SPC-04);
+`spec_comment_thread`, `spec_comment` (SPC-05); `spec_document_version` (SPC-06); `work_item` (SPC-10);
+`spec_attachment` (SPC-17).
+
+Every repository function of a resource takes the organisation from the path and reads inside the request's
+`withOrg` transaction (`orgScope(ctx).tx`), with `where org_id = $orgId and id = $id`; row-level security makes a
+forgotten filter still find nothing of another organisation. Never read a resource by id through `Db.system()`.
+
+## The tenant-isolation suite and writing a fixture
+
+`apps/platform-api/test/tenant-isolation.integration.ts` proves, for every route of `ROUTES`, that organisation B
+cannot read or change organisation A. It builds two organisations with a member of every role
+(`test/helpers/two-orgs.ts`, `twoOrgs(world)`), and runs four passes:
+
+- **cross-organisation**: each member of B (owner, admin, editor, viewer) calls the route with A's ids;
+- **mixed ids**: B's owner calls each route that takes a resource id with B's `orgId` and A's resource id;
+- **signed out**: every route that is not public, with no cookie and with a signed-out session's cookie (401
+  `unauthenticated`);
+- **role matrix**: A's own members call each organisation route their role may not use (403, and an `authz.denied`
+  row).
+
+Every call must answer the expected status, hold none of A's values in its body (ids, names, slugs, emails, display
+names), and leave every row of A unchanged (an md5 of A's rows before and after). It prints one summary line, for
+example `tenant isolation: 27 routes, 21 with fixtures, 6 exempt; … 0 problems; 1214 ms`, and each exemption with
+its reason. Meta tests show that a route without a fixture is reported and that a route reading or changing a row by
+id through `Db.system()` fails the mixed-ids pass.
+
+**Every new route adds its fixture** to `apps/platform-api/test/isolation-fixtures.ts`, in the same commit. The type
+`Record<RouteId, IsolationFixture>` makes a missing one a compile error, and the suite names it too. A fixture is:
+
+```ts
+'workspaces.get': {
+  setup: async (ctx) => {
+    const ws = await createWorkspace(ctx.world, ctx.orgA.id, ctx.members.A.editor)   // A's resource
+    return {
+      input: { params: { orgId: ctx.orgA.id, workspaceId: ws.id } },                // A's ids
+      ids: [ws.id],                                                                  // never in an answer to B
+      mixed: { params: { orgId: ctx.orgB.id, workspaceId: ws.id } },                // B's org, A's resource
+      // expect: 404 by default; 200 or 201 for a route about the caller's own data
+    }
+  },
+},
+```
+
+or `{ exempt: '<reason>' }` for a route that holds no organisation data (health checks, the sign-in redirects, the
+caller's own session). `setup` runs before every call, so each call gets fresh data. Run it with
+`TEST_DATABASE_URL=postgres://nexgile:nexgile-dev@127.0.0.1:5442/postgres bun run test:platform tenant-isolation`.
+
+## Development data
+
+The `orgs-and-members` seed (`infra/dev/seed/orgs-and-members.ts`, run by `bun run cloud:dev`) creates "Acme Dev"
+(`acme-dev`) with `owner@acme.test` (owner), `admin@acme.test` (admin), `editor@acme.test` and `member@acme.test`
+(editor) and `viewer@acme.test` (viewer), with the identities the development sign-in gives them, so signing in as
+any of them shows that membership in `GET /api/v1/me`. Running it again adds nothing.
+
+## Configuration
+
+| Variable | Default | Rules |
+|---|---|---|
+| `PLATFORM_MAX_ORGS_PER_USER` | `10` | 1–10000 organisations a person may create |
+| `PLATFORM_DEFAULT_MAX_MEMBERS` | `50` | 1–1000000 members plus open invitations per organisation, until PLT-11's plans |

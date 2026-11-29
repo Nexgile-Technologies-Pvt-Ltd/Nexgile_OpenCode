@@ -496,7 +496,9 @@ sign-in, all on the reserved `.test` domain: `owner@acme.test`, `admin@acme.test
 `owner@globex.test`, `member@globex.test` and `viewer@globex.test` (organisation "Globex Dev").
 The `dev-oidc` service (PLT-03) lists them on its picker page (no password), and the seeds that
 create memberships (PLT-04, OPS-12) read the same file, so the picker and the database never
-disagree.
+disagree. The `orgs-and-members` seed (PLT-04) creates "Acme Dev" (`acme-dev`) with the five Acme people: owner,
+admin, two editors (`editor@` and `member@`) and a viewer, with the identities the development sign-in gives them
+([organisations-and-roles.md](organisations-and-roles.md#development-data)).
 
 Reserved names, so everyone seeds the same data: `orgs-and-members` (PLT-04), `github-installation`
 (PLT-05), `workspace` (PLT-07), `spec-project` (SPC-01), `spec-work-items` (SPC-10),
