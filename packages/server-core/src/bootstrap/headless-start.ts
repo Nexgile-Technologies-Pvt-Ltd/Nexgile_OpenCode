@@ -8,7 +8,7 @@ import { ensureConfigDir, loadStoredConfig, saveConfig } from '@nexgile/shared/c
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { setBundledAssetsRoot } from '@nexgile/shared/utils'
 import { WsRpcServer, type WsRpcTlsOptions } from '../transport/server'
-import type { EventSink, RpcServer } from '../transport/types'
+import type { EventSink, Principal, RequestContext, RpcServer } from '../transport/types'
 import { createHeadlessPlatform } from '../runtime/platform-headless'
 import type { PlatformServices } from '../runtime/platform'
 
@@ -18,7 +18,21 @@ interface ModelRefreshServiceLike {
 }
 
 export interface ServerBootstrapOptions<TSessionManager, THandlerDeps> {
+  /** The one shared client token; required unless `authenticateToken` is given. */
   serverToken?: string
+  /**
+   * Per-connection token check that says who connects (the cloud runner, RUN-01): replaces the
+   * shared `serverToken`. See `WsRpcServerOptions.authenticateToken`.
+   */
+  authenticateToken?: (token: string) => Promise<Principal | null>
+  /** Refuse a WebSocket upgrade (HTTP 403), for example until the server is ready or by its Origin. */
+  verifyUpgrade?: (req: import('node:http').IncomingMessage) => boolean
+  /** Maximum concurrent clients (default 50). */
+  maxClients?: number
+  /** Which pushes a client with this principal may receive. See `WsRpcServerOptions.canReceivePush`. */
+  canReceivePush?: (principal: Principal | undefined, channel: string) => boolean
+  /** Checked before every request. See `WsRpcServerOptions.authorizeRequest`. */
+  authorizeRequest?: (ctx: RequestContext, channel: string) => void
   rpcHost?: string
   rpcPort?: number
   bundledAssetsRoot?: string
@@ -331,13 +345,14 @@ function ensureGlobalConfigExists(platform: PlatformServices): void {
 export async function bootstrapServer<TSessionManager, THandlerDeps>(
   options: ServerBootstrapOptions<TSessionManager, THandlerDeps>,
 ): Promise<ServerInstance<TSessionManager>> {
-  const serverToken = options.serverToken ?? process.env.NEXGILE_SERVER_TOKEN
-  if (!serverToken) {
+  // With authenticateToken (the cloud runner) there is no shared token: each connection's token is checked.
+  const serverToken = options.serverToken ?? (options.authenticateToken ? '' : process.env.NEXGILE_SERVER_TOKEN)
+  if (!serverToken && !options.authenticateToken) {
     throw new Error('Server token is required. Pass options.serverToken or set NEXGILE_SERVER_TOKEN.')
   }
 
-  const entropy = validateTokenEntropy(serverToken)
-  if (!entropy.ok) {
+  const entropy = options.authenticateToken ? null : validateTokenEntropy(serverToken!)
+  if (entropy && !entropy.ok) {
     throw new Error(`Weak server token: ${entropy.error}`)
   }
 
@@ -348,7 +363,7 @@ export async function bootstrapServer<TSessionManager, THandlerDeps>(
     ?? process.cwd()
   setBundledAssetsRoot(bundledAssetsRoot)
 
-  if (entropy.warning) {
+  if (entropy?.warning) {
     platform.logger.warn(`[bootstrap] ${entropy.warning}`)
   }
 
@@ -372,8 +387,14 @@ export async function bootstrapServer<TSessionManager, THandlerDeps>(
     host: rpcHost,
     port: rpcPort,
     requireAuth: true,
-    validateToken: async (t) => t === serverToken,
+    ...(options.authenticateToken
+      ? { authenticateToken: options.authenticateToken }
+      : { validateToken: async (t: string) => t === serverToken }),
     validateSessionCookie: options.validateSessionCookie,
+    verifyUpgrade: options.verifyUpgrade,
+    maxClients: options.maxClients,
+    canReceivePush: options.canReceivePush,
+    authorizeRequest: options.authorizeRequest,
     serverId: options.serverId ?? 'headless',
     serverVersion: options.serverVersion,
     tls: options.tls,
@@ -478,7 +499,7 @@ export async function bootstrapServer<TSessionManager, THandlerDeps>(
     host: rpcHost,
     port: wsServer.port,
     protocol: wsServer.protocol,
-    token: serverToken,
+    token: serverToken ?? '',
     serverHandlerContext,
     stop,
   }
@@ -490,6 +511,8 @@ export async function bootstrapServer<TSessionManager, THandlerDeps>(
 
 export interface HealthHttpServerOptions {
   port: number
+  /** Address to listen on: `NEXGILE_HEALTH_HOST`, default 127.0.0.1 (never every interface unless asked). */
+  hostname?: string
   deps: { sessionManager: { getWorkspaces(): unknown[] } }
   wsServer: WsRpcServer
   platform: PlatformServices
@@ -509,7 +532,9 @@ export async function startHealthHttpServer(options: HealthHttpServerOptions): P
 
   // Use Bun.serve if available, otherwise skip (Node.js/Electron doesn't need HTTP health)
   if (typeof globalThis.Bun !== 'undefined') {
+    const hostname = options.hostname ?? process.env.NEXGILE_HEALTH_HOST ?? '127.0.0.1'
     const server = Bun.serve({
+      hostname,
       port: options.port,
       fetch(req: Request) {
         const path = new URL(req.url).pathname
@@ -523,7 +548,7 @@ export async function startHealthHttpServer(options: HealthHttpServerOptions): P
       },
     })
 
-    options.platform.logger.info(`[bootstrap] Health endpoint listening on http://0.0.0.0:${options.port}/health`)
+    options.platform.logger.info(`[bootstrap] Health endpoint listening on http://${hostname}:${options.port}/health`)
 
     return {
       stop: () => server.stop(),

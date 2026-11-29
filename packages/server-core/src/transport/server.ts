@@ -27,7 +27,7 @@ import {
   type PushTarget,
   type ErrorCode,
 } from '@nexgile/shared/protocol'
-import type { RpcServer, HandlerFn, RequestContext } from './types'
+import type { RpcServer, HandlerFn, RequestContext, Principal } from './types'
 import { serializeEnvelope, deserializeEnvelope } from './codec'
 import { createLogger } from '@nexgile/shared/utils'
 import { CLIENT_CONFIRM_DIALOG, CLIENT_OPEN_FILE_DIALOG } from './capabilities'
@@ -60,6 +60,8 @@ interface ClientConnection {
   lastAckedSeq: number
   /** Highest per-client seq assigned to this client. */
   lastSentSeq: number
+  /** Who this connection belongs to, when `authenticateToken` is set (RUN-01). */
+  principal?: Principal
 }
 
 interface PendingInvoke {
@@ -93,6 +95,25 @@ export interface WsRpcServerOptions {
   requireAuth?: boolean
   /** Token validator. Called when requireAuth is true. */
   validateToken?: (token: string) => Promise<boolean>
+  /**
+   * Token check that also says who the connection belongs to (the cloud runner, RUN-01). When set,
+   * it replaces `validateToken`: null refuses the handshake (4005), and the principal it returns is
+   * kept for the connection and copied into every `RequestContext`. A reconnect whose principal has
+   * another `sub` than the one that disconnected is treated as a new client (no event replay).
+   * The desktop app passes neither this nor `canReceivePush`.
+   */
+  authenticateToken?: (token: string) => Promise<Principal | null>
+  /**
+   * Whether a client with this principal may receive an event on `channel` (the cloud runner limits
+   * platform callers to their service's pushes). Unset: every client receives every event it targets.
+   */
+  canReceivePush?: (principal: Principal | undefined, channel: string) => boolean
+  /**
+   * Called before every request is dispatched; throwing refuses it with the error's `code` (for
+   * example `NOT_OFFERED_IN_CLOUD` for a platform caller outside its allow-list, RUN-01). Unset: every
+   * request reaches its handler.
+   */
+  authorizeRequest?: (ctx: RequestContext, channel: string) => void
   /**
    * Optional cookie-based session validator (for web UI auth).
    * Called with the Cookie header from the HTTP upgrade request.
@@ -153,6 +174,9 @@ export class WsRpcServer implements RpcServer {
   private readonly requestedPort: number
   private readonly requireAuth: boolean
   private readonly validateToken: ((token: string) => Promise<boolean>) | null
+  private readonly authenticateToken: ((token: string) => Promise<Principal | null>) | null
+  private readonly canReceivePush: WsRpcServerOptions['canReceivePush']
+  private readonly authorizeRequest: WsRpcServerOptions['authorizeRequest']
   private readonly validateSessionCookie: ((cookieHeader: string | null) => Promise<boolean>) | null
   private readonly serverId: string
   private readonly tlsOptions: WsRpcTlsOptions | null
@@ -171,6 +195,9 @@ export class WsRpcServer implements RpcServer {
     this.requestedPort = opts?.port ?? 0
     this.requireAuth = opts?.requireAuth ?? false
     this.validateToken = opts?.validateToken ?? null
+    this.authenticateToken = opts?.authenticateToken ?? null
+    this.canReceivePush = opts?.canReceivePush
+    this.authorizeRequest = opts?.authorizeRequest
     this.validateSessionCookie = opts?.validateSessionCookie ?? null
     this.serverId = opts?.serverId ?? 'local'
     this.serverVersion = opts?.serverVersion ?? ''
@@ -234,12 +261,12 @@ export class WsRpcServer implements RpcServer {
     const timestamp = Date.now()
 
     for (const client of this.clients.values()) {
-      if (!this.matchesTarget(client, target)) continue
+      if (!this.matchesTarget(client, target) || !this.receivesPush(client, channel)) continue
       this.bufferAndMaybeSendEvent(client, channel, args, timestamp, true)
     }
 
     for (const { client } of this.disconnectedClients.values()) {
-      if (!this.matchesTarget(client, target)) continue
+      if (!this.matchesTarget(client, target) || !this.receivesPush(client, channel)) continue
       this.bufferAndMaybeSendEvent(client, channel, args, timestamp, false)
     }
   }
@@ -381,17 +408,25 @@ export class WsRpcServer implements RpcServer {
     })
   }
 
-  /** `verifyClient` for the WebSocketServer when `verifyUpgrade` is set. */
-  private upgradeCheck(): { verifyClient?: (info: { req: import('node:http').IncomingMessage }) => boolean } {
+  /**
+   * `verifyClient` for the WebSocketServer when `verifyUpgrade` is set. The callback form, so a
+   * refusal answers HTTP 403 as documented (the one-argument form makes `ws` answer 401).
+   */
+  private upgradeCheck(): {
+    verifyClient?: (info: { req: import('node:http').IncomingMessage }, done: (ok: boolean, code?: number, message?: string) => void) => void
+  } {
     const verify = this.verifyUpgrade
     if (!verify) return {}
     return {
-      verifyClient: ({ req }) => {
+      verifyClient: ({ req }, done) => {
+        let ok = false
         try {
-          return verify(req)
+          ok = verify(req)
         } catch {
-          return false
+          ok = false
         }
+        if (ok) done(true)
+        else done(false, 403, 'Forbidden')
       },
     }
   }
@@ -489,11 +524,15 @@ export class WsRpcServer implements RpcServer {
         }
 
         // Auth check — bearer token OR session cookie (web UI)
+        let principal: Principal | undefined
         if (this.requireAuth) {
           let authenticated = false
 
-          // 1. Try bearer token (standard path)
-          if (envelope.token && this.validateToken) {
+          // 1. Try bearer token (standard path); authenticateToken also says who it is (RUN-01)
+          if (envelope.token && this.authenticateToken) {
+            principal = (await this.authenticateToken(envelope.token)) ?? undefined
+            authenticated = principal !== undefined
+          } else if (envelope.token && this.validateToken) {
             authenticated = await this.validateToken(envelope.token)
           }
 
@@ -516,10 +555,12 @@ export class WsRpcServer implements RpcServer {
           if (entry) {
             const prevClient = entry.client
 
-            // Identity must match (workspace + webContentsId)
+            // Identity must match (workspace + webContentsId, and the same person when the
+            // server knows who connects: another person never gets this client's events)
             const identityMatch =
               prevClient.workspaceId === (envelope.workspaceId ?? null) &&
-              prevClient.webContentsId === (envelope.webContentsId ?? null)
+              prevClient.webContentsId === (envelope.webContentsId ?? null) &&
+              prevClient.principal?.sub === principal?.sub
 
             if (identityMatch) {
               // Valid reconnect — prepare client state but do NOT add to
@@ -533,6 +574,8 @@ export class WsRpcServer implements RpcServer {
               prevClient.ws = ws
               prevClient.alive = true
               prevClient.missedPongs = 0
+              // The new token's principal (new token id; the role may have changed since)
+              prevClient.principal = principal
               handshakeCompleted = true
 
               // Determine replay vs stale using the per-client delivery sequence.
@@ -631,6 +674,7 @@ export class WsRpcServer implements RpcServer {
           eventBuffer: [],
           lastAckedSeq: 0,
           lastSentSeq: 0,
+          principal,
         }
         this.clients.set(clientId, client)
         handshakeCompleted = true
@@ -712,16 +756,28 @@ export class WsRpcServer implements RpcServer {
       return
     }
 
-    const handler = this.handlers.get(channel)
-    if (!handler) {
-      this.sendResponseError(client.ws, id, channel, 'CHANNEL_NOT_FOUND', `No handler for: ${channel}`)
-      return
-    }
-
     const ctx: RequestContext = {
       clientId: client.id,
       workspaceId: client.workspaceId,
       webContentsId: client.webContentsId,
+      ...(client.principal ? { principal: client.principal } : {}),
+    }
+
+    if (this.authorizeRequest) {
+      try {
+        this.authorizeRequest(ctx, channel)
+      } catch (err) {
+        const rawCode = (err as { code?: unknown } | null)?.code
+        this.sendResponseError(client.ws, id, channel, isErrorCode(rawCode) ? rawCode : 'AUTH_FAILED',
+          err instanceof Error ? err.message : 'Not allowed')
+        return
+      }
+    }
+
+    const handler = this.handlers.get(channel)
+    if (!handler) {
+      this.sendResponseError(client.ws, id, channel, 'CHANNEL_NOT_FOUND', `No handler for: ${channel}`)
+      return
     }
 
     // Slow channels (git network commands, native dialogs) get the same allowance as on the client
@@ -865,6 +921,15 @@ export class WsRpcServer implements RpcServer {
     // Single splice instead of O(n) shift loop
     if (removeCount > 0) {
       buf.splice(0, removeCount)
+    }
+  }
+
+  private receivesPush(client: ClientConnection, channel: string): boolean {
+    if (!this.canReceivePush) return true
+    try {
+      return this.canReceivePush(client.principal, channel)
+    } catch {
+      return false
     }
   }
 

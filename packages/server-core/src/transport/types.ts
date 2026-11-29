@@ -4,10 +4,34 @@
 
 import type { PushTarget } from '@nexgile/shared/protocol'
 
+/**
+ * Who sent a request, when the server authenticates each connection with `authenticateToken`
+ * (the cloud runner, RUN-01). A person connects through the gateway with a platform-signed token;
+ * a platform service (`kind: 'platform'`) calls with its own token on behalf of `actingFor`.
+ * The desktop app sets no `authenticateToken`, so its requests carry no principal.
+ */
+export interface Principal {
+  /** The person's user id, or `platform:<service>` for a platform caller. */
+  sub: string
+  orgId: string
+  workspaceId: string
+  /** The person's workspace role (decision D11), or `platform` for a platform caller. */
+  role: 'owner' | 'editor' | 'viewer' | 'platform'
+  /** Display name (shown to other members), or the service name for a platform caller. */
+  name: string
+  kind: 'person' | 'platform'
+  /** The token's `jti`. */
+  tokenId: string
+  /** The person or automation a platform caller acts for (the token's `act` claim). */
+  actingFor?: { sub: string }
+}
+
 export interface RequestContext {
   clientId: string
   workspaceId: string | null
   webContentsId: number | null
+  /** Set when the server authenticates connections with `authenticateToken`; undefined on desktop. */
+  principal?: Principal
 }
 
 export type HandlerFn = (ctx: RequestContext, ...args: any[]) => Promise<any> | any
