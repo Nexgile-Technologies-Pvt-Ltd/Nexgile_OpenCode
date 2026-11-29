@@ -132,7 +132,7 @@ jobs:
       # tar keeps file modes, which artifact zips lose. The shards unpack it in the repo root.
       - name: Pack the build
         shell: bash
-        run: tar -cf "$RUNNER_TEMP/e2e-build.tar" apps/electron/dist packages/pi-agent-server/dist
+        run: tar $([ "$RUNNER_OS" = Windows ] && echo --force-local) -cf "$RUNNER_TEMP/e2e-build.tar" apps/electron/dist packages/pi-agent-server/dist
 
       - name: Keep the build for the shards
         uses: actions/upload-artifact@v4
@@ -217,7 +217,7 @@ jobs:
 
       - name: Unpack the build
         shell: bash
-        run: tar -xf "$RUNNER_TEMP/e2e-build.tar"
+        run: tar $([ "$RUNNER_OS" = Windows ] && echo --force-local) -xf "$RUNNER_TEMP/e2e-build.tar"
 
       # Bundle budgets (apps/electron/quality/budgets.json, docs/quality.md). The bundle is the
       # same on every OS, so one Linux shard checks it. Runtime budgets and the accessibility targets
