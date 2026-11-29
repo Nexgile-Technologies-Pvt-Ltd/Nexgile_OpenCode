@@ -918,7 +918,7 @@ describe('checkSecurityDocs fixture cases', () => {
     })
 
     it('reports a test without an owner issue or accepted risk', () => {
-      expect(run(replace('threatModel', '| webhook tests (PLT-05) |', '| webhook tests |'))).toEqual([
+      expect(run(replace('threatModel', '| webhook tests (PLT-05, `apps/', '| webhook tests (`apps/'))).toEqual([
         `${TM}: threat T13 has no test with an owner issue, and no accepted risk`,
         `${TM}: threat T13 test does not name PLT-05`,
       ])
@@ -931,7 +931,7 @@ describe('checkSecurityDocs fixture cases', () => {
     })
 
     it('reports an owner that is not an issue of the plan', () => {
-      const change = replace('threatModel', '| webhook tests (PLT-05) |', '| webhook tests (PLT-05, PLT-19) |')
+      const change = replace('threatModel', '| webhook tests (PLT-05, `apps/', '| webhook tests (PLT-05, PLT-19, `apps/')
       expect(run(change)).toEqual([`${TM}: PLT-19 is not an issue of the plan (#367)`])
     })
 
