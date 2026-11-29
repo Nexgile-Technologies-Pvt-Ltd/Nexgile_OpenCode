@@ -20,6 +20,17 @@ locals {
   fallback_document = var.bucket == "web-frames" ? null : "index.html"
   redirect_http     = true
 
+  # Cache-Control for files served from the bucket (FND-08 step 6, written in
+  # packages/shared/src/i18n/README.md): hashed assets are kept for a year;
+  # the HTML document, and the fallback served for shell routes, is revalidated
+  # on every load, so a deploy is picked up at once while unchanged chunks
+  # (the locale chunk among them) stay cached.
+  cache_rules = [
+    { path_pattern = "/assets/*", cache_control = "public, max-age=31536000, immutable" },
+    { path_pattern = "/${local.default_document}", cache_control = "no-cache" },
+  ]
+  document_cache_control = "no-cache"
+
   tags = merge(var.tags, {
     "nexgile:env"     = var.env
     "nexgile:service" = var.bucket

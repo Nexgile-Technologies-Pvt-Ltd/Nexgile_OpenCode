@@ -21,6 +21,16 @@ output "fallback_document" {
   value       = local.fallback_document
 }
 
+output "cache_rules" {
+  description = "Cache-Control by path for files from the bucket: hashed /assets/* for a year, the document no-cache (FND-08 step 6)."
+  value       = local.cache_rules
+}
+
+output "document_cache_control" {
+  description = "Cache-Control of the default and fallback documents, including shell routes."
+  value       = local.document_cache_control
+}
+
 output "minimum_tls_version" {
   description = "Lowest TLS version accepted; http:// is always redirected to https://."
   value       = var.minimum_tls_version

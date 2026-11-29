@@ -48,6 +48,23 @@ run "app_host_routes_api_mcp_and_well_known_to_platform_api_uncached" {
   }
 }
 
+run "hashed_assets_cached_a_year_and_the_document_never" {
+  command = plan
+
+  assert {
+    condition     = output.cache_rules[0].path_pattern == "/assets/*" && output.cache_rules[0].cache_control == "public, max-age=31536000, immutable"
+    error_message = "Hashed assets are cached for a year as immutable (FND-08 step 6)."
+  }
+  assert {
+    condition     = output.cache_rules[1].path_pattern == "/index.html" && output.cache_rules[1].cache_control == "no-cache" && output.document_cache_control == "no-cache"
+    error_message = "index.html and shell routes are revalidated on every load."
+  }
+  assert {
+    condition     = length([for r in output.cache_rules : r if startswith(r.path_pattern, "/api")]) == 0
+    error_message = "No cache rule may cover a routed API path."
+  }
+}
+
 run "frames_host_serves_frame_html_and_nothing_else" {
   command = plan
   variables {
@@ -63,6 +80,10 @@ run "frames_host_serves_frame_html_and_nothing_else" {
   assert {
     condition     = length(output.routes) == 0 && output.default_document == "frame.html" && output.fallback_document == null
     error_message = "The frames origin has no routes, serves frame.html and no fallback."
+  }
+  assert {
+    condition     = output.cache_rules[1].path_pattern == "/frame.html" && output.cache_rules[1].cache_control == "no-cache"
+    error_message = "frame.html is revalidated on every load."
   }
 }
 
