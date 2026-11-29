@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { createHash } from 'crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import yaml from 'js-yaml'
@@ -24,9 +24,14 @@ import { describePlan, planMacSigning, planWindowsSigning, releaseSigningArgs } 
 import {
   checkAuthenticode,
   checkMacDetails,
+  listWindowsBinaries,
   parseCodesignDetails,
   spctlAcceptsNotarized,
+  startedWindowsHelpers,
   subjectCommonName,
+  verifyWindows,
+  type AuthenticodeResult,
+  type CommandRunner,
 } from '../release/verify-signature'
 import { checkVersions } from '../check-version'
 import { setVersion, setVersionInPackageJson } from '../release'
@@ -440,6 +445,186 @@ describe('signature checks', () => {
     expect(checkAuthenticode(good, 'Nexgile Technologies Private Limited')).toEqual([])
     expect(checkAuthenticode({ ...good, Subject: 'CN=Someone Else' }, 'Nexgile Technologies Private Limited')[0]).toMatch(/signed by "Someone Else"/)
     expect(checkAuthenticode({ Path: 'x.exe', Status: 'NotSigned', Subject: null, TimeStamper: null }, 'Nexgile').length).toBe(3)
+  })
+})
+
+describe('Windows signature checks (DSK-02)', () => {
+  const PUBLISHER = 'Nexgile Technologies Private Limited'
+  const NEXGILE = `CN=${PUBLISHER}, O=${PUBLISHER}, C=IN`
+  const STAMP = 'CN=Microsoft Public RSA Time Stamping Authority'
+  type Signature = Omit<AuthenticodeResult, 'Path'>
+  const byNexgile: Signature = { Status: 'Valid', Subject: NEXGILE, TimeStamper: STAMP }
+  const unsigned: Signature = { Status: 'NotSigned', Subject: null, TimeStamper: null }
+  // Windows quotes a CN that holds a comma (CN="Anthropic, PBC")
+  const vendor = (cn: string, stamped = true): Signature => {
+    const quoted = cn.includes(',') ? `"${cn}"` : cn
+    return { Status: 'Valid', Subject: `CN=${quoted}, O=${quoted}, C=US`, TimeStamper: stamped ? STAMP : null }
+  }
+
+  let release: string
+  let scratch: string
+  beforeEach(() => {
+    release = mkdtempSync(join(tmpdir(), 'verify-win-release-'))
+    scratch = mkdtempSync(join(tmpdir(), 'verify-win-scratch-'))
+  })
+  afterEach(() => {
+    rmSync(release, { recursive: true, force: true })
+    rmSync(scratch, { recursive: true, force: true })
+  })
+
+  /** An electron-builder output folder: the installer and win-unpacked (or win-arm64-unpacked) with the app's programs. */
+  function layout(arch: 'x64' | 'arm64' = 'x64', omit: string[] = []) {
+    writeFileSync(join(release, `Nexgile-Code-${arch}.exe`), 'installer')
+    writeFileSync(join(release, `Nexgile-Code-${arch}.exe.blockmap`), 'map')
+    const root = join(release, arch === 'x64' ? 'win-unpacked' : 'win-arm64-unpacked')
+    for (const rel of ['Nexgile Code.exe', 'ffmpeg.dll', 'resources/app/node_modules/@lydell/node-pty-win32-x64/conpty/conpty.dll', ...startedWindowsHelpers(arch)]) {
+      if (omit.includes(rel)) continue
+      mkdirSync(join(root, rel, '..'), { recursive: true })
+      writeFileSync(join(root, rel), 'binary')
+    }
+  }
+
+  /**
+   * A fake Windows: 7z unpacks "Uninstall Nexgile Code.exe" from an installer (or nothing), and
+   * PowerShell answers Get-AuthenticodeSignature from `signatures` (by path suffix, default: Nexgile).
+   */
+  function fakeWindows(signatures: Record<string, Signature> = {}, options: { no7z?: boolean; noUninstaller?: boolean; powershell?: (script: string) => { ok: boolean; output: string } } = {}) {
+    const scripts: string[] = []
+    const runner: CommandRunner = (cmd, args) => {
+      if (cmd === '7z' || cmd.endsWith('7z.exe')) {
+        if (options.no7z) return { ok: false, output: `spawnSync ${cmd} ENOENT` }
+        if (args[0] === 'i') return { ok: true, output: '7-Zip' }
+        const out = args.find(a => a.startsWith('-o'))!.slice(2)
+        mkdirSync(out, { recursive: true })
+        if (!options.noUninstaller) writeFileSync(join(out, 'Uninstall Nexgile Code.exe'), 'uninstaller')
+        return { ok: true, output: 'Everything is Ok' }
+      }
+      if (cmd === 'powershell') {
+        const script = args[args.length - 1]!
+        scripts.push(script)
+        if (options.powershell) return options.powershell(script)
+        const listFile = /-LiteralPath '([^']+)'/.exec(script)![1]!.replace(/''/g, "'")
+        const files = JSON.parse(readFileSync(listFile, 'utf-8')) as string[]
+        const answer = files.map(path => {
+          const posix = path.replace(/\\/g, '/')
+          const key = Object.keys(signatures).find(suffix => posix.endsWith(suffix))
+          return { Path: path, ...(key ? signatures[key]! : byNexgile) }
+        })
+        return { ok: true, output: JSON.stringify(answer) }
+      }
+      throw new Error(`unexpected command ${cmd} ${args.join(' ')}`)
+    }
+    return { runner, scripts }
+  }
+
+  const signedRelease = { 'bun.exe': vendor('Oven'), 'uv.exe': vendor('Astral Software Inc.'), 'claude.exe': vendor('Anthropic, PBC'), 'ffmpeg.dll': unsigned, 'conpty.dll': vendor('Microsoft Corporation') }
+
+  it('passes a release whose installer, uninstaller and app are Nexgile\'s and whose helpers are Nexgile\'s or their vendor\'s', () => {
+    layout()
+    const logs: string[] = []
+    const win = fakeWindows(signedRelease)
+    expect(verifyWindows(release, { requireSigned: true, publisher: PUBLISHER, runner: win.runner, scratch, log: line => logs.push(line) })).toEqual([])
+    expect(logs).toEqual(expect.arrayContaining([
+      `Nexgile-Code-x64.exe: signed by "${PUBLISHER}", timestamped`,
+      `Nexgile-Code-x64.exe › Uninstall Nexgile Code.exe: signed by "${PUBLISHER}", timestamped`,
+      `win-unpacked/Nexgile Code.exe: signed by "${PUBLISHER}", timestamped`,
+      'win-unpacked/resources/vendor/bun/bun.exe: signed by its vendor "Oven", timestamped',
+      'win-unpacked/resources/app/resources/bin/win32-x64/uv.exe: signed by its vendor "Astral Software Inc.", timestamped',
+      `win-unpacked/resources/app/node_modules/@vscode/ripgrep/bin/rg.exe: signed by "${PUBLISHER}", timestamped`,
+      'win-unpacked/resources/app/node_modules/@anthropic-ai/claude-agent-sdk-binary/claude.exe: signed by its vendor "Anthropic, PBC", timestamped',
+      'win-unpacked/ffmpeg.dll: not signed (not started by the app)',
+      'win-unpacked/resources/app/node_modules/@lydell/node-pty-win32-x64/conpty/conpty.dll: signed by "Microsoft Corporation" (not started by the app)',
+    ]))
+    // One PowerShell call; the file list goes through a file (no path on the command line), removed afterwards
+    expect(win.scripts).toHaveLength(1)
+    expect(win.scripts[0]).not.toContain('Nexgile Code.exe')
+    expect(readdirSync(scratch)).toEqual([])
+  })
+
+  it('fails on an unsigned helper the app starts, and on a vendor signature without a timestamp', () => {
+    layout()
+    const problems = verifyWindows(release, { requireSigned: true, publisher: PUBLISHER, runner: fakeWindows({ ...signedRelease, 'uv.exe': unsigned, 'bun.exe': vendor('Oven', false) }).runner, scratch, log: () => {} })
+    expect(problems).toEqual([
+      'win-unpacked/resources/app/resources/bin/win32-x64/uv.exe: signature status NotSigned',
+      `win-unpacked/resources/app/resources/bin/win32-x64/uv.exe: signed by "nobody", expected "${PUBLISHER}"`,
+      'win-unpacked/resources/app/resources/bin/win32-x64/uv.exe: signature has no timestamp',
+      'win-unpacked/resources/vendor/bun/bun.exe: signed by "Oven" without a timestamp (sign it in the build instead)',
+    ])
+  })
+
+  it('fails on a tampered installer (HashMismatch) and on an unsigned uninstaller', () => {
+    layout()
+    const tampered = { Status: 'HashMismatch', StatusMessage: 'The contents of the file may have been tampered with', Subject: NEXGILE, TimeStamper: STAMP }
+    const problems = verifyWindows(release, { requireSigned: true, publisher: PUBLISHER, runner: fakeWindows({ ...signedRelease, 'Nexgile-Code-x64.exe': tampered, 'Uninstall Nexgile Code.exe': unsigned }).runner, scratch, log: () => {} })
+    expect(problems[0]).toBe('Nexgile-Code-x64.exe: signature status HashMismatch (The contents of the file may have been tampered with)')
+    expect(problems).toContain('Nexgile-Code-x64.exe › Uninstall Nexgile Code.exe: signature status NotSigned')
+  })
+
+  it('a broken signature on any other .exe or .dll fails; an unsigned one is only listed', () => {
+    layout()
+    const problems = verifyWindows(release, { requireSigned: true, publisher: PUBLISHER, runner: fakeWindows({ ...signedRelease, 'conpty.dll': { Status: 'HashMismatch', Subject: null, TimeStamper: null } }).runner, scratch, log: () => {} })
+    expect(problems).toEqual(['win-unpacked/resources/app/node_modules/@lydell/node-pty-win32-x64/conpty/conpty.dll: signature status HashMismatch'])
+  })
+
+  it('fails when the installer has no uninstaller inside, or 7-Zip is missing on a release build', () => {
+    layout()
+    expect(verifyWindows(release, { requireSigned: true, publisher: PUBLISHER, runner: fakeWindows(signedRelease, { noUninstaller: true }).runner, scratch, log: () => {} }))
+      .toEqual(['Nexgile-Code-x64.exe: no uninstaller ("Uninstall *.exe") inside'])
+    expect(verifyWindows(release, { requireSigned: true, publisher: PUBLISHER, runner: fakeWindows(signedRelease, { no7z: true }).runner, scratch, log: () => {} }))
+      .toEqual(['7-Zip (7z.exe) was not found, so the uninstaller inside the installer cannot be checked (set NEXGILE_7Z to its path)'])
+    const logs: string[] = []
+    expect(verifyWindows(release, { requireSigned: false, publisher: PUBLISHER, runner: fakeWindows(signedRelease, { no7z: true }).runner, scratch, log: line => logs.push(line) })).toEqual([])
+    expect(logs).toContain('Uninstaller: not checked (7-Zip not found)')
+    expect(readdirSync(scratch)).toEqual([])
+  })
+
+  it('fails when a program the app starts is missing from the build', () => {
+    layout('x64', ['resources/app/node_modules/@vscode/ripgrep/bin/rg.exe'])
+    expect(verifyWindows(release, { requireSigned: true, publisher: PUBLISHER, runner: fakeWindows(signedRelease).runner, scratch, log: () => {} }))
+      .toEqual(['win-unpacked/resources/app/node_modules/@vscode/ripgrep/bin/rg.exe: missing (the app starts it)'])
+  })
+
+  it('checks win-arm64-unpacked with the arm64 uv', () => {
+    layout('arm64')
+    const logs: string[] = []
+    expect(verifyWindows(release, { requireSigned: true, publisher: PUBLISHER, runner: fakeWindows(signedRelease).runner, scratch, log: line => logs.push(line) })).toEqual([])
+    expect(logs).toContain('win-arm64-unpacked/resources/app/resources/bin/win32-arm64/uv.exe: signed by its vendor "Astral Software Inc.", timestamped')
+  })
+
+  it('reports an unsigned local build and passes without --require-signed', () => {
+    layout()
+    const logs: string[] = []
+    const everythingUnsigned = { '.exe': unsigned, '.dll': unsigned }
+    expect(verifyWindows(release, { requireSigned: false, runner: fakeWindows(everythingUnsigned).runner, scratch, log: line => logs.push(line) })).toEqual([])
+    expect(logs).toContain('Nexgile-Code-x64.exe: unsigned (local build)')
+    expect(logs).toContain('win-unpacked/resources/vendor/bun/bun.exe: unsigned (local build)')
+    // A release build of the same folder fails on every program the app starts
+    const problems = verifyWindows(release, { requireSigned: true, publisher: PUBLISHER, runner: fakeWindows(everythingUnsigned).runner, scratch, log: () => {} })
+    expect(problems.filter(p => p.endsWith('signature status NotSigned'))).toHaveLength(7)
+  })
+
+  it('says so once when NEXGILE_WIN_PUBLISHER_NAME is missing, and reports PowerShell failures', () => {
+    layout()
+    expect(verifyWindows(release, { requireSigned: true, runner: fakeWindows(signedRelease).runner, scratch, log: () => {} }))
+      .toEqual(['NEXGILE_WIN_PUBLISHER_NAME is not set, so the publisher cannot be checked'])
+    expect(verifyWindows(release, { requireSigned: true, publisher: PUBLISHER, runner: fakeWindows({}, { powershell: () => ({ ok: false, output: 'Get-AuthenticodeSignature : Access denied' }) }).runner, scratch, log: () => {} }))
+      .toEqual(['Get-AuthenticodeSignature failed:\nGet-AuthenticodeSignature : Access denied'])
+    expect(verifyWindows(release, { requireSigned: true, publisher: PUBLISHER, runner: fakeWindows({}, { powershell: () => ({ ok: true, output: 'WARNING: something' }) }).runner, scratch, log: () => {} })[0])
+      .toMatch(/^Get-AuthenticodeSignature printed something that is not JSON/)
+    expect(readdirSync(scratch)).toEqual([])
+  })
+
+  it('a folder with no Windows build fails, and a release needs the installer and the unpacked app', () => {
+    expect(verifyWindows(release, { requireSigned: false, runner: fakeWindows().runner, scratch })).toEqual([`No .exe found in ${release}`])
+    writeFileSync(join(release, 'Nexgile-Code-x64.exe'), 'installer')
+    expect(verifyWindows(release, { requireSigned: true, publisher: PUBLISHER, runner: fakeWindows().runner, scratch, log: () => {} }))
+      .toEqual([`No win-unpacked/Nexgile Code.exe found in ${release}`])
+  })
+
+  it('lists every .exe and .dll below a folder, any case, with / separators', () => {
+    mkdirSync(join(release, 'a', 'b'), { recursive: true })
+    for (const name of ['Z.EXE', 'a/x.dll', 'a/b/y.exe', 'a/readme.txt', 'a/b/z.node']) writeFileSync(join(release, name), '')
+    expect(listWindowsBinaries(release)).toEqual(['Z.EXE', 'a/b/y.exe', 'a/x.dll'])
   })
 })
 

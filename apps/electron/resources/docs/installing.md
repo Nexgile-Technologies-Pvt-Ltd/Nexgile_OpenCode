@@ -41,7 +41,11 @@ Nexgile-Code-x64.exe /S /allusers        # for all users
 Nexgile-Code-x64.exe /S /currentuser     # for the signed-in user
 ```
 
-Add `/D=<folder>` (last, without quotes) to choose the folder. On ARM64 Windows use `Nexgile-Code-arm64.exe`; it runs natively, while the x64 build runs under emulation. The installers are signed by Nexgile Technologies.
+Add `/D=<folder>` (last, without quotes) to choose the folder. On ARM64 Windows use `Nexgile-Code-arm64.exe`; it runs natively, while the x64 build runs under emulation.
+
+Release installers are signed by Nexgile Technologies, so Windows names it as the verified publisher. While a new version has few downloads, SmartScreen may still show "Windows protected your PC": choose **More info**, check that the publisher is Nexgile Technologies, then **Run anyway**.
+
+To uninstall, use **Settings > Apps > Installed apps**. Your settings and sessions in `%USERPROFILE%\.nexgile-opencode` are kept, so a reinstall finds them; to remove them too, delete that folder (`Remove-Item -Recurse "$env:USERPROFILE\.nexgile-opencode"` in PowerShell).
 
 ## Linux
 

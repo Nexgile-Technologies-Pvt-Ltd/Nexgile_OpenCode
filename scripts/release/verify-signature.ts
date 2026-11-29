@@ -23,7 +23,7 @@
  */
 
 import { spawnSync } from 'child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { basename, join, resolve } from 'path'
 import type { BuildPlatform } from './signing'
@@ -216,36 +216,175 @@ export function verifyMac(dir: string, requireSigned: boolean, runner: CommandRu
   return problems
 }
 
-function verifyWindows(dir: string, requireSigned: boolean): string[] {
-  const targets = readdirSync(dir).filter(name => name.endsWith('.exe') && !name.includes('__uninstaller')).map(name => join(dir, name))
-  for (const unpacked of ['win-unpacked', 'win-arm64-unpacked']) {
-    const unpackedExe = join(dir, unpacked, 'Nexgile Code.exe')
-    if (existsSync(unpackedExe)) targets.push(unpackedExe)
+/**
+ * Programs inside the unpacked app that the app starts itself (DSK-02), by their
+ * path under `win-unpacked/` (paths from `extraResources` in electron-builder.yml).
+ * Each must carry a valid, timestamped signature from the Nexgile publisher or
+ * from its own vendor. `Nexgile Code.exe` itself must be the publisher's.
+ */
+export function startedWindowsHelpers(arch: 'x64' | 'arm64'): string[] {
+  return [
+    'resources/vendor/bun/bun.exe',
+    `resources/app/resources/bin/win32-${arch}/uv.exe`,
+    'resources/app/node_modules/@vscode/ripgrep/bin/rg.exe',
+    'resources/app/node_modules/@anthropic-ai/claude-agent-sdk-binary/claude.exe',
+  ]
+}
+
+/** The unpacked app folders electron-builder writes, with their architecture. */
+const WINDOWS_UNPACKED = [
+  { folder: 'win-unpacked', arch: 'x64' },
+  { folder: 'win-arm64-unpacked', arch: 'arm64' },
+] as const
+
+/** Every .exe and .dll under `dir`, as paths relative to it with / separators, sorted. */
+export function listWindowsBinaries(dir: string): string[] {
+  const found: string[] = []
+  const walk = (rel: string) => {
+    for (const entry of readdirSync(join(dir, rel), { withFileTypes: true })) {
+      const child = rel ? `${rel}/${entry.name}` : entry.name
+      if (entry.isDirectory()) walk(child)
+      else if (/\.(exe|dll)$/i.test(entry.name)) found.push(child)
+    }
   }
-  if (targets.length === 0) return [`No .exe found in ${dir}`]
-  const publisher = process.env.NEXGILE_WIN_PUBLISHER_NAME?.trim()
-  const script = [
-    '$ErrorActionPreference = "Stop"',
-    `$files = @(${targets.map(t => `'${t.replace(/'/g, "''")}'`).join(', ')})`,
-    '$out = foreach ($f in $files) { $s = Get-AuthenticodeSignature -FilePath $f; [pscustomobject]@{ Path = $f; Status = [string]$s.Status; StatusMessage = $s.StatusMessage; Subject = $s.SignerCertificate.Subject; TimeStamper = $s.TimeStamperCertificate.Subject } }',
-    'ConvertTo-Json -InputObject @($out) -Compress',
-  ].join('; ')
-  const result = run('powershell', ['-NoProfile', '-NonInteractive', '-Command', script])
-  if (!result.ok) return [`Get-AuthenticodeSignature failed:\n${result.output}`]
-  const results = JSON.parse(result.output) as AuthenticodeResult[]
+  walk('')
+  return found.sort()
+}
+
+/** Where 7-Zip may be: NEXGILE_7Z, then PATH, then its default folder (GitHub's Windows images have it). */
+function find7Zip(exec: CommandRunner): string | undefined {
+  const candidates = [process.env.NEXGILE_7Z?.trim(), '7z', 'C:\\Program Files\\7-Zip\\7z.exe'].filter((c): c is string => !!c)
+  return candidates.find(candidate => exec(candidate, ['i']).ok)
+}
+
+/** `Get-AuthenticodeSignature` for each file, through one PowerShell process (the list goes in a file, not the command line). */
+export function readAuthenticode(files: string[], exec: CommandRunner, scratch: string): AuthenticodeResult[] | string {
+  const listDir = mkdtempSync(join(scratch, 'nexgile-authenticode-'))
+  try {
+    const listFile = join(listDir, 'files.json')
+    writeFileSync(listFile, JSON.stringify(files))
+    const script = [
+      '$ErrorActionPreference = "Stop"',
+      `$files = @(Get-Content -Raw -LiteralPath '${listFile.replace(/'/g, "''")}' | ConvertFrom-Json)`,
+      '$out = foreach ($f in $files) { $s = Get-AuthenticodeSignature -LiteralPath $f; [pscustomobject]@{ Path = $f; Status = [string]$s.Status; StatusMessage = $s.StatusMessage; Subject = $s.SignerCertificate.Subject; TimeStamper = $s.TimeStamperCertificate.Subject } }',
+      'ConvertTo-Json -InputObject @($out) -Compress',
+    ].join('; ')
+    const result = exec('powershell', ['-NoProfile', '-NonInteractive', '-Command', script])
+    if (!result.ok) return `Get-AuthenticodeSignature failed:\n${result.output.trim()}`
+    try {
+      return JSON.parse(result.output) as AuthenticodeResult[]
+    } catch {
+      return `Get-AuthenticodeSignature printed something that is not JSON:\n${result.output.trim()}`
+    }
+  } finally {
+    rmSync(listDir, { recursive: true, force: true })
+  }
+}
+
+export interface WindowsCheckOptions {
+  requireSigned: boolean
+  /** NEXGILE_WIN_PUBLISHER_NAME: the signer CN Windows shows and electron-updater checks */
+  publisher?: string
+  runner?: CommandRunner
+  scratch?: string
+  log?: (line: string) => void
+}
+
+/**
+ * The Windows checks (DSK-02): the installers, the uninstaller inside each
+ * installer (electron-builder signs it, embeds it and deletes its copy, so it is
+ * unpacked with 7-Zip) and `Nexgile Code.exe` are signed by the publisher with a
+ * timestamp; the helpers the app starts (`startedWindowsHelpers`) by the publisher
+ * or by their vendor; every other .exe and .dll in the unpacked app is listed, and
+ * fails only when its signature is broken (anything but Valid or NotSigned).
+ */
+export function verifyWindows(dir: string, options: WindowsCheckOptions): string[] {
+  const exec = options.runner ?? run
+  const log = options.log ?? console.log
+  const scratch = options.scratch ?? tmpdir()
+  const { requireSigned } = options
+  const publisher = options.publisher?.trim() || undefined
   const problems: string[] = []
-  for (const r of results) {
-    if (r.Status === 'NotSigned' && !requireSigned) {
-      console.log(`${r.Path}: unsigned (local build)`)
-      continue
+
+  const installers = readdirSync(dir).filter(name => /\.exe$/i.test(name) && !name.includes('__uninstaller')).sort()
+  const unpacked = WINDOWS_UNPACKED.filter(u => existsSync(join(dir, u.folder, 'Nexgile Code.exe')))
+  if (installers.length === 0 && unpacked.length === 0) return [`No .exe found in ${dir}`]
+  if (requireSigned && installers.length === 0) problems.push(`No installer .exe found in ${dir}`)
+  if (requireSigned && unpacked.length === 0) problems.push(`No win-unpacked/Nexgile Code.exe found in ${dir}`)
+
+  // label → [kind, path on disk]
+  type Kind = 'publisher' | 'helper' | 'other'
+  const targets: { label: string; path: string; kind: Kind }[] = installers.map(name => ({ label: name, path: join(dir, name), kind: 'publisher' as Kind }))
+
+  const extracted = mkdtempSync(join(scratch, 'nexgile-uninstaller-'))
+  try {
+    if (installers.length) {
+      const sevenZip = find7Zip(exec)
+      if (!sevenZip) {
+        if (requireSigned) problems.push('7-Zip (7z.exe) was not found, so the uninstaller inside the installer cannot be checked (set NEXGILE_7Z to its path)')
+        else log('Uninstaller: not checked (7-Zip not found)')
+      }
+      for (const [i, installer] of installers.entries()) {
+        if (!sevenZip) break
+        const out = join(extracted, String(i))
+        const unpack = exec(sevenZip, ['e', '-y', `-o${out}`, join(dir, installer), 'Uninstall *.exe', '-r'])
+        const uninstallers = existsSync(out) ? readdirSync(out).filter(name => /^Uninstall .*\.exe$/i.test(name)) : []
+        if (!unpack.ok) problems.push(`${installer}: could not be unpacked to check its uninstaller:\n${unpack.output.trim()}`)
+        else if (uninstallers.length === 0) problems.push(`${installer}: no uninstaller ("Uninstall *.exe") inside`)
+        for (const name of uninstallers) targets.push({ label: `${installer} › ${name}`, path: join(out, name), kind: 'publisher' })
+      }
     }
-    if (!publisher) {
-      problems.push('NEXGILE_WIN_PUBLISHER_NAME is not set, so the publisher cannot be checked')
-      break
+
+    for (const { folder, arch } of unpacked) {
+      const root = join(dir, folder)
+      const helpers = startedWindowsHelpers(arch)
+      for (const helper of helpers) {
+        if (!existsSync(join(root, helper))) problems.push(`${folder}/${helper}: missing (the app starts it)`)
+      }
+      for (const rel of listWindowsBinaries(root)) {
+        const kind: Kind = rel === 'Nexgile Code.exe' ? 'publisher' : helpers.includes(rel) ? 'helper' : 'other'
+        targets.push({ label: `${folder}/${rel}`, path: join(root, rel), kind })
+      }
     }
-    const issues = checkAuthenticode(r, publisher)
-    problems.push(...issues)
-    if (issues.length === 0) console.log(`${r.Path}: signed by "${publisher}", timestamped`)
+
+    const results = readAuthenticode(targets.map(t => t.path), exec, scratch)
+    if (typeof results === 'string') return [...problems, results]
+    const byPath = new Map(results.map(r => [r.Path, r]))
+    let publisherMissing = false
+    for (const target of targets) {
+      const r = byPath.get(target.path)
+      if (!r) {
+        problems.push(`${target.label}: no signature result`)
+        continue
+      }
+      const result = { ...r, Path: target.label }
+      const signer = subjectCommonName(r.Subject)
+      if (target.kind === 'other') {
+        if (r.Status === 'Valid' || r.Status === 'NotSigned') log(`${target.label}: ${r.Status === 'Valid' ? `signed by "${signer ?? 'unknown'}"` : 'not signed'} (not started by the app)`)
+        else problems.push(`${target.label}: signature status ${r.Status}${r.StatusMessage ? ` (${r.StatusMessage})` : ''}`)
+        continue
+      }
+      if (r.Status === 'NotSigned' && !requireSigned) {
+        log(`${target.label}: unsigned (local build)`)
+        continue
+      }
+      if (target.kind === 'helper' && r.Status === 'Valid' && signer && signer !== publisher) {
+        // Signed by its own vendor (Oven for Bun, Astral for uv, ...): accepted when timestamped
+        if (r.TimeStamper) log(`${target.label}: signed by its vendor "${signer}", timestamped`)
+        else problems.push(`${target.label}: signed by "${signer}" without a timestamp (sign it in the build instead)`)
+        continue
+      }
+      if (!publisher) {
+        publisherMissing = true
+        continue
+      }
+      const issues = checkAuthenticode(result, publisher)
+      problems.push(...issues)
+      if (issues.length === 0) log(`${target.label}: signed by "${publisher}", timestamped`)
+    }
+    if (publisherMissing) problems.push('NEXGILE_WIN_PUBLISHER_NAME is not set, so the publisher cannot be checked')
+  } finally {
+    rmSync(extracted, { recursive: true, force: true })
   }
   return problems
 }
@@ -296,7 +435,7 @@ export function verifyBuild(platform: BuildPlatform, dir: string, requireSigned:
   if (!existsSync(dir)) return [`${dir} does not exist`]
   switch (platform) {
     case 'darwin': return verifyMac(dir, requireSigned)
-    case 'win32': return verifyWindows(dir, requireSigned)
+    case 'win32': return verifyWindows(dir, { requireSigned, publisher: process.env.NEXGILE_WIN_PUBLISHER_NAME })
     case 'linux': return verifyLinux(dir, requireSigned)
   }
 }

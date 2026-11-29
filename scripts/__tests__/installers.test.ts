@@ -115,6 +115,43 @@ describe('electron-builder.yml', () => {
   })
 })
 
+/**
+ * Evaluates the part of the GitHub Actions expression syntax that release.yml's
+ * runs-on and env use: ( ), ==, &&, ||, 'strings' and dotted names. `a && b`
+ * gives b when a is truthy, `a || b` gives a when it is truthy, as on GitHub.
+ */
+function evaluate(expression: string, context: Record<string, unknown>): unknown {
+  const inner = /^\$\{\{\s*([\s\S]*?)\s*\}\}$/.exec(expression.trim())?.[1] ?? expression
+  const tokens = inner.match(/'(?:[^']|'')*'|==|&&|\|\||\(|\)|[A-Za-z_][\w.-]*/g) ?? []
+  let i = 0
+  const primary = (): unknown => {
+    const token = tokens[i++]!
+    if (token === '(') {
+      const value = or()
+      i++ // )
+      return value
+    }
+    if (token.startsWith("'")) return token.slice(1, -1).replace(/''/g, "'")
+    return token.split('.').reduce<any>((value, key) => (value == null ? undefined : value[key]), context)
+  }
+  const equals = (): unknown => {
+    let value = primary()
+    while (tokens[i] === '==') { i++; value = value === primary() }
+    return value
+  }
+  const and = (): unknown => {
+    let value = equals()
+    while (tokens[i] === '&&') { i++; const right = equals(); value = value ? right : value }
+    return value
+  }
+  const or = (): unknown => {
+    let value = and()
+    while (tokens[i] === '||') { i++; const right = and(); value = value ? value : right }
+    return value
+  }
+  return or()
+}
+
 describe('release workflow', () => {
   const matrix = workflow.jobs.build.strategy.matrix.include as Array<{ os: string; platform: string; arch: string }>
   const buildSteps = workflow.jobs.build.steps as Array<Record<string, any>>
@@ -124,6 +161,42 @@ describe('release workflow', () => {
     expect(matrix.map(m => `${m.platform}-${m.arch}`).sort()).toEqual(['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-arm64', 'win32-x64'])
     expect(matrix.find(m => m.platform === 'win32' && m.arch === 'arm64')!.os).toBe('windows-11-arm')
     expect(matrix.find(m => m.platform === 'linux' && m.arch === 'arm64')!.os).toBe('ubuntu-24.04-arm')
+  })
+
+  it('runs the x64 Windows build on NEXGILE_WIN_RUNNER when that variable is set, and every job on matrix.os otherwise (DSK-02)', () => {
+    const runsOn = workflow.jobs.build['runs-on'] as string
+    expect(runsOn).toContain('vars.NEXGILE_WIN_RUNNER')
+    for (const m of matrix) {
+      expect(evaluate(runsOn, { matrix: m, vars: {} })).toBe(m.os)
+      expect(evaluate(runsOn, { matrix: m, vars: { NEXGILE_WIN_RUNNER: '' } })).toBe(m.os)
+      expect(evaluate(runsOn, { matrix: m, vars: { NEXGILE_WIN_RUNNER: 'nexgile-signing' } })).toBe(m.platform === 'win32' && m.arch === 'x64' ? 'nexgile-signing' : m.os)
+    }
+  })
+
+  it('passes NEXGILE_WIN_CERT_SHA1 (the certificate-store method) to the Windows builds only (DSK-02)', () => {
+    const env = buildSteps.find(s => String(s.name).startsWith('Build'))!.env as Record<string, string>
+    expect(env.NEXGILE_WIN_CERT_SHA1).toBeDefined()
+    for (const m of matrix) {
+      expect(evaluate(env.NEXGILE_WIN_CERT_SHA1!, { matrix: m, vars: { NEXGILE_WIN_CERT_SHA1: '0123456789ABCDEF0123456789ABCDEF01234567' } }))
+        .toBe(m.platform === 'win32' ? '0123456789ABCDEF0123456789ABCDEF01234567' : '')
+      expect(evaluate(env.NEXGILE_WIN_CERT_SHA1!, { matrix: m, vars: {} })).toBe('')
+    }
+    // The other Windows settings follow the same rule, so a macOS or Linux job never sees them
+    for (const name of ['NEXGILE_WIN_PUBLISHER_NAME', 'AZURE_CLIENT_SECRET', 'WIN_CSC_LINK']) {
+      expect(evaluate(env[name]!, { matrix: { platform: 'darwin' }, vars: { [name]: 'x' }, secrets: { AZURE_CLIENT_SECRET: 'x', WINDOWS_CERTIFICATE_PFX_BASE64: 'x' } })).toBe('')
+    }
+  })
+
+  it('no job of validate.yml or test.yml (which run pull request code) can run on a self-hosted runner or NEXGILE_WIN_RUNNER (DSK-02)', () => {
+    for (const file of ['validate.yml', 'test.yml']) {
+      const text = readFileSync(join(ROOT, '.github', 'workflows', file), 'utf-8')
+      expect(text).not.toContain('NEXGILE_WIN_RUNNER')
+      const jobs = (yaml.load(text) as { jobs: Record<string, Record<string, unknown>> }).jobs
+      for (const [name, job] of Object.entries(jobs)) {
+        const runners = JSON.stringify([job['runs-on'], (job.strategy as { matrix?: unknown } | undefined)?.matrix ?? null])
+        expect({ file, job: name, selfHosted: /self-hosted|vars\./i.test(runners) }).toEqual({ file, job: name, selfHosted: false })
+      }
+    }
   })
 
   it('installs the Linux packaging tools and keeps every package', () => {

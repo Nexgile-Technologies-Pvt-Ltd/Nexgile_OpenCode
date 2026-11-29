@@ -15,7 +15,7 @@
  *     APPLE_KEYCHAIN_PROFILE (+ APPLE_KEYCHAIN)  notarytool profile stored on the machine
  *
  * Windows (Authenticode), one method:
- *   Azure Trusted Signing: AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET,
+ *   Artifact Signing (formerly Azure Trusted Signing): AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET,
  *     NEXGILE_AZURE_SIGNING_ENDPOINT, NEXGILE_AZURE_SIGNING_ACCOUNT, NEXGILE_AZURE_SIGNING_PROFILE
  *   Certificate file: WIN_CSC_LINK, WIN_CSC_KEY_PASSWORD (.pfx)
  *   Certificate in the Windows certificate store (hardware token, cloud HSM): NEXGILE_WIN_CERT_SHA1
@@ -126,7 +126,7 @@ export function planWindowsSigning(env: Env): SigningPlan {
     plan.builderArgs.push(`-c.win.signtoolOptions.certificateSha1=${env.NEXGILE_WIN_CERT_SHA1!.trim()}`)
     if (publisher) plan.builderArgs.push(`-c.win.signtoolOptions.publisherName=${publisher}`)
   } else {
-    plan.missing.push('a Windows signing method: Azure Trusted Signing (NEXGILE_AZURE_SIGNING_*), WIN_CSC_LINK + WIN_CSC_KEY_PASSWORD, or NEXGILE_WIN_CERT_SHA1')
+    plan.missing.push('a Windows signing method: Artifact Signing, formerly Azure Trusted Signing (NEXGILE_AZURE_SIGNING_*), WIN_CSC_LINK + WIN_CSC_KEY_PASSWORD, or NEXGILE_WIN_CERT_SHA1')
   }
 
   if (publisher) plan.publisher = publisher

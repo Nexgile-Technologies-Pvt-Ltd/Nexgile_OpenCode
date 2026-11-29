@@ -173,29 +173,76 @@ stapled ticket. A ZIP cannot carry a ticket itself, so the app's is checked.
 
 ### Windows: Authenticode
 
-Since June 2023 code-signing keys must live in a hardware module, so a plain
-.pfx is no longer issued for new certificates. Pick one method:
+Every installer (x64 and arm64), the uninstaller inside it and `Nexgile Code.exe`
+must be signed by Nexgile Technologies with a timestamp (DSK-02, #395). Since
+June 2023 code-signing keys must live in a hardware module, so a plain .pfx is
+no longer issued for new certificates. Pick one method; which one depends on
+where the company is registered.
 
-**Azure Trusted Signing (recommended).** Create a Trusted Signing account and a
-Public Trust certificate profile in Azure (identity validation for Nexgile
-Technologies), and an app registration (service principal) with the
-"Trusted Signing Certificate Profile Signer" role on it.
+**Method chosen:** not yet. It waits on the owner (DSK-02 step 1); record it here.
+
+**Artifact Signing (formerly Azure Trusted Signing).** Microsoft renamed the
+service; electron-builder 26.4.0 still installs and calls the `TrustedSigning`
+PowerShell module, and this repository still calls the method
+`azure-trusted-signing` and passes `-c.win.azureSignOptions.*`. Public Trust
+certificates are only for organisations registered in the countries Microsoft's
+"Quickstart: Set up Artifact Signing" lists (on 2026-11-28: the United States,
+Canada, the European Union, the United Kingdom, Australia, New Zealand, Japan,
+South Korea, Singapore, Switzerland, Norway and Israel; India is not on the list).
+Check that list before anything else. If the company is eligible: create an
+Artifact Signing account, complete identity validation (needs the "Artifact
+Signing Identity Verifier" role), create a Public Trust certificate profile, and
+an app registration (service principal) with the "Artifact Signing Certificate
+Profile Signer" role on that profile.
 
 | Name | Kind | What it is |
 |---|---|---|
 | `NEXGILE_AZURE_SIGNING_ENDPOINT` | variable | Account endpoint, e.g. `https://eus.codesigning.azure.net` |
-| `NEXGILE_AZURE_SIGNING_ACCOUNT` | variable | Trusted Signing account name |
+| `NEXGILE_AZURE_SIGNING_ACCOUNT` | variable | Artifact Signing account name |
 | `NEXGILE_AZURE_SIGNING_PROFILE` | variable | Certificate profile name |
 | `AZURE_TENANT_ID` | secret | Directory (tenant) ID of the app registration |
 | `AZURE_CLIENT_ID` | secret | Application (client) ID |
-| `AZURE_CLIENT_SECRET` | secret | Client secret |
+| `AZURE_CLIENT_SECRET` | secret | Client secret (it expires: record the date here) |
+
+*Rotating the client secret:* in the app registration's Certificates & secrets,
+add a new client secret, set it with
+`gh secret set AZURE_CLIENT_SECRET --env release` (paste it at the prompt), run
+a Release dry run, then delete the old secret. Set a reminder a month before the
+expiry. A federated credential (OpenID Connect from GitHub Actions) would remove
+the secret, but `signing.ts` requires `AZURE_CLIENT_SECRET` today (or
+`AZURE_CLIENT_CERTIFICATE_PATH`), so that is a separate change.
+
+The first signed run installs the `TrustedSigning` module from the PowerShell
+Gallery (`-MinimumVersion 0.5.0`); record the version its log shows here.
+
+**A certificate on a hardware token or cloud HSM** (from a certificate
+authority, for a company that cannot use Artifact Signing): it signs only on the
+machine that holds it, so the x64 Windows build moves to a self-hosted runner:
+
+| Name | Kind | What it is |
+|---|---|---|
+| `NEXGILE_WIN_CERT_SHA1` | variable | The certificate's SHA-1 thumbprint in the runner's certificate store (`-c.win.signtoolOptions.certificateSha1`) |
+| `NEXGILE_WIN_RUNNER` | variable | The self-hosted runner's label. When set, `release.yml` runs the `win32-x64` build there instead of `windows-latest`; unset, every job uses its GitHub-hosted runner |
+
+Authenticode does not depend on the CPU of the signing machine, so the arm64
+installer can be built and signed there too with `--arch arm64` (check that the
+binaries are arm64, for example with `dumpbin /headers`).
+
+Rules for that runner (it holds the signing token):
+
+- Register it to this repository only, not the organisation, with a label that
+  only `release.yml` uses.
+- Never let `validate.yml` or `test.yml` pick it: they run code from pull
+  requests. `scripts/__tests__/installers.test.ts` fails when either names
+  `self-hosted` or `NEXGILE_WIN_RUNNER`, and the workflow rules
+  (`docs/ci.md`) refuse a self-hosted runner in any pull request workflow.
+- Only the owner and the person he names can sign in to the machine.
+- Configure it with `--ephemeral` and reimage it between jobs if the token
+  setup allows; if it does not, write down why here.
 
 **A .pfx certificate** (only for an existing exportable certificate):
 `WINDOWS_CERTIFICATE_PFX_BASE64` (secret, base64 of the .pfx) and
 `WINDOWS_CERTIFICATE_PASSWORD` (secret).
-
-**A certificate in the Windows certificate store** (hardware token or cloud HSM
-on a self-hosted runner): set `NEXGILE_WIN_CERT_SHA1` to its thumbprint.
 
 For every method also set:
 
@@ -203,9 +250,29 @@ For every method also set:
 |---|---|---|
 | `NEXGILE_WIN_PUBLISHER_NAME` | variable | The certificate's subject CN exactly, e.g. `Nexgile Technologies Private Limited`. Windows shows it as the verified publisher; the build checks the signature against it, and the app refuses updates signed by anyone else |
 
+**Checks.** `bun run release:verify-signature --platform win32 --require-signed`
+runs `Get-AuthenticodeSignature` (one PowerShell call) on:
+
+- each installer `.exe`, and the uninstaller inside it (electron-builder signs
+  `Uninstall Nexgile Code.exe`, embeds it and deletes its own copy, so the check
+  unpacks it with 7-Zip, which GitHub's Windows images have; set `NEXGILE_7Z`
+  to its path elsewhere), and `Nexgile Code.exe`: status Valid, signer CN =
+  `NEXGILE_WIN_PUBLISHER_NAME`, a timestamp;
+- the programs the app starts itself (`resources/vendor/bun/bun.exe`,
+  `resources/app/resources/bin/win32-<arch>/uv.exe`, ripgrep's `rg.exe` and the
+  Agent SDK's `claude.exe`): Valid and timestamped, signed by Nexgile or by
+  their own vendor (printed as `signed by its vendor "<CN>"`). If one is
+  unsigned, sign it in the build (electron-builder's `signExts`, or a sign step
+  before packaging);
+- every other `.exe` and `.dll` in `win-unpacked/`: listed with its signer;
+  only a broken signature (anything but Valid or NotSigned) fails.
+
+A changed byte in a signed file gives `HashMismatch`, and the check fails.
+
 A signed installer shows Nexgile as the verified publisher straight away.
-SmartScreen's "unrecognized app" prompt is a separate reputation check that
-fades as downloads of signed builds accumulate; it is not removed by signing alone.
+SmartScreen's "Windows protected your PC" prompt is a separate reputation check
+that fades as downloads of signed builds accumulate; signing alone does not
+remove it, and nothing should try to work around it.
 
 ### Linux
 
