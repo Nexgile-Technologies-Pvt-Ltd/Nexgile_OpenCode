@@ -3,13 +3,15 @@
  * so row-level security only shows that organisation's rows. Cross-organisation access exists only as `system()`
  * with a named task, listed with its reason in apps/platform-api/src/SYSTEM_DB_USES.md.
  */
-import type { SqlTag } from './sql-tag.ts'
+import type { FragmentTag, SqlTag } from './sql-tag.ts'
 
 export interface Tx {
   /** Tagged template; every interpolated value is a bound parameter. Named after the transaction. */
   sql: SqlTag
   /** The same transaction with another query name (for the query duration metric and the slow query log). */
   named(name: string): SqlTag
+  /** A tagged template that is not run, to interpolate into a query of this transaction (`createFragmentTag`). */
+  fragment: FragmentTag
 }
 
 export interface OrgTx extends Tx {

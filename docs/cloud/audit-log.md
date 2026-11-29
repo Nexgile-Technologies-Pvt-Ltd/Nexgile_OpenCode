@@ -150,6 +150,53 @@ in code, `client.download('audit.export', …)` returns the raw `Response`.
   response body as fast as the server can, whether or not the client reads it, so a slow download is held in the
   server's memory; the row cap and one export per organisation bound that.
 
+## Activity
+
+A lighter feed than the audit log, for every member of the organisation (`org.read`):
+`GET /api/v1/orgs/:orgId/activity` (route `activity.list`; `workspaceId`, `limit` 1 to 100, `cursor`), newest first,
+120 calls a minute per person. Each item: `{ id, occurredAt, actor: { type, id, displayName }, verb, object: { type,
+id }, workspaceId, visibility, summary }`. It holds display fields only (no addresses, user agents, request ids or
+`details`), is not chained, cannot be exported, and is kept `PLATFORM_ACTIVITY_RETENTION_DAYS` (90 by default; the
+daily `audit.retention` job deletes older rows in batches of 5,000).
+
+Where rows come from:
+
+- A successful event whose catalogue entry has `activity` (the table above) writes its activity row in the same
+  transaction as the change and its audit row; refusals and failures add none. Its `summary` is the details fields
+  the verb's schema lists (`ACTIVITY_VERBS` in `apps/platform-api/src/audit/activity.ts`), so `org.updated` shows
+  which fields changed and not the old slug.
+- The runner events `thread.finished`, `thread.failed` and `task.finished` (PLT-15) through `activityRunnerEventSink`:
+  a `resource` row of the workspace with the thread or task id, its title (cut to 200 characters) and counts; nothing
+  else of the event, never message or tool content.
+
+| Verb | Summary |
+|---|---|
+| `org.created` | `slug` |
+| `org.updated` | `fields` |
+| `org.transferred` | (none) |
+| `member.role_changed` | `from`, `to` |
+| `member.left`, `member.removed` | `role` |
+| `member.joined` | `role` |
+| `thread.finished` | `sessionId`, `threadId`, `title`, `messages`, `toolCalls`, `durationMs` |
+| `thread.failed` | `sessionId`, `threadId`, `title`, `durationMs` |
+| `task.finished` | `sessionId`, `taskId`, `title`, `durationMs` |
+
+Who sees what: `org` rows are visible to every member. `resource` rows only to people the visibility rule of their
+`object_type` admits; a type without a rule is visible to nobody. The module that owns a resource type registers its
+rule once at startup:
+
+```ts
+import { registerActivityVisibility } from './audit/activity.ts'
+
+// PLT-07: the members of a workspace see its activity.
+registerActivityVisibility('workspace', (sql, userId) =>
+  sql`exists (select 1 from workspace_access w where w.workspace_id = a.workspace_id and w.user_id = ${userId}::uuid)`)
+```
+
+A rule returns an `exists (…)` condition over the row alias `a`, written with `tx.fragment` (packages/db), so the
+person's id is a bound parameter and no SQL is built from text. The rules are part of the list query, never applied
+after its `LIMIT`: a page is full whenever enough visible rows exist, and nothing about hidden rows shows.
+
 ## Verifying
 
 ```sh
@@ -185,7 +232,7 @@ audit rows until retention or OPS-07 removes them.
 
 - Metrics: `audit_events_written_total{outcome}`, `audit_details_invalid_total{action}`, `audit_unsealed_rows`,
   `audit_seal_lag_seconds`, `audit_chain_verify_failures_total`, `audit_exports_total{format,result}` (`result`:
-  `success`, `aborted`, `error`, `running`, `too_large`, `rate_limited`).
+  `success`, `aborted`, `error`, `running`, `too_large`, `rate_limited`), `activity_events_written_total{verb}`.
 - An export that seems stuck: `select org_id, started_at, heartbeat_at from audit_export_locks`; a row whose heartbeat
   is more than a minute old is taken over by the next export.
 - Suggested alerts (OPS-04): `audit_seal_lag_seconds` p99 above 60 s for 10 minutes (ticket); `audit_unsealed_rows`

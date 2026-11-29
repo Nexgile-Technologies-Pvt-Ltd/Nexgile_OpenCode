@@ -123,6 +123,9 @@ await db.withOrg(orgId, async (tx) => {
 - Bun's helper form works for rows, update sets and lists: ``tx.sql`insert into t ${tx.sql(rows)}` `` and
   ``tx.sql`… where id in ${tx.sql(ids)}` ``. On Bun 1.3.10 a JavaScript array passed as a plain value fails. Use the
   `in ${tx.sql(list)}` form. Objects go in as `${obj}::jsonb`.
+- `tx.fragment` is the same tagged template without running it: a condition to interpolate into another query of
+  the transaction (``const visible = tx.fragment`exists (… where w.user_id = ${userId})` `` then
+  ``tx.sql`… where ${visible}` ``). Its values stay bound parameters. PLT-10's activity visibility rules use it.
 - Give each transaction and query a name (`{ name }`, `tx.named(…)`): `^[a-z][a-zA-Z0-9_.:-]{0,99}$`. Names are
   the label of `db_query_duration_seconds` and the `db_slow_query` line. SQL text never is.
 - `withUser(userId, fn)` sets only `app.user_id`, for a person's rows across organisations (memberships, sessions).
@@ -136,7 +139,9 @@ await db.withOrg(orgId, async (tx) => {
 `webhook.route`, `runner.reconcile`, `jobs.claim`, `retention.sweep`, `identity.lookup`, `invitations.lookup`
 (PLT-04: an invitation by its token hash), `migrations`, `idempotency` (PLT-13's `Idempotency-Key` store),
 `keys.signing` (PLT-09: the global `signing_keys` table) and `keys.master` (PLT-09: organisation keys by master key
-id across organisations, for the startup check, `keys.ts rotate-master` and `keys.ts verify`). Each call
+id across organisations, for the startup check, `keys.ts rotate-master` and `keys.ts verify`), and `audit.seal`,
+`audit.verify`, `audit.anchor` and `audit.retention` (PLT-10: sealing, verifying, anchoring and retention of the
+audit chains, and retention of the activity feed). Each call
 increments `db_system_access_total{task}` and logs `db_system` at debug level. Every call site is listed with its
 reason in `apps/platform-api/src/SYSTEM_DB_USES.md`. `src/__tests__/system-db-uses.test.ts` fails, naming the file and
 line, when a `db.system('<task>', …)` call in `apps/platform-api/src` or `packages/db/src` is not listed. Adding a

@@ -10,13 +10,18 @@
  * - `details` is parsed with the action's schema, and `target.type` checked against the catalogue's. In development
  *   and test a mismatch throws; in staging and production the row is stored with `details = { invalidDetails: true }`
  *   and `audit_details_invalid_total{action}` counts it, so a wrong schema never blocks the person's action.
- * The row then goes through PLT-02's `AuditWriter` (packages/db), which redacts `details` and inserts it.
+ * The row then goes through PLT-02's `AuditWriter` (packages/db), which redacts `details` and inserts it. A successful
+ * event whose catalogue entry has `activity` also writes its activity row (activity.ts) in the same transaction: the
+ * verb's summary fields taken from `details`. In staging and production a summary that does not match its verb's
+ * schema leaves the activity row out (counted and logged) rather than failing the change.
  */
 import { createAuditWriter, type AuditWriter, type Db, type Tx } from '@nexgile/db'
 import type { NexgileEnv } from '../config.ts'
 import type { Logger } from '../observability/logger.ts'
 import { MetricsRegistry, type Counter, type Gauge, type Histogram } from '../observability/metrics.ts'
+import { ACTIVITY_VERBS, recordActivity, summaryFromDetails, type ActivityInput } from './activity.ts'
 import { AUDIT_ACTIONS, isAuditAction, type AuditAction, type AuditActionSpec, type AuditDetailsOf } from './catalogue.ts'
+import { cleanText, cleanValue } from './clean-text.ts'
 
 export type AuditActorType = 'user' | 'api_token' | 'runner' | 'system' | 'webhook' | 'anonymous' | 'operator'
 export type AuditOutcome = 'success' | 'denied' | 'failure'
@@ -63,6 +68,8 @@ export interface AuditMetrics {
   verifyFailures: Counter
   /** Exports by format and result: success, aborted, error (streamed), running, too_large, rate_limited (refused). */
   exports: Counter
+  /** Activity rows written, by verb. */
+  activityWritten: Counter
 }
 
 /** Seal lag buckets, 0.1 s to 5 min (the alert: p99 above 60 s for 10 minutes). */
@@ -80,6 +87,7 @@ export function auditMetricsFor(registry: MetricsRegistry): AuditMetrics {
       sealLag: registry.histogram('audit_seal_lag_seconds', 'Time from an audit event to its sealing into the hash chain.', [], AUDIT_SEAL_LAG_BUCKETS),
       unsealed: registry.gauge('audit_unsealed_rows', 'Audit rows not sealed into their chain yet.'),
       verifyFailures: registry.counter('audit_chain_verify_failures_total', 'Audit chains the weekly verification found broken.'),
+      activityWritten: registry.counter('activity_events_written_total', 'Activity events written, by verb.', ['verb']),
       exports: registry.counter('audit_exports_total', 'Audit exports, by format and result (success, aborted, error, running, too_large, rate_limited).', ['format', 'result']),
     }
     metricsByRegistry.set(registry, metrics)
@@ -87,46 +95,9 @@ export function auditMetricsFor(registry: MetricsRegistry): AuditMetrics {
   return metrics
 }
 
-// --- Text the database would refuse -------------------------------------------------------------------------------
+// --- Text the database would refuse (clean-text.ts) ---------------------------------------------------------------
 
-const REPLACEMENT = '�'
-
-/** NUL and unpaired UTF-16 surrogates become U+FFFD; PostgreSQL refuses both in `text` and `jsonb`. */
-export function cleanText(value: string): string {
-  // Fast path: no NUL and no surrogate code unit at all.
-  if (!/[\u0000\uD800-\uDFFF]/.test(value)) return value
-  let out = ''
-  for (let i = 0; i < value.length; i++) {
-    const c = value.charCodeAt(i)
-    if (c === 0) {
-      out += REPLACEMENT
-    } else if (c >= 0xd800 && c <= 0xdbff) {
-      const next = value.charCodeAt(i + 1)
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        out += value[i]! + value[i + 1]!
-        i++
-      } else {
-        out += REPLACEMENT
-      }
-    } else if (c >= 0xdc00 && c <= 0xdfff) {
-      out += REPLACEMENT
-    } else {
-      out += value[i]!
-    }
-  }
-  return out
-}
-
-/** `cleanText` on every string of a JSON-like value, keys included; other values are kept. Depth is capped at 32. */
-export function cleanValue(value: unknown, depth = 0): unknown {
-  if (typeof value === 'string') return cleanText(value)
-  if (depth > 32 || value === null || typeof value !== 'object') return value
-  if (Array.isArray(value)) return value.map((v) => cleanValue(v, depth + 1))
-  if (value instanceof Date) return value
-  const out: Record<string, unknown> = {}
-  for (const [k, v] of Object.entries(value as Record<string, unknown>)) out[cleanText(k)] = cleanValue(v, depth + 1)
-  return out
-}
+export { cleanText, cleanValue } from './clean-text.ts'
 
 function cleanNullable(value: string | null | undefined): string | null {
   return value === undefined || value === null ? null : cleanText(value)
@@ -142,6 +113,8 @@ export interface AuditSinkOptions {
   logger?: Logger
   /** PLT-02's writer (tests may pass another). */
   writer?: AuditWriter
+  /** Writes an event's activity row in its transaction (`recordActivity` by default; tests may pass another). */
+  activity?: (tx: Tx, input: ActivityInput) => Promise<void>
 }
 
 /** Problems of an event's details and target against its catalogue entry; empty when it matches. */
@@ -159,6 +132,7 @@ export function createAuditSink(options: AuditSinkOptions): AuditSink {
   const writer = options.writer ?? createAuditWriter(options.db)
   const metrics = auditMetricsFor(options.registry ?? new MetricsRegistry())
   const lenient = options.env === 'staging' || options.env === 'production'
+  const writeActivityRow = options.activity ?? ((tx: Tx, input: ActivityInput) => recordActivity(tx, input, metrics.activityWritten))
   return {
     async record(event, tx) {
       if (!isAuditAction(event.action)) throw new TypeError(`audit action is not in the catalogue: ${JSON.stringify(event.action)}`)
@@ -174,22 +148,46 @@ export function createAuditSink(options: AuditSinkOptions): AuditSink {
         options.logger?.warn('Audit details do not match the catalogue', { event: 'audit_details_invalid', action: event.action, problems })
         details = { invalidDetails: true }
       }
-      await writer.record(
-        {
-          orgId: event.orgId,
-          actorType: event.actor.type,
-          actorId: cleanNullable(event.actor.id),
-          action: event.action,
-          targetType: target?.type ?? null,
-          targetId: target?.id ?? null,
-          outcome: event.outcome,
-          requestId: cleanNullable(event.requestId),
-          ip: event.ip ?? null,
-          userAgent: cleanNullable(event.userAgent),
-          details,
-        },
-        tx,
-      )
+      const detailsInvalid = problems.length > 0
+      const row = {
+        orgId: event.orgId,
+        actorType: event.actor.type,
+        actorId: cleanNullable(event.actor.id),
+        action: event.action,
+        targetType: target?.type ?? null,
+        targetId: target?.id ?? null,
+        outcome: event.outcome,
+        requestId: cleanNullable(event.requestId),
+        ip: event.ip ?? null,
+        userAgent: cleanNullable(event.userAgent),
+        details,
+      }
+      const activity = spec.activity && event.outcome === 'success' && event.orgId !== null ? spec.activity : null
+      const summary = activity ? summaryFromDetails(activity.verb, details) : null
+      // Details already replaced with { invalidDetails: true } (lenient) give no summary: the activity row is left out.
+      let writeActivity = activity !== null && !detailsInvalid
+      if (activity && writeActivity && !ACTIVITY_VERBS[activity.verb].safeParse(summary).success) {
+        if (!lenient) throw new AuditDetailsInvalidError(event.action, [`activity summary of ${activity.verb} does not match its schema`])
+        metrics.detailsInvalid.inc({ action: event.action })
+        options.logger?.warn('Activity summary does not match its verb', { event: 'activity_summary_invalid', action: event.action, verb: activity.verb })
+        writeActivity = false
+      }
+      const both = async (t: Tx) => {
+        await writer.record(row, t)
+        if (writeActivity && activity && event.orgId !== null) {
+          await writeActivityRow(t, {
+            orgId: event.orgId,
+            actor: { type: event.actor.type, id: row.actorId },
+            verb: activity.verb,
+            object: target ?? { type: 'organization', id: event.orgId },
+            visibility: activity.visibility,
+            summary: summary ?? {},
+          })
+        }
+      }
+      if (tx) await both(tx)
+      else if (writeActivity && event.orgId !== null) await options.db.withOrg(event.orgId, both, { name: 'audit.insert' })
+      else await writer.record(row)
       metrics.written.inc({ outcome: event.outcome })
     },
   }

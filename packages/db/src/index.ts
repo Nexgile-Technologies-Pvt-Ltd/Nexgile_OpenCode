@@ -13,4 +13,4 @@ export { fixedWindow, PostgresRateLimitStore, type RateLimitResult } from './rat
 export { createAuditWriter, type AuditActorType, type AuditEventInput, type AuditOutcome, type AuditWriter } from './audit-writer.ts'
 export { assertAppRole, UNSAFE_ROLE_MESSAGE, UnsafeDatabaseRoleError } from './roles.ts'
 export { databasePassword, databaseUser, redactDatabaseUrl, sslMode } from './url.ts'
-export type { QueryResult, Row, SqlFragment, SqlTag } from './sql-tag.ts'
+export type { FragmentTag, QueryResult, Row, SqlFragment, SqlTag } from './sql-tag.ts'

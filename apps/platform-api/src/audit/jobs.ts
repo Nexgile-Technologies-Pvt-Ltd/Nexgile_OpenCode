@@ -8,6 +8,7 @@
  * - `audit.retention`, daily: per chain, write a `retention` anchor at the last row it will delete, then delete sealed
  *   rows older than PLATFORM_AUDIT_RETENTION_DAYS in batches of 5,000 (verify starts from that anchor).
  */
+import { retainActivity } from './activity.ts'
 import type { Db } from '@nexgile/db'
 import type { JobRegistry } from '../jobs/registry.ts'
 import { MetricsRegistry } from '../observability/metrics.ts'
@@ -26,6 +27,8 @@ export const AUDIT_MIN_RETENTION_DAYS = 90
 
 export interface AuditJobOptions {
   auditRetentionDays: number
+  /** PLATFORM_ACTIVITY_RETENTION_DAYS (default 90). */
+  activityRetentionDays?: number
   metrics?: MetricsRegistry
 }
 
@@ -148,7 +151,14 @@ export function registerAuditJobs(registry: JobRegistry, options: AuditJobOption
         const cutoff = new Date(ctx.now().getTime() - options.auditRetentionDays * 86_400_000)
         const results = await retainAll(ctx.db, cutoff)
         const deleted = results.reduce((n, r) => n + r.deleted, 0)
-        ctx.log.info('Audit retention done', { event: 'audit_retention', audit_rows_deleted: deleted, chains: results.filter((r) => r.deleted > 0).length })
+        const activityCutoff = new Date(ctx.now().getTime() - (options.activityRetentionDays ?? 90) * 86_400_000)
+        const activityDeleted = await retainActivity(ctx.db, activityCutoff)
+        ctx.log.info('Audit retention done', {
+          event: 'audit_retention',
+          audit_rows_deleted: deleted,
+          chains: results.filter((r) => r.deleted > 0).length,
+          activity_rows_deleted: activityDeleted,
+        })
       },
     })
   }

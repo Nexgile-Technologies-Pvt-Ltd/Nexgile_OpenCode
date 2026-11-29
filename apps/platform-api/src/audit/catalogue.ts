@@ -20,6 +20,7 @@
  */
 import { AuditExportFilters as AuditExportFiltersSchema, INVITABLE_ROLES, ORG_ROLES, SECRET_KINDS } from '@nexgile/platform-client'
 import { z } from 'zod'
+import type { ActivityVerb } from './activity.ts'
 
 export interface AuditActionSpec {
   /** The type of `target` this action names ('organization', 'user', …); null when it varies or there is none. */
@@ -27,7 +28,7 @@ export interface AuditActionSpec {
   /** A `z.strictObject` of ids, codes and counts; every string has a max() (see the rules above). */
   details: z.ZodType
   /** A successful event of this action is also an activity event every member of the organisation can read. */
-  activity?: { verb: string; visibility: 'org' | 'resource' }
+  activity?: { verb: ActivityVerb; visibility: 'org' | 'resource' }
   /** One line for docs/cloud/audit-log.md. */
   description: string
   /** A realistic `details` value (catalogue.test.ts parses it; the docs show its keys). */

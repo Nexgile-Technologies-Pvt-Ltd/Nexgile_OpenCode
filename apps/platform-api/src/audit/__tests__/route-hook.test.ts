@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import type { AuditEventInput as WriterInput, AuditWriter, OrgTx, Tx } from '@nexgile/db'
 import type { AuditEvent } from '../../audit.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
-import { fakeDb } from '../../../test/helpers/fake-db.ts'
+import { txDb } from '../../../test/helpers/fake-db.ts'
 import { auditActor, auditSinkHook, routeEventScope } from '../route-hook.ts'
 import { createAuditSink } from '../sink.ts'
 
@@ -30,7 +30,7 @@ function hook() {
   const rows: Array<{ row: WriterInput; tx?: Tx }> = []
   const writer: AuditWriter = { record: async (row, tx) => (rows.push({ row, tx }), 'id') }
   const { logger, entries } = createCapturingLogger()
-  return { rows, entries, hook: auditSinkHook(createAuditSink({ db: fakeDb(), env: 'test', writer }), logger) }
+  return { rows, entries, hook: auditSinkHook(createAuditSink({ db: txDb(), activity: async () => {}, env: 'test', writer }), logger) }
 }
 
 describe('auditSinkHook', () => {
@@ -71,7 +71,7 @@ describe('auditSinkHook', () => {
 
   test("inside an organisation transaction the row is that organisation's and is written in the transaction", async () => {
     const { rows, hook: h } = hook()
-    const tx = { orgId: ORG, sql: (() => {}) as never, named: (() => {}) as never } as OrgTx
+    const tx = { orgId: ORG, sql: (() => {}) as never, named: (() => {}) as never, fragment: (() => {}) as never } as OrgTx
     await h.record(event({ target: undefined }), tx)
     expect(rows[0]!.row.orgId).toBe(ORG)
     expect(rows[0]!.tx).toBe(tx)
@@ -87,7 +87,7 @@ describe('auditSinkHook', () => {
 
   test('a sink failure reaches the caller', async () => {
     const writer: AuditWriter = { record: async () => Promise.reject(new Error('boom')) }
-    const h = auditSinkHook(createAuditSink({ db: fakeDb(), env: 'test', writer }), createCapturingLogger().logger)
+    const h = auditSinkHook(createAuditSink({ db: txDb(), activity: async () => {}, env: 'test', writer }), createCapturingLogger().logger)
     await expect(Promise.resolve(h.record(event({ target: { org_id: ORG } })))).rejects.toThrow('boom')
   })
 })

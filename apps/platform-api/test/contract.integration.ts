@@ -198,6 +198,10 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const o = await shared()
     return o.c.call('audit.list', { params: { orgId: o.orgId }, query: { limit: 100 } })
   },
+  'activity.list': async () => {
+    const o = await shared()
+    return o.c.call('activity.list', { params: { orgId: o.orgId }, query: { limit: 100 } })
+  },
 }
 
 let counter = 0
