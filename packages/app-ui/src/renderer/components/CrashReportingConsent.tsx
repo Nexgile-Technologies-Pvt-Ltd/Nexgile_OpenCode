@@ -13,6 +13,7 @@ import * as React from 'react'
 import { PrivacyPolicy } from './PrivacyPolicy'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
+import { useHostCapabilities } from '@/host'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useRegisterModal } from '@/context/ModalContext'
 import { SettingsCard, SettingsRow, SettingsSection, SettingsToggle } from '@/components/settings'
@@ -100,16 +101,19 @@ export function PrivacySettingsSection() {
   const { t } = useTranslation()
   const [status, setStatus] = React.useState<CrashReportingStatus | null>(null)
   const [storage, setStorage] = React.useState<CredentialStorageStatus | null>(null)
+  // Where credentials are kept: shown where the host answers it (the desktop, and a cloud runner, RUN-04)
+  const canReadStorage = useHostCapabilities().isMethodAvailable('getCredentialStorageStatus')
 
   React.useEffect(() => {
     if (!hasCrashReportingApi()) return
     window.electronAPI.getCrashReportingStatus().then(setStatus).catch((error) => {
       console.warn('[PrivacySettings] Failed to read consent:', error)
     })
+    if (!canReadStorage) return
     window.electronAPI.getCredentialStorageStatus?.().then(setStorage).catch((error) => {
       console.warn('[PrivacySettings] Failed to read credential storage:', error)
     })
-  }, [])
+  }, [canReadStorage])
 
   const onChange = React.useCallback(async (enabled: boolean) => {
     setStatus(prev => prev ? { ...prev, consent: enabled ? 'granted' : 'denied' } : prev)

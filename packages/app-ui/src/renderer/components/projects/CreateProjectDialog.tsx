@@ -49,6 +49,8 @@ import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
 import type { GitHubCliCheck } from '@nexgile/shared/threads/types'
 import { cn } from '@/lib/utils'
 import { useRegisterModal } from '@/context/ModalContext'
+import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
+import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
 import { projectsAtom } from '@/atoms/projects'
 import { projectDraftsAtom, readDraft } from '@/atoms/project-drafts'
 import type { LoadedProject, ProjectConfig, ProjectFolderCheck, ProjectFolderProblem } from '@nexgile/shared/projects/types'
@@ -221,21 +223,30 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
 
   const update = (patch: Partial<ProjectDraft>) => setDraft(prev => ({ ...prev, ...patch }))
 
+  const applyFolder = React.useCallback((picked: string) => {
+    if (!picked.trim()) return
+    setDraft(prev => ({
+      ...prev,
+      workingDirectory: picked,
+      // Cowork names the project after its folder unless a name was typed.
+      name: prev.name.trim() ? prev.name : folderBaseName(picked),
+    }))
+  }, [])
+  // On a remote server (the web app's runner, WEB-02) the folder is one of the server's, picked in
+  // the server's folder browser; on this computer, the system's folder dialog as before
+  const serverFolderPicker = useDirectoryPicker(applyFolder)
   const pickFolder = React.useCallback(async () => {
+    if (serverFolderPicker.isRemote) {
+      serverFolderPicker.pickDirectory()
+      return
+    }
     try {
       const picked = await window.electronAPI.openFolderDialog?.()
-      if (typeof picked === 'string' && picked.trim()) {
-        setDraft(prev => ({
-          ...prev,
-          workingDirectory: picked,
-          // Cowork names the project after its folder unless a name was typed.
-          name: prev.name.trim() ? prev.name : folderBaseName(picked),
-        }))
-      }
+      if (typeof picked === 'string') applyFolder(picked)
     } catch (err) {
       console.error('[CreateProjectDialog] Folder picker failed:', err)
     }
-  }, [])
+  }, [serverFolderPicker, applyFolder])
 
   const pickFiles = React.useCallback(async () => {
     try {
@@ -296,6 +307,7 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
   }
 
   return (
+    <>
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && handleClose()}>
       <DialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl">
         {step === 'choose' && (
@@ -517,6 +529,14 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
         )}
       </DialogContent>
     </Dialog>
+    <ServerDirectoryBrowser
+      open={serverFolderPicker.showServerBrowser}
+      mode={serverFolderPicker.serverBrowserMode}
+      onSelect={serverFolderPicker.confirmServerBrowser}
+      onCancel={serverFolderPicker.cancelServerBrowser}
+      initialPath={draft.workingDirectory || undefined}
+    />
+    </>
   )
 }
 

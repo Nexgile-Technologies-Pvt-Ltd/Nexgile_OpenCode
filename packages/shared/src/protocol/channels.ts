@@ -116,6 +116,8 @@ export const RPC_CHANNELS = {
     OFFICE_PREVIEW: 'file:officePreview',
     /** ART-05: a grant for a previewed page's folder, for its relative files (local only). */
     GRANT_HTML_PREVIEW_FOLDER: 'file:grantHtmlPreviewFolder',
+    /** WEB-02: a file the browser picked, written to `<workspace root>/.nexgile/uploads/<uuid>/`; answers its runner path */
+    UPLOAD_TO_WORKSPACE: 'file:uploadToWorkspace',
   },
   fs: {
     SEARCH: 'fs:search',

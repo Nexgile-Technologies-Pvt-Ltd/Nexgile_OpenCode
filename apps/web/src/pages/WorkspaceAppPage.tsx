@@ -20,7 +20,6 @@ import type { AppHost } from '@/host/types'
 import { mountApp } from '@/mount'
 import { connectRunner, RunnerConnectionError } from '../host/connection'
 import { createWebHost, type RunnerConnection, type WebHost } from '../host/create-web-host'
-import { createWebHostCapabilities } from '../host/host-capabilities'
 import { webCrashReporter, webLogger } from '../host/shell-host'
 import { ErrorScreen } from '../shell/ErrorScreen'
 import { LoadingScreen } from '../shell/LoadingScreen'
@@ -91,7 +90,7 @@ export default function WorkspaceAppPage({ connection, retryControls, onMounted 
       if (cancelled || !appElement.current) return
       const appHost: AppHost = {
         api: host.api,
-        capabilities: createWebHostCapabilities(host.client),
+        capabilities: host.capabilities,
         logger: webLogger,
         crash: webCrashReporter,
         filesPlatform: 'posix',

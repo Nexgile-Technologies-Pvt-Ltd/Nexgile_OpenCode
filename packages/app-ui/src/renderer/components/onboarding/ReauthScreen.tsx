@@ -8,7 +8,8 @@ import { StepFormLayout } from "./primitives"
 
 interface ReauthScreenProps {
   onLogin: () => Promise<void>
-  onReset: () => void
+  /** Absent where the host offers no reset (the web host, WEB-02) */
+  onReset?: () => void
 }
 
 /**
@@ -79,15 +80,17 @@ export function ReauthScreen({ onLogin, onReset }: ReauthScreenProps) {
                   </>
                 )}
               </Button>
-              <Button
-                variant="ghost"
-                onClick={onReset}
-                disabled={isLoading}
-                className="w-full"
-                size="lg"
-              >
-                {t("onboarding.reauth.resetApp")}
-              </Button>
+              {onReset && (
+                <Button
+                  variant="ghost"
+                  onClick={onReset}
+                  disabled={isLoading}
+                  className="w-full"
+                  size="lg"
+                >
+                  {t("onboarding.reauth.resetApp")}
+                </Button>
+              )}
             </div>
           }
         >

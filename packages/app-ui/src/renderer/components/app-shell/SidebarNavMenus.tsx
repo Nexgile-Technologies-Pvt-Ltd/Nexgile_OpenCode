@@ -96,11 +96,12 @@ export function SidebarMoreMenu({
   onBoard: () => void
   /** Absent while the workspace has "Use workflows" off: the entry is hidden. */
   onWorkflows?: () => void
-  onWhatsNew: () => void
+  /** Absent where the host has no release notes (the web host, WEB-02) */
+  onWhatsNew?: () => void
   onKeyboardShortcuts: () => void
   onSendFeedback?: () => void
-  /** Output panel: MCP server and hook logs */
-  onOutput: () => void
+  /** Output panel: MCP server and hook logs. Absent where the host hides that page */
+  onOutput?: () => void
 }) {
   const { t } = useTranslation()
   return (
@@ -157,17 +158,21 @@ export function SidebarMoreMenu({
 
       <StyledDropdownMenuSeparator />
 
-      <StyledDropdownMenuItem onClick={onWhatsNew}>
-        <span className="relative">
-          <Cake />
-          {hasUnseenReleaseNotes && <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-accent" />}
-        </span>
-        <span className="flex-1">{t("sidebar.whatsNew")}</span>
-      </StyledDropdownMenuItem>
-      <StyledDropdownMenuItem onClick={onOutput}>
-        <ScrollText />
-        <span className="flex-1">{t("menu.output")}</span>
-      </StyledDropdownMenuItem>
+      {onWhatsNew && (
+        <StyledDropdownMenuItem onClick={onWhatsNew}>
+          <span className="relative">
+            <Cake />
+            {hasUnseenReleaseNotes && <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-accent" />}
+          </span>
+          <span className="flex-1">{t("sidebar.whatsNew")}</span>
+        </StyledDropdownMenuItem>
+      )}
+      {onOutput && (
+        <StyledDropdownMenuItem onClick={onOutput}>
+          <ScrollText />
+          <span className="flex-1">{t("menu.output")}</span>
+        </StyledDropdownMenuItem>
+      )}
       <StyledDropdownMenuItem onClick={onKeyboardShortcuts}>
         <Keyboard />
         <span className="flex-1">{t("menu.keyboardShortcuts")}</span>

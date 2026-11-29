@@ -145,4 +145,50 @@ describe('Settings > App', () => {
     for (const key of UPDATE_ROWS) expect(html).not.toContain(key)
     expect(html).toContain('settings.about.version')
   })
+
+  // WEB-02: keep awake and the network proxy are the computer's; the web host hides their methods
+  test('every method available (desktop): keep awake and the network proxy are shown, no notification note', () => {
+    install()
+    const html = render()
+    expect(html).toContain('settings.power.keepScreenAwake')
+    expect(html).toContain('settings.network.title')
+    expect(html).not.toContain('notification-state-note')
+  })
+
+  test('keep awake and proxy methods hidden (web): neither is shown, the notification switches are', () => {
+    install({ capabilities: { isMethodAvailable: name => name !== 'setKeepAwakeWhileRunning' && name !== 'setNetworkProxySettings' } })
+    const html = render()
+    expect(html).not.toContain('settings.power.keepScreenAwake')
+    expect(html).not.toContain('settings.network.title')
+    expect(html).toContain('settings.notifications.desktopNotifications')
+  })
+
+  // The master switch's state, from the first switch after its label
+  const masterSwitch = (html: string) => {
+    const tag = /settings\.notifications\.desktopNotifications[\s\S]*?(<button[^>]*role="switch"[^>]*>)/.exec(html)?.[1] ?? ''
+    return /aria-checked="(true|false)"/.exec(tag)?.[1]
+  }
+
+  test('the browser not asked yet (default): the notification switch shows off, so turning it on asks', () => {
+    install({ capabilities: { notificationState: () => 'default' } })
+    expect(masterSwitch(render())).toBe('false')
+    for (const state of ['granted', 'denied', undefined] as const) {
+      resetAppHostForTests()
+      install({ capabilities: state ? { notificationState: () => state } : {} })
+      expect(masterSwitch(render())).toBe('true')
+    }
+  })
+
+  test('the notification note follows notificationState: blocked, unsupported, or none', () => {
+    install({ capabilities: { notificationState: () => 'denied' } })
+    expect(render()).toContain('web.notifications.blocked')
+    resetAppHostForTests()
+    install({ capabilities: { notificationState: () => 'unsupported' } })
+    expect(render()).toContain('web.notifications.unsupported')
+    for (const state of ['granted', 'default'] as const) {
+      resetAppHostForTests()
+      install({ capabilities: { notificationState: () => state } })
+      expect(render()).not.toContain('notification-state-note')
+    }
+  })
 })

@@ -5,7 +5,8 @@
  *   `apps/electron/resources` (the desktop app's own resources) may reach the bundle. The resources
  *   the shared screens import, the theme files and the artifact kit manifest, are in
  *   `packages/agent-resources` since FND-05;
- * - the development runner connection (`DEV_RUNNER_MARKER`) must not reach a production chunk;
+ * - the development runner connection (`DEV_RUNNER_MARKER`) must not reach a production chunk,
+ *   nor the call counter of the development and test builds (`PENDING_CALLS_GLOBAL`, WEB-02);
  * - `dist/bundle-report.json` records the initial JavaScript and CSS of the shell entry and of the
  *   shared app's lazy chunk group, in bytes and gzip bytes (WEB-12 enforces budgets on it).
  */
@@ -15,6 +16,9 @@ import type { OutputBundle, OutputChunk } from 'rollup'
 
 /** Exported by `src/host/connectors/dev-runner.ts`; a production chunk holding it fails the build. */
 export const DEV_RUNNER_MARKER_TEXT = 'nexgile-dev-runner'
+
+/** `PENDING_CALLS_GLOBAL` of `src/host/call-counter.ts`: development and test builds only. */
+export const PENDING_CALLS_GLOBAL_TEXT = '__nexgileWebPendingCalls'
 
 const ELECTRON_SOURCE = '/apps/electron/src/'
 const ELECTRON_RESOURCES = '/apps/electron/resources/'
@@ -35,10 +39,10 @@ export function findForbiddenWebModules(moduleIds: Iterable<string>): Array<{ id
   return found
 }
 
-/** The chunks whose code holds the development runner marker. */
-export function chunksWithDevRunnerMarker(bundle: OutputBundle): string[] {
+/** The chunks whose code holds `text` (the development runner marker by default). */
+export function chunksWithDevRunnerMarker(bundle: OutputBundle, text = DEV_RUNNER_MARKER_TEXT): string[] {
   return Object.values(bundle)
-    .filter(item => (item.type === 'chunk' ? item.code : typeof item.source === 'string' ? item.source : '').includes(DEV_RUNNER_MARKER_TEXT))
+    .filter(item => (item.type === 'chunk' ? item.code : typeof item.source === 'string' ? item.source : '').includes(text))
     .map(item => item.fileName)
 }
 
@@ -132,6 +136,10 @@ export function webBuildGuards(options: WebBuildGuardOptions = {}): Plugin {
       const marked = chunksWithDevRunnerMarker(bundle)
       if (marked.length > 0) {
         this.error(`The development runner connection is in a production chunk (${marked.join(', ')}): import it only inside \`if (import.meta.env.DEV)\`.`)
+      }
+      const counted = chunksWithDevRunnerMarker(bundle, PENDING_CALLS_GLOBAL_TEXT)
+      if (counted.length > 0) {
+        this.error(`The call counter of development builds is in a production chunk (${counted.join(', ')}): keep it behind \`import.meta.env.DEV\` (src/host/call-counter.ts).`)
       }
       this.emitFile({
         type: 'asset',

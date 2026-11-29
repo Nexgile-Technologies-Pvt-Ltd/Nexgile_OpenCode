@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleCheck, TriangleAlert, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useHostCapabilities } from '@/host'
 import {
   SettingsCard,
   SettingsInput,
@@ -47,13 +48,17 @@ export function ComputerUseSettings() {
   const [status, setStatus] = useState<{ supported: boolean; reason: string | null } | null>(null)
   const [checking, setChecking] = useState(false)
 
+  // Computer use drives the person's own desktop apps (WEB-02 hides it in the browser)
+  const available = useHostCapabilities().isMethodAvailable('getComputerUseSettings')
+
   useEffect(() => {
+    if (!available) return
     let cancelled = false
     window.electronAPI.getComputerUseSettings()
       .then(value => { if (!cancelled) setSettings(value) })
       .catch(error => console.error('Failed to load computer use settings:', error))
     return () => { cancelled = true }
-  }, [])
+  }, [available])
 
   const checkStatus = useCallback(async () => {
     setChecking(true)

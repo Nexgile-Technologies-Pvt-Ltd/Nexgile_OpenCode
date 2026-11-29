@@ -158,6 +158,25 @@ Single files deleted here on purpose (for example `apps/electron/src/renderer/co
   `bun run upstream:check` prints the merge base on its second line.
 - **A file this repository deleted on purpose** (such as `CodingWorkspacePanel.tsx`): keep it deleted, read upstream's change (`git diff <merge-base> upstream-tags/<version> -- <old path>`), port only what still applies to the file that replaced it, and say so in the merge commit message.
 - **Every file resolved by hand** goes into the merge commit message, with one line on what was kept.
+- **Host gates in `packages/app-ui`** (FND-03, WEB-02): keep them when upstream changes the code around them. They are the only changes this repository makes to the shared screens for the web app, so a resolved file must still have each one; see [Host gates in app-ui](#host-gates-in-app-ui).
+
+## Host gates in app-ui
+
+The web app (`apps/web`) hides what the cloud does not offer through the installed host, never through `getRuntimeEnvironment()` checks: `useHostCapabilities().isMethodAvailable(name)` and `isSettingsPageAvailable(id)` in components, and `hostOffersMethod(name)` and `hostShowsSavedFiles()` (`packages/app-ui/src/renderer/host/index.ts`) in code outside components. All of them answer `true` on the desktop, so a gate never changes the desktop app. When upstream adds a control to one of these files that calls a desktop-only method, gate it the same way and give the method a disposition in `apps/web/src/host/method-dispositions.ts` (the web app's type check fails until it has one).
+
+| File (under `packages/app-ui/src/renderer/`) | Gate added by WEB-02 |
+|---|---|
+| `host/index.ts`, `host/types.ts` | `hostOffersMethod`, `hostShowsSavedFiles`, and `notificationState` on the capabilities |
+| `App.tsx`, `components/onboarding/ReauthScreen.tsx` | "Reset" (`logout`) only when offered; a chat link opens a new tab when there is no built-in browser (`browser-pane:create`) |
+| `components/settings/SettingsModal.tsx`, `components/app-shell/MainContentPanel.tsx`, `components/settings/UnavailableSettingsPage.tsx` | a hidden settings page (`?route=settings/office`) opens Settings > App with a notice |
+| `components/app-menu/DesktopAppMenu.tsx`, `components/app-menu/available-items.ts`, `components/app-shell/SidebarNavMenus.tsx`, `components/app-shell/AppShell.tsx` | menu items (Quit, zoom, developer tools, updates, logs, What's New, Output, feedback) only when their method or page is offered |
+| `pages/settings/AppSettingsPage.tsx` | update, background, keep awake and proxy sections by method; the notification switch's browser permission notes |
+| `pages/settings/PermissionsSettingsPage.tsx`, `PluginsSettingsPage.tsx`, `ClaudeCodeSyncSection.tsx`, `ComputerUseSettings.tsx`, `components/SandboxSettings.tsx`, `components/CrashReportingConsent.tsx` | trusted folders, plugin folder, Claude Code sync, computer use, command sandbox and credential storage only when their method is offered |
+| `components/settings/SettingsPage.tsx`, `components/ui/scroll-area.tsx`, `pages/settings/ShortcutsPage.tsx` | the read-only shortcuts page scrolls by keyboard (`focusableWhenReadOnly`) |
+| `components/app-shell/SessionMenuParts.tsx`, `CompactSessionMenu.tsx`, `chat-header/ChatExportMenu.tsx`, `components/pages/PageView.tsx`, `hooks/useSessionMenuActions.ts`, `components/projects/threads/ProjectOverview.tsx` | "Export as PDF" only with `savePdfFile`; "Show in folder" after a save only with local folders |
+| `components/projects/CreateProjectDialog.tsx`, `components/projects/ProjectLibrary.tsx`, `components/app-shell/input/FreeFormInput.tsx` | the runner's folder browser in remote mode; no "Add folder" without local folders; no folder trust check without `isFolderTrusted` |
+| `components/specs/SpecMenu.tsx`, `lib/extensions.ts`, `hooks/useOnboarding.ts` | spec "Open in editor" and "Show in folder", the extension host and the Git Bash check only when offered |
+| `artifact-web.tsx`, `lib/browser-download.ts`, `lib/host-toast.ts` | "Save as" as a browser download shared by both browser entries; the web host's toasts reach the app's own toaster |
 
 ## The check script
 

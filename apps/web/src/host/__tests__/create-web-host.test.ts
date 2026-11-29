@@ -1,104 +1,55 @@
 /**
- * The web host's client API (WEB-01, host/create-web-host.ts) on a stand-in client: the channel
- * map goes to the runner, the preload-only methods have their browser values, and the methods the
- * web does not offer yet say so with `web.host.notYet`.
+ * The web host's client API (WEB-01, WEB-02; host/create-web-host.ts) on stand-ins: the channel
+ * map goes to the runner, browser methods are the web host's own, hidden methods fail closed, the
+ * tab answers the runner's client capabilities, and FND-03's capabilities follow the dispositions.
  */
 import { describe, expect, test } from 'bun:test'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
-import type { TransportConnectionState, WsRpcClient, WsRpcClientOptions } from '@nexgile/app-ui/transport/client'
-import { createWebHost } from '../create-web-host'
-import { NOT_YET_KEY, NOT_YET_METHODS, NotYetInWebError } from '../methods/not-yet'
-import type { WebHostEnvironment } from '../methods/types'
-
-class FakeClient {
-  invoked: Array<[string, unknown[]]> = []
-  answers = new Map<string, unknown>()
-  destroyed = 0
-  reconnects = 0
-  stateListeners = new Set<(state: TransportConnectionState) => void>()
-  state: TransportConnectionState = { mode: 'remote', status: 'connected', url: 'ws://test/__dev/runner', attempt: 0, updatedAt: 1 }
-  constructor(readonly url: string, readonly options: WsRpcClientOptions) {}
-  async invoke(channel: string, ...args: unknown[]) {
-    this.invoked.push([channel, args])
-    return this.answers.get(channel)
-  }
-  on() { return () => {} }
-  handleCapability() {}
-  isChannelAvailable(channel: string) { return channel !== 'missing:channel' }
-  getConnectionState() { return this.state }
-  onConnectionStateChanged(callback: (state: TransportConnectionState) => void) {
-    this.stateListeners.add(callback)
-    return () => this.stateListeners.delete(callback)
-  }
-  reconnectNow() { this.reconnects += 1 }
-  connect() {}
-  destroy() { this.destroyed += 1 }
-}
-
-class FakeEnv implements WebHostEnvironment {
-  focused = true
-  dark = false
-  listeners = new Map<string, Set<() => void>>()
-  themeListeners = new Set<(event: MediaQueryListEvent) => void>()
-  queries: string[] = []
-  hasFocus() { return this.focused }
-  addEventListener(type: 'focus' | 'blur', listener: () => void) {
-    if (!this.listeners.has(type)) this.listeners.set(type, new Set())
-    this.listeners.get(type)!.add(listener)
-  }
-  removeEventListener(type: 'focus' | 'blur', listener: () => void) { this.listeners.get(type)?.delete(listener) }
-  emit(type: 'focus' | 'blur') { for (const listener of this.listeners.get(type) ?? []) listener() }
-  matchMedia(query: string) {
-    this.queries.push(query)
-    return {
-      matches: this.dark,
-      addEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => { this.themeListeners.add(listener) },
-      removeEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => { this.themeListeners.delete(listener) },
-    } as unknown as MediaQueryList
-  }
-}
-
-function setup() {
-  let client!: FakeClient
-  const env = new FakeEnv()
-  const host = createWebHost(
-    { url: 'ws://localhost:5180/__dev/runner', token: 'secret-token', label: 'test runner' },
-    { createClient: (url, options) => (client = new FakeClient(url, options)) as unknown as WsRpcClient, env },
-  )
-  return { host, api: host.api, client, env }
-}
+import { HOST_UNAVAILABLE, HostFeatureUnavailableError } from '../hidden-methods'
+import { WEB_CLIENT_CAPABILITIES } from '../client-capabilities'
+import { fakeNotificationApi, FakePage, setupHost } from './fakes'
 
 describe('createWebHost', () => {
-  test('makes a remote client with the token, reconnecting, and no client capabilities', () => {
-    const { client } = setup()
+  test('makes a remote client with the token, reconnecting, and the five client capabilities it answers', () => {
+    const { client } = setupHost()
     expect(client.url).toBe('ws://localhost:5180/__dev/runner')
-    expect(client.options).toEqual({ token: 'secret-token', autoReconnect: true, mode: 'remote', clientCapabilities: [] })
+    expect(client.options).toEqual({ token: 'secret-token', autoReconnect: true, mode: 'remote', clientCapabilities: [...WEB_CLIENT_CAPABILITIES] })
+    expect(client.options.clientCapabilities).not.toContain('client:browser:invoke')
+    expect([...client.capabilities.keys()].sort()).toEqual([...WEB_CLIENT_CAPABILITIES].sort())
   })
 
-  test('the channel map goes to the runner', async () => {
-    const { api, client } = setup()
+  test('runner methods go to the runner', async () => {
+    const { api, client } = setupHost()
     client.answers.set('workspaces:get', [{ id: 'w1', slug: 'demo', name: 'Demo' }])
     expect(await api.getWorkspaces()).toEqual([{ id: 'w1', slug: 'demo', name: 'Demo' }] as never)
     expect(client.invoked.map(([channel]) => channel)).toEqual(['workspaces:get'])
-    expect(api.isChannelAvailable('missing:channel')).toBe(false)
+  })
+
+  test('isChannelAvailable: browser channels always, hidden channels never, runner channels as the runner registered them', () => {
+    const { api } = setupHost({ kind: 'cloud-runner', registered: ['workspaces:get', 'update:check', 'browser-pane:list'] })
+    expect(api.isChannelAvailable('notification:show')).toBe(true)
+    expect(api.isChannelAvailable('workspaces:get')).toBe(true)
+    expect(api.isChannelAvailable('sessions:get')).toBe(false)
+    // Registered behind the cloud runner's guard, but not offered there
+    expect(api.isChannelAvailable('update:check')).toBe(false)
+    expect(api.isChannelAvailable('browser-pane:list')).toBe(false)
+    // The tab answers the version question itself (Settings > App > About)
+    expect(api.isChannelAvailable('update:getInfo')).toBe(true)
   })
 
   test('getRuntimeEnvironment is web, and the preload-only values are the browser ones', async () => {
-    const { api } = setup()
+    const { api } = setupHost()
     expect(api.getRuntimeEnvironment()).toBe('web')
     expect(await api.getSystemWarnings()).toEqual({ vcredistMissing: false })
     expect(api.getWindowVibrancy()).toBeNull()
     await expect(api.changeLanguage('de')).resolves.toBeUndefined()
     expect(api.getFilePath({ name: 'a.png' } as File)).toBeNull()
     expect(await api.getDefaultZoomLevel!()).toBe(0)
-    expect(await api.setDefaultZoomLevel!(2)).toBe(0)
-    expect(api.sessionPopupName).toBeUndefined()
-    expect('sessionPopupName' in api).toBe(true)
     expect(() => api.setConfirmDialogHandler!(async () => ({ response: 0 }))).not.toThrow()
   })
 
   test('switchWorkspace tells the runner (window:switchWorkspace), then the window shows it', async () => {
-    const { host, api, client } = setup()
+    const { host, api, client } = setupHost()
     expect(await api.getWindowWorkspace()).toBeNull()
     await api.switchWorkspace('w2')
     expect(client.invoked).toEqual([['window:switchWorkspace', ['w2']]])
@@ -108,7 +59,7 @@ describe('createWebHost', () => {
   })
 
   test('a refused switch leaves the workspace as it was', async () => {
-    const { api, client } = setup()
+    const { api, client } = setupHost()
     await api.switchWorkspace('w1')
     client.invoke = async () => { throw new Error('refused') }
     await expect(api.switchWorkspace('w9')).rejects.toThrow('refused')
@@ -116,7 +67,7 @@ describe('createWebHost', () => {
   })
 
   test('the transport state comes from the client', async () => {
-    const { api, client } = setup()
+    const { api, client } = setupHost()
     expect((await api.getTransportConnectionState()).status).toBe('connected')
     const seen: string[] = []
     const off = api.onTransportConnectionStateChanged(state => seen.push(state.status))
@@ -129,7 +80,7 @@ describe('createWebHost', () => {
   })
 
   test('focus follows the document and its focus and blur events', async () => {
-    const { api, env } = setup()
+    const { api, env } = setupHost()
     env.focused = false
     expect(await api.getWindowFocusState()).toBe(false)
     const seen: boolean[] = []
@@ -142,7 +93,7 @@ describe('createWebHost', () => {
   })
 
   test('the system theme is the browser preference', async () => {
-    const { api, env } = setup()
+    const { api, env } = setupHost()
     env.dark = true
     expect(await api.getSystemTheme()).toBe(true)
     expect(env.queries).toEqual(['(prefers-color-scheme: dark)'])
@@ -155,7 +106,7 @@ describe('createWebHost', () => {
   })
 
   test('every method the preload adds by hand is there (the parity test list)', () => {
-    const { api } = setup()
+    const { api } = setupHost()
     const preloadOnly: Array<keyof ElectronAPI> = [
       'performOAuth', 'submitOAuthCode', 'getTransportConnectionState', 'getRuntimeEnvironment', 'revealSessionPopup',
       'showBrowserPanelMenu', 'setConfirmDialogHandler', 'onTransportConnectionStateChanged', 'reconnectTransport',
@@ -166,82 +117,109 @@ describe('createWebHost', () => {
     for (const name of preloadOnly) expect(typeof api[name]).toBe('function')
   })
 
-  test('the sign-ins that open the system browser stay as the channel map builds them (WEB-06)', async () => {
-    const { api, client } = setup()
-    await api.startClaudeOAuth()
-    expect(client.invoked[0]![0]).toBe('onboarding:startClaudeOAuth')
+  test('the provider sign-ins wait for WEB-06: they reject and ask the runner nothing', async () => {
+    const { api, client } = setupHost()
+    const error = await api.startClaudeOAuth().then(() => null, (failure: unknown) => failure)
+    expect(error).toBeInstanceOf(HostFeatureUnavailableError)
+    expect(client.invoked).toEqual([])
   })
 
   test('dispose closes the connection once', () => {
-    const { host, client } = setup()
+    const { host, client } = setupHost()
     host.dispose()
     host.dispose()
     expect(client.destroyed).toBe(1)
   })
 })
 
-describe('methods the web does not offer yet', () => {
-  test.each(NOT_YET_METHODS.filter(name => name !== 'revealSessionPopup' && name !== 'onTransferProgress'))('%s rejects with web.host.notYet', async name => {
-    const { api, client } = setup()
-    const call = (api[name] as (...args: unknown[]) => Promise<unknown>)({ sourceSlug: 's', code: 'c' }, 'b', 'c', 'd')
-    const error = await call.then(() => null, (failure: unknown) => failure)
-    expect(error).toBeInstanceOf(NotYetInWebError)
-    expect((error as NotYetInWebError).code).toBe(NOT_YET_KEY)
-    expect((error as NotYetInWebError).method).toBe(name)
+describe('hidden methods', () => {
+  test('a desktop-only method rejects with host_unavailable, asks the runner nothing, and logs once', async () => {
+    const { api, client, logged } = setupHost()
+    for (let i = 0; i < 3; i++) {
+      const error = await api.checkForUpdates().then(() => null, (failure: unknown) => failure)
+      expect((error as HostFeatureUnavailableError).code).toBe(HOST_UNAVAILABLE)
+      expect((error as HostFeatureUnavailableError).method).toBe('checkForUpdates')
+    }
     expect(client.invoked).toEqual([])
+    expect(logged.map(([message]) => message)).toEqual(['[web-host] checkForUpdates is not available in the browser (desktop-only)'])
   })
 
-  test('revealSessionPopup and onTransferProgress do nothing and say so once (throwing there would break their screens)', () => {
-    const { api } = setup()
-    const warn = console.warn
-    const logged: unknown[][] = []
-    console.warn = (...args: unknown[]) => { logged.push(args) }
-    try {
-      expect(api.revealSessionPopup('popup')).toBeUndefined()
-      api.revealSessionPopup('popup')
-      const off = api.onTransferProgress(() => {})
-      expect(typeof off).toBe('function')
-      off()
-    } finally {
-      console.warn = warn
-    }
-    expect(logged.map(args => args[0])).toEqual([
-      '[web-host] revealSessionPopup is not available in the browser yet',
-      '[web-host] onTransferProgress is not available in the browser yet',
-    ])
-    expect((logged[0]![1] as NotYetInWebError).code).toBe(NOT_YET_KEY)
+  test('namespaced methods are hidden too (browserPane.list), with their issue in the log', async () => {
+    const { api, logged } = setupHost({ kind: 'cloud-runner' })
+    await expect(api.browserPane.list()).rejects.toMatchObject({ code: HOST_UNAVAILABLE, method: 'browserPane.list' })
+    expect(logged[0]![0]).toBe('[web-host] browserPane.list is not available in the browser (runner-channel, until RUN-14)')
+  })
+
+  test('listeners of hidden methods return a no-op unsubscribe and log nothing', () => {
+    const { api, client, logged } = setupHost()
+    const off = api.onUpdateAvailable(() => {})
+    expect(typeof off).toBe('function')
+    expect(() => off()).not.toThrow()
+    expect(client.pushListeners.size).toBe(0)
+    expect(logged).toEqual([])
+  })
+
+  test('revealSessionPopup (called from an animation frame) returns nothing and does not throw', () => {
+    const { api, logged } = setupHost()
+    expect(api.revealSessionPopup('popup')).toBeUndefined()
+    api.revealSessionPopup('popup')
+    expect(logged).toHaveLength(1)
+  })
+
+  test('workspace creation goes to the development runner, and is hidden on a cloud runner', async () => {
+    const dev = setupHost({ kind: 'dev-runner' })
+    dev.client.answers.set('workspaces:create', { id: 'w3' })
+    await expect(dev.api.createWorkspace('/tmp/x', 'X')).resolves.toEqual({ id: 'w3' } as never)
+    expect(dev.client.invoked[0]![0]).toBe('workspaces:create')
+    expect(dev.host.capabilities.isMethodAvailable('createWorkspace')).toBe(true)
+
+    const cloud = setupHost({ kind: 'cloud-runner' })
+    await expect(cloud.api.createWorkspace('/tmp/x', 'X')).rejects.toMatchObject({ code: HOST_UNAVAILABLE })
+    expect(cloud.client.invoked).toEqual([])
+    expect(cloud.host.capabilities.isMethodAvailable('createWorkspace')).toBe(false)
+  })
+
+  test('the development runner does not bring back desktop-only methods it registers', async () => {
+    const { api, client } = setupHost({ kind: 'dev-runner' })
+    await expect(api.logout()).rejects.toMatchObject({ code: HOST_UNAVAILABLE })
+    expect(client.invoked).toEqual([])
   })
 })
 
-describe('desktop features the shared app calls without catching (methods/desktop-only.ts)', () => {
-  test('getUpdateInfo answers no update, with the web release, without asking the runner', async () => {
-    const { api, client } = setup()
-    const info = await api.getUpdateInfo()
-    expect(info).toMatchObject({ available: false, latestVersion: null, downloadState: 'idle', downloadProgress: 0 })
-    expect(typeof info.currentVersion).toBe('string')
-    expect(info.currentVersion.length).toBeGreaterThan(0)
-    expect(client.invoked).toEqual([])
+describe('host capabilities (FND-03)', () => {
+  test('the web values, and methods and settings pages from the dispositions', () => {
+    const { host } = setupHost({ kind: 'cloud-runner', registered: ['workspaces:get'] })
+    const caps = host.capabilities
+    expect(caps.kind).toBe('web')
+    expect(caps.localFolders || caps.nativeDialogs || caps.browserPane || caps.terminal || caps.appUpdates || caps.windowControls).toBe(false)
+    expect(caps.isMethodAvailable('showNotification')).toBe(true)
+    expect(caps.isMethodAvailable('getWorkspaces')).toBe(true)
+    expect(caps.isMethodAvailable('getSessions')).toBe(false)
+    expect(caps.isMethodAvailable('checkForUpdates')).toBe(false)
+    expect(caps.isMethodAvailable('getUpdateInfo')).toBe(true)
+    expect(caps.isMethodAvailable('menuQuit')).toBe(false)
+    expect(caps.isMethodAvailable('logout')).toBe(false)
+    expect(caps.isMethodAvailable('openSkillInEditor')).toBe(false)
+    for (const page of ['extensions', 'editor', 'browser', 'office', 'account', 'output', 'enterprise'] as const) expect(caps.isSettingsPageAvailable(page)).toBe(false)
+    for (const page of ['app', 'shortcuts', 'appearance', 'permissions'] as const) expect(caps.isSettingsPageAvailable(page)).toBe(true)
   })
 
-  test('setExtensionWorkspaceFolders and setTrafficLightsVisible resolve and ask the runner nothing', async () => {
-    const { api, client } = setup()
-    await expect(api.setExtensionWorkspaceFolders(['/work'])).resolves.toBeUndefined()
-    await expect(api.setExtensionWorkspaceFolders([])).resolves.toBeUndefined()
-    await expect(api.setTrafficLightsVisible(false)).resolves.toBeUndefined()
-    expect(client.invoked).toEqual([])
-  })
+  test('osNotifications and notificationState follow the browser', () => {
+    const without = setupHost()
+    expect(without.host.capabilities.osNotifications).toBe(false)
+    expect(without.host.capabilities.notificationState?.()).toBe('unsupported')
 
-  test('the update question never shows an update: the update toast and banner stay hidden', async () => {
-    const { api } = setup()
-    const info = await api.getUpdateInfo()
-    // useUpdateChecker shows its toast only for an available update that is ready
-    expect(info.available || info.downloadState === 'ready').toBe(false)
+    const page = new FakePage()
+    page.notification = fakeNotificationApi('denied').api
+    const blocked = setupHost({ page })
+    expect(blocked.host.capabilities.osNotifications).toBe(true)
+    expect(blocked.host.capabilities.notificationState?.()).toBe('denied')
   })
 })
 
 describe('dispose while the shared app waits for an answer', () => {
   test('a pending call never settles once the host is disposed (no "Client destroyed" error on the way out)', async () => {
-    const { api, client, host } = setup()
+    const { api, client, host } = setupHost()
     let rejectPending: (error: Error) => void = () => {}
     client.invoke = ((channel: string, ...args: unknown[]) => {
       client.invoked.push([channel, args])
@@ -256,7 +234,7 @@ describe('dispose while the shared app waits for an answer', () => {
   })
 
   test('before dispose, a failure reaches the caller as it is', async () => {
-    const { api, client } = setup()
+    const { api, client } = setupHost()
     client.invoke = (() => Promise.reject(new Error('No handler for: x'))) as typeof client.invoke
     await expect(api.getWorkspaces()).rejects.toThrow('No handler for: x')
   })

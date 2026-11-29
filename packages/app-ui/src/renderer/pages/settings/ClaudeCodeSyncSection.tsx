@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useHostCapabilities } from '@/host'
 import { Spinner } from '@nexgile/ui'
 import { SettingsSection, SettingsCard, SettingsToggle, SettingsMenuSelectRow } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
@@ -25,7 +26,10 @@ import type {
 
 function useClaudeCodeSyncStatus(workspaceId: string): [ClaudeCodeSyncStatus | null, (status: ClaudeCodeSyncStatus) => void] {
   const [status, setStatus] = React.useState<ClaudeCodeSyncStatus | null>(null)
+  // Claude Code's folders are on the person's computer (WEB-02 hides the section in a browser)
+  const available = useHostCapabilities().isMethodAvailable('getClaudeCodeSyncStatus')
   React.useEffect(() => {
+    if (!available) return
     let cancelled = false
     window.electronAPI.getClaudeCodeSyncStatus(workspaceId)
       .then((next) => { if (!cancelled) setStatus(next) })
@@ -37,7 +41,7 @@ function useClaudeCodeSyncStatus(workspaceId: string): [ClaudeCodeSyncStatus | n
       cancelled = true
       off()
     }
-  }, [workspaceId])
+  }, [workspaceId, available])
   return [status, setStatus]
 }
 

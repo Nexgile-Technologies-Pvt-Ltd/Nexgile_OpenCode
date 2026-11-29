@@ -271,6 +271,7 @@ const EXPECTED_CHANNELS: string[] = [
   'file:readPreviewDataUrl',
   'file:readUserAttachment',
   'file:storeAttachment',
+  'file:uploadToWorkspace',
   'fs:listDirectory',
   'fs:search',
   'git:createWorktree',

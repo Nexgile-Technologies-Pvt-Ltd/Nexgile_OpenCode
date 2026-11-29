@@ -77,6 +77,7 @@ import { getSessionStatus, hasUnreadMeta, hasMessagesMeta } from '@/utils/sessio
 import { getFileManagerName } from '@/lib/platform'
 import { statusDisplayLabel } from '@/components/ui/session-status-menu'
 import { useSessionMenuActions } from '@/hooks/useSessionMenuActions'
+import { useHostCapabilities } from '@/host'
 
 type View = 'root' | 'status' | 'labels'
 
@@ -366,6 +367,8 @@ function RootPane({
   onDelete,
 }: RootPaneProps) {
   const { t } = useTranslation()
+  // PDF export prints in the desktop app; the web app adds it with WEB-09
+  const canSavePdf = useHostCapabilities().isMethodAvailable('savePdfFile')
 
   const statusIconNode = (() => {
     const icon = getStateIcon(currentSessionStatus, sessionStatuses)
@@ -444,7 +447,7 @@ function RootPane({
       <Row icon={<Copy className="h-4 w-4" />} label={t('sessionMenu.copyPath')} onTap={onCopyPath} />
       <Row icon={<FileDown className="h-4 w-4" />} label={t('sessionMenu.exportMarkdown')} onTap={onExportMarkdown} />
       <Row icon={<FileCode className="h-4 w-4" />} label={t('sessionMenu.exportHtml')} onTap={onExportHtml} />
-      <Row icon={<FileText className="h-4 w-4" />} label={t('sessionMenu.exportPdf')} onTap={onExportPdf} />
+      {canSavePdf && <Row icon={<FileText className="h-4 w-4" />} label={t('sessionMenu.exportPdf')} onTap={onExportPdf} />}
 
       <Separator />
 

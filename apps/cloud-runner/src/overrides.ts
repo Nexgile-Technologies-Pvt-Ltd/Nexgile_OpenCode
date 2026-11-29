@@ -27,6 +27,7 @@ import { realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, normalize } from 'node:path'
 import type { HandlerDeps } from '@nexgile/server-core/handlers'
 import { getWorkbenchAllowedDirs } from '@nexgile/server-core/handlers/rpc/workbench'
+import { WORKSPACE_UPLOADS_DIR } from '@nexgile/server-core/handlers/rpc/files-upload'
 import type { RequestContext } from '@nexgile/server-core/transport'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
@@ -37,8 +38,8 @@ import { logEvent } from './log.ts'
 import { sessionReaperOverride } from './session-reaper.ts'
 import { urlContextOverride } from './url-guard.ts'
 
-/** WEB-02's upload folder, inside the engine workspace's root. */
-export const UPLOADS_FOLDER = join('.nexgile', 'uploads')
+/** Where `file:uploadToWorkspace` writes (WEB-02), the one folder `file:readUserAttachment` reads on a runner. */
+export const UPLOADS_FOLDER = WORKSPACE_UPLOADS_DIR
 
 async function realOrNull(path: string): Promise<string | null> {
   try {

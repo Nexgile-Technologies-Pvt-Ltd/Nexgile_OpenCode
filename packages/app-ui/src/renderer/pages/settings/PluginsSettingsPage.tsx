@@ -26,6 +26,7 @@ import { ChevronDown, ChevronRight, FolderOpen, Puzzle, RefreshCw, ShieldAlert, 
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { EditPopover, getEditConfig } from '@/components/ui/EditPopover'
 import { Button } from '@/components/ui/button'
+import { useHostCapabilities } from '@/host'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@nexgile/ui'
 import { useAppShellContext, useActiveWorkspace } from '@/context/AppShellContext'
@@ -388,6 +389,8 @@ function KeywordsEditor({ plugin, onSave }: { plugin: LoadedPlugin; onSave: (key
 }
 
 function PluginCard({ plugin, workspaceId, marketplaces }: { plugin: LoadedPlugin; workspaceId: string; marketplaces: MarketplaceNames }) {
+  // The plugin's folder opens in this computer's file manager (WEB-02 hides it in a browser)
+  const canShowFolder = useHostCapabilities().isMethodAvailable('openPluginFolder')
   const { t } = useTranslation()
   const fromMarketplace = marketplaceNote(plugin, marketplaces, t)
   const [expanded, setExpanded] = React.useState(false)
@@ -532,9 +535,11 @@ function PluginCard({ plugin, workspaceId, marketplaces }: { plugin: LoadedPlugi
           displayLabel={editConfig.displayLabel}
           overridePlaceholder={editConfig.overridePlaceholder}
         />
-        <Button variant="ghost" size="sm" onClick={() => void run(() => window.electronAPI.openPluginFolder(workspaceId, plugin.name))}>
-          {t('settings.plugins.showFolder')}
-        </Button>
+        {canShowFolder && (
+          <Button variant="ghost" size="sm" onClick={() => void run(() => window.electronAPI.openPluginFolder(workspaceId, plugin.name))}>
+            {t('settings.plugins.showFolder')}
+          </Button>
+        )}
         {confirmUninstall ? (
           <>
             <Button

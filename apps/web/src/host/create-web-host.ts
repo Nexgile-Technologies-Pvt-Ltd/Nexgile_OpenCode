@@ -1,35 +1,71 @@
 /**
- * The web host's client API on a runner connection (WEB-01): the same `ElectronAPI` the desktop
- * preload builds, made from `CHANNEL_MAP` over a WebSocket to the runner, plus the methods the
- * preload answers itself (`methods/`). WEB-02 adds the other desktop-only methods; WEB-05 passes
- * a platform connection instead of the development one.
+ * The web host's client API on a runner connection (WEB-01, WEB-02): the same `ElectronAPI` the
+ * desktop preload builds, made from `CHANNEL_MAP` over a WebSocket to the runner, with every
+ * method given its web behaviour by `method-dispositions.ts`:
+ *
+ * - `browser` methods come from the groups in `methods/` (the page, the tab, this browser's
+ *   preferences);
+ * - `runner` methods stay as `buildClientApi` builds them;
+ * - `hidden` methods reject with `HostFeatureUnavailableError` (`hidden-methods.ts`) unless their
+ *   channel came back (`availability.ts`).
+ *
+ * The tab also answers the runner's client capabilities (`client-capabilities.ts`). WEB-05
+ * passes a platform connection (`kind: 'cloud-runner'`) instead of the development one.
  */
 import { WsRpcClient, type WsRpcClientOptions } from '@nexgile/app-ui/transport/client'
 import { buildClientApi } from '@nexgile/app-ui/transport/build-api'
 import { CHANNEL_MAP } from '@nexgile/app-ui/transport/channel-map'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
+import type { HostCapabilities } from '@/host/types'
+import { i18n } from '@nexgile/shared/i18n'
+import { createAvailability, type RunnerKind, type WebHostAvailability } from './availability'
+import { installCallCounter } from './call-counter'
+import { registerClientCapabilities, UPLOAD_TO_WORKSPACE, WEB_CLIENT_CAPABILITIES, type PickedFile } from './client-capabilities'
+import type { WebCrashReporter } from './crash'
+import { hiddenMethod } from './hidden-methods'
+import { createWebHostCapabilities } from './host-capabilities'
+import { isListenerMethod, METHOD_DISPOSITIONS, type Disposition } from './method-dispositions'
+import { badgeMethods } from './methods/badge'
+import { colorThemeMethods } from './methods/color-theme'
 import { confirmDialogMethods } from './methods/confirm-dialog'
-import { desktopOnlyMethods } from './methods/desktop-only'
+import { crashConsentMethods } from './methods/crash-consent'
+import { deepLinkMethods } from './methods/deep-link'
+import { dialogMethods } from './methods/dialogs'
+import { editCommandMethods } from './methods/edit-commands'
+import { editorSettingsMethods } from './methods/editor-settings'
 import { focusMethods } from './methods/focus'
-import { notYetMethods } from './methods/not-yet'
+import { frameThemeMethods } from './methods/frame-theme'
+import { keybindingMethods } from './methods/keybindings'
+import { createWebNotifications } from './methods/notifications'
+import { openUrlMethods } from './methods/open-url'
 import { runtimeMethods } from './methods/runtime'
 import { systemThemeMethods } from './methods/system-theme'
 import { transportMethods } from './methods/transport'
-import type { WebHostEnvironment, WebHostMethodContext, WebHostMethods } from './methods/types'
+import { updateInfoMethods } from './methods/update-info'
+import type { HostLog, WebHostEnvironment, WebHostMethodContext, WebHostMethods, WebPage } from './methods/types'
 import { windowMethods } from './methods/window'
+import { browserPage, browserPickFiles } from './page'
+import { webCrashReporter } from './shell-host'
 
 /** Where the page's runner is: the WebSocket URL, the token for its handshake, a name for logs. */
 export interface RunnerConnection {
   url: string
   token?: string
   label: string
+  /** The development server (no channel guard) or a cloud runner */
+  kind: RunnerKind
 }
 
 export interface WebHost {
   api: ElectronAPI
   client: WsRpcClient
+  availability: WebHostAvailability
+  /** FND-03's host capabilities, from the dispositions and the runner's channels */
+  capabilities: HostCapabilities
   /** The runner workspace the page shows; null until one is chosen (or when the runner has none). */
   readonly runnerWorkspaceId: string | null
+  /** The methods the web host answers itself (the coverage test checks every `browser` method is one). */
+  readonly browserMethods: ReadonlySet<string>
   dispose(): void
 }
 
@@ -37,6 +73,11 @@ export interface CreateWebHostDeps {
   /** Makes the client (a test passes a fake). */
   createClient?: (url: string, options: WsRpcClientOptions) => WsRpcClient
   env?: WebHostEnvironment
+  page?: WebPage
+  log?: HostLog
+  crash?: Pick<WebCrashReporter, 'enabled' | 'consentChanged' | 'captureException'>
+  pickFiles?: (options: { multiple: boolean; accept?: string }) => Promise<PickedFile[] | null>
+  windowConfirm?: (message: string) => boolean
 }
 
 function browserEnvironment(): WebHostEnvironment {
@@ -48,46 +89,121 @@ function browserEnvironment(): WebHostEnvironment {
   }
 }
 
+const defaultLog: HostLog = (message, detail) => (detail === undefined ? console.warn(message) : console.warn(message, detail))
+
+/** Sets `api.browserPane.list` for `browserPane.list`, `api.getUpdateInfo` for `getUpdateInfo`. */
+function setMethod(api: Record<string, unknown>, method: string, fn: unknown): void {
+  const dot = method.indexOf('.')
+  if (dot === -1) {
+    api[method] = fn
+    return
+  }
+  const namespace = method.slice(0, dot)
+  const holder = (api[namespace] ??= {}) as Record<string, unknown>
+  holder[method.slice(dot + 1)] = fn
+}
+
+function getMethod(api: Record<string, unknown>, method: string): unknown {
+  const dot = method.indexOf('.')
+  if (dot === -1) return api[method]
+  return (api[method.slice(0, dot)] as Record<string, unknown> | undefined)?.[method.slice(dot + 1)]
+}
+
 export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = {}): WebHost {
   const options: WsRpcClientOptions = {
     token: conn.token,
     autoReconnect: true,
     mode: 'remote',
-    // The web client answers no server-side capability yet (dialogs, opening files): WEB-02
-    clientCapabilities: [],
+    clientCapabilities: [...WEB_CLIENT_CAPABILITIES],
   }
   const client = (deps.createClient ?? ((url, opts) => new WsRpcClient(url, opts)))(conn.url, options)
-  const context: WebHostMethodContext = { client, env: deps.env ?? browserEnvironment(), workspace: { id: null } }
+  const page = deps.page ?? browserPage()
+  const log = deps.log ?? defaultLog
+  const crash = deps.crash ?? webCrashReporter
+  const availability = createAvailability(client, conn.kind)
+  const context: WebHostMethodContext = { client, env: deps.env ?? browserEnvironment(), page, availability, log, workspace: { id: null } }
 
   let disposed = false
   // Once the host is disposed (the page is going away), a call the shared app still waits for never
   // settles instead of failing with "Client destroyed": the app would only log that failure as an
-  // error on the way out
-  const rpc: Parameters<typeof buildClientApi>[0] = {
+  // error on the way out. In development and test builds the calls are counted (call-counter.ts).
+  const rpc: Parameters<typeof buildClientApi>[0] = installCallCounter({
     invoke: (channel, ...args) =>
       client.invoke(channel, ...args).catch((error: unknown) => (disposed ? new Promise<never>(() => {}) : Promise.reject(error))),
     on: (channel, callback) => client.on(channel, callback),
     handleCapability: (channel, handler) => client.handleCapability(channel, handler),
+  })
+  const api = buildClientApi(rpc, CHANNEL_MAP, channel => availability.isChannelAvailable(channel)) as unknown as Record<string, unknown>
+
+  // Hidden methods: fail closed, or go to the runner once their channel came back
+  const logged = new Set<string>()
+  for (const [method, disposition] of Object.entries(METHOD_DISPOSITIONS) as Array<[string, Disposition]>) {
+    if (disposition.kind !== 'hidden') continue
+    const forward = getMethod(api, method) as ((...args: unknown[]) => unknown) | undefined
+    setMethod(api, method, hiddenMethod({
+      method,
+      disposition,
+      listener: isListenerMethod(method),
+      forward,
+      isShown: () => availability.isHiddenShown(method, disposition),
+      log,
+      logged,
+    }))
   }
-  const api = buildClientApi(rpc, CHANNEL_MAP, channel => client.isChannelAvailable(channel)) as unknown as Record<string, unknown>
+
+  // Browser methods
+  const confirmDialog = confirmDialogMethods()
+  const notifications = createWebNotifications(page, log)
   const groups: WebHostMethods[] = [
     runtimeMethods,
     transportMethods,
-    confirmDialogMethods().methods,
-    notYetMethods(),
-    desktopOnlyMethods,
+    confirmDialog.methods,
     windowMethods,
     focusMethods,
     systemThemeMethods,
+    colorThemeMethods(),
+    frameThemeMethods,
+    dialogMethods,
+    openUrlMethods,
+    notifications.methods,
+    badgeMethods(),
+    editCommandMethods,
+    keybindingMethods,
+    editorSettingsMethods,
+    crashConsentMethods(crash),
+    deepLinkMethods,
+    updateInfoMethods,
   ]
-  for (const group of groups) Object.assign(api, group(context))
+  const browserMethods = new Set<string>()
+  for (const group of groups) {
+    for (const [method, fn] of Object.entries(group(context))) {
+      setMethod(api, method, fn)
+      // `sessionPopupName` is a value, not a method
+      if (typeof fn === 'function') browserMethods.add(method)
+    }
+  }
+
+  registerClientCapabilities(client, {
+    page,
+    log,
+    confirmHandler: confirmDialog.current,
+    windowConfirm: deps.windowConfirm ?? (message => window.confirm(message)),
+    pickFiles: deps.pickFiles ?? browserPickFiles(page, { offer: i18n.t('web.host.chooseFilesOffer'), choose: i18n.t('web.host.chooseFiles') }),
+    upload: (workspaceId, file) => rpc.invoke(UPLOAD_TO_WORKSPACE, workspaceId, file) as Promise<{ path: string }>,
+    workspaceId: () => context.workspace.id,
+    maxMessageBytes: () => client.getConnectionState().maxMessageBytes,
+    report: (error, report) => crash.captureException(error, report),
+  })
 
   return {
     api: api as unknown as ElectronAPI,
     client,
+    availability,
+    capabilities: createWebHostCapabilities(availability, { notificationState: notifications.state }),
     get runnerWorkspaceId() {
       return context.workspace.id
     },
+    browserMethods,
     dispose() {
       if (disposed) return
       disposed = true

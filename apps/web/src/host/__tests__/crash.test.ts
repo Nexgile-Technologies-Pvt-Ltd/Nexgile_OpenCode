@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { crashBeforeSend } from '@/host/crash-filter'
 import { SHELL_ROUTES } from '../../shell/routes'
-import { createWebCrashReporter, crashRouteOf, scrubWebEvent, type SentryInitOptions, type SentryLike } from '../crash'
+import { CRASH_CONSENT_KEY, createWebCrashReporter, crashRouteOf, readCrashConsent, scrubWebEvent, writeCrashConsent, type CrashConsent, type SentryInitOptions, type SentryLike } from '../crash'
 
 const ORIGIN = 'https://app.example.test'
 const PATH = '/o/acme-dev/agents/w/0f3c9a51'
@@ -181,6 +181,8 @@ describe('scrubWebEvent', () => {
   })
 })
 
+const granted = () => 'granted' as const
+
 describe('createWebCrashReporter', () => {
   const realFetch = globalThis.fetch
   let requests = 0
@@ -199,7 +201,7 @@ describe('createWebCrashReporter', () => {
 
   test('with a DSN: an error thrown on a workspace page is sent with route, area and release, and no slug, id, header value or fragment', async () => {
     const sentry = fakeSentry()
-    const reporter = createWebCrashReporter({ dsn: 'https://key@o0.ingest.example.test/1', release: '2026.11.29', environment: 'test', loadSentry: sentry.load, location: at(PATH) })
+    const reporter = createWebCrashReporter({ consent: granted, dsn: 'https://key@o0.ingest.example.test/1', release: '2026.11.29', environment: 'test', loadSentry: sentry.load, location: at(PATH) })
     expect(reporter.enabled).toBe(true)
     reporter.init({ beforeSend: crashBeforeSend })
     await reporter.ready
@@ -216,7 +218,7 @@ describe('createWebCrashReporter', () => {
 
   test('the app filter runs first: an event it drops is not sent', async () => {
     const sentry = fakeSentry()
-    const reporter = createWebCrashReporter({ dsn: 'https://k@example.test/1', loadSentry: sentry.load, location: at(PATH) })
+    const reporter = createWebCrashReporter({ consent: granted, dsn: 'https://k@example.test/1', loadSentry: sentry.load, location: at(PATH) })
     reporter.init({ beforeSend: crashBeforeSend })
     await reporter.ready
     reporter.captureException(new Error('Received `true` for a non-boolean attribute'))
@@ -227,7 +229,7 @@ describe('createWebCrashReporter', () => {
 
   test('init twice (shell, then mountApp) starts Sentry once and uses the newest filter', async () => {
     const sentry = fakeSentry()
-    const reporter = createWebCrashReporter({ dsn: 'https://k@example.test/1', loadSentry: sentry.load, location: at(PATH) })
+    const reporter = createWebCrashReporter({ consent: granted, dsn: 'https://k@example.test/1', loadSentry: sentry.load, location: at(PATH) })
     reporter.init({ beforeSend: () => null })
     reporter.init({ beforeSend: crashBeforeSend })
     await reporter.ready
@@ -242,6 +244,7 @@ describe('createWebCrashReporter', () => {
     let release: () => void = () => {}
     const gate = new Promise<void>(resolve => { release = resolve })
     const reporter = createWebCrashReporter({
+      consent: granted,
       dsn: 'https://k@example.test/1',
       loadSentry: () => gate.then(sentry.load),
       location: at(PATH),
@@ -257,7 +260,7 @@ describe('createWebCrashReporter', () => {
 
   test('without a DSN: @sentry/react is never loaded or started and no request leaves the page', async () => {
     const sentry = fakeSentry()
-    const reporter = createWebCrashReporter({ dsn: undefined, loadSentry: sentry.load, location: at(PATH) })
+    const reporter = createWebCrashReporter({ consent: granted, dsn: undefined, loadSentry: sentry.load, location: at(PATH) })
     expect(reporter.enabled).toBe(false)
     reporter.init({ beforeSend: crashBeforeSend })
     reporter.captureException(new Error('nobody hears this'))
@@ -269,7 +272,7 @@ describe('createWebCrashReporter', () => {
 
   test('a blank DSN counts as none', async () => {
     const sentry = fakeSentry()
-    const reporter = createWebCrashReporter({ dsn: '   ', loadSentry: sentry.load, location: at(PATH) })
+    const reporter = createWebCrashReporter({ consent: granted, dsn: '   ', loadSentry: sentry.load, location: at(PATH) })
     reporter.init({ beforeSend: crashBeforeSend })
     await reporter.ready
     expect(reporter.enabled).toBe(false)
@@ -278,7 +281,7 @@ describe('createWebCrashReporter', () => {
 
   test('captureException before init sends nothing and does not load Sentry', () => {
     const sentry = fakeSentry()
-    const reporter = createWebCrashReporter({ dsn: 'https://k@example.test/1', loadSentry: sentry.load, location: at(PATH) })
+    const reporter = createWebCrashReporter({ consent: granted, dsn: 'https://k@example.test/1', loadSentry: sentry.load, location: at(PATH) })
     reporter.captureException(new Error('too early'))
     expect(sentry.loads).toBe(0)
   })
@@ -288,7 +291,7 @@ describe('createWebCrashReporter', () => {
     const realWarn = console.warn
     console.warn = (...args: unknown[]) => { warnings.push(args) }
     try {
-      const reporter = createWebCrashReporter({ dsn: 'https://k@example.test/1', loadSentry: () => Promise.reject(new Error('chunk failed')), location: at(PATH) })
+      const reporter = createWebCrashReporter({ consent: granted, dsn: 'https://k@example.test/1', loadSentry: () => Promise.reject(new Error('chunk failed')), location: at(PATH) })
       reporter.init({ beforeSend: crashBeforeSend })
       await reporter.ready
       reporter.captureException(new Error('after a failed load'))
@@ -301,14 +304,89 @@ describe('createWebCrashReporter', () => {
 
   test('release is dev when unset', async () => {
     const sentry = fakeSentry()
-    const reporter = createWebCrashReporter({ dsn: 'https://k@example.test/1', release: '', loadSentry: sentry.load, location: at('/sign-in') })
+    const reporter = createWebCrashReporter({ consent: granted, dsn: 'https://k@example.test/1', release: '', loadSentry: sentry.load, location: at('/sign-in') })
     reporter.init({ beforeSend: crashBeforeSend })
     await reporter.ready
     reporter.captureException(new Error('x'))
     expect((sentry.sent[0] as Record<string, any>).tags).toMatchObject({ release: 'dev', route: '/sign-in', area: 'auth' })
   })
 
+  test('no consent yet: Sentry is not loaded and nothing is sent; a yes starts it (consentChanged)', async () => {
+    const sentry = fakeSentry()
+    let consent: CrashConsent = 'unset'
+    const reporter = createWebCrashReporter({ consent: () => consent, dsn: 'https://k@example.test/1', loadSentry: sentry.load, location: at(PATH) })
+    reporter.init({ beforeSend: crashBeforeSend })
+    reporter.captureException(new Error('before the yes'))
+    reporter.consentChanged()
+    await new Promise(resolve => setTimeout(resolve, 5))
+    expect(sentry.loads).toBe(0)
+    consent = 'granted'
+    reporter.consentChanged()
+    reporter.consentChanged()
+    await reporter.ready
+    expect(sentry.loads).toBe(1)
+    reporter.captureException(new Error('after the yes'))
+    expect(sentry.sent).toHaveLength(1)
+    expect(requests).toBe(0)
+  })
+
+  test('a no after Sentry started drops every later event', async () => {
+    const sentry = fakeSentry()
+    let consent: CrashConsent = 'granted'
+    const reporter = createWebCrashReporter({ consent: () => consent, dsn: 'https://k@example.test/1', loadSentry: sentry.load, location: at(PATH) })
+    reporter.init({ beforeSend: crashBeforeSend })
+    await reporter.ready
+    consent = 'denied'
+    reporter.consentChanged()
+    reporter.captureException(new Error('after the no'))
+    expect(sentry.sent).toHaveLength(0)
+    // Sentry's own captures (an unhandled error) pass the same filter
+    expect(sentry.options!.beforeSend({ message: 'x' })).toBeNull()
+  })
+
+  test('a denied choice never loads Sentry', async () => {
+    const sentry = fakeSentry()
+    const reporter = createWebCrashReporter({ consent: () => 'denied', dsn: 'https://k@example.test/1', loadSentry: sentry.load, location: at(PATH) })
+    reporter.init({ beforeSend: crashBeforeSend })
+    reporter.consentChanged()
+    reporter.captureException(new Error('x'))
+    await new Promise(resolve => setTimeout(resolve, 5))
+    expect(sentry.loads).toBe(0)
+  })
+
   test('the routes table is the shell table', () => {
     expect(crashRouteOf('/inbox', SHELL_ROUTES).area).toBe('account')
+  })
+})
+
+describe('the crash reporting choice in this browser', () => {
+  function memoryStorage(initial: Record<string, string> = {}) {
+    const data = new Map(Object.entries(initial))
+    return {
+      data,
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => { data.set(key, value) },
+      removeItem: (key: string) => { data.delete(key) },
+    }
+  }
+
+  test('is unset until a choice is stored, then the stored yes or no', () => {
+    const storage = memoryStorage()
+    expect(readCrashConsent(storage)).toBe('unset')
+    expect(writeCrashConsent('granted', storage)).toBe(true)
+    expect(storage.data.get(CRASH_CONSENT_KEY)).toBe('"granted"')
+    expect(readCrashConsent(storage)).toBe('granted')
+    writeCrashConsent('denied', storage)
+    expect(readCrashConsent(storage)).toBe('denied')
+  })
+
+  test('anything else stored, no storage, or a storage that throws reads as unset', () => {
+    expect(readCrashConsent(memoryStorage({ [CRASH_CONSENT_KEY]: '"maybe"' }))).toBe('unset')
+    expect(readCrashConsent(memoryStorage({ [CRASH_CONSENT_KEY]: '{not json' }))).toBe('unset')
+    expect(readCrashConsent(null)).toBe('unset')
+    const throwing = { getItem: () => { throw new Error('SecurityError') }, setItem: () => { throw new Error('QuotaExceededError') }, removeItem: () => {} }
+    expect(readCrashConsent(throwing)).toBe('unset')
+    expect(writeCrashConsent('granted', throwing)).toBe(false)
+    expect(writeCrashConsent('granted', null)).toBe(false)
   })
 })
