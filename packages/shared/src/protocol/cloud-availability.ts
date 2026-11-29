@@ -128,7 +128,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'sessions:getUnreadSummary': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:markAllRead': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:unreadSummaryChanged': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
-  'sessions:create': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Refused with DISK_FULL while the workspace volume is full, RUN-09 (runner override).' },
+  'sessions:create': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Refused with DISK_FULL while the workspace volume is full, RUN-09; a working folder is only a folder inside the checkouts folder or the temporary folder, RUN-03 (runner override).' },
   'sessions:delete': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Also ends what the session\'s commands left running, RUN-09 (runner override).' },
   'sessions:getMessages': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:sendMessage': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Starts a turn on the workspace\'s AI connection.' },
@@ -140,7 +140,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'sessions:respondToCredential': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'sessions:respondToElicitation': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'sessions:respondToUserQuestion': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
-  'sessions:command': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Session commands; "Show in Finder" asks the tab (client:showItemInFolder), which names the runner path until WEB-09.' },
+  'sessions:command': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Session commands; "Show in Finder" asks the tab (client:showItemInFolder), which names the runner path until WEB-09. A new working folder or extra folder is only a folder inside the checkouts folder or the temporary folder (runner override).' },
   'sessions:getPendingPlanExecution': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:getPermissionModeState': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'session:event': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
@@ -166,7 +166,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
 
   // tasks (16): Conductor tasks and workflows.
   'tasks:validate': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
-  'tasks:create': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
+  'tasks:create': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop; a task\'s cwd is only a folder inside the checkouts folder or the temporary folder (runner override).' },
   'tasks:generate': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'tasks:generated': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
   'tasks:run': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
@@ -436,7 +436,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'workspace:readImage': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'workspace:writeImage': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'The workspace\'s icon.' },
   'workspaceSettings:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
-  'workspaceSettings:update': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'A setting for every member of the workspace.' },
+  'workspaceSettings:update': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'A setting for every member of the workspace; the default working folder is only a folder inside the checkouts folder or the temporary folder (runner override).' },
 
   // permissions (5): Permission defaults for every member.
   'permissions:getDefaults': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
@@ -972,8 +972,8 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   // projects (27): Projects: content for editors, environment and secrets for owners.
   'projects:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'projects:getOne': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
-  'projects:create': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
-  'projects:update': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
+  'projects:create': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop; a project\'s folder is only a folder inside the checkouts folder or the temporary folder (runner override).' },
+  'projects:update': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop; a project\'s folder is only a folder inside the checkouts folder or the temporary folder (runner override).' },
   'projects:delete': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Deletes a project and, if asked, its artifacts.' },
   'projects:archive': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'projects:unarchive': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
@@ -1170,4 +1170,9 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'account:cancelSignIn': { host: 'platform', status: 'planned', issue: 'WEB-03', kind: 'invoke', note: 'The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app\'s screens.' },
   'account:signOut': { host: 'platform', status: 'planned', issue: 'WEB-03', kind: 'invoke', note: 'The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app\'s screens.' },
   'account:checkLicense': { host: 'platform', status: 'planned', issue: 'WEB-03', kind: 'invoke', note: 'The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app\'s screens.' },
+
+  // cloudWorkspace (3): The cloud workspace's connected repositories (RUN-03).
+  'cloud-workspace:get-status': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Runner only: each connected repository\'s checkout state and when the GitHub token expires.' },
+  'cloud-workspace:sync-repositories': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Runner only: clones new connected repositories and fetches the others; one sync at a time.' },
+  'cloud-workspace:status-changed': { host: 'runner', status: 'available', kind: 'push', note: 'Runner only: the status above, pushed after each clone, fetch or change of the connected list.' },
 }

@@ -28,7 +28,28 @@ export function isGitHubDotCom(host: string): boolean {
   return host === 'github.com' || host === 'www.github.com'
 }
 
-/** GraphQL endpoint for a host: github.com, or GitHub Enterprise Server's `/api/graphql`. */
+/** The host's own GitHub (the cloud runner's `GITHUB_API_URL`, RUN-03): its web host and API URL. */
+export interface GitHubApiBase {
+  /** The lower-cased host name of its web URL, without a port, as `parseRemoteUrl` gives it */
+  webHost: string
+  /** `https://api.github.com`, a GitHub Enterprise Server's `https://<host>/api/v3`, or a fake's URL */
+  apiUrl: string
+}
+
+let apiBase: GitHubApiBase | null = null
+
+/** Sets (or clears, with null) the GitHub whose GraphQL the PR watcher uses for that host. The desktop never sets it. */
+export function setGitHubApiBase(base: GitHubApiBase | null): void {
+  apiBase = base ? { webHost: base.webHost.toLowerCase(), apiUrl: base.apiUrl.replace(/\/+$/, '') } : null
+}
+
+/**
+ * GraphQL endpoint for a host: the configured GitHub's (`<api>/graphql`, or `/api/graphql` for an API URL
+ * ending in `/api/v3`), github.com's, or GitHub Enterprise Server's `/api/graphql`.
+ */
 export function graphqlEndpoint(host: string): string {
+  if (apiBase && host.toLowerCase() === apiBase.webHost) {
+    return /\/api\/v3$/.test(apiBase.apiUrl) ? apiBase.apiUrl.replace(/\/api\/v3$/, '/api/graphql') : `${apiBase.apiUrl}/graphql`
+  }
   return isGitHubDotCom(host) ? 'https://api.github.com/graphql' : `https://${host}/api/graphql`
 }

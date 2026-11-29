@@ -2,8 +2,8 @@
  * The runner's named log events (RUN-01, "Observability"): one line each, `<time> <LEVEL> <event> <json>`,
  * the same layout as the headless platform's console logger. RUN-12 turns them into JSON lines and metrics.
  *
- * Never a token: any string that looks like a JWT (`eyJ...`) or a runner credential (`nrb_`, `nrs_`)
- * is replaced before the line is written, so a mistake in a caller cannot leak one. The same goes for
+ * Never a token: any string that looks like a JWT (`eyJ...`), a runner credential (`nrb_`, `nrs_`) or a
+ * GitHub token (`ghs_`, `ghp_`, ... including the stateless `ghs_<app id>_<JWT>`) is replaced before the line is written, so a mistake in a caller cannot leak one. The same goes for
  * every workspace secret value (RUN-04, `registerSecretValue`), until RUN-12's redaction takes this over.
  */
 
@@ -48,6 +48,12 @@ export type RunnerLogEvent =
   | 'egress.closed'
   | 'egress.relay'
   | 'egress.stopping'
+  | 'github.token_refresh'
+  | 'git.credential_request'
+  | 'git.credential_socket'
+  | 'github.checkout'
+  | 'github.git_home_config'
+  | 'github.workspace'
 
 export type LogLevel = 'info' | 'warn' | 'error'
 
@@ -66,7 +72,7 @@ export function setLogWriters(next: Partial<Record<LogLevel, Writer>>): () => vo
   return () => { writers = previous }
 }
 
-const SECRET_LIKE = /\b(eyJ[A-Za-z0-9_-]{4,}|nr[bs]_[A-Za-z0-9_-]{4,})/g
+const SECRET_LIKE = /\b(eyJ[A-Za-z0-9_-]{4,}|nr[bs]_[A-Za-z0-9_-]{4,}|gh[pousr]_[A-Za-z0-9_.-]{8,})/g
 
 /** Secret values to keep out of every line; shorter values are not registered (they would hide ordinary words). */
 const secretValues = new Set<string>()

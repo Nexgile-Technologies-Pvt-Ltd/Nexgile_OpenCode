@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-863 channels.
+866 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 555 | 126 |
+| Served by runner | 558 | 126 |
 | Served by web host | 41 | 5 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 129 | |
@@ -80,7 +80,7 @@ Works in the cloud:
 | `sessions:getUnreadSummary` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:markAllRead` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:unreadSummaryChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
-| `sessions:create` | Served by runner | editor and up | Refused with DISK_FULL while the workspace volume is full, RUN-09 (runner override). |
+| `sessions:create` | Served by runner | editor and up | Refused with DISK_FULL while the workspace volume is full, RUN-09; a working folder is only a folder inside the checkouts folder or the temporary folder, RUN-03 (runner override). |
 | `sessions:delete` | Served by runner | editor and up | Also ends what the session's commands left running, RUN-09 (runner override). |
 | `sessions:getMessages` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:sendMessage` | Served by runner | editor and up | Starts a turn on the workspace's AI connection. |
@@ -92,7 +92,7 @@ Works in the cloud:
 | `sessions:respondToCredential` | Served by runner | editor and up | As on the desktop. |
 | `sessions:respondToElicitation` | Served by runner | editor and up | As on the desktop. |
 | `sessions:respondToUserQuestion` | Served by runner | editor and up | As on the desktop. |
-| `sessions:command` | Served by runner | editor and up | Session commands; "Show in Finder" asks the tab (client:showItemInFolder), which names the runner path until WEB-09. |
+| `sessions:command` | Served by runner | editor and up | Session commands; "Show in Finder" asks the tab (client:showItemInFolder), which names the runner path until WEB-09. A new working folder or extra folder is only a folder inside the checkouts folder or the temporary folder (runner override). |
 | `sessions:getPendingPlanExecution` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:getPermissionModeState` | Served by runner | viewer and up | As on the desktop. |
 | `session:event` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
@@ -137,7 +137,7 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `tasks:validate` | Served by runner | editor and up | As on the desktop. |
-| `tasks:create` | Served by runner | editor and up | As on the desktop. |
+| `tasks:create` | Served by runner | editor and up | As on the desktop; a task's cwd is only a folder inside the checkouts folder or the temporary folder (runner override). |
 | `tasks:generate` | Served by runner | editor and up | As on the desktop. |
 | `tasks:generated` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `tasks:run` | Served by runner | editor and up | As on the desktop. |
@@ -671,7 +671,7 @@ Works in the cloud:
 | `workspace:readImage` | Served by runner | viewer and up | As on the desktop. |
 | `workspace:writeImage` | Served by runner | owner and up | The workspace's icon. |
 | `workspaceSettings:get` | Served by runner | viewer and up | As on the desktop. |
-| `workspaceSettings:update` | Served by runner | owner and up | A setting for every member of the workspace. |
+| `workspaceSettings:update` | Served by runner | owner and up | A setting for every member of the workspace; the default working folder is only a folder inside the checkouts folder or the temporary folder (runner override). |
 
 ### permissions
 
@@ -1663,8 +1663,8 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `projects:get` | Served by runner | viewer and up | As on the desktop. |
 | `projects:getOne` | Served by runner | viewer and up | As on the desktop. |
-| `projects:create` | Served by runner | editor and up | As on the desktop. |
-| `projects:update` | Served by runner | editor and up | As on the desktop. |
+| `projects:create` | Served by runner | editor and up | As on the desktop; a project's folder is only a folder inside the checkouts folder or the temporary folder (runner override). |
+| `projects:update` | Served by runner | editor and up | As on the desktop; a project's folder is only a folder inside the checkouts folder or the temporary folder (runner override). |
 | `projects:delete` | Served by runner | owner and up | Deletes a project and, if asked, its artifacts. |
 | `projects:archive` | Served by runner | editor and up | As on the desktop. |
 | `projects:unarchive` | Served by runner | editor and up | As on the desktop. |
@@ -1941,3 +1941,15 @@ Planned:
 | `account:cancelSignIn` | WEB-03 | Served by platform-api | any signed-in member | The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app's screens. |
 | `account:signOut` | WEB-03 | Served by platform-api | any signed-in member | The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app's screens. |
 | `account:checkLicense` | WEB-03 | Served by platform-api | any signed-in member | The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app's screens. |
+
+### cloudWorkspace
+
+3 channels: 3 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `cloud-workspace:get-status` | Served by runner | viewer and up | Runner only: each connected repository's checkout state and when the GitHub token expires. |
+| `cloud-workspace:sync-repositories` | Served by runner | editor and up | Runner only: clones new connected repositories and fetches the others; one sync at a time. |
+| `cloud-workspace:status-changed` | Served by runner | sent to clients | Runner only: the status above, pushed after each clone, fetch or change of the connected list. |

@@ -11,6 +11,13 @@
  * `@nexgile/platform-client/internal` so the fake cannot drift. `route()` replaces a default (for
  * example a `protector-key` that answers 500) and `unroute()` brings it back.
  *
+ * RUN-03's defaults, with `github` set: `register` and `GET workspace` list `setRepositories()`'s repositories
+ * (`github.repositories` at first) with `repositoriesVersion` raised on each change, which the heartbeat answer
+ * carries; `git-credentials` mints a real installation token from OPS-01's fake GitHub (an App JWT signed with its
+ * key, `POST /app/installations/<id>/access_tokens`) and answers it in PLT-15's shape, with `expiresAt` at most
+ * `tokenTtlSeconds` away (`onToken` lets a test expire the token at the fake GitHub then too). Without `github`,
+ * `register` lists no repository and `git-credentials` answers `{ credentials: [] }`.
+ *
  * RUN-04's defaults: `register` takes the bootstrap token once (a second use answers 401 `token_used`)
  * and gives a session token (`nrs_`) every other route needs (401 otherwise); `protector-key` answers
  * the data keys (`TEST_DATA_KEY` until `rotateDataKey()` or `setDataKeys()`); `secrets` answers
@@ -19,8 +26,8 @@
  *
  * `scripts/dev-platform.ts` starts it for manual checks; `test-tokens.ts` wraps its signing code.
  */
-import { randomBytes, randomUUID } from 'node:crypto'
-import type { RunnerHeartbeat } from '@nexgile/platform-client/internal'
+import { createPrivateKey, createSign, randomBytes, randomUUID } from 'node:crypto'
+import type { RunnerHeartbeat, RunnerRepository } from '@nexgile/platform-client/internal'
 import { chmodSync, writeFileSync } from 'node:fs'
 import { exportJWK, generateKeyPair, importJWK, SignJWT, type JWK, type JWTPayload } from 'jose'
 
@@ -87,6 +94,13 @@ export interface FakePlatform {
   setSecrets(env: Record<string, string>, version: string): void
   /** Every heartbeat body received, oldest first. */
   heartbeats(): RunnerHeartbeat[]
+  /** RUN-03: the connected repositories (`owner/name`, or full entries); raises `repositoriesVersion`. */
+  setRepositories(repositories: Array<string | RunnerRepository>): void
+  /** RUN-03: the repositories `register` and `workspace` answer now. */
+  repositories(): RunnerRepository[]
+  repositoriesVersion(): string
+  /** RUN-03: the tokens `git-credentials` handed out, oldest first (tests check they never appear in logs). */
+  gitTokens(): Array<{ token: string; mintedAt: number; expiresAt: number }>
   /** The session tokens `register` and `refresh` gave (tests check they never appear in logs). */
   sessionTokens(): string[]
   requests: Array<{ method: string; path: string; body: unknown }>   // every call received, with the Authorization header removed
@@ -114,6 +128,52 @@ export interface FakePlatformOptions {
    * start (dev-platform.ts writes it to the credential file, so the runner can be started again).
    */
   onBootstrapReissued?: (token: string) => void
+  /** RUN-03: the fake GitHub that `git-credentials` mints tokens from, and what `register` lists. */
+  github?: FakePlatformGitHub
+}
+
+/** OPS-01's fake GitHub, as the fake platform's `git-credentials` uses it (PLT-05's part, faked). */
+export interface FakePlatformGitHub {
+  /** `GITHUB_API_URL` (where `access_tokens` is posted). */
+  apiUrl: string
+  /** `GITHUB_WEB_URL` (clone URLs and the credential's `host`). */
+  webUrl: string
+  appId: string
+  appSlug: string
+  /** The fake App's bot user id (fixtures: 100001001). */
+  botUserId?: number
+  privateKeyPem: string
+  /** The installation whose tokens it mints (fixtures: 1001 for acme-dev). */
+  installationId: number
+  /** The connected repositories at first (`owner/name`). */
+  repositories: string[]
+  /** Where `mountPath` points (default `/data/workspace`): `<root>/<owner>/<repo>`. */
+  mountRoot?: string
+  /** `expiresAt` at most this far after minting (default: the fake GitHub's own hour). */
+  tokenTtlSeconds?: number
+  /** After each minted token (a test can expire it at the fake GitHub at `expiresAt`). */
+  onToken?: (token: string, expiresAt: number) => void
+}
+
+/** An App JWT (RS256, `iss` the App id) as PLT-05 signs one. */
+export function signAppJwt(privateKeyPem: string, appId: string, nowSeconds = Math.floor(Date.now() / 1000)): string {
+  const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
+  const body = `${part({ alg: 'RS256', typ: 'JWT' })}.${part({ iat: nowSeconds - 60, exp: nowSeconds + 540, iss: appId })}`
+  const signer = createSign('RSA-SHA256')
+  signer.update(body)
+  return `${body}.${signer.sign(createPrivateKey(privateKeyPem)).toString('base64url')}`
+}
+
+/** A repository entry as PLT-15's `register` lists it. */
+export function repositoryEntry(fullName: string, github: Pick<FakePlatformGitHub, 'webUrl' | 'mountRoot'>, id = fullName): RunnerRepository {
+  const web = github.webUrl.replace(/\/+$/, '')
+  return {
+    id: `repo-${id.replace(/[^A-Za-z0-9_-]/g, '-')}`.slice(0, 100),
+    fullName,
+    cloneUrl: `${web}/${fullName}.git`,
+    defaultBranch: 'main',
+    mountPath: `${(github.mountRoot ?? '/data/workspace').replace(/\/+$/, '')}/${fullName}`,
+  }
 }
 
 export async function generateSigningKey(): Promise<SigningKey> {
@@ -208,6 +268,11 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
   const sessions = new Set<string>()
   const issuedSessions: string[] = []
   const heartbeats: RunnerHeartbeat[] = []
+  const github = opts.github
+  let repositories: RunnerRepository[] = github ? github.repositories.map(name => repositoryEntry(name, github)) : []
+  let repositoriesVersion = 1
+  const gitTokens: Array<{ token: string; mintedAt: number; expiresAt: number }> = []
+  const workspaceInfo = () => ({ id: workspaceId, orgId, name: 'Fake workspace', kind: 'standard', repositories, repositoriesVersion: String(repositoriesVersion) })
   const newSession = () => {
     const token = `nrs_${randomBytes(32).toString('base64url')}`
     sessions.add(token)
@@ -261,7 +326,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
     return Response.json({
       ...newSession(),
       runnerInstanceId: runnerId,
-      workspace: { id: workspaceId, orgId, name: 'Fake workspace', kind: 'standard', repositories: [], repositoriesVersion: '1' },
+      workspace: workspaceInfo(),
       platform: { issuer: url, jwksUrl: `${url}${JWKS_PATH}`, audience: `nexgile-runner:${workspaceId}` },
       settings: { heartbeatSeconds: opts.heartbeatSeconds ?? 30, idleStopMinutes: 30 },
     }, noStore)
@@ -271,7 +336,42 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
   defaults.set('GET /internal/v1/runner/secrets', withSession(() => Response.json({ env: secrets.env, version: secrets.version }, noStore)))
   defaults.set('POST /internal/v1/runner/heartbeat', withSession(async req => {
     heartbeats.push(await req.json() as RunnerHeartbeat)
-    return Response.json({ desiredState: 'running', secretsVersion: secrets.version, repositoriesVersion: '1', protectorKeyId: dataKey.keyId })
+    return Response.json({ desiredState: 'running', secretsVersion: secrets.version, repositoriesVersion: String(repositoriesVersion), protectorKeyId: dataKey.keyId })
+  }))
+  // RUN-03's default answers, in PLT-15's shapes.
+  defaults.set('GET /internal/v1/runner/workspace', withSession(() => Response.json(workspaceInfo(), noStore)))
+  defaults.set('POST /internal/v1/runner/git-credentials', withSession(async req => {
+    const body = await req.json().catch(() => ({})) as { repositoryIds?: string[] }
+    if (!github) return Response.json({ credentials: [] }, noStore)
+    const wanted = body.repositoryIds ? repositories.filter(r => body.repositoryIds!.includes(r.id)) : repositories
+    if (body.repositoryIds && wanted.length !== body.repositoryIds.length) return Response.json({ error: 'repository_not_in_workspace' }, { status: 403 })
+    if (wanted.length === 0) return Response.json({ credentials: [] }, noStore)
+    const minted = await fetch(`${github.apiUrl.replace(/\/+$/, '')}/app/installations/${github.installationId}/access_tokens`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${signAppJwt(github.privateKeyPem, github.appId)}`, accept: 'application/vnd.github+json', 'content-type': 'application/json' },
+      body: JSON.stringify({ repositories: wanted.map(r => r.fullName.split('/')[1]) }),
+    })
+    if (!minted.ok) return Response.json({ error: 'github_unavailable', status: minted.status }, { status: 502 })
+    const answer = await minted.json() as { token: string; expires_at: string }
+    const mintedAt = Date.now()
+    const expiresAt = Math.min(Date.parse(answer.expires_at), github.tokenTtlSeconds ? mintedAt + github.tokenTtlSeconds * 1000 : Number.POSITIVE_INFINITY)
+    gitTokens.push({ token: answer.token, mintedAt, expiresAt })
+    github.onToken?.(answer.token, expiresAt)
+    const botLogin = `${github.appSlug}[bot]`
+    const botId = github.botUserId ?? 100001001
+    return Response.json({
+      credentials: [{
+        provider: 'github',
+        host: new URL(github.webUrl).host,
+        apiUrl: github.apiUrl.replace(/\/+$/, ''),
+        username: 'x-access-token',
+        token: answer.token,
+        expiresAt: new Date(expiresAt).toISOString(),
+        repositories: wanted.map(r => r.fullName),
+        botLogin,
+        commitIdentity: { name: botLogin, email: `${botId}+${botLogin}@users.noreply.github.com` },
+      }],
+    }, noStore)
   }))
 
   const platform: FakePlatform = {
@@ -317,6 +417,13 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
       secrets = { env: { ...env }, version }
     },
     heartbeats: () => [...heartbeats],
+    setRepositories(next) {
+      repositories = next.map(r => (typeof r === 'string' ? repositoryEntry(r, github ?? { webUrl: 'https://github.com' }) : r))
+      repositoriesVersion++
+    },
+    repositories: () => [...repositories],
+    repositoriesVersion: () => String(repositoriesVersion),
+    gitTokens: () => [...gitTokens],
     sessionTokens: () => [...issuedSessions],
     async stop() {
       server.stop(true)

@@ -1,6 +1,7 @@
 /**
  * The signed-in user's GitHub repositories, from the GitHub CLI (`gh repo list`). No token handling
- * here: `gh` uses its own login. Cached briefly so reopening the picker is instant.
+ * here: `gh` uses its own login. Cached briefly so reopening the picker is instant. A host can list its
+ * own connected repositories instead (`setGitHubRepoLister`, the cloud runner).
  */
 
 import { execFile } from 'node:child_process'
@@ -29,7 +30,32 @@ export function parseGhRepoList(stdout: string): GitHubRepo[] {
   }))
 }
 
+/**
+ * `checkoutPaths`: the host's own checkout of a listed repository, keyed by its lower-case `owner/name`;
+ * `createWorktree` adds the worktree to that checkout instead of cloning the repository again.
+ */
+export type GitHubRepoLister = () => Promise<{ repos: GitHubRepo[]; checkoutPaths?: Readonly<Record<string, string>> }>
+
+let repoLister: GitHubRepoLister | null = null
+
+/**
+ * Lists the repositories a host connected instead of `gh repo list` (the cloud runner's connected
+ * repositories, RUN-03); null goes back to `gh`. With a lister set, `createWorktree` clones only the
+ * repositories it lists. The desktop never sets one.
+ */
+export function setGitHubRepoLister(fn: GitHubRepoLister | null): void {
+  repoLister = fn
+  cache = null
+}
+
+/** The host's lister, when one is set. */
+export function gitHubRepoLister(): GitHubRepoLister | null {
+  return repoLister
+}
+
 export function listGitHubRepos({ fresh = false }: { fresh?: boolean } = {}): Promise<{ repos: GitHubRepo[]; unavailable?: RepoListing['githubUnavailable'] }> {
+  const lister = repoLister
+  if (lister) return lister().then(({ repos }) => ({ repos }), () => ({ repos: [], unavailable: 'not-signed-in' as const }))
   if (!fresh && cache && Date.now() - cache.at < CACHE_MS) return Promise.resolve(cache.value)
   return new Promise((done) => {
     execFile(

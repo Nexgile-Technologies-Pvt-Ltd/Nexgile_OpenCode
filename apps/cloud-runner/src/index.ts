@@ -10,7 +10,9 @@
  * 4. claim the volume (RUN-04): its identity file and its lease, before anything is written to it
  *    (exit 78 for another workspace's volume, 75 while another runner holds it);
  * 5. create the config, home and workspace folders (0700) and the tool environment;
- * 6. `register` with the platform and fetch the data keys (RUN-04; exit 75 when the platform does not answer);
+ * 6. `register` with the platform and fetch the data keys (RUN-04; exit 75 when the platform does not answer),
+ *    then Git and GitHub access (RUN-03): the credential socket, `~/.gitconfig` and the connected repositories'
+ *    checkouts (`/ready` waits for the first clone or fetch of each);
  * 7. load the engine with dynamic imports, so `CONFIG_DIR` resolves to `NEXGILE_CONFIG_DIR`, register the
  *    cloud secret protector and the workspace secrets, and start the WebSocket server with per-connection
  *    tokens (`authenticateToken`), upgrades refused until ready or from an Origin outside the allow list,
@@ -31,6 +33,7 @@ import { DATA_KEY_DEADLINE_MS, DataKeyError, fetchDataKeys, readDevDataKey, type
 import { createDiskWatch, DISK_CHECK_MS, STATUS_CHANGED_PUSH, type DiskState } from './disk-watch.ts'
 import { configureEventsOutbox } from './events-outbox.ts'
 import { isReadyForUpgrades, registerReadinessCheck, runnerState, startHealthServer } from './health.ts'
+import type { GitHubAccessHandle } from './github/access.ts'
 import type { Heartbeat } from './heartbeat.ts'
 import { logEvent } from './log.ts'
 import { commandLimits, commandWrapper, NPROC_ENV, readNprocHardLimit, readPidsMax, readProcessLimits, readUserTasks, SHARED_UIDS_WARNING, sharesHostUids } from './process-limits.ts'
@@ -237,6 +240,22 @@ if (platformApi) {
 } else {
   logEvent('data_key.fetch', { result: 'skipped', reason: 'dev mode without NEXGILE_RUNNER_DEV_DATA_KEY_FILE', effect: 'saved credentials use the machine key, as on a desktop without a keychain' }, 'warn')
 }
+// RUN-03: Git and GitHub access, before the engine loads (the clones run while it does).
+let github: GitHubAccessHandle | null = null
+if (platformApi && session) {
+  const { startGitHubAccess } = await import('./github/access.ts')
+  try {
+    github = await startGitHubAccess({
+      cfg,
+      api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 1, timeoutMs: 5_000, backoffMs: 500 * cfg.timeScale }),
+      sessionToken: session.token,
+      registration: session.registration,
+    })
+  } catch (error) {
+    fail(error instanceof Error ? error.message : String(error), 1)
+  }
+}
+
 /** The workspace the platform says this runner serves (`dev` in dev mode without a platform). */
 const servedWorkspaceId = session?.registration.workspace.id.toLowerCase() ?? cfg.workspaceId
 
@@ -294,6 +313,7 @@ const [
   { MANAGED_ANTHROPIC_AUTH_ENV_KEYS },
   { createWorkspaceSecrets, fetchInitialSecrets },
   { startHeartbeat },
+  githubHostHooks,
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
   import('@nexgile/server-core/handlers/rpc'),
@@ -312,6 +332,7 @@ const [
   import('@nexgile/shared/config'),
   import('./workspace-secrets.ts'),
   import('./heartbeat.ts'),
+  import('@nexgile/server-core/github-host-hooks'),
 ])
 type HandlerDeps = import('@nexgile/server-core/handlers').HandlerDeps
 type SessionManagerT = InstanceType<typeof SessionManager>
@@ -328,17 +349,27 @@ const credentials = await installRunnerCredentials({
 })
 registerReadinessCheck('credentials', () => credentials.ready())
 
-// The one engine workspace: a client cannot create one in the cloud (RUN-10), so the runner does.
+// The one engine workspace: a client cannot create one in the cloud (RUN-10), so the runner does; with a
+// platform, with one project per connected repository (RUN-03).
 try {
-  const engineWorkspace = await ensureEngineWorkspace(cfg.workspaceRoot)
+  const engineWorkspace = github
+    ? await github.bootstrapWorkspace().then(w => ({ id: w.workspaceId, created: w.created }))
+    : await ensureEngineWorkspace(cfg.workspaceRoot)
   logEvent('runner.engine_workspace', { result: engineWorkspace.created ? 'created' : 'existing', id: engineWorkspace.id })
+  github?.attachEngine(githubHostHooks)
 } catch (error) {
   fail(`NEXGILE_CONFIG_DIR: the engine workspace cannot be created (${error instanceof Error ? error.message : String(error)})`, 1)
 }
 
 // RUN-04: the workspace's secrets reach the commands agents run, never the runner's own environment.
 const workspaceSecrets = platformApi && session
-  ? createWorkspaceSecrets({ api: platformApi, token: session.token, reserved: new Set<string>([...CLAUDE_AUTH_ENV_KEYS, ...MANAGED_ANTHROPIC_AUTH_ENV_KEYS]) })
+  ? createWorkspaceSecrets({
+    api: platformApi,
+    token: session.token,
+    // RUN-03: Git and gh get the App's token from the credential socket; a secret of the same name would hand a
+    // token to every command instead.
+    reserved: new Set<string>([...CLAUDE_AUTH_ENV_KEYS, ...MANAGED_ANTHROPIC_AUTH_ENV_KEYS, 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']),
+  })
   : null
 if (workspaceSecrets) {
   if (!await fetchInitialSecrets(workspaceSecrets, { deadlineMs: DATA_KEY_DEADLINE_MS * cfg.timeScale, pauseMs: 2_000 * cfg.timeScale })) {
@@ -406,7 +437,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   createSessionManager: () => new SessionManager(),
   bindRpcServer: (sm, server) => sm.setRpcServer(server),
   createHandlerDeps: ({ sessionManager, platform, oauthFlowStore }) => ({ sessionManager, platform, oauthFlowStore }),
-  registerAllRpcHandlers: (server, deps, serverCtx) => registerRunnerHandlers(guard, server, deps, serverCtx, { testHandlers: cfg.testHandlers }),
+  registerAllRpcHandlers: (server, deps, serverCtx) => registerRunnerHandlers(guard, server, deps, serverCtx, { testHandlers: cfg.testHandlers, workspaceRoot: cfg.workspaceRoot }),
   setSessionEventSink: (sessionManager, sink) => sessionManager.setEventSink(sink),
   initializeSessionManager: async (sessionManager) => {
     await sessionManager.initialize()
@@ -438,8 +469,9 @@ const shutdown = createShutdown({
     { name: 'jwks', run: () => verifier.jwks?.stop() },
     {
       name: 'platform',
-      run: () => {
+      run: async () => {
         heartbeat?.stop()
+        await github?.stop()
         session?.stop()
       },
     },
@@ -482,6 +514,7 @@ if (platformApi && session) {
     credentialKeyId: () => credentials.fileKeyId(),
     diskFull: () => disk.isFull(),
     onAnswer: async answer => {
+      github?.onHeartbeat(answer)
       if (workspaceSecrets && answer.secretsVersion !== workspaceSecrets.version) await workspaceSecrets.refresh().catch(() => {})
       const protector = credentials.protector
       if (protector && answer.protectorKeyId !== protector.currentKeyId) {

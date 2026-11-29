@@ -22,7 +22,10 @@ cloud" below), confines the channels that take a path to the workspace's folders
 engine's host hooks. RUN-04 (#438) claims the volume (its identity file and lease), registers with the platform, fetches
 the data keys and encrypts the credential store with them (the cloud secret protector, locked instead of reset when a key
 is missing), hands the workspace secrets to agent commands, and sends RUN-04's part of the heartbeat (see "The volume",
-"Keys and the credential store" and "Workspace secrets" below).
+"Keys and the credential store" and "Workspace secrets" below). RUN-03 (#423) gives Git, `gh` and the engine the platform's
+GitHub App installation tokens through a credential socket (never a file, a remote URL or an agent's environment),
+clones the connected repositories, makes one project per repository, and keeps every working folder inside the
+checkouts folder (see "Git and GitHub" below).
 
 ## Run it
 
@@ -32,8 +35,9 @@ Always from this folder (see "Working folder" below): `bun run --cwd apps/cloud-
 
 A client cannot create a workspace in the cloud (`workspaces:create` is not offered there), so the runner makes its one
 engine workspace at start, rooted at `NEXGILE_WORKSPACE_ROOT`, when its config folder lists none
-(`runner.engine_workspace` in the log; `src/engine-workspace.ts`). A restart keeps it. RUN-03 takes this over with the
-platform's workspace. Tests that need the workspace's id before the start make it with
+(`runner.engine_workspace` in the log; `src/engine-workspace.ts`). A restart keeps it. With a platform
+(`NEXGILE_PLATFORM_URL`) the runner makes the workspace and its projects from the platform's connected repositories
+instead (RUN-03, "Git and GitHub" below). Tests that need the workspace's id before the start make it with
 `scripts/dev-workspace.ts --config <NEXGILE_CONFIG_DIR> --root <NEXGILE_WORKSPACE_ROOT>` (running it again keeps it).
 
 ```bash
@@ -84,6 +88,29 @@ bun run apps/cli/src/index.ts ping --url ws://127.0.0.1:9100 \
 single-use credential when it starts and again after each `register` (as PLT-07 does for each start); the runner
 deletes it after reading it, so the next start finds a new one.
 
+### With OPS-01's fake GitHub (RUN-03)
+
+```bash
+bun run cloud:dev --only=fake-github          # Git and REST on 127.0.0.1:4110, HTTPS for gh on 4112; leave it running
+bun run apps/cloud-runner/scripts/dev-platform.ts serve --dir /tmp/fake-platform --github http://127.0.0.1:4110 \
+  --mount-root /tmp/runner-data/workspace     # runner.env now also sets GITHUB_API_URL and GITHUB_WEB_URL
+set -a; . /tmp/fake-platform/runner.env; set +a
+NEXGILE_RUNNER_MODE=platform NEXGILE_ENV=development NEXGILE_RUNNER_DATA_DIR=/tmp/runner-data \
+  NEXGILE_CONFIG_DIR=/tmp/runner-data/config HOME=/tmp/runner-data/home NEXGILE_WORKSPACE_ROOT=/tmp/runner-data/workspace \
+  NEXGILE_DEV_GH_HOST=localhost:4112 NEXGILE_DEV_GH_CA_FILE="$PWD/infra/.data/fake-github/tls/cert.pem" \
+  NEXGILE_GIT_CREDENTIAL_SOCKET=/tmp/runner-data/git.sock bun run --cwd apps/cloud-runner start
+bun run apps/cli/src/index.ts invoke cloud-workspace:get-status --url ws://127.0.0.1:9100 \
+  --token "$(bun run apps/cloud-runner/scripts/dev-platform.ts mint --dir /tmp/fake-platform --role viewer)"
+```
+
+`get-status` lists `acme-dev/hello-world` as `ready`, `/tmp/runner-data/workspace/acme-dev/hello-world/.git/config`
+names `http://127.0.0.1:4110/acme-dev/hello-world.git` and no token, and the runner made a project for it. `dev` mode
+works the same with RUN-01's `dev` variables plus `NEXGILE_PLATFORM_URL` and `NEXGILE_RUNNER_CREDENTIAL_FILE` from
+`runner.env`. `--repos owner/name,...` connects more of the fake's repositories (`acme-dev/specs-demo`), and
+`--token-ttl 360` makes tokens that expire after 6 minutes. With a test App on GitHub itself, pass
+`--github https://api.github.com --github-web https://github.com` and the App's `--app-id`, `--app-slug`, `--bot-user-id`,
+`--installation` and `--github-key` (what `infra/runner/github-smoke.sh` does).
+
 ## The fake platform
 
 `src/__tests__/helpers/fake-platform.ts` is the one fake platform every runner issue's tests and manual checks use: a
@@ -96,7 +123,13 @@ takes the bootstrap token once (401 `token_used` after; `onBootstrapReissued` ma
 session token (`nrs_`) every other route needs (401 `token_invalid` otherwise); `protector-key` answers `TEST_DATA_KEY`
 until `rotateDataKey()` or `setDataKeys()`; `secrets` answers `setSecrets()`'s set (empty, version `1` at first);
 `heartbeat` records each body (`heartbeats()`) and answers both versions and `desiredState: 'running'`. `route()` replaces a
-default (a `protector-key` that answers 500) and `unroute()` brings it back.
+default (a `protector-key` that answers 500) and `unroute()` brings it back. RUN-03's defaults, with the `github` option
+(OPS-01's fake GitHub, `startFakeGitHub()`): `register` and `GET workspace` list `setRepositories()`'s repositories
+(`repositoryEntry()`: `cloneUrl` on the fake's web URL, `mountPath` under `mountRoot`) and raise `repositoriesVersion`, which
+the heartbeat answer carries; `git-credentials` mints a real installation token from the fake (an App JWT signed with its
+key, `POST /app/installations/<id>/access_tokens`), answered in PLT-15's shape with `expiresAt` at most `tokenTtlSeconds`
+away (`onToken` lets a test expire it at the fake too) and recorded in `gitTokens()`. Without `github`, `register` lists
+no repository and `git-credentials` answers `{ credentials: [] }`.
 `src/__tests__/helpers/test-tokens.ts` wraps its signing code for the refusal tests (`alg: none`, HS256, a foreign key).
 
 `scripts/dev-platform.ts` starts it for manual checks:
@@ -111,6 +144,9 @@ default (a `protector-key` that answers 500) and `unroute()` brings it back.
   turned into the same UUID every time, and the mapping is printed on stderr. `--workspace` mints a token for another
   workspace, which the runner refuses (`audience`).
 - `mint --dir <folder> --service <name> --act <id>` prints a platform-call token (`sub: platform:<name>`).
+- `serve ... --github <api url>` (RUN-03) turns on the `github` option above with the fake GitHub's App key
+  (`infra/.data/fake-github/app-key.pem`, or `--github-key`), `--repos`, `--mount-root`, `--installation`, `--token-ttl`,
+  and for a real test App `--github-web`, `--app-id`, `--app-slug` and `--bot-user-id`; see "With OPS-01's fake GitHub".
 
 ## Runner contract
 
@@ -133,6 +169,12 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_CONFIG_DIR` | `/data/config` | Engine config folder (required in `dev`) |
 | `HOME` | `/data/home` | Home folder (Claude Code keeps `~/.claude` here); use a scratch folder in `dev` |
 | `NEXGILE_WORKSPACE_ROOT` | `/data/workspace` | Repository checkouts (RUN-03; required in `dev`); not inside `NEXGILE_CONFIG_DIR`, nor the other way round |
+| `GITHUB_API_URL`, `GITHUB_WEB_URL` | `https://api.github.com`, `https://github.com` | The GitHub host for Git, `gh` and the engine (RUN-03); OPS-01's fake GitHub is `http://127.0.0.1:4110` for both, `http://host.docker.internal:4110` from a container. `https:` only (`http:` too in `development` and `test`), no user, query or fragment, no path on the web URL (the API URL may have GitHub Enterprise Server's `/api/v3`); exit 78 naming the variable otherwise |
+| `NEXGILE_DEV_GH_HOST`, `NEXGILE_DEV_GH_CA_FILE` | none | `development` and `test` only (exit 78 `NEXGILE_DEV_GH_* is allowed only in development and test` otherwise): the fake GitHub's HTTPS listener for `gh` (`localhost:4112`) and its certificate (`infra/.data/fake-github/tls/cert.pem`; `/etc/nexgile-dev/fake-github-ca.pem` in a container), at a path agent commands can read |
+| `NEXGILE_GIT_CREDENTIAL_SOCKET` | `/run/nexgile/git-credentials.sock`, else `$HOME/.nexgile/git-credentials.sock` | The credential socket (RUN-03); at most 100 bytes (a Unix socket path). Agent commands get it in their environment |
+| `NEXGILE_GIT_HELPERS_DIR` | `/opt/nexgile/bin` in the image, else `infra/runner/bin` of this checkout | Folder of `git-credential-nexgile` and the `gh` wrapper, put first on agent commands' `PATH` |
+| `NEXGILE_REAL_GH` | the next `gh` on `PATH`, else `/usr/bin/gh` | The GitHub CLI the wrapper runs (`/usr/bin/gh` in the image) |
+| `NEXGILE_GIT_CLONE_TIMEOUT_MS` | `600000` | Clone and fetch timeout (1,000 to 3,600,000) |
 | `NEXGILE_RPC_HOST`, `NEXGILE_RPC_PORT` | `127.0.0.1`, `9100` | WebSocket listener; RUN-02's image sets `NEXGILE_RPC_HOST=0.0.0.0` |
 | `NEXGILE_RPC_TLS_CERT`, `NEXGILE_RPC_TLS_KEY`, `NEXGILE_RPC_TLS_CA` | none | Required in `platform` mode unless `NEXGILE_ENV` is `development` or `test`; cert and key go together |
 | `NEXGILE_HEALTH_HOST` | `127.0.0.1` | Address of the health listener; RUN-02's image sets `0.0.0.0` for the provider's probes |
@@ -312,6 +354,113 @@ Every `register`'s `heartbeatSeconds` (30 s) the runner posts `heartbeat` (`src/
 (`ready` or `stopping`) and `credentialKeyId`; RUN-08 adds activity and idle stop. A failed beat is logged the first time
 and every tenth; the answer's `secretsVersion` and `protectorKeyId` start the refetches above.
 
+## Git and GitHub (RUN-03)
+
+With a platform, the runner gets Git and GitHub access right after `register` (`src/github/access.ts`). In `dev`
+mode without a platform none of this starts and the cloud-workspace channels answer an empty status.
+
+**The token.** One broker (`src/github/token-broker.ts`) asks PLT-15's `POST git-credentials` for the GitHub App's
+installation token (PLT-05 mints it) and keeps it in memory only: refreshed when less than 5 minutes remain, one request
+at a time, and on a failure the cached token is used while it is valid and the next try waits a jittered 1 to 60 s.
+With no valid token, Git and `gh` print "GitHub access is not available right now (the platform could not be reached).
+Try again in a minute." An installation token covers the repositories it was minted for, so a connected list that names
+a repository the token does not cover makes the next request ask for a new one. Every token is registered with the log
+redaction as it arrives, and the log rules also mask the stateless `ghs_<app id>_<JWT>` shape; no length is assumed.
+
+**The credential socket** (`src/github/credential-socket.ts`): a Unix socket, mode 0600, at
+`NEXGILE_GIT_CREDENTIAL_SOCKET`, else `/run/nexgile/git-credentials.sock` when that folder is writable, else
+`$HOME/.nexgile/git-credentials.sock`. One JSON line in, one out. `{"op":"git","protocol","host","path"}` gets
+`{"username":"x-access-token","password":...}` only when the protocol and host (with its port) are those of
+`GITHUB_WEB_URL` and the repository is connected (case-insensitive; `protocol=http` only in development and test);
+anything else gets `not_connected` with "This repository is not connected to this cloud workspace.". `{"op":"gh"}` gets the
+token and the host. A line over 4 KiB, one not read within 2 s, bad JSON or a 33rd connection at once gets `bad_request`.
+Each request is one `git.credential_request` line (op, host, repository, result, reason), never the token.
+
+**The helpers** (`infra/runner/bin/`, `/opt/nexgile/bin/` in the image, root-owned, 0755; `NEXGILE_GIT_HELPERS_DIR`):
+
+- `git-credential-nexgile`: Git's credential helper. `get` asks the socket; a refusal prints `quit=1`, so Git neither
+  asks another helper nor prompts, and the reason goes to stderr. `store` and `erase` do nothing.
+- `gh`: first on `PATH` (the image and the runner's tool environment), it asks the socket and runs the real `gh`
+  (`NEXGILE_REAL_GH`, `/usr/bin/gh` in the image) with the token in that one process's environment: `GH_TOKEN` for
+  github.com and `*.ghe.com`, `GH_HOST` and `GH_ENTERPRISE_TOKEN` for GitHub Enterprise Server. In development and test,
+  for OPS-01's fake GitHub, `NEXGILE_DEV_GH_HOST` is the `GH_HOST` (the fake's HTTPS listener), `NEXGILE_DEV_GH_CA_FILE`
+  the `SSL_CERT_FILE`, `GH_REPO` the origin's owner and name when no `-R` is given, and a `--hostname` equal to
+  `GH_HOST` is dropped (gh refuses a host with a port there). Checked with gh 2.89.0 and the image's 2.106.0, whose
+  `gh help environment` describes `GH_TOKEN`, `GH_ENTERPRISE_TOKEN` and `GH_HOST` the same way.
+
+**Git settings.** The image's `/etc/gitconfig` (`infra/runner/gitconfig`) names no host: the helper, after an empty
+`helper =` that clears any other, and the transport rules `protocol.allow = never` and `protocol.https.allow = always`.
+At each start the runner writes `$HOME/.gitconfig` (`src/github/gitconfig.ts`, first line a marker): the helper for
+`GITHUB_WEB_URL`, `url.<GITHUB_WEB_URL>/.insteadOf` for `git@<host>:` and `ssh://git@<host>/`, the same transport rules
+plus `protocol.http.allow = always` only in development and test (the plain-HTTP fake), and `[user]` = the App's bot from
+the token answer (`nexgile-dev[bot]` with the fake). A `.gitconfig` without the marker (your own HOME in `dev` mode) is
+left alone (`github.git_home_config` `skipped`); put your own settings in `~/.config/git/config`. A `.gitmodules` or remote
+that uses `ext::`, `file://`, `ssh://` or `git://` fails with Git's "transport ... not allowed".
+
+**Checkouts** (`src/github/checkouts.ts`). Each connected repository is checked out at its `mountPath`
+(`<NEXGILE_WORKSPACE_ROOT>/<owner>/<repo>`). An entry is used only when `fullName` is `owner/name`, the `mountPath` is
+inside `NEXGILE_WORKSPACE_ROOT` with no symbolic link below it, and the `cloneUrl` has the scheme, host and port of
+`GITHUB_WEB_URL` and no user; otherwise it is `failed` with `invalid_repository` and nothing is written. A new repository
+is cloned with `--filter=blob:none` into `<path>.partial-<runnerId>` and renamed when done (two at a time, timeout
+`NEXGILE_GIT_CLONE_TIMEOUT_MS`, 10 minutes); one with a checkout gets `git fetch --prune origin`. A start first deletes
+every leftover `*.partial-*`, so a runner killed during a clone leaves nothing half done. After a clone, a `.git/config`
+holding `x-access-token` or `ghs_` is deleted with the clone. The list is read at start, every 10 minutes, when the
+heartbeat answer's `repositoriesVersion` changes (`GET workspace`), and on `cloud-workspace:sync-repositories`; one sync
+runs at a time and a call during one gets its result. A repository no longer connected keeps its checkout and shows as
+`disconnected` (`<config>/cloud-repositories.json` remembers it; OPS-07 decides retention), and gets no token. `/ready`
+fails with `repositories` until every connected repository has been cloned or has failed with its error.
+
+**Workspace and projects** (`src/github/bootstrap-workspace.ts`). With a platform the runner's engine workspace is
+`<config>/workspaces/cloud` (a config folder that already lists one keeps it), its default working folder is
+`NEXGILE_WORKSPACE_ROOT`, and each connected repository gets a project named after it, working in its checkout, with
+"Threads open pull requests on GitHub" on. A second start creates nothing (`github.workspace`, `projectsCreated`).
+
+**Working folders.** A session (`sessions:create`, the `updateWorkingDirectory` and `setAdditionalDirectories`
+commands), a project (`projects:create`, `projects:update`), a task's `cwd` (`tasks:create`) and the workspace's default
+(`workspaceSettings:update`) may name only a folder inside `NEXGILE_WORKSPACE_ROOT` or the temporary folder, by real
+path (`WORKING_FOLDER_CHANNELS`, `src/overrides.ts`). Anything else, the config and home folders included, answers
+"Access denied: in the cloud, a working folder must be inside the folder where the repositories are checked out" and logs
+`rpc.path_refused`. A session with no folder keeps its session folder.
+
+**The engine's own GitHub code** uses the same token through four setters (`@nexgile/server-core/github-host-hooks`;
+the desktop calls none of them and keeps the person's `gh` login): `setPlatformGitHubToken` puts the broker first in the
+PR watcher's `TokenChain` (its `via` label is "Nexgile Cloud"), `setGitHubRepoLister` makes Coding mode's
+`git:listRepos` list the connected repositories and `git:createWorktree` refuse any other with the message above,
+`setGitHubApiBase` points GraphQL at `<GITHUB_API_URL>/graphql`, and `setGitHubViewerLogin` makes the App's bot the
+threads' viewer.
+
+**Channels** (`src/github/cloud-workspace.ts`, registered only by the runner): `cloud-workspace:get-status` (viewer)
+answers `{ repositories: [{ nameWithOwner, path, state, lastFetchedAt, error? }], tokenExpiresAt }` with `state`
+`cloning`, `ready`, `failed` or `disconnected`; `cloud-workspace:sync-repositories` (editor) syncs and answers the same;
+the push `cloud-workspace:status-changed` carries it after each change. A failed fetch of an existing checkout keeps it
+`ready` with the error.
+
+**What an agent command can do:** clone, fetch and push the connected repositories, and run `gh` (pull requests,
+`gh api`) on them as the App's bot. **What it cannot do:** get a token for a repository that is not connected, find a
+token in a file, a remote URL or its environment (`GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` and
+`GITHUB_ENTERPRISE_TOKEN` are removed, and a workspace secret of those names is skipped), use a transport other than
+HTTPS, or work in a folder outside the checkouts. Until RUN-05 lets a person trust the checkouts, they are untrusted
+folders: a session there asks before a command that changes something, and Threads refuse them.
+
+**Accepted risk.** An agent command can ask the helper for the token (that is how `git push` works), so a
+prompt-injected agent can call GitHub with the App's permissions on the connected repositories until the token expires
+(at most 1 hour), and can send it only to hosts RUN-09's egress rules allow. PLT-05 keeps the App's permissions to what
+Threads need; the thread merge guard still applies to `gh pr merge`, and branch protection on GitHub is the real guard
+(WEB-04's guide recommends it).
+
+**Troubleshooting a failed clone.** `cloud-workspace:get-status` gives each repository's `error.code` and Git's last
+stderr line (tokens redacted); `github.checkout` in the log has the action, code and seconds.
+
+| Code | What to check |
+|---|---|
+| `not_connected` | The repository is not in the workspace's connected list, or the App's installation does not include it (PLT-05). |
+| `invalid_repository` | The platform's entry: `fullName`, a `mountPath` outside `NEXGILE_WORKSPACE_ROOT` or under a link, or a `cloneUrl` for another host than `GITHUB_WEB_URL`. |
+| `auth_failed` | GitHub refused the token: the installation lost the repository, or the repository is gone (`Repository not found`). |
+| `clone_timeout` | Larger than `NEXGILE_GIT_CLONE_TIMEOUT_MS` allows, or GitHub is slow; the next sync tries again. |
+| `disk_full` | The volume is full (OPS-07's quota). |
+| `platform_unavailable` | `git-credentials` failed: see `github.token_refresh` and `runner.platform_call` lines. |
+| `git_error` | Anything else; the message is Git's own. |
+
 ## Channels in the cloud
 
 Every RPC channel has one entry in the cloud table, `packages/shared/src/protocol/cloud-availability.ts`
@@ -340,9 +489,9 @@ override whose channel the engine never registered.
   that takes a working folder: skills, specs, steering, agents, modes, hooks, design systems, plugin commands) accept only
   paths inside the workspace's folders (its root, its working folder, its sessions' working and extra folders) or the
   temporary folder, by real path. Anything else answers `Access denied: <path> is outside the workspace's folders` and
-  logs `rpc.path_refused` (the channel only). The full list is `CONFINED_PATH_CHANNELS`. A session's or project's
-  working folder is still the creator's choice until RUN-03 confines it to the workspace, and so is the workspace's own
-  working folder (`workspaceSettings:update`, owner only).
+  logs `rpc.path_refused` (the channel only). The full list is `CONFINED_PATH_CHANNELS`. A session's, project's
+  or task's working folder and the workspace's default are confined to the checkouts folder (RUN-03,
+  `WORKING_FOLDER_CHANNELS`, "Working folders" above).
 - The composer's `#url` (`chatContext:resolve` with `provider: 'url'`, `src/url-guard.ts`) fetches public web pages
   only. On the desktop it fetches any address, because the person typed the link on their own machine; on a runner the
   fetch comes from the runner's network. The runner resolves `#url` itself and checks every address before it is
@@ -385,8 +534,9 @@ On `NEXGILE_HEALTH_HOST`:`NEXGILE_HEALTH_PORT`, started before the engine loads:
 - `GET /ready`: 200 `{ "status": "ok" }` when bootstrap has finished, the session manager is initialized, the config
   folder is writable, every registered check passes and the runner is not stopping; otherwise 503
   `{ "status": "not_ready", "failing": ["bootstrap", "session_manager", "config_dir", "stopping", "jwks", ...] }`.
-  RUN-04 adds `volume` (the lease is held) and `credentials` (the store reads with the data keys); later issues add
-  checks with `registerReadinessCheck(name, check)` (RUN-03).
+  RUN-04 adds `volume` (the lease is held) and `credentials` (the store reads with the data keys), RUN-03
+  `repositories` (every connected repository cloned or failed with its error); later issues add checks with
+  `registerReadinessCheck(name, check)`.
 - Anything else: 404. No paths, ids or secrets in any body.
 
 While the runner is not ready, WebSocket upgrades are refused with HTTP 403 (the listener starts during bootstrap).
@@ -440,7 +590,10 @@ One line per event, `<time> <LEVEL> <event> <json>`: `runner.start`, `runner.con
 `seconds`), `data_key.fetch` (`ok`, `retry`, `failed`, `skipped`, with `keyId` and `attempt`), `credentials.protector`,
 `credentials.reencrypted` (`from`, `to`), `credentials.locked` (`reason`), `secrets.fetch`, `secrets.name_skipped` and
 `secrets.env_too_large`; `rpc.url_refused` (`reason`: `scheme`, `local_name`, `direct_host`, `private_address`,
-`unresolved`, and `sub`, never the link) is logged for each refused `#url`. No key, token or secret value is in any line. The engine's own lines are interleaved. RUN-12 turns them into JSON
+`unresolved`, and `sub`, never the link) is logged for each refused `#url`; RUN-03 adds `github.token_refresh` (`result`,
+`expiresAt`, `repositoryCount`), `git.credential_socket`, `git.credential_request` (`op`, `host`, `repository`, `result`,
+`reason`), `github.checkout` (`repository`, `action` `clone`, `fetch`, `validate` or `remove_partial`, `result`, `code`,
+`seconds`), `github.git_home_config` and `github.workspace`. No key, token or secret value is in any line. The engine's own lines are interleaved. RUN-12 turns them into JSON
 lines and metrics.
 
 The egress gateway (`bun run src/egress-gateway.ts`, the same image) logs `egress.listening`, `egress.decision`,
@@ -467,6 +620,23 @@ secrets, the wrong key, a rotation at start and while running, a copied file, a 
 workspace's volume, a held lease, two runners at once, `kill -9`, the key endpoint down, a full 16 MiB tmpfs (as root)
 and dev mode (about 90 s). The shared credential store's locked and atomic-save tests are in
 `packages/shared/src/credentials/__tests__/os-protected-{locked,atomic}.test.ts`.
+
+RUN-03: `src/github/__tests__/` (`host.test.ts`: the URL rules per environment; `token-broker.test.ts`: cache, refresh at
+5 minutes, single flight, backoff, a valid token kept on failure, a repository connected later; `credential-socket.test.ts`:
+allowed, not connected, wrong host or protocol, oversized and bad lines, no token in logs; `checkouts.test.ts`: the entry
+checks, clone, fetch, timeout, partial clones, `disconnected`, one sync at a time; `bootstrap-workspace.test.ts`), the
+working folder cases in `overrides.test.ts`, and `test/github-fake.integration.test.ts` (about 20 s), which runs the real
+runner in `platform` mode as uid 65534 against the fake platform and OPS-01's fake GitHub with its HTTPS listener: the
+clone at start, an agent's Bash command in the project that branches, commits, pushes and runs `gh pr create` (its
+environment holds no token), the refusal of a repository that is not connected (Git and `git:createWorktree`), working
+folders outside the checkouts, `ext::` and `file://` refused (a submodule too), `ThreadGitHub` reading and merging the pull
+request through the wrapper (a stale head refused), the viewer and two syncs at once, a repository connected later, a
+second start with a killed clone's leftover, the platform down and back, and `NEXGILE_DEV_GH_HOST` refused in production.
+`scripts/github-push-soak.ts` is the 2-hour push run (`--minutes 120 --every 10 --token-ttl 360 --first-push-after 2`):
+one JSON line per push and a summary, exit 1 when a push failed, used a stale token or a token reached the log.
+`infra/runner/github-smoke.sh` runs the image against a real test App (`GITHUB_TEST_APP_ID`,
+`GITHUB_TEST_APP_PRIVATE_KEY_FILE`, `GITHUB_TEST_INSTALLATION_ID`, `GITHUB_TEST_REPO`, `GITHUB_TEST_UNCONNECTED_REPO`) and
+prints `skipped: <the first one missing> is not set` without them.
 
 `runner-boot.test.ts` spawns the real runner in both modes (about a minute: it waits out the JWKS cooldown and retry).
 `platform` mode cannot run as root, so when the tests run as root it runs the runner as uid 65534 with `setpriv`, and

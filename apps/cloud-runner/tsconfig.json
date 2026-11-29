@@ -25,6 +25,6 @@
       "@nexgile/core/*": ["../../packages/core/src/*"]
     }
   },
-  "include": ["src/**/*", "scripts/**/*", "../../packages/shared/src/agent/bash-parser.d.ts", "../../infra/runner/security/**/*.ts"],
+  "include": ["src/**/*", "scripts/**/*", "test/**/*", "../../packages/shared/src/agent/bash-parser.d.ts", "../../infra/runner/security/**/*.ts"],
   "exclude": ["node_modules", "dist"]
 }

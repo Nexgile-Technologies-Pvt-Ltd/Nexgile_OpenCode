@@ -17,6 +17,7 @@
     "./domain": "./src/domain/index.ts",
     "./services": "./src/services/index.ts",
     "./services/chat-context": "./src/services/chat-context/index.ts",
+    "./github-host-hooks": "./src/github-host-hooks.ts",
     "./handlers/rpc": "./src/handlers/rpc/index.ts",
     "./handlers/rpc/*": "./src/handlers/rpc/*.ts",
     "./sessions": "./src/sessions/index.ts",

@@ -1347,6 +1347,16 @@ export const RPC_CHANNELS = {
     SIGN_OUT: 'account:signOut',
     CHECK_LICENSE: 'account:checkLicense',
   },
+  /**
+   * The cloud workspace's connected repositories (RUN-03): their checkouts and the sync. Only the cloud
+   * runner answers them; the desktop has no cloud workspace.
+   */
+  cloudWorkspace: {
+    GET_STATUS: 'cloud-workspace:get-status',
+    SYNC_REPOSITORIES: 'cloud-workspace:sync-repositories',
+    /** Push: the status after a repository's state changed */
+    STATUS_CHANGED: 'cloud-workspace:status-changed',
+  },
 } as const
 
 // IPC_CHANNELS compat alias removed — all consumers now use RPC_CHANNELS

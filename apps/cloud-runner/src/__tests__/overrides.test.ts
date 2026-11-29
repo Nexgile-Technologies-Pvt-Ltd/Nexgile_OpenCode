@@ -14,7 +14,7 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { CLOUD_CHANNELS } from '@nexgile/shared/protocol/cloud-availability'
 import { setLogWriters } from '../log.ts'
 import { DISK_FULL_CHANNELS } from '../disk-watch.ts'
-import { CONFINED_PATH_CHANNELS, confinedPathOverride, insideWorkspaceFolders, readUserAttachmentOverride, runnerOverrides, sessionFoldersOf, UPLOADS_FOLDER } from '../overrides.ts'
+import { CONFINED_PATH_CHANNELS, confinedPathOverride, insideWorkspaceFolders, readUserAttachmentOverride, runnerOverrides, sessionFoldersOf, UPLOADS_FOLDER, WORKING_FOLDER_CHANNELS, WORKING_FOLDER_REFUSED, workingFolderOverride } from '../overrides.ts'
 
 let lines: string[] = []
 let restoreLog: () => void
@@ -250,19 +250,112 @@ describe.skipIf(!posix)('confined path channels', () => {
 describe('runnerOverrides', () => {
   const deps = { sessionManager: { getSessions: () => [] } } as unknown as HandlerDeps
 
-  it('covers file:readUserAttachment, every confined channel, the channels refused while the disk is full and Stop and delete', () => {
-    expect(Object.keys(runnerOverrides(deps)).sort()).toEqual([
+  it('covers file:readUserAttachment, every confined channel, the channels refused while the disk is full, Stop and delete, and every working folder channel', () => {
+    const expected = new Set([
       RPC_CHANNELS.file.READ_USER_ATTACHMENT,
       ...Object.keys(CONFINED_PATH_CHANNELS),
       ...DISK_FULL_CHANNELS,
       RPC_CHANNELS.sessions.CANCEL,
       RPC_CHANNELS.sessions.DELETE,
-    ].sort())
+      ...Object.keys(WORKING_FOLDER_CHANNELS),
+    ])
+    expect(Object.keys(runnerOverrides(deps)).sort()).toEqual([...expected].sort())
   })
 
   it('matches the table: a channel has an override exactly when its note says "(runner override)"', () => {
     const noted = Object.entries(CLOUD_CHANNELS).filter(([, e]) => e.note.includes('(runner override)')).map(([c]) => c).sort()
     expect(noted).toEqual(Object.keys(runnerOverrides(deps)).sort())
     for (const channel of noted) expect(CLOUD_CHANNELS[channel]!.host).toBe('runner')
+  })
+})
+
+/** A valid task.yaml (one session node), with a `cwd` when given. */
+const taskYaml = (cwd?: string) => `id: t1\ntitle: T\ngoal: G\n${cwd ? `cwd: ${cwd}\n` : ''}nodes:\n  - id: a\n    prompt: p\n`
+
+describe('working folders (RUN-03)', () => {
+  const checkouts = join(base, 'workspace')
+  const at = { sessionFolders: () => [] }
+  const foldersOf = (channel: string, args: unknown[]) => WORKING_FOLDER_CHANNELS[channel]!(args, at)
+  const call = async (channel: string, args: unknown[], root: string | null = checkouts) => {
+    const { core, calls } = recorder()
+    const handler = workingFolderOverride(channel, root, WORKING_FOLDER_CHANNELS[channel]!)(core)
+    try {
+      await handler(ctx(), ...args)
+      return { refused: null as string | null, calls }
+    } catch (error) {
+      return { refused: (error as Error).message, calls }
+    }
+  }
+
+  it('finds the folder of each channel', () => {
+    expect(foldersOf(RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: '/a' }])).toEqual(['/a'])
+    expect(foldersOf(RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: 'none' }])).toEqual([])
+    expect(foldersOf(RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: 'user_default' }])).toEqual([])
+    expect(foldersOf(RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: '  ' }])).toEqual([])
+    expect(foldersOf(RPC_CHANNELS.sessions.CREATE, ['ws'])).toEqual([])
+    expect(foldersOf(RPC_CHANNELS.sessions.COMMAND, ['s1', { type: 'updateWorkingDirectory', dir: ' /b ' }])).toEqual(['/b'])
+    expect(foldersOf(RPC_CHANNELS.sessions.COMMAND, ['s1', { type: 'setAdditionalDirectories', dirs: ['/c', '/d'] }])).toEqual(['/c', '/d'])
+    expect(foldersOf(RPC_CHANNELS.sessions.COMMAND, ['s1', { type: 'flag' }])).toEqual([])
+    expect(foldersOf(RPC_CHANNELS.projects.CREATE, ['ws', { name: 'p', workingDirectory: '/e' }])).toEqual(['/e'])
+    expect(foldersOf(RPC_CHANNELS.projects.UPDATE, ['ws', 'p', { workingDirectory: '/f' }])).toEqual(['/f'])
+    expect(foldersOf(RPC_CHANNELS.projects.UPDATE, ['ws', 'p', { workingDirectory: null }])).toEqual([])
+    expect(foldersOf(RPC_CHANNELS.workspace.SETTINGS_UPDATE, ['ws', 'workingDirectory', '/g'])).toEqual(['/g'])
+    expect(foldersOf(RPC_CHANNELS.workspace.SETTINGS_UPDATE, ['ws', 'name', '/not-a-folder'])).toEqual([])
+    const yaml = (cwd?: string) => taskYaml(cwd)
+    expect(foldersOf(RPC_CHANNELS.tasks.CREATE, ['ws', { yaml: yaml('/h') }])).toEqual(['/h'])
+    expect(foldersOf(RPC_CHANNELS.tasks.CREATE, ['ws', { yaml: yaml() }])).toEqual([])
+    expect(foldersOf(RPC_CHANNELS.tasks.CREATE, ['ws', { yaml: ': not yaml [' }])).toEqual([])
+  })
+
+  it.skipIf(!posix)('takes a folder inside the checkouts folder or the temporary folder', async () => {
+    for (const folder of [repo, join(checkouts, 'not-yet'), checkouts, join(tmpdir(), 'scratch')]) {
+      const r = await call(RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: folder }])
+      expect(r.refused).toBeNull()
+      expect(r.calls).toHaveLength(1)
+    }
+    expect((await call(RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: 'none' }])).refused).toBeNull()
+  })
+
+  it.skipIf(!posix)('refuses the config folder, the home folder, /, a link out, ~, a relative path and a non-string, logging the channel only', async () => {
+    const refusals = [
+      [RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: config }]],
+      [RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: '/' }]],
+      [RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: join(repo, 'home-link') }]],
+      [RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: '~' }]],
+      [RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: 'workspace/repo' }]],
+      [RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: `${checkouts}/../config` }]],
+      [RPC_CHANNELS.sessions.COMMAND, ['s1', { type: 'updateWorkingDirectory', dir: home }]],
+      [RPC_CHANNELS.sessions.COMMAND, ['s1', { type: 'setAdditionalDirectories', dirs: [repo, config] }]],
+      [RPC_CHANNELS.projects.CREATE, ['ws', { name: 'p', workingDirectory: home }]],
+      [RPC_CHANNELS.projects.UPDATE, ['ws', 'p', { workingDirectory: config }]],
+      [RPC_CHANNELS.workspace.SETTINGS_UPDATE, ['ws', 'workingDirectory', config]],
+      [RPC_CHANNELS.workspace.SETTINGS_UPDATE, ['ws', 'workingDirectory', 42]],
+      [RPC_CHANNELS.tasks.CREATE, ['ws', { yaml: taskYaml(config) }]],
+    ] as const
+    for (const [channel, args] of refusals) {
+      lines = []
+      const r = await call(channel, [...args])
+      expect(r.refused).toBe(`${WORKING_FOLDER_REFUSED} (${checkouts}) or the temporary folder`)
+      expect(r.calls).toEqual([])
+      expect(lines).toHaveLength(1)
+      expect(lines[0]).toContain('rpc.path_refused')
+      expect(lines[0]).toContain(`"channel":"${channel}"`)
+      expect(lines[0]).not.toContain(config)
+      expect(lines[0]).not.toContain(home)
+    }
+  })
+
+  it.skipIf(!posix)('runnerOverrides keeps the check on sessions:create next to RUN-09\'s disk check', async () => {
+    const deps = { sessionManager: { getSessions: () => [] } } as unknown as HandlerDeps
+    const { core, calls } = recorder()
+    const create = runnerOverrides(deps, { workspaceRoot: checkouts })[RPC_CHANNELS.sessions.CREATE]!(core)
+    await expect(create(ctx(), 'ws', { workingDirectory: config })).rejects.toThrow(WORKING_FOLDER_REFUSED)
+    await create(ctx(), 'ws', { workingDirectory: repo })
+    expect(calls).toHaveLength(1)
+  })
+
+  it.skipIf(!posix)('without a checkouts folder takes only the temporary folder', async () => {
+    expect((await call(RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: join(tmpdir(), 'x') }], null)).refused).toBeNull()
+    expect((await call(RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: repo }], null)).refused).toBe(`${WORKING_FOLDER_REFUSED} or the temporary folder`)
   })
 })
