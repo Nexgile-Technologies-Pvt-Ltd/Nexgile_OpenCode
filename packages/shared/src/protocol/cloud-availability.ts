@@ -771,9 +771,10 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'git:createWorktree': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
 
   // chatContext (4): Context the composer attaches.
-  'chatContext:resolve': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
+  // Editor (follow-up to RUN-10): only the composer uses these, and a viewer cannot send a message
+  'chatContext:resolve': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders; `#url` fetches public addresses only (runner override).' },
   'chatContext:status': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
-  'chatContext:suggest': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
+  'chatContext:suggest': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
   'chatContext:checkFiles': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
 
   // workbench (11): The editor and explorer, confined like file:*.

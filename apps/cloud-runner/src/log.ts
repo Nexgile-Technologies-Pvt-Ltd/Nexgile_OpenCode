@@ -38,6 +38,7 @@ export type RunnerLogEvent =
   | 'secrets.env_too_large'
   | 'rpc.refused'
   | 'rpc.path_refused'
+  | 'rpc.url_refused'
 
 export type LogLevel = 'info' | 'warn' | 'error'
 

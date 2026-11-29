@@ -1299,9 +1299,9 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `chatContext:resolve` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `chatContext:resolve` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders; `#url` fetches public addresses only (runner override). |
 | `chatContext:status` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `chatContext:suggest` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `chatContext:suggest` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `chatContext:checkFiles` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 
 ### workbench

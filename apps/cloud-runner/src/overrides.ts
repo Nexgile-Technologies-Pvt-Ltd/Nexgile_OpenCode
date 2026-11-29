@@ -16,6 +16,9 @@
  *   root, working folder and its sessions' folders) or the temporary folder, then call core's handler,
  *   which applies its own checks too. A refused path throws "Access denied" like core's own check does.
  *
+ * The composer's `#url` (`chatContext:resolve` with `provider: 'url'`) is resolved by the runner and
+ * fetches public addresses only (`url-guard.ts`).
+ *
  * Session working directories (a session, task or project created with any folder) are RUN-03's: until
  * then a session's folder is one of the workspace's folders wherever it is.
  */
@@ -30,6 +33,7 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { ChannelOverride } from './channel-guard.ts'
 import { isInside } from './config.ts'
 import { logEvent } from './log.ts'
+import { urlContextOverride } from './url-guard.ts'
 
 /** WEB-02's upload folder, inside the engine workspace's root. */
 export const UPLOADS_FOLDER = join('.nexgile', 'uploads')
@@ -275,9 +279,15 @@ export function confinedPathOverride(channel: string, deps: HandlerDeps, pathsOf
   }
 }
 
-/** Every override the runner installs over core's handlers. */
-export function runnerOverrides(deps: HandlerDeps): Record<string, ChannelOverride> {
+/**
+ * Every override the runner installs over core's handlers. `chatContext:resolve` gets two: the path
+ * check first, then `#url` resolved by the runner with its address checks (`url-guard.ts`).
+ */
+export function runnerOverrides(deps: HandlerDeps, options: { url?: Parameters<typeof urlContextOverride>[0] } = {}): Record<string, ChannelOverride> {
   const out: Record<string, ChannelOverride> = { [RPC_CHANNELS.file.READ_USER_ATTACHMENT]: readUserAttachmentOverride() }
   for (const [channel, pathsOf] of Object.entries(CONFINED_PATH_CHANNELS)) out[channel] = confinedPathOverride(channel, deps, pathsOf)
+  const confinedResolve = out[RPC_CHANNELS.chatContext.RESOLVE]!
+  const url = urlContextOverride(options.url)
+  out[RPC_CHANNELS.chatContext.RESOLVE] = core => confinedResolve(url(core))
   return out
 }

@@ -5,7 +5,8 @@
  * Covers the acceptance criteria that need a runner: a normal result for an editor, CHANNEL_NOT_FOUND
  * for a channel the runner has no handler for, NOT_OFFERED_IN_CLOUD for a core channel the table does
  * not offer, FORBIDDEN_ROLE by the table's `minRole` (sessions:sendMessage, LLM_Connection:save and
- * the three settings of the issue), file:readUserAttachment's refusals, the path confinement, the
+ * the three settings of the issue), file:readUserAttachment's refusals, the path confinement, `#url`'s
+ * address checks and the composer's editor role (follow-up), the
  * trash for `modes:delete`, each capability caller with and without the web app's capabilities, and a
  * flood of unknown channel names.
  */
@@ -215,9 +216,9 @@ describe.skipIf(!platformModeRunnable)('the channel table on a running runner', 
     for (const [conn, channel, ...args] of [
       [editor, 'sourceControl:init', dirs.config],
       [viewer, 'sourceControl:fileDiff', dirs.config, 'config.json', false],
-      [viewer, 'chatContext:resolve', { sessionId: 'none', provider: 'folder', argument: dirs.config }],
-      [viewer, 'chatContext:resolve', { sessionId: 'none', provider: 'folder', argument: '.' }],
-      [viewer, 'chatContext:suggest', { provider: 'folder', workingDirectory: dirs.home, query: '' }],
+      [editor, 'chatContext:resolve', { sessionId: 'none', provider: 'folder', argument: dirs.config }],
+      [editor, 'chatContext:resolve', { sessionId: 'none', provider: 'folder', argument: '.' }],
+      [editor, 'chatContext:suggest', { provider: 'folder', workingDirectory: dirs.home, query: '' }],
       [editor, 'projects:libraryAddFiles', wsId, 'any-project', [join(dirs.config, 'config.json')]],
       [viewer, 'modes:list', wsId, dirs.home],
       [viewer, 'hooks:list', wsId, dirs.config],
@@ -229,11 +230,60 @@ describe.skipIf(!platformModeRunnable)('the channel table on a running runner', 
     }
     expect(existsSync(join(dirs.config, '.git'))).toBe(false)
     // Inside the workspace these answer as on the desktop
-    expect(await codeOf(viewer, 'chatContext:resolve', { sessionId: 'none', provider: 'folder', argument: wsRoot })).toBeNull()
+    expect(await codeOf(editor, 'chatContext:resolve', { sessionId: 'none', provider: 'folder', argument: wsRoot })).toBeNull()
     expect(await codeOf(viewer, 'modes:list', wsId, wsRoot)).toBeNull()
     expect(await codeOf(viewer, 'sourceControl:status', wsRoot)).toBeNull()
     expect(runner.output()).toContain('rpc.path_refused {"channel":"file:read"')
     expect(runner.output()).not.toContain('.gitconfig')
+  })
+
+  it('the composer\'s context needs the editor role, and #url fetches public addresses only', async () => {
+    // A viewer cannot send a message, so it has no use for the composer's #tokens (dev111's finding on RUN-10)
+    expect(await codeOf(viewer, 'chatContext:resolve', { provider: 'url', argument: runner.healthUrl + '/ready' })).toBe('FORBIDDEN_ROLE')
+    expect(await codeOf(viewer, 'chatContext:suggest', { provider: 'folder', workingDirectory: wsRoot, query: '' })).toBe('FORBIDDEN_ROLE')
+    expect(await codeOf(viewer, 'chatContext:status', { provider: 'folder', workingDirectory: wsRoot })).toBeNull()
+    expect(await codeOf(editor, 'chatContext:suggest', { provider: 'folder', workingDirectory: wsRoot, query: '' })).toBeNull()
+
+    // A loopback service that redirects to another path of itself, as a metadata endpoint would answer
+    const meta = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      fetch: req => new URL(req.url).pathname === '/r'
+        ? new Response(null, { status: 302, headers: { location: '/meta' } })
+        : Response.json({ AccessKeyId: 'FAKE-INTERNAL-ONLY' }),
+    })
+    try {
+      const before = events(runner.output(), 'rpc.url_refused').length
+      for (const argument of [
+        `${runner.healthUrl}/ready`,
+        platform.jwksUrl,
+        `http://127.0.0.1:${meta.port}/r`,
+        `http://localhost:${meta.port}/meta`,
+        `http://[::1]:${meta.port}/meta`,
+        `http://0x7f000001:${meta.port}/meta`,
+        'http://169.254.169.254/latest/meta-data/',
+      ]) {
+        const answer = await editor.invoke<{ ok: boolean; error?: string; item?: unknown }>('chatContext:resolve', { provider: 'url', argument })
+        expect(answer.ok, argument).toBe(false)
+        expect(answer.error, argument).toContain('in the cloud, #url fetches public web pages only')
+        expect(JSON.stringify(answer), argument).not.toContain('FAKE-INTERNAL-ONLY')
+        expect(JSON.stringify(answer), argument).not.toContain('"keys"')
+      }
+      // The runner's log lines reach the test through a pipe: wait for all seven
+      let refused: Array<Record<string, unknown>> = []
+      for (const end = Date.now() + 5_000; Date.now() < end; await Bun.sleep(50)) {
+        refused = events(runner.output(), 'rpc.url_refused').slice(before)
+        if (refused.length >= 7) break
+      }
+      expect(refused).toHaveLength(7)
+      // 127.0.0.1 is also the fake platform's host, so those are refused by name (direct_host) first
+      for (const e of refused) expect(['private_address', 'local_name', 'direct_host']).toContain(e.reason as string)
+      expect(refused.some(e => e.reason === 'local_name')).toBe(true)
+      expect(refused.every(e => typeof e.sub === 'string')).toBe(true)
+      expect(runner.output()).not.toContain('169.254.169.254')
+    } finally {
+      meta.stop(true)
+    }
   })
 
   it('a client without the capabilities gets CAPABILITY_UNAVAILABLE from each caller of one', async () => {

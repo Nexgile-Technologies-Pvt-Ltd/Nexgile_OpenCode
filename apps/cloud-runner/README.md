@@ -341,6 +341,18 @@ override whose channel the engine never registered.
   logs `rpc.path_refused` (the channel only). The full list is `CONFINED_PATH_CHANNELS`. A session's or project's
   working folder is still the creator's choice until RUN-03 confines it to the workspace, and so is the workspace's own
   working folder (`workspaceSettings:update`, owner only).
+- The composer's `#url` (`chatContext:resolve` with `provider: 'url'`, `src/url-guard.ts`) fetches public web pages
+  only. On the desktop it fetches any address, because the person typed the link on their own machine; on a runner the
+  fetch comes from the runner's network. The runner resolves `#url` itself and checks every address before it is
+  requested, the first one and each redirect (followed by hand, at most 5). It refuses other schemes, `localhost` and
+  `metadata.google.internal`, the hosts the runner reaches without its egress gateway (the platform, JWKS and
+  OpenTelemetry URLs and every `NO_PROXY` entry), and any typed or resolved address that is not public: loopback,
+  RFC 1918, `100.64.0.0/10`, link-local (the metadata address), multicast, reserved and documentation ranges, the IPv6
+  ones, and IPv4 inside IPv6 (mapped, NAT64, 6to4). A name that does not resolve is left to the proxy when one applies,
+  and refused otherwise. The answer is `{ ok: false, error: "... #url fetches public web pages only (<why>)" }` and
+  `rpc.url_refused` is logged. A name whose DNS answer changes between the check and a direct fetch is not caught here:
+  RUN-09's gateway is the boundary. `chatContext:resolve` and `chatContext:suggest` need the editor role, because only
+  the composer uses them and a viewer cannot send a message.
 
 **The trash** (`src/platform.ts`). The runner's `PlatformServices` add `trashItem`: a deleted custom mode's file
 (`modes:delete`) moves to `${NEXGILE_CONFIG_DIR}/.trash/<yyyy-mm-dd>/` (UTC day), never overwriting (`name (2).ext`),
@@ -398,7 +410,8 @@ One line per event, `<time> <LEVEL> <event> <json>`: `runner.start`, `runner.con
 `unreadable_identity`, `in_use`, `lease_taken_over`, `lease_lost`, `lease_refresh_failed`), `volume.lease_wait` (`holder`,
 `seconds`), `data_key.fetch` (`ok`, `retry`, `failed`, `skipped`, with `keyId` and `attempt`), `credentials.protector`,
 `credentials.reencrypted` (`from`, `to`), `credentials.locked` (`reason`), `secrets.fetch`, `secrets.name_skipped` and
-`secrets.env_too_large`. No key, token or secret value is in any line. The engine's own lines are interleaved. RUN-12 turns them into JSON
+`secrets.env_too_large`; `rpc.url_refused` (`reason`: `scheme`, `local_name`, `direct_host`, `private_address`,
+`unresolved`, and `sub`, never the link) is logged for each refused `#url`. No key, token or secret value is in any line. The engine's own lines are interleaved. RUN-12 turns them into JSON
 lines and metrics.
 
 ## Tests

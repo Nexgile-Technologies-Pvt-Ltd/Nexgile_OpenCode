@@ -184,7 +184,11 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
     { channel: 'git:getBranch', args: fx => [fx.repo] },
     { channel: 'git:createWorktree', args: fx => [fx.wsId, { gitDir: `${fx.repo}/.git`, branch: 'smoke-worktree' }, []] },
   ],
-  chatContext: [{ channel: 'chatContext:status', args: fx => [{ provider: 'folder', workingDirectory: fx.root }] }],
+  chatContext: [
+    { channel: 'chatContext:status', args: fx => [{ provider: 'folder', workingDirectory: fx.root }] },
+    // An editor's (the composer's) call: it changes nothing, but needs the editor role
+    { channel: 'chatContext:resolve', args: fx => [{ sessionId: fx.sessionId, provider: 'folder', argument: fx.root }] },
+  ],
   workbench: [
     { channel: 'workbench:listFiles', args: fx => [fx.root] },
     { channel: 'workbench:writeTextFile', args: fx => [`${fx.root}/notes.md`, 'Smoke notes\n'] },
