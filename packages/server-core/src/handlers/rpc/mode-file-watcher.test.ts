@@ -8,6 +8,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { stopWatchingModeFiles, watchModeFiles } from './mode-file-watcher'
 
+/**
+ * fs.watch in Bun before 1.3.14 drops events that arrive close together, so the `.roomodes` write
+ * after a burst is never seen there (docs/ci.md). The app watches in Electron's Node.
+ */
+const BUN_DROPS_WATCH_EVENTS = Bun.semver.order(Bun.version, '1.3.14') < 0
+if (BUN_DROPS_WATCH_EVENTS) {
+  console.warn(`mode-file-watcher.test.ts: skipping "notifies on agent files, …": fs.watch in Bun ${Bun.version} drops events that arrive close together (fixed in 1.3.14)`)
+}
+
 afterEach(() => stopWatchingModeFiles())
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
@@ -18,7 +27,7 @@ async function waitFor(check: () => boolean, ms = 3000): Promise<void> {
 }
 
 describe('watchModeFiles', () => {
-  it('notifies on agent files, .roomodes, rules folders and custom_modes.yaml, not on other files', async () => {
+  it.skipIf(BUN_DROPS_WATCH_EVENTS)('notifies on agent files, .roomodes, rules folders and custom_modes.yaml, not on other files', async () => {
     const root = mkdtempSync(join(tmpdir(), 'mode-watch-root-'))
     const config = mkdtempSync(join(tmpdir(), 'mode-watch-config-'))
     mkdirSync(join(root, '.nexgile', 'agents'), { recursive: true })

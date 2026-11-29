@@ -96,12 +96,13 @@ describe('egress proxy', () => {
     const seen: string[] = []
     const upstream = await startEgressProxy({ port: 0 }, { isAllowed: (host) => { seen.push(host); return true }, upstream: null })
     const proxy = await startEgressProxy({ port: 0 }, { isAllowed: () => true, upstream: `http://127.0.0.1:${upstream.port}`, noProxy: '' })
-    // The upstream sees the tunnel request (it cannot resolve the made-up name, so it answers 502)
-    const out = await viaProxy(() => net.connect(proxy.port!, '127.0.0.1'), `CONNECT chain-check.invalid:443 HTTP/1.1\r\n\r\n`)
+    // The upstream sees the tunnel request (it cannot resolve the made-up name, so it answers 502).
+    // Each CONNECT carries Host, as HTTP/1.1 clients send it: Bun before 1.4.0 answers 400 without one.
+    const out = await viaProxy(() => net.connect(proxy.port!, '127.0.0.1'), `CONNECT chain-check.invalid:443 HTTP/1.1\r\nHost: chain-check.invalid:443\r\n\r\n`)
     expect(seen).toEqual(['chain-check.invalid'])
     expect(out).toContain('502')
     // Loopback never goes upstream
-    const local = await viaProxy(() => net.connect(proxy.port!, '127.0.0.1'), `CONNECT 127.0.0.2:${webPort} HTTP/1.1\r\n\r\nGET /local HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`)
+    const local = await viaProxy(() => net.connect(proxy.port!, '127.0.0.1'), `CONNECT 127.0.0.2:${webPort} HTTP/1.1\r\nHost: 127.0.0.2:${webPort}\r\n\r\nGET /local HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`)
     expect(local).toContain('hello from /local')
     expect(seen).toEqual(['chain-check.invalid'])
     await proxy.close()

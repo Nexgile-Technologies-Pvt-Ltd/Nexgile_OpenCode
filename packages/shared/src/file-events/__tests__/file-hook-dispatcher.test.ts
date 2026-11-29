@@ -12,6 +12,18 @@ import { approveAllProjectHooks } from '../../hooks/storage.ts';
 beforeAll(() => { addTrustedFolder(tmpdir()); });
 afterAll(() => { removeTrustedFolder(tmpdir()); });
 
+/**
+ * fs.watch in Bun before 1.4.0 drops events in a subfolder just after a recursive watch starts and
+ * events that arrive close together (1.3.14 fixed the second), so these hooks never fire there
+ * (docs/ci.md). The app watches in Electron's Node.
+ */
+const BUN_DROPS_EARLY_WATCH_EVENTS = Bun.semver.order(Bun.version, '1.4.0') < 0;
+const BUN_DROPS_WATCH_EVENTS = Bun.semver.order(Bun.version, '1.3.14') < 0;
+if (BUN_DROPS_EARLY_WATCH_EVENTS) {
+  const skipped = BUN_DROPS_WATCH_EVENTS ? 'all three tests' : '"runs File Create / Save / Delete hooks…"';
+  console.warn(`file-hook-dispatcher.test.ts: skipping ${skipped}: fs.watch in Bun ${Bun.version} drops events that arrive close together or just after a watch starts (fixed in 1.3.14 and 1.4.0)`);
+}
+
 const cleanups: Array<() => void> = [];
 afterEach(() => {
   for (const fn of cleanups.splice(0)) fn();
@@ -45,7 +57,7 @@ async function waitFor(check: () => boolean, ms = 5000): Promise<void> {
 const log = (name: string) => `node -e "require('fs').appendFileSync('${name}', process.env.NEXGILE_HOOK_TRIGGER + ' ' + require('path').relative(process.env.NEXGILE_PROJECT_ROOT, process.env.NEXGILE_FILE_PATH).split(require('path').sep).join('/') + '\\n')"`;
 
 describe('FileHookDispatcher (E7-3, KR-86)', () => {
-  it('runs File Create / Save / Delete hooks whose glob matches, with the file in NEXGILE_FILE_PATH', async () => {
+  it.skipIf(BUN_DROPS_EARLY_WATCH_EVENTS)('runs File Create / Save / Delete hooks whose glob matches, with the file in NEXGILE_FILE_PATH', async () => {
     const { root, workspace } = project({
       'ts-created': { name: 'TS created', trigger: 'fileCreate', matcher: 'src/**/*.ts', action: { type: 'shell', command: log('events.log') } },
       'ts-saved': { name: 'TS saved', trigger: 'fileSave', matcher: ['**/*.ts'], action: { type: 'shell', command: log('events.log') } },
@@ -80,7 +92,7 @@ describe('FileHookDispatcher (E7-3, KR-86)', () => {
     expect(history).toHaveLength(3);
   });
 
-  it('starts an agent session for agent actions, and does not loop while it works on the file', async () => {
+  it.skipIf(BUN_DROPS_WATCH_EVENTS)('starts an agent session for agent actions, and does not loop while it works on the file', async () => {
     const { root, workspace } = project({
       review: { name: 'Review', trigger: 'fileSave', matcher: 'src/*.ts', action: { type: 'agent', prompt: 'Review this change.' } },
     });
@@ -116,7 +128,7 @@ describe('FileHookDispatcher (E7-3, KR-86)', () => {
     await waitFor(() => requests.length === 2);
   });
 
-  it('skips ignored files', async () => {
+  it.skipIf(BUN_DROPS_WATCH_EVENTS)('skips ignored files', async () => {
     const { root, workspace } = project({
       any: { name: 'Any', trigger: 'fileCreate', action: { type: 'shell', command: 'exit 0' } },
     });

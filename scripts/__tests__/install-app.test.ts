@@ -65,7 +65,8 @@ describe.skipIf(!linuxX64)('install-app.sh', () => {
       expect(requests).toEqual(['/releases/latest/latest-linux.yml', `/releases/latest/${APPIMAGE}`])
       expect(readFileSync(join(home, '.nexgile-opencode', 'app', APPIMAGE), 'utf-8')).toContain('0.15.8')
       const launcher = readFileSync(join(home, '.local', 'bin', 'nexgile-code'), 'utf-8')
-      expect(launcher).toContain(`.nexgile/app/${APPIMAGE}`)
+      // The app folder moved with the config folder to ~/.nexgile-opencode (6533d119)
+      expect(launcher).toContain(`.nexgile-opencode/app/${APPIMAGE}`)
       expect(launcher).toContain('https://code.nexgile.com/install-app.sh')
     } finally {
       rmSync(home, { recursive: true, force: true })

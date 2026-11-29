@@ -977,8 +977,10 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   const body = (
     <div
       ref={bodyRef}
-      // In the side panel the artifact keeps the same 8px from the header as from the panel's edges
-      className={cn('relative min-h-0 flex-1', fullscreen ? 'p-0' : inPanel ? 'p-2' : 'p-3')}
+      // In the side panel the artifact keeps the same 8px from the header as from the panel's edges.
+      // min-w-0: in the preview's row (beside All comments) it would otherwise grow to its content's
+      // width, so a design's canvas, as wide as its frames side by side, ran out of the viewer.
+      className={cn('relative min-h-0 min-w-0 flex-1', fullscreen ? 'p-0' : inPanel ? 'p-2' : 'p-3')}
       data-artifact-theme={artifactTheme}
     >
       {tabContent ? (

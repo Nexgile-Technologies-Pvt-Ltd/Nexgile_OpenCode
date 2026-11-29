@@ -11,6 +11,19 @@ import { buildOfficeManifest, OFFICE_ADDIN_IDS } from '../manifest'
 import { OfficeBridge, readableToolName, stripOfficeContext, type OfficeSessionHost } from '../bridge'
 import { installOfficeAddins, trustCertificateCommand, trustOfficeCertificate, writeOfficeManifests } from '../install'
 
+/**
+ * Bun 1.3.10 (CI's pin) refuses the bridge's certificate for 127.0.0.1 and localhost although it
+ * names both (ERR_TLS_CERT_ALTNAME_INVALID; curl, Node and Bun 1.3.11 accept it), so no HTTPS
+ * request from these tests reaches the bridge there (docs/ci.md). The bug is in Bun's HTTPS
+ * client; in real use the bridge's client is Office.
+ */
+const BUN_REFUSES_LOCAL_CERT = Bun.semver.order(Bun.version, '1.3.11') < 0
+if (BUN_REFUSES_LOCAL_CERT) {
+  console.warn(`office.test.ts: skipping the bridge tests that call it over HTTPS: Bun ${Bun.version} refuses a certificate for 127.0.0.1 and localhost that names both (fixed in 1.3.11)`)
+}
+/** A test that calls the bridge over HTTPS. */
+const overHttps = it.skipIf(BUN_REFUSES_LOCAL_CERT)
+
 let dir: string
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'office-test-')) })
 afterEach(() => { rmSync(dir, { recursive: true, force: true }) })
@@ -42,7 +55,9 @@ describe('x509', () => {
     expect(caCert.verify(ca.publicKey)).toBe(true)
     expect(leafCert.ca).toBe(false)
     expect(leafCert.verify(ca.publicKey)).toBe(true)
-    expect(leafCert.checkIssued(caCert)).toBe(true)
+    // Node answers true or false; Bun before 1.4.0 answers the issuer or undefined (docs/ci.md)
+    expect(leafCert.checkIssued(caCert)).toBeTruthy()
+    expect(caCert.checkIssued(leafCert)).toBeFalsy()
     expect(leafCert.checkHost('localhost')).toBe('localhost')
     expect(leafCert.checkIP('127.0.0.1')).toBe('127.0.0.1')
     expect(leafCert.checkIP('::1')).toBe('::1')
@@ -239,7 +254,7 @@ describe('office bridge', () => {
 
   afterEach(async () => { await bridge.stop() })
 
-  it('serves the task pane, icons and manifests over trusted HTTPS', async () => {
+  overHttps('serves the task pane, icons and manifests over trusted HTTPS', async () => {
     const page = await call('GET', '/taskpane.html')
     expect(page.status).toBe(200)
     expect(page.body).toContain('<title>Nexgile</title>')
@@ -249,14 +264,14 @@ describe('office bridge', () => {
     expect((await call('GET', '/taskpane.ts')).status).toBe(404)
   })
 
-  it('refuses other Host names and cross-site origins', async () => {
+  overHttps('refuses other Host names and cross-site origins', async () => {
     expect((await call('GET', '/api/status', undefined, { headers: { Host: `evil.example:${port}` } })).status).toBe(421)
     expect((await call('POST', '/api/pair', { code: '1' }, { headers: { Origin: 'https://evil.example' } })).status).toBe(403)
     const status = await call('GET', '/api/status', undefined, { headers: { Origin: `https://localhost:${port}` } })
     expect(status.body).toEqual({ app: 'Nexgile Code', version: '0.15.8', paired: false })
   })
 
-  it('pairs with the one-time code and stores only a hash of the token', async () => {
+  overHttps('pairs with the one-time code and stores only a hash of the token', async () => {
     expect((await call('POST', '/api/pair', { code: '000000x' })).status).toBe(403)
     const code = bridge.getPairingCode().code
     const paired = await call('POST', '/api/pair', { code: ` ${code.slice(0, 3)} ${code.slice(3)} `, host: 'excel' })
@@ -273,19 +288,19 @@ describe('office bridge', () => {
     expect(again.pairedClientCount).toBe(1)
   })
 
-  it('limits wrong pairing codes', async () => {
+  overHttps('limits wrong pairing codes', async () => {
     for (let i = 0; i < 5; i++) expect((await call('POST', '/api/pair', { code: 'nope' })).status).toBe(403)
     const code = bridge.getPairingCode().code
     expect((await call('POST', '/api/pair', { code })).status).toBe(429)
   })
 
-  it('requires a token for the document API', async () => {
+  overHttps('requires a token for the document API', async () => {
     expect((await call('POST', '/api/hello', { documentId: 'abcdefgh', host: 'excel' })).status).toBe(401)
     expect((await call('POST', '/api/hello', { documentId: 'abcdefgh', host: 'excel' }, { token: 'made-up' })).status).toBe(401)
     expect((await call('POST', '/api/hello', {}, { token: await pairAndHello('excel', 'doc-excel-1', 'Budget.xlsx') })).status).toBe(400)
   })
 
-  it('shares each document context with the agent and the other documents', async () => {
+  overHttps('shares each document context with the agent and the other documents', async () => {
     const excel = await pairAndHello('excel', 'doc-excel-1', 'Budget.xlsx')
     const ppt = await pairAndHello('powerpoint', 'doc-ppt-1', 'Review.pptx')
     const context = { app: 'excel', selection: { address: 'Sheet1!A1:B2', values: [['Region', 'Revenue'], ['North', 120]] } }
@@ -307,7 +322,7 @@ describe('office bridge', () => {
     expect((await call('POST', '/api/context', { documentId: 'doc-ppt-1', context: 'x'.repeat(300_000) }, { token: ppt })).status).toBe(413)
   })
 
-  it('runs agent actions through the long poll and returns the add-in result', async () => {
+  overHttps('runs agent actions through the long poll and returns the add-in result', async () => {
     const token = await pairAndHello('excel', 'doc-excel-1', 'Budget.xlsx')
     const poll = call('GET', '/api/actions?documentId=doc-excel-1&wait=5000', undefined, { token })
     await Bun.sleep(50)
@@ -327,13 +342,13 @@ describe('office bridge', () => {
     expect((await failing)?.message).toBe('A sheet named Data already exists')
   })
 
-  it('explains which document is missing', async () => {
+  overHttps('explains which document is missing', async () => {
     await expect(bridge.runAction({ host: 'powerpoint', action: 'read_slides', params: {} })).rejects.toThrow('No PowerPoint document is connected')
     await pairAndHello('excel', 'doc-excel-1', 'Budget.xlsx')
     await expect(bridge.runAction({ host: 'powerpoint', documentId: 'doc-excel-1', action: 'read_slides', params: {} })).rejects.toThrow('open in Excel, not PowerPoint')
   })
 
-  it('reads the .pptx for insert_pptx so the add-in gets the bytes', async () => {
+  overHttps('reads the .pptx for insert_pptx so the add-in gets the bytes', async () => {
     const token = await pairAndHello('powerpoint', 'doc-ppt-1', 'Review.pptx')
     const file = join(dir, 'deck.pptx')
     writeFileSync(file, Buffer.from('PK fake deck'))
@@ -346,7 +361,7 @@ describe('office bridge', () => {
     await pending
   })
 
-  it('starts a chat for the document with its context, and shows the conversation', async () => {
+  overHttps('starts a chat for the document with its context, and shows the conversation', async () => {
     const token = await pairAndHello('excel', 'doc-excel-1', 'Budget.xlsx')
     await pairAndHello('powerpoint', 'doc-ppt-1', 'Review.pptx')
     await call('POST', '/api/context', { documentId: 'doc-excel-1', selection: 'Sheet1!A1:B2', context: { values: [[1, 2]] } }, { token })
@@ -375,7 +390,7 @@ describe('office bridge', () => {
     expect(readableToolName(undefined)).toBe('Tool')
   })
 
-  it('disconnecting a document signs its add-in out', async () => {
+  overHttps('disconnecting a document signs its add-in out', async () => {
     const token = await pairAndHello('excel', 'doc-excel-1', 'Budget.xlsx')
     const waiting = call('GET', '/api/actions?documentId=doc-excel-1&wait=5000', undefined, { token })
     await Bun.sleep(30)

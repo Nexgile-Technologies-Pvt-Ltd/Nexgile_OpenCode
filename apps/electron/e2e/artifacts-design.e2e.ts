@@ -326,6 +326,10 @@ test('design artifacts: three frames side by side, design rules, PNG per frame, 
     await sendPrompt(window, 'Design three Instagram posts announcing our launch')
     await expect.poll(() => toolResults().find(t => t.includes('"action": "created"')) ?? '', { timeout: 90_000 }).toContain('"type": "design"')
     designId = JSON.parse(toolResults().find(t => t.includes('"action": "created"'))!).id
+    // With the design open beside the chat, the Session details panel (open by default, 6aa5a55) is
+    // drawn on top of the conversation, Send included; this test is about the design, so close it
+    await window.getByRole('button', { name: 'Session details', exact: true }).click()
+    await expect(window.locator('[data-session-details]')).toHaveCount(0)
     const ws = await window.evaluate(async () => (await (globalThis as unknown as { electronAPI: ElectronAPI }).electronAPI.getWorkspaces())[0]!.id)
 
     // "Make the second frame's headline bigger": a frame edit, so v2 changes only post-2

@@ -18,6 +18,8 @@ const actualSharedAgentBackendModule = await import('../../../../../packages/sha
 // Spread the real config barrel under the stubs below, so a new export used by
 // server-core (e.g. defaultMidStreamBehavior) doesn't break module linking here.
 const actualSharedConfigModule = await import('../../../../../packages/shared/src/config/index.ts')
+// The same for the workspaces barrel (server-core's artifacts/service.ts imports getWorkspaceSessionsPath)
+const actualSharedWorkspacesModule = await import('../../../../../packages/shared/src/workspaces/index.ts')
 
 mock.module('electron', () => ({
   app: {
@@ -114,6 +116,7 @@ mock.module('@nexgile/shared/config', () => ({
 }))
 
 mock.module('@nexgile/shared/workspaces', () => ({
+  ...actualSharedWorkspacesModule,
   loadWorkspaceConfig: () => ({
     defaults: {
       permissionMode: 'ask',

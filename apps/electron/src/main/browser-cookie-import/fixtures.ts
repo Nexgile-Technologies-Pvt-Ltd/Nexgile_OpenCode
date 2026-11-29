@@ -7,7 +7,7 @@
 import { mkdirSync, writeFileSync } from 'fs'
 import { join, dirname } from 'path'
 import { createHash } from 'crypto'
-import { DatabaseSync } from 'node:sqlite'
+import { openSqliteDatabase } from './sqlite'
 import { chromiumUserDataDir, firefoxRootDirs, type CookieSourceEnv } from './sources'
 import { deriveCbcKey, encryptCbc, encryptGcm } from './chromium-crypto'
 
@@ -71,7 +71,7 @@ export function writeChromiumProfile(options: ChromiumFixtureOptions): string {
   }
   writeFileSync(join(userDataDir, 'Local State'), JSON.stringify(localState))
 
-  const db = new DatabaseSync(dbPath)
+  const db = openSqliteDatabase(dbPath)
   db.exec(`CREATE TABLE meta(key LONGVARCHAR NOT NULL UNIQUE PRIMARY KEY, value LONGVARCHAR);
     INSERT INTO meta VALUES('version', '${options.hostDigest ? 24 : 21}');
     CREATE TABLE cookies(creation_utc INTEGER NOT NULL, host_key TEXT NOT NULL, top_frame_site_key TEXT NOT NULL,
@@ -135,7 +135,7 @@ export function writeFirefoxProfiles(options: FirefoxFixtureOptions): string {
 
     const profileDir = join(root, ...profile.path.split('/'))
     mkdirSync(profileDir, { recursive: true })
-    const db = new DatabaseSync(join(profileDir, 'cookies.sqlite'))
+    const db = openSqliteDatabase(join(profileDir, 'cookies.sqlite'))
     db.exec(`PRAGMA journal_mode=WAL;
       CREATE TABLE moz_cookies (id INTEGER PRIMARY KEY, originAttributes TEXT NOT NULL DEFAULT '', name TEXT, value TEXT,
         host TEXT, path TEXT, expiry INTEGER, lastAccessed INTEGER, creationTime INTEGER, isSecure INTEGER, isHttpOnly INTEGER,

@@ -382,9 +382,12 @@ describe("lintRenders", () => {
 			},
 		)
 
-		// The app kinds (ART-73) come only with an app's events: see "app artifacts" below
+		// The app kinds (ART-73) come only with an app's events: see "app artifacts" below.
+		// `formula` is never a render's: server-core's sheetFormulaFinding reads it from a sheet's content
 		const appKinds = ["runtime", "click", "react"]
-		expect([...new Set(findings.map(({ kind }) => kind))]).toEqual(RENDER_FINDING_KINDS.filter((kind) => kind !== "empty" && !appKinds.includes(kind)))
+		expect([...new Set(findings.map(({ kind }) => kind))]).toEqual(
+			RENDER_FINDING_KINDS.filter((kind) => kind !== "empty" && kind !== "formula" && !appKinds.includes(kind)),
+		)
 	})
 
 	it("names a kit file the kit does not have once, and not again as a blocked load", () => {

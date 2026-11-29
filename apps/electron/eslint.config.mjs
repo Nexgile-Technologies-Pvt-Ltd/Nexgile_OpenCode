@@ -129,6 +129,8 @@ export default [
           'shadow-elev-1',
           'shadow-elev-2',
           'shadow-elev-3',
+          // The composer's lift (packages/ui/src/styles/tokens.css --shadow-lift-1, a design token)
+          'shadow-lift-1',
           'shadow-minimal',
           'shadow-tinted',
           'shadow-thin',

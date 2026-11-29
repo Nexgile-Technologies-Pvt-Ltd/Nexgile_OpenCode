@@ -235,10 +235,13 @@ describe('ProjectCoordinator', () => {
       { sessions: sessions.api, settings: () => settings, changed: () => {}, isFolderTrusted: () => false },
       (_ws, slug) => loadProject(root, slug) ?? loadProjectById(root, slug)!,
     )
-    const withFolder = createProject(root, { name: 'Gym', workingDirectory: folder })
+    // Start policy "start", as newProject sets it: the default (Propose first) refuses start_thread
+    const startNow = (name: string) =>
+      updateProject(root, createProject(root, { name, workingDirectory: folder }).slug, { threadSettings: { startPolicy: 'start' } })
+    const withFolder = startNow('Gym')
     await run(untrusted, withFolder)
     // A trusted folder: only a place holds it
-    const trusted = createProject(root, { name: 'Club', workingDirectory: folder })
+    const trusted = startNow('Club')
     await run(coordinator, trusted)
 
     expect(results.map(r => r.state)).toEqual(['queued', 'queued', 'queued', 'queued'])

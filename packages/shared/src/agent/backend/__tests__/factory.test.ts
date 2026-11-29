@@ -32,6 +32,10 @@ import type { SessionConfig as Session } from '../../../sessions/storage.ts';
 import { ClaudeAgent } from '../../claude-agent.ts';
 import { PiAgent } from '../../pi-agent.ts';
 import { isValidProviderAuthCombination } from '../../../config/llm-connections.ts';
+import { ensureConfigDir } from '../../../config/storage.ts';
+
+// ClaudeAgent reads config-defaults.json, which the test run's throwaway config folder needs first
+ensureConfigDir();
 
 // Test helpers
 function createTestWorkspace(): Workspace {

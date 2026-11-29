@@ -10,8 +10,9 @@
 import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { basename, join } from 'path'
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
 import type { ChromiumCookieDecryptor } from './chromium-crypto'
+import { loadSqlite } from './sqlite'
 
 export type ImportedSameSite = 'unspecified' | 'no_restriction' | 'lax' | 'strict'
 
@@ -86,6 +87,8 @@ export function normalizeSites(input: string[] | undefined): string[] {
 
 /** Copies the database (and journal files) somewhere the browser is not using, and opens the copy. */
 function openCopy(dbPath: string): { db: DatabaseSync; cleanup: () => void } {
+  // Loaded here, not at import (sqlite.ts); a runtime without it is not a locked database
+  const sqlite = loadSqlite()
   const dir = mkdtempSync(join(tmpdir(), 'nexgile-cookie-import-'))
   const cleanup = () => rmSync(dir, { recursive: true, force: true })
   const copy = join(dir, basename(dbPath))
@@ -106,7 +109,7 @@ function openCopy(dbPath: string): { db: DatabaseSync; cleanup: () => void } {
   }
   try {
     // Not read-only: SQLite replays a copied WAL into the database when it opens
-    return { db: new DatabaseSync(copy), cleanup }
+    return { db: new sqlite.DatabaseSync(copy), cleanup }
   } catch (error) {
     cleanup()
     throw new CookieDatabaseLockedError(dbPath, error)

@@ -70,7 +70,6 @@ export const CanvasFrameImage = React.memo(function CanvasFrameImage({ canvas, i
   const src = React.useMemo(
     () => svgDataUrl(renderFrameSvg(frame, renderOptions(canvas, images, t('canvas.imageMissing')))),
     // `fonts` changes once the canvas's kit fonts are read, so the frame is drawn again with them
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [canvas, frame, images, t, fonts],
   )
   return (

@@ -102,7 +102,7 @@ test('KR-36: accept and reject agent edits per hunk, per file and for the whole 
     await expect(captions).toBeHidden()
     await expect.poll(() => closePreview.evaluate(button => {
       const rect = button.getBoundingClientRect()
-      return Math.abs(window.innerWidth - rect.right - 12)
+      return Math.abs(globalThis.innerWidth - rect.right - 12)
     }), { message: 'Close keeps the 12px right gutter at ' + zoom * 100 + '% zoom' }).toBeLessThan(1)
     // Each button must receive the click at its own center, including after the header wraps.
     for (const control of [closePreview, window.getByRole('button', { name: 'Accept all changes', exact: true }),

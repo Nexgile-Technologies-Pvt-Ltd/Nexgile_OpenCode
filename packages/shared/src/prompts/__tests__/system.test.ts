@@ -53,7 +53,9 @@ describe('system prompt guidance', () => {
     // into the working folder instead of making a code artifact)
     // ~110 more for the artifacts rule on several at once (11 asked in one message were all written
     // before the first create_artifact call, so nothing was saved for minutes)
-    expect(prompt.length).toBeLessThan(25_260)
+    // ~360 more for the config folder's new name, ~/.nexgile-opencode (6533d119: 8 characters in each of
+    // its 45 paths, most in the docs table); ~95 more for Plan asking for other commands (75a5eb07)
+    expect(prompt.length).toBeLessThan(25_720)
   })
 
   it('includes the inline visuals section in both backends (ART-48)', () => {
@@ -460,7 +462,9 @@ describe('coding agent profile', () => {
     // ~565 more for ## Environment at its longest (see the default prompt's budget)
     // ~280 more for Plan mode's shell-command rule; up to ~100 more for the Windows product name and bash, ~200 for
     // single-quoting PowerShell run from Git Bash (see the default prompt's budget); ~150 more for the code-file row (same)
-    expect(coding().length).toBeLessThan(15_660) // ~110 more: the artifacts rule on several at once (see the default prompt's budget)
+    // ~110 more: the artifacts rule on several at once; ~105 more for ~/.nexgile-opencode (13 paths) and
+    // ~40 for Plan asking for other commands (see the default prompt's budget)
+    expect(coding().length).toBeLessThan(15_800)
   })
 
   it('keeps the coding essentials', () => {

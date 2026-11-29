@@ -8,6 +8,10 @@ import { join } from 'node:path'
 import { COORDINATOR_APP_RULE, WHEN_TABLE, artifactsSectionAutoCreates, getArtifactsPromptSection, type ArtifactsPolicy } from '../artifacts-section.ts'
 import { COORDINATOR_PROMPT } from '../../modes/prompts/coordinator-prompt.ts'
 import { getSystemPrompt } from '../system.ts'
+import { ensureConfigDir } from '../../config/storage.ts'
+
+// The prompt reads config-defaults.json, which the test run's throwaway config folder needs first
+ensureConfigDir()
 
 const POLICIES: ArtifactsPolicy[] = ['auto', 'on_request', 'off']
 const PLACES: ArtifactPlace[] = ['chat', 'project-chat', 'thread', 'scheduled', 'automation']

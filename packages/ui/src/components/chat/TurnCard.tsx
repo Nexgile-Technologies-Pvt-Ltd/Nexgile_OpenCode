@@ -1491,7 +1491,7 @@ export function ResponseCard({
   const saveAnswer = saveTarget ? () => saver!.saveAnswer(saveTarget) : undefined
   const saveBlock = React.useMemo(
     () => (saver && saveTarget ? (request: SaveBlockRequest) => saver.saveBlock(saveTarget, request) : null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // The target's fields, not the object, which is new on every render
     [saver, saveTarget?.sessionId, saveTarget?.messageId, saveTarget?.text],
   )
 

@@ -10,6 +10,18 @@ import { ChromeExtensionServer, CHROME_EXTENSION_ORIGIN, CHROME_EXTENSION_PATH, 
 import { ChromeBrowserController, normalizeNavigationUrl } from '../chrome-browser'
 import { compileBrowserSitePolicy } from '@nexgile/shared/config/browser-site-policy'
 
+/**
+ * Bun before 1.4.4 never delivers what a node:http server writes to an upgraded socket, so `ws`
+ * cannot answer a WebSocket handshake and no fake extension connects (docs/ci.md). The app runs
+ * this server in Electron's Node, which does not have that bug.
+ */
+const BUN_DROPS_UPGRADE_WRITES = Bun.semver.order(Bun.version, '1.4.4') < 0
+if (BUN_DROPS_UPGRADE_WRITES) {
+  console.warn(`chrome-extension.test.ts: skipping the tests that connect a fake extension: Bun ${Bun.version} never sends what a node:http server writes to an upgraded socket (fixed in 1.4.4)`)
+}
+/** A test that connects a fake extension. */
+const connected = it.skipIf(BUN_DROPS_UPGRADE_WRITES)
+
 const servers: ChromeExtensionServer[] = []
 const sockets: WebSocket[] = []
 
@@ -65,7 +77,7 @@ async function fakeExtension(port: number, token: string, handlers: Record<strin
 }
 
 describe('pairing', () => {
-  it('accepts the extension with the right code and reports the connection', async () => {
+  connected('accepts the extension with the right code and reports the connection', async () => {
     const { server, port, token } = await startServer()
     expect(server.status()).toMatchObject({ listening: true, connected: false, connectionCode: formatConnectionCode(port, token) })
     const ext = await fakeExtension(port, token)
@@ -73,21 +85,22 @@ describe('pairing', () => {
     expect(server.status()).toMatchObject({ connected: true, userAgent: 'FakeChrome/1.0' })
   })
 
-  it('refuses a wrong code', async () => {
+  connected('refuses a wrong code', async () => {
     const { server, port } = await startServer()
     const ext = await fakeExtension(port, 'wrong-token-wrong-token')
     expect(await ext.closed).toBe(4401)
     expect(server.isConnected).toBe(false)
   })
 
-  it('refuses web pages and other extensions (origin check)', async () => {
+  // Skipped with the others: where no extension can connect it would pass without checking the origin
+  connected('refuses web pages and other extensions (origin check)', async () => {
     const { server, port, token } = await startServer()
     const ext = await fakeExtension(port, token, {}, 'https://evil.example')
     expect(await ext.welcomed).toBe(false)
     expect(server.isConnected).toBe(false)
   })
 
-  it('drops the paired Chrome when the code changes', async () => {
+  connected('drops the paired Chrome when the code changes', async () => {
     const { server, port, token } = await startServer()
     const ext = await fakeExtension(port, token)
     await ext.welcomed
@@ -98,7 +111,7 @@ describe('pairing', () => {
 })
 
 describe('requests', () => {
-  it('sends requests and returns answers and errors', async () => {
+  connected('sends requests and returns answers and errors', async () => {
     const { server, port, token } = await startServer()
     const ext = await fakeExtension(port, token, { ping: () => 'pong', boom: () => { throw new Error('nope') } })
     await ext.welcomed
@@ -114,7 +127,7 @@ describe('requests', () => {
 })
 
 describe('browser commands in Chrome', () => {
-  it('opens its own tab, navigates, reads the page and follows tab events', async () => {
+  connected('opens its own tab, navigates, reads the page and follows tab events', async () => {
     const { server, port, token } = await startServer()
     let url = 'about:blank'
     const ext = await fakeExtension(port, token, {
@@ -194,32 +207,32 @@ describe('browser commands in Chrome', () => {
       return { ext, state, fns: controller.paneFnsFor('s'), navigations }
     }
 
-    it('refuses a blocked site before opening it, with the built-in browser\'s wording', async () => {
+    connected('refuses a blocked site before opening it, with the built-in browser\'s wording', async () => {
       const { ext, fns, navigations } = await setup({ blockList: ['blocked.test'] })
       await expect(fns.navigate('https://www.blocked.test/page')).rejects.toThrow('Navigation to https://www.blocked.test/page was refused: www.blocked.test is blocked by the browser\'s site block-list (entry "blocked.test")')
       expect(navigations()).toEqual([])
     })
 
-    it('refuses a site that is not on the allow-list, and opens one that is', async () => {
+    connected('refuses a site that is not on the allow-list, and opens one that is', async () => {
       const { fns, navigations } = await setup({ allowList: ['ok.test'] })
       await expect(fns.navigate('other.test')).rejects.toThrow('other.test is not on the browser\'s site allow-list')
       expect((await fns.navigate('docs.ok.test/a')).url).toBe('https://docs.ok.test/a')
       expect(navigations()).toEqual(['https://docs.ok.test/a'])
     })
 
-    it('the block-list wins over the allow-list', async () => {
+    connected('the block-list wins over the allow-list', async () => {
       const { fns } = await setup({ allowList: ['ok.test'], blockList: ['bad.ok.test'] })
       await expect(fns.navigate('https://bad.ok.test')).rejects.toThrow('blocked')
     })
 
-    it('leaves a page a redirect landed on when it is refused', async () => {
+    connected('leaves a page a redirect landed on when it is refused', async () => {
       const { fns, state, navigations } = await setup({ blockList: ['blocked.test'] }, { 'https://ok.test/go': 'https://blocked.test/landing' })
       await expect(fns.navigate('https://ok.test/go')).rejects.toThrow('Navigation to https://blocked.test/landing was refused')
       expect(navigations()).toEqual(['https://ok.test/go', 'about:blank'])
       expect(state.url).toBe('about:blank')
     })
 
-    it('checks history navigation too', async () => {
+    connected('checks history navigation too', async () => {
       const { fns, navigations } = await setup({ blockList: ['blocked.test'] })
       await fns.navigate('https://ok.test')
       const error = await fns.goBack().then(() => null, (e: Error) => e)
@@ -227,7 +240,7 @@ describe('browser commands in Chrome', () => {
       expect(navigations().at(-1)).toBe('about:blank')
     })
 
-    it('leaves a refused page the tab reached on its own (a form, a script)', async () => {
+    connected('leaves a refused page the tab reached on its own (a form, a script)', async () => {
       const { ext, fns, navigations } = await setup({ blockList: ['blocked.test'] })
       await fns.navigate('https://ok.test')
       ext.emit('tabs.updated', { tabId: 9, url: 'https://blocked.test/form-target', status: 'loading' })
@@ -235,7 +248,7 @@ describe('browser commands in Chrome', () => {
       expect(navigations().at(-1)).toBe('about:blank')
     })
 
-    it('does not check the app\'s own and non-web pages, nor anything without a policy', async () => {
+    connected('does not check the app\'s own and non-web pages, nor anything without a policy', async () => {
       const blocked = await setup({ allowList: ['ok.test'] })
       expect((await blocked.fns.navigate('about:blank')).url).toBe('about:blank')
       const open = await setup({})

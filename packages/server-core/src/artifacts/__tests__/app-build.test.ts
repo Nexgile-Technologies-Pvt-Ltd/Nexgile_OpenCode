@@ -271,7 +271,9 @@ describe('what the built page keeps for the render check (ART-73)', () => {
     const page = built(await buildAppArtifact(`export default function App(): JSX.Element {\n  throw new Error('The data is missing')\n}\n`))
     const drawn = await drawInFrame(page.html, `JSON.stringify(window.__nexgileAppErrors)`)
     expect(JSON.parse(drawn.result as string)).toEqual([{ message: 'The data is missing', phase: 'render' }])
-    expect(drawn.posted).toEqual([{ type: APP_ERROR_MESSAGE_TYPE, message: 'The data is missing' }])
+    // The page also says hello to the viewer's part picker first (nexgile-page-pick/v1): only the error posts count here
+    const errors = drawn.posted.filter(message => (message as { type?: unknown } | null)?.type === APP_ERROR_MESSAGE_TYPE)
+    expect(errors).toEqual([{ type: APP_ERROR_MESSAGE_TYPE, message: 'The data is missing' }])
   }, 30_000)
 
   it('keeps an error thrown in a click handler as uncaught', async () => {

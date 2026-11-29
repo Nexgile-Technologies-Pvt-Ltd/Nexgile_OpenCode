@@ -157,6 +157,10 @@ function createInput(overrides?: Partial<PreToolUseInput>): PreToolUseInput {
   };
 }
 
+/** Where nobody can answer a prompt (an automation, a task run, a hidden session), Plan refuses a
+ * call it does not run by itself; where someone can, it asks instead (plan-asks.test.ts). */
+const NOBODY_CAN_ANSWER = { canAsk: () => false };
+
 // ============================================================
 // Tests
 // ============================================================
@@ -196,12 +200,14 @@ describe('runPreToolUseChecks', () => {
         toolName: 'Bash',
         input: { command: 'rm -rf /' },
         permissionMode: 'safe',
+        ...NOBODY_CAN_ANSWER,
       }));
 
       expect(result.type).toBe('block');
       if (result.type === 'block') {
         expect(result.reason).toContain('Bash is not allowed in Explore mode');
-        expect(result.reason).toContain('Effective mode: Explore');
+        // `safe`'s name in the app is Plan (PERMISSION_MODE_CONFIG.safe.displayName)
+        expect(result.reason).toContain('Effective mode: Plan');
         expect(result.reason).toContain('Last mode change: user at 2026-02-28T18:00:00.000Z (modeVersion=7)');
       }
     });
@@ -272,6 +278,7 @@ describe('runPreToolUseChecks', () => {
         toolName: 'mcp__session__dev_server',
         input: { action: 'start', command: 'npm run dev' },
         permissionMode: 'safe',
+        ...NOBODY_CAN_ANSWER,
       }));
       expect(result.type).toBe('block');
       expect(mockShouldAllowToolInMode).toHaveBeenCalledWith('Bash', expect.objectContaining({ command: 'npm run dev' }), 'safe', expect.any(Object));
@@ -329,6 +336,7 @@ describe('runPreToolUseChecks', () => {
         toolName: 'mcp__session__run_journeys',
         input: { files: ['e2e/sign-in.spec.ts'], environments: ['staging'] },
         permissionMode: 'safe',
+        ...NOBODY_CAN_ANSWER,
       }));
       expect(result.type).toBe('block');
     });
@@ -507,12 +515,13 @@ describe('runPreToolUseChecks', () => {
 
       const result = runPreToolUseChecks(createInput({
         toolName: 'Bash',
-        input: { command: 'cat ~/.nexgile/docs/browser-tools.md' },
+        // The app's docs folder (~/.nexgile-opencode since 6533d119), which every mode may read
+        input: { command: 'cat ~/.nexgile-opencode/docs/browser-tools.md' },
         prerequisiteManager: createMockPrerequisiteManager({ checkBashPrerequisites, checkPrerequisites }),
       }));
 
       expect(result.type).toBe('allow');
-      expect(checkBashPrerequisites).toHaveBeenCalledWith('cat ~/.nexgile/docs/browser-tools.md');
+      expect(checkBashPrerequisites).toHaveBeenCalledWith('cat ~/.nexgile-opencode/docs/browser-tools.md');
       expect(checkPrerequisites).not.toHaveBeenCalled();
     });
 
@@ -1058,12 +1067,13 @@ describe('runPreToolUseChecks', () => {
         activeSourceSlugs: [],
         allSourceSlugs: ['linear'],
         permissionMode: 'safe',
+        ...NOBODY_CAN_ANSWER,
       }));
 
       expect(result.type).toBe('block');
       if (result.type === 'block') {
         expect(result.reason).toContain('Not allowed');
-        expect(result.reason).toContain('Effective mode: Explore');
+        expect(result.reason).toContain('Effective mode: Plan');
       }
     });
 

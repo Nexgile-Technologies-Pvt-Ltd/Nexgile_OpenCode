@@ -75,7 +75,6 @@ export function DesignArtifactRenderer({ content, images: givenImages, height = 
   React.useEffect(() => {
     const id = requestAnimationFrame(() => fit())
     return () => cancelAnimationFrame(id)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitKey])
 
   // Filling the viewer: fit again when the pane is resized (the side panel's edge, the window).

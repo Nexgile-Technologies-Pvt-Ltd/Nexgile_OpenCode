@@ -53,7 +53,7 @@ import {
   writeFileSync,
 } from 'fs';
 import { homedir } from 'os';
-import { basename, extname, join } from 'path';
+import { basename, extname, join, win32 } from 'path';
 import { DEFAULT_CONFIG_DIR_NAME, PREVIOUS_CONFIG_DIR_NAME, resolveConfigDir } from './paths.ts';
 
 export { PREVIOUS_CONFIG_DIR_NAME };
@@ -132,6 +132,15 @@ function migrationSources(home: string): MigrationSource[] {
 
 const MIGRATION_MARKERS = [PREVIOUS_MIGRATION_MARKER_FILE, LEGACY_MIGRATION_MARKER_FILE];
 
+/**
+ * The folder's own name, whichever separators its path uses: a Windows path
+ * (`C:\Users\alice\.craft-agent`) read on Linux or macOS, where `basename`
+ * does not split at a backslash, still gives `.craft-agent`.
+ */
+function dirName(dir: string): string {
+  return dir.includes('\\') ? win32.basename(dir) : basename(dir);
+}
+
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -146,7 +155,7 @@ function escapeRegExp(value: string): string {
  * dev instance) or `~/.nexgile-code` is left alone.
  */
 export function rewriteLegacyConfigPaths(text: string, legacyDir: string, targetDir: string): string {
-  const legacyName = basename(legacyDir);
+  const legacyName = dirName(legacyDir);
   if (!text.includes(legacyName)) return text;
 
   const boundary = '(?![A-Za-z0-9_-])';
@@ -165,7 +174,7 @@ export function rewriteLegacyConfigPaths(text: string, legacyDir: string, target
     result = result.replace(new RegExp(escapeRegExp(from) + boundary, 'g'), () => to);
   }
 
-  const targetName = basename(targetDir);
+  const targetName = dirName(targetDir);
   result = result.replace(
     new RegExp(`(~|\\$HOME|\\$\\{HOME\\})([/\\\\]+)${escapeRegExp(legacyName)}${boundary}`, 'g'),
     (_match, home: string, sep: string) => `${home}${sep}${targetName}`,
@@ -204,7 +213,7 @@ function rewriteFile(filePath: string, legacyDir: string, targetDir: string, sta
   }
 
   const raw = readFileSync(filePath);
-  const mentionsLegacyDir = raw.includes(Buffer.from(basename(legacyDir), 'utf-8'));
+  const mentionsLegacyDir = raw.includes(Buffer.from(dirName(legacyDir), 'utf-8'));
   const mentionsLegacyEnv = automations && raw.includes(LEGACY_ENV_BYTES);
   if (!mentionsLegacyDir && !mentionsLegacyEnv) return;
 

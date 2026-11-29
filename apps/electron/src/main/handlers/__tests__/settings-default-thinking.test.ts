@@ -8,7 +8,12 @@ type HandlerFn = (ctx: { clientId: string }, ...args: any[]) => Promise<any> | a
 const getDefaultThinkingLevelMock = mock(() => 'think')
 const setDefaultThinkingLevelMock = mock((_level: string) => true)
 
+// The real config barrel under the stubs: settings.ts imports modules that import other config
+// exports (getLlmConnection), which would otherwise not be found when the module links
+const actualSharedConfigModule = { ...(await import('@nexgile/shared/config')) }
+
 mock.module('@nexgile/shared/config', () => ({
+  ...actualSharedConfigModule,
   getPreferencesPath: () => '/tmp/preferences.json',
   getSessionDraft: () => null,
   setSessionDraft: () => {},

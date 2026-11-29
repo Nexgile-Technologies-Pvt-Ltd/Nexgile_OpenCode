@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { trustFolder } from './support/trust'
-import { lastMessageRole, lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
+import { agentTurnRequests, lastMessageRole, lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, sendPrompt, transcriptMessage } from './support/setup'
 
 const NODE = process.execPath.includes('bun') ? 'node' : process.execPath
@@ -31,7 +31,9 @@ test.afterEach(async () => {
 async function hookRanFor(window: Page, turn: string): Promise<boolean> {
   await sendPrompt(window, `TURN_${turn} hello`)
   await expect(transcriptMessage(window, `Reply ${turn}.`)).toBeVisible({ timeout: 60_000 })
-  const request = llm.requests.find(r => r.body?.stream === true && lastMessageRole(r.body) === 'user' && lastUserText(r.body).includes(`TURN_${turn}`))
+  // The chat's own request, which carries the agent's tools: the request that picks an emoji
+  // reaction to the message (agentReactions) quotes the message too, without the hook's context
+  const request = agentTurnRequests(llm.requests, `TURN_${turn}`).find(r => r.body?.stream === true && lastMessageRole(r.body) === 'user')
   expect(request).toBeTruthy()
   return lastUserText(request!.body).includes('HOOK_RAN_MIDCHAT')
 }

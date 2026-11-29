@@ -81,6 +81,11 @@ export default [
           'shadow-dragging',
           'shadow-bottom-border',
           'shadow-bottom-border-thin',
+          // The artifact look's own tokens (artifact-theme.css, built from shared artifacts/design-tokens.ts):
+          // a data artifact's cards and its progress and delta rings draw with --art-* values, not the app's
+          'shadow-[var(--art-shadow-sm)]',
+          'shadow-[inset_0_0_0_1px_var(--art-rule)]',
+          'shadow-[inset_0_0_0_1px_var(--art-accent-ink)]',
         ],
         allowInlineNone: true,
       }],
@@ -97,6 +102,18 @@ export default [
       'src/components/ui/BrowserControls.tsx',
       'src/components/markdown/ImageCardStack.tsx',
       'src/components/ui/__tests__/styled-dropdown.test.ts',
+    ],
+    rules: {
+      'craft-styles/no-nonstandard-shadows': 'off',
+    },
+  },
+
+  // A canvas frame is drawn as SVG: "shadow-soft" and "shadow-lifted" are ids of its <filter>
+  // elements (canvas-svg.ts SHADOWS, checked by deck-design.test.ts), not shadow classes
+  {
+    files: [
+      'src/components/canvas/canvas-svg.ts',
+      'src/components/canvas/__tests__/deck-design.test.ts',
     ],
     rules: {
       'craft-styles/no-nonstandard-shadows': 'off',

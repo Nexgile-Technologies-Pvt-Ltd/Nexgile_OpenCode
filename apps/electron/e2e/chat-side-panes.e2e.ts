@@ -82,9 +82,9 @@ test('Session header cards overlap the live browser without moving its page or a
         const heldStyle = holdPlacement ? await window.addStyleTag({ content:
           '[data-session-header-popup] { transform: translate(-200vw, -200vh) !important; animation: none !important }',
         }) : null
-        if (heldStyle) await heldStyle.evaluate(el => { el.id = 'hold-popup-placement' })
+        if (heldStyle) await heldStyle.evaluate(el => { (el as HTMLStyleElement).id = 'hold-popup-placement' })
         const [overlay] = await Promise.all([
-          app.waitForEvent('window', page => page.evaluate(() => globalThis.name.startsWith('session-header-')).catch(() => false)),
+          app.waitForEvent('window', page => page.evaluate(() => globalThis.window.name.startsWith('session-header-')).catch(() => false)),
           button.click(),
         ])
         const card = overlay.locator('[data-session-header-popup][data-state="open"]')
@@ -95,7 +95,7 @@ test('Session header cards overlap the live browser without moving its page or a
           await overlay.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
           expect(await nativeVisible()).toBe(false)
           await overlay.locator('#hold-popup-placement').evaluate(el => el.remove())
-          await heldStyle.evaluate(el => el.remove())
+          await heldStyle.evaluate(el => (el as HTMLStyleElement).remove())
         }
         await expect.poll(nativeVisible).toBe(true)
         await expect(card).toBeVisible()

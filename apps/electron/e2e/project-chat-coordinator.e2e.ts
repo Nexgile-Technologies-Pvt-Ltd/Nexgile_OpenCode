@@ -192,7 +192,7 @@ test('calculator file and folder links in a coordinator reply open from the chat
   await reply.getByRole('link', { name: 'project folder' }).click()
   await window.getByRole('menu', { name: basename(folder) }).getByRole('menuitem', { name: 'Open in default app' }).click()
   await expect.poll(async () => {
-    const opened = await app.evaluate(() => (globalThis as { openedProjectLinks: string[] }).openedProjectLinks)
+    const opened = await app.evaluate(() => (globalThis as unknown as { openedProjectLinks: string[] }).openedProjectLinks)
     return opened.map(target => target.startsWith('https://') ? target : normalize(target))
   }).toEqual([join(folder, 'index.html'), 'https://example.test/help', join(folder, 'index.html'), join(folder, 'index.html'), folder])
 
