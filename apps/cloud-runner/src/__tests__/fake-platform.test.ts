@@ -15,7 +15,7 @@ import { readRunnerConfig } from '../config.ts'
 import { JwksCache } from '../jwks.ts'
 import { setLogWriters } from '../log.ts'
 import { PlatformCallClaims, PLATFORM_CALL_TOKEN_TYP, RUNNER_ACCESS_TOKEN_TYP, RunnerTokenClaims } from '../token-claims.ts'
-import { GitCredentialsRequest, GitCredentialsResponse, ProtectorKeyResponse, RunnerHeartbeat, RunnerHeartbeatResponse, RunnerRefreshRequest, RunnerRefreshResponse, RunnerRegisterRequest, RunnerRegisterResponse, WorkspaceInfo, WorkspaceSecretsResponse } from '@nexgile/platform-client/internal'
+import { GitCredentialsRequest, GitCredentialsResponse, ProtectorKeyResponse, RunnerEventsRequest, RunnerEventsResponse, RunnerHeartbeat, RunnerHeartbeatResponse, RunnerRefreshRequest, RunnerRefreshResponse, RunnerRegisterRequest, RunnerRegisterResponse, WorkspaceInfo, WorkspaceSecretsResponse } from '@nexgile/platform-client/internal'
 import { startFakeGitHub } from '../../../../infra/dev/fake-github/server.ts'
 import { clientTokenClaims, generateSigningKey, signToken, JWKS_PATH, startFakePlatform, TEST_DATA_KEY, type FakePlatform } from './helpers/fake-platform.ts'
 
@@ -185,6 +185,25 @@ describe("fake platform: RUN-04's default answers, in PLT-15's shapes", () => {
       // The recorded requests never hold a token or a key
       const recorded = JSON.stringify(p.requests)
       for (const secret of [p.bootstrapToken, reg.sessionToken, refreshed.sessionToken, TEST_DATA_KEY.key]) expect(recorded).not.toContain(secret)
+    } finally {
+      await p.stop()
+    }
+  })
+
+  it('RUN-05: events needs the session token, accepts every event in RunnerEventsResponse\'s shape and records them in order', async () => {
+    const p = await startFakePlatform()
+    try {
+      const reg = RunnerRegisterResponse.parse(await (await call(p, 'POST', 'register', p.bootstrapToken, { runnerVersion: '1', protocolVersion: 1 })).json())
+      const events = RunnerEventsRequest.parse({
+        events: [
+          { id: crypto.randomUUID(), type: 'repository.trusted', at: new Date().toISOString(), userId: 'usr_1', data: { repository: 'acme/app', commitSha: 'a'.repeat(40) } },
+          { id: crypto.randomUUID(), type: 'later.type', at: new Date().toISOString(), data: {} },
+        ],
+      })
+      expect((await call(p, 'POST', 'events', p.bootstrapToken, events)).status).toBe(401)
+      const answer = RunnerEventsResponse.parse(await (await call(p, 'POST', 'events', reg.sessionToken, events)).json())
+      expect(answer).toEqual({ accepted: 2, rejected: [] })
+      expect(p.runnerEvents()).toEqual(events.events as never)
     } finally {
       await p.stop()
     }

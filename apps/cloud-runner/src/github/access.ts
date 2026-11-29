@@ -7,7 +7,8 @@
  * token variable), the socket, a first token (for the commit identity; a platform that does not answer only delays
  * it), `~/.gitconfig`, then the checkouts: leftover partial clones removed, the connected list from `register`,
  * the readiness check `repositories`, and the first sync. `attachEngine` installs the engine hooks once the engine
- * is loaded; `bootstrapWorkspace` makes the workspace and its projects before the engine starts.
+ * is loaded; `bootstrapWorkspace` makes the workspace and its projects before the engine starts; `setTrust` adds
+ * repository trust (RUN-05) to the status and to each sync.
  */
 import { accessSync, constants, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -33,10 +34,20 @@ export const GITHUB_TOKEN_VARS = ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOK
 /** The engine's setters (`@nexgile/server-core/github-host-hooks`). */
 export type GitHubHostHooks = typeof import('@nexgile/server-core/github-host-hooks')
 
+/** Repository trust's part of the status and the sync (RUN-05, `trust/service.ts`). */
+export interface TrustHooks {
+  /** Each checkout's trust and changes since, added to every status answered or pushed. */
+  decorate(status: CloudWorkspaceStatus): CloudWorkspaceStatus
+  /** After each sync's fetches: what changed since trust. */
+  afterSync(): Promise<void>
+}
+
 export interface GitHubAccessHandle {
   broker: GitHubTokenBroker
   checkouts: Checkouts
   socket: CredentialSocket
+  /** RUN-05: repository trust, set once the engine is loaded. */
+  setTrust(trust: TrustHooks | null): void
   /** The workspace and one project per connected repository; before the engine starts. */
   bootstrapWorkspace(): Promise<BootstrapResult>
   /** The engine hooks: the platform token for the PR watcher, the API base, the repository lister, the bot login. */
@@ -80,6 +91,8 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
   for (const name of GITHUB_TOKEN_VARS) delete env[name]
 
   let hooks: GitHubHostHooks | null = null
+  let trust: TrustHooks | null = null
+  const decorated = (status: CloudWorkspaceStatus) => (trust ? trust.decorate(status) : status)
   let identity: GitHubAccess['commitIdentity'] | null = null
   const gitConfig = () => writeRunnerGitConfig({ homeDir: cfg.homeDir, host: cfg.github, helpersDir: cfg.gitHelpersDir, allowHttp, identity })
 
@@ -122,10 +135,11 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     allowHttp,
     cloneTimeoutMs: cfg.cloneTimeoutMs,
     env: () => env,
-    onChange: status => pushCloudWorkspaceStatus(status),
+    onChange: status => pushCloudWorkspaceStatus(decorated(status)),
     onConnected: names => broker.setConnected(names),
     afterSync: async () => {
       if (engineAttached) await bootstrap()
+      await trust?.afterSync()
     },
   })
   checkouts.removePartials()
@@ -136,8 +150,8 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
   void firstSync
 
   setCloudWorkspaceService({
-    status: () => checkouts.status(),
-    sync: (): Promise<CloudWorkspaceStatus> => checkouts.sync(refresh),
+    status: () => decorated(checkouts.status()),
+    sync: async (): Promise<CloudWorkspaceStatus> => decorated(await checkouts.sync(refresh)),
   })
 
   const timer = setInterval(() => { void checkouts.sync(refresh) }, Math.max(1_000, REPOSITORY_REFRESH_MS * cfg.timeScale))
@@ -147,6 +161,9 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     broker,
     checkouts,
     socket,
+    setTrust(next) {
+      trust = next
+    },
     bootstrapWorkspace: bootstrap,
     attachEngine(next) {
       hooks = next

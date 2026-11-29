@@ -25,7 +25,9 @@ is missing), hands the workspace secrets to agent commands, and sends RUN-04's p
 "Keys and the credential store" and "Workspace secrets" below). RUN-03 (#423) gives Git, `gh` and the engine the platform's
 GitHub App installation tokens through a credential socket (never a file, a remote URL or an agent's environment),
 clones the connected repositories, makes one project per repository, and keeps every working folder inside the
-checkouts folder (see "Git and GitHub" below).
+checkouts folder (see "Git and GitHub" below). RUN-05 (#449) lets the workspace owner trust a checkout after reading
+what trusting would load, records who did and at which commit, flags the trusted files that change, and sends each
+change as an audit event (see "Repository trust" below).
 
 ## Run it
 
@@ -129,7 +131,8 @@ default (a `protector-key` that answers 500) and `unroute()` brings it back. RUN
 the heartbeat answer carries; `git-credentials` mints a real installation token from the fake (an App JWT signed with its
 key, `POST /app/installations/<id>/access_tokens`), answered in PLT-15's shape with `expiresAt` at most `tokenTtlSeconds`
 away (`onToken` lets a test expire it at the fake too) and recorded in `gitTokens()`. Without `github`, `register` lists
-no repository and `git-credentials` answers `{ credentials: [] }`.
+no repository and `git-credentials` answers `{ credentials: [] }`. RUN-05's default: `events` (with the session token)
+records each event (`runnerEvents()`) and answers `{ accepted: <n>, rejected: [] }`.
 `src/__tests__/helpers/test-tokens.ts` wraps its signing code for the refusal tests (`alg: none`, HS256, a foreign key).
 
 `scripts/dev-platform.ts` starts it for manual checks:
@@ -253,6 +256,7 @@ and network errors, never on 4xx, one `runner.platform_call` line per attempt, n
 one outbox, `src/events-outbox.ts`: `enqueueRunnerEvents(events)` appends to
 `${NEXGILE_CONFIG_DIR}/cloud-events-outbox.jsonl` (at most 1,000 entries, the oldest dropped and counted in the log),
 and `flushRunnerEvents(api, sessionToken)` posts them in order, at most 100 per call, once RUN-04's session token exists.
+`startEventsFlusher` (RUN-05) runs it at start, at once after `kick()`, every 30 s and a last time at shutdown.
 
 ### Secrets
 
@@ -430,7 +434,7 @@ PR watcher's `TokenChain` (its `via` label is "Nexgile Cloud"), `setGitHubRepoLi
 threads' viewer.
 
 **Channels** (`src/github/cloud-workspace.ts`, registered only by the runner): `cloud-workspace:get-status` (viewer)
-answers `{ repositories: [{ nameWithOwner, path, state, lastFetchedAt, error? }], tokenExpiresAt }` with `state`
+answers `{ repositories: [{ nameWithOwner, path, state, lastFetchedAt, error?, trusted, changedSinceTrust }], tokenExpiresAt }` with `state`
 `cloning`, `ready`, `failed` or `disconnected`; `cloud-workspace:sync-repositories` (editor) syncs and answers the same;
 the push `cloud-workspace:status-changed` carries it after each change. A failed fetch of an existing checkout keeps it
 `ready` with the error.
@@ -439,8 +443,8 @@ the push `cloud-workspace:status-changed` carries it after each change. A failed
 `gh api`) on them as the App's bot. **What it cannot do:** get a token for a repository that is not connected, find a
 token in a file, a remote URL or its environment (`GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` and
 `GITHUB_ENTERPRISE_TOKEN` are removed, and a workspace secret of those names is skipped), use a transport other than
-HTTPS, or work in a folder outside the checkouts. Until RUN-05 lets a person trust the checkouts, they are untrusted
-folders: a session there asks before a command that changes something, and Threads refuse them.
+HTTPS, or work in a folder outside the checkouts. A checkout starts untrusted: a session there asks before a command
+that changes something, and a thread in its project stays Queued, until the owner trusts it (see "Repository trust").
 
 **Accepted risk.** An agent command can ask the helper for the token (that is how `git push` works), so a
 prompt-injected agent can call GitHub with the App's permissions on the connected repositories until the token expires
@@ -460,6 +464,80 @@ stderr line (tokens redacted); `github.checkout` in the log has the action, code
 | `disk_full` | The volume is full (OPS-07's quota). |
 | `platform_unavailable` | `git-credentials` failed: see `github.token_refresh` and `runner.platform_call` lines. |
 | `git_error` | Anything else; the message is Git's own. |
+
+## Repository trust (RUN-05)
+
+A repository can carry files that make the agent run commands or change its instructions. As on the desktop, the
+engine reads them only from a trusted folder (`isFolderTrusted`, `<config>/trusted-folders.json`); in the cloud a
+person trusts a checkout explicitly, at the commit they read, and every member sees who did it and what changed since.
+
+**What trust loads** from a checkout, and so what the summary lists: project hooks (`.nexgile/hooks.json`, the older
+`.nexgile/hooks/*.json`, and the hooks of `.claude/settings.json` and `.claude/settings.local.json`), custom agents
+(`.nexgile/agents`), steering (`.nexgile/steering`), project skills (`.agents/skills`, `.nexgile/skills`, the mode
+folders `skills-<mode>`, and those of subfolders), context files (`AGENTS.md` and `CLAUDE.md` in any case, in the folder
+and below), and other files trust turns on (`.nexgile/browser.json`, `.nexgilemodes`, `.roomodes`, `.kilocodemodes`,
+`.nexgile/rules*`, command files). In a trusted checkout a command in Guarded or Execute mode no longer asks first.
+Trust never turns off the sandbox or the egress rules (RUN-09).
+
+**The summary** (`src/trust/summary.ts`): `cloud-workspace:get-trust-summary` (viewer) `(path)` answers
+`{ path, nameWithOwner, headSha, trusted, wouldLoad, changedSinceTrust, outsideLinks, truncated }`. It lists files and
+reads hook files as JSON; nothing is run and no front matter is parsed. At most 500 entries per list, each hook command
+cut at 2,000 characters and the whole answer at most 256 KiB (`truncated: true` when anything was cut). `outsideLinks`
+names each listed file that is a link whose real path leaves the checkout: such a repository cannot be trusted until
+the links are removed. The values are plain text (WEB-04 shows them as text).
+
+**Who may trust, and what it does** (`src/trust/service.ts`, `src/trust/channels.ts`):
+
+- `cloud-workspace:trust-repository` (owner, D11) `(path, headSha)`. `path` must be exactly a connected repository's
+  checkout root, below `NEXGILE_WORKSPACE_ROOT` with no link on the way and no `..`; `headSha` must be the checkout's
+  HEAD (`TRUST_STALE_HEAD`: "The repository changed since its summary was read. Review the trust summary again, then
+  trust it."); the summary must have no `outsideLinks` (`TRUST_OUTSIDE_LINKS`: "This repository links files from
+  outside it. Remove the links before trusting it."). It writes `<config>/cloud-trust.json`
+  (`{ version: 1, repositories: { <path>: { by: <principal.sub>, at, commitSha } }, notified }`, mode 0600, written
+  atomically), adds the folder to the engine's list, queues `repository.trusted`, pushes
+  `cloud-workspace:status-changed` and starts the projects' Queued threads. If the event cannot be queued, the record
+  and the list are put back and the call fails, so no trust goes unaudited. Trusting again at the same HEAD changes
+  nothing and sends no second event; calls are taken one at a time.
+- `cloud-workspace:untrust-repository` (editor) `(path)`: off the list, record deleted, `repository.untrusted`
+  (`reason: 'taken_back'`), a status push, and each project working in the folder is paused (Threads' Pause: its working
+  threads stop as paused, nothing new starts and its chat takes no message until someone resumes it). Trusting again
+  does not resume a paused project.
+- Settings' `trust:add` and `trust:remove` (owner) do the same, `trust:add` at the HEAD checked out now; `trust:list` and
+  `trust:check` (viewer) are the desktop's. Any other path, `/`, the workspace root and the config folder included, is
+  `NOT_OFFERED_IN_CLOUD` with "Only a connected repository can be trusted in the cloud.", and a platform service gets
+  `NOT_OFFERED_IN_CLOUD` for every trust channel.
+
+**Thread worktrees follow their checkout.** The engine makes a thread's worktree in `<config>/worktrees/`, inside its
+own folder, which `isFolderTrusted` counts as trusted; it makes one only for a project whose folder is trusted. The runner
+installs `setConfigFolderTrustRule` (`src/trust/worktree-trust.ts`): a worktree there is trusted only while the checkout
+Git links it to (both ways) is. So untrusting reaches the worktrees too, and a thread resumed after an untrust works
+untrusted (its commands ask).
+
+**Changes since trust.** After each sync (RUN-03's fetch), for each trusted checkout, the files in the folders above that
+differ between the trusted commit and HEAD or the fetched `origin/<default branch>` (`git diff --name-only --no-renames`)
+are its `changedSinceTrust`, in the summary and in each repository of the status. A new non-empty list is pushed and
+sent once as `repository.trust_files_changed` (at most 100 file names within 8 KiB, with `fileCount` and `truncated`);
+`notified` in `cloud-trust.json` keeps a restart from sending the same list again. Trust is not removed (whether it
+should be is an open question for Aryan). A trusted commit Git no longer has counts every listed file as changed.
+
+**JavaScript front matter.** gray-matter, which reads skills, agents, modes and command files, runs `---js` and
+`---javascript` front matter as JavaScript. The runner turns that engine off at start
+(`@nexgile/shared/utils/front-matter-safety`), so such a file fails to load instead of running code inside the engine
+process, which holds the runner's credentials.
+
+**At start**, before the engine starts, the two files are reconciled: a folder on the engine's list without a record,
+or a record without the folder (a crash between the two writes, or a file changed by hand), is untrusted in both (fail
+closed), logged as `trust.record_mismatch` (error) and sent as `repository.untrusted` with `reason: 'record_mismatch'`.
+A `cloud-trust.json` that cannot be read untrusts every checkout and is written again empty.
+
+**Audit events** go through RUN-01's outbox (`<config>/cloud-events-outbox.jsonl`) to PLT-15's
+`POST /internal/v1/runner/events`: sent at start, at once after a new event, every 30 seconds and a last time at
+shutdown (at most 2 s). While the platform is down they wait in the outbox. Their `data` schemas are
+`RUNNER_EVENT_TYPES` in `packages/platform-client/src/internal/runner-events.ts`.
+
+**Known limit.** After trust the agent works in the checkout, so it can change the files trust loads; a commit that does
+is flagged above, but a link it adds in those folders without committing is followed by the engine's loaders. Making
+those loaders refuse links that leave the folder is a follow-up for the engine.
 
 ## Channels in the cloud
 
@@ -593,7 +671,9 @@ One line per event, `<time> <LEVEL> <event> <json>`: `runner.start`, `runner.con
 `unresolved`, and `sub`, never the link) is logged for each refused `#url`; RUN-03 adds `github.token_refresh` (`result`,
 `expiresAt`, `repositoryCount`), `git.credential_socket`, `git.credential_request` (`op`, `host`, `repository`, `result`,
 `reason`), `github.checkout` (`repository`, `action` `clone`, `fetch`, `validate` or `remove_partial`, `result`, `code`,
-`seconds`), `github.git_home_config` and `github.workspace`. No key, token or secret value is in any line. The engine's own lines are interleaved. RUN-12 turns them into JSON
+`seconds`), `github.git_home_config` and `github.workspace`; RUN-05 adds `trust.changed` (`action` trusted or untrusted,
+`repository`, `commitSha`, `sub`), `trust.files_changed` (warn: `repository`, `files`), `trust.record_mismatch` (error:
+`repository`, `path`, `had`), `trust.reconcile` and `trust.threads`. No key, token or secret value is in any line. The engine's own lines are interleaved. RUN-12 turns them into JSON
 lines and metrics.
 
 The egress gateway (`bun run src/egress-gateway.ts`, the same image) logs `egress.listening`, `egress.decision`,
@@ -632,6 +712,17 @@ environment holds no token), the refusal of a repository that is not connected (
 folders outside the checkouts, `ext::` and `file://` refused (a submodule too), `ThreadGitHub` reading and merging the pull
 request through the wrapper (a stale head refused), the viewer and two syncs at once, a repository connected later, a
 second start with a killed clone's leftover, the platform down and back, and `NEXGILE_DEV_GH_HOST` refused in production.
+
+RUN-05: `src/trust/__tests__/` (`summary.test.ts`: the fixture lists exactly its files and runs nothing, JavaScript front
+matter, outside links, the 2,000-skill and 256 KiB limits, changes since trust; `service.test.ts`: refused paths, stale
+HEAD, the record, one event for retried and concurrent calls, rollback when the event cannot be queued, untrust,
+reconcile, changes reported once across a restart; `trust-channels.test.ts`: roles and platform services behind the guard,
+`trust:add` and `trust:remove`; `worktree-trust.test.ts`), `packages/shared/src/utils/__tests__/front-matter-safety.test.ts`,
+and `src/__tests__/trust-threads.test.ts` (about 60 s), which runs the real runner in `platform` mode as uid 65534 against
+the fake platform and OPS-01's fake GitHub: a thread Queued in the untrusted checkout, the summary, roles and refused paths,
+the owner's trust starting the thread with `repository.trusted` at the platform, a pushed hook change flagged after a
+sync, an editor's untrust pausing the working thread within 5 s (its worktree untrusted too), a Bash command in Execute
+mode that asks only while untrusted, and the reconcile after `cloud-trust.json` was deleted.
 `scripts/github-push-soak.ts` is the 2-hour push run (`--minutes 120 --every 10 --token-ttl 360 --first-push-after 2`):
 one JSON line per push and a summary, exit 1 when a push failed, used a stale token or a token reached the log.
 `infra/runner/github-smoke.sh` runs the image against a real test App (`GITHUB_TEST_APP_ID`,

@@ -250,7 +250,7 @@ describe.skipIf(!posix)('confined path channels', () => {
 describe('runnerOverrides', () => {
   const deps = { sessionManager: { getSessions: () => [] } } as unknown as HandlerDeps
 
-  it('covers file:readUserAttachment, every confined channel, the channels refused while the disk is full, Stop and delete, and every working folder channel', () => {
+  it('covers file:readUserAttachment, every confined channel, the channels refused while the disk is full, Stop and delete, every working folder channel, and trust:add and trust:remove', () => {
     const expected = new Set([
       RPC_CHANNELS.file.READ_USER_ATTACHMENT,
       ...Object.keys(CONFINED_PATH_CHANNELS),
@@ -258,6 +258,8 @@ describe('runnerOverrides', () => {
       RPC_CHANNELS.sessions.CANCEL,
       RPC_CHANNELS.sessions.DELETE,
       ...Object.keys(WORKING_FOLDER_CHANNELS),
+      RPC_CHANNELS.trust.ADD,
+      RPC_CHANNELS.trust.REMOVE,
     ])
     expect(Object.keys(runnerOverrides(deps)).sort()).toEqual([...expected].sort())
   })

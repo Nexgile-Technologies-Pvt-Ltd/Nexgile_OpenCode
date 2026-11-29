@@ -242,10 +242,16 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
     { channel: 'cloud-workspace:get-status', args: none },
     { channel: 'cloud-workspace:sync-repositories', args: none },
   ],
+  // RUN-05: the trusted checkouts and one folder's trust
+  trust: [
+    { channel: 'trust:list', args: none },
+    { channel: 'trust:check', args: fx => [fx.repo] },
+  ],
 }
 
 /** Namespaces with writes whose smoke has none, and why. */
 export const NO_WRITE_SMOKE: Readonly<Record<string, string>> = {
   catalog: 'Its writes install from, or add, an MCP registry on the internet.',
   marketplaces: 'Its writes add or refresh a plugin marketplace from a git host; none is set up on a new runner.',
+  trust: 'Its writes take only a connected repository\'s checkout, cloned from a git host; trust-threads.test.ts trusts and untrusts one.',
 }

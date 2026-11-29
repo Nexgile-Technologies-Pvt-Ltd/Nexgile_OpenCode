@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-866 channels.
+869 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 558 | 126 |
+| Served by runner | 565 | 122 |
 | Served by web host | 41 | 5 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 129 | |
@@ -29,7 +29,6 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 | Issue | Channels |
 | --- | --- |
 | PLT-10 | `audit:export`, `audit:verify` |
-| RUN-05 | `trust:list`, `trust:add`, `trust:remove`, `trust:check` |
 | RUN-06 | `tools:getBrowserToolEnabled`, `tools:setBrowserToolEnabled`, `browser-pane:snapshot`, `browser-pane:click`, `browser-pane:fill`, `browser-pane:select`, `browser-pane:screenshot`, `browser-pane:evaluate`, `browser-pane:scroll` |
 | RUN-07 | `terminal:open`, `terminal:write`, `terminal:resize`, `terminal:restart`, `terminal:close`, `terminal:getOutput`, `terminal:list`, `terminal:stop`, `terminal:listChanged`, `terminal:data`, `terminal:exit` |
 | RUN-11 | `onboarding:startClaudeOAuth`, `onboarding:exchangeClaudeCode`, `onboarding:hasClaudeOAuthState`, `onboarding:clearClaudeOAuthState`, `chatgpt:startOAuth`, `chatgpt:completeOAuth`, `chatgpt:cancelOAuth`, `chatgpt:getAuthStatus`, `chatgpt:logout`, `copilot:startOAuth`, `copilot:cancelOAuth`, `copilot:getAuthStatus`, `copilot:logout`, `copilot:deviceCode` |
@@ -689,16 +688,16 @@ Works in the cloud:
 
 ### trust
 
-4 channels: 0 work, 4 planned.
+4 channels: 4 work.
 
-Planned:
+Works in the cloud:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `trust:list` | RUN-05 | Served by runner | viewer and up | Repository trust with the cloud rules. |
-| `trust:add` | RUN-05 | Served by runner | owner and up | Repository trust with the cloud rules. |
-| `trust:remove` | RUN-05 | Served by runner | owner and up | Repository trust with the cloud rules. |
-| `trust:check` | RUN-05 | Served by runner | viewer and up | Repository trust with the cloud rules. |
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `trust:list` | Served by runner | viewer and up | As on the desktop: the trusted checkouts. |
+| `trust:add` | Served by runner | owner and up | Only a connected repository's checkout, recorded with who and at which commit, as cloud-workspace:trust-repository (runner override). |
+| `trust:remove` | Served by runner | owner and up | Only a connected repository's checkout; its projects' threads pause, as cloud-workspace:untrust-repository (runner override). |
+| `trust:check` | Served by runner | viewer and up | As on the desktop. |
 
 ### skills
 
@@ -1944,12 +1943,15 @@ Planned:
 
 ### cloudWorkspace
 
-3 channels: 3 work.
+6 channels: 6 work.
 
 Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `cloud-workspace:get-status` | Served by runner | viewer and up | Runner only: each connected repository's checkout state and when the GitHub token expires. |
+| `cloud-workspace:get-status` | Served by runner | viewer and up | Runner only: each connected repository's checkout state, its trust and when the GitHub token expires. |
 | `cloud-workspace:sync-repositories` | Served by runner | editor and up | Runner only: clones new connected repositories and fetches the others; one sync at a time. |
-| `cloud-workspace:status-changed` | Served by runner | sent to clients | Runner only: the status above, pushed after each clone, fetch or change of the connected list. |
+| `cloud-workspace:status-changed` | Served by runner | sent to clients | Runner only: the status above, pushed after each clone, fetch, trust change or change of the connected list. |
+| `cloud-workspace:get-trust-summary` | Served by runner | viewer and up | Runner only: what trusting a checkout would load, read and never run, and what changed since it was trusted. |
+| `cloud-workspace:trust-repository` | Served by runner | owner and up | Runner only: trusts a checkout at the HEAD the caller reviewed, with an audit event; the workspace owner (D11). |
+| `cloud-workspace:untrust-repository` | Served by runner | editor and up | Runner only: stops trusting a checkout and pauses its projects' threads, with an audit event. |

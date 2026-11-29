@@ -3,7 +3,8 @@
  * PLT-15 `events` (RUN-05, RUN-08, RUN-12) calls `enqueueRunnerEvents`; the entries wait in
  * `${NEXGILE_CONFIG_DIR}/cloud-events-outbox.jsonl` (on the volume, so they survive a restart) until
  * `flushRunnerEvents` posts them in order, in batches of at most 100, once a session token exists
- * (RUN-04's `register`). In dev mode without `NEXGILE_PLATFORM_URL` they only wait in the file.
+ * (RUN-04's `register`). `startEventsFlusher` (index.ts) sends at start, after each enqueue, every 30 s and at the
+ * stop. In dev mode without `NEXGILE_PLATFORM_URL` they only wait in the file.
  *
  * At most 1,000 entries: when full, the oldest are dropped and counted in the log. The event schemas
  * are PLT-15's `RUNNER_EVENT_TYPES`; the outbox does not check them.
@@ -109,5 +110,75 @@ export async function flushRunnerEvents(api: PlatformApi, sessionToken: string):
       logEvent('runner.events_outbox', { result: 'rejected', id: r.id, reason: String(r.reason).slice(0, 40) }, 'warn')
     }
     sent += batch.length - batchRejected.length
+  }
+}
+
+/** How often the outbox is sent while events wait (RUN-05: also at once after each enqueue). */
+export const EVENTS_FLUSH_MS = 30_000
+/** At a stop, the last send waits at most this long. */
+export const EVENTS_STOP_FLUSH_MS = 2_000
+
+export interface EventsFlusher {
+  /** Sends what waits soon (one send at a time; a kick during a send sends again after it). */
+  kick(): void
+  /** Sends what waits now and resolves with the result (null when nothing was sent because a stop began). */
+  flush(): Promise<FlushResult | null>
+  /** Stops the timer, then one last send, time-capped. */
+  stop(): Promise<void>
+}
+
+/**
+ * The runner's sender of the outbox (RUN-05 wired it): a send at start, after each enqueue (`kick`) and every
+ * `intervalMs` while the runner runs, and a last one at the stop. A failed send leaves the entries for the next
+ * one and logs `runner.events_outbox` `unsent` once until a send works again.
+ */
+export function startEventsFlusher(opts: { api: PlatformApi; token: () => string; intervalMs?: number; stopFlushMs?: number }): EventsFlusher {
+  let running: Promise<FlushResult | null> | null = null
+  let again = false
+  let stopped = false
+  let failing = false
+  const once = async (): Promise<FlushResult | null> => {
+    let result: FlushResult | null = null
+    do {
+      again = false
+      try {
+        result = await flushRunnerEvents(opts.api, opts.token())
+      } catch (error) {
+        result = { sent: 0, rejected: [], remaining: readOutbox().length, error: error instanceof Error ? error.message : String(error) }
+      }
+      if (result.error && !failing) {
+        failing = true
+        logEvent('runner.events_outbox', { result: 'unsent', remaining: result.remaining, reason: result.error.slice(0, 200), effect: 'the events wait for the next send' }, 'warn')
+      } else if (!result.error && failing) {
+        failing = false
+        logEvent('runner.events_outbox', { result: 'sent_again', sent: result.sent, remaining: result.remaining })
+      }
+    } while (again && !stopped)
+    return result
+  }
+  const flush = (): Promise<FlushResult | null> => {
+    if (running) {
+      again = true
+      return running
+    }
+    running = once().finally(() => { running = null })
+    return running
+  }
+  const timer = setInterval(() => { if (!stopped) void flush() }, Math.max(100, opts.intervalMs ?? EVENTS_FLUSH_MS))
+  timer.unref?.()
+  void flush()
+  return {
+    kick: () => { if (!stopped) void flush() },
+    flush: () => (stopped ? Promise.resolve(null) : flush()),
+    async stop() {
+      if (stopped) return
+      clearInterval(timer)
+      const last = (async () => {
+        await running?.catch(() => null)
+        if (readOutbox().length > 0) await once()
+      })()
+      stopped = true
+      await Promise.race([last, Bun.sleep(opts.stopFlushMs ?? EVENTS_STOP_FLUSH_MS)])
+    },
   }
 }

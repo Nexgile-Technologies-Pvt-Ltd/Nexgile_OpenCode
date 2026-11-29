@@ -1348,14 +1348,20 @@ export const RPC_CHANNELS = {
     CHECK_LICENSE: 'account:checkLicense',
   },
   /**
-   * The cloud workspace's connected repositories (RUN-03): their checkouts and the sync. Only the cloud
-   * runner answers them; the desktop has no cloud workspace.
+   * The cloud workspace's connected repositories (RUN-03): their checkouts and the sync, and whether each
+   * checkout is trusted (RUN-05). Only the cloud runner answers them; the desktop has no cloud workspace.
    */
   cloudWorkspace: {
     GET_STATUS: 'cloud-workspace:get-status',
     SYNC_REPOSITORIES: 'cloud-workspace:sync-repositories',
     /** Push: the status after a repository's state changed */
     STATUS_CHANGED: 'cloud-workspace:status-changed',
+    /** What trusting a checkout would load, who trusted it and what changed since (RUN-05) */
+    GET_TRUST_SUMMARY: 'cloud-workspace:get-trust-summary',
+    /** Trust a checkout at the commit the caller reviewed (RUN-05) */
+    TRUST_REPOSITORY: 'cloud-workspace:trust-repository',
+    /** Stop trusting a checkout; its projects' threads pause (RUN-05) */
+    UNTRUST_REPOSITORY: 'cloud-workspace:untrust-repository',
   },
 } as const
 

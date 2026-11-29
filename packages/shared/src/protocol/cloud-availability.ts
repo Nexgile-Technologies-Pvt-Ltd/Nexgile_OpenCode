@@ -446,10 +446,10 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'permissions:workspaceChanged': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 
   // trust (4): Repository trust (RUN-05).
-  'trust:list': { host: 'runner', status: 'planned', issue: 'RUN-05', minRole: 'viewer', kind: 'invoke', note: 'Repository trust with the cloud rules.' },
-  'trust:add': { host: 'runner', status: 'planned', issue: 'RUN-05', minRole: 'owner', kind: 'invoke', note: 'Repository trust with the cloud rules.' },
-  'trust:remove': { host: 'runner', status: 'planned', issue: 'RUN-05', minRole: 'owner', kind: 'invoke', note: 'Repository trust with the cloud rules.' },
-  'trust:check': { host: 'runner', status: 'planned', issue: 'RUN-05', minRole: 'viewer', kind: 'invoke', note: 'Repository trust with the cloud rules.' },
+  'trust:list': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop: the trusted checkouts.' },
+  'trust:add': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Only a connected repository\'s checkout, recorded with who and at which commit, as cloud-workspace:trust-repository (runner override).' },
+  'trust:remove': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Only a connected repository\'s checkout; its projects\' threads pause, as cloud-workspace:untrust-repository (runner override).' },
+  'trust:check': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop.' },
 
   // skills (31): Skills: content for editors, settings and installs for owners.
   'skills:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
@@ -1171,8 +1171,11 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'account:signOut': { host: 'platform', status: 'planned', issue: 'WEB-03', kind: 'invoke', note: 'The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app\'s screens.' },
   'account:checkLicense': { host: 'platform', status: 'planned', issue: 'WEB-03', kind: 'invoke', note: 'The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app\'s screens.' },
 
-  // cloudWorkspace (3): The cloud workspace's connected repositories (RUN-03).
-  'cloud-workspace:get-status': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Runner only: each connected repository\'s checkout state and when the GitHub token expires.' },
+  // cloudWorkspace (6): The cloud workspace's connected repositories (RUN-03) and their trust (RUN-05).
+  'cloud-workspace:get-status': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Runner only: each connected repository\'s checkout state, its trust and when the GitHub token expires.' },
   'cloud-workspace:sync-repositories': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Runner only: clones new connected repositories and fetches the others; one sync at a time.' },
-  'cloud-workspace:status-changed': { host: 'runner', status: 'available', kind: 'push', note: 'Runner only: the status above, pushed after each clone, fetch or change of the connected list.' },
+  'cloud-workspace:status-changed': { host: 'runner', status: 'available', kind: 'push', note: 'Runner only: the status above, pushed after each clone, fetch, trust change or change of the connected list.' },
+  'cloud-workspace:get-trust-summary': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Runner only: what trusting a checkout would load, read and never run, and what changed since it was trusted.' },
+  'cloud-workspace:trust-repository': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Runner only: trusts a checkout at the HEAD the caller reviewed, with an audit event; the workspace owner (D11).' },
+  'cloud-workspace:untrust-repository': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Runner only: stops trusting a checkout and pauses its projects\' threads, with an audit event.' },
 }

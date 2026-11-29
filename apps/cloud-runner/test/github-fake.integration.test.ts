@@ -12,8 +12,8 @@
  * removes a clone a killed runner left; with the platform down Git says why while the runner stays ready, and works
  * again once it is back; `NEXGILE_DEV_GH_HOST` outside development and test stops the start.
  *
- * Until RUN-05 adds "Trust this repository", a command in a checkout asks first, so the test approves it as the
- * person would.
+ * The checkout is not trusted here (RUN-05's trust-threads.test.ts trusts one), so a command in it asks first and
+ * the test approves it as the person would.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { spawn, spawnSync } from 'node:child_process'
@@ -274,7 +274,7 @@ describe.skipIf(!!skipReason)('RUN-03 on a running runner against the fake GitHu
     const project = projects.find(p => p.config.workingDirectory === checkout(REPO))!
     const session = await owner.invoke<{ id: string; workingDirectory?: string }>('sessions:create', wsId, { projectId: project.config.id, permissionMode: 'allow-all', llmConnection: 'fake-llm' })
     const approved = await runTurnApproving(owner, session.id, 'RUN03_PUSH please')
-    expect(approved).toBeGreaterThan(0) // the checkout is not trusted yet (RUN-05)
+    expect(approved).toBeGreaterThan(0) // an untrusted checkout: commands ask first (RUN-05)
 
     expect(printed(llm, 'PWD')).toEqual([checkout(REPO)])
     expect(printed(llm, 'PUSH')).toEqual(['0'])

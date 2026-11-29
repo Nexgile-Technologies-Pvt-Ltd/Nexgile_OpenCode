@@ -54,6 +54,12 @@ export type RunnerLogEvent =
   | 'github.checkout'
   | 'github.git_home_config'
   | 'github.workspace'
+  // Repository trust (trust/service.ts, RUN-05): never a file's content, only names and counts
+  | 'trust.changed'
+  | 'trust.files_changed'
+  | 'trust.record_mismatch'
+  | 'trust.reconcile'
+  | 'trust.threads'
 
 export type LogLevel = 'info' | 'warn' | 'error'
 

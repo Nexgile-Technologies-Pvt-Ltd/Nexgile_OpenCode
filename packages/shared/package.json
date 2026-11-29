@@ -201,6 +201,7 @@
     "./utils/toolNames": "./src/utils/toolNames.ts",
     "./utils/child-command-wrapper": "./src/utils/child-command-wrapper.ts",
     "./utils/new-work-guard": "./src/utils/new-work-guard.ts",
+    "./utils/front-matter-safety": "./src/utils/front-matter-safety.ts",
     "./utils/redaction": "./src/utils/redaction.ts",
     "./utils/logo": "./src/utils/logo.ts",
     "./utils/service-url": "./src/utils/service-url.ts",
