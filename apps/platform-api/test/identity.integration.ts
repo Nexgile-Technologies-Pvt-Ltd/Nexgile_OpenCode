@@ -503,7 +503,9 @@ describe('callbacks that fail', () => {
     expect(locked.status).toBe(429)
     expect(await errorCode(locked)).toBe('rate_limited')
     expect(Number(locked.headers.get('retry-after'))).toBeGreaterThan(0)
-    expect(Number(locked.headers.get('retry-after'))).toBeLessThanOrEqual(600)
+    // The memory store's window slides: 10 failures in one 10-minute window still count 9 one minute into the next,
+    // so the wait is at most 1.1 windows (660 s) when the failures came right at a window's start.
+    expect(Number(locked.headers.get('retry-after'))).toBeLessThanOrEqual(660)
     // Another address is not locked out.
     const other = testAppFetch(a, nextIp())
     const elsewhere = await signIn(BASE, person('elsewhere'), { fetch: other })
@@ -649,7 +651,7 @@ describe('sessions', () => {
     clock.now = signedInAt + 30 * DAY
     expect((await a.get('/api/v1/me', s.cookie)).status).toBe(401)
     expect(a.logs().some((l) => l.event === 'session_refused' && l.reason === 'expired')).toBe(true)
-  })
+  }, 30_000) // 720 requests take about 4 s on their own, close to bun's 5 s default when the whole suite runs
 
   test('revoke-others leaves exactly one active session; deleting another person’s session gives 404', async () => {
     const a = app()

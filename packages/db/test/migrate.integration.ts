@@ -45,14 +45,18 @@ describe('bun run db:migrate', () => {
       'invitations',
       'jobs',
       'memberships',
+      'org_keys',
       'org_slugs',
       'organizations',
       'rate_limit_windows',
       'schema_migrations',
+      'secrets',
       'sign_in_attempts',
+      'signing_keys',
       'user_identities',
       'user_sessions',
       'users',
+      'workspace_keys',
     ])
     const rows = await e.admin`select id, name, sha256, duration_ms from schema_migrations order by id`
     expect(rows).toHaveLength(fileCount)

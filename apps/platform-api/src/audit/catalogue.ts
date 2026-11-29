@@ -18,7 +18,7 @@
  *
  * `docs/cloud/audit-log.md` holds the table `bun scripts/audit.ts catalogue --markdown` prints (a test keeps it current).
  */
-import { INVITABLE_ROLES, ORG_ROLES } from '@nexgile/platform-client'
+import { INVITABLE_ROLES, ORG_ROLES, SECRET_KINDS } from '@nexgile/platform-client'
 import { z } from 'zod'
 
 export interface AuditActionSpec {
@@ -62,6 +62,12 @@ const RunnerEventDetails = z.strictObject({
 })
 
 const ORG = 'organization'
+
+/** PLT-09: a secret's name (environment variable or lower-case name rules, at most 128 characters), scope and kind. */
+const SecretLabel = z.string().max(128)
+const SecretScope = z.enum(['org', 'workspace'])
+const SecretKind = z.enum(SECRET_KINDS)
+const SecretDetails = z.strictObject({ label: SecretLabel, scope: SecretScope, kind: SecretKind, workspace_id: Uuid.optional(), share_with_workspaces: z.boolean() })
 
 export const AUDIT_ACTIONS = {
   // PLT-03: identity and sessions (platform rows: no organisation).
@@ -200,6 +206,52 @@ export const AUDIT_ACTIONS = {
     activity: { verb: 'member.joined', visibility: 'org' },
     description: 'An invitation was accepted; the person joined with its role.',
     sample: { role: 'editor' },
+  },
+
+  // PLT-09: secrets and keys (docs/cloud/secrets-and-keys.md). Never a value, a hint, a ciphertext or a key. A
+  // secret's name is `label`: details never carry a key called `name`, and a key containing "secret" or "key" would
+  // be replaced with [REDACTED] by the audit writer.
+  'secret.created': {
+    targetType: 'secret',
+    details: SecretDetails,
+    description: 'A secret was created (its label, scope and kind; never its value).',
+    sample: { label: 'DEPLOY_TOKEN', scope: 'org', kind: 'env', share_with_workspaces: true },
+  },
+  'secret.updated': {
+    targetType: 'secret',
+    details: SecretDetails,
+    description: "A secret's value was replaced (its label, scope and kind; never the value).",
+    sample: { label: 'npm-token', scope: 'workspace', kind: 'git_token', workspace_id: '01a2273d-97a2-7000-9e62-918f72541c80', share_with_workspaces: false },
+  },
+  'secret.deleted': {
+    targetType: 'secret',
+    details: z.strictObject({
+      label: SecretLabel,
+      scope: SecretScope,
+      kind: SecretKind,
+      workspace_id: Uuid.optional(),
+      reason: z.enum(['workspace_deleted']).optional(),
+    }),
+    description: "A secret was deleted, by a person or with its workspace (reason workspace_deleted).",
+    sample: { label: 'DEPLOY_TOKEN', scope: 'workspace', kind: 'env', workspace_id: '01a2273d-97a2-7000-9e62-918f72541c80', reason: 'workspace_deleted' },
+  },
+  'keys.master_rotated': {
+    targetType: 'master_key',
+    details: z.strictObject({ org_rows_rewrapped: Count, signing_rows_rewrapped: Count, failures: Count, rows_left: Count }),
+    description: '`keys.ts rotate-master` re-wrapped the organisation and signing keys under a new master key (counts only).',
+    sample: { org_rows_rewrapped: 700, signing_rows_rewrapped: 1, failures: 0, rows_left: 0 },
+  },
+  'keys.org_rotated': {
+    targetType: ORG,
+    details: z.strictObject({ from_versions: z.array(Count).max(1000), to_version: Count, values_reencrypted: Count, protector_rows_reencrypted: Count }),
+    description: "`keys.ts rotate-org` gave an organisation a new data key and re-encrypted its secrets and workspace keys (counts only).",
+    sample: { from_versions: [1], to_version: 2, values_reencrypted: 20, protector_rows_reencrypted: 3 },
+  },
+  'keys.signing_rotated': {
+    targetType: 'signing_key',
+    details: z.strictObject({ immediate: z.boolean(), active_from: IsoTime, retiring: Count }),
+    description: 'A new signing key was published (it signs from active_from; immediate for a suspected leak).',
+    sample: { immediate: false, active_from: '2026-11-30T12:00:00.000Z', retiring: 1 },
   },
 
   // RUN-05: repository trust in the cloud, reported by the runner (PLT-15 runner events, auditRunnerEventSink).

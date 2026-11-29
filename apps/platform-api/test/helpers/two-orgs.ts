@@ -14,12 +14,15 @@ import { startFakeOidcServer, type FakeOidcServer } from '../../../../packages/s
 import { testConfig, type PlatformConfig } from '../../src/config.ts'
 import { auditSinkHook } from '../../src/audit/route-hook.ts'
 import { createAuditSink } from '../../src/audit/sink.ts'
+import { dbAuthorizer } from '../../src/authz/authorize.ts'
 import type { AppDeps } from '../../src/http/deps.ts'
 import { MemoryRateLimitStore } from '../../src/http/middleware/rate-limit.ts'
 import { createCapturingLogger } from '../../src/observability/logger.ts'
 import { platformTestDb, type PlatformTestDb } from './platform-db.ts'
 import { authHeaders, signIn, testAppFetch, type FetchLike, type SignedIn } from './sign-in.ts'
+import { checkGuardedValues, describeGuard, guardText } from './secret-guard.ts'
 import { buildTestApp, type TestApp } from './test-app.ts'
+import { TestWorkspaces } from './test-workspace-grants.ts'
 
 export const BASE = 'http://localhost:8080'
 const CLIENT_SECRET = 'orgs-integration-secret'
@@ -49,6 +52,8 @@ export interface OrgsWorld extends WorldApp {
   oidc: FakeOidcServer
   /** The clock of sessions, invitations and slugs (epoch ms); move it with `clock.now += …`. */
   clock: { now: number }
+  /** Workspaces for routes of a workspace grant, until PLT-07 (test-workspace-grants.ts); every app of the world uses them. */
+  workspaces: TestWorkspaces
   /** Another app on the same database and clock (another configuration, or more routes). */
   app(options?: { config?: Partial<PlatformConfig>; deps?: Partial<AppDeps>; routes?: Record<string, unknown>; handlers?: Record<string, unknown> }): WorldApp
   close(): Promise<void>
@@ -76,6 +81,12 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
   const clock = { now: Date.now() }
   const oidc = await startFakeOidcServer({ clientId: 'nexgile-web-orgs', clientSecret: CLIENT_SECRET, users: [], license: null, now: () => clock.now })
   const origin = new URL(BASE).origin
+  const workspaces = new TestWorkspaces()
+  const auditLog = createCapturingLogger({ env: 'test', version: 'test' })
+  // The log guard (PLT-09) searches every log line and answer of the world.
+  const answers: string[] = []
+  guardText('logs', () => auditLog.lines)
+  guardText('answers', () => answers)
 
   const makeApp = (o: { config?: Partial<PlatformConfig>; deps?: Partial<AppDeps>; routes?: Record<string, unknown>; handlers?: Record<string, unknown> } = {}): WorldApp => {
     const base = testConfig()
@@ -94,12 +105,14 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
         now: () => clock.now,
         rateLimitStore: new MemoryRateLimitStore({ cleanupIntervalMs: 0, now: () => clock.now }),
         // audit_events rows, as main.ts writes them
-        audit: auditSinkHook(createAuditSink({ db: t.db, env: 'test' }), createCapturingLogger({ env: 'test', version: 'test' }).logger),
+        audit: auditSinkHook(createAuditSink({ db: t.db, env: 'test' }), auditLog.logger),
+        authorizer: dbAuthorizer(t.db, { grants: workspaces.grants }),
         ...o.deps,
       },
       ...(o.routes ? { routes: o.routes as never } : {}),
       ...(o.handlers ? { extraHandlers: () => o.handlers as Record<string, unknown> } : {}),
     })
+    guardText('logs', () => a.logs().map((e) => JSON.stringify(e)))
     // Each request comes from its own address (`x-test-ip` picks one), so per-address limits of one test stay its own.
     let ips = 0
     const nextIp = () => `10.9.${Math.floor(++ips / 250) % 250}.${(ips % 250) + 1}`
@@ -116,7 +129,9 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
         const unsafe = method !== 'GET' && method !== 'HEAD'
         const h: Record<string, string> = { ...(who ? (unsafe ? authHeaders(who, origin) : { cookie: who.cookie }) : unsafe ? { origin } : {}), ...headers }
         if (body !== undefined) h['content-type'] = 'application/json'
-        return answer(await f(`${BASE}${path}`, { method, headers: h, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }))
+        const out = await answer(await f(`${BASE}${path}`, { method, headers: h, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }))
+        answers.push(out.text)
+        return out
       },
       async signIn(email, opts = {}) {
         const s = await signIn(BASE, email, { fetch: f, ...(opts.prompt ? { prompt: opts.prompt } : {}) })
@@ -131,10 +146,16 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
     t,
     oidc,
     clock,
+    workspaces,
     app: makeApp,
     async close() {
+      // The log guard: no secret value written in this world is in a log, an answer, a job payload or an audit row.
+      const guard = await checkGuardedValues(t.admin).catch((err: unknown) => ({ error: err }))
       await oidc.close()
       await t.drop()
+      if ('error' in guard) throw guard.error
+      if (guard.values > 0) console.info(describeGuard(guard))
+      if (guard.found.length > 0) throw new Error(describeGuard(guard))
     },
   }
 }

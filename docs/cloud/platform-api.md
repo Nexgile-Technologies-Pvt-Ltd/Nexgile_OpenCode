@@ -108,12 +108,20 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS` | unset (every domain) | Comma-separated domains such as `acme.com`; only a verified email of one of them may sign in (`/sign-in?error=domain_not_allowed`) |
 | `PLATFORM_MAX_ORGS_PER_USER` | `10` | 1–10000; organisations one person may create; the next answers 402 `quota_exceeded` ([organisations-and-roles.md](organisations-and-roles.md)) |
 | `PLATFORM_DEFAULT_MAX_MEMBERS` | `50` | 1–1000000; members plus open invitations per organisation until PLT-11's plans register the seats hook |
+| `PLATFORM_KEY_PROVIDER` | `local` | The key provider ([secrets-and-keys.md](secrets-and-keys.md)). `local` is the only one until D2 chooses a cloud KMS; any other value stops startup |
+| `PLATFORM_MASTER_KEY` (or `PLATFORM_MASTER_KEY_FILE`) | required | Base64 of 32 random bytes (`openssl rand -base64 32`); wraps every organisation key and signing key. Missing: `PLATFORM_MASTER_KEY is required (base64 of 32 bytes; see docs/cloud/secrets-and-keys.md)`; there is no built-in development key. A secret: never logged (`master_kek_id` in the startup line is the first 8 hex characters of its SHA-256) |
+| `PLATFORM_MASTER_KEYS_PREVIOUS` (or `PLATFORM_MASTER_KEYS_PREVIOUS_FILE`) | empty | Comma-separated base64 keys used only to unwrap, during a master key rotation (`previous_master_kek_ids` in the startup line). Startup stops with `master_key_unknown` when rows use a key that is in neither variable |
+| `PLATFORM_ALLOW_LOCAL_KEYS` | unset | `production` only: the `local` provider is refused unless this is on (`1`, `true`, `yes`, `on`), set deliberately until a KMS adapter exists |
+| `PLATFORM_DEK_CACHE_SECONDS` | `300` | 0–300; how long an unwrapped organisation key stays in memory (0 = never cached) |
+| `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `MICROSOFT_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_SECRET` (each also `_FILE`) | unset | Platform secrets passed to runners for hosted source sign-in (PLT-15, WEB-16); never logged (`platform_env_set` in the startup line names the ones that are set) |
 
 Secrets can come from files: `PLATFORM_METRICS_TOKEN_FILE`, `PLATFORM_OPERATOR_TOKEN_FILE`, `DATABASE_URL_FILE`,
-`DATABASE_SYSTEM_URL_FILE` and `PLATFORM_OIDC_CLIENT_SECRET_FILE` hold a path whose
+`DATABASE_SYSTEM_URL_FILE`, `PLATFORM_OIDC_CLIENT_SECRET_FILE`, `PLATFORM_MASTER_KEY_FILE`,
+`PLATFORM_MASTER_KEYS_PREVIOUS_FILE` and the `_FILE` form of each platform secret above hold a path whose
 content is used as the value, with one trailing newline (`\n` or `\r\n`) removed. An empty file, an unreadable file,
 or both the value and the file set stop startup; the message names the variable and never the content. The startup
-line (`event: startup`) prints the configuration without secrets (`metrics_protected`, `operator_routes_enabled`).
+line (`event: startup`) prints the configuration without secrets (`metrics_protected`, `operator_routes_enabled`,
+`kek_provider`, `master_kek_id`, `previous_master_kek_ids`, `allow_local_kek`, `dek_cache_seconds`, `platform_env_set`).
 
 ## Routes
 
@@ -175,8 +183,9 @@ public (see [Organisation routes](#organisation-routes)), a rule function `(ctx,
   `{ none: '<reason>' }` for one that changes nothing or whose module records its own event);
 - an audit action is not in the audit catalogue (`src/audit/catalogue.ts`, PLT-10); the type `AuditAction` is the
   catalogue's keys, so this is a type error first;
-- a `runner` or `operator` route is bound to the public listener, a public route lives under `/internal/`, a runner
-  route is outside `/internal/v1/runner/`, or an operator route is outside `/internal/v1/ops/`;
+- a `runner` or `operator` route, or any route under `/internal/` (such as the JWKS), is bound to the public
+  listener; a route that is neither is bound to the internal one; a runner route is outside `/internal/v1/runner/`, or
+  an operator route is outside `/internal/v1/ops/`;
 - `scope` is missing or does not match the path (`org` ⇔ `/api/v1/orgs/:orgId[/…]`), the organisation parameter is
   not named `:orgId`, or a `POST` answering 201 or 202 has no `idempotency` (`structuralRouteProblems` of
   `@nexgile/platform-client`).
@@ -290,6 +299,7 @@ The service never sends display text for people; the web app maps `code` to the 
 | `method_not_allowed` | 405 | `cloud.errors.methodNotAllowed` |
 | `conflict` | 409 | `cloud.errors.conflict` |
 | `gone` | 410 | `cloud.errors.gone` |
+| `precondition_failed` | 412 | `cloud.errors.preconditionFailed` |
 | `payload_too_large` | 413 | `cloud.errors.payloadTooLarge` |
 | `unsupported_media_type` | 415 | `cloud.errors.unsupportedMediaType` |
 | `rate_limited` | 429 | `cloud.errors.rateLimited` |
@@ -355,8 +365,10 @@ Unknown paths answer 404 `not_found`; a known path with another method answers 4
   and returns a `Response` to refuse or `{ data }` to upgrade. Kinds are unique; a second route with the same kind
   throws at startup.
 - **Internal** (`PLATFORM_INTERNAL_HOST:PLATFORM_INTERNAL_PORT`): `/metrics` (bearer token outside development),
-  runner routes under `/internal/v1/runner/` and operator routes under `/internal/v1/ops/`. It is never exposed on a
-  public address; metrics are never on the public port.
+  runner routes under `/internal/v1/runner/`, operator routes under `/internal/v1/ops/`, and the platform's signing
+  keys at `GET /internal/v1/jwks.json` (`keys.jwks`, cacheable for 5 minutes; runners verify their tokens with it,
+  [secrets-and-keys.md](secrets-and-keys.md#signing-keys-the-jwks-and-runner-tokens)). It is never exposed on a
+  public address; metrics and the JWKS are never on the public port.
 
 ## Health and shutdown
 
@@ -383,7 +395,8 @@ Metrics (Prometheus text 0.0.4 on the internal listener): `http_requests_total{r
 `http_request_duration_seconds{route,method}`, `http_requests_in_flight`, `rate_limit_refusals_total{route}`,
 `idempotency_replays_total{route}`, `idempotency_conflicts_total{route,reason}`, `authz_decisions_total{action,allowed}`, `process_resident_memory_bytes`; the database's `db_query_duration_seconds{name}`, `db_pool_in_use{pool}`,
 `db_pool_waiting{pool}`, `db_system_access_total{task}`; the worker's `jobs_claimed_total{kind}`,
-`jobs_failed_total{kind}`, `jobs_dead_total{kind}`, `jobs_queue_depth{kind}`. Labels use the route id, query name,
+`jobs_failed_total{kind}`, `jobs_dead_total{kind}`, `jobs_queue_depth{kind}`; the keys'
+`secrets_decrypt_total{outcome}` and `keys_rotation_last_success_timestamp{kind}`. Labels use the route id, query name,
 task or job kind, never the raw path or SQL text, so ids never become series.
 
 Database and job log events: `db_slow_query` (over 500 ms, name only), `db_pool_timeout`, `db_statement_timeout`,
@@ -393,7 +406,13 @@ Database and job log events: `db_slow_query` (over 500 ms, name only), `db_pool_
 kind and `idempotency_hash`, a short SHA-256 of the key; never the key or a body) and `idempotency_failed`. A sudden
 rise of `idempotency_conflicts_total{reason="idempotency_key_reused"}` for one route points to a client that reuses
 keys across different requests. Authorization: `authz_denied` (action, reason, user id, org id, route id), one per
-refusal, with the audit row `authz.denied`.
+refusal, with the audit row `authz.denied`. Secrets and keys: `keys_ready`, `master_key_unknown` (fatal, the key ids
+rows use that are not configured), `signing_key_created`, `signing_key_rotated`, `keys_rotate_signing`,
+`keys_rotation_progress`, `secret_written`, `secret_deleted`, `workspace_secrets_deleted` and `secret_decrypt_failed`
+(organisation, row id and key version; never a value or ciphertext); their fields are in
+[secrets-and-keys.md](secrets-and-keys.md#logs-metrics-and-alerts). A field name containing `token`, `key`, `secret`,
+`password`, `credential`, `auth` or `cookie` is masked unless it is in the logger's `TRUSTED_FIELDS`, so give id and
+count fields names without those words.
 The migration task (`migrate.ts up`) logs `migration_applied`, `migration_failed` and the others listed in
 [database.md](database.md#migrations).
 

@@ -56,6 +56,13 @@ const TRUSTED_FIELDS = new Set<string>([
   'rate_limit',
   'authz',
   'path',
+  // PLT-09: ids and versions of keys and secrets (never a key or a value)
+  'secret_id',
+  'key_version',
+  'kek_id',
+  'kek_ids',
+  'master_key_id',
+  'key_provider',
 ])
 
 export type LogFields = Record<string, unknown> & {

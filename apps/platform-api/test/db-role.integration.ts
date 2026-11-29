@@ -86,6 +86,8 @@ describe('TLS to the database (production)', () => {
         PLATFORM_OIDC_CLIENT_ID: 'nexgile-web',
         DATABASE_URL: urlFor(ROLES.plain),
         DATABASE_SYSTEM_URL: `${urlFor(ROLES.bypass)}?sslmode=require`,
+        // PLT-09: production also refuses the local key provider without this opt-in; set so DATABASE_URL is the one problem.
+        PLATFORM_ALLOW_LOCAL_KEYS: '1',
       }),
     })
     expect(await p.exited).toBe(1)

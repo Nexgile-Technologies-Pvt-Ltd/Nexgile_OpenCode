@@ -55,7 +55,7 @@ export function requestFor(route: AnyRouteDef, req: FixtureRequest): { method: s
 }
 
 /**
- * An md5 of every row of organisation A, its members' people and sessions, and its jobs. `authz.denied` audit rows
+ * An md5 of every row of organisation A (with its keys and secrets), its members' people and sessions, and its jobs. `authz.denied` audit rows
  * are left out: a refused call records itself in A's audit log (the role matrix checks that it does).
  */
 export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
@@ -68,6 +68,9 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 's' || row_to_json(s)::text from org_slugs s where org_id = ${a}
       union all select 'a' || row_to_json(e)::text from audit_events e where org_id = ${a} and action <> 'authz.denied'
       union all select 'j' || row_to_json(j)::text from jobs j where org_id = ${a}
+      union all select 'k' || row_to_json(k)::text from org_keys k where org_id = ${a}
+      union all select 'c' || row_to_json(c)::text from secrets c where org_id = ${a}
+      union all select 'w' || row_to_json(w)::text from workspace_keys w where org_id = ${a}
       union all select 'u' || row_to_json(u)::text from users u where id in (select user_id from memberships where org_id = ${a})
       union all select 'x' || row_to_json(x)::text from user_sessions x where user_id in (select user_id from memberships where org_id = ${a})
     ) rows`
@@ -87,6 +90,10 @@ export async function valuesOfA(ctx: TwoOrgContext): Promise<string[]> {
       union all select display_name from users where id in (select user_id from memberships where org_id = ${a})
       union all select id::text from invitations where org_id = ${a}
       union all select email::text from invitations where org_id = ${a}
+      union all select id::text from secrets where org_id = ${a}
+      union all select name from secrets where org_id = ${a}
+      union all select workspace_id::text from secrets where org_id = ${a}
+      union all select value_hint from secrets where org_id = ${a}
       union all select id::text from user_sessions where user_id in (select user_id from memberships where org_id = ${a})
     ) v where v is not null and length(v) >= 6`) as Array<{ v: string }>
   return [...new Set(rows.map((r) => r.v.toLowerCase()))]

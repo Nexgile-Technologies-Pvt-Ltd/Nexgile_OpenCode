@@ -6,6 +6,8 @@
  * Startup with the database (PLT-02): in staging and production the role of DATABASE_URL is checked first (not a
  * superuser, no BYPASSRLS, owns no table); then the pools open, and the service refuses to serve when a migration of
  * this release is not applied ("run bun run db:migrate"). A database migrated by a newer release is accepted.
+ * Then the keys (PLT-09): the service refuses to serve when rows use a master key it was not given (naming the key
+ * id), creates the first signing key on an empty database, and listens for organisation key rotations.
  *
  * Shutdown (SIGTERM or SIGINT): /readyz answers 503 at once, the listeners stop accepting new connections, running
  * requests get PLATFORM_SHUTDOWN_GRACE_MS, the onShutdown hooks run (the worker finishes its running jobs), the
@@ -36,6 +38,8 @@ import { startWorker, type WorkerHandle } from './jobs/worker.ts'
 import { defaultLifecycle } from './lifecycle.ts'
 import { defaultReadiness } from './modules/health/readiness.ts'
 import { createSessionAuth, startActiveSessionSampler } from './modules/identity/wiring.ts'
+import { startKeyServices, UnknownMasterKeyError } from './modules/keys/index.ts'
+import { registerKeyJobs } from './modules/keys/jobs.ts'
 import { createLogger, type Logger } from './observability/logger.ts'
 import { createHttpMetrics } from './observability/metrics.ts'
 import { defaultWebSocketRoutes, startServers, type RunningServers } from './server.ts'
@@ -68,6 +72,8 @@ export interface StartOptions {
   extraHandlers?(deps: AppDeps): Record<string, unknown>
   /** Refuse to start when a migration of this release is missing (default true; false with the unit tests' fake Db). */
   migrationCheck?: boolean
+  /** The keys' startup (master key check, first signing key, rotation listener); default true, false with the fake Db. */
+  keyStartup?: boolean
   /** The job kinds of the worker role (default: the process-wide registry, with the platform jobs added). */
   jobRegistry?: JobRegistry
 }
@@ -116,6 +122,15 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     db,
   })
   registerDatabaseReadiness(deps.readiness, db)
+  if (options.keyStartup !== false) {
+    try {
+      const keys = await startKeyServices(deps.keys, db, logger)
+      deps.lifecycle.onShutdown('keys.rotation_listener', () => keys.stop())
+    } catch (err) {
+      if (ownDb) await db.close()
+      throw err
+    }
+  }
   logger.info('platform-api starting', { event: 'startup', config: redactedConfig(config) })
   if (config.roles.has('api')) {
     if (!deps.identityProvider) {
@@ -138,6 +153,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   if (config.roles.has('worker')) {
     const registry = options.jobRegistry ?? defaultJobRegistry
     registerPlatformJobs(registry, { auditRetentionDays: config.audit.retentionDays, metrics: metrics.registry })
+    registerKeyJobs(registry, deps.keys, metrics)
     worker = startWorker({ logger, lifecycle: deps.lifecycle, db, jobs: config.jobs, registry, metrics: metrics.registry })
   }
 
@@ -174,6 +190,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
 function startupFailure(err: unknown): { msg: string; fields: Record<string, unknown> } {
   if (err instanceof UnsafeDatabaseRoleError) return { msg: err.message, fields: { event: 'database_role_unsafe', reasons: err.reasons } }
   if (err instanceof MigrationsMissingError) return { msg: err.message, fields: { event: 'migrations_missing', pending: err.pending } }
+  if (err instanceof UnknownMasterKeyError) return { msg: err.message, fields: { event: 'master_key_unknown', kek_ids: err.kekIds } }
   if (isDbUnavailable(err)) {
     const cause = (err as DbUnavailableError).cause as { code?: unknown; errno?: unknown } | undefined
     return {

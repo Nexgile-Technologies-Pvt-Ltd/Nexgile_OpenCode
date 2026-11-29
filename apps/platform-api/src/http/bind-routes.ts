@@ -190,9 +190,12 @@ function isReason(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= MAX_REASON
 }
 
-/** The listener a route belongs to: `runner` and `operator` routes are internal only. */
+/**
+ * The listener a route belongs to: `runner` and `operator` routes, and every path under `/internal/` (the JWKS,
+ * PLT-09), are internal only.
+ */
 export function listenerOf(route: AnyRouteDef): Listener {
-  return route.auth === 'runner' || route.auth === 'operator' ? 'internal' : 'public'
+  return route.auth === 'runner' || route.auth === 'operator' || route.path.startsWith('/internal/') ? 'internal' : 'public'
 }
 
 /** Split a table into the routes of each listener. */
@@ -237,12 +240,15 @@ export function validateRoute(id: string, route: AnyRouteDef, handler: AnyHandle
   if (route.id !== id) throw new RouteBindingError(id, `is listed under a different id ("${route.id}")`)
   if (!ROUTE_ID.test(id)) throw new RouteBindingError(id, 'id must look like "area.action" (lower camel case segments)')
   if (!PATH.test(route.path)) throw new RouteBindingError(id, `path "${route.path}" is not a valid route path`)
+  if (listener === 'public' && route.path.startsWith('/internal/')) {
+    throw new RouteBindingError(id, 'lives under /internal/ and cannot be bound to the public listener (internal listener only)')
+  }
   if (listenerOf(route) !== listener) {
     throw new RouteBindingError(
       id,
       listener === 'public'
         ? `is a "${route.auth}" route and cannot be bound to the public listener (internal listener only)`
-        : 'is not a runner or operator route and cannot be bound to the internal listener',
+        : 'is not a runner or operator route and not under /internal/, so it cannot be bound to the internal listener',
     )
   }
   if (route.auth === 'runner' && !route.path.startsWith('/internal/v1/runner/')) {
@@ -251,7 +257,6 @@ export function validateRoute(id: string, route: AnyRouteDef, handler: AnyHandle
   if (route.auth === 'operator' && !route.path.startsWith('/internal/v1/ops/')) {
     throw new RouteBindingError(id, 'operator routes live under /internal/v1/ops/')
   }
-  if (listener === 'public' && route.path.startsWith('/internal/')) throw new RouteBindingError(id, 'public routes cannot live under /internal/')
   // The structural route rules of packages/platform-client (scope, the organisation path, idempotency on create routes).
   const structural = structuralRouteProblems(route)
   if (structural.length > 0) throw new RouteBindingError(id, structural.map((p) => p.message).join('; '))

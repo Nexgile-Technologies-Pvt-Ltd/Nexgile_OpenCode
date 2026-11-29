@@ -11,7 +11,7 @@ export const HSTS_VALUE = 'max-age=31536000; includeSubDomains'
 /** Headers a browser on an allowed origin may read from a response. */
 export const CORS_EXPOSED_HEADERS = 'X-Request-Id, Retry-After, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, Idempotent-Replayed'
 /** Headers a browser on an allowed origin may send. */
-export const CORS_ALLOWED_HEADERS = 'Content-Type, X-CSRF-Token, X-Request-Id, Idempotency-Key, Authorization, traceparent, X-Nexgile-Client'
+export const CORS_ALLOWED_HEADERS = 'Content-Type, X-CSRF-Token, X-Request-Id, Idempotency-Key, If-None-Match, Authorization, traceparent, X-Nexgile-Client'
 
 /** True when the request's Origin gets CORS headers: listed in PLATFORM_ALLOWED_ORIGINS and not the public origin. */
 export function isCorsOrigin(config: PlatformConfig, origin: string | null | undefined): origin is string {

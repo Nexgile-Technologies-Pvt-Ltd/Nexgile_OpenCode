@@ -44,7 +44,7 @@ describe('the package imports nothing from react, fs, path or child_process', ()
 
   it('reads the package sources (not an empty set)', () => {
     const names = files.map((file) => relative(SRC, file))
-    for (const expected of ['codec.ts', 'schema.ts', 'serialize.ts', 'blocks.ts', 'inline.ts', 'links.ts', 'index.ts']) expect(names).toContain(expected)
+    for (const expected of ['codec.ts', 'schema.ts', 'serialize.ts', 'blocks.ts', 'inline.ts', 'links.ts', 'tasks.ts', 'index.ts']) expect(names).toContain(expected)
     const all = files.flatMap((file) => importedModules(readFileSync(file, 'utf8')))
     expect(all).toContain('@tiptap/core')
   })

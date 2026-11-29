@@ -149,6 +149,12 @@ audit rows until retention or OPS-07 removes them.
 | `invitation.revoked` | `invitation` | (none) |  | An open invitation was revoked. |
 | `invitation.resent` | `invitation` | (none) |  | An invitation was sent again with a new link. |
 | `invitation.accepted` | `invitation` | `role` | `member.joined` (org) | An invitation was accepted; the person joined with its role. |
+| `secret.created` | `secret` | `label`, `scope`, `kind`, `workspace_id`, `share_with_workspaces` |  | A secret was created (its label, scope and kind; never its value). |
+| `secret.updated` | `secret` | `label`, `scope`, `kind`, `workspace_id`, `share_with_workspaces` |  | A secret's value was replaced (its label, scope and kind; never the value). |
+| `secret.deleted` | `secret` | `label`, `scope`, `kind`, `workspace_id`, `reason` |  | A secret was deleted, by a person or with its workspace (reason workspace_deleted). |
+| `keys.master_rotated` | `master_key` | `org_rows_rewrapped`, `signing_rows_rewrapped`, `failures`, `rows_left` |  | `keys.ts rotate-master` re-wrapped the organisation and signing keys under a new master key (counts only). |
+| `keys.org_rotated` | `organization` | `from_versions`, `to_version`, `values_reencrypted`, `protector_rows_reencrypted` |  | `keys.ts rotate-org` gave an organisation a new data key and re-encrypted its secrets and workspace keys (counts only). |
+| `keys.signing_rotated` | `signing_key` | `immediate`, `active_from`, `retiring` |  | A new signing key was published (it signs from active_from; immediate for a suspected leak). |
 | `repository.trusted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `commit`, `path` |  | A person trusted a workspace's repository checkout in the cloud, so its project settings may run (RUN-05). |
 | `repository.untrusted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `path`, `reason` |  | A workspace's repository checkout lost its trust (taken back, or its record no longer matched) (RUN-05). |
 | `audit.exported` | `organization` | `format`, `from`, `to`, `filters`, `rows` |  | The audit log was exported (format, range, filters, rows); outcome failure when the download stopped early. |

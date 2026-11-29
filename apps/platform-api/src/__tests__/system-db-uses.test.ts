@@ -17,7 +17,7 @@ describe('SYSTEM_DB_USES.md', () => {
     expect(systemUseProblems(calls, readListedUses(markdown), SYSTEM_TASKS)).toEqual([])
   })
 
-  test('lists the tasks in use: jobs.claim, migrations, retention.sweep (PLT-02), idempotency (PLT-13), identity.lookup (PLT-03), invitations.lookup (PLT-04) and audit.seal, audit.verify, audit.anchor, audit.retention (PLT-10)', () => {
+  test('lists the tasks in use: jobs.claim, migrations, retention.sweep (PLT-02), idempotency (PLT-13), identity.lookup (PLT-03), invitations.lookup (PLT-04), audit.seal, audit.verify, audit.anchor, audit.retention (PLT-10) and keys.master, keys.signing (PLT-09)', () => {
     expect([...new Set(readListedUses(markdown).map((r) => r.task))].sort()).toEqual([
       'audit.anchor',
       'audit.retention',
@@ -27,6 +27,8 @@ describe('SYSTEM_DB_USES.md', () => {
       'identity.lookup',
       'invitations.lookup',
       'jobs.claim',
+      'keys.master',
+      'keys.signing',
       'migrations',
       'retention.sweep',
     ])

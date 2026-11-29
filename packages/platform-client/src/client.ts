@@ -84,6 +84,11 @@ export interface CallOptions {
   signal?: AbortSignal
   /** For routes with `idempotency: 'supported'`: sent as `Idempotency-Key`, and makes the call safe to retry. */
   idempotencyKey?: string
+  /**
+   * For `PUT` routes that create or replace (secrets, PLT-09): `'*'` sends `If-None-Match: *`, so the call only creates
+   * and fails with 412 `precondition_failed` when the resource exists.
+   */
+  ifNoneMatch?: '*'
 }
 
 export interface PlatformClient<T extends RouteTable = Routes> {
@@ -205,11 +210,12 @@ export function createPlatformClient<T extends RouteTable = Routes>(options: Pla
   }
   let csrfToken: string | null = null
 
-  async function headersFor(route: AnyRouteDef, hasBody: boolean, idempotencyKey: string | undefined): Promise<Headers> {
+  async function headersFor(route: AnyRouteDef, hasBody: boolean, idempotencyKey: string | undefined, ifNoneMatch?: '*'): Promise<Headers> {
     const headers = new Headers({ Accept: 'application/json' })
     if (hasBody) headers.set('Content-Type', 'application/json')
     if (options.clientName) headers.set('X-Nexgile-Client', options.clientName)
     if (idempotencyKey !== undefined) headers.set('Idempotency-Key', idempotencyKey)
+    if (ifNoneMatch !== undefined) headers.set('If-None-Match', ifNoneMatch)
     if (options.auth.type === 'token') {
       const token = typeof options.auth.token === 'function' ? await options.auth.token() : options.auth.token
       if (!token || /[\s]/.test(token)) throw new PlatformApiError({ status: 0, code: 'unauthenticated', message: `${route.id}: no API token`, routeId: route.id })
@@ -334,6 +340,7 @@ export function createPlatformClient<T extends RouteTable = Routes>(options: Pla
       if (route.idempotency !== 'supported') throw refuse(id, 'the route does not accept an idempotency key')
       if (!IDEMPOTENCY_KEY_PATTERN.test(key)) throw refuse(id, 'an idempotency key is 1 to 255 visible ASCII characters')
     }
+    if (opts.ifNoneMatch !== undefined && (opts.ifNoneMatch !== '*' || route.method !== 'PUT')) throw refuse(id, "ifNoneMatch is '*' and only for PUT routes")
     if (opts.signal?.aborted) throw abortReason(opts.signal)
 
     const url = `${base}${buildPath(route, given.params)}${queryString(id, given.query)}`
@@ -345,7 +352,7 @@ export function createPlatformClient<T extends RouteTable = Routes>(options: Pla
     let csrfRefreshed = false
 
     for (let tryNo = 0; ; tryNo++) {
-      const init: RequestInit = { method: route.method, headers: await headersFor(route, hasBody, key), credentials }
+      const init: RequestInit = { method: route.method, headers: await headersFor(route, hasBody, key, opts.ifNoneMatch), credentials }
       if (bodyText !== undefined) init.body = bodyText
       const outcome = await attempt(url, init, opts.signal)
       const canRetry = retryable && tryNo < delays.length

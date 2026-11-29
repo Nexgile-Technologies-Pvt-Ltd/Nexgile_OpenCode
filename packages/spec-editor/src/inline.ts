@@ -359,15 +359,17 @@ class InlineParser {
       if (ch === '\n') {
         let spaces = 0
         while (spaces < buf.length && buf.charCodeAt(buf.length - 1 - spaces) === 32) spaces++
+        i++
         if (spaces >= 2) {
           buf = buf.slice(0, -spaces)
           flush()
           tokens.push({ kind: 'node', node: { kind: 'break', marker: '  ' } })
+          while (i < end && (s[i] === ' ' || s[i] === '\t')) i++
         } else {
+          // A wrapped line keeps its indentation: the grammar reads `   1.5 KB` after a criterion as
+          // part of it, and `1.5 KB` at the margin as criterion 1.5.
           buf = trimEndSpaces(buf) + '\n'
         }
-        i++
-        while (i < end && (s[i] === ' ' || s[i] === '\t')) i++
         continue
       }
       buf += ch

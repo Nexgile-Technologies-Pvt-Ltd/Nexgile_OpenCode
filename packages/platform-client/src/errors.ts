@@ -31,6 +31,8 @@ export const ERROR_CODES = {
   method_not_allowed: { status: 405, i18nKey: 'cloud.errors.methodNotAllowed' },
   conflict: { status: 409, i18nKey: 'cloud.errors.conflict' },
   gone: { status: 410, i18nKey: 'cloud.errors.gone' },
+  /** A conditional request's precondition failed: `PUT` with `If-None-Match: *` on a name that exists (PLT-09). */
+  precondition_failed: { status: 412, i18nKey: 'cloud.errors.preconditionFailed' },
   payload_too_large: { status: 413, i18nKey: 'cloud.errors.payloadTooLarge' },
   unsupported_media_type: { status: 415, i18nKey: 'cloud.errors.unsupportedMediaType' },
   rate_limited: { status: 429, i18nKey: 'cloud.errors.rateLimited' },
@@ -96,6 +98,8 @@ export function codeForStatus(status: number): ErrorCode {
       return 'conflict'
     case 410:
       return 'gone'
+    case 412:
+      return 'precondition_failed'
     case 413:
       return 'payload_too_large'
     case 415:
