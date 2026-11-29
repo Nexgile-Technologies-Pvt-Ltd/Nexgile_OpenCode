@@ -14,11 +14,13 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { forgetThreadSessions } from '@nexgile/shared/agent'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
+import { i18n } from '@nexgile/shared/i18n'
 import { createProject, updateProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { threadState } from '@nexgile/shared/threads/state'
@@ -129,6 +131,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  // The runners leave their chats marked as threads: a later test file's chat 's1' would be one (DSK-13)
+  forgetThreadSessions()
   removeTrustedFolder(folder)
   rmSync(dir, { recursive: true, force: true })
 })
@@ -357,7 +361,9 @@ describe('notifications', () => {
     appendProjectChatEntry(root, project.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'coordinator_message', text: 'Two threads started.' })
     service.changed('ws', project.id)
     runTimers()
-    expect(notified.at(-1)).toMatchObject({ kind: 'coordinator', body: 'The coordinator posted in the project chat: Two threads started.' })
+    // In the app's words once a file that ran before this one set up i18n, else the English the notice carries (DSK-13)
+    const posted = i18n.isInitialized ? i18n.t('threads.notify.coordinator') : 'The coordinator posted in the project chat'
+    expect(notified.at(-1)).toMatchObject({ kind: 'coordinator', body: `${posted}: Two threads started.` })
 
     // A finished task: told while the app is in the background.
     focus = { focused: false, clientId: null }

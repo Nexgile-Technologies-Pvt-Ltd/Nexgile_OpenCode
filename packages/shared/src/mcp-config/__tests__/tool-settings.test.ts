@@ -41,8 +41,9 @@ beforeAll(() => {
 afterAll(() => {
   if (savedConfig === null) rmSync(CONFIG_FILE, { force: true })
   else writeFileSync(CONFIG_FILE, savedConfig)
-  if (savedDefaults === null) rmSync(DEFAULTS_FILE, { force: true })
-  else writeFileSync(DEFAULTS_FILE, savedDefaults)
+  // The bundled defaults this file copied in stay when there were none: ensureConfigDir() runs once per
+  // process, so for the files after this one in the same `bun test` nothing would write them again (DSK-13)
+  if (savedDefaults !== null) writeFileSync(DEFAULTS_FILE, savedDefaults)
   resetMcpToolSettingsCache()
 })
 

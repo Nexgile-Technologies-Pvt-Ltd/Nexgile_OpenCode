@@ -9,7 +9,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runnerEventRejection } from '@nexgile/platform-client/internal'
-import { AUTO_RESUME_LIMIT, AUTO_RESUME_WINDOW_MS, AutoResume, autoResumePath, type AutoResumeEngine, type AutoResumeProject, type ResumableThread } from '../auto-resume.ts'
+import { AUTO_RESUME_LIMIT, AUTO_RESUME_WINDOW_MS, AutoResume, autoResumePath, type AutoResumeEngine, type AutoResumeOptions, type AutoResumeProject, type ResumableThread } from '../auto-resume.ts'
 import type { RunnerEventEntry } from '../events-outbox.ts'
 import { setLogWriters } from '../log.ts'
 import { metricsSnapshot, resetMetrics } from '../runner-metrics.ts'
@@ -58,7 +58,7 @@ function setup(threads: ResumableThread[], start = Date.parse('2026-11-30T10:00:
   const events: RunnerEventEntry[] = []
   let held = false
   const fake = engine(threads)
-  const make = () => new AutoResume({ configDir, engine: fake.e, emit: list => events.push(...list), held: () => held, now: () => now })
+  const make = (extra: Partial<AutoResumeOptions> = {}) => new AutoResume({ configDir, engine: fake.e, emit: list => events.push(...list), held: () => held, now: () => now, ...extra })
   return {
     ...fake,
     configDir,
@@ -203,6 +203,20 @@ describe('RUN-08 automatic resume', () => {
     expect(logLines.some(l => l.includes('counts_unreadable'))).toBe(true)
     expect(logLines.some(l => l.includes('"result":"unreadable"') && l.includes('broken'))).toBe(true)
     expect(JSON.parse(readFileSync(autoResumePath(s.configDir), 'utf-8')).threads.a.resumes).toHaveLength(1)
+  })
+
+  it('resumes nothing until the engine has read its chats from disk (DSK-13)', async () => {
+    const t = thread('t1', 'app_closed', Date.parse('2026-11-30T09:59:00Z'))
+    const s = setup([t])
+    let loaded = () => {}
+    const sessionsLoaded = new Promise<void>(resolve => { loaded = resolve })
+    const run = s.make({ sessionsLoaded: () => sessionsLoaded }).run()
+    await Bun.sleep(20)
+    expect(s.calls).toEqual([])
+    expect(existsSync(autoResumePath(s.configDir))).toBe(false)
+    loaded()
+    expect((await run).resumed).toEqual(['t1'])
+    expect(s.calls).toEqual([['t1']])
   })
 
   it('two runs at once are one after the other: a thread is resumed once', async () => {

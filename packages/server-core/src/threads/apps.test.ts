@@ -17,7 +17,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { createServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { getThreadReportCallbacks } from '@nexgile/shared/agent'
+import { getThreadReportCallbacks, forgetThreadSessions } from '@nexgile/shared/agent'
 import type { DevServerHost, DevServerInfo } from '@nexgile/shared/dev-servers'
 import { createProject, listProjectLibrary, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { getSessionPath } from '@nexgile/shared/sessions'
@@ -168,6 +168,8 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  // The runners leave their chats marked as threads: a later test file's chat 's1' would be one (DSK-13)
+  forgetThreadSessions()
   await host.stopAll()
   for (const server of blockers.splice(0)) server.close()
   // On Windows a process that just ended can hold a file for a moment (EBUSY)

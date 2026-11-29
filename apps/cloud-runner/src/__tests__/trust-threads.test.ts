@@ -14,7 +14,7 @@
  * checkout and runs without asking once it is trusted; with `cloud-trust.json` deleted the next start untrusts the
  * checkout (`trust.record_mismatch`, `repository.untrusted` with `record_mismatch`).
  */
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, beforeAll, describe, expect } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -27,6 +27,7 @@ import { connectRpc, type RpcConn } from './helpers/rpc-client.ts'
 import { startFakePlatform, type FakePlatform } from './helpers/fake-platform.ts'
 import { canDropRoot, giveToChild, isRoot, unprivilegedBun } from './helpers/run-as.ts'
 import { devEndpointEnv, runnerDirs, spawnRunner, type RunnerProcess, runnerEvents } from './helpers/runner-process.ts'
+import { storySteps } from './helpers/story.ts'
 
 const REPO = 'acme-dev/hello-world'
 const FAKE_MODEL = 'fake-model'
@@ -193,6 +194,10 @@ describe.skipIf(!!skipReason)('RUN-05 on a running runner', () => {
     }
   }
 
+  // The tests are one story on one runner, each on what the ones before it left: untrusted, trusted, a hook
+  // change, untrusted again, a restart without the record (`storySteps`, DSK-13)
+  const storyIt = storySteps()
+
   beforeAll(async () => {
     gh = await startFakeGitHub({ port: 0 })
     mkdirSync(runnerTmp, { recursive: true })
@@ -263,7 +268,7 @@ describe.skipIf(!!skipReason)('RUN-05 on a running runner', () => {
     rmSync(dirs.root, { recursive: true, force: true })
   })
 
-  it('a freshly connected repository is untrusted, and a thread in its project stays Queued', async () => {
+  storyIt('a freshly connected repository is untrusted, and a thread in its project stays Queued', async () => {
     expect(await viewer.invoke<boolean>('trust:check', checkout)).toBe(false)
     const status = await viewer.invoke<{ repositories: Array<{ nameWithOwner: string; trusted?: unknown; changedSinceTrust?: string[] }> }>('cloud-workspace:get-status')
     expect(status.repositories).toEqual([expect.objectContaining({ nameWithOwner: REPO, trusted: null, changedSinceTrust: [] })])
@@ -280,7 +285,7 @@ describe.skipIf(!!skipReason)('RUN-05 on a running runner', () => {
     expect(told).toContain("the project's folder is not trusted yet")
   }, 120_000)
 
-  it('the summary lists exactly the fixture files and the hook\'s command, and runs nothing', async () => {
+  storyIt('the summary lists exactly the fixture files and the hook\'s command, and runs nothing', async () => {
     const s = await summary()
     expect(s.trusted).toBeNull()
     expect(s.headSha).toBe(git(checkout, 'rev-parse', 'HEAD'))
@@ -299,7 +304,7 @@ describe.skipIf(!!skipReason)('RUN-05 on a running runner', () => {
     expect(runner.output()).not.toContain('hook-ran')
   })
 
-  it('roles, platform services and refused paths through the real guard leave trusted-folders.json unchanged', async () => {
+  storyIt('roles, platform services and refused paths through the real guard leave trusted-folders.json unchanged', async () => {
     const head = (await summary()).headSha
     const before = trustedFolders()
     expect((await editor.request('cloud-workspace:trust-repository', checkout, head)).error?.code).toBe('FORBIDDEN_ROLE')
@@ -329,7 +334,7 @@ describe.skipIf(!!skipReason)('RUN-05 on a running runner', () => {
     expect(platformEvents('repository.trusted')).toEqual([])
   }, 60_000)
 
-  it('the owner trusts at HEAD: the record names them, the queued thread starts and repository.trusted reaches the platform', async () => {
+  storyIt('the owner trusts at HEAD: the record names them, the queued thread starts and repository.trusted reaches the platform', async () => {
     const head = (await summary()).headSha
     const pushes = owner.events.length
     const [a, b] = await Promise.all([
@@ -359,7 +364,7 @@ describe.skipIf(!!skipReason)('RUN-05 on a running runner', () => {
     expect(platformEvents('repository.trusted')).toHaveLength(1)
   }, 120_000)
 
-  it('a pushed hook change shows in changedSinceTrust after a sync, with a status push and an event', async () => {
+  storyIt('a pushed hook change shows in changedSinceTrust after a sync, with a status push and an event', async () => {
     pushToFake(gh, { '.nexgile/hooks/pre.json': JSON.stringify({ name: 'Pre', trigger: 'promptSubmit', action: { type: 'shell', command: 'echo changed' } }), 'README.md': '# changed\n' }, 'change the hook')
     const pushes = owner.events.length
     await editor.invoke('cloud-workspace:sync-repositories')
@@ -373,7 +378,7 @@ describe.skipIf(!!skipReason)('RUN-05 on a running runner', () => {
     expect(await viewer.invoke<boolean>('trust:check', checkout)).toBe(true)
   }, 60_000)
 
-  it('an editor untrusts: the working thread is paused within 5 s, its worktree is untrusted, a new thread stays Queued', async () => {
+  storyIt('an editor untrusts: the working thread is paused within 5 s, its worktree is untrusted, a new thread stays Queued', async () => {
     const started = performance.now()
     const untrusted = await editor.invoke<Summary>('cloud-workspace:untrust-repository', checkout)
     expect(untrusted.trusted).toBeNull()
@@ -397,7 +402,7 @@ describe.skipIf(!!skipReason)('RUN-05 on a running runner', () => {
     expect(after.threads.find(t => t.id === second.id)!.sessionId).toBeUndefined()
   }, 120_000)
 
-  it('a Bash command in Execute mode asks in the untrusted checkout and runs without asking once it is trusted', async () => {
+  storyIt('a Bash command in Execute mode asks in the untrusted checkout and runs without asking once it is trusted', async () => {
     const session = await owner.invoke<{ id: string }>('sessions:create', wsId, { projectId, permissionMode: 'allow-all', llmConnection: 'fake-llm' })
     expect(await runTurn(session.id, 'TRUST_BASH_1 please')).toBeGreaterThan(0)
     expect(existsSync(join(checkout, 'trust-bash-1.txt'))).toBe(true)
@@ -406,7 +411,7 @@ describe.skipIf(!!skipReason)('RUN-05 on a running runner', () => {
     expect(existsSync(join(checkout, 'trust-bash-2.txt'))).toBe(true)
   }, 180_000)
 
-  it('with cloud-trust.json deleted, the next start untrusts the checkout, logs trust.record_mismatch and reports it', async () => {
+  storyIt('with cloud-trust.json deleted, the next start untrusts the checkout, logs trust.record_mismatch and reports it', async () => {
     expect(await viewer.invoke<boolean>('trust:check', checkout)).toBe(true)
     await closeAll()
     expect(await runner.stop()).toBe(0)

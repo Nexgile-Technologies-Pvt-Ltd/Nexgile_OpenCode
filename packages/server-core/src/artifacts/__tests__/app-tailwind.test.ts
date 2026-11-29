@@ -18,6 +18,7 @@ import { APP_TAILWIND_COLORS, appTailwindCandidates, styleTextOf } from '@nexgil
 import { lintRenders } from '@nexgile/shared/artifacts/render-check'
 import type { RenderEvents, RenderMeasure, RenderOfOne } from '@nexgile/shared/artifacts/render-check'
 import { builtKitReader, REPO } from '../../../../shared/src/artifacts/__tests__/kit-source'
+import { launchTestBrowser, releaseTestBrowser } from '../../../../shared/src/artifacts/__tests__/test-browser'
 import {
   APP_TAILWIND_BUDGET_BYTES,
   APP_TAILWIND_BUDGET_MS,
@@ -57,14 +58,13 @@ const { MEASURE_RENDER, pageScript, SETTLE_PAGE } = (await import(MEASURE_MODULE
 beforeAll(async () => {
   setAppBuildKit(kit)
   try {
-    const { chromium } = await import('playwright')
-    browser = await chromium.launch()
+    browser = await launchTestBrowser()
   } catch {
     browser = null
   }
 })
 afterAll(async () => {
-  await browser?.close()
+  await releaseTestBrowser(browser)
   setAppBuildKit(null)
   await stopAppBuildWorker()
 })

@@ -29,6 +29,9 @@ import { startFakeGitHub, type FakeGitHub } from '../server.ts'
 
 const REPO = 'acme-dev/hello-world'
 const BRANCH = 'thread/fix-greet'
+/** The branch of the PR the merge test merges, so #1 stays open for the others in any order (DSK-13). */
+const MERGE_BRANCH = 'thread/merge-me'
+const STALE_HEAD = 'Head branch was modified. Review and try the merge again.'
 
 function tool(command: string, args: string[]): string | null {
   const r = spawnSync(command, args, { encoding: 'utf8' })
@@ -118,6 +121,22 @@ describe.skipIf(!!skipReason)('gh against the fake GitHub (ThreadGitHub)', () =>
   let token: string
   const calls: string[][] = []
   const address = () => ({ number: 1, repo: REPO, url: `https://${host}/${REPO}/pull/1` })
+  /**
+   * #1, opened with `gh pr create` by the first test that needs it. In a random order (`bun test --randomize`) any
+   * test can run first, so each that reads #1 asks for it here (DSK-13).
+   */
+  let opened: ReturnType<ThreadGitHub['prCreate']> | undefined
+  const openedPr = () => (opened ??= threads.prCreate(cwd, { head: BRANCH, title: 'Fix greet', body: 'First body' }))
+  /** The requests the tests without a token made on purpose (the token check leaves them out). */
+  const withoutToken = new Set<FakeGitHub['requests'][number]>()
+  const madeWithoutToken = async (run: () => Promise<void>) => {
+    const from = fake.requests.length
+    try {
+      await run()
+    } finally {
+      for (const r of fake.requests.slice(from)) withoutToken.add(r)
+    }
+  }
 
   beforeAll(() => {
     return (async () => {
@@ -133,6 +152,12 @@ describe.skipIf(!!skipReason)('gh against the fake GitHub (ThreadGitHub)', () =>
       writeFileSync(join(cwd, 'src', 'greet.ts'), `${readFileSync(join(cwd, 'src', 'greet.ts'), 'utf8')}\n// fixed by a thread\n`)
       await git(cwd, 'commit', '--quiet', '-am', 'Fix greet')
       await git(cwd, 'push', '--quiet', 'origin', BRANCH)
+      await git(cwd, 'checkout', '--quiet', '-b', MERGE_BRANCH, 'origin/main')
+      writeFileSync(join(cwd, 'MERGE-ME.md'), 'A change of its own for the merge test\n')
+      await git(cwd, 'add', 'MERGE-ME.md')
+      await git(cwd, 'commit', '--quiet', '-m', 'Add MERGE-ME.md')
+      await git(cwd, 'push', '--quiet', 'origin', MERGE_BRANCH)
+      await git(cwd, 'checkout', '--quiet', BRANCH)
       threads = new ThreadGitHub(wrapperRunner({ host, token, caFile: fake.caFile, configDir: join(dir, 'gh-config') }, calls), () => new Date('2026-11-29T00:00:00Z'))
     })()
   }, 60_000)
@@ -148,11 +173,11 @@ describe.skipIf(!!skipReason)('gh against the fake GitHub (ThreadGitHub)', () =>
   }, 30_000)
 
   test('prCreate opens #1 and a second call returns #1', async () => {
-    const pr = await threads.prCreate(cwd, { head: BRANCH, title: 'Fix greet', body: 'First body' })
+    const pr = await openedPr()
     expect(pr).toMatchObject({ number: 1, url: `https://${host}/${REPO}/pull/1`, repo: REPO, title: 'Fix greet', state: 'open', checks: 'none', review: 'none', mergeable: 'mergeable' })
     const again = await threads.prCreate(cwd, { head: BRANCH, title: 'Fix greet again', body: 'Second body' })
     expect(again.number).toBe(1)
-    expect(fake.state.pullsOf(REPO)).toHaveLength(1)
+    expect(fake.state.pullsOf(REPO).filter(p => p.head === BRANCH)).toHaveLength(1)
     const p = fake.state.pull(REPO, 1)!
     expect(p).toMatchObject({ head: BRANCH, base: 'main', body: 'First body', author: fake.state.botLogin })
     // `pr create` went through the GraphQL mutation, not a REST call of another shape.
@@ -172,7 +197,8 @@ describe.skipIf(!!skipReason)('gh against the fake GitHub (ThreadGitHub)', () =>
   }, 30_000)
 
   test('gh api reads one pull request, and an unknown number is 404', async () => {
-    const one = await run('gh', ['api', `repos/${REPO}/pulls/1`], { cwd, env: ghEnv(token) })
+    await openedPr()
+    const one =await run('gh', ['api', `repos/${REPO}/pulls/1`], { cwd, env: ghEnv(token) })
     expect(one.code).toBe(0)
     expect(JSON.parse(one.stdout)).toMatchObject({ number: 1, state: 'open', title: 'Fix greet', head: { ref: BRANCH }, base: { ref: 'main' }, merged: false, mergeable: true, mergeable_state: 'clean', html_url: `https://${host}/${REPO}/pull/1` })
     const missing = await run('gh', ['api', `repos/${REPO}/pulls/99`], { cwd, env: ghEnv(token) })
@@ -181,18 +207,26 @@ describe.skipIf(!!skipReason)('gh against the fake GitHub (ThreadGitHub)', () =>
   }, 30_000)
 
   test('prForBranch finds the PR and nothing for a branch without one', async () => {
+    await openedPr()
     expect((await threads.prForBranch(cwd, BRANCH))?.number).toBe(1)
     expect(await threads.prForBranch(cwd, 'no-pr-here')).toBeUndefined()
   }, 30_000)
 
   test('prBody and prEditBody read and change the fake\'s body', async () => {
-    expect(await threads.prBody(cwd, address())).toBe('First body')
-    await threads.prEditBody(cwd, address(), 'Links:\n- acme-dev/specs-demo#1')
-    expect(fake.state.pull(REPO, 1)!.body).toBe('Links:\n- acme-dev/specs-demo#1')
-    expect(await threads.prBody(cwd, address())).toBe('Links:\n- acme-dev/specs-demo#1')
+    await openedPr()
+    try {
+      expect(await threads.prBody(cwd, address())).toBe('First body')
+      await threads.prEditBody(cwd, address(), 'Links:\n- acme-dev/specs-demo#1')
+      expect(fake.state.pull(REPO, 1)!.body).toBe('Links:\n- acme-dev/specs-demo#1')
+      expect(await threads.prBody(cwd, address())).toBe('Links:\n- acme-dev/specs-demo#1')
+    } finally {
+      // The body #1 was opened with, for the tests after this one
+      fake.state.updatePull(fake.state.pull(REPO, 1)!, { body: 'First body' })
+    }
   }, 30_000)
 
   test('prView gives the state, checks, comments, reviews and head', async () => {
+    await openedPr()
     const p = fake.state.pull(REPO, 1)!
     const head = fake.state.headSha(p)!
     fake.state.createCheckRun(REPO, { name: 'unit tests', head_sha: head, status: 'completed', conclusion: 'failure' })
@@ -208,6 +242,7 @@ describe.skipIf(!!skipReason)('gh against the fake GitHub (ThreadGitHub)', () =>
   }, 30_000)
 
   test('prInlineComments reads every review comment', async () => {
+    await openedPr()
     const p = fake.state.pull(REPO, 1)!
     p.reviewComments.push({ id: fake.state.id(), author: 'acme-owner', body: 'Name this better', path: 'src/greet.ts', line: 3, createdAt: fake.state.iso(), resolved: false })
     const comments = await threads.prInlineComments(cwd, address())
@@ -234,55 +269,73 @@ describe.skipIf(!!skipReason)('gh against the fake GitHub (ThreadGitHub)', () =>
   }, 30_000)
 
   test('prMerge with a stale head fails, and with the head merges', async () => {
-    const p = fake.state.pull(REPO, 1)!
+    // A PR of its own: merging #1 left a merged PR to the tests that a random order put after this one (DSK-13)
+    await openedPr()
+    const own = await threads.prCreate(cwd, { head: MERGE_BRANCH, title: 'Add MERGE-ME.md', body: 'For the merge test' })
+    const at = { number: own.number, repo: REPO, url: own.url }
+    const p = fake.state.pull(REPO, own.number)!
     const head = fake.state.headSha(p)!
     const stale = fake.state.sha(REPO, 'main')!
     expect(stale).not.toBe(head)
-    const error = await threads.prMerge(cwd, address(), { method: 'merge', head: stale }).then(() => null, (e: Error) => e)
+    const error = await threads.prMerge(cwd, at, { method: 'merge', head: stale }).then(() => null, (e: Error) => e)
     expect(error?.message).toContain('Head branch was modified')
-    expect(fake.state.pull(REPO, 1)!.merged).toBe(false)
-    await threads.prMerge(cwd, address(), { method: 'merge', head })
-    expect(fake.state.pull(REPO, 1)).toMatchObject({ merged: true, state: 'closed', mergeCommitSha: head })
-    expect((await threads.prForBranch(cwd, BRANCH))?.state).toBe('merged')
+    // The one GraphQL error the next test allows
+    expect(fake.requests.filter(r => r.operationName === 'PullRequestMerge' && r.graphqlErrors?.join() === STALE_HEAD)).toHaveLength(1)
+    expect(fake.state.pull(REPO, own.number)!.merged).toBe(false)
+    await threads.prMerge(cwd, at, { method: 'merge', head })
+    expect(fake.state.pull(REPO, own.number)).toMatchObject({ merged: true, state: 'closed', mergeCommitSha: head })
+    expect((await threads.prForBranch(cwd, MERGE_BRANCH))?.state).toBe('merged')
   }, 60_000)
 
-  test('the recorded requests hold no GraphQL error', () => {
-    const graphql = fake.requests.filter(r => r.operationName)
+  test('the recorded requests hold no GraphQL error', async () => {
+    // GraphQL calls of its own, so that it has some to look at whichever tests ran before it (DSK-13)
+    await openedPr()
+    await threads.prForBranch(cwd, BRANCH)
+    await threads.prBody(cwd, address())
+    await threads.prView(cwd, address())
+    // Every GraphQL request counts, also the ones `gh` sends without an operation name
+    const graphql = fake.requests.filter(r => r.operationName || r.path.endsWith('/graphql'))
     expect(graphql.length).toBeGreaterThan(5)
-    // The one expected error: the stale-head merge above.
-    const stale = 'Head branch was modified. Review and try the merge again.'
-    expect(fake.requests.filter(r => r.operationName === 'PullRequestMerge' && r.graphqlErrors?.join() === stale)).toHaveLength(1)
+    // The one expected error: the merge test's stale-head merge, when it ran before this one
+    const stale = STALE_HEAD
+    expect(fake.requests.filter(r => r.operationName === 'PullRequestMerge' && r.graphqlErrors?.join() === stale).length).toBeLessThanOrEqual(1)
     const failed = fake.requests.filter(r => r.graphqlErrors?.length && r.graphqlErrors.join() !== stale)
     for (const r of failed) console.log(`GraphQL ${r.operationName} failed: ${r.graphqlErrors!.join('; ')}\n${r.graphqlQuery}`)
     expect(failed.map(r => `${r.operationName}: ${r.graphqlErrors!.join('; ')}`)).toEqual([])
     expect(fake.requests.filter(r => r.status >= 500)).toEqual([])
     // Every gh call went to the HTTPS listener's /api/v3 and /api/graphql with the token.
-    for (const r of fake.requests.filter(x => x.path.startsWith('/api/'))) expect(r.auth).toBe('installation')
+    for (const r of fake.requests.filter(x => x.path.startsWith('/api/') && !withoutToken.has(x))) expect(r.auth).toBe('installation')
   })
 
   test('a request with no token gets 401, over HTTPS too', async () => {
     const ca = readFileSync(fake.caFile!, 'utf8')
     const https = `https://${host}`
-    for (const base of [fake.apiUrl, https]) {
-      const tls = base.startsWith('https') ? { tls: { ca } } : {}
-      expect((await fetch(`${base}/api/v3/user`, tls)).status).toBe(401)
-      expect((await fetch(`${base}/api/v3/repos/${REPO}`, tls)).status).toBe(401)
-      expect((await fetch(`${base}/api/graphql`, { method: 'POST', body: '{"query":"{ viewer { login } }"}', ...tls })).status).toBe(401)
-      expect((await fetch(`${base}/graphql`, { method: 'POST', body: '{"query":"{ viewer { login } }"}', ...tls })).status).toBe(401)
-      expect((await fetch(`${base}/api/v3/user`, { headers: { authorization: 'token ghs_fake_unknown' }, ...tls })).status).toBe(401)
-    }
+    await madeWithoutToken(async () => {
+      for (const base of [fake.apiUrl, https]) {
+        const tls = base.startsWith('https') ? { tls: { ca } } : {}
+        expect((await fetch(`${base}/api/v3/user`, tls)).status).toBe(401)
+        expect((await fetch(`${base}/api/v3/repos/${REPO}`, tls)).status).toBe(401)
+        expect((await fetch(`${base}/api/graphql`, { method: 'POST', body: '{"query":"{ viewer { login } }"}', ...tls })).status).toBe(401)
+        expect((await fetch(`${base}/graphql`, { method: 'POST', body: '{"query":"{ viewer { login } }"}', ...tls })).status).toBe(401)
+        expect((await fetch(`${base}/api/v3/user`, { headers: { authorization: 'token ghs_fake_unknown' }, ...tls })).status).toBe(401)
+      }
+    })
   })
 
   test('gh with no token is not let in', async () => {
-    const r = await run('gh', ['api', 'repos/acme-dev/hello-world'], { cwd, env: { ...baseEnv(), GH_HOST: host, SSL_CERT_FILE: fake.caFile!, GH_CONFIG_DIR: join(dir, 'gh-empty'), GH_ENTERPRISE_TOKEN: 'ghs_fake_wrong' } })
-    expect(r.code).not.toBe(0)
-    expect(r.stderr).toContain('401')
-    const status = await run('gh', ['auth', 'status'], { cwd, env: { ...ghEnv('ghs_fake_wrong'), GH_CONFIG_DIR: join(dir, 'gh-empty') } })
-    expect(status.code).not.toBe(0)
-    expect(status.stdout + status.stderr).toContain('The token in GH_ENTERPRISE_TOKEN is invalid.')
+    await madeWithoutToken(async () => {
+      const r = await run('gh', ['api', 'repos/acme-dev/hello-world'], { cwd, env: { ...baseEnv(), GH_HOST: host, SSL_CERT_FILE: fake.caFile!, GH_CONFIG_DIR: join(dir, 'gh-empty'), GH_ENTERPRISE_TOKEN: 'ghs_fake_wrong' } })
+      expect(r.code).not.toBe(0)
+      expect(r.stderr).toContain('401')
+      const status = await run('gh', ['auth', 'status'], { cwd, env: { ...ghEnv('ghs_fake_wrong'), GH_CONFIG_DIR: join(dir, 'gh-empty') } })
+      expect(status.code).not.toBe(0)
+      expect(status.stdout + status.stderr).toContain('The token in GH_ENTERPRISE_TOKEN is invalid.')
+    })
   }, 30_000)
 
-  test('no call carried a token or a --hostname gh refuses', () => {
+  test('no call carried a token or a --hostname gh refuses', async () => {
+    await openedPr()
+    expect(calls.length).toBeGreaterThan(0)
     for (const call of calls) {
       expect(call.join(' ')).not.toContain('ghs_fake_')
       if (call[0] === 'gh') expect(call).not.toContain('--hostname')

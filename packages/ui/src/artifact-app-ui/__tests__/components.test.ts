@@ -7,6 +7,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import * as path from 'node:path'
 import { appPage, bundleApp, launchChromium, type Browser } from './support.ts'
+import { releaseTestBrowser } from '../../../../shared/src/artifacts/__tests__/test-browser.ts'
 
 type Page = import('playwright').Page
 // The callbacks below run in the page; the test has no DOM of its own.
@@ -23,7 +24,7 @@ beforeAll(async () => {
   if (browser) html = await appPage(await bundleApp(path.join(import.meta.dir, 'harness.tsx')))
 })
 afterAll(async () => {
-  await browser?.close()
+  await releaseTestBrowser(browser)
 })
 
 /** A fresh page with one scenario drawn; errors and refused loads are collected for the last test. */

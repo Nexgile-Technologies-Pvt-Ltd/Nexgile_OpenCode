@@ -7,9 +7,11 @@
  */
 import { describe, it, expect, beforeEach } from 'bun:test';
 import { AbortReason } from '../backend/types.ts';
+import { cleanupModeState } from '../mode-manager.ts';
 import {
   TestAgent,
   createMockBackendConfig,
+  createMockSession,
   createMockSource,
   collectEvents,
 } from './test-utils.ts';
@@ -18,6 +20,9 @@ describe('BaseAgent', () => {
   let agent: TestAgent;
 
   beforeEach(() => {
+    // Each test's agent is the same session, and a session's mode outlives its agent: start from the default, not
+    // from the mode an earlier test cycled to (`--randomize` ran "should cycle" before "should have", DSK-13)
+    cleanupModeState(createMockSession().id);
     agent = new TestAgent(createMockBackendConfig());
   });
 

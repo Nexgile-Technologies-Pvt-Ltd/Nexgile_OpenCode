@@ -272,7 +272,19 @@ export class PtyHostClient {
     child.on('exit', (code, signal) => {
       clearTimeout(timer)
       const reason = signal ? `its host was stopped by ${signal}` : `its host exited with code ${code}`
-      if (!isReady) rejectReady(new Error(`The terminal is not available: ${reason}${host.stderr ? ` (${host.stderr.trim().split('\n').pop()})` : ''}.`))
+      if (!isReady) {
+        // A host that cannot start says why on stdout just before it exits, and the exit can be reported before that
+        // line is read (DSK-13: "exited with code 1" for a missing node-pty in a full test run): its words win when
+        // its output ends within a second
+        const notReady = () => rejectReady(new Error(`The terminal is not available: ${reason}${host.stderr ? ` (${host.stderr.trim().split('\n').pop()})` : ''}.`))
+        if (child.stdout.readableEnded || child.stdout.destroyed) notReady()
+        else {
+          const late = setTimeout(notReady, 1_000)
+          const ended = () => { clearTimeout(late); notReady() }
+          child.stdout.once('end', ended)
+          child.stdout.once('close', ended)
+        }
+      }
       this.hostGone(host, reason, code, signal)
     })
     return host

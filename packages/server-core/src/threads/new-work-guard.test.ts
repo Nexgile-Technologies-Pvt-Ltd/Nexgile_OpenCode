@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { forgetThreadSessions } from '@nexgile/shared/agent'
 import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
 import { createProject, updateProject } from '@nexgile/shared/projects'
 import { readThreadsIndex } from '@nexgile/shared/threads'
@@ -71,6 +72,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  // The runner leaves its chats marked as threads: a later test file's chat 's1' would be one (DSK-13)
+  forgetThreadSessions()
   setNewWorkGuard(null)
   removeTrustedFolder(folder)
   rmSync(dir, { recursive: true, force: true })

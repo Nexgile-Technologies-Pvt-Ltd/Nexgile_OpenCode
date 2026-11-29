@@ -49,11 +49,10 @@ function wordFor(key: string, step: number, list: readonly string[]): string {
   let word = picks.get(id)
   if (word === undefined) {
     const before = step > 0 ? picks.get(`${key}#${step - 1}`) : undefined
-    // A new word each time: never the one just shown (unless the list has only one)
-    for (let tries = 0; tries < 8; tries++) {
-      word = pickSpinnerVerb(list)
-      if (word !== before || list.length < 2) break
-    }
+    // A new word each time: never the one just shown (unless the list holds no other). Picked among the
+    // others, not tried again at random: with two words, 8 tries could all draw the same one (DSK-13)
+    const others = list.filter(w => w !== before)
+    word = pickSpinnerVerb(others.length > 0 ? others : list)
     picks.set(id, word!)
     if (picks.size > PICKS_KEPT) picks.delete(picks.keys().next().value!)
   }

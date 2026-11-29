@@ -457,6 +457,9 @@ describe('limits applied to a real command', () => {
     expect(run.stdout.trim()).toBe('10 1000 done')
   })
 
+  // Waits up to 3 s for the user id to be empty before the run and again after it: a process that ended stays
+  // a zombie of that user id until PID 1 reaps it (every 2 s in some containers), and a runner an earlier file
+  // stopped leaves its children to end by themselves. Both waits can take longer than Bun's 5 s (DSK-13).
   it('a command stops forking at its cap (EAGAIN), with the cap counted over the user id', () => {
     if (skip) {
       console.log(`skip: ${skip}`)
@@ -478,7 +481,7 @@ describe('limits applied to a real command', () => {
     expect(run.status).not.toBe(0)
     // The sleeps it started end within a second; later runs need the user id empty again
     waitForNoProcesses(UNPRIVILEGED_UID)
-  })
+  }, 10_000)
 
   it('the children of a limited command inherit the limits', () => {
     if (roomSkip) {

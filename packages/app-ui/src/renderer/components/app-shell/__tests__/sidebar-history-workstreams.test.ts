@@ -3,6 +3,7 @@ import type { LoadedProject } from '@nexgile/shared/projects/types'
 import type { SessionMeta } from '@/atoms/sessions'
 
 // The theme context reads bundled themes with Vite's import.meta.glob, which bun test lacks
+// mock-module-hygiene: so the real module cannot load here, and there is nothing to spread
 mock.module('@/context/ThemeContext', () => ({ ThemeProvider: () => null, useTheme: () => ({}) }))
 const { buildHistory, historyProjectGroupId, HISTORY_RECENTS_GROUP } = await import('../SidebarHistory')
 

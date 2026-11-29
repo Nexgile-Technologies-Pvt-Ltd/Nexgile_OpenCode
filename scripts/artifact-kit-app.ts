@@ -77,10 +77,14 @@ function entrySource(library: ArtifactKitAppLibrary): string {
   if (library.source) return `export * from ${JSON.stringify(join(REPO_ROOT, ...library.source.split('/')).split(sep).join('/'))}`
   const namesOf = (specifier: string) => {
     const previous = process.env.NODE_ENV
+    const loadedBefore = new Set(Object.keys(requireFromApp.cache))
     process.env.NODE_ENV = 'production'
     try {
       return Object.keys(requireFromApp(specifier) as object).filter(name => name !== 'default' && name !== '__esModule')
     } finally {
+      // Forget the production build this loaded: left in the module cache, it would be the `react` of
+      // everything this process loads later (a test run's react-dom in development mode then fails, DSK-13)
+      for (const id of Object.keys(requireFromApp.cache)) if (!loadedBefore.has(id)) delete requireFromApp.cache[id]
       if (previous === undefined) delete process.env.NODE_ENV
       else process.env.NODE_ENV = previous
     }

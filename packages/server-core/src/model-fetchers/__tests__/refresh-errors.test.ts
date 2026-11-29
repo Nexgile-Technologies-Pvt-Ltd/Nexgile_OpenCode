@@ -2,10 +2,21 @@
  * PRV-04-16: Refresh Models reports a failed fetch instead of "refreshed".
  * The stored list is still kept when the provider cannot be reached.
  */
-import { beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { addLlmConnection, getLlmConnection } from '@nexgile/shared/config'
 import { loadStoredConfig, saveConfig } from '@nexgile/shared/config/storage'
+import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { ModelRefreshService } from '../index'
+
+// Put config.json back: the connections added here would be a later test file's defaults (DSK-13)
+const configFile = join(CONFIG_DIR, 'config.json')
+const savedConfig = existsSync(configFile) ? readFileSync(configFile, 'utf-8') : null
+afterAll(() => {
+  if (savedConfig === null) rmSync(configFile, { force: true })
+  else writeFileSync(configFile, savedConfig)
+})
 
 beforeAll(() => {
   // Only the run's throwaway config dir (scripts/test-preload.ts, loaded by `bun test` from the repo root)

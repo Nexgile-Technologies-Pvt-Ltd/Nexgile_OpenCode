@@ -31,6 +31,7 @@ import { connectRpc, type RpcConn } from '../src/__tests__/helpers/rpc-client.ts
 import { startFakePlatform, type FakePlatform } from '../src/__tests__/helpers/fake-platform.ts'
 import { canDropRoot, giveToChild, isRoot, NOBODY, unprivilegedBun } from '../src/__tests__/helpers/run-as.ts'
 import { devEndpointEnv, runnerDirs, runnerMustExit, spawnRunner, type RunnerProcess, runnerEvents } from '../src/__tests__/helpers/runner-process.ts'
+import { storySteps } from '../src/__tests__/helpers/story.ts'
 
 const REPO = 'acme-dev/hello-world'
 /** In installation 1001 (so the App could give a token for it) but not connected to the workspace at first. */
@@ -207,6 +208,10 @@ describe.skipIf(!!skipReason)('RUN-03 on a running runner against the fake GitHu
     }
   }
 
+  // Most tests are one story on one runner and one fake GitHub, each on what the ones before it left: the agent's
+  // branch and its pull request, a repository connected later, a restart (`storySteps`, DSK-13)
+  const storyIt = storySteps()
+
   beforeAll(async () => {
     gh = await startFakeGitHub({ port: 0, tlsPort: 0 })
     if (!gh.ghHost || !gh.caFile) throw new Error(`the fake GitHub has no HTTPS listener: ${gh.tlsError}`)
@@ -246,7 +251,7 @@ describe.skipIf(!!skipReason)('RUN-03 on a running runner against the fake GitHu
     rmSync(dirs.root, { recursive: true, force: true })
   })
 
-  it('clones the connected repository at start; the status says ready and a project works in it', async () => {
+  storyIt('clones the connected repository at start; the status says ready and a project works in it', async () => {
     const s = await status(owner)
     expect(s.repositories).toEqual([expect.objectContaining({ nameWithOwner: REPO, path: checkout(REPO), state: 'ready' })])
     expect(Date.parse(s.repositories[0]!.lastFetchedAt!)).toBeGreaterThan(0)
@@ -266,7 +271,7 @@ describe.skipIf(!!skipReason)('RUN-03 on a running runner against the fake GitHu
     expect((statSync(socket).mode & 0o777)).toBe(0o600)
   })
 
-  it("an agent's command in the project branches, commits, pushes and opens a pull request; its environment holds no token", async () => {
+  storyIt("an agent's command in the project branches, commits, pushes and opens a pull request; its environment holds no token", async () => {
     await owner.invoke('LLM_Connection:save', { slug: 'fake-llm', name: 'Fake model', providerType: 'pi_compat', authType: 'api_key_with_endpoint', createdAt: Date.now() })
     expect(await owner.invoke<unknown>('settings:setupLlmConnection', {
       slug: 'fake-llm', credential: 'sk-run03-fake', baseUrl: llm.baseUrl, customEndpoint: { api: 'openai-completions' }, defaultModel: FAKE_MODEL, models: [FAKE_MODEL],
@@ -317,7 +322,7 @@ describe.skipIf(!!skipReason)('RUN-03 on a running runner against the fake GitHu
     for (const token of allTokens()) expect(runner.output()).not.toContain(token)
   }, 180_000)
 
-  it('Git and git:createWorktree refuse a repository that is not connected; the connected one gets a worktree', async () => {
+  storyIt('Git and git:createWorktree refuse a repository that is not connected; the connected one gets a worktree', async () => {
     const target = join(runnerTmp, 'specs-demo')
     const clone = await asAgent('git', ['clone', '--quiet', `${gh.webUrl}/${LATER}.git`, target])
     expect(clone.code).not.toBe(0)
@@ -362,7 +367,7 @@ describe.skipIf(!!skipReason)('RUN-03 on a running runner against the fake GitHu
     for (const channel of ['sessions:create', 'projects:create', 'sessions:command', 'workspaceSettings:update']) expect(logged).toContain(channel)
   }, 60_000)
 
-  it('the transport rules refuse ext:: and file:// (also through a submodule)', async () => {
+  storyIt('the transport rules refuse ext:: and file:// (also through a submodule)', async () => {
     const pwned = join(runnerTmp, 'pwned')
     const ext = await asAgent('git', ['clone', `ext::sh -c touch% ${pwned}`, join(runnerTmp, 'ext-clone')])
     expect(ext.code).not.toBe(0)
@@ -387,7 +392,7 @@ describe.skipIf(!!skipReason)('RUN-03 on a running runner against the fake GitHu
     await asAgent('git', ['checkout', '-q', BRANCH], { cwd: repo })
   }, 60_000)
 
-  it("the engine's ThreadGitHub reads the pull request and merges it through the wrapper, refusing a stale head", async () => {
+  storyIt("the engine's ThreadGitHub reads the pull request and merges it through the wrapper, refusing a stale head", async () => {
     const threads = new ThreadGitHub(agentRunner, () => new Date())
     const pr = (await threads.prForBranch(checkout(REPO), BRANCH))!
     expect(pr).toMatchObject({ number: 1, repo: REPO, state: 'open' })
@@ -420,7 +425,7 @@ describe.skipIf(!!skipReason)('RUN-03 on a running runner against the fake GitHu
     for (const r of api) expect(r.auth).toBe('installation')
   }, 120_000)
 
-  it('a viewer cannot sync; two syncs at once make one request for the list', async () => {
+  storyIt('a viewer cannot sync; two syncs at once make one request for the list', async () => {
     const viewer = await connect('viewer')
     const editor = await connect('editor')
     try {
@@ -438,7 +443,7 @@ describe.skipIf(!!skipReason)('RUN-03 on a running runner against the fake GitHu
     }
   }, 60_000)
 
-  it('a repository connected later is cloned after the heartbeat says so, with its project, and its push works', async () => {
+  storyIt('a repository connected later is cloned after the heartbeat says so, with its project, and its push works', async () => {
     const pushes = owner.events.length
     platform.setRepositories([REPO, LATER])
     const end = performance.now() + 30_000
@@ -460,7 +465,7 @@ describe.skipIf(!!skipReason)('RUN-03 on a running runner against the fake GitHu
     expect(gh.state.sha(LATER, 'test/later')).toMatch(/^[0-9a-f]{40}$/)
   }, 60_000)
 
-  it('a second start fetches, creates no second workspace or project, and removes a clone a killed runner left', async () => {
+  storyIt('a second start fetches, creates no second workspace or project, and removes a clone a killed runner left', async () => {
     expect(await runner.stop()).toBe(0)
     await owner.close().catch(() => {})
     // What `kill -9` during a clone leaves: a `.partial-<runner id>` folder next to where the checkout goes
@@ -480,7 +485,7 @@ describe.skipIf(!!skipReason)('RUN-03 on a running runner against the fake GitHu
     expect(await owner.invoke<unknown[]>('projects:get', wsId)).toHaveLength(2)
   }, 120_000)
 
-  it('with the platform down Git gives the reason and the runner stays ready; once it is back, a push works', async () => {
+  storyIt('with the platform down Git gives the reason and the runner stays ready; once it is back, a push works', async () => {
     expect(await runner.stop()).toBe(0)
     await owner.close().catch(() => {})
     platform.route('POST', '/internal/v1/runner/git-credentials', () => Response.json({ error: 'unavailable' }, { status: 503 }))

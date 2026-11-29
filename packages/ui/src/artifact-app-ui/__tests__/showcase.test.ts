@@ -17,6 +17,7 @@ import { lintRenders } from '../../../../shared/src/artifacts/render-check/lint.
 import type { RenderEvents, RenderMeasure, RenderOfOne } from '../../../../shared/src/artifacts/render-check/types.ts'
 import { MEASURE_RENDER, pageScript, SETTLE_PAGE } from '../../lib/render-check-measure.ts'
 import { appPage, bundleApp, launchChromium, type Browser } from './support.ts'
+import { releaseTestBrowser } from '../../../../shared/src/artifacts/__tests__/test-browser.ts'
 
 const SHOWCASE = path.join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'e2e', 'fixtures', 'artifacts', 'app-ui-showcase.tsx')
 const WIDTHS = [390, 1280] as const
@@ -31,7 +32,7 @@ beforeAll(async () => {
   if (browser) script = await bundleApp(SHOWCASE, { mount: true })
 })
 afterAll(async () => {
-  await browser?.close()
+  await releaseTestBrowser(browser)
 })
 
 describe('the @nexgile/ui showcase in every design style (ART-69)', () => {

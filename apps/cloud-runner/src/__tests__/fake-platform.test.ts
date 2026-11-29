@@ -79,12 +79,19 @@ describe('fake platform', () => {
   })
 
   it('keeps the old key published after a rotation and signs with the new one', async () => {
-    const before = platform.currentKey().kid
-    const next = await platform.rotateKey()
-    expect(platform.currentKey().kid).toBe(next.kid)
-    expect((await jwks()).keys.map(k => k.kid)).toEqual([before, next.kid])
-    const token = await platform.mintClientToken({ sub: crypto.randomUUID(), role: 'editor' })
-    expect(decodeProtectedHeader(token).kid).toBe(next.kid)
+    // A platform of its own: rotating the shared one left two keys for the tests after it in a random order (DSK-13)
+    const rotating = await startFakePlatform()
+    try {
+      const before = rotating.currentKey().kid
+      const next = await rotating.rotateKey()
+      expect(rotating.currentKey().kid).toBe(next.kid)
+      const set = (await (await fetch(rotating.jwksUrl)).json()) as { keys: Array<Record<string, unknown>> }
+      expect(set.keys.map(k => k.kid)).toEqual([before, next.kid])
+      const token = await rotating.mintClientToken({ sub: crypto.randomUUID(), role: 'editor' })
+      expect(decodeProtectedHeader(token).kid).toBe(next.kid)
+    } finally {
+      await rotating.stop()
+    }
   })
 
   it('reuses a given key (what dev-platform.ts keeps in key.json)', async () => {

@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runnerEventRejection } from '@nexgile/platform-client/internal'
-import { addTrustedFolder, getTrustedFoldersPath, isFolderTrusted, listTrustedFolders } from '@nexgile/shared/config'
+import { addTrustedFolder, getTrustedFoldersPath, isFolderTrusted, listTrustedFolders, removeTrustedFolder } from '@nexgile/shared/config'
 import type { CloudWorkspaceStatus } from '@nexgile/shared/protocol'
 import type { RunnerEventEntry } from '../../events-outbox.ts'
 import { setLogWriters } from '../../log.ts'
@@ -34,6 +34,9 @@ beforeAll(() => {
   configDir = join(base, 'config')
   mkdirSync(workspaceRoot, { recursive: true })
   savedFolders = saveTrustedFolders()
+  // reconcile() reads the whole list, so the file starts from an empty one: earlier files of the run leave their
+  // folders on it, and afterAll puts them back (DSK-13)
+  for (const path of savedFolders) removeTrustedFolder(path)
   restoreLog = setLogWriters({ info: l => logLines.push(l), warn: l => logLines.push(l), error: l => logLines.push(l) })
 })
 afterAll(() => {

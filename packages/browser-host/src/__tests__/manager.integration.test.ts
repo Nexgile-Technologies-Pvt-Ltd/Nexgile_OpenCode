@@ -334,7 +334,8 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
     ]))
     expect(manager.getConsoleLogs(id, { level: 'error' }).every(entry => entry.level === 'error')).toBe(true)
     const network = manager.getNetworkLogs(id, { limit: 50 })
-    const items = network.find(entry => entry.url === `${origin}/api/items`)!
+    // This page's own request: the chat's log also holds the ones of earlier tests on it (a mocked 500 among them, DSK-13)
+    const items = [...network].reverse().find(entry => entry.url === `${origin}/api/items`)!
     expect(items).toMatchObject({ method: 'GET', status: 200, resourceType: 'xhr', ok: true })
     expect('details' in items).toBe(false)
     expect(network.find(entry => entry.url.endsWith('/missing.png'))).toMatchObject({ status: 404, ok: false, resourceType: 'image' })
@@ -446,9 +447,12 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
   })
 
   test('routes answer the page\'s requests and are listed, then removed', async () => {
+    // A pattern with no site is for the page's site, so the chat's page is on it first: a test that closes every
+    // browser may have run before this one (DSK-13)
+    const id = await manager.createForSessionAsync('chat-1')
+    await manager.navigate(id, `${origin}/second`)
     const added = await manager.browserPageToolAsync('chat-1', undefined, { op: 'route', pattern: '**/api/items', status: 500, body: '{"error":"down"}', contentType: 'application/json' })
     expect(added.text).toContain('**/api/items')
-    const id = await manager.createForSessionAsync('chat-1')
     await manager.navigate(id, `${origin}/`)
     await manager.waitFor(id, { kind: 'network-idle', idleMs: 200, timeoutMs: 5_000 })
     const items = manager.getNetworkLogs(id).filter(entry => entry.url === `${origin}/api/items`).at(-1)!

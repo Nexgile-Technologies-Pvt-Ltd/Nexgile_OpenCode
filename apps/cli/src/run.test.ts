@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, mock, beforeEach } from 'bun:test'
+import { afterAll, describe, it, expect, afterEach, mock, beforeEach } from 'bun:test'
 import {
   serializeEnvelope,
   deserializeEnvelope,
@@ -155,7 +155,10 @@ function createMockServer(opts?: MockServerOptions): MockServer {
 
 let mockWsServer: MockServer | null = null
 
+// Over the real module, so any export it gains stays for the files that run after this one (DSK-13)
+const actualServerSpawner = { ...(await import('./server-spawner.ts')) }
 mock.module('./server-spawner.ts', () => ({
+  ...actualServerSpawner,
   spawnServer: async (): Promise<SpawnedServer> => {
     if (!mockWsServer) throw new Error('mockWsServer not initialized')
     return {
@@ -165,6 +168,10 @@ mock.module('./server-spawner.ts', () => ({
     }
   },
 }))
+// Put the real module back for the files that run after this one in the same `bun test` (DSK-13)
+afterAll(() => {
+  mock.module('./server-spawner.ts', () => actualServerSpawner)
+})
 
 // Import main AFTER mocking
 const { parseArgs } = await import('./index.ts')

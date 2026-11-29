@@ -16,7 +16,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { getThreadReportCallbacks } from '@nexgile/shared/agent'
+import { getThreadReportCallbacks, forgetThreadSessions } from '@nexgile/shared/agent'
 import { createProject, loadProject, loadProjectById } from '@nexgile/shared/projects'
 import {
   appendProjectChatEntry,
@@ -113,6 +113,8 @@ function resolveProject(_ws: string, idOrSlug: string) {
 }
 
 afterEach(() => {
+  // The runners leave their chats marked as threads: a later test file's chat 's1' would be one (DSK-13)
+  forgetThreadSessions()
   rmSync(dir, { recursive: true, force: true })
 })
 

@@ -144,7 +144,7 @@ folders) can miss changes in the same way.
 | `apps/electron/src/main/__tests__/browser-pane-manager.test.ts` | "a script that does not compile names its syntax error: nothing ran" | 1.4.0 | `new vm.Script(code)` compiles only when the script runs, so it never throws a `SyntaxError` and the agent's `evaluate` cannot tell a script that does not compile from one that threw. |
 | `apps/electron/src/main/browser-cookie-import/__tests__/cookie-import.test.ts` | the 11 that open a cookie database | 1.4.0 | No `node:sqlite` (`process.getBuiltinModule('node:sqlite')` is `undefined`). The tests that check it is loaded only when a database is opened still run. |
 
-Two differences were fixed in the tests instead, so they run on every Bun:
+Seven differences were fixed in the tests instead, so they run on every Bun:
 
 - `office.test.ts` "makes a CA and a localhost certificate that verify": `X509Certificate.checkIssued` answers
   `true`/`false` in Node and Bun 1.4.0 or later, but the issuer or `undefined` before; the test checks it both ways
@@ -152,6 +152,52 @@ Two differences were fixed in the tests instead, so they run on every Bun:
 - `packages/shared/src/sandbox/__tests__/session-sandbox.test.ts` "chains allowed tunnels through an upstream
   proxy": its `CONNECT` requests now carry `Host`, as HTTP/1.1 clients send it; Bun before 1.4.0 answers 400
   without one.
+- The browser tests of the artifacts (13 files that draw pages in Chromium with Playwright, such as
+  `packages/server-core/src/artifacts/__tests__/app-starters.test.ts`): Bun before 1.3.14 sometimes drops a child
+  process's exit on Linux when another child exits at the same time. Once an earlier file had closed its browser,
+  the next file's `browser.close()` could wait for good (its `afterAll` timed out), and later launches and tests in
+  the same `bun test` process hung or failed (`spawn` "Failed to connect", ENOENT). They now share one browser per
+  process: `launchTestBrowser()` launches it for the first file that asks, `releaseTestBrowser()` closes only the
+  contexts a file opened (`packages/shared/src/artifacts/__tests__/test-browser.ts`), and Playwright kills it when
+  the process exits.
+- `apps/electron/src/main/handlers/__tests__/session-watcher.test.ts` "cleans up previous watcher when same client
+  watches a different session" and `packages/server-core/src/handlers/rpc/mode-file-watcher.test.ts` "stops after
+  stopWatchingModeFiles": on Bun before 1.3.13, an `fs.watch` closed in the same task that opened it can make every
+  later `Bun.build` in the process wait for good, so the build tests of later files
+  (`scripts/__tests__/build-nexgile-site.test.ts`, `build-edition.test.ts`,
+  `packages/platform-client/test/browser-safe.test.ts`) timed out after 5 s whenever `--randomize` put them after
+  one of these. Both tests now let a timer run between starting a watcher and closing it.
+- `packages/shared/src/file-events/__tests__/project-file-watcher.test.ts` "treats an atomic rename-over save as a
+  save, and debounces bursts": on Bun before 1.4.0 a recursive `fs.watch` now and then reports nothing at all from
+  a subfolder (about one run in twenty), so the test failed with no event. A watcher that reports nothing is
+  replaced by a new one, at most twice.
+- `apps/cli/src/client.test.ts` "connects over wss": once a TLS connection has read
+  `NODE_TLS_REJECT_UNAUTHORIZED=0`, Bun 1.3.10 accepts any certificate for the rest of the process, even after the
+  variable is deleted (1.4.4 refuses again), so a later file's "an unknown CA is refused"
+  (`apps/platform-api/src/__tests__/server.test.ts`) failed. The client now connects from a child process of its own.
+- `apps/cloud-runner/src/__tests__/check-imports.test.ts` "every import the runner loads is a production
+  dependency": on Bun 1.3.10, once a worker that imported Tailwind has ended (the app compiler's, ART-71), parsing
+  some 900 files with `Bun.Transpiler.scanImports` on the main thread makes the next `new Worker` crash the process
+  (a segfault) or fail with "Cannot find package 'tailwindcss'"; with `--randomize --seed=20261128` the app tests
+  after it failed by the dozen. The check of the whole runner now runs in a process of its own.
+
+Two differences are worked around for the whole run, by `scripts/test-preload.ts` before any test file runs:
+
+- Bun 1.3.10 closes an ended child's extra pipe numbers (fd 3 and up, as Playwright's Chromium has) a second time
+  when it collects the child, and by then a number may belong to another file's pipe or socket. RUN-06 found it in
+  the runner's browser host (`keepBunChildPipes`, `packages/browser-host/src/bun-child-pipes.ts`, which keeps such
+  children for the life of the process). In the full run,
+  `packages/browser-host/src/__tests__/manager.integration.test.ts` (which launches and closes its own Chromium) saw
+  its Chromium stop answering partway through the file in 3 of 8 runs before RUN-06 M3, and later files of the same
+  process failed (a `git show` of `action-pins.test.ts`, a runner's exit code in `credentials-boot.test.ts`); it
+  never failed alone. The preload calls `keepBunChildPipes()`.
+- The Tailwind worker bug above struck without a scan too, once two RUN-15 files
+  (`packages/browser-host/src/__tests__/export-host.test.ts`, `render-check.integration.test.ts`) started and ended
+  an app compiler early in the run: in the first full run after they landed, every later app build (the app
+  tests of `packages/server-core`, the app render check of `apps/electron`, 9 files) failed with "Module not
+  found" and a name of NUL bytes or spaces. The preload calls `keepAppBuildWorkers()`
+  (`packages/server-core/src/artifacts/app-build-keep.ts`): the compiler keeps each worker it starts for the life
+  of the process, and `builtKitReader()` is one reader for the run, so the run starts one worker and ends none.
 
 When CI moves to a newer Bun, remove the skips that release makes pointless and the rows here with them.
 
@@ -414,3 +460,37 @@ costs about ten Linux minutes. A run of Tests uses one unit job, one build and
 four shards per OS; with the measured times above filled in, the minutes per
 run are: unit + build + 4 × shard per OS. *Pending: minutes per run from the
 first runs, so the owner can set the spending limit.*
+
+## A test that passes alone and fails in the full run
+
+`bun test` runs every `*.test.ts(x)` file in one process, so a file can fail because of what an earlier file left
+behind: a module mock, an environment variable, a global, a module cache. The mocks are checked by
+`scripts/__tests__/mock-module-hygiene.test.ts` (and `CONTRIBUTING.md`, "Writing tests that mock modules", says how
+to write them); anything else is found by halving the files that ran before the failing one:
+
+```bash
+env -u CLAUDECODE bun test 2>&1 | tee full.log   # without CLAUDECODE, Bun prints every file, not only failures
+grep -E '^[^ (].*\.test\.(ts|tsx):$' full.log | sed 's/:$//' > order.txt   # the files in the order they ran
+bun test ./F                                    # passes alone
+# take the files before F in order.txt, run the first half followed by F, keep the half that still makes F fail,
+# and halve again until one file P is left; Bun runs the files in the order the command line gives them
+bun test ./A ./B ./C ... ./F
+```
+
+`P -> F` is the pair: fix it in `P` (put back what it changes), or in `F` when `F` relies on state it never set up.
+One `P` often explains several failing files, so try each new `P` with the other failing files first.
+
+A failure that only a random order shows (`bun test --randomize --seed=<n>`) is either such a pair or a test that
+needs another test of its own file to run first: `--randomize` also shuffles the tests and describes inside each
+file. Run the failing file alone with a few seeds, `bun test --randomize --seed=1 ./F` (then 2, 3, ...). When it
+fails alone, the cause is inside the file: make each test set up what it reads and put back what it changes
+(`CONTRIBUTING.md`). When it passes alone with every seed, take the seeded run's file order (as above, from its
+log) and halve it without `--randomize`.
+
+Tests that are one story on one runner (each works on what the one before it left: a branch, a trusted checkout, a
+restart) are written as steps of `storySteps()` (`apps/cloud-runner/src/__tests__/helpers/story.ts`): whatever order
+`--randomize` picks, each step first runs the steps before it in the file's order, once each.
+
+The runner's integration tests start the Pi agent from its bundle, `packages/pi-agent-server/dist/index.js`, which
+git ignores: after a pull, build it again (`bun run server:build:subprocess`) before you read their failures, or
+they run an older Pi than the code beside them.

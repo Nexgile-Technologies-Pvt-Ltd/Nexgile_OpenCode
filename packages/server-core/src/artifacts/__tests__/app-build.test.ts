@@ -11,6 +11,7 @@ import { artifactKitAppModuleOf } from '@nexgile/shared/artifacts/kit-catalog'
 import { inlineArtifactKit } from '@nexgile/shared/artifacts/kit'
 import { appSourceImports, appStyleDirective } from '@nexgile/shared/artifacts/app-source'
 import { builtKitReader } from '../../../../shared/src/artifacts/__tests__/kit-source'
+import { launchTestBrowser, releaseTestBrowser } from '../../../../shared/src/artifacts/__tests__/test-browser'
 import {
   APP_BUILD_BUDGET_MS,
   APP_ERROR_MESSAGE_TYPE,
@@ -32,14 +33,13 @@ let browser: Browser | null = null
 beforeAll(async () => {
   setAppBuildKit(kit)
   try {
-    const { chromium } = await import('playwright')
-    browser = await chromium.launch()
+    browser = await launchTestBrowser()
   } catch {
     browser = null
   }
 })
 afterAll(async () => {
-  await browser?.close()
+  await releaseTestBrowser(browser)
   setAppBuildKit(null)
   await stopAppBuildWorker()
 })

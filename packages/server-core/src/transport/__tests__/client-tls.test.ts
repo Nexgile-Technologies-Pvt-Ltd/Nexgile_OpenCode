@@ -86,22 +86,31 @@ describe.skipIf(!openssl)('WsRpcClient tlsCa (PLT-15)', () => {
   })
 
   it('keeps the check after NODE_TLS_REJECT_UNAUTHORIZED=0 was used and unset in the process (Bun keeps it)', async () => {
-    const prev = process.env.NODE_TLS_REJECT_UNAUTHORIZED
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'
-    try {
+    // In a process of its own: Bun 1.3.10 then accepts any certificate for the rest of the process, so every later
+    // test file's "an unknown authority is refused" would pass or fail with it (platform-api's server.test, DSK-13)
+    const child = Bun.spawn([process.execPath, '-e', `
+      const { readFileSync } = await import('node:fs')
+      const { WsRpcClient } = await import(${JSON.stringify(join(import.meta.dir, '..', 'client.ts'))})
+      const read = (f) => readFileSync(${JSON.stringify(dir)} + '/' + f, 'utf8')
+      process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'
       // Bun reads the variable on a TLS connection; this one turns the process-wide check off.
-      const probe = Bun.serve({ hostname: '127.0.0.1', port: 0, tls: { cert: good.cert, key: good.key }, fetch: () => new Response('ok') })
-      try {
-        expect(await (await fetch(`https://127.0.0.1:${probe.port}/`)).text()).toBe('ok')
-      } finally {
-        probe.stop(true)
-      }
-    } finally {
-      if (prev === undefined) delete process.env.NODE_TLS_REJECT_UNAUTHORIZED
-      else process.env.NODE_TLS_REJECT_UNAUTHORIZED = prev
-    }
-    expect((await settle({})).state.status).toBe('failed')
-    expect((await settle({ tlsCa: other.ca })).state.status).toBe('failed')
-    expect((await settle({ tlsCa: good.ca })).state.status).toBe('connected')
-  })
+      const probe = Bun.serve({ hostname: '127.0.0.1', port: 0, tls: { cert: read('good-srv.pem'), key: read('good-srv.key') }, fetch: () => new Response('ok') })
+      const probed = await (await fetch('https://127.0.0.1:' + probe.port + '/')).text()
+      probe.stop(true)
+      delete process.env.NODE_TLS_REJECT_UNAUTHORIZED
+      const settle = (options) => new Promise((resolve) => {
+        const client = new WsRpcClient(${JSON.stringify(`wss://127.0.0.1:${server.port}`)}, { token: 'tls-test-token', mode: 'remote', autoReconnect: false, connectTimeout: 5000, ...options })
+        client.onConnectionStateChanged((state) => {
+          if (state.status === 'connected' || state.status === 'failed') { client.destroy(); resolve(state.status) }
+        })
+        client.connect()
+      })
+      const statuses = { none: await settle({}), other: await settle({ tlsCa: read('other-ca.pem') }), good: await settle({ tlsCa: read('good-ca.pem') }) }
+      console.log(JSON.stringify({ probed, statuses }))
+      process.exit(0)
+    `], { cwd: dir, stdout: 'pipe', stderr: 'pipe' })
+    const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+    expect({ code, err: code === 0 ? '' : err }).toEqual({ code: 0, err: '' })
+    expect(JSON.parse(out.trim().split('\n').at(-1)!)).toEqual({ probed: 'ok', statuses: { none: 'failed', other: 'failed', good: 'connected' } })
+  }, 30_000)
 })

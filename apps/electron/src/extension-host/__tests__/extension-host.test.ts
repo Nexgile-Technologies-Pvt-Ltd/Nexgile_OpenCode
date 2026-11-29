@@ -3,7 +3,7 @@
  * under Node, then loads the demo extension from disk, activates it and answers requests.
  */
 
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { spawn, type ChildProcess } from 'child_process'
 import { createInterface } from 'readline'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
@@ -25,6 +25,8 @@ const waiters: Array<{ match: (m: HostToMain) => boolean; resolve: (m: HostToMai
 let nextId = 1
 /** How the test answers the host's requests (prompts, configuration updates). */
 let answer: (method: string, params: unknown[]) => unknown = () => undefined
+/** Whether the host had activated the extension before the activate message (the first test checks it). */
+let activatedEarly: boolean | undefined
 const configurationUpdates: Array<[string, unknown]> = []
 
 function send(message: MainToHost): void {
@@ -113,6 +115,11 @@ beforeAll(async () => {
   }
   send({ type: 'init', init })
   await waitFor(m => m.type === 'ready')
+  // Activated here, not in the first test: in a random order (`bun test --randomize`) any test can run first, and
+  // each needs the extension active (DSK-13)
+  activatedEarly = received.some(m => m.type === 'activation')
+  send({ type: 'activate', event: 'onLanguage:nxdemo' })
+  await waitFor(m => m.type === 'commands')
 })
 
 afterAll(() => {
@@ -121,9 +128,13 @@ afterAll(() => {
 })
 
 describe('extension host', () => {
+  // A prompt answers nothing unless the test says how (each test's answer checks its own prompts)
+  beforeEach(() => {
+    answer = () => undefined
+  })
+
   it('activates on the language and registers its commands and providers', async () => {
-    expect(received.some(m => m.type === 'activation')).toBe(false)
-    send({ type: 'activate', event: 'onLanguage:nxdemo' })
+    expect(activatedEarly).toBe(false)
     const activation = await waitFor(m => m.type === 'activation') as Extract<HostToMain, { type: 'activation' }>
     expect(activation).toMatchObject({ extensionId: DEMO_ID, status: 'active' })
     const commands = await waitFor(m => m.type === 'commands') as Extract<HostToMain, { type: 'commands' }>
@@ -178,10 +189,15 @@ describe('extension host', () => {
 
   it('reads settings the user changed and tells extensions about the change', async () => {
     send({ type: 'configuration', configuration: { 'demo.greeting': 'Pasha' }, changed: ['demo.greeting'] })
-    answer = (method) => (method === 'prompt' ? 'Close' : undefined)
-    const result = await request('executeCommand', 'demo.hello', [], { document: DOC(''), selections: [] }) as { result: unknown; edits: unknown[] }
-    expect(result.result).toBe('Pasha')
-    expect(result.edits).toEqual([])
+    try {
+      answer = (method) => (method === 'prompt' ? 'Close' : undefined)
+      const result = await request('executeCommand', 'demo.hello', [], { document: DOC(''), selections: [] }) as { result: unknown; edits: unknown[] }
+      expect(result.result).toBe('Pasha')
+      expect(result.edits).toEqual([])
+    } finally {
+      // Back to the default greeting for the tests after this one
+      send({ type: 'configuration', configuration: {}, changed: ['demo.greeting'] })
+    }
   })
 
   it('answers completion, hover and formatting requests through the extension providers', async () => {

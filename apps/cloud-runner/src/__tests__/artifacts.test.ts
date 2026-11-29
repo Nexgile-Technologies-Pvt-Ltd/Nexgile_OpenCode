@@ -28,6 +28,7 @@ import {
 } from '../artifacts.ts'
 import { createChannelGuard } from '../channel-guard.ts'
 import { setLogWriters } from '../log.ts'
+import { storySteps } from './helpers/story.ts'
 
 const PRINT = RPC_CHANNELS.export.PRINT_HTML_TO_PDF
 const MiB = 1024 * 1024
@@ -213,6 +214,9 @@ else if (!probe.sandbox) console.log(`[cloud-runner] artifacts.test.ts: Chromium
 describe.skipIf(!probe.available)('export:printHtmlToPdf on the runner\'s sealed pages (Chromium)', () => {
   let restoreLog: () => void
   const lines: string[] = []
+  // The last test reads the log of the three prints before it, so they are one story: `--randomize` runs a file's
+  // tests in any order, and each step first runs the ones before it (DSK-13)
+  const step = storySteps()
 
   beforeAll(() => {
     restoreLog = setLogWriters({ info: line => lines.push(line), warn: line => lines.push(line), error: line => lines.push(line) })
@@ -229,12 +233,12 @@ describe.skipIf(!probe.available)('export:printHtmlToPdf on the runner\'s sealed
     restoreLog()
   })
 
-  it('logs that the runner has its artifact pages, and which Chromium they start', () => {
+  step('logs that the runner has its artifact pages, and which Chromium they start', () => {
     // No wrapper outside the image: Playwright's own Chromium
     expect(logged(lines, 'runner.artifact_pages')).toEqual([{ chromium: 'playwright' }])
   })
 
-  it('prints a two-page document as an editor: %PDF-, two A4 pages, base64 of exactly `bytes` bytes', async () => {
+  step('prints a two-page document as an editor: %PDF-, two A4 pages, base64 of exactly `bytes` bytes', async () => {
     const server = guardedServer()
     const answer = await server.call(PRINT, ctx(person('editor')), TWO_PAGES) as { base64: string; bytes: number }
     const pdf = Buffer.from(answer.base64, 'base64')
@@ -247,7 +251,7 @@ describe.skipIf(!probe.available)('export:printHtmlToPdf on the runner\'s sealed
     }
   }, 60_000)
 
-  it('follows the document\'s @page size with cssPageSize (1280 × 720 px is 960 × 540 pt)', async () => {
+  step('follows the document\'s @page size with cssPageSize (1280 × 720 px is 960 × 540 pt)', async () => {
     const server = guardedServer()
     const deck = '<!doctype html><style>@page { size: 1280px 720px; margin: 0 } body { margin: 0 }</style><h1>Slide</h1>'
     const answer = await server.call(PRINT, ctx(person('owner')), deck, { cssPageSize: true }) as { base64: string; bytes: number }
@@ -259,7 +263,7 @@ describe.skipIf(!probe.available)('export:printHtmlToPdf on the runner\'s sealed
     }
   }, 60_000)
 
-  it('answers TRANSFER_TOO_LARGE, with what to do, for a PDF one message of this WebSocket cannot carry', async () => {
+  step('answers TRANSFER_TOO_LARGE, with what to do, for a PDF one message of this WebSocket cannot carry', async () => {
     // A WebSocket whose messages carry 4,000 bytes beside the envelope: about 3,000 bytes of PDF
     const server = guardedServer({ maxMessageBytes: 64 * 1024 + 4000 })
     const failure = await failureOf(server.call(PRINT, ctx(person('editor')), TWO_PAGES))
@@ -267,7 +271,7 @@ describe.skipIf(!probe.available)('export:printHtmlToPdf on the runner\'s sealed
     expect(failure?.message).toMatch(/^The PDF is \d+\.\d MB, more than one answer can carry here \(0\.0 MB\)\. Print fewer pages at a time\.$/)
   }, 60_000)
 
-  it('logs each print as one artifact.job (an export of a document to pdf: result, reason, seconds) and never the document', () => {
+  step('logs each print as one artifact.job (an export of a document to pdf: result, reason, seconds) and never the document', () => {
     const jobs = logged(lines, 'artifact.job')
     expect(jobs.map(j => j.result)).toEqual(['ok', 'ok', 'refused'])
     expect(jobs[2]!.reason).toBe('transfer_too_large')

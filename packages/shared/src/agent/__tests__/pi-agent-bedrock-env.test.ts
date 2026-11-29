@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'bun:test'
+import { afterAll, describe, expect, it } from 'bun:test'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { PiAgent } from '../pi-agent.ts'
 import type { BackendConfig } from '../backend/types.ts'
 import { addLlmConnection } from '../../config/storage/llm-connections.ts'
 import { loadStoredConfig, saveConfig } from '../../config/storage.ts'
+import { CONFIG_DIR } from '../../config/paths.ts'
 
 function createConfig(): BackendConfig {
   return {
@@ -21,6 +24,14 @@ function createConfig(): BackendConfig {
     isHeadless: true,
   }
 }
+
+// Put config.json back: the connections added here would be a later test file's defaults (DSK-13)
+const configFile = join(CONFIG_DIR, 'config.json')
+const savedConfig = existsSync(configFile) ? readFileSync(configFile, 'utf-8') : null
+afterAll(() => {
+  if (savedConfig === null) rmSync(configFile, { force: true })
+  else writeFileSync(configFile, savedConfig)
+})
 
 describe('PiAgent Bedrock env handling', () => {
   it('buildAwsEnv uses AWS env only and never sets CLAUDE_CODE_USE_BEDROCK', () => {
