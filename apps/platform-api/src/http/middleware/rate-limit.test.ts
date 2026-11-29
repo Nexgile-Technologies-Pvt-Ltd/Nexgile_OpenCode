@@ -30,7 +30,9 @@ describe('rate limits', () => {
     expect(((await refused.json()) as { error: { code: string } }).error.code).toBe('rate_limited')
     const retryAfter = Number(refused.headers.get('retry-after'))
     expect(retryAfter).toBeGreaterThanOrEqual(1)
-    expect(retryAfter).toBeLessThanOrEqual(60)
+    // Sliding window: 10 hits in one window keep the estimate over the limit until 6 s (60 s / 10) into the next
+    // one, so the wait is up to 66 s when the hits came right after a window started.
+    expect(retryAfter).toBeLessThanOrEqual(66)
     expect(refused.headers.get('ratelimit-remaining')).toBe('0')
     expect((await t.request('/api/v1/limited', { socketIp: '198.51.100.2' })).status).toBe(200)
     expect(t.deps.metrics.rateLimitRefusals.get({ route: 'things.limited' })).toBe(1)
