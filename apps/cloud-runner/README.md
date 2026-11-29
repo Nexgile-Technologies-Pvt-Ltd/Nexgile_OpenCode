@@ -402,7 +402,8 @@ argument (`limit-run --nproc=<n>`). A checkout without the file gets the same ch
 `sh`). At start the runner logs `runner.process_limits` once: the PID limit and where it was read, the cap, how
 the limits are applied (`limit-run`, `inline`, or `false` with the reason) and the runner's own nice, OOM score
 and cap. It is an error when the container has no PID limit (`pids.max` is `max`, or unreadable): commands then
-get 768. Where the limits cannot be applied at all (not Linux, or no `prlimit`), `development` and `test` start
+get 768 above the threads its user id already runs (`userTasks` on the same line), since a host runner in
+development shares the developer's user id with their desktop session. Where the limits cannot be applied at all (not Linux, or no `prlimit`), `development` and `test` start
 with a warning and `staging` and `production` exit 1. When a session is stopped or deleted, the runner ends what
 its commands left running in the background (`src/session-reaper.ts`, logged as `runner.session_reaped`).
 infra/runner/security/README.md, "Processes", has the rules and what a command cannot undo.

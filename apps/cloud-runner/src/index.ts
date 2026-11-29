@@ -33,7 +33,7 @@ import { configureEventsOutbox } from './events-outbox.ts'
 import { isReadyForUpgrades, registerReadinessCheck, runnerState, startHealthServer } from './health.ts'
 import type { Heartbeat } from './heartbeat.ts'
 import { logEvent } from './log.ts'
-import { commandLimits, commandWrapper, NPROC_ENV, readNprocHardLimit, readPidsMax, readProcessLimits, SHARED_UIDS_WARNING, sharesHostUids } from './process-limits.ts'
+import { commandLimits, commandWrapper, NPROC_ENV, readNprocHardLimit, readPidsMax, readProcessLimits, readUserTasks, SHARED_UIDS_WARNING, sharesHostUids } from './process-limits.ts'
 import { createPlatformApi } from './platform-api.ts'
 import { PlatformSessionError, registerRunner, type PlatformSession } from './platform-session.ts'
 import { setRunnerContext, type RunnerContext } from './runner-context.ts'
@@ -158,7 +158,10 @@ else if (uvCache.reason === 'seed_missing' || uvCache.reason === 'failed') {
 // Process controls for what the engine starts (RUN-09 step 5): nice 10, OOM score 1000 and a process cap
 // that leaves the runner 256 PIDs, through limit-run in front of the agent's subprocess, hooks and MCP servers.
 const pidsMax = readPidsMax()
-const limits = commandLimits(pidsMax.value, readNprocHardLimit())
+// Without a PID limit (a host runner in development shares its user id with the desktop session), commands
+// get their share above what the user id already runs
+const userTasks = typeof pidsMax.value === 'number' ? null : readUserTasks()
+const limits = commandLimits(pidsMax.value, readNprocHardLimit(), userTasks ?? 0)
 // The cap counts per user id across the kernel: where runners share the host's ids they count together
 const sharedUids = sharesHostUids()
 process.env[NPROC_ENV] = String(limits.nproc)
@@ -173,6 +176,7 @@ logEvent('runner.process_limits', {
   pidsMax: pidsMax.value,
   ...(pidsMax.file ? { pidsMaxFile: pidsMax.file } : {}),
   commandNproc: limits.nproc,
+  ...(userTasks !== null ? { userTasks } : {}),
   nice: limits.nice,
   oomScoreAdj: limits.oomScoreAdj,
   applied: wrapper.argv ? wrapper.via : false,

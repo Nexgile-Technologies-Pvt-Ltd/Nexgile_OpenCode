@@ -260,7 +260,10 @@ Every process the runner starts for an agent, a hook or an MCP server runs under
 
 At start the runner reads the PID limit from the cgroup (`/sys/fs/cgroup/pids.max`, cgroup v2, else
 `/sys/fs/cgroup/pids/pids.max`, v1). `max` means the provider set none: the runner logs an error and commands
-get 768; so does a limit it cannot read. A limit that leaves fewer than 64 processes after the runner's 256
+get 768 above the threads its user id already runs at start (`userTasks` on the log line); so does a limit it
+cannot read. That is the case of a host runner in development, outside a container: it shares the developer's
+user id with their desktop session, whose browsers alone can hold more than 768 threads, and a flat 768 made
+every command fail with "Cannot fork" (measured as a user id running 1,012 threads). A limit that leaves fewer than 64 processes after the runner's 256
 gives commands half of it, and the cap is never above the runner's own hard limit. It logs one
 `runner.process_limits` line with what it found and applied.
 

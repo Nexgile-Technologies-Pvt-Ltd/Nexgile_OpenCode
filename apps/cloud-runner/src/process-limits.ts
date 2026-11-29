@@ -5,7 +5,9 @@
  * `oom_score_adj` 1000 (the kernel's OOM killer picks it before the runner), and with `RLIMIT_NPROC` set to
  * the container's PID limit minus 256, so commands stop forking while the runner keeps 256 PIDs. The PID
  * limit is read once at start from the cgroup (`pids.max`, cgroup v2 or v1); `max` means the provider set
- * none, which the runner logs as an error and then uses 768.
+ * none, which the runner logs as an error, and commands then get 768 more than its user id already runs
+ * (`readUserTasks()`). A runner started outside a container (a developer's host runner) reads no `pids.max`
+ * and shares its user id with the whole desktop session, whose browsers alone can hold more than 768 threads.
  *
  * The limits are applied by `limit-run` (`apps/cloud-runner/bin/limit-run`, `/opt/nexgile/bin/limit-run` in
  * RUN-02's image), which RUN-16's sandbox launcher and RUN-07's terminal put in front of each command (the cap
@@ -21,10 +23,10 @@
  * `sharedUids` (`sharesHostUids()`), a warning in development and an error elsewhere; a runner in a user
  * namespace of its own (`pod-security.yaml`'s `hostUsers: false`) counts alone.
  */
-import { accessSync, constants, readFileSync } from 'node:fs'
+import { accessSync, constants, readdirSync, readFileSync } from 'node:fs'
 
 export const RUNNER_RESERVED_PIDS = 256
-/** Used when the cgroup says `max` (no PID limit) or cannot be read */
+/** Commands' share above what the user id already runs, when the cgroup says `max` (no PID limit) or cannot be read */
 export const NPROC_WITHOUT_PID_LIMIT = 768
 /** The smallest cap worth applying; a PID limit that leaves less than this after the runner's share gets half */
 export const MIN_COMMAND_NPROC = 64
@@ -99,18 +101,56 @@ export interface CommandLimits {
 }
 
 /**
- * The limits for commands, from the container's PID limit and the runner's own hard `RLIMIT_NPROC`
- * (a process may lower its hard limit, never raise it, so the cap is never above the runner's).
+ * The threads whose real user id is `uid`, which `RLIMIT_NPROC` counts (threads, not processes, across the
+ * kernel); null when /proc cannot be listed. A process that ends while it is read is not counted.
  */
-export function commandLimits(pidsMax: PidsMax, runnerHard: number | 'unlimited' | null = 'unlimited'): CommandLimits {
+export function readUserTasks(
+  uid: number | null = process.getuid?.() ?? null,
+  read: Read = readText,
+  list: () => string[] = () => readdirSync('/proc'),
+): number | null {
+  if (uid === null) return null
+  let entries: string[]
+  try {
+    entries = list()
+  } catch {
+    return null
+  }
+  let tasks = 0
+  for (const entry of entries) {
+    if (!/^\d+$/.test(entry)) continue
+    let status: string
+    try {
+      status = read(`/proc/${entry}/status`)
+    } catch {
+      continue
+    }
+    let realUid: number | null = null
+    let threads = 1
+    for (const line of status.split('\n')) {
+      if (line.startsWith('Uid:')) realUid = Number(line.slice(4).trim().split(/\s+/)[0])
+      else if (line.startsWith('Threads:')) threads = Number(line.slice(8).trim()) || 1
+    }
+    if (realUid === uid) tasks += threads
+  }
+  return tasks
+}
+
+/**
+ * The limits for commands, from the container's PID limit and the runner's own hard `RLIMIT_NPROC`
+ * (a process may lower its hard limit, never raise it, so the cap is never above the runner's). Without a
+ * PID limit, commands get `NPROC_WITHOUT_PID_LIMIT` above `userTasks`, the threads the user id runs at start.
+ */
+export function commandLimits(pidsMax: PidsMax, runnerHard: number | 'unlimited' | null = 'unlimited', userTasks = 0): CommandLimits {
   let nproc: number
   let problem: string | undefined
+  const above = userTasks > 0 ? ` above the ${userTasks} this user id already runs` : ''
   if (pidsMax === 'max') {
-    nproc = NPROC_WITHOUT_PID_LIMIT
-    problem = `the container has no PID limit (pids.max is max): commands get ${NPROC_WITHOUT_PID_LIMIT} processes`
+    nproc = userTasks + NPROC_WITHOUT_PID_LIMIT
+    problem = `the container has no PID limit (pids.max is max): commands get ${NPROC_WITHOUT_PID_LIMIT} processes${above}`
   } else if (pidsMax === null) {
-    nproc = NPROC_WITHOUT_PID_LIMIT
-    problem = `the container's PID limit could not be read (no pids.max): commands get ${NPROC_WITHOUT_PID_LIMIT} processes`
+    nproc = userTasks + NPROC_WITHOUT_PID_LIMIT
+    problem = `the container's PID limit could not be read (no pids.max): commands get ${NPROC_WITHOUT_PID_LIMIT} processes${above}`
   } else if (pidsMax - RUNNER_RESERVED_PIDS >= MIN_COMMAND_NPROC) {
     nproc = pidsMax - RUNNER_RESERVED_PIDS
   } else {
