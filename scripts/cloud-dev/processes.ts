@@ -5,6 +5,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process'
 import { appendFileSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { connect } from 'node:net'
 import { join } from 'node:path'
 import { exec } from './exec.ts'
 import type { StackPaths } from './paths.ts'
@@ -173,6 +174,41 @@ export function startService(service: DevService, plan: Extract<Plan, { command:
   return started
 }
 
+/**
+ * The status a GET of a health URL answers, read from the status line over a plain TCP
+ * connection. Every health URL is plain HTTP on this machine, and both Bun's fetch and its
+ * node:http send a request through a proxy set in the shell (HTTP_PROXY, or HTTPS_PROXY for
+ * fetch) when the address is not in NO_PROXY, as container-gateway's bridge address usually is not.
+ */
+export function probeStatus(url: string, timeoutMs: number): Promise<number> {
+  const u = new URL(url)
+  if (u.protocol !== 'http:') return Promise.reject(new Error(`${url} is not a plain HTTP address`))
+  return new Promise((resolvePromise, reject) => {
+    let settled = false
+    const finish = (error: Error | null, status?: number) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      socket.destroy()
+      if (error) reject(error)
+      else resolvePromise(status!)
+    }
+    const socket = connect(Number(u.port || 80), u.hostname.replace(/^\[|\]$/g, ''))
+    const timer = setTimeout(() => finish(new Error(`no answer within ${timeoutMs} ms`)), timeoutMs)
+    let head = ''
+    socket.setEncoding('latin1')
+    socket.on('connect', () => socket.write(`GET ${u.pathname}${u.search} HTTP/1.1\r\nHost: ${u.host}\r\nAccept: */*\r\nConnection: close\r\n\r\n`))
+    socket.on('data', (chunk: string) => {
+      head += chunk
+      const status = /^HTTP\/1\.[01] (\d{3})/.exec(head)
+      if (status) finish(null, Number(status[1]))
+      else if (head.includes('\r\n') || head.length > 64) finish(new Error('the answer is not HTTP'))
+    })
+    socket.on('error', (error: NodeJS.ErrnoException) => finish(new Error(error.code ?? error.message)))
+    socket.on('close', () => finish(new Error('closed without an answer')))
+  })
+}
+
 /** Polls the health URL until it answers the expected status, the process exits, or the timeout. */
 export async function waitHealthy(health: Health | null, started: Pick<Started, 'exitCode'>, intervalMs = 250, settleMs = 2000): Promise<{ ok: true } | { ok: false; reason: string }> {
   // No health URL (a service with no port): healthy once it has run for a moment without exiting.
@@ -185,9 +221,9 @@ export async function waitHealthy(health: Health | null, started: Pick<Started, 
   while (Date.now() < deadline) {
     if (started.exitCode !== null) return { ok: false, reason: `exited with code ${started.exitCode} during start` }
     try {
-      const res = await fetch(health.url, { signal: AbortSignal.timeout(2000), redirect: 'manual' })
-      if (res.status === health.expectStatus) return { ok: true }
-      last = `answered ${res.status}`
+      const status = await probeStatus(health.url, 2000)
+      if (status === health.expectStatus) return { ok: true }
+      last = `answered ${status}`
     } catch (error) {
       last = error instanceof Error ? error.message : String(error)
     }
@@ -200,8 +236,7 @@ export async function waitHealthy(health: Health | null, started: Pick<Started, 
 export async function checkHealth(health: Health | null): Promise<boolean> {
   if (!health) return true // its supervisor is alive (the caller checked)
   try {
-    const res = await fetch(health.url, { signal: AbortSignal.timeout(3000), redirect: 'manual' })
-    return res.status === health.expectStatus
+    return (await probeStatus(health.url, 3000)) === health.expectStatus
   } catch {
     return false
   }

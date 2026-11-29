@@ -10,10 +10,11 @@ import { join } from 'node:path'
 import type { Flags } from './flags.ts'
 import type { StackPaths } from './paths.ts'
 import { port } from './ports.ts'
+import { containerPorts } from './runners-mode.ts'
 
-export type DevServiceId = 'fake-github' | 'fake-llm' | 'dev-oidc' | 'platform-api' | 'web' | 'runner' | 'webhook-proxy'
+export type DevServiceId = 'fake-github' | 'fake-llm' | 'dev-oidc' | 'platform-api' | 'web' | 'runner' | 'webhook-proxy' | 'container-gateway'
 
-export const DEV_SERVICE_IDS: DevServiceId[] = ['fake-github', 'fake-llm', 'dev-oidc', 'platform-api', 'web', 'runner', 'webhook-proxy']
+export const DEV_SERVICE_IDS: DevServiceId[] = ['fake-github', 'fake-llm', 'dev-oidc', 'platform-api', 'web', 'runner', 'webhook-proxy', 'container-gateway']
 
 export interface DevContext {
   paths: StackPaths
@@ -49,7 +50,7 @@ export interface DevService {
   addedBy: string
   /** Prefix of its lines in the terminal. */
   logPrefix: string
-  /** The port it listens on, or null for a service that listens on none (the webhook forwarder). */
+  /** The port it listens on 127.0.0.1, or null for a service that listens on none there (the webhook forwarder, container-gateway). */
   port(env: Record<string, string>): number | null
   /** Its other listeners (not a conflict for cloud:doctor while it runs). */
   otherPorts?(env: Record<string, string>): number[]
@@ -236,6 +237,25 @@ export const DEV_SERVICES: DevService[] = [
       flags.github !== 'app' ? '--github=app only'
       : !env.NEXGILE_DEV_WEBHOOK_PROXY_URL ? 'NEXGILE_DEV_WEBHOOK_PROXY_URL is not set'
       : !/^https:\/\/\S+$/.test(env.NEXGILE_DEV_WEBHOOK_PROXY_URL) ? 'NEXGILE_DEV_WEBHOOK_PROXY_URL is not an https address'
+      : null,
+  },
+  {
+    // Provider mode on Docker Engine for Linux (step 3): runner containers reach the host at
+    // host.docker.internal, the bridge gateway address, where nothing of the stack listens.
+    id: 'container-gateway',
+    command: ctx => ['bun', 'infra/dev/relay.ts', '--host', ctx.env.NEXGILE_DEV_CONTAINER_HOST ?? '', '--ports', containerPorts(ctx.env).join(',')],
+    requires: 'infra/dev/relay.ts',
+    addedBy: 'OPS-01',
+    logPrefix: '[gateway]',
+    port: () => null,
+    url: env => (env.NEXGILE_DEV_CONTAINER_HOST ? `${env.NEXGILE_DEV_CONTAINER_HOST} ports ${containerPorts(env).join(',')} -> 127.0.0.1` : 'host.docker.internal relay'),
+    // platform-api through the relay: the address and the relay both work.
+    health: env => (env.NEXGILE_DEV_CONTAINER_HOST ? { url: `http://${env.NEXGILE_DEV_CONTAINER_HOST}:${port(env, 'NEXGILE_DEV_PLATFORM_PORT')}/healthz`, expectStatus: 200, timeoutMs: 30_000 } : null),
+    dependsOn: ['platform-api', 'fake-llm'],
+    env: () => ({}),
+    disabledBy: (_flags, env) =>
+      (env.NEXGILE_DEV_RUNNERS || 'host') !== 'provider' ? 'NEXGILE_DEV_RUNNERS=host'
+      : !env.NEXGILE_DEV_CONTAINER_HOST ? 'not needed: Docker forwards host.docker.internal'
       : null,
   },
 ]

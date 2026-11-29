@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { buildStackEnv, loadStackEnv, parseEnvFile } from './env.ts'
 import { doctorPassed, formatDoctor, realProbe, runDoctor } from './doctor.ts'
 import { applyGitHubMode, fakeGitHubValues } from './github-mode.ts'
+import { applyRunnersMode, inspectDockerHost } from './runners-mode.ts'
 import { COMPOSE_SERVICES, composeArgs, composeDown, composePs, composeUp, containerHealthy, declaredProfiles, writeComposeLog, type ComposeContainer } from './compose.ts'
 import { exec } from './exec.ts'
 import { port } from './ports.ts'
@@ -33,7 +34,13 @@ const seconds = (since: number) => `${((performance.now() - since) / 1000).toFix
 /** The run's environment without writing anything (the doctor runs before .env.local exists). */
 export function previewEnv(paths: StackPaths): Record<string, string> {
   const source = existsSync(paths.envLocal) ? paths.envLocal : paths.envExample
-  return buildStackEnv({ file: parseEnvFile(readFileSync(source, 'utf8')), shell: process.env, repoRoot: paths.repoRoot })
+  const env = buildStackEnv({ file: parseEnvFile(readFileSync(source, 'utf8')), shell: process.env, repoRoot: paths.repoRoot })
+  return runnersMode(env).env
+}
+
+/** NEXGILE_DEV_RUNNERS (step 3): Docker is asked only in provider mode. */
+function runnersMode(env: Record<string, string>) {
+  return applyRunnersMode(env, env.NEXGILE_DEV_RUNNERS === 'provider' ? inspectDockerHost() : null)
 }
 
 /** Ports the stack's own running containers publish: not a conflict for the doctor. */
@@ -157,7 +164,14 @@ export async function upCommand(flags: Flags, paths = stackPaths(), opts: UpOpti
     log(`\ncloud:dev stopped: --github=app needs your own test App's values in infra/.env.local (docs/cloud/local-stack.md, "Test GitHub App"):\n${mode.problems.map(p => `  - ${p}`).join('\n')}`)
     return 1
   }
-  const env = mode.env
+  // NEXGILE_DEV_RUNNERS=host or provider (step 3).
+  const runners = runnersMode(mode.env)
+  for (const note of runners.notes) log(note)
+  if (runners.problems.length) {
+    log(`\ncloud:dev stopped: NEXGILE_DEV_RUNNERS=provider (docs/cloud/local-stack.md, "Runner containers"):\n${runners.problems.map(p => `  - ${p}`).join('\n')}`)
+    return 1
+  }
+  const env = runners.env
   for (const dir of [paths.dataDir, paths.logsDir, paths.pidsDir]) mkdirSync(dir, { recursive: true })
 
   const profileError = await checkProfiles(paths, env, flags.profiles)
@@ -254,6 +268,7 @@ export async function upCommand(flags: Flags, paths = stackPaths(), opts: UpOpti
     repoRoot: paths.repoRoot,
     env,
     llm: flags.llm,
+    github: flags.github,
     log,
   }, { markerFile: paths.seededFile, serviceReady })
   const failedSeed = seedResults.find(r => r.status === 'failed')

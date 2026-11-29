@@ -14,7 +14,7 @@ import { parseFlags } from '../flags.ts'
 import { stackPaths } from '../paths.ts'
 import { STACK_PORTS } from '../ports.ts'
 import { DEV_SERVICES, planService, platformApiWithheld, runnerEnv, serviceById, startOrder, type DevContext, type DevService } from '../services.ts'
-import { checkHealth, inheritedEnv, startService, waitHealthy } from '../processes.ts'
+import { checkHealth, inheritedEnv, probeStatus, startService, waitHealthy } from '../processes.ts'
 
 const SUPERVISOR = resolve(import.meta.dir, '..', 'run-service.ts')
 const DEFAULT_ENV: Record<string, string> = Object.fromEntries(STACK_PORTS.map(p => [p.env, String(p.default)]))
@@ -51,7 +51,7 @@ describe('dependency order', () => {
     expect(startOrder(DEV_SERVICES)).toEqual([
       ['fake-github', 'fake-llm', 'dev-oidc'],
       ['platform-api', 'runner'],
-      ['web', 'webhook-proxy'],
+      ['web', 'webhook-proxy', 'container-gateway'],
     ])
   })
 
@@ -129,8 +129,8 @@ describe('ports and health', () => {
       prefixes.add(s.logPrefix)
     }
     expect(prefixes.size).toBe(DEV_SERVICES.length)
-    // Only the webhook forwarder listens on nothing.
-    expect(DEV_SERVICES.filter(s => s.port(DEFAULT_ENV) === null).map(s => s.id)).toEqual(['webhook-proxy'])
+    // Only the webhook forwarder and container-gateway listen on nothing on 127.0.0.1.
+    expect(DEV_SERVICES.filter(s => s.port(DEFAULT_ENV) === null).map(s => s.id)).toEqual(['webhook-proxy', 'container-gateway'])
   })
 
   it('the webhook forwarder runs only with --github=app and an https NEXGILE_DEV_WEBHOOK_PROXY_URL', () => {
@@ -143,10 +143,66 @@ describe('ports and health', () => {
     expect(plan('webhook-proxy', { ...ctx(checkout(), ['up', '--github=app']), env: { ...DEFAULT_ENV, NEXGILE_DEV_WEBHOOK_PROXY_URL: 'https://smee.io/abc' } })).toEqual({ kind: 'skip', reason: 'skipped (added by OPS-01)' })
   })
 
+  it('container-gateway runs only in provider mode with a gateway address, relaying the runner ports', () => {
+    const root = checkout({ 'infra/dev/relay.ts': '' })
+    const withEnv = (extra: Record<string, string>) => plan('container-gateway', { ...ctx(root), env: { ...DEFAULT_ENV, ...extra } })
+    expect(withEnv({})).toEqual({ kind: 'skip', reason: 'not started (NEXGILE_DEV_RUNNERS=host)' })
+    expect(withEnv({ NEXGILE_DEV_RUNNERS: 'provider' })).toEqual({ kind: 'skip', reason: 'not started (not needed: Docker forwards host.docker.internal)' })
+    expect(withEnv({ NEXGILE_DEV_RUNNERS: 'provider', NEXGILE_DEV_CONTAINER_HOST: '172.17.0.1' })).toEqual({
+      kind: 'command', cwd: root, command: ['bun', 'infra/dev/relay.ts', '--host', '172.17.0.1', '--ports', '4100,4101,4110,4111,4112,4120,4130'],
+    })
+    const gateway = serviceById('container-gateway')
+    expect(gateway.health({ ...DEFAULT_ENV, NEXGILE_DEV_CONTAINER_HOST: '172.17.0.1' })).toEqual({ url: 'http://172.17.0.1:4100/healthz', expectStatus: 200, timeoutMs: 30_000 })
+    expect(gateway.dependsOn).toEqual(['platform-api', 'fake-llm'])
+  })
+
   it('a service with no health URL is healthy once it has run for a moment without exiting', async () => {
     expect(await waitHealthy(null, { exitCode: null }, 10, 20)).toEqual({ ok: true })
     expect(await waitHealthy(null, { exitCode: 1 }, 10, 20)).toEqual({ ok: false, reason: 'exited with code 1 during start' })
     expect(await checkHealth(null)).toBe(true)
+  })
+
+  it('health checks go straight to the address, never through a proxy set in the shell', async () => {
+    const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response('ok') })
+    try {
+      const script = [
+        `import { checkHealth, waitHealthy } from ${JSON.stringify(join(import.meta.dir, '..', 'processes.ts'))}`,
+        `const h = { url: 'http://127.0.0.1:${server.port}/healthz', expectStatus: 200, timeoutMs: 3000 }`,
+        `const viaFetch = await fetch(h.url).then(r => r.status).catch(() => 'no answer')`,
+        `console.log(JSON.stringify({ viaFetch, check: await checkHealth(h), wait: await waitHealthy(h, { exitCode: null }), wrong: await checkHealth({ ...h, expectStatus: 204 }) }))`,
+      ].join('\n')
+      const proxy = 'http://127.0.0.1:9'
+      const child = Bun.spawn(['bun', '-e', script], { env: { ...process.env, HTTPS_PROXY: proxy, https_proxy: proxy, HTTP_PROXY: proxy, http_proxy: proxy, NO_PROXY: '', no_proxy: '' }, stdout: 'pipe', stderr: 'pipe' })
+      const out = await new Response(child.stdout).text()
+      expect(await child.exited).toBe(0)
+      // fetch goes to the (dead) proxy; the health checks do not.
+      expect(JSON.parse(out)).toEqual({ viaFetch: 'no answer', check: true, wait: { ok: true }, wrong: false })
+    } finally {
+      server.stop(true)
+    }
+  })
+
+  it('a health probe reads the status line, and fails on a silent, closed or non-HTTP listener', async () => {
+    const { createServer } = await import('node:net')
+    const listen = (onConnection: (socket: import('node:net').Socket) => void) => new Promise<{ port: number; close: () => void }>((r) => {
+      const server = createServer(onConnection)
+      server.listen(0, '127.0.0.1', () => r({ port: (server.address() as { port: number }).port, close: () => server.close() }))
+    })
+    const http = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: req => new Response(null, { status: new URL(req.url).pathname === '/missing' ? 404 : 204 }) })
+    const silent = await listen(() => {})
+    const closes = await listen(socket => socket.destroy())
+    const notHttp = await listen(socket => socket.end('SSH-2.0-OpenSSH_9.6\r\n'))
+    try {
+      expect(await probeStatus(`http://127.0.0.1:${http.port}/healthz?x=1`, 2000)).toBe(204)
+      expect(await probeStatus(`http://127.0.0.1:${http.port}/missing`, 2000)).toBe(404)
+      await expect(probeStatus(`http://127.0.0.1:${silent.port}/`, 300)).rejects.toThrow('no answer within 300 ms')
+      await expect(probeStatus(`http://127.0.0.1:${closes.port}/`, 2000)).rejects.toThrow(/closed without an answer|ECONNRESET/)
+      await expect(probeStatus(`http://127.0.0.1:${notHttp.port}/`, 2000)).rejects.toThrow('the answer is not HTTP')
+      await expect(probeStatus('https://127.0.0.1:1/', 2000)).rejects.toThrow('is not a plain HTTP address')
+    } finally {
+      http.stop(true)
+      for (const s of [silent, closes, notHttp]) s.close()
+    }
   })
 
   it('the ready table and cloud:status say when the fake GitHub has no HTTPS listener for gh', async () => {

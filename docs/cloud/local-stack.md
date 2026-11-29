@@ -77,8 +77,9 @@ Flags of `cloud:dev` and `cloud:reset`:
 
 ## Ports
 
-Every port binds 127.0.0.1 only, and each one can be moved with its variable in
-`infra/.env.local` (or in the shell for one run).
+Every port binds 127.0.0.1 only (in provider mode on Docker Engine for Linux, `container-gateway`
+also listens on the bridge gateway address for the runner ports; see "Runner containers"), and
+each one can be moved with its variable in `infra/.env.local` (or in the shell for one run).
 
 | Port | Service | Variable |
 |---|---|---|
@@ -173,7 +174,7 @@ host service and to `docker compose`. Rules:
 | `NEXGILE_ENV` | `development` | PLT-01 |
 | `PLATFORM_PORT`, `PLATFORM_INTERNAL_PORT` | `4100`, `4101` (PLT-01's own defaults are 8080 and 8081) | PLT-01 |
 | `PLATFORM_PUBLIC_URL` | `http://localhost:5180` (the web app, which proxies `/api` to platform-api; PLT-03 sets its cookies on this origin) | PLT-01 |
-| `PLATFORM_HOST`, `PLATFORM_INTERNAL_HOST` | unset (PLT-01's default `127.0.0.1`); in provider mode on Linux, the address `host-gateway` resolves to, because a runner container cannot reach `127.0.0.1` on the host | PLT-01 |
+| `PLATFORM_HOST`, `PLATFORM_INTERNAL_HOST` | unset (PLT-01's default `127.0.0.1`), in every mode: in provider mode on Docker Engine for Linux, `container-gateway` relays 4100 and 4101 from the address `host-gateway` resolves to, so platform-api keeps one listener each and the web app and the health checks keep using `127.0.0.1` (see "Runner containers") | PLT-01 |
 | `PLATFORM_METRICS_TOKEN`, `PLATFORM_OPERATOR_TOKEN` | generated (OPS-04's `otel` profile and OPS-10's launch check use them) | PLT-01 |
 | `DATABASE_URL` | `postgres://nexgile:nexgile-dev@127.0.0.1:5442/nexgile` | PLT-02 |
 | `TEST_DATABASE_URL` | `postgres://nexgile:nexgile-dev@127.0.0.1:5442/postgres` (the admin URL of PLT-02's test harness) | PLT-02 |
@@ -197,7 +198,7 @@ host service and to `docker compose`. Rules:
 | `NEXGILE_WEB_PORT`, `NEXGILE_WEB_PLATFORM_URL`, `NEXGILE_WEB_DEV_RUNNER_URL` | `5180`, `http://127.0.0.1:4100`, `ws://127.0.0.1:9100` | WEB-01 |
 | `NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS` | `127.0.0.1:4120,host.docker.internal:4120` (the fake model, for the web dev server only) | WEB-06 |
 | `NEXGILE_DEV_RUNNERS` | `host` (default) or `provider` (cloud workspaces in containers, PLT-07) | OPS-01 |
-| `NEXGILE_DEV_CONTAINER_HOST` | unset; in provider mode on Linux, the host address containers reach (default: the gateway of Docker's bridge network) | OPS-01 |
+| `NEXGILE_DEV_CONTAINER_HOST` | unset; in provider mode on Docker Engine for Linux, the address `container-gateway` listens on (when unset: the gateway of Docker's bridge network, `docker network inspect bridge`) | OPS-01 |
 | `NEXGILE_DEV_GITHUB_WEBHOOK_SECRET` | generated | OPS-01 |
 | `NEXGILE_DEV_WEBHOOK_PROXY_URL` | unset; a smee.io channel URL for `--github=app` | OPS-01 |
 | `NEXGILE_DEV_PLATFORM_PORT`, `NEXGILE_DEV_PLATFORM_INTERNAL_PORT`, `NEXGILE_DEV_GITHUB_PORT`, `NEXGILE_DEV_GITLAB_PORT`, `NEXGILE_DEV_GITHUB_TLS_PORT`, `NEXGILE_DEV_LLM_PORT`, `NEXGILE_DEV_OAUTH_MCP_PORT`, `NEXGILE_DEV_WEB_PORT`, `NEXGILE_DEV_FRAMES_PORT`, `NEXGILE_DEV_PG_PORT`, `NEXGILE_DEV_SMTP_PORT`, `NEXGILE_DEV_MAIL_UI_PORT`, `NEXGILE_DEV_RUNNER_RPC_PORT`, `NEXGILE_DEV_RUNNER_HEALTH_PORT`, `NEXGILE_DEV_OIDC_PORT`, `NEXGILE_DEV_S3_PORT`, `NEXGILE_DEV_S3_CONSOLE_PORT`, `NEXGILE_DEV_OTLP_PORT`, `NEXGILE_DEV_GRAFANA_PORT` | the ports in "Ports" | OPS-01 |
@@ -216,6 +217,7 @@ them in dependency order and waits for each health check before the services tha
 | `web` | `bun run dev` in `apps/web`, with `NEXGILE_WEB_PORT=5180` | 5180, 5181 | `GET /` | skipped (added by WEB-01) |
 | `runner` | `bun run dev` in `apps/cloud-runner`; until then the stand-in `bun run packages/server/src/index.ts` (after `bun run server:build:subprocess`) | 9100 RPC, 9101 health | `GET /health` | stand-in |
 | `webhook-proxy` | `smee-client` from `NEXGILE_DEV_WEBHOOK_PROXY_URL` to platform-api's webhook route; only with `--github=app` and that variable set | none | runs without exiting | off with `--github=fake` |
+| `container-gateway` | `bun infra/dev/relay.ts --host <bridge gateway> --ports 4100,4101,4110,4111,4112,4120,4130`; only with `NEXGILE_DEV_RUNNERS=provider` on Docker Engine for Linux | those ports on the gateway address | the fake GitHub's `GET /healthz` through the relay | off in host mode and on Docker Desktop |
 
 A service whose package has no `dev` script (or whose helper file does not exist) shows
 "skipped (added by <ID>)" and does not fail the command; adding the script makes it start, with
@@ -239,6 +241,8 @@ loaded there.
 - **Logs.** Every line goes to the terminal with the service's prefix (`[runner]`, `[llm]`, ...)
   and to `infra/.data/logs/<service id>.log`. A supervisor (`scripts/cloud-dev/run-service.ts`)
   runs each service in its own process group and writes its pid file in `infra/.data/pids/`.
+- **Health checks** read the status line over a plain TCP connection to the service's address,
+  so a proxy set in your shell (`HTTP_PROXY`, `HTTPS_PROXY`) never answers in its place.
 - **A service that fails to start** (it exits, or its health check does not pass in time) stops
   `cloud:dev` with exit 1: it prints the service's id and its last 50 log lines, and stops the
   host services it had started.
@@ -272,6 +276,41 @@ bun run apps/cli/src/index.ts send <session id> "hello" --url ws://127.0.0.1:910
 
 `send` prints the fake model's reply, "Hello from the fake model of the local stack. No real
 model was called.", and exits 0.
+
+## Runner containers (`NEXGILE_DEV_RUNNERS=provider`)
+
+Cloud workspaces created through platform-api (PLT-07) run in containers, so they need
+`NEXGILE_DEV_RUNNERS=provider` (in `infra/.env.local`, or `NEXGILE_DEV_RUNNERS=provider bun run
+cloud:dev` for one run). The host runner `runner-1` runs in both modes.
+
+- `host` (default until PLT-07 lands): `cloud:dev` leaves `RUNNER_PROVIDER` unset, so creating a
+  cloud workspace starts nothing useful; use the host runner.
+- `provider`: the doctor checks the runner image `nexgile/cloud-runner:dev` (build it once with
+  `bun run runner:image`, RUN-02), and platform-api gets `RUNNER_PROVIDER=docker`,
+  `RUNNER_IMAGE=nexgile/cloud-runner:dev`, `RUNNER_DOCKER_PLATFORM_URL=http://host.docker.internal:4101`,
+  `RUNNER_DOCKER_NETWORK=nexgile-runners` and `SPECS_AGENT_MCP_URL=http://host.docker.internal:4100/mcp`
+  (a value you set in `infra/.env.local` wins). PLT-07's pull request changes the default in
+  `infra/.env.example` to `provider` once its Docker provider passes WEB-11's smoke tests.
+
+A runner container reaches the host at `host.docker.internal`, and only through RUN-09's egress
+gateway (never the `nexgile-dev` network of PostgreSQL): platform-api's internal listener on 4101,
+the fake GitHub on 4110 and 4112, and the fake model at `http://host.docker.internal:4120/v1`.
+How that name reaches the host depends on Docker:
+
+| Docker | What `host.docker.internal` reaches | What the stack does |
+|---|---|---|
+| Docker Desktop (macOS, Windows, WSL 2 with Docker Desktop's integration) | the host's `127.0.0.1` (Docker Desktop forwards it) | nothing more; the ready table says so |
+| Docker Engine on Linux (Ubuntu, WSL 2 with Docker Engine inside it) | with `--add-host host.docker.internal:host-gateway`, the host's address on the bridge network (for example `172.17.0.1`); a listener bound only to `127.0.0.1` is not reachable there | the `container-gateway` service listens on that address (`NEXGILE_DEV_CONTAINER_HOST`, or the bridge network's gateway) on 4100, 4101, 4110, 4111, 4112, 4120 and 4130, and relays each connection to the same port on `127.0.0.1`. It never listens on `0.0.0.0`, so the stack stays off your local network. |
+
+Checked on Docker Engine 29 for Linux (29 November 2026): a container started with
+`--add-host host.docker.internal:host-gateway` reached the fake GitHub, the fake model and
+platform-api through `container-gateway`, and got "connection refused" without it. Docker
+Desktop on macOS and Windows is still to be checked (OPS-01 "Confirm" step).
+
+RUN-11's `NEXGILE_DEV_ENDPOINT_HOSTS` already defaults to `127.0.0.1:4120,host.docker.internal:4120`,
+so the stack does not set it. The `runner-fake-llm` seed configures only the host runner; a
+container runner gets its model connection from the test or the person (WEB-06), with the base
+URL above.
 
 ## Fake AI model
 
@@ -424,7 +463,32 @@ again next time. The ready table ends with one result per seed.
 
 | Seed | What it creates | Issue |
 |---|---|---|
+| `github-fixtures` | the fake GitHub's fixture repositories `acme-dev/hello-world` and `acme-dev/specs-demo` in `infra/.data/git/`, checked through the fake (App JWT, installation token, `GET /installation/repositories`, the default branch over REST and `git ls-remote`); skipped with `--github=app` | OPS-01 |
 | `runner-fake-llm` | the `stack-dev` workspace and the fake model connection of the host runner | OPS-01 |
+| `object-storage-buckets` | PLT-17's buckets `nexgile-dev-objects` (versioning on) and `nexgile-dev-exports` (versioning off), public access blocked, CORS and lifecycle rules (below) | OPS-01 |
+
+**`github-fixtures`.** Each fixture repository is one commit built from its folder in
+`infra/dev/fixtures/` with a fixed author and date, so its commit id is the same on every machine.
+A missing repository is built; one whose default branch no longer contains the fixture commit
+(its folder changed since) is built again, and branches pushed to it are gone; one that contains
+it keeps what you pushed and merged. The log names each repository, its default branch's commit
+and its clone URL.
+
+**`object-storage-buckets`** sets PLT-17 step 10's bucket settings that a local server can hold.
+Running it again keeps the buckets and their objects.
+
+| Bucket | Versioning | CORS (from `PLATFORM_PUBLIC_URL`'s origin, `http://localhost:5180`, only) | Lifecycle |
+|---|---|---|---|
+| `nexgile-dev-objects` | on | `PUT`, header `content-type`, exposes `ETag` | abort incomplete multipart uploads after 1 day; expire non-current versions after 35 days |
+| `nexgile-dev-exports` | off | `PUT` and `GET`, header `content-type`, exposes `ETag`, `Content-Length`, `Content-Type`, `Content-Disposition` | abort incomplete multipart uploads after 1 day; expire objects after 8 days |
+
+Public access: the seed sets all four settings of `PutPublicAccessBlock` (SeaweedFS 4.55 holds
+them; a server without that call gets a log line instead), and checks that an anonymous request on
+each bucket gets 403 either way. A refused
+versioning or CORS call, or an anonymous request that is not refused, fails the seed. A lifecycle
+rule the server refuses is a warning naming the rule (the seed tries the rules together, then one
+by one), and PLT-17's `storage.ts check` reports it as a warning in development. SeaweedFS 4.55
+accepts all four rules.
 
 **Development people.** `infra/dev/seed/users.json` lists the eight people of the development
 sign-in, all on the reserved `.test` domain: `owner@acme.test`, `admin@acme.test`,
@@ -450,6 +514,28 @@ object store live in the Docker volumes `nexgile-dev_pgdata` and `nexgile-dev_s3
 `bun run cloud:reset --yes` stops everything, deletes the volumes and `infra/.data/`, and starts
 again from the seeded state. It keeps `infra/.env.local` and never touches `~/.nexgile-opencode`.
 
+## Testing the stack
+
+```bash
+bun test scripts/cloud-dev infra/dev
+NEXGILE_DEV_STACK_TESTS=1 bun test scripts/cloud-dev/__tests__/stack.integration.test.ts
+```
+
+The first runs the unit tests of the commands, the services, the seeds, the fake GitHub (with
+the real `gh` CLI when it is installed: `gh-cli.test.ts` prints its version, and skips with the
+reason without `gh` or `openssl`, and on macOS and Windows, where `gh` reads the system
+certificate store instead of `SSL_CERT_FILE`) and `container-gateway`; it needs no Docker.
+
+The second needs Docker and resets this checkout's stack (it deletes `infra/.data/`; your
+`infra/.env.local` is kept), so it runs only with `NEXGILE_DEV_STACK_TESTS=1`. In order:
+`cloud:dev --detach`, `cloud:status` and every health check, a clone of `acme-dev/hello-world`
+through the fake GitHub and a pushed branch, both buckets with versioning and CORS, from a page on
+`http://localhost:5180` (Chromium through Playwright) a signed `PUT` to each bucket and a signed
+`GET` from `exports` while another origin is refused and an anonymous `GET` gets 403, an email
+through Mailpit, `cloud:reset --yes` back to the seeded state in under 60 s (the pushed branch is
+gone), and `cloud:down` with none of the host ports still listening. It needs Chromium for
+Playwright once: `bunx playwright install chromium`.
+
 ## Troubleshooting
 
 - **A port is in use.** The doctor names the port and what the stack runs there. Find the other
@@ -474,6 +560,10 @@ again from the seeded state. It keeps `infra/.env.local` and never touches `~/.n
   Sign in with `docker login`, or wait and run `bun run cloud:dev` again.
 - **"The stack's host services are already running".** Another `cloud:dev` (or a detached one)
   still runs them: `bun run cloud:status` shows them, `bun run cloud:down` stops them.
+- **`NEXGILE_DEV_RUNNERS=provider` stopped with "cannot find the gateway of Docker's bridge
+  network".** Docker Engine has no `bridge` network gateway to read: set `NEXGILE_DEV_CONTAINER_HOST`
+  in `infra/.env.local` to the address `host.docker.internal` resolves to in a container
+  (`docker run --rm --add-host host.docker.internal:host-gateway busybox getent hosts host.docker.internal`).
 - **A host service fails to start.** `cloud:dev` printed its last 50 log lines; the full log is
   `infra/.data/logs/<service id>.log`. For the runner, the first start also builds the agent
   subprocess (`bun run server:build:subprocess`); its output is in the same log.

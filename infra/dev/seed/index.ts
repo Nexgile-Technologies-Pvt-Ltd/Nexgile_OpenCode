@@ -11,6 +11,8 @@
  * table before PLT-04), so the seed runs on the first start after that code lands.
  */
 import type { DevServiceId } from '../../../scripts/cloud-dev/services.ts'
+import { githubFixtures } from './github-fixtures.ts'
+import { objectStorageBuckets } from './object-storage-buckets.ts'
 import { runnerFakeLlm } from './runner-fake-llm.ts'
 
 export interface SeedContext {
@@ -25,6 +27,8 @@ export interface SeedContext {
   env: Record<string, string>
   /** `--llm=fake` (default) or `--llm=real`. */
   llm: 'fake' | 'real'
+  /** `--github=fake` (default) or `--github=app`. */
+  github: 'fake' | 'app'
   log(msg: string): void
 }
 
@@ -42,7 +46,7 @@ export interface DevSeed {
 }
 
 /** Every seed, in no particular order (the runner orders them by `dependsOn`). */
-export const SEEDS: DevSeed[] = [runnerFakeLlm]
+export const SEEDS: DevSeed[] = [githubFixtures, runnerFakeLlm, objectStorageBuckets]
 
 /**
  * Seed names later issues use, so everyone seeds the same data (docs/cloud/local-stack.md):

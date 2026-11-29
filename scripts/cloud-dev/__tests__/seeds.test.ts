@@ -33,6 +33,7 @@ function context(dataDir: string, extra: Partial<SeedContext> = {}): SeedContext
     repoRoot: dataDir,
     env: {},
     llm: 'fake',
+    github: 'fake',
     log: (msg: string) => lines.push(msg),
     lines,
     ...extra,
@@ -167,7 +168,8 @@ describe('registry', () => {
 
   it('reserves the names later issues use, and no seed of this issue takes one', () => {
     expect([...RESERVED_SEED_NAMES]).toEqual(['orgs-and-members', 'github-installation', 'workspace', 'spec-project', 'spec-work-items', 'isolation-fixtures'])
-    expect(SEEDS.map(s => s.name)).toContain('runner-fake-llm')
+    expect(SEEDS.map(s => s.name)).toEqual(['github-fixtures', 'runner-fake-llm', 'object-storage-buckets'])
+    expect(SEEDS.find(s => s.name === 'github-fixtures')!.services).toEqual(['fake-github'])
   })
 })
 
