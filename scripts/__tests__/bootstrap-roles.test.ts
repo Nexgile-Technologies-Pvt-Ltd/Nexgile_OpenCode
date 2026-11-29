@@ -28,6 +28,13 @@ describe('infra/db/bootstrap-roles.sql (static)', () => {
     expect(sql).not.toMatch(/\\prompt|\\set\s+\w*pass/i)
   })
 
+  it('lets only nexgile_migrator create objects in the application database', () => {
+    expect(sql).toMatch(/^GRANT USAGE, CREATE ON SCHEMA public TO nexgile_migrator;$/m)
+    expect(sql).toMatch(/^REVOKE CREATE ON SCHEMA public FROM PUBLIC;$/m)
+    expect(sql).not.toMatch(/CREATE ON SCHEMA public TO [^;]*nexgile_(app|system)/)
+    expect(sql).toMatch(/^\s*\\set dbname nexgile$/m)
+  })
+
   it('stops on the first error', () => {
     expect(sql).toMatch(/^\\set ON_ERROR_STOP on$/m)
   })
@@ -58,10 +65,24 @@ const query = (q: string, url = URL!) => {
   if (run.status !== 0) throw new Error(run.stderr)
   return run.stdout.trim()
 }
-const runScript = (url = URL!) => psql(url, ['-At', '-F', '|', '-f', SCRIPT])
+const TEST_DB = 'nexgile_bootstrap_test'
+const runScript = (url = URL!, dbname: string | null = TEST_DB) =>
+  psql(url, ['-At', '-F', '|', ...(dbname ? ['-v', `dbname=${dbname}`] : []), '-f', SCRIPT])
+const urlFor = (role: string, db: string) => {
+  const u = new globalThis.URL(URL!)
+  u.username = role
+  u.password = ''
+  u.pathname = `/${db}`
+  return u.toString()
+}
+const bun = (args: string[], env: Record<string, string>) =>
+  spawnSync('bun', args, { cwd: ROOT, encoding: 'utf-8', env: { ...process.env, ...env } })
 const ROLES = "'nexgile_app', 'nexgile_migrator', 'nexgile_system'"
 const EXPECTED = ['nexgile_app|f|f|t', 'nexgile_migrator|f|t|t', 'nexgile_system|f|t|t'].join('\n')
-const dropAll = () => query(`drop role if exists nexgile_app, nexgile_migrator, nexgile_system, nexgile_test_limited_admin`)
+const dropAll = () => {
+  for (const db of [TEST_DB, `${TEST_DB}_nogrant`, 'nexgile']) query(`drop database if exists "${db}" with (force)`)
+  query(`drop role if exists nexgile_app, nexgile_migrator, nexgile_system, nexgile_test_limited_admin`)
+}
 
 describe.skipIf(!live)('infra/db/bootstrap-roles.sql against PostgreSQL', () => {
   afterAll(() => {
@@ -100,6 +121,37 @@ describe.skipIf(!live)('infra/db/bootstrap-roles.sql against PostgreSQL', () => 
     expect(before).toStartWith('SCRAM-SHA-256$')
     expect(runScript().status).toBe(0)
     expect(query(`select rolpassword from pg_authid where rolname = 'nexgile_app'`)).toBe(before)
+  })
+
+  it('creates the application database where only nexgile_migrator may create objects', () => {
+    expect(query(`select count(*) from pg_database where datname = '${TEST_DB}'`)).toBe('1')
+    const privileges = query(
+      `select has_schema_privilege('nexgile_migrator', 'public', 'CREATE'), has_schema_privilege('nexgile_app', 'public', 'CREATE'), has_schema_privilege('nexgile_app', 'public', 'USAGE')`,
+      urlFor('postgres', TEST_DB),
+    )
+    expect(privileges).toBe('t|f|t')
+  })
+
+  it("lets nexgile_migrator run PLT-02's migrations, and the app role passes platform-api's role check", () => {
+    const migrate = bun(['packages/db/src/migrate.ts', 'up'], { DATABASE_URL: urlFor('nexgile_migrator', TEST_DB) })
+    expect({ status: migrate.status, stderr: migrate.stderr.slice(-400) }).toMatchObject({ status: 0 })
+    expect(query(`select tableowner from pg_tables where tablename = 'organizations'`, urlFor('postgres', TEST_DB))).toBe('nexgile_migrator')
+    const check = bun(['-e', `import { assertAppRole } from './packages/db/src/roles.ts'; await assertAppRole(${JSON.stringify(urlFor('nexgile_app', TEST_DB))}); console.log('app role ok')`], {})
+    expect({ status: check.status, out: check.stdout.trim() }).toEqual({ status: 0, out: 'app role ok' })
+  }, 120_000)
+
+  it('without the schema grant the first migration fails, which is why the script gives it', () => {
+    query(`create database "${TEST_DB}_nogrant"`)
+    query(`revoke create on schema public from public`, urlFor('postgres', `${TEST_DB}_nogrant`))
+    const migrate = bun(['packages/db/src/migrate.ts', 'up'], { DATABASE_URL: urlFor('nexgile_migrator', `${TEST_DB}_nogrant`) })
+    expect(migrate.status).not.toBe(0)
+    expect(`${migrate.stdout}${migrate.stderr}`).toContain('permission denied for schema public')
+  }, 120_000)
+
+  it('creates the database named nexgile when no dbname is given, and runs again on an existing one', () => {
+    expect(runScript(URL!, null).status).toBe(0)
+    expect(query(`select count(*) from pg_database where datname = 'nexgile'`)).toBe('1')
+    expect(runScript(URL!, null).status).toBe(0)
   })
 
   it('stops with an error when the admin user may not grant BYPASSRLS, as on some managed services', () => {
