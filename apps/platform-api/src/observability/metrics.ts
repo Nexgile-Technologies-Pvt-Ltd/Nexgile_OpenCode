@@ -238,6 +238,12 @@ export interface HttpMetrics {
   runnerOrphansRemoved: Counter
   /** Runner provider calls that threw, by method (PLT-07). */
   runnerProviderErrors: Counter
+  /** `register` calls by outcome: `ok` or the refusal reason (PLT-15). */
+  runnerRegister: Counter
+  /** Runner credentials refused, by reason, on every runner route (PLT-15). */
+  runnerCredentialsRefused: Counter
+  /** Seconds since the oldest last heartbeat of a running runner instance (PLT-15; set by `runner.idle_check`). */
+  runnerHeartbeatAge: Gauge
   /** `specs_limit_reached_total{limit}` (SPC-01). */
   specsLimitReached: Counter
   /** `specs_activity_jobs_enqueued_total{subscriber}` (SPC-01): `onSpecsActivity` jobs enqueued by changes. */
@@ -284,6 +290,9 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     runnerRestarts: registry.counter('runner_restarts_total', 'Crash restarts of runners.'),
     runnerOrphansRemoved: registry.counter('runner_orphans_removed_total', 'Runners removed by the orphan clean-up.'),
     runnerProviderErrors: registry.counter('runner_provider_errors_total', 'Runner provider calls that threw, by method.', ['method']),
+    runnerRegister: registry.counter('runner_register_total', 'Runner register calls, by outcome (ok or the refusal reason).', ['outcome']),
+    runnerCredentialsRefused: registry.counter('runner_credentials_refused_total', 'Runner credentials refused on the runner routes, by reason.', ['reason']),
+    runnerHeartbeatAge: registry.gauge('runner_heartbeat_age_seconds', 'Seconds since the oldest last heartbeat of a running runner instance (the largest age).'),
     specsLimitReached: registry.counter('specs_limit_reached_total', 'Specs changes refused with 422 limit_reached, by limit (SPC-01).', ['limit']),
     specsActivityJobsEnqueued: registry.counter('specs_activity_jobs_enqueued_total', 'Specs activity subscriber jobs enqueued, by subscriber (SPC-01).', ['subscriber']),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),

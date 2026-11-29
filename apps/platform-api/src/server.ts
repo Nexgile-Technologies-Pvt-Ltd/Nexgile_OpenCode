@@ -236,6 +236,8 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
     internalServer = Bun.serve<undefined>({
       hostname: config.internalHost,
       port: config.internalPort,
+      // PLT-15 step 9: HTTPS when PLATFORM_INTERNAL_TLS_CERT and _KEY are set (config.ts checks production's rules).
+      ...(config.internalTls ? { tls: { cert: Bun.file(config.internalTls.certFile), key: Bun.file(config.internalTls.keyFile) } } : {}),
       development: false,
       idleTimeout: idleTimeoutSeconds(config),
       async fetch(req, server) {
@@ -251,7 +253,7 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
         return toErrorResponse(new ApiError('internal'), Bun.randomUUIDv7())
       },
     })
-    logger.info('Internal listener started', { event: 'listening', listener: 'internal', host: config.internalHost, port: internalServer.port })
+    logger.info('Internal listener started', { event: 'listening', listener: 'internal', host: config.internalHost, port: internalServer.port, tls: config.internalTls !== null })
   }
 
   return {

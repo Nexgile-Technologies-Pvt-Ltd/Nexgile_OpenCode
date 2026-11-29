@@ -105,6 +105,13 @@ The base tables:
   organisation through `Db.system('runner.reconcile')` and then works on each in its own `withOrg`.
   `platform_settings` is global (settings of the whole platform such as `runner_image`); the request role has no grant,
   and only `Db.system('runner.reconcile')` (reads) and `Db.system('settings.write')` reach it.
+- `runner_credentials`, `runner_heartbeats`, `runner_events` and `runner_watches` (PLT-15, migration
+  `0013_runner_control.sql`) follow the tenant convention. They reference `runner_instances (org_id, id)` but not
+  `workspaces`: the reconciler holds the workspace row `FOR UPDATE` while the bootstrap credential is committed in a
+  transaction of its own, and a foreign key's lock on the workspace would wait for it. A runner token arrives before
+  its organisation is known, so its hash is looked up through `Db.system('runner.auth')`; everything else a runner
+  route does runs in `withOrg` of the organisation that credential names
+  ([runner-control-channel.md](runner-control-channel.md)).
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
@@ -156,7 +163,8 @@ id across organisations, for the startup check, `keys.ts rotate-master` and `key
 `audit.verify`, `audit.anchor` and `audit.retention` (PLT-10: sealing, verifying, anchoring and retention of the
 audit chains, and retention of the activity feed), and `git.installation.attach` (PLT-05: which organisation holds
 an installation, during the install callback), `git.sync` (PLT-05: every attached installation, for the 6-hourly
-sync) and `settings.write` (PLT-07: the global `platform_settings` table, for `scripts/settings.ts`). PLT-05 uses `webhook.route` for GitHub deliveries. Each call
+sync), `settings.write` (PLT-07: the global `platform_settings` table, for `scripts/settings.ts`) and
+`runner.auth` (PLT-15: the runner credential of a token's SHA-256, before its organisation is known). PLT-05 uses `webhook.route` for GitHub deliveries. Each call
 increments `db_system_access_total{task}` and logs `db_system` at debug level. Every call site is listed with its
 reason in `apps/platform-api/src/SYSTEM_DB_USES.md`. `src/__tests__/system-db-uses.test.ts` fails, naming the file and
 line, when a `db.system('<task>', …)` call in `apps/platform-api/src` or `packages/db/src` is not listed. Adding a

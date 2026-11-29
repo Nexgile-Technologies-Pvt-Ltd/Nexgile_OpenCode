@@ -42,6 +42,7 @@ import { startKeyServices, UnknownMasterKeyError } from './modules/keys/index.ts
 import { registerKeyJobs } from './modules/keys/jobs.ts'
 import { registerGitJobs, registerGitOrgHooks } from './modules/git/jobs.ts'
 import { registerRunnerHooks } from './modules/runners/hooks.ts'
+import { registerWorkspaceActivitySource } from './modules/runners/idle.ts'
 import { registerRunnerJobs } from './modules/runners/jobs.ts'
 import { registerSpecsResolvers } from './specs/authz.ts'
 import { registerSpecsJobs } from './specs/jobs.ts'
@@ -131,6 +132,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerSpecsResolvers()
   // Every role: a member is removed by an API request, an organisation deleted and repositories removed by jobs.
   registerRunnerHooks({ runners: deps.runners, auditSink: deps.auditSink, logger })
+  // PLT-15: the runner's heartbeat is PLT-07's busy signal for the idle stop.
+  const removeRunnerBusy = registerWorkspaceActivitySource({ runnerBusy: deps.runnerControl.runnerBusy })
+  deps.lifecycle.onShutdown('runners.activity_source', async () => removeRunnerBusy())
   deps.lifecycle.onShutdown('runners.state_listener', () => deps.runners.close())
   if (options.keyStartup !== false) {
     try {

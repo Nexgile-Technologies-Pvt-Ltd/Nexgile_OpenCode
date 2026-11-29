@@ -356,6 +356,8 @@ export interface DockerRunnerProviderOptions {
 export class DockerRunnerProvider implements RunnerProvider {
   readonly name = 'docker'
   readonly runnerPlatformUrl: string
+  /** Its runners (the stub, RUN-02's image) register with PLT-15's control channel. */
+  readonly registers = true
   private readonly exec: DockerExec
   private readonly hostPlatform: NodeJS.Platform
   private network: Promise<void> | null = null

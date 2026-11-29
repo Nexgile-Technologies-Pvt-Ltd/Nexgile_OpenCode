@@ -10,6 +10,7 @@ import type { OrgRole, ResourceClassName, WorkspaceAccessLevel, WorkspaceDesired
 import { encodeCursor, type Cursor } from '../orgs/store.ts'
 import { effectiveRole } from './access.ts'
 import { assertTransition } from './lifecycle.ts'
+import { revokeInstanceCredentials } from './credentials.ts'
 
 export interface WorkspaceRow {
   id: string
@@ -368,10 +369,12 @@ export async function setInstanceReady(tx: OrgTx, id: string, at: Date): Promise
   await tx.named('runners.instance_ready')`update runner_instances set ready_at = coalesce(ready_at, ${at}) where id = ${id}`
 }
 
+/** The instance stopped (a stop, a delete or a crash): every credential of it stops working too (PLT-15). */
 export async function stopInstance(tx: OrgTx, id: string, reason: string, at: Date, exitCode: number | null = null): Promise<void> {
   await tx.named('runners.instance_stop')`
     update runner_instances set stopped_at = coalesce(stopped_at, ${at}), stop_reason = coalesce(stop_reason, ${reason}), exit_code = coalesce(exit_code, ${exitCode}::int)
     where id = ${id}`
+  await revokeInstanceCredentials(tx, id, at)
 }
 
 // ---- views for the API ----
@@ -518,6 +521,9 @@ export interface RunningWorkspace {
   lastActiveAt: Date | null
   /** When it became `running`. */
   stateChangedAt: Date
+  /** The active runner instance's last heartbeat (PLT-15), and when it became ready. */
+  lastHeartbeatAt: Date | null
+  readyAt: Date | null
 }
 
 /** Workspaces that run and should run: what the idle check looks at. */
@@ -525,11 +531,29 @@ export async function runningWorkspaces(db: Db): Promise<RunningWorkspace[]> {
   return db.system(
     'runner.reconcile',
     async (tx: Tx) => {
-      const rows = await tx.named('runners.idle_candidates')<{ org_id: string; id: string; idle_stop_minutes: number; last_active_at: Date | null; state_changed_at: Date }>`
-        select org_id, id, idle_stop_minutes, last_active_at, state_changed_at from workspaces
-        where state = 'running' and desired_state = 'running'
-        order by id`
-      return rows.map((r) => ({ orgId: r.org_id, id: r.id, idleStopMinutes: r.idle_stop_minutes, lastActiveAt: r.last_active_at, stateChangedAt: r.state_changed_at }))
+      const rows = await tx.named('runners.idle_candidates')<{
+        org_id: string
+        id: string
+        idle_stop_minutes: number
+        last_active_at: Date | null
+        state_changed_at: Date
+        last_heartbeat_at: Date | null
+        ready_at: Date | null
+      }>`
+        select w.org_id, w.id, w.idle_stop_minutes, w.last_active_at, w.state_changed_at, i.last_heartbeat_at, i.ready_at from workspaces w
+        left join runner_instances i on i.org_id = w.org_id and i.workspace_id = w.id and i.stopped_at is null
+        where w.state = 'running' and w.desired_state = 'running'
+        order by w.id`
+      const date = (v: Date | null) => (v ? new Date(v) : null)
+      return rows.map((r) => ({
+        orgId: r.org_id,
+        id: r.id,
+        idleStopMinutes: r.idle_stop_minutes,
+        lastActiveAt: r.last_active_at,
+        stateChangedAt: r.state_changed_at,
+        lastHeartbeatAt: date(r.last_heartbeat_at),
+        readyAt: date(r.ready_at),
+      }))
     },
     { name: 'runners.idle_candidates' },
   )

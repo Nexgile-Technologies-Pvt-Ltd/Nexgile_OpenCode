@@ -54,16 +54,18 @@ stateDiagram-v2
 | --- | --- |
 | `pending` | Created, nothing exists at the provider yet |
 | `provisioning` | The volume is being made (`ensureVolume`) and PLT-09's workspace key created on the first start |
-| `starting` | A new `runner_instances` row and bootstrap token; `create` and `start` (or `wake`) called; waiting for the readiness checks (`RunnerReadinessCheck`: the health URL answers 200, and once PLT-15 is in, "the runner registered") |
+| `starting` | A new `runner_instances` row and bootstrap token; `create` and `start` (or `wake`) called; waiting for the readiness checks (`RunnerReadinessCheck`: `health`, the health URL answers 200, and `registered`, the runner spent its bootstrap token in a successful `register`, [runner-control-channel.md](runner-control-channel.md); providers whose runners do not register, such as `FakeRunnerProvider` by default, pass `registered` at once) |
 | `running` | Ready. Every pass checks the provider's status; a runner that is not running is a crash |
 | `stopping` | `stop` with `RUNNER_STOP_GRACE_SECONDS`, so RUN-01 can flush and RUN-08 save its tasks. A runner that has not stopped after 5 minutes is removed (`runner_stop_forced`) |
 | `stopped` | No runner (or a stopped one kept for its wake); the volume is kept |
 | `failed` | Gave up: `start_timeout`, `provider_error` or `crash_loop`. `desired_state` becomes `stopped`, so a connection does not wake it; the owner presses Start |
 | `deleting`, `deleted` | The runner is removed at once; the volume, the workspace's secrets and its keys after `WORKSPACE_VOLUME_RETENTION_DAYS` (default 7) by `runner.volume_delete` |
 
-**Crashes.** A `running` runner whose provider status is not `running` (and, with PLT-15, whose heartbeat is older
-than 90 s) is restarted as a new runner instance (`crash_restart`) up to `RUNNER_MAX_RESTARTS` times in 10 minutes;
-the next crash ends `failed` with `crash_loop` (audited `runner.failed`).
+**Crashes.** A `running` runner whose provider status is not `running` is restarted as a new runner instance (`crash_restart`) up to `RUNNER_MAX_RESTARTS` times in 10 minutes;
+the next crash ends `failed` with `crash_loop` (audited `runner.failed`). A runner whose last heartbeat is older than
+90 s has an unknown busy state (`runnerBusy` null): it keeps running, and the provider's status decides whether it
+crashed. Every stop, delete and crash revokes the instance's runner tokens, so a token of the old instance answers
+401 `instance_stopped` once the workspace runs as a new one.
 
 **Provider errors.** A provider call that throws leaves the state as it is, logs `runner_provider_error` and is tried
 again after 15 s, 30 s, 60 s, then every 5 minutes (the backoff is stored on the row, so every instance honours it).
@@ -121,10 +123,10 @@ with reason `idle` when all three hold:
    idle time after a wake.
 
 The inputs come from a `WorkspaceActivitySource` that other issues register with `registerWorkspaceActivitySource`:
-PLT-08 the open connections, PLT-15 `runnerBusy` from the heartbeat (RUN-08 decides what is busy). Each registers its
-half; a later registration replaces the earlier one, and the returned remover takes back only its own. **`busy: null`
-(unknown: no heartbeat source yet, or no heartbeat in 90 s) counts as busy**, so a runner is never stopped on missing
-information. Until PLT-15 registers its half, nothing is idle-stopped. A workspace with an open connection or
+PLT-08 the open connections, PLT-15 `runnerBusy` from the heartbeat (main.ts registers it; busy when the active
+instance's last heartbeat reports `busy` or a client; RUN-08 decides what is busy). Each registers its half; a later
+registration replaces the earlier one, and the returned remover takes back only its own. **`busy: null` (unknown: no
+heartbeat yet, or none in 90 s) counts as busy**, so a runner is never stopped on missing information. A workspace with an open connection or
 `busy: true` gets `last_active_at` moved to now (only forward). A source that throws counts as unknown and logs
 `runner_activity_source_failed`. The stop is rechecked under the workspace's lock (still running, still desired
 running, `last_active_at` unchanged), so activity that arrived during the check wins. Each stop is audited
@@ -132,8 +134,8 @@ running, `last_active_at` unchanged), so activity that arrived during the check 
 
 **Scheduled wakes.** Each reconciler pass first wakes every `stopped` workspace whose `next_wake_at` has come
 (`ensureRunning` reason `scheduled`, audited `workspace.started` with `reason: scheduled`, logged
-`workspace_scheduled_wake`). `next_wake_at` is cleared when the runner starts and set again from its heartbeat
-(PLT-15, for RUN-08's scheduled tasks). A workspace whose owner left the organisation is not woken. A wake refused by
+`workspace_scheduled_wake`). `next_wake_at` is cleared when the runner starts and set again from its heartbeat's
+`nextWakeAt` (PLT-15, for RUN-08's scheduled tasks; a time already passed is stored as none). A workspace whose owner left the organisation is not woken. A wake refused by
 the running limit is logged `workspace_scheduled_wake_refused` and tried again 5 minutes later. PLT-15 also wakes a
 stopped workspace for a matching GitHub event (`github_event`).
 
@@ -233,8 +235,9 @@ against a provider-neutral `RunnerHost` until D2 names the service; see [runner-
 `RUNNER_PROVIDER=docker` (the `development` default) runs runners as containers on the local Docker daemon
 (`providers/docker.ts`). Build the image first: `docker container create --pull never` never pulls, so a missing
 image ends `failed` (`provider_error`). Use the stub (`docker build -t nexgile/runner-stub:dev
-apps/platform-api/test/fixtures/runner-stub` and `RUNNER_IMAGE=nexgile/runner-stub:dev`) until RUN-02's image and
-PLT-15's registration are both in use; `bun run runner:image` builds RUN-02's.
+apps/platform-api/test/fixtures/runner-stub` and `RUNNER_IMAGE=nexgile/runner-stub:dev`) until RUN-02's image is in
+use; `bun run runner:image` builds RUN-02's. The stub registers with its bootstrap token and heartbeats (PLT-15), so
+the internal listener must be reachable at `RUNNER_DOCKER_PLATFORM_URL` for a workspace to become `running`.
 
 - Volume `nexgile-ws-<workspaceId>`, container `nexgile-runner-<runnerInstanceId>` on `RUNNER_DOCKER_NETWORK`
   (default `nexgile-runners`, created when missing). Limits (`--cpus`, `--memory`, `--memory-swap`, `--pids-limit`)

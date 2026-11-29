@@ -168,6 +168,8 @@ Where rows come from:
 - The runner events `thread.finished`, `thread.failed` and `task.finished` (PLT-15) through `activityRunnerEventSink`:
   a `resource` row of the workspace with the thread or task id, its title (cut to 200 characters) and counts; nothing
   else of the event, never message or tool content.
+- A runner heartbeat with `diskFull: true` (PLT-15): one `runner.warning` `resource` row of the workspace per runner
+  instance; nobody is notified (RUN-09 owns disk limits).
 
 | Verb | Summary |
 |---|---|
@@ -180,6 +182,7 @@ Where rows come from:
 | `thread.finished` | `sessionId`, `threadId`, `title`, `messages`, `toolCalls`, `durationMs` |
 | `thread.failed` | `sessionId`, `threadId`, `title`, `durationMs` |
 | `task.finished` | `sessionId`, `taskId`, `title`, `durationMs` |
+| `runner.warning` | `warning` (`disk_full`), `runnerInstanceId` |
 
 Who sees what: `org` rows are visible to every member. `resource` rows only to people the visibility rule of their
 `object_type` admits; a type without a rule is visible to nobody. The module that owns a resource type registers its
@@ -296,6 +299,9 @@ audit rows until retention or OPS-07 removes them.
 | `workspace.owner_changed` | `workspace` | `from_user_id`, `to_user_id`, `spec_project_id` |  | A project agent's workspace got the spec project's new owner (SAG-01); its runner is stopped first. |
 | `runner.failed` | `workspace` | `reason`, `runner_instance_id`, `restarts` |  | A workspace ended failed: start_timeout, crash_loop, provider_error or quota (the owner presses Start to try again). |
 | `runner.orphan_removed` | `workspace` | `runner_instance_id`, `provider` |  | A runner the provider still ran without an active runner instance was removed (orphan clean-up, every 10 minutes). |
+| `runner.registered` | `workspace` | `runner_instance_id`, `runner_version`, `protocol_version`, `image_digest` |  | A runner instance spent its bootstrap token and got its first session token (its version and image digest). |
+| `runner.register_refused` | `workspace` | `reason`, `runner_instance_id` |  | A register call was refused: token_invalid (no such token; organisation null), token_used, token_expired, token_revoked or instance_stopped. |
+| `runner.token_refreshed` | `workspace` | `runner_instance_id` |  | A runner instance exchanged its session token for a new one (the old one works 60 s more). |
 | `platform.setting_changed` | `platform_setting` | `setting`, `deleted`, `changed_fields`, `image`, `canary_image`, `canary_percent` |  | A platform setting was set or removed by an operator or a deploy job (runner_image: its images and canary share). |
 | `repository.trusted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `commit`, `path` |  | A person trusted a workspace's repository checkout in the cloud, so its project settings may run (RUN-05). |
 | `repository.untrusted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `path`, `reason` |  | A workspace's repository checkout lost its trust (taken back, or its record no longer matched) (RUN-05). |

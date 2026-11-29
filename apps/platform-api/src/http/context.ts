@@ -9,11 +9,27 @@ import type { Logger } from '../observability/logger.ts'
 /**
  * Who is calling, with `kind` as the discriminator. `user` is a signed-in person (PLT-03 fills it from the session
  * cookie). Later issues add one variant each:
- * `{ kind: 'api_token'; tokenId; orgId; tokenKind: 'personal' | 'service'; userId; scopes }` (PLT-14),
- * `{ kind: 'runner'; runnerInstanceId; orgId; workspaceId }` (PLT-15). A new variant also needs a case in
- * `principalKey` (middleware/idempotency.ts), which TypeScript enforces.
+ * `{ kind: 'api_token'; tokenId; orgId; tokenKind: 'personal' | 'service'; userId; scopes }` (PLT-14). A new variant
+ * also needs a case in `principalKey` (middleware/idempotency.ts), which TypeScript enforces.
+ *
+ * `runner` (PLT-15, modules/runners/credentials.ts): a runner instance, by the credential it sent. Its organisation and
+ * workspace come from the credential, never from the request. `credential` is `bootstrap` only on `runner.register`.
  */
-export type Principal = { kind: 'anonymous' } | { kind: 'operator'; name: string } | { kind: 'user'; userId: string; sessionId: string }
+export type Principal =
+  | { kind: 'anonymous' }
+  | { kind: 'operator'; name: string }
+  | { kind: 'user'; userId: string; sessionId: string }
+  | RunnerPrincipal
+
+export interface RunnerPrincipal {
+  kind: 'runner'
+  runnerInstanceId: string
+  orgId: string
+  workspaceId: string
+  /** The `runner_credentials` row (never the token). */
+  credentialId: string
+  credential: 'bootstrap' | 'session'
+}
 
 export type PrincipalKind = Principal['kind']
 

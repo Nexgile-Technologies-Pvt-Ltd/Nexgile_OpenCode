@@ -17,8 +17,11 @@
 export interface WorkspaceActivitySource {
   /** Open gateway connections to the workspace's runner (PLT-08, `gateway_connections`). */
   openConnections(workspaceId: string): Promise<number>
-  /** Whether the runner is working (PLT-15's heartbeat; RUN-08 decides what is busy); null when unknown. */
-  runnerBusy(workspaceId: string): Promise<boolean | null>
+  /**
+   * Whether the runner is working (PLT-15's heartbeat, `runnerBusyFrom` in heartbeat.ts; RUN-08 decides what is
+   * busy); null when unknown (no heartbeat of the active instance in the last 90 s).
+   */
+  runnerBusy(workspaceId: string, orgId: string): Promise<boolean | null>
 }
 
 /** How often the idle check runs (`runner.idle_check`). */

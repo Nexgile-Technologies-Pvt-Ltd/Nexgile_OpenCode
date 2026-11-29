@@ -43,6 +43,8 @@ export const ACTIVITY_VERBS = {
   'thread.finished': z.strictObject({ sessionId: Id.optional(), threadId: Id.optional(), title: Title.optional(), messages: Count.optional(), toolCalls: Count.optional(), durationMs: Count.optional() }),
   'thread.failed': z.strictObject({ sessionId: Id.optional(), threadId: Id.optional(), title: Title.optional(), durationMs: Count.optional() }),
   'task.finished': z.strictObject({ sessionId: Id.optional(), taskId: Id.optional(), title: Title.optional(), durationMs: Count.optional() }),
+  // PLT-15: a runner reports a problem with its workspace (its disk is full: once per runner instance).
+  'runner.warning': z.strictObject({ warning: z.enum(['disk_full']), runnerInstanceId: Id }),
 } as const satisfies Record<string, z.ZodType>
 
 export type ActivityVerb = keyof typeof ACTIVITY_VERBS

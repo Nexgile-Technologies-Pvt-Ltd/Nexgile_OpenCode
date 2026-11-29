@@ -29,6 +29,7 @@ import type { PlatformConfig } from '../../config.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { HttpMetrics } from '../../observability/metrics.ts'
 import type { KeyServices } from '../keys/index.ts'
+import { issueBootstrapCredential } from './credentials.ts'
 import { runnerEnvContext, runnerSpec } from './env.ts'
 import { idleVerdict, workspaceActivitySource, type IdleVerdict, type WorkspaceActivitySource } from './idle.ts'
 import { imageChoice, readRunnerImageSetting } from './image.ts'
@@ -98,7 +99,7 @@ async function call<T>(method: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 
-export type RunnerMetrics = Pick<HttpMetrics, 'runnersRunning' | 'runnerStartSeconds' | 'runnerWakeSeconds' | 'runnerFailures' | 'runnerRestarts' | 'runnerProviderErrors' | 'runnerOrphansRemoved'>
+export type RunnerMetrics = Pick<HttpMetrics, 'runnersRunning' | 'runnerStartSeconds' | 'runnerWakeSeconds' | 'runnerFailures' | 'runnerRestarts' | 'runnerProviderErrors' | 'runnerOrphansRemoved' | 'runnerHeartbeatAge'>
 
 export interface ReconcilerOptions {
   db: Db
@@ -262,6 +263,12 @@ export class Reconciler {
     const active = new Map<string, string[]>()
     const idle: Array<{ orgId: string; id: string; lastActiveAt: Date | null }> = []
     const candidates = await runningWorkspaces(this.o.db)
+    if (this.o.provider.registers ?? true) {
+      // PLT-15: the oldest heartbeat among running workspaces (from readiness when none came yet).
+      let oldest = 0
+      for (const w of candidates) oldest = Math.max(oldest, at.getTime() - (w.lastHeartbeatAt ?? w.readyAt ?? w.stateChangedAt).getTime())
+      this.o.metrics.runnerHeartbeatAge.set(Math.round(oldest / 1000))
+    }
     let next = 0
     const worker = async () => {
       for (;;) {
@@ -269,7 +276,7 @@ export class Reconciler {
         if (!w) return
         let verdict: IdleVerdict
         try {
-          const [openConnections, busy] = await Promise.all([source.openConnections(w.id), source.runnerBusy(w.id)])
+          const [openConnections, busy] = await Promise.all([source.openConnections(w.id), source.runnerBusy(w.id, w.orgId)])
           verdict = idleVerdict({ openConnections, busy, lastActiveAt: w.lastActiveAt, runningSince: w.stateChangedAt, idleStopMinutes: w.idleStopMinutes, now: at })
         } catch (err) {
           verdict = 'unknown'
@@ -485,10 +492,11 @@ export class Reconciler {
     return 'again'
   }
 
-  private async ready(ws: WorkspaceRow, inst: InstanceRow, providerRef: string, status: RunnerStatus): Promise<boolean> {
+  private async ready(tx: OrgTx, ws: WorkspaceRow, inst: InstanceRow, providerRef: string, status: RunnerStatus): Promise<boolean> {
+    const registers = this.o.provider.registers ?? true
     for (const [name, check] of this.o.readiness.entries()) {
       try {
-        if (!(await check({ orgId: ws.orgId, workspaceId: ws.id, runnerInstanceId: inst.id, providerRef, status }))) return false
+        if (!(await check({ orgId: ws.orgId, workspaceId: ws.id, runnerInstanceId: inst.id, providerRef, status, tx, registers }))) return false
       } catch (err) {
         this.o.logger.warn('A runner readiness check threw', { event: 'runner_readiness_check_failed', check: name, workspace_id: ws.id, error_message: redactSecretsInText(err instanceof Error ? err.message : String(err)).slice(0, 300) })
         return false
@@ -514,6 +522,9 @@ export class Reconciler {
         this.o.logger.info('Runner adopted after a restart', { event: 'runner_adopted', workspace_id: ws.id, runner_instance_id: inst.id })
       } else {
         const spec = runnerSpec(this.o.config, this.o.provider, ws, inst, await runnerEnvContext(tx, ws, inst.id, this.o.logger))
+        // PLT-15: the spec's bootstrap token works once it is stored, in a transaction of its own (this step still
+        // holds the workspace row), so the runner can register as soon as it starts.
+        await issueBootstrapCredential(this.o.db, ws.orgId, { workspaceId: ws.id, runnerInstanceId: inst.id, token: spec.bootstrapToken, at })
         if (ws.providerRef) {
           providerRef = (await call('wake', () => this.o.provider.wake(ws.providerRef as string, spec))).providerRef
           started = true
@@ -531,7 +542,7 @@ export class Reconciler {
     }
     const providerRef = inst.providerRef
     const status = await call('status', () => this.o.provider.status(providerRef))
-    if (status.phase === 'running' && (await this.ready(ws, inst, providerRef, status))) {
+    if (status.phase === 'running' && (await this.ready(tx, ws, inst, providerRef, status))) {
       await setInstanceReady(tx, inst.id, at)
       const seconds = (at.getTime() - inst.createdAt.getTime()) / 1000
       if (ws.stateReason === 'provisioned') this.o.metrics.runnerStartSeconds.observe(undefined, seconds)

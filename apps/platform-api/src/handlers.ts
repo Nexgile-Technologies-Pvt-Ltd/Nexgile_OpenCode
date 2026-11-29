@@ -11,6 +11,7 @@ import { healthHandlers } from './modules/health/handlers.ts'
 import { identityHandlers } from './modules/identity/handlers.ts'
 import { keyHandlers } from './modules/keys/handlers.ts'
 import { orgHandlers } from './modules/orgs/handlers.ts'
+import { runnerControlHandlers } from './modules/runners/control-handlers.ts'
 import { workspaceHandlers } from './modules/runners/handlers.ts'
 import { specsHandlers } from './specs/index.ts'
 
@@ -23,6 +24,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...auditHandlers(deps),
     ...gitHandlers(deps),
     ...workspaceHandlers(deps),
+    ...runnerControlHandlers(deps),
     ...specsHandlers(deps),
   }
 }

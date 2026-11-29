@@ -30,6 +30,7 @@ import {
   WORKSPACE_KINDS,
   WORKSPACE_STATES,
 } from '@nexgile/platform-client'
+import { RUNNER_AUTH_REFUSALS } from '@nexgile/platform-client/internal'
 import { z } from 'zod'
 import type { ActivityVerb } from './activity.ts'
 
@@ -405,6 +406,30 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ runner_instance_id: z.string().max(200), provider: Code }),
     description: 'A runner the provider still ran without an active runner instance was removed (orphan clean-up, every 10 minutes).',
     sample: { runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', provider: 'docker' },
+  },
+  // PLT-15: runner credentials. The actor is the runner instance; never a token.
+  'runner.registered': {
+    targetType: 'workspace',
+    details: z.strictObject({
+      runner_instance_id: Uuid,
+      runner_version: z.string().max(64).regex(/^[A-Za-z0-9._+-]{1,64}$/),
+      protocol_version: z.number().int().min(1).max(1000),
+      image_digest: z.string().max(100).regex(/^[A-Za-z0-9:._@/+-]{1,100}$/).optional(),
+    }),
+    description: 'A runner instance spent its bootstrap token and got its first session token (its version and image digest).',
+    sample: { runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', runner_version: '0.1.0', protocol_version: 1, image_digest: 'sha256:0f4e7d1c' },
+  },
+  'runner.register_refused': {
+    targetType: 'workspace',
+    details: z.strictObject({ reason: z.enum(RUNNER_AUTH_REFUSALS), runner_instance_id: Uuid.optional() }),
+    description: 'A register call was refused: token_invalid (no such token; organisation null), token_used, token_expired, token_revoked or instance_stopped.',
+    sample: { reason: 'token_used', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84' },
+  },
+  'runner.token_refreshed': {
+    targetType: 'workspace',
+    details: z.strictObject({ runner_instance_id: Uuid }),
+    description: 'A runner instance exchanged its session token for a new one (the old one works 60 s more).',
+    sample: { runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84' },
   },
   // PLT-07: a platform setting changed (`scripts/settings.ts`, OPS-03's deploy and rollback jobs); organisation null.
   'platform.setting_changed': {

@@ -11,7 +11,7 @@ const DB = {
   DATABASE_SYSTEM_URL: 'postgres://nexgile_system:system-secret-pw@db.internal:5432/nexgile?sslmode=verify-full',
 }
 /** What every environment needs besides the database: the web app's OIDC client (required in staging and production). */
-const BASE = { ...DB, PLATFORM_OIDC_CLIENT_ID: 'nexgile-web', PLATFORM_MASTER_KEY: TEST_MASTER_KEY, PLATFORM_ALLOW_LOCAL_KEYS: '1' }
+const BASE = { ...DB, PLATFORM_OIDC_CLIENT_ID: 'nexgile-web', PLATFORM_MASTER_KEY: TEST_MASTER_KEY, PLATFORM_ALLOW_LOCAL_KEYS: '1', PLATFORM_INTERNAL_PLAINTEXT_OK: '1' }
 const loadConfig = (env: Record<string, string> = {}) => load({ ...BASE, ...env })
 
 const dir = mkdtempSync(join(tmpdir(), 'platform-api-config-'))
@@ -627,6 +627,58 @@ describe('runner settings (PLT-07)', () => {
     expect(loadConfig({ ...prod, RUNNER_IMAGE: 'nexgile/cloud-runner:v1' }).runners.image).toBe('nexgile/cloud-runner:v1')
     expect(loadConfig({ RUNNER_IMAGE: digest }).runners.image).toBe(digest)
     expect(loadConfig({ ...prod, RUNNER_IMAGE: digest }).runners.image).toBe(digest)
+  })
+})
+
+describe('internal listener transport (PLT-15 step 9)', () => {
+  const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }
+  const { PLATFORM_INTERNAL_PLAINTEXT_OK: _plaintext, ...noFlags } = BASE
+  const certFile = join(dir, 'internal-cert.pem')
+  const keyFile = join(dir, 'internal-key.pem')
+  writeFileSync(certFile, '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n')
+  writeFileSync(keyFile, '-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----\n')
+
+  test('development serves plain HTTP on any host, with no flag', () => {
+    const c = load({ ...noFlags, PLATFORM_INTERNAL_HOST: '0.0.0.0' })
+    expect(c.internalHost).toBe('0.0.0.0')
+    expect(c.internalTls).toBeNull()
+    expect(redactedConfig(c).internal_tls).toBe(false)
+  })
+
+  test('production refuses plain HTTP without the cert and key or PLATFORM_INTERNAL_PLAINTEXT_OK=1, naming the variables', () => {
+    const p = problems(prod, noFlags).join('\n')
+    expect(p).toContain('PLATFORM_INTERNAL_TLS_CERT, PLATFORM_INTERNAL_TLS_KEY: the internal listener would serve plain HTTP')
+    expect(p).toContain('PLATFORM_INTERNAL_PLAINTEXT_OK=1')
+    expect(load({ ...noFlags, ...prod, PLATFORM_INTERNAL_PLAINTEXT_OK: '1' }).internalTls).toBeNull()
+    expect(problems({ ...prod, PLATFORM_INTERNAL_PLAINTEXT_OK: '0' }, noFlags).join('\n')).toContain('PLATFORM_INTERNAL_TLS_CERT')
+    const tls = load({ ...noFlags, ...prod, PLATFORM_INTERNAL_TLS_CERT: certFile, PLATFORM_INTERNAL_TLS_KEY: keyFile })
+    expect(tls.internalTls).toEqual({ certFile, keyFile })
+    expect(redactedConfig(tls).internal_tls).toBe(true)
+  })
+
+  test('production refuses every-interface hosts without PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES=1', () => {
+    for (const host of ['0.0.0.0', '::', '[::]']) {
+      const p = problems({ ...prod, PLATFORM_INTERNAL_HOST: host })
+      expect(p.join('\n')).toContain(`PLATFORM_INTERNAL_HOST: "${host}" listens on every interface`)
+      expect(p.join('\n')).toContain('PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES=1')
+    }
+    expect(load({ ...BASE, ...prod, PLATFORM_INTERNAL_HOST: '0.0.0.0', PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES: '1' }).internalHost).toBe('0.0.0.0')
+    expect(problems({ ...prod, PLATFORM_INTERNAL_HOST: '0.0.0.0', PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES: '0' }).join('\n')).toContain('listens on every interface')
+    // A private address is the expected production setting.
+    expect(load({ ...BASE, ...prod, PLATFORM_INTERNAL_HOST: '10.0.3.7' }).internalHost).toBe('10.0.3.7')
+    // Staging is not checked (the issue's rule is production's).
+    expect(load({ ...noFlags, ...prod, NEXGILE_ENV: 'staging', PLATFORM_INTERNAL_HOST: '0.0.0.0' }).internalHost).toBe('0.0.0.0')
+  })
+
+  test('the cert and key come together and must be readable PEM files, in every environment', () => {
+    expect(problems({ PLATFORM_INTERNAL_TLS_CERT: certFile })).toContain('PLATFORM_INTERNAL_TLS_KEY: required when PLATFORM_INTERNAL_TLS_CERT is set (set both or neither)')
+    expect(problems({ PLATFORM_INTERNAL_TLS_KEY: keyFile })).toContain('PLATFORM_INTERNAL_TLS_CERT: required when PLATFORM_INTERNAL_TLS_KEY is set (set both or neither)')
+    const missing = join(dir, 'no-such.pem')
+    expect(problems({ PLATFORM_INTERNAL_TLS_CERT: missing, PLATFORM_INTERNAL_TLS_KEY: keyFile })).toContain(`PLATFORM_INTERNAL_TLS_CERT: cannot read ${missing}`)
+    expect(problems({ PLATFORM_INTERNAL_TLS_CERT: keyFile, PLATFORM_INTERNAL_TLS_KEY: keyFile })).toContain(`PLATFORM_INTERNAL_TLS_CERT: ${keyFile} is not a PEM certificate`)
+    expect(problems({ PLATFORM_INTERNAL_TLS_CERT: certFile, PLATFORM_INTERNAL_TLS_KEY: certFile })).toContain(`PLATFORM_INTERNAL_TLS_KEY: ${certFile} is not a PEM private key`)
+    // A relative path resolves against the working directory.
+    expect(loadConfig({ PLATFORM_INTERNAL_TLS_CERT: certFile, PLATFORM_INTERNAL_TLS_KEY: keyFile }).internalTls?.certFile).toBe(resolve(certFile))
   })
 })
 

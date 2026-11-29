@@ -15,6 +15,7 @@ import { createTracer, type Tracer } from '../observability/tracing.ts'
 import { identityProviderFor, type IdentityProvider } from '../modules/identity/provider.ts'
 import { createKeyServices, type KeyServices } from '../modules/keys/index.ts'
 import { createGitServices, type GitServices } from '../modules/git/index.ts'
+import { createRunnerControl, type RunnerControl } from '../modules/runners/control.ts'
 import { createRunnerServices, type RunnerServices } from '../modules/runners/index.ts'
 import { anonymousAuthenticator, type Authenticator } from './middleware/authenticate.ts'
 import { refuseAllCsrfVerifier, type CsrfVerifier } from './middleware/csrf.ts'
@@ -63,6 +64,11 @@ export interface AppDeps {
    * is set), the reconciler and `ensureRunning`.
    */
   runners: RunnerServices
+  /**
+   * The runner control channel (PLT-15): the authenticator of the `auth: 'runner'` routes, register, refresh,
+   * heartbeats, and `runnerBusy` for PLT-07's idle stop.
+   */
+  runnerControl: RunnerControl
 }
 
 export function createDeps(config: PlatformConfig, logger: Logger, overrides: Partial<AppDeps> = {}): AppDeps {
@@ -70,6 +76,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   const db = overrides.db ?? notConnectedDb()
   const auditSink = overrides.auditSink ?? createAuditSink({ db, env: config.env, registry: metrics.registry, logger })
   const keys = overrides.keys ?? createKeyServices({ config, db, logger, metrics, now: overrides.now ?? Date.now, audit: auditSink })
+  const now = overrides.now ?? Date.now
+  const runners = overrides.runners ?? createRunnerServices({ config, db, logger, metrics, auditSink, keys, now, inProcess: config.roles.has('worker') })
   return {
     config,
     logger,
@@ -99,6 +107,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     keys,
     git: overrides.git ?? createGitServices({ config, db, logger, metrics, auditSink, now: overrides.now ?? Date.now }),
     // A process with the worker role also reconciles the workspaces its API changes, right away.
-    runners: overrides.runners ?? createRunnerServices({ config, db, logger, metrics, auditSink, keys, now: overrides.now ?? Date.now, inProcess: config.roles.has('worker') }),
+    runners,
+    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, provider: () => runners.provider, keys, now }),
   }
 }

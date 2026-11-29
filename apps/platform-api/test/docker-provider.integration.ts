@@ -16,6 +16,7 @@ import { join, resolve } from 'node:path'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { testConfig, type PlatformConfig } from '../src/config.ts'
 import { createRunnerServices, type RunnerServices } from '../src/modules/runners/index.ts'
+import { healthCheck, ReadinessChecks } from '../src/modules/runners/readiness.ts'
 import { contractSpec, runProviderContract } from '../src/modules/runners/provider-contract.ts'
 import { containerName, DockerRunnerProvider, spawnDocker } from '../src/modules/runners/providers/docker.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
@@ -41,8 +42,20 @@ const skipReason: Promise<string | null> = (async () => {
   return built.code === 0 ? null : `could not build ${STUB}: ${(built.stderr.trim().split('\n').at(-1) ?? '').slice(0, 200)}`
 })()
 
+/**
+ * The provider's own behaviour, without a control channel: the platform URL is a closed port, so the stub's register
+ * fails with a network error and it keeps retrying while it answers health (runner-stub.integration.ts covers
+ * registration and heartbeats against a real internal listener).
+ */
 function newProvider(env: 'development' | 'test' = 'test'): DockerRunnerProvider {
-  return new DockerRunnerProvider({ env, network: NETWORK, platformUrl: 'http://host.docker.internal:8081', bootstrapDir, devGhCaFile: join(bootstrapDir, '..', 'no-cert.pem') })
+  return new DockerRunnerProvider({ env, network: NETWORK, platformUrl: 'http://host.docker.internal:1', bootstrapDir, devGhCaFile: join(bootstrapDir, '..', 'no-cert.pem') })
+}
+
+/** The reconciler part waits for `health` only: these runners never register (see `newProvider`). */
+function healthOnly(): ReadinessChecks {
+  const checks = new ReadinessChecks()
+  checks.register('health', healthCheck)
+  return checks
 }
 
 const provider = newProvider()
@@ -260,6 +273,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('the reconciler with the Docker 
       keys: w.deps.keys,
       now: () => w.clock.now,
       provider: dp,
+      readiness: healthOnly(),
       inProcess: false,
     })
     app = w.app({ config: { runners: cfg.runners }, deps: { runners } })
