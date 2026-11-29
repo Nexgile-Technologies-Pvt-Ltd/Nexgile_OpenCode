@@ -80,6 +80,8 @@ credentials.enc
 apps/electron/e2e/test-results/
 apps/electron/e2e/playwright-report/
 apps/electron/e2e/blob-report/
+apps/web/e2e/*/test-results/
+apps/web/e2e/*/playwright-report/
 
 # ART-64 benchmark runs (screenshots; attach to the PR or the project folder instead)
 benchmark-out/

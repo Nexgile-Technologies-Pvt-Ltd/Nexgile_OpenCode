@@ -41,9 +41,9 @@ branch (`cancel-in-progress: true`); Release and Main health never cancel.
   i18n lints.
 - **`lint`** (Ubuntu, 15 minutes): `bun run lint` (`lint:electron`,
   `lint:app-ui`, `lint:shared`, `lint:ui` and `lint:platform`, which lints the
-  eight cloud and specs packages, five with [`eslint.platform.mjs`](../eslint.platform.mjs);
+  eight cloud and specs packages, four with [`eslint.platform.mjs`](../eslint.platform.mjs);
   `apps/platform-api`, `packages/db` and `packages/platform-client` use
-  `packages/shared`'s config instead).
+  `packages/shared`'s config instead, and `apps/web` the desktop renderer's, as `packages/app-ui` does).
   An error fails the job; the error and warning counts go to the job summary.
   `bun run lint` stops at the first package with errors, so the counts then
   cover the packages up to that one. The job then runs the CI guards

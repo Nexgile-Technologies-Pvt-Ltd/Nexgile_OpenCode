@@ -1,0 +1,24 @@
+/**
+ * The frame of the shell's own pages (WEB-01): a header above the page, no footer. The header's
+ * right-aligned area takes one element per later issue, each in its own change: OPS-04's help
+ * menu (`HelpMenu.tsx`) and OPS-10's beta badge and feedback link. It is empty here.
+ */
+import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+
+export function ShellFrame({ children, headerEnd }: { children: ReactNode; headerEnd?: ReactNode }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
+      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-border/50 px-4">
+        <a href="/" className="text-label font-semibold text-foreground no-underline">
+          {t('web.shell.productName')}
+        </a>
+        <div className="ml-auto flex items-center gap-2" data-shell-header-end="">
+          {headerEnd}
+        </div>
+      </header>
+      <main className="min-h-0 flex-1 overflow-auto">{children}</main>
+    </div>
+  )
+}

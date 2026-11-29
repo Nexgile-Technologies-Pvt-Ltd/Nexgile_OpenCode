@@ -1,0 +1,174 @@
+/**
+ * The shell's crash screen (WEB-01, shell/CrashFallback.tsx), with a page that throws while
+ * rendering (./fixtures/crash-entry.tsx). The repository has no DOM library for `bun test`, so the
+ * fixture is bundled with `Bun.build`, served from a local server and opened in headless Chromium,
+ * as FND-03's smoke test does. Checks:
+ *
+ * - the page that throws shows `CrashFallback` (`role="alert"`, title, description, Reload) inside
+ *   the shell frame, with focus on its heading, and no uncaught page error;
+ * - the error goes to the web crash reporter once, tagged with the route's area, with the
+ *   component stack;
+ * - Reload loads the page again;
+ * - moving to another route of the shell shows that page: the boundary does not stick.
+ *
+ * Needs Chromium (`npx playwright install chromium`); without it the tests are skipped with that reason.
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve, sep } from 'node:path'
+import type { Browser, Page } from '@playwright/test'
+
+const FIXTURE = join(import.meta.dir, 'fixtures/crash-entry.tsx')
+const NO_CHROMIUM = 'Chromium is not installed: run npx playwright install chromium'
+const PAGE_HTML = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Shell crash</title></head>'
+  + '<body><div id="root" style="height:100vh"></div><script type="module" src="/crash-entry.js"></script></body></html>'
+const WORKSPACE_PATH = '/o/acme-dev/agents/w/0f3c9a51'
+
+interface Report {
+  message: string
+  tags?: Record<string, string>
+  hasComponentStack: boolean
+}
+
+/**
+ * Closes a browser, waiting for it at most `ms`: late in a full `bun test` run, Bun 1.3.10 can miss a
+ * child process's exit, and Playwright's close waits for it (as in FND-03's mount.browser.test.ts).
+ */
+async function closeBrowser(browser: Browser, ms = 15_000): Promise<void> {
+  await Promise.race([browser.close().catch(() => {}), Bun.sleep(ms)])
+}
+
+async function chromiumProblem(): Promise<string | null> {
+  try {
+    const { chromium } = await import('@playwright/test')
+    const probe = await chromium.launch()
+    await closeBrowser(probe)
+    return null
+  } catch (error) {
+    return error instanceof Error ? error.message.split('\n')[0]! : String(error)
+  }
+}
+
+const launchProblem = await chromiumProblem()
+if (launchProblem) console.warn(`[crash-fallback.browser.test] skipped: ${NO_CHROMIUM} (${launchProblem})`)
+
+describe.skipIf(launchProblem !== null)('the shell crash screen in a browser', () => {
+  let outDir = ''
+  let server: ReturnType<typeof Bun.serve> | null = null
+  let origin = ''
+  let browser: Browser | null = null
+
+  beforeAll(async () => {
+    outDir = mkdtempSync(join(tmpdir(), 'web-shell-crash-'))
+    const built = await Bun.build({
+      entrypoints: [FIXTURE],
+      outdir: outDir,
+      target: 'browser',
+      format: 'esm',
+      splitting: true,
+      define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env.DEV': 'false' },
+    })
+    if (!built.success) throw new Error(`Bun.build failed:\n${built.logs.map(String).join('\n')}`)
+
+    const root = resolve(outDir)
+    server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      async fetch(request) {
+        const { pathname } = new URL(request.url)
+        if (pathname.endsWith('.js')) {
+          const path = resolve(root, `.${decodeURIComponent(pathname)}`)
+          if (!path.startsWith(root + sep)) return new Response('Forbidden', { status: 403 })
+          const file = Bun.file(path)
+          return (await file.exists()) ? new Response(file, { headers: { 'content-type': 'text/javascript' } }) : new Response('Not found', { status: 404 })
+        }
+        // Every other path is a page of the shell, as on the dev server
+        return new Response(PAGE_HTML, { headers: { 'content-type': 'text/html; charset=utf-8' } })
+      },
+    })
+    origin = `http://127.0.0.1:${server.port}`
+    const { chromium } = await import('@playwright/test')
+    browser = await chromium.launch()
+  }, 120_000)
+
+  afterAll(async () => {
+    if (browser) await closeBrowser(browser)
+    server?.stop(true)
+    if (outDir) rmSync(outDir, { recursive: true, force: true })
+  }, 30_000)
+
+  async function open(path: string): Promise<{ page: Page; pageErrors: string[] }> {
+    const page = await browser!.newPage()
+    const pageErrors: string[] = []
+    page.on('pageerror', error => pageErrors.push(error.message))
+    await page.goto(`${origin}${path}`)
+    return { page, pageErrors }
+  }
+
+  const reportsOf = (page: Page) => page.evaluate(() => (window as unknown as { __shellCrashReports: Report[] }).__shellCrashReports)
+
+  test('a page that throws shows the crash screen with Reload, inside the shell frame, focused on its heading', async () => {
+    const { page, pageErrors } = await open(WORKSPACE_PATH)
+    try {
+      const alert = page.getByRole('alert')
+      await alert.waitFor({ timeout: 30_000 })
+      await expect(alert.getByRole('heading', { level: 1 }).textContent()).resolves.toBe('Something went wrong')
+      await expect(alert.getByText('This page stopped because of an error. Reload to start it again.').isVisible()).resolves.toBe(true)
+      await expect(alert.getByRole('button', { name: 'Reload' }).isVisible()).resolves.toBe(true)
+      // The frame stays: the header link to the start page
+      await expect(page.getByRole('link', { name: 'Nexgile Code' }).isVisible()).resolves.toBe(true)
+      await expect(page.evaluate(() => document.activeElement?.tagName)).resolves.toBe('H1')
+      expect(pageErrors).toEqual([])
+    } finally {
+      await page.close()
+    }
+  }, 60_000)
+
+  test('the error is reported once, with the route area and the component stack', async () => {
+    const { page } = await open(WORKSPACE_PATH)
+    try {
+      await page.getByRole('alert').waitFor({ timeout: 30_000 })
+      const reports = await reportsOf(page)
+      expect(reports).toHaveLength(1)
+      expect(reports[0]).toEqual({ message: 'the page failed to render', tags: { area: 'workspace' }, hasComponentStack: true })
+    } finally {
+      await page.close()
+    }
+  }, 60_000)
+
+  test('Reload loads the page again', async () => {
+    const { page } = await open(WORKSPACE_PATH)
+    try {
+      await page.getByRole('alert').waitFor({ timeout: 30_000 })
+      await page.evaluate(() => { (window as unknown as { __beforeReload?: boolean }).__beforeReload = true })
+      await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Reload' }).click()])
+      await page.getByRole('alert').waitFor({ timeout: 30_000 })
+      await expect(page.evaluate(() => (window as unknown as { __beforeReload?: boolean }).__beforeReload)).resolves.toBeUndefined()
+      expect(page.url()).toBe(`${origin}${WORKSPACE_PATH}`)
+    } finally {
+      await page.close()
+    }
+  }, 60_000)
+
+  test('another route of the shell renders its page after a crash: the boundary does not stick', async () => {
+    const { page, pageErrors } = await open(WORKSPACE_PATH)
+    try {
+      await page.getByRole('alert').waitFor({ timeout: 30_000 })
+      await page.evaluate(() => {
+        history.pushState(null, '', '/o/acme-dev/agents')
+        dispatchEvent(new PopStateEvent('popstate'))
+      })
+      await page.getByRole('heading', { name: 'Not built yet' }).waitFor({ timeout: 30_000 })
+      await expect(page.getByRole('alert').count()).resolves.toBe(0)
+      await expect(page.locator('[data-route-pattern="/o/:orgSlug/agents"]').textContent()).resolves.toContain('WEB-04')
+      // Back to the page that throws: the crash screen again, a second report
+      await page.goBack()
+      await page.getByRole('alert').waitFor({ timeout: 30_000 })
+      expect(await reportsOf(page)).toHaveLength(2)
+      expect(pageErrors).toEqual([])
+    } finally {
+      await page.close()
+    }
+  }, 60_000)
+})
