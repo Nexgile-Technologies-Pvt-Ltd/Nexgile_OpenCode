@@ -84,6 +84,72 @@ Editing, deleting or reordering sealed rows is detected unless the person also r
 head and every anchor, including the copies of the heads in the log store (`audit.anchor` log lines). It does not
 prevent changes: someone with superuser rights can still change rows; the chain makes it visible.
 
+## Who can read it
+
+Owners and admins of an organisation (`audit.read`, PLT-04), through a session or an API token with the `audit:read`
+scope (PLT-14). An editor or viewer gets 403 and someone outside the organisation 404; each refusal is itself an
+`authz.denied` event. Platform events (no organisation) are in no organisation's log. Rows hold ids, never names or
+email addresses: the list shows a person's current display name next to their id, and `null` for someone who is no
+longer a member, so no sealed row ever needs rewriting.
+
+## Searching
+
+`GET /api/v1/orgs/:orgId/audit-events` (route `audit.list`), newest first (`occurredAt`, then `id`), 25 a page by
+default (`limit` 1 to 100, `nextCursor` for the next page):
+
+| Query | Meaning |
+|---|---|
+| `from`, `to` | ISO 8601 with `Z` or an offset; `from` inclusive, `to` exclusive. At most 400 days apart; the last 30 days when `from` is left out. Without `to` there is no upper bound. |
+| `action` | Up to 20 values (repeat the key); each an action name (`member.removed`) or a prefix (`member.*`). |
+| `actorType`, `actorId` | `user`, `api_token`, `runner`, `system`, `webhook`, `anonymous` or `operator`; the actor's id. |
+| `targetType`, `targetId` | The target of the event (`organization`, `member`, `invitation`, …). |
+| `outcome` | `success`, `denied` or `failure`. |
+
+Each item: `{ id, occurredAt, actor: { type, id, displayName }, action, target, outcome, ip, userAgent, requestId,
+details, sealed, chainSeq }`. `sealed` is false for the few seconds before the sealer puts the row in its chain. The
+list allows 60 calls a minute per person (an API token counts as its person until PLT-14 adds per-token keys) and 600
+a minute per organisation; answers are never cached (`Cache-Control: no-store`).
+
+```sh
+curl -s -b jar.txt "$BASE/api/v1/orgs/$ORG/audit-events?action=member.*&limit=10"
+```
+
+## Exporting
+
+`POST /api/v1/orgs/:orgId/audit-events/export` (route `audit.export`; in cookie mode with `Origin` and
+`X-CSRF-Token`) with `{ "format": "jsonl" | "csv", "from": "…", "to": "…", "filters": { … } }`, where `filters` takes
+the query fields above (`action` as an array). The answer is the file itself, with
+`Content-Disposition: attachment; filename="audit-<slug>-<from date>-<to date>.<ext>"` and `Cache-Control: no-store`;
+in code, `client.download('audit.export', …)` returns the raw `Response`.
+
+- Only sealed rows, in chain order, up to the chain head when the export started (the header's `sealedThrough`): when
+  sealing is behind, the newest events are not in the file yet.
+- JSON Lines (`application/x-ndjson`): an `audit_export` header (`scope`, `requestedBy`, `filters`, `sealedThrough`),
+  one `platform_event` per event, and `audit_export_end` with `counts.platformEvents`; the records are described in
+  [Audit export](../audit-export.md). The file is hash-chained like a desktop export, so the desktop's Settings,
+  Enterprise, "Verify a file…" checks it, as does `verifyAuditJsonl` (`packages/shared/src/audit/chain.ts`):
+
+  ```sh
+  bun -e "import { verifyAuditJsonl } from './packages/shared/src/audit/chain.ts'; console.log(verifyAuditJsonl(await Bun.file('/tmp/audit.jsonl').text()))"
+  ```
+
+  Each event also carries the database chain's `chainSeq` and `chainHash`, and the fields that chain hashes, so an
+  unfiltered export can be checked row by row against `audit_chain_heads` and the daily anchors.
+- CSV (`text/csv`): the columns `seq, timestamp, actor_type, actor_id, actor_name, action, target_type, target_id,
+  outcome, ip, user_agent, request_id, details, chain_seq, chain_hash`. Every cell, and every string inside the
+  `details` JSON, that starts with `=`, `+`, `-`, `@`, tab or CR gets a leading `'`, so a spreadsheet never runs it as
+  a formula. CSV is for reading; only JSON Lines can be verified.
+- Limits: one export at a time per organisation (409 `conflict` with `reason: "export_running"`), 5 an hour per
+  organisation (429 `rate_limited`), at most 1,000,000 rows (409 `conflict` with `reason: "export_too_large"`; narrow the
+  range or the filters), a range of at most 400 days and 20 `action` values (400 `validation_failed`).
+- Every export is itself an `audit.exported` event (format, range, filters, rows), written when the download ends:
+  outcome `success` once the last line was produced, `failure` when the client went away first or a page could not be
+  read.
+- One export at a time is a row in `audit_export_locks` (migration 0008) that the running export refreshes with every
+  page of 1,000 rows; a server that stops mid-export leaves the row to expire after a minute. Bun 1.3.10 produces a
+  response body as fast as the server can, whether or not the client reads it, so a slow download is held in the
+  server's memory; the row cap and one export per organisation bound that.
+
 ## Verifying
 
 ```sh
@@ -118,7 +184,10 @@ audit rows until retention or OPS-07 removes them.
 ## Operations
 
 - Metrics: `audit_events_written_total{outcome}`, `audit_details_invalid_total{action}`, `audit_unsealed_rows`,
-  `audit_seal_lag_seconds`, `audit_chain_verify_failures_total`.
+  `audit_seal_lag_seconds`, `audit_chain_verify_failures_total`, `audit_exports_total{format,result}` (`result`:
+  `success`, `aborted`, `error`, `running`, `too_large`, `rate_limited`).
+- An export that seems stuck: `select org_id, started_at, heartbeat_at from audit_export_locks`; a row whose heartbeat
+  is more than a minute old is taken over by the next export.
 - Suggested alerts (OPS-04): `audit_seal_lag_seconds` p99 above 60 s for 10 minutes (ticket); `audit_unsealed_rows`
   above 100,000 (page); any `audit.chain_broken` log line or increase of `audit_chain_verify_failures_total` (page,
   security-incident runbook); any increase of `audit_details_invalid_total` (ticket for the team that owns the action).

@@ -51,6 +51,11 @@ for await (const member of paginate(client, 'orgs.members.list', { params: { org
 - **401** calls `onUnauthorized` (the web app goes to sign-in), then throws `unauthenticated`.
 - **Responses are validated** (`validateResponses`, default true): a body that does not match the route schema throws
   `invalid_response` naming the route id. `call()` serves JSON routes only.
+- `download(id, input)` serves the routes that stream a file (`response: { kind: 'stream' }`, such as
+  `audit.export`) and resolves with the raw `Response`, its body unread
+  (`const res = await client.download('audit.export', { params: { orgId }, body })`, then `res.body` or
+  `res.text()`). Inputs, errors and the CSRF refresh are as for `call()`; only `GET` is retried, and the timeout
+  covers the wait for the headers only, so a long download is never cut off. A JSON route does not compile there.
 - `X-Nexgile-Client: <clientName>` names the client in the server's logs. The client never logs request bodies.
 
 ## Errors

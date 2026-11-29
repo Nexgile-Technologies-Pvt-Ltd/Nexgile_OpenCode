@@ -41,6 +41,7 @@ describe('bun run db:migrate', () => {
       'audit_anchors',
       'audit_chain_heads',
       'audit_events',
+      'audit_export_locks',
       'idempotency_keys',
       'invitations',
       'jobs',

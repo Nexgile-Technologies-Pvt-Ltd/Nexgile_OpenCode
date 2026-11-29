@@ -61,6 +61,8 @@ export interface AuditMetrics {
   unsealed: Gauge
   /** Broken chains found by the weekly `audit.verify` job. */
   verifyFailures: Counter
+  /** Exports by format and result: success, aborted, error (streamed), running, too_large, rate_limited (refused). */
+  exports: Counter
 }
 
 /** Seal lag buckets, 0.1 s to 5 min (the alert: p99 above 60 s for 10 minutes). */
@@ -78,6 +80,7 @@ export function auditMetricsFor(registry: MetricsRegistry): AuditMetrics {
       sealLag: registry.histogram('audit_seal_lag_seconds', 'Time from an audit event to its sealing into the hash chain.', [], AUDIT_SEAL_LAG_BUCKETS),
       unsealed: registry.gauge('audit_unsealed_rows', 'Audit rows not sealed into their chain yet.'),
       verifyFailures: registry.counter('audit_chain_verify_failures_total', 'Audit chains the weekly verification found broken.'),
+      exports: registry.counter('audit_exports_total', 'Audit exports, by format and result (success, aborted, error, running, too_large, rate_limited).', ['format', 'result']),
     }
     metricsByRegistry.set(registry, metrics)
   }

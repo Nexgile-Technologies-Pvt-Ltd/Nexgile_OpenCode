@@ -80,6 +80,7 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'secrets.workspace.list': WORKSPACE_GRANT,
   'secrets.workspace.put': WORKSPACE_GRANT,
   'secrets.workspace.delete': WORKSPACE_GRANT,
+  'audit.export': 'stream route: test/audit-api.integration.ts (client.download)',
 }
 
 /** One call per route, with the input it needs. Later endpoint issues add a fixture for each route they add. */
@@ -191,6 +192,11 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     // the process made its first signing key at startup
     expect(jwks.keys.length).toBeGreaterThanOrEqual(1)
     return jwks
+  },
+  // PLT-10. The owner reads the shared organisation's log (org.created and the invitations above).
+  'audit.list': async () => {
+    const o = await shared()
+    return o.c.call('audit.list', { params: { orgId: o.orgId }, query: { limit: 100 } })
   },
 }
 

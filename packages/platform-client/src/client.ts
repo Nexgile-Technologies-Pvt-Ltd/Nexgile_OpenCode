@@ -18,6 +18,8 @@
  * - Responses are checked against the route's schema (`validateResponses`, on by default): a mismatch throws
  *   `invalid_response` naming the route.
  * - The client never logs and never puts request bodies in errors.
+ * - `download(id, input)` serves the routes that stream a file (`response: { kind: 'stream' }`, PLT-10's
+ *   `audit.export`): it resolves with the raw `Response` once a 2xx status arrives, the body unread.
  */
 import type { z } from 'zod'
 import { isNonJsonResponse, pathParamNames, UNSAFE_METHODS, type AnyRouteDef, type RouteTable } from './define.ts'
@@ -59,6 +61,12 @@ export type JsonRouteId<T extends RouteTable> = {
 }[keyof T] &
   string
 
+/** The ids of a table's routes that stream a file (`response: { kind: 'stream' }`, the routes `download` serves). */
+export type StreamRouteId<T extends RouteTable> = {
+  [K in keyof T]: T[K] extends { response: { kind: 'stream' } } ? K : never
+}[keyof T] &
+  string
+
 export type ClientAuth = { type: 'cookie' } | { type: 'token'; token: string | (() => Promise<string>) }
 
 export interface PlatformClientOptions<T extends RouteTable = Routes> {
@@ -91,8 +99,21 @@ export interface CallOptions {
   ifNoneMatch?: '*'
 }
 
+export interface DownloadOptions {
+  /** Aborts the request, and the body while it is being read. */
+  signal?: AbortSignal
+}
+
 export interface PlatformClient<T extends RouteTable = Routes> {
   call<R extends JsonRouteId<T>>(id: R, input: RouteInput<T[R]>, opts?: CallOptions): Promise<RouteOutput<T[R]>>
+  /**
+   * A route that streams a file (`response: { kind: 'stream' }`, such as `audit.export`): resolves with the raw
+   * `Response` once a 2xx status arrives, its body unread (`res.body`, `res.text()`, or saved to disk). Inputs are
+   * checked and errors thrown as for `call`, with the CSRF refresh of cookie mode; `GET` is retried as `call` retries
+   * it, other methods are not. The timeout covers the wait for the response headers only, so a long download is never
+   * cut off; `signal` aborts the request and the body. A JSON route does not compile here (use `call`).
+   */
+  download<R extends StreamRouteId<T>>(id: R, input: RouteInput<T[R]>, opts?: DownloadOptions): Promise<Response>
   /** The CSRF token of cookie mode (from `me.get`); null forgets it. */
   setCsrfToken(token: string | null): void
   readonly routes: T
@@ -390,8 +411,105 @@ export function createPlatformClient<T extends RouteTable = Routes>(options: Pla
     }
   }
 
+  /**
+   * One request of `download`: the timeout runs until the response headers arrive; the caller's signal stays linked
+   * so it can abort the body later. An error status's body is read (it is a small JSON error).
+   */
+  async function attemptStream(url: string, init: RequestInit, signal: AbortSignal | undefined): Promise<Attempt> {
+    const controller = new AbortController()
+    let timedOut = false
+    const timer = setTimeout(() => {
+      timedOut = true
+      controller.abort(new DOMException('The request timed out.', 'TimeoutError'))
+    }, timeoutMs)
+    const onAbort = () => controller.abort(abortReason(signal as AbortSignal))
+    if (signal?.aborted) onAbort()
+    else signal?.addEventListener('abort', onAbort, { once: true })
+    try {
+      const res = await doFetch(url, { ...init, signal: controller.signal })
+      clearTimeout(timer)
+      if (res.ok) return { kind: 'response', res, text: '' }
+      signal?.removeEventListener('abort', onAbort)
+      return { kind: 'response', res, text: await res.text() }
+    } catch (error) {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+      if (signal?.aborted) throw abortReason(signal)
+      if (timedOut) return { kind: 'timeout' }
+      return { kind: 'network', error }
+    }
+  }
+
+  async function download(id: string, input: Record<string, unknown> | undefined, opts: DownloadOptions = {}): Promise<Response> {
+    const route = (routes as RouteTable)[id]
+    if (!route) throw new PlatformApiError({ status: 0, code: 'not_found', message: `${id}: no such route in the route table`, routeId: id })
+    const response = route.response
+    if (!isNonJsonResponse(response) || response.kind !== 'stream') {
+      throw new PlatformApiError({ status: 0, code: 'bad_request', message: `${id}: download() serves stream routes only (use call())`, routeId: id })
+    }
+    const given = input ?? {}
+    for (const key of Object.keys(given)) {
+      if (key !== 'params' && key !== 'query' && key !== 'body') throw refuse(id, `unknown input field "${key}" (use params, query and body)`)
+    }
+    checkPart(route, 'params', given.params)
+    checkPart(route, 'query', given.query)
+    checkPart(route, 'body', given.body)
+    if (opts.signal?.aborted) throw abortReason(opts.signal)
+
+    const url = `${base}${buildPath(route, given.params)}${queryString(id, given.query)}`
+    const hasBody = route.body !== undefined && given.body !== undefined
+    const bodyText = hasBody ? JSON.stringify(given.body) : undefined
+    const unsafe = UNSAFE_METHODS.includes(route.method)
+    const credentials: NonNullable<RequestInit['credentials']> = options.auth.type === 'cookie' ? 'include' : 'omit'
+    const allowed = response.contentTypes.map((t) => t.toLowerCase())
+    let csrfRefreshed = false
+
+    for (let tryNo = 0; ; tryNo++) {
+      const headers = await headersFor(route, hasBody, undefined)
+      headers.set('Accept', [...allowed, 'application/json'].join(', '))
+      const init: RequestInit = { method: route.method, headers, credentials }
+      if (bodyText !== undefined) init.body = bodyText
+      const outcome = await attemptStream(url, init, opts.signal)
+      const canRetry = !unsafe && tryNo < delays.length
+      if (outcome.kind === 'timeout') {
+        throw new PlatformApiError({ status: 0, code: 'timeout', message: `${id}: no answer within ${timeoutMs} ms`, routeId: id })
+      }
+      if (outcome.kind === 'network') {
+        if (canRetry) {
+          await sleep(jitter(delays[tryNo] as number), opts.signal)
+          continue
+        }
+        throw new PlatformApiError({ status: 0, code: 'network', message: `${id}: the request failed (${outcome.error instanceof Error ? outcome.error.message : 'network error'})`, routeId: id })
+      }
+      const { res, text } = outcome
+      if (res.ok) {
+        const type = (res.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
+        if (validateResponses && !allowed.includes(type)) {
+          await res.body?.cancel().catch(() => undefined)
+          throw new PlatformApiError({ status: res.status, code: 'invalid_response', message: `${id}: the response type is not one the route declares`, routeId: id })
+        }
+        return res
+      }
+      const error = errorFrom(route, res, text)
+      if (canRetry && RETRY_STATUSES.has(res.status)) {
+        await sleep(jitter(delays[tryNo] as number), opts.signal)
+        continue
+      }
+      if (res.status === 403 && error.code === 'csrf_invalid' && options.auth.type === 'cookie' && unsafe && !csrfRefreshed) {
+        csrfRefreshed = true
+        if (await refreshCsrfToken(opts.signal)) {
+          tryNo -= 1
+          continue
+        }
+      }
+      if (res.status === 401) options.onUnauthorized?.()
+      throw error
+    }
+  }
+
   return {
     call: call as PlatformClient<T>['call'],
+    download: download as PlatformClient<T>['download'],
     setCsrfToken(token: string | null) {
       if (token !== null && (typeof token !== 'string' || token.length === 0 || token.length > 512)) throw new TypeError('setCsrfToken: 1 to 512 characters, or null')
       csrfToken = token

@@ -107,6 +107,10 @@ export interface AuditConfig {
   retentionDays: number
   /** PLATFORM_ACTIVITY_RETENTION_DAYS: activity events older than this are deleted daily (default 90). */
   activityRetentionDays: number
+  /** Most rows one export holds (1,000,000 when unset; not an environment variable, tests lower it). */
+  exportMaxRows?: number
+  /** Rows an export reads per page and transaction (1,000 when unset; tests lower it). */
+  exportPageRows?: number
 }
 
 /** Key providers. Only `local` until D2 chooses a cloud KMS (docs/cloud/secrets-and-keys.md). */

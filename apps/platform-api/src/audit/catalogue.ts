@@ -18,7 +18,7 @@
  *
  * `docs/cloud/audit-log.md` holds the table `bun scripts/audit.ts catalogue --markdown` prints (a test keeps it current).
  */
-import { INVITABLE_ROLES, ORG_ROLES, SECRET_KINDS } from '@nexgile/platform-client'
+import { AuditExportFilters as AuditExportFiltersSchema, INVITABLE_ROLES, ORG_ROLES, SECRET_KINDS } from '@nexgile/platform-client'
 import { z } from 'zod'
 
 export interface AuditActionSpec {
@@ -43,15 +43,8 @@ const IsoTime = z.iso.datetime({ offset: false })
 /** A DNS name or `*.` wildcard of the egress allow list (PLT-04 `EgressHost`, at most 253 characters). */
 const Host = z.string().max(253)
 
-/** The filters an audit export was asked for (PLT-10 step 9), as stored with `audit.exported`. */
-export const AuditExportFilters = z.strictObject({
-  actorType: z.enum(['user', 'api_token', 'runner', 'system', 'webhook', 'anonymous', 'operator']).optional(),
-  actorId: z.string().max(200).optional(),
-  action: z.array(z.string().max(200)).max(20).optional(),
-  targetType: z.string().max(100).optional(),
-  targetId: z.string().max(200).optional(),
-  outcome: z.enum(['success', 'denied', 'failure']).optional(),
-})
+/** The filters of `audit.export` (packages/platform-client, PLT-10 step 9), as `audit.exported` records them. */
+export const AuditExportFilters = AuditExportFiltersSchema
 
 /** What every audit row from a runner event keeps: which event (its id is the idempotency key) and which runner. */
 const RunnerEventDetails = z.strictObject({
