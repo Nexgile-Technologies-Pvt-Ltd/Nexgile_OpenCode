@@ -28,6 +28,7 @@ import { createHandlers } from './handlers.ts'
 import { createInternalApp, createPublicApp } from './http/app.ts'
 import { splitByListener } from './http/bind-routes.ts'
 import { createDeps, type AppDeps } from './http/deps.ts'
+import { PostgresIdempotencyStore } from './http/middleware/idempotency.ts'
 import { registerPlatformJobs } from './jobs/platform-jobs.ts'
 import { defaultJobRegistry, type JobRegistry } from './jobs/registry.ts'
 import { startWorker, type WorkerHandle } from './jobs/worker.ts'
@@ -98,6 +99,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     lifecycle: defaultLifecycle,
     readiness: defaultReadiness,
     audit: createDbAuditHook(db, logger),
+    // Instances share the stored answers, so it is always the database (the table is global; see GLOBAL_TABLES.md).
+    idempotency: new PostgresIdempotencyStore(db),
     ...options.deps,
     ...(rateLimitStore ? { rateLimitStore } : {}),
     metrics,

@@ -12,6 +12,7 @@ import { createHttpMetrics, type HttpMetrics } from '../observability/metrics.ts
 import { createTracer, type Tracer } from '../observability/tracing.ts'
 import { anonymousAuthenticator, type Authenticator } from './middleware/authenticate.ts'
 import { refuseAllCsrfVerifier, type CsrfVerifier } from './middleware/csrf.ts'
+import { MemoryIdempotencyStore, type IdempotencyStore } from './middleware/idempotency.ts'
 import { MemoryRateLimitStore, type RateLimitStore } from './middleware/rate-limit.ts'
 
 export interface AppDeps {
@@ -20,6 +21,8 @@ export interface AppDeps {
   metrics: HttpMetrics
   tracer: Tracer
   rateLimitStore: RateLimitStore
+  /** Stored answers of create requests sent with an Idempotency-Key (PLT-13); PostgreSQL in main.ts. */
+  idempotency: IdempotencyStore
   authenticator: Authenticator
   csrfVerifier: CsrfVerifier
   audit: AuditHook
@@ -43,6 +46,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
         onError: (message) => logger.warn('Trace export failed', { event: 'otlp_export_failed', reason: message }),
       }),
     rateLimitStore: overrides.rateLimitStore ?? new MemoryRateLimitStore(),
+    idempotency: overrides.idempotency ?? new MemoryIdempotencyStore(),
     authenticator: overrides.authenticator ?? anonymousAuthenticator,
     csrfVerifier: overrides.csrfVerifier ?? refuseAllCsrfVerifier,
     audit: overrides.audit ?? logAuditHook(logger),

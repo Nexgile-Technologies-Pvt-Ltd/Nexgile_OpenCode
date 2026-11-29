@@ -29,6 +29,7 @@ const slow = defineRoute({
   query: z.strictObject({ ms: z.coerce.number().int().min(0).max(20_000) }),
   response: z.strictObject({ ok: z.literal(true) }),
   auth: 'public',
+  scope: 'none',
 })
 
 const slowHandler: HandlerDef = {
@@ -48,6 +49,7 @@ const dbSleep = defineRoute({
   query: z.strictObject({ s: z.coerce.number().min(0).max(30) }),
   response: z.strictObject({ ok: z.literal(true) }),
   auth: 'public',
+  scope: 'none',
 })
 
 const dbSleepHandler: HandlerDef = {
@@ -67,6 +69,7 @@ const limited = defineRoute({
   path: '/api/v1/test/limited',
   response: z.strictObject({ ok: z.literal(true) }),
   auth: 'public',
+  scope: 'none',
 })
 
 const limitedHandler: HandlerDef = {
@@ -83,6 +86,7 @@ const audited = defineRoute({
   body: z.strictObject({ note: z.string().max(100) }),
   response: z.strictObject({ ok: z.literal(true) }),
   auth: 'public',
+  scope: 'none',
 })
 
 const auditedHandler: HandlerDef = {

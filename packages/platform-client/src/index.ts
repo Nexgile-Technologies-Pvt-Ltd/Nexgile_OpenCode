@@ -1,10 +1,18 @@
 /**
- * @nexgile/platform-client: typed client of apps/platform-api.
+ * @nexgile/platform-client: the route table and typed client of apps/platform-api (browser-safe).
  *
- * PLT-01 provides the route definitions (`define.ts`), the error shape and codes (`errors.ts`) and the health routes;
- * PLT-13 builds the typed client and the full schema set on them.
+ * - `ROUTES`, `RouteId` and the route definitions (`defineRoute`, `RouteDef`, PLT-01), with the route rules;
+ * - `createPlatformClient`, `PlatformApiError`, `paginate`;
+ * - the common schemas (`Id`, `Timestamp`, `Slug`, `Email`, `Locale`, `PageQuery`, `Page`);
+ * - `workspaceRpcUrl` and `GATEWAY_CLOSE_CODES` of the runner gateway (PLT-08).
+ * The runner's internal API lives in the `@nexgile/platform-client/internal` subpath.
  */
+export * from './client.ts'
 export * from './define.ts'
 export * from './errors.ts'
+export * from './gateway.ts'
+export * from './pagination.ts'
+export * from './route-rules.ts'
 export * from './routes.ts'
+export * from './schemas/common.ts'
 export * from './schemas/health.ts'

@@ -86,7 +86,7 @@ describe('Origin and CSRF checks', () => {
     const routes = Object.fromEntries(
       (['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const).map((method) => [
         `things.${method.toLowerCase()}`,
-        defineRoute({ id: `things.${method.toLowerCase()}`, method, path: '/api/v1/m', response: z.strictObject({ ok: z.boolean() }), auth: 'session' }),
+        defineRoute({ id: `things.${method.toLowerCase()}`, method, path: '/api/v1/m', response: z.strictObject({ ok: z.boolean() }), auth: 'session', scope: 'user' }),
       ]),
     )
     const handlers = Object.fromEntries(
@@ -109,7 +109,7 @@ describe('Origin and CSRF checks', () => {
   })
 
   test('requests authenticated by Authorization: Bearer skip the token check but not the Origin check', async () => {
-    const tokenRoute = defineRoute({ ...sessionWrite, id: 'things.tokenUpdate', path: '/api/v1/token-things', auth: 'session_or_token' })
+    const tokenRoute = defineRoute({ ...sessionWrite, id: 'things.tokenUpdate', path: '/api/v1/token-things', auth: 'session_or_token', scope: 'user' })
     const t = buildTestApp({
       config: { allowedOrigins: ['http://localhost:8080', 'http://localhost:5180'] },
       routes: { 'things.tokenUpdate': tokenRoute },

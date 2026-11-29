@@ -124,7 +124,7 @@ describe('planMigrations', () => {
 describe('readGlobalTables', () => {
   test('reads the backticked names of the table', () => {
     const names = readGlobalTables(MIGRATIONS_DIR)
-    expect([...names].sort()).toEqual(['organizations', 'rate_limit_windows', 'schema_migrations'])
+    expect([...names].sort()).toEqual(['idempotency_keys', 'organizations', 'rate_limit_windows', 'schema_migrations'])
   })
 
   test('a folder without the file lists nothing', () => {

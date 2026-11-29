@@ -112,9 +112,17 @@ export const thingsCreate = defineRoute({
   body: z.strictObject({ name: z.string().min(1).max(100) }),
   response: z.strictObject({ id: z.uuid() }),
   status: 201,
-  auth: 'session',                     // public | session | session_or_token | api_token | runner | operator | webhook
+  auth: 'session',                     // public | session | session_or_token | runner | operator | webhook
+  scope: 'org',                        // org | user | none: whose data it is about
+  idempotency: 'supported',            // every POST answering 201 or 202 declares it ('supported' or { refuse })
 })
 ```
+
+The route rules (enforced by `packages/platform-client/test/routes.test.ts`, which names each route that breaks
+one; the binder checks the structural part again at startup) are in
+[packages/platform-client/README.md](../../packages/platform-client/README.md#route-rules): public paths under
+`/api/v1/`, `scope: 'org'` exactly for `/api/v1/orgs/:orgId[/…]`, runner routes under `/internal/v1/runner/` with the
+workspace taken from the credential, operator routes under `/internal/v1/ops/`, and `idempotency` on create routes.
 
 Every schema is a `z.strictObject` with a `max()` on every string and array, so an unknown key or an oversized value
 is refused before a handler runs. `response` can also be a non-JSON kind: `{ kind: 'redirect' }`,
@@ -142,21 +150,66 @@ const handler: HandlerDef<typeof thingsCreate> = {
 - an unsafe route (`POST`, `PUT`, `PATCH`, `DELETE`) has `audit: null` (give an action like `things.create`, or
   `{ none: '<reason>' }` for one that changes nothing);
 - a `runner` or `operator` route is bound to the public listener, a public route lives under `/internal/`, a runner
-  route is outside `/internal/v1/runner/`, or an operator route is outside `/internal/v1/ops/`.
+  route is outside `/internal/v1/runner/`, or an operator route is outside `/internal/v1/ops/`;
+- `scope` is missing or does not match the path (`org` ⇔ `/api/v1/orgs/:orgId[/…]`), the organisation parameter is
+  not named `:orgId`, or a `POST` answering 201 or 202 has no `idempotency` (`structuralRouteProblems` of
+  `@nexgile/platform-client`).
+
+A route of `ROUTES` without a handler is also a type error: `createHandlers` returns `Handlers<typeof ROUTES>`, so
+`bun run typecheck:platform` fails before startup does.
 
 Each bound route prints one `route_bound` line with its authorization, rate-limit and audit reasons, so a review of
 the startup log shows every exception.
 
 ### Adding a route (checklist)
 
-1. Schemas and `defineRoute` in `packages/platform-client/src/schemas/<area>.ts`, added to `ROUTES`.
-2. A handler with `authz` (an organisation-scoped route uses PLT-04's `authorize()` once it lands), `rateLimit` and
-   `audit`.
-3. Error codes from `ERROR_CODES` only; a new code goes into the registry with its status and i18n key, and its
+1. Schemas and `defineRoute` in `packages/platform-client/src/schemas/<area>.ts` (common pieces from
+   `schemas/common.ts`: `Id`, `Timestamp`, `Slug`, `Email`, `Locale`, `PageQuery`, `Page`), with `scope`, and
+   `idempotency` on a create route; add the area's routes to `ROUTES` in `src/routes.ts`.
+2. `cd packages/platform-client && bun test`: `routes.test.ts` names any route rule the new route breaks. A real
+   exception goes into `test/route-exemptions.ts` with its reason, in the same pull request.
+3. A handler with `authz` (an organisation-scoped route uses PLT-04's `authorize()` once it lands), `rateLimit` and
+   `audit`, added to `src/handlers.ts` (a missing one fails `bun run typecheck:platform`).
+4. Error codes from `ERROR_CODES` only; a new code goes into the registry with its status and i18n key, and its
    string into `en.json` under `cloud.errors.*`.
-4. Tests: the happy path, each refusal (401, 403 or 404, 400 `validation_failed`, 429), and, for an organisation
-   route, PLT-04's isolation fixture (another organisation's id answers 404).
-5. `bun run --cwd apps/platform-api test` and `bun run typecheck:platform`.
+5. Tests: the happy path, each refusal (401, 403 or 404, 400 `validation_failed`, 429), for an organisation route
+   PLT-04's isolation fixture (another organisation's id answers 404), and a fixture in
+   `test/contract.integration.ts` (the typed client against the real server; routes without one are listed as
+   skipped).
+6. `bun run --cwd apps/platform-api test`, `bun run typecheck:platform` and, with PostgreSQL,
+   `bun run test:platform`.
+
+The web app then calls it as `client.call('things.create', { params: { orgId }, body: { name } }, { idempotencyKey })`
+with the input and the answer typed from the same schemas.
+
+### Idempotency-Key
+
+A create route a client may retry (workspaces, tasks, work items, exports and similar) declares
+`idempotency: 'supported'` and accepts an `Idempotency-Key` header of 1 to 255 visible ASCII characters
+(`src/http/middleware/idempotency.ts`, table `idempotency_keys` of `packages/db/migrations/0002_idempotency.sql`):
+
+- the key belongs to the caller (`user:<id>`, `token:<id>`, `runner:<instance id>`); an anonymous request with the
+  header answers 400;
+- the request hash is SHA-256 of the route id, path parameters, query and body, so the same key with another body,
+  route or organisation answers 409 `conflict` with `details.reason: 'idempotency_key_reused'`;
+- the step runs after `authz`, so a replay answers only a caller who still has access (a removed member gets 404);
+- the first request inserts an `in_progress` row in its own short transaction and stores the answer in another, so
+  no lock is held while the handler works; a repeat while it runs answers 409 (`idempotency_in_progress`) with
+  `Retry-After: 1`; an `in_progress` row older than 60 s (or the route's time limit plus 5 s) is taken over;
+- a 2xx answer is stored and replayed byte for byte with `Idempotent-Replayed: true` and no new audit event; any
+  error or other status removes the row, so a 5xx is never stored and the client can retry;
+- rows expire after 24 hours (the hourly `idempotency.cleanup` job);
+- a route whose answer holds a secret (token creation, secret writes, runner bootstrap) declares
+  `idempotency: { refuse: '<reason>' }` and answers 400 to the header, so no secret is ever stored; the header on a
+  route without `idempotency` answers 400 too.
+
+The client sends `idempotencyKey` as the header and reuses it when it retries an unsafe request.
+
+### Versioning
+
+The version of `@nexgile/platform-client` is the API contract version. Removing or narrowing a field of a route's
+schema is breaking: add a new route id (for example `orgs.get.v2`) or make the field optional first, and remove the
+old one a release later. Adding an optional field is not breaking. PLT-14 adds the public deprecation policy.
 
 ## Errors
 
@@ -225,11 +278,13 @@ Then, per route:
     429 `rate_limited` with `Retry-After`, a `rate_limited` log line and `rate_limit_refusals_total{route}`.
 11. **Timeout**: `PLATFORM_REQUEST_TIMEOUT_MS` (or the raw-body route's `timeoutSeconds`); a late handler's
     `ctx.signal` is aborted and the answer is 503 `unavailable` with a `request_timeout` line.
-12. **Handler**: params, query and body are parsed (`{"a":` is 400 `bad_request`; schema failures are 400
-    `validation_failed` with `details[].path`), `authz` runs (`deny` 403, `not_found` 404), `handle` runs, the answer
-    is checked against `response` (a mismatch is 500 `internal` and a `response_invalid` line naming the route),
-    redirect targets are checked (a local path or an allowed origin; anything else is 500 with `redirect_blocked`),
-    and the audit hook records the action with its outcome.
+12. **Handler**: the `Idempotency-Key` header is checked (400 on a route that does not support it, a bad key or an
+    anonymous caller), params, query and body are parsed (`{"a":` is 400 `bad_request`; schema failures are 400
+    `validation_failed` with `details[].path`), `authz` runs (`deny` 403, `not_found` 404), a stored answer for the
+    key is replayed (or 409, see [Idempotency-Key](#idempotency-key)), `handle` runs, the answer is checked against
+    `response` (a mismatch is 500 `internal` and a `response_invalid` line naming the route), redirect targets are
+    checked (a local path or an allowed origin; anything else is 500 with `redirect_blocked`), the audit hook
+    records the action with its outcome, and a 2xx answer to a request with a key is stored.
 
 Unknown paths answer 404 `not_found`; a known path with another method answers 405 `method_not_allowed` with
 `Allow`. Both carry the security headers.
@@ -268,14 +323,18 @@ hold ids, never email addresses, names, bodies or query strings.
 
 Metrics (Prometheus text 0.0.4 on the internal listener): `http_requests_total{route,method,status}`,
 `http_request_duration_seconds{route,method}`, `http_requests_in_flight`, `rate_limit_refusals_total{route}`,
-`process_resident_memory_bytes`; the database's `db_query_duration_seconds{name}`, `db_pool_in_use{pool}`,
+`idempotency_replays_total{route}`, `idempotency_conflicts_total{route,reason}`, `process_resident_memory_bytes`; the database's `db_query_duration_seconds{name}`, `db_pool_in_use{pool}`,
 `db_pool_waiting{pool}`, `db_system_access_total{task}`; the worker's `jobs_claimed_total{kind}`,
 `jobs_failed_total{kind}`, `jobs_dead_total{kind}`, `jobs_queue_depth{kind}`. Labels use the route id, query name,
 task or job kind, never the raw path or SQL text, so ids never become series.
 
 Database and job log events: `db_slow_query` (over 500 ms, name only), `db_pool_timeout`, `db_statement_timeout`,
 `db_unavailable`, `db_system` (debug), `migrations_newer`, `worker_started`, `worker_stopped`, `job_failed`,
-`job_dead`, `job_lock_lost`, `job_finish_failed`, `worker_poll_failed`, `worker_poll_recovered`, `retention_sweep`.
+`job_dead`, `job_lock_lost`, `job_finish_failed`, `worker_poll_failed`, `worker_poll_recovered`, `retention_sweep`,
+`idempotency_cleanup`. Idempotency events: `idempotency_replayed` and `idempotency_taken_over` (route id, principal
+kind and `idempotency_hash`, a short SHA-256 of the key; never the key or a body) and `idempotency_failed`. A sudden
+rise of `idempotency_conflicts_total{reason="idempotency_key_reused"}` for one route points to a client that reuses
+keys across different requests.
 The migration task (`migrate.ts up`) logs `migration_applied`, `migration_failed` and the others listed in
 [database.md](database.md#migrations).
 

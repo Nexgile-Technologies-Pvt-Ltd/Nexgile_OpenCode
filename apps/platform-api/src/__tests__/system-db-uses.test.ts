@@ -17,8 +17,8 @@ describe('SYSTEM_DB_USES.md', () => {
     expect(systemUseProblems(calls, readListedUses(markdown), SYSTEM_TASKS)).toEqual([])
   })
 
-  test('lists the tasks this issue uses: jobs.claim, migrations, retention.sweep', () => {
-    expect([...new Set(readListedUses(markdown).map((r) => r.task))].sort()).toEqual(['jobs.claim', 'migrations', 'retention.sweep'])
+  test('lists the tasks in use: jobs.claim, migrations, retention.sweep (PLT-02) and idempotency (PLT-13)', () => {
+    expect([...new Set(readListedUses(markdown).map((r) => r.task))].sort()).toEqual(['idempotency', 'jobs.claim', 'migrations', 'retention.sweep'])
   })
 
   test('a new call in an unlisted file fails with the file and line', () => {

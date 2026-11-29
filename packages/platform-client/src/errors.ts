@@ -65,3 +65,88 @@ export const ApiErrorBodySchema = z.strictObject({
     details: z.unknown().optional(),
   }),
 })
+
+/** Codes the client adds for failures that never got an error body from the server. */
+export type ClientOnlyErrorCode = 'network' | 'timeout' | 'invalid_response'
+
+export type PlatformErrorCode = ErrorCode | ClientOnlyErrorCode
+
+/**
+ * The code for a status when the response is not the error body (for example `/readyz`'s 503 `not_ready` body or a
+ * proxy's HTML page): the code of `ERROR_CODES` with that status, `unavailable` for 503, `internal` for other 5xx and
+ * `bad_request` for other 4xx.
+ */
+export function codeForStatus(status: number): ErrorCode {
+  switch (status) {
+    case 401:
+      return 'unauthenticated'
+    case 402:
+      return 'quota_exceeded'
+    case 403:
+      return 'forbidden'
+    case 404:
+      return 'not_found'
+    case 405:
+      return 'method_not_allowed'
+    case 409:
+      return 'conflict'
+    case 410:
+      return 'gone'
+    case 413:
+      return 'payload_too_large'
+    case 415:
+      return 'unsupported_media_type'
+    case 429:
+      return 'rate_limited'
+    case 503:
+      return 'unavailable'
+    default:
+      return status >= 500 ? 'internal' : 'bad_request'
+  }
+}
+
+export interface PlatformApiErrorInit {
+  /** HTTP status; 0 when no response was received or the request was refused before it was sent. */
+  status: number
+  code: PlatformErrorCode
+  message: string
+  requestId?: string
+  details?: unknown
+  retryAfterSeconds?: number
+  /** The route id of the call. */
+  routeId?: string
+}
+
+/**
+ * Every failure of a client call. Branch on `code`, never on `message` (English text for developers; people see the
+ * words of `ERROR_CODES[code].i18nKey`).
+ */
+export class PlatformApiError extends Error {
+  readonly status: number
+  readonly code: PlatformErrorCode
+  readonly requestId?: string
+  readonly details?: unknown
+  readonly retryAfterSeconds?: number
+  readonly routeId?: string
+
+  constructor(init: PlatformApiErrorInit) {
+    super(init.message)
+    this.name = 'PlatformApiError'
+    this.status = init.status
+    this.code = init.code
+    if (init.requestId !== undefined) this.requestId = init.requestId
+    if (init.details !== undefined) this.details = init.details
+    if (init.retryAfterSeconds !== undefined) this.retryAfterSeconds = init.retryAfterSeconds
+    if (init.routeId !== undefined) this.routeId = init.routeId
+  }
+
+  /** `details.reason` of a `conflict` (for example `idempotency_key_reused`), or undefined. */
+  get reason(): string | undefined {
+    const d = this.details as { reason?: unknown } | undefined
+    return typeof d?.reason === 'string' ? d.reason : undefined
+  }
+}
+
+export function isPlatformApiError(value: unknown): value is PlatformApiError {
+  return value instanceof PlatformApiError
+}

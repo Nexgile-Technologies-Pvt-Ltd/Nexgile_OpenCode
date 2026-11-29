@@ -37,6 +37,7 @@ const postRoute = defineRoute({
   body: z.strictObject({ a: z.string().max(5) }),
   response: z.strictObject({ ok: z.boolean() }),
   auth: 'session',
+  scope: 'user',
 })
 
 const sessionHandler = (overrides: Partial<HandlerDef> = {}): HandlerDef =>
@@ -88,8 +89,8 @@ describe('startup refusals', () => {
   })
 
   test('a runner or an operator route on the public listener stops startup naming the route', () => {
-    const runner = defineRoute({ id: 'runner.heartbeat', method: 'POST', path: '/internal/v1/runner/heartbeat', response: z.strictObject({}), auth: 'runner' })
-    const operator = defineRoute({ id: 'ops.reindex', method: 'POST', path: '/internal/v1/ops/reindex', response: z.strictObject({}), auth: 'operator' })
+    const runner = defineRoute({ id: 'runner.heartbeat', method: 'POST', path: '/internal/v1/runner/heartbeat', response: z.strictObject({}), auth: 'runner', scope: 'none' })
+    const operator = defineRoute({ id: 'ops.reindex', method: 'POST', path: '/internal/v1/ops/reindex', response: z.strictObject({}), auth: 'operator', scope: 'none' })
     const h = sessionHandler({ audit: 'ops.reindex' })
     expect(bindError({ 'runner.heartbeat': runner }, { 'runner.heartbeat': h }).message).toContain('runner.heartbeat')
     expect(bindError({ 'runner.heartbeat': runner }, { 'runner.heartbeat': h }).message).toContain('public listener')
@@ -98,8 +99,25 @@ describe('startup refusals', () => {
     expect(bindError({ 'things.make': postRoute }, { 'things.make': sessionHandler() }, 'internal').message).toContain('internal listener')
   })
 
+  test('the structural route rules stop startup naming the route (scope, organisation path, idempotency)', () => {
+    const h = sessionHandler()
+    const orgOutside = defineRoute({ ...postRoute, id: 'projects.make', scope: 'org' })
+    expect(bindError({ 'projects.make': orgOutside }, { 'projects.make': h }).message).toMatch(/projects\.make.*\/api\/v1\/orgs\/:orgId/)
+    const notOrg = defineRoute({ id: 'projects.list', method: 'GET', path: '/api/v1/orgs/:orgId/projects', params: z.strictObject({ orgId: z.uuid() }), response: z.strictObject({}), auth: 'session', scope: 'user' })
+    expect(bindError({ 'projects.list': notOrg }, { 'projects.list': sessionHandler({ audit: null }) }).message).toContain("scope must be 'org'")
+    const noScope = defineRoute({ ...postRoute, id: 'things.noScope', scope: undefined as never })
+    expect(bindError({ 'things.noScope': noScope }, { 'things.noScope': h }).message).toContain("scope must be 'org', 'user' or 'none'")
+    const create = defineRoute({ ...postRoute, id: 'things.create', status: 201 })
+    expect(bindError({ 'things.create': create }, { 'things.create': h }).message).toMatch(/things\.create.*declare idempotency/)
+    const badRefuse = defineRoute({ ...postRoute, id: 'things.create', status: 201, idempotency: { refuse: '' } })
+    expect(bindError({ 'things.create': badRefuse }, { 'things.create': h }).message).toContain('{ refuse')
+    // Declared, the same route binds.
+    const ok = defineRoute({ ...postRoute, id: 'things.create', status: 201, idempotency: 'supported' })
+    expect(bind({ 'things.create': ok }, { 'things.create': h }).bound.map((b) => b.id)).toEqual(['things.create'])
+  })
+
   test('internal routes must live under their prefixes', () => {
-    const runner = defineRoute({ id: 'runner.misplaced', method: 'GET', path: '/api/v1/runner', response: z.strictObject({}), auth: 'runner' })
+    const runner = defineRoute({ id: 'runner.misplaced', method: 'GET', path: '/api/v1/runner', response: z.strictObject({}), auth: 'runner', scope: 'none' })
     expect(bindError({ 'runner.misplaced': runner }, { 'runner.misplaced': sessionHandler({ audit: null }) }, 'internal').message).toContain('/internal/v1/runner/')
   })
 
@@ -108,11 +126,11 @@ describe('startup refusals', () => {
     expect(bindError({ 'things.other': postRoute }, { 'things.other': sessionHandler() }).message).toContain('different id')
     const dup = defineRoute({ ...postRoute, id: 'things.again' })
     expect(bindError({ 'things.make': postRoute, 'things.again': dup }, { 'things.make': sessionHandler(), 'things.again': sessionHandler() }).message).toContain('already bound')
-    const noParams = defineRoute({ id: 'orgs.get', method: 'GET', path: '/api/v1/orgs/:orgId', response: z.strictObject({}), auth: 'session' })
+    const noParams = defineRoute({ id: 'orgs.get', method: 'GET', path: '/api/v1/orgs/:orgId', response: z.strictObject({}), auth: 'session', scope: 'org' })
     expect(bindError({ 'orgs.get': noParams }, { 'orgs.get': sessionHandler({ audit: null }) }).message).toContain('params schema')
-    const getBody = defineRoute({ id: 'things.peek', method: 'GET', path: '/api/v1/peek', body: z.strictObject({}), response: z.strictObject({}), auth: 'session' })
+    const getBody = defineRoute({ id: 'things.peek', method: 'GET', path: '/api/v1/peek', body: z.strictObject({}), response: z.strictObject({}), auth: 'session', scope: 'user' })
     expect(bindError({ 'things.peek': getBody }, { 'things.peek': sessionHandler({ audit: null }) }).message).toContain('GET')
-    const badPath = defineRoute({ id: 'things.bad', method: 'GET', path: 'api/v1/bad', response: z.strictObject({}), auth: 'session' })
+    const badPath = defineRoute({ id: 'things.bad', method: 'GET', path: 'api/v1/bad', response: z.strictObject({}), auth: 'session', scope: 'user' })
     expect(bindError({ 'things.bad': badPath }, { 'things.bad': sessionHandler({ audit: null }) }).message).toContain('path')
   })
 
@@ -126,14 +144,14 @@ describe('startup refusals', () => {
 
   test('health routes may be exempt from rate limits and the reason is printed', () => {
     const { logs } = bind(
-      { 'health.live': defineRoute({ id: 'health.live', method: 'GET', path: '/healthz', response: z.strictObject({}), auth: 'public' }) },
+      { 'health.live': defineRoute({ id: 'health.live', method: 'GET', path: '/healthz', response: z.strictObject({}), auth: 'public', scope: 'none' }) },
       { 'health.live': publicHandler({ audit: null, rateLimit: { exempt: 'probes' } }) },
     )
     expect(logs().find((l) => l.route === 'health.live')?.rate_limit).toBe('exempt: probes')
   })
 
   test('operator routes are not bound while PLATFORM_OPERATOR_TOKEN is unset', () => {
-    const operator = defineRoute({ id: 'ops.ping', method: 'GET', path: '/internal/v1/ops/ping', response: z.strictObject({}), auth: 'operator' })
+    const operator = defineRoute({ id: 'ops.ping', method: 'GET', path: '/internal/v1/ops/ping', response: z.strictObject({}), auth: 'operator', scope: 'none' })
     const { bound, logs } = bind({ 'ops.ping': operator }, { 'ops.ping': sessionHandler({ audit: null }) }, 'internal')
     expect(bound).toEqual([])
     expect(logs().find((l) => l.route === 'ops.ping')?.reason).toContain('PLATFORM_OPERATOR_TOKEN')
@@ -448,6 +466,7 @@ describe('request timeout', () => {
       path: '/api/v1/upload',
       response: z.strictObject({ bytes: z.number() }),
       auth: 'public',
+      scope: 'none',
       rawBody: { contentTypes: ['application/octet-stream'], timeoutSeconds: 2 },
     })
     const t = buildTestApp({
@@ -479,6 +498,7 @@ describe('redirects', () => {
     query: z.strictObject({ to: z.string().max(200) }),
     response: { kind: 'redirect' },
     auth: 'public',
+    scope: 'none',
   })
   const t = () =>
     buildTestApp({

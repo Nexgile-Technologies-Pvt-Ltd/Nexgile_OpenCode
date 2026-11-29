@@ -3,12 +3,14 @@
  *
  * Startup stops, naming the route, when a route has no handler, an unsafe method has `audit: null`, a public route
  * has no reason, a route has no rate limit (or an `exempt` one outside `health.*`), a `runner` or `operator` route is
- * bound to the public listener, or the table is inconsistent (duplicate ids, paths, or path parameters without a
- * schema). Each route is logged once at startup with its reasons (`route_bound`).
+ * bound to the public listener, a route breaks a structural route rule (`scope` against its path, `idempotency` on a
+ * create route; `structuralRouteProblems` of packages/platform-client), or the table is inconsistent (duplicate ids,
+ * paths, or path parameters without a schema). Each route is logged once at startup with its reasons (`route_bound`).
  *
  * Per-request order (after the app-wide request id, client IP and security headers): body limit → content type →
- * Origin → authenticate → CSRF → rate limit → request timeout → handler (principal check, input validation,
- * authorization, the handler, response check, audit).
+ * Origin → authenticate → CSRF → rate limit → request timeout → handler (principal check, Idempotency-Key header
+ * check, input validation, authorization, stored answer lookup (middleware/idempotency.ts), the handler, response
+ * check, audit, storing the answer).
  */
 import {
   UNSAFE_METHODS,
@@ -21,6 +23,7 @@ import {
   type RouteBody,
   type RouteParams,
   type RouteQuery,
+  structuralRouteProblems,
   type RouteTable,
   type ValidationIssue,
 } from '@nexgile/platform-client'
@@ -36,6 +39,7 @@ import { authenticateMiddleware, principalSatisfies } from './middleware/authent
 import { bodyLimitMiddleware, cappedBodyStream, readBodyCapped, routeBodyLimit } from './middleware/body-limit.ts'
 import { contentTypeMiddleware, mediaType } from './middleware/content-type.ts'
 import { csrfMiddleware } from './middleware/csrf.ts'
+import { idempotencyKeyOf, keyHash, REPLAYED_HEADER, requestHash, takeoverSeconds, type BeginResult } from './middleware/idempotency.ts'
 import { originMiddleware } from './middleware/origin.ts'
 import { RATE_LIMIT_KEYS, rateLimitMiddleware, type RateLimitRule } from './middleware/rate-limit.ts'
 
@@ -214,6 +218,9 @@ export function validateRoute(id: string, route: AnyRouteDef, handler: AnyHandle
     throw new RouteBindingError(id, 'operator routes live under /internal/v1/ops/')
   }
   if (listener === 'public' && route.path.startsWith('/internal/')) throw new RouteBindingError(id, 'public routes cannot live under /internal/')
+  // The structural route rules of packages/platform-client (scope, the organisation path, idempotency on create routes).
+  const structural = structuralRouteProblems(route)
+  if (structural.length > 0) throw new RouteBindingError(id, structural.map((p) => p.message).join('; '))
   if (pathParamNames(route.path).length > 0 && !route.params) throw new RouteBindingError(id, 'has path parameters but no params schema')
   if (route.method === 'GET' && (route.body || route.rawBody)) throw new RouteBindingError(id, 'a GET route cannot take a body')
   if (route.body && route.rawBody) throw new RouteBindingError(id, 'a rawBody route cannot also have a body schema')
@@ -369,6 +376,24 @@ function mergeHeaders(target: Headers, extra: Headers): void {
   })
 }
 
+/** The JSON text of each JSON response the binder built (null for 204), for the idempotency step. */
+const SENT_JSON = new WeakMap<Response, string | null>()
+
+function sent(res: Response, json: string | null): Response {
+  SENT_JSON.set(res, json)
+  return res
+}
+
+/** The stored first answer of an Idempotency-Key, sent again byte for byte. */
+function replayResponse(replay: Extract<BeginResult, { kind: 'replay' }>, ctx: RequestContext): Response {
+  const headers = new Headers()
+  mergeHeaders(headers, ctx.responseHeaders)
+  headers.set(REPLAYED_HEADER, 'true')
+  if (replay.bodyText === null) return new Response(null, { status: replay.status, headers })
+  headers.set('Content-Type', 'application/json; charset=utf-8')
+  return new Response(replay.bodyText, { status: replay.status, headers })
+}
+
 function buildResponse(
   route: AnyRouteDef,
   handler: AnyHandlerDef,
@@ -430,7 +455,7 @@ function buildResponse(
           throw new ApiError('internal')
         }
       }
-      if (status === 204) return new Response(null, { status, headers })
+      if (status === 204) return sent(new Response(null, { status, headers }), null)
       let json: string
       try {
         json = JSON.stringify(value)
@@ -439,7 +464,7 @@ function buildResponse(
         throw new ApiError('internal')
       }
       headers.set('Content-Type', 'application/json; charset=utf-8')
-      return new Response(json, { status, headers })
+      return sent(new Response(json, { status, headers }), json)
     }
   }
 }
@@ -456,6 +481,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
   const { config } = deps
   const limit = routeBodyLimit(route, config)
   const action = typeof handler.audit === 'string' ? handler.audit : null
+  const takeover = takeoverSeconds(route, config.requestTimeoutMs)
   return async (c: Context<AppEnv>): Promise<Response> => {
     const ctx: RequestContext = {
       requestId: c.get('requestId'),
@@ -474,6 +500,8 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
     if (!principalSatisfies(route.auth, ctx.principal)) {
       throw new ApiError('unauthenticated', undefined, { headers: route.auth === 'public' ? {} : { 'WWW-Authenticate': 'Bearer' } })
     }
+    // The header is checked (400) before any work; the stored answer is looked up after authorization.
+    const idem = idempotencyKeyOf(route, ctx)
     const input = await readInput(c, route, limit)
     const audit = (outcome: AuditEvent['outcome'], status: number) =>
       action
@@ -503,15 +531,70 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
       }
     }
 
+    let attemptId: string | undefined
+    if (idem) {
+      const begun = await deps.idempotency.begin({ ...idem, routeId: route.id, requestHash: requestHash(route.id, input), takeoverSeconds: takeover })
+      const logFields = { route: route.id, principal: ctx.principal.kind, idempotency_hash: keyHash(idem.key) }
+      switch (begun.kind) {
+        case 'replay':
+          deps.metrics.idempotencyReplays.inc({ route: route.id })
+          ctx.log.info('Stored answer replayed for a repeated Idempotency-Key', { event: 'idempotency_replayed', ...logFields })
+          return replayResponse(begun, ctx)
+        case 'reused':
+          deps.metrics.idempotencyConflicts.inc({ route: route.id, reason: 'idempotency_key_reused' })
+          throw new ApiError('conflict', 'This Idempotency-Key was already used for a different request.', { details: { reason: 'idempotency_key_reused' } })
+        case 'in_progress':
+          deps.metrics.idempotencyConflicts.inc({ route: route.id, reason: 'idempotency_in_progress' })
+          throw new ApiError('conflict', 'A request with this Idempotency-Key is still being handled. Retry shortly.', {
+            details: { reason: 'idempotency_in_progress' },
+            headers: { 'Retry-After': '1' },
+          })
+        case 'started':
+          attemptId = begun.attemptId
+          if (begun.tookOver) ctx.log.info('Idempotency-Key taken over from an attempt that did not finish', { event: 'idempotency_taken_over', ...logFields })
+      }
+    }
+    /** Removes the in-progress row so the client can retry (an error, or an answer that is not 2xx). */
+    const release = async () => {
+      if (!idem || attemptId === undefined) return
+      try {
+        await deps.idempotency.release({ ...idem, attemptId })
+      } catch (err) {
+        ctx.log.error('Idempotency-Key could not be released', { event: 'idempotency_failed', route: route.id, err })
+      }
+    }
+
     let out: unknown
     try {
       out = await handler.handle(ctx, input)
     } catch (err) {
+      await release()
       await audit('failure', err instanceof ApiError ? err.status : 500)
       throw err
     }
     await audit('success', route.status ?? 200)
-    return buildResponse(route, handler, out, ctx, config, redirectOrigins)
+    let res: Response
+    try {
+      res = buildResponse(route, handler, out, ctx, config, redirectOrigins)
+    } catch (err) {
+      await release()
+      throw err
+    }
+    if (idem && attemptId !== undefined) {
+      const json = SENT_JSON.get(res)
+      if (res.status >= 200 && res.status < 300 && json !== undefined) {
+        // Stored before the answer leaves, so a retry that arrives after it always finds it. If storing fails the
+        // caller still gets its answer; the row stays in progress until the takeover time.
+        try {
+          await deps.idempotency.complete({ ...idem, attemptId, status: res.status, bodyText: json })
+        } catch (err) {
+          ctx.log.error('Idempotency-Key answer could not be stored', { event: 'idempotency_failed', route: route.id, err })
+        }
+      } else {
+        await release()
+      }
+    }
+    return res
   }
 }
 

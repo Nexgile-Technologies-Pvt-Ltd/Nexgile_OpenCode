@@ -76,8 +76,9 @@ The base tables:
 - `audit_events` and `jobs`: `org_id` may be null for platform rows. Their `with check` also accepts
   `org_id is null` when `app.org_id` is unset, so a platform row can be inserted only outside `withOrg`. `using` never
   matches null, so no `nexgile_app` query ever reads a platform row. Platform rows are read through `Db.system()`.
-- `rate_limit_windows` (unlogged) and `schema_migrations` are global. They are listed with their reasons in
-  `packages/db/migrations/GLOBAL_TABLES.md`.
+- `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
+  reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
+  only `Db.system('idempotency')` reaches it, and every statement on it names `principal_key`.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
@@ -115,7 +116,8 @@ await db.withOrg(orgId, async (tx) => {
 ### Cross-organisation access
 
 `db.system(task, fn)` runs as `nexgile_system` for the named tasks of `SYSTEM_TASKS` in `packages/db/src/db.ts`:
-`webhook.route`, `runner.reconcile`, `jobs.claim`, `retention.sweep`, `identity.lookup` and `migrations`. Each call
+`webhook.route`, `runner.reconcile`, `jobs.claim`, `retention.sweep`, `identity.lookup`, `migrations` and
+`idempotency` (PLT-13's `Idempotency-Key` store). Each call
 increments `db_system_access_total{task}` and logs `db_system` at debug level. Every call site is listed with its
 reason in `apps/platform-api/src/SYSTEM_DB_USES.md`. `src/__tests__/system-db-uses.test.ts` fails, naming the file and
 line, when a `db.system('<task>', …)` call in `apps/platform-api/src` or `packages/db/src` is not listed. Adding a
@@ -181,7 +183,7 @@ Policy:
   expects no change.
 - Platform jobs: `retention.sweep` runs daily. It deletes `done` and `dead` jobs that finished more than 7 days ago
   (OPS-07 owns the retention policy) and rate-limit windows that have ended. `rate_limit.cleanup` deletes ended
-  windows every 5 minutes.
+  windows every 5 minutes. `idempotency.cleanup` deletes `idempotency_keys` rows older than 24 hours every hour.
 
 ## Rate limits shared by instances
 

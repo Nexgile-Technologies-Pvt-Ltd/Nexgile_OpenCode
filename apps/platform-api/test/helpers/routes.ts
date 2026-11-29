@@ -21,6 +21,8 @@ export const thingsCreate = defineRoute({
   response: z.strictObject({ ok: z.literal(true), name: z.string().max(10) }),
   status: 201,
   auth: 'public',
+  scope: 'none',
+  idempotency: 'supported',
 })
 
 export const orgThingsList = defineRoute({
@@ -31,6 +33,7 @@ export const orgThingsList = defineRoute({
   query: z.strictObject({ limit: z.coerce.number().int().min(1).max(50).optional() }).optional(),
   response: z.strictObject({ items: z.array(z.string().max(10)).max(50) }),
   auth: 'public',
+  scope: 'org',
 })
 
 export const sessionWrite = defineRoute({
@@ -40,6 +43,7 @@ export const sessionWrite = defineRoute({
   body: z.strictObject({ value: z.string().max(10) }),
   response: z.strictObject({ ok: z.boolean() }),
   auth: 'session',
+  scope: 'user',
 })
 
 export const publicHandler = (overrides: Partial<HandlerDef> = {}): HandlerDef =>

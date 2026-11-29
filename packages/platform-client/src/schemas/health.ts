@@ -31,6 +31,7 @@ export const HEALTH_ROUTES = {
     path: '/healthz',
     response: HealthLiveResponse,
     auth: 'public',
+    scope: 'none',
   }),
   'health.ready': defineRoute({
     id: 'health.ready',
@@ -38,5 +39,6 @@ export const HEALTH_ROUTES = {
     path: '/readyz',
     response: HealthReadyResponse,
     auth: 'public',
+    scope: 'none',
   }),
 } as const

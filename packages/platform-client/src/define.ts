@@ -4,7 +4,9 @@
  * Rules every route follows (checked by the server's route binder at startup):
  * - every object schema is `z.strictObject` (unknown keys are rejected) and every string has a `.max()`;
  * - a route that is not one JSON body declares one of the `NonJsonResponse` kinds below;
- * - `auth` says who may call it; `runner` and `operator` routes exist only on the internal listener.
+ * - `auth` says who may call it; `runner` and `operator` routes exist only on the internal listener;
+ * - `scope` says whose data it is about, and `idempotency` whether a create route accepts `Idempotency-Key`
+ *   (`route-rules.ts` checks both, with the path rules, in `test/routes.test.ts`).
  */
 import type { z } from 'zod'
 
@@ -34,6 +36,26 @@ export type NonJsonResponse =
 
 export type NonJsonResponseKind = NonJsonResponse['kind']
 
+/**
+ * Whose data a route is about (the route rules of packages/platform-client/README.md):
+ * - `org`: anything an organisation owns; the path starts with `/api/v1/orgs/:orgId/` (or is `/api/v1/orgs/:orgId`),
+ *   so the server scopes every request from the path;
+ * - `user`: the signed-in person across organisations (`/api/v1/me/...`, `/api/v1/auth/...`, `GET` and
+ *   `POST /api/v1/orgs`, `/api/v1/invitations/...`);
+ * - `none`: no person (health, webhooks, the waitlist, legal pages).
+ */
+export type RouteScope = 'org' | 'user' | 'none'
+
+export const ROUTE_SCOPES: readonly RouteScope[] = ['org', 'user', 'none']
+
+/**
+ * The `Idempotency-Key` rule of a create route: `'supported'` stores the first answer for 24 hours and replays it to a
+ * retry with the same key and body; `{ refuse: reason }` answers 400 to the header because the response holds a
+ * secret (a token, a secret value, a runner bootstrap), which must never be stored. Every `POST` answering 201 or 202
+ * declares one; `PATCH` may declare `'supported'`.
+ */
+export type RouteIdempotency = 'supported' | { refuse: string }
+
 export interface RouteDef<P = unknown, Q = unknown, B = unknown, R = unknown> {
   /** Stable id, used in logs, metrics and the client: 'health.ready', 'orgs.create'. */
   id: string
@@ -48,6 +70,10 @@ export interface RouteDef<P = unknown, Q = unknown, B = unknown, R = unknown> {
   /** Success status; 200 when not set (302 for redirects). */
   status?: 200 | 201 | 202 | 204 | 302
   auth: RouteAuth
+  /** Whose data the route is about; `org` routes live under `/api/v1/orgs/:orgId`. */
+  scope: RouteScope
+  /** `Idempotency-Key` support: required on every `POST` answering 201 or 202. */
+  idempotency?: RouteIdempotency
   /** API token scopes (PLT-14). */
   scopes?: readonly string[]
   /** Request body limit in bytes; PLATFORM_MAX_BODY_BYTES when not set. */
@@ -56,7 +82,6 @@ export interface RouteDef<P = unknown, Q = unknown, B = unknown, R = unknown> {
   rawBody?: { contentTypes: readonly string[]; timeoutSeconds: number }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AnyRouteDef = RouteDef<any, any, any, any>
 
 /** A table of routes keyed by route id. */

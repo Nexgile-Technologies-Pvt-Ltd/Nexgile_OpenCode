@@ -200,6 +200,10 @@ export interface HttpMetrics {
   requestDuration: Histogram
   inFlight: Gauge
   rateLimitRefusals: Counter
+  /** Stored answers sent again for a repeated Idempotency-Key, by route id (PLT-13). */
+  idempotencyReplays: Counter
+  /** 409 answers to an Idempotency-Key, by route id and reason (`idempotency_key_reused`, `idempotency_in_progress`). */
+  idempotencyConflicts: Counter
   residentMemory: Gauge
 }
 
@@ -215,6 +219,8 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     ),
     inFlight: registry.gauge('http_requests_in_flight', 'HTTP requests being handled now.'),
     rateLimitRefusals: registry.counter('rate_limit_refusals_total', 'Requests refused with 429 by a rate limit, by route id.', ['route']),
+    idempotencyReplays: registry.counter('idempotency_replays_total', 'Stored answers replayed for a repeated Idempotency-Key, by route id.', ['route']),
+    idempotencyConflicts: registry.counter('idempotency_conflicts_total', 'Requests refused with 409 for an Idempotency-Key, by route id and reason.', ['route', 'reason']),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
   }
 }

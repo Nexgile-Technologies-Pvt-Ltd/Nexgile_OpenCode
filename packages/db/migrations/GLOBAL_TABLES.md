@@ -10,3 +10,4 @@ forced, the `org_isolation` policy). `bun packages/db/src/migrate.ts verify` fai
 | `schema_migrations` | The migration runner's record of applied files; describes the schema, not a customer. |
 | `rate_limit_windows` | Request counters keyed by route, rule and caller (IP, user or token id); rows live minutes and hold no customer data. |
 | `organizations` | The tenants themselves. Not global in effect: RLS is enabled and forced with the `org_isolation` policy on `id` (`verify` checks it). |
+| `idempotency_keys` | The first answer of a create request sent with an `Idempotency-Key`, keyed by caller (`user:<id>`, `token:<id>`, `runner:<id>`) and key; rows expire after 24 hours. Reached only through `Db.system('idempotency')` (the request role has no grant), and every statement names `principal_key` (apps/platform-api/src/http/middleware/idempotency.ts). |

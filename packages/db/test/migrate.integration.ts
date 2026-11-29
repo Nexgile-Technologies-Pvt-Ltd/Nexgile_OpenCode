@@ -16,6 +16,9 @@ afterAll(async () => {
 })
 
 const fileCount = readMigrationFiles().length
+/** Numbers for the extra files the tests add after the real migrations (the next one, and one that leaves a gap). */
+const NEXT = String(fileCount + 1).padStart(4, '0')
+const GAP = String(fileCount + 2).padStart(4, '0')
 
 /** Every stdout line parsed as JSON (fails the test on a line that is not). */
 function jsonLines(stdout: string): Array<Record<string, unknown>> {
@@ -34,7 +37,7 @@ describe('bun run db:migrate', () => {
     expect(first.ms).toBeLessThan(5000)
 
     const tables = await e.admin`select tablename from pg_tables where schemaname = 'public' order by tablename`
-    expect(tables.map((r: { tablename: string }) => r.tablename)).toEqual(['audit_events', 'jobs', 'organizations', 'rate_limit_windows', 'schema_migrations'])
+    expect(tables.map((r: { tablename: string }) => r.tablename)).toEqual(['audit_events', 'idempotency_keys', 'jobs', 'organizations', 'rate_limit_windows', 'schema_migrations'])
     const rows = await e.admin`select id, name, sha256, duration_ms from schema_migrations order by id`
     expect(rows).toHaveLength(fileCount)
     expect(rows[0]).toMatchObject({ id: 1, name: 'base' })
@@ -86,19 +89,19 @@ describe('bun run db:migrate', () => {
     const e = await emptyDatabase()
     cleanups.push(e.drop)
     const bad = 'create table plt02_first (id int primary key);\nselect * from plt02_no_such_table;\n'
-    const m = migrationsWith({ '0002_two_statements.sql': bad }, { globalTables: '| `plt02_first` | test |\n' })
+    const m = migrationsWith({ [`${NEXT}_two_statements.sql`]: bad }, { globalTables: '| `plt02_first` | test |\n' })
     cleanups.push(m.cleanup)
     const run = await migrateCli(['up', '--dir', m.dir], e.url)
     expect(run.code).toBe(1)
     expect(run.stdout).toContain('applied 0001_base.sql')
-    expect(run.stdout).toMatch(/failed 0002_two_statements\.sql: relation "plt02_no_such_table" does not exist \(SQLSTATE 42P01\)/)
+    expect(run.stdout).toContain(`failed ${NEXT}_two_statements.sql: relation "plt02_no_such_table" does not exist (SQLSTATE 42P01)`)
     expect((await e.admin`select to_regclass('public.plt02_first') as t`) as unknown).toEqual([{ t: null }])
-    expect((await e.admin`select id from schema_migrations order by id`).map((r: { id: number }) => r.id)).toEqual([1])
+    expect((await e.admin`select id from schema_migrations order by id`).map((r: { id: number }) => r.id)).toEqual(Array.from({ length: fileCount }, (_, i) => i + 1))
 
-    writeFileSync(join(m.dir, '0002_two_statements.sql'), 'create table plt02_first (id int primary key);\nselect 1;\n')
+    writeFileSync(join(m.dir, `${NEXT}_two_statements.sql`), 'create table plt02_first (id int primary key);\nselect 1;\n')
     const fixed = await migrateCli(['up', '--dir', m.dir], e.url)
     expect(fixed.code).toBe(0)
-    expect(fixed.stdout).toMatch(/^applied 0002_two_statements\.sql in \d+ ms$/m)
+    expect(fixed.stdout).toMatch(new RegExp(`^applied ${NEXT}_two_statements\\.sql in \\d+ ms$`, 'm'))
     expect(fixed.stdout).not.toContain('0001_base')
     expect((await e.admin`select to_regclass('public.plt02_first')::text as t`)[0].t).toBe('plt02_first')
   })
@@ -106,7 +109,7 @@ describe('bun run db:migrate', () => {
   test('a migration that cannot get its lock gives up after about 5 s, exits 1, and does not hold requests longer', async () => {
     const t = await testDb({ report: false })
     cleanups.push(t.drop)
-    const m = migrationsWith({ '0002_alter_orgs.sql': 'alter table organizations add column plt02_note text;\n' })
+    const m = migrationsWith({ [`${NEXT}_alter_orgs.sql`]: 'alter table organizations add column plt02_note text;\n' })
     cleanups.push(m.cleanup)
 
     // 1. Another session holds ACCESS EXCLUSIVE (the case of the acceptance criterion).
@@ -117,7 +120,7 @@ describe('bun run db:migrate', () => {
     const run = await migrateCli(['up', '--dir', m.dir], t.url)
     await conn`rollback`
     expect(run.code).toBe(1)
-    expect(run.stdout).toContain('failed 0002_alter_orgs.sql: canceling statement due to lock timeout (SQLSTATE 55P03)')
+    expect(run.stdout).toContain(`failed ${NEXT}_alter_orgs.sql: canceling statement due to lock timeout (SQLSTATE 55P03)`)
     expect(run.ms).toBeGreaterThan(4800)
     expect(run.ms).toBeLessThan(9000)
     console.log(`[migrate] lock timeout run took ${Math.round(run.ms)} ms`)
@@ -139,12 +142,12 @@ describe('bun run db:migrate', () => {
     expect(second.stdout).toContain('lock timeout')
     console.log(`[migrate] a request behind the waiting migration was held ${Math.round(heldMs)} ms`)
     expect(heldMs).toBeLessThan(5500)
-    expect((await t.admin`select count(*)::int as n from schema_migrations where id = 2`) as unknown).toEqual([{ n: 0 }])
+    expect((await t.admin`select count(*)::int as n from schema_migrations where id = ${fileCount + 1}`) as unknown).toEqual([{ n: 0 }])
 
     // 3. Without the other session, the same file applies.
     const third = await migrateCli(['up', '--dir', m.dir], t.url)
     expect(third.code).toBe(0)
-    expect(third.stdout).toContain('applied 0002_alter_orgs.sql')
+    expect(third.stdout).toContain(`applied ${NEXT}_alter_orgs.sql`)
   }, 30_000)
 
   test('a database migrated by a newer release (unknown applied file) is accepted with a note', async () => {
@@ -163,12 +166,12 @@ describe('bun run db:migrate', () => {
     expect(before.code).toBe(0)
     expect(before.stdout).toContain('pending 0001_base.sql')
     await migrateCli(['up'], e.url)
-    const m = migrationsWith({ '0002_next.sql': 'select 1;\n' })
+    const m = migrationsWith({ [`${NEXT}_next.sql`]: 'select 1;\n' })
     cleanups.push(m.cleanup)
     const after = await migrateCli(['status', '--dir', m.dir], e.url)
     expect(after.code).toBe(0)
     expect(after.stdout).toContain('applied 0001_base.sql')
-    expect(after.stdout).toContain('pending 0002_next.sql')
+    expect(after.stdout).toContain(`pending ${NEXT}_next.sql`)
   })
 
   test('development creates a missing database; other environments do not', async () => {
@@ -205,11 +208,11 @@ describe('bun run db:migrate', () => {
     const text = await migrateCli(['up', '--text'], e.url, { NEXGILE_ENV: 'production' })
     expect(text.stdout.trim()).toBe('nothing to apply')
 
-    const m = migrationsWith({ '0002_broken.sql': 'create table broken_one (id int);\nselect * from no_such_table;' })
+    const m = migrationsWith({ [`${NEXT}_broken.sql`]: 'create table broken_one (id int);\nselect * from no_such_table;' })
     cleanups.push(m.cleanup)
     const broken = await migrateCli(['up', '--json', '--dir', m.dir], e.url)
     expect(broken.code).toBe(1)
-    expect(jsonLines(broken.stdout)).toEqual([expect.objectContaining({ level: 'error', event: 'migration_failed', migration: '0002_broken.sql' })])
+    expect(jsonLines(broken.stdout)).toEqual([expect.objectContaining({ level: 'error', event: 'migration_failed', migration: `${NEXT}_broken.sql` })])
 
     const down = await migrateCli(['up', '--json'], 'postgres://nexgile:nexgile-dev@127.0.0.1:1/nexgile')
     expect(down.code).toBe(1)
@@ -225,11 +228,11 @@ describe('bun run db:migrate', () => {
     expect(down.code).toBe(1)
     expect(down.stdout).toContain('error: cannot connect to the database')
     expect(down.stdout + down.stderr).not.toContain('nexgile-dev')
-    const m = migrationsWith({ '0003_gap.sql': 'select 1;' })
+    const m = migrationsWith({ [`${GAP}_gap.sql`]: 'select 1;' })
     cleanups.push(m.cleanup)
     const gap = await migrateCli(['up', '--dir', m.dir], ADMIN_URL)
     expect(gap.code).toBe(2)
-    expect(gap.stdout).toContain('migration 0002 is missing')
+    expect(gap.stdout).toContain(`migration ${NEXT} is missing`)
     const usage = await migrateCli(['sideways'], ADMIN_URL)
     expect(usage.code).toBe(2)
   })
@@ -270,7 +273,7 @@ create policy org_isolation on plt02_notes using (org_id = nullif(current_settin
   ]
 
   test.each(cases)('fails on %s', async (_label, sql, problem) => {
-    const m = migrationsWith({ '0002_bad.sql': sql })
+    const m = migrationsWith({ [`${NEXT}_bad.sql`]: sql })
     cleanups.push(m.cleanup)
     const run = await migrateCli(['verify', '--dir', m.dir], ADMIN_URL)
     expect(run.code).toBe(1)
@@ -279,7 +282,7 @@ create policy org_isolation on plt02_notes using (org_id = nullif(current_settin
   })
 
   test('passes on a correct tenant table added by a later migration', async () => {
-    const m = migrationsWith({ '0002_notes.sql': tenantTable('plt02_notes', policy('plt02_notes')) })
+    const m = migrationsWith({ [`${NEXT}_notes.sql`]: tenantTable('plt02_notes', policy('plt02_notes')) })
     cleanups.push(m.cleanup)
     const run = await migrateCli(['verify', '--dir', m.dir], ADMIN_URL)
     expect(run.stdout).toContain(`verify passed (${fileCount + 1} migrations)`)
@@ -288,17 +291,17 @@ create policy org_isolation on plt02_notes using (org_id = nullif(current_settin
 
   test('a global table listed in GLOBAL_TABLES.md passes', async () => {
     const globals = `${readFileSync(join(import.meta.dir, '../migrations/GLOBAL_TABLES.md'), 'utf8')}| \`plt02_settings\` | test |\n`
-    const m = migrationsWith({ '0002_settings.sql': 'create table plt02_settings (k text primary key, v text);' }, { globalTables: globals })
+    const m = migrationsWith({ [`${NEXT}_settings.sql`]: 'create table plt02_settings (k text primary key, v text);' }, { globalTables: globals })
     cleanups.push(m.cleanup)
     const run = await migrateCli(['verify', '--dir', m.dir], ADMIN_URL)
     expect(run.code).toBe(0)
   })
 
   test('a migration that fails to apply fails verify with exit 1', async () => {
-    const m = migrationsWith({ '0002_broken.sql': 'select * from plt02_missing;' })
+    const m = migrationsWith({ [`${NEXT}_broken.sql`]: 'select * from plt02_missing;' })
     cleanups.push(m.cleanup)
     const run = await migrateCli(['verify', '--dir', m.dir], ADMIN_URL)
     expect(run.code).toBe(1)
-    expect(run.stdout).toContain('failed 0002_broken.sql')
+    expect(run.stdout).toContain(`failed ${NEXT}_broken.sql`)
   })
 })

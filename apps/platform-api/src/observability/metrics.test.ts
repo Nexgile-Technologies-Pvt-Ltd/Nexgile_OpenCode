@@ -14,6 +14,7 @@ describe('metrics', () => {
       params: z.strictObject({ orgId: z.uuid() }),
       response: z.strictObject({ ok: z.boolean() }),
       auth: 'public',
+      scope: 'org',
     })
     const t = buildTestApp({
       routes: { 'things.list': route },

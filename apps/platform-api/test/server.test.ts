@@ -119,6 +119,7 @@ describe('operator routes', () => {
     path: '/internal/v1/ops/ping',
     response: z.strictObject({ operator: z.string().max(64) }),
     auth: 'operator',
+    scope: 'none',
   })
   const pingHandler: HandlerDef = {
     authz: async (ctx) => (ctx.principal.kind === 'operator' ? 'allow' : 'deny'),

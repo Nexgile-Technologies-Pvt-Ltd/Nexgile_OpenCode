@@ -6,8 +6,15 @@
   "license": "Apache-2.0",
   "type": "module",
   "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./internal": "./src/internal/index.ts",
+    "./schemas/*": "./src/schemas/*.ts"
+  },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p test/tsconfig.json",
+    "test": "bun test",
+    "lint": "eslint src/"
   },
   "dependencies": {
     "zod": "4.3.5"

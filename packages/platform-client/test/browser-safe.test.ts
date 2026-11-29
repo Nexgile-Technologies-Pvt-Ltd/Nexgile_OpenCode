@@ -1,0 +1,165 @@
+/**
+ * Browser-safety guards (PLT-13 step 8). `apps/web` bundles this package, so every file under `src/` (the main entry
+ * and `src/internal/`) may import only relative paths inside `src/` and `zod`. The guard scans `src/` only, so these
+ * tests can use Bun and Node freely.
+ *
+ * Bundle budget: Zod 4 alone builds to about 269 KB minified (61 KB gzip) with `Bun.build`, above the plan's first
+ * budget of 80 KB / 25 KB, so the whole bundle is held to its measured size plus 10% (measured at PLT-13 with Bun
+ * 1.3.10 and Zod 4.3.5: 287,458 bytes minified, 68,039 gzip), and the package's own code (built with `zod` external,
+ * 18,020 / 7,146 at PLT-13) to the plan's 80 KB / 25 KB.
+ */
+import { afterAll, describe, expect, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, relative, resolve, sep } from 'node:path'
+
+const PACKAGE_DIR = resolve(import.meta.dir, '..')
+const SRC_DIR = join(PACKAGE_DIR, 'src')
+
+/** Bare specifiers a file under `src/` may import. Add a `@nexgile/shared` subpath only when its header says browser-safe. */
+export const ALLOWED_PACKAGES: readonly string[] = ['zod']
+
+/** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
+const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
+
+export const BUNDLE_BUDGET = { minifiedBytes: 316_204, gzipBytes: 74_843 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 80 * 1024, gzipBytes: 25 * 1024 } as const
+
+export interface ImportProblem {
+  file: string
+  specifier: string
+  reason: string
+}
+
+function listTsFiles(dir: string): string[] {
+  const out: string[] = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) out.push(...listTsFiles(full))
+    else if (/\.(ts|tsx|mts|cts|js|mjs)$/.test(entry.name)) out.push(full)
+  }
+  return out.sort()
+}
+
+/** Strips comments (keeping string contents) so an example in a doc comment is not read as an import. */
+function stripComments(code: string): string {
+  return code.replace(/("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (m, str: string | undefined) => (str ? m : ' '))
+}
+
+/** Every import problem of the `.ts` files under `root` (relative paths must stay inside `root`). */
+export function importProblems(root: string): ImportProblem[] {
+  const problems: ImportProblem[] = []
+  for (const file of listTsFiles(root)) {
+    const code = stripComments(readFileSync(file, 'utf8'))
+    const rel = relative(root, file)
+    const specifiers: string[] = []
+    for (const re of [
+      /\b(?:import|export)\b[^'";]*?\bfrom\s*['"]([^'"]+)['"]/g,
+      /\bimport\s*['"]([^'"]+)['"]/g,
+      /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
+      /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
+    ]) {
+      for (const m of code.matchAll(re)) specifiers.push(m[1]!)
+    }
+    if (/\bimport\s*\(\s*[^'"\s)]/.test(code)) problems.push({ file: rel, specifier: 'import(<expression>)', reason: 'dynamic imports must name a literal path' })
+    if (/\brequire\s*\(/.test(code) && !/\brequire\s*\(\s*['"]/.test(code)) problems.push({ file: rel, specifier: 'require(<expression>)', reason: 'require is not available in the browser' })
+    for (const specifier of new Set(specifiers)) {
+      if (specifier.startsWith('./') || specifier.startsWith('../')) {
+        const target = resolve(dirname(file), specifier)
+        if (target !== root && !target.startsWith(root + sep)) problems.push({ file: rel, specifier, reason: 'relative imports must stay inside src/' })
+      } else if (!ALLOWED_PACKAGES.includes(specifier)) {
+        problems.push({ file: rel, specifier, reason: KNOWN_UNSAFE.test(specifier) ? 'Node, Bun or server-only module' : 'only zod and relative paths are allowed' })
+      }
+    }
+  }
+  return problems
+}
+
+function format(problems: ImportProblem[]): string {
+  return problems.map((p) => `${p.file}: imports "${p.specifier}" (${p.reason})`).join('\n')
+}
+
+async function build(entry: string, external: string[] = []) {
+  const result = await Bun.build({ entrypoints: [entry], target: 'browser', minify: true, external })
+  if (!result.success) throw new Error(`browser build of ${relative(PACKAGE_DIR, entry)} failed:\n${result.logs.map(String).join('\n')}`)
+  const text = await result.outputs[0]!.text()
+  return { minifiedBytes: new TextEncoder().encode(text).length, gzipBytes: Bun.gzipSync(new TextEncoder().encode(text)).length, text }
+}
+
+const fixtureDirs: string[] = []
+afterAll(() => {
+  for (const d of fixtureDirs) rmSync(d, { recursive: true, force: true })
+})
+
+function fixture(files: Record<string, string>): string {
+  const dir = mkdtempSync(join(tmpdir(), 'platform-client-guard-'))
+  fixtureDirs.push(dir)
+  for (const [name, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, name)), { recursive: true })
+    writeFileSync(join(dir, name), content)
+  }
+  return dir
+}
+
+describe('imports under src/', () => {
+  test('the real sources import only relative paths inside src/ and zod', () => {
+    const problems = importProblems(SRC_DIR)
+    if (problems.length > 0) throw new Error(`browser-safety problems:\n${format(problems)}`)
+    expect(listTsFiles(SRC_DIR).length).toBeGreaterThan(5)
+    expect(listTsFiles(SRC_DIR).some((f) => f.includes(`${sep}internal${sep}`))).toBe(true)
+  })
+
+  test('a fixture that imports node:fs fails the guard', () => {
+    const dir = fixture({ 'index.ts': "import { readFileSync } from 'node:fs'\nexport const x = readFileSync\n" })
+    expect(importProblems(dir)).toEqual([{ file: 'index.ts', specifier: 'node:fs', reason: 'Node, Bun or server-only module' }])
+  })
+
+  test('every other refused form is caught, and comments are ignored', () => {
+    const dir = fixture({
+      'a.ts': "export { x } from 'fs'\nimport 'bun:sqlite'\n",
+      'internal/b.ts': "const m = await import('@nexgile/shared/protocol')\nconst p = require('path')\n",
+      'c.ts': "import type { Db } from '@nexgile/db'\nimport { other } from 'lodash'\nimport { y } from '../../outside.ts'\n",
+      'd.ts': 'const name = "crypto"\nconst m = await import(name)\n',
+      'e.ts': "/** import { readFileSync } from 'node:fs' */\n// import 'bun'\nimport { z } from 'zod'\nimport { ok } from './a.ts'\nexport const s = z.string()\n",
+    })
+    expect(format(importProblems(dir)).split('\n')).toEqual([
+      'a.ts: imports "fs" (Node, Bun or server-only module)',
+      'a.ts: imports "bun:sqlite" (Node, Bun or server-only module)',
+      'c.ts: imports "@nexgile/db" (Node, Bun or server-only module)',
+      'c.ts: imports "lodash" (only zod and relative paths are allowed)',
+      'c.ts: imports "../../outside.ts" (relative imports must stay inside src/)',
+      'd.ts: imports "import(<expression>)" (dynamic imports must name a literal path)',
+      'internal/b.ts: imports "@nexgile/shared/protocol" (Node, Bun or server-only module)',
+      'internal/b.ts: imports "path" (Node, Bun or server-only module)',
+    ])
+  })
+})
+
+describe('browser build', () => {
+  test('the main entry builds for the browser within the budget', async () => {
+    const all = await build(join(SRC_DIR, 'index.ts'))
+    const own = await build(join(SRC_DIR, 'index.ts'), ['zod'])
+    console.log(
+      `[bundle] src/index.ts: ${all.minifiedBytes} bytes minified, ${all.gzipBytes} gzip (budget ${BUNDLE_BUDGET.minifiedBytes} / ${BUNDLE_BUDGET.gzipBytes}); ` +
+        `own code without zod: ${own.minifiedBytes} minified, ${own.gzipBytes} gzip (budget ${OWN_CODE_BUDGET.minifiedBytes} / ${OWN_CODE_BUDGET.gzipBytes})`,
+    )
+    expect(all.minifiedBytes).toBeLessThanOrEqual(BUNDLE_BUDGET.minifiedBytes)
+    expect(all.gzipBytes).toBeLessThanOrEqual(BUNDLE_BUDGET.gzipBytes)
+    expect(own.minifiedBytes).toBeLessThanOrEqual(OWN_CODE_BUDGET.minifiedBytes)
+    expect(own.gzipBytes).toBeLessThanOrEqual(OWN_CODE_BUDGET.gzipBytes)
+    // Nothing Node-only survived into the bundle.
+    expect(own.text).not.toMatch(/\brequire\(["'](node:|fs|path|os|crypto|child_process)/)
+  })
+
+  test('the internal entry builds for the browser too', async () => {
+    const internal = await build(join(SRC_DIR, 'internal', 'index.ts'))
+    console.log(`[bundle] src/internal/index.ts: ${internal.minifiedBytes} bytes minified, ${internal.gzipBytes} gzip`)
+    expect(internal.minifiedBytes).toBeLessThanOrEqual(BUNDLE_BUDGET.minifiedBytes)
+  })
+
+  test('the package exports only browser-safe entries', () => {
+    const pkg = JSON.parse(readFileSync(join(PACKAGE_DIR, 'package.json'), 'utf8')) as { exports: Record<string, string>; dependencies?: Record<string, string> }
+    expect(pkg.exports).toEqual({ '.': './src/index.ts', './internal': './src/internal/index.ts', './schemas/*': './src/schemas/*.ts' })
+    expect(Object.keys(pkg.dependencies ?? {})).toEqual(['zod'])
+  })
+})

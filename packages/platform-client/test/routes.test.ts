@@ -1,0 +1,193 @@
+/**
+ * The route rules (src/route-rules.ts) over the real `ROUTES`, and one crafted bad table per rule so each check is
+ * known to fire and to name the route.
+ */
+import { describe, expect, test } from 'bun:test'
+import { z } from 'zod'
+import { defineRoute, type AnyRouteDef, type RouteTable } from '../src/define.ts'
+import { formatRouteProblems, objectKeys, routeRuleProblems, structuralRouteProblems } from '../src/route-rules.ts'
+import { ROUTES } from '../src/routes.ts'
+import { Id } from '../src/schemas/common.ts'
+import { ROUTE_EXEMPTIONS } from './route-exemptions.ts'
+
+const ok = z.strictObject({ ok: z.boolean() })
+const orgParams = z.strictObject({ orgId: Id })
+
+function route(over: Partial<AnyRouteDef> & { id: string }): AnyRouteDef {
+  return defineRoute({ method: 'GET', path: `/api/v1/me/${over.id.replace(/\./g, '-')}`, response: ok, auth: 'session', scope: 'user', ...over } as AnyRouteDef)
+}
+
+function table(...routes: AnyRouteDef[]): RouteTable {
+  const out: Record<string, AnyRouteDef> = {}
+  for (const r of routes) {
+    let key = r.id
+    while (key in out) key = `${key}#`
+    out[key] = r
+  }
+  return out
+}
+
+/** The problems of a table as `routeId [rule]` strings. */
+function problems(t: RouteTable): string[] {
+  return routeRuleProblems(t, ROUTE_EXEMPTIONS).map((p) => `${p.routeId} [${p.rule}]`)
+}
+
+describe('ROUTES', () => {
+  test('every route follows the route rules', () => {
+    const found = routeRuleProblems(ROUTES, ROUTE_EXEMPTIONS)
+    if (found.length > 0) throw new Error(`route rule problems:\n${formatRouteProblems(found)}`)
+    expect(found).toEqual([])
+  })
+
+  test('every key is the route id, and the health routes are scope none', () => {
+    for (const [key, r] of Object.entries(ROUTES)) expect<string>(r.id).toBe(key)
+    expect(ROUTES['health.live'].scope).toBe('none')
+    expect(ROUTES['health.ready'].scope).toBe('none')
+  })
+
+  test('every exemption has a reason and names something that exists', () => {
+    for (const [id, reason] of Object.entries(ROUTE_EXEMPTIONS.orgIdField ?? {})) {
+      expect(reason.trim().length).toBeGreaterThan(0)
+      expect(Object.keys(ROUTES)).toContain(id)
+    }
+    for (const reason of Object.values(ROUTE_EXEMPTIONS.internalPaths ?? {})) expect(reason.trim().length).toBeGreaterThan(0)
+  })
+})
+
+describe('each rule fires and names the route', () => {
+  test('a well-formed table has no problems', () => {
+    const good = table(
+      route({ id: 'things.list', path: '/api/v1/orgs/:orgId/things', params: orgParams, scope: 'org' }),
+      route({ id: 'orgs.get', path: '/api/v1/orgs/:orgId', params: orgParams, scope: 'org' }),
+      route({ id: 'orgs.create', method: 'POST', path: '/api/v1/orgs', status: 201, idempotency: 'supported', body: z.strictObject({ name: z.string().max(40) }) }),
+      route({ id: 'runner.heartbeat', method: 'POST', path: '/internal/v1/runner/heartbeat', auth: 'runner', scope: 'none' }),
+      route({ id: 'ops.drain', method: 'POST', path: '/internal/v1/ops/drain', auth: 'operator', scope: 'none', status: 202, idempotency: { refuse: 'an operator action is never replayed' } }),
+      route({ id: 'oauth.metadata', path: '/.well-known/oauth-authorization-server', auth: 'public', scope: 'none' }),
+    )
+    expect(problems(good)).toEqual([])
+  })
+
+  test('two routes with the same id', () => {
+    const t = table(route({ id: 'things.get', path: '/api/v1/me/a' }), route({ id: 'things.get', path: '/api/v1/me/b' }))
+    const found = routeRuleProblems(t)
+    expect(found.some((p) => p.rule === 'duplicate' && p.routeId === 'things.get' && /already used/.test(p.message))).toBe(true)
+  })
+
+  test('two routes with the same method and path (parameter names do not matter)', () => {
+    const t = table(
+      route({ id: 'things.get', path: '/api/v1/orgs/:orgId/things/:thingId', params: z.strictObject({ orgId: Id, thingId: Id }), scope: 'org' }),
+      route({ id: 'things.read', path: '/api/v1/orgs/:orgId/things/:id', params: z.strictObject({ orgId: Id, id: Id }), scope: 'org' }),
+    )
+    expect(problems(t)).toEqual(['things.read [duplicate]'])
+    // Another method on the same path is fine.
+    const t2 = table(t['things.get']!, route({ id: 'things.delete', method: 'DELETE', path: '/api/v1/orgs/:orgId/things/:thingId', params: z.strictObject({ orgId: Id, thingId: Id }), scope: 'org', status: 204, response: z.undefined() }))
+    expect(problems(t2)).toEqual([])
+  })
+
+  test('an organisation route without :orgId in its path', () => {
+    expect(problems(table(route({ id: 'projects.list', path: '/api/v1/projects', scope: 'org' })))).toEqual(['projects.list [scope]'])
+    // The organisation parameter must be named :orgId.
+    const named = table(route({ id: 'projects.list', path: '/api/v1/orgs/:org/projects', params: z.strictObject({ org: Id }), scope: 'org' }))
+    expect(problems(named)).toContain('projects.list [scope]')
+  })
+
+  test('a route in the organisation tree that is not scope org', () => {
+    const t = table(route({ id: 'projects.list', path: '/api/v1/orgs/:orgId/projects', params: orgParams, scope: 'user' }))
+    expect(problems(t)).toEqual(['projects.list [scope]'])
+  })
+
+  test('a path under /v1/, and a public path outside /api/v1/', () => {
+    expect(problems(table(route({ id: 'me.get', path: '/v1/me' })))).toContain('me.get [path]')
+    expect(problems(table(route({ id: 'me.get', path: '/me' })))).toEqual(['me.get [path]'])
+    // A fixed public path must be scope none.
+    expect(problems(table(route({ id: 'health.live', path: '/healthz', auth: 'public', scope: 'user' })))).toEqual(['health.live [scope]'])
+  })
+
+  test('a runner route with a :workspaceId or :orgId parameter, or outside /internal/v1/runner/', () => {
+    const ws = table(route({ id: 'runner.events', method: 'POST', path: '/internal/v1/runner/workspaces/:workspaceId/events', params: z.strictObject({ workspaceId: Id }), auth: 'runner', scope: 'none' }))
+    const found = routeRuleProblems(ws)
+    expect(found.map((p) => `${p.routeId} [${p.rule}]`)).toEqual(['runner.events [runner]'])
+    expect(found[0]?.message).toContain('runner credential')
+    const org = table(route({ id: 'runner.events', method: 'POST', path: '/internal/v1/runner/orgs/:orgId/events', params: orgParams, auth: 'runner', scope: 'none' }))
+    expect(problems(org)).toEqual(['runner.events [runner]'])
+    expect(problems(table(route({ id: 'runner.events', method: 'POST', path: '/api/v1/runner/events', auth: 'runner', scope: 'none' })))).toEqual(['runner.events [runner]'])
+  })
+
+  test('an operator route outside /internal/v1/ops/', () => {
+    expect(problems(table(route({ id: 'ops.drain', method: 'POST', path: '/internal/v1/drain', auth: 'operator', scope: 'none' })))).toEqual(['ops.drain [operator]'])
+  })
+
+  test('another /internal/ path needs an exemption with a reason', () => {
+    expect(problems(table(route({ id: 'auth.jwks', path: '/internal/v1/keys', auth: 'public', scope: 'none' })))).toEqual(['auth.jwks [internal]'])
+    expect(problems(table(route({ id: 'auth.jwks', path: '/internal/v1/jwks.json', auth: 'public', scope: 'none' })))).toEqual([])
+    // /metrics is on the internal listener and not under /internal/; listing it lifts the /api/v1/ rule.
+    expect(problems(table(route({ id: 'metrics.scrape', path: '/metrics', auth: 'public', scope: 'none' })))).toEqual([])
+    expect(routeRuleProblems(table(route({ id: 'metrics.scrape', path: '/metrics', auth: 'public', scope: 'none' }))).map((p) => p.rule)).toEqual(['path'])
+  })
+
+  test('a POST answering 201 or 202 without an idempotency value', () => {
+    for (const status of [201, 202] as const) {
+      const found = routeRuleProblems(table(route({ id: 'orgs.create', method: 'POST', path: '/api/v1/orgs', status })))
+      expect(found.map((p) => `${p.routeId} [${p.rule}]`)).toEqual(['orgs.create [idempotency]'])
+      expect(found[0]?.message).toContain(String(status))
+    }
+    // A POST answering 200 or 204 (an action, not a create) needs none.
+    expect(problems(table(route({ id: 'orgs.leave', method: 'POST', path: '/api/v1/orgs/leave' })))).toEqual([])
+  })
+
+  test('idempotency values that make no sense', () => {
+    const bad = [
+      route({ id: 'things.list', path: '/api/v1/me/things', idempotency: 'supported' }),
+      route({ id: 'files.upload', method: 'POST', path: '/api/v1/me/files', status: 201, idempotency: 'supported', response: { kind: 'stream', contentTypes: ['application/zip'] } }),
+      route({ id: 'tokens.create', method: 'POST', path: '/api/v1/me/tokens', status: 201, idempotency: { refuse: ' ' } }),
+      route({ id: 'tokens.rotate', method: 'POST', path: '/api/v1/me/tokens/rotate', status: 201, idempotency: 'refuse' as never }),
+    ]
+    expect(problems(table(...bad))).toEqual(['things.list [idempotency]', 'files.upload [idempotency]', 'tokens.create [idempotency]', 'tokens.rotate [idempotency]'])
+    // PATCH may support it.
+    expect(problems(table(route({ id: 'things.update', method: 'PATCH', path: '/api/v1/me/things', idempotency: 'supported' })))).toEqual([])
+  })
+
+  test('a path parameter without a schema', () => {
+    expect(problems(table(route({ id: 'things.get', path: '/api/v1/orgs/:orgId/things/:thingId', params: orgParams, scope: 'org' })))).toEqual(['things.get [params]'])
+    expect(problems(table(route({ id: 'things.get', path: '/api/v1/orgs/:orgId/things', scope: 'org' })))).toEqual(['things.get [params]'])
+  })
+
+  test('ids look like <area>.<verb> and the table key is the id', () => {
+    expect(problems(table(route({ id: 'health' })))).toEqual(['health [id]'])
+    expect(problems(table(route({ id: 'Health.ready' })))).toEqual(['Health.ready [id]'])
+    expect(problems({ 'health.other': route({ id: 'health.ready' }) })).toEqual(['health.ready [id]'])
+    expect(problems(table(route({ id: 'orgs.members.list' })))).toEqual([])
+  })
+
+  test('a route that is not org and takes an orgId field, unless exempted', () => {
+    const body = z.strictObject({ orgId: Id })
+    const t = table(route({ id: 'me.currentOrg.set', method: 'PUT', path: '/api/v1/me/current-org', body }))
+    expect(problems(t)).toEqual(['me.currentOrg.set [org_id_field]'])
+    expect(routeRuleProblems(t, { orgIdField: { 'me.currentOrg.set': 'chooses the current organisation' } })).toEqual([])
+    expect(routeRuleProblems(t, { orgIdField: { 'me.currentOrg.set': '  ' } }).map((p) => p.rule)).toEqual(['org_id_field'])
+    // Found through optional, pipe and union wrappers, and in the query.
+    const wrapped = table(route({ id: 'me.search', path: '/api/v1/me/search', query: z.union([z.strictObject({ q: z.string().max(9) }), z.strictObject({ orgId: Id })]).optional() }))
+    expect(problems(wrapped)).toEqual(['me.search [org_id_field]'])
+  })
+
+  test('scope must be one of the three values', () => {
+    expect(structuralRouteProblems(route({ id: 'me.get', scope: 'team' as never })).map((p) => p.rule)).toEqual(['scope'])
+    expect(structuralRouteProblems(route({ id: 'me.get', scope: undefined as never })).map((p) => p.rule)).toEqual(['scope'])
+  })
+
+  test('objectKeys reads object schemas through wrappers and returns null otherwise', () => {
+    expect(objectKeys(z.strictObject({ a: z.string() }).optional().nullable())).toEqual(['a'])
+    expect(objectKeys(z.strictObject({ a: z.string() }).default({ a: 'x' }))).toEqual(['a'])
+    expect(objectKeys(z.strictObject({ a: z.string() }).transform((v) => v))).toEqual(['a'])
+    expect(objectKeys(z.string())).toBeNull()
+    expect(objectKeys(undefined)).toBeNull()
+  })
+
+  test('formatRouteProblems gives one line per problem', () => {
+    const t = table(route({ id: 'projects.list', path: '/api/v1/projects', scope: 'org' }), route({ id: 'orgs.create', method: 'POST', path: '/api/v1/orgs', status: 201 }))
+    const text = formatRouteProblems(routeRuleProblems(t))
+    expect(text.split('\n')).toHaveLength(2)
+    expect(text).toContain('projects.list [scope]')
+    expect(text).toContain('orgs.create [idempotency]')
+  })
+})

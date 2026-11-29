@@ -6,12 +6,13 @@ import type { PlatformConfig } from '../config.ts'
 import type { Logger } from '../observability/logger.ts'
 
 /**
- * Who is calling. Later issues add one variant each, with `kind` as the discriminator:
- * `{ kind: 'user'; userId; sessionId }` (PLT-03),
+ * Who is calling, with `kind` as the discriminator. `user` is a signed-in person (PLT-03 fills it from the session
+ * cookie). Later issues add one variant each:
  * `{ kind: 'api_token'; tokenId; orgId; tokenKind: 'personal' | 'service'; userId; scopes }` (PLT-14),
- * `{ kind: 'runner'; runnerInstanceId; orgId; workspaceId }` (PLT-15).
+ * `{ kind: 'runner'; runnerInstanceId; orgId; workspaceId }` (PLT-15). A new variant also needs a case in
+ * `principalKey` (middleware/idempotency.ts), which TypeScript enforces.
  */
-export type Principal = { kind: 'anonymous' } | { kind: 'operator'; name: string }
+export type Principal = { kind: 'anonymous' } | { kind: 'operator'; name: string } | { kind: 'user'; userId: string; sessionId: string }
 
 export type PrincipalKind = Principal['kind']
 

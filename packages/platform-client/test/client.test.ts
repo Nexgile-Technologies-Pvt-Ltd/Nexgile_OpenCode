@@ -1,0 +1,358 @@
+import { describe, expect, test } from 'bun:test'
+import { createIdempotencyKey, createPlatformClient, PlatformApiError, type PlatformClient } from '@nexgile/platform-client'
+import { apiError, json, mockFetch, ORG, THING, TEST_ROUTES, type MockAnswer, type RecordedCall } from './helpers.ts'
+
+const BASE = 'https://api.example.test'
+
+function client(answer: (call: RecordedCall, n: number) => MockAnswer | Promise<MockAnswer>, extra: Partial<Parameters<typeof createPlatformClient<typeof TEST_ROUTES>>[0]> = {}) {
+  const m = mockFetch(answer)
+  const c = createPlatformClient({ baseUrl: BASE, auth: { type: 'cookie' }, fetch: m.fetch, routes: TEST_ROUTES, retryDelaysMs: [1, 1], ...extra })
+  return { c, calls: m.calls }
+}
+
+async function failure(p: Promise<unknown>): Promise<PlatformApiError> {
+  try {
+    await p
+  } catch (err) {
+    if (err instanceof PlatformApiError) return err
+    throw err
+  }
+  throw new Error('expected the call to fail')
+}
+
+describe('the default route table', () => {
+  test("call('health.ready', {}) resolves with the typed body", async () => {
+    const m = mockFetch(() => json({ status: 'ready', checks: { database: 'ok' } }))
+    const c: PlatformClient = createPlatformClient({ baseUrl: 'http://localhost:8080/', auth: { type: 'cookie' }, fetch: m.fetch })
+    const ready = await c.call('health.ready', {})
+    // The type is the route's response: status is 'ready' | 'not_ready'.
+    const status: 'ready' | 'not_ready' = ready.status
+    expect(status).toBe('ready')
+    expect(m.calls[0]?.url).toBe('http://localhost:8080/readyz')
+    expect(m.calls[0]?.method).toBe('GET')
+  })
+})
+
+describe('building the request', () => {
+  test('path parameters are percent-encoded and the query is serialised (arrays repeat the key)', async () => {
+    const { c, calls } = client(() => json({ items: [], nextCursor: null }))
+    await c.call('things.list', { params: { orgId: ORG }, query: { limit: 10, q: 'a b&c', tag: ['x', 'y'] } })
+    expect(calls[0]?.url).toBe(`${BASE}/api/v1/orgs/${ORG}/things?limit=10&q=a+b%26c&tag=x&tag=y`)
+    const { c: c2, calls: calls2 } = client(() => json(THING))
+    await c2.call('things.get', { params: { orgId: ORG, thingId: 'a b%c' } })
+    expect(calls2[0]?.url).toBe(`${BASE}/api/v1/orgs/${ORG}/things/a%20b%25c`)
+  })
+
+  test('a query whose fields are all optional may be left out; a bad query field is refused before fetch', async () => {
+    const { c, calls } = client(() => json({ items: [], nextCursor: null }))
+    await c.call('things.list', { params: { orgId: ORG } })
+    expect(calls[0]?.url).toBe(`${BASE}/api/v1/orgs/${ORG}/things`)
+    const e = await failure(c.call('things.list', { params: { orgId: ORG }, query: { limit: 500 } }))
+    expect(e.code).toBe('validation_failed')
+    expect(e.details).toEqual([expect.objectContaining({ path: 'query.limit' })])
+    expect(calls).toHaveLength(1)
+  })
+
+  test('a base URL with a path prefix keeps it', async () => {
+    const m = mockFetch(() => json({ status: 'ok', version: 'dev' }))
+    const c = createPlatformClient({ baseUrl: 'https://example.test/platform/', auth: { type: 'cookie' }, fetch: m.fetch })
+    await c.call('health.live', {})
+    expect(m.calls[0]?.url).toBe('https://example.test/platform/healthz')
+  })
+
+  test('a body that breaks its schema throws before fetch is called', async () => {
+    const { c, calls } = client(() => json(THING, 201))
+    const e = await failure(c.call('things.create', { params: { orgId: ORG }, body: { name: '' } }))
+    expect(e.code).toBe('validation_failed')
+    expect(e.status).toBe(0)
+    expect(e.details).toEqual([expect.objectContaining({ path: 'body.name' })])
+    const extra = await failure(c.call('things.create', { params: { orgId: ORG }, body: { name: 'x', admin: true } as never }))
+    expect(extra.code).toBe('validation_failed')
+    expect(calls).toHaveLength(0)
+  })
+
+  test('path parameters that fail their schema, or would change the path, are refused before any request', async () => {
+    const { c, calls } = client(() => json(THING))
+    for (const orgId of ['a/b', 'x?y', '../..', '']) {
+      expect((await failure(c.call('things.get', { params: { orgId, thingId: 't' } }))).code).toBe('validation_failed')
+    }
+    for (const thingId of ['.', '..']) {
+      const e = await failure(c.call('things.get', { params: { orgId: ORG, thingId } }))
+      expect(e.message).toContain(`cannot be "${thingId}"`)
+    }
+    expect((await failure(c.call('things.get', { params: { orgId: ORG } } as never))).code).toBe('validation_failed')
+    expect((await failure(c.call('health.live' as never, { body: {} } as never))).code).toBe('not_found')
+    expect((await failure(c.call('me.get', { query: { a: 1 } } as never))).message).toContain('takes no query')
+    expect((await failure(c.call('me.get', { other: 1 } as never))).message).toContain('unknown input field')
+    expect(calls).toHaveLength(0)
+  })
+
+  test('the body is sent as JSON with Content-Type; GET sends none', async () => {
+    const { c, calls } = client((call) => (call.method === 'POST' ? json(THING, 201) : json(THING)))
+    await c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } })
+    expect(calls[0]?.body).toBe('{"name":"one"}')
+    expect(calls[0]?.headers.get('content-type')).toBe('application/json')
+    expect(calls[0]?.headers.get('accept')).toBe('application/json')
+    await c.call('things.get', { params: { orgId: ORG, thingId: 't' } })
+    expect(calls[1]?.body).toBeUndefined()
+    expect(calls[1]?.headers.get('content-type')).toBeNull()
+  })
+
+  test('X-Nexgile-Client is sent; bad options are refused when the client is created', async () => {
+    const m = mockFetch(() => json(THING))
+    const c = createPlatformClient({ baseUrl: BASE, auth: { type: 'cookie' }, fetch: m.fetch, routes: TEST_ROUTES, clientName: 'web/1.4.0' })
+    await c.call('things.get', { params: { orgId: ORG, thingId: 't' } })
+    expect(m.calls[0]?.headers.get('x-nexgile-client')).toBe('web/1.4.0')
+    for (const baseUrl of ['ftp://x.test', 'https://u:p@x.test', 'https://x.test/?a=1', 'not a url']) {
+      expect(() => createPlatformClient({ baseUrl, auth: { type: 'cookie' } })).toThrow(TypeError)
+    }
+    expect(() => createPlatformClient({ baseUrl: BASE, auth: { type: 'cookie' }, clientName: 'a\nb' })).toThrow(TypeError)
+    expect(() => createPlatformClient({ baseUrl: BASE, auth: { type: 'cookie' }, timeoutMs: 0 })).toThrow(TypeError)
+  })
+
+  test('routes that are not one JSON body are not served by call()', async () => {
+    const { c, calls } = client(() => json({}))
+    const e = await failure(c.call('files.download' as never, {} as never))
+    expect(e.code).toBe('bad_request')
+    expect(calls).toHaveLength(0)
+  })
+})
+
+describe('authentication modes', () => {
+  test('cookie mode: credentials include, X-CSRF-Token on unsafe methods only, never Authorization', async () => {
+    const { c, calls } = client((call) => (call.method === 'POST' ? json(THING, 201) : json(THING)))
+    c.setCsrfToken('csrf-1')
+    await c.call('things.get', { params: { orgId: ORG, thingId: 't' } })
+    await c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } })
+    expect(calls.map((x) => x.credentials)).toEqual(['include', 'include'])
+    expect(calls[0]?.headers.get('x-csrf-token')).toBeNull()
+    expect(calls[1]?.headers.get('x-csrf-token')).toBe('csrf-1')
+    expect(calls.some((x) => x.headers.has('authorization'))).toBe(false)
+    expect(() => c.setCsrfToken('')).toThrow(TypeError)
+  })
+
+  test('token mode: Authorization Bearer, credentials omit, no CSRF header; a token function is asked on every attempt', async () => {
+    let n = 0
+    const { c, calls } = client((_, i) => (i === 0 ? json({}, 503) : json(THING)), { auth: { type: 'token', token: async () => `tok-${++n}` } })
+    c.setCsrfToken('csrf-1')
+    await c.call('things.get', { params: { orgId: ORG, thingId: 't' } })
+    expect(calls.map((x) => x.headers.get('authorization'))).toEqual(['Bearer tok-1', 'Bearer tok-2'])
+    expect(calls.every((x) => x.credentials === 'omit' && !x.headers.has('x-csrf-token'))).toBe(true)
+    const empty = client(() => json(THING), { auth: { type: 'token', token: '' } })
+    expect((await failure(empty.c.call('things.get', { params: { orgId: ORG, thingId: 't' } }))).code).toBe('unauthenticated')
+    expect(empty.calls).toHaveLength(0)
+  })
+
+  test('403 csrf_invalid once: the client refreshes the token through me.get and the retry succeeds', async () => {
+    const { c, calls } = client((call) => {
+      if (call.url.endsWith('/api/v1/me')) return json({ csrfToken: 'fresh' })
+      return call.headers.get('x-csrf-token') === 'fresh' ? json(THING, 201) : apiError('csrf_invalid', 403)
+    })
+    c.setCsrfToken('stale')
+    const made = await c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } })
+    expect(made).toEqual(THING)
+    expect(calls.map((x) => `${x.method} ${new URL(x.url).pathname} ${x.headers.get('x-csrf-token')}`)).toEqual([
+      `POST /api/v1/orgs/${ORG}/things stale`,
+      'GET /api/v1/me null',
+      `POST /api/v1/orgs/${ORG}/things fresh`,
+    ])
+    // The new token is kept for the next call.
+    await c.call('things.create', { params: { orgId: ORG }, body: { name: 'two' } })
+    expect(calls[3]?.headers.get('x-csrf-token')).toBe('fresh')
+  })
+
+  test('a second 403 csrf_invalid is thrown as csrf_invalid (one refresh per call)', async () => {
+    const { c, calls } = client((call) => (call.url.endsWith('/api/v1/me') ? json({ csrfToken: 'fresh' }) : apiError('csrf_invalid', 403)))
+    const e = await failure(c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } }))
+    expect(e.code).toBe('csrf_invalid')
+    expect(e.status).toBe(403)
+    expect(calls).toHaveLength(3)
+  })
+
+  test('a failed refresh throws the original csrf_invalid; token mode never refreshes', async () => {
+    const { c, calls } = client((call) => (call.url.endsWith('/api/v1/me') ? json({}, 500) : apiError('csrf_invalid', 403)))
+    expect((await failure(c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } }))).code).toBe('csrf_invalid')
+    expect(calls).toHaveLength(2)
+    const t = client(() => apiError('csrf_invalid', 403), { auth: { type: 'token', token: 'x' } })
+    expect((await failure(t.c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } }))).code).toBe('csrf_invalid')
+    expect(t.calls).toHaveLength(1)
+  })
+
+  test('401 calls onUnauthorized and throws unauthenticated', async () => {
+    let called = 0
+    const { c } = client(() => apiError('unauthenticated', 401), { onUnauthorized: () => called++ })
+    const e = await failure(c.call('things.get', { params: { orgId: ORG, thingId: 't' } }))
+    expect(e.code).toBe('unauthenticated')
+    expect(called).toBe(1)
+  })
+})
+
+describe('retries', () => {
+  test('a GET that gets 503 twice and then 200 resolves', async () => {
+    const { c, calls } = client((_, n) => (n < 2 ? json({}, 503) : json(THING)))
+    expect(await c.call('things.get', { params: { orgId: ORG, thingId: 't' } })).toEqual(THING)
+    expect(calls).toHaveLength(3)
+  })
+
+  test('a GET is retried at most twice (502, 504 and network errors too), then throws', async () => {
+    const { c, calls } = client((_, n) => [json({}, 502), 'network' as const, json({}, 504)][n] ?? json(THING))
+    const e = await failure(c.call('things.get', { params: { orgId: ORG, thingId: 't' } }))
+    expect(e.status).toBe(504)
+    expect(e.code).toBe('internal')
+    expect(calls).toHaveLength(3)
+    const n = client(() => 'network')
+    expect((await failure(n.c.call('things.get', { params: { orgId: ORG, thingId: 't' } }))).code).toBe('network')
+    expect(n.calls).toHaveLength(3)
+  })
+
+  test('other statuses are not retried', async () => {
+    for (const status of [400, 404, 409, 429, 500]) {
+      const { c, calls } = client(() => apiError(status === 500 ? 'internal' : 'conflict', status))
+      await failure(c.call('things.get', { params: { orgId: ORG, thingId: 't' } }))
+      expect(calls).toHaveLength(1)
+    }
+  })
+
+  test('a POST that gets 503 without an idempotency key is not retried', async () => {
+    const { c, calls } = client(() => json({}, 503))
+    const e = await failure(c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } }))
+    expect(e.code).toBe('unavailable')
+    expect(calls).toHaveLength(1)
+  })
+
+  test('with an idempotency key a POST is retried with the same Idempotency-Key, also through 409 idempotency_in_progress', async () => {
+    const key = createIdempotencyKey()
+    const answers = [json({}, 503), apiError('conflict', 409, { details: { reason: 'idempotency_in_progress' }, headers: { 'Retry-After': '0' } }), json(THING, 201)]
+    const { c, calls } = client((_, n) => answers[n] as Response)
+    expect(await c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } }, { idempotencyKey: key })).toEqual(THING)
+    expect(calls.map((x) => x.headers.get('idempotency-key'))).toEqual([key, key, key])
+    const reused = client(() => apiError('conflict', 409, { details: { reason: 'idempotency_key_reused' } }))
+    const e = await failure(reused.c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } }, { idempotencyKey: key }))
+    expect([e.code, e.reason]).toEqual(['conflict', 'idempotency_key_reused'])
+    expect(reused.calls).toHaveLength(1)
+  })
+
+  test('an idempotency key is refused before any request on a route without idempotency support, and when malformed', async () => {
+    const { c, calls } = client(() => json(THING, 201))
+    expect((await failure(c.call('tokens.create', { body: { name: 'x' } }, { idempotencyKey: 'k1' }))).message).toContain('does not accept an idempotency key')
+    for (const key of ['', 'a b', 'x'.repeat(256), 'é']) {
+      expect((await failure(c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } }, { idempotencyKey: key }))).code).toBe('validation_failed')
+    }
+    expect(calls).toHaveLength(0)
+    expect(createIdempotencyKey()).toMatch(/^[0-9a-f-]{36}$/)
+  })
+
+  test('the default waits are about 200 ms and then 1 s', async () => {
+    const times: number[] = []
+    const m = mockFetch((_, n) => {
+      times.push(performance.now())
+      return n < 2 ? json({}, 503) : json(THING)
+    })
+    const c = createPlatformClient({ baseUrl: BASE, auth: { type: 'cookie' }, fetch: m.fetch, routes: TEST_ROUTES })
+    await c.call('things.get', { params: { orgId: ORG, thingId: 't' } })
+    const first = (times[1] as number) - (times[0] as number)
+    const second = (times[2] as number) - (times[1] as number)
+    expect(first).toBeGreaterThanOrEqual(140)
+    expect(first).toBeLessThan(300)
+    expect(second).toBeGreaterThanOrEqual(740)
+    expect(second).toBeLessThan(1300)
+  })
+})
+
+describe('timeouts and aborts', () => {
+  test('timeoutMs 50 and a server that never answers: timeout, and a POST without a key is sent once', async () => {
+    const { c, calls } = client(() => 'hang', { timeoutMs: 50 })
+    const started = performance.now()
+    const e = await failure(c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } }))
+    expect(e.code).toBe('timeout')
+    expect(e.status).toBe(0)
+    expect(performance.now() - started).toBeLessThan(1000)
+    expect(calls).toHaveLength(1)
+    const g = client(() => 'hang', { timeoutMs: 50 })
+    expect((await failure(g.c.call('things.get', { params: { orgId: ORG, thingId: 't' } }))).code).toBe('timeout')
+    expect(g.calls).toHaveLength(1)
+  })
+
+  test("a caller's signal aborts with its reason and is not retried", async () => {
+    const { c, calls } = client(() => 'hang')
+    const ac = new AbortController()
+    const p = c.call('things.get', { params: { orgId: ORG, thingId: 't' } }, { signal: ac.signal })
+    setTimeout(() => ac.abort(new DOMException('left the page', 'AbortError')), 20)
+    await expect(p).rejects.toMatchObject({ name: 'AbortError', message: 'left the page' })
+    expect(calls).toHaveLength(1)
+    const pre = new AbortController()
+    pre.abort()
+    await expect(c.call('things.get', { params: { orgId: ORG, thingId: 't' } }, { signal: pre.signal })).rejects.toMatchObject({ name: 'AbortError' })
+    expect(calls).toHaveLength(1)
+    // An abort during the wait between retries ends the call too.
+    const w = client(() => json({}, 503), { retryDelaysMs: [5000, 5000] })
+    const ac2 = new AbortController()
+    const p2 = w.c.call('things.get', { params: { orgId: ORG, thingId: 't' } }, { signal: ac2.signal })
+    setTimeout(() => ac2.abort(), 20)
+    await expect(p2).rejects.toMatchObject({ name: 'AbortError' })
+    expect(w.calls).toHaveLength(1)
+  })
+})
+
+describe('responses', () => {
+  test('a response missing a required field throws invalid_response naming the route', async () => {
+    const { c } = client(() => json({ id: THING.id }))
+    const e = await failure(c.call('things.get', { params: { orgId: ORG, thingId: 't' } }))
+    expect(e.code).toBe('invalid_response')
+    expect(e.status).toBe(200)
+    expect(e.message).toContain('things.get')
+    expect(e.message).toContain('name')
+    const text = client(() => new Response('<html>', { status: 200 }))
+    expect((await failure(text.c.call('things.get', { params: { orgId: ORG, thingId: 't' } }))).code).toBe('invalid_response')
+    const off = client(() => json({ id: THING.id }), { validateResponses: false })
+    expect(await off.c.call('things.get', { params: { orgId: ORG, thingId: 't' } })).toEqual({ id: THING.id } as never)
+  })
+
+  test('204 resolves with undefined', async () => {
+    const { c } = client(() => new Response(null, { status: 204 }))
+    expect(await c.call('things.delete', { params: { orgId: ORG, thingId: 't' } })).toBeUndefined()
+  })
+
+  test('error bodies give code, requestId, details and retryAfterSeconds; other bodies get the code of their status', async () => {
+    const limited = client(() => apiError('rate_limited', 429, { headers: { 'Retry-After': '17' }, details: { limit: 10 } }))
+    const e = await failure(limited.c.call('things.get', { params: { orgId: ORG, thingId: 't' } }))
+    expect(e).toMatchObject({ status: 429, code: 'rate_limited', requestId: 'req-1', details: { limit: 10 }, retryAfterSeconds: 17, routeId: 'things.get' })
+    const cases: Array<[Response, string]> = [
+      [json({ status: 'not_ready', checks: { database: 'failed' } }, 503), 'unavailable'],
+      [new Response('<html>bad gateway</html>', { status: 500 }), 'internal'],
+      [new Response('teapot', { status: 418 }), 'bad_request'],
+      [json({ error: { code: 'something_new', message: 'x', requestId: 'r' } }, 404), 'not_found'],
+      [new Response('', { status: 403, headers: { 'X-Request-Id': 'from-header' } }), 'forbidden'],
+    ]
+    for (const [res, code] of cases) {
+      const x = client(() => res.clone())
+      const err = await failure(x.c.call('me.get', {}))
+      expect(err.code).toBe(code as never)
+      expect(err.status).toBe(res.status)
+    }
+    const fromHeader = client(() => new Response('', { status: 403, headers: { 'X-Request-Id': 'from-header' } }))
+    expect((await failure(fromHeader.c.call('me.get', {}))).requestId).toBe('from-header')
+  })
+
+  test('the error message never carries the request body', async () => {
+    const { c } = client(() => apiError('conflict', 409))
+    const e = await failure(c.call('things.create', { params: { orgId: ORG }, body: { name: 'secret-name' } }))
+    expect(`${e.message} ${JSON.stringify(e)}`).not.toContain('secret-name')
+  })
+})
+
+describe('performance', () => {
+  test('client overhead per call is under 1 ms (10,000 calls against a mock fetch)', async () => {
+    const body = JSON.stringify(THING)
+    const fetch = (async () => new Response(body, { status: 200, headers: { 'Content-Type': 'application/json' } })) as unknown as typeof globalThis.fetch
+    const c = createPlatformClient({ baseUrl: BASE, auth: { type: 'token', token: 't' }, fetch, routes: TEST_ROUTES })
+    const input = { params: { orgId: ORG, thingId: 't' } }
+    for (let i = 0; i < 200; i++) await c.call('things.get', input)
+    const n = 10_000
+    const started = performance.now()
+    for (let i = 0; i < n; i++) await c.call('things.get', input)
+    const mean = (performance.now() - started) / n
+    console.log(`[client] mean ${mean.toFixed(4)} ms per call over ${n} calls (mock fetch, including Response creation)`)
+    expect(mean).toBeLessThan(1)
+  })
+})

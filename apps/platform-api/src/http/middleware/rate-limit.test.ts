@@ -5,7 +5,7 @@ import { buildTestApp } from '../../../test/helpers/test-app.ts'
 import { publicHandler } from '../../../test/helpers/routes.ts'
 import { MemoryRateLimitStore, rateLimitSubject } from './rate-limit.ts'
 
-const limited = defineRoute({ id: 'things.limited', method: 'GET', path: '/api/v1/limited', response: z.strictObject({ ok: z.boolean() }), auth: 'public' })
+const limited = defineRoute({ id: 'things.limited', method: 'GET', path: '/api/v1/limited', response: z.strictObject({ ok: z.boolean() }), auth: 'public', scope: 'none' })
 
 function app(options: { trustProxyHops?: number; rules?: unknown } = {}) {
   return buildTestApp({

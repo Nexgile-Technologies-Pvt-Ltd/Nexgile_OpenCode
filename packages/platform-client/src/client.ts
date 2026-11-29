@@ -1,0 +1,394 @@
+/**
+ * createPlatformClient: the typed fetch client of apps/platform-api. Browser-safe (fetch, URL, AbortController and
+ * zod only), so apps/web bundles it; the desktop app and scripts use the same client.
+ *
+ * - Inputs are checked against the route's schemas before anything is sent: a bad body, query or path parameter
+ *   throws `validation_failed` and `fetch` is never called. Path parameters are percent-encoded; `.` and `..` are
+ *   refused so a parameter can never change the path.
+ * - Cookie mode (`{ type: 'cookie' }`, the web app): `credentials: 'include'`, `X-CSRF-Token` on unsafe methods, and
+ *   on 403 `csrf_invalid` one refresh of the token through `me.get` (`GET /api/v1/me`, PLT-03's `csrfToken` field)
+ *   and one retry. Token mode (`{ type: 'token' }`): `Authorization: Bearer …` and `credentials: 'omit'`, so no
+ *   cookie is ever sent with a token, and no token is ever sent in cookie mode.
+ * - Every attempt has a timeout (`timeoutMs`, 15 s by default) and throws `timeout`; a caller's `signal` aborts the
+ *   call with the signal's reason.
+ * - `GET` is retried at most twice on network errors and 502, 503 and 504 (about 200 ms, then 1 s, with jitter).
+ *   `POST`, `PUT`, `PATCH` and `DELETE` are retried only with an `idempotencyKey`, sent as `Idempotency-Key` on every
+ *   attempt (a 409 `idempotency_in_progress` is then waited out too). Timeouts are not retried.
+ * - 401 calls `onUnauthorized` (the web app goes to sign-in) and throws `unauthenticated`.
+ * - Responses are checked against the route's schema (`validateResponses`, on by default): a mismatch throws
+ *   `invalid_response` naming the route.
+ * - The client never logs and never puts request bodies in errors.
+ */
+import type { z } from 'zod'
+import { isNonJsonResponse, pathParamNames, UNSAFE_METHODS, type AnyRouteDef, type RouteTable } from './define.ts'
+import { ApiErrorBodySchema, codeForStatus, isErrorCode, PlatformApiError, type ValidationIssue } from './errors.ts'
+import { ROUTES, type Routes } from './routes.ts'
+
+/** `Idempotency-Key`: 1 to 255 visible ASCII characters. */
+export const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7e]{1,255}$/
+
+/** Where cookie mode refreshes its CSRF token (PLT-03: `GET /api/v1/me` answers `{ …, csrfToken }`). */
+export const CSRF_TOKEN_SOURCE = { routeId: 'me.get', method: 'GET', path: '/api/v1/me', field: 'csrfToken' } as const
+
+export const DEFAULT_TIMEOUT_MS = 15_000
+export const DEFAULT_RETRY_DELAYS_MS: readonly number[] = [200, 1000]
+const RETRY_STATUSES = new Set([502, 503, 504])
+/** Longest wait honoured from a `Retry-After` while waiting out `idempotency_in_progress`. */
+const MAX_IN_PROGRESS_WAIT_MS = 5000
+
+/** A part may be left out when its schema accepts `undefined`, and a query also when every field is optional. */
+type InputPart<R, K extends 'params' | 'query' | 'body'> = R extends { [P in K]: infer S extends z.ZodType }
+  ? undefined extends z.input<S>
+    ? { [P in K]?: z.input<S> }
+    : K extends 'query'
+      ? {} extends z.input<S>
+        ? { [P in K]?: z.input<S> }
+        : { [P in K]: z.input<S> }
+      : { [P in K]: z.input<S> }
+  : { [P in K]?: undefined }
+
+/** What `call` takes for a route: `params`, `query` and `body` as the route's schemas accept them. */
+export type RouteInput<R> = InputPart<R, 'params'> & InputPart<R, 'query'> & InputPart<R, 'body'>
+
+/** What `call` resolves with: the parsed JSON response (undefined for 204 routes). */
+export type RouteOutput<R> = R extends { status: 204 } ? undefined : R extends { response: infer S extends z.ZodType } ? z.output<S> : never
+
+/** The ids of a table's routes that answer one JSON body (the routes `call` serves). */
+export type JsonRouteId<T extends RouteTable> = {
+  [K in keyof T]: T[K] extends { response: z.ZodType } ? K : never
+}[keyof T] &
+  string
+
+export type ClientAuth = { type: 'cookie' } | { type: 'token'; token: string | (() => Promise<string>) }
+
+export interface PlatformClientOptions<T extends RouteTable = Routes> {
+  /** Origin (and optional path prefix) of platform-api; `''` for the same origin in the web app. */
+  baseUrl: string
+  auth: ClientAuth
+  fetch?: typeof fetch
+  /** Per attempt; default 15000. */
+  timeoutMs?: number
+  /** Check every response against its route schema (default true). */
+  validateResponses?: boolean
+  /** Called on every 401 (the web app goes to sign-in). */
+  onUnauthorized?: () => void
+  /** Sent as `X-Nexgile-Client` (printable ASCII, at most 64 characters), for example `web/1.4.0`. */
+  clientName?: string
+  /** The route table (default `ROUTES`); tests pass their own. */
+  routes?: T
+  /** Waits before the retries (default 200 ms and 1000 ms, each with ±25% jitter). */
+  retryDelaysMs?: readonly number[]
+}
+
+export interface CallOptions {
+  signal?: AbortSignal
+  /** For routes with `idempotency: 'supported'`: sent as `Idempotency-Key`, and makes the call safe to retry. */
+  idempotencyKey?: string
+}
+
+export interface PlatformClient<T extends RouteTable = Routes> {
+  call<R extends JsonRouteId<T>>(id: R, input: RouteInput<T[R]>, opts?: CallOptions): Promise<RouteOutput<T[R]>>
+  /** The CSRF token of cookie mode (from `me.get`); null forgets it. */
+  setCsrfToken(token: string | null): void
+  readonly routes: T
+}
+
+/** A fresh key for `idempotencyKey` (a random UUID). Keep it for every retry of the same request. */
+export function createIdempotencyKey(): string {
+  return globalThis.crypto.randomUUID()
+}
+
+function issues(location: string, error: z.ZodError): ValidationIssue[] {
+  return error.issues.slice(0, 50).map((i) => ({ path: [location, ...i.path.map((p) => String(p))].join('.'), message: i.message }))
+}
+
+function refuse(routeId: string, message: string, details?: unknown): PlatformApiError {
+  return new PlatformApiError({ status: 0, code: 'validation_failed', message: `${routeId}: ${message}`, details, routeId })
+}
+
+function checkPart(route: AnyRouteDef, part: 'params' | 'query' | 'body', value: unknown): void {
+  const schema = route[part] as z.ZodType | undefined
+  if (!schema) {
+    if (value !== undefined) throw refuse(route.id, `the route takes no ${part}`)
+    return
+  }
+  // A left-out query is checked as an empty one (its fields are then all optional).
+  const result = schema.safeParse(part === 'query' && value === undefined && !schema.safeParse(undefined).success ? {} : value)
+  if (!result.success) throw refuse(route.id, `the ${part} does not match the route schema`, issues(part, result.error))
+}
+
+function buildPath(route: AnyRouteDef, params: unknown): string {
+  const names = pathParamNames(route.path)
+  if (names.length === 0) return route.path
+  const values = (params ?? {}) as Record<string, unknown>
+  const segments = route.path.split('/').map((segment) => {
+    if (!segment.startsWith(':')) return segment
+    const value = values[segment.slice(1)]
+    if (typeof value !== 'string' && typeof value !== 'number') throw refuse(route.id, `path parameter "${segment.slice(1)}" is missing`)
+    const text = String(value)
+    if (text === '' || text === '.' || text === '..') throw refuse(route.id, `path parameter "${segment.slice(1)}" cannot be "${text}"`)
+    return encodeURIComponent(text)
+  })
+  return segments.join('/')
+}
+
+function queryString(routeId: string, query: unknown): string {
+  if (query === undefined || query === null) return ''
+  const out = new URLSearchParams()
+  for (const [key, value] of Object.entries(query as Record<string, unknown>)) {
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (item === undefined || item === null) continue
+      if (item instanceof Date) out.append(key, item.toISOString())
+      else if (typeof item === 'string' || typeof item === 'number' || typeof item === 'boolean' || typeof item === 'bigint') out.append(key, String(item))
+      else throw refuse(routeId, `query field "${key}" must be a string, number, boolean or date`)
+    }
+  }
+  const text = out.toString()
+  return text ? `?${text}` : ''
+}
+
+function retryAfterSeconds(header: string | null, now: number): number | undefined {
+  if (!header) return undefined
+  if (/^\d{1,9}$/.test(header.trim())) return Number(header.trim())
+  const at = Date.parse(header)
+  return Number.isNaN(at) ? undefined : Math.max(0, Math.ceil((at - now) / 1000))
+}
+
+function abortReason(signal: AbortSignal): unknown {
+  return signal.reason ?? new DOMException('The operation was aborted.', 'AbortError')
+}
+
+function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
+  if (ms <= 0) return signal?.aborted ? Promise.reject(abortReason(signal)) : Promise.resolve()
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(abortReason(signal as AbortSignal))
+    }
+    if (signal?.aborted) onAbort()
+    else signal?.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+function jitter(ms: number): number {
+  return Math.round(ms * (0.75 + Math.random() * 0.5))
+}
+
+/** The response of one attempt: either the parsed outcome or a failure that may be retried. */
+type Attempt = { kind: 'response'; res: Response; text: string } | { kind: 'network'; error: unknown } | { kind: 'timeout' }
+
+export function createPlatformClient<T extends RouteTable = Routes>(options: PlatformClientOptions<T>): PlatformClient<T> {
+  const routes = (options.routes ?? ROUTES) as unknown as T
+  const doFetch: (url: string, init: RequestInit) => Promise<Response> = options.fetch ?? ((url, init) => globalThis.fetch(url, init))
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  const validateResponses = options.validateResponses ?? true
+  const delays = options.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS
+  const base = options.baseUrl.replace(/\/+$/, '')
+  if (base !== '') {
+    let url: URL
+    try {
+      url = new URL(base)
+    } catch {
+      throw new TypeError('createPlatformClient: baseUrl must be an http(s) URL or empty')
+    }
+    if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.username || url.password || url.search || url.hash) {
+      throw new TypeError('createPlatformClient: baseUrl must be an http(s) URL without credentials, query or fragment')
+    }
+  }
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new TypeError('createPlatformClient: timeoutMs must be a positive number')
+  if (options.clientName !== undefined && !/^[\x20-\x7e]{1,64}$/.test(options.clientName)) {
+    throw new TypeError('createPlatformClient: clientName must be 1 to 64 printable ASCII characters')
+  }
+  let csrfToken: string | null = null
+
+  async function headersFor(route: AnyRouteDef, hasBody: boolean, idempotencyKey: string | undefined): Promise<Headers> {
+    const headers = new Headers({ Accept: 'application/json' })
+    if (hasBody) headers.set('Content-Type', 'application/json')
+    if (options.clientName) headers.set('X-Nexgile-Client', options.clientName)
+    if (idempotencyKey !== undefined) headers.set('Idempotency-Key', idempotencyKey)
+    if (options.auth.type === 'token') {
+      const token = typeof options.auth.token === 'function' ? await options.auth.token() : options.auth.token
+      if (!token || /[\s]/.test(token)) throw new PlatformApiError({ status: 0, code: 'unauthenticated', message: `${route.id}: no API token`, routeId: route.id })
+      headers.set('Authorization', `Bearer ${token}`)
+    } else if (csrfToken && UNSAFE_METHODS.includes(route.method)) {
+      headers.set('X-CSRF-Token', csrfToken)
+    }
+    return headers
+  }
+
+  /** One request with its own timeout. Never throws for HTTP statuses. */
+  async function attempt(url: string, init: RequestInit, signal: AbortSignal | undefined): Promise<Attempt> {
+    const controller = new AbortController()
+    let timedOut = false
+    const timer = setTimeout(() => {
+      timedOut = true
+      controller.abort(new DOMException('The request timed out.', 'TimeoutError'))
+    }, timeoutMs)
+    const onAbort = () => controller.abort(abortReason(signal as AbortSignal))
+    if (signal?.aborted) onAbort()
+    else signal?.addEventListener('abort', onAbort, { once: true })
+    try {
+      const res = await doFetch(url, { ...init, signal: controller.signal })
+      const text = res.status === 204 || res.status === 205 ? '' : await res.text()
+      return { kind: 'response', res, text }
+    } catch (error) {
+      if (signal?.aborted) throw abortReason(signal)
+      if (timedOut) return { kind: 'timeout' }
+      return { kind: 'network', error }
+    } finally {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+    }
+  }
+
+  function errorFrom(route: AnyRouteDef, res: Response, text: string): PlatformApiError {
+    let body: unknown
+    try {
+      body = text ? JSON.parse(text) : undefined
+    } catch {
+      body = undefined
+    }
+    const parsed = ApiErrorBodySchema.safeParse(body)
+    const retryAfter = retryAfterSeconds(res.headers.get('retry-after'), Date.now())
+    const headerRequestId = res.headers.get('x-request-id') ?? undefined
+    if (parsed.success) {
+      const e = parsed.data.error
+      return new PlatformApiError({
+        status: res.status,
+        code: isErrorCode(e.code) ? e.code : codeForStatus(res.status),
+        message: `${route.id}: ${e.message}`,
+        requestId: e.requestId || headerRequestId,
+        details: e.details,
+        retryAfterSeconds: retryAfter,
+        routeId: route.id,
+      })
+    }
+    return new PlatformApiError({
+      status: res.status,
+      code: codeForStatus(res.status),
+      message: `${route.id}: HTTP ${res.status}`,
+      requestId: headerRequestId,
+      retryAfterSeconds: retryAfter,
+      routeId: route.id,
+    })
+  }
+
+  function success(route: AnyRouteDef, res: Response, text: string): unknown {
+    if (res.status === 204 || route.status === 204) return undefined
+    let json: unknown
+    try {
+      json = JSON.parse(text)
+    } catch {
+      throw new PlatformApiError({ status: res.status, code: 'invalid_response', message: `${route.id}: the response is not JSON`, routeId: route.id })
+    }
+    if (!validateResponses) return json
+    const result = (route.response as z.ZodType).safeParse(json)
+    if (!result.success) {
+      const where = result.error.issues
+        .slice(0, 5)
+        .map((i) => `${i.path.join('.') || '(root)'}: ${i.code}`)
+        .join('; ')
+      throw new PlatformApiError({ status: res.status, code: 'invalid_response', message: `${route.id}: the response does not match the route schema (${where})`, routeId: route.id })
+    }
+    return result.data
+  }
+
+  /** Cookie mode: fetch a fresh CSRF token from `me.get`. Returns false when none could be read. */
+  async function refreshCsrfToken(signal: AbortSignal | undefined): Promise<boolean> {
+    const me = (routes as RouteTable)[CSRF_TOKEN_SOURCE.routeId]
+    const path = me && me.method === 'GET' && !me.params ? me.path : CSRF_TOKEN_SOURCE.path
+    const outcome = await attempt(`${base}${path}`, { method: 'GET', credentials: 'include', headers: { Accept: 'application/json' } }, signal)
+    if (outcome.kind !== 'response' || !outcome.res.ok) {
+      if (outcome.kind === 'response' && outcome.res.status === 401) options.onUnauthorized?.()
+      return false
+    }
+    try {
+      const token = (JSON.parse(outcome.text) as Record<string, unknown>)[CSRF_TOKEN_SOURCE.field]
+      if (typeof token !== 'string' || token.length === 0 || token.length > 512) return false
+      csrfToken = token
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  async function call(id: string, input: Record<string, unknown> | undefined, opts: CallOptions = {}): Promise<unknown> {
+    const route = (routes as RouteTable)[id]
+    if (!route) throw new PlatformApiError({ status: 0, code: 'not_found', message: `${id}: no such route in the route table`, routeId: id })
+    if (isNonJsonResponse(route.response) || route.rawBody) {
+      throw new PlatformApiError({ status: 0, code: 'bad_request', message: `${id}: call() serves JSON routes only`, routeId: id })
+    }
+    const given = input ?? {}
+    for (const key of Object.keys(given)) {
+      if (key !== 'params' && key !== 'query' && key !== 'body') throw refuse(id, `unknown input field "${key}" (use params, query and body)`)
+    }
+    checkPart(route, 'params', given.params)
+    checkPart(route, 'query', given.query)
+    checkPart(route, 'body', given.body)
+    const key = opts.idempotencyKey
+    if (key !== undefined) {
+      if (route.idempotency !== 'supported') throw refuse(id, 'the route does not accept an idempotency key')
+      if (!IDEMPOTENCY_KEY_PATTERN.test(key)) throw refuse(id, 'an idempotency key is 1 to 255 visible ASCII characters')
+    }
+    if (opts.signal?.aborted) throw abortReason(opts.signal)
+
+    const url = `${base}${buildPath(route, given.params)}${queryString(id, given.query)}`
+    const hasBody = route.body !== undefined && given.body !== undefined
+    const bodyText = hasBody ? JSON.stringify(given.body) : undefined
+    const unsafe = UNSAFE_METHODS.includes(route.method)
+    const retryable = !unsafe || key !== undefined
+    const credentials: NonNullable<RequestInit['credentials']> = options.auth.type === 'cookie' ? 'include' : 'omit'
+    let csrfRefreshed = false
+
+    for (let tryNo = 0; ; tryNo++) {
+      const init: RequestInit = { method: route.method, headers: await headersFor(route, hasBody, key), credentials }
+      if (bodyText !== undefined) init.body = bodyText
+      const outcome = await attempt(url, init, opts.signal)
+      const canRetry = retryable && tryNo < delays.length
+      if (outcome.kind === 'timeout') {
+        throw new PlatformApiError({ status: 0, code: 'timeout', message: `${id}: no answer within ${timeoutMs} ms`, routeId: id })
+      }
+      if (outcome.kind === 'network') {
+        if (canRetry) {
+          await sleep(jitter(delays[tryNo] as number), opts.signal)
+          continue
+        }
+        throw new PlatformApiError({ status: 0, code: 'network', message: `${id}: the request failed (${outcome.error instanceof Error ? outcome.error.message : 'network error'})`, routeId: id })
+      }
+      const { res, text } = outcome
+      if (res.ok) return success(route, res, text)
+      const error = errorFrom(route, res, text)
+      if (canRetry && RETRY_STATUSES.has(res.status)) {
+        await sleep(jitter(delays[tryNo] as number), opts.signal)
+        continue
+      }
+      if (canRetry && key !== undefined && res.status === 409 && error.reason === 'idempotency_in_progress') {
+        const wait = Math.min(MAX_IN_PROGRESS_WAIT_MS, Math.max(delays[tryNo] as number, (error.retryAfterSeconds ?? 1) * 1000))
+        await sleep(jitter(wait), opts.signal)
+        continue
+      }
+      if (res.status === 403 && error.code === 'csrf_invalid' && options.auth.type === 'cookie' && unsafe && !csrfRefreshed) {
+        csrfRefreshed = true
+        if (await refreshCsrfToken(opts.signal)) {
+          tryNo -= 1 // the retry after a refresh does not use up a network retry
+          continue
+        }
+      }
+      if (res.status === 401) options.onUnauthorized?.()
+      throw error
+    }
+  }
+
+  return {
+    call: call as PlatformClient<T>['call'],
+    setCsrfToken(token: string | null) {
+      if (token !== null && (typeof token !== 'string' || token.length === 0 || token.length > 512)) throw new TypeError('setCsrfToken: 1 to 512 characters, or null')
+      csrfToken = token
+    },
+    routes,
+  }
+}
