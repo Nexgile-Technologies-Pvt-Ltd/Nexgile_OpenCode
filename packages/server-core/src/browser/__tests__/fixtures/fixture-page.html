@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture shop</title>
+</head>
+<body>
+<header>
+  <h1>Fixture shop</h1>
+  <nav aria-label="Main">
+    <a href="/second.html" id="first-link">Second page</a>
+    <a href="/download/report.txt">Download the report</a>
+  </nav>
+</header>
+<main>
+  <p>A page for the browser tests: every control the agent's commands reach.</p>
+  <form id="order" onsubmit="event.preventDefault(); document.getElementById('status').textContent = 'Ordered ' + this.qty.value + ' ' + this.size.value">
+    <label for="name">Your name</label>
+    <input id="name" name="name" type="text" placeholder="Ada">
+    <label for="qty">Quantity</label>
+    <input id="qty" name="qty" type="number" value="1">
+    <label for="size">Size</label>
+    <select id="size" name="size">
+      <option value="s">Small</option>
+      <option value="m" selected>Medium</option>
+      <option value="l">Large</option>
+    </select>
+    <label><input type="checkbox" name="gift" checked> Gift wrap</label>
+    <label for="file">Receipt</label>
+    <input id="file" name="file" type="file">
+    <button type="submit">Order</button>
+    <button type="button" disabled>Cancel</button>
+  </form>
+  <p id="status" role="status">Nothing ordered yet</p>
+  <ul aria-label="Colours">
+    <li>Red</li>
+    <li>Green</li>
+  </ul>
+  <img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="A small square" width="10" height="10">
+</main>
+</body>
+</html>
