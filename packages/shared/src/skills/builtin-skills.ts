@@ -1,5 +1,5 @@
 /**
- * The skills Nexgile ships (SKL-06, the Coding Agent's SK-23): `apps/electron/resources/skills/<name>/SKILL.md`,
+ * The skills Nexgile ships (SKL-06, the Coding Agent's SK-23): `packages/agent-resources/resources/skills/<name>/SKILL.md`,
  * which the build copies into the app (`getBundledAssetsDir('skills')`).
  *
  * They load as skills of their own source, `builtin`: below every other skill of the same name

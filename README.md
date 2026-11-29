@@ -293,7 +293,7 @@ Or configure manually in `~/.nexgile-opencode/workspaces/{id}/automations.json`:
 
 **Supported events:** `LabelAdd`, `LabelRemove`, `PermissionModeChange`, `FlagChange`, `SessionStatusChange`, `SchedulerTick`, `PreToolUse`, `PostToolUse`, `SessionStart`, `SessionEnd`, and more.
 
-See the [Automations documentation](apps/electron/resources/docs/automations.md) for the full reference (in the app: Help > Help & Documentation > Automations).
+See the [Automations documentation](packages/agent-resources/resources/docs/automations.md) for the full reference (in the app: Help > Help & Documentation > Automations).
 
 ## Advanced Features
 

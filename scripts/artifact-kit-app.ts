@@ -20,7 +20,7 @@
  * dist/resources/artifact-kit/app/ and fails the build on a mismatch, as for the files it copies.
  *
  * The types of @nexgile/ui are written by `tsc` from the same source into one declaration file, kept in
- * the kit folder (apps/electron/resources/artifact-kit/app/nexgile-ui.d.ts) for review and pinned like any
+ * the kit folder (packages/agent-resources/resources/artifact-kit/app/nexgile-ui.d.ts) for review and pinned like any
  * kit file. Changing the components' source changes both: run `bun run artifacts:app-kit`.
  *
  *   bun run artifacts:app-kit          # build, then write the sha256s, sizes, licence texts and types
@@ -32,10 +32,11 @@ import { createRequire } from 'node:module'
 import { dirname, join, relative, sep } from 'node:path'
 import { build, transform, version as esbuildVersion, type Metafile, type Plugin } from 'esbuild'
 import ts from 'typescript'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 import { ARTIFACT_KIT_APP_LIBRARIES, type ArtifactKitAppLibrary } from '../packages/shared/src/artifacts/kit-catalog.ts'
 
 export const REPO_ROOT = join(import.meta.dir, '..')
-export const SOURCE_KIT_DIR = join(REPO_ROOT, 'apps', 'electron', 'resources', 'artifact-kit')
+export const SOURCE_KIT_DIR = join(AGENT_RESOURCES_ROOT, 'resources', 'artifact-kit')
 /** The app's own package resolves the libraries: react, react-dom and recharts are its dependencies. */
 const RESOLVE_FROM = join(REPO_ROOT, 'apps', 'electron')
 const requireFromApp = createRequire(join(RESOLVE_FROM, 'package.json'))

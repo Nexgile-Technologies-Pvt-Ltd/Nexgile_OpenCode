@@ -20,10 +20,11 @@ import { exportArtifact, type ArtifactExportBuilders } from '../export'
 import { importArtifactBundle, shareArtifact } from '../share'
 import { artifactStandaloneHtml } from '../publish-claude'
 import type { ArtifactSessionFacts } from '../provenance'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
 const kit = builtKitReader()
 const registry = getSessionToolRegistry()
-const DOCS_DIR = join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'resources', 'docs')
+const DOCS_DIR = join(AGENT_RESOURCES_ROOT, 'resources', 'docs')
 const chat: ArtifactSessionFacts = { sessionId: 'chat-1', turnId: 'msg-1' }
 
 let workspace: ArtifactWorkspace

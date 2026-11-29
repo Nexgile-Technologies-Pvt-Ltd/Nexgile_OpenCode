@@ -110,7 +110,7 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_RUNNER_SHUTDOWN_MS` | `25000` | Hard limit for a graceful stop (1,000 to 600,000) |
 | `NEXGILE_RUNNER_MAX_CLIENTS` | `50` | Concurrent WebSocket clients (1 to 10,000); one more is closed with 4008 |
 | `NEXGILE_RUNNER_TEST_HANDLERS` | `0` | `1` registers `test:echo`, `test:whoami`, `test:pushBoth` and `test:childEnvNames` for tests and manual checks; refused on `staging` and `production` |
-| `NEXGILE_BUNDLED_ASSETS_ROOT` | `apps/electron` of this checkout | Folder holding `resources/` (document tools and scripts); `/app/apps/electron/dist` in RUN-02's image |
+| `NEXGILE_BUNDLED_ASSETS_ROOT` | `packages/agent-resources` of this checkout | Folder whose `resources/` holds the agent files (docs, skills, permission defaults, the document tools' scripts); `/app/apps/electron/dist` in RUN-02's image. The tool wrappers (`resources/bin`) and the bundled uv come from this folder when it has them (a built `dist`), else from `apps/electron` of this checkout |
 | `UV_CACHE_DIR`, `NEXGILE_UV_CACHE_SEED` | none | Both set: on start the runner copies the seed (the image's cached Python packages for the document tools, `/opt/uv/cache`) to the cache folder (`/data/home/.cache/uv` in RUN-02's image) when that folder is missing or empty, or holds an older image's seed (`runner.uv_cache` in the log). Never fatal |
 | `NEXGILE_VERSION` | the root `package.json` version | Reported in the handshake and to the agent |
 | `NEXGILE_DEBUG` | unset | `1` or `true` turns on the engine's debug logging |

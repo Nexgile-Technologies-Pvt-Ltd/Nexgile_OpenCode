@@ -9,8 +9,9 @@ import { summarizeRunLog, runMatchesQuery } from './run-summary.ts';
 import { listWorkflowRecipes, installWorkflowRecipe } from './recipes.ts';
 import { validateTaskInput, materializeDeps } from './validate.ts';
 import { parseTaskYaml, loadTaskSpec, type RunLogEntry } from './storage.ts';
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources';
 
-const RECIPES_DIR = join(import.meta.dir, '../../../../apps/electron/resources/workflow-recipes');
+const RECIPES_DIR = join(AGENT_RESOURCES_ROOT, 'resources/workflow-recipes');
 
 describe('workflow expressions', () => {
   const ctx = {

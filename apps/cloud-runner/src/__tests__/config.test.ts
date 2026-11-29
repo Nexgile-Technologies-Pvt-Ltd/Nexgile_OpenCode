@@ -3,7 +3,7 @@
  * entry point), no value ever printed, and no engine import in config.ts.
  */
 import { describe, expect, it } from 'bun:test'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readRunnerConfig, RunnerConfigError, REPO_ROOT } from '../config.ts'
@@ -60,8 +60,16 @@ describe('dev mode', () => {
     expect(cfg.maxClients).toBe(50)
     expect(cfg.platformUrl).toBeUndefined()
     expect(cfg.credentialFile).toBeUndefined()
-    expect(cfg.bundledAssetsRoot).toBe(join(REPO_ROOT, 'apps', 'electron'))
+    expect(cfg.bundledAssetsRoot).toBe(join(REPO_ROOT, 'packages', 'agent-resources'))
     expect(cfg.testHandlers).toBe(false)
+  })
+
+  it('defaults NEXGILE_BUNDLED_ASSETS_ROOT to the folder that holds the agent files (FND-05)', () => {
+    const root = readRunnerConfig(dev()).bundledAssetsRoot
+    for (const folder of ['docs', 'permissions', 'skills', 'scripts']) {
+      expect(existsSync(join(root, 'resources', folder)), folder).toBe(true)
+    }
+    expect(existsSync(join(root, 'resources', 'config-defaults.json'))).toBe(true)
   })
 
   it('names each missing dev variable', () => {

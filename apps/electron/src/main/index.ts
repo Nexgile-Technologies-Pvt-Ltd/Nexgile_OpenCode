@@ -192,7 +192,9 @@ if (isDebugMode) {
   const uvPlatformDir = join(resourcesBase, 'resources', 'bin', platformKey)
   const uvBinary = join(uvPlatformDir, process.platform === 'win32' ? 'uv.exe' : 'uv')
   const binDir = join(resourcesBase, 'resources', 'bin')
-  const scriptsDir = join(resourcesBase, 'resources', 'scripts')
+  // The document tools are in dist/resources/scripts (copied from packages/agent-resources, FND-05),
+  // the same in development and in packaged builds.
+  const scriptsDir = join(__dirname, 'resources', 'scripts')
 
   const bundledUvExists = existsSync(uvBinary)
   const fallbackUv = bundledUvExists ? null : 'uv'
@@ -226,7 +228,7 @@ if (isDebugMode) {
     : join(process.cwd(), 'packages', 'craft-cli', 'src', 'cli.ts')
   process.env.NEXGILE_COMMANDS_DOC_PATH = app.isPackaged
     ? join(resourcesBase, 'resources', 'docs', 'craft-cli.md')
-    : join(process.cwd(), 'apps', 'electron', 'resources', 'docs', 'craft-cli.md')
+    : join(process.cwd(), 'packages', 'agent-resources', 'resources', 'docs', 'craft-cli.md')
   process.env.NEXGILE_CLI_DOC_PATH = process.env.NEXGILE_COMMANDS_DOC_PATH
   process.env.NEXGILE_AGENT_VERSION = app.getVersion()
   // Prepend both generic wrappers dir and platform uv dir:

@@ -172,7 +172,7 @@ export let configDefaultsSynced = false;
  * Always writes on launch to ensure defaults are up-to-date with the running version.
  * Follows the same pattern as docs, themes, and other bundled assets.
  *
- * Source of truth: apps/electron/resources/config-defaults.json
+ * Source of truth: packages/agent-resources/resources/config-defaults.json
  */
 /** Minimal config-defaults used when bundled assets aren't available (CI, standalone server). */
 export const FALLBACK_CONFIG_DEFAULTS: ConfigDefaults = {

@@ -22,10 +22,11 @@ import { buildClaudeSubprocessEnv } from '../../agent/options.ts'
 import { piMcpToolDefs } from '../../agent/pi-agent/subprocess.ts'
 import { RUN_TOOL_SCRIPT_TOOL_NAME } from '../../agent/tool-script/names.ts'
 import type { ProxyToolDef } from '../../mcp/mcp-pool.ts'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
 // The config store's paths are fixed when it loads, so the test uses that folder and puts back
 // what it found there (as mcp-config/__tests__/servers.test.ts does)
-const DEFAULTS_SOURCE = join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'resources', 'config-defaults.json')
+const DEFAULTS_SOURCE = join(AGENT_RESOURCES_ROOT, 'resources', 'config-defaults.json')
 const DEFAULTS_FILE = join(CONFIG_DIR, 'config-defaults.json')
 const originalToolSearch = process.env.ENABLE_TOOL_SEARCH
 const configDir = CONFIG_DIR

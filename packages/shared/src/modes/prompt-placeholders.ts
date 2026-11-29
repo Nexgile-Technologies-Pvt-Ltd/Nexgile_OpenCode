@@ -33,7 +33,7 @@ export function specAuditScriptCandidates(): string[] {
   const shipped = getBundledAssetsDir('modes');
   return [
     ...(shipped ? [join(shipped, 'spec-audit.mjs')] : []),
-    join(process.cwd(), 'apps', 'electron', 'resources', 'modes', 'spec-audit.mjs'),
+    join(process.cwd(), 'packages', 'agent-resources', 'resources', 'modes', 'spec-audit.mjs'),
   ];
 }
 

@@ -2,7 +2,7 @@
  * Hook events of `hooks.json` (MSH-12): the Coding Agent's 39 events, with
  * when each may block, what it is about (`matcher.subjects`) and the key its
  * payload adds. See docs/HOOKS.md of the Coding Agent ("The events") and
- * apps/electron/resources/docs/hooks.md here.
+ * packages/agent-resources/resources/docs/hooks.md here.
  *
  * OpenCode's older trigger names (`sessionStart`, `promptSubmit`, `agentStop`,
  * …) and Claude Code's names (`SessionStart`, `TaskCreated`, …) are accepted as

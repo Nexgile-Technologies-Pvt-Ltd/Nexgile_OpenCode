@@ -2,9 +2,9 @@
  * Writes the design styles (ART-52, #289) into the bundled kit from their one source,
  * packages/shared/src/artifacts/design-styles.ts, and pins them and kit:ui.css in the manifest:
  *
- * - apps/electron/resources/artifact-kit/styles/<id>.css (kit:styles/<id>.css), one per style
+ * - packages/agent-resources/resources/artifact-kit/styles/<id>.css (kit:styles/<id>.css), one per style
  * - the sha256 of each, and of the hand-written ui.css and ui.js (ART-77), in manifest.json
- * - the template catalog (ART-53, #290) as apps/electron/resources/docs/artifact-templates/catalog.json,
+ * - the template catalog (ART-53, #290) as packages/agent-resources/resources/docs/artifact-templates/catalog.json,
  *   from packages/shared/src/artifacts/design-templates.ts
  *
  *   bun run artifacts:design-kit          # write
@@ -13,13 +13,13 @@
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 import { DESIGN_STYLES, designStyleCss, designStyleFile } from '../packages/shared/src/artifacts/design-styles.ts'
 import { DESIGN_TEMPLATES_CATALOG_FILE, designTemplatesCatalogJson } from '../packages/shared/src/artifacts/design-templates.ts'
 
-const ROOT = join(import.meta.dir, '..')
-const KIT_DIR = join(ROOT, 'apps', 'electron', 'resources', 'artifact-kit')
+const KIT_DIR = join(AGENT_RESOURCES_ROOT, 'resources', 'artifact-kit')
 const MANIFEST = join(KIT_DIR, 'manifest.json')
-const CATALOG = join(ROOT, 'apps', 'electron', 'resources', 'docs', ...DESIGN_TEMPLATES_CATALOG_FILE.split('/'))
+const CATALOG = join(AGENT_RESOURCES_ROOT, 'resources', 'docs', ...DESIGN_TEMPLATES_CATALOG_FILE.split('/'))
 const catalogText = designTemplatesCatalogJson()
 const check = process.argv.includes('--check')
 

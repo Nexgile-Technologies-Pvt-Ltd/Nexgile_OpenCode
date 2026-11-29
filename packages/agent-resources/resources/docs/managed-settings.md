@@ -56,11 +56,11 @@ Team steering works like the steering files in a project's `.nexgile/steering/` 
 
 Deploy a configuration profile with a `com.nexgile.code` payload. macOS writes it to `/Library/Managed Preferences/com.nexgile.code.plist` (device) or `/Library/Managed Preferences/<user>/com.nexgile.code.plist` (user). Device settings win over user settings, key by key.
 
-A sample profile is in the source repository at `apps/electron/resources/policy/macos/com.nexgile.code.mobileconfig`. Lists are plist arrays; `TeamSteering` can be a dictionary of steering name to Markdown text.
+A sample profile is in the source repository at `packages/agent-resources/resources/policy/macos/com.nexgile.code.mobileconfig`. Lists are plist arrays; `TeamSteering` can be a dictionary of steering name to Markdown text.
 
 ## Windows (Group Policy)
 
-Copy `NexgileCode.admx` to `%SystemRoot%\PolicyDefinitions` (or your Central Store) and `en-US\NexgileCode.adml` to the matching language folder. They are in the source repository at `apps/electron/resources/policy/windows/`. The policies appear under **Administrative Templates > Nexgile Code**, for both Computer and User configuration.
+Copy `NexgileCode.admx` to `%SystemRoot%\PolicyDefinitions` (or your Central Store) and `en-US\NexgileCode.adml` to the matching language folder. They are in the source repository at `packages/agent-resources/resources/policy/windows/`. The policies appear under **Administrative Templates > Nexgile Code**, for both Computer and User configuration.
 
 Policies are stored under `HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Nexgile\NexgileCode` (computer) and `HKEY_CURRENT_USER\SOFTWARE\Policies\Nexgile\NexgileCode` (user). Computer policies win over user policies, key by key. Intune or a script can write the same values directly:
 
@@ -87,7 +87,7 @@ Put the settings in `/etc/nexgile/managed-settings.json`, owned by root and not 
 }
 ```
 
-A sample is at `apps/electron/resources/policy/linux/managed-settings.json` in the source repository.
+A sample is at `packages/agent-resources/resources/policy/linux/managed-settings.json` in the source repository.
 
 ## Trying a policy out
 

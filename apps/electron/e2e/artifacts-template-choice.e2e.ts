@@ -21,7 +21,6 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { sendPrompt, setUpFakeModel } from './support/chat'
@@ -29,9 +28,9 @@ import { DEEPSEEK_MODEL, startRealModelProxy } from './support/real-model-proxy'
 import { DESIGN_STYLE_IDS } from '@nexgile/shared/artifacts/design-styles'
 import { getDesignTemplate } from '@nexgile/shared/artifacts/design-templates'
 import { currentWorkspace, listArtifactsViaRpc, openArtifactPage, readVersionFromDisk } from './support/artifacts'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
-const HERE = fileURLToPath(new URL('.', import.meta.url))
-const TEMPLATES = join(HERE, '..', 'resources', 'docs', 'artifact-templates')
+const TEMPLATES = join(AGENT_RESOURCES_ROOT, 'resources', 'docs', 'artifact-templates')
 const SHOTS = process.env.E2E_SCREENSHOT_DIR
 
 interface ChoiceCase {

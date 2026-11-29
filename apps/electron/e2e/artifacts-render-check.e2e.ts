@@ -19,7 +19,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import type { AddressInfo } from 'node:net'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
@@ -27,6 +26,7 @@ import { sendPrompt, setUpFakeModel, startNewSession, transcriptMessage } from '
 import { startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { formatViolations, scanAccessibility } from './support/axe'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
 type Api = ElectronAPI
 const T = (name: string) => `mcp__session__${name}`
@@ -39,7 +39,7 @@ const PROSE = 'Every region grew this quarter, led by the enterprise segment and
 /** A page with no font, one type size, no surface and no colour: what the design check is for. */
 const PLAIN = `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Quarter summary page</title>\n</head>\n<body>\n<h3>Quarter summary</h3>\n<section><h2 style="font-size:1em">Revenue</h2><p>${PROSE.repeat(5)}</p></section>\n<section><h2 style="font-size:1em">Costs</h2><p>${PROSE.repeat(5)}</p></section>\n</body>\n</html>\n`
 /** The ART-53 templates (resources/docs/artifact-templates), as the agent reads them. */
-const TEMPLATE_DIR = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'resources', 'docs', 'artifact-templates')
+const TEMPLATE_DIR = join(AGENT_RESOURCES_ROOT, 'resources', 'docs', 'artifact-templates')
 const TEMPLATES = readdirSync(TEMPLATE_DIR).filter(name => name.endsWith('.html')).sort().map(file => ({ file, html: readFileSync(join(TEMPLATE_DIR, file), 'utf8') }))
 /** The fix pass: the page remade from the findings-report template. */
 const DESIGNED = TEMPLATES.find(t => t.file === 'report-findings.html')!.html

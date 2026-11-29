@@ -1,4 +1,6 @@
 import { describe, expect, it } from "bun:test"
+import { join } from "node:path"
+import { AGENT_RESOURCES_ROOT } from "@nexgile/agent-resources"
 import { DESIGN_TEMPLATES } from "@nexgile/shared/artifacts/design-templates"
 import {
 	contractCheckHeader,
@@ -653,7 +655,7 @@ describe("what this issue adds (ART-19)", () => {
 
 describe("the designed templates (ART-15, ART-53)", () => {
 	it.each(DESIGN_TEMPLATES.map((template) => template.id))("%s has no findings", async (name) => {
-		const path = new URL(`../../../../../apps/electron/resources/docs/artifact-templates/${name}.html`, import.meta.url)
+		const path = join(AGENT_RESOURCES_ROOT, "resources", "docs", "artifact-templates", `${name}.html`)
 		expect(lintPageContract(await Bun.file(path).text())).toEqual([])
 	})
 })

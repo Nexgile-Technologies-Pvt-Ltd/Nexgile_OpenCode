@@ -7,10 +7,11 @@ import { describe, it, expect } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { migratePermissions } from '../src/agent/permissions-config.ts'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
 type AllowedBashEntry = { pattern: string; comment?: string }
 
-const permissionsPath = resolve(import.meta.dir, '../../../apps/electron/resources/permissions/default.json')
+const permissionsPath = resolve(AGENT_RESOURCES_ROOT, 'resources/permissions/default.json')
 
 describe('permissions: removed upstream CLI', () => {
   it('the bundled default.json has no craft-agent rules', () => {

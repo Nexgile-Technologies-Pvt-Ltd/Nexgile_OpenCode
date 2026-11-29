@@ -19,7 +19,7 @@ import {
 import { SPECIALIST_MODES } from '../../modes/specialist-modes.ts'
 
 const REPO = join(import.meta.dir, '..', '..', '..', '..', '..')
-const GUIDES = ['apps/electron/resources/docs/artifacts.md']
+const GUIDES = ['packages/agent-resources/resources/docs/artifacts.md']
 const uiDesigner = () => SPECIALIST_MODES.find(m => m.slug === 'ui-designer')!
 
 describe('design guide constant (ART-06)', () => {

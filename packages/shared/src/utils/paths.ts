@@ -197,7 +197,8 @@ export function setBundledAssetsRoot(dir: string): void {
  * All bundled assets now live in resources/ which electron-builder handles natively.
  * Tries candidates in order:
  * 1. Electron packaged app: <assetsRoot>/resources/<subfolder>
- * 2. Dev: electron app resources folder (when running from apps/electron)
+ * 2. Dev: <cwd>/resources (apps/electron's holds the desktop packaging files; the agent files are in
+ *    packages/agent-resources/resources since FND-05, found through the root or the dist copy)
  * 3. Dev: dist output (after build:copy)
  *
  * Returns the first candidate that exists on disk, or undefined if none found.
@@ -208,7 +209,7 @@ export function getBundledAssetsDir(subfolder: string): string | undefined {
   const candidates = [
     // Electron packaged app (set via setBundledAssetsRoot at startup)
     ...(_assetsRoot ? [join(_assetsRoot, 'resources', subfolder)] : []),
-    // Dev: electron app resources folder (when cwd is apps/electron)
+    // Dev: <cwd>/resources (apps/electron: desktop packaging files; packages/agent-resources: agent files)
     join(process.cwd(), 'resources', subfolder),
     // Dev: dist output (after build:copy)
     join(process.cwd(), 'dist', 'resources', subfolder),

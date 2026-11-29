@@ -16,6 +16,7 @@ import {
   wrapUntrustedArtifactContent,
   wrapUntrustedArtifactRows,
 } from '../trust.ts';
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources';
 
 const config = (owner: ArtifactOwner, extra: Partial<ArtifactConfig> = {}): ArtifactConfig => ({
   id: 'launch-plan-a1b2c3',
@@ -129,7 +130,7 @@ describe('content rules', () => {
   it('the four rules are in the create_artifact description and the artifacts guide, word for word', () => {
     expect(ARTIFACT_CONTENT_RULES).toHaveLength(4);
     const description = SESSION_TOOL_REGISTRY.get('create_artifact')!.description;
-    const guide = readFileSync(join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'resources', 'docs', 'artifacts.md'), 'utf-8');
+    const guide = readFileSync(join(AGENT_RESOURCES_ROOT, 'resources', 'docs', 'artifacts.md'), 'utf-8');
     for (const rule of ARTIFACT_CONTENT_RULES) {
       expect(description).toContain(`- ${rule}`);
       expect(guide).toContain(`- ${rule}`);

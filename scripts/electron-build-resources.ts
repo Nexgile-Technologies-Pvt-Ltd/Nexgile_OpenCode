@@ -1,19 +1,17 @@
 /**
- * Cross-platform resources copy script
+ * Cross-platform resources copy script: apps/electron/resources/ and packages/agent-resources/resources/
+ * into apps/electron/dist/resources/ (FND-05, scripts/build/resource-copy.ts).
  */
 
-import { existsSync, cpSync } from "fs";
 import { join } from "path";
+import { REPO_ROOT, copyResources } from "./build/resource-copy.ts";
 
-const ROOT_DIR = join(import.meta.dir, "..");
-const ELECTRON_DIR = join(ROOT_DIR, "apps/electron");
+const destDir = join(REPO_ROOT, "apps/electron/dist/resources");
 
-const srcDir = join(ELECTRON_DIR, "resources");
-const destDir = join(ELECTRON_DIR, "dist/resources");
-
-if (existsSync(srcDir)) {
-  cpSync(srcDir, destDir, { recursive: true, force: true });
+try {
+  copyResources(destDir);
   console.log("📦 Copied resources to dist");
-} else {
-  console.log("⚠️ No resources directory found");
+} catch (err) {
+  console.error(`✗ ${err instanceof Error ? err.message : String(err)}`);
+  process.exit(1);
 }

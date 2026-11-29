@@ -25,8 +25,9 @@ import {
 } from '../export'
 import { buildArtifactToolCallbacks } from '../tool-callbacks'
 import { builtKitReader } from '../../../../shared/src/artifacts/__tests__/kit-source'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
-const DOCX_TOOL = join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'resources', 'scripts', 'docx_tool.py')
+const DOCX_TOOL = join(AGENT_RESOURCES_ROOT, 'resources', 'scripts', 'docx_tool.py')
 const j = (...parts: string[]) => parts.join('')
 // Built from parts so the repository holds no key
 const AWS_KEY = j('AKIA', 'Z7QW3RTY', 'UIOP4ASD')

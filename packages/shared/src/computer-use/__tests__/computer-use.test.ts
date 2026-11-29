@@ -39,6 +39,7 @@ import { shouldAllowToolInMode } from '../../agent/mode-manager.ts'
 import { classifyModeTool } from '../../modes/tool-groups.ts'
 import { askCoveredByAllowForThread } from '../../threads/approvals.ts'
 import { CODING_COMPUTER_USE_SECTION, COMPUTER_USE_SAFETY_RULES, COMPUTER_USE_SECTION } from '../../prompts/system.ts'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
 const TARGET: ComputerUseWindow = { id: '42', app: 'TextEdit', title: 'Notes', pid: 100, bounds: { x: 100, y: 50, width: 400, height: 300 } }
 const OTHER: ComputerUseWindow = { id: '7', app: 'Calculator', title: 'Calculator', pid: 200, bounds: { x: 0, y: 0, width: 800, height: 600 }, focused: true }
@@ -371,7 +372,7 @@ describe('order of preference and visibility (CW-50)', () => {
   it('the system prompt carries the order of preference only while computer use is on', () => {
     const configDir = mkdtempSync(join(tmpdir(), 'cu-config-'))
     const systemModule = pathToFileURL(join(import.meta.dir, '..', '..', 'prompts', 'system.ts')).href
-    const CONFIG_DEFAULTS = join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'resources', 'config-defaults.json')
+    const CONFIG_DEFAULTS = join(AGENT_RESOURCES_ROOT, 'resources', 'config-defaults.json')
     const settingsModule = pathToFileURL(join(import.meta.dir, '..', 'settings.ts')).href
     const run = Bun.spawnSync([
       process.execPath,

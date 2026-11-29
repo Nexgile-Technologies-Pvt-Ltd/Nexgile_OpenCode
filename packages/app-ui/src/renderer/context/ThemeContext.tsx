@@ -80,7 +80,7 @@ interface StoredTheme {
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined)
 
-const bundledThemeModules = import.meta.glob('../../../../../apps/electron/resources/themes/*.json', {
+const bundledThemeModules = import.meta.glob('../../../../../packages/agent-resources/resources/themes/*.json', {
   eager: true,
   import: 'default',
 }) as Record<string, ThemeFile>

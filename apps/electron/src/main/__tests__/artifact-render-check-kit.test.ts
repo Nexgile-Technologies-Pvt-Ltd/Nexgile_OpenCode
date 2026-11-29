@@ -4,12 +4,13 @@
  */
 import { describe, expect, it, mock } from 'bun:test'
 import { join } from 'node:path'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 import { createArtifactKitStore, inlineArtifactKit, kitReaderOf } from '@nexgile/shared/artifacts/kit'
 
 mock.module('electron', () => ({ BrowserWindow: class {}, session: {} }))
 const { missingKitFiles } = await import('../artifact-render-check')
 
-const kit = kitReaderOf(createArtifactKitStore(join(import.meta.dir, '..', '..', '..', 'resources', 'artifact-kit')))
+const kit = kitReaderOf(createArtifactKitStore(join(AGENT_RESOURCES_ROOT, 'resources', 'artifact-kit')))
 
 describe('missingKitFiles', () => {
   it('finds nothing missing on a page whose kit sheets were inlined', async () => {

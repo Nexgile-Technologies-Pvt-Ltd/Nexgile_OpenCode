@@ -52,8 +52,8 @@ files:
   - packages/shared/src/interceptor-common.ts
   - packages/shared/src/feature-flags.ts
   - packages/shared/src/interceptor-request-utils.ts
-  # Include CLI tool Python scripts (platform-independent)
-  - resources/scripts/**/*
+  # The CLI tools' Python scripts ship in dist/resources/scripts (from packages/agent-resources,
+  # FND-05), included via dist/**/* above.
   # Include CLI tool shell wrappers (platform-independent, both Unix and Windows)
   - resources/bin/markitdown
   - resources/bin/markitdown.cmd

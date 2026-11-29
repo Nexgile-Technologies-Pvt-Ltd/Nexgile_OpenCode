@@ -346,6 +346,10 @@ async function main(): Promise<void> {
       "--external:@anthropic-ai/claude-agent-sdk",
       // node-pty (session terminals) is a native module: loaded from node_modules at runtime.
       "--external:@lydell/node-pty",
+      // The agent-resources package (FND-05) reads import.meta.url, which a CJS bundle does not have.
+      // bootstrapServer imports it only when given no root, and the desktop always passes __dirname,
+      // so it is never loaded here: kept out of main.cjs instead of bundled with an empty import.meta.
+      "--external:@nexgile/agent-resources",
       // Replace grammY's bundled polyfills (node-fetch@2 + abort-controller@3)
       // with native Node globals. esbuild otherwise renames the polyfill's
       // `class AbortSignal` to `_AbortSignal` to dodge collision with the
