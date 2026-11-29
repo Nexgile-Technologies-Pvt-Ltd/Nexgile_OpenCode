@@ -19,6 +19,7 @@
     "@nexgile/server-core": "workspace:*",
     "@nexgile/shared": "workspace:*",
     "hono": "4.11.4",
+    "lodash": "4.17.11",
     "zod": "4.3.5"
   }
 }
