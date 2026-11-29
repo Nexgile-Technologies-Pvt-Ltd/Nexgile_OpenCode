@@ -10,8 +10,8 @@
  *   CSC_LINK, CSC_KEY_PASSWORD     Developer ID Application certificate (.p12, base64 or path/URL) and its password
  *     or CSC_NAME                  name of a Developer ID identity already in the keychain
  *   and one notarization method:
- *     APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID
- *     APPLE_API_KEY (.p8 contents or path), APPLE_API_KEY_ID, APPLE_API_ISSUER
+ *     APPLE_API_KEY (.p8 contents or path), APPLE_API_KEY_ID, APPLE_API_ISSUER  (recommended; APPLE_TEAM_ID may also be set)
+ *     APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID  (chosen when APPLE_ID or the password is set)
  *     APPLE_KEYCHAIN_PROFILE (+ APPLE_KEYCHAIN)  notarytool profile stored on the machine
  *
  * Windows (Authenticode), one method:
@@ -76,9 +76,13 @@ export function planMacSigning(env: Env): SigningPlan {
     plan.builderArgs.push('-c.mac.identity=null')
   }
 
+  // The method is chosen the way electron-builder chooses it (app-builder-lib getNotarizeOptions):
+  // APPLE_ID or APPLE_APP_SPECIFIC_PASSWORD selects the Apple ID method, then the API key trio, then
+  // a keychain profile. APPLE_TEAM_ID alone selects nothing: release.yml passes it to every macOS
+  // build because the signature check needs it, and the API key method ignores it (DSK-01).
   const appleIdVars = ['APPLE_ID', 'APPLE_APP_SPECIFIC_PASSWORD', 'APPLE_TEAM_ID']
   const apiKeyVars = ['APPLE_API_KEY', 'APPLE_API_KEY_ID', 'APPLE_API_ISSUER']
-  if (appleIdVars.some(name => has(env, name))) {
+  if (has(env, 'APPLE_ID') || has(env, 'APPLE_APP_SPECIFIC_PASSWORD')) {
     plan.notarization = 'apple-id'
     plan.missing.push(...unset(env, appleIdVars))
   } else if (apiKeyVars.some(name => has(env, name))) {
@@ -87,7 +91,7 @@ export function planMacSigning(env: Env): SigningPlan {
   } else if (has(env, 'APPLE_KEYCHAIN_PROFILE')) {
     plan.notarization = 'keychain-profile'
   } else {
-    plan.missing.push('APPLE_ID + APPLE_APP_SPECIFIC_PASSWORD + APPLE_TEAM_ID (or APPLE_API_KEY + APPLE_API_KEY_ID + APPLE_API_ISSUER) for notarization')
+    plan.missing.push('APPLE_API_KEY + APPLE_API_KEY_ID + APPLE_API_ISSUER (recommended), or APPLE_ID + APPLE_APP_SPECIFIC_PASSWORD + APPLE_TEAM_ID, for notarization')
   }
   if (plan.method === 'unsigned' && plan.notarization) {
     // Notarizing needs a signed app; don't let electron-builder try

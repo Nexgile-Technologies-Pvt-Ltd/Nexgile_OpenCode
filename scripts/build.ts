@@ -20,7 +20,7 @@
  * package (and sign) with electron-builder.
  */
 
-import { mkdtempSync, writeFileSync } from 'fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 import {
@@ -88,15 +88,40 @@ export function parseBuildArgs(argv: string[], host: { platform: string; arch: s
 
 /**
  * electron-builder reads APPLE_API_KEY as a file path. CI secrets hold the .p8
- * contents, so write them to a private temp file and point the variable at it.
+ * contents, so write them to a private temp file (mode 0600, in a fresh
+ * `nexgile-notary-*` folder under `parent`) and point the variable at it.
+ *
+ * Returns the clean-up that removes that folder, or undefined when nothing was
+ * written (no key, or APPLE_API_KEY is already a path). `withAppleApiKey`
+ * runs it in a `finally`, so the key does not stay on the build machine after
+ * a build, successful or not (DSK-01).
  */
-export function materialiseAppleApiKey(env: Env): void {
+export function materialiseAppleApiKey(env: Env, parent: string = tmpdir()): (() => void) | undefined {
   const key = env.APPLE_API_KEY?.trim()
-  if (!key || !key.startsWith('-----BEGIN')) return
-  const dir = mkdtempSync(join(tmpdir(), 'nexgile-notary-'))
-  const path = join(dir, `AuthKey_${env.APPLE_API_KEY_ID?.trim() || 'notary'}.p8`)
-  writeFileSync(path, key + '\n', { mode: 0o600 })
+  if (!key || !key.startsWith('-----BEGIN')) return undefined
+  const dir = mkdtempSync(join(parent, 'nexgile-notary-'))
+  const remove = () => rmSync(dir, { recursive: true, force: true })
+  // Only the key ID's letters, digits, '-' and '_' go into the file name, never a path
+  const keyId = env.APPLE_API_KEY_ID?.trim().replace(/[^A-Za-z0-9_-]/g, '') || 'notary'
+  const path = join(dir, `AuthKey_${keyId}.p8`)
+  try {
+    writeFileSync(path, key + '\n', { mode: 0o600 })
+  } catch (error) {
+    remove()
+    throw error
+  }
   env.APPLE_API_KEY = path
+  return remove
+}
+
+/** Run `build` with the .p8 written for electron-builder, and remove it afterwards, also when `build` throws. */
+export async function withAppleApiKey<T>(env: Env, build: () => Promise<T>, parent?: string): Promise<T> {
+  const removeAppleApiKey = materialiseAppleApiKey(env, parent)
+  try {
+    return await build()
+  } finally {
+    removeAppleApiKey?.()
+  }
 }
 
 async function main(): Promise<void> {
@@ -110,8 +135,10 @@ async function main(): Promise<void> {
   }
 
   await loadEnvFile(config)
-  materialiseAppleApiKey(process.env)
+  await withAppleApiKey(process.env, () => buildAndPackage(args, config))
+}
 
+async function buildAndPackage(args: BuildArgs, config: BuildConfig): Promise<void> {
   const plan = planSigning(args.platform, process.env)
   const releaseArgs = args.release ? releaseSigningArgs(plan) : []
   config.builderArgs = [...plan.builderArgs, ...releaseArgs, ...editionBuilderArgs(args.taa ? 'taa' : 'standard')]

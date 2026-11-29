@@ -336,6 +336,47 @@ describe('signing configuration', () => {
     })
   })
 
+  // DSK-01: the six secrets of docs/release.md, as release.yml passes them to a macOS build (APPLE_ID and its password unset)
+  const sixSecrets = {
+    CSC_LINK: 'MIIK…base64', // MACOS_CERTIFICATE_P12_BASE64
+    CSC_KEY_PASSWORD: 'pw', // MACOS_CERTIFICATE_PASSWORD
+    APPLE_TEAM_ID: 'TEAM123',
+    APPLE_API_KEY: '-----BEGIN PRIVATE KEY-----', // APPLE_API_KEY_P8
+    APPLE_API_KEY_ID: 'ABC123DEF4',
+    APPLE_API_ISSUER: '69a6de7e-0000-47e3-e053-5b8c7c11a4d1',
+    APPLE_ID: '',
+    APPLE_APP_SPECIFIC_PASSWORD: '',
+  }
+
+  it('notarizes with the API key when the API key trio and APPLE_TEAM_ID are set, and APPLE_ID is not (DSK-01)', () => {
+    const plan = planMacSigning(sixSecrets)
+    expect(plan).toMatchObject({ method: 'developer-id-certificate', notarization: 'app-store-connect-api-key', missing: [] })
+    expect(releaseSigningArgs(plan)).toEqual(['-c.forceCodeSigning=true'])
+    expect(describePlan(plan)).toBe('darwin: developer-id-certificate, notarization app-store-connect-api-key')
+    // Whitespace is not a value
+    expect(planMacSigning({ ...sixSecrets, APPLE_ID: '  ' }).notarization).toBe('app-store-connect-api-key')
+  })
+
+  it('APPLE_ID or its password alone still picks the Apple ID method and names what is missing', () => {
+    expect(planMacSigning({ CSC_LINK: 'x', CSC_KEY_PASSWORD: 'p', APPLE_ID: 'a@nexgile.com', APPLE_TEAM_ID: 'TEAM123' })).toMatchObject({
+      notarization: 'apple-id', missing: ['APPLE_APP_SPECIFIC_PASSWORD'],
+    })
+    expect(planMacSigning({ CSC_LINK: 'x', CSC_KEY_PASSWORD: 'p', APPLE_APP_SPECIFIC_PASSWORD: 'x' })).toMatchObject({
+      notarization: 'apple-id', missing: ['APPLE_ID', 'APPLE_TEAM_ID'],
+    })
+    // Apple ID wins over the API key, as in electron-builder
+    expect(planMacSigning({ ...sixSecrets, APPLE_ID: 'a@nexgile.com' })).toMatchObject({ notarization: 'apple-id', missing: ['APPLE_APP_SPECIFIC_PASSWORD'] })
+  })
+
+  it('APPLE_TEAM_ID alone selects no notarization method, so a release build stops', () => {
+    const plan = planMacSigning({ CSC_LINK: 'x', CSC_KEY_PASSWORD: 'p', APPLE_TEAM_ID: 'TEAM123' })
+    expect(plan.notarization).toBeUndefined()
+    expect(plan.missing).toEqual([expect.stringMatching(/^APPLE_API_KEY \+ APPLE_API_KEY_ID \+ APPLE_API_ISSUER \(recommended\)/)])
+    expect(() => releaseSigningArgs(plan)).toThrow(/APPLE_API_KEY/)
+    // Part of the API key trio names the rest, and ignores the Team ID
+    expect(planMacSigning({ CSC_LINK: 'x', CSC_KEY_PASSWORD: 'p', APPLE_TEAM_ID: 'TEAM123', APPLE_API_KEY_ID: 'id' }).missing).toEqual(['APPLE_API_KEY', 'APPLE_API_ISSUER'])
+  })
+
   it('configures Azure Trusted Signing, a .pfx, or a store certificate on Windows', () => {
     const azure = planWindowsSigning({
       NEXGILE_WIN_PUBLISHER_NAME: 'Nexgile Technologies Private Limited',

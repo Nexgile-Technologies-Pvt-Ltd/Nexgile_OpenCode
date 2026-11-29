@@ -104,19 +104,72 @@ which the build and publish jobs use. "Secret" means an environment secret;
 ### macOS: Developer ID signing and notarization
 
 Needs an Apple Developer Program membership (organization) and a
-**Developer ID Application** certificate.
+**Developer ID Application** certificate (DSK-01, #382). Notarize with an
+**App Store Connect API key**: it does not depend on one person's Apple ID and
+its two-factor prompts. These six secrets are the whole set:
 
 | Name | Kind | What it is |
 |---|---|---|
-| `MACOS_CERTIFICATE_P12_BASE64` | secret | The Developer ID Application certificate and private key exported from Keychain Access as .p12, base64-encoded (`base64 -i cert.p12`) |
+| `MACOS_CERTIFICATE_P12_BASE64` | secret | The Developer ID Application certificate and private key exported as .p12, base64-encoded (`base64 -i cert.p12`; PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("cert.p12"))`) |
 | `MACOS_CERTIFICATE_PASSWORD` | secret | The .p12 export password |
-| `APPLE_TEAM_ID` | secret | 10-character Team ID (developer.apple.com > Membership) |
-| `APPLE_ID` | secret | Apple ID email of a team member, used by notarytool |
-| `APPLE_APP_SPECIFIC_PASSWORD` | secret | App-specific password for that Apple ID (appleid.apple.com > Sign-In and Security) |
+| `APPLE_TEAM_ID` | secret | 10-character Team ID (developer.apple.com > Membership); the signature check compares the app's team with it |
+| `APPLE_API_KEY_P8` | secret | Contents of the App Store Connect API key's .p8 file (Users and Access > Integrations > Team Keys; downloadable once) |
+| `APPLE_API_KEY_ID` | secret | That key's ID |
+| `APPLE_API_ISSUER` | secret | The issuer ID shown above the Team Keys list |
 
-Instead of `APPLE_ID` + `APPLE_APP_SPECIFIC_PASSWORD` you can notarize with an
-App Store Connect API key (Users and Access > Integrations > Team Keys, role
-Developer): `APPLE_API_KEY_P8` (the .p8 file contents), `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`.
+**Leave `APPLE_ID` and `APPLE_APP_SPECIFIC_PASSWORD` unset.** Setting either one
+selects the older Apple ID method (as electron-builder does), which then also
+needs the other and `APPLE_TEAM_ID`. `APPLE_TEAM_ID` on its own selects nothing.
+Set a secret without pasting it into a web form:
+`gh secret set MACOS_CERTIFICATE_P12_BASE64 --env release < cert.b64`.
+
+The key's role: use the least privileged one that
+`xcrun notarytool history --key <.p8> --key-id <id> --issuer <issuer>` accepts
+(this file said Developer; the `@electron/notarize` README says App Manager;
+Apple's notarization pages name none) and record it on DSK-01.
+
+`scripts/build.ts` writes `APPLE_API_KEY_P8` to a private `nexgile-notary-*`
+temporary folder for electron-builder (which reads the key as a path) and
+removes that folder when the build ends, successful or not.
+
+**Entitlements** (`apps/electron/build/entitlements.mac.plist`), each with the reason it is there:
+
+| Entitlement | Why |
+|---|---|
+| `com.apple.security.cs.allow-jit` | V8 (Electron, the bundled Bun) compiles JavaScript at run time |
+| `com.apple.security.cs.allow-unsigned-executable-memory` | kept until a build without it passes `installed-package.e2e.ts` and a terminal session (DSK-01 step 4, needs a Mac) |
+| `com.apple.security.cs.disable-library-validation` | lets the app load libraries not signed with Nexgile's team ID (native modules such as node-pty, bundled helpers); it weakens the hardened runtime, so it is the first candidate to drop in the same review |
+| `com.apple.security.device.audio-input` | voice input: the hardened runtime refuses the microphone without it (`NSMicrophoneUsageDescription` is in `electron-builder.yml`) |
+
+**Bundled programs.** Notarization needs every Mach-O file in the bundle signed
+with the Developer ID, the hardened runtime and a secure timestamp. Besides
+Electron, the app ships the Agent SDK's native `claude` binary, Bun, uv,
+ripgrep (`rg`), node-pty (`pty.node`, `spawn-helper`) and the language server
+packages. electron-builder signs everything inside the `.app` after the
+`afterPack` hook, so only a file added after that (an `afterSign` hook, or a
+script that changes the app after electron-builder) would show up in
+`notarytool log` as unsigned. List them on a built app with:
+
+```bash
+find "Nexgile Code.app" -type f -perm +111 -exec codesign -dv {} \; 2>&1 | grep -E "^Executable|Authority=Developer ID"
+```
+
+The listing of the first signed build is attached to DSK-01.
+
+**Certificate expiry and revocation.** A Developer ID Application certificate
+expires (the date is in the developer account; record it here and set a reminder
+a month before). After expiry a new certificate is needed to sign updates;
+apps already signed keep working. If the private key leaks, the Account Holder
+revokes the certificate, and then *every* app signed with it stops installing
+and launching, so a leak needs an emergency release signed with a new
+certificate.
+
+**Checks.** `bun run release:verify-signature --platform darwin --require-signed`
+checks the app in `release/mac*`, the app inside each `.dmg` (mounted
+read-only) and the app inside each `.zip` (the file macOS updates download):
+`codesign --verify --deep --strict`, the Developer ID authority and team, the
+hardened runtime, a secure timestamp, `spctl` accepting it as notarized and a
+stapled ticket. A ZIP cannot carry a ticket itself, so the app's is checked.
 
 ### Windows: Authenticode
 

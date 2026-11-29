@@ -25,7 +25,7 @@ irm https://code.nexgile.com/install-app.ps1 | iex                 # Windows (pe
 
 ## macOS
 
-Open the `.dmg` and drag **Nexgile Code** to **Applications**. Download the build for your Mac's processor (Apple menu > About This Mac: "Chip" means Apple silicon, "Processor" means Intel). The apps are signed with Nexgile's Developer ID and notarized by Apple.
+Open the `.dmg` and drag **Nexgile Code** to **Applications**. Download the build for your Mac's processor (Apple menu > About This Mac: "Chip" means Apple silicon, "Processor" means Intel). Release builds are signed with Nexgile's Developer ID and notarized by Apple, so they open without the "unidentified developer" warning.
 
 ## Windows
 

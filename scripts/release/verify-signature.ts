@@ -7,7 +7,9 @@
  * macOS:   codesign --verify --deep --strict, the Developer ID authority and team,
  *          Gatekeeper (spctl) accepting it as a notarized Developer ID app, and a
  *          stapled notarization ticket. This is what makes the app open without
- *          the "unidentified developer" block.
+ *          the "unidentified developer" block. The same checks run on the app in
+ *          release/mac*, on the app inside each .dmg (mounted read-only) and on
+ *          the app inside each .zip (the file macOS updates download), DSK-01.
  * Windows: Get-AuthenticodeSignature on the installer and the app executable:
  *          status Valid, signer CN = NEXGILE_WIN_PUBLISHER_NAME (what Windows
  *          shows as the verified publisher), and a timestamp so the signature
@@ -21,8 +23,9 @@
  */
 
 import { spawnSync } from 'child_process'
-import { existsSync, readdirSync, readFileSync, statSync } from 'fs'
-import { join, resolve } from 'path'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'fs'
+import { tmpdir } from 'os'
+import { basename, join, resolve } from 'path'
 import type { BuildPlatform } from './signing'
 import { checkRpmSignature, exportPublicKey, hasLinuxSigningKey, openGpgSession } from './linux-signing'
 
@@ -90,8 +93,12 @@ export function checkMacDetails(appPath: string, details: CodesignDetails, spctl
   return problems
 }
 
+export interface CommandResult { ok: boolean; output: string }
+/** Runs a command and returns whether it exited 0 and its stdout + stderr. */
+export type CommandRunner = (cmd: string, args: string[]) => CommandResult
+
 /** Run a command and capture stdout + stderr (codesign and spctl print their details on stderr). */
-function run(cmd: string, args: string[]): { ok: boolean; output: string } {
+const run: CommandRunner = (cmd, args) => {
   const r = spawnSync(cmd, args, { encoding: 'utf-8' })
   if (r.error) return { ok: false, output: String(r.error) }
   return { ok: r.status === 0, output: `${r.stdout ?? ''}${r.stderr ?? ''}` }
@@ -108,24 +115,104 @@ function findApps(dir: string): string[] {
   return apps
 }
 
-function verifyMac(dir: string, requireSigned: boolean): string[] {
+/** `.app` bundles at the top of a folder (a mounted DMG, an unpacked ZIP). */
+function appsIn(dir: string): string[] {
+  if (!existsSync(dir)) return []
+  return readdirSync(dir, { withFileTypes: true })
+    .filter(entry => entry.isDirectory() && entry.name.endsWith('.app'))
+    .map(entry => join(dir, entry.name))
+}
+
+export interface MacCheckOptions {
+  requireSigned: boolean
+  teamId?: string
+  runner?: CommandRunner
+  /** Shown instead of the app's path, e.g. `Nexgile-Code-arm64.dmg › Nexgile Code.app`. */
+  label?: string
+  log?: (line: string) => void
+}
+
+/**
+ * The signature, notarization and staple checks of one `.app` (empty = good, or
+ * unsigned and not required). The label names where the app came from.
+ */
+export function checkMacApp(app: string, options: MacCheckOptions): string[] {
+  const exec = options.runner ?? run
+  const log = options.log ?? console.log
+  const name = options.label ?? app
+  const details = parseCodesignDetails(exec('codesign', ['-dv', '--verbose=4', app]).output)
+  if (details.authorities.length === 0 && !options.requireSigned) {
+    log(`${name}: unsigned (local build)`)
+    return []
+  }
+  const problems: string[] = []
+  const verify = exec('codesign', ['--verify', '--deep', '--strict', '--verbose=2', app])
+  if (!verify.ok) problems.push(`${name}: codesign --verify failed:\n${verify.output.trim()}`)
+  const spctl = exec('spctl', ['--assess', '--type', 'execute', '-vv', app]).output
+  problems.push(...checkMacDetails(name, details, spctl, options.teamId))
+  const staple = exec('xcrun', ['stapler', 'validate', app])
+  if (!staple.ok) problems.push(`${name}: no stapled notarization ticket:\n${staple.output.trim()}`)
+  if (problems.length === 0) log(`${name}: signed by ${details.authorities[0]}, notarized, ticket stapled`)
+  return problems
+}
+
+/** Mount each .dmg read-only and check the app inside, then detach (also after a failure). */
+export function checkMacDmg(dmg: string, options: MacCheckOptions & { scratch?: string }): string[] {
+  const exec = options.runner ?? run
+  const mountPoint = mkdtempSync(join(options.scratch ?? tmpdir(), 'nexgile-dmg-'))
+  const name = basename(dmg)
+  const attach = exec('hdiutil', ['attach', '-nobrowse', '-readonly', '-noautoopen', '-mountpoint', mountPoint, dmg])
+  if (!attach.ok) {
+    rmSync(mountPoint, { recursive: true, force: true })
+    return [`${name}: could not be mounted:\n${attach.output.trim()}`]
+  }
+  const problems: string[] = []
+  try {
+    const apps = appsIn(mountPoint)
+    if (apps.length === 0) problems.push(`${name}: no .app inside the disk image`)
+    for (const app of apps) problems.push(...checkMacApp(app, { ...options, label: `${name} › ${basename(app)}` }))
+  } finally {
+    const detached = exec('hdiutil', ['detach', mountPoint]).ok || exec('hdiutil', ['detach', '-force', mountPoint]).ok
+    // Never delete through a mount that is still attached (it is read-only, and it is the release's DMG)
+    if (detached) rmSync(mountPoint, { recursive: true, force: true })
+    else problems.push(`${name}: could not be detached from ${mountPoint}`)
+  }
+  return problems
+}
+
+/**
+ * Unpack each .zip with ditto (as macOS updates do; it keeps the bundle's
+ * symlinks and extended attributes) and check the app inside. A ZIP cannot carry
+ * a stapled ticket itself, so the ticket checked is the app's (Apple TN3147).
+ */
+export function checkMacZip(zip: string, options: MacCheckOptions & { scratch?: string }): string[] {
+  const exec = options.runner ?? run
+  const target = mkdtempSync(join(options.scratch ?? tmpdir(), 'nexgile-zip-'))
+  const name = basename(zip)
+  try {
+    const unpack = exec('ditto', ['-x', '-k', zip, target])
+    if (!unpack.ok) return [`${name}: could not be unpacked:\n${unpack.output.trim()}`]
+    const apps = appsIn(target)
+    if (apps.length === 0) return [`${name}: no .app inside the archive`]
+    return apps.flatMap(app => checkMacApp(app, { ...options, label: `${name} › ${basename(app)}` }))
+  } finally {
+    rmSync(target, { recursive: true, force: true })
+  }
+}
+
+/** The app in each release/mac* folder, and the app inside every .dmg and .zip in `dir`. */
+export function verifyMac(dir: string, requireSigned: boolean, runner: CommandRunner = run, scratch?: string): string[] {
   const apps = findApps(dir)
   if (apps.length === 0) return [`No .app found under ${dir}/mac*`]
-  const problems: string[] = []
-  for (const app of apps) {
-    const details = parseCodesignDetails(run('codesign', ['-dv', '--verbose=4', app]).output)
-    if (details.authorities.length === 0 && !requireSigned) {
-      console.log(`${app}: unsigned (local build)`)
-      continue
-    }
-    const verify = run('codesign', ['--verify', '--deep', '--strict', '--verbose=2', app])
-    if (!verify.ok) problems.push(`${app}: codesign --verify failed:\n${verify.output.trim()}`)
-    const spctl = run('spctl', ['--assess', '--type', 'execute', '-vv', app]).output
-    problems.push(...checkMacDetails(app, details, spctl, process.env.APPLE_TEAM_ID?.trim() || undefined))
-    const staple = run('xcrun', ['stapler', 'validate', app])
-    if (!staple.ok) problems.push(`${app}: no stapled notarization ticket:\n${staple.output.trim()}`)
-    if (problems.length === 0) console.log(`${app}: signed by ${details.authorities[0]}, notarized, ticket stapled`)
-  }
+  const options: MacCheckOptions & { scratch?: string } = { requireSigned, runner, scratch, teamId: process.env.APPLE_TEAM_ID?.trim() || undefined }
+  const problems = apps.flatMap(app => checkMacApp(app, options))
+  const files = readdirSync(dir).sort()
+  const dmgs = files.filter(name => name.endsWith('.dmg'))
+  const zips = files.filter(name => name.endsWith('.zip'))
+  if (requireSigned && dmgs.length === 0) problems.push(`No .dmg found in ${dir}`)
+  if (requireSigned && zips.length === 0) problems.push(`No .zip found in ${dir} (macOS updates download it)`)
+  for (const dmg of dmgs) problems.push(...checkMacDmg(join(dir, dmg), options))
+  for (const zip of zips) problems.push(...checkMacZip(join(dir, zip), options))
   return problems
 }
 
