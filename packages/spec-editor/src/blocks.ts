@@ -305,7 +305,7 @@ class BlockParser {
       for (let b = 1; b < blocks.length; b++) if (blocks[b]!.first > blocks[b - 1]!.last + 1) loose = true
       const children = blocks.map((block) => block.node)
       if (children[0]?.type !== N.paragraph) children.unshift({ type: N.paragraph })
-      return { type: N.listItem, content: children }
+      return item.marker.ordered ? { type: N.listItem, attrs: { number: item.marker.start }, content: children } : { type: N.listItem, content: children }
     })
     const node: JSONContent = first.ordered
       ? { type: N.orderedList, attrs: { start: first.start, delimiter: first.delimiter, tight: !loose }, content }

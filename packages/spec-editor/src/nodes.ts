@@ -87,7 +87,7 @@ export const NODE_ATTRS: Record<string, Record<string, unknown>> = {
   [N.blockquote]: {},
   [N.bulletList]: { marker: '-', tight: true },
   [N.orderedList]: { start: 1, delimiter: '.', tight: true },
-  [N.listItem]: {},
+  [N.listItem]: { number: null },
   [N.horizontalRule]: {},
   [N.hardBreak]: { marker: '\\' },
   [N.text]: {},
