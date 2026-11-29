@@ -1,0 +1,59 @@
+# Spec project roles
+
+Who may do what in a spec project of the Specs product (SPC-01). This page is the reference for support and for the
+web app's help link (SPC-16); the code it is copied from is `SPECS_MATRIX` in
+[`apps/platform-api/src/specs/authz.ts`](../../apps/platform-api/src/specs/authz.ts), and a unit test
+(`apps/platform-api/src/specs/__tests__/authz.test.ts`) fails when the two differ.
+
+## Roles
+
+A project has five roles, highest first: **Owner**, **Admin**, **Editor**, **Commenter** and **Viewer**. The person
+who creates a project is its first owner, and a project always has at least one owner: removing or demoting the last
+one is refused (`last_owner`). Only an owner may make someone an owner or change an owner's role.
+
+## What a person's role is
+
+A person's role on a project is the higher of the role they were given on the project and what their organisation
+role gives them:
+
+- an organisation **owner** or **admin** acts as at least **Admin** on every project of the organisation;
+- a project visible to the organisation (`visibility: organisation`) gives every organisation member at least
+  **Viewer**;
+- an organisation **viewer** (the view-only role) is at most **Viewer** on any project, whatever the project gives;
+- a person who is not a member of the organisation has no role on any of its projects, even if they were added to one
+  before they left.
+
+A private project that a person has no role on does not exist for them: the API answers 404, not 403, so its id does
+not leak. An archived project answers 404 to everyone. Agents, automations, MCP clients and API tokens act as the
+person they act for (the person who asked the agent, the automation's run-as person, the person signed in to the MCP
+client, the token's owner); their scopes can only take actions away.
+
+Creating a project is an organisation action: organisation owners, admins and editors may; the view-only role may not.
+
+## The matrix
+
+| Action | Owner | Admin | Editor | Commenter | Viewer | What it allows |
+|---|---|---|---|---|---|---|
+| `project.view` | yes | yes | yes | yes | yes | See the project, its members, repositories, specs and activity |
+| `document.read` | yes | yes | yes | yes | yes | Read a spec and its documents (JSON and Markdown) |
+| `document.comment` | yes | yes | yes | yes |  | Comment on a document (SPC-05) |
+| `document.suggest` | yes | yes | yes | yes |  | Suggest a change to a document (SPC-04) |
+| `document.edit` | yes | yes | yes |  |  | Edit a document and rename a spec; refused to everyone on an approved document (SPC-07) |
+| `suggestion.decide` | yes | yes | yes |  |  | Accept or reject a suggestion (SPC-04) |
+| `comment.moderate` | yes | yes | yes |  |  | Resolve or delete other people's comments (SPC-05) |
+| `spec.create` | yes | yes | yes |  |  | Create a spec |
+| `version.name` | yes | yes | yes |  |  | Name a version (SPC-06) |
+| `workItem.write` | yes | yes | yes |  |  | Create and change work items (SPC-10) |
+| `repo.export` | yes | yes | yes |  |  | Export specs to a connected repository (SPC-13) |
+| `spec.delete` | yes | yes |  |  |  | Delete a spec, and restore it within 30 days |
+| `version.restore` | yes | yes |  |  |  | Restore a document to an earlier version (SPC-06) |
+| `workItem.delete` | yes | yes |  |  |  | Delete work items (SPC-10) |
+| `repo.import` | yes | yes |  |  |  | Import specs from a connected repository (SPC-13) |
+| `members.manage` | yes | yes |  |  |  | Add, change and remove members (only an owner gives or takes the owner role) |
+| `repositories.manage` | yes | yes |  |  |  | Connect and disconnect repositories |
+| `project.manage` | yes | yes |  |  |  | Rename the project, change its key (until a work item exists), description and visibility |
+| `project.delete` | yes |  |  |  |  | Archive the project (purged 30 days later) |
+| `phase.approve` | yes | yes |  |  |  | Approve a phase; the spec's approval policy can change who may (SPC-07) |
+| `phase.reopen` | yes | yes |  |  |  | Reopen an approved phase; the same policy (SPC-07) |
+
+Actions marked with an issue number belong to routes that issue adds; SPC-01 adds the roles and the check.

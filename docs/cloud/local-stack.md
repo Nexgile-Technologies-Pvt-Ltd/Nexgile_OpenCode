@@ -489,6 +489,7 @@ again next time. The ready table ends with one result per seed.
 | `object-storage-buckets` | PLT-17's buckets `nexgile-dev-objects` (versioning on) and `nexgile-dev-exports` (versioning off), public access blocked, CORS and lifecycle rules (below) | OPS-01 |
 | `orgs-and-members` | the organisation Acme Dev and its five people (below) | PLT-04 |
 | `github-installation` | the fake's installation 1001 (`acme-dev`) attached to Acme Dev with its two repositories, and a sync job queued; after `orgs-and-members` and `github-fixtures`; skipped with `--github=app` | PLT-05 |
+| `spec-project` | the spec project "Specs demo" (key `NEX`, visible to Acme Dev) with its people and the spec `demo` (below); after `orgs-and-members` | SPC-01 |
 
 **`github-fixtures`.** Each fixture repository is one commit built from its folder in
 `infra/dev/fixtures/` with a fixed author and date, so its commit id is the same on every machine.
@@ -510,6 +511,16 @@ lands) and open the `url` it answers with `&installation=1003` added: the fake's
 the browser straight back to the callback, which attaches `acme-sandbox` and its repository and
 lands on `/o/acme-dev/settings/git?installed=1`. [github-app.md](github-app.md) has the whole flow
 and its refusals.
+
+**`spec-project`** gives Acme Dev the project "Specs demo" (key `NEX`, visibility `organisation`): `owner@acme.test`
+is its owner, `editor@acme.test` an Editor, `member@acme.test` a Commenter and `viewer@acme.test` a Viewer (the
+organisation's owner and admin act as Admin, [docs/specs/roles.md](../specs/roles.md)). Its feature spec `demo` (flow
+`requirements-first`) has the starter `requirements.md` and `design.md` and, as `tasks.md`,
+`infra/dev/seed/spec-project/demo-tasks.md` (tasks 1, 2, 2.1, 2.2 and 3). When `github-installation` has run, the
+project also gets `acme-dev/specs-demo` (folders `.nexgile/specs` and `.nexgile/steering`); otherwise the log says
+that row was skipped. The seed calls the specs service functions the API calls, so the rows, versions, activity and
+audit rows are the API's. Signed in as `member@acme.test`, `GET /api/v1/orgs/<acme-dev id>/spec-projects/by-key/NEX`
+shows `myRole: 'commenter'`. Running it again adds nothing.
 
 **`object-storage-buckets`** sets PLT-17 step 10's bucket settings that a local server can hold.
 Running it again keeps the buckets and their objects.

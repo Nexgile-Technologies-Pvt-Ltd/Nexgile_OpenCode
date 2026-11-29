@@ -34,6 +34,7 @@ export function specsContext(deps: AppDeps, ctx: RequestContext): SpecsContext {
       deps.metrics.specsLimitReached.inc({ limit })
       ctx.log.info('Specs limit reached', { event: 'specs.limit_reached', limit })
     },
+    onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
   }
 }
 

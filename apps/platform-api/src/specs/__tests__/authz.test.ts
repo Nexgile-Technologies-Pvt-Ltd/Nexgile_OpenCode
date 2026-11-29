@@ -19,6 +19,7 @@ import {
   registerSpecsResolvers,
   roleAllowsSpecs,
   SPECS_ACTIONS,
+  SPECS_MATRIX,
   SPECS_ROLES,
   specsAction,
   specsCoreResolvers,
@@ -290,5 +291,18 @@ describe('registering resolvers', () => {
     expect((await decide(tx, person(), 'specs.document.comment', { orgId: ORG, resource: { type: 'spec_comment', id: DOC, orgId: ORG } }, r)).allow).toBe(true)
     expect(await decide(tx, person(), 'specs.comment.moderate', { orgId: ORG, resource: { type: 'spec_comment', id: DOC, orgId: ORG } }, r)).toMatchObject({ allow: false, status: 403 })
     expect(await decide(tx, person(), 'specs.document.comment', { orgId: ORG, resource: { type: 'spec_comment', id: SPEC, orgId: ORG } }, r)).toMatchObject({ allow: false, status: 404 })
+  })
+})
+
+describe('docs/specs/roles.md', () => {
+  test('its matrix is SPECS_MATRIX, action by action and role by role', async () => {
+    const doc = await Bun.file(new URL('../../../../../docs/specs/roles.md', import.meta.url)).text()
+    const rows = doc
+      .split('\n')
+      .filter((l) => /^\| `[a-zA-Z.]+` \|/.test(l))
+      .map((l) => l.split('|').map((c) => c.trim()))
+    const documented = Object.fromEntries(rows.map((cells) => [(cells[1] as string).replaceAll('`', ''), SPECS_ROLES.filter((_, i) => cells[2 + i] === 'yes')]))
+    expect(documented).toEqual(Object.fromEntries(SPECS_ACTIONS.map((a) => [a, SPECS_ROLES.filter((r) => SPECS_MATRIX[a].includes(r))])))
+    expect(rows.every((cells) => cells.slice(2, 7).every((c) => c === 'yes' || c === ''))).toBe(true)
   })
 })

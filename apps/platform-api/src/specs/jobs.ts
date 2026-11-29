@@ -1,0 +1,90 @@
+/**
+ * The worker's specs jobs (SPC-01):
+ * - one `specs.activity.<name>` kind per `onSpecsActivity` subscriber (activity.ts);
+ * - `specs.purge`, daily: a spec deleted more than 30 days ago and a project archived more than 30 days ago are
+ *   deleted for good. The foreign keys' cascades take their documents, versions, members, repositories and activity
+ *   rows with them (an activity row about a spec carries its `spec_id`), and nothing of another spec or project.
+ *   OPS-07 owns the retention policy and may change the period (`SPECS_RETENTION_DAYS`).
+ *
+ * The purge finds due rows across organisations with the system role (`retention.sweep`, read only) and deletes
+ * them inside each organisation (`withOrg`, the request role under row-level security), checking the date again so
+ * a spec restored in between stays.
+ */
+import type { Db } from '@nexgile/db'
+import type { JobRegistry } from '../jobs/registry.ts'
+import { registerSpecsActivityJobs } from './activity.ts'
+import { SPECS_RETENTION_DAYS } from './store.ts'
+
+export const SPECS_PURGE_JOB = 'specs.purge'
+export const SPECS_PURGE_EVERY_SECONDS = 86_400
+const PURGE_BATCH = 200
+
+export interface SpecsPurged {
+  /** Specs deleted for good (those of a purged project not counted). */
+  specs: number
+  projects: number
+}
+
+const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
+
+/** Delete what is due on `nowMs`, in batches of `batch` rows; see the file comment. */
+export async function purgeSpecs(db: Db, nowMs: number, opts: { batch?: number } = {}): Promise<SpecsPurged> {
+  const cutoff = new Date(nowMs - SPECS_RETENTION_DAYS * 86_400_000)
+  const batch = opts.batch ?? PURGE_BATCH
+  const out: SpecsPurged = { specs: 0, projects: 0 }
+  for (;;) {
+    const due = await db.system(
+      'retention.sweep',
+      (tx) => tx.named('specs.purge.due')<{ org_id: string; kind: 'project' | 'spec'; id: string }>`
+        (select org_id, 'project' as kind, id from spec_projects where archived_at <= ${cutoff} order by archived_at limit ${batch})
+        union all
+        (select s.org_id, 'spec' as kind, s.id from specs s join spec_projects p on p.id = s.project_id
+         where s.deleted_at <= ${cutoff} and (p.archived_at is null or p.archived_at > ${cutoff}) order by s.deleted_at limit ${batch})`,
+      { name: 'specs.purge.due' },
+    )
+    if (due.length === 0) return out
+    const byOrg = new Map<string, { projects: string[]; specs: string[] }>()
+    for (const row of due) {
+      const entry = byOrg.get(row.org_id) ?? { projects: [], specs: [] }
+      ;(row.kind === 'project' ? entry.projects : entry.specs).push(row.id)
+      byOrg.set(row.org_id, entry)
+    }
+    let deleted = 0
+    for (const [orgId, ids] of byOrg) {
+      const n = await db.withOrg(
+        orgId,
+        async (tx) => {
+          const projects = ids.projects.length
+            ? await tx.named('specs.purge.projects')`delete from spec_projects where org_id = ${orgId} and id = any(${uuidArray(ids.projects)}::uuid[]) and archived_at <= ${cutoff} returning id`
+            : []
+          const specs = ids.specs.length
+            ? await tx.named('specs.purge.specs')`delete from specs where org_id = ${orgId} and id = any(${uuidArray(ids.specs)}::uuid[]) and deleted_at <= ${cutoff} returning id`
+            : []
+          return { projects: projects.length, specs: specs.length }
+        },
+        { name: 'specs.purge' },
+      )
+      out.projects += n.projects
+      out.specs += n.specs
+      deleted += n.projects + n.specs
+    }
+    // Nothing deleted although rows were due (restored in between): stop rather than find the same rows again.
+    if (deleted === 0) return out
+  }
+}
+
+/** The specs jobs of the worker role: the subscribers' kinds and `specs.purge`. */
+export function registerSpecsJobs(registry: JobRegistry): void {
+  registerSpecsActivityJobs(registry)
+  if (!registry.has(SPECS_PURGE_JOB)) {
+    registry.register(SPECS_PURGE_JOB, {
+      samplePayload: {},
+      schedule: { everySeconds: SPECS_PURGE_EVERY_SECONDS },
+      maxAttempts: 3,
+      async handler(_payload, ctx) {
+        const purged = await purgeSpecs(ctx.db, ctx.now().getTime())
+        ctx.log.info('Specs purge done', { event: 'specs.purge', specs_deleted: purged.specs, projects_deleted: purged.projects })
+      },
+    })
+  }
+}

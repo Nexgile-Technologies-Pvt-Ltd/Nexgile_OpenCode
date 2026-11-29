@@ -20,7 +20,7 @@ import type { AuditSink } from '../audit/sink.ts'
 import { AuthzRefusal } from '../authz/authorize.ts'
 import { ApiError } from '../http/errors.ts'
 import { effectiveRole, type SpecsActor, type SpecsRole } from './authz.ts'
-import { eventActor, recordSpecsEvent, type SpecsRequestMeta } from './activity.ts'
+import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from './activity.ts'
 
 /** The limits of SPC-01 step 6 (SPECS_* environment variables; PLT-11 may lower them per plan). */
 export interface SpecsLimits {
@@ -48,7 +48,7 @@ export type SpecsLimitName = 'projects_per_org' | 'members_per_project' | 'specs
 /** Called with the limit's name each time one refuses a change (the module counts `specs_limit_reached_total`). */
 export type LimitObserver = (limit: SpecsLimitName) => void
 
-export interface SpecsContext {
+export interface SpecsContext extends SpecsEventContext {
   audit: AuditSink
   limits: SpecsLimits
   /** The service clock (epoch ms), so tests can move it. */
@@ -135,7 +135,7 @@ export async function createProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
   await tx.named('specs.member.insert')`
     insert into spec_project_members (org_id, project_id, user_id, role, added_by, created_at, updated_at)
     values (${tx.orgId}, ${id}, ${actor.userId}, 'owner', ${actor.userId}, ${at}, ${at})`
-  await recordSpecsEvent(tx, ctx.audit, {
+  await recordSpecsEvent(tx, ctx, {
     projectId: id,
     verb: 'specs.project.created',
     objectType: 'spec_project',
@@ -226,7 +226,7 @@ export async function putMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
     if (from === 'owner') await checkOwnersNow(tx)
   }
   if (!member) throw new Error('specs: the member row was not written')
-  await recordSpecsEvent(tx, ctx.audit, {
+  await recordSpecsEvent(tx, ctx, {
     projectId,
     verb: from === null ? 'specs.member.added' : 'specs.member.role_changed',
     objectType: 'user',
@@ -249,7 +249,7 @@ export async function removeMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
   await tx.named('specs.member.delete')`delete from spec_project_members where project_id = ${projectId} and user_id = ${userId}`
   if (from === 'owner') await checkOwnersNow(tx)
   const at = new Date(ctx.now())
-  await recordSpecsEvent(tx, ctx.audit, {
+  await recordSpecsEvent(tx, ctx, {
     projectId,
     verb: 'specs.member.removed',
     objectType: 'user',
@@ -276,6 +276,11 @@ export interface CreateSpecInput {
   description?: string
   /** A repository connected to the project (`spec_project_repositories.id`). */
   repositoryId?: string | null
+  /**
+   * The text of a document instead of its starter document (the `spec-project` development seed's sample
+   * `tasks.md`). The routes never set it: a spec made through the API starts with the starter documents.
+   */
+  markdown?: Partial<Record<SpecDocKind, string>>
 }
 
 /** The flow `createSpec` (packages/shared/src/specs/storage.ts) gives: a bugfix spec always gets `bugfix`. */
@@ -351,7 +356,7 @@ export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   }
   const documents: SpecDocumentRow[] = []
   for (const kind of kinds) {
-    const markdown = buildStarterDocument(kind, title, input.description, input.type, workflow.designLevel)
+    const markdown = input.markdown?.[kind] ?? buildStarterDocument(kind, title, input.description, input.type, workflow.designLevel)
     const size = utf8Bytes(markdown)
     if (size > ctx.limits.maxDocumentBytes) throw limitReached(ctx, 'document_bytes', ctx.limits.maxDocumentBytes)
     const sha = sha256Hex(markdown)
@@ -365,7 +370,7 @@ export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
       values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${documentId}, ${projectId}, 'auto', ${markdown}, ${sha}, ${actor.userId}, ${at})`
     documents.push(rows[0] as SpecDocumentRow)
   }
-  await recordSpecsEvent(tx, ctx.audit, {
+  await recordSpecsEvent(tx, ctx, {
     projectId,
     verb: 'specs.spec.created',
     objectType: 'spec',
@@ -403,7 +408,7 @@ export async function updateSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   const at = new Date(ctx.now())
   const rows = await tx.named('specs.spec.update')<SpecRow>`
     update specs set title = ${input.title}, updated_at = ${at} where id = ${specId} returning ${SPEC_COLUMNS(tx)}`
-  await recordSpecsEvent(tx, ctx.audit, {
+  await recordSpecsEvent(tx, ctx, {
     projectId: spec.projectId,
     verb: 'specs.spec.updated',
     objectType: 'spec',
@@ -422,7 +427,7 @@ export async function deleteSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   const spec = await requireLiveSpec(tx, specId)
   const at = new Date(ctx.now())
   await tx.named('specs.spec.delete')`update specs set deleted_at = ${at}, updated_at = ${at} where id = ${specId}`
-  await recordSpecsEvent(tx, ctx.audit, {
+  await recordSpecsEvent(tx, ctx, {
     projectId: spec.projectId,
     verb: 'specs.spec.deleted',
     objectType: 'spec',
@@ -459,7 +464,7 @@ export async function restoreSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
   const at = new Date(nowMs)
   const rows = await tx.named('specs.spec.restore')<SpecRow>`
     update specs set deleted_at = null, updated_at = ${at} where id = ${specId} returning ${SPEC_COLUMNS(tx)}`
-  await recordSpecsEvent(tx, ctx.audit, {
+  await recordSpecsEvent(tx, ctx, {
     projectId: spec.projectId,
     verb: 'specs.spec.restored',
     objectType: 'spec',
@@ -518,7 +523,7 @@ export async function updateProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
     if (sqlState(err) === '23505') throw keyTaken(key)
     throw err
   }
-  await recordSpecsEvent(tx, ctx.audit, {
+  await recordSpecsEvent(tx, ctx, {
     projectId,
     verb: 'specs.project.updated',
     objectType: 'spec_project',
@@ -540,7 +545,7 @@ export async function archiveProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
     select count(*)::int as count from specs where project_id = ${projectId} and org_id = ${tx.orgId} and deleted_at is null`) as [{ count: number }]
   const at = new Date(ctx.now())
   await tx.named('specs.project.archive')`update spec_projects set archived_at = ${at}, updated_at = ${at} where id = ${projectId} and org_id = ${tx.orgId}`
-  await recordSpecsEvent(tx, ctx.audit, {
+  await recordSpecsEvent(tx, ctx, {
     projectId,
     verb: 'specs.project.archived',
     objectType: 'spec_project',
@@ -581,7 +586,7 @@ export async function connectRepository(tx: OrgTx, ctx: SpecsContext, actor: Spe
     returning ${REPOSITORY_COLUMNS(tx)}`
   const row = rows[0]
   if (!row) throw new ApiError('conflict', 'The repository is connected to this project already.', { details: { reason: 'repository_connected' } })
-  await recordSpecsEvent(tx, ctx.audit, {
+  await recordSpecsEvent(tx, ctx, {
     projectId,
     verb: 'specs.repository.connected',
     objectType: 'spec_project_repository',
@@ -603,7 +608,7 @@ export async function disconnectRepository(tx: OrgTx, ctx: SpecsContext, actor: 
   const row = rows[0]
   if (!row) throw new ApiError('not_found')
   const at = new Date(ctx.now())
-  await recordSpecsEvent(tx, ctx.audit, {
+  await recordSpecsEvent(tx, ctx, {
     projectId,
     verb: 'specs.repository.disconnected',
     objectType: 'spec_project_repository',

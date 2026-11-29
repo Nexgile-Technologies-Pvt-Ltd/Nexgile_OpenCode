@@ -1,0 +1,152 @@
+#!/usr/bin/env bun
+/**
+ * The specs list routes under load (SPC-01, non-functional): fills a database made by PLT-02's `createTestDatabase()`
+ * with one organisation of 500 projects and 500 specs in each (three documents, one version each and one activity
+ * row per spec, as `createSpec` writes them), then calls each list route through the real route stack (in process:
+ * session, authorization, rate limits, validation) and prints the p50, p95 and largest time of each, with the machine
+ * it ran on. Exits 1 when a p95 is above the budget (150 ms).
+ *
+ *   TEST_DATABASE_URL=postgres://nexgile:nexgile-dev@127.0.0.1:5442/postgres bun apps/platform-api/scripts/seed-specs-load.ts
+ *   … --projects=500 --specs=500 --requests=200 --budget-ms=150
+ *
+ * The rows are written with set-based SQL (the service functions would take an hour for 250,000 specs); their shape
+ * is the service's: the starter documents' text and hash, the workflow `createSpec` stores, an owner per project.
+ * Every other project is visible to the organisation; the organisation editor is a member of one private project in
+ * ten, so their project list runs the visibility filter. The database is dropped at the end.
+ */
+import { cpus, totalmem } from 'node:os'
+import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
+import { SPEC_DOC_KINDS_BY_TYPE } from '@nexgile/spec-model/types'
+import { newWorkflow } from '../src/specs/store.ts'
+import { orgsWorld, twoOrgs, type Answer, type Person } from '../test/helpers/two-orgs.ts'
+
+const arg = (name: string, fallback: number): number => {
+  const raw = process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1]
+  const n = raw === undefined ? fallback : Number(raw)
+  if (!Number.isInteger(n) || n < 1) throw new Error(`--${name} must be a whole number of at least 1`)
+  return n
+}
+
+const PROJECTS = arg('projects', 500)
+const SPECS = arg('specs', 500)
+const REQUESTS = arg('requests', 200)
+const BUDGET_MS = arg('budget-ms', 150)
+const WARMUP = 20
+
+const sha256Hex = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
+const percentile = (sorted: number[], p: number) => sorted[Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)] as number
+const ms = (n: number) => `${n.toFixed(1)} ms`
+
+if (!process.env.TEST_DATABASE_URL) {
+  console.error('seed-specs-load: set TEST_DATABASE_URL to the local PostgreSQL (docs/cloud/local-stack.md)')
+  process.exit(2)
+}
+
+const w = await orgsWorld({ config: { specs: { maxProjectsPerOrg: PROJECTS + 1, maxMembersPerProject: 500, maxSpecsPerProject: SPECS + 1, maxDocumentsPerProject: SPECS * 3 + 3, maxDocumentBytes: 524_288, maxTitleChars: 200 } } })
+let failed = false
+try {
+  const ctx = await twoOrgs(w)
+  const orgId = ctx.orgA.id
+  const owner = ctx.members.A.owner
+  const editor = ctx.members.A.editor
+  const kinds = SPEC_DOC_KINDS_BY_TYPE.feature
+  const docs = kinds.map((kind) => {
+    const markdown = buildStarterDocument(kind, 'Load spec', undefined, 'feature')
+    return { kind, title: kind[0]?.toUpperCase() + kind.slice(1), markdown, sha: sha256Hex(markdown), size: Buffer.byteLength(markdown, 'utf8') }
+  })
+  const workflow = newWorkflow('feature', {}, w.clock.now)
+
+  // ---- fill ----
+  const filled = performance.now()
+  const sql = w.t.admin
+  for (let p = 0; p < PROJECTS; p++) {
+    const projectId = Bun.randomUUIDv7()
+    const at = new Date(w.clock.now - (PROJECTS - p) * 60_000)
+    const visibility = p % 2 === 0 ? 'organisation' : 'private'
+    await sql.begin(async (tx) => {
+      await tx`
+        insert into spec_projects (id, org_id, key, name, visibility, created_by, created_at, updated_at)
+        values (${projectId}, ${orgId}, ${`L${p.toString(36).toUpperCase().padStart(4, '0')}`}, ${`Load project ${p + 1}`}, ${visibility}, ${owner.userId}, ${at}, ${at})`
+      await tx`insert into spec_project_members (org_id, project_id, user_id, role, added_by, created_at, updated_at) values (${orgId}, ${projectId}, ${owner.userId}, 'owner', ${owner.userId}, ${at}, ${at})`
+      if (visibility === 'private' && p % 10 === 1) {
+        await tx`insert into spec_project_members (org_id, project_id, user_id, role, added_by, created_at, updated_at) values (${orgId}, ${projectId}, ${editor.userId}, 'editor', ${owner.userId}, ${at}, ${at})`
+      }
+      await tx`
+        insert into specs (id, org_id, project_id, slug, title, type, workflow, created_by, created_at, updated_at)
+        select gen_random_uuid(), ${orgId}, ${projectId}, 'load-spec-' || n, 'Load spec ' || n, 'feature', ${workflow}::jsonb, ${owner.userId},
+               ${at}::timestamptz + n * interval '1 second', ${at}::timestamptz + n * interval '1 second'
+        from generate_series(1, ${SPECS}) as n`
+      for (const d of docs) {
+        await tx`
+          insert into spec_documents (id, org_id, project_id, spec_id, kind, title, markdown, markdown_sha256, size_bytes, created_at, updated_at)
+          select gen_random_uuid(), ${orgId}, ${projectId}, s.id, ${d.kind}, ${d.title}, ${d.markdown}, ${d.sha}, ${d.size}, s.created_at, s.created_at
+          from specs s where s.project_id = ${projectId}`
+      }
+      await tx`
+        insert into spec_document_versions (id, org_id, document_id, project_id, kind, markdown, markdown_sha256, created_by, created_at)
+        select gen_random_uuid(), ${orgId}, d.id, ${projectId}, 'auto', d.markdown, d.markdown_sha256, ${owner.userId}, d.created_at
+        from spec_documents d where d.project_id = ${projectId}`
+      await tx`
+        insert into spec_activity (org_id, project_id, actor_user_id, source, verb, object_type, object_id, spec_id, data, at)
+        select ${orgId}, ${projectId}, ${owner.userId}, 'person', 'specs.spec.created', 'spec', s.id::text, s.id,
+               jsonb_build_object('project_id', ${projectId}::text, 'type', 'feature', 'flow', 'requirements-first', 'documents', 3), s.created_at
+        from specs s where s.project_id = ${projectId}`
+    })
+    if ((p + 1) % 50 === 0) console.log(`[seed-specs-load] ${p + 1} of ${PROJECTS} projects filled`)
+  }
+  await sql`analyze`
+  const fillSeconds = (performance.now() - filled) / 1000
+  const [{ projects, specs, documents }] = (await sql`
+    select (select count(*)::int from spec_projects) as projects, (select count(*)::int from specs) as specs, (select count(*)::int from spec_documents) as documents`) as [{ projects: number; specs: number; documents: number }]
+  const [project] = (await sql`select id from spec_projects where org_id = ${orgId} order by created_at desc limit 1`) as Array<{ id: string }>
+  const projectId = project?.id as string
+
+  // ---- measure ----
+  const base = `/api/v1/orgs/${orgId}`
+  const page2 = (await w.call(owner, 'GET', `${base}/spec-projects/${projectId}/specs?limit=25`)).body.nextCursor as string | null
+  const cases: Array<{ route: string; who: Person; label: string; path: string } | false> = [
+    { route: 'specs.projects.list', who: owner, label: 'owner, limit 25', path: `${base}/spec-projects?limit=25` },
+    { route: 'specs.projects.list', who: owner, label: 'owner, limit 100', path: `${base}/spec-projects?limit=100` },
+    { route: 'specs.projects.list', who: editor, label: 'org editor (visibility filter), limit 25', path: `${base}/spec-projects?limit=25` },
+    { route: 'specs.specs.list', who: owner, label: `${SPECS} specs, limit 25`, path: `${base}/spec-projects/${projectId}/specs?limit=25` },
+    { route: 'specs.specs.list', who: owner, label: `${SPECS} specs, limit 100`, path: `${base}/spec-projects/${projectId}/specs?limit=100` },
+    // a second page exists only with more than 25 specs
+    !!page2 && { route: 'specs.specs.list', who: owner, label: 'page 2, limit 25', path: `${base}/spec-projects/${projectId}/specs?limit=25&cursor=${encodeURIComponent(page2)}` },
+    { route: 'specs.members.list', who: owner, label: 'limit 25', path: `${base}/spec-projects/${projectId}/members?limit=25` },
+    { route: 'specs.repositories.list', who: owner, label: 'limit 25', path: `${base}/spec-projects/${projectId}/repositories?limit=25` },
+    { route: 'specs.activity.list', who: owner, label: `${SPECS} rows, limit 50`, path: `${base}/spec-projects/${projectId}/activity?limit=50` },
+  ]
+  const rows: Array<{ route: string; label: string; p50: number; p95: number; max: number; ok: boolean }> = []
+  for (const c of cases) {
+    if (!c) continue
+    // a minute later for each case, so the per-person read limit (600 a minute) never answers 429
+    w.clock.now += 61_000
+    const times: number[] = []
+    for (let i = 0; i < WARMUP + REQUESTS; i++) {
+      const t0 = performance.now()
+      const res: Answer = await w.call(c.who, 'GET', c.path)
+      const took = performance.now() - t0
+      if (res.status !== 200) throw new Error(`${c.route} (${c.label}) answered ${res.status}: ${res.text.slice(0, 200)}`)
+      if (i >= WARMUP) times.push(took)
+    }
+    times.sort((a, b) => a - b)
+    const p95 = percentile(times, 95)
+    rows.push({ route: c.route, label: c.label, p50: percentile(times, 50), p95, max: times[times.length - 1] as number, ok: p95 <= BUDGET_MS })
+  }
+
+  // ---- report ----
+  const [{ version }] = (await sql`select version()`) as [{ version: string }]
+  const cpu = cpus()
+  console.log('')
+  console.log(`Machine: ${cpu[0]?.model ?? 'unknown CPU'} × ${cpu.length}, ${(totalmem() / 1024 ** 3).toFixed(1)} GiB, ${process.platform} ${process.arch}, Bun ${Bun.version}`)
+  console.log(`Database: ${version.split(' on ')[0]}`)
+  console.log(`Data: ${projects} projects, ${specs} specs, ${documents} documents (filled in ${fillSeconds.toFixed(0)} s); ${REQUESTS} requests per row after ${WARMUP} warm-up requests`)
+  console.log('')
+  console.log(`| Route | Case | p50 | p95 | Max | p95 ≤ ${BUDGET_MS} ms |`)
+  console.log('|---|---|---|---|---|---|')
+  for (const r of rows) console.log(`| \`${r.route}\` | ${r.label} | ${ms(r.p50)} | ${ms(r.p95)} | ${ms(r.max)} | ${r.ok ? 'yes' : '**no**'} |`)
+  failed = rows.some((r) => !r.ok)
+} finally {
+  await w.close()
+}
+process.exit(failed ? 1 : 0)
