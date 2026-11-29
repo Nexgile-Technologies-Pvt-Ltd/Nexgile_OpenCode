@@ -1,0 +1,204 @@
+/**
+ * Starts the real runner (`bun run src/index.ts` from apps/cloud-runner, as `bun run start` does)
+ * for the integration tests, on free ports, with its own folders, and captures its output.
+ * `platform` mode runs without root (see run-as.ts).
+ */
+import type { Subprocess } from 'bun'
+import { randomBytes } from 'node:crypto'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import net from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { giveToChild, unprivilegedBunCommand } from './run-as.ts'
+
+export const RUNNER_DIR = join(import.meta.dir, '..', '..', '..')
+
+export interface RunnerDirs {
+  root: string
+  config: string
+  workspace: string
+  home: string
+  devTokenFile: string
+  devToken: string
+}
+
+/** Folders for one runner (reused for a restart); the dev token file holds a random 48-character token. */
+export function runnerDirs(): RunnerDirs {
+  const root = mkdtempSync(join(tmpdir(), 'runner-boot-'))
+  const devToken = randomBytes(24).toString('hex')
+  const devTokenFile = join(root, 'dev-token')
+  writeFileSync(devTokenFile, `${devToken}\n`, { mode: 0o600 })
+  mkdirSync(join(root, 'secrets'), { mode: 0o700 })
+  return { root, config: join(root, 'config'), workspace: join(root, 'ws'), home: join(root, 'home'), devTokenFile, devToken }
+}
+
+export function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer()
+    srv.once('error', reject)
+    srv.listen(0, '127.0.0.1', () => {
+      const port = (srv.address() as net.AddressInfo).port
+      srv.close(() => resolve(port))
+    })
+  })
+}
+
+export interface RunnerProcess {
+  proc: Subprocess<'ignore', 'pipe', 'pipe'>
+  dirs: RunnerDirs
+  rpcPort: number
+  healthPort: number
+  rpcUrl: string
+  healthUrl: string
+  startedAt: number
+  output(): string
+  waitFor(pattern: RegExp, timeoutMs?: number): Promise<string>
+  /** Milliseconds from spawn until /ready answered 200. */
+  waitReady(timeoutMs?: number): Promise<number>
+  ready(): Promise<{ status: number; body: unknown } | null>
+  exited: Promise<number>
+  /** SIGTERM (or another signal) and the exit code. */
+  stop(signal?: NodeJS.Signals, timeoutMs?: number): Promise<number>
+}
+
+export interface SpawnRunnerOptions {
+  mode: 'dev' | 'platform'
+  dirs?: RunnerDirs
+  env?: Record<string, string | undefined>
+  /** Run without root (required for platform mode when the tests run as root). */
+  unprivileged?: boolean
+  rpcPort?: number
+  healthPort?: number
+}
+
+export async function spawnRunner(opts: SpawnRunnerOptions): Promise<RunnerProcess> {
+  const dirs = opts.dirs ?? runnerDirs()
+  const rpcPort = opts.rpcPort ?? await freePort()
+  const healthPort = opts.healthPort ?? await freePort()
+  const env: Record<string, string> = {}
+  const base: Record<string, string | undefined> = {
+    PATH: process.env.PATH,
+    NEXGILE_RUNNER_MODE: opts.mode,
+    NEXGILE_ENV: 'test',
+    NEXGILE_CONFIG_DIR: dirs.config,
+    NEXGILE_WORKSPACE_ROOT: dirs.workspace,
+    HOME: dirs.home,
+    NEXGILE_RPC_PORT: String(rpcPort),
+    NEXGILE_HEALTH_PORT: String(healthPort),
+    NEXGILE_RUNNER_TEST_HANDLERS: '1',
+    ...(opts.mode === 'dev' ? { NEXGILE_RUNNER_DEV_TOKEN_FILE: dirs.devTokenFile } : {}),
+    ...opts.env,
+  }
+  for (const [k, v] of Object.entries(base)) if (v !== undefined) env[k] = v
+
+  let cmd = [process.execPath, 'run', 'src/index.ts']
+  if (opts.unprivileged) {
+    const dropped = unprivilegedBunCommand(['run', 'src/index.ts'])
+    if (!dropped) throw new Error('cannot run the runner without root here (no setpriv)')
+    cmd = dropped
+    giveToChild(dirs.root)
+  }
+  const startedAt = performance.now()
+  const proc = Bun.spawn(cmd, { cwd: RUNNER_DIR, env, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' })
+  let buffer = ''
+  const pump = async (stream: ReadableStream<Uint8Array>) => {
+    const decoder = new TextDecoder()
+    for await (const chunk of stream) buffer += decoder.decode(chunk, { stream: true })
+  }
+  const pumped = Promise.all([pump(proc.stdout), pump(proc.stderr)])
+  const exited = proc.exited.then(async code => { await pumped.catch(() => {}); return code })
+
+  const healthUrl = `http://127.0.0.1:${healthPort}`
+  const ready = async () => {
+    try {
+      const res = await fetch(`${healthUrl}/ready`)
+      return { status: res.status, body: await res.json() as unknown }
+    } catch {
+      return null
+    }
+  }
+
+  const runner: RunnerProcess = {
+    proc,
+    dirs,
+    rpcPort,
+    healthPort,
+    rpcUrl: `ws://127.0.0.1:${rpcPort}`,
+    healthUrl,
+    startedAt,
+    output: () => buffer,
+    async waitFor(pattern, timeoutMs = 10_000) {
+      const end = performance.now() + timeoutMs
+      for (;;) {
+        const m = buffer.match(pattern)
+        if (m) return m[0]
+        if (proc.exitCode !== null) throw new Error(`runner exited (${proc.exitCode}) before ${pattern}:\n${buffer.slice(-3000)}`)
+        if (performance.now() > end) throw new Error(`no ${pattern} in ${timeoutMs} ms:\n${buffer.slice(-3000)}`)
+        await Bun.sleep(20)
+      }
+    },
+    async waitReady(timeoutMs = 15_000) {
+      const end = performance.now() + timeoutMs
+      for (;;) {
+        const r = await ready()
+        if (r?.status === 200) return performance.now() - startedAt
+        if (proc.exitCode !== null) throw new Error(`runner exited (${proc.exitCode}) before ready:\n${buffer.slice(-3000)}`)
+        if (performance.now() > end) throw new Error(`not ready in ${timeoutMs} ms (${JSON.stringify(r)}):\n${buffer.slice(-3000)}`)
+        await Bun.sleep(25)
+      }
+    },
+    ready,
+    exited,
+    async stop(signal = 'SIGTERM', timeoutMs = 30_000) {
+      if (proc.exitCode !== null) return proc.exitCode
+      proc.kill(signal)
+      const timer = setTimeout(() => proc.kill('SIGKILL'), timeoutMs)
+      const code = await exited
+      clearTimeout(timer)
+      return code
+    },
+  }
+  return runner
+}
+
+/** Spawns the runner with a configuration that must fail; returns the exit code, the output and the time. */
+export async function runnerMustExit(env: Record<string, string | undefined>, opts: { unprivileged?: boolean } = {}): Promise<{ code: number; output: string; ms: number }> {
+  const clean: Record<string, string> = { PATH: process.env.PATH ?? '' }
+  for (const [k, v] of Object.entries(env)) if (v !== undefined) clean[k] = v
+  const cmd = opts.unprivileged ? unprivilegedBunCommand(['run', 'src/index.ts']) : [process.execPath, 'run', 'src/index.ts']
+  if (!cmd) throw new Error('cannot run the runner without root here (no setpriv)')
+  const started = performance.now()
+  const proc = Bun.spawn(cmd, { cwd: RUNNER_DIR, env: clean, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' })
+  const timer = setTimeout(() => proc.kill('SIGKILL'), 15_000)
+  const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited])
+  clearTimeout(timer)
+  return { code, output: `${out}\n${err}`, ms: performance.now() - started }
+}
+
+/** Ports listening on this machine (Linux `/proc/net/tcp*`): local address and port, or null elsewhere. */
+export async function listeningSockets(): Promise<Array<{ address: string; port: number }> | null> {
+  const out: Array<{ address: string; port: number }> = []
+  for (const file of ['/proc/net/tcp', '/proc/net/tcp6']) {
+    let text: string
+    try {
+      text = await Bun.file(file).text()
+    } catch {
+      if (file === '/proc/net/tcp') return null
+      continue
+    }
+    for (const line of text.split('\n').slice(1)) {
+      const cols = line.trim().split(/\s+/)
+      if (cols.length < 4 || cols[3] !== '0A') continue // 0A = LISTEN
+      const [addrHex, portHex] = cols[1]!.split(':')
+      out.push({ address: decodeAddress(addrHex!), port: parseInt(portHex!, 16) })
+    }
+  }
+  return out
+}
+
+function decodeAddress(hex: string): string {
+  if (hex.length === 8) return [3, 2, 1, 0].map(i => parseInt(hex.slice(i * 2, i * 2 + 2), 16)).join('.')
+  if (hex === '00000000000000000000000000000000') return '::'
+  if (hex === '00000000000000000000000001000000') return '::1'
+  return hex
+}

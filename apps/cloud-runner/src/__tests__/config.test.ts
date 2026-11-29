@@ -1,0 +1,204 @@
+/**
+ * RUN-01 step 3: the runner configuration. Every required variable, every refusal (exit 78 in the
+ * entry point), no value ever printed, and no engine import in config.ts.
+ */
+import { describe, expect, it } from 'bun:test'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { readRunnerConfig, RunnerConfigError, REPO_ROOT } from '../config.ts'
+
+const WS = '11111111-2222-4333-8444-555555555555'
+const RID = '66666666-7777-4888-8999-aaaaaaaaaaaa'
+
+const dev = (extra: Record<string, string | undefined> = {}) => ({
+  NEXGILE_RUNNER_MODE: 'dev',
+  NEXGILE_RUNNER_DEV_TOKEN_FILE: '/tmp/runner-dev-token',
+  NEXGILE_CONFIG_DIR: '/tmp/runner-cfg',
+  NEXGILE_WORKSPACE_ROOT: '/tmp/runner-ws',
+  HOME: '/tmp/runner-home',
+  ...extra,
+})
+
+const platform = (extra: Record<string, string | undefined> = {}) => ({
+  NEXGILE_RUNNER_MODE: 'platform',
+  NEXGILE_ENV: 'development',
+  NEXGILE_WORKSPACE_ID: WS,
+  NEXGILE_RUNNER_ID: RID,
+  NEXGILE_PLATFORM_URL: 'http://127.0.0.1:4101',
+  NEXGILE_RUNNER_TOKEN_ISSUER: 'http://localhost:4100',
+  ...extra,
+})
+
+function problems(env: Record<string, string | undefined>): string[] {
+  try {
+    readRunnerConfig(env)
+  } catch (error) {
+    if (error instanceof RunnerConfigError) return error.problems
+    throw error
+  }
+  return []
+}
+
+describe('dev mode', () => {
+  it('reads the minimum dev configuration with the contract defaults', () => {
+    const cfg = readRunnerConfig(dev())
+    expect(cfg.mode).toBe('dev')
+    expect(cfg.environment).toBe('development')
+    expect(cfg.workspaceId).toBe('dev')
+    expect(cfg.runnerId).toBe('dev-runner')
+    expect(cfg.configDir).toBe('/tmp/runner-cfg')
+    expect(cfg.workspaceRoot).toBe('/tmp/runner-ws')
+    expect(cfg.homeDir).toBe('/tmp/runner-home')
+    expect(cfg.devTokenFile).toBe('/tmp/runner-dev-token')
+    expect(cfg.rpcHost).toBe('127.0.0.1')
+    expect(cfg.rpcPort).toBe(9100)
+    expect(cfg.healthHost).toBe('127.0.0.1')
+    expect(cfg.healthPort).toBe(9101)
+    expect(cfg.allowedOrigins).toEqual([])
+    expect(cfg.shutdownMs).toBe(25_000)
+    expect(cfg.maxClients).toBe(50)
+    expect(cfg.platformUrl).toBeUndefined()
+    expect(cfg.credentialFile).toBeUndefined()
+    expect(cfg.bundledAssetsRoot).toBe(join(REPO_ROOT, 'apps', 'electron'))
+    expect(cfg.testHandlers).toBe(false)
+  })
+
+  it('names each missing dev variable', () => {
+    for (const name of ['NEXGILE_CONFIG_DIR', 'NEXGILE_WORKSPACE_ROOT', 'NEXGILE_RUNNER_DEV_TOKEN_FILE']) {
+      const p = problems(dev({ [name]: undefined }))
+      expect(p).toHaveLength(1)
+      expect(p[0]).toStartWith(`${name} is required in dev mode`)
+    }
+  })
+
+  it('is refused on staging and production', () => {
+    for (const env of ['staging', 'production']) {
+      expect(problems(dev({ NEXGILE_ENV: env }))).toContain(`NEXGILE_RUNNER_MODE=dev is refused when NEXGILE_ENV is ${env}`)
+    }
+    expect(problems(dev({ NEXGILE_ENV: 'test' }))).toEqual([])
+  })
+
+  it('needs the credential file when it calls a platform', () => {
+    expect(problems(dev({ NEXGILE_PLATFORM_URL: 'http://127.0.0.1:4101' }))).toEqual(['NEXGILE_RUNNER_CREDENTIAL_FILE is required in dev mode when NEXGILE_PLATFORM_URL is set'])
+    const cfg = readRunnerConfig(dev({ NEXGILE_PLATFORM_URL: 'http://127.0.0.1:4101/', NEXGILE_RUNNER_CREDENTIAL_FILE: '/tmp/fake-platform/credential' }))
+    expect(cfg.platformUrl).toBe('http://127.0.0.1:4101')
+    expect(cfg.credentialFile).toBe('/tmp/fake-platform/credential')
+  })
+})
+
+describe('platform mode', () => {
+  it('reads the platform configuration and derives the JWKS URL', () => {
+    const cfg = readRunnerConfig(platform({ NEXGILE_RUNNER_DATA_DIR: '/srv/data', HOME: '/srv/data/home' }))
+    expect(cfg.workspaceId).toBe(WS)
+    expect(cfg.runnerId).toBe(RID)
+    expect(cfg.jwksUrl).toBe('http://127.0.0.1:4101/internal/v1/jwks.json')
+    expect(cfg.tokenIssuer).toBe('http://localhost:4100')
+    expect(cfg.credentialFile).toBe('/run/nexgile/runner-credential')
+    expect(cfg.dataDir).toBe('/srv/data')
+    expect(cfg.configDir).toBe('/srv/data/config')
+    expect(cfg.workspaceRoot).toBe('/srv/data/workspace')
+    expect(cfg.homeDir).toBe('/srv/data/home')
+  })
+
+  it('names every missing platform variable, and only the name', () => {
+    const p = problems({ NEXGILE_RUNNER_MODE: 'platform', HOME: '/data/home' })
+    expect(p).toContain('NEXGILE_WORKSPACE_ID is required in platform mode')
+    expect(p).toContain('NEXGILE_RUNNER_ID is required in platform mode')
+    expect(p).toContain('NEXGILE_PLATFORM_URL is required in platform mode')
+    expect(p).toContain('NEXGILE_RUNNER_TOKEN_ISSUER is required in platform mode')
+    const only = problems(platform({ NEXGILE_WORKSPACE_ID: undefined, HOME: '/data/home' }))
+    expect(only).toEqual(['NEXGILE_WORKSPACE_ID is required in platform mode'])
+  })
+
+  it('wants uuids for the workspace and runner ids (PLT-09 ws and rid)', () => {
+    expect(problems(platform({ NEXGILE_WORKSPACE_ID: 'acme', HOME: '/data/home' }))).toEqual(['NEXGILE_WORKSPACE_ID must be a workspace id (uuid)'])
+    expect(problems(platform({ NEXGILE_RUNNER_ID: 'runner-1', HOME: '/data/home' }))).toEqual(['NEXGILE_RUNNER_ID must be a runner instance id (uuid)'])
+  })
+
+  it('needs TLS on staging and production, not in development or test', () => {
+    for (const env of ['staging', 'production']) {
+      expect(problems(platform({ NEXGILE_ENV: env, HOME: '/data/home' }))).toEqual([`NEXGILE_RPC_TLS_CERT and NEXGILE_RPC_TLS_KEY are required in platform mode when NEXGILE_ENV is ${env}`])
+    }
+    expect(problems(platform({ NEXGILE_ENV: 'test', HOME: '/data/home' }))).toEqual([])
+  })
+
+  it('accepts readable TLS files and refuses half a pair or an unreadable file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'runner-cfg-tls-'))
+    writeFileSync(join(dir, 'cert.pem'), 'cert')
+    writeFileSync(join(dir, 'key.pem'), 'key')
+    const cfg = readRunnerConfig(platform({ NEXGILE_ENV: 'production', HOME: '/data/home', NEXGILE_RPC_TLS_CERT: join(dir, 'cert.pem'), NEXGILE_RPC_TLS_KEY: join(dir, 'key.pem') }))
+    expect(cfg.tls).toEqual({ cert: join(dir, 'cert.pem'), key: join(dir, 'key.pem') })
+    expect(problems(platform({ HOME: '/data/home', NEXGILE_RPC_TLS_CERT: join(dir, 'cert.pem') }))).toEqual(['NEXGILE_RPC_TLS_CERT and NEXGILE_RPC_TLS_KEY must be set together'])
+    expect(problems(platform({ HOME: '/data/home', NEXGILE_RPC_TLS_CERT: join(dir, 'cert.pem'), NEXGILE_RPC_TLS_KEY: join(dir, 'missing.pem') }))).toEqual(['NEXGILE_RPC_TLS_KEY names a file the runner cannot read'])
+  })
+
+  it('keeps the folders on the volume on staging and production, warns in development', () => {
+    const tls = (() => {
+      const dir = mkdtempSync(join(tmpdir(), 'runner-cfg-tls-'))
+      writeFileSync(join(dir, 'c'), 'c')
+      writeFileSync(join(dir, 'k'), 'k')
+      return { NEXGILE_RPC_TLS_CERT: join(dir, 'c'), NEXGILE_RPC_TLS_KEY: join(dir, 'k') }
+    })()
+    const outside = { NEXGILE_CONFIG_DIR: '/tmp/runner-cfg', HOME: '/tmp/runner-home', NEXGILE_WORKSPACE_ROOT: '/tmp/runner-ws' }
+    expect(problems(platform({ NEXGILE_ENV: 'production', ...tls, ...outside }))).toEqual([
+      'NEXGILE_CONFIG_DIR must be inside NEXGILE_RUNNER_DATA_DIR',
+      'HOME must be inside NEXGILE_RUNNER_DATA_DIR',
+      'NEXGILE_WORKSPACE_ROOT must be inside NEXGILE_RUNNER_DATA_DIR',
+    ])
+    // An explicit data folder is held to the rule in every environment.
+    expect(problems(platform({ NEXGILE_RUNNER_DATA_DIR: '/srv/data', ...outside }))).toHaveLength(3)
+    const cfg = readRunnerConfig(platform(outside))
+    expect(cfg.warnings).toEqual([
+      'NEXGILE_CONFIG_DIR is outside NEXGILE_RUNNER_DATA_DIR (allowed in development only)',
+      'HOME is outside NEXGILE_RUNNER_DATA_DIR (allowed in development only)',
+      'NEXGILE_WORKSPACE_ROOT is outside NEXGILE_RUNNER_DATA_DIR (allowed in development only)',
+    ])
+  })
+
+  it('refuses the dev token file and the test handlers where they do not belong', () => {
+    expect(problems(platform({ HOME: '/data/home', NEXGILE_RUNNER_DEV_TOKEN_FILE: '/tmp/t' }))).toEqual(['NEXGILE_RUNNER_DEV_TOKEN_FILE is only for NEXGILE_RUNNER_MODE=dev'])
+    expect(readRunnerConfig(platform({ HOME: '/data/home', NEXGILE_RUNNER_TEST_HANDLERS: '1' })).testHandlers).toBe(true)
+    expect(problems(platform({ NEXGILE_ENV: 'staging', HOME: '/data/home', NEXGILE_RUNNER_TEST_HANDLERS: '1' }))).toContain('NEXGILE_RUNNER_TEST_HANDLERS is refused when NEXGILE_ENV is staging')
+  })
+})
+
+describe('every value is checked and never printed', () => {
+  const secretish = 'S3CRET-VALUE-do-not-print'
+  const cases: Array<[Record<string, string>, string]> = [
+    [{ NEXGILE_RUNNER_MODE: secretish }, 'NEXGILE_RUNNER_MODE must be platform or dev'],
+    [{ NEXGILE_ENV: secretish }, 'NEXGILE_ENV must be one of development, test, staging, production'],
+    [{ NEXGILE_RPC_PORT: secretish }, 'NEXGILE_RPC_PORT must be a whole number from 0 to 65535'],
+    [{ NEXGILE_RPC_PORT: '70000' }, 'NEXGILE_RPC_PORT must be a whole number from 0 to 65535'],
+    [{ NEXGILE_HEALTH_PORT: '-1' }, 'NEXGILE_HEALTH_PORT must be a whole number from 0 to 65535'],
+    [{ NEXGILE_RUNNER_SHUTDOWN_MS: '10' }, 'NEXGILE_RUNNER_SHUTDOWN_MS must be a whole number from 1000 to 600000'],
+    [{ NEXGILE_RUNNER_MAX_CLIENTS: '0' }, 'NEXGILE_RUNNER_MAX_CLIENTS must be a whole number from 1 to 10000'],
+    [{ NEXGILE_RPC_HOST: `http://${secretish}` }, 'NEXGILE_RPC_HOST must be an address or host name'],
+    [{ NEXGILE_RUNNER_ALLOWED_ORIGINS: `https://ok.example,https://${secretish}.example/path` }, 'NEXGILE_RUNNER_ALLOWED_ORIGINS must be a comma-separated list of origins (scheme, host and port; no path)'],
+    [{ NEXGILE_CONFIG_DIR: `relative/${secretish}` }, 'NEXGILE_CONFIG_DIR must be an absolute path'],
+    [{ NEXGILE_WORKSPACE_ROOT: `./${secretish}` }, 'NEXGILE_WORKSPACE_ROOT must be an absolute path'],
+    [{ NEXGILE_RUNNER_DEV_TOKEN_FILE: secretish }, 'NEXGILE_RUNNER_DEV_TOKEN_FILE must be an absolute path'],
+    [{ NEXGILE_PLATFORM_URL: `ftp://${secretish}`, NEXGILE_RUNNER_CREDENTIAL_FILE: '/tmp/c' }, 'NEXGILE_PLATFORM_URL must be an http or https URL'],
+    [{ NEXGILE_RUNNER_TEST_HANDLERS: secretish }, 'NEXGILE_RUNNER_TEST_HANDLERS must be 1 or 0'],
+    [{ NEXGILE_RPC_PORT: '9100', NEXGILE_HEALTH_PORT: '9100' }, 'NEXGILE_HEALTH_PORT must differ from NEXGILE_RPC_PORT'],
+    [{ NEXGILE_WORKSPACE_ROOT: '/tmp/runner-cfg/ws' }, 'NEXGILE_WORKSPACE_ROOT and NEXGILE_CONFIG_DIR must not be inside one another'],
+  ]
+  for (const [env, problem] of cases) {
+    it(`${Object.keys(env).join(' + ')}: ${problem}`, () => {
+      const p = problems(dev(env))
+      expect(p).toContain(problem)
+      expect(p.join('\n')).not.toContain(secretish)
+    })
+  }
+
+  it('keeps distinct allowed origins in their canonical form', () => {
+    const cfg = readRunnerConfig(dev({ NEXGILE_RUNNER_ALLOWED_ORIGINS: 'http://localhost:5180, https://app.example.com,http://localhost:5180' }))
+    expect(cfg.allowedOrigins).toEqual(['http://localhost:5180', 'https://app.example.com'])
+  })
+})
+
+it('config.ts imports no engine module (CONFIG_DIR must not be computed before the runner sets it)', () => {
+  const source = readFileSync(join(import.meta.dir, '..', 'config.ts'), 'utf8')
+  expect(source).not.toMatch(/from ['"]@nexgile\/(shared|server-core|core)/)
+  expect(source).not.toMatch(/import\(['"]@nexgile\//)
+})
