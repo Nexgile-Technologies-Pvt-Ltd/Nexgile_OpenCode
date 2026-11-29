@@ -1,7 +1,12 @@
 /**
  * What `cloud-workspace:get-status`, `cloud-workspace:sync-repositories` and the push
  * `cloud-workspace:status-changed` carry (RUN-03): the state of each connected repository's checkout on
- * the cloud runner. WEB-04 shows it and maps each error `code` to a `cloud.*` string.
+ * the cloud runner, and whether it is trusted (RUN-05). WEB-04 shows it and maps each error `code` to a
+ * `cloud.*` string.
+ *
+ * `cloud-workspace:get-trust-summary` and `cloud-workspace:trust-repository` answer a `TrustSummary` (RUN-05):
+ * what trusting a checkout would load, read from the repository and never run. Every value is plain text that
+ * WEB-04 shows as text, never as HTML.
  */
 
 export type CloudRepositoryState = 'cloning' | 'ready' | 'failed' | 'disconnected'
@@ -28,10 +33,60 @@ export interface CloudRepositoryStatus {
    * commits it has): `message` is Git's last error line, with any token removed
    */
   error?: { code: CloudRepositoryErrorCode; message: string }
+  /** Who trusted the checkout, when and at which commit (RUN-05); null while it is untrusted */
+  trusted?: CloudRepositoryTrust | null
+  /**
+   * Files trusting loads that changed since the trusted commit, on the checkout's HEAD or on the fetched
+   * default branch (RUN-05). Trust stays; every member sees the list. Empty when untrusted.
+   */
+  changedSinceTrust?: string[]
 }
 
 export interface CloudWorkspaceStatus {
   repositories: CloudRepositoryStatus[]
   /** When the current Git token expires (ISO), or null when the runner has none */
   tokenExpiresAt: string | null
+}
+
+/** A trusted checkout's record (RUN-05): `by` is the person's `sub`. */
+export interface CloudRepositoryTrust {
+  by: string
+  /** ISO time */
+  at: string
+  commitSha: string
+}
+
+/** A hook file trusting would load: the events it runs on and its commands, cut at 2,000 characters each. */
+export interface TrustSummaryHook {
+  /** Relative to the checkout, with `/` separators */
+  file: string
+  events: string[]
+  commands: string[]
+}
+
+/** What trusting one checkout would load (RUN-05). Every file is relative to the checkout, with `/` separators. */
+export interface TrustSummary {
+  /** The checkout's folder on the runner */
+  path: string
+  /** `owner/repo` */
+  nameWithOwner: string
+  /** The commit checked out now: `cloud-workspace:trust-repository` needs it back */
+  headSha: string
+  trusted: CloudRepositoryTrust | null
+  wouldLoad: {
+    hooks: TrustSummaryHook[]
+    agents: string[]
+    steering: string[]
+    skills: string[]
+    /** AGENTS.md and CLAUDE.md files (any case), in the folder and below */
+    contextFiles: string[]
+    /** Other project files trust turns on: `.nexgile/browser.json`, mode files (`.nexgilemodes`, `.roomodes`, `.kilocodemodes`), mode rules (`.nexgile/rules*`) and command files */
+    other: string[]
+  }
+  /** Files in the folders trust loads from that changed between `trusted.commitSha` and HEAD or the fetched default branch */
+  changedSinceTrust: string[]
+  /** Files in `wouldLoad` that are symbolic links resolving outside the checkout: such a checkout cannot be trusted */
+  outsideLinks: string[]
+  /** A list or a command was cut (500 entries a list, 2,000 characters a command, 256 KiB in all) */
+  truncated: boolean
 }

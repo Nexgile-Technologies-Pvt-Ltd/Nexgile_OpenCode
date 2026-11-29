@@ -8,7 +8,7 @@ of your computer. This page lists what is different, and what is only in the des
 ## What works the same
 
 Chats, sessions, projects, creations, skills, sources, labels, modes and the workspace's settings work as on the desktop: they
-run on the cloud runner (546 of the app's 858 client methods go to it). Another 59 are answered by the browser tab itself:
+run on the cloud runner (550 of the app's 858 client methods go to it). Another 59 are answered by the browser tab itself:
 links, confirmations, notifications, the colour theme, copy and paste, downloads and the unread count in the tab's title.
 
 ## What is different
@@ -27,7 +27,7 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
 - **Your colour theme is kept in this browser** and shared between your tabs, not with other people of the workspace.
 - **Crash reports** are sent only after you agree, and the choice is kept in this browser.
 
-## What is not in the browser (253 methods)
+## What is not in the browser (249 methods)
 
 The controls for these are not shown in the web app.
 
@@ -282,10 +282,6 @@ These run on the cloud runner, which does not offer them yet. They appear by the
 | threads | `threads.stopApp` | The thread's app runs inside the runner's sandbox. | RUN-17 |
 | tools | `getBrowserToolEnabled` | The agent's browser tool in the runner. | RUN-06 |
 | tools | `setBrowserToolEnabled` | The agent's browser tool in the runner. | RUN-06 |
-| trust | `addTrustedFolder` | Repository trust with the cloud rules. | RUN-05 |
-| trust | `isFolderTrusted` | Repository trust with the cloud rules. | RUN-05 |
-| trust | `listTrustedFolders` | Repository trust with the cloud rules. | RUN-05 |
-| trust | `removeTrustedFolder` | Repository trust with the cloud rules. | RUN-05 |
 
 ### Coming in a later release
 

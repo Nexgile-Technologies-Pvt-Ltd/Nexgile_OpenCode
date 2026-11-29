@@ -504,6 +504,7 @@ describe('runner settings (PLT-07)', () => {
       stopGraceSeconds: 60,
       reconcileIntervalSeconds: 15,
       maxRestarts: 3,
+      orphanGraceSeconds: 3600,
       maxWorkspaces: 20,
       maxRunning: 3,
       volumeRetentionDays: 7,
@@ -591,17 +592,20 @@ describe('runner settings (PLT-07)', () => {
       RUNNER_STOP_GRACE_SECONDS: '0',
       RUNNER_RECONCILE_INTERVAL_SECONDS: '5',
       RUNNER_MAX_RESTARTS: '0',
+      RUNNER_ORPHAN_GRACE_SECONDS: '60',
       PLATFORM_DEFAULT_MAX_WORKSPACES: '100',
       PLATFORM_DEFAULT_MAX_RUNNING: '10',
       WORKSPACE_VOLUME_RETENTION_DAYS: '0',
     })
-    expect(c.runners).toMatchObject({ provider: 'fake', image: 'registry.example.com:5000/team/runner:v1.2', startTimeoutSeconds: 30, stopGraceSeconds: 0, reconcileIntervalSeconds: 5, maxRestarts: 0, maxWorkspaces: 100, maxRunning: 10, volumeRetentionDays: 0 })
+    expect(c.runners).toMatchObject({ provider: 'fake', image: 'registry.example.com:5000/team/runner:v1.2', startTimeoutSeconds: 30, stopGraceSeconds: 0, reconcileIntervalSeconds: 5, maxRestarts: 0, orphanGraceSeconds: 60, maxWorkspaces: 100, maxRunning: 10, volumeRetentionDays: 0 })
     for (const [name, value] of [
       ['RUNNER_START_TIMEOUT_SECONDS', '0'],
       ['RUNNER_START_TIMEOUT_SECONDS', '3601'],
       ['RUNNER_STOP_GRACE_SECONDS', '601'],
       ['RUNNER_RECONCILE_INTERVAL_SECONDS', '0'],
       ['RUNNER_MAX_RESTARTS', '-1'],
+      ['RUNNER_ORPHAN_GRACE_SECONDS', '59'],
+      ['RUNNER_ORPHAN_GRACE_SECONDS', '604801'],
       ['PLATFORM_DEFAULT_MAX_WORKSPACES', '0'],
       ['PLATFORM_DEFAULT_MAX_RUNNING', 'many'],
       ['WORKSPACE_VOLUME_RETENTION_DAYS', '1.5'],
@@ -623,5 +627,33 @@ describe('runner settings (PLT-07)', () => {
     expect(loadConfig({ ...prod, RUNNER_IMAGE: 'nexgile/cloud-runner:v1' }).runners.image).toBe('nexgile/cloud-runner:v1')
     expect(loadConfig({ RUNNER_IMAGE: digest }).runners.image).toBe(digest)
     expect(loadConfig({ ...prod, RUNNER_IMAGE: digest }).runners.image).toBe(digest)
+  })
+})
+
+describe('the specs limits (SPC-01)', () => {
+  test('defaults, overrides, the startup line, and out-of-range values stop startup naming the variable', () => {
+    expect(loadConfig({}).specs).toEqual({ maxProjectsPerOrg: 200, maxMembersPerProject: 500, maxSpecsPerProject: 500, maxDocumentsPerProject: 1000, maxDocumentBytes: 524_288, maxTitleChars: 200 })
+    const c = loadConfig({
+      SPECS_MAX_PROJECTS_PER_ORG: '3',
+      SPECS_MAX_MEMBERS_PER_PROJECT: '4',
+      SPECS_MAX_SPECS_PER_PROJECT: '5',
+      SPECS_MAX_DOCUMENTS_PER_PROJECT: '6',
+      SPECS_MAX_DOCUMENT_BYTES: '1024',
+      SPECS_MAX_TITLE_CHARS: '1',
+    })
+    expect(c.specs).toEqual({ maxProjectsPerOrg: 3, maxMembersPerProject: 4, maxSpecsPerProject: 5, maxDocumentsPerProject: 6, maxDocumentBytes: 1024, maxTitleChars: 1 })
+    expect(redactedConfig(c)).toMatchObject({ specs_max_projects_per_org: 3, specs_max_members_per_project: 4, specs_max_specs_per_project: 5, specs_max_documents_per_project: 6, specs_max_document_bytes: 1024, specs_max_title_chars: 1 })
+    for (const [name, value] of [
+      ['SPECS_MAX_PROJECTS_PER_ORG', '0'],
+      ['SPECS_MAX_PROJECTS_PER_ORG', '100001'],
+      ['SPECS_MAX_MEMBERS_PER_PROJECT', 'many'],
+      ['SPECS_MAX_SPECS_PER_PROJECT', '1.5'],
+      ['SPECS_MAX_DOCUMENTS_PER_PROJECT', '1000001'],
+      ['SPECS_MAX_DOCUMENT_BYTES', '1023'],
+      ['SPECS_MAX_DOCUMENT_BYTES', '524289'],
+      ['SPECS_MAX_TITLE_CHARS', '201'],
+    ] as const) {
+      expect([name, value, problems({ [name]: value }).join('\n')]).toEqual([name, value, expect.stringContaining(name)])
+    }
   })
 })

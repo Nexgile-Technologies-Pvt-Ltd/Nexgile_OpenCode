@@ -13,6 +13,7 @@
     "lint": "eslint src/"
   },
   "dependencies": {
+    "@nexgile/browser-host": "workspace:*",
     "@nexgile/core": "workspace:*",
     "@nexgile/platform-client": "workspace:*",
     "@nexgile/server-core": "workspace:*",

@@ -25,7 +25,11 @@ is missing), hands the workspace secrets to agent commands, and sends RUN-04's p
 "Keys and the credential store" and "Workspace secrets" below). RUN-03 (#423) gives Git, `gh` and the engine the platform's
 GitHub App installation tokens through a credential socket (never a file, a remote URL or an agent's environment),
 clones the connected repositories, makes one project per repository, and keeps every working folder inside the
-checkouts folder (see "Git and GitHub" below).
+checkouts folder (see "Git and GitHub" below). RUN-05 (#449) lets the workspace owner trust a checkout after reading
+what trusting would load, records who did and at which commit, flags the trusted files that change, and sends each
+change as an audit event (see "Repository trust" below). RUN-06 (#466) gives the agent a browser: headless Chromium
+from `packages/browser-host`, reaching only what the workspace's network rules allow (see "The agent's browser"
+below).
 
 ## Run it
 
@@ -129,7 +133,8 @@ default (a `protector-key` that answers 500) and `unroute()` brings it back. RUN
 the heartbeat answer carries; `git-credentials` mints a real installation token from the fake (an App JWT signed with its
 key, `POST /app/installations/<id>/access_tokens`), answered in PLT-15's shape with `expiresAt` at most `tokenTtlSeconds`
 away (`onToken` lets a test expire it at the fake too) and recorded in `gitTokens()`. Without `github`, `register` lists
-no repository and `git-credentials` answers `{ credentials: [] }`.
+no repository and `git-credentials` answers `{ credentials: [] }`. RUN-05's default: `events` (with the session token)
+records each event (`runnerEvents()`) and answers `{ accepted: <n>, rejected: [] }`.
 `src/__tests__/helpers/test-tokens.ts` wraps its signing code for the refusal tests (`alg: none`, HS256, a foreign key).
 
 `scripts/dev-platform.ts` starts it for manual checks:
@@ -190,7 +195,14 @@ differently, the PLT issue wins and this README is updated.
 | `UV_CACHE_DIR`, `NEXGILE_UV_CACHE_SEED` | none | Both set: on start the runner copies the seed (the image's cached Python packages for the document tools, `/opt/uv/cache`) to the cache folder (`/data/home/.cache/uv` in RUN-02's image) when that folder is missing or empty, or holds an older image's seed (`runner.uv_cache` in the log). Never fatal |
 | `NEXGILE_VERSION` | the root `package.json` version | Reported in the handshake and to the agent |
 | `NEXGILE_DEBUG` | unset | `1` or `true` turns on the engine's debug logging |
-| `NEXGILE_EGRESS_ALLOWED_DOMAINS` | empty | The gateway's extra allow-list entries (infra/runner/security/README.md, "Network"), checked at start with the gateway's rules: an IP address, a path or a name that is not a host refuses to start, and so does `host.docker.internal` unless `NEXGILE_ENV` is `development` |
+| `NEXGILE_EGRESS_ALLOWED_DOMAINS` | empty | The gateway's extra allow-list entries (infra/runner/security/README.md, "Network"), checked at start with the gateway's rules: an IP address, a path or a name that is not a host refuses to start, and so does `host.docker.internal` unless `NEXGILE_ENV` is `development`. In `dev` mode without a gateway it is also the browser's allow-list (RUN-09's starting list when unset) |
+| `HTTPS_PROXY` (or `https_proxy`) | none | RUN-09's egress gateway, `http://host:port` (PLT-07 sets it). The agent's browser goes through it ("The agent's browser"); any other form exits 78 without printing it |
+| `NEXGILE_EGRESS_BROWSE_MODE` | `allowlist` | What the agent's browser reaches: `allowlist` (the workspace allow-list, as agent commands) or `public` (public hosts on ports 80 and 443, through the gateway's `browse` listener). `public` exits 78 unless `NEXGILE_EGRESS_BROWSE_APPROVED` is `D12` |
+| `NEXGILE_EGRESS_BROWSE_APPROVED` | none | `D12` once a security owner has approved decision D12 (FND-01); any other value exits 78 |
+| `NEXGILE_EGRESS_BROWSE_SECRET` | none | `public` mode with a gateway: the gateway's `browse` listener secret (at least 32 characters, one random value; exits 78 otherwise), read only in `public` mode, removed from the environment before any agent command starts and never logged |
+| `NEXGILE_EGRESS_BROWSE_PORT` | `3129` | The gateway's `browse` listener port, on the gateway's host |
+| `PLAYWRIGHT_BROWSERS_PATH` | Playwright's cache | Where Playwright's Chromium is (`/opt/ms-playwright` in RUN-02's image) |
+| `NEXGILE_CHROMIUM_EXECUTABLE_FILE` | `/opt/ms-playwright/chromium-executable` | For the Chromium wrapper (`bin/chromium`) only: the file whose first line is the real Chromium |
 | `NEXGILE_COMMAND_NPROC` | set by the runner | Not for you to set: the runner writes the process cap for commands here at start, for `limit-run` (see "Processes") |
 
 A configuration problem prints one line per problem, naming the variable and never its value, and exits with 78.
@@ -253,6 +265,7 @@ and network errors, never on 4xx, one `runner.platform_call` line per attempt, n
 one outbox, `src/events-outbox.ts`: `enqueueRunnerEvents(events)` appends to
 `${NEXGILE_CONFIG_DIR}/cloud-events-outbox.jsonl` (at most 1,000 entries, the oldest dropped and counted in the log),
 and `flushRunnerEvents(api, sessionToken)` posts them in order, at most 100 per call, once RUN-04's session token exists.
+`startEventsFlusher` (RUN-05) runs it at start, at once after `kick()`, every 30 s and a last time at shutdown.
 
 ### Secrets
 
@@ -430,7 +443,7 @@ PR watcher's `TokenChain` (its `via` label is "Nexgile Cloud"), `setGitHubRepoLi
 threads' viewer.
 
 **Channels** (`src/github/cloud-workspace.ts`, registered only by the runner): `cloud-workspace:get-status` (viewer)
-answers `{ repositories: [{ nameWithOwner, path, state, lastFetchedAt, error? }], tokenExpiresAt }` with `state`
+answers `{ repositories: [{ nameWithOwner, path, state, lastFetchedAt, error?, trusted, changedSinceTrust }], tokenExpiresAt }` with `state`
 `cloning`, `ready`, `failed` or `disconnected`; `cloud-workspace:sync-repositories` (editor) syncs and answers the same;
 the push `cloud-workspace:status-changed` carries it after each change. A failed fetch of an existing checkout keeps it
 `ready` with the error.
@@ -439,8 +452,8 @@ the push `cloud-workspace:status-changed` carries it after each change. A failed
 `gh api`) on them as the App's bot. **What it cannot do:** get a token for a repository that is not connected, find a
 token in a file, a remote URL or its environment (`GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` and
 `GITHUB_ENTERPRISE_TOKEN` are removed, and a workspace secret of those names is skipped), use a transport other than
-HTTPS, or work in a folder outside the checkouts. Until RUN-05 lets a person trust the checkouts, they are untrusted
-folders: a session there asks before a command that changes something, and Threads refuse them.
+HTTPS, or work in a folder outside the checkouts. A checkout starts untrusted: a session there asks before a command
+that changes something, and a thread in its project stays Queued, until the owner trusts it (see "Repository trust").
 
 **Accepted risk.** An agent command can ask the helper for the token (that is how `git push` works), so a
 prompt-injected agent can call GitHub with the App's permissions on the connected repositories until the token expires
@@ -460,6 +473,80 @@ stderr line (tokens redacted); `github.checkout` in the log has the action, code
 | `disk_full` | The volume is full (OPS-07's quota). |
 | `platform_unavailable` | `git-credentials` failed: see `github.token_refresh` and `runner.platform_call` lines. |
 | `git_error` | Anything else; the message is Git's own. |
+
+## Repository trust (RUN-05)
+
+A repository can carry files that make the agent run commands or change its instructions. As on the desktop, the
+engine reads them only from a trusted folder (`isFolderTrusted`, `<config>/trusted-folders.json`); in the cloud a
+person trusts a checkout explicitly, at the commit they read, and every member sees who did it and what changed since.
+
+**What trust loads** from a checkout, and so what the summary lists: project hooks (`.nexgile/hooks.json`, the older
+`.nexgile/hooks/*.json`, and the hooks of `.claude/settings.json` and `.claude/settings.local.json`), custom agents
+(`.nexgile/agents`), steering (`.nexgile/steering`), project skills (`.agents/skills`, `.nexgile/skills`, the mode
+folders `skills-<mode>`, and those of subfolders), context files (`AGENTS.md` and `CLAUDE.md` in any case, in the folder
+and below), and other files trust turns on (`.nexgile/browser.json`, `.nexgilemodes`, `.roomodes`, `.kilocodemodes`,
+`.nexgile/rules*`, command files). In a trusted checkout a command in Guarded or Execute mode no longer asks first.
+Trust never turns off the sandbox or the egress rules (RUN-09).
+
+**The summary** (`src/trust/summary.ts`): `cloud-workspace:get-trust-summary` (viewer) `(path)` answers
+`{ path, nameWithOwner, headSha, trusted, wouldLoad, changedSinceTrust, outsideLinks, truncated }`. It lists files and
+reads hook files as JSON; nothing is run and no front matter is parsed. At most 500 entries per list, each hook command
+cut at 2,000 characters and the whole answer at most 256 KiB (`truncated: true` when anything was cut). `outsideLinks`
+names each listed file that is a link whose real path leaves the checkout: such a repository cannot be trusted until
+the links are removed. The values are plain text (WEB-04 shows them as text).
+
+**Who may trust, and what it does** (`src/trust/service.ts`, `src/trust/channels.ts`):
+
+- `cloud-workspace:trust-repository` (owner, D11) `(path, headSha)`. `path` must be exactly a connected repository's
+  checkout root, below `NEXGILE_WORKSPACE_ROOT` with no link on the way and no `..`; `headSha` must be the checkout's
+  HEAD (`TRUST_STALE_HEAD`: "The repository changed since its summary was read. Review the trust summary again, then
+  trust it."); the summary must have no `outsideLinks` (`TRUST_OUTSIDE_LINKS`: "This repository links files from
+  outside it. Remove the links before trusting it."). It writes `<config>/cloud-trust.json`
+  (`{ version: 1, repositories: { <path>: { by: <principal.sub>, at, commitSha } }, notified }`, mode 0600, written
+  atomically), adds the folder to the engine's list, queues `repository.trusted`, pushes
+  `cloud-workspace:status-changed` and starts the projects' Queued threads. If the event cannot be queued, the record
+  and the list are put back and the call fails, so no trust goes unaudited. Trusting again at the same HEAD changes
+  nothing and sends no second event; calls are taken one at a time.
+- `cloud-workspace:untrust-repository` (editor) `(path)`: off the list, record deleted, `repository.untrusted`
+  (`reason: 'taken_back'`), a status push, and each project working in the folder is paused (Threads' Pause: its working
+  threads stop as paused, nothing new starts and its chat takes no message until someone resumes it). Trusting again
+  does not resume a paused project.
+- Settings' `trust:add` and `trust:remove` (owner) do the same, `trust:add` at the HEAD checked out now; `trust:list` and
+  `trust:check` (viewer) are the desktop's. Any other path, `/`, the workspace root and the config folder included, is
+  `NOT_OFFERED_IN_CLOUD` with "Only a connected repository can be trusted in the cloud.", and a platform service gets
+  `NOT_OFFERED_IN_CLOUD` for every trust channel.
+
+**Thread worktrees follow their checkout.** The engine makes a thread's worktree in `<config>/worktrees/`, inside its
+own folder, which `isFolderTrusted` counts as trusted; it makes one only for a project whose folder is trusted. The runner
+installs `setConfigFolderTrustRule` (`src/trust/worktree-trust.ts`): a worktree there is trusted only while the checkout
+Git links it to (both ways) is. So untrusting reaches the worktrees too, and a thread resumed after an untrust works
+untrusted (its commands ask).
+
+**Changes since trust.** After each sync (RUN-03's fetch), for each trusted checkout, the files in the folders above that
+differ between the trusted commit and HEAD or the fetched `origin/<default branch>` (`git diff --name-only --no-renames`)
+are its `changedSinceTrust`, in the summary and in each repository of the status. A new non-empty list is pushed and
+sent once as `repository.trust_files_changed` (at most 100 file names within 8 KiB, with `fileCount` and `truncated`);
+`notified` in `cloud-trust.json` keeps a restart from sending the same list again. Trust is not removed (whether it
+should be is an open question for Aryan). A trusted commit Git no longer has counts every listed file as changed.
+
+**JavaScript front matter.** gray-matter, which reads skills, agents, modes and command files, runs `---js` and
+`---javascript` front matter as JavaScript. The runner turns that engine off at start
+(`@nexgile/shared/utils/front-matter-safety`), so such a file fails to load instead of running code inside the engine
+process, which holds the runner's credentials.
+
+**At start**, before the engine starts, the two files are reconciled: a folder on the engine's list without a record,
+or a record without the folder (a crash between the two writes, or a file changed by hand), is untrusted in both (fail
+closed), logged as `trust.record_mismatch` (error) and sent as `repository.untrusted` with `reason: 'record_mismatch'`.
+A `cloud-trust.json` that cannot be read untrusts every checkout and is written again empty.
+
+**Audit events** go through RUN-01's outbox (`<config>/cloud-events-outbox.jsonl`) to PLT-15's
+`POST /internal/v1/runner/events`: sent at start, at once after a new event, every 30 seconds and a last time at
+shutdown (at most 2 s). While the platform is down they wait in the outbox. Their `data` schemas are
+`RUNNER_EVENT_TYPES` in `packages/platform-client/src/internal/runner-events.ts`.
+
+**Known limit.** After trust the agent works in the checkout, so it can change the files trust loads; a commit that does
+is flagged above, but a link it adds in those folders without committing is followed by the engine's loaders. Making
+those loaders refuse links that leave the folder is a follow-up for the engine.
 
 ## Channels in the cloud
 
@@ -521,7 +608,7 @@ across volumes by copy then delete, and logs `runner.trash` with the name and da
 | `keepThreadsAwake` | installed | `null`: the setting says "Not available on this computer"; RUN-08 keeps a working runner awake. |
 | `onSessionStarted`, `onSessionStopped` | RUN-08 | The activity tracker for idle stop. |
 | `notifyThreads` | RUN-08 | Runner events to PLT-15, turned into notifications by PLT-12 and shown by WEB-15. |
-| `setBrowserPaneManager`, `setProjectFolderResolver` | RUN-06 | The agent's browser on headless Chromium. |
+| `setBrowserPaneManager`, `setProjectFolderResolver` | installed | The agent's browser on headless Chromium (RUN-06): `browser.ts`, set up by index.ts, with the project folder from the session's workspace. |
 | `setChromeBrowserBridge`, `setBrowserPaneFnsOverride`, `setComputerUseHost`, `setArtifactWebHost` | not installed | The person's Chrome, computer use and the desktop's artifact web host are not offered. |
 | `setPageThumbnailer`, `setArtifactThumbnailer`, `setArtifactVisualExporter`, `setArtifactRenderChecker` | RUN-15 | Until then thumbnails are missing and the render check and visual exports answer unavailable. |
 | `setOsSecretProtector` | installed | The cloud secret protector (RUN-04), registered before the engine reads the store. |
@@ -540,6 +627,54 @@ On `NEXGILE_HEALTH_HOST`:`NEXGILE_HEALTH_PORT`, started before the engine loads:
 - Anything else: 404. No paths, ids or secrets in any body.
 
 While the runner is not ready, WebSocket upgrades are refused with HTTP 403 (the listener starts during bootstrap).
+
+## The agent's browser (RUN-06)
+
+`src/browser.ts` builds `@nexgile/browser-host`'s `HeadlessBrowserPaneManager` once at start and index.ts gives
+it to the engine (`sm.setBrowserPaneManager`), so a cloud session's `browser_tool` runs on headless Chromium in
+this container, with the desktop's results, `@eN` references and limits (packages/browser-host/README.md has the
+method table, the limits and the counters). Chromium starts on the first browser call, with its own sandbox,
+and closes after 10 minutes with no page open; the runner's stop saves every profile and closes it before the
+sessions flush. Each member's `main` browser keeps its own profile at
+`$NEXGILE_CONFIG_DIR/browser/profiles/<member sub>/main/storage.json` (the member is the session's `startedBy`,
+the principal that created it; a session nobody started, such as a scheduled task, uses `profiles/workspace`),
+and a chat sees and drives only its own browsers. The site rules are Settings' lists and the approved rules of
+the project's `.nexgile/browser.json` (the project folder from the session's workspace and working directory).
+
+**Network.** Chromium sends every request, loopback included, to a browser proxy in the runner process on
+127.0.0.1 (a random port). It answers only Chromium, which alone is given the credential made at start
+(`chromium:<48 hex>`; `407` otherwise), so an agent command that finds the port gets nothing (RUN-16 adds the
+network namespace). The runner refuses first, in every mode: other schemes, ports other than 80 and 443,
+`localhost`, and loopback, private, link-local or metadata addresses typed in. Then:
+
+| Runner | Where the browser's requests go |
+|---|---|
+| `HTTPS_PROXY` set, `allowlist` (the default) | RUN-09's gateway, which lets out exactly the workspace allow-list, as for agent commands, and logs each decision |
+| `HTTPS_PROXY` set, `public` (with `NEXGILE_EGRESS_BROWSE_APPROVED=D12`) | the gateway's `browse` listener (`NEXGILE_EGRESS_BROWSE_PORT`) with `NEXGILE_EGRESS_BROWSE_SECRET`: public hosts on 80 and 443, the address checked after DNS |
+| `dev` mode, no `HTTPS_PROXY` | the browser proxy connects itself to `NEXGILE_EGRESS_ALLOWED_DOMAINS` (RUN-09's starting list when unset; any public host in `public` mode), resolving each name and refusing a private, link-local or metadata answer |
+| `platform` mode, no `HTTPS_PROXY` | nowhere: every browser call answers "The browser has no network gateway in this workspace." and the first logs `runner.browser_no_gateway` at error |
+
+When the gateway refuses a host, the navigation's error names the host and the gateway's reason
+(`X-Nexgile-Egress-Reason`, kept for a minute), the refusal is counted (`runner_browser_refused_total{reason}`)
+and `runner.browser_refused` logs the host and reason, never a path or a query.
+
+**Chromium's processes.** In the image the host starts `/opt/nexgile/libexec/chromium` (this folder's
+`bin/chromium`, outside `PATH`), which runs the real Chromium (named by
+`/opt/ms-playwright/chromium-executable`) under `limit-run`: nice 10 and the commands' process cap (see
+"Processes"; Chromium then sets its own OOM scores, infra/runner/security/README.md says how). Without the
+wrapper (a checkout) Playwright's own Chromium starts. Chromium's sandbox runs inside the container: its
+zygote and renderers get user, PID and network namespaces of their own, which RUN-09's seccomp profile allows
+(`chroot` included, which the zygote needs; "Seccomp" in infra/runner/security/README.md) and the AppArmor
+profile's `userns,` rule allows. `infra/runner/browser-smoke.sh` checks it on the image: no Chromium process
+has `--no-sandbox`, and every renderer is in a PID namespace of its own.
+
+**Kill switch.** The manager takes RUN-08's `isFeatureDisabled('cloud.browser_tool')` as `isSwitchedOff`;
+index.ts passes it once RUN-08 (#492) adds it. Until then the browser cannot be switched off from the
+platform.
+
+At start the runner logs `runner.browser` once (`network`, `mode`, `chromium`: `wrapper`, `custom` or
+`playwright`, `profiles`). The browser host's own lines (`[browser-host] …`) name hosts only and go through the
+runner's redaction.
 
 ## Processes
 
@@ -593,7 +728,12 @@ One line per event, `<time> <LEVEL> <event> <json>`: `runner.start`, `runner.con
 `unresolved`, and `sub`, never the link) is logged for each refused `#url`; RUN-03 adds `github.token_refresh` (`result`,
 `expiresAt`, `repositoryCount`), `git.credential_socket`, `git.credential_request` (`op`, `host`, `repository`, `result`,
 `reason`), `github.checkout` (`repository`, `action` `clone`, `fetch`, `validate` or `remove_partial`, `result`, `code`,
-`seconds`), `github.git_home_config` and `github.workspace`. No key, token or secret value is in any line. The engine's own lines are interleaved. RUN-12 turns them into JSON
+`seconds`), `github.git_home_config` and `github.workspace`; RUN-05 adds `trust.changed` (`action` trusted or untrusted,
+`repository`, `commitSha`, `sub`), `trust.files_changed` (warn: `repository`, `files`), `trust.record_mismatch` (error:
+`repository`, `path`, `had`), `trust.reconcile` and `trust.threads`; RUN-06 adds `runner.browser`,
+`runner.browser_no_gateway`, `runner.browser_refused` (`host`, `reason`, `by`), `runner.browser_proxy_refused`
+(`reason`, `kind`), `runner.browser_counters` (at shutdown: `calls` by method, `refused` by reason, `crashes`,
+`liveSessions`, until RUN-12 serves them) and `runner.browser_shutdown`. No key, token or secret value is in any line. The engine's own lines are interleaved. RUN-12 turns them into JSON
 lines and metrics.
 
 The egress gateway (`bun run src/egress-gateway.ts`, the same image) logs `egress.listening`, `egress.decision`,
@@ -632,11 +772,30 @@ environment holds no token), the refusal of a repository that is not connected (
 folders outside the checkouts, `ext::` and `file://` refused (a submodule too), `ThreadGitHub` reading and merging the pull
 request through the wrapper (a stale head refused), the viewer and two syncs at once, a repository connected later, a
 second start with a killed clone's leftover, the platform down and back, and `NEXGILE_DEV_GH_HOST` refused in production.
+
+RUN-05: `src/trust/__tests__/` (`summary.test.ts`: the fixture lists exactly its files and runs nothing, JavaScript front
+matter, outside links, the 2,000-skill and 256 KiB limits, changes since trust; `service.test.ts`: refused paths, stale
+HEAD, the record, one event for retried and concurrent calls, rollback when the event cannot be queued, untrust,
+reconcile, changes reported once across a restart; `trust-channels.test.ts`: roles and platform services behind the guard,
+`trust:add` and `trust:remove`; `worktree-trust.test.ts`), `packages/shared/src/utils/__tests__/front-matter-safety.test.ts`,
+and `src/__tests__/trust-threads.test.ts` (about 60 s), which runs the real runner in `platform` mode as uid 65534 against
+the fake platform and OPS-01's fake GitHub: a thread Queued in the untrusted checkout, the summary, roles and refused paths,
+the owner's trust starting the thread with `repository.trusted` at the platform, a pushed hook change flagged after a
+sync, an editor's untrust pausing the working thread within 5 s (its worktree untrusted too), a Bash command in Execute
+mode that asks only while untrusted, and the reconcile after `cloud-trust.json` was deleted.
 `scripts/github-push-soak.ts` is the 2-hour push run (`--minutes 120 --every 10 --token-ttl 360 --first-push-after 2`):
 one JSON line per push and a summary, exit 1 when a push failed, used a stale token or a token reached the log.
 `infra/runner/github-smoke.sh` runs the image against a real test App (`GITHUB_TEST_APP_ID`,
 `GITHUB_TEST_APP_PRIVATE_KEY_FILE`, `GITHUB_TEST_INSTALLATION_ID`, `GITHUB_TEST_REPO`, `GITHUB_TEST_UNCONNECTED_REPO`) and
 prints `skipped: <the first one missing> is not set` without them.
+
+RUN-06: `browser.test.ts` (no Chromium: the runner-side refusals, the allow-list of the direct mode, the four
+network modes, the browser proxy's credential and the gateway's refusals kept and expired against a fake
+gateway), `config.test.ts` and `secrets.test.ts` (the browse variables), and `browser-host.integration.test.ts`
+(real Chromium through the browser proxy and a fake gateway, started through `bin/chromium` and `limit-run` where
+Linux has `prlimit`; the process controls are checked as a non-root user: nice 10, no `--no-sandbox`). The
+browser host's own suites are in `packages/browser-host`. `infra/runner/browser-smoke.sh` runs the image's
+browser end to end, and break-out check 25 has the browser open the metadata address.
 
 `runner-boot.test.ts` spawns the real runner in both modes (about a minute: it waits out the JWKS cooldown and retry).
 `platform` mode cannot run as root, so when the tests run as root it runs the runner as uid 65534 with `setpriv`, and

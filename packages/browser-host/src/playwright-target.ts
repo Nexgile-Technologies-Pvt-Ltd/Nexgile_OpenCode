@@ -9,6 +9,7 @@
 
 import type { CDPSession, Page } from 'playwright-core'
 import type { CdpTarget } from '@nexgile/server-core/browser'
+import { type CdpSender, sendThroughNavigation } from './cdp-send'
 
 type EventListener = (method: string, params: any) => void
 
@@ -57,7 +58,7 @@ export function playwrightCdpTarget(page: Page): CdpTarget {
         if (!session) throw new Error('The browser\'s debugger is not attached')
       }
       try {
-        return await session.send(method as Parameters<CDPSession['send']>[0], params as never)
+        return await sendThroughNavigation(session as unknown as CdpSender, method, params)
       } catch (error) {
         // The page or browser went while the command ran: that is a detach, not only this error
         if (page.isClosed() || /Target page, context or browser has been closed|Session closed|Target closed/i.test(String(error))) lose()

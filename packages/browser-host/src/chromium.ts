@@ -42,6 +42,20 @@ export function crashLoopMessage(crashes: number, windowMs: number, until: numbe
   return `The browser crashed ${crashes} times in ${Math.round(windowMs / 60_000)} minutes, so browser calls are paused for ${minutes} more minute${minutes === 1 ? '' : 's'}. Try again then; if it keeps crashing, the page may be too heavy for this workspace.`
 }
 
+/**
+ * Before each Chromium start under Bun, a full garbage collection. Playwright drives Chromium over two
+ * extra pipes (its file descriptors 3 and 4). Bun 1.3.10 lets go of a finished child's extra pipes only
+ * when it collects them, and after about 23 such children the next child's pipes fail: Bun's own
+ * `connect` answers ENOENT, Chromium reads end-of-file on its pipe and exits, and Playwright waits out its
+ * 3-minute launch timeout. A runner starts Chromium again after every idle close and every crash, so a
+ * long-lived runner reaches that count. Measured with Playwright alone: the 23rd start in one Bun process
+ * hangs, 50 starts in a row work with this, and Node needs none of it.
+ */
+export function collectBeforeLaunch(): void {
+  const bun = (globalThis as { Bun?: { gc?: (force: boolean) => void } }).Bun
+  bun?.gc?.(true)
+}
+
 export class CrashLoopError extends Error {
   constructor(message: string) {
     super(message)
@@ -101,6 +115,7 @@ export class ChromiumHost {
 
   private async start(): Promise<Browser> {
     const launch = this.options.launch ?? ((options: LaunchOptions) => chromium.launch(options))
+    collectBeforeLaunch()
     const started = this.now()
     const browser = await launch(this.launchOptions())
     this.browser = browser

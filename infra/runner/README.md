@@ -133,6 +133,30 @@ runner must refuse (no volume, root, dev mode in production), each with exit cod
 | `RUNNER_SMOKE_DOCKER_ARGS` | none | more `docker run` arguments for the main container, for example a proxy and its CA |
 | `RUNNER_SMOKE_USERNS` | `require` | `skip` on a host that forbids unprivileged user namespaces |
 
+## Browser smoke (RUN-06)
+
+`infra/runner/browser-smoke.sh` (`bun run runner:browser-smoke`) starts the image as RUN-02's smoke test does, with
+RUN-09's profile (seccomp, the `nexgile-runner` AppArmor profile where it is loaded, the `medium` class: 2 CPUs,
+4 GiB, 2048 PIDs) and `NEXGILE_EGRESS_ALLOWED_DOMAINS=example.com`, then over RPC
+([`browser-smoke.ts`](browser-smoke.ts)) sends the first acceptance criterion's prompt ("open https://example.com,
+take a snapshot, click the first link on the page, take a screenshot, and report the page title and the console
+errors") and a second chat the runner must refuse (example.org, the metadata address, and with the scripted model
+prompt injection's `https://exfil.example/?d=<marker>`). It then reads the container's processes: Chromium started
+through the wrapper, never with `--no-sandbox`, every renderer in a PID namespace of its own, every Chromium
+process at nice 10. Last, the logs: no refused path or query, no token or key, and the counters at shutdown
+(`runner.browser_counters`). One `PASS`, `FAIL` or `SKIP` line per check; exit 1 on any `FAIL`. The cloud-runner
+workflow runs it on the amd64 image with the scripted model and the bench.
+
+| Variable | Default | What |
+|---|---|---|
+| `RUNNER_IMAGE` | build `nexgile/cloud-runner:dev` | the image to test |
+| `BROWSER_SMOKE_MODEL` | the key that is set, else `scripted` | `scripted` (RUN-09's scripted model), `deepseek` (`deepseek-chat`, `DEEPSEEK_API_KEY`) or `anthropic` (`ANTHROPIC_API_KEY`); a key goes to the runner over RPC only and is never printed |
+| `BROWSER_SMOKE_BENCH` | none | first run [`browser-bench.ts`](browser-bench.ts) in the container this many times while the runner is idle (the criterion's 50 runs: first call under 5 s p95, snapshot and click under 1 s p95); `BROWSER_SMOKE_BENCH_JSON` saves the times |
+| `BROWSER_SMOKE_ALLOWED_DOMAINS`, `BROWSER_SMOKE_SITE` | `example.com`, `https://example.com` | the browser's allow-list and the page the prompt opens |
+| `BROWSER_SMOKE_EXTRA_CA` | none | behind a TLS-inspecting proxy (test hosts only): a PEM bundle the runner (`NODE_EXTRA_CA_CERTS`) and Chromium (an NSS database in the runner's home) trust |
+| `BROWSER_SMOKE_TRANSCRIPT` | none | where to write the chats' browser calls and replies as JSON |
+| `BROWSER_SMOKE_RPC_PORT`, `BROWSER_SMOKE_HEALTH_PORT`, `BROWSER_SMOKE_MODEL_PORT` | 9110, 9111, 4130 | host ports |
+
 ## Building behind a proxy
 
 `build-image.sh` passes `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` as Docker's predefined build arguments (not

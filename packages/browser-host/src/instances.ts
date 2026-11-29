@@ -80,6 +80,10 @@ export interface LivePage {
   loading: boolean
   /** Why the network refused where the current navigation redirected to, for `navigate`'s error. */
   refusedNavigation?: string
+  /** The address whose "Site blocked" page the main frame shows (the site rules refused it). */
+  blockedPage?: string
+  /** Redirects the site rules refused, by address: their page is replaced once it commits. */
+  blockedRedirects: Map<string, import('@nexgile/server-core/browser/site-blocked').RefusedDecision>
 }
 
 export interface HeadlessInstance {

@@ -406,6 +406,21 @@ export const AUDIT_ACTIONS = {
     description: 'A runner the provider still ran without an active runner instance was removed (orphan clean-up, every 10 minutes).',
     sample: { runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', provider: 'docker' },
   },
+  // PLT-07: a platform setting changed (`scripts/settings.ts`, OPS-03's deploy and rollback jobs); organisation null.
+  'platform.setting_changed': {
+    targetType: 'platform_setting',
+    details: z.strictObject({
+      setting: Code,
+      deleted: z.boolean(),
+      changed_fields: z.array(z.string().max(64).regex(/^[A-Za-z0-9_]{1,64}$/)).max(50),
+      // runner_image: the images of new runner instances and the canary share.
+      image: z.string().max(200).optional(),
+      canary_image: z.string().max(200).optional(),
+      canary_percent: z.number().int().min(0).max(100).optional(),
+    }),
+    description: 'A platform setting was set or removed by an operator or a deploy job (runner_image: its images and canary share).',
+    sample: { setting: 'runner_image', deleted: false, changed_fields: ['canaryImage', 'canaryPercent'], image: 'registry.example.com/nexgile/cloud-runner@sha256:' + 'ab12'.repeat(16), canary_image: 'registry.example.com/nexgile/cloud-runner@sha256:' + 'cd34'.repeat(16), canary_percent: 10 },
+  },
 
   // RUN-05: repository trust in the cloud, reported by the runner (PLT-15 runner events, auditRunnerEventSink).
   // actor = { type: 'runner', id: the person the event names }; the workspace and runner come from the credential.

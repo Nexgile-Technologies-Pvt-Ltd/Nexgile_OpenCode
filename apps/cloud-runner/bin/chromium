@@ -1,0 +1,23 @@
+#!/bin/sh
+# chromium: the agent's browser (RUN-06) under the runner's process controls (limit-run, RUN-09 step 5):
+# nice 10, oom_score_adj 1000 and the commands' process cap ($NEXGILE_COMMAND_NPROC, which the runner sets
+# at start), so the scheduler and the kernel's OOM killer pick Chromium and its pages before the runner.
+# Installed as /opt/nexgile/libexec/chromium (not on PATH); the browser host starts it when it exists
+# (apps/cloud-runner/src/browser.ts, CHROMIUM_WRAPPER). The real Chromium is the build Playwright
+# installed, named by /opt/ms-playwright/chromium-executable (infra/Dockerfile.runner). Every argument,
+# the sandbox's included, goes to Chromium as Playwright gave it; each step execs the next, so Chromium
+# keeps this process id and the pipes Playwright drives it through.
+here="$(dirname "$0")"
+names="${NEXGILE_CHROMIUM_EXECUTABLE_FILE:-/opt/ms-playwright/chromium-executable}"
+if [ ! -r "$names" ]; then
+  echo "chromium: $names is missing, so there is no Chromium to start" >&2
+  exit 127
+fi
+real="$(head -n 1 "$names")"
+if [ -z "$real" ] || [ ! -x "$real" ]; then
+  echo "chromium: $names names no Chromium that can run" >&2
+  exit 127
+fi
+limit="$here/limit-run"
+[ -x "$limit" ] || limit=/opt/nexgile/bin/limit-run
+exec "$limit" "$real" "$@"

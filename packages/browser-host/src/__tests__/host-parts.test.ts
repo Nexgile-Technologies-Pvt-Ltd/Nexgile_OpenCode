@@ -1,11 +1,12 @@
 /**
  * RUN-06 milestone 2: the headless browser host's parts that need no Chromium — the Chromium
- * process (a fake launcher), profiles, uploads, the network check, emulation, the logs, the page
- * scripts — and that the package never reaches the desktop app or the platform's server code.
+ * process (a fake launcher), uploads, emulation, the logs, the page scripts and CDP commands sent
+ * through a navigation. The site rules, the network check, profiles and the package's imports have
+ * files of their own (site-policy, network, profiles and no-electron .test.ts).
  */
 
-import { describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { describe, expect, spyOn, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Browser, LaunchOptions } from 'playwright-core'
@@ -26,10 +27,9 @@ import {
   recordDiagnostic,
   scopeLogsToPage,
 } from '../instances'
-import { SILENT_LOG, hostForLog } from '../log'
-import { LOOPBACK_ONLY_CHROMIUM_ARGS, NO_GATEWAY_MESSAGE, loopbackOnlyNetwork, noNetwork, schemeRefusal } from '../network'
+import { SILENT_LOG } from '../log'
 import { CLIPBOARD_SCRIPT, POPUP_SCRIPT, syntaxErrorOf } from '../page-scripts'
-import { loadStorageState, mainProfileFile, memberFolderName, safeDownloadName, uniqueFilename, writeStorageState } from '../profiles'
+import { FRAME_HOST_WAIT_MS, sendThroughNavigation } from '../cdp-send'
 import { checkUploadPaths } from '../uploads'
 
 // -- A fake Chromium -------------------------------------------------------------
@@ -87,6 +87,22 @@ describe('the Chromium process (RUN-06)', () => {
       proxy: { server: 'http://gateway:3128' },
     })
     expect(fake.options[0]!.args?.some(arg => /no-sandbox/.test(arg))).toBe(false)
+  })
+
+  test('each start collects garbage first, under Bun (its pipes to old Chromiums, collectBeforeLaunch)', async () => {
+    const fake = fakeLauncher()
+    const order: string[] = []
+    const gc = spyOn(Bun, 'gc').mockImplementation(() => { order.push('gc'); return 0 })
+    try {
+      const host = new ChromiumHost({ log: SILENT_LOG, launch: async (options) => { order.push('launch'); return fake.launch(options) } })
+      await host.get()
+      await host.close('test')
+      await host.get()
+      expect(order).toEqual(['gc', 'launch', 'gc', 'launch'])
+      expect(gc).toHaveBeenCalledWith(true)
+    } finally {
+      gc.mockRestore()
+    }
   })
 
   test('two callers at once share one start; a running Chromium is reused', async () => {
@@ -156,57 +172,6 @@ describe('the Chromium process (RUN-06)', () => {
   })
 })
 
-describe('profiles and downloads (RUN-06)', () => {
-  test('a member\'s folder name never leaves the profiles folder or lands in another member\'s', () => {
-    expect(memberFolderName('user_123')).toBe('user_123')
-    for (const sub of ['..', '.', '../other', 'a/b', 'google-oauth2|123', 'workspace', 'sub-abc', '', 'x'.repeat(200)]) {
-      const name = memberFolderName(sub)
-      expect(name).toMatch(/^sub-[0-9a-f]{32}$/)
-    }
-    expect(memberFolderName('a/b')).not.toBe(memberFolderName('a|b'))
-    expect(mainProfileFile('/cfg', null)).toBe('/cfg/browser/profiles/workspace/main/storage.json')
-    expect(mainProfileFile('/cfg', 'alice')).toBe('/cfg/browser/profiles/alice/main/storage.json')
-  })
-
-  test('a profile is written owner-only and whole, read back, and a broken one starts empty', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'profiles-'))
-    try {
-      const file = join(dir, 'p', 'main', 'storage.json')
-      const state = { cookies: [{ name: 'a', value: 'b', domain: 'x.test', path: '/', expires: -1, httpOnly: false, secure: false, sameSite: 'Lax' as const }], origins: [] }
-      writeStorageState(file, state)
-      expect(statSync(file).mode & 0o777).toBe(0o600)
-      expect(statSync(join(dir, 'p', 'main')).mode & 0o777).toBe(0o700)
-      expect(readdirSync(join(dir, 'p', 'main'))).toEqual(['storage.json'])
-      expect(loadStorageState(file, SILENT_LOG)).toEqual(state)
-      writeFileSync(file, '{not json')
-      const warnings: string[] = []
-      expect(loadStorageState(file, { ...SILENT_LOG, warn: message => warnings.push(message) })).toBeUndefined()
-      expect(warnings[0]).toContain('profile not loaded')
-      expect(loadStorageState(join(dir, 'missing.json'), SILENT_LOG)).toBeUndefined()
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
-  })
-
-  test('a download\'s name is one safe file name, never replacing a file', () => {
-    expect(safeDownloadName('../../etc/passwd')).toBe('passwd')
-    expect(safeDownloadName('C:\\Users\\x\\report.pdf')).toBe('report.pdf')
-    expect(safeDownloadName('.bashrc')).toBe('bashrc')
-    expect(safeDownloadName('a\u0000b<c>.txt')).toBe('a_b_c_.txt')
-    expect(safeDownloadName('...')).toBe('download')
-    expect(safeDownloadName('')).toBe('download')
-    const dir = mkdtempSync(join(tmpdir(), 'downloads-'))
-    try {
-      expect(uniqueFilename(dir, 'report.csv')).toBe('report.csv')
-      writeFileSync(join(dir, 'report.csv'), '')
-      expect(uniqueFilename(dir, 'report.csv')).toBe('report_1.csv')
-      writeFileSync(join(dir, 'report_1.csv'), '')
-      expect(uniqueFilename(dir, 'report.csv')).toBe('report_2.csv')
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
-  })
-})
 
 describe('which files a page may be given (RUN-06)', () => {
   const root = mkdtempSync(join(tmpdir(), 'uploads-'))
@@ -254,37 +219,6 @@ describe('which files a page may be given (RUN-06)', () => {
   })
 })
 
-describe('the network check (RUN-06)', () => {
-  test('only web pages and the empty page may be opened', () => {
-    for (const address of ['file:///etc/passwd', 'data:text/html,hi', 'chrome://version', 'javascript:alert(1)', 'about:config', 'ftp://x.test/', 'view-source:http://x.test/']) {
-      const refusal = schemeRefusal(new URL(address))
-      expect(refusal).toMatchObject({ allowed: false, reason: 'scheme' })
-    }
-    expect(schemeRefusal(new URL('about:blank'))).toBeNull()
-    expect(schemeRefusal(new URL('https://x.test/'))).toBeNull()
-  })
-
-  test('no gateway: nothing leaves, and the agent is told why', () => {
-    expect(noNetwork().check(new URL('https://example.com/'))).toEqual({ allowed: false, reason: 'no_gateway', message: NO_GATEWAY_MESSAGE })
-    expect(noNetwork().describe()).toBe('none')
-  })
-
-  test('test mode reaches 127.0.0.1 only, and Chromium itself resolves nothing else', () => {
-    const network = loopbackOnlyNetwork()
-    expect(network.check(new URL('http://127.0.0.1:8080/x')).allowed).toBe(true)
-    for (const address of ['http://localhost:8080/', 'http://[::1]/', 'http://127.0.0.2/', 'https://example.com/', 'http://10.0.0.1/', 'http://169.254.169.254/latest/meta-data']) {
-      expect(network.check(new URL(address)).allowed).toBe(false)
-    }
-    expect(network.chromiumArgs).toEqual([...LOOPBACK_ONLY_CHROMIUM_ARGS])
-    expect(network.proxy).toBeUndefined()
-  })
-
-  test('a log line names a host, never a path or query', () => {
-    expect(hostForLog('https://shop.test/account?token=abc')).toBe('https://shop.test')
-    expect(hostForLog(undefined)).toBe('none')
-    expect(hostForLog('not a url')).toBe('invalid')
-  })
-})
 
 describe('emulation (RUN-06, BRW-10)', () => {
   test('the engine\'s Chrome version from its user agent', () => {
@@ -387,25 +321,41 @@ describe('the page scripts (RUN-06)', () => {
   })
 })
 
-describe('the package stays on its side (RUN-06)', () => {
-  const sources = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
-    const path = join(dir, entry.name)
-    if (entry.isDirectory()) return entry.name === '__tests__' ? [] : sources(path)
-    return /\.tsx?$/.test(entry.name) ? [path] : []
+
+describe('a CDP command while a navigation swaps the page\'s frame host', () => {
+  const betweenHosts = () => new Error('Protocol error (Page.getNavigationHistory): Not attached to an active page')
+  /** A session that answers "Not attached" `refusals` times, then answers. */
+  const session = (refusals: number) => {
+    const sent: string[] = []
+    return {
+      sent,
+      send: async (method: string) => {
+        sent.push(method)
+        if (sent.length <= refusals) throw betweenHosts()
+        return { currentIndex: 1 }
+      },
+    }
+  }
+
+  test('is sent again until the page has its frame host, then answers', async () => {
+    const fake = session(3)
+    expect(await sendThroughNavigation(fake, 'Page.getNavigationHistory')).toEqual({ currentIndex: 1 })
+    expect(fake.sent).toEqual(Array(4).fill('Page.getNavigationHistory'))
   })
 
-  test('no source imports Electron, the desktop app or the platform\'s server packages', () => {
-    const offenders = sources(join(import.meta.dir, '..')).flatMap((file) => {
-      const specifiers = [...readFileSync(file, 'utf8').matchAll(/(?:from|import\(|require\()\s*['"]([^'"]+)['"]/g)].map(match => match[1]!)
-      return specifiers
-        .filter(specifier => /^electron($|\/)|^@nexgile\/(electron|web|cloud-runner|platform-api|db)($|\/)|(^|\/)apps\/|(^|\/)packages\/db($|\/)/.test(specifier))
-        .map(specifier => `${file}: ${specifier}`)
-    })
-    expect(offenders).toEqual([])
+  test('gives Chromium\'s answer when the page never gets one, after the wait', async () => {
+    let clock = 0
+    const fake = session(Number.POSITIVE_INFINITY)
+    const sleep = async (ms: number) => { clock += ms }
+    await expect(sendThroughNavigation(fake, 'Runtime.evaluate', {}, { now: () => clock, sleep })).rejects.toThrow('Not attached to an active page')
+    expect(clock).toBeGreaterThanOrEqual(FRAME_HOST_WAIT_MS)
+    expect(fake.sent.length).toBe(FRAME_HOST_WAIT_MS / 10 + 1)
   })
 
-  test('Chromium is never started without its sandbox by the host', () => {
-    const offenders = sources(join(import.meta.dir, '..')).filter(file => /no-sandbox|chromiumSandbox:\s*false/.test(readFileSync(file, 'utf8')))
-    expect(offenders).toEqual([])
+  test('another error is not sent again', async () => {
+    let sends = 0
+    const fake = { send: async () => { sends++; throw new Error('Protocol error (Runtime.evaluate): Session closed') } }
+    await expect(sendThroughNavigation(fake, 'Runtime.evaluate')).rejects.toThrow('Session closed')
+    expect(sends).toBe(1)
   })
 })

@@ -5,11 +5,26 @@
  * 2. hands the same event to PLT-10's `AuditSink` (the audit log, the action from the catalogue, `details` = the
  *    activity row's `data`), so a change, its activity row and its audit row commit or roll back together.
  * Event data are ids, codes and counts (the catalogue's schema for the verb); never a name, title or document text.
+ * The project's feed (`specs.activity.list`, newest first) reads the rows back.
+ *
+ * `onSpecsActivity(name, verbs, handle)` is the one way to react to specs activity (SPC-10, SPC-12, SPC-14 and SAG-04
+ * use it; nothing runs inside the transaction of the change). For each subscriber whose verbs include the event's,
+ * `recordSpecsEvent` enqueues one PLT-02 job `specs.activity.<name>` (payload `{ activityId }`, dedupe key
+ * `specs-activity:<name>:<activityId>`) in the change's transaction, so a rolled-back change runs nothing and a slow
+ * or failing subscriber never slows or undoes the change. The worker reads the row inside `withOrg(orgId)` and calls
+ * `handle`; a handler that throws is retried with PLT-02's backoff until the job is `dead`. Handlers must be
+ * idempotent: a job can run again after a crash.
  */
-import type { OrgTx } from '@nexgile/db'
+import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
+import type { SPECS_ROUTES } from '@nexgile/platform-client'
 import type { AuditAction, AuditDetailsOf } from '../audit/catalogue.ts'
 import type { AuditActorType, AuditSink } from '../audit/sink.ts'
+import { orgScope } from '../authz/authorize.ts'
+import type { Handlers } from '../http/bind-routes.ts'
+import { ApiError } from '../http/errors.ts'
+import type { JobRegistry } from '../jobs/registry.ts'
 import type { SpecsActor } from './authz.ts'
+import { projectResource, READS } from './http.ts'
 
 /** Every specs verb is an audit action of the catalogue (src/audit/catalogue.ts). */
 export type SpecsVerb = Extract<AuditAction, `specs.${string}`>
@@ -81,11 +96,18 @@ export function eventActor(actor: SpecsActor): Pick<SpecsEvent, 'source' | 'acto
   }
 }
 
+/** Where `recordSpecsEvent` writes besides the activity table: the audit sink, and the enqueued-jobs counter. */
+export interface SpecsEventContext {
+  audit: AuditSink
+  /** Called once per subscriber job enqueued (`specs_activity_jobs_enqueued_total{subscriber}`). */
+  onActivityJob?: (subscriber: string) => void
+}
+
 /**
- * Record a specs change in `tx`: the activity row and the audit row. Returns the activity entry. Throws (and so
- * fails the change) when either write fails.
+ * Record a specs change in `tx`: the activity row, the audit row and one job per matching `onSpecsActivity`
+ * subscriber. Returns the activity entry. Throws (and so fails the change) when any of these writes fails.
  */
-export async function recordSpecsEvent<V extends SpecsVerb>(tx: OrgTx, audit: AuditSink, event: SpecsEvent<V>): Promise<ActivityEntry> {
+export async function recordSpecsEvent<V extends SpecsVerb>(tx: OrgTx, ctx: SpecsEventContext, event: SpecsEvent<V>): Promise<ActivityEntry> {
   const actorUserId = event.actorUserId ?? null
   const sourceRef = event.sourceRef ?? null
   const chainDepth = Math.max(0, Math.min(100, Math.trunc(event.chainDepth ?? 0)))
@@ -96,7 +118,7 @@ export async function recordSpecsEvent<V extends SpecsVerb>(tx: OrgTx, audit: Au
     returning id::text as id, at`
   const row = rows[0]
   if (!row) throw new Error('specs activity: the insert returned no row')
-  await audit.record(
+  await ctx.audit.record(
     {
       action: event.verb,
       orgId: tx.orgId,
@@ -110,6 +132,11 @@ export async function recordSpecsEvent<V extends SpecsVerb>(tx: OrgTx, audit: Au
     },
     tx,
   )
+  for (const sub of SUBSCRIBERS.values()) {
+    if (!sub.verbs.has(event.verb)) continue
+    await IN_TX.enqueue({ kind: sub.kind, payload: { activityId: row.id }, dedupeKey: `specs-activity:${sub.name}:${row.id}` }, tx)
+    ctx.onActivityJob?.(sub.name)
+  }
   return {
     id: row.id,
     verb: event.verb,
@@ -122,4 +149,169 @@ export async function recordSpecsEvent<V extends SpecsVerb>(tx: OrgTx, audit: Au
     data,
     at: row.at,
   }
+}
+
+// ---- the project's activity feed (GET …/spec-projects/:projectId/activity) ----
+
+const badCursor = () => new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
+
+export const encodeActivityCursor = (id: string) => Buffer.from(`a.${id}`, 'utf8').toString('base64url')
+
+export function decodeActivityCursor(cursor: string | undefined): string | null {
+  if (cursor === undefined) return null
+  const text = /^[A-Za-z0-9_-]{1,40}$/.test(cursor) ? Buffer.from(cursor, 'base64url').toString('utf8') : ''
+  const m = /^a\.([1-9][0-9]{0,18})$/.exec(text)
+  if (!m) throw badCursor()
+  return m[1] as string
+}
+
+/** The project's activity, newest first (by id, the order the rows were written). */
+export async function listActivity(tx: OrgTx, projectId: string, page: { limit: number; cursor?: string }): Promise<{ items: ActivityEntry[]; nextCursor: string | null }> {
+  const before = decodeActivityCursor(page.cursor)
+  const rows = await tx.named('specs.activity.list')<ActivityEntry>`
+    select id::text as id, verb, object_type as "objectType", object_id as "objectId", source, source_ref as "sourceRef",
+           chain_depth as "chainDepth", actor_user_id as "actorUserId", data, at
+    from spec_activity
+    where org_id = ${tx.orgId} and project_id = ${projectId} and (${before}::bigint is null or id < ${before}::bigint)
+    order by id desc
+    limit ${page.limit + 1}`
+  const more = rows.length > page.limit
+  const items = rows.slice(0, page.limit)
+  const last = items[items.length - 1]
+  return { items, nextCursor: more && last ? encodeActivityCursor(last.id) : null }
+}
+
+/** The feed route: newest first, for everyone who can view the project. */
+export function activityHandlers(): Pick<Handlers<typeof SPECS_ROUTES>, 'specs.activity.list'> {
+  return {
+    'specs.activity.list': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const page = await listActivity(orgScope(ctx).tx, params.projectId, query)
+        return {
+          items: page.items.map((e) => ({
+            id: e.id,
+            verb: e.verb,
+            objectType: e.objectType,
+            objectId: e.objectId,
+            source: e.source,
+            sourceRef: e.sourceRef,
+            chainDepth: e.chainDepth,
+            actorUserId: e.actorUserId,
+            data: e.data,
+            at: e.at.toISOString(),
+          })),
+          nextCursor: page.nextCursor,
+        }
+      },
+    },
+  }
+}
+
+// ---- reacting to specs activity: onSpecsActivity and its jobs ----
+
+/** The entry a subscriber gets: the activity row with its organisation. */
+export type SpecsActivityEntry = ActivityEntry & { orgId: string; projectId: string }
+
+export type SpecsActivityHandler = (entry: SpecsActivityEntry) => Promise<void>
+
+interface Subscriber {
+  name: string
+  kind: string
+  verbs: ReadonlySet<string>
+  handle: SpecsActivityHandler
+}
+
+/** A subscriber name: dotted lower-case words, `-` allowed (`work-items.generate`), at most 60 characters. */
+const SUBSCRIBER_NAME = /^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)*$/
+/** A full event name as `spec_activity.verb` stores it (`specs.phase.approved`); no wildcard. */
+const VERB = /^specs\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/
+
+const SUBSCRIBERS = new Map<string, Subscriber>()
+/** The job registries the subscribers' kinds are registered in (the worker's), so a later subscriber joins them. */
+const REGISTRIES = new Set<JobRegistry>()
+
+/**
+ * Jobs are enqueued only inside the change's transaction (every call passes it), so this queue never opens a
+ * connection of its own.
+ */
+const IN_TX = createJobQueue(
+  new Proxy({} as Db, {
+    get() {
+      throw new Error('specs activity jobs are enqueued in the transaction of the change only')
+    },
+  }),
+)
+
+/** The PLT-02 job kind of a subscriber: `specs.activity.<name>`, `-` written `_` (job kinds have no hyphen). */
+export const specsActivityJobKind = (name: string): string => `specs.activity.${name.replaceAll('-', '_')}`
+
+/**
+ * React to specs activity: `handle` runs in a PLT-02 job for every activity row whose verb is one of `verbs`. Call
+ * it at start-up, once per name (a second registration of a name throws). Returns a function that removes the
+ * subscriber (tests).
+ */
+export function onSpecsActivity(name: string, verbs: readonly string[], handle: SpecsActivityHandler): () => void {
+  if (name.length > 60 || !SUBSCRIBER_NAME.test(name)) throw new Error(`onSpecsActivity: "${name}" is not a subscriber name (lower-case words with dots or hyphens)`)
+  if (SUBSCRIBERS.has(name)) throw new Error(`onSpecsActivity: a subscriber named "${name}" is already registered`)
+  if (verbs.length === 0) throw new Error(`onSpecsActivity: "${name}" names no verb`)
+  for (const verb of verbs) if (!VERB.test(verb)) throw new Error(`onSpecsActivity: "${verb}" of "${name}" is not a full specs event name (no wildcards)`)
+  if (typeof handle !== 'function') throw new Error(`onSpecsActivity: "${name}" has no handler`)
+  const kind = specsActivityJobKind(name)
+  const clash = [...SUBSCRIBERS.values()].find((s) => s.kind === kind)
+  if (clash) throw new Error(`onSpecsActivity: "${name}" and "${clash.name}" give the same job kind ${kind}`)
+  const sub: Subscriber = { name, kind, verbs: new Set(verbs), handle }
+  SUBSCRIBERS.set(name, sub)
+  for (const registry of REGISTRIES) registerSubscriberJob(registry, sub)
+  return () => {
+    if (SUBSCRIBERS.get(name) === sub) SUBSCRIBERS.delete(name)
+  }
+}
+
+/** The registered subscribers: name, job kind and verbs, in registration order. */
+export function specsActivitySubscribers(): Array<{ name: string; kind: string; verbs: string[] }> {
+  return [...SUBSCRIBERS.values()].map((s) => ({ name: s.name, kind: s.kind, verbs: [...s.verbs] }))
+}
+
+/** The activity row of a job, read inside the organisation (null when it is gone: its spec or project was purged). */
+async function readActivity(tx: OrgTx, activityId: string): Promise<SpecsActivityEntry | null> {
+  const rows = await tx.named('specs.activity.get')<ActivityEntry & { projectId: string }>`
+    select id::text as id, project_id as "projectId", verb, object_type as "objectType", object_id as "objectId", source,
+           source_ref as "sourceRef", chain_depth as "chainDepth", actor_user_id as "actorUserId", data, at
+    from spec_activity where org_id = ${tx.orgId} and id = ${activityId}::bigint`
+  const row = rows[0]
+  return row ? { ...row, orgId: tx.orgId } : null
+}
+
+function registerSubscriberJob(registry: JobRegistry, sub: Subscriber): void {
+  if (registry.has(sub.kind)) return
+  registry.register(sub.kind, {
+    samplePayload: { activityId: '1042' },
+    async handler(payload, ctx) {
+      const activityId = typeof payload.activityId === 'string' && /^[1-9][0-9]{0,18}$/.test(payload.activityId) ? payload.activityId : null
+      if (!ctx.orgId || !activityId) throw new Error(`${sub.kind} needs the job's organisation and payload.activityId`)
+      const entry = await ctx.db.withOrg(ctx.orgId, (tx) => readActivity(tx, activityId), { name: 'specs.activity.get' })
+      if (!entry) {
+        ctx.log.info('The activity row is gone (purged); nothing to do', { event: 'specs.activity.row_gone', subscriber: sub.name, activity_id: activityId })
+        return
+      }
+      try {
+        await sub.handle(entry)
+      } catch (err) {
+        ctx.log.warn('A specs activity subscriber failed', { event: 'specs.activity.handler_failed', subscriber: sub.name, activity_id: activityId, attempt: ctx.attempt, err })
+        throw err
+      }
+    },
+  })
+}
+
+/**
+ * The worker's specs jobs: one `specs.activity.<name>` kind per subscriber (also those registered later) and the
+ * daily `specs.purge` (jobs.ts registers both).
+ */
+export function registerSpecsActivityJobs(registry: JobRegistry): void {
+  REGISTRIES.add(registry)
+  for (const sub of SUBSCRIBERS.values()) registerSubscriberJob(registry, sub)
 }

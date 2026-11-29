@@ -81,9 +81,30 @@ export interface RunnerConfig {
   gitHelpersDir: string
   /** RUN-03: clone and fetch timeout (`NEXGILE_GIT_CLONE_TIMEOUT_MS`, default 10 minutes). */
   cloneTimeoutMs: number
+  /** RUN-06: how the agent's browser reaches the web (README, "The agent's browser"). */
+  browser: RunnerBrowserConfig
   /** Lines worth a warning at start (for example a folder outside the data folder in development). */
   warnings: string[]
 }
+
+/** RUN-06 step 6: the browser's network. */
+export interface RunnerBrowserConfig {
+  /**
+   * `allowlist` (the default, and the only mode until decision D12): the workspace allow-list through the
+   * gateway; `public` (`NEXGILE_EGRESS_BROWSE_APPROVED=D12` too): public hosts on 80 and 443 through the
+   * gateway's `browse` listener.
+   */
+  mode: 'allowlist' | 'public'
+  /** The egress gateway from `HTTPS_PROXY` (`url` as given); null without one (dev mode on a developer's machine). */
+  gateway: { url: string; host: string; port: number } | null
+  /** The gateway's `browse` listener port (`NEXGILE_EGRESS_BROWSE_PORT`, default 3129), for `public` mode. */
+  browsePort: number
+}
+
+/** The decision that must be recorded before the browser may reach public hosts (FND-01). */
+export const BROWSE_APPROVAL = 'D12'
+const BROWSE_SECRET_MIN_LENGTH = 32
+const DEFAULT_BROWSE_PORT = 3129
 
 export class RunnerConfigError extends Error {
   constructor(readonly problems: string[]) {
@@ -260,6 +281,33 @@ export function readRunnerConfig(env: Env): RunnerConfig {
   const gitHelpersDir = path('NEXGILE_GIT_HELPERS_DIR', defaultHelpers) ?? defaultHelpers
   const cloneTimeoutMs = int('NEXGILE_GIT_CLONE_TIMEOUT_MS', 600_000, 1_000, 3_600_000)
 
+  // RUN-06: the browser's network mode. `public` needs the D12 approval, a gateway and its browse secret.
+  const browseModeRaw = get('NEXGILE_EGRESS_BROWSE_MODE') ?? 'allowlist'
+  const browseMode = browseModeRaw === 'allowlist' || browseModeRaw === 'public' ? browseModeRaw : undefined
+  if (!browseMode) problems.push('NEXGILE_EGRESS_BROWSE_MODE must be allowlist or public')
+  const approved = get('NEXGILE_EGRESS_BROWSE_APPROVED')
+  if (approved !== undefined && approved !== BROWSE_APPROVAL) problems.push(`NEXGILE_EGRESS_BROWSE_APPROVED must be ${BROWSE_APPROVAL} (the decision that approves wider browser access)`)
+  const proxyRaw = get('HTTPS_PROXY') ?? get('https_proxy')
+  let gateway: RunnerBrowserConfig['gateway'] = null
+  if (proxyRaw) {
+    let parsed: URL | null = null
+    try { parsed = new URL(proxyRaw.includes('://') ? proxyRaw : `http://${proxyRaw}`) } catch { /* reported below */ }
+    if (!parsed || parsed.protocol !== 'http:' || !parsed.hostname) {
+      problems.push('HTTPS_PROXY must be the egress gateway as http://host:port')
+    } else {
+      gateway = { url: parsed.href, host: parsed.hostname.replace(/^\[|\]$/g, ''), port: Number(parsed.port) || 80 }
+    }
+  }
+  const browsePort = int('NEXGILE_EGRESS_BROWSE_PORT', DEFAULT_BROWSE_PORT, 1, 65535)
+  if (browseMode === 'public') {
+    if (approved !== BROWSE_APPROVAL) problems.push(`NEXGILE_EGRESS_BROWSE_MODE=public needs NEXGILE_EGRESS_BROWSE_APPROVED=${BROWSE_APPROVAL}: the browser reaches public hosts only once a security owner has approved decision ${BROWSE_APPROVAL}`)
+    if (gateway) {
+      const secret = get('NEXGILE_EGRESS_BROWSE_SECRET')
+      if (!secret) problems.push('NEXGILE_EGRESS_BROWSE_MODE=public needs NEXGILE_EGRESS_BROWSE_SECRET (the gateway\'s browse listener secret)')
+      else if (secret.length < BROWSE_SECRET_MIN_LENGTH || /\s/.test(secret) || new Set(secret).size < 8) problems.push(`NEXGILE_EGRESS_BROWSE_SECRET must be one random value of at least ${BROWSE_SECRET_MIN_LENGTH} characters`)
+    }
+  }
+
   if (problems.length > 0) throw new RunnerConfigError(problems)
 
   return {
@@ -294,6 +342,7 @@ export function readRunnerConfig(env: Env): RunnerConfig {
     ...(gitCredentialSocket ? { gitCredentialSocket } : {}),
     gitHelpersDir,
     cloneTimeoutMs,
+    browser: { mode: browseMode!, gateway, browsePort },
     warnings,
   }
 

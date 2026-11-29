@@ -7,6 +7,9 @@
  */
 
 export {
+  BROWSER_LIMITS,
+  BROWSER_SWITCHED_OFF,
+  type BrowserLimits,
   HeadlessBrowserPaneManager,
   type HeadlessBrowserPaneManagerOptions,
   normalizeNavigationUrl,
@@ -16,6 +19,7 @@ export {
   RECORDING_NOT_AVAILABLE,
   RESIZE_LIMITS,
   SWEEP_INTERVAL_MS,
+  SWITCH_CHECK_INTERVAL_MS,
   TAKEOVER_NOT_AVAILABLE,
   TEST_ACCOUNTS_NOT_AVAILABLE,
 } from './manager'
@@ -23,12 +27,23 @@ export {
   type BrowserNetwork,
   type BrowserNetworkDecision,
   type BrowserRefusalReason,
+  gatewayRefusal,
   LOOPBACK_ONLY_CHROMIUM_ARGS,
   loopbackOnlyNetwork,
   NO_GATEWAY_MESSAGE,
   noNetwork,
+  proxiedNetwork,
+  type ProxiedNetworkOptions,
   schemeRefusal,
 } from './network'
+export { BrowserSitePolicyCheck, NO_SITE_RULES, type SitePolicySource, storedSitePolicySource } from './site-policy'
+export {
+  BrowserMetrics,
+  type BrowserMetricsSnapshot,
+  CALL_SECONDS_BUCKETS,
+  instrumentBrowserManager,
+  percentile,
+} from './metrics'
 export { CHROMIUM_IDLE_CLOSE_MS, ChromiumHost, type ChromiumHostOptions, type ChromiumLauncher, CRASH_LOOP, CrashLoopError } from './chromium'
 export { checkUploadPaths, RUNNER_FILE_DIRS, type UploadRules } from './uploads'
 export { DEFAULT_VIEWPORT, mainProfileFile, PROFILE_SAVE_INTERVAL_MS, profilesRoot, WORKSPACE_PROFILE } from './profiles'

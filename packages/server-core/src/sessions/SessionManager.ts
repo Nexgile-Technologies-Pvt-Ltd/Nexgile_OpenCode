@@ -844,8 +844,9 @@ export class SessionManager implements ISessionManager {
     // Transport concern, deliberately NOT on the wire DTO: by default every created session is
     // announced to the renderer (see notifySessionCreated). Callers that register the session
     // themselves — the `sessions:create` RPC adds it from the return value — pass
-    // `{ emitCreatedEvent: false }` to avoid a redundant hydrate.
-    internal?: { emitCreatedEvent?: boolean },
+    // `{ emitCreatedEvent: false }` to avoid a redundant hydrate. `startedBy` is the RPC caller's
+    // token `sub` on a cloud runner (RUN-06), never taken from the client's options.
+    internal?: { emitCreatedEvent?: boolean; startedBy?: string },
   ): Promise<Session> {
     return createSessionModule.createSession.call(this, workspaceId, options, internal)
   }

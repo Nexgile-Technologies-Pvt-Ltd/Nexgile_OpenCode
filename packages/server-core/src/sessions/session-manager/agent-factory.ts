@@ -88,6 +88,7 @@ import { sourcesOnForSession, isSourceOnForSession, skillCheckForSession, skillR
 import { noteBrowserTextOnly } from './browser-text-only'
 import { runSpecCheckpoint } from './spec-checkpoint'
 import { checkAttemptCompletion, completeTopLevelTask } from './attempt-completion'
+import { windowsVisibleTo } from './browser-window-scope'
 
 /**
  * Get or create agent for a session (lazy loading)
@@ -559,6 +560,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       }
       const createBuiltInBrowserFns = (browserSession: string): BrowserPaneFns => {
       const inThisSession = (w: { browserSession?: string }) => (w.browserSession ?? DEFAULT_BROWSER_SESSION) === browserSession
+      // The browsers this chat may list and reach: all of them on the desktop, its own in the cloud (RUN-06)
+      const listWindows = async () => windowsVisibleTo(await bpm.listInstancesAsync(), sid, bpm.chatScoped)
       const resolveSessionBrowserInstance = async (toolName: string, options?: { show?: boolean }): Promise<string> => {
         const instanceId = await bpm.createForSessionAsync(sid, {
           show: options?.show ?? false,
@@ -571,7 +574,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       }
 
       const resolveLifecycleWindowTarget = async (command: 'release' | 'close' | 'hide', requestedInstanceId?: string) => {
-        const windows = await bpm.listInstancesAsync()
+        const windows = await listWindows()
 
         if (windows.length === 0) {
           return { windows, reason: 'No browser windows are available. Use "open" first.' }
@@ -718,7 +721,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
             return bpm.evaluate(instanceId, expression)
           },
           focusWindow: async (targetInstanceId) => {
-            const windows = await bpm.listInstancesAsync()
+            const windows = await listWindows()
             if (windows.length === 0) {
               throw new Error('No browser windows available to focus. Use "open" first.')
             }
@@ -753,10 +756,10 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
           },
           releaseControl: async (requestedInstanceId) => {
             if (requestedInstanceId === 'all') {
-              const before = await bpm.listInstancesAsync()
+              const before = await listWindows()
               const beforeActive = before.filter((w) => !!w.agentControlActive).length
               bpm.clearAgentControl(sid)
-              const after = await bpm.listInstancesAsync()
+              const after = await listWindows()
               const afterActive = after.filter((w) => !!w.agentControlActive).length
               const released = afterActive < beforeActive
 
@@ -838,7 +841,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
             }
           },
           listWindows: async () => {
-            return bpm.listInstancesAsync()
+            return listWindows()
           },
           detectChallenge: async () => {
             const instanceId = await resolveSessionBrowserInstance('browser_detect_challenge')

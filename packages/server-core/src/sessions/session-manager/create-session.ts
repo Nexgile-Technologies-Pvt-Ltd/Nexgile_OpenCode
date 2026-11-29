@@ -76,7 +76,7 @@ export async function createSession(
   this: SessionManager,
   workspaceId: string,
   options?: import('@nexgile/shared/protocol').CreateSessionOptions,
-  internal?: { emitCreatedEvent?: boolean },
+  internal?: { emitCreatedEvent?: boolean; startedBy?: string },
 ): Promise<Session> {
   const workspace = getWorkspaceByNameOrId(workspaceId)
   if (!workspace) {
@@ -453,6 +453,8 @@ export async function createSession(
     // The workspace-default fallback stays dynamic — freezing it into the header would
     // pin every ordinary session to the defaults as of its creation time.
     enabledSourceSlugs: options?.enabledSourceSlugs,
+    // Cloud runner (RUN-06): the member who created it over RPC; a subtask or branch keeps its parent's
+    startedBy: internal?.startedBy ?? (inheritFromSessionId ? this.sessions.get(inheritFromSessionId)?.startedBy : undefined),
   })
 
   // Branch: copy messages from source session up to and including the branch point

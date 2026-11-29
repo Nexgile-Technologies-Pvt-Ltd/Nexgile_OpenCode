@@ -217,9 +217,9 @@ export class Checkouts {
     return this.version
   }
 
-  /** The valid connected repositories and their checkout paths. */
-  connected(): Array<{ nameWithOwner: string; path: string }> {
-    return this.entries.filter(e => !e.invalid).map(e => ({ nameWithOwner: e.repo.fullName, path: e.status.path }))
+  /** The valid connected repositories, their checkout paths and default branches. */
+  connected(): Array<{ nameWithOwner: string; path: string; defaultBranch: string }> {
+    return this.entries.filter(e => !e.invalid).map(e => ({ nameWithOwner: e.repo.fullName, path: e.status.path, defaultBranch: e.repo.defaultBranch }))
   }
 
   status(): CloudWorkspaceStatus {

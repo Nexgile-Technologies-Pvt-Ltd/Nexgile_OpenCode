@@ -18,6 +18,9 @@
  * `tokenTtlSeconds` away (`onToken` lets a test expire the token at the fake GitHub then too). Without `github`,
  * `register` lists no repository and `git-credentials` answers `{ credentials: [] }`.
  *
+ * RUN-05's default: `events` accepts every event (PLT-15's answer `{ accepted, rejected: [] }`) and records it in
+ * `runnerEvents()`, so RUN-08 and RUN-12 reuse it; a test that wants refusals routes its own answer.
+ *
  * RUN-04's defaults: `register` takes the bootstrap token once (a second use answers 401 `token_used`)
  * and gives a session token (`nrs_`) every other route needs (401 otherwise); `protector-key` answers
  * the data keys (`TEST_DATA_KEY` until `rotateDataKey()` or `setDataKeys()`); `secrets` answers
@@ -103,6 +106,8 @@ export interface FakePlatform {
   gitTokens(): Array<{ token: string; mintedAt: number; expiresAt: number }>
   /** The session tokens `register` and `refresh` gave (tests check they never appear in logs). */
   sessionTokens(): string[]
+  /** RUN-05: every event `events` received, in order (a repeated id appears again, as the runner sent it). */
+  runnerEvents(): Array<{ id: string; type: string; at: string; userId?: string | null; data: Record<string, unknown> } & Record<string, unknown>>
   requests: Array<{ method: string; path: string; body: unknown }>   // every call received, with the Authorization header removed
   stop(): Promise<void>
 }
@@ -268,6 +273,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
   const sessions = new Set<string>()
   const issuedSessions: string[] = []
   const heartbeats: RunnerHeartbeat[] = []
+  const runnerEvents: ReturnType<FakePlatform['runnerEvents']> = []
   const github = opts.github
   let repositories: RunnerRepository[] = github ? github.repositories.map(name => repositoryEntry(name, github)) : []
   let repositoriesVersion = 1
@@ -337,6 +343,13 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
   defaults.set('POST /internal/v1/runner/heartbeat', withSession(async req => {
     heartbeats.push(await req.json() as RunnerHeartbeat)
     return Response.json({ desiredState: 'running', secretsVersion: secrets.version, repositoriesVersion: String(repositoriesVersion), protectorKeyId: dataKey.keyId })
+  }))
+  // RUN-05's default answer, in PLT-15's shape.
+  defaults.set('POST /internal/v1/runner/events', withSession(async req => {
+    const body = await req.json().catch(() => ({})) as { events?: unknown }
+    const events = Array.isArray(body.events) ? body.events as ReturnType<FakePlatform['runnerEvents']> : []
+    runnerEvents.push(...events)
+    return Response.json({ accepted: events.length, rejected: [] })
   }))
   // RUN-03's default answers, in PLT-15's shapes.
   defaults.set('GET /internal/v1/runner/workspace', withSession(() => Response.json(workspaceInfo(), noStore)))
@@ -417,6 +430,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
       secrets = { env: { ...env }, version }
     },
     heartbeats: () => [...heartbeats],
+    runnerEvents: () => [...runnerEvents],
     setRepositories(next) {
       repositories = next.map(r => (typeof r === 'string' ? repositoryEntry(r, github ?? { webUrl: 'https://github.com' }) : r))
       repositoriesVersion++

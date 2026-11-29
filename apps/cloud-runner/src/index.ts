@@ -13,8 +13,9 @@
  * 6. `register` with the platform and fetch the data keys (RUN-04; exit 75 when the platform does not answer),
  *    then Git and GitHub access (RUN-03): the credential socket, `~/.gitconfig` and the connected repositories'
  *    checkouts (`/ready` waits for the first clone or fetch of each);
- * 7. load the engine with dynamic imports, so `CONFIG_DIR` resolves to `NEXGILE_CONFIG_DIR`, register the
- *    cloud secret protector and the workspace secrets, and start the WebSocket server with per-connection
+ * 7. load the engine with dynamic imports, so `CONFIG_DIR` resolves to `NEXGILE_CONFIG_DIR`, refuse JavaScript
+ *    front matter, register the cloud secret protector and the workspace secrets, reconcile the repository trust
+ *    files (RUN-05), and start the WebSocket server with per-connection
  *    tokens (`authenticateToken`), upgrades refused until ready or from an Origin outside the allow list,
  *    and the platform-caller checks; then the heartbeat;
  * 8. stop gracefully on SIGTERM or SIGINT within `NEXGILE_RUNNER_SHUTDOWN_MS`, releasing the lease and
@@ -31,7 +32,7 @@ import { EXIT_CONFIG, loadRunnerConfigOrExit, REPO_ROOT, type RunnerConfig } fro
 import { createTokenVerifierHandle } from './auth.ts'
 import { DATA_KEY_DEADLINE_MS, DataKeyError, fetchDataKeys, readDevDataKey, type DataKeySet } from './data-key.ts'
 import { createDiskWatch, DISK_CHECK_MS, STATUS_CHANGED_PUSH, type DiskState } from './disk-watch.ts'
-import { configureEventsOutbox } from './events-outbox.ts'
+import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_FLUSH_MS, startEventsFlusher, type EventsFlusher, type RunnerEventEntry } from './events-outbox.ts'
 import { isReadyForUpgrades, registerReadinessCheck, runnerState, startHealthServer } from './health.ts'
 import type { GitHubAccessHandle } from './github/access.ts'
 import type { Heartbeat } from './heartbeat.ts'
@@ -213,6 +214,7 @@ setRunnerContext(context)
 
 // 6. Register, then the data keys, before any engine import (RUN-04).
 let session: PlatformSession | null = null
+let eventsFlusher: EventsFlusher | null = null
 let dataKeys: DataKeySet | null = null
 if (platformApi) {
   try {
@@ -222,6 +224,12 @@ if (platformApi) {
     throw error
   }
   context.session = session
+  // RUN-05: the events outbox is sent from now on (at start, after each event, every 30 s and at the stop)
+  {
+    const api = platformApi
+    const s = session
+    eventsFlusher = startEventsFlusher({ api, token: () => s.token(), intervalMs: Math.max(1_000, EVENTS_FLUSH_MS * cfg.timeScale) })
+  }
   try {
     const s = session
     dataKeys = await fetchDataKeys(platformApi, () => s.token(), { deadlineMs: DATA_KEY_DEADLINE_MS * cfg.timeScale, pauseMs: 2_000 * cfg.timeScale })
@@ -310,10 +318,18 @@ const [
   { installRunnerCredentials },
   { setExtraCommandEnv },
   { CLAUDE_AUTH_ENV_KEYS },
-  { MANAGED_ANTHROPIC_AUTH_ENV_KEYS },
+  { MANAGED_ANTHROPIC_AUTH_ENV_KEYS, setConfigFolderTrustRule },
   { createWorkspaceSecrets, fetchInitialSecrets },
   { startHeartbeat },
   githubHostHooks,
+  { refuseScriptFrontMatter },
+  { TrustService },
+  { setTrustService },
+  { pushCloudWorkspaceStatus },
+  { worktreeTrustRule },
+  { createHeadlessBrowserHost },
+  { getWorkspaceByNameOrId },
+  { resolveNexgileProjectRoot },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
   import('@nexgile/server-core/handlers/rpc'),
@@ -333,7 +349,20 @@ const [
   import('./workspace-secrets.ts'),
   import('./heartbeat.ts'),
   import('@nexgile/server-core/github-host-hooks'),
+  import('@nexgile/shared/utils/front-matter-safety'),
+  import('./trust/service.ts'),
+  import('./trust/channels.ts'),
+  import('./github/cloud-workspace.ts'),
+  import('./trust/worktree-trust.ts'),
+  import('./browser.ts'),
+  import('@nexgile/shared/config'),
+  import('@nexgile/shared/nexgile-project'),
 ])
+// RUN-05: front matter written as JavaScript would run inside this process when a trusted repository's skill or
+// agent file is read; it is refused before the engine reads any file.
+refuseScriptFrontMatter()
+// RUN-05: a thread worktree in the config folder is trusted only while its checkout is (untrusting reaches it too).
+setConfigFolderTrustRule(worktreeTrustRule(cfg.configDir))
 type HandlerDeps = import('@nexgile/server-core/handlers').HandlerDeps
 type SessionManagerT = InstanceType<typeof SessionManager>
 
@@ -378,8 +407,56 @@ if (workspaceSecrets) {
   setExtraCommandEnv(() => workspaceSecrets.commandEnv())
 }
 
+// RUN-05: repository trust. The reconcile runs before the engine starts, so before anything can start a thread
+// in a checkout whose two trust files disagree (fail closed).
+const trust = new TrustService({
+  configDir: cfg.configDir,
+  homeDir: cfg.homeDir,
+  workspaceRoot: cfg.workspaceRoot,
+  checkouts: () => github?.checkouts.connected() ?? [],
+  emit: (events: RunnerEventEntry[]) => {
+    enqueueRunnerEvents(events)
+    eventsFlusher?.kick()
+  },
+  statusChanged: () => {
+    const g = github
+    if (g) pushCloudWorkspaceStatus(trust.decorate(g.checkouts.status()))
+  },
+  threads: {
+    schedule: async folder => (await import('@nexgile/server-core/handlers/rpc/threads')).scheduleThreadsInFolder(folder),
+    pause: async folder => (await import('@nexgile/server-core/handlers/rpc/threads')).pauseThreadsInFolder(folder),
+  },
+})
+setTrustService(trust)
+github?.setTrust({ decorate: status => trust.decorate(status), afterSync: () => trust.refreshChanges() })
+{
+  const { untrusted } = await trust.reconcile()
+  logEvent('trust.reconcile', { result: 'ok', untrusted: untrusted.length, trusted: Object.keys(trust.record.all()).length })
+}
+
 // RUN-10: every call is checked against the cloud channel table (host, status, role, platform callers).
 const guard = createRunnerGuard(cfg.testHandlers)
+
+// RUN-06: the agent's browser, headless Chromium behind the browser proxy (browser.ts). Chromium starts
+// on the first browser call, not here. Each chat's browser uses the main profile of the member who
+// started it (`startedBy`), and a project's .nexgile/browser.json applies, as on desktop (BRW-01).
+let browserSessions: SessionManagerT | null = null
+const browserHost = await createHeadlessBrowserHost({
+  configDir: cfg.configDir,
+  runnerMode: cfg.mode,
+  browser: cfg.browser,
+  ...(process.env.NEXGILE_EGRESS_ALLOWED_DOMAINS !== undefined ? { allowedDomains: process.env.NEXGILE_EGRESS_ALLOWED_DOMAINS } : {}),
+  ...(secrets.browseSecret ? { browseSecret: secrets.browseSecret } : {}),
+  memberOf: sessionId => browserSessions?.sessions.get(sessionId)?.startedBy ?? null,
+  projectFolderOf: (sessionId, workspaceId) => {
+    const sm = browserSessions
+    const managed = sm?.sessions.get(sessionId)
+    const workspace = managed?.workspace ?? (workspaceId ? getWorkspaceByNameOrId(workspaceId) : null)
+    if (!sm || !workspace) return null
+    return resolveNexgileProjectRoot({ workspaceRootPath: workspace.rootPath, workingDirectory: sm.getSessionWorkingDirectory(sessionId) })
+  },
+  // RUN-08's kill switch (`cloud.browser_tool`) is wired here once #492 lands; the manager already takes it.
+}).catch((error: unknown) => fail(`the agent's browser could not be set up: ${error instanceof Error ? error.message : String(error)}`, 1))
 
 let refusedUpgrades = 0
 const verifyUpgrade = (req: IncomingMessage): boolean => {
@@ -434,7 +511,12 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       oauthIdToken: oauth?.idToken,
     }
   }),
-  createSessionManager: () => new SessionManager(),
+  createSessionManager: () => {
+    const sm = new SessionManager()
+    sm.setBrowserPaneManager(browserHost.manager)
+    browserSessions = sm
+    return sm
+  },
   bindRpcServer: (sm, server) => sm.setRpcServer(server),
   createHandlerDeps: ({ sessionManager, platform, oauthFlowStore }) => ({ sessionManager, platform, oauthFlowStore }),
   registerAllRpcHandlers: (server, deps, serverCtx) => registerRunnerHandlers(guard, server, deps, serverCtx, { testHandlers: cfg.testHandlers, workspaceRoot: cfg.workspaceRoot }),
@@ -445,6 +527,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   },
   cleanupSessionManager: async (sessionManager) => {
     try {
+      // RUN-06: every browser's profile saved and Chromium closed before the chats end
+      await browserHost.shutdown()
       // SessionEnd hooks of the chats still open (reason app_quit), time-capped
       await sessionManager.endSessionsForQuit()
       await sessionManager.flushAllSessions()
@@ -472,6 +556,8 @@ const shutdown = createShutdown({
       run: async () => {
         heartbeat?.stop()
         await github?.stop()
+        // RUN-05: a last send of the events outbox while the session token is still good
+        await eventsFlusher?.stop()
         session?.stop()
       },
     },

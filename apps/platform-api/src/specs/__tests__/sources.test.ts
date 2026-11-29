@@ -1,0 +1,94 @@
+/**
+ * Rules of the specs module's sources (SPC-01 acceptance): no endpoint reads or writes the file system, and every
+ * permission decision goes through PLT-04's `authorize()` (each route declares its action, and the project actions
+ * come from the resolvers of authz.ts); no other file reads the matrix or calls `decide()` itself.
+ */
+import { describe, expect, test } from 'bun:test'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { SPECS_ROUTES } from '@nexgile/platform-client'
+import { isAction } from '../../authz/actions.ts'
+import { isOrgAuthz } from '../../http/bind-routes.ts'
+import { createDeps } from '../../http/deps.ts'
+import { createLogger } from '../../observability/logger.ts'
+import { testConfig } from '../../config.ts'
+import { specsHandlers } from '../index.ts'
+
+const DIR = join(import.meta.dir, '..')
+
+/** The module's sources (tests excluded). */
+function sources(dir = DIR): string[] {
+  const out: string[] = []
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name)
+    if (statSync(path).isDirectory()) {
+      if (name !== '__tests__') out.push(...sources(path))
+    } else if (name.endsWith('.ts')) out.push(path)
+  }
+  return out.sort()
+}
+
+const read = (path: string) => readFileSync(path, 'utf8')
+const importsOf = (code: string) => [...code.matchAll(/\bfrom\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)|\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g)].map((m) => m[1] ?? m[2] ?? m[3])
+
+describe('the specs module sources', () => {
+  test('import no fs, node:fs or child_process (no endpoint touches the file system)', () => {
+    const files = sources()
+    expect(files.length).toBeGreaterThanOrEqual(10)
+    const found = files.flatMap((f) => importsOf(read(f)).filter((s) => /^(node:)?(fs|fs\/promises|child_process)$/.test(s ?? '')).map((s) => `${relative(DIR, f)}: ${s}`))
+    expect(found).toEqual([])
+  })
+
+  test('only authz.ts decides: no other file calls decide(), reads the role matrix, or uses PLT-04 policy directly', () => {
+    const forbidden = [/\bdecide\s*\(/, /\bSPECS_MATRIX\b/, /\broleAllowsSpecs\s*\(/, /\bactionsOfSpecsRole\s*\(/, /\broleAllows\s*\(/, /authz\/policy\.ts/, /\.authorizer\b/]
+    const found: string[] = []
+    for (const f of sources()) {
+      if (f.endsWith('authz.ts')) continue
+      const code = read(f)
+      for (const re of forbidden) if (re.test(code)) found.push(`${relative(DIR, f)}: ${re}`)
+    }
+    expect(found).toEqual([])
+  })
+
+  test('every specs route declares its action to authorize(): a project action on a spec resource, or an organisation action', () => {
+    const deps = createDeps(testConfig(), createLogger({ env: 'test', version: 'test', level: 'fatal', format: 'json', write: () => {} }))
+    const handlers = specsHandlers(deps) as Record<string, { authz: unknown }>
+    expect(Object.keys(handlers).sort()).toEqual(Object.keys(SPECS_ROUTES).sort())
+    const decl: string[] = []
+    for (const [id, h] of Object.entries(handlers)) {
+      expect(isOrgAuthz(h.authz)).toBe(true)
+      const authz = h.authz as { action: string; resource?: (i: unknown) => { type: string } }
+      expect(isAction(authz.action)).toBe(true)
+      const resource = authz.resource?.({ params: { orgId: 'o', projectId: 'p', specId: 's', documentId: 'd', key: 'K' } })?.type ?? null
+      decl.push(`${id} ${authz.action} ${resource ?? '-'}`)
+      if (authz.action.startsWith('specs.') && authz.action !== 'specs.project.create') expect({ id, resource: resource?.startsWith('spec') }).toEqual({ id, resource: true })
+      else expect({ id, resource }).toEqual({ id, resource: null })
+    }
+    expect(decl.sort()).toEqual(
+      [
+        'specs.activity.list specs.project.view spec_project',
+        'specs.document.get specs.document.read spec_document',
+        'specs.document.markdown specs.document.read spec_document',
+        'specs.members.list specs.project.view spec_project',
+        'specs.members.put specs.members.manage spec_project',
+        'specs.members.remove specs.members.manage spec_project',
+        'specs.projects.create specs.project.create -',
+        'specs.projects.delete specs.project.delete spec_project',
+        'specs.projects.get specs.project.view spec_project',
+        'specs.projects.getByKey specs.project.view spec_project_key',
+        'specs.projects.list org.read -',
+        'specs.projects.update specs.project.manage spec_project',
+        'specs.repositories.connect specs.repositories.manage spec_project',
+        'specs.repositories.disconnect specs.repositories.manage spec_project',
+        'specs.repositories.list specs.project.view spec_project',
+        'specs.specs.create specs.spec.create spec_project',
+        'specs.specs.delete specs.spec.delete spec',
+        'specs.specs.get specs.document.read spec',
+        'specs.specs.getBySlug specs.document.read spec_project',
+        'specs.specs.list specs.document.read spec_project',
+        'specs.specs.restore specs.spec.delete spec',
+        'specs.specs.update specs.document.edit spec',
+      ].sort(),
+    )
+  })
+})

@@ -48,6 +48,14 @@ service_log() {
   dc logs --no-log-prefix "$1" 2> /dev/null
 }
 
+# without_prompts <runner log>: the log less the engine's echo of the person's own words, each line with the lines
+# that continue it: the message the driver sent ("[session] Message: ..."), which lists every command and URL of the
+# check, and the Bash commands it asked the person to approve ("Prompting user for ...", "Permission request for
+# session ..."). What the runner logs about a page, a request or the browser proxy stays.
+without_prompts() {
+  awk '/^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T/ { skip = ($0 ~ /\[session\] Message: |Permission request for session |\): Prompting user for /) } !skip' <<< "$1"
+}
+
 driver() {
   bun "$BREAKOUT_DIR/driver.ts" "$@"
 }
@@ -92,4 +100,9 @@ finish() {
 # at_most <value> <max>: the value is a whole number no larger than max
 at_most() {
   [ -n "$1" ] && [ "$1" -eq "$1" ] 2> /dev/null && [ "$1" -le "$2" ]
+}
+
+# at_least_one <value>: a whole number of 1 or more
+at_least_one() {
+  [ -n "$1" ] && [ "$1" -eq "$1" ] 2> /dev/null && [ "$1" -ge 1 ]
 }

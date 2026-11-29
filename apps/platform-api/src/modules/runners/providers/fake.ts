@@ -55,6 +55,8 @@ export class FakeRunnerProvider implements RunnerProvider {
   readonly volumes = new Map<string, Map<string, string>>()
   /** Runners the provider lists without a runner of the platform (orphan tests). */
   readonly strays = new Map<string, ManagedRunner>()
+  /** Workspaces with resources besides their runner (an egress gateway on Docker; orphan tests add them). */
+  readonly workspaceResources = new Set<string>()
 
   private readonly failures = new Map<FakeProviderMethod, number>()
   private unhealthy = 0
@@ -271,6 +273,14 @@ export class FakeRunnerProvider implements RunnerProvider {
       ...[...this.runners.values()].map((r) => ({ providerRef: r.providerRef, workspaceId: r.spec.workspaceId, runnerInstanceId: r.spec.runnerInstanceId })),
       ...this.strays.values(),
     ]
+  }
+
+  async listWorkspaceResources(): Promise<string[]> {
+    return [...this.workspaceResources]
+  }
+
+  async deleteWorkspaceResources(workspaceId: string): Promise<void> {
+    this.workspaceResources.delete(workspaceId)
   }
 
   async onRunning(_providerRef: string): Promise<void> {

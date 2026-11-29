@@ -20,7 +20,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { BrowserContext, Dialog, Page, Request, Route, WebSocketRoute } from 'playwright-core'
 import {
@@ -37,6 +37,8 @@ import {
   type ElementGeometry,
   type SecurityChallengeFacts,
 } from '@nexgile/server-core/browser'
+import { BLOCKED_PAGE_TITLE, buildBlockedPageHtml, SitePolicyBlockedError, type RefusedDecision } from '@nexgile/server-core/browser/site-blocked'
+import type { SitePolicyDecision } from '@nexgile/shared/config/browser-site-policy'
 import {
   getWorkspaceAllowedDirs,
   type AccessibilitySnapshot,
@@ -112,7 +114,8 @@ import {
   type LivePage,
 } from './instances'
 import { SILENT_LOG, hostForLog, type BrowserHostLog } from './log'
-import { schemeRefusal, type BrowserNetwork, type BrowserNetworkDecision } from './network'
+import type { BrowserMetrics } from './metrics'
+import { schemeRefusal, type BrowserNetwork, type BrowserNetworkDecision, type BrowserRefusalReason } from './network'
 import { CLIPBOARD_READ_BINDING, CLIPBOARD_SCRIPT, CLIPBOARD_WRITE_BINDING, POPUP_BINDING, POPUP_SCRIPT, PageScripts } from './page-scripts'
 import { headlessPageTool } from './page-tools'
 import {
@@ -126,6 +129,7 @@ import {
   writeStorageState,
 } from './profiles'
 import { saveNamedScreenshot, screenshot as takeScreenshot, screenshotRegion as takeScreenshotRegion } from './screenshots'
+import { BrowserSitePolicyCheck, type SitePolicySource } from './site-policy'
 import { checkUploadPaths, type UploadRules } from './uploads'
 import { playwrightCdpTarget, refreshTitle } from './playwright-target'
 
@@ -133,6 +137,34 @@ import { playwrightCdpTarget, refreshTitle } from './playwright-target'
 export const PAGE_PARK_AFTER_MS = 10 * 60_000
 /** How often parked pages and an idle Chromium are looked for. */
 export const SWEEP_INTERVAL_MS = 60_000
+/** How often the kill switch is looked at while a page is open (within one heartbeat, 30 s). */
+export const SWITCH_CHECK_INTERVAL_MS = 10_000
+
+/**
+ * RUN-06 step 9 (Proposed): pages open at once on the runner, browsers (named browser sessions) per
+ * chat, bytes per download and bytes of downloads per session folder.
+ */
+export const BROWSER_LIMITS = {
+  livePages: 4,
+  browsersPerChat: 8,
+  downloadBytes: 1024 ** 3,
+  sessionDownloadBytes: 5 * 1024 ** 3,
+} as const
+export type BrowserLimits = { [K in keyof typeof BROWSER_LIMITS]: number }
+
+/** The answer of every browser call while the kill switch (`cloud.browser_tool`) is on. */
+export const BROWSER_SWITCHED_OFF = 'The browser is switched off for this workspace right now.'
+/** How often a download's size is looked at. */
+const DOWNLOAD_WATCH_MS = 200
+
+/** Where a page is, for the agent: its origin, or "an empty page". */
+function whereFor(url: string | undefined): string {
+  return !url || url === 'about:blank' ? 'an empty page' : hostForLog(url)
+}
+
+function sizeText(bytes: number): string {
+  return bytes >= 1024 ** 3 ? `${Number((bytes / 1024 ** 3).toFixed(1))} GiB` : `${Math.round(bytes / 1024 ** 2)} MiB`
+}
 /** The longest page `navigate` waits for, as on desktop. */
 export const NAVIGATION_TIMEOUT_MS = 30_000
 /** The page sizes `window-resize` gives: up to the largest screenshot (1280 x 4000). */
@@ -163,6 +195,8 @@ export interface HeadlessBrowserPaneManagerOptions {
   memberOf?: (sessionId: string) => string | null
   /** The project folder whose `.nexgile/browser.json` applies to a session. */
   projectFolderOf?: (sessionId: string, workspaceId: string | null) => string | null
+  /** Settings' site lists and the project files' rules (`storedSitePolicySource`; `NO_SITE_RULES` in tests). */
+  sitePolicy: SitePolicySource
   /** Which files a page may be given; the workspace's folders under server-core's rules by default. */
   uploadRules?: (workspaceId: string | null) => UploadRules
   viewport?: { width: number; height: number }
@@ -171,6 +205,23 @@ export interface HeadlessBrowserPaneManagerOptions {
   chromiumIdleCloseMs?: number
   /** Look for idle pages on a timer (off in unit tests that sweep by hand). */
   sweep?: boolean
+  /** RUN-06's limits; `BROWSER_LIMITS` for any left out. */
+  limits?: Partial<BrowserLimits>
+  /**
+   * The kill switch (RUN-08's `isFeatureDisabled('cloud.browser_tool')`): while it answers true every
+   * call that needs a page is refused with `BROWSER_SWITCHED_OFF`, open pages end as `lost` and Chromium closes.
+   */
+  isSwitchedOff?: () => boolean
+  /** The counters RUN-12 exports: refusals by reason, crashes, pages open. */
+  metrics?: BrowserMetrics
+}
+
+/** How long a failed navigation waits for Chromium's error page to commit. */
+export const ERROR_PAGE_WAIT_MS = 2_000
+
+async function settleOnErrorPage(page: import('playwright-core').Page): Promise<void> {
+  if (page.isClosed() || page.url().startsWith('chrome-error:')) return
+  await page.waitForURL(url => url.protocol === 'chrome-error:', { waitUntil: 'commit', timeout: ERROR_PAGE_WAIT_MS }).catch(() => {})
 }
 
 function originOf(url: string): string {
@@ -204,6 +255,23 @@ function mockMayAnswer(request: Request): boolean {
 const NULL_BODY_STATUSES = new Set([204, 205, 304])
 
 
+function fileSize(path: string): number | null {
+  try {
+    return statSync(path).size
+  } catch {
+    return null
+  }
+}
+
+/** The bytes of the files directly in a downloads folder. */
+function folderBytes(dir: string): number {
+  try {
+    return readdirSync(dir, { withFileTypes: true }).reduce((sum, entry) => sum + (entry.isFile() ? fileSize(join(dir, entry.name)) ?? 0 : 0), 0)
+  } catch {
+    return 0
+  }
+}
+
 function withTimeout<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   return Promise.race([
@@ -219,6 +287,8 @@ function withTimeout<T>(work: Promise<T>, ms: number, message: string): Promise<
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
 export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
+  /** One runner serves several members: each chat lists and reaches only its own browsers. */
+  readonly chatScoped = true
   private readonly instances = new Map<string, HeadlessInstance>()
   /** Why a session's browser ended since its last call (`closed`, `lost`), until a call reads it. */
   private readonly ended = new Map<string, { reason: BrowserSessionEndReason; detail?: string }>()
@@ -233,16 +303,25 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
   private shuttingDown = false
   /** Requests the network refused, mocked or answered offline: listed as the desktop lists them. */
   private readonly refused = new WeakSet<Request>()
+  /** Requests the site rules refused, with why (a main frame then shows the "Site blocked" page). */
+  private readonly siteBlocked = new WeakMap<Request, RefusedDecision>()
+  private readonly sites: BrowserSitePolicyCheck
   private readonly mocked = new WeakMap<Request, string>()
   private readonly requestStartedAt = new WeakMap<Request, number>()
   /** The last popup the page said it opened, so a popup is told once. */
   private readonly lastPopupAt = new WeakMap<HeadlessInstance, number>()
   /** Pages that went away on their own, until Chromium says whether it went too. */
   private readonly pendingLost = new Set<HeadlessInstance>()
+  private readonly limits: BrowserLimits
+  private switchTimer: ReturnType<typeof setInterval> | null = null
+  /** Downloads under way, by the session folder they go to: their bytes so far. */
+  private readonly downloading = new Map<string, Map<string, number>>()
 
   constructor(private readonly options: HeadlessBrowserPaneManagerOptions) {
     this.log = options.log ?? SILENT_LOG
     this.now = options.now ?? Date.now
+    this.sites = new BrowserSitePolicyCheck(options.sitePolicy, this.log)
+    this.limits = { ...BROWSER_LIMITS, ...options.limits }
     this.chromium = new ChromiumHost({
       log: this.log,
       launch: options.launch,
@@ -251,12 +330,81 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
       args: ['--force-webrtc-ip-handling-policy=disable_non_proxied_udp', ...(options.network.chromiumArgs ?? []), ...(options.chromiumArgs ?? [])],
       proxy: options.network.proxy,
       now: this.now,
-      onLost: detail => this.onChromiumLost(detail),
+      onLost: (detail) => {
+        this.options.metrics?.crash()
+        this.onChromiumLost(detail)
+      },
     })
     if (options.sweep !== false) {
       this.sweepTimer = setInterval(() => { void this.sweep() }, SWEEP_INTERVAL_MS)
       this.sweepTimer.unref?.()
+      if (options.isSwitchedOff) {
+        this.switchTimer = setInterval(() => { void this.applySwitch() }, SWITCH_CHECK_INTERVAL_MS)
+        this.switchTimer.unref?.()
+      }
     }
+  }
+
+  // -- The kill switch, the limits and the counters ---------------------------
+
+  private switchedOff(): boolean {
+    try {
+      return this.options.isSwitchedOff?.() === true
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * While the switch is on: every open page ends as `lost` (its next call is told the browser went
+   * away) and Chromium closes. Returns whether the switch is on.
+   */
+  async applySwitch(): Promise<boolean> {
+    if (!this.switchedOff()) return false
+    const open = [...this.instances.values()].filter(instance => instance.live || instance.opening)
+    for (const instance of open) this.endSession(instance, 'lost', 'the browser was switched off for this workspace')
+    if (open.length > 0 || this.chromium.isRunning()) {
+      this.log.warn(`[browser-host] browser switched off: ended=${open.length}`)
+      await this.chromium.close('switched_off')
+    }
+    return true
+  }
+
+  private noteRefused(reason: BrowserRefusalReason): void {
+    this.options.metrics?.refused(reason)
+  }
+
+  private livePages(): HeadlessInstance[] {
+    return [...this.instances.values()].filter(instance => instance.live || instance.opening)
+  }
+
+  private countLive(): void {
+    this.options.metrics?.setLiveSessions([...this.instances.values()].filter(instance => instance.live).length)
+  }
+
+  /** Before a page opens: at most `livePages` at once, so the least recently used one is parked, and told. */
+  private async makeRoomFor(instance: HeadlessInstance): Promise<void> {
+    const open = this.livePages().filter(other => other !== instance)
+    if (open.length < this.limits.livePages) return
+    const idle = open.filter(other => other.live && !other.opening && other.busy === 0).sort((a, b) => a.lastUsedAt - b.lastUsedAt)
+    for (const other of idle.slice(0, open.length - this.limits.livePages + 1)) {
+      const where = whereFor(other.live?.page.url() || other.url)
+      await this.park(other, 'limit')
+      notePageEvent(instance, `The cloud browser keeps at most ${this.limits.livePages} pages open at once, so it closed the least recently used one (browser "${other.browserSession}" on ${where}); that page opens again where it was on its next use.`)
+      notePageEvent(other, `This page was closed for a while because the cloud browser keeps at most ${this.limits.livePages} pages open at once; it opened again at the same address, so anything typed but not sent is gone.`)
+    }
+  }
+
+  /** Before a chat gets another browser: at most `browsersPerChat`, so its least recently used one closes. */
+  private closedToMakeRoom(sessionId: string): string | null {
+    const own = [...this.instances.values()].filter(instance => instance.ownerSessionId === sessionId)
+    if (own.length < this.limits.browsersPerChat) return null
+    const oldest = own.filter(instance => instance.busy === 0).sort((a, b) => a.lastUsedAt - b.lastUsedAt)[0]
+    if (!oldest) return null
+    const where = whereFor(oldest.live?.page.url() || oldest.url)
+    this.log.info(`[browser-host] browser closed for the limit id=${oldest.id} session=${sessionId} name=${oldest.browserSession}`)
+    this.destroyInstance(oldest.id)
+    return `A chat has at most ${this.limits.browsersPerChat} browsers in the cloud, so the least recently used one, "${oldest.browserSession}" (on ${where}), was closed to open this one.`
   }
 
   // -- Records --------------------------------------------------------------
@@ -273,6 +421,20 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
     return instance
   }
 
+  /** The project folder whose `.nexgile/browser.json` applies to the instance's pages. */
+  private projectFolderFor(instance: HeadlessInstance): string | null {
+    try {
+      return this.options.projectFolderOf?.(instance.boundSessionId ?? instance.ownerSessionId, instance.workspaceId) ?? null
+    } catch {
+      return null
+    }
+  }
+
+  /** Whether the site rules let the instance open `url` (pages and frames). */
+  private siteDecision(instance: HeadlessInstance, url: string): SitePolicyDecision {
+    return this.sites.decide(url, this.projectFolderFor(instance))
+  }
+
   private requireForSession(sessionId: string, browserSession: string | undefined): HeadlessInstance {
     const instance = this.find(sessionId, browserSession)
     if (!instance) throw new Error('No browser is open in this session yet. Open one with open or navigate first.')
@@ -280,6 +442,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
   }
 
   private create(sessionId: string, workspaceId: string | null, browserSession: string): HeadlessInstance {
+    const closed = this.closedToMakeRoom(sessionId)
     const instance = newInstance({
       id: `browser-${randomUUID().slice(0, 8)}`,
       ownerSessionId: sessionId,
@@ -290,6 +453,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
       viewport: this.options.viewport ?? DEFAULT_VIEWPORT,
     })
     instance.agentIntent = this.intents.get(sessionKey(sessionId, browserSession)) ?? null
+    if (closed) notePageEvent(instance, closed)
     this.instances.set(instance.id, instance)
     this.log.info(`[browser-host] browser created id=${instance.id} session=${sessionId} name=${browserSession}`)
     return instance
@@ -297,11 +461,15 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
 
   /** The page, opened (or opened again at its address) if it is not; the call counts as use. */
   private async use(instance: HeadlessInstance): Promise<LivePage> {
+    if (await this.applySwitch()) throw new Error(BROWSER_SWITCHED_OFF)
     instance.lastUsedAt = this.now()
     if (instance.settling) await instance.settling
     if (instance.live) return instance.live
     if (!this.instances.has(instance.id)) throw new Error('This browser session was closed. Open it again with open or navigate.')
-    instance.opening ??= this.openPage(instance).finally(() => { instance.opening = null })
+    instance.opening ??= this.makeRoomFor(instance).then(() => this.openPage(instance)).finally(() => {
+      instance.opening = null
+      this.countLive()
+    })
     return instance.opening
   }
 
@@ -311,6 +479,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
     instance.busy++
     try {
       const live = await this.use(instance)
+      await this.recheckSite(instance, live)
       return await work(live, instance)
     } finally {
       instance.busy--
@@ -319,6 +488,40 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
   }
 
   // -- Pages ----------------------------------------------------------------
+
+  /**
+   * A page the site rules now refuse (Settings or the project file changed since it opened) is loaded
+   * again, so it shows the "Site blocked" page, as on desktop.
+   */
+  private async recheckSite(instance: HeadlessInstance, live: LivePage): Promise<void> {
+    const url = live.page.url()
+    if (!/^https?:/i.test(url) || live.blockedPage === url) return
+    const decision = this.siteDecision(instance, url)
+    if (decision.allowed) return
+    this.log.info(`[browser-host] site rules now refuse the open page id=${instance.id} host=${hostForLog(url)} reason=${decision.reason}`)
+    await withTimeout(live.page.reload({ waitUntil: 'commit', timeout: 0 }), NAVIGATION_TIMEOUT_MS, `Navigation to "${url}" timed out after ${NAVIGATION_TIMEOUT_MS / 1000}s`).catch(() => {})
+  }
+
+  /** A page or frame the site rules refuse: the "Site blocked" page in a main frame, nothing in a frame. */
+  private async refuseSite(instance: HeadlessInstance, route: Route, request: Request, decision: RefusedDecision): Promise<void> {
+    const url = request.url()
+    const live = instance.live
+    const mainFrame = !!live && request.frame() === live.page.mainFrame()
+    this.siteBlocked.set(request, decision)
+    recordDiagnostic(instance, { level: 'blocked', kind: 'blocked', text: `Blocked: ${decision.message}`, url, resourceType: mainFrame ? 'mainFrame' : 'subFrame' })
+    this.log.info(`[browser-host] site refused id=${instance.id} frame=${mainFrame ? 'main' : 'sub'} host=${hostForLog(url)} reason=${decision.reason}`)
+    if (!mainFrame || !live) {
+      this.refused.add(request)
+      await route.abort('blockedbyclient').catch(() => {})
+      return
+    }
+    live.blockedPage = url
+    await route.fulfill({
+      status: 200,
+      headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" },
+      body: buildBlockedPageHtml(url, decision),
+    }).catch(() => {})
+  }
 
   private profileFile(instance: HeadlessInstance): string {
     return mainProfileFile(this.options.configDir, instance.member)
@@ -355,6 +558,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
         inFlight: 0,
         lastNetworkActivityAt: this.now(),
         loading: false,
+        blockedRedirects: new Map(),
       }
       this.watchPage(instance, live)
       // A window the page opens: the cloud shows none, so it is closed and the next result says so
@@ -423,7 +627,21 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
           this.refused.add(request)
           recordDiagnostic(instance, { level: 'blocked', kind: 'blocked', text: `Blocked: ${decision.message}`, url: request.url(), resourceType: this.resourceTypeOf(instance, request) })
           if (request.isNavigationRequest() && request.frame() === page.mainFrame()) live.refusedNavigation = decision.message
+          this.noteRefused(decision.reason)
           this.log.info(`[browser-host] redirect refused id=${instance.id} host=${hostForLog(request.url())} reason=${decision.reason}`)
+        } else if (request.isNavigationRequest()) {
+          // The site rules decide pages, not the network: the redirect loads, and its page is
+          // replaced with the "Site blocked" page as soon as it commits
+          const site = this.siteDecision(instance, request.url())
+          if (!site.allowed) {
+            const mainFrame = request.frame() === page.mainFrame()
+            this.siteBlocked.set(request, site)
+            live.blockedRedirects.set(request.url(), site)
+            if (mainFrame) live.refusedNavigation = new SitePolicyBlockedError(request.url(), site).message
+            recordDiagnostic(instance, { level: 'blocked', kind: 'blocked', text: `Blocked: ${site.message}`, url: request.url(), resourceType: mainFrame ? 'mainFrame' : 'subFrame' })
+            this.noteRefused('site_policy')
+            this.log.info(`[browser-host] site refused a redirect id=${instance.id} frame=${mainFrame ? 'main' : 'sub'} host=${hostForLog(request.url())} reason=${site.reason}`)
+          }
         }
       }
       if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
@@ -444,8 +662,15 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
     })
 
     page.on('framenavigated', (frame) => {
+      const blocked = live.blockedRedirects.get(frame.url())
+      if (blocked) {
+        live.blockedRedirects.delete(frame.url())
+        if (frame === page.mainFrame()) live.blockedPage = frame.url()
+        void frame.evaluate(`document.open(); document.write(${JSON.stringify(buildBlockedPageHtml(frame.url(), blocked))}); document.close(); true`).catch(() => {})
+      }
       if (frame !== page.mainFrame()) return
       const url = frame.url()
+      if (live.blockedPage !== url) live.blockedPage = undefined
       // Only web pages (and Chromium's own page for a load that failed): a page that reached
       // another scheme is sent back to the empty page
       let scheme: BrowserNetworkDecision | null = null
@@ -464,16 +689,18 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
       scopeLogsToPage(instance, origin, pendingNavigation.origin === origin ? pendingNavigation.startedAt : this.now())
       pendingNavigation.origin = ''
       instance.url = url
+      // As the desktop's toolbar does for a refused site
+      if (live.blockedPage === url) instance.title = BLOCKED_PAGE_TITLE
       live.inFlight = 0
       live.lastNetworkActivityAt = this.now()
       void this.refreshHistory(instance, live)
     })
     page.on('load', () => {
       live.loading = false
-      void refreshTitle(page).then((title) => { if (instance.live === live) instance.title = title })
+      void refreshTitle(page).then((title) => { if (instance.live === live) instance.title = live.blockedPage === page.url() ? BLOCKED_PAGE_TITLE : title })
     })
     page.on('domcontentloaded', () => {
-      void refreshTitle(page).then((title) => { if (instance.live === live) instance.title = title })
+      void refreshTitle(page).then((title) => { if (instance.live === live) instance.title = live.blockedPage === page.url() ? BLOCKED_PAGE_TITLE : title })
     })
 
     page.on('dialog', (dialog) => { void this.dismissDialog(instance, dialog) })
@@ -570,21 +797,81 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
       savePath,
     }
     pushDownload(instance, entry)
+    // RUN-06 step 9: at most `downloadBytes` per download and `sessionDownloadBytes` in the folder.
+    // Chromium writes the file under way to `<its path>.crdownload`, which is watched.
+    const underWay = this.downloading.get(dir) ?? new Map<string, number>()
+    this.downloading.set(dir, underWay)
+    const before = folderBytes(dir)
+    const partial = (download as unknown as { _artifact?: { _initializer?: { absolutePath?: unknown } } })._artifact?._initializer?.absolutePath
+    const partialPath = typeof partial === 'string' ? partial : null
+    let tooLarge: string | null = null
+    const overLimit = (size: number): string | null => {
+      if (size > this.limits.downloadBytes) return `passed ${sizeText(this.limits.downloadBytes)}, the most one download can be`
+      const others = [...underWay].reduce((sum, [id, bytes]) => sum + (id === entry.id ? 0 : bytes), 0)
+      if (before + others + size > this.limits.sessionDownloadBytes) return `would take this chat's downloads past ${sizeText(this.limits.sessionDownloadBytes)}`
+      return null
+    }
+    const watch = partialPath
+      ? setInterval(() => {
+        const size = fileSize(`${partialPath}.crdownload`) ?? fileSize(partialPath) ?? 0
+        entry.bytesReceived = size
+        underWay.set(entry.id, size)
+        tooLarge ??= overLimit(size)
+        if (tooLarge) {
+          clearInterval(watch!)
+          void download.cancel().catch(() => {})
+        }
+      }, DOWNLOAD_WATCH_MS)
+      : null
     try {
       await download.saveAs(savePath)
       const size = statSync(savePath).size
-      entry.bytesReceived = size
-      entry.totalBytes = size
-      entry.state = 'completed'
-      instance.steps.note(`The page downloaded ${filename}`, { url: this.stepUrl(instance), artifact: { kind: 'download', path: savePath } })
+      // A download that finished between two looks is measured once more
+      tooLarge ??= overLimit(size)
+      if (!tooLarge) {
+        entry.bytesReceived = size
+        entry.totalBytes = size
+        entry.state = 'completed'
+        instance.steps.note(`The page downloaded ${filename}`, { url: this.stepUrl(instance), artifact: { kind: 'download', path: savePath } })
+      }
     } catch (error) {
-      entry.state = (await download.failure().catch(() => null)) === 'canceled' ? 'cancelled' : 'interrupted'
-      if (entry.state === 'interrupted') instance.steps.note(`A download did not finish: ${filename}`, { url: this.stepUrl(instance) })
-      this.log.warn(`[browser-host] download not saved id=${instance.id}: ${error instanceof Error ? error.message : String(error)}`)
+      if (!tooLarge) {
+        entry.state = (await download.failure().catch(() => null)) === 'canceled' ? 'cancelled' : 'interrupted'
+        if (entry.state === 'interrupted') instance.steps.note(`A download did not finish: ${filename}`, { url: this.stepUrl(instance) })
+        this.log.warn(`[browser-host] download not saved id=${instance.id}: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    } finally {
+      if (watch) clearInterval(watch)
+      underWay.delete(entry.id)
+      if (underWay.size === 0) this.downloading.delete(dir)
+    }
+    if (tooLarge) {
+      // The files go first, so a listing that shows `cancelled` never finds one of them left
+      await download.delete().catch(() => {})
+      for (const path of [savePath, ...(partialPath ? [partialPath, `${partialPath}.crdownload`] : [])]) rmSync(path, { force: true })
+      delete entry.savePath
+      entry.state = 'cancelled'
+      const text = `Download too large: ${filename} ${tooLarge}, so it was cancelled and the partial file deleted.`
+      notePageEvent(instance, text)
+      instance.steps.note(text, { url: this.stepUrl(instance) })
+      this.log.warn(`[browser-host] download too large id=${instance.id} host=${hostForLog(entry.url)}`)
     }
   }
 
   // -- The network ----------------------------------------------------------
+
+  /** What the gateway said when it refused `url`'s host (navigate's error), or null. */
+  private gatewaySaid(url: string, reason?: string | null): string | null {
+    let host: string
+    try {
+      host = new URL(url).hostname.replace(/^\[|\]$/g, '').toLowerCase()
+    } catch {
+      return null
+    }
+    const refusal = this.options.network.upstreamRefusal?.(host)
+    if (refusal && !refusal.allowed) return refusal.message
+    return reason ? `The network gateway refused ${host} (${reason}).` : null
+  }
 
   private check(url: string): BrowserNetworkDecision {
     let parsed: URL
@@ -608,9 +895,17 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
         url,
         resourceType: this.resourceTypeOf(instance, request),
       })
+      this.noteRefused(decision.reason)
       this.log.info(`[browser-host] request refused id=${instance.id} host=${hostForLog(url)} reason=${decision.reason}`)
       await route.abort('blockedbyclient').catch(() => {})
       return
+    }
+    if (request.isNavigationRequest()) {
+      const site = this.siteDecision(instance, url)
+      if (!site.allowed) {
+        await this.refuseSite(instance, route, request, site)
+        return
+      }
     }
     if (instance.offline) {
       await route.abort('internetdisconnected').catch(() => {})
@@ -664,6 +959,12 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
   }
 
   private async logFinished(instance: HeadlessInstance, live: LivePage, request: Request): Promise<void> {
+    if (this.siteBlocked.has(request) && live.blockedPage === request.url() && !request.redirectedFrom()) {
+      // Answered with the "Site blocked" page: nothing was sent to the site, as a refused request on desktop
+      this.refused.add(request)
+      this.logFailed(instance, live, request, 'net::ERR_BLOCKED_BY_CLIENT')
+      return
+    }
     const startedAt = this.requestStartedAt.get(request) ?? this.now()
     const response = await request.response().catch(() => null)
     const status = response?.status() ?? 0
@@ -693,9 +994,9 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
     if (instance.live === live) pushNetwork(instance, entry, startedAt)
   }
 
-  private logFailed(instance: HeadlessInstance, live: LivePage, request: Request): void {
+  private logFailed(instance: HeadlessInstance, live: LivePage, request: Request, errorText?: string): void {
     const startedAt = this.requestStartedAt.get(request) ?? this.now()
-    const error = request.failure()?.errorText ?? 'net::ERR_FAILED'
+    const error = errorText ?? request.failure()?.errorText ?? 'net::ERR_FAILED'
     const refused = this.refused.has(request)
     const offline = instance.offline && /ERR_INTERNET_DISCONNECTED/.test(error)
     const resourceType = this.resourceTypeOf(instance, request)
@@ -734,6 +1035,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
   }
 
   private notePageGone(): void {
+    this.countLive()
     if ([...this.instances.values()].some(instance => instance.live)) return
     this.noPageSince ??= this.now()
   }
@@ -806,6 +1108,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
     this.shuttingDown = true
     if (this.sweepTimer) clearInterval(this.sweepTimer)
     this.sweepTimer = null
+    if (this.switchTimer) clearInterval(this.switchTimer)
+    this.switchTimer = null
     for (const instance of this.instances.values()) {
       if (instance.live) await this.park(instance, 'shutdown')
     }
@@ -871,6 +1175,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
    */
   createForSession(sessionId: string, options?: { show?: boolean; workspaceId?: string | null; browserSession?: string }): string {
     if (this.shuttingDown) throw new Error('The cloud browser is shutting down with the runner.')
+    if (this.switchedOff()) throw new Error(BROWSER_SWITCHED_OFF)
     const name = normalizeBrowserSessionName(options?.browserSession)
     const own = [...this.instances.values()].find(instance => instance.ownerSessionId === sessionId && instance.browserSession === name)
     if (own) {
@@ -1173,17 +1478,31 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
   async navigate(id: string, url: string): Promise<{ url: string; title: string; notes?: string[] }> {
     const normalized = normalizeNavigationUrl(url)
     const decision = this.check(normalized)
-    if (!decision.allowed) throw new Error(decision.message)
+    if (!decision.allowed) {
+      this.noteRefused(decision.reason)
+      this.log.info(`[browser-host] navigation refused id=${id} host=${hostForLog(normalized)} reason=${decision.reason}`)
+      throw new Error(decision.message)
+    }
+    const site = this.siteDecision(this.require(id), normalized)
+    if (!site.allowed) {
+      this.noteRefused('site_policy')
+      this.log.info(`[browser-host] site refused a navigation id=${id} host=${hostForLog(normalized)} reason=${site.reason}`)
+      throw new SitePolicyBlockedError(normalized, site)
+    }
     return this.withPage(id, async (live, instance) => {
       live.refusedNavigation = undefined
+      let response: import('playwright-core').Response | null = null
       try {
-        await withTimeout(live.page.goto(normalized, { waitUntil: 'load', timeout: 0 }), NAVIGATION_TIMEOUT_MS, `Navigation to "${normalized}" timed out after ${NAVIGATION_TIMEOUT_MS / 1000}s`)
+        response = await withTimeout(live.page.goto(normalized, { waitUntil: 'load', timeout: 0 }), NAVIGATION_TIMEOUT_MS, `Navigation to "${normalized}" timed out after ${NAVIGATION_TIMEOUT_MS / 1000}s`)
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
         if (/Download is starting/i.test(message)) {
           await this.afterLoad(instance, live)
           return { url: instance.url, title: instance.title, notes: ['The address is a file: the browser downloaded it. List it with downloads.'] }
         }
+        // Chromium commits its error page only after goto has failed: wait for it, or the next
+        // navigation is "interrupted by another navigation to chrome-error://chromewebdata/"
+        if (/net::ERR_/.test(message) && !/net::ERR_ABORTED/.test(message)) await settleOnErrorPage(live.page)
         // An allowed address that redirected to one the network refuses
         if (live.refusedNavigation) throw new Error(live.refusedNavigation)
         if (/ERR_BLOCKED_BY_CLIENT/.test(message)) {
@@ -1191,9 +1510,20 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
           const refusal = blocked?.url ? this.check(blocked.url) : null
           if (refusal && !refusal.allowed) throw new Error(refusal.message)
         }
+        // The network gateway refused the tunnel (or did not answer): say which host, and why
+        if (/ERR_TUNNEL_CONNECTION_FAILED|ERR_PROXY_CONNECTION_FAILED|ERR_EMPTY_RESPONSE/.test(message)) {
+          const upstream = this.gatewaySaid(normalized)
+          if (upstream) throw new Error(upstream)
+        }
         throw error
       }
       if (live.refusedNavigation) throw new Error(live.refusedNavigation)
+      // A plain-HTTP page the gateway refused comes back as its refusal page
+      const headers = response?.headers() ?? {}
+      if (headers['x-nexgile-sandbox'] === 'blocked') {
+        const refusedUrl = response!.url()
+        throw new Error(this.gatewaySaid(refusedUrl, headers['x-nexgile-egress-reason'] ?? null) ?? `The network gateway refused ${hostForLog(refusedUrl)}.`)
+      }
       await this.afterLoad(instance, live)
       return { url: instance.url, title: instance.title }
     })

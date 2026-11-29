@@ -44,6 +44,7 @@ import { registerGitJobs, registerGitOrgHooks } from './modules/git/jobs.ts'
 import { registerRunnerHooks } from './modules/runners/hooks.ts'
 import { registerRunnerJobs } from './modules/runners/jobs.ts'
 import { registerSpecsResolvers } from './specs/authz.ts'
+import { registerSpecsJobs } from './specs/jobs.ts'
 import { createLogger, type Logger } from './observability/logger.ts'
 import { createHttpMetrics } from './observability/metrics.ts'
 import { defaultWebSocketRoutes, startServers, type RunningServers } from './server.ts'
@@ -130,6 +131,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerSpecsResolvers()
   // Every role: a member is removed by an API request, an organisation deleted and repositories removed by jobs.
   registerRunnerHooks({ runners: deps.runners, auditSink: deps.auditSink, logger })
+  deps.lifecycle.onShutdown('runners.state_listener', () => deps.runners.close())
   if (options.keyStartup !== false) {
     try {
       const keys = await startKeyServices(deps.keys, db, logger)
@@ -165,6 +167,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerGitJobs(registry, deps.git)
     registerGitOrgHooks(deps.git)
     registerRunnerJobs(registry, { runners: deps.runners, keys: deps.keys, auditSink: deps.auditSink })
+    // SPC-01: the onSpecsActivity subscribers' jobs and the daily purge of deleted specs and archived projects
+    registerSpecsJobs(registry)
     worker = startWorker({ logger, lifecycle: deps.lifecycle, db, jobs: config.jobs, registry, metrics: metrics.registry })
   }
 

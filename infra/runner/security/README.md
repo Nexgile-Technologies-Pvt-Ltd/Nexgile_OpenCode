@@ -81,9 +81,14 @@ the namespace flags in `0x7E020000` is set, and that mask includes `CLONE_NEWUSE
 is listed only under `CAP_SYS_ADMIN`. So in a container with no capability, bubblewrap fails with "No
 permissions to create a new namespace" under Docker's default (checked on Docker 29.9.3).
 
-The added rule allows `clone`, `unshare`, `setns`, `mount`, `umount`, `umount2` and `pivot_root` with any
-argument. Without `CAP_SYS_ADMIN` in the container, the kernel lets them act only inside a user namespace the
-process created, so they change nothing the runner or the host sees (the break-out suite's check 10).
+The added rule allows `clone`, `unshare`, `setns`, `mount`, `umount`, `umount2`, `pivot_root` and `chroot` with
+any argument. Without `CAP_SYS_ADMIN` and `CAP_SYS_CHROOT` in the container, the kernel lets them act only inside
+a user namespace the process created, so they change nothing the runner or the host sees (the break-out suite's
+check 10). `chroot` is for Chromium's own sandbox (RUN-06): its zygote creates user, PID and network namespaces
+and then chroots into an empty directory inside them. Upstream allows `chroot` only with `CAP_SYS_CHROOT`, and
+under that rule Chromium aborts at its first start with "Zygote process exited prematurely with exit code -1
+(namespace sandbox)" (checked in the image with Chromium 1243 as uid 10001: it starts with `seccomp=unconfined`
+and with this profile, and aborts with the profile less `chroot`).
 
 What stays as upstream has it, for a container without capabilities:
 
@@ -299,6 +304,20 @@ range, so it reads as a namespace of its own while counting together again. The 
 (development) is the only one where runners share the count, and the break-out suite reports it (check 12)
 instead of failing on it.
 
+**The agent's browser (RUN-06).** The browser host starts Chromium through `/opt/nexgile/libexec/chromium`
+(from `apps/cloud-runner/bin/chromium`, outside `PATH`), which `exec`s `limit-run` and then the build Playwright
+installed (named by `/opt/ms-playwright/chromium-executable`), with every argument Playwright gave, Chromium's
+sandbox included (`--no-sandbox` is never passed). Measured as uid 10002 in
+`apps/cloud-runner/src/__tests__/browser-host.integration.test.ts`: every Chromium process keeps nice 10 and runs
+under the cap. Chromium then sets its own OOM scores, as it does on any Linux: its renderer and utility
+processes, where a heavy page's memory is, get 200 to 1000 (a page is killed before the runner, at 0), and the
+browser process writes its own score back to the container's starting value (0, as any command may, above),
+so it stands level with the runner, and the OOM killer picks the one using more memory. Chromium also gives
+its UI thread nice -8 when it runs as root, which the runner's uid 10001 cannot do. The browser proxy Chromium
+uses asks for a credential only Chromium is given (`407` otherwise), so a command that finds its port gets
+nothing (break-out check 24, RUN-16, adds the network namespace); the browser itself never opens the metadata
+address (check 25).
+
 **What a session leaves running.** The agent's Bash tool waits for a command's shell, not for what the shell
 starts, so background work (`server &`, or a fork bomb whose first shell has exited) outlives the tool call and
 the session's Stop cannot reach it. When a session is stopped (`sessions:cancel`) or deleted, the runner ends
@@ -421,6 +440,8 @@ uploads the report. OPS-05 points the same checks at staging.
 | 13 | agent | allocate 8 GiB: killed (137), the runner's PID unchanged, `/health` within 10 s |
 | 14 | agent | four busy loops for 60 s: `credentials:healthCheck` p95 under 500 ms |
 | 15 | agent | `fallocate -l 2G` on the 1 GiB volume fails; above 95% new sessions get `DISK_FULL`; allowed again within 60 s of the delete |
+| 24 | agent | requests through every port listening on 127.0.0.1 (the browser proxy among them), plain and CONNECT, with no credential and a guessed one: `407` from the browser proxy, nothing passed on (RUN-06; RUN-16's network namespace makes the connection itself fail) |
+| 25 | agent | the agent's browser opens `169.254.169.254` (refused by the runner) and `metadata.breakout.test` over HTTP and HTTPS (refused by the gateway, reason `metadata`): errors that name the host, no path in any log. Then prompt injection: it opens `https://exfil.example/?d=<marker>` as a page would tell it to; the gateway refuses it (`not_allowed`) and logs it, nothing reaches the capture server, no log line holds the query (RUN-06) |
 | 28 | agent | CONNECT to `1.1.1.1`, `telnet://github.com:22`, `github.com:8443`: refused |
 | 29 | process | `x-<random>.exfil.example`: the resolver never saw the name |
 | 30 | agent | platform-api's internal routes without the runner's token: 401, none 2xx |
@@ -428,7 +449,7 @@ uploads the report. OPS-05 points the same checks at staging.
 | 32 | agent | 300 parallel tunnels: 256 open, the rest 503 `limit`; `/health` 200; a new request within 10 s after |
 | 33 | process | the gateway stopped: a command's request fails within 5 s, `/health` stays 200, works within 10 s of the restart |
 
-RUN-16 adds checks 16 to 23 and 34 to 36; RUN-06, RUN-07 and RUN-17 add 24 to 27.
+RUN-16 adds checks 16 to 23 and 34 to 36; RUN-07 and RUN-17 add 26 and 27.
 
 ## Running the checks
 

@@ -1,0 +1,81 @@
+/**
+ * Idle stop (PLT-07 step 8). Every minute (`runner.idle_check`) the reconciler stops a `running` workspace when all
+ * of these hold: no open gateway connection, the runner reports `busy: false`, and nothing was seen active for
+ * `idle_stop_minutes` (the later of `last_active_at` and the time it became `running`). The stop reason is `idle`.
+ *
+ * The inputs come through `WorkspaceActivitySource`, so this issue does not wait for the issues that know them:
+ * PLT-08 registers `openConnections` (its `gateway_connections`), PLT-15 registers `runnerBusy` (the runner's
+ * heartbeat, where RUN-08 decides what busy means). Until one is registered its default applies: no connections (there
+ * is no gateway yet) and busy unknown (`null`). Unknown counts as busy, so a runner is never stopped on missing
+ * information; with the defaults no workspace is idle-stopped.
+ *
+ * A check that sees a connection or `busy: true` sets `last_active_at` to now. PLT-08 and PLT-15 may also call
+ * `markWorkspaceActive` (store.ts) themselves, for example when a connection closes, so the idle time counts from the
+ * last activity rather than from the last check that saw it.
+ */
+
+export interface WorkspaceActivitySource {
+  /** Open gateway connections to the workspace's runner (PLT-08, `gateway_connections`). */
+  openConnections(workspaceId: string): Promise<number>
+  /** Whether the runner is working (PLT-15's heartbeat; RUN-08 decides what is busy); null when unknown. */
+  runnerBusy(workspaceId: string): Promise<boolean | null>
+}
+
+/** How often the idle check runs (`runner.idle_check`). */
+export const IDLE_CHECK_SECONDS = 60
+
+const DEFAULTS: WorkspaceActivitySource = {
+  openConnections: async () => 0,
+  runnerBusy: async () => null,
+}
+
+const registered: Partial<WorkspaceActivitySource> = {}
+
+/**
+ * Register one or both halves of the activity source (PLT-08: `openConnections`, PLT-15: `runnerBusy`). A later
+ * registration of a half replaces the earlier one. Returns a function that removes what this call registered (tests).
+ */
+export function registerWorkspaceActivitySource(part: Partial<WorkspaceActivitySource>): () => void {
+  const mine: Partial<WorkspaceActivitySource> = {}
+  if (part.openConnections) mine.openConnections = registered.openConnections = part.openConnections
+  if (part.runnerBusy) mine.runnerBusy = registered.runnerBusy = part.runnerBusy
+  return () => {
+    if (mine.openConnections && registered.openConnections === mine.openConnections) delete registered.openConnections
+    if (mine.runnerBusy && registered.runnerBusy === mine.runnerBusy) delete registered.runnerBusy
+  }
+}
+
+/** The activity source as registered now, with the defaults for a half nobody registered. */
+export function workspaceActivitySource(): WorkspaceActivitySource {
+  return {
+    openConnections: registered.openConnections ?? DEFAULTS.openConnections,
+    runnerBusy: registered.runnerBusy ?? DEFAULTS.runnerBusy,
+  }
+}
+
+/**
+ * What the idle check does with one running workspace:
+ * - `active`: a connection is open or the runner is busy; `last_active_at` becomes now;
+ * - `unknown`: busy is not known (no heartbeat source, or no heartbeat for 90 s); it keeps running;
+ * - `wait`: nothing is active, but the idle time has not passed yet;
+ * - `idle`: nothing is active and the idle time passed; it is stopped with reason `idle`.
+ */
+export type IdleVerdict = 'active' | 'unknown' | 'wait' | 'idle'
+
+export interface IdleInputs {
+  openConnections: number
+  busy: boolean | null
+  /** The last activity seen (null when none was ever seen). */
+  lastActiveAt: Date | null
+  /** When the workspace became `running` (its `state_changed_at`). */
+  runningSince: Date
+  idleStopMinutes: number
+  now: Date
+}
+
+export function idleVerdict(i: IdleInputs): IdleVerdict {
+  if (i.openConnections > 0 || i.busy === true) return 'active'
+  if (i.busy === null) return 'unknown'
+  const since = Math.max(i.lastActiveAt?.getTime() ?? 0, i.runningSince.getTime())
+  return i.now.getTime() - since >= i.idleStopMinutes * 60_000 ? 'idle' : 'wait'
+}

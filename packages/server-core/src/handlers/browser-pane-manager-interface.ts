@@ -163,6 +163,13 @@ export interface AccessibilitySnapshot {
 // ---------------------------------------------------------------------------
 
 export interface IBrowserPaneManager {
+  /**
+   * Each chat sees only its own browsers (the cloud runner, RUN-06: one runner serves several members,
+   * so `windows`, `focus` and `close` never list or reach another chat's). Unset on the desktop, where
+   * every browser is the person's own.
+   */
+  readonly chatScoped?: boolean
+
   // -- Session lifecycle ---------------------------------------------------
 
   /** Register a callback that resolves session IDs to file paths */

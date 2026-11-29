@@ -931,10 +931,11 @@
 				"mount",
 				"umount",
 				"umount2",
-				"pivot_root"
+				"pivot_root",
+				"chroot"
 			],
 			"action": "SCMP_ACT_ALLOW",
-			"comment": "RUN-09: bubblewrap (RUN-16) creates user, mount, PID and network namespaces in the runner. Without CAP_SYS_ADMIN these act only inside a new user namespace."
+			"comment": "RUN-09: bubblewrap (RUN-16) creates user, mount, PID and network namespaces in the runner, and Chromium's sandbox (RUN-06) chroots inside its own. Without CAP_SYS_ADMIN and CAP_SYS_CHROOT these act only inside a new user namespace."
 		}
 	]
 }

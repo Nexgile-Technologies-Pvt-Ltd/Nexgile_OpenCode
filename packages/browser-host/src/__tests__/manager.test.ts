@@ -11,12 +11,14 @@ import { join } from 'node:path'
 import type { Browser, LaunchOptions } from 'playwright-core'
 import { HeadlessBrowserPaneManager, NO_WINDOW_MESSAGE, RECORDING_NOT_AVAILABLE, TAKEOVER_NOT_AVAILABLE, normalizeNavigationUrl } from '../manager'
 import { loopbackOnlyNetwork, noNetwork } from '../network'
+import { NO_SITE_RULES } from '../site-policy'
 
 function managerWithoutChromium(options: { network?: ReturnType<typeof noNetwork> } = {}) {
   const launches: LaunchOptions[] = []
   const manager = new HeadlessBrowserPaneManager({
     configDir: mkdtempSync(join(tmpdir(), 'browser-host-unit-')),
     network: options.network ?? loopbackOnlyNetwork(),
+    sitePolicy: NO_SITE_RULES,
     sweep: false,
     launch: async (given: LaunchOptions): Promise<Browser> => {
       launches.push(given)

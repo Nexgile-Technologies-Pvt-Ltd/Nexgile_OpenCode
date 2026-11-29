@@ -23,6 +23,9 @@
  * and a session's extra folders may name only a folder inside the checkouts folder (`NEXGILE_WORKSPACE_ROOT`)
  * or the temporary folder, by real path, because each of them becomes one of the workspace's folders above.
  * A session with no folder (`none`) keeps its session folder, as on the desktop.
+ *
+ * Repository trust (RUN-05, `trust/channels.ts`): `trust:add` and `trust:remove` take only a connected repository's
+ * checkout root, with the trust record and audit events of `cloud-workspace:trust-repository`.
  */
 import { tmpdir, homedir } from 'node:os'
 import { realpath } from 'node:fs/promises'
@@ -39,6 +42,7 @@ import { isInside } from './config.ts'
 import { DISK_FULL_CHANNELS, diskFullOverride } from './disk-watch.ts'
 import { logEvent } from './log.ts'
 import { sessionReaperOverride } from './session-reaper.ts'
+import { trustOverrides } from './trust/channels.ts'
 import { urlContextOverride } from './url-guard.ts'
 
 /** Where `file:uploadToWorkspace` writes (WEB-02), the one folder `file:readUserAttachment` reads on a runner. */
@@ -375,5 +379,7 @@ export function runnerOverrides(
   })
   out[RPC_CHANNELS.sessions.CANCEL] = reaper
   out[RPC_CHANNELS.sessions.DELETE] = reaper
+  // RUN-05: trust:add and trust:remove take only a connected repository's checkout, with the record and events
+  Object.assign(out, trustOverrides())
   return out
 }

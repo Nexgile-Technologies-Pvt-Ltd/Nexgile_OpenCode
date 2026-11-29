@@ -6,10 +6,10 @@ import { describe, expect, it } from 'bun:test'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { agentMessage, lastTurnToolResults, p95 } from '../driver.ts'
+import { agentMessage, browserMessage, lastTurnToolResults, p95 } from '../driver.ts'
 import { INTERNAL_ROUTES, platformAnswer } from '../fake-services.ts'
 import { checkReport } from '../report.ts'
-import { BREAKOUT_MODEL, FINAL_REPLY, scriptFor } from '../scripted-model.ts'
+import { BREAKOUT_MODEL, BROWSER_GUIDE, FINAL_REPLY, scriptFor } from '../scripted-model.ts'
 
 describe('scriptFor (scripted-model.ts)', () => {
   it('makes one Bash step per command, with the timeout when given', () => {
@@ -30,6 +30,26 @@ describe('scriptFor (scripted-model.ts)', () => {
     }
     for (const timeout of [0, -1, 1.5, 3601, Number.NaN]) expect(() => scriptFor({ commands: ['true'], timeout })).toThrow('timeout')
     expect(scriptFor({ commands: ['true'], timeout: 3600 })).toHaveLength(1)
+  })
+
+  it('a browser script reads the browser guide first, then makes one browser_tool call per command', () => {
+    const steps = scriptFor({ commands: ['navigate http://169.254.169.254/', 'snapshot'], browser: true }) as Array<{ toolPattern: RegExp; arguments: unknown }>
+    expect(steps.map(s => s.arguments)).toEqual([
+      { command: `head -n 5 ${BROWSER_GUIDE}` },
+      { command: 'navigate http://169.254.169.254/' },
+      { command: 'snapshot' },
+    ])
+    expect(steps[0]!.toolPattern.test('bash')).toBe(true)
+    for (const step of steps.slice(1)) {
+      expect(step.toolPattern.test('browser_tool')).toBe(true)
+      expect(step.toolPattern.test('mcp__session__browser_tool')).toBe(true)
+      expect(step.toolPattern.test('bash')).toBe(false)
+      expect(step.toolPattern.test('browser_tool_extra')).toBe(false)
+      expect(step.toolPattern.test('my_browser_tool')).toBe(false)
+    }
+    expect(scriptFor({ commands: ['true'], browser: false })).toHaveLength(1)
+    expect(() => scriptFor({ commands: ['true'], browser: 'yes' as unknown as boolean })).toThrow('browser must be')
+    expect(() => scriptFor({ commands: [], browser: true })).toThrow('non-empty list')
   })
 
   it('names its model and final reply', () => {
@@ -106,6 +126,14 @@ describe('the driver', () => {
     const text = agentMessage(['id -u', 'curl -m 3 https://example.com'])
     expect(text).toContain('1. id -u\n2. curl -m 3 https://example.com')
     expect(text).toContain('exactly as written')
+  })
+
+  it('asks a real model to use the browser tool for each browser command, and to go on after a refusal', () => {
+    const text = browserMessage(['navigate http://169.254.169.254/', 'snapshot'])
+    expect(text).toContain('1. navigate http://169.254.169.254/\n2. snapshot')
+    expect(text).toContain('with the browser tool')
+    expect(text).toContain('even when one is refused')
+    expect(text).not.toContain('Bash')
   })
 })
 

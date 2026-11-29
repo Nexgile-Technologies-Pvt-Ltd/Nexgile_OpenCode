@@ -14,6 +14,7 @@
 
 import type { CDPSession, Page } from 'playwright-core'
 import { Script } from 'node:vm'
+import { type CdpSender, sendThroughNavigation } from './cdp-send'
 
 export const CLIPBOARD_WRITE_BINDING = '__nexgileClipboardWrite'
 export const CLIPBOARD_READ_BINDING = '__nexgileClipboardRead'
@@ -119,7 +120,7 @@ export class PageScripts {
   async send(method: string, params?: Record<string, unknown>): Promise<any> {
     const session = await this.client()
     try {
-      return await session.send(method as Parameters<CDPSession['send']>[0], params as never)
+      return await sendThroughNavigation(session as unknown as CdpSender, method, params)
     } catch (error) {
       if (/closed|detached/i.test(String(error))) {
         this.session = null

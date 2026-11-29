@@ -137,6 +137,7 @@
       "name": "@nexgile/cloud-runner",
       "version": "0.0.0",
       "dependencies": {
+        "@nexgile/browser-host": "workspace:*",
         "@nexgile/core": "workspace:*",
         "@nexgile/platform-client": "workspace:*",
         "@nexgile/server-core": "workspace:*",

@@ -19,6 +19,7 @@ import {
   registerSpecsResolvers,
   roleAllowsSpecs,
   SPECS_ACTIONS,
+  SPECS_MATRIX,
   SPECS_ROLES,
   specsAction,
   specsCoreResolvers,
@@ -148,6 +149,8 @@ function fakeTx(w: World, queries: string[] = []): OrgTx {
         return w.orgRole ? [{ orgRole: w.orgRole, projectRole: w.projectRole }] : []
       case 'specs.authz.project':
         return w.archived ? [] : [{ id: PROJECT, visibility: w.visibility }]
+      case 'specs.authz.project_key':
+        return w.archived ? [] : [{ id: PROJECT }]
       case 'specs.authz.spec':
         return [{ projectId: PROJECT }]
       case 'specs.authz.document':
@@ -172,13 +175,14 @@ async function decideOn(w: World, action: SpecsAction, resource: { type: string;
   return decide(fakeTx(w), principal, specsAction(action), { orgId: ORG, resource: { orgId: ORG, ...resource } }, registry())
 }
 
-describe('the spec_project, spec and spec_document resolvers', () => {
+describe('the spec_project, spec_project_key, spec and spec_document resolvers', () => {
   test('a project role gives exactly its matrix row on the project, the spec and the document', async () => {
     for (const role of SPECS_ROLES) {
       for (const action of SPECS_ACTIONS) {
         const want = roleAllowsSpecs(role, action)
         for (const resource of [
           { type: 'spec_project', id: PROJECT },
+          { type: 'spec_project_key', id: 'NEX' },
           { type: 'spec', id: SPEC },
           { type: 'spec_document', id: DOC },
         ]) {
@@ -230,6 +234,17 @@ describe('the spec_project, spec and spec_document resolvers', () => {
     expect(await decideOn(owner, 'project.view', { type: 'spec_project', id: PROJECT, orgId: OTHER_ORG })).toMatchObject({ allow: false, status: 404 })
   })
 
+  test('a project by key: a key that is not one (lower case, too long, a UUID) is 404 without a query; an archived one too', async () => {
+    const owner: World = { orgRole: 'owner', projectRole: 'owner', visibility: 'private' }
+    for (const key of ['nex', 'N', 'NEXGILE', PROJECT, 'NE X', '']) {
+      const queries: string[] = []
+      const d = await decide(fakeTx(owner, queries), person(), 'specs.project.view', { orgId: ORG, resource: { type: 'spec_project_key', id: key, orgId: ORG } }, registry())
+      expect({ key, d }).toEqual({ key, d: { allow: false, reason: 'resource', status: 404 } })
+      expect(queries).toEqual(['authz.membership'])
+    }
+    expect(await decideOn({ ...owner, archived: true }, 'project.view', { type: 'spec_project_key', id: 'NEX' })).toMatchObject({ allow: false, status: 404 })
+  })
+
   test('API token scopes only narrow the role', async () => {
     const token = (scopes: string[]) => ({ kind: 'api_token', userId: USER, scopes }) as unknown as Principal
     const w: World = { orgRole: 'editor', projectRole: 'editor', visibility: 'private' }
@@ -259,12 +274,12 @@ describe('authorizeSpecs (code that is not a route)', () => {
 })
 
 describe('registering resolvers', () => {
-  test('the three core types; registerSpecsResolvers twice changes nothing; another type of a later issue registers once', () => {
+  test('the four core types; registerSpecsResolvers twice changes nothing; another type of a later issue registers once', () => {
     const r = new ResourceGrantRegistry()
     registerSpecsResolvers(r)
     registerSpecsResolvers(r)
-    expect(r.types()).toEqual(['spec', 'spec_document', 'spec_project'])
-    expect(specsCoreResolvers().map((x) => x.type)).toEqual(['spec_project', 'spec', 'spec_document'])
+    expect(r.types()).toEqual(['spec', 'spec_document', 'spec_project', 'spec_project_key'])
+    expect(specsCoreResolvers().map((x) => x.type)).toEqual(['spec_project', 'spec_project_key', 'spec', 'spec_document'])
     registerSpecsResolver('spec_comment', async () => PROJECT, r)
     expect(() => registerSpecsResolver('spec_comment', async () => PROJECT, r)).toThrow('already registered')
   })
@@ -276,5 +291,18 @@ describe('registering resolvers', () => {
     expect((await decide(tx, person(), 'specs.document.comment', { orgId: ORG, resource: { type: 'spec_comment', id: DOC, orgId: ORG } }, r)).allow).toBe(true)
     expect(await decide(tx, person(), 'specs.comment.moderate', { orgId: ORG, resource: { type: 'spec_comment', id: DOC, orgId: ORG } }, r)).toMatchObject({ allow: false, status: 403 })
     expect(await decide(tx, person(), 'specs.document.comment', { orgId: ORG, resource: { type: 'spec_comment', id: SPEC, orgId: ORG } }, r)).toMatchObject({ allow: false, status: 404 })
+  })
+})
+
+describe('docs/specs/roles.md', () => {
+  test('its matrix is SPECS_MATRIX, action by action and role by role', async () => {
+    const doc = await Bun.file(new URL('../../../../../docs/specs/roles.md', import.meta.url)).text()
+    const rows = doc
+      .split('\n')
+      .filter((l) => /^\| `[a-zA-Z.]+` \|/.test(l))
+      .map((l) => l.split('|').map((c) => c.trim()))
+    const documented = Object.fromEntries(rows.map((cells) => [(cells[1] as string).replaceAll('`', ''), SPECS_ROLES.filter((_, i) => cells[2 + i] === 'yes')]))
+    expect(documented).toEqual(Object.fromEntries(SPECS_ACTIONS.map((a) => [a, SPECS_ROLES.filter((r) => SPECS_MATRIX[a].includes(r))])))
+    expect(rows.every((cells) => cells.slice(2, 7).every((c) => c === 'yes' || c === ''))).toBe(true)
   })
 })

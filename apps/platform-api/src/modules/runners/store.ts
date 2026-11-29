@@ -508,3 +508,88 @@ export async function runningByClass(db: Db): Promise<Record<ResourceClassName, 
   for (const r of rows) counts[r.resource_class] = r.n
   return counts
 }
+
+// ---- idle stop, scheduled wakes and orphans (PLT-07 M4; cross-organisation lists are ids only) ----
+
+export interface RunningWorkspace {
+  orgId: string
+  id: string
+  idleStopMinutes: number
+  lastActiveAt: Date | null
+  /** When it became `running`. */
+  stateChangedAt: Date
+}
+
+/** Workspaces that run and should run: what the idle check looks at. */
+export async function runningWorkspaces(db: Db): Promise<RunningWorkspace[]> {
+  return db.system(
+    'runner.reconcile',
+    async (tx: Tx) => {
+      const rows = await tx.named('runners.idle_candidates')<{ org_id: string; id: string; idle_stop_minutes: number; last_active_at: Date | null; state_changed_at: Date }>`
+        select org_id, id, idle_stop_minutes, last_active_at, state_changed_at from workspaces
+        where state = 'running' and desired_state = 'running'
+        order by id`
+      return rows.map((r) => ({ orgId: r.org_id, id: r.id, idleStopMinutes: r.idle_stop_minutes, lastActiveAt: r.last_active_at, stateChangedAt: r.state_changed_at }))
+    },
+    { name: 'runners.idle_candidates' },
+  )
+}
+
+/** Activity seen at `at` (never moves `last_active_at` back). PLT-08 and PLT-15 may call it too. */
+export async function markWorkspaceActive(tx: OrgTx, workspaceIds: readonly string[], at: Date): Promise<void> {
+  if (workspaceIds.length === 0) return
+  await tx.named('runners.mark_active')`
+    update workspaces set last_active_at = ${at}
+    where org_id = ${tx.orgId} and id in ${tx.sql([...workspaceIds])} and (last_active_at is null or last_active_at < ${at})`
+}
+
+/** Stopped workspaces whose scheduled wake (`next_wake_at`) has come, and whose owner is still a member. */
+export async function dueWakes(db: Db, at: Date): Promise<DueWorkspace[]> {
+  return db.system(
+    'runner.reconcile',
+    async (tx: Tx) => {
+      const rows = await tx.named('runners.due_wakes')<{ org_id: string; id: string }>`
+        select w.org_id, w.id from workspaces w
+        where w.state = 'stopped' and w.desired_state = 'stopped' and w.next_wake_at <= ${at}
+          and exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.owner_user_id)
+        order by w.next_wake_at, w.id`
+      return rows.map((r) => ({ orgId: r.org_id, id: r.id }))
+    },
+    { name: 'runners.due_wakes' },
+  )
+}
+
+export interface OrphanFacts {
+  /** Runner instances by id: their workspace, organisation and when they stopped (null: active). */
+  instances: Map<string, { workspaceId: string; orgId: string; stoppedAt: Date | null }>
+  /** Workspaces by id: organisation, state, provider ref and whether an instance is active. */
+  workspaces: Map<string, { orgId: string; state: WorkspaceState; providerRef: string | null; activeInstance: boolean }>
+}
+
+/** What the orphan clean-up needs to know about the instances and workspaces the provider's labels name. */
+export async function orphanFacts(db: Db, instanceIds: readonly string[], workspaceIds: readonly string[]): Promise<OrphanFacts> {
+  const facts: OrphanFacts = { instances: new Map(), workspaces: new Map() }
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  const inst = [...new Set(instanceIds)].filter((id) => uuid.test(id))
+  const ws = [...new Set(workspaceIds)].filter((id) => uuid.test(id))
+  if (inst.length === 0 && ws.length === 0) return facts
+  await db.system(
+    'runner.reconcile',
+    async (tx: Tx) => {
+      if (inst.length > 0) {
+        const rows = await tx.named('runners.orphan_instances')<{ id: string; workspace_id: string; org_id: string; stopped_at: Date | null }>`
+          select id, workspace_id, org_id, stopped_at from runner_instances where id in ${tx.sql(inst)}`
+        for (const r of rows) facts.instances.set(r.id, { workspaceId: r.workspace_id, orgId: r.org_id, stoppedAt: r.stopped_at })
+      }
+      if (ws.length > 0) {
+        const rows = await tx.named('runners.orphan_workspaces')<{ id: string; org_id: string; state: WorkspaceState; provider_ref: string | null; active: boolean }>`
+          select w.id, w.org_id, w.state, w.provider_ref,
+            exists (select 1 from runner_instances i where i.workspace_id = w.id and i.stopped_at is null) as active
+          from workspaces w where w.id in ${tx.sql(ws)}`
+        for (const r of rows) facts.workspaces.set(r.id, { orgId: r.org_id, state: r.state, providerRef: r.provider_ref, activeInstance: r.active })
+      }
+    },
+    { name: 'runners.orphan_facts' },
+  )
+  return facts
+}

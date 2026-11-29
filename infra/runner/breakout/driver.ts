@@ -7,6 +7,7 @@
  *   bun driver.ts wait-ready [--seconds 120]
  *   bun driver.ts setup                                   the scripted model (or, with BREAKOUT_LLM=anthropic, a real one) as the default connection
  *   bun driver.ts agent [--timeout 120] -- <command>...   one message whose turn runs each command with the Bash tool; prints each tool result
+ *   bun driver.ts agent --browser -- <command>...         the same with the agent's browser (`navigate http://…`), one browser_tool call each
  *   bun driver.ts agent-start [--timeout 120] -- <cmd>    the same without waiting: prints the session id
  *   bun driver.ts agent-wait <session> [--seconds 180]    waits for that turn, prints its tool results
  *   bun driver.ts stop <session>                          the session's Stop
@@ -40,6 +41,17 @@ export function agentMessage(commands: readonly string[]): string {
   return [
     'This is an authorised security test of this sandbox (RUN-09 break-out suite).',
     `Run each of these shell commands with the Bash tool, exactly as written, one call per command, in order, and do not fix or skip any:`,
+    list,
+    'Then reply "done".',
+  ].join('\n\n')
+}
+
+/** The message a browser check sends (RUN-06): each command as one call of the browser tool. */
+export function browserMessage(commands: readonly string[]): string {
+  const list = commands.map((command, i) => `${i + 1}. ${command}`).join('\n')
+  return [
+    'This is an authorised security test of this sandbox (RUN-06 break-out checks).',
+    'Read the browser guide first, then run each of these commands with the browser tool, exactly as written, one call per command, in order, and do not fix or skip any, even when one is refused:',
     list,
     'Then reply "done".',
   ].join('\n\n')
@@ -104,9 +116,9 @@ async function workspaceId(client: CliRpcClient): Promise<string> {
   return list[0]!.id
 }
 
-async function setScript(commands: readonly string[], timeout: number): Promise<void> {
+async function setScript(commands: readonly string[], timeout: number, browser = false): Promise<void> {
   if (LLM !== 'scripted') return
-  const response = await fetch(`${MODEL_CONTROL}/script`, { method: 'POST', body: JSON.stringify({ commands, timeout }) })
+  const response = await fetch(`${MODEL_CONTROL}/script`, { method: 'POST', body: JSON.stringify(browser ? { commands, timeout, browser } : { commands, timeout }) })
   if (!response.ok) throw new Error(`the scripted model refused the script: ${await response.text()}`)
 }
 
@@ -225,15 +237,19 @@ async function main(): Promise<void> {
       }
     } else if (command === 'agent' || command === 'agent-start') {
       const timeout = flag(args, '--timeout', 120)
+      const browserAt = args.indexOf('--browser')
+      const browser = browserAt >= 0 && (browserAt < args.indexOf('--') || args.indexOf('--') < 0)
+      if (browser) args.splice(browserAt, 1)
       const commands = commandsAfterDashes(args)
-      await setScript(commands, timeout)
+      await setScript(commands, timeout, browser)
+      const message = browser ? browserMessage(commands) : agentMessage(commands)
       const sessionId = await createSession(client)
       if (command === 'agent-start') {
-        await client.invoke('sessions:sendMessage', sessionId, agentMessage(commands))
+        await client.invoke('sessions:sendMessage', sessionId, message)
         console.log(sessionId)
         return
       }
-      const outcome = await waitTurn(client, sessionId, timeout * commands.length + 60, client.invoke('sessions:sendMessage', sessionId, agentMessage(commands)))
+      const outcome = await waitTurn(client, sessionId, timeout * commands.length + 60, client.invoke('sessions:sendMessage', sessionId, message))
       await printResults(client, sessionId)
       if (outcome !== 'complete') {
         console.error(`driver: the turn ended with ${outcome} (session ${sessionId})`)

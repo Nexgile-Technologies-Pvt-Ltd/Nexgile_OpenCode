@@ -7,7 +7,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { createPlatformClient, isPlatformApiError, ROUTES, type PlatformClient, type RouteId } from '@nexgile/platform-client'
+import { createPlatformClient, isPlatformApiError, ROUTES, type PlatformClient, type RouteId, type Spec, type SpecProjectDetail } from '@nexgile/platform-client'
 import { startTcpProxy, type TcpProxy } from '@nexgile/db/src/testing.ts'
 import { createHmac } from 'node:crypto'
 import { startFakeGitHub, type FakeGitHub } from '../../../infra/dev/fake-github/server.ts'
@@ -87,6 +87,7 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'auth.callback': 'redirect route: test/identity.integration.ts',
   'git.callback': 'redirect route: test/github-install.integration.ts',
   'audit.export': 'stream route: test/audit-api.integration.ts (client.download)',
+  'specs.document.markdown': 'stream route: src/specs/__tests__/api.integration.ts (Content-Type, ETag, the text byte for byte)',
 }
 
 /** One call per route, with the input it needs. Later endpoint issues add a fixture for each route they add. */
@@ -352,6 +353,104 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     expect(out.workspace).toMatchObject({ owner: { userId: g.person.userId, left: false }, desiredState: 'stopped' })
     return out
   },
+  // SPC-01. The shared organisation's owner makes a project (its owner) with one spec; changes that remove
+  // something act on things of their own.
+  'specs.projects.list': async () => {
+    const s = await specsScene()
+    const out = await s.c.call('specs.projects.list', { params: { orgId: s.orgId }, query: { limit: 10 } })
+    expect(out.items.map((p) => p.id)).toContain(s.projectId)
+    return out
+  },
+  'specs.projects.create': async () => (await specsScene()).project,
+  'specs.projects.getByKey': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.projects.getByKey', { params: { orgId: s.orgId, key: 'CON' } })
+  },
+  'specs.projects.get': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.projects.get', { params: { orgId: s.orgId, projectId: s.projectId } })
+  },
+  'specs.projects.update': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.projects.update', { params: { orgId: s.orgId, projectId: s.projectId }, body: { description: 'Contract description' } })
+  },
+  'specs.projects.delete': async () => {
+    const s = await specsScene()
+    const doomed = await s.c.call('specs.projects.create', { params: { orgId: s.orgId }, body: { name: 'Contract doomed', key: 'COND', visibility: 'private' } })
+    return s.c.call('specs.projects.delete', { params: { orgId: s.orgId, projectId: doomed.id } })
+  },
+  'specs.members.list': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.members.list', { params: { orgId: s.orgId, projectId: s.projectId }, query: {} })
+  },
+  'specs.members.put': async () => {
+    const s = await specsScene()
+    const m = await addMember(s, 'editor')
+    return s.c.call('specs.members.put', { params: { orgId: s.orgId, projectId: s.projectId, userId: m.person.userId }, body: { role: 'commenter' } })
+  },
+  'specs.members.remove': async () => {
+    const s = await specsScene()
+    const m = await addMember(s, 'viewer')
+    await s.c.call('specs.members.put', { params: { orgId: s.orgId, projectId: s.projectId, userId: m.person.userId }, body: { role: 'viewer' } })
+    return (await s.c.call('specs.members.remove', { params: { orgId: s.orgId, projectId: s.projectId, userId: m.person.userId } })) ?? 'no content'
+  },
+  'specs.repositories.list': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.repositories.list', { params: { orgId: s.orgId, projectId: s.projectId }, query: {} })
+  },
+  'specs.repositories.connect': async () => {
+    const s = await specsScene()
+    const g = await attached()
+    return s.c.call('specs.repositories.connect', { params: { orgId: s.orgId, projectId: s.projectId }, body: { gitRepositoryId: g.alpha, specsRoot: 'docs/specs' } })
+  },
+  'specs.repositories.disconnect': async () => {
+    const s = await specsScene()
+    const g = await attached()
+    const listed = await g.c.call('repositories.list', { params: { orgId: g.orgId }, query: { limit: 10 } })
+    const beta = listed.items.find((r) => r.fullName === 'octo-org/beta')?.id as string
+    const connected = await s.c.call('specs.repositories.connect', { params: { orgId: s.orgId, projectId: s.projectId }, body: { gitRepositoryId: beta } })
+    return (await s.c.call('specs.repositories.disconnect', { params: { orgId: s.orgId, projectId: s.projectId, repositoryId: connected.id } })) ?? 'no content'
+  },
+  'specs.specs.list': async () => {
+    const s = await specsScene()
+    const out = await s.c.call('specs.specs.list', { params: { orgId: s.orgId, projectId: s.projectId }, query: { limit: 10 } })
+    expect(out.items.map((x) => x.id)).toContain(s.specId)
+    return out
+  },
+  'specs.specs.create': async () => (await specsScene()).spec,
+  'specs.specs.getBySlug': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.specs.getBySlug', { params: { orgId: s.orgId, projectId: s.projectId, slug: 'contract-spec' } })
+  },
+  'specs.specs.get': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.specs.get', { params: { orgId: s.orgId, specId: s.specId } })
+  },
+  'specs.specs.update': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.specs.update', { params: { orgId: s.orgId, specId: s.specId }, body: { title: 'Contract spec, renamed' } })
+  },
+  'specs.specs.delete': async () => {
+    const s = await specsScene()
+    const doomed = await s.c.call('specs.specs.create', { params: { orgId: s.orgId, projectId: s.projectId }, body: { name: 'Contract doomed spec', type: 'bugfix' } })
+    return (await s.c.call('specs.specs.delete', { params: { orgId: s.orgId, specId: doomed.id } })) ?? 'no content'
+  },
+  'specs.specs.restore': async () => {
+    const s = await specsScene()
+    const back = await s.c.call('specs.specs.create', { params: { orgId: s.orgId, projectId: s.projectId }, body: { name: 'Contract restored spec', type: 'feature', flow: 'design-first', designLevel: 'low-level' } })
+    await s.c.call('specs.specs.delete', { params: { orgId: s.orgId, specId: back.id } })
+    return s.c.call('specs.specs.restore', { params: { orgId: s.orgId, specId: back.id } })
+  },
+  'specs.document.get': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.document.get', { params: { orgId: s.orgId, documentId: s.spec.documents[0]?.id as string } })
+  },
+  'specs.activity.list': async () => {
+    const s = await specsScene()
+    const out = await s.c.call('specs.activity.list', { params: { orgId: s.orgId, projectId: s.projectId }, query: { limit: 50 } })
+    expect(out.items.map((e) => e.verb)).toContain('specs.project.created')
+    return out
+  },
 }
 
 let counter = 0
@@ -395,6 +494,17 @@ const attached = () =>
         values (${ids[name]}, ${o.orgId}, ${installationId}, 'github', ${externalId}, ${`octo-org/${name}`}, 'main', true, ${`${github.webUrl}/octo-org/${name}`}, ${`${github.webUrl}/octo-org/${name}.git`}, now())`
     }
     return { ...o, installationId, toDetach, alpha: ids.alpha! }
+  })())
+
+/** A spec project of the shared organisation (key CON, owned by its owner) with the feature spec `contract-spec` (SPC-01). */
+let specsOnce: Promise<Awaited<ReturnType<typeof newOrg>> & { project: SpecProjectDetail; projectId: string; spec: Spec; specId: string }> | null = null
+const specsScene = () =>
+  (specsOnce ??= (async () => {
+    const o = await shared()
+    const project = await o.c.call('specs.projects.create', { params: { orgId: o.orgId }, body: { name: 'Contract specs', key: 'CON', visibility: 'organisation' } })
+    expect(project).toMatchObject({ key: 'CON', myRole: 'owner' })
+    const spec = await o.c.call('specs.specs.create', { params: { orgId: o.orgId, projectId: project.id }, body: { name: 'Contract spec', type: 'feature' } })
+    return { ...o, project, projectId: project.id, spec, specId: spec.id }
   })())
 
 /** A workspace of the shared organisation on its `octo-org/alpha` repository, created through the client. */

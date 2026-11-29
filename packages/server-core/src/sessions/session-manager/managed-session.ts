@@ -172,6 +172,8 @@ export interface ManagedSession {
   browserTextOnly?: { model: string }
   /** The person ran `/computer-use` here: computer use is on for this chat even while it is off in Settings (until `/computer-use off`) */
   computerUseAllowed?: boolean
+  /** Cloud runner (RUN-06): the member who created the session over RPC (their token's `sub`). */
+  startedBy?: string
   // Working directory for this session (used by agent for bash commands)
   workingDirectory?: string
   /** More folders the session works in besides workingDirectory (multi-root, E2-10) */

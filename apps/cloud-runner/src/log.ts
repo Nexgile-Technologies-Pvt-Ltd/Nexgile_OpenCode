@@ -54,6 +54,19 @@ export type RunnerLogEvent =
   | 'github.checkout'
   | 'github.git_home_config'
   | 'github.workspace'
+  // Repository trust (trust/service.ts, RUN-05): never a file's content, only names and counts
+  | 'trust.changed'
+  | 'trust.files_changed'
+  | 'trust.record_mismatch'
+  | 'trust.reconcile'
+  | 'trust.threads'
+  // The agent's browser (browser.ts, RUN-06): never a URL path, a page's content or a secret
+  | 'runner.browser'
+  | 'runner.browser_no_gateway'
+  | 'runner.browser_refused'
+  | 'runner.browser_counters'
+  | 'runner.browser_proxy_refused'
+  | 'runner.browser_shutdown'
 
 export type LogLevel = 'info' | 'warn' | 'error'
 

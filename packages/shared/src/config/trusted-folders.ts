@@ -113,12 +113,23 @@ export function removeTrustedFolder(path: string): TrustedFolder[] {
 }
 
 /**
+ * A host's rule for paths inside the app's own folder (RUN-05): the cloud runner makes a thread
+ * worktree there (`<config>/worktrees/…`) count as trusted only while the checkout it was made from
+ * is. Without a rule, everything inside the app's folder is trusted, as on the desktop.
+ */
+let configFolderRule: ((target: string) => boolean) | null = null;
+
+export function setConfigFolderTrustRule(rule: ((target: string) => boolean) | null): void {
+  configFolderRule = rule;
+}
+
+/**
  * Whether a folder is trusted: inside a trusted folder, or one of the app's own
  * folders. No folder (null/undefined/empty) means the session's own folder: trusted.
  */
 export function isFolderTrusted(path: string | null | undefined): boolean {
   if (!path) return true;
   const target = normalizeFolderPath(path);
-  if (isPathInside(normalizeFolderPath(resolveConfigDir()), target)) return true;
+  if (isPathInside(normalizeFolderPath(resolveConfigDir()), target)) return configFolderRule ? configFolderRule(target) : true;
   return listTrustedFolders().some(f => isPathInside(normalizeFolderPath(f.path), target));
 }

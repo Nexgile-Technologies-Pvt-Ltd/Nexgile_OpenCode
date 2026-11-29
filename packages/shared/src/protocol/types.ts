@@ -99,6 +99,10 @@ export type ErrorCode =
   | 'FORBIDDEN_ROLE'
   /** The cloud workspace's volume is full: new sessions, threads and clones are refused (RUN-09). */
   | 'DISK_FULL'
+  /** A repository trust call named a commit that is no longer the checkout's HEAD: review the summary again (RUN-05). */
+  | 'TRUST_STALE_HEAD'
+  /** The checkout links files from outside it into what trust loads, so it cannot be trusted (RUN-05). */
+  | 'TRUST_OUTSIDE_LINKS'
 
 const KNOWN_ERROR_CODES: ReadonlySet<string> = new Set<ErrorCode>([
   'HANDLER_ERROR',
@@ -122,6 +126,8 @@ const KNOWN_ERROR_CODES: ReadonlySet<string> = new Set<ErrorCode>([
   'NOT_OFFERED_IN_CLOUD',
   'FORBIDDEN_ROLE',
   'DISK_FULL',
+  'TRUST_STALE_HEAD',
+  'TRUST_OUTSIDE_LINKS',
 ])
 
 export function isErrorCode(value: unknown): value is ErrorCode {

@@ -15,6 +15,7 @@ import { CLOUD_CHANNELS } from '@nexgile/shared/protocol/cloud-availability'
 import { createChannelGuard, type ChannelGuard, type ChannelTable } from './channel-guard.ts'
 import { logEvent } from './log.ts'
 import { registerCloudWorkspaceHandlers } from './github/cloud-workspace.ts'
+import { registerTrustHandlers } from './trust/channels.ts'
 import { runnerOverrides } from './overrides.ts'
 import { registerTestHandlers, TEST_CHANNEL_ENTRIES } from './test-handlers.ts'
 
@@ -48,9 +49,10 @@ export function registerRunnerHandlers(
  * Channels core does not handle (the desktop answers them in its main process) that the runner answers
  * itself: `privacy:getCredentialStorage` reports the cloud secret protector (RUN-04), so Settings shows
  * "Nexgile Cloud" (`{ mode: 'os-keychain', store: 'nexgile-cloud' }`); the `cloudWorkspace` channels report and
- * sync the connected repositories' checkouts (RUN-03).
+ * sync the connected repositories' checkouts (RUN-03) and trust them (RUN-05).
  */
 export function registerRunnerOwnHandlers(server: RpcServer): void {
   server.handle(RPC_CHANNELS.privacy.GET_CREDENTIAL_STORAGE, () => getCredentialManager().getProtectionStatus())
   registerCloudWorkspaceHandlers(server)
+  registerTrustHandlers(server)
 }

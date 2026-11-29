@@ -9,6 +9,9 @@
  *   `DockerRunnerProvider` and its `registerDockerEgress` seam (RUN-09, providers/docker.ts);
  * - `registerRunnerEgressHosts` and `registerWorkspaceEgressHosts` (env.ts; SAG-09, PLT-06);
  * - `registerRunnerReadinessCheck` (readiness.ts; PLT-15 adds `registered`);
+ * - `registerWorkspaceActivitySource` (idle.ts; PLT-08 adds `openConnections`, PLT-15 `runnerBusy`) and
+ *   `markWorkspaceActive` (store.ts), the inputs of the idle stop;
+ * - the `runner_image` platform setting (image.ts; OPS-03 writes it with `scripts/settings.ts`);
  * - `createAgentWorkspace` and `transferAgentWorkspace` (agent-workspace.ts, SAG-01), on these services;
  * - the `workspace` resource grant resolver, `workspaceRoleFor` (the `role` claim) and the `workspace_access`
  *   notification (access.ts; PLT-08); `registerRunnerHooks` (hooks.ts: organisation deleted, member removed,
@@ -31,6 +34,7 @@ import { quotaExceeded, runnerProviderNotConfigured, WorkspaceUnavailableError }
 import type { RunnerEndpoint, RunnerProvider } from './provider.ts'
 import { DockerRunnerProvider } from './providers/docker.ts'
 import { FakeRunnerProvider } from './providers/fake.ts'
+import type { WorkspaceActivitySource } from './idle.ts'
 import { defaultReadinessChecks, type ReadinessChecks } from './readiness.ts'
 import { RECONCILE_JOB, Reconciler, type RunnerMetrics } from './reconciler.ts'
 import { countRunning, getWorkspace, lockOrgLimits, lockWorkspace, setDesiredState, type WorkspaceRow } from './store.ts'
@@ -56,6 +60,10 @@ export interface RunnerServicesOptions {
   inProcess?: boolean
   /** Workspaces one reconciler pass handles at once. */
   concurrency?: number
+  /** Who is using a workspace (tests); by default what PLT-08 and PLT-15 registered (idle.ts). */
+  activity?: WorkspaceActivitySource
+  /** How often `ensureRunning` reads the workspace while it waits (default ENSURE_RUNNING_POLL_MS; tests). */
+  ensurePollMs?: number
 }
 
 export interface RunnerServices {
@@ -83,9 +91,14 @@ export interface RunnerServices {
   transferAgentWorkspace(orgId: string, workspaceId: string, newOwnerUserId: string): Promise<WorkspaceRow>
   /** Resolves when the reconciles `kick` started in this process are done (tests). */
   idle(): Promise<void>
+  /** Stops listening for `workspace_state` notifications (shutdown). */
+  close(): Promise<void>
 }
 
-/** How often `ensureRunning` reads the workspace while it waits. */
+/**
+ * How often `ensureRunning` reads the workspace while it waits. It also wakes early on the workspace's
+ * `workspace_state` notification (PLT-02's `Db.listen`); the poll is what guarantees an answer.
+ */
 export const ENSURE_RUNNING_POLL_MS = 500
 
 export function providerFor(config: PlatformConfig, logger?: Logger): RunnerProvider | null {
@@ -116,9 +129,58 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
   const readiness = options.readiness ?? defaultReadinessChecks
   const queue = createJobQueue(db)
   const reconciler = provider
-    ? new Reconciler({ db, provider, config, logger, metrics: options.metrics, auditSink: options.auditSink, keys: options.keys, readiness, queue, now, ...(options.concurrency ? { concurrency: options.concurrency } : {}) })
+    ? new Reconciler({
+        db,
+        provider,
+        config,
+        logger,
+        metrics: options.metrics,
+        auditSink: options.auditSink,
+        keys: options.keys,
+        readiness,
+        queue,
+        now,
+        requestRunning: (tx, ws, reason) => services.requestRunning(tx, ws, reason),
+        ...(options.concurrency ? { concurrency: options.concurrency } : {}),
+        ...(options.activity ? { activity: options.activity } : {}),
+      })
     : null
   const background = new Set<Promise<unknown>>()
+  const pollMs = options.ensurePollMs ?? ENSURE_RUNNING_POLL_MS
+
+  // ensureRunning's early wake: one listener per process, started by the first ensureRunning.
+  const stateWaiters = new Map<string, Set<() => void>>()
+  let listening: Promise<{ unlisten(): Promise<void> } | null> | null = null
+  const listenForStates = () => {
+    listening ??= db
+      .listen('workspace_state', (payload) => {
+        let id: unknown
+        try {
+          id = (JSON.parse(payload) as { workspace_id?: unknown }).workspace_id
+        } catch {
+          return
+        }
+        if (typeof id === 'string') for (const wake of [...(stateWaiters.get(id) ?? [])]) wake()
+      })
+      .catch((err: unknown) => {
+        logger.warn('ensureRunning cannot listen for workspace_state; it polls only', { event: 'runner_state_listen_failed', error_message: err instanceof Error ? err.message.slice(0, 300) : 'error' })
+        return null
+      })
+  }
+  /** Resolves after `ms`, or earlier on a `workspace_state` notification of the workspace. */
+  const waitForState = (workspaceId: string, ms: number) =>
+    new Promise<void>((resolve) => {
+      const waiters = stateWaiters.get(workspaceId) ?? new Set<() => void>()
+      stateWaiters.set(workspaceId, waiters)
+      const done = () => {
+        clearTimeout(timer)
+        waiters.delete(done)
+        if (waiters.size === 0 && stateWaiters.get(workspaceId) === waiters) stateWaiters.delete(workspaceId)
+        resolve()
+      }
+      const timer = setTimeout(done, ms)
+      waiters.add(done)
+    })
 
   const services: RunnerServices = {
     config: config.runners,
@@ -159,6 +221,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     },
     async ensureRunning(orgId, workspaceId, reason) {
       if (!provider || !reconciler) throw new WorkspaceUnavailableError('no_provider')
+      listenForStates()
       const deadline = Date.now() + config.runners.startTimeoutSeconds * 1000
       await db.withOrg(
         orgId,
@@ -189,7 +252,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
           if (status?.phase === 'running' && status.endpoint && instance[0]) return { endpoint: status.endpoint, runnerInstanceId: instance[0].id }
         }
         if (Date.now() >= deadline) throw new WorkspaceUnavailableError('timeout')
-        await Bun.sleep(Math.min(ENSURE_RUNNING_POLL_MS, Math.max(1, deadline - Date.now())))
+        await waitForState(workspaceId, Math.min(pollMs, Math.max(1, deadline - Date.now())))
       }
     },
     createAgentWorkspace(input) {
@@ -200,6 +263,12 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     },
     async idle() {
       while (background.size > 0) await Promise.allSettled([...background])
+    },
+    async close() {
+      const sub = listening ? await listening : null
+      listening = null
+      await sub?.unlisten().catch(() => undefined)
+      for (const waiters of [...stateWaiters.values()]) for (const wake of [...waiters]) wake()
     },
   }
   const agentDeps: AgentWorkspaceDeps = {
@@ -217,6 +286,9 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
 export { WORKSPACE_ACCESS_CHANNEL, workspaceGrantResolver, workspaceRoleFor } from './access.ts'
 export { AGENT_WORKSPACE_ACTOR, type AgentWorkspaceInput } from './agent-workspace.ts'
 export { ownerLeftConflict, quotaExceeded, runnerProviderNotConfigured, workspaceDeletedConflict, WorkspaceUnavailableError } from './errors.ts'
+export { markWorkspaceActive } from './store.ts'
 export { RESOURCE_CLASSES, type RunnerEndpoint, type RunnerProvider, type RunnerSecuritySpec, type RunnerSpec, type RunnerStatus } from './provider.ts'
+export { idleVerdict, registerWorkspaceActivitySource, workspaceActivitySource, type WorkspaceActivitySource } from './idle.ts'
+export { imageChoice, RUNNER_IMAGE_SETTING, RunnerImageSetting } from './image.ts'
 export { FakeRunnerProvider } from './providers/fake.ts'
 export { registerRunnerReadinessCheck, type RunnerReadinessCheck } from './readiness.ts'

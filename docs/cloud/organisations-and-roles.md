@@ -24,6 +24,8 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `workspace.manage` (stop or delete any workspace of the organisation) | ✓ | ✓ | | |
 | `workspace.connect`, `workspace.secret.manage` | resource grant only (PLT-07) | | | |
 
+Who gets the two workspace grants, and why, is in [workspaces-and-runners.md](workspaces-and-runners.md#who-may-connect-and-why).
+
 The server's copy is `POLICY` in `apps/platform-api/src/authz/policy.ts`; `src/authz/policy.test.ts` checks every
 cell. Clients cannot import the server, so `ROLE_ACTIONS` in `packages/platform-client/src/schemas/roles.ts` holds the
 ✓ cells for them (the web app hides what a role cannot use); `src/authz/__tests__/role-actions.test.ts` fails when the
