@@ -269,13 +269,16 @@ Keys use **flat dot-notation** with a category prefix:
 
 ### Validation
 
-Three checks gate i18n correctness, all wired into pre-commit (`lint:i18n:staged`) and `validate:ci`:
+Four checks gate i18n correctness, all in `validate:ci`:
 
 | Script | Catches |
 |--------|---------|
 | `lint:i18n:sorted` | locale keys not alphabetical |
 | `lint:i18n:parity` | non-EN locale missing keys present in `en.json`, or vice versa (none while the app is English only) |
-| `lint:i18n:coverage` | `t('...')` callsite referencing a key that doesn't exist in `en.json` |
+| `lint:i18n:coverage` | `t('...')` callsite referencing a key that doesn't exist in `en.json` (desktop folders and the new products' folders) |
+| `lint:i18n:prefixes` | a key whose prefix or `specs` group has no owner in `src/i18n/prefixes.ts`, a new product using a desktop `specs` group, an unused `web.*`/`cloud.*`/Specs-product key, or `t()` output fed to `dangerouslySetInnerHTML`/`innerHTML` (FND-08) |
+
+Key owners and the layout for the Cloud and Specs products (`web.*`, `cloud.*`, `specs.collab.*`, `specs.workItems.*`, …), service error codes and `tHtml` for text that becomes HTML: `src/i18n/README.md`.
 
 `parity` alone is insufficient — it can't detect symmetric losses across all locales (a merge that drops the same 50 keys from every locale file passes parity but breaks the UI). `coverage` closes that gap by verifying every literal `t(...)` / `i18n.t(...)` / `<Trans i18nKey>` reference resolves against `en.json`. Dynamic keys (`t(\`status.${id}\`)`) are skipped — those surface via i18next's runtime missing-key warnings.
 

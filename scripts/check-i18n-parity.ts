@@ -13,8 +13,10 @@
  * Exits 0 when all locales match en.json; 1 with a diagnostic otherwise.
  *
  * Scope: this script intentionally only checks locale files under
- * `packages/shared/src/i18n/locales`. It does NOT scan for hardcoded
- * strings — that's the job of `scripts/lint-i18n-staged.sh` (pre-commit).
+ * `packages/shared/src/i18n/locales`. It does NOT scan source files: the
+ * coverage lint (`check-i18n-coverage.ts`) checks that referenced keys exist
+ * and the prefix lint (`check-i18n-prefixes.ts`) checks key owners and
+ * unused product keys.
  */
 
 import { readdirSync, readFileSync } from 'node:fs'

@@ -10,6 +10,28 @@ const resources = Object.fromEntries(
   ]),
 );
 
+/**
+ * The options `setupI18n` initialises i18next with. Exported so a separate
+ * instance (`i18n.createInstance()`, for a test or a service) behaves exactly
+ * like the app's: English fallback, browser detection from `localStorage`
+ * then `navigator`, and no HTML escaping (React renders `t()` output as text;
+ * text that becomes HTML goes through `tHtml` in `./html.ts`).
+ */
+export function i18nInitOptions(): InitOptions {
+  return {
+    resources,
+    fallbackLng: "en",
+    supportedLngs: [...SUPPORTED_LANGUAGE_CODES],
+    interpolation: { escapeValue: false },
+    initImmediate: false, // synchronous init — resources are bundled inline
+    detection: {
+      order: ["localStorage", "navigator"],
+      caches: ["localStorage"],
+      lookupLocalStorage: "i18nextLng",
+    },
+  } as InitOptions;
+}
+
 // Safe as a boolean guard because init is synchronous (initImmediate: false).
 // If async init is ever needed, replace with a promise-based singleton.
 let initialized = false;
@@ -30,18 +52,7 @@ export function setupI18n(
     instance = instance.use(plugin);
   }
 
-  instance.init({
-    resources,
-    fallbackLng: "en",
-    supportedLngs: [...SUPPORTED_LANGUAGE_CODES],
-    interpolation: { escapeValue: false },
-    initImmediate: false, // synchronous init — resources are bundled inline
-    detection: {
-      order: ["localStorage", "navigator"],
-      caches: ["localStorage"],
-      lookupLocalStorage: "i18nextLng",
-    },
-  } as InitOptions);
+  instance.init(i18nInitOptions());
 
   initialized = true;
   return i18n;

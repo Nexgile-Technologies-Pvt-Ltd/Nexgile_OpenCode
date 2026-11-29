@@ -136,7 +136,9 @@ Single files deleted here on purpose (for example `apps/electron/src/renderer/co
 - **Logic:** take upstream's changes, applied to this repository's code.
 - **A file under a removed path** (including the removed locale files): delete it.
 - **A file upstream added to a moved folder:** keep it at the new path (`merge.directoryRenames=true` does this; the check reports any that stay behind).
-- **`packages/shared/src/i18n/locales/en.json`:** take both sides, keep this repository's wording for keys it renamed, then run `bun run sort-locales` and the three i18n lints (`bun run lint:i18n:parity`, `lint:i18n:sorted`, `lint:i18n:coverage`).
+- **`packages/shared/src/i18n/locales/en.json`:** take both sides, keep this repository's wording for keys it renamed, then run `bun run sort-locales` and the four i18n lints (`bun run lint:i18n:parity`, `lint:i18n:sorted`, `lint:i18n:coverage`, `lint:i18n:prefixes`).
+  - **A new upstream top-level prefix** fails `lint:i18n:prefixes` until it is registered in `packages/shared/src/i18n/prefixes.ts` with its owner. The owner is `shared` when `packages/app-ui` or `packages/ui` uses it, and `desktop` when only `apps/electron` does (`packages/shared/src/i18n/README.md`).
+  - **Upstream keys under a new `specs.<group>`** are desktop spec-panel keys: register the group as `desktop` in `SPECS_GROUPS`. If the name is already one of the Specs product's groups, rename upstream's keys into a desktop group instead, and say so in the merge commit message.
 - **Version fields and `bun.lock`:** keep this repository's versions; after the other conflicts are resolved, take `main`'s `bun.lock` (`git checkout HEAD -- bun.lock`) and regenerate it with `bun install`.
 - **A file the merge leaves at its old path as a modify/delete conflict** (the check lists it under "at an old path"): rename detection did not pair it with its new path, usually because this repository changed it a lot since the merge base. Apply upstream's change to the new path by hand:
 

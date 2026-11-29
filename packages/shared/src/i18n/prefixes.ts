@@ -1,0 +1,300 @@
+/**
+ * Owners of the locale keys in `locales/en.json` (FND-08).
+ *
+ * Every key belongs to a registered top-level prefix, and every `specs.<group>`
+ * key to a registered group. `bun run lint:i18n:prefixes`
+ * (`scripts/check-i18n-prefixes.ts`) enforces this, rejects new-product keys
+ * in desktop-owned `specs` groups, and reports unused `web.*`, `cloud.*` and
+ * Specs-product keys. The layout rules are in `./README.md`.
+ *
+ * Owners:
+ * - `desktop`: only the desktop app shows these (`apps/electron/src`, and
+ *   the desktop spec panel's `specs` groups).
+ * - `shared`:  screens of `packages/app-ui` or `packages/ui`, shown by the
+ *   desktop app and the web app alike.
+ * - `web`:     the web shell (`apps/web`).
+ * - `cloud`:   the Cloud product screens.
+ * - `specs`:   the collaborative Specs product.
+ *
+ * A new top-level prefix or `specs` group is added here by the issue that
+ * needs it. If decision D6 renames the products, rename the prefixes here and
+ * in the keys in one commit.
+ */
+
+export type KeyOwner = 'desktop' | 'shared' | 'web' | 'cloud' | 'specs'
+
+/**
+ * Every top-level prefix in en.json, with its owner. The first list was
+ * generated on main at cc05c931: `shared` when a non-test file under
+ * `packages/app-ui/src` or `packages/ui/src` references a key with the prefix,
+ * `desktop` when only `apps/electron/src` does, and `shared` when no file
+ * references it literally (the comment names the file that builds the keys).
+ */
+export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
+  activity: 'shared',
+  agents: 'shared',
+  apiSetup: 'shared',
+  artifacts: 'shared',
+  attachments: 'shared',
+  auth: 'shared',
+  automations: 'shared',
+  browser: 'shared',
+  btw: 'shared',
+  canvas: 'shared',
+  charts: 'shared',
+  chat: 'shared',
+  chatContext: 'shared',
+  chatInput: 'shared',
+  // Cloud product screens: workspaces, repositories, tasks.
+  cloud: 'cloud',
+  commandPalette: 'shared',
+  commands: 'shared',
+  common: 'shared',
+  crash: 'shared',
+  datatable: 'shared',
+  debug: 'shared',
+  deliverables: 'shared',
+  designArtifact: 'shared',
+  dialog: 'shared',
+  diff: 'shared',
+  editPopover: 'shared',
+  editor: 'shared',
+  editorCommands: 'shared',
+  errors: 'shared',
+  extensions: 'shared',
+  feedback: 'shared',
+  fileLinkMenu: 'shared',
+  fileViewer: 'shared',
+  filter: 'shared',
+  hints: 'shared',
+  historyMenu: 'shared',
+  historyView: 'shared',
+  hooks: 'shared',
+  inlineVisual: 'shared',
+  kanban: 'shared',
+  labels: 'shared',
+  markdownReview: 'shared',
+  mcp: 'shared',
+  mcpInstall: 'shared',
+  mcpMarketplace: 'shared',
+  mcpProject: 'shared',
+  mcpServers: 'shared',
+  menu: 'shared',
+  mode: 'shared',
+  // Built in packages/shared/src/config/models.ts (`descriptionKey: 'model.opusDesc'`), shown by the app UI.
+  model: 'shared',
+  modes: 'shared',
+  multiSelect: 'shared',
+  newProject: 'shared',
+  notifications: 'shared',
+  onboarding: 'shared',
+  overlay: 'shared',
+  pages: 'shared',
+  panel: 'shared',
+  plan: 'shared',
+  // No literal reference on main at cc05c931 (`preferences.placeholderLanguage` is unused).
+  preferences: 'shared',
+  preview: 'shared',
+  privacy: 'shared',
+  problems: 'shared',
+  projectArchive: 'shared',
+  projectArtifacts: 'shared',
+  projectDelete: 'shared',
+  projectEnvironment: 'shared',
+  // Built at run time: packages/app-ui/src/renderer/components/projects/ProjectGeneralSettings.tsx (`t(`projectIcon.${id}`)`).
+  projectIcon: 'shared',
+  projectInfo: 'shared',
+  projectInstructions: 'shared',
+  projectLibrary: 'shared',
+  projectMemory: 'shared',
+  projectRun: 'shared',
+  projectSchedules: 'shared',
+  projectSettings: 'shared',
+  projectTools: 'shared',
+  projectUsage: 'shared',
+  projectWorkspace: 'shared',
+  projectsList: 'shared',
+  projectsPage: 'shared',
+  prompts: 'shared',
+  reactions: 'shared',
+  rtkUpdate: 'shared',
+  scheduleCommand: 'shared',
+  search: 'shared',
+  searchPalette: 'shared',
+  sendToWorkspace: 'shared',
+  session: 'shared',
+  sessionDetails: 'shared',
+  sessionFolders: 'shared',
+  sessionMenu: 'shared',
+  settings: 'shared',
+  settingsModal: 'shared',
+  sheet: 'shared',
+  shortcuts: 'shared',
+  sidebar: 'shared',
+  sidebarMenu: 'shared',
+  skillInfo: 'shared',
+  skillMcp: 'shared',
+  skillProposal: 'shared',
+  skillsList: 'shared',
+  skillsMarketplace: 'shared',
+  slash: 'shared',
+  sourceControl: 'shared',
+  sourceInfo: 'shared',
+  sourcesList: 'shared',
+  // Second-level groups are owned per group: see SPECS_GROUPS.
+  specs: 'shared',
+  spreadsheet: 'shared',
+  status: 'shared',
+  statusBar: 'shared',
+  steering: 'shared',
+  supervised: 'shared',
+  table: 'shared',
+  tableOfContents: 'shared',
+  tasks: 'shared',
+  terminal: 'shared',
+  thinking: 'shared',
+  threads: 'shared',
+  time: 'shared',
+  toast: 'shared',
+  toolbar: 'shared',
+  transport: 'shared',
+  // Only apps/electron/src/main/tray-menu.ts uses it.
+  tray: 'desktop',
+  turnCard: 'shared',
+  updateStatus: 'shared',
+  userQuestion: 'shared',
+  // No literal reference on main at cc05c931 (`viewer.clearSession` is unused).
+  viewer: 'shared',
+  voice: 'shared',
+  // Web shell: sign-in, organisation switcher, host messages (apps/web).
+  web: 'web',
+  whiteboard: 'shared',
+  workbench: 'shared',
+  workflows: 'shared',
+  workspace: 'shared',
+}
+
+/**
+ * Second-level names under `specs.`. The 43 that existed before the Specs
+ * product (13 groups and 30 leaf keys of the desktop spec panel) are
+ * `desktop`, except `review`, which is the Specs product's `specs.review.*`
+ * group (its leaf key `specs.review` stays desktop-owned, see
+ * DESKTOP_LEAF_KEYS). Do not add `items`: work items use `specs.workItems.*`.
+ */
+export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
+  // Desktop spec panel: groups.
+  analyze: 'desktop',
+  bugfixCheck: 'desktop',
+  designLevel: 'desktop',
+  doc: 'desktop',
+  ears: 'desktop',
+  flow: 'desktop',
+  folder: 'desktop',
+  prompt: 'desktop',
+  properties: 'desktop',
+  sync: 'desktop',
+  tasks: 'desktop',
+  type: 'desktop',
+  workflow: 'desktop',
+  // Desktop spec panel: leaf keys directly under `specs.`.
+  create: 'desktop',
+  createFailed: 'desktop',
+  delete: 'desktop',
+  deleteFailed: 'desktop',
+  deleted: 'desktop',
+  descriptionLabel: 'desktop',
+  descriptionPlaceholderBug: 'desktop',
+  descriptionPlaceholderFeature: 'desktop',
+  docMissing: 'desktop',
+  documents: 'desktop',
+  empty: 'desktop',
+  emptyDescription: 'desktop',
+  emptyDescriptionAt: 'desktop',
+  emptyNoFolder: 'desktop',
+  loadFailed: 'desktop',
+  nameLabel: 'desktop',
+  namePlaceholderBug: 'desktop',
+  namePlaceholderFeature: 'desktop',
+  newSpec: 'desktop',
+  newSpecDescription: 'desktop',
+  notFound: 'desktop',
+  openFailed: 'desktop',
+  openInEditor: 'desktop',
+  reviewFailed: 'desktop',
+  reviewTooltip: 'desktop',
+  selectSpec: 'desktop',
+  taskProgress: 'desktop',
+  taskProgressLong: 'desktop',
+  title: 'desktop',
+  // Specs product: the binding layout (#367).
+  collab: 'specs',
+  review: 'specs',
+  workItems: 'specs',
+  // Specs product: SPC epic.
+  approvals: 'specs',
+  comments: 'specs',
+  designDocs: 'specs',
+  editor: 'specs',
+  members: 'specs',
+  productDocs: 'specs',
+  project: 'specs',
+  prs: 'specs',
+  repo: 'specs',
+  search: 'specs',
+  suggestions: 'specs',
+  versions: 'specs',
+  views: 'specs',
+  // Specs product: SAG epic.
+  agent: 'specs',
+  automations: 'specs',
+  codeIndex: 'specs',
+  drift: 'specs',
+  feedback: 'specs',
+  knowledge: 'specs',
+  skillsLibrary: 'specs',
+  // Specs product: HND epic.
+  cloudRun: 'specs',
+  connectAgent: 'specs',
+  mcp: 'specs',
+}
+
+/**
+ * Keys that are both a desktop value and the name of a Specs-product group:
+ * the key itself stays desktop-owned, the keys below it belong to the group's
+ * owner. With flat keys, `specs.review` and each key below it return their
+ * own value.
+ */
+export const DESKTOP_LEAF_KEYS: readonly string[] = ['specs.review']
+
+/**
+ * Keys of desktop-owned `specs` groups that the new products (`apps/web`,
+ * `apps/platform-api`, `packages/spec-*`) may reuse because the words are the
+ * same. Anything else under a desktop group is rejected there: add a key
+ * under a Specs-product group instead.
+ */
+export const SHARED_SPECS_KEYS: readonly string[] = []
+
+/**
+ * `web.*`, `cloud.*` and Specs-product keys that no source file names as a
+ * literal because they are built at run time, mapped to the file (relative to
+ * the repository root) that builds them. An entry ending in `.*` covers every
+ * key below that prefix, for example `'cloud.errors.*': '<the file>'` for a
+ * module that builds error keys from codes. (PLT-01's `ERROR_CODES` names its
+ * keys as literals, so it needs no entry.)
+ */
+export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {}
+
+/** The group that work items must not use (`specs.workItems` instead). */
+export const REJECTED_SPECS_GROUPS: Readonly<Record<string, string>> = {
+  items: 'workItems',
+}
+
+/** The owner of one locale key, or `undefined` when its prefix or group is not registered. */
+export function ownerOfKey(key: string): KeyOwner | undefined {
+  const [top, group] = key.split('.')
+  if (top === undefined || !Object.hasOwn(TOP_LEVEL_PREFIXES, top)) return undefined
+  if (top !== 'specs') return TOP_LEVEL_PREFIXES[top]
+  if (DESKTOP_LEAF_KEYS.includes(key)) return 'desktop'
+  if (group === undefined || !Object.hasOwn(SPECS_GROUPS, group)) return undefined
+  return SPECS_GROUPS[group]
+}
