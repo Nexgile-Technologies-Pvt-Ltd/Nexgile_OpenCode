@@ -1,0 +1,65 @@
+name: Main health
+
+# Keeps `main` green (FND-02 step 10, docs/ci.md). After each Validate or Tests
+# run on `main`, scripts/ci/main-health.ts opens one issue titled "main is
+# failing" (label `ci: main-health`), comments on it while runs keep failing, and
+# closes it when the latest `main` run of both workflows passes. Whoever pushed
+# the failing commit fixes or reverts it the same day.
+#
+# Run it by hand with `simulate` (failure or success) to test the logic.
+#
+# This job holds a token that can write issues, so it reads only the triggering
+# run's metadata through the API: it checks out scripts/ci of the commit this
+# workflow file comes from (github.workflow_sha, on the default branch), never
+# the triggering run's code, and installs no dependencies.
+
+on:
+  workflow_run:
+    workflows: [Validate, Tests]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      simulate:
+        description: "Act as if a run on main ended this way"
+        type: choice
+        options:
+          - failure
+          - success
+        default: failure
+
+permissions:
+  issues: write
+  actions: read
+
+concurrency:
+  group: main-health
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: Report main health
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)
+    steps:
+      - name: Checkout scripts/ci (this workflow's own commit)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+          # Only scripts/ci: no root bunfig.toml (its preload is not checked out) and no package.json
+          sparse-checkout: |
+            /scripts/ci/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.3.10"
+
+      - name: Open, comment on or close the "main is failing" issue
+        run: bun scripts/ci/main-health.ts
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MAIN_HEALTH_SIMULATE: ${{ github.event_name == 'workflow_dispatch' && inputs.simulate || '' }}

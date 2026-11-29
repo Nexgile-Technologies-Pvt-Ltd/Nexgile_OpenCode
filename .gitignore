@@ -79,6 +79,7 @@ credentials.enc
 # Playwright end-to-end test output (apps/electron/e2e)
 apps/electron/e2e/test-results/
 apps/electron/e2e/playwright-report/
+apps/electron/e2e/blob-report/
 
 # ART-64 benchmark runs (screenshots; attach to the PR or the project folder instead)
 benchmark-out/

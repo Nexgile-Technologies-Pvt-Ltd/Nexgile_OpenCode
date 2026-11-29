@@ -1,4 +1,101 @@
-# CI
+# Continuous integration
+
+What each GitHub Actions workflow in [`.github/workflows/`](../.github/workflows/)
+does, how to re-run a job, how to read the end-to-end report, which checks are
+required, and what only the repository owner can change. Issue FND-02 (#392)
+set this up. The accessibility and performance budgets the jobs check are in
+[`docs/quality.md`](quality.md); releases are in [`docs/release.md`](release.md).
+
+> **Status (2026-11-29).** GitHub Actions does not start any job in this
+> repository: every run ends in about 2 seconds with "The job was not started
+> because recent account payments have failed or your spending limit needs to be
+> increased". Until the owner fixes billing (see [Owner actions](#owner-actions)),
+> the numbers marked *pending* below have not been measured on GitHub, and the
+> local runs described here are the only gate.
+
+## Workflows at a glance
+
+| Workflow | File | Runs on | Jobs |
+|---|---|---|---|
+| Validate | `validate.yml` | every pull request, push to `main`, by hand | `validate` (type checks, shared and document-tool tests, i18n), `lint` (ESLint, CI guards) |
+| Tests | `test.yml` | every pull request, push to `main`, by hand | `unit` on Linux, macOS, Windows; `e2e-build` and 4 `e2e` shards per OS; `merge-reports` per OS |
+| Main health | `main-health.yml` | after Validate or Tests on `main`, by hand | `report`: opens, comments on or closes the "main is failing" issue |
+| Release | `release.yml` | a `v*` tag, by hand (dry run) | `prepare`, `build` (6 platform and architecture pairs), `publish`; see `docs/release.md` |
+| Validate Server (Integration) | `validate-server.yml` | by hand only | `--validate-server` on three OSes; needs the `CRAFT_ANTHROPIC_API_KEY` secret |
+| Cloud runner image | `cloud-runner.yml` | pull requests that change the runner's files, push to `main`, by hand | `image` for amd64 and arm64: build, smoke test, secret and vulnerability scans, SBOM, size budget; see `infra/runner/README.md` |
+
+Every workflow starts with `permissions: contents: read` (Main health has
+`issues: write` and `actions: read` instead) and every job has a
+`timeout-minutes`. Pull requests and pushes cancel the older run of the same
+branch (`cancel-in-progress: true`); Release and Main health never cancel.
+
+## Validate (`validate.yml`)
+
+- **`validate`** (Ubuntu, 20 minutes): rejects file names that are illegal on
+  Windows, installs the dependencies, then `bun run validate:ci`:
+  `typecheck:all` (every package, see [CI guards](#ci-guards)),
+  `test:shared:all`, `test:doc-tools` (Python; uv is installed) and the three
+  i18n lints.
+- **`lint`** (Ubuntu, 15 minutes): `bun run lint` (`lint:electron`,
+  `lint:app-ui`, `lint:shared`, `lint:ui` and `lint:platform`, which lints the
+  seven cloud and specs packages, four with [`eslint.platform.mjs`](../eslint.platform.mjs);
+  `apps/platform-api`, `packages/db` and `packages/platform-client` use
+  `packages/shared`'s config instead).
+  An error fails the job; the error and warning counts go to the job summary.
+  `bun run lint` stops at the first package with errors, so the counts then
+  cover the packages up to that one. The job then runs the CI guards
+  (`ci-coverage.test.ts`, `workflow-rules.test.ts`), also when lint failed.
+- Run time: *pending* (target: under 15 minutes for the whole workflow).
+
+## Tests (`test.yml`)
+
+- **`unit`** (`ubuntu-latest`, `macos-latest`, `windows-latest`, 30 minutes,
+  `fail-fast: false`): `bun run test`, which is `bun test` followed by
+  `scripts/run-isolated-tests.ts` (each `*.isolated.ts` file in its own `bun
+  test ./<file>` process). The macOS and Windows jobs have
+  `continue-on-error: true` until DSK-12 (macOS) and DSK-06 (Windows) fix the
+  OS-specific failures. When the job fails it lists the failing test files in
+  the job summary and uploads them (`unit-failures-<os>`, 14 days), using
+  `scripts/ci/failing-test-files.ts` on the saved output.
+- **`e2e-build`** (each OS, 30 minutes): builds the app once
+  (`bun run electron:build`), packs `apps/electron/dist` and
+  `packages/pi-agent-server/dist` into a tar (zips lose the executable bit of
+  `dist/resources/bin/*`) and uploads it (`e2e-build-<os>`, 1 day, about 270 MB).
+- **`e2e`** (each OS × shards 1 to 4, 45 minutes, `fail-fast: false`): unpacks
+  the build and runs `bun run test:e2e -- --shard=<n>/4` (under `xvfb-run` on
+  Linux). In CI the Playwright config writes a blob report
+  (`apps/electron/e2e/blob-report/`), uploaded as `blob-report-<os>-<n>` (1 day).
+  Linux shard 1 also runs `bun run perf:bundle`. A failed shard uploads its
+  `test-results/` (`e2e-test-results-<os>-<n>`, 14 days).
+- **`merge-reports`** (one per OS, 10 minutes, runs unless the run was
+  cancelled): downloads that OS's blobs, merges them with
+  `npx playwright@<version in package.json> merge-reports --reporter html,json`
+  and, when a test failed (or no shard produced a report), uploads the HTML
+  report as `playwright-report-<os>` (14 days).
+
+### Shards
+
+With `fullyParallel: false` Playwright hands out whole files, balanced by test
+count. On `main` at cc05c931 `--list --shard=<n>/4` gives:
+
+| Shard | Tests | Files |
+|---|---|---|
+| 1 | 182 | 54 |
+| 2 | 182 | 67 |
+| 3 | 182 | 90 |
+| 4 | 180 | 114 |
+
+Target: the slowest shard of each OS finishes in under 35 minutes (10 minutes
+under the 45-minute job timeout). Measured times:
+
+| OS | Slowest shard | Notes |
+|---|---|---|
+| Linux | *pending* | |
+| macOS | *pending* | |
+| Windows | *pending* | |
+
+If a shard goes over 35 minutes, raise the shard count in `test.yml` (the
+`shard` list and the `/4` in both run steps) and update this table.
 
 ## Tests skipped on older Bun
 
@@ -34,3 +131,160 @@ Two differences were fixed in the tests instead, so they run on every Bun:
   without one.
 
 When CI moves to a newer Bun, remove the skips that release makes pointless and the rows here with them.
+
+## CI guards
+
+Three checks keep CI covering the repository as it grows. They run in plain
+`bun test` and in the `lint` job.
+
+- **Every package is type-checked and linted**
+  (`scripts/ci/ci-coverage.ts`, `scripts/__tests__/ci-coverage.test.ts`). It
+  follows the root `typecheck:all` and `lint` scripts (`cd`, `&&`, `bun run`
+  in the root or a package, `tsc`, `eslint`) and fails when a package in
+  `apps/*` or `packages/*` is not type-checked, when a package with a `lint`
+  script is not linted, or when a `bun run` names a missing script. A package
+  with no TypeScript goes on the `NO_TYPESCRIPT` list in that file, with the
+  reason. **Adding a package:** give it a `typecheck` script (and a `lint`
+  script) and add it to `typecheck:platform` / `lint:platform` in the root
+  `package.json`; `bun scripts/ci/ci-coverage.ts` says what is missing.
+- **Workflow rules** (`scripts/ci/workflow-rules.ts`,
+  `scripts/__tests__/workflow-rules.test.ts`): top-level `permissions`, a
+  `timeout-minutes` on every job, no `pull_request_target`, no self-hosted
+  runner in a workflow triggered by `pull_request`, third-party actions pinned
+  to a full commit SHA with the version in a comment
+  (`uses: oven-sh/setup-bun@<sha> # v2.2.0`; `actions/*` and `github/*` keep
+  their major tag), and no `workflow_run` job that checks out the triggering
+  run's code. `bun scripts/ci/workflow-rules.ts` prints the problems.
+  [`.github/dependabot.yml`](../.github/dependabot.yml) updates the pins once a week.
+- **Scripts that run on Windows** (`findWindowsShellProblems` in
+  `ci-coverage.ts`): on Windows `bun run` uses Bun Shell, which has no `for`,
+  `if` or `[` and no `$(…)`. The scripts reached from `test`, `typecheck:all`,
+  `test:doc-tools`, `lint`, `electron:build` and `test:e2e` must not use them;
+  put such logic in a Bun script (as `scripts/run-isolated-tests.ts`,
+  `scripts/typecheck-pages-worker.ts` and `scripts/run-python.ts` do).
+
+## Main health (`main-health.yml`)
+
+There are no required checks on `main` today (see
+[Required checks](#required-checks)), so this workflow is the signal that a push
+broke it.
+
+- After a Validate or Tests run of a **push to `main`** ends in failure
+  (`failure`, `timed_out`, `startup_failure`), it opens one issue titled
+  **"main is failing"** with the label `ci: main-health`, listing the run, the
+  failing jobs and the commit. If that issue is already open it adds a comment
+  instead, so there is never a second one.
+- After a successful run it closes the issue, but only when the latest `main`
+  run of both Validate and Tests passed (a green Tests run does not close it
+  while Validate is red). Cancelled and skipped runs change nothing.
+- **Rule: whoever pushed the failing commit fixes or reverts it the same day.**
+- It runs one at a time (`concurrency: main-health`, never cancelled), has
+  `permissions: { issues: write, actions: read }` only and a 5-minute timeout.
+  It checks out only `scripts/ci/` of its own commit (`github.workflow_sha`),
+  installs nothing and reads the triggering run through the API; it never runs
+  the triggering run's code. The decision is the pure function `decide()` in
+  `scripts/ci/main-health.ts` (tests in `scripts/__tests__/main-health.test.ts`).
+- **Test it** without breaking `main`: Actions → Main health → Run workflow with
+  `simulate: failure` (opens the issue), again with `failure` (comments), then
+  `simulate: success` (closes it). Locally, read-only:
+  `GITHUB_TOKEN=<token> GITHUB_REPOSITORY=<owner>/<repo> MAIN_HEALTH_SIMULATE=failure MAIN_HEALTH_DRY_RUN=1 bun scripts/ci/main-health.ts`.
+
+## Caches
+
+| Cache | Path | Key | Jobs |
+|---|---|---|---|
+| Bun packages | `~/.bun/install/cache` | `bun-<os>-<hash of bun.lock>` (falls back to the newest `bun-<os>-`) | all Validate and Tests jobs except `merge-reports` |
+| Electron | `~/.cache/electron`, `~/Library/Caches/electron`, `~\AppData\Local\electron\Cache` | `electron-<os>-<hash of bun.lock>` | `e2e-build`, `e2e` |
+| Playwright browsers | `~/.cache/ms-playwright`, `~/Library/Caches/ms-playwright`, `~\AppData\Local\ms-playwright` | `playwright-<os>-<hash of bun.lock>` | `e2e` |
+
+The Bun cache of this lockfile is about 3.1 GB on disk and 1.1 GB compressed
+(Linux), so the three OSes use about 3.5 GB of the repository's 10 GB cache
+allowance; GitHub evicts the least recently used entries above that. Delete
+every cache with `gh cache delete --all` if a stale one is suspected.
+
+`bun install --frozen-lockfile` times:
+
+| Where | Cold (empty cache) | Warm (cache restored) | Saving |
+|---|---|---|---|
+| Linux container, 4 cores (2026-11-29, local) | 12.5 s | 3.9 s | 69% |
+| GitHub `ubuntu-latest` | *pending* | *pending* (target under 2 minutes, and at least 30% under cold) | |
+
+## Runner images
+
+The `-latest` labels move to new images without notice. Each `unit` and
+`e2e-build` job prints its image (`Runner image <ImageOS> <ImageVersion>`) in
+its log and job summary; record them here from the first runs. If an image
+change breaks a run, replace the label with the fixed one that names the image
+the job printed (for example `ubuntu-24.04`, `macos-15`, `windows-2025`).
+
+| Label | Image and version | Run |
+|---|---|---|
+| `ubuntu-latest` | *pending* | |
+| `macos-latest` | *pending* | |
+| `windows-latest` | *pending* | |
+| `windows-11-arm` (Release) | *pending: start one short job to confirm the plan allows it* | |
+| `ubuntu-24.04-arm` (Release) | *pending: start one short job to confirm the plan allows it* | |
+
+If either arm64 label does not start on this repository's plan, say so on DSK-04
+so the owner chooses larger or self-hosted arm64 runners.
+
+## Re-running and reading results
+
+```bash
+gh run list --workflow test.yml --limit 5          # recent runs
+gh run view <run-id> --log-failed                   # logs of the failed steps
+gh run rerun <run-id> --failed                      # re-run only the failed jobs
+gh workflow run validate.yml --ref <branch>         # start a workflow by hand
+gh workflow run main-health.yml -f simulate=failure # test main-health
+gh cache delete --all                               # drop every cache
+```
+
+**The end-to-end report.** When a test failed on an OS, the run has a
+`playwright-report-<os>` artifact: one HTML report merged from that OS's
+shards. Download and open it:
+
+```bash
+gh run download <run-id> -n playwright-report-ubuntu-latest -D report
+npx playwright show-report report
+```
+
+Each failed test shows its error, a screenshot of every app window, the main
+process log and the trace. The per-shard blobs (`blob-report-<os>-<n>`) stay
+for one day; to merge them yourself, download them into one folder and run
+`npx playwright merge-reports --reporter html <folder>`.
+
+## Required checks
+
+Required status checks on a private repository need GitHub Team or Enterprise
+Cloud for this organisation (the branch-protection and rulesets APIs answer 403
+"Upgrade to GitHub Pro or make this repository public to enable this feature").
+**Today nothing is required**; Main health is the signal instead.
+
+If the owner enables them, require these on `main` once DSK-11 has made them
+pass (pick them by the names GitHub lists in the branch rule):
+
+- `Validate / validate` and `Validate / lint`
+- `Tests / Unit tests (ubuntu-latest)`
+- `Tests / End-to-end (ubuntu-latest, shard 1/4)` to `shard 4/4`
+
+The Windows and macOS jobs become required when DSK-06 and DSK-12 are done.
+
+## Owner actions
+
+These need the organisation's billing or admin rights (Aryan or a billing
+manager):
+
+1. **Let Actions start.** Organisation settings → Billing and plans: fix the
+   failed payment or raise the Actions spending limit. Then
+   `gh workflow run validate.yml --ref main` and check that the job lists its
+   steps and runs for more than a minute.
+2. **Choose the plan for required checks:** upgrade to GitHub Team or
+   Enterprise Cloud, make the repository public, or accept no enforcement.
+   Record the choice on FND-02 (#392).
+
+**Cost.** GitHub's runner prices (read 2026-11-28, check the current ones):
+Linux 2-core $0.006 a minute, Windows $0.010, macOS $0.062, so a macOS minute
+costs about ten Linux minutes. A run of Tests uses one unit job, one build and
+four shards per OS; with the measured times above filled in, the minutes per
+run are: unit + build + 4 × shard per OS. *Pending: minutes per run from the
+first runs, so the owner can set the spending limit.*

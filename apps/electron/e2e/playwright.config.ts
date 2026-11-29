@@ -45,7 +45,9 @@ export default defineConfig({
   expect: { timeout: 30_000 },
   retries: isCI ? 1 : 0,
   forbidOnly: isCI,
+  // CI runs the suite in shards (`--shard=i/n`, .github/workflows/test.yml): each shard writes a blob
+  // report and the merge-reports job turns an OS's blobs into one HTML report (docs/ci.md).
   reporter: isCI
-    ? [['list'], ['github'], ['html', { open: 'never', outputFolder: join(here, 'playwright-report') }]]
+    ? [['list'], ['github'], ['blob', { outputDir: join(here, 'blob-report') }]]
     : [['list']],
 })

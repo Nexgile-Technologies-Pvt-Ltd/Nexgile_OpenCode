@@ -1,0 +1,14 @@
+# Keeps the commit-SHA pins of third-party actions current (FND-02, docs/ci.md).
+# Dependabot opens one pull request a week that updates the SHA and its "# vX.Y.Z" comment.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "ci"

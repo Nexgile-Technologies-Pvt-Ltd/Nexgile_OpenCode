@@ -1,0 +1,49 @@
+/**
+ * ESLint base config for the cloud and specs packages (FND-02, docs/ci.md):
+ * apps/web, apps/cloud-runner, packages/browser-host and packages/spec-model
+ * (apps/platform-api, packages/db and packages/platform-client use
+ * packages/shared's config directly).
+ *
+ * It starts from packages/shared's config (flat config, the TypeScript parser and
+ * shared's two rules). Each of those packages has an eslint.config.mjs that
+ * re-exports it; a package that needs more rules adds them there. The root
+ * `bun run lint:platform` (part of `bun run lint`) lints all seven.
+ */
+
+import tsParser from '@typescript-eslint/parser'
+import tsPlugin from '@typescript-eslint/eslint-plugin'
+import noDirectOpenImport from './packages/shared/eslint-rules/no-direct-open-import.cjs'
+import noInlineSourceAuthCheck from './packages/shared/eslint-rules/no-inline-source-auth-check.cjs'
+
+export default [
+  {
+    ignores: ['dist/**', 'node_modules/**', '*.cjs'],
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    languageOptions: {
+      parser: tsParser,
+      parserOptions: {
+        ecmaVersion: 'latest',
+        sourceType: 'module',
+        ecmaFeatures: { jsx: true },
+      },
+    },
+    plugins: {
+      '@typescript-eslint': tsPlugin,
+      'craft-shared': {
+        rules: {
+          'no-direct-open-import': noDirectOpenImport,
+          'no-inline-source-auth-check': noInlineSourceAuthCheck,
+        },
+      },
+    },
+    rules: {
+      // Use openUrl() from @nexgile/shared's utils instead of the 'open' package
+      'craft-shared/no-direct-open-import': 'error',
+      // Use isSourceUsable() instead of inline source.config.isAuthenticated checks
+      'craft-shared/no-inline-source-auth-check': 'error',
+      'no-debugger': 'error',
+    },
+  },
+]

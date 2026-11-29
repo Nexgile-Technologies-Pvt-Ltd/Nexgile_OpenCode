@@ -1,0 +1,15 @@
+# Rule job-timeout: job `slow` has no timeout-minutes.
+name: Job without timeout
+on: [push]
+permissions:
+  contents: read
+jobs:
+  fast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo fast
+  slow:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo slow

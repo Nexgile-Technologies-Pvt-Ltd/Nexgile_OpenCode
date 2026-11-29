@@ -1,0 +1,21 @@
+# Rule no-self-hosted-on-pull-request: `sign` runs on a self-hosted runner through its matrix.
+name: Self-hosted on pull requests
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo test
+  sign:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        include:
+          - runner: [self-hosted, windows, signing]
+    steps:
+      - run: echo sign

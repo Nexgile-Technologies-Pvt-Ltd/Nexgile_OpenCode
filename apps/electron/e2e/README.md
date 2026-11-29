@@ -18,7 +18,7 @@ xvfb-run -a bun run test:e2e   # Linux without a display (CI, containers, SSH)
 Playwright options pass straight through, for example
 `bun run test:e2e chat.e2e.ts` to run one file or
 `bun run test:e2e --repeat-each=3` to check for flakiness. On failure, the report includes a screenshot of each app window and the main
-process log; in CI they are uploaded as the `playwright-report-<os>` artifact.
+process log; in CI they are uploaded as the `playwright-report-<os>` artifact (one report merged from the shards, `docs/ci.md`).
 
 ## How a test runs the app
 

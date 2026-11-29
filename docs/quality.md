@@ -4,6 +4,8 @@ Nexgile Code's desktop app has accessibility targets and performance budgets
 that are checked on every pull request and push to `main`, on Linux, macOS
 and Windows (issue #92). The numbers are in
 [`apps/electron/quality/budgets.json`](../apps/electron/quality/budgets.json).
+How the CI jobs that check them run (shards, caches, reports, required checks)
+is in [`docs/ci.md`](ci.md).
 
 ## Accessibility targets
 

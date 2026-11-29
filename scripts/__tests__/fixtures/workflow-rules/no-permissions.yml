@@ -1,0 +1,9 @@
+# Rule top-level-permissions: no `permissions:` at the top.
+name: No permissions
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo hi
