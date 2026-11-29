@@ -1,0 +1,4 @@
+{
+  "$comment": "Build-time values of the staging web build (OPS-03 step 1, scripts/deploy/web-env.ts). Public: every value ends up in the bundle, so never a secret. {domain} is the staging domain (NEXGILE_STAGING_DOMAIN, OPS-02). NEXGILE_WEB_PUBLIC_RELEASE is the git SHA, set by the script. Later issues add their keys to both files: WEB-03 the account URLs, WEB-10 the object storage origin, WEB-13 the frames origin and NEXGILE_FRAMES_APP_ORIGINS, OPS-04 the status URL, OPS-09 the support address, OPS-10 the feedback URL. The Sentry DSN stays empty (crash reports off) until OPS-04 sets up the error tracker.",
+  "NEXGILE_WEB_PUBLIC_SENTRY_DSN": ""
+}

@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# The platform-api image starts and serves (OPS-03 step 2, the `images` job of cloud-ci.yml):
+#   1. a PostgreSQL 16 container (the image infra/compose.yaml pins) with a password made for this run only;
+#   2. the migrations as a one-off task of the image, from its WORKDIR apps/platform-api, as deploys run them;
+#   3. the service (development settings and a throwaway master key): healthy within 60 s by its own HEALTHCHECK,
+#      GET /healthz answers 200, and it runs as a non-root uid.
+#
+#   bash infra/api/smoke-test.sh                       tests nexgile/platform-api:dev
+#   NEXGILE_IMAGE_API=<image> bash infra/api/smoke-test.sh
+#
+# Needs Docker and openssl. Everything it starts is removed when it ends, also on failure.
+set -euo pipefail
+
+IMAGE="${NEXGILE_IMAGE_API:-nexgile/platform-api:dev}"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+PG_IMAGE="$(sed -n 's/^ *image: *\(postgres:16@sha256:[0-9a-f]\{64\}\).*/\1/p' "$ROOT/infra/compose.yaml" | head -n 1)"
+if [ -z "$PG_IMAGE" ]; then
+  echo "error: infra/compose.yaml names no postgres:16@sha256:<digest> image" >&2
+  exit 1
+fi
+
+RUN="nexgile-api-smoke-$$"
+NET="$RUN"
+PG="$RUN-pg"
+API="$RUN-api"
+cleanup() {
+  docker rm -f "$API" "$PG" >/dev/null 2>&1 || true
+  docker network rm "$NET" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+fail() {
+  echo "error: $1" >&2
+  if docker container inspect "$API" >/dev/null 2>&1; then
+    echo "--- last 40 lines of the service's log" >&2
+    docker logs --tail 40 "$API" 2>&1 | cut -c1-400 >&2 || true
+  fi
+  exit 1
+}
+
+PASSWORD="$(openssl rand -hex 16)"
+URL="postgres://nexgile:${PASSWORD}@${PG}:5432/nexgile"
+
+echo "== image $IMAGE"
+docker image inspect "$IMAGE" >/dev/null 2>&1 || fail "$IMAGE is not in the local image store (build it: docker build -f infra/Dockerfile.api -t $IMAGE .)"
+
+echo "== PostgreSQL ($PG_IMAGE)"
+docker network create "$NET" >/dev/null
+docker run -d --name "$PG" --network "$NET" -e POSTGRES_USER=nexgile -e POSTGRES_PASSWORD="$PASSWORD" -e POSTGRES_DB=nexgile "$PG_IMAGE" >/dev/null
+for _ in $(seq 1 60); do
+  if docker exec "$PG" pg_isready -U nexgile -d nexgile >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+docker exec "$PG" pg_isready -U nexgile -d nexgile >/dev/null 2>&1 || fail "PostgreSQL did not become ready in 60 s"
+
+echo "== migrations: a one-off task from the image's WORKDIR (bun ../../packages/db/src/migrate.ts up)"
+docker run --rm --network "$NET" -e DATABASE_URL="$URL" -e NEXGILE_ENV=test "$IMAGE" bun ../../packages/db/src/migrate.ts up --text \
+  || fail "the migration task failed"
+
+echo "== the service"
+docker run -d --name "$API" --network "$NET" -e DATABASE_URL="$URL" -e NEXGILE_ENV=development \
+  -e PLATFORM_MASTER_KEY="$(openssl rand -base64 32)" "$IMAGE" >/dev/null
+status=""
+for second in $(seq 1 60); do
+  status="$(docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' "$API")"
+  case "$status" in
+    "running healthy") echo "healthy after ${second} s"; break ;;
+    exited*|dead*) fail "the service stopped ($status)" ;;
+  esac
+  sleep 1
+done
+[ "$status" = "running healthy" ] || fail "the service was not healthy within 60 s ($status)"
+
+uid="$(docker exec "$API" id -u)"
+[ "$uid" != "0" ] || fail "the service runs as root"
+echo "runs as uid $uid"
+
+body="$(docker exec "$API" bun -e "const r = await fetch('http://127.0.0.1:' + (process.env.PLATFORM_PORT || '8080') + '/healthz'); console.log(r.status, await r.text())")"
+case "$body" in
+  "200 "*) echo "GET /healthz: $body" ;;
+  *) fail "GET /healthz answered: $body" ;;
+esac
+
+# The release the image was built from is the version the service reports (NEXGILE_VERSION from GIT_SHA).
+revision="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE")"
+case "$body" in
+  *"\"version\":\"$revision\""*) echo "reports version $revision (the image's revision label)" ;;
+  *) fail "/healthz does not report the image's revision $revision as its version" ;;
+esac
+
+echo "platform-api image smoke test passed"

@@ -28,7 +28,7 @@ afterEach(() => {
 })
 
 function file(id: number, name = `m${id}`, sql = `select ${id};`): MigrationFile {
-  return { id, name, file: `${pad(id)}_${name}.sql`, sql, sha256: sha256(sql) }
+  return { id, name, file: `${pad(id)}_${name}.sql`, sql, sha256: sha256(sql), noTransaction: false }
 }
 
 describe('readMigrationFiles', () => {

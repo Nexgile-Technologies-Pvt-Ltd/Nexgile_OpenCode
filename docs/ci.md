@@ -19,10 +19,11 @@ set this up. The accessibility and performance budgets the jobs check are in
 |---|---|---|---|
 | Validate | `validate.yml` | every pull request, push to `main`, by hand | `validate` (type checks, shared and document-tool tests, i18n), `lint` (ESLint, CI guards) |
 | Tests | `test.yml` | every pull request, push to `main`, by hand | `unit` on Linux, macOS, Windows; `e2e-build` and 4 `e2e` shards per OS; `merge-reports` per OS |
-| Main health | `main-health.yml` | after Validate or Tests on `main`, after a scheduled Linux packages run, by hand | `report`: opens, comments on or closes the "main is failing" issue |
+| Main health | `main-health.yml` | after Validate, Tests or Cloud CI on `main`, after a scheduled Linux packages run, by hand | `report`: opens, comments on or closes the "main is failing" issue |
 | Release | `release.yml` | a `v*` tag, by hand (dry run) | `prepare`, `build` (6 platform and architecture pairs), `linux-packages` (calls `linux-packages.yml`), `publish`; see `docs/release.md` |
 | Linux packages | `linux-packages.yml` | Mondays 03:23 UTC, by hand, from Release | `build`, `install` (19 distribution, format and architecture cells), `appimage`, `signatures`, `unit-arm64`; see `docs/release.md` "Linux packages" |
 | Validate Server (Integration) | `validate-server.yml` | by hand only | `--validate-server` on three OSes; needs the `CRAFT_ANTHROPIC_API_KEY` secret |
+| Cloud CI | `cloud-ci.yml` | pull requests that change the cloud services, the web app, a package they load or `infra/`, every push to `main`, by hand | `unit`, `stack` (local stack and `test:platform`), `web-e2e` (WEB-11), `images` (rules, smoke test, SBOM, Trivy), `migrations` (empty and base schema, `migrate:check`), `web` (staging build); see [`docs/cloud/deploy.md`](cloud/deploy.md) |
 | Cloud runner image | `cloud-runner.yml` | pull requests that change the runner's files, push to `main`, by hand (input `jobs`: `all`, or `security` alone) | `security`: the runner security profile on Ubuntu 24.04 with AppArmor (`infra/runner/security/README.md`); `image` for amd64 and arm64: build, smoke test, secret and vulnerability scans, SBOM, size budget; see `infra/runner/README.md` |
 | Security | `security.yml` | every pull request, nightly 02:23 UTC, by hand | `sast`, `custom-rules`, `dependencies`, `secrets`, `workflows`, `iac`; `report` (nightly and manual runs on `main`) keeps the "Security scan findings" issue; see [Security scans](#security-scans-securityyml) |
 
@@ -30,7 +31,7 @@ Every workflow starts with `permissions: contents: read` (Main health has
 `issues: write` and `actions: read` instead; in Security only `sast` adds
 `security-events: write` and `report` adds `issues: write`) and every job has a
 `timeout-minutes`. Pull requests and pushes cancel the older run of the same
-branch (`cancel-in-progress: true`); Release and Main health never cancel.
+branch (`cancel-in-progress: true`); Cloud CI cancels only on pull requests, and Release and Main health never cancel.
 
 ## Validate (`validate.yml`)
 

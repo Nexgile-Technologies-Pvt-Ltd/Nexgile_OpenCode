@@ -350,3 +350,68 @@ create policy org_isolation on plt02_notes using (org_id = nullif(current_settin
     expect(run.stdout).toContain(`failed ${NEXT}_broken.sql`)
   })
 })
+
+describe('OPS-03: no-transaction files and the expand-and-contract rules', () => {
+  const AFTER = String(fileCount + 2).padStart(4, '0')
+  const items = `create table ops03_items (id int primary key, code text);\ninsert into ops03_items values (1, 'a'), (2, 'a');\n`
+  const globals = `${readFileSync(join(import.meta.dir, '../migrations/GLOBAL_TABLES.md'), 'utf8')}| \`ops03_items\` | test |\n`
+  const concurrent = '-- migrate: no-transaction\ndrop index concurrently if exists ops03_items_code_key;\ncreate unique index concurrently ops03_items_code_key on ops03_items (code);\n'
+
+  test('a no-transaction file builds its index outside a transaction; after a failure it runs again from the top', async () => {
+    const e = await emptyDatabase()
+    cleanups.push(e.drop)
+    const m = migrationsWith({ [`${NEXT}_items.sql`]: items, [`${AFTER}_items_code.sql`]: concurrent }, { globalTables: globals })
+    cleanups.push(m.cleanup)
+
+    // Duplicate codes: the unique build fails part-way and leaves an invalid index behind, and no row.
+    const failed = await migrateCli(['up', '--dir', m.dir], e.url)
+    expect(failed.code).toBe(1)
+    expect(failed.stdout).toContain(`applied ${NEXT}_items.sql`)
+    expect(failed.stdout).toContain(`failed ${AFTER}_items_code.sql: `)
+    expect(failed.stdout).toContain('(outside a transaction: the statements before it stay applied, and the next run starts this file again from the top)')
+    expect((await e.admin`select indisvalid from pg_index where indexrelid = to_regclass('ops03_items_code_key')`) as unknown).toEqual([{ indisvalid: false }])
+    expect((await e.admin`select count(*)::int as n from schema_migrations where name = 'items_code'`) as unknown).toEqual([{ n: 0 }])
+
+    await e.admin`delete from ops03_items where id = 2`
+    const fixed = await migrateCli(['up', '--dir', m.dir], e.url)
+    expect(fixed.code).toBe(0)
+    expect(fixed.stdout).toMatch(new RegExp(`^applied ${AFTER}_items_code\\.sql in \\d+ ms \\(outside a transaction\\)$`, 'm'))
+    expect((await e.admin`select indisvalid, indisunique from pg_index where indexrelid = to_regclass('ops03_items_code_key')`) as unknown).toEqual([{ indisvalid: true, indisunique: true }])
+    const again = await migrateCli(['up', '--dir', m.dir], e.url)
+    expect(again.stdout).toContain('nothing to apply')
+  })
+
+  test('verify applies a no-transaction file in its scratch database and passes', async () => {
+    const m = migrationsWith({ [`${NEXT}_items.sql`]: items.replace("(2, 'a')", "(2, 'b')"), [`${AFTER}_items_code.sql`]: concurrent }, { globalTables: globals })
+    cleanups.push(m.cleanup)
+    const run = await migrateCli(['verify', '--dir', m.dir], ADMIN_URL)
+    expect(run.stdout).toContain(`expand-and-contract rules: 2 new migrations checked (${NEXT}_items.sql, ${AFTER}_items_code.sql)`)
+    expect(run.stdout).toContain(`verify passed (${fileCount + 2} migrations)`)
+    expect(run.code).toBe(0)
+  })
+
+  test('a DROP COLUMN on a table the base commit has fails verify, and passes with a contract line whose release is in production', async () => {
+    const base = migrationsWith({ [`${NEXT}_items.sql`]: items }, { globalTables: globals })
+    cleanups.push(base.cleanup)
+    const drop = 'alter table ops03_items drop column code;\n'
+    const m = migrationsWith({ [`${NEXT}_items.sql`]: items, [`${AFTER}_drop_code.sql`]: drop }, { globalTables: globals })
+    cleanups.push(m.cleanup)
+    const blocked = await migrateCli(['verify', '--dir', m.dir, '--base-dir', base.dir], ADMIN_URL)
+    expect(blocked.code).toBe(1)
+    expect(blocked.stdout).toContain(`expand-and-contract rules: 1 new migration checked (${AFTER}_drop_code.sql)`)
+    expect(blocked.stdout).toContain(`problem: ${AFTER}_drop_code.sql:1: DROP COLUMN on ops03_items.code breaks the release that is still serving`)
+    expect(blocked.stdout).toContain('verify failed: 1 problem')
+
+    const sha = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678'
+    writeFileSync(join(m.dir, `${AFTER}_drop_code.sql`), `-- contract: ${sha.slice(0, 10)}\n${drop}`)
+    writeFileSync(join(m.dir, 'production.json'), JSON.stringify({ environment: 'production', releases: [] }))
+    const waiting = await migrateCli(['verify', '--dir', m.dir, '--base-dir', base.dir, '--production-releases', join(m.dir, 'production.json')], ADMIN_URL)
+    expect(waiting.code).toBe(1)
+    expect(waiting.stdout).toContain(`problem: ${AFTER}_drop_code.sql: contract release ${sha.slice(0, 10)} has no successful production deployment (0 known)`)
+
+    writeFileSync(join(m.dir, 'production.json'), JSON.stringify({ environment: 'production', releases: [sha] }))
+    const allowed = await migrateCli(['verify', '--dir', m.dir, '--base-dir', base.dir, '--production-releases', join(m.dir, 'production.json')], ADMIN_URL)
+    expect(allowed.stdout).toContain(`verify passed (${fileCount + 2} migrations)`)
+    expect(allowed.code).toBe(0)
+  })
+})

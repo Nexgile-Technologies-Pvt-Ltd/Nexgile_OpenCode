@@ -1,0 +1,225 @@
+/**
+ * OPS-03 step 2: the release rules of every image in infra/images.json (infra/image-rules.ts).
+ *
+ * The Dockerfile rules always run. The built-image rules need Docker and the images, so they run only with
+ * NEXGILE_IMAGE_TESTS=1 (the `images` job of cloud-ci.yml sets it) and are skipped with the reason printed
+ * otherwise. They test the images named by each entry's variable (NEXGILE_IMAGE_API, NEXGILE_IMAGE_RUNNER; defaults
+ * nexgile/platform-api:dev and nexgile/cloud-runner:dev); NEXGILE_IMAGE_ONLY=<name> limits them to one image (one
+ * image per CI job), and NEXGILE_IMAGE_REVISION is the commit the labels must name.
+ *
+ *   docker build -f infra/Dockerfile.api --build-arg GIT_SHA=$(git rev-parse HEAD) -t nexgile/platform-api:dev .
+ *   NEXGILE_IMAGE_TESTS=1 NEXGILE_IMAGE_ONLY=platform-api bun test ./infra/tests/image-rules.test.ts
+ */
+import { describe, expect, test } from 'bun:test'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { workspaceManifests } from '../dockerfile-rules.ts'
+import { checkBudget, dockerfileProblems, entryFolders, inspectProblems, labelPairs, platformOf, readImageList, ROOT, sourceCopyProblems, SOURCE_URL, workspaceFoldersLoadedBy, type InspectedImage } from '../image-rules.ts'
+import { sumLayerSizes } from '../runner/check-image-size.ts'
+
+const images = readImageList()
+const manifests = workspaceManifests(ROOT)
+const SHA = '0123456789abcdef0123456789abcdef01234567'
+const DIGEST = `@sha256:${'c'.repeat(64)}`
+
+describe('infra/images.json', () => {
+  test('lists the API and runner images, each with a Dockerfile, a variable and a budget', () => {
+    expect(images.map((i) => [i.name, i.dockerfile, i.imageEnv, i.defaultImage])).toEqual([
+      ['platform-api', 'infra/Dockerfile.api', 'NEXGILE_IMAGE_API', 'nexgile/platform-api:dev'],
+      ['cloud-runner', 'infra/Dockerfile.runner', 'NEXGILE_IMAGE_RUNNER', 'nexgile/cloud-runner:dev'],
+    ])
+  })
+
+  test('refuses a bad list', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nexgile-images-'))
+    try {
+      const write = (images: unknown) => {
+        writeFileSync(join(dir, 'images.json'), JSON.stringify({ images }))
+        return () => readImageList(join(dir, 'images.json'))
+      }
+      const ok = { name: 'x', dockerfile: 'infra/Dockerfile.api', imageEnv: 'NEXGILE_IMAGE_X', defaultImage: 'x:dev', maxBytes: 1 }
+      expect(write([])).toThrow('non-empty "images" array')
+      expect(write([ok, ok])).toThrow('listed twice')
+      expect(write([{ ...ok, dockerfile: 'infra/Dockerfile.nope' }])).toThrow('does not exist')
+      expect(write([{ ...ok, imageEnv: 'IMAGE_X' }])).toThrow('NEXGILE_IMAGE_<NAME>')
+      expect(write([{ ...ok, sizeRecord: 'infra/runner/image-size.json' }])).toThrow('exactly one of')
+      expect(write([{ ...ok, maxBytes: undefined }])).toThrow('exactly one of')
+      expect(write([{ ...ok, maxBytes: -5 }])).toThrow('positive whole number')
+      expect(write([{ ...ok, name: 'Platform API' }])).toThrow('lower case')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('the Dockerfile of each image', () => {
+  for (const image of images) {
+    test(`${image.dockerfile}: manifests, digests, non-root numeric USER, HEALTHCHECK, OCI labels`, () => {
+      expect(dockerfileProblems(readFileSync(join(ROOT, image.dockerfile), 'utf8'), manifests)).toEqual([])
+    })
+  }
+
+  test('the API image copies the sources of every workspace package platform-api loads', () => {
+    const api = readFileSync(join(ROOT, 'infra/Dockerfile.api'), 'utf8')
+    expect(sourceCopyProblems(api, 'apps/platform-api')).toEqual([])
+    // What broke on main: platform-api imports @nexgile/server-core, whose sources were not in the image.
+    const before = api.replace('COPY packages/server-core/src packages/server-core/src\n', '')
+    expect(sourceCopyProblems(before, 'apps/platform-api')).toEqual(['apps/platform-api loads packages/server-core, but the final stage does not copy packages/server-core/src'])
+    expect(workspaceFoldersLoadedBy('apps/platform-api')).toContain('packages/server-core')
+    expect(entryFolders('packages/agent-resources')).toEqual(['resources', 'src'])
+    // A COPY in an earlier stage does not reach the final image.
+    expect(sourceCopyProblems(`FROM x AS a\nCOPY packages/db/src packages/db/src\nFROM y\n`, 'packages/db')).toContain('packages/db loads packages/db, but the final stage does not copy packages/db/src')
+  })
+
+  test('both images use the same Bun base image digest (one Dependabot update moves both)', () => {
+    const bun = (file: string) => [...readFileSync(join(ROOT, file), 'utf8').matchAll(/oven\/bun:[\w.-]+@sha256:[0-9a-f]{64}/g)].map((m) => m[0])
+    const all = new Set([...bun('infra/Dockerfile.api'), ...bun('infra/Dockerfile.runner')])
+    expect(all.size).toBe(1)
+  })
+})
+
+describe('the Dockerfile rules on fixtures', () => {
+  const good = (body: string) =>
+    `FROM debian:13${DIGEST}\nUSER 1000:1000\n${body}\nARG GIT_SHA=unknown\nLABEL org.opencontainers.image.source="${SOURCE_URL}" \\\n  org.opencontainers.image.revision="\${GIT_SHA}" \\\n  org.opencontainers.image.licenses="Apache-2.0"\n`
+  const rules = (text: string) => dockerfileProblems(text, []).filter((p) => !p.includes('deps stage') && p !== 'no stage named deps')
+
+  test('a complete final stage passes', () => {
+    expect(rules(good('HEALTHCHECK CMD ["true"]'))).toEqual([])
+  })
+
+  test('no HEALTHCHECK, or HEALTHCHECK NONE, fails', () => {
+    expect(rules(good(''))).toEqual(['the final stage has no HEALTHCHECK'])
+    expect(rules(good('HEALTHCHECK NONE'))).toEqual(['line 3: HEALTHCHECK NONE turns the health check off'])
+  })
+
+  test('a HEALTHCHECK or labels only in an earlier stage do not count', () => {
+    const text = `FROM debian:13${DIGEST} AS build\nHEALTHCHECK CMD ["true"]\nLABEL org.opencontainers.image.licenses="MIT"\nFROM debian:13${DIGEST}\nUSER 1000\n`
+    expect(rules(text)).toEqual([
+      'the final stage has no HEALTHCHECK',
+      'the final stage has no org.opencontainers.image.source label',
+      'the final stage has no org.opencontainers.image.revision label',
+      'the final stage has no org.opencontainers.image.licenses label',
+    ])
+  })
+
+  test('a fixed revision, a revision from an undeclared ARG, and a wrong source fail', () => {
+    expect(rules(good('HEALTHCHECK CMD ["true"]').replace('"${GIT_SHA}"', '"main"'))).toEqual([
+      'org.opencontainers.image.revision is "main", not "${GIT_SHA}" (the build argument CI sets to the commit)',
+    ])
+    expect(rules(good('HEALTHCHECK CMD ["true"]').replace('ARG GIT_SHA=unknown\n', ''))).toEqual([
+      'the final stage uses ${GIT_SHA} but has no ARG GIT_SHA after its FROM, so the label would be empty',
+    ])
+    expect(rules(good('HEALTHCHECK CMD ["true"]').replace(SOURCE_URL, 'https://github.com/someone/fork'))).toEqual([
+      `org.opencontainers.image.source is https://github.com/someone/fork, not ${SOURCE_URL}`,
+    ])
+  })
+
+  test('the shared rules apply to the API image too: the bug that broke its build on main', () => {
+    const api = readFileSync(join(ROOT, 'infra/Dockerfile.api'), 'utf8')
+    const before = api.replace('COPY packages/agent-resources/package.json packages/agent-resources/\n', '')
+    expect(dockerfileProblems(before, manifests)).toEqual(['packages/agent-resources/package.json exists but the deps stage does not copy it'])
+    const unpinned = api.replaceAll(/(oven\/bun:1\.3\.10-slim)@sha256:[0-9a-f]{64}/g, '$1')
+    expect(dockerfileProblems(unpinned, manifests).filter((p) => p.includes('not pinned by digest'))).toHaveLength(2)
+    expect(dockerfileProblems(api.replace('USER 1000:1000', 'USER bun'), manifests)[0]).toContain('USER bun is not a numeric uid')
+    expect(dockerfileProblems(api.replace('USER 1000:1000', 'USER 0'), manifests)[0]).toContain('USER 0 is root')
+  })
+
+  test('labelPairs reads quoted and bare values', () => {
+    expect([...labelPairs('a="x y" b=z c="q\\"r"')]).toEqual([
+      ['a', 'x y'],
+      ['b', 'z'],
+      ['c', 'q\\"r'],
+    ])
+  })
+})
+
+describe('the built-image rules on fixtures', () => {
+  const image = (config: NonNullable<InspectedImage['Config']>): InspectedImage => ({ Os: 'linux', Architecture: 'amd64', Config: config })
+  const labels = { 'org.opencontainers.image.source': SOURCE_URL, 'org.opencontainers.image.revision': SHA, 'org.opencontainers.image.licenses': 'Apache-2.0' }
+  const health = { Test: ['CMD', 'true'] }
+
+  test('a good image passes, and the expected revision is compared', () => {
+    expect(inspectProblems(image({ User: '1000:1000', Healthcheck: health, Labels: labels }), { expectedRevision: SHA })).toEqual([])
+    expect(inspectProblems(image({ User: '1000', Healthcheck: health, Labels: labels }), { expectedRevision: 'f'.repeat(40) })).toEqual([
+      `label org.opencontainers.image.revision is ${SHA}, but this build is of ${'f'.repeat(40)}`,
+    ])
+  })
+
+  test('root in each spelling fails; a user name is resolved to its uid', () => {
+    for (const user of ['', 'root', '0', '0:0', 'root:root']) {
+      expect(inspectProblems(image({ User: user, Healthcheck: health, Labels: labels }))[0]).toStartWith('runs as root')
+    }
+    expect(inspectProblems(image({ User: 'bun', Healthcheck: health, Labels: labels }), { uidOf: () => 1000 })).toEqual([])
+    expect(inspectProblems(image({ User: 'admin', Healthcheck: health, Labels: labels }), { uidOf: () => 0 })).toEqual(['runs as "admin", which is uid 0 (root)'])
+    expect(inspectProblems(image({ User: 'ghost', Healthcheck: health, Labels: labels }), { uidOf: () => undefined })).toEqual(['runs as "ghost", whose uid could not be read'])
+  })
+
+  test('no health check, HEALTHCHECK NONE, missing labels and a placeholder revision fail', () => {
+    expect(inspectProblems(image({ User: '1000', Healthcheck: null, Labels: labels }))).toEqual(['has no HEALTHCHECK'])
+    expect(inspectProblems(image({ User: '1000', Healthcheck: { Test: ['NONE'] }, Labels: labels }))).toEqual(['has no HEALTHCHECK'])
+    expect(inspectProblems(image({ User: '1000', Healthcheck: health, Labels: null }))).toEqual([
+      `label org.opencontainers.image.source is null, not ${SOURCE_URL}`,
+      'label org.opencontainers.image.revision is "", not a full git sha (build with --build-arg GIT_SHA=$(git rev-parse HEAD))',
+      'label org.opencontainers.image.licenses is missing',
+    ])
+    expect(inspectProblems(image({ User: '1000', Healthcheck: health, Labels: { ...labels, 'org.opencontainers.image.revision': 'unknown' } }))[0]).toContain('is "unknown", not a full git sha')
+  })
+
+  test('budgets: maxBytes, and the runner record with its growth budget', () => {
+    const api = images.find((i) => i.name === 'platform-api')!
+    expect(checkBudget(api, 'linux/amd64', api.maxBytes!).ok).toBe(true)
+    const over = checkBudget(api, 'linux/amd64', api.maxBytes! + 1)
+    expect(over.ok).toBe(false)
+    expect(over.message).toContain('1 bytes over')
+    const runner = images.find((i) => i.name === 'cloud-runner')!
+    const record = JSON.parse(readFileSync(join(ROOT, runner.sizeRecord!), 'utf8')) as { budgetPercent: number; platforms: Record<string, { bytes: number }> }
+    const recorded = record.platforms['linux/amd64']!.bytes
+    expect(checkBudget(runner, 'linux/amd64', recorded).ok).toBe(true)
+    expect(checkBudget(runner, 'linux/amd64', Math.floor(recorded * (1 + record.budgetPercent / 100)) + 1).ok).toBe(false)
+    expect(checkBudget(runner, 'linux/riscv64', 1).ok).toBe(false)
+    expect(platformOf({ Os: 'linux', Architecture: 'arm64', Variant: 'v8' })).toBe('linux/arm64/v8')
+  })
+})
+
+const ENABLED = process.env.NEXGILE_IMAGE_TESTS === '1'
+const ONLY = process.env.NEXGILE_IMAGE_ONLY
+const selected = images.filter((i) => !ONLY || i.name === ONLY)
+if (!ENABLED) {
+  console.log('[image-rules] built-image tests skipped: set NEXGILE_IMAGE_TESTS=1 with Docker and the built images (docs/cloud/deploy.md, "Image release rules")')
+}
+
+function docker(args: string[]): { code: number; stdout: string; stderr: string } {
+  const r = spawnSync('docker', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  if (r.error) throw new Error(`docker could not run (${r.error.message}); NEXGILE_IMAGE_TESTS=1 needs Docker`)
+  return { code: r.status ?? 1, stdout: r.stdout, stderr: r.stderr }
+}
+
+describe.skipIf(!ENABLED)('the built images (NEXGILE_IMAGE_TESTS=1)', () => {
+  test('NEXGILE_IMAGE_ONLY names an image of the list', () => {
+    expect(selected.length).toBeGreaterThan(0)
+  })
+
+  for (const entry of selected) {
+    const ref = process.env[entry.imageEnv] || entry.defaultImage
+    test(`${entry.name} (${ref}): not root, HEALTHCHECK, OCI labels, within its budget`, () => {
+      const inspected = docker(['image', 'inspect', ref])
+      if (inspected.code !== 0) throw new Error(`${ref} is not in the local image store; build it first: docker build -f ${entry.dockerfile} --build-arg GIT_SHA=$(git rev-parse HEAD) -t ${ref} .`)
+      const [config] = JSON.parse(inspected.stdout) as InspectedImage[]
+      const problems = inspectProblems(config!, {
+        ...(process.env.NEXGILE_IMAGE_REVISION ? { expectedRevision: process.env.NEXGILE_IMAGE_REVISION } : {}),
+        uidOf: (user) => {
+          const r = docker(['run', '--rm', '--network', 'none', '--entrypoint', 'id', '--user', user, ref, '-u'])
+          return r.code === 0 && /^\d+$/.test(r.stdout.trim()) ? Number(r.stdout.trim()) : undefined
+        },
+      })
+      const history = docker(['history', '--human=false', '--format', '{{.Size}}', ref])
+      if (history.code !== 0) throw new Error(`docker history ${ref} failed: ${history.stderr.trim()}`)
+      const budget = checkBudget(entry, platformOf(config!), sumLayerSizes(history.stdout))
+      console.log(`[image-rules] ${budget.message}`)
+      if (!budget.ok) problems.push(budget.message)
+      expect(problems).toEqual([])
+    }, 120_000)
+  }
+})

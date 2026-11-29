@@ -55,12 +55,14 @@ bun apps/platform-api/scripts/dev-oidc.ts   # PLATFORM_OIDC_ISSUER=http://127.0.
 docker build -f infra/Dockerfile.api -t nexgile/platform-api:dev .
 docker run --rm -p 8080:8080 -e DATABASE_URL=postgres://nexgile:nexgile-dev@host.docker.internal:5442/nexgile nexgile/platform-api:dev
 # the migration task uses the same image (in staging and production with DATABASE_URL set to DATABASE_MIGRATOR_URL):
-docker run --rm -e DATABASE_URL=… -w /app/packages/db nexgile/platform-api:dev bun src/migrate.ts up
+docker run --rm -e DATABASE_URL=… nexgile/platform-api:dev bun ../../packages/db/src/migrate.ts up
 ```
 
-The image is `oven/bun:1.3.10-slim` with only the production dependencies of platform-api, runs as the base image's
-`bun` user (uid 1000), listens on `0.0.0.0:8080` (public) and `127.0.0.1:8081` (internal), and has a `HEALTHCHECK`
-on `/healthz`. Behind a TLS-inspecting proxy, pass the proxy as build arguments and its CA as a build secret, which
+The image is `oven/bun:1.3.10-slim` (pinned by digest) with only the production dependencies of platform-api and the
+sources of every workspace package it loads, runs as the base image's `bun` user by number (`USER 1000:1000`),
+listens on `0.0.0.0:8080` (public) and `127.0.0.1:8081` (internal), has a `HEALTHCHECK` on `/healthz`, and carries
+the OCI labels; `--build-arg GIT_SHA=$(git rev-parse HEAD)` sets the revision label and `NEXGILE_VERSION`. Its release
+rules and smoke test (`bash infra/api/smoke-test.sh`) are in [deploy.md](deploy.md#image-release-rules). Behind a TLS-inspecting proxy, pass the proxy as build arguments and its CA as a build secret, which
 never lands in a layer: `--build-arg HTTPS_PROXY=… --secret id=extra_ca,src=<ca.pem>`.
 
 ## Configuration

@@ -201,14 +201,22 @@ packages/db/src/migrate.ts up`) applies the pending ones in order:
   event `migration_applied` (`migration`, `duration_ms`), `migrations_up_to_date`, `migration_failed`,
   `migration_changed`, `migration_unknown`, `database_created` or `migrate_error`; `--text` forces the plain lines. The
   connection string never appears in either.
-- `bun packages/db/src/migrate.ts status` lists applied and pending files. `verify` is the lint above.
+- A file whose first line is `-- migrate: no-transaction` (only for `CREATE INDEX CONCURRENTLY` and its kin, OPS-03)
+  runs one statement at a time outside a transaction, and is recorded once every statement succeeded; after a failure
+  the next run starts it again from the top. See [deploy.md](deploy.md#migration-rules) for what it may hold.
+- `bun packages/db/src/migrate.ts status` lists applied and pending files. `verify` is the lint above, plus the
+  expand-and-contract rules of [deploy.md](deploy.md#migration-rules) on new files (`--base-dir`,
+  `--production-releases`).
 - Exit codes: 0 done; 1 a file failed, a lock timeout, lint problems or no database; 2 the files themselves are wrong.
 
 Policy:
 
 - **Forward only, no down migrations.** Disaster recovery is a restore from backup (OPS-06).
 - **Expand, then contract.** Every migration must work with the previous application version still running. Add a
-  column and backfill it in one release, and drop the old one in a later release. A rolled-back image keeps working on
+  column and backfill it in one release, and drop the old one in a later release. `migrate:check` enforces it
+  (OPS-03): a drop, rename, type change or `SET NOT NULL` on an existing table or column needs a
+  `-- contract: <git sha>` line whose release is in production, and an index on an existing table is built
+  `CONCURRENTLY` ([deploy.md](deploy.md#migration-rules)). A rolled-back image keeps working on
   the newer schema: platform-api accepts a database with applied migrations it does not know (`migrations_newer` in
   the log) and refuses only one that misses a migration of its own release (`migrations_missing`, "run bun run
   db:migrate").
