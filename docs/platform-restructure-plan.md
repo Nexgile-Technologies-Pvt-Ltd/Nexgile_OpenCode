@@ -411,7 +411,7 @@ Sizes are rough and relative (S, M, L, XL), not estimates in days.
 
 | Risk | Why it matters | Mitigation |
 |------|----------------|------------|
-| Upstream merges break | Splitting files across packages defeats git's rename detection; merges every ~9 days | Phase 2 moves whole folders only, in one PR after an upstream merge, with re-export shims; keep a rename map in `docs/` |
+| Upstream merges break | Splitting files across packages defeats git's rename detection; merges every ~9 days | Phase 2 moves whole folders only, in one PR after an upstream merge, with re-export shims; keep a rename map in `docs/` (now [`docs/upstream-merges.md`](upstream-merges.md): the merge procedure, the rename map and `bun run upstream:check`) |
 | Conflicts with in-flight work | 175 commits in a week, several authors and many Claude threads pushing to `main` | Announce a short freeze for the Phase 2 move; do it as a pure `git mv` PR; rebase open branches right after |
 | Multi-tenant code execution | Agents run arbitrary commands and MCP servers | One container or microVM per workspace; no shared host processes; egress policy; secrets injected per workspace and never written to the image |
 | Prompt injection from repositories | `.nexgile/` content "can come from anyone who wrote to the repository" (`nexgile-project/paths.ts:21-24`) | Keep the folder-trust gate; add an explicit trust step when a repository is connected |

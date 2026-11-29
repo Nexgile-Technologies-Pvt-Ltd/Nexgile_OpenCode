@@ -1,0 +1,188 @@
+# Merging upstream Craft Agents releases
+
+Nexgile Code is based on [Craft Agents](https://github.com/craft-ai-agents/craft-agents-oss) and merges its releases about every nine days (decision D1 in [`platform-restructure-plan.md`](platform-restructure-plan.md), section 9). This repository has moved folders that upstream still has at their old paths, and removed some that upstream still ships. A merge done with Git's default settings puts a file that upstream added in a moved folder at the old path, where the desktop build silently ignores it. This guide is how to merge an upstream release safely into the current layout.
+
+> **Every folder move adds its row to the [rename map](#rename-map) in the same commit** (FND-04, FND-05 and any later move). Every path removed on purpose while upstream still has it goes into [Removed here, still upstream](#removed-here-still-upstream). `bun run upstream:check` reads both tables from this file.
+
+## Quick reference
+
+```bash
+# once per clone
+git remote add upstream https://github.com/craft-ai-agents/craft-agents-oss.git
+# every merge: fetch upstream tags under upstream-tags/ (never with --tags)
+git fetch --no-tags upstream '+refs/tags/*:refs/tags/upstream-tags/*'
+bun run upstream:check upstream-tags/v0.16.2          # dry run, changes nothing
+git switch -c upstream/v0.16.2
+git -c merge.directoryRenames=true -c merge.renames=true -c merge.renameLimit=0 -c diff.renameLimit=0 \
+    -c merge.conflictStyle=zdiff3 merge --no-ff upstream-tags/v0.16.2
+```
+
+## Git settings
+
+Pass these with `-c` on every upstream merge command (the check script sets them itself). Do not put them in the repository's committed config: they belong to this procedure, and other merges in this repository do not need them.
+
+| Setting | Why |
+|---|---|
+| `merge.directoryRenames=true` | A file upstream adds to a folder this repository moved lands at the new path. Git's default (`conflict`) also moves it, but reports a `CONFLICT (file location)` for each one (51 extra conflicts for v0.16.2). |
+| `merge.renames=true` | Git's default, set explicitly so that a global setting cannot turn rename detection off. |
+| `merge.renameLimit=0` and `diff.renameLimit=0` | No limit on rename detection. The folder reorganisation `cc05c931` renamed 1,136 files; `git diff -M 23ba701e cc05c931` skips exhaustive rename detection unless the limit is at least 3,161. |
+| `merge.conflictStyle=zdiff3` | Conflict markers show the merge base too, which makes "who changed what" readable. |
+
+`git merge-tree --write-tree`, which the check script uses, needs Git 2.38 or newer; `--base` needs `git merge-tree --merge-base` (Git 2.40 or newer).
+
+## Rename map
+
+Folders this repository moved that upstream still has at their old paths. One row per prefix; a prefix ending in `/` is a folder. The check script reads the rows between the markers, so keep the four columns and put each path in backticks.
+
+<!-- rename-map:start -->
+| Old path (upstream) | New path (this repository) | Since | Issue |
+|---|---|---|---|
+| `apps/electron/src/renderer/` | `packages/app-ui/src/renderer/` | `cc05c931` | folder reorganisation |
+| `apps/electron/src/shared/` | `packages/app-ui/src/shared/` | `cc05c931` | folder reorganisation |
+| `apps/electron/src/transport/` | `packages/app-ui/src/transport/` | `cc05c931` | folder reorganisation |
+<!-- rename-map:end -->
+
+Planned moves add their rows when they land: `packages/shared/src/protocol/` to `packages/protocol/src/` (FND-04) and the agent-facing parts of `apps/electron/resources/` to `packages/agent-resources/resources/` (FND-05). `packages/shared/src/specs` (FND-06) is not an upstream folder and needs no row.
+
+## Removed here, still upstream
+
+Paths this repository removed on purpose that upstream still has. A merge brings back any file upstream changed or added under them; delete it again. `scripts/__tests__/desktop-only-scope.test.ts` fails if one of the first nine comes back.
+
+<!-- removed-paths:start -->
+| Path | Removed in | Reason |
+|---|---|---|
+| `apps/webui/` | `b238e06a` | desktop-only product, issue #7 |
+| `apps/viewer/` | `b238e06a` | desktop-only product, issue #7 |
+| `packages/messaging-gateway/` | `b238e06a` | desktop-only product, issue #7 |
+| `packages/messaging-whatsapp-worker/` | `b238e06a` | desktop-only product, issue #7 |
+| `packages/server-core/src/webui/` | `b238e06a` | desktop-only product, issue #7 |
+| `Dockerfile.server` | `b238e06a` | desktop-only product, issue #7 |
+| `scripts/build-server.ts` | `b238e06a` | desktop-only product, issue #7 |
+| `scripts/install-server.sh` | `b238e06a` | desktop-only product, issue #7 |
+| `scripts/build-wa-worker.ts` | `b238e06a` | desktop-only product, issue #7 |
+| `packages/shared/src/i18n/locales/de.json` | `95f129bc` | English only (`packages/shared/src/i18n/registry.ts`) |
+| `packages/shared/src/i18n/locales/es.json` | `95f129bc` | English only |
+| `packages/shared/src/i18n/locales/hu.json` | `95f129bc` | English only |
+| `packages/shared/src/i18n/locales/ja.json` | `95f129bc` | English only |
+| `packages/shared/src/i18n/locales/pl.json` | `95f129bc` | English only |
+| `packages/shared/src/i18n/locales/zh-Hans.json` | `95f129bc` | English only |
+<!-- removed-paths:end -->
+
+Single files deleted here on purpose (for example `apps/electron/src/renderer/components/app-shell/input/CodingWorkspacePanel.tsx`, deleted in `f1068e14`) are not listed: they come back as modify/delete conflicts when upstream edits them, and [the conflict rules](#conflict-rules) say what to do.
+
+## Procedure
+
+1. **Add the upstream remote** (once per clone) and fetch its tags under `upstream-tags/`:
+
+   ```bash
+   git remote add upstream https://github.com/craft-ai-agents/craft-agents-oss.git
+   git fetch --no-tags upstream '+refs/tags/*:refs/tags/upstream-tags/*'
+   ```
+
+   Upstream tags are named `vX.Y.Z`, the same pattern as this app's release tags, and `.github/workflows/release.yml` builds and publishes on any pushed `v*` tag. Keeping upstream tags under `upstream-tags/` (a tag named `upstream-tags/v0.16.2` does not match `v*`) means they can never start a release. Never run `git fetch upstream --tags`, and never `git push --tags`: push branches and release tags by name only. DSK-04 relies on this.
+
+2. **Pick the release.** List the newest tags with `git tag -l 'upstream-tags/*' --sort=-v:refname | head` and read the release's changelog on the upstream repository's releases page. Merge the newest release; releases skipped since the last merge come with it.
+
+3. **Dry run.** On an up-to-date `main`, run `bun run upstream:check upstream-tags/<version>` and read the report ([below](#the-check-script)). Keep it: the merge commit message and the issue need its numbers.
+
+4. **Merge on a branch.** Announce a freeze on `main` if the merge will take more than a few minutes (a comment on the tracking issue #367 starting with `MAIN FREEZE`; end it with `MAIN FREEZE ENDED`). Then:
+
+   ```bash
+   git switch main && git pull --rebase origin main
+   git switch -c upstream/<version>
+   git -c merge.directoryRenames=true -c merge.renames=true -c merge.renameLimit=0 -c diff.renameLimit=0 \
+       -c merge.conflictStyle=zdiff3 merge --no-ff upstream-tags/<version>
+   ```
+
+5. **Resolve the conflicts** with [the conflict rules](#conflict-rules). Delete anything re-added under a removed path (`git rm -r <path>`). Before committing, `git ls-files apps/electron/src/renderer apps/electron/src/shared apps/electron/src/transport` (and the other old paths of the rename map) must print nothing.
+
+6. **Install and run every check** on Linux (the Windows and macOS jobs run in CI once FND-02 is in):
+
+   ```bash
+   bun install                       # regenerates bun.lock after the version conflicts
+   bun run validate:ci
+   bun run lint
+   bun test
+   bun test scripts/__tests__/desktop-only-scope.test.ts
+   bun run electron:build
+   xvfb-run -a -s "-screen 0 1440x900x24" bun run test:e2e
+   ```
+
+   Compare each result with the same command on `main` before the merge (and with DSK-11's list of known failures): the merge may fix failures, never add them.
+
+7. **Check the version files.** `bun run check-version` must pass, and the app version must be the one `main` had: upstream merges change `apps/electron/package.json` and the other manifests (for example in `f206c9aa`), and this app keeps its own version (DSK-04 owns versioning).
+
+8. **Check what the merge brought in** before pushing:
+   - **Nexgile's hosts stay.**
+     `git grep -c "thecraftagents.com" -- ':!docs' ':!apps/electron/e2e' ':!**/__tests__/**' ':!**/*.test.ts'` prints nothing.
+     `apps/electron/electron-builder.yml` `publish.url` is still `https://code.nexgile.com/releases/latest` (upstream has `https://thecraftagents.com/electron/latest`).
+     Crash reporting still reads `NEXGILE_SENTRY_DSN` (`apps/electron/src/main/crash-reporting.ts`; upstream reads `SENTRY_ELECTRON_INGEST_URL`).
+     `apps/electron/e2e/updates.e2e.ts`, which asserts that `main.log` never names `thecraftagents.com`, passes.
+   - **Electron stays.** The root `package.json` `electron` version and `electronVersion` in `apps/electron/electron-builder.yml` are the ones `main` had (DSK-17 owns Electron upgrades).
+   - **Dependencies.** List every package whose version changed, with old version, new version and licence (from the package's `package.json` in `node_modules`), for the merge commit message:
+
+     ```bash
+     git diff main HEAD -- package.json 'apps/*/package.json' 'packages/*/package.json'
+     ```
+
+     Run `bun audit --audit-level=high --json` on `main` before the merge and on the merge branch. The branch adds no high or critical advisory, or the merge commit message names each new one with the reason it is accepted.
+   - **The check is clean.** `bun run upstream:check upstream-tags/<version>` on the merge commit reports `conflicts: 0, at old paths: 0, removed paths re-added: 0`.
+
+9. **Push and announce.** The merge commit's message lists every file resolved by hand (with what was kept) and the dependency list of step 8. Push the branch to `main` by name: `git push origin upstream/<version>:main`. Do not rebase the merge commit: a rebase flattens it and loses its second parent, the upstream tag. If `main` moved during the merge despite the freeze, the push is rejected; then run `git pull --no-rebase origin main` on the branch (it merges `main` into it), re-run step 6 for what the new commits touch, and push again. End the freeze, tell the people with open branches to rebase onto `main`, and add a line to the [merge log](#merge-log).
+
+## Conflict rules
+
+- **Product names, paths and i18n keys:** keep this repository's.
+- **Logic:** take upstream's changes, applied to this repository's code.
+- **A file under a removed path** (including the removed locale files): delete it.
+- **A file upstream added to a moved folder:** keep it at the new path (`merge.directoryRenames=true` does this; the check reports any that stay behind).
+- **`packages/shared/src/i18n/locales/en.json`:** take both sides, keep this repository's wording for keys it renamed, then run `bun run sort-locales` and the three i18n lints (`bun run lint:i18n:parity`, `lint:i18n:sorted`, `lint:i18n:coverage`).
+- **Version fields and `bun.lock`:** keep this repository's versions; after the other conflicts are resolved, take `main`'s `bun.lock` (`git checkout HEAD -- bun.lock`) and regenerate it with `bun install`.
+- **A file the merge leaves at its old path as a modify/delete conflict** (the check lists it under "at an old path"): rename detection did not pair it with its new path, usually because this repository changed it a lot since the merge base. Apply upstream's change to the new path by hand:
+
+  ```bash
+  git show <merge-base>:apps/electron/src/<path> > /tmp/base
+  git show upstream-tags/<version>:apps/electron/src/<path> > /tmp/theirs
+  git merge-file packages/app-ui/src/<path> /tmp/base /tmp/theirs   # then resolve the markers it leaves
+  git rm --cached apps/electron/src/<path> && rm apps/electron/src/<path>
+  ```
+
+  `bun run upstream:check` prints the merge base on its second line.
+- **A file this repository deleted on purpose** (such as `CodingWorkspacePanel.tsx`): keep it deleted, read upstream's change (`git diff <merge-base> upstream-tags/<version> -- <old path>`), port only what still applies to the file that replaced it, and say so in the merge commit message.
+- **Every file resolved by hand** goes into the merge commit message, with one line on what was kept.
+
+## The check script
+
+```bash
+bun run upstream:check <upstream-ref> [--base <ref>] [--json]
+```
+
+`scripts/upstream-merge-check.ts` dry-runs the merge of `<upstream-ref>` into `HEAD` with `git merge-tree --write-tree` and the [Git settings](#git-settings). It writes only Git objects: the working tree, the index and every branch and tag stay as they are, so it is safe to run at any time, also with uncommitted changes (they are not part of the check; it merges the commits).
+
+It reports:
+
+- **Conflicts**, grouped by kind. Content conflicts are split into source folders (`apps/<name>/src` and `packages/<name>/src`, counted per folder), version fields and lock files (`package.json`, `bun.lock`) and other files; modify/delete conflicts into under a removed path, at an old path, and other.
+- **Files at old paths:** every file of the merge result under an old path of the rename map, with the new path it belongs at.
+- **Removed paths re-added:** every file of the merge result under a removed path.
+- **Without `merge.directoryRenames=true`:** the same merge with Git's default, and how many conflicts the setting avoids. When that number is 0 for a release, the setting is no longer needed for it.
+
+The last line is the summary, `conflicts: N, at old paths: N, removed paths re-added: N`. `--json` prints the same report as JSON (`conflicts`, `atOldPaths`, `removedPathsReAdded`, the groups and every path). `--base <ref>` uses `<ref>` as the merge base instead of the one Git computes.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | No conflicts, no files at old paths, no removed paths re-added |
+| 1 | At least one of the three counts is not 0 |
+| 2 | Usage error, Git older than 2.38, a missing ref (the message gives the fetch command), a missing or malformed table in this file, or another Git error (Git's message is printed) |
+
+The tests are in `scripts/__tests__/upstream-merge-check.test.ts`; they build small throwaway repositories, so they need only `git`.
+
+## Rolling back a merge
+
+`git revert -m 1 <merge commit>` undoes an upstream merge on `main`. Git then treats the upstream commits as already merged: merging the same or a later upstream tag again brings back only what changed after them. To take the reverted changes later, revert the revert first (`git revert <revert commit>`), then merge the newer tag.
+
+## Merge log
+
+| Date | Upstream release | Merge commit | Notes |
+|---|---|---|---|
+| 2026-11-11 | v0.15.9 (`3ce9fc12`) | `f206c9aa` | 22 files changed against its first parent |
+| 2026-11-20 | v0.15.10 and v0.15.11 (`23ba701e`) | `3a2c895b` | 79 files |

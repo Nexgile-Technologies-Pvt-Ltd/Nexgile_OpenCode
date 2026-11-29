@@ -393,7 +393,7 @@ This project uses the [Claude Agent SDK](https://www.npmjs.com/package/@anthropi
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md). To merge a new Craft Agents release from upstream, follow [docs/upstream-merges.md](docs/upstream-merges.md).
 
 ## Security
 
