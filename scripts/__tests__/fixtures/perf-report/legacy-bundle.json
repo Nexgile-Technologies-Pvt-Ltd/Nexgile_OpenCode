@@ -1,0 +1,4 @@
+[
+  { "name": "Renderer initial JS (23 files)", "actual": 6996, "budget": 9800, "unit": "KB", "ok": true },
+  { "name": "Main process (main.cjs)", "actual": 49244, "budget": 52000, "unit": "KB", "ok": true }
+]

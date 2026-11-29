@@ -35,5 +35,64 @@
     "searchPaletteOpenMs": 1000,
     "keystrokeToPaintMs": 50,
     "totalMemoryMb": 1400
+  },
+  "installer": {
+    "$comment": "PROVISIONAL (test branch only): generous numbers so the measuring dry run prints every size; linux-x64 is lowered on purpose to show a failing job.",
+    "darwin-arm64": {
+      "maxDownloadMb": 1500,
+      "maxInstalledMb": 3000
+    },
+    "darwin-arm64-zip": {
+      "maxDownloadMb": 1500,
+      "maxInstalledMb": 3000
+    },
+    "darwin-x64": {
+      "maxDownloadMb": 1500,
+      "maxInstalledMb": 3000
+    },
+    "darwin-x64-zip": {
+      "maxDownloadMb": 1500,
+      "maxInstalledMb": 3000
+    },
+    "win32-x64": {
+      "maxDownloadMb": 1500,
+      "maxInstalledMb": 3000
+    },
+    "win32-arm64": {
+      "maxDownloadMb": 1500,
+      "maxInstalledMb": 3000
+    },
+    "linux-x64": {
+      "maxDownloadMb": 100,
+      "maxInstalledMb": 3000
+    },
+    "linux-x64-deb": {
+      "maxDownloadMb": 1500,
+      "maxInstalledMb": 3000
+    },
+    "linux-x64-rpm": {
+      "maxDownloadMb": 1500,
+      "maxInstalledMb": 3000
+    },
+    "linux-x64-pacman": {
+      "maxDownloadMb": 1500,
+      "maxInstalledMb": 3000
+    },
+    "linux-arm64": {
+      "maxDownloadMb": 1500,
+      "maxInstalledMb": 3000
+    },
+    "linux-arm64-deb": {
+      "maxDownloadMb": 1500,
+      "maxInstalledMb": 3000
+    },
+    "linux-arm64-rpm": {
+      "maxDownloadMb": 1500,
+      "maxInstalledMb": 3000
+    },
+    "linux-arm64-pacman": {
+      "maxDownloadMb": 1500,
+      "maxInstalledMb": 3000
+    }
   }
 }

@@ -174,7 +174,7 @@ async function buildAndPackage(args: BuildArgs, config: BuildConfig): Promise<vo
   // licence policy (a release also needs the owner's approval on every exception)
   console.log('Listing licences and notices...')
   const licences = collectDesktopLicences({
-    root: rootDir,
+    root: config.rootDir,
     entryDir: config.electronDir,
     outDir: join(config.electronDir, 'dist', 'licenses'),
     check: true,

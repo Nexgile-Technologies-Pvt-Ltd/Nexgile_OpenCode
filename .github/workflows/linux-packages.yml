@@ -184,13 +184,19 @@ jobs:
             -v "$RUNNER_TEMP/pkgs:/pkgs:ro" \
             -v "$(command -v bun):/usr/local/bin/bun:ro" \
             -v "$(dirname "$(dirname "$(command -v node)")"):/opt/node:ro" \
-            -e CI=true -e CELL_SUMMARY=/src/cell-summary.md \
+            -e CI=true -e CELL_SUMMARY=/src/cell-summary.md -e CELL_START_REPORT=/src/packaged-start.json \
             "${{ matrix.image }}" \
             bash scripts/ci/linux-package-cell.sh ${{ matrix.format }} /pkgs/a /pkgs/b
 
       - name: Summary
         if: ${{ !cancelled() }}
         run: cat cell-summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "The cell wrote no summary" >> "$GITHUB_STEP_SUMMARY"
+
+      # DSK-10: the installed app's cold start to its first window (installed-package.e2e.ts), in
+      # the same table as the other performance numbers. No budget yet (docs/quality.md "Trend report").
+      - name: Installed app start time
+        if: ${{ !cancelled() && hashFiles('packaged-start.json') != '' }}
+        run: bun scripts/perf-report.ts --current packaged-start.json --compare none --title "Installed app start, ${{ matrix.format }} on ${{ matrix.image }} (${{ matrix.arch }})"
 
       - name: Keep the e2e results
         if: ${{ failure() }}

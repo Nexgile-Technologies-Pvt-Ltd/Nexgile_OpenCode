@@ -165,6 +165,13 @@ jobs:
           NEXGILE_LINUX_GPG_PRIVATE_KEY: ${{ matrix.platform == 'linux' && secrets.NEXGILE_LINUX_GPG_PRIVATE_KEY || '' }}
           NEXGILE_LINUX_GPG_PASSPHRASE: ${{ matrix.platform == 'linux' && secrets.NEXGILE_LINUX_GPG_PASSPHRASE || '' }}
 
+      # DSK-10: each installer and the unpacked (installed) app against the `installer` budgets in
+      # apps/electron/quality/budgets.json (docs/quality.md "Installer and installed-size budgets").
+      # Dry runs check them too; the first error line names the file, its size and its budget.
+      - name: Check installer sizes
+        shell: bash
+        run: bun run scripts/check-installer-budgets.ts --platform=${{ matrix.platform }} --arch=${{ matrix.arch }}
+
       # DSK-14: the packaged app's licenses folder has LICENSE, NOTICE, TRADEMARK.md, Electron's and
       # Chromium's licences and a THIRD_PARTY_LICENSES.txt that lists everything this build bundles
       - name: Check licences and notices

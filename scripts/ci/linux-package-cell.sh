@@ -17,6 +17,8 @@
 #   CELL_E2E=auto|yes|no   auto (default): run the e2e test unless this
 #                          distribution has no Xvfb package (UBI), and say so
 #   CELL_SUMMARY           where to write the summary (default ./cell-summary.md)
+#   CELL_START_REPORT      where the e2e test writes packaged-start.json, the installed
+#                          app's cold start time (DSK-10; default: not written)
 #
 # docs/release.md "Linux packages" shows how to run one cell locally with Docker.
 set -euo pipefail
@@ -175,6 +177,7 @@ if [ "$run_e2e" = yes ]; then
      NEXGILE_E2E_PACKAGE_TYPE="$format" \
      NEXGILE_E2E_UPDATE_DIR="$dir_b" \
      NEXGILE_E2E_UPDATE_VERSION="$version_b" \
+     NEXGILE_PACKAGED_START_REPORT="${CELL_START_REPORT:-}" \
      bun run test:e2e installed-package --retries=0; then
     got="$(installed_version 2>/dev/null || true)"
     e2e_result="passed, the package manager reports ${got:-no version} after the update"
