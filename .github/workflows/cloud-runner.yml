@@ -97,6 +97,22 @@ jobs:
           NEXGILE_ENV: test
         run: bun test infra/runner/security
 
+      # bwrap stops at its first refused step, so a failure shows one refusal. This lists what the profile
+      # refused, then runs the container checks again with the profile in complain mode and lists everything
+      # else it would refuse.
+      - name: AppArmor refusals (on failure)
+        if: failure()
+        env:
+          RUNNER_SECURITY_IMAGE: nexgile/runner-security-probe:ci
+        run: |
+          kernel_log() { { sudo dmesg; sudo journalctl -k -o cat --no-pager 2>/dev/null; } | sed -E 's/^\[[^]]*\] //; s/audit\([^)]*\): //; s/ pid=[0-9]+//' | sort -u; }
+          echo "Refused by nexgile-runner:"
+          kernel_log | grep 'apparmor="DENIED"' | grep 'profile="nexgile-runner' || echo "(none logged)"
+          sudo apparmor_parser -r -W -C infra/runner/security/apparmor-runner
+          bun test infra/runner/security/__tests__/docker-profile.test.ts > /dev/null 2>&1 || true
+          echo "Would also refuse (complain mode):"
+          kernel_log | grep 'apparmor="ALLOWED"' | grep 'profile="nexgile-runner' || echo "(none logged)"
+
   image:
     name: image (${{ matrix.arch }})
     if: github.event_name != 'workflow_dispatch' || inputs.jobs == 'all'

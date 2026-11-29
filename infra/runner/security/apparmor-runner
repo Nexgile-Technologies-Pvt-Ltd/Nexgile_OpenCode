@@ -36,13 +36,14 @@ profile nexgile-runner flags=(attach_disconnected,mediate_deleted) {
   # 1. Unprivileged user namespaces, for bubblewrap
   userns,
 
-  # 2. The mounts bubblewrap makes inside its user namespace
-  mount options in (rw, ro, bind, rbind, nosuid, nodev, noexec, noatime, relatime, strictatime, nodiratime, silent) /** -> /**,
-  mount options in (rprivate, private, rslave, slave, runbindable, unbindable, silent) -> /**,
-  mount fstype=tmpfs options in (rw, ro, nosuid, nodev, noexec, silent) -> /**,
-  mount fstype=proc options in (rw, ro, nosuid, nodev, noexec, silent) -> /**,
-  mount fstype=devpts options in (rw, nosuid, noexec, silent) -> /**,
-  remount options in (rw, ro, bind, nosuid, nodev, noexec, noatime, relatime, strictatime, nodiratime, silent) /**,
+  # 2. The mounts bubblewrap makes inside its user namespace. "/{,**}" and not "/**": AppArmor's "/**" does
+  #    not match "/" itself, and bubblewrap's first mount makes "/" a slave (make-rslave).
+  mount options in (rw, ro, bind, rbind, nosuid, nodev, noexec, noatime, relatime, strictatime, nodiratime, silent) /{,**} -> /{,**},
+  mount options in (rprivate, private, rslave, slave, runbindable, unbindable, silent) -> /{,**},
+  mount fstype=tmpfs options in (rw, ro, nosuid, nodev, noexec, silent) -> /{,**},
+  mount fstype=proc options in (rw, ro, nosuid, nodev, noexec, silent) -> /{,**},
+  mount fstype=devpts options in (rw, nosuid, noexec, silent) -> /{,**},
+  remount options in (rw, ro, bind, nosuid, nodev, noexec, noatime, relatime, strictatime, nodiratime, silent) /{,**},
   pivot_root,
   deny mount fstype=overlay,
   deny mount fstype=fuse,

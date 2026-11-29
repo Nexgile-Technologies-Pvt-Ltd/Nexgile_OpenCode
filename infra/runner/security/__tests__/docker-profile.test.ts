@@ -116,8 +116,58 @@ describe.skipIf(Boolean(skipReason))('a container started with dockerRunArgs()',
   })
 
   it('keeps a sandbox\'s mounts inside its own namespace', () => {
-    const script = 'before=$(md5sum < /proc/self/mountinfo); bwrap --die-with-parent --unshare-all --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --tmpfs /mnt -- sh -c "grep -c . /proc/self/mountinfo > /dev/null"; after=$(md5sum < /proc/self/mountinfo); [ "$before" = "$after" ] && echo unchanged'
-    expect(inRunner(['sh', '-c', script]).out.trim()).toBe('unchanged')
+    // The sandbox must start: a bwrap that fails also leaves the mount table as it was
+    const script = 'before=$(md5sum < /proc/self/mountinfo); bwrap --die-with-parent --unshare-all --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --tmpfs /mnt -- sh -c "grep -q \' /mnt \' /proc/self/mountinfo && echo sandbox-ran"; echo "status=$?"; after=$(md5sum < /proc/self/mountinfo); [ "$before" = "$after" ] && echo unchanged'
+    const result = inRunner(['sh', '-c', script])
+    expect(result.err.trim()).toBe('')
+    expect(result.out.trim().split('\n')).toEqual(['sandbox-ran', 'status=0', 'unchanged'])
+  })
+
+  it('runs the sandbox the engine builds (buildSandboxPlan): its folder writable, the rest read-only, hidden paths empty, no network', () => {
+    // /data stands in for the provider's volume (the provider mounts it, dockerRunArgs does not)
+    const script = `
+      import { buildSandboxPlan } from '/probe/backends.ts'
+      import { mkdirSync, readFileSync, writeFileSync } from 'fs'
+      import { spawnSync } from 'child_process'
+      for (const dir of ['/data/work', '/data/ro', '/data/hidden', '/data/tmp']) mkdirSync(dir, { recursive: true })
+      writeFileSync('/data/hidden/secret', 'secret')
+      writeFileSync('/data/hidden-file', 'secret')
+      writeFileSync('/data/tmp/left-outside', 'x')
+      const inner = [
+        'echo inside > /data/work/out && echo "work=$(cat /data/work/out)"',
+        'if (echo x > /data/ro/x) 2>/dev/null; then echo ro=writable; else echo ro=read-only; fi',
+        'if (echo x > /etc/x) 2>/dev/null; then echo root=writable; else echo root=read-only; fi',
+        'echo "hidden-dir=$(ls -A /data/hidden | wc -l)"',
+        // bwrap's --ro-bind adds nodev, so the /dev/null over a hidden file reads as "Permission denied", not
+        // as empty (its docs say empty); the secret stays out either way
+        'echo "hidden-file=$(cat /data/hidden-file 2>/dev/null)"',
+        'echo "tmp=$(ls -A /tmp)"',
+        'echo "net=$(tail -n +3 /proc/net/dev | cut -d: -f1 | tr -d " " | tr "\\\\n" " ")"',
+        // Its own PID namespace: process 1 is bwrap, not the container's bun
+        'echo "pid1=$(cat /proc/1/comm)"',
+        'echo "cwd=$(pwd)"',
+      ].join('; ')
+      const plan = buildSandboxPlan({
+        backend: 'bwrap', file: 'sh', args: ['-c', inner], cwd: '/data/work', writable: ['/data/work'], readable: ['/data/ro'],
+        hidden: [{ path: '/data/hidden', isDirectory: true }, { path: '/data/hidden-file', isDirectory: false }],
+        tmpDir: '/data/tmp', network: 'blocked',
+      })
+      const run = spawnSync(plan.file, plan.args, { env: { ...process.env, ...plan.env }, encoding: 'utf8' })
+      console.log(JSON.stringify({ code: run.status, out: run.stdout, err: run.stderr, after: readFileSync('/data/work/out', 'utf8').trim() }))
+    `
+    const result = inRunner(['bun', '-e', script], ['--tmpfs', '/data:rw,exec,nosuid,nodev,size=16m,uid=10001,gid=10001'])
+    expect(result.err.trim()).toBe('')
+    const sandbox = JSON.parse(result.out.trim().split('\n').pop()!) as { code: number; out: string; err: string; after: string }
+    expect(sandbox.err.trim()).toBe('')
+    expect(sandbox.code).toBe(0)
+    const fields = Object.fromEntries(sandbox.out.trim().split('\n').map(line => line.split(/=(.*)/s, 2) as [string, string]))
+    expect(fields).toEqual({
+      work: 'inside', ro: 'read-only', root: 'read-only', 'hidden-dir': '0', 'hidden-file': '',
+      // The session's own temp folder is /tmp inside
+      tmp: 'left-outside', net: 'lo ', pid1: 'bwrap', cwd: '/data/work',
+    })
+    // The write reached the real folder
+    expect(sandbox.after).toBe('inside')
   })
 
   it('cannot mount outside a user namespace', () => {

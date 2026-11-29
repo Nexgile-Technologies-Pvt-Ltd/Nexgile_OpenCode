@@ -377,6 +377,17 @@ describe('apparmor-runner', () => {
     expect(rules).toContain('pivot_root,')
   })
 
+  it('lets those mounts reach "/" itself, which "/**" does not match (bubblewrap first makes "/" a slave)', () => {
+    const allowed = rules.filter(rule => /^(mount|remount) /.test(rule))
+    expect(allowed.length).toBeGreaterThan(0)
+    expect(allowed.some(rule => /^mount options in \([^)]*\brslave\b[^)]*\) -> \/\{,\*\*\},$/.test(rule))).toBe(true)
+    // Every path in an allow rule is "/{,**}": a bare "/**" leaves "/" out (Ubuntu 24.04: "Failed to make / slave")
+    for (const rule of allowed) {
+      expect(rule, rule).toContain('/{,**}')
+      expect(rule, rule).not.toMatch(/(^|\s)\/\*\*(,|\s|$)/)
+    }
+  })
+
   it('refuses by path what Docker masks in /proc and /sys, since the runner\'s /proc is unmasked', () => {
     // moby's default masked paths (oci/defaults.go)
     const masked = ['acpi', 'asound', 'interrupts', 'kcore', 'keys', 'latency_stats', 'timer_list', 'timer_stats', 'sched_debug', 'scsi']
