@@ -160,6 +160,10 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
     { channel: 'appearance:getRichToolDescriptions', args: none },
     { channel: 'appearance:setRichToolDescriptions', args: () => [true] },
   ],
+  tools: [
+    { channel: 'tools:getBrowserToolEnabled', args: none },
+    { channel: 'tools:setBrowserToolEnabled', args: () => [true] },
+  ],
   memory: [
     { channel: 'memory:getOverview', args: ws },
     { channel: 'memory:setSettings', args: fx => [fx.wsId, {}] },

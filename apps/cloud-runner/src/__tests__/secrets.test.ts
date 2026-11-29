@@ -154,6 +154,18 @@ describe('platform credential file', () => {
   })
 })
 
+describe('the browse listener secret (RUN-06)', () => {
+  const SECRET = 'b7Q2xK9mVn4Lp8Rt3Ws6Yz1Ac5De0FgHj'
+  it('is read in public mode only', () => {
+    const tokenFile = file(DEV_TOKEN)
+    const publicCfg = devConfig(tokenFile, { NEXGILE_EGRESS_BROWSE_MODE: 'public', NEXGILE_EGRESS_BROWSE_APPROVED: 'D12', HTTPS_PROXY: 'http://egress:3128', NEXGILE_EGRESS_BROWSE_SECRET: SECRET })
+    expect(readRunnerSecrets(publicCfg, { NEXGILE_EGRESS_BROWSE_SECRET: ` ${SECRET}\n` }).browseSecret).toBe(SECRET)
+    const allowlistCfg = devConfig(tokenFile)
+    expect(readRunnerSecrets(allowlistCfg, { NEXGILE_EGRESS_BROWSE_SECRET: SECRET }).browseSecret).toBeUndefined()
+    expect(lines.join('\n')).not.toContain(SECRET)
+  })
+})
+
 describe('scrubSecretEnv', () => {
   it('removes every runner token and credential variable and the stand-in token, and nothing else', () => {
     const env: Record<string, string | undefined> = {
@@ -164,11 +176,13 @@ describe('scrubSecretEnv', () => {
       NEXGILE_RUNNER_MODE: 'dev',
       NEXGILE_RUNNER_TOKEN_ISSUER: 'http://issuer',
       NEXGILE_CONFIG_DIR: '/cfg',
+      NEXGILE_EGRESS_BROWSE_SECRET: 'the gateway browse listener secret',
+      NEXGILE_EGRESS_BROWSE_MODE: 'public',
       DEEPSEEK_API_KEY: 'kept for the LLM connection',
       PATH: '/usr/bin',
     }
-    expect(scrubSecretEnv(env)).toEqual(['NEXGILE_RUNNER_CREDENTIAL_FILE', 'NEXGILE_RUNNER_DEV_TOKEN_FILE', 'NEXGILE_RUNNER_SESSION_TOKEN', 'NEXGILE_RUNNER_TOKEN_ISSUER', 'NEXGILE_SERVER_TOKEN'])
-    expect(Object.keys(env).sort()).toEqual(['DEEPSEEK_API_KEY', 'NEXGILE_CONFIG_DIR', 'NEXGILE_RUNNER_MODE', 'PATH'])
+    expect(scrubSecretEnv(env)).toEqual(['NEXGILE_EGRESS_BROWSE_SECRET', 'NEXGILE_RUNNER_CREDENTIAL_FILE', 'NEXGILE_RUNNER_DEV_TOKEN_FILE', 'NEXGILE_RUNNER_SESSION_TOKEN', 'NEXGILE_RUNNER_TOKEN_ISSUER', 'NEXGILE_SERVER_TOKEN'])
+    expect(Object.keys(env).sort()).toEqual(['DEEPSEEK_API_KEY', 'NEXGILE_CONFIG_DIR', 'NEXGILE_EGRESS_BROWSE_MODE', 'NEXGILE_RUNNER_MODE', 'PATH'])
   })
 
   it('works on process.env, so a child process inherits none of them', () => {

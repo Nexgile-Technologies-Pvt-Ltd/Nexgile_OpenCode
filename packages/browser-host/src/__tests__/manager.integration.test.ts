@@ -13,13 +13,16 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { chromium, type Browser, type LaunchOptions } from 'playwright-core'
 import { BrowserCDP, type CdpTarget } from '@nexgile/server-core/browser'
 import recordedFixture from '../../../server-core/src/browser/__tests__/fixtures/fixture-page.axtree.json'
+import { keepBunChildPipes } from '../chromium'
 import { HeadlessBrowserPaneManager } from '../manager'
 import { loopbackOnlyNetwork } from '../network'
 import { mainProfileFile } from '../profiles'
+import type { SitePolicySource } from '../site-policy'
 
 // -- Chromium: sandboxed if it can be, else the reason --------------------------
 
@@ -39,6 +42,8 @@ async function probeChromium(): Promise<{ available: boolean; sandbox: boolean; 
   }
 }
 
+// The probe's own Chromiums, like every one the host starts, keep their pipes (Bun's second close, keepBunChildPipes)
+keepBunChildPipes()
 const probe = await probeChromium()
 if (!probe.available) console.log(`[browser-host] integration tests skipped: no Chromium for playwright-core here (${probe.reason})`)
 else if (!probe.sandbox) console.log(`[browser-host] Chromium's sandbox cannot start for this user (${probe.reason}); the test's launcher starts it unsandboxed. Run as a non-root user for the sandboxed run.`)
@@ -82,6 +87,21 @@ let configDir = ''
 let sessionDir = ''
 let workspace = ''
 let manager: HeadlessBrowserPaneManager
+/** What the site at `/blocked…` was asked for: a refused page or frame must never reach it. */
+const blockedHits: string[] = []
+/** Settings' site lists, changed by the tests (the stamp tells the host to read them again). */
+const siteLists = { allowList: [] as string[], blockList: [] as string[], stamp: 0 }
+const sitePolicy: SitePolicySource = {
+  settings: () => ({ allowList: [...siteLists.allowList], blockList: [...siteLists.blockList] }),
+  settingsStamp: () => String(siteLists.stamp),
+  projectRules: () => ({ allow: [], block: [] }),
+  projectStamp: () => '',
+}
+function setSiteLists(lists: { allowList?: string[]; blockList?: string[] }): void {
+  siteLists.allowList = lists.allowList ?? []
+  siteLists.blockList = lists.blockList ?? []
+  siteLists.stamp++
+}
 
 function html(body: string, headers: Record<string, string> = {}): Response {
   return new Response(body, { headers: { 'content-type': 'text/html; charset=utf-8', ...headers } })
@@ -96,6 +116,10 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
       port: 0,
       fetch(request, srv) {
         const url = new URL(request.url)
+        if (url.pathname.startsWith('/blocked')) {
+          blockedHits.push(url.pathname)
+          return html('<title>Blocked area</title><p>inside</p>')
+        }
         switch (url.pathname) {
           case '/': return html(PAGE)
           case '/second': return html(SECOND)
@@ -107,6 +131,8 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
           case '/dialog': return html(`<title>Dialog</title><button onclick="document.title = String(confirm('Delete everything?'))">Ask</button>`)
           case '/throws': return html(`<title>Throws</title><script>setTimeout(() => { throw new Error('boom') }, 0)</script>`)
           case '/redirect-out': return new Response(null, { status: 302, headers: { location: 'http://example.com/' } })
+          case '/to-blocked': return new Response(null, { status: 302, headers: { location: '/blocked/redirected' } })
+          case '/links': return html(`<title>Links</title><a href="/blocked/linked">Blocked area</a><iframe id="frame" src="/blocked/framed"></iframe><p id="ok">framed page loaded</p>`)
           case '/fetch-out': return html(`<title>Out</title><script>fetch('http://localhost:${url.port}/api/items').catch(() => { document.title = 'refused' })</script>`)
           case '/socket': return html(`<title>Socket</title><script>
             const results = {}
@@ -147,6 +173,7 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
       sweep: false,
       memberOf: sessionId => (sessionId.startsWith('member-b') ? 'member-b' : 'member-a'),
       projectFolderOf: () => workspace,
+      sitePolicy,
       uploadRules: () => ({ allowedDirs: [workspace], configDir, workspaceRoot: workspace }),
     })
     manager.setSessionPathResolver(() => sessionDir)
@@ -190,6 +217,22 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
     }
     expect(commandLines.length).toBeGreaterThan(0)
     expect(commandLines.filter(line => /--no-sandbox/.test(line))).toEqual([])
+  })
+
+  test('a navigation right after one that failed goes through (Chromium\'s error page committed first)', async () => {
+    const closed = await new Promise<number>((resolve) => {
+      const server = createServer()
+      server.listen(0, '127.0.0.1', () => {
+        const port = (server.address() as { port: number }).port
+        server.close(() => resolve(port))
+      })
+    })
+    const id = await manager.createForSessionAsync('chat-error-page')
+    for (let round = 0; round < 3; round++) {
+      await expect(manager.navigate(id, `http://127.0.0.1:${closed}/`)).rejects.toThrow(/ERR_CONNECTION_REFUSED/)
+      expect(await manager.navigate(id, `${origin}/second`)).toEqual({ url: `${origin}/second`, title: 'Second' })
+    }
+    manager.destroyForSession('chat-error-page')
   })
 
   test('navigate, snapshot and the desktop\'s address rules', async () => {
@@ -320,6 +363,55 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
     const results = await manager.evaluate(id, 'window.results') as Record<string, string>
     expect(results.allowed).toBe('echo ping')
     expect(results.refused).not.toBe('echo ping')
+  })
+
+  test('the site rules: a refused site is never asked, its page says "Site blocked", a frame of it stays empty', async () => {
+    const id = await manager.createForSessionAsync('chat-1')
+    setSiteLists({ blockList: ['127.0.0.1/blocked'] })
+    try {
+      blockedHits.length = 0
+      // navigate refuses first, with the desktop's words
+      await expect(manager.navigate(id, `${origin}/blocked/page`)).rejects.toThrow(
+        `Navigation to ${origin}/blocked/page was refused: 127.0.0.1 is blocked by the browser's site block-list (entry "127.0.0.1/blocked"). Change the list in Settings > Browser > Sites.`,
+      )
+      // A link and a frame: the page answers "Site blocked", the frame is refused, the site hears nothing
+      await manager.navigate(id, `${origin}/links`)
+      await manager.waitFor(id, { kind: 'network-idle', idleMs: 200, timeoutMs: 5_000 })
+      expect(await manager.evaluate(id, `document.getElementById('ok').textContent`)).toBe('framed page loaded')
+      const snapshot = await manager.getAccessibilitySnapshot(id)
+      await manager.clickElement(id, snapshot.nodes.find(node => node.role === 'link' && node.name === 'Blocked area')!.ref, { waitFor: 'navigation' })
+      expect(manager.getInstance(id)).toMatchObject({ currentUrl: `${origin}/blocked/linked`, title: 'Site blocked' })
+      expect(await manager.evaluate(id, 'document.body.innerText')).toContain('127.0.0.1 is blocked')
+      expect(blockedHits).toEqual([])
+      const logged = manager.getNetworkLogs(id, { limit: 50 }).filter(entry => entry.url.includes('/blocked/'))
+      expect(logged.map(entry => [entry.url.replace(origin, ''), entry.status, entry.ok])).toEqual(expect.arrayContaining([
+        ['/blocked/framed', 0, false],
+        ['/blocked/linked', 0, false],
+      ]))
+      // A redirect: Chromium follows it before any check can stop it, so the site is asked, but the
+      // page is replaced with "Site blocked" as it commits, and navigate gives the refusal
+      await expect(manager.navigate(id, `${origin}/to-blocked`)).rejects.toThrow(`Navigation to ${origin}/blocked/redirected was refused`)
+      await manager.waitFor(id, { kind: 'text', value: 'is blocked', timeoutMs: 5_000 })
+      expect(await manager.evaluate(id, 'document.title')).toBe('Site blocked')
+      expect(await manager.evaluate(id, 'document.body.innerText')).not.toContain('inside')
+    } finally {
+      setSiteLists({})
+    }
+    // Lists changed while a page of the site is open: the next call shows "Site blocked", as on desktop
+    await manager.navigate(id, `${origin}/blocked/open`)
+    expect(manager.getInstance(id)?.title).toBe('Blocked area')
+    setSiteLists({ blockList: ['127.0.0.1/blocked'] })
+    try {
+      await manager.getAccessibilitySnapshot(id)
+      expect(manager.getInstance(id)?.title).toBe('Site blocked')
+      expect(await manager.evaluate(id, 'document.body.innerText')).toContain('127.0.0.1 is blocked')
+      // An allow-list without the site: "not on the allow-list"; loopback is never refused by it (desktop's rule)
+      setSiteLists({ allowList: ['example.com'] })
+      await manager.navigate(id, `${origin}/blocked/open`)
+      expect(manager.getInstance(id)?.title).toBe('Blocked area')
+    } finally {
+      setSiteLists({})
+    }
   })
 
   test('a page cannot leave the web: a file: link goes nowhere', async () => {
@@ -597,7 +689,7 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
     expect(manager.getInstance(id)).toBeUndefined()
     for (const instance of manager.listInstances()) manager.destroyInstance(instance.id)
     expect(manager.isChromiumRunning()).toBe(true)
-    const idle = new HeadlessBrowserPaneManager({ configDir, network: loopbackOnlyNetwork(), launch, sweep: false, chromiumIdleCloseMs: 0 })
+    const idle = new HeadlessBrowserPaneManager({ configDir, network: loopbackOnlyNetwork(), sitePolicy, launch, sweep: false, chromiumIdleCloseMs: 0 })
     const idleId = await idle.createForSessionAsync('chat-idle')
     await idle.navigate(idleId, `${origin}/`)
     idle.destroyInstance(idleId)

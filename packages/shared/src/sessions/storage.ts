@@ -190,6 +190,7 @@ export async function createSession(
     taskDraft?: boolean;
     memoryEnabled?: boolean;
     memoryReadOnly?: boolean;
+    startedBy?: string;
   }
 ): Promise<SessionConfig> {
   ensureSessionsDir(workspaceRootPath);
@@ -230,6 +231,7 @@ export async function createSession(
     // Stored only when they differ from the default (memory on, read-write).
     ...(options?.memoryEnabled === false ? { memoryEnabled: false } : {}),
     ...(options?.memoryReadOnly ? { memoryReadOnly: true } : {}),
+    ...(options?.startedBy ? { startedBy: options.startedBy } : {}),
   };
 
   // Save empty session

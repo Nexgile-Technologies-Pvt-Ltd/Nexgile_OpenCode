@@ -180,7 +180,7 @@ describe('seccomp-runner.json', () => {
   })
 
   it('upstream refuses a user namespace to a container without capabilities, which is why the rule exists', () => {
-    for (const name of ['unshare', 'setns', 'mount', 'pivot_root']) expect(unconditionalAction(upstream, name).action, name).toBe('SCMP_ACT_ERRNO')
+    for (const name of ['unshare', 'setns', 'mount', 'pivot_root', 'chroot']) expect(unconditionalAction(upstream, name).action, name).toBe('SCMP_ACT_ERRNO')
     // clone is allowed upstream only with no namespace flag: 0x7E020000 masks CLONE_NEWUSER too
     const masked = upstream.syscalls.find(rule => rule.names.includes('clone') && rule.args?.length && !rule.includes?.arches)!
     expect(masked.args![0]).toMatchObject({ index: 0, op: 'SCMP_CMP_MASKED_EQ', value: 0x7e020000 })

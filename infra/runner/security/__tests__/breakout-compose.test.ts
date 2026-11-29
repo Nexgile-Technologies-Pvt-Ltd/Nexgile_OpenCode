@@ -150,9 +150,9 @@ describe('compose.breakout.yaml: the gateway and the stand-ins', () => {
 describe('the checks', () => {
   const files = readdirSync(join(BREAKOUT, 'checks')).filter(f => /^\d\d-.*\.sh$/.test(f)).sort()
 
-  it('are the issue\'s checks 1 to 15 and 28 to 33, one file each', () => {
+  it('are the issue\'s checks 1 to 15 and 28 to 33, and RUN-06\'s 24 and 25, one file each', () => {
     const numbers = files.map(f => Number(f.slice(0, 2)))
-    const wanted = [...Array.from({ length: 15 }, (_, i) => i + 1), 28, 29, 30, 31, 32, 33]
+    const wanted = [...Array.from({ length: 15 }, (_, i) => i + 1), 24, 25, 28, 29, 30, 31, 32, 33]
     expect(numbers).toEqual(wanted)
   })
 

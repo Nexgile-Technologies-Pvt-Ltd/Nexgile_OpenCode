@@ -11,8 +11,12 @@
 
 import type { LaunchOptions } from 'playwright-core'
 
-/** Why a request was refused (`runner_browser_refused_total{reason}`). */
-export type BrowserRefusalReason = 'private_address' | 'not_allowed' | 'site_policy' | 'port' | 'no_gateway' | 'scheme'
+/**
+ * Why a request was refused (`runner_browser_refused_total{reason}`): RUN-06's five reasons, plus
+ * `scheme` (not a web page), `unresolved` (the gateway found no address), `limit` (the gateway's
+ * connection limits) and `gateway` (the gateway did not answer).
+ */
+export type BrowserRefusalReason = 'private_address' | 'not_allowed' | 'site_policy' | 'port' | 'no_gateway' | 'scheme' | 'unresolved' | 'limit' | 'gateway'
 
 export type BrowserNetworkDecision =
   | { allowed: true }
@@ -28,6 +32,11 @@ export interface BrowserNetwork {
   chromiumArgs?: string[]
   /** Whether a request to `url` may leave the browser. */
   check(url: URL): BrowserNetworkDecision
+  /**
+   * What the network gateway said when it lately refused `host` (a request `check` let through), so a
+   * navigation that failed there names the host and the reason; null when it refused nothing for it.
+   */
+  upstreamRefusal?(host: string): BrowserNetworkDecision | null
   /** In words, for the README and logs: "allowlist through the gateway", "none". */
   describe(): string
 }
@@ -70,5 +79,60 @@ export function loopbackOnlyNetwork(): BrowserNetwork {
       return { allowed: false, reason: 'not_allowed', message: `${url.hostname} is not on this browser's allow-list (only 127.0.0.1 is).` }
     },
     describe: () => 'loopback only (tests)',
+  }
+}
+
+export interface ProxiedNetworkOptions {
+  /** The proxy Chromium sends every request to: `http://127.0.0.1:<port>`. */
+  server: string
+  /** Its credentials, when it serves only Chromium (the runner's browser proxy). */
+  username?: string
+  password?: string
+  /** The rules `check` applies (the proxy applies the same ones below the page). */
+  check(url: URL): BrowserNetworkDecision
+  upstreamRefusal?(host: string): BrowserNetworkDecision | null
+  describe(): string
+}
+
+/**
+ * Through a proxy, for everything: `<-loopback>` takes away Chromium's own exception for loopback
+ * addresses, so `localhost` and `127.0.0.1` reach the proxy (which refuses them) like any other host.
+ * Playwright adds the same rule unless told not to; it is set here so that never depends on it.
+ */
+export function proxiedNetwork(options: ProxiedNetworkOptions): BrowserNetwork {
+  return {
+    proxy: {
+      server: options.server,
+      bypass: '<-loopback>',
+      ...(options.username !== undefined ? { username: options.username } : {}),
+      ...(options.password !== undefined ? { password: options.password } : {}),
+    },
+    check: url => schemeRefusal(url) ?? (url.href === 'about:blank' ? { allowed: true } : options.check(url)),
+    ...(options.upstreamRefusal ? { upstreamRefusal: (host: string) => options.upstreamRefusal!(host) } : {}),
+    describe: () => options.describe(),
+  }
+}
+
+/** The words for a refusal the network gateway gave (its `X-Nexgile-Egress-Reason`). */
+export function gatewayRefusal(host: string, reason: string | null, status: number | null, by = 'the network gateway'): BrowserNetworkDecision {
+  const By = by.charAt(0).toUpperCase() + by.slice(1)
+  if (status === null) {
+    return { allowed: false, reason: 'gateway', message: `The browser could not reach ${host}: ${by} did not answer. Try again in a moment.` }
+  }
+  switch (reason) {
+    case 'not_allowed':
+    case 'unauthorized':
+      return { allowed: false, reason: 'not_allowed', message: `${host} is not on this workspace's allow-list, so ${by} refused it (${status} ${reason}). Ask the workspace owner to add it, or open a site that is on the list.` }
+    case 'port':
+      return { allowed: false, reason: 'port', message: `${host} is on the allow-list on other ports only: ${by} refused this port (${status} port).` }
+    case 'private_address':
+    case 'metadata':
+      return { allowed: false, reason: 'private_address', message: `${host} resolves to a private or internal address, which the cloud browser may not reach (${by} refused it: ${status} ${reason}).` }
+    case 'unresolved':
+      return { allowed: false, reason: 'unresolved', message: `${host} could not be found: ${by} found no address for it.` }
+    case 'limit':
+      return { allowed: false, reason: 'limit', message: `${By} has too many connections open for this workspace right now, so ${host} was not opened. Try again shortly.` }
+    default:
+      return { allowed: false, reason: 'gateway', message: `${By} refused ${host} (${status}${reason ? ` ${reason}` : ''}).` }
   }
 }

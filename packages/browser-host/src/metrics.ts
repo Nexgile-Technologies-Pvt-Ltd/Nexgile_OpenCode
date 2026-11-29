@@ -1,0 +1,139 @@
+/**
+ * The browser's counters (RUN-06 "Observability"): what RUN-12 exports as
+ * `runner_browser_calls_total{method,result}`, `runner_browser_call_seconds{method}`,
+ * `runner_browser_crashes_total`, `runner_browser_live_sessions` and
+ * `runner_browser_refused_total{reason}`. Until RUN-12 has a registry they are kept here, in memory,
+ * and `prometheusText()` gives them in the text format RUN-12 serves. No label holds a URL.
+ */
+
+import type { BrowserRefusalReason } from './network'
+
+/** How many recent durations a method keeps for percentiles (the bench reads them). */
+export const DURATIONS_KEPT = 1000
+
+/** The buckets of `runner_browser_call_seconds`, in seconds. */
+export const CALL_SECONDS_BUCKETS = [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30] as const
+
+interface Histogram {
+  count: number
+  sum: number
+  buckets: number[]
+  recent: number[]
+}
+
+export interface BrowserMetricsSnapshot {
+  calls: Record<string, { ok: number; error: number }>
+  crashes: number
+  liveSessions: number
+  refused: Partial<Record<BrowserRefusalReason, number>>
+}
+
+export class BrowserMetrics {
+  private readonly calls = new Map<string, { ok: number; error: number }>()
+  private readonly seconds = new Map<string, Histogram>()
+  private readonly refusals = new Map<BrowserRefusalReason, number>()
+  private crashCount = 0
+  private live = 0
+
+  call(method: string, ok: boolean, ms: number): void {
+    const counts = this.calls.get(method) ?? { ok: 0, error: 0 }
+    if (ok) counts.ok++
+    else counts.error++
+    this.calls.set(method, counts)
+    const histogram = this.seconds.get(method) ?? { count: 0, sum: 0, buckets: CALL_SECONDS_BUCKETS.map(() => 0), recent: [] }
+    const s = ms / 1000
+    histogram.count++
+    histogram.sum += s
+    CALL_SECONDS_BUCKETS.forEach((bound, index) => { if (s <= bound) histogram.buckets[index]!++ })
+    histogram.recent.push(ms)
+    if (histogram.recent.length > DURATIONS_KEPT) histogram.recent.shift()
+    this.seconds.set(method, histogram)
+  }
+
+  refused(reason: BrowserRefusalReason): void {
+    this.refusals.set(reason, (this.refusals.get(reason) ?? 0) + 1)
+  }
+
+  crash(): void {
+    this.crashCount++
+  }
+
+  setLiveSessions(count: number): void {
+    this.live = count
+  }
+
+  /** The recent durations of a method, in milliseconds (oldest first). */
+  durations(method: string): number[] {
+    return [...(this.seconds.get(method)?.recent ?? [])]
+  }
+
+  snapshot(): BrowserMetricsSnapshot {
+    return {
+      calls: Object.fromEntries([...this.calls].map(([method, counts]) => [method, { ...counts }])),
+      crashes: this.crashCount,
+      liveSessions: this.live,
+      refused: Object.fromEntries(this.refusals),
+    }
+  }
+
+  /** The counters in Prometheus' text format (what RUN-12's endpoint will serve). */
+  prometheusText(): string {
+    const lines: string[] = []
+    lines.push('# TYPE runner_browser_calls_total counter')
+    for (const [method, counts] of [...this.calls].sort()) {
+      lines.push(`runner_browser_calls_total{method="${method}",result="ok"} ${counts.ok}`)
+      lines.push(`runner_browser_calls_total{method="${method}",result="error"} ${counts.error}`)
+    }
+    lines.push('# TYPE runner_browser_call_seconds histogram')
+    for (const [method, histogram] of [...this.seconds].sort(([a], [b]) => a.localeCompare(b))) {
+      CALL_SECONDS_BUCKETS.forEach((bound, index) => lines.push(`runner_browser_call_seconds_bucket{method="${method}",le="${bound}"} ${histogram.buckets[index]}`))
+      lines.push(`runner_browser_call_seconds_bucket{method="${method}",le="+Inf"} ${histogram.count}`)
+      lines.push(`runner_browser_call_seconds_sum{method="${method}"} ${Number(histogram.sum.toFixed(6))}`)
+      lines.push(`runner_browser_call_seconds_count{method="${method}"} ${histogram.count}`)
+    }
+    lines.push('# TYPE runner_browser_crashes_total counter', `runner_browser_crashes_total ${this.crashCount}`)
+    lines.push('# TYPE runner_browser_live_sessions gauge', `runner_browser_live_sessions ${this.live}`)
+    lines.push('# TYPE runner_browser_refused_total counter')
+    for (const [reason, count] of [...this.refusals].sort()) lines.push(`runner_browser_refused_total{reason="${reason}"} ${count}`)
+    return `${lines.join('\n')}\n`
+  }
+}
+
+/** The value at `p` (0 to 1) of `values`, by the nearest-rank method; NaN for none. */
+export function percentile(values: readonly number[], p: number): number {
+  if (values.length === 0) return Number.NaN
+  const sorted = [...values].sort((a, b) => a - b)
+  const rank = Math.min(sorted.length, Math.max(1, Math.ceil(p * sorted.length)))
+  return sorted[rank - 1]!
+}
+
+/**
+ * The manager with every method call counted and timed (`calls_total`, `call_seconds`): a call that
+ * throws or rejects counts as `error`. Setters and sync lookups are counted too; nothing else changes.
+ */
+export function instrumentBrowserManager<T extends object>(manager: T, metrics: BrowserMetrics, now: () => number = () => performance.now()): T {
+  return new Proxy(manager, {
+    get(target, property, receiver) {
+      const value = Reflect.get(target, property, receiver)
+      if (typeof value !== 'function' || typeof property !== 'string' || property === 'constructor') return value
+      return function instrumented(this: unknown, ...args: unknown[]) {
+        const started = now()
+        let result: unknown
+        try {
+          result = (value as (...a: unknown[]) => unknown).apply(target, args)
+        } catch (error) {
+          metrics.call(property, false, now() - started)
+          throw error
+        }
+        if (result instanceof Promise) {
+          return result.then(
+            (resolved) => { metrics.call(property, true, now() - started); return resolved },
+            (error: unknown) => { metrics.call(property, false, now() - started); throw error },
+          )
+        }
+        metrics.call(property, true, now() - started)
+        return result
+      }
+    },
+  })
+}

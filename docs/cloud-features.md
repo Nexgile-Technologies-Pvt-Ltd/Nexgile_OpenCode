@@ -19,7 +19,7 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 565 | 122 |
+| Served by runner | 567 | 120 |
 | Served by web host | 44 | 2 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 129 | |
@@ -29,12 +29,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 | Issue | Channels |
 | --- | --- |
 | PLT-10 | `audit:export`, `audit:verify` |
-| RUN-06 | `tools:getBrowserToolEnabled`, `tools:setBrowserToolEnabled`, `browser-pane:snapshot`, `browser-pane:click`, `browser-pane:fill`, `browser-pane:select`, `browser-pane:screenshot`, `browser-pane:evaluate`, `browser-pane:scroll` |
 | RUN-07 | `terminal:open`, `terminal:write`, `terminal:resize`, `terminal:restart`, `terminal:close`, `terminal:getOutput`, `terminal:list`, `terminal:stop`, `terminal:listChanged`, `terminal:data`, `terminal:exit` |
 | RUN-11 | `onboarding:startClaudeOAuth`, `onboarding:exchangeClaudeCode`, `onboarding:hasClaudeOAuthState`, `onboarding:clearClaudeOAuthState`, `chatgpt:startOAuth`, `chatgpt:completeOAuth`, `chatgpt:cancelOAuth`, `chatgpt:getAuthStatus`, `chatgpt:logout`, `copilot:startOAuth`, `copilot:cancelOAuth`, `copilot:getAuthStatus`, `copilot:logout`, `copilot:deviceCode` |
 | RUN-12 | `output:list`, `output:clear`, `output:appended`, `output:getLogsInfo`, `output:exportLogs`, `telemetry:getOtelSettings`, `telemetry:setOtelSettings`, `telemetry:getOtelStatus`, `telemetry:sendOtelTest` |
 | RUN-13 | `debug:start`, `debug:stop`, `debug:restart`, `debug:command`, `debug:setBreakpoints`, `debug:getState`, `debug:scopes`, `debug:variables`, `debug:evaluate`, `debug:launchConfigs`, `debug:state`, `debug:output`, `lsp:didOpen`, `lsp:didChange`, `lsp:didClose`, `lsp:getState`, `lsp:diagnostics`, `lsp:status` |
-| RUN-14 | `browser-pane:create`, `browser-pane:destroy`, `browser-pane:close-session`, `browser-pane:takeover`, `browser-pane:answer-page-card`, `browser-pane:diagnostics`, `browser-pane:clear-diagnostics`, `browser-pane:steps`, `browser-pane:open-step-artifact`, `browser-pane:pick-element`, `browser-pane:cancel-pick`, `browser-pane:element-at`, `browser-pane:capture-for-annotate`, `browser-pane:list`, `browser-pane:navigate`, `browser-pane:go-back`, `browser-pane:go-forward`, `browser-pane:reload`, `browser-pane:stop`, `browser-pane:focus`, `browser-pane:dock`, `browser-pane:undock`, `browser-empty-state:launch`, `browser-pane:state-changed`, `browser-pane:removed`, `browser-pane:interacted` |
+| RUN-14 | `browser-pane:create`, `browser-pane:destroy`, `browser-pane:close-session`, `browser-pane:takeover`, `browser-pane:answer-page-card`, `browser-pane:diagnostics`, `browser-pane:clear-diagnostics`, `browser-pane:steps`, `browser-pane:open-step-artifact`, `browser-pane:pick-element`, `browser-pane:cancel-pick`, `browser-pane:element-at`, `browser-pane:capture-for-annotate`, `browser-pane:list`, `browser-pane:navigate`, `browser-pane:go-back`, `browser-pane:go-forward`, `browser-pane:reload`, `browser-pane:stop`, `browser-pane:focus`, `browser-pane:dock`, `browser-pane:undock`, `browser-pane:snapshot`, `browser-pane:click`, `browser-pane:fill`, `browser-pane:select`, `browser-pane:screenshot`, `browser-pane:evaluate`, `browser-pane:scroll`, `browser-empty-state:launch`, `browser-pane:state-changed`, `browser-pane:removed`, `browser-pane:interacted` |
 | RUN-16 | `sandbox:getSettings`, `sandbox:getStatus` |
 | RUN-17 | `threads:runApp`, `threads:stopApp`, `threads:getApps` |
 | RUN-18 | `settings:getBrowserSitePolicy`, `settings:setBrowserSitePolicy`, `browser-pane:sign-in`, `browser-pane:record`, `browser-settings:get`, `browser-settings:set`, `browser-settings:changed`, `browser-settings:check-browser`, `browser-settings:get-project-file`, `browser-settings:approve-project-file`, `browser-settings:revoke-project-file`, `browser-settings:create-project-file`, `browser-settings:get-saved-secrets`, `browser-settings:set-secret`, `browser-settings:delete-secret`, `browser-settings:list-sign-ins`, `browser-settings:forget-sign-in`, `browser-settings:forget-all-sign-ins`, `browser-workflow:start`, `browser-workflow:stop`, `browser-workflow:status`, `browser-workflow:save`, `browser-workflow:save-test` |
@@ -1187,14 +1186,14 @@ Works in the cloud:
 
 ### tools
 
-5 channels: 0 work, 2 planned, 3 not offered.
+5 channels: 2 work, 3 not offered.
 
-Planned:
+Works in the cloud:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `tools:getBrowserToolEnabled` | RUN-06 | Served by runner | viewer and up | The agent's browser tool in the runner. |
-| `tools:setBrowserToolEnabled` | RUN-06 | Served by runner | owner and up | The agent's browser tool in the runner. |
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `tools:getBrowserToolEnabled` | Served by runner | viewer and up | The agent's browser tool, on headless Chromium in the runner (RUN-06). |
+| `tools:setBrowserToolEnabled` | Served by runner | owner and up | A setting for every member: turns the agent's browser tool on or off in every chat of the workspace. |
 
 Not offered:
 
@@ -1434,13 +1433,13 @@ Planned:
 | `browser-pane:focus` | RUN-14 | Served by runner | editor and up | The runner's browser. |
 | `browser-pane:dock` | RUN-14 | Served by runner | editor and up | The runner's browser. |
 | `browser-pane:undock` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:snapshot` | RUN-06 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
-| `browser-pane:click` | RUN-06 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
-| `browser-pane:fill` | RUN-06 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
-| `browser-pane:select` | RUN-06 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
-| `browser-pane:screenshot` | RUN-06 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
-| `browser-pane:evaluate` | RUN-06 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
-| `browser-pane:scroll` | RUN-06 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
+| `browser-pane:snapshot` | RUN-14 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
+| `browser-pane:click` | RUN-14 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
+| `browser-pane:fill` | RUN-14 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
+| `browser-pane:select` | RUN-14 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
+| `browser-pane:screenshot` | RUN-14 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
+| `browser-pane:evaluate` | RUN-14 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
+| `browser-pane:scroll` | RUN-14 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
 | `browser-empty-state:launch` | RUN-14 | Served by runner | editor and up | Opens the runner's browser in the panel. |
 | `browser-pane:state-changed` | RUN-14 | Served by runner | sent to clients | The live view of the runner's browser. |
 | `browser-pane:removed` | RUN-14 | Served by runner | sent to clients | The live view of the runner's browser. |

@@ -232,6 +232,55 @@ describe('every value is checked and never printed', () => {
   })
 })
 
+describe('the browser network (RUN-06)', () => {
+  const secret = 'b7Q2xK9mVn4Lp8Rt3Ws6Yz1Ac5De0FgHj'
+  it('defaults to the allow-list, with no gateway outside a container', () => {
+    expect(readRunnerConfig(dev()).browser).toEqual({ mode: 'allowlist', gateway: null, browsePort: 3129 })
+  })
+
+  it('takes HTTPS_PROXY as the gateway (credentials and path kept in the URL as given)', () => {
+    expect(readRunnerConfig(dev({ HTTPS_PROXY: 'http://egress:3128' })).browser.gateway).toEqual({ url: 'http://egress:3128/', host: 'egress', port: 3128 })
+    expect(readRunnerConfig(dev({ https_proxy: '10.0.0.2:3128' })).browser.gateway).toEqual({ url: 'http://10.0.0.2:3128/', host: '10.0.0.2', port: 3128 })
+    expect(readRunnerConfig(dev({ HTTPS_PROXY: 'http://[fd00::2]:3128' })).browser.gateway).toMatchObject({ host: 'fd00::2', port: 3128 })
+    expect(readRunnerConfig(dev({ HTTPS_PROXY: 'http://egress' })).browser.gateway?.port).toBe(80)
+  })
+
+  it('refuses a gateway that is not http, without printing it', () => {
+    for (const value of [`https://${secret}@egress:3128`, `socks5://egress:1080/${secret}`, 'http://']) {
+      const p = problems(dev({ HTTPS_PROXY: value }))
+      expect(p).toContain('HTTPS_PROXY must be the egress gateway as http://host:port')
+      expect(p.join('\n')).not.toContain(secret)
+    }
+  })
+
+  it('refuses any other mode, and an approval other than D12', () => {
+    expect(problems(dev({ NEXGILE_EGRESS_BROWSE_MODE: 'open' }))).toContain('NEXGILE_EGRESS_BROWSE_MODE must be allowlist or public')
+    expect(problems(dev({ NEXGILE_EGRESS_BROWSE_APPROVED: 'yes' }))).toContain('NEXGILE_EGRESS_BROWSE_APPROVED must be D12 (the decision that approves wider browser access)')
+    expect(problems(dev({ NEXGILE_EGRESS_BROWSE_PORT: '0' }))).toContain('NEXGILE_EGRESS_BROWSE_PORT must be a whole number from 1 to 65535')
+  })
+
+  it('public mode stops the start (exit 78) until decision D12 is approved', () => {
+    const p = problems(dev({ NEXGILE_EGRESS_BROWSE_MODE: 'public' }))
+    expect(p).toContain('NEXGILE_EGRESS_BROWSE_MODE=public needs NEXGILE_EGRESS_BROWSE_APPROVED=D12: the browser reaches public hosts only once a security owner has approved decision D12')
+    expect(problems(platform({ NEXGILE_RUNNER_CREDENTIAL_FILE: '/tmp/c', NEXGILE_EGRESS_BROWSE_MODE: 'public', HTTPS_PROXY: 'http://egress:3128', NEXGILE_EGRESS_BROWSE_SECRET: secret })))
+      .toContain('NEXGILE_EGRESS_BROWSE_MODE=public needs NEXGILE_EGRESS_BROWSE_APPROVED=D12: the browser reaches public hosts only once a security owner has approved decision D12')
+  })
+
+  it('public mode with a gateway needs the browse secret, a random one', () => {
+    const base = { NEXGILE_EGRESS_BROWSE_MODE: 'public', NEXGILE_EGRESS_BROWSE_APPROVED: 'D12', HTTPS_PROXY: 'http://egress:3128' }
+    expect(problems(dev(base))).toContain('NEXGILE_EGRESS_BROWSE_MODE=public needs NEXGILE_EGRESS_BROWSE_SECRET (the gateway\'s browse listener secret)')
+    for (const weak of ['short', 'a'.repeat(40), `${secret.slice(0, 20)} ${secret.slice(20)}`]) {
+      const p = problems(dev({ ...base, NEXGILE_EGRESS_BROWSE_SECRET: weak }))
+      expect(p).toContain('NEXGILE_EGRESS_BROWSE_SECRET must be one random value of at least 32 characters')
+      expect(p.join('\n')).not.toContain(weak)
+    }
+    expect(readRunnerConfig(dev({ ...base, NEXGILE_EGRESS_BROWSE_SECRET: secret, NEXGILE_EGRESS_BROWSE_PORT: '3200' })).browser)
+      .toEqual({ mode: 'public', gateway: { url: 'http://egress:3128/', host: 'egress', port: 3128 }, browsePort: 3200 })
+    // Without a gateway (dev on a developer's machine) the browser goes direct, so no secret is needed
+    expect(readRunnerConfig(dev({ NEXGILE_EGRESS_BROWSE_MODE: 'public', NEXGILE_EGRESS_BROWSE_APPROVED: 'D12' })).browser).toEqual({ mode: 'public', gateway: null, browsePort: 3129 })
+  })
+})
+
 it('config.ts imports no engine module (CONFIG_DIR must not be computed before the runner sets it)', () => {
   const source = readFileSync(join(import.meta.dir, '..', 'config.ts'), 'utf8')
   expect(source).not.toMatch(/from ['"]@nexgile\/(shared|server-core|core)/)

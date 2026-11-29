@@ -106,6 +106,8 @@ export const SESSION_PERSISTENT_FIELDS = [
   'browserTextOnly',
   // Computer use turned on for this chat by `/computer-use` (stored only when on)
   'computerUseAllowed',
+  // Cloud runner (RUN-06): the member (token `sub`) who created the session over RPC
+  'startedBy',
 ] as const;
 
 export type SessionPersistentField = typeof SESSION_PERSISTENT_FIELDS[number];
@@ -306,6 +308,11 @@ export interface SessionConfig {
   browserTextOnly?: { model: string };
   /** The person ran `/computer-use` here: the chat has computer use even while Settings > App > Computer use is off, until `/computer-use off`. */
   computerUseAllowed?: boolean;
+  /**
+   * The member who created the session over RPC on a cloud runner (their token's `sub`, RUN-06), so the
+   * browser uses that member's own profile. Never set on the desktop; a client cannot set it.
+   */
+  startedBy?: string;
 }
 
 /**
@@ -449,6 +456,11 @@ export interface SessionHeader {
   browserTextOnly?: { model: string };
   /** The person ran `/computer-use` here: the chat has computer use even while Settings > App > Computer use is off, until `/computer-use off`. */
   computerUseAllowed?: boolean;
+  /**
+   * The member who created the session over RPC on a cloud runner (their token's `sub`, RUN-06), so the
+   * browser uses that member's own profile. Never set on the desktop; a client cannot set it.
+   */
+  startedBy?: string;
   // Pre-computed fields for fast list loading
   /** Number of messages in session */
   messageCount: number;
@@ -573,4 +585,9 @@ export interface SessionMetadata {
   browserTextOnly?: { model: string };
   /** The person ran `/computer-use` here: the chat has computer use even while Settings > App > Computer use is off, until `/computer-use off`. */
   computerUseAllowed?: boolean;
+  /**
+   * The member who created the session over RPC on a cloud runner (their token's `sub`, RUN-06), so the
+   * browser uses that member's own profile. Never set on the desktop; a client cannot set it.
+   */
+  startedBy?: string;
 }

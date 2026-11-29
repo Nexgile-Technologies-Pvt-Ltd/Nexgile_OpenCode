@@ -1,6 +1,7 @@
 # The cloud runner image (RUN-02, infra/runner/README.md): build linux/amd64 and linux/arm64 with the GitHub
-# Actions cache, smoke test the amd64 image, scan both for secrets and vulnerabilities, make an SPDX SBOM of
-# each, and check each size against infra/runner/image-size.json (10% growth budget). Publishing is OPS-03.
+# Actions cache, smoke test the amd64 image (RUN-02's smoke test, RUN-06's browser smoke), scan both for secrets
+# and vulnerabilities, make an SPDX SBOM of each, and check each size against infra/runner/image-size.json (10%
+# growth budget). Publishing is OPS-03.
 # The security job checks RUN-09's runner security profile (infra/runner/security/README.md), and the breakout
 # job runs RUN-09's break-out suite (infra/runner/breakout/run.sh) against the image with AppArmor loaded; run by
 # hand with jobs=security or jobs=breakout, each runs alone.
@@ -289,3 +290,18 @@ jobs:
           # Ubuntu 24.04 forbids unprivileged user namespaces by default; the bubblewrap check needs them.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           bash infra/runner/smoke-test.sh
+
+      # RUN-06: the agent's browser in the image with the scripted model (the first criterion's prompt, the
+      # refusals, prompt injection, Chromium's processes, the 50-run latency bench), as a workspace runs it:
+      # RUN-09's AppArmor profile loaded and Ubuntu's restriction of user namespaces back on, so Chromium's sandbox
+      # gets its namespaces from the profile's own "userns," rule.
+      - name: Browser smoke
+        if: matrix.arch == 'amd64'
+        env:
+          RUNNER_IMAGE: ${{ env.IMAGE }}
+          BROWSER_SMOKE_MODEL: scripted
+          BROWSER_SMOKE_BENCH: "50"
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          sudo infra/runner/security/load-apparmor.sh --require
+          bash infra/runner/browser-smoke.sh

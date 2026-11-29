@@ -31,6 +31,7 @@
     "cloud:doctor": "bun run scripts/cloud-dev.ts doctor",
     "runner:image": "bash infra/runner/build-image.sh",
     "runner:smoke": "bash infra/runner/smoke-test.sh",
+    "runner:browser-smoke": "bash infra/runner/browser-smoke.sh",
     "server:start": "bun run packages/server/src/index.ts",
     "server:dev": "bun run server:build:subprocess && NEXGILE_DEBUG=true NEXGILE_BUNDLED_ASSETS_ROOT=$PWD/packages/agent-resources bun run packages/server/src/index.ts",
     "typecheck:electron": "cd apps/electron && bun run typecheck",

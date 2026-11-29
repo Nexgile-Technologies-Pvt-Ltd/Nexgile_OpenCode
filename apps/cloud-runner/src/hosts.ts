@@ -21,7 +21,7 @@ export const RUNNER_HOSTS: readonly RunnerHost[] = [
   { hook: 'keepThreadsAwake', runner: 'installed', note: '`null`: the setting says "Not available on this computer"; RUN-08 keeps a working runner awake.' },
   { hook: 'onSessionStarted, onSessionStopped', runner: 'RUN-08', note: 'The activity tracker for idle stop.' },
   { hook: 'notifyThreads', runner: 'RUN-08', note: 'Runner events to PLT-15, turned into notifications by PLT-12 and shown by WEB-15.' },
-  { hook: 'setBrowserPaneManager, setProjectFolderResolver', runner: 'RUN-06', note: 'The agent\'s browser on headless Chromium.' },
+  { hook: 'setBrowserPaneManager, setProjectFolderResolver', runner: 'installed', note: 'The agent\'s browser on headless Chromium (RUN-06): `browser.ts`, set up by index.ts, with the project folder from the session\'s workspace.' },
   { hook: 'setChromeBrowserBridge, setBrowserPaneFnsOverride, setComputerUseHost, setArtifactWebHost', runner: 'not installed', note: 'The person\'s Chrome, computer use and the desktop\'s artifact web host are not offered.' },
   { hook: 'setPageThumbnailer, setArtifactThumbnailer, setArtifactVisualExporter, setArtifactRenderChecker', runner: 'RUN-15', note: 'Until then thumbnails are missing and the render check and visual exports answer unavailable.' },
   { hook: 'setOsSecretProtector', runner: 'installed', note: 'The cloud secret protector (RUN-04), registered by index.ts before the engine reads the store.' },

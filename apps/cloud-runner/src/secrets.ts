@@ -21,6 +21,8 @@ const BOOTSTRAP_TOKEN = /^nrb_[A-Za-z0-9_-]{20,200}$/
 export interface RunnerSecrets {
   devToken?: string
   bootstrapToken?: string
+  /** RUN-06: the gateway's `browse` listener secret (`NEXGILE_EGRESS_BROWSE_SECRET`, public mode only). */
+  browseSecret?: string
 }
 
 export class RunnerSecretError extends Error {
@@ -30,9 +32,14 @@ export class RunnerSecretError extends Error {
   }
 }
 
-/** Reads the token files the configuration names; throws `RunnerSecretError` (exit 78) naming the variable. */
-export function readRunnerSecrets(cfg: RunnerConfig): RunnerSecrets {
+/**
+ * Reads the token files the configuration names, and the browse secret from the environment (which
+ * `scrubSecretEnv` then removes); throws `RunnerSecretError` (exit 78) naming the variable.
+ */
+export function readRunnerSecrets(cfg: RunnerConfig, env: Record<string, string | undefined> = process.env): RunnerSecrets {
   const out: RunnerSecrets = {}
+  const browseSecret = env.NEXGILE_EGRESS_BROWSE_SECRET?.trim()
+  if (browseSecret && cfg.browser?.mode === 'public') out.browseSecret = browseSecret
   if (cfg.mode === 'dev' && cfg.devTokenFile) {
     const token = readSecretFile('NEXGILE_RUNNER_DEV_TOKEN_FILE', cfg.devTokenFile)
     if (token.length < MIN_DEV_TOKEN_LENGTH) {
@@ -88,13 +95,14 @@ function removeCredentialFile(file: string): void {
 
 /**
  * Removes every token and credential variable from the environment, so no agent subprocess inherits
- * one: `NEXGILE_RUNNER_*` names containing TOKEN or CREDENTIAL, and the stand-in's `NEXGILE_SERVER_TOKEN`.
+ * one: `NEXGILE_RUNNER_*` names containing TOKEN or CREDENTIAL, the stand-in's `NEXGILE_SERVER_TOKEN`, and
+ * RUN-06's `NEXGILE_EGRESS_BROWSE_SECRET` (an agent command must not reach the browse listener).
  * Returns the names removed.
  */
 export function scrubSecretEnv(env: Record<string, string | undefined> = process.env): string[] {
   const removed: string[] = []
   for (const name of Object.keys(env)) {
-    if ((/^NEXGILE_RUNNER_/.test(name) && /TOKEN|CREDENTIAL/.test(name)) || name === 'NEXGILE_SERVER_TOKEN') {
+    if ((/^NEXGILE_RUNNER_/.test(name) && /TOKEN|CREDENTIAL/.test(name)) || name === 'NEXGILE_SERVER_TOKEN' || name === 'NEXGILE_EGRESS_BROWSE_SECRET') {
       delete env[name]
       removed.push(name)
     }

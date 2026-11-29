@@ -27,7 +27,9 @@ GitHub App installation tokens through a credential socket (never a file, a remo
 clones the connected repositories, makes one project per repository, and keeps every working folder inside the
 checkouts folder (see "Git and GitHub" below). RUN-05 (#449) lets the workspace owner trust a checkout after reading
 what trusting would load, records who did and at which commit, flags the trusted files that change, and sends each
-change as an audit event (see "Repository trust" below).
+change as an audit event (see "Repository trust" below). RUN-06 (#466) gives the agent a browser: headless Chromium
+from `packages/browser-host`, reaching only what the workspace's network rules allow (see "The agent's browser"
+below).
 
 ## Run it
 
@@ -193,7 +195,14 @@ differently, the PLT issue wins and this README is updated.
 | `UV_CACHE_DIR`, `NEXGILE_UV_CACHE_SEED` | none | Both set: on start the runner copies the seed (the image's cached Python packages for the document tools, `/opt/uv/cache`) to the cache folder (`/data/home/.cache/uv` in RUN-02's image) when that folder is missing or empty, or holds an older image's seed (`runner.uv_cache` in the log). Never fatal |
 | `NEXGILE_VERSION` | the root `package.json` version | Reported in the handshake and to the agent |
 | `NEXGILE_DEBUG` | unset | `1` or `true` turns on the engine's debug logging |
-| `NEXGILE_EGRESS_ALLOWED_DOMAINS` | empty | The gateway's extra allow-list entries (infra/runner/security/README.md, "Network"), checked at start with the gateway's rules: an IP address, a path or a name that is not a host refuses to start, and so does `host.docker.internal` unless `NEXGILE_ENV` is `development` |
+| `NEXGILE_EGRESS_ALLOWED_DOMAINS` | empty | The gateway's extra allow-list entries (infra/runner/security/README.md, "Network"), checked at start with the gateway's rules: an IP address, a path or a name that is not a host refuses to start, and so does `host.docker.internal` unless `NEXGILE_ENV` is `development`. In `dev` mode without a gateway it is also the browser's allow-list (RUN-09's starting list when unset) |
+| `HTTPS_PROXY` (or `https_proxy`) | none | RUN-09's egress gateway, `http://host:port` (PLT-07 sets it). The agent's browser goes through it ("The agent's browser"); any other form exits 78 without printing it |
+| `NEXGILE_EGRESS_BROWSE_MODE` | `allowlist` | What the agent's browser reaches: `allowlist` (the workspace allow-list, as agent commands) or `public` (public hosts on ports 80 and 443, through the gateway's `browse` listener). `public` exits 78 unless `NEXGILE_EGRESS_BROWSE_APPROVED` is `D12` |
+| `NEXGILE_EGRESS_BROWSE_APPROVED` | none | `D12` once a security owner has approved decision D12 (FND-01); any other value exits 78 |
+| `NEXGILE_EGRESS_BROWSE_SECRET` | none | `public` mode with a gateway: the gateway's `browse` listener secret (at least 32 characters, one random value; exits 78 otherwise), read only in `public` mode, removed from the environment before any agent command starts and never logged |
+| `NEXGILE_EGRESS_BROWSE_PORT` | `3129` | The gateway's `browse` listener port, on the gateway's host |
+| `PLAYWRIGHT_BROWSERS_PATH` | Playwright's cache | Where Playwright's Chromium is (`/opt/ms-playwright` in RUN-02's image) |
+| `NEXGILE_CHROMIUM_EXECUTABLE_FILE` | `/opt/ms-playwright/chromium-executable` | For the Chromium wrapper (`bin/chromium`) only: the file whose first line is the real Chromium |
 | `NEXGILE_COMMAND_NPROC` | set by the runner | Not for you to set: the runner writes the process cap for commands here at start, for `limit-run` (see "Processes") |
 
 A configuration problem prints one line per problem, naming the variable and never its value, and exits with 78.
@@ -599,7 +608,7 @@ across volumes by copy then delete, and logs `runner.trash` with the name and da
 | `keepThreadsAwake` | installed | `null`: the setting says "Not available on this computer"; RUN-08 keeps a working runner awake. |
 | `onSessionStarted`, `onSessionStopped` | RUN-08 | The activity tracker for idle stop. |
 | `notifyThreads` | RUN-08 | Runner events to PLT-15, turned into notifications by PLT-12 and shown by WEB-15. |
-| `setBrowserPaneManager`, `setProjectFolderResolver` | RUN-06 | The agent's browser on headless Chromium. |
+| `setBrowserPaneManager`, `setProjectFolderResolver` | installed | The agent's browser on headless Chromium (RUN-06): `browser.ts`, set up by index.ts, with the project folder from the session's workspace. |
 | `setChromeBrowserBridge`, `setBrowserPaneFnsOverride`, `setComputerUseHost`, `setArtifactWebHost` | not installed | The person's Chrome, computer use and the desktop's artifact web host are not offered. |
 | `setPageThumbnailer`, `setArtifactThumbnailer`, `setArtifactVisualExporter`, `setArtifactRenderChecker` | RUN-15 | Until then thumbnails are missing and the render check and visual exports answer unavailable. |
 | `setOsSecretProtector` | installed | The cloud secret protector (RUN-04), registered before the engine reads the store. |
@@ -618,6 +627,54 @@ On `NEXGILE_HEALTH_HOST`:`NEXGILE_HEALTH_PORT`, started before the engine loads:
 - Anything else: 404. No paths, ids or secrets in any body.
 
 While the runner is not ready, WebSocket upgrades are refused with HTTP 403 (the listener starts during bootstrap).
+
+## The agent's browser (RUN-06)
+
+`src/browser.ts` builds `@nexgile/browser-host`'s `HeadlessBrowserPaneManager` once at start and index.ts gives
+it to the engine (`sm.setBrowserPaneManager`), so a cloud session's `browser_tool` runs on headless Chromium in
+this container, with the desktop's results, `@eN` references and limits (packages/browser-host/README.md has the
+method table, the limits and the counters). Chromium starts on the first browser call, with its own sandbox,
+and closes after 10 minutes with no page open; the runner's stop saves every profile and closes it before the
+sessions flush. Each member's `main` browser keeps its own profile at
+`$NEXGILE_CONFIG_DIR/browser/profiles/<member sub>/main/storage.json` (the member is the session's `startedBy`,
+the principal that created it; a session nobody started, such as a scheduled task, uses `profiles/workspace`),
+and a chat sees and drives only its own browsers. The site rules are Settings' lists and the approved rules of
+the project's `.nexgile/browser.json` (the project folder from the session's workspace and working directory).
+
+**Network.** Chromium sends every request, loopback included, to a browser proxy in the runner process on
+127.0.0.1 (a random port). It answers only Chromium, which alone is given the credential made at start
+(`chromium:<48 hex>`; `407` otherwise), so an agent command that finds the port gets nothing (RUN-16 adds the
+network namespace). The runner refuses first, in every mode: other schemes, ports other than 80 and 443,
+`localhost`, and loopback, private, link-local or metadata addresses typed in. Then:
+
+| Runner | Where the browser's requests go |
+|---|---|
+| `HTTPS_PROXY` set, `allowlist` (the default) | RUN-09's gateway, which lets out exactly the workspace allow-list, as for agent commands, and logs each decision |
+| `HTTPS_PROXY` set, `public` (with `NEXGILE_EGRESS_BROWSE_APPROVED=D12`) | the gateway's `browse` listener (`NEXGILE_EGRESS_BROWSE_PORT`) with `NEXGILE_EGRESS_BROWSE_SECRET`: public hosts on 80 and 443, the address checked after DNS |
+| `dev` mode, no `HTTPS_PROXY` | the browser proxy connects itself to `NEXGILE_EGRESS_ALLOWED_DOMAINS` (RUN-09's starting list when unset; any public host in `public` mode), resolving each name and refusing a private, link-local or metadata answer |
+| `platform` mode, no `HTTPS_PROXY` | nowhere: every browser call answers "The browser has no network gateway in this workspace." and the first logs `runner.browser_no_gateway` at error |
+
+When the gateway refuses a host, the navigation's error names the host and the gateway's reason
+(`X-Nexgile-Egress-Reason`, kept for a minute), the refusal is counted (`runner_browser_refused_total{reason}`)
+and `runner.browser_refused` logs the host and reason, never a path or a query.
+
+**Chromium's processes.** In the image the host starts `/opt/nexgile/libexec/chromium` (this folder's
+`bin/chromium`, outside `PATH`), which runs the real Chromium (named by
+`/opt/ms-playwright/chromium-executable`) under `limit-run`: nice 10 and the commands' process cap (see
+"Processes"; Chromium then sets its own OOM scores, infra/runner/security/README.md says how). Without the
+wrapper (a checkout) Playwright's own Chromium starts. Chromium's sandbox runs inside the container: its
+zygote and renderers get user, PID and network namespaces of their own, which RUN-09's seccomp profile allows
+(`chroot` included, which the zygote needs; "Seccomp" in infra/runner/security/README.md) and the AppArmor
+profile's `userns,` rule allows. `infra/runner/browser-smoke.sh` checks it on the image: no Chromium process
+has `--no-sandbox`, and every renderer is in a PID namespace of its own.
+
+**Kill switch.** The manager takes RUN-08's `isFeatureDisabled('cloud.browser_tool')` as `isSwitchedOff`;
+index.ts passes it once RUN-08 (#492) adds it. Until then the browser cannot be switched off from the
+platform.
+
+At start the runner logs `runner.browser` once (`network`, `mode`, `chromium`: `wrapper`, `custom` or
+`playwright`, `profiles`). The browser host's own lines (`[browser-host] …`) name hosts only and go through the
+runner's redaction.
 
 ## Processes
 
@@ -673,7 +730,10 @@ One line per event, `<time> <LEVEL> <event> <json>`: `runner.start`, `runner.con
 `reason`), `github.checkout` (`repository`, `action` `clone`, `fetch`, `validate` or `remove_partial`, `result`, `code`,
 `seconds`), `github.git_home_config` and `github.workspace`; RUN-05 adds `trust.changed` (`action` trusted or untrusted,
 `repository`, `commitSha`, `sub`), `trust.files_changed` (warn: `repository`, `files`), `trust.record_mismatch` (error:
-`repository`, `path`, `had`), `trust.reconcile` and `trust.threads`. No key, token or secret value is in any line. The engine's own lines are interleaved. RUN-12 turns them into JSON
+`repository`, `path`, `had`), `trust.reconcile` and `trust.threads`; RUN-06 adds `runner.browser`,
+`runner.browser_no_gateway`, `runner.browser_refused` (`host`, `reason`, `by`), `runner.browser_proxy_refused`
+(`reason`, `kind`), `runner.browser_counters` (at shutdown: `calls` by method, `refused` by reason, `crashes`,
+`liveSessions`, until RUN-12 serves them) and `runner.browser_shutdown`. No key, token or secret value is in any line. The engine's own lines are interleaved. RUN-12 turns them into JSON
 lines and metrics.
 
 The egress gateway (`bun run src/egress-gateway.ts`, the same image) logs `egress.listening`, `egress.decision`,
@@ -728,6 +788,14 @@ one JSON line per push and a summary, exit 1 when a push failed, used a stale to
 `infra/runner/github-smoke.sh` runs the image against a real test App (`GITHUB_TEST_APP_ID`,
 `GITHUB_TEST_APP_PRIVATE_KEY_FILE`, `GITHUB_TEST_INSTALLATION_ID`, `GITHUB_TEST_REPO`, `GITHUB_TEST_UNCONNECTED_REPO`) and
 prints `skipped: <the first one missing> is not set` without them.
+
+RUN-06: `browser.test.ts` (no Chromium: the runner-side refusals, the allow-list of the direct mode, the four
+network modes, the browser proxy's credential and the gateway's refusals kept and expired against a fake
+gateway), `config.test.ts` and `secrets.test.ts` (the browse variables), and `browser-host.integration.test.ts`
+(real Chromium through the browser proxy and a fake gateway, started through `bin/chromium` and `limit-run` where
+Linux has `prlimit`; the process controls are checked as a non-root user: nice 10, no `--no-sandbox`). The
+browser host's own suites are in `packages/browser-host`. `infra/runner/browser-smoke.sh` runs the image's
+browser end to end, and break-out check 25 has the browser open the metadata address.
 
 `runner-boot.test.ts` spawns the real runner in both modes (about a minute: it waits out the JWKS cooldown and retry).
 `platform` mode cannot run as root, so when the tests run as root it runs the runner as uid 65534 with `setpriv`, and

@@ -327,6 +327,9 @@ const [
   { setTrustService },
   { pushCloudWorkspaceStatus },
   { worktreeTrustRule },
+  { createHeadlessBrowserHost },
+  { getWorkspaceByNameOrId },
+  { resolveNexgileProjectRoot },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
   import('@nexgile/server-core/handlers/rpc'),
@@ -351,6 +354,9 @@ const [
   import('./trust/channels.ts'),
   import('./github/cloud-workspace.ts'),
   import('./trust/worktree-trust.ts'),
+  import('./browser.ts'),
+  import('@nexgile/shared/config'),
+  import('@nexgile/shared/nexgile-project'),
 ])
 // RUN-05: front matter written as JavaScript would run inside this process when a trusted repository's skill or
 // agent file is read; it is refused before the engine reads any file.
@@ -431,6 +437,27 @@ github?.setTrust({ decorate: status => trust.decorate(status), afterSync: () => 
 // RUN-10: every call is checked against the cloud channel table (host, status, role, platform callers).
 const guard = createRunnerGuard(cfg.testHandlers)
 
+// RUN-06: the agent's browser, headless Chromium behind the browser proxy (browser.ts). Chromium starts
+// on the first browser call, not here. Each chat's browser uses the main profile of the member who
+// started it (`startedBy`), and a project's .nexgile/browser.json applies, as on desktop (BRW-01).
+let browserSessions: SessionManagerT | null = null
+const browserHost = await createHeadlessBrowserHost({
+  configDir: cfg.configDir,
+  runnerMode: cfg.mode,
+  browser: cfg.browser,
+  ...(process.env.NEXGILE_EGRESS_ALLOWED_DOMAINS !== undefined ? { allowedDomains: process.env.NEXGILE_EGRESS_ALLOWED_DOMAINS } : {}),
+  ...(secrets.browseSecret ? { browseSecret: secrets.browseSecret } : {}),
+  memberOf: sessionId => browserSessions?.sessions.get(sessionId)?.startedBy ?? null,
+  projectFolderOf: (sessionId, workspaceId) => {
+    const sm = browserSessions
+    const managed = sm?.sessions.get(sessionId)
+    const workspace = managed?.workspace ?? (workspaceId ? getWorkspaceByNameOrId(workspaceId) : null)
+    if (!sm || !workspace) return null
+    return resolveNexgileProjectRoot({ workspaceRootPath: workspace.rootPath, workingDirectory: sm.getSessionWorkingDirectory(sessionId) })
+  },
+  // RUN-08's kill switch (`cloud.browser_tool`) is wired here once #492 lands; the manager already takes it.
+}).catch((error: unknown) => fail(`the agent's browser could not be set up: ${error instanceof Error ? error.message : String(error)}`, 1))
+
 let refusedUpgrades = 0
 const verifyUpgrade = (req: IncomingMessage): boolean => {
   if (!isReadyForUpgrades()) return refuseUpgrade('not_ready')
@@ -484,7 +511,12 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       oauthIdToken: oauth?.idToken,
     }
   }),
-  createSessionManager: () => new SessionManager(),
+  createSessionManager: () => {
+    const sm = new SessionManager()
+    sm.setBrowserPaneManager(browserHost.manager)
+    browserSessions = sm
+    return sm
+  },
   bindRpcServer: (sm, server) => sm.setRpcServer(server),
   createHandlerDeps: ({ sessionManager, platform, oauthFlowStore }) => ({ sessionManager, platform, oauthFlowStore }),
   registerAllRpcHandlers: (server, deps, serverCtx) => registerRunnerHandlers(guard, server, deps, serverCtx, { testHandlers: cfg.testHandlers, workspaceRoot: cfg.workspaceRoot }),
@@ -495,6 +527,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   },
   cleanupSessionManager: async (sessionManager) => {
     try {
+      // RUN-06: every browser's profile saved and Chromium closed before the chats end
+      await browserHost.shutdown()
       // SessionEnd hooks of the chats still open (reason app_quit), time-capped
       await sessionManager.endSessionsForQuit()
       await sessionManager.flushAllSessions()

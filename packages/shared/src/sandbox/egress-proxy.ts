@@ -14,6 +14,12 @@
  * RUN-09's egress gateway (apps/cloud-runner/src/egress-gateway.ts) also uses
  * `checkAddress` (the proxy resolves an allowed name itself, checks every
  * address and connects to one it checked), `limits` and `stats()`.
+ *
+ * RUN-06's cloud browser uses `authorize` (only a client that knows the
+ * listener's secret is served: the runner's browser proxy, and the gateway's
+ * `browse` listener) and `onUpstreamRefused` (the gateway's answer when it
+ * refuses a connection the browser proxy chained to it, so the browser can
+ * name the host and the reason).
  */
 
 import http from 'http';
@@ -26,8 +32,9 @@ export interface EgressDecision {
   port: number;
   allowed: boolean;
   /**
-   * Why it was refused: `not_allowed` (isAllowed said no), `limit` (over `limits`), `unresolved` (the
-   * name has no address), or the reason `checkAddress` gave. Absent when allowed.
+   * Why it was refused: `unauthorized` (`authorize` said no), `not_allowed` (isAllowed said no), `limit`
+   * (over `limits`), `unresolved` (the name has no address), or the reason `checkAddress` gave. Absent
+   * when allowed.
    */
   reason?: string;
   /** The address the proxy checked and connects to (only with `checkAddress`). */
@@ -48,6 +55,17 @@ export interface EgressClosed {
   idle: boolean;
 }
 
+/** The upstream proxy refused a connection this proxy let through, or could not be reached. */
+export interface EgressUpstreamRefusal {
+  host: string;
+  port: number;
+  kind: 'connect' | 'http';
+  /** The upstream's status (403, 502, 503...); null when the upstream did not answer at all. */
+  status: number | null;
+  /** The upstream's `X-Nexgile-Egress-Reason` (`not_allowed`, `private_address`...); null when it gave none. */
+  reason: string | null;
+}
+
 export interface EgressLimits {
   /** Connections out at once (CONNECT tunnels and plain HTTP requests); beyond it 503, reason `limit`. */
   maxOpen?: number;
@@ -60,6 +78,11 @@ export interface EgressLimits {
 }
 
 export interface EgressProxyOptions {
+  /**
+   * Whether the client may use the proxy at all, from its request (its `Proxy-Authorization`). Checked
+   * first: a refused client gets 407 and its request is not looked at further (no name is resolved).
+   */
+  authorize?(req: http.IncomingMessage): boolean;
   /** Whether a connection to host:port may go out. */
   isAllowed(host: string, port: number): boolean;
   /**
@@ -78,6 +101,8 @@ export interface EgressProxyOptions {
   noProxy?: string | null;
   onDecision?(decision: EgressDecision): void;
   onClosed?(closed: EgressClosed): void;
+  /** The upstream refused a connection (an answer other than 200 to CONNECT, or a refusal page for plain HTTP), or was not reached. */
+  onUpstreamRefused?(refusal: EgressUpstreamRefusal): void;
 }
 
 export interface EgressStats {
@@ -102,9 +127,11 @@ export const BLOCKED_HEADER = 'X-Nexgile-Sandbox';
 export const REASON_HEADER = 'X-Nexgile-Egress-Reason';
 const BLOCKED_BODY = 'Blocked by the Nexgile sandbox network policy: this host is not on the allow-list.\n';
 const LIMIT_BODY = 'Too many connections through the Nexgile network policy at once; try again shortly.\n';
+const UNAUTHORIZED_BODY = 'This proxy serves only the clients it was set up for.\n';
 const LOOKUP_TIMEOUT_MS = 5000;
 
 function refusalBody(host: string, reason: string): string {
+  if (reason === 'unauthorized') return UNAUTHORIZED_BODY;
   if (reason === 'not_allowed') return BLOCKED_BODY;
   if (reason === 'limit') return LIMIT_BODY;
   if (reason === 'unresolved') return `${host} could not be resolved.\n`;
@@ -112,6 +139,7 @@ function refusalBody(host: string, reason: string): string {
 }
 
 function refusalStatus(reason: string): { code: number; text: string } {
+  if (reason === 'unauthorized') return { code: 407, text: 'Proxy Authentication Required' };
   if (reason === 'limit') return { code: 503, text: 'Service Unavailable' };
   if (reason === 'unresolved') return { code: 502, text: 'Bad Gateway' };
   return { code: 403, text: 'Forbidden' };
@@ -181,6 +209,23 @@ function splitHostPort(authority: string, defaultPort: number): { host: string; 
   return { host: match[1]!.toLowerCase(), port };
 }
 
+/** The upstream proxy answered CONNECT with something other than 200 (`status`), or was not reached (null). */
+class UpstreamRefusedError extends Error {
+  constructor(message: string, readonly status: number | null, readonly reason: string | null) {
+    super(message);
+  }
+}
+
+/** The value of one header in a raw response head, or null. */
+function headerOf(head: string, name: string): string | null {
+  const wanted = name.toLowerCase();
+  for (const line of head.split('\r\n').slice(1)) {
+    const colon = line.indexOf(':');
+    if (colon > 0 && line.slice(0, colon).trim().toLowerCase() === wanted) return line.slice(colon + 1).trim() || null;
+  }
+  return null;
+}
+
 /** Open a raw TCP tunnel to host:port, through the upstream proxy when there is one. */
 function openTunnel(host: string, port: number, upstream: Upstream | null): Promise<net.Socket> {
   return new Promise((resolve, reject) => {
@@ -191,7 +236,17 @@ function openTunnel(host: string, port: number, upstream: Upstream | null): Prom
     }
     const socket = net.connect(upstream.port, upstream.host);
     const authority = host.includes(':') ? `[${host}]:${port}` : `${host}:${port}`;
-    socket.once('error', reject);
+    let answered = false;
+    socket.once('error', (error) => {
+      if (answered) return;
+      reject(new UpstreamRefusedError(`Upstream proxy not reached for ${authority}: ${(error as NodeJS.ErrnoException).code ?? error.message}`, null, null));
+    });
+    // An upstream that hangs up without answering refuses the tunnel too
+    socket.once('close', () => {
+      if (answered) return;
+      answered = true;
+      reject(new UpstreamRefusedError(`Upstream proxy closed the connection for ${authority} without answering`, null, null));
+    });
     socket.once('connect', () => {
       socket.write(`CONNECT ${authority} HTTP/1.1\r\nHost: ${authority}\r\n${upstream.auth ? `Proxy-Authorization: ${upstream.auth}\r\n` : ''}\r\n`);
     });
@@ -201,10 +256,12 @@ function openTunnel(host: string, port: number, upstream: Upstream | null): Prom
       const end = buffered.indexOf('\r\n\r\n');
       if (end === -1) return;
       socket.off('data', onData);
-      const status = Number(buffered.subarray(0, end).toString('latin1').split(' ')[1]);
+      answered = true;
+      const head = buffered.subarray(0, end).toString('latin1');
+      const status = Number(head.split(' ')[1]);
       if (status !== 200) {
         socket.destroy();
-        reject(new Error(`Upstream proxy refused CONNECT ${authority}: ${status}`));
+        reject(new UpstreamRefusedError(`Upstream proxy refused CONNECT ${authority}: ${status}`, Number.isFinite(status) ? status : null, headerOf(head, REASON_HEADER)));
         return;
       }
       const rest = buffered.subarray(end + 4);
@@ -272,6 +329,21 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
       options.onDecision?.(decision);
     } catch {
       // a logging hook never breaks a connection
+    }
+  };
+  const reportUpstream = (refusal: EgressUpstreamRefusal) => {
+    try {
+      options.onUpstreamRefused?.(refusal);
+    } catch {
+      // as above
+    }
+  };
+  const authorized = (req: http.IncomingMessage): boolean => {
+    if (!options.authorize) return true;
+    try {
+      return options.authorize(req) === true;
+    } catch {
+      return false;
     }
   };
   const allowedByList = (host: string, port: number): boolean => {
@@ -353,6 +425,13 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
     }
     const host = target.hostname.replace(/^\[|\]$/g, '').toLowerCase();
     const port = Number(target.port) || 80;
+    if (!authorized(req)) {
+      report({ host, port, allowed: false, reason: 'unauthorized', kind: 'http' });
+      res.writeHead(407, {
+        'Content-Type': 'text/plain', 'Proxy-Authenticate': 'Basic realm="nexgile"', [BLOCKED_HEADER]: 'blocked', [REASON_HEADER]: 'unauthorized',
+      }).end(UNAUTHORIZED_BODY);
+      return;
+    }
     void admit(host, port, 'http').then((admission) => {
       if (!admission.ok) {
         res.writeHead(refusalStatus(admission.reason).code, {
@@ -398,6 +477,10 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
         path: via ? target.href : `${target.pathname}${target.search}`,
         headers,
       }, (upstreamRes) => {
+        if (via && upstreamRes.headers[BLOCKED_HEADER.toLowerCase()] === 'blocked') {
+          const reason = upstreamRes.headers[REASON_HEADER.toLowerCase()];
+          reportUpstream({ host, port, kind: 'http', status: upstreamRes.statusCode ?? null, reason: typeof reason === 'string' && reason ? reason : null });
+        }
         res.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.headers);
         upstreamRes.on('data', (chunk: Buffer) => {
           idleness.touch();
@@ -408,6 +491,7 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
         upstreamRes.on('end', finish);
       });
       forward.on('error', (error) => {
+        if (via && !res.headersSent) reportUpstream({ host, port, kind: 'http', status: null, reason: null });
         if (!res.headersSent) res.writeHead(502, { 'Content-Type': 'text/plain' });
         res.end(`Upstream error: ${error.message}\n`);
         finish();
@@ -429,6 +513,11 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
     const target = splitHostPort(req.url ?? '', 443);
     if (!target) {
       clientSocket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
+      return;
+    }
+    if (!authorized(req)) {
+      report({ host: target.host, port: target.port, allowed: false, reason: 'unauthorized', kind: 'connect' });
+      clientSocket.end(`HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="nexgile"\r\n${BLOCKED_HEADER}: blocked\r\n${REASON_HEADER}: unauthorized\r\nContent-Type: text/plain\r\nContent-Length: ${Buffer.byteLength(UNAUTHORIZED_BODY)}\r\nConnection: close\r\n\r\n${UNAUTHORIZED_BODY}`);
       return;
     }
     void admit(target.host, target.port, 'connect').then((admission) => {
@@ -496,6 +585,7 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
         clientSocket.pipe(remote);
       }).catch((error: Error) => {
         admission.release();
+        if (error instanceof UpstreamRefusedError) reportUpstream({ host: target.host, port: target.port, kind: 'connect', status: error.status, reason: error.reason });
         clientSocket.end(`HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n${error.message}\n`);
       });
     });

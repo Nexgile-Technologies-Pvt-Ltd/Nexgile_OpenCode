@@ -16,7 +16,7 @@ import {
   addressRefusal, allowListAnswer, DEV_HOST_ONLY_IN_DEVELOPMENT, DEV_HOST_PORTS, GATEWAY_START_ALLOW_LIST, gatewayAddressRefusal,
   parseAllowEntry, PRIVATE_ALLOW_ONLY_STAGING, readEgressRules, type EgressRules,
 } from '../egress-allow-list.ts'
-import { readGatewayConfig, startEgressGateway, type EgressGateway, type GatewayConfig } from '../egress-gateway.ts'
+import { BROWSE_PORT, readGatewayConfig, startEgressGateway, type EgressGateway, type GatewayConfig } from '../egress-gateway.ts'
 import { setLogWriters } from '../log.ts'
 import { RUNNER_DIR, runnerDirs, runnerMustExit } from './helpers/runner-process.ts'
 
@@ -183,6 +183,20 @@ describe('gateway configuration', () => {
     ])
     expect(readGatewayConfig({ NEXGILE_EGRESS_RELAYS: '3128=runner:9100' }).problems[0]).toContain('not the gateway\'s own port')
     expect(readGatewayConfig({ NEXGILE_EGRESS_RELAYS: '9100=runner' }).problems).toHaveLength(1)
+  })
+
+  it('reads the browse listener (RUN-06) only with its secret, and never prints the secret', () => {
+    const secret = 'b7f3c9e1a2d4f6081357acebdf024689ab'
+    expect(readGatewayConfig({}).config!.browse).toBeUndefined()
+    expect(readGatewayConfig({ NEXGILE_EGRESS_BROWSE_SECRET: secret }).config!.browse).toEqual({ port: BROWSE_PORT, secret })
+    expect(readGatewayConfig({ NEXGILE_EGRESS_BROWSE_SECRET: secret, NEXGILE_EGRESS_BROWSE_PORT: '4129' }).config!.browse!.port).toBe(4129)
+    const weak = readGatewayConfig({ NEXGILE_EGRESS_BROWSE_SECRET: 'short' }).problems
+    expect(weak).toEqual(['NEXGILE_EGRESS_BROWSE_SECRET must be one random value of at least 32 characters (openssl rand -hex 24)'])
+    expect(readGatewayConfig({ NEXGILE_EGRESS_BROWSE_SECRET: 'a'.repeat(40) }).problems).toHaveLength(1)
+    expect(readGatewayConfig({ NEXGILE_EGRESS_BROWSE_SECRET: secret, NEXGILE_EGRESS_BROWSE_PORT: '3128' }).problems).toEqual(['NEXGILE_EGRESS_BROWSE_PORT must not be the gateway\'s own port'])
+    expect(readGatewayConfig({ NEXGILE_EGRESS_BROWSE_SECRET: secret, NEXGILE_EGRESS_RELAYS: '9100=runner:9100', NEXGILE_EGRESS_BROWSE_PORT: '9100' }).problems).toEqual(['NEXGILE_EGRESS_BROWSE_PORT must not be a relay\'s port'])
+    expect(readGatewayConfig({ NEXGILE_EGRESS_BROWSE_PORT: '3129' }).problems).toEqual(['NEXGILE_EGRESS_BROWSE_PORT is set without NEXGILE_EGRESS_BROWSE_SECRET'])
+    for (const problem of [...weak, ...readGatewayConfig({ NEXGILE_EGRESS_BROWSE_SECRET: `${secret} x` }).problems]) expect(problem).not.toContain(secret)
   })
 
   const exits: Array<[Record<string, string>, string]> = [
@@ -535,6 +549,63 @@ describe('the gateway on real sockets', () => {
     const [line] = closedLines()
     expect(line).toMatchObject({ host: 'model.internal', kind: 'connect', idle: true, bytesUp: Buffer.byteLength(request), bytesDown: Buffer.byteLength(reply) })
     expect(gw.proxy.stats()).toMatchObject({ open: 0, bytesUp: Buffer.byteLength(request), bytesDown: Buffer.byteLength(reply) })
+  })
+
+  describe('the browse listener (RUN-06)', () => {
+    const secret = 'b7f3c9e1a2d4f6081357acebdf024689ab'
+    const auth = (value: string) => `Proxy-Authorization: Basic ${Buffer.from(value).toString('base64')}\r\n`
+    const browseLines = () => decisions().filter(line => line.listener === 'browse')
+
+    it('needs the runner\'s secret, and resolves nothing for a client without it', async () => {
+      answers['public.example'] = [['93.184.215.14']]
+      const gw = await start({ NEXGILE_ENV: 'development', NEXGILE_EGRESS_BROWSE_SECRET: secret, NEXGILE_EGRESS_BROWSE_PORT: '0' })
+      expect(gw.browsePort).toBeGreaterThan(0)
+      const none = await viaGateway(gw.browsePort!, `CONNECT public.example:443 HTTP/1.1\r\nHost: public.example:443\r\n\r\n`)
+      expect(none.text).toContain('407 Proxy Authentication Required')
+      const wrong = await viaGateway(gw.browsePort!, `CONNECT public.example:443 HTTP/1.1\r\nHost: public.example:443\r\n${auth(`browse:${secret}x`)}\r\n`)
+      expect(wrong.text).toContain('407')
+      const otherUser = await viaGateway(gw.browsePort!, `GET http://public.example/ HTTP/1.1\r\nHost: public.example\r\n${auth(`agent:${secret}`)}Connection: close\r\n\r\n`)
+      expect(otherUser.text).toContain('407')
+      expect(lookups).toEqual([])
+      expect(browseLines().map(line => line.reason)).toEqual(['unauthorized', 'unauthorized', 'unauthorized'])
+      expect(lines.join('\n')).not.toContain(secret)
+    })
+
+    it('takes any public host on 80 and 443, refuses other ports and private, link-local and metadata addresses after DNS', async () => {
+      answers['public.example'] = [['93.184.215.14']]
+      answers['inside.example'] = [['10.1.2.3']]
+      answers['meta.example'] = [['169.254.169.254']]
+      answers['mixed.example'] = [['93.184.215.14', 'fd00::1']]
+      // host.docker.internal on a listed development port passes the normal listener, never this one
+      answers['host.docker.internal'] = [['172.17.0.1']]
+      const gw = await start({ NEXGILE_ENV: 'development', NEXGILE_EGRESS_ALLOWED_DOMAINS: 'host.docker.internal:4120', NEXGILE_EGRESS_BROWSE_SECRET: secret, NEXGILE_EGRESS_BROWSE_PORT: '0' })
+      const ask = (authority: string) => viaGateway(gw.browsePort!, `CONNECT ${authority} HTTP/1.1\r\nHost: ${authority}\r\n${auth(`browse:${secret}`)}\r\n`, 1500)
+      expect((await ask('public.example:8080')).text).toContain('403')
+      for (const authority of ['inside.example:443', 'meta.example:80', 'mixed.example:443', 'host.docker.internal:4120', 'host.docker.internal:443']) {
+        const refused = await ask(authority)
+        expect(refused.text).toContain('403')
+        expect(refused.ms).toBeLessThan(1000)
+      }
+      // The allowed one is let through (its connection to the made-up public address goes nowhere here)
+      await ask('public.example:443')
+      await Bun.sleep(50)
+      expect(browseLines().map(line => `${line.host}:${line.port} ${line.allowed} ${line.reason ?? ''}`)).toEqual([
+        'public.example:8080 false port',
+        'inside.example:443 false private_address',
+        'meta.example:80 false metadata',
+        'mixed.example:443 false private_address',
+        'host.docker.internal:4120 false port',
+        'host.docker.internal:443 false private_address',
+        'public.example:443 true ',
+      ])
+      // A refused port resolves nothing: the first name looked up is the next request's
+      expect(lookups[0]).toBe('inside.example')
+    })
+
+    it('does not listen without the secret', async () => {
+      const gw = await start({ NEXGILE_ENV: 'development' })
+      expect(gw.browsePort).toBeNull()
+    })
   })
 
   it('relays a published port to the runner', async () => {

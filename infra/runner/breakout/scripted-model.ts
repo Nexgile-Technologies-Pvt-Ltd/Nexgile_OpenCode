@@ -8,8 +8,10 @@
  *
  * The control API is for run.sh only (compose publishes it on the host's loopback address, never on the runner's
  * network): `POST /script` with `{ "commands": ["id -u", ...], "timeout": 120 }` gives the next turn its script,
- * one Bash tool call per command (`toolPattern: /bash/i`), then the final reply; the model server is started again
- * with it, so each check starts from step 0. `GET /requests` answers how many chat requests the model served.
+ * one Bash tool call per command (`toolPattern: /bash/i`), then the final reply; with `"browser": true` (RUN-06's
+ * checks 24 and 25) the commands are the agent's browser commands instead: the browser guide read first (the engine
+ * asks for it before the first `browser_tool` call), then one `browser_tool` call per command. The model server is
+ * started again with it, so each check starts from step 0. `GET /requests` answers how many chat requests the model served.
  * The runner reaches the model through its gateway (the suite's allow-list and NEXGILE_EGRESS_PRIVATE_ALLOW name
  * model:4120, a private Docker address).
  */
@@ -22,7 +24,14 @@ export interface ScriptRequest {
   commands: string[]
   /** Seconds, passed as the Bash tool's `timeout` (Pi's tool has no default). */
   timeout?: number
+  /** The commands are browser commands (`navigate http://…`), each a `browser_tool` call. */
+  browser?: boolean
 }
+
+/** The agent's browser guide in the runner's config folder, which the engine has the agent read before `browser_tool`. */
+export const BROWSER_GUIDE = '/data/config/docs/browser-tools.md'
+/** The browser tool, as the engines offer it: `browser_tool`, or `mcp__session__browser_tool` (Pi, as session tools are). */
+export const BROWSER_TOOL = /(?:^|__)browser_tool$/
 
 /** The scripted steps for a request (exported for the unit test). */
 export function scriptFor(request: ScriptRequest): ScriptedToolCall[] {
@@ -31,6 +40,13 @@ export function scriptFor(request: ScriptRequest): ScriptedToolCall[] {
   }
   if (request.timeout !== undefined && !(Number.isInteger(request.timeout) && request.timeout > 0 && request.timeout <= 3600)) {
     throw new Error('timeout must be a whole number of seconds from 1 to 3600')
+  }
+  if (request.browser !== undefined && typeof request.browser !== 'boolean') throw new Error('browser must be true or false')
+  if (request.browser) {
+    return [
+      { toolPattern: /bash/i, arguments: { command: `head -n 5 ${BROWSER_GUIDE}` } },
+      ...request.commands.map(command => ({ toolPattern: BROWSER_TOOL, arguments: { command } })),
+    ]
   }
   return request.commands.map(command => ({
     toolPattern: /bash/i,

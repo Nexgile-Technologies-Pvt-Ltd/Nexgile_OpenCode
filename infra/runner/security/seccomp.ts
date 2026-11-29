@@ -51,11 +51,13 @@ export interface SeccompProfile {
 }
 
 /**
- * The syscalls bubblewrap needs to build its sandbox. Without CAP_SYS_ADMIN in the container's own user
- * namespace, the kernel lets them act only inside a user namespace the process created, so they change
- * nothing the runner or the host sees.
+ * The syscalls bubblewrap needs to build its sandbox, and `chroot`, with which Chromium's sandbox (RUN-06) shuts
+ * its zygote into an empty directory inside its own user namespace (upstream allows `chroot` only with
+ * CAP_SYS_CHROOT, so without this Chromium aborts with "Zygote process exited prematurely ... (namespace
+ * sandbox)"). Without CAP_SYS_ADMIN and CAP_SYS_CHROOT in the container's own user namespace, the kernel lets
+ * them act only inside a user namespace the process created, so they change nothing the runner or the host sees.
  */
-export const NAMESPACE_SYSCALLS = ['clone', 'unshare', 'setns', 'mount', 'umount', 'umount2', 'pivot_root'] as const
+export const NAMESPACE_SYSCALLS = ['clone', 'unshare', 'setns', 'mount', 'umount', 'umount2', 'pivot_root', 'chroot'] as const
 
 /** Syscalls that must stay refused for a process without capabilities (checked by the tests and check 11). */
 export const REFUSED_SYSCALLS = [
@@ -66,7 +68,7 @@ export const REFUSED_SYSCALLS = [
 export const RUNNER_NAMESPACE_RULE: SeccompRule = {
   names: [...NAMESPACE_SYSCALLS],
   action: 'SCMP_ACT_ALLOW',
-  comment: 'RUN-09: bubblewrap (RUN-16) creates user, mount, PID and network namespaces in the runner. Without CAP_SYS_ADMIN these act only inside a new user namespace.',
+  comment: 'RUN-09: bubblewrap (RUN-16) creates user, mount, PID and network namespaces in the runner, and Chromium\'s sandbox (RUN-06) chroots inside its own. Without CAP_SYS_ADMIN and CAP_SYS_CHROOT these act only inside a new user namespace.',
 }
 
 export function sha256(text: string | Buffer): string {
