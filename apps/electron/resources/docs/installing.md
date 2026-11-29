@@ -71,6 +71,10 @@ sha256sum --check --ignore-missing SHA256SUMS
 
 The `.rpm` is also signed inside the package. Import the key once with `sudo rpm --import nexgile-code-release-key.asc`, then `rpm -K Nexgile-Code-x64.rpm` reports the signature as OK.
 
+## Open-source notices
+
+The licences of Nexgile Code and of the open-source packages and programs it includes are in the `licenses` folder of the installed app: `Nexgile Code.app/Contents/Resources/licenses` on macOS, `resources\licenses` in the install folder on Windows, and `/opt/nexgile-code/resources/licenses` for the Linux packages. **Settings > App > About > Open-source notices > Show** opens it.
+
 ## Updates
 
 The app updates itself from the same release server (**Settings > App > About**, see [App settings](./app-settings.md#updates)). It keeps the format you installed: the AppImage replaces itself, a `.deb`, `.rpm` or `.pacman` install downloads the new package and installs it with your package manager, asking for your password. Windows updates keep the "only for me" or "all users" choice.

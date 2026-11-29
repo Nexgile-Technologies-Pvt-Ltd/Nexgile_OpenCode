@@ -21,5 +21,6 @@ Commercial Terms of Service: https://www.anthropic.com/legal/commercial-terms
 
 ---
 
-Third-party dependencies are listed in package.json files and are subject
-to their respective licenses.
+The open-source packages and programs included in Nexgile Code, with their
+licences, are listed in THIRD_PARTY_LICENSES.txt, which ships with the app
+(Settings > App > About > Open-source notices).

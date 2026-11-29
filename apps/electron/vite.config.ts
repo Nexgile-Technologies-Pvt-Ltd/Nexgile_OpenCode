@@ -3,12 +3,16 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { resolve } from 'path'
 import { productionCsp } from './vite/production-csp'
+import { bundledModules } from './vite-plugins/bundled-modules'
 import { editionViteDefine, resolveBuildEdition } from '../../scripts/build/edition'
 
 // NOTE: Source map upload to Sentry is intentionally disabled.
 // To re-enable, uncomment the sentryVitePlugin below and add SENTRY_AUTH_TOKEN,
 // SENTRY_ORG, SENTRY_PROJECT to CI secrets. See CLAUDE.md "Sentry Error Tracking" section.
 // import { sentryVitePlugin } from '@sentry/vite-plugin'
+
+// DSK-14: the modules and asset files the build bundles (workers too), for THIRD_PARTY_LICENSES.txt
+const bundled = bundledModules({ root: resolve(__dirname, '../..'), outFile: resolve(__dirname, 'dist/meta/renderer.json') })
 
 export default defineConfig({
   plugins: [
@@ -26,6 +30,7 @@ export default defineConfig({
     tailwindcss(),
     // Production builds drop 'unsafe-eval' and the React DevTools origin from the CSP (issue #9)
     productionCsp(),
+    bundled.plugin(),
     // Sentry source map upload — intentionally disabled. See CLAUDE.md for re-enabling instructions.
     // sentryVitePlugin({
     //   org: process.env.SENTRY_ORG,
@@ -37,6 +42,9 @@ export default defineConfig({
     //   },
     // }),
   ],
+  worker: {
+    plugins: () => [bundled.workerPlugin()],
+  },
   // PRV-07: standard or TAA, baked in at build time (scripts/build/edition.ts)
   define: editionViteDefine(resolveBuildEdition(process.argv, process.env)),
   // The renderer lives in packages/app-ui (shared with the web app); the build output stays in

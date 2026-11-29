@@ -9,8 +9,10 @@
  * - The React libraries for app artifacts (ART-66, #308) are served as JavaScript modules, and their row in
  *   Licences names the packages each one bundles.
  * - With a tampered kit file (sha256 mismatch), the file is not served and the frame's console says why.
+ * - Settings → About → Open-source notices (DSK-14, #441): the row is there, Show reports no error, the
+ *   handler ignores any argument, and without THIRD_PARTY_LICENSES.txt the row shows why.
  */
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -186,9 +188,10 @@ test('artifact kit: charts, maths, diagrams, code and fonts offline; licences li
     expect(answer.head, answer.file).toContain(`kit:${answer.file}, built for Nexgile Code app artifacts`)
   }
 
-  // Settings → About → Licences: every manifest entry
+  // Settings → About → Licences: every manifest entry (Open-source notices below has a Show button too)
   await openSettingsPage(window, 'App')
-  const show = window.getByRole('button', { name: 'Show', exact: true })
+  const show = window.locator('button[aria-controls="artifact-kit-licences"]')
+  await expect(show).toHaveText('Show')
   await show.scrollIntoViewIfNeeded()
   await show.click()
   const list = window.getByTestId('artifact-kit-licences')
@@ -212,6 +215,64 @@ test('artifact kit: charts, maths, diagrams, code and fonts offline; licences li
   await window.waitForTimeout(300)
   await window.screenshot({ path: test.info().outputPath('kit-licences-app-dark.png') })
   await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'light' })
+  expect(pageErrors).toEqual([])
+})
+
+test('open-source notices: the About row opens the licences folder, and shows why when it cannot', async ({ launch }) => {
+  test.setTimeout(120_000)
+  const { app, window, pageErrors } = await launch()
+  await enterWithoutConnection(window)
+  await window.setViewportSize({ width: 1280, height: 860 }).catch(() => {})
+  // The folder the app opens: <resourcesPath>/licenses packaged, apps/electron/dist/licenses in development
+  const folder = await app.evaluate(({ app: electronApp }) =>
+    electronApp.isPackaged ? `${process.resourcesPath}/licenses` : `${electronApp.getAppPath()}/dist/licenses`)
+  for (const file of ['LICENSE', 'NOTICE', 'TRADEMARK.md', 'THIRD_PARTY_LICENSES.txt', 'LICENSE.electron.txt', 'LICENSES.chromium.html']) {
+    expect(readFileSync(join(folder, file)).length, file).toBeGreaterThan(0)
+  }
+  const list = readFileSync(join(folder, 'THIRD_PARTY_LICENSES.txt'), 'utf8')
+  for (const name of ['electron', '@anthropic-ai/claude-agent-sdk', 'react']) expect(list).toContain(`\nPackage: ${name}\n`)
+  expect(readFileSync(join(folder, 'NOTICE'), 'utf8')).toContain('THIRD_PARTY_LICENSES.txt')
+
+  await openSettingsPage(window, 'App')
+  const button = window.getByTestId('open-source-notices-show')
+  await button.scrollIntoViewIfNeeded()
+  await expect(button).toHaveText('Show')
+  await expect(window.getByText('Open-source notices', { exact: true })).toBeVisible()
+  await expect(window.getByText('Licences of Nexgile Code and the packages and programs it includes', { exact: true })).toBeVisible()
+  // In end-to-end runs the handler checks the folder instead of opening a file manager window
+  await button.click()
+  await expect(button).toBeEnabled()
+  await expect(window.getByTestId('open-source-notices-error')).toHaveCount(0)
+  // Whatever a renderer passes, the handler opens its own folder only
+  const answers = await window.evaluate(async () => {
+    const api = (globalThis as unknown as { electronAPI: ElectronAPI }).electronAPI
+    const call = api.openNotices as unknown as (...args: unknown[]) => Promise<string>
+    return [await call(), await call('../../../etc'), await call('C:\\Windows')]
+  })
+  expect(answers).toEqual(['', '', ''])
+  await button.evaluate(el => el.scrollIntoView({ block: 'center' }))
+  await window.screenshot({ path: test.info().outputPath('open-source-notices.png') })
+
+  // Without the list (a development build whose folder was never written), the row says why under the button
+  const isPackaged = await app.evaluate(({ app: electronApp }) => electronApp.isPackaged)
+  if (!isPackaged) {
+    const listFile = join(folder, 'THIRD_PARTY_LICENSES.txt')
+    const moved = `${listFile}.e2e-moved`
+    renameSync(listFile, moved)
+    try {
+      await button.click()
+      const error = window.getByTestId('open-source-notices-error')
+      await expect(error).toHaveText(`${folder}: THIRD_PARTY_LICENSES.txt not found`)
+      await expect(error).toHaveAttribute('role', 'alert')
+      await expect(button).toHaveAttribute('aria-describedby', 'open-source-notices-error')
+      await window.screenshot({ path: test.info().outputPath('open-source-notices-error.png') })
+    } finally {
+      renameSync(moved, listFile)
+    }
+    // Pressing Show again clears the error once the folder is whole
+    await button.click()
+    await expect(window.getByTestId('open-source-notices-error')).toHaveCount(0)
+  }
   expect(pageErrors).toEqual([])
 })
 

@@ -37,6 +37,11 @@ files:
   - dist/**/*
   - "!dist/renderer/src/**"
   - "!**/*.map"
+  # DSK-14: build data for the licence list, not app content; the notices ship once, as
+  # resources/licenses (extraResources below), not again under app/dist. Each platform's files
+  # list repeats dist/**/*, so it repeats these two exclusions after it.
+  - "!dist/meta/**"
+  - "!dist/licenses/**"
   - package.json
   # Include Pi agent server subprocess for Pi SDK sessions
   - resources/pi-agent-server/**/*
@@ -142,6 +147,12 @@ mac:
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
   extraResources:
+    # Licences and notices (DSK-14): LICENSE, NOTICE, TRADEMARK.md, THIRD_PARTY_LICENSES.txt and
+    # Electron's and Chromium's licences, in Nexgile Code.app/Contents/Resources/licenses (electron-builder
+    # deletes Electron's own copies on macOS). Written by apps/electron/scripts/copy-assets.ts and
+    # scripts/build.ts; scripts/release/check-notices.ts checks them in every release build.
+    - from: dist/licenses
+      to: licenses
     # Thin core SDK (sdk.mjs + types). ~4 MB — present on every platform.
     - from: node_modules/@anthropic-ai/claude-agent-sdk
       to: app/node_modules/@anthropic-ai/claude-agent-sdk
@@ -168,6 +179,9 @@ mac:
   # pattern on purpose (see the linux section).
   files:
     - dist/**/*
+    # Repeated after dist/**/* above, which would add them back (DSK-14: see the root files list)
+    - "!dist/meta/**"
+    - "!dist/licenses/**"
     - "!**/resources/bin/win32-*/**"
     - "!**/resources/bin/linux-*/**"
   # Use predictable naming for macOS packages (applies to zip; dmg uses its own config below)
@@ -214,6 +228,9 @@ win:
   files:
     # Repeats a root pattern on purpose (see the linux section)
     - dist/**/*
+    # Repeated after dist/**/* above, which would add them back (DSK-14: see the root files list)
+    - "!dist/meta/**"
+    - "!dist/licenses/**"
     # Exclude binaries for other platforms
     - "!**/resources/bin/darwin-*/**"
     - "!**/resources/bin/linux-*/**"
@@ -226,6 +243,9 @@ win:
     - "!**/resources/bin/win32-*/**"
   # Copy executables as extraResources to avoid EBUSY file locking (see comment above)
   extraResources:
+    # Licences and notices (DSK-14), in resources/licenses next to the executable
+    - from: dist/licenses
+      to: licenses
     - from: node_modules/@anthropic-ai/claude-agent-sdk
       to: app/node_modules/@anthropic-ai/claude-agent-sdk
     - from: node_modules/@anthropic-ai/claude-agent-sdk-binary
@@ -293,6 +313,10 @@ linux:
   # x86_64 / amd64 / aarch64 depending on the format).
   artifactName: "Nexgile-Code-${arch}.${ext}"
   extraResources:
+    # Licences and notices (DSK-14), in resources/licenses next to the executable (AppImage, .deb,
+    # .rpm and .pacman: /opt/nexgile-code/resources/licenses)
+    - from: dist/licenses
+      to: licenses
     - from: node_modules/@anthropic-ai/claude-agent-sdk
       to: app/node_modules/@anthropic-ai/claude-agent-sdk
     - from: node_modules/@anthropic-ai/claude-agent-sdk-binary
@@ -314,6 +338,9 @@ linux:
   # electron-builder add "**/*", which packaged the whole source tree.
   files:
     - dist/**/*
+    # Repeated after dist/**/* above, which would add them back (DSK-14: see the root files list)
+    - "!dist/meta/**"
+    - "!dist/licenses/**"
     - "!**/resources/bin/darwin-*/**"
     - "!**/resources/bin/win32-*/**"
 

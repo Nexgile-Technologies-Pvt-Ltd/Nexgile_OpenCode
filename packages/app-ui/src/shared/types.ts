@@ -614,6 +614,8 @@ export interface ElectronAPI {
   exportLogs(): Promise<ExportLogsResult>
   /** Open a log folder: `nexgile` = <config>/logs (default), `app` = main.log's folder. Returns the path. */
   openLogsFolder(which?: 'app' | 'nexgile'): Promise<string>
+  /** Open the folder of licences and notices that ships with the app (DSK-14). Returns the error text, empty when it opened. */
+  openNotices(): Promise<string>
 
   // Release notes
   getReleaseNotes(): Promise<string>

@@ -157,6 +157,9 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.output.EXPORT_LOGS,
   RPC_CHANNELS.output.OPEN_LOGS_FOLDER,
 
+  // about — the app's own licences and notices folder (DSK-14)
+  RPC_CHANNELS.about.OPEN_NOTICES,
+
   // releaseNotes — local app info
   RPC_CHANNELS.releaseNotes.GET,
   RPC_CHANNELS.releaseNotes.GET_LATEST_VERSION,

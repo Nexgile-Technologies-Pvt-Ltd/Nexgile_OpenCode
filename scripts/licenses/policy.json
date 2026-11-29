@@ -1,0 +1,87 @@
+{
+  "status": "Proposed (DSK-14 #441, OPS-14 #475): waits for the owner's confirmation",
+  "description": "Licences allowed in what Nexgile ships. A licence in \"deny\" fails the build; one that is in neither list is unknown and fails too. A package may ship anyway only with an exception that names it, the exact licence value it declares and a reason; release builds (scripts/build.ts --release) also need the owner's approval in \"approvedBy\" (who, and a link to the comment). How to add one: docs/release.md, \"Licences and notices\".",
+  "allow": [
+    "0BSD",
+    "Apache-2.0",
+    "BlueOak-1.0.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC-BY-3.0",
+    "CC-BY-4.0",
+    "CC0-1.0",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "MPL-2.0",
+    "OFL-1.1",
+    "Python-2.0",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "Unlicense",
+    "W3C",
+    "WTFPL",
+    "Zlib"
+  ],
+  "deny": [
+    "AGPL-*",
+    "SSPL-*"
+  ],
+  "exceptions": [
+    {
+      "package": "@anthropic-ai/claude-agent-sdk",
+      "licence": "SEE LICENSE IN README.md",
+      "reason": "The Claude Agent SDK, used under Anthropic's Commercial Terms of Service as NOTICE states; its README and LICENSE.md ship in the list. OPS-14 asks counsel whether hosted use is covered.",
+      "approvedBy": ""
+    },
+    {
+      "package": "@anthropic-ai/claude-agent-sdk-*",
+      "licence": "SEE LICENSE IN LICENSE.md",
+      "reason": "The Claude Code program of the Agent SDK for each platform (staged as claude-agent-sdk-binary), under Anthropic's legal agreements (its LICENSE.md ships in the list), as NOTICE states for the SDK.",
+      "approvedBy": ""
+    },
+    {
+      "package": "bun",
+      "licence": "MIT AND LGPL-2.0-or-later",
+      "reason": "The Bun runtime is MIT and statically links JavaScriptCore (LGPL-2); Bun publishes the patched WebKit and how to relink (bun-LICENSE.md, in the list). We ship Bun's release binary unchanged.",
+      "approvedBy": ""
+    },
+    {
+      "package": "libheif-js",
+      "licence": "LGPL-3.0",
+      "reason": "HEIC image decoding (heic-convert, server-core), bundled into main.cjs. The LGPL lets a person replace the library; keeping it as its own file instead of inside main.cjs would make that possible. Needs the owner's (or counsel's) decision; the dependency is not changed by DSK-14.",
+      "approvedBy": ""
+    },
+    {
+      "package": "elkjs",
+      "licence": "EPL-2.0",
+      "reason": "Diagram layout for Mermaid (beautiful-mermaid), shipped unmodified with its licence; EPL-2.0 is file-level copyleft and its source is public.",
+      "approvedBy": ""
+    },
+    {
+      "package": "curry",
+      "licence": "UNKNOWN",
+      "reason": "A small helper of bash-parser (shell command checks in @nexgile/shared) that declares no licence and ships none. Needs the owner's decision: ask the author, or replace bash-parser's use of it.",
+      "approvedBy": ""
+    },
+    {
+      "package": "filter-iterator",
+      "licence": "UNKNOWN",
+      "reason": "A helper of bash-parser; its Readme.md states the MIT License (the list includes that section).",
+      "approvedBy": ""
+    },
+    {
+      "package": "deep-freeze",
+      "licence": "public domain",
+      "reason": "A helper of bash-parser, released to the public domain (its LICENSE).",
+      "approvedBy": ""
+    },
+    {
+      "package": "identity-function",
+      "licence": "public domain",
+      "reason": "A helper of bash-parser, released to the public domain (package.json and readme).",
+      "approvedBy": ""
+    }
+  ]
+}

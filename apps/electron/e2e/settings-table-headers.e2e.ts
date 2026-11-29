@@ -136,7 +136,7 @@ test('settings tables keep the header above the scrolling rows, the scrollbar st
 
   // App → About → Licences
   await openSettingsPage(window, 'App')
-  const show = window.getByRole('button', { name: 'Show', exact: true })
+  const show = window.locator('button[aria-controls="artifact-kit-licences"]')
   await show.scrollIntoViewIfNeeded()
   await show.click()
   const licences = window.getByTestId('artifact-kit-licences')

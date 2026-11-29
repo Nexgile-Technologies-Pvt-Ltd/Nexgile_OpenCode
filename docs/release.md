@@ -226,6 +226,82 @@ cd dist/release-site && python3 -m http.server 8787
 NEXGILE_SITE_URL=http://127.0.0.1:8787 <run an older build of the app>
 ```
 
+## Licences and notices
+
+Every installer carries a `licenses` folder (DSK-14): `Nexgile Code.app/Contents/Resources/licenses/`
+on macOS, and `resources/licenses/` next to the executable on Windows and Linux
+(`/opt/nexgile-code/resources/licenses/` for the `.deb`, `.rpm` and `.pacman`).
+**Settings > App > About > Open-source notices > Show** opens it.
+
+| File | Comes from |
+|---|---|
+| `LICENSE`, `NOTICE`, `TRADEMARK.md` | the repository root |
+| `THIRD_PARTY_LICENSES.txt` | `scripts/licenses/collect.ts`: one section, with its licence texts, per npm package whose files are in a bundle, per package `electron-builder.yml` copies (`files` and `extraResources`, read from the file), per artifact-kit component, and per downloaded program in `scripts/licenses/binaries.json` |
+| `LICENSE.electron.txt`, `LICENSES.chromium.html` | `node_modules/electron/dist/` (electron-builder deletes the originals on macOS, so these copies are the only ones there) |
+
+How the list stays true:
+
+- `bun run electron:build` writes a metafile per bundle to `apps/electron/dist/meta/`
+  (main process, workers, preloads, renderer, and the files copied in as they are),
+  then `apps/electron/dist/licenses/` and `dist/meta/desktop-packages.json`, the
+  shipped package list as JSON (name, version, source). Neither folder is part of
+  the app's `files`; `extraResources` copies `dist/licenses` to `licenses`.
+- `bun run build` lists the licences again once the Agent SDK, ripgrep, node-pty and
+  the other `extraResources` packages are staged, and applies the licence policy. With
+  `--release`, every policy exception also needs the owner's approval.
+- Every build job of the Release workflow runs **Check licences and notices**
+  (`scripts/release/check-notices.ts`) after **Check signatures**, dry runs too. It fails
+  when one of the six files is missing or empty, when `THIRD_PARTY_LICENSES.txt` does not
+  name Electron, the Agent SDK, React and every program of `binaries.json`, or when it
+  lacks a package that this build's metafiles or `desktop-packages.json` name, so a list
+  left over from an older build cannot pass.
+
+```bash
+bun run licenses:desktop                         # the licence policy alone, after bun run electron:build
+bun scripts/licenses/collect.ts --entry apps/electron --out apps/electron/dist/licenses
+bun run scripts/release/check-notices.ts         # after bun run build: every unpacked app in apps/electron/release
+bun run scripts/release/check-notices.ts --platform linux --arch x64
+```
+
+The folder is about 17 MB unpacked, almost all of it Chromium's credits
+(`LICENSES.chromium.html`, about 15 MB, which Electron already ships on Windows and
+Linux); it compresses to about 2 MB in an installer.
+
+**Adding a downloaded program.** A program that is downloaded by the build rather than
+installed from npm (Bun, uv, ripgrep) needs an entry in `scripts/licenses/binaries.json`:
+
+```json
+{
+  "name": "uv",
+  "versionFrom": "scripts/build/common.ts#UV_VERSION",
+  "licence": "MIT OR Apache-2.0",
+  "textFile": ["scripts/licenses/texts/uv-LICENSE-MIT", "scripts/licenses/texts/uv-LICENSE-APACHE"],
+  "sourceUrl": "https://github.com/astral-sh/uv/tree/0.10.6"
+}
+```
+
+`versionFrom` names the constant the build downloads by (`<file>#<CONSTANT>`), so the
+list always has the version that ships. Copy each licence text from the program's own
+release of that version into `scripts/licenses/texts/` and record where it came from
+in `sourceUrl` (and `note`). The release check then requires the program in the list.
+
+**A policy failure.** `scripts/licenses/policy.json` (status Proposed) allows the usual
+permissive licences, denies `AGPL-*` and `SSPL-*`, and treats a package without a
+licence, `UNLICENSED` or `SEE LICENSE IN <file>` as unknown. A denied or unknown licence
+fails the build with the package, its licence and the chain that pulls it in, for
+example `@nexgile/electron > lib-a > agpl-pkg`. Do not change the dependency in the
+same change; comment on the issue with the package and chain for the owner. If the
+owner keeps it, add an exception with the exact licence that was reviewed and a reason:
+
+```json
+{ "package": "some-package", "licence": "LGPL-3.0", "reason": "Why it is acceptable", "approvedBy": "" }
+```
+
+`package` may end in `-*` for a family of platform packages. Until `approvedBy` holds
+the name of whoever approved it on the issue, development builds and dry runs pass and
+print it as pending, and `bun run build --release` fails. An exception for another
+licence than the one installed does not apply, so a licence change is reviewed again.
+
 ## TAA edition
 
 The same source builds two editions (PRV-07). The **standard** edition has every

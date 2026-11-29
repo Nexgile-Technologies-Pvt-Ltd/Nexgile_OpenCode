@@ -131,6 +131,9 @@ export const CHANNEL_MAP = {
   exportLogs: invoke(RPC_CHANNELS.output.EXPORT_LOGS),
   openLogsFolder: invoke(RPC_CHANNELS.output.OPEN_LOGS_FOLDER),
 
+  // Settings → App → About: the licences and notices folder (DSK-14)
+  openNotices: invoke(RPC_CHANNELS.about.OPEN_NOTICES),
+
   // Release notes
   getReleaseNotes: invoke(RPC_CHANNELS.releaseNotes.GET),
   getLatestReleaseVersion: invoke(RPC_CHANNELS.releaseNotes.GET_LATEST_VERSION),

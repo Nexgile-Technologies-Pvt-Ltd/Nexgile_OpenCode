@@ -9,10 +9,12 @@
 
 import { spawn } from "bun";
 import { existsSync, statSync, mkdirSync } from "fs";
-import { join } from "path";
+import { basename, join } from "path";
 
 const ROOT_DIR = join(import.meta.dir, "..");
 const DIST_DIR = join(ROOT_DIR, "apps/electron/dist");
+// DSK-14: one esbuild metafile per preload (dist/meta/preload-<name>.json) for the licence list
+const META_DIR = join(DIST_DIR, "meta");
 
 const OUTPUTS = [
   {
@@ -97,6 +99,7 @@ async function buildEntry(entry: string, outfile: string): Promise<number> {
       "--platform=node",
       "--format=cjs",
       `--outfile=${outfile}`,
+      `--metafile=${join(META_DIR, `preload-${basename(outfile, ".cjs").replace(/-preload$/, "")}.json`)}`,
       "--external:electron",
       // Preloads run sandboxed (issue #9), where Node modules cannot be loaded.
       // WsRpcClient only requires `ws` for self-signed TLS from Node and falls
@@ -115,6 +118,7 @@ async function main(): Promise<void> {
   if (!existsSync(DIST_DIR)) {
     mkdirSync(DIST_DIR, { recursive: true });
   }
+  mkdirSync(META_DIR, { recursive: true });
 
   console.log("🔨 Building preload entries...");
 

@@ -8,10 +8,11 @@
  * its theme and reset, imported `with { type: 'text' }`, are bundled into the worker as strings by the
  * plugin below (esbuild 0.25 does not read that attribute itself).
  */
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { build, type Plugin } from 'esbuild'
+import { writeCopiedFilesMeta } from '../licenses/collect'
 
 const ROOT_DIR = join(import.meta.dir, '..', '..')
 const WORKER_SOURCE = join(ROOT_DIR, 'packages/server-core/src/artifacts/app-build-worker.ts')
@@ -34,7 +35,7 @@ export const textImportPlugin: Plugin = {
 export async function buildAppBuildWorker(distDir: string): Promise<void> {
   mkdirSync(distDir, { recursive: true })
   const worker = join(distDir, APP_BUILD_WORKER_FILE)
-  await build({
+  const result = await build({
     entryPoints: [WORKER_SOURCE],
     bundle: true,
     platform: 'node',
@@ -45,10 +46,17 @@ export async function buildAppBuildWorker(distDir: string): Promise<void> {
     plugins: [textImportPlugin],
     // The worker resolves workspace packages from the repo, like the main bundle
     absWorkingDir: ROOT_DIR,
+    // DSK-14: the files it bundles, for the licence list (scripts/licenses/collect.ts)
+    metafile: true,
   })
+  const metaDir = join(distDir, 'meta')
+  mkdirSync(metaDir, { recursive: true })
+  writeFileSync(join(metaDir, 'app-build-worker.json'), JSON.stringify(result.metafile))
   const require = createRequire(join(ROOT_DIR, 'packages/server-core/package.json'))
   const wasm = join(distDir, APP_BUILD_WASM_FILE)
-  copyFileSync(require.resolve('esbuild-wasm/esbuild.wasm'), wasm)
+  const wasmSource = require.resolve('esbuild-wasm/esbuild.wasm')
+  copyFileSync(wasmSource, wasm)
+  writeCopiedFilesMeta(join(metaDir, 'copied-app-build.json'), ROOT_DIR, [wasmSource])
   if (!existsSync(worker) || !existsSync(wasm)) throw new Error(`The app compiler was not written to ${distDir}`)
 }
 

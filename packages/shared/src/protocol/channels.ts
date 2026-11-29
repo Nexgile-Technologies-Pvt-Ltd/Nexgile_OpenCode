@@ -174,6 +174,10 @@ export const RPC_CHANNELS = {
     EXPORT_LOGS: 'output:exportLogs',
     OPEN_LOGS_FOLDER: 'output:openLogsFolder',
   },
+  /** Settings → App → About (DSK-14): open the folder of licences and notices that ships with the app */
+  about: {
+    OPEN_NOTICES: 'about:openNotices',
+  },
   shell: {
     OPEN_URL: 'shell:openUrl',
     OPEN_FILE: 'shell:openFile',

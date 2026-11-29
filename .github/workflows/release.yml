@@ -157,6 +157,12 @@ jobs:
           NEXGILE_LINUX_GPG_PRIVATE_KEY: ${{ matrix.platform == 'linux' && secrets.NEXGILE_LINUX_GPG_PRIVATE_KEY || '' }}
           NEXGILE_LINUX_GPG_PASSPHRASE: ${{ matrix.platform == 'linux' && secrets.NEXGILE_LINUX_GPG_PASSPHRASE || '' }}
 
+      # DSK-14: the packaged app's licenses folder has LICENSE, NOTICE, TRADEMARK.md, Electron's and
+      # Chromium's licences and a THIRD_PARTY_LICENSES.txt that lists everything this build bundles
+      - name: Check licences and notices
+        shell: bash
+        run: bun run scripts/release/check-notices.ts --platform=${{ matrix.platform }} --arch=${{ matrix.arch }}
+
       - name: Keep the build output
         uses: actions/upload-artifact@v4
         with:

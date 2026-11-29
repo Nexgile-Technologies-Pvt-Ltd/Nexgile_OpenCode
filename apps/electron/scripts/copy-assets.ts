@@ -12,7 +12,12 @@
  */
 
 import { cpSync, copyFileSync, mkdirSync, readdirSync, rmSync } from 'fs';
-import { join } from 'path';
+import { join, resolve } from 'path';
+import { collectDesktopLicences, reportCollect, writeCopiedFilesMeta } from '../../../scripts/licenses/collect.ts';
+
+// Package files copied as they are into dist/resources (axe-core, Mermaid): recorded in
+// dist/meta/copied-assets.json so THIRD_PARTY_LICENSES.txt lists their packages (DSK-14)
+const copiedPackageFiles: string[] = [];
 
 // Copy all resources (icons, themes, docs, permissions, tool-icons, etc.). Each copied entry is
 // replaced, not merged: a file removed from resources/ (e.g. an old release note) must not stay
@@ -45,6 +50,7 @@ try {
   mkdirSync(axeDir, { recursive: true });
   copyFileSync(axeScript, join(axeDir, 'axe.min.js'));
   copyFileSync(join(axeScript, '..', 'LICENSE'), join(axeDir, 'LICENSE'));
+  copiedPackageFiles.push(axeScript);
   console.log('✓ Copied axe-core → dist/resources/axe-core/');
 } catch (err) {
   console.log(`⚠ axe-core copy failed: check-accessibility will look for the installed package (${err instanceof Error ? err.message : String(err)})`);
@@ -59,6 +65,7 @@ try {
   mkdirSync(vendorDir, { recursive: true });
   copyFileSync(mermaidScript, join(vendorDir, 'mermaid.min.js'));
   copyFileSync(join(mermaidScript, '..', '..', 'LICENSE'), join(vendorDir, 'mermaid.LICENSE'));
+  copiedPackageFiles.push(mermaidScript);
   console.log('✓ Copied mermaid → dist/resources/vendor/');
 } catch (err) {
   console.log(`⚠ mermaid copy failed: the architect modes will say the runtime is missing (${err instanceof Error ? err.message : String(err)})`);
@@ -103,4 +110,15 @@ try {
   }
   const kilobytes = built.reduce((sum, module) => sum + module.bytes.length, 0) / 1024;
   console.log(`✓ Built ${built.length} artifact kit app modules (React, ReactDOM, Lucide, Recharts, @nexgile/ui, @nexgile/artifact; ${kilobytes.toFixed(0)} KB) → dist/resources/artifact-kit/app/`);
+}
+
+// Licences and notices (DSK-14, #441): dist/licenses gets LICENSE, NOTICE, TRADEMARK.md, Electron's and
+// Chromium's licences and THIRD_PARTY_LICENSES.txt, generated from this build's metafiles (dist/meta);
+// electron-builder.yml ships the folder as resources/licenses. scripts/build.ts regenerates it with the
+// licence policy after staging the extraResources packages, and check-notices.ts checks the packaged app.
+{
+  const root = resolve('..', '..');
+  writeCopiedFilesMeta(join('dist', 'meta', 'copied-assets.json'), root, copiedPackageFiles);
+  const result = collectDesktopLicences({ root, entryDir: resolve('.'), outDir: resolve('dist', 'licenses'), target: `${process.platform}-${process.arch}` });
+  if (reportCollect(result) !== 0) process.exit(1);
 }

@@ -59,6 +59,7 @@
     "lint:i18n:prefixes": "bun run scripts/check-i18n-prefixes.ts",
     "sort-locales": "bun scripts/sort-locales.ts",
     "lint:i18n:sorted": "bun scripts/sort-locales.ts --check",
+    "licenses:desktop": "bun scripts/licenses/collect.ts --entry apps/electron --check",
     "lint": "bun run lint:electron && bun run lint:app-ui && bun run lint:shared && bun run lint:ui",
     "link": "bun link",
     "electron:clean": "bun run scripts/electron-clean.ts",

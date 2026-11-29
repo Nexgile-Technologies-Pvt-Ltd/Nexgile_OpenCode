@@ -7,6 +7,7 @@ import { spawn } from "bun";
 import { copyFileSync, existsSync, readFileSync, statSync, mkdirSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { buildAppBuildWorker } from "./build/app-build-worker";
+import { writeCopiedFilesMeta } from "./licenses/collect";
 import { EDITION_MARKER_FILE, editionBunDefineArgs, editionDefineFlag, editionMarker, resolveBuildEdition, type BuildEdition } from "./build/edition";
 
 const ROOT_DIR = join(import.meta.dir, "..");
@@ -23,6 +24,9 @@ const PI_AGENT_SERVER_OUTPUT = join(PI_AGENT_SERVER_DIR, "dist/index.js");
 // (packages/shared/src/agent/tool-script/run-tool-script.ts resolveCodemodeRuntime)
 const CODEMODE_WORKER_OUTPUT = join(DIST_DIR, "codemode-worker.mjs");
 const CODEMODE_WASM_OUTPUT = join(DIST_DIR, "quickjs.wasm");
+// DSK-14: every bundle writes the list of files it contains here (esbuild/Bun metafiles), and
+// scripts/licenses/collect.ts lists the packages they come from in THIRD_PARTY_LICENSES.txt
+const META_DIR = join(DIST_DIR, "meta");
 
 // Load .env file if it exists
 function loadEnvFile(): void {
@@ -151,6 +155,7 @@ async function buildInterceptor(): Promise<void> {
       "--platform=node",
       "--format=cjs",
       `--outfile=${INTERCEPTOR_OUTPUT}`,
+      `--metafile=${join(META_DIR, "interceptor.json")}`,
     ],
     cwd: ROOT_DIR,
     stdout: "inherit",
@@ -185,6 +190,7 @@ async function buildExtensionHost(): Promise<void> {
       "--format=cjs",
       "--external:electron",
       `--outfile=${EXTENSION_HOST_OUTPUT}`,
+      `--metafile=${join(META_DIR, "extension-host.json")}`,
     ],
     cwd: ROOT_DIR,
     stdout: "inherit",
@@ -215,6 +221,7 @@ async function buildCodemodeRuntime(): Promise<void> {
       "--platform=node",
       "--format=esm",
       `--outfile=${CODEMODE_WORKER_OUTPUT}`,
+      `--metafile=${join(META_DIR, "codemode-worker.json")}`,
     ],
     cwd: ROOT_DIR,
     stdout: "inherit",
@@ -227,6 +234,7 @@ async function buildCodemodeRuntime(): Promise<void> {
   }
   const wasmSource = Bun.resolveSync("quickjs-wasi/quickjs.wasm", dirname(workerSource));
   copyFileSync(wasmSource, CODEMODE_WASM_OUTPUT);
+  writeCopiedFilesMeta(join(META_DIR, "copied-codemode.json"), ROOT_DIR, [wasmSource]);
   console.log("✅ Tool-script sandbox built successfully");
 }
 
@@ -257,6 +265,7 @@ async function buildPiAgentServer(edition: BuildEdition): Promise<void> {
       "--target", "bun",
       "--format", "esm",
       "--external", "koffi",
+      `--metafile=${join(META_DIR, "pi-agent-server.json")}`,
       // PRV-07: the edition is baked into the Pi agent server too
       ...editionBunDefineArgs(edition),
     ],
@@ -288,6 +297,7 @@ async function main(): Promise<void> {
   if (!existsSync(DIST_DIR)) {
     mkdirSync(DIST_DIR, { recursive: true });
   }
+  mkdirSync(META_DIR, { recursive: true });
 
   // Verify session tools core exists (shared utilities for session-scoped tools)
   verifySessionToolsCore();
@@ -325,6 +335,7 @@ async function main(): Promise<void> {
       "--platform=node",
       "--format=cjs",
       "--outfile=apps/electron/dist/main.cjs",
+      "--metafile=apps/electron/dist/meta/main.json",
       "--external:electron",
       // Claude Agent SDK is pure ESM (sdk.mjs) and calls `createRequire(import.meta.url)`
       // at module init. esbuild's CJS bundling leaves the synthesized `import_meta.url`

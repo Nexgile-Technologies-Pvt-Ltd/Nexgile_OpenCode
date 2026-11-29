@@ -15,7 +15,8 @@
  * macOS or Windows build.
  *
  * Steps: bundle Bun and uv, build the app (bun run electron:build), stage the
- * Agent SDK, ripgrep, node-pty, the network interceptor and the Pi agent server, then
+ * Agent SDK, ripgrep, node-pty, the network interceptor and the Pi agent server, list
+ * the licences of everything staged (scripts/licenses/collect.ts, DSK-14), then
  * package (and sign) with electron-builder.
  */
 
@@ -44,6 +45,7 @@ import {
 } from './build/common'
 import { describePlan, planSigning, releaseSigningArgs, type Env } from './release/signing'
 import { editionBuilderArgs, editionChildEnv } from './build/edition'
+import { collectDesktopLicences, reportCollect } from './licenses/collect'
 
 export interface BuildArgs {
   platform: Platform
@@ -140,6 +142,22 @@ async function main(): Promise<void> {
   copyLanguageServers(config)
   copyInterceptor(config)
   copyInterceptorBundle(config)
+
+  // DSK-14: list the licences again now that the extraResources packages are staged, and apply the
+  // licence policy (a release also needs the owner's approval on every exception)
+  console.log('Listing licences and notices...')
+  const licences = collectDesktopLicences({
+    root: rootDir,
+    entryDir: config.electronDir,
+    outDir: join(config.electronDir, 'dist', 'licenses'),
+    check: true,
+    requireApproved: args.release,
+    staged: true,
+    target: `${args.platform}-${args.arch}`,
+  })
+  if (reportCollect(licences) !== 0) {
+    throw new Error('the licences and notices are incomplete, or a licence fails scripts/licenses/policy.json (see above; docs/release.md, "Licences and notices")')
+  }
 
   let artifact: string
   switch (args.platform) {

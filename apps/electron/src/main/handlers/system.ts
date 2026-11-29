@@ -9,6 +9,7 @@ import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from './handler-deps'
 import { applyDefaultZoom, changeZoom } from '../zoom'
 import { userFolderPath, userHomePath } from '../user-folders'
+import { createOpenNoticesHandler, electronNoticesEnv } from '../notices'
 
 export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.update.CHECK,
@@ -21,6 +22,7 @@ export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.output.GET_LOGS_INFO,
   RPC_CHANNELS.output.EXPORT_LOGS,
   RPC_CHANNELS.output.OPEN_LOGS_FOLDER,
+  RPC_CHANNELS.about.OPEN_NOTICES,
   RPC_CHANNELS.update.LIST_VERSIONS,
   RPC_CHANNELS.update.INSTALL_VERSION,
   RPC_CHANNELS.update.GET_CHANNEL,
@@ -147,6 +149,9 @@ export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps):
   server.handle(RPC_CHANNELS.output.OPEN_LOGS_FOLDER, async (_ctx, which?: 'app' | 'nexgile') => {
     return openLogsFolder(deps.platform, which)
   })
+
+  // Settings → App → About → Open-source notices (DSK-14): opens <resourcesPath>/licenses; takes no argument
+  server.handle(RPC_CHANNELS.about.OPEN_NOTICES, createOpenNoticesHandler(electronNoticesEnv))
 
   // Menu actions from renderer (for unified Craft menu)
   server.handle(RPC_CHANNELS.menu.QUIT, async () => {

@@ -48,6 +48,7 @@ const NOTIFICATION_TYPE_LABELS: Record<NotificationKind, { label: string; descri
 }
 import { ComputerUseSettings } from './ComputerUseSettings'
 import { ArtifactKitLicences } from './ArtifactKitLicences'
+import { OpenSourceNotices } from './OpenSourceNotices'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -530,6 +531,7 @@ export default function AppSettingsPage() {
             </SettingsRow>
           )}
           <ArtifactKitLicences />
+          {isElectron && <OpenSourceNotices />}
         </SettingsCard>
       </SettingsSection>
     </SettingsPage>
