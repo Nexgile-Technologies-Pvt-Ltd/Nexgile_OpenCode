@@ -129,10 +129,10 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'sessions:markAllRead': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:unreadSummaryChanged': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
   'sessions:create': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Refused with DISK_FULL while the workspace volume is full, RUN-09 (runner override).' },
-  'sessions:delete': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
+  'sessions:delete': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Also ends what the session\'s commands left running, RUN-09 (runner override).' },
   'sessions:getMessages': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:sendMessage': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Starts a turn on the workspace\'s AI connection.' },
-  'sessions:cancel': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
+  'sessions:cancel': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Stop; also ends what the session\'s commands left running, RUN-09 (runner override).' },
   'sessions:killShell': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'sessions:getBackgroundTaskOutput': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:stopBackgroundTask': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
@@ -655,7 +655,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   // privacy (3): Crash reports and the credential protector.
   'privacy:getCrashReporting': { host: 'none', status: 'available', kind: 'invoke', note: 'Crash reports are the platform\'s (RUN-12).' },
   'privacy:setCrashReporting': { host: 'none', status: 'available', kind: 'invoke', note: 'Crash reports are the platform\'s (RUN-12).' },
-  'privacy:getCredentialStorage': { host: 'runner', status: 'planned', issue: 'RUN-04', minRole: 'viewer', kind: 'invoke', note: 'Reports the cloud secret protector.' },
+  'privacy:getCredentialStorage': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Reports the cloud secret protector (nexgile-cloud); the runner answers it with its own handler (RUN-04).' },
 
   // sandbox (3): The command sandbox (always on in the cloud, RUN-16).
   'sandbox:getSettings': { host: 'runner', status: 'planned', issue: 'RUN-16', minRole: 'viewer', kind: 'invoke', note: 'Read only: the cloud always sandboxes commands.' },

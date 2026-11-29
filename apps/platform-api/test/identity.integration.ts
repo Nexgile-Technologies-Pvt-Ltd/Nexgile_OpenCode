@@ -510,8 +510,9 @@ describe('callbacks that fail', () => {
     const other = testAppFetch(a, nextIp())
     const elsewhere = await signIn(BASE, person('elsewhere'), { fetch: other })
     secrets.add(elsewhere.token)
-    // Ten minutes later the address can sign in again.
-    clock.now += 10 * 60_000 + 1000
+    // Once the Retry-After has passed the address can sign in again (up to 1.1 windows, see above: a fixed 10 minutes
+    // failed whenever the run's clock started in the first minute of a window).
+    clock.now += Number(locked.headers.get('retry-after')) * 1000 + 1000
     const later = await a.signIn(person('later'))
     expect(later.userId).toBeTruthy()
   })

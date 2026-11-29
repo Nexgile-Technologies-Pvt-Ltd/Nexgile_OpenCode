@@ -40,6 +40,7 @@ import { defaultReadiness } from './modules/health/readiness.ts'
 import { createSessionAuth, startActiveSessionSampler } from './modules/identity/wiring.ts'
 import { startKeyServices, UnknownMasterKeyError } from './modules/keys/index.ts'
 import { registerKeyJobs } from './modules/keys/jobs.ts'
+import { registerGitJobs, registerGitOrgHooks } from './modules/git/jobs.ts'
 import { createLogger, type Logger } from './observability/logger.ts'
 import { createHttpMetrics } from './observability/metrics.ts'
 import { defaultWebSocketRoutes, startServers, type RunningServers } from './server.ts'
@@ -152,8 +153,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   let worker: WorkerHandle | null = null
   if (config.roles.has('worker')) {
     const registry = options.jobRegistry ?? defaultJobRegistry
-    registerPlatformJobs(registry, { auditRetentionDays: config.audit.retentionDays, metrics: metrics.registry })
+    registerPlatformJobs(registry, { auditRetentionDays: config.audit.retentionDays, activityRetentionDays: config.audit.activityRetentionDays, metrics: metrics.registry })
     registerKeyJobs(registry, deps.keys, metrics)
+    registerGitJobs(registry, deps.git)
+    registerGitOrgHooks(deps.git)
     worker = startWorker({ logger, lifecycle: deps.lifecycle, db, jobs: config.jobs, registry, metrics: metrics.registry })
   }
 

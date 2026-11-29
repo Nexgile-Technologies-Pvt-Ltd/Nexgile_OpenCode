@@ -102,8 +102,11 @@ export interface JobQueue {
   extendLock(id: string, workerId: string, lockSeconds: number): Promise<boolean>
   /** Mark done; false when this worker no longer holds the job (its lock expired and another took it). */
   complete(id: string, workerId: string): Promise<boolean>
-  /** Retry later with backoff, or `dead` after the last attempt; null when this worker no longer holds the job. */
-  fail(id: string, workerId: string, error: unknown): Promise<FailResult | null>
+  /**
+   * Retry later with backoff, or `dead` after the last attempt; null when this worker no longer holds the job. With
+   * `retryAt` the next attempt waits until then instead (a rate limit's reset time, PLT-05), at most 24 hours ahead.
+   */
+  fail(id: string, workerId: string, error: unknown, opts?: { retryAt?: Date }): Promise<FailResult | null>
   /** Delete `done` and `dead` jobs that finished before `before`. Returns how many. */
   deleteFinished(before: Date): Promise<number>
   /** Queued and failed (waiting for a retry) jobs by kind. */
@@ -192,14 +195,16 @@ export function createJobQueue(db: Db): JobQueue {
       )
       return rows.length > 0
     },
-    async fail(id, workerId, error) {
+    async fail(id, workerId, error, opts) {
       const text = errorText(error)
+      const retryAt = opts?.retryAt && Number.isFinite(opts.retryAt.getTime()) ? opts.retryAt : null
       const rows = await db.system(
         'jobs.claim',
         (tx) => tx.sql`
           update jobs set
             status = case when attempts >= max_attempts then 'dead' else 'failed' end,
             run_at = case when attempts >= max_attempts then run_at
+                          when ${retryAt}::timestamptz is not null then least(greatest(${retryAt}::timestamptz, now()), now() + interval '24 hours')
                           else now() + make_interval(secs => least(power(2, attempts) * 10, 3600)) end,
             finished_at = case when attempts >= max_attempts then now() else null end,
             last_error = ${text}, locked_by = null, locked_until = null

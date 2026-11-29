@@ -246,6 +246,24 @@ describe('audit.list', () => {
     expect((await list(owner, org.id, { cursor: 'bm90LWEtY3Vyc29y' })).status).toBe(400)
   })
 
+  test('malformed queries answer 400 validation_failed (never 500); a cursor from another organisation shows nothing of it', async () => {
+    const { owner, org } = await ownOrg()
+    const malformed: Array<Record<string, string>> = [{ actorType: 'robot' }, { outcome: 'maybe' }, { limit: '0' }, { limit: '101' }, { limit: 'abc' }, { from: '2026-13-40T00:00:00Z' }, { cursor: '' }, { cursor: 'x'.repeat(600) }, { action: 'org_*' }, { unknown: '1' }]
+    for (const q of malformed) {
+      const res = await list(owner, org.id, q)
+      expect([JSON.stringify(q), res.status, res.body.error?.code]).toEqual([JSON.stringify(q), 400, 'validation_failed'])
+    }
+    // A cursor made on another organisation's list is only a position: the answer stays this organisation's.
+    const other = await ownOrg()
+    await seed(other.org.id, series(Date.now() - 600_000, 30))
+    const page = (await list(other.owner, other.org.id, { limit: '5' })).body
+    expect(page.nextCursor).toBeString()
+    const reused = await list(owner, org.id, { cursor: page.nextCursor as string })
+    expect(reused.status).toBe(200)
+    expect((reused.body.items as Array<{ id: string; target: { id: string } | null }>).every((i) => i.target?.id !== other.org.id)).toBe(true)
+    expect(reused.text).not.toContain(other.org.id)
+  })
+
   test('display names: a current member has theirs; a person who left and non-person actors have null', async () => {
     const { owner, org } = await ownOrg()
     const stays = await w.signIn(uniqueEmail('stays'))

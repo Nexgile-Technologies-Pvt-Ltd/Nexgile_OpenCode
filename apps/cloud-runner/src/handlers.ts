@@ -9,6 +9,8 @@
 import type { HandlerDeps } from '@nexgile/server-core/handlers'
 import { registerCoreRpcHandlers } from '@nexgile/server-core/handlers/rpc'
 import type { RpcServer } from '@nexgile/server-core/transport'
+import { getCredentialManager } from '@nexgile/shared/credentials'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { CLOUD_CHANNELS } from '@nexgile/shared/protocol/cloud-availability'
 import { createChannelGuard, type ChannelGuard, type ChannelTable } from './channel-guard.ts'
 import { logEvent } from './log.ts'
@@ -35,7 +37,17 @@ export function registerRunnerHandlers(
 ): void {
   const guarded = guard.wrap(server, runnerOverrides(deps))
   registerCoreRpcHandlers(guarded, deps, serverCtx)
+  registerRunnerOwnHandlers(guarded)
   if (options.testHandlers) registerTestHandlers(guarded)
   // An override whose channel core no longer registers protects nothing: say so at start.
   for (const channel of guard.unusedOverrides()) logEvent('runner.override_unused', { channel }, 'error')
+}
+
+/**
+ * Channels core does not handle (the desktop answers them in its main process) that the runner answers
+ * itself: `privacy:getCredentialStorage` reports the cloud secret protector (RUN-04), so Settings shows
+ * "Nexgile Cloud" (`{ mode: 'os-keychain', store: 'nexgile-cloud' }`).
+ */
+export function registerRunnerOwnHandlers(server: RpcServer): void {
+  server.handle(RPC_CHANNELS.privacy.GET_CREDENTIAL_STORAGE, () => getCredentialManager().getProtectionStatus())
 }

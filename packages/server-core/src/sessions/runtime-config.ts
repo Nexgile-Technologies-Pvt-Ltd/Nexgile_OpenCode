@@ -1,4 +1,5 @@
 import type { AgentProvider, LlmAuthType } from '@nexgile/shared/agent/backend'
+import { extraCommandEnvKey } from '@nexgile/shared/agent/extra-env'
 import { isCompatProvider, modelSupportsImages, toCustomEndpointModel, type LlmConnection } from '@nexgile/shared/config'
 import type { FileAttachment } from '@nexgile/shared/protocol'
 
@@ -56,6 +57,9 @@ export function buildRestartRequiredSignature(input: BackendRuntimeSignatureInpu
     // Profile model settings the Pi subprocess applies (PRV-04). The reasoning effort only
     // picks a new session's level, and prices are applied by the host, so neither restarts.
     modelSettings: connection && provider === 'pi' ? piSubprocessModelSettings(connection.modelSettings) : undefined,
+    // The extra variables for commands (the cloud runner's workspace secrets, RUN-04) go into the agent
+    // process's environment at its start; none on the desktop, so its signature is unchanged there.
+    commandEnv: extraCommandEnvKey(),
   }))
 }
 

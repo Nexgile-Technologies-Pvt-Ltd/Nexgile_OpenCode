@@ -114,14 +114,28 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_ALLOW_LOCAL_KEYS` | unset | `production` only: the `local` provider is refused unless this is on (`1`, `true`, `yes`, `on`), set deliberately until a KMS adapter exists |
 | `PLATFORM_DEK_CACHE_SECONDS` | `300` | 0–300; how long an unwrapped organisation key stays in memory (0 = never cached) |
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `MICROSOFT_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_SECRET` (each also `_FILE`) | unset | Platform secrets passed to runners for hosted source sign-in (PLT-15, WEB-16); never logged (`platform_env_set` in the startup line names the ones that are set) |
+| `GITHUB_API_URL` | `https://api.github.com` | GitHub's REST API ([github-app.md](github-app.md)); `http` or `https`, no user name, query or fragment, a trailing slash dropped; `https` in `staging` and `production`. The fake GitHub's address in the local stack and tests |
+| `GITHUB_WEB_URL` | `https://github.com` | GitHub's web host (install page, the user authorization's code exchange, clone URLs); same rules |
+| `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_CLIENT_ID` | unset | The GitHub App: its numeric id, its URL name (`a–z 0–9 -`) and its client id (the App JWT's `iss`). Shown in the startup line |
+| `GITHUB_APP_CLIENT_SECRET` (or `_FILE`) | unset | A client secret of the App, for the user authorization during installation. Never logged |
+| `GITHUB_APP_PRIVATE_KEY` (or `GITHUB_APP_PRIVATE_KEY_FILE`) | unset | The App's RSA private key in PEM (a key on one line with `\n` escapes works). Not a PEM private key, or not RSA: startup stops naming the variable, never the content. Never logged |
+| `GITHUB_APP_WEBHOOK_SECRET` (or `_FILE`) | unset | The webhook secret; at least 32 characters in `staging` and `production`. Never logged |
+| `GITHUB_APP_WEBHOOK_SECRET_PREVIOUS` (or `_FILE`) | unset | The previous webhook secret, also accepted while it is rotated (`github_webhook_rotation` in the startup line); not the same as the current one |
 
 Secrets can come from files: `PLATFORM_METRICS_TOKEN_FILE`, `PLATFORM_OPERATOR_TOKEN_FILE`, `DATABASE_URL_FILE`,
 `DATABASE_SYSTEM_URL_FILE`, `PLATFORM_OIDC_CLIENT_SECRET_FILE`, `PLATFORM_MASTER_KEY_FILE`,
-`PLATFORM_MASTER_KEYS_PREVIOUS_FILE` and the `_FILE` form of each platform secret above hold a path whose
+`PLATFORM_MASTER_KEYS_PREVIOUS_FILE`, the `_FILE` form of each platform secret above and of the GitHub App's secrets
+hold a path whose
 content is used as the value, with one trailing newline (`\n` or `\r\n`) removed. An empty file, an unreadable file,
 or both the value and the file set stop startup; the message names the variable and never the content. The startup
 line (`event: startup`) prints the configuration without secrets (`metrics_protected`, `operator_routes_enabled`,
-`kek_provider`, `master_kek_id`, `previous_master_kek_ids`, `allow_local_kek`, `dek_cache_seconds`, `platform_env_set`).
+`kek_provider`, `master_kek_id`, `previous_master_kek_ids`, `allow_local_kek`, `dek_cache_seconds`, `platform_env_set`,
+`github_api_url`, `github_web_url`, `github_app_id`, `github_app_slug`, `github_app_client_id`,
+`github_webhook_rotation`).
+
+The six `GITHUB_APP_*` settings come together: with none set, the GitHub routes answer 503 `unavailable`
+(`details.reason: 'github_app_not_configured'`) and everything else runs; with some set, startup stops naming the
+missing ones.
 
 ## Routes
 

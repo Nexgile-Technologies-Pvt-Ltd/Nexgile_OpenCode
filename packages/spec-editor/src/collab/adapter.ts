@@ -1,0 +1,737 @@
+/**
+ * The D5 adapter (ADR 0005): a spec document as a Yjs document, through `@tiptap/y-tiptap`. This is
+ * the only file of the package that imports `yjs` and `@tiptap/y-tiptap`; everything else works on
+ * the editor's JSON or ProseMirror nodes. The co-editing service (SPC-02) stores and syncs the Yjs
+ * document, the browser editor (SPC-03) binds it with `Collaboration.configure({ field:
+ * SPEC_COLLAB_FIELD })`, and the server edits it here without an editor (SPC-02, SPC-04, SPC-10, SPC-13).
+ */
+
+import type { JSONContent } from '@tiptap/core'
+import type { ContentMatch, NodeType, Node as ProseMirrorNode, Schema } from '@tiptap/pm/model'
+import { Fragment } from '@tiptap/pm/model'
+import { EditorState, type Transaction } from '@tiptap/pm/state'
+import {
+  absolutePositionToRelativePosition,
+  initProseMirrorDoc,
+  prosemirrorJSONToYDoc,
+  relativePositionToAbsolutePosition,
+  updateYFragment,
+  yDocToProsemirrorJSON,
+  type ProsemirrorMapping,
+} from '@tiptap/y-tiptap'
+import * as Y from 'yjs'
+import { parseSpecMarkdown, serializeSpecDoc } from '../codec.ts'
+import type { SpecDocumentKind } from '../kinds.ts'
+import { specSchema } from '../schema.ts'
+import { SpecSerializeError } from '../serialize.ts'
+
+/** The `Y.XmlFragment` that holds the document: passed to the converters (default `'prosemirror'`) and to `Collaboration.configure({ field })` (default `'default'`). */
+export const SPEC_COLLAB_FIELD = 'doc'
+
+/** A spec document as a Yjs document; opaque outside this file. */
+export type CollabDoc = Y.Doc
+
+/** The longest quote an anchor holds: the quoted text, and the text before and after it. */
+export const SPEC_QUOTE_LIMITS = { exact: 4000, prefix: 64, suffix: 64 } as const
+
+/** Where a comment or suggestion points (stored by SPC-04 and SPC-05 as jsonb). */
+export interface SpecAnchor {
+  /** `Y.relativePositionToJSON` of the start. */
+  start: unknown
+  /** `Y.relativePositionToJSON` of the end. */
+  end: unknown
+  quote: SpecQuote
+}
+
+export interface SpecQuote {
+  exact: string
+  prefix: string
+  suffix: string
+}
+
+export type ValidateUpdateResult =
+  | { ok: true }
+  | { ok: false; reason: 'decode_failed' | 'unknown_node' | 'unknown_mark' | 'unknown_attribute' | 'wrong_field'; name?: string }
+
+export interface CollabDocAdapter {
+  createDoc(): CollabDoc
+  /** Seeds a new document. */
+  fromMarkdown(markdown: string, kind: SpecDocumentKind): CollabDoc
+  /** The document's Markdown (SPC-02's materializer). */
+  toMarkdown(doc: CollabDoc, kind: SpecDocumentKind): string
+  /** Changes the document to `markdown`, replacing only the blocks and task lines that differ (SPC-06 restore, SPC-13 import). */
+  applyMarkdown(doc: CollabDoc, markdown: string, kind: SpecDocumentKind, origin: unknown): void
+  encodeState(doc: CollabDoc): Uint8Array
+  applyUpdate(doc: CollabDoc, update: Uint8Array, origin?: unknown): void
+  /** Server-side edits without an editor (SPC-02 applyServerChange, SPC-04 accept and reject, SPC-10 `_Item:` lines, SPC-13). */
+  edit(doc: CollabDoc, kind: SpecDocumentKind, change: (tr: Transaction) => void, origin: unknown): void
+  /** An anchor for the range between two ProseMirror positions. */
+  anchorAt(doc: CollabDoc, kind: SpecDocumentKind, from: number, to: number): SpecAnchor
+  /**
+   * Relative positions first, then the unique quote (with its prefix and suffix, or, when they
+   * changed, the one occurrence of the quoted text that keeps most of them); null when the text is gone.
+   */
+  resolveAnchor(doc: CollabDoc, kind: SpecDocumentKind, anchor: SpecAnchor | { quote: SpecQuote }): { from: number; to: number } | null
+  findQuote(doc: CollabDoc, kind: SpecDocumentKind, quote: SpecQuote): { count: number; from?: number; to?: number }
+  /**
+   * Server-side check of an incoming update before it is applied (SPC-02 step 4). Its cost grows with
+   * the update. `doc`, the room's document, lets it check a change to existing content against the
+   * node that holds it; without it such a change is checked by its content alone.
+   */
+  validateUpdate(update: Uint8Array, kind: SpecDocumentKind, doc?: CollabDoc): ValidateUpdateResult
+}
+
+function fragmentOf(doc: CollabDoc): Y.XmlFragment {
+  return doc.getXmlFragment(SPEC_COLLAB_FIELD)
+}
+
+/** The first node of `json` (children first) that does not fit the schema, for the error: its type name, at most 64 characters. */
+function misfitOf(json: JSONContent, schema: Schema): string {
+  const name = String(json?.type ?? 'unknown').slice(0, 64)
+  if (!json || typeof json !== 'object' || !schema.nodes[name]) return name
+  for (const child of Array.isArray(json.content) ? json.content : []) {
+    try {
+      schema.nodeFromJSON(child).check()
+    } catch {
+      return misfitOf(child, schema)
+    }
+  }
+  return name
+}
+
+/**
+ * The ProseMirror document the Yjs document holds, read without changing it. Content that does not
+ * fit the kind's schema throws `SpecSerializeError` naming the node type (no document text): reading
+ * through `initProseMirrorDoc` alone would delete that content from the shared document.
+ */
+function projectDoc(doc: CollabDoc, kind: SpecDocumentKind): ProseMirrorNode {
+  const schema = specSchema(kind)
+  let json: JSONContent
+  try {
+    json = yDocToProsemirrorJSON(doc, SPEC_COLLAB_FIELD) as JSONContent
+  } catch {
+    throw new SpecSerializeError('unknown', 'the shared document holds content that is not an element or text')
+  }
+  // A new room, or one whose blocks were all deleted: the empty document.
+  if (Array.isArray(json.content) && json.content.length === 0) return schema.topNodeType.createAndFill()!
+  try {
+    const node = schema.nodeFromJSON(json)
+    node.check()
+    return node
+  } catch {
+    throw new SpecSerializeError(misfitOf(json, schema), `it does not fit the ${kind} schema`)
+  }
+}
+
+/** The ProseMirror document the Yjs document holds, with the mapping of its Yjs types to its nodes (checked first, so the read deletes nothing). */
+function readDoc(doc: CollabDoc, kind: SpecDocumentKind) {
+  projectDoc(doc, kind)
+  return initProseMirrorDoc(fragmentOf(doc), specSchema(kind))
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// applyMarkdown: keep the nodes that did not change
+
+/** A key two equal nodes share (equal keys are then compared with `eq`). */
+function keyOf(node: ProseMirrorNode): string {
+  return `${node.type.name}\u0000${node.textContent.length}\u0000${node.textContent.slice(0, 64)}`
+}
+
+/**
+ * `next` with every child that equals a child of `current` (in order) replaced by that child, so the
+ * Yjs types mapped to it are kept. A changed child between two kept ones is merged the same way when
+ * the child of `current` at that place has its type (a task list with one changed line, a list with
+ * one changed item), at every depth. Matching is greedy in document order: the common start and end
+ * first, then for each child of `next` the first equal child of `current` after the last match.
+ */
+function keepUnchanged(current: ProseMirrorNode, next: ProseMirrorNode): ProseMirrorNode {
+  if (current.eq(next)) return current
+  if (current.type !== next.type || current.isTextblock || current.isLeaf) return next
+  const a: ProseMirrorNode[] = []
+  const b: ProseMirrorNode[] = []
+  current.forEach((child) => a.push(child))
+  next.forEach((child) => b.push(child))
+  /** For each child of `next`, the index of the equal child of `current` it keeps, or -1. */
+  const from = new Array<number>(b.length).fill(-1)
+  let start = 0
+  while (start < a.length && start < b.length && a[start]!.eq(b[start]!)) {
+    from[start] = start
+    start++
+  }
+  let end = 0
+  while (end < a.length - start && end < b.length - start && a[a.length - 1 - end]!.eq(b[b.length - 1 - end]!)) {
+    from[b.length - 1 - end] = a.length - 1 - end
+    end++
+  }
+  const aEnd = a.length - end
+  const bEnd = b.length - end
+  const byKey = new Map<string, { at: number[]; next: number }>()
+  for (let i = start; i < aEnd; i++) {
+    const key = keyOf(a[i]!)
+    const list = byKey.get(key)
+    if (list) list.at.push(i)
+    else byKey.set(key, { at: [i], next: 0 })
+  }
+  let last = start - 1
+  for (let j = start; j < bEnd; j++) {
+    const list = byKey.get(keyOf(b[j]!))
+    if (!list) continue
+    while (list.next < list.at.length && list.at[list.next]! <= last) list.next++
+    for (let k = list.next; k < list.at.length; k++) {
+      const i = list.at[k]!
+      if (a[i]!.eq(b[j]!)) {
+        from[j] = i
+        last = i
+        list.next = k + 1
+        break
+      }
+    }
+  }
+  // The changed children: each takes the unkept child of `current` at its place when the types match.
+  const limit = new Array<number>(b.length)
+  for (let j = b.length - 1, bound = aEnd; j >= 0; j--) {
+    limit[j] = bound
+    if (from[j]! !== -1) bound = from[j]!
+  }
+  const children: ProseMirrorNode[] = []
+  let i = start
+  for (let j = 0; j < b.length; j++) {
+    if (from[j]! !== -1) {
+      children.push(a[from[j]!]!)
+      i = from[j]! + 1
+    } else if (i < limit[j]! && a[i]!.type === b[j]!.type) {
+      children.push(keepUnchanged(a[i]!, b[j]!))
+      i++
+    } else children.push(b[j]!)
+  }
+  return next.type.create(next.attrs, Fragment.fromArray(children), next.marks)
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Anchors: relative positions, and the document's text for quotes
+
+/** The document's text: text nodes joined, a line ending between blocks, and the position of each character. */
+interface DocText {
+  text: string
+  /** The ProseMirror position before each character; -1 for a character between blocks. */
+  pos: number[]
+}
+
+function docText(doc: ProseMirrorNode): DocText {
+  let text = ''
+  const pos: number[] = []
+  let first = true
+  doc.descendants((node, at) => {
+    if (node.isTextblock) {
+      if (!first) {
+        text += '\n'
+        pos.push(-1)
+      }
+      first = false
+      return true
+    }
+    if (node.isText) {
+      const value = node.text ?? ''
+      text += value
+      for (let k = 0; k < value.length; k++) pos.push(at + k)
+      return false
+    }
+    if (node.isInline) {
+      // An inline leaf (an image, a line break) is one position and no text.
+      text += node.type.name === 'hardBreak' ? '\n' : '￼'
+      pos.push(at)
+      return false
+    }
+    return true
+  })
+  return { text, pos }
+}
+
+/** The index in `text` of the character at ProseMirror position `at` (or the first after it). */
+function indexAt(t: DocText, at: number): number {
+  let lo = 0
+  let hi = t.pos.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    const p = t.pos[mid]!
+    // Characters between blocks take the position of the character before them for ordering.
+    let q = p
+    for (let k = mid; q === -1 && k > 0; k--) q = t.pos[k - 1]!
+    if (q < at) lo = mid + 1
+    else hi = mid
+  }
+  while (lo < t.pos.length && t.pos[lo] === -1) lo++
+  return lo
+}
+
+function checkQuote(quote: SpecQuote): void {
+  if (typeof quote?.exact !== 'string' || typeof quote.prefix !== 'string' || typeof quote.suffix !== 'string') throw new TypeError('a quote has exact, prefix and suffix strings')
+  if (quote.exact.length > SPEC_QUOTE_LIMITS.exact || quote.prefix.length > SPEC_QUOTE_LIMITS.prefix || quote.suffix.length > SPEC_QUOTE_LIMITS.suffix) {
+    throw new RangeError(`a quote holds at most ${SPEC_QUOTE_LIMITS.exact} characters, with ${SPEC_QUOTE_LIMITS.prefix} before and ${SPEC_QUOTE_LIMITS.suffix} after`)
+  }
+}
+
+/** The ProseMirror range of `length` characters of the text from `at`; a line ending between blocks at either end is not in it. */
+function rangeAt(t: DocText, at: number, length: number): { from: number; to: number } | undefined {
+  let first = at
+  let last = at + length - 1
+  while (first <= last && t.pos[first] === -1) first++
+  while (last >= first && t.pos[last] === -1) last--
+  return first > last ? undefined : { from: t.pos[first]!, to: t.pos[last]! + 1 }
+}
+
+function findQuoteIn(pm: ProseMirrorNode, quote: SpecQuote, t?: DocText): { count: number; from?: number; to?: number } {
+  checkQuote(quote)
+  if (!quote.exact) return { count: 0 }
+  const text = t ?? docText(pm)
+  const needle = quote.prefix + quote.exact + quote.suffix
+  let count = 0
+  let found = -1
+  for (let at = text.text.indexOf(needle); at !== -1; at = text.text.indexOf(needle, at + 1)) {
+    count++
+    if (count === 1) found = at
+  }
+  if (count !== 1) return { count }
+  const range = rangeAt(text, found + quote.prefix.length, quote.exact.length)
+  return range ? { count: 1, ...range } : { count: 0 }
+}
+
+/** The context characters an occurrence must keep to stand for a quote whose context changed. */
+const MOVED_QUOTE_CONTEXT = 8
+/** A quoted text at least this long that occurs once stands for the quote whatever its context. */
+const MOVED_QUOTE_UNIQUE = 16
+
+/**
+ * The quote's text when its context changed (a block split or joined next to it, words typed near
+ * it): the only occurrence of `exact` when it is at least 16 characters long; else the occurrence
+ * whose text before and after keeps the most characters of `prefix` (from its end) and `suffix`
+ * (from its start), when no other occurrence keeps as many and it keeps at least 8 of them (all of
+ * them when there are fewer). A short text with no context left is not told from another copy.
+ */
+function findMovedQuote(t: DocText, quote: SpecQuote): { from: number; to: number } | undefined {
+  const context = quote.prefix.length + quote.suffix.length
+  if (!quote.exact) return undefined
+  let best = -1
+  let second = -1
+  let bestAt = -1
+  for (let at = t.text.indexOf(quote.exact); at !== -1; at = t.text.indexOf(quote.exact, at + 1)) {
+    let kept = 0
+    while (kept < quote.prefix.length && at - 1 - kept >= 0 && t.text[at - 1 - kept] === quote.prefix[quote.prefix.length - 1 - kept]) kept++
+    const after = at + quote.exact.length
+    let next = 0
+    while (next < quote.suffix.length && t.text[after + next] === quote.suffix[next]) next++
+    const score = kept + next
+    if (score > best) {
+      second = best
+      best = score
+      bestAt = at
+    } else if (score > second) second = score
+  }
+  if (bestAt === -1) return undefined
+  const only = second === -1
+  if (!(only && quote.exact.length >= MOVED_QUOTE_UNIQUE) && (best === second || best < Math.min(context, MOVED_QUOTE_CONTEXT))) return undefined
+  return rangeAt(t, bestAt, quote.exact.length)
+}
+
+/**
+ * The relative position of the start: before the first character when it is text (so text typed
+ * just before the range stays outside it), else y-tiptap's position.
+ */
+function startPosition(pm: ProseMirrorNode, fragment: Y.XmlFragment, mapping: ProsemirrorMapping, from: number, to: number): Y.RelativePosition {
+  const $from = pm.resolve(from)
+  const after = $from.parent.childAfter($from.parentOffset).node
+  if (from < to && after?.isText) {
+    // y-tiptap gives the position after the character at `from` (attached to that character); attach it before it instead.
+    const right = absolutePositionToRelativePosition(from + 1, fragment, mapping)
+    if (right.item) return Y.createRelativePositionFromJSON({ ...Y.relativePositionToJSON(right), assoc: 0 })
+  }
+  return absolutePositionToRelativePosition(from, fragment, mapping)
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// validateUpdate
+
+interface SchemaNames {
+  nodes: Set<string>
+  /** The attributes each node declares. */
+  attrs: Map<string, Set<string>>
+  /** Every attribute some node declares (for an element the check cannot name). */
+  anyAttr: Set<string>
+  /** The attributes each mark declares. */
+  marks: Map<string, Set<string>>
+  /** The nodes each node may hold ('text' for text), the top node's under its own name. */
+  children: Map<string, Set<string>>
+  /** The marks the text of each node may carry. */
+  textMarks: Map<string, Set<string>>
+}
+
+const schemaNames = new Map<SpecDocumentKind, SchemaNames>()
+
+/** Every node type a content expression can hold, read from its automaton. */
+function childTypes(type: NodeType): Set<string> {
+  const out = new Set<string>()
+  const seen = new Set<ContentMatch>()
+  const stack = [type.contentMatch]
+  while (stack.length) {
+    const match = stack.pop()!
+    if (seen.has(match)) continue
+    seen.add(match)
+    for (let k = 0; k < match.edgeCount; k++) {
+      const edge = match.edge(k)
+      out.add(edge.type.name)
+      stack.push(edge.next)
+    }
+  }
+  return out
+}
+
+function namesOf(kind: SpecDocumentKind): SchemaNames {
+  let names = schemaNames.get(kind)
+  if (!names) {
+    const schema = specSchema(kind)
+    const attrs = new Map<string, Set<string>>()
+    const anyAttr = new Set<string>()
+    const nodes = new Set<string>()
+    const children = new Map<string, Set<string>>()
+    const textMarks = new Map<string, Set<string>>()
+    for (const [name, type] of Object.entries(schema.nodes)) {
+      if (type.isText) continue
+      children.set(name, childTypes(type))
+      textMarks.set(name, new Set(Object.values(schema.marks).filter((mark) => type.allowsMarkType(mark)).map((mark) => mark.name)))
+      // The top node is the fragment itself, and text is Yjs text: neither is ever an element.
+      if (type === schema.topNodeType) continue
+      nodes.add(name)
+      const own = new Set(Object.keys(type.spec.attrs ?? {}))
+      attrs.set(name, own)
+      for (const attr of own) anyAttr.add(attr)
+    }
+    const marks = new Map<string, Set<string>>()
+    for (const [name, type] of Object.entries(schema.marks)) marks.set(name, new Set(Object.keys(type.spec.attrs ?? {})))
+    names = { nodes, attrs, anyAttr, marks, children, textMarks }
+    schemaNames.set(kind, names)
+  }
+  return names
+}
+
+/** A mark's name from its formatting key (y-tiptap writes an overlapping mark as `<name>--<hash>`). */
+function markName(key: string): string {
+  return /^(.*)--[a-zA-Z0-9+/=]{8}$/.exec(key)?.[1] ?? key
+}
+
+/** The name a refusal reports: what the update wrote, cut to 64 characters (it is not trusted text). */
+function shown(name: string): string {
+  return name.length > 64 ? name.slice(0, 64) : name
+}
+
+/**
+ * What holds an item: the root type of that name, an element of that node (null when the check
+ * cannot name it), a text inside such an element, or nothing the check can name.
+ */
+type Holder = { root: string } | { element: string | null } | { text: string | null } | { unknown: true }
+
+interface Place {
+  holder: Holder
+  /** The attribute the item is the value of, null for list content, undefined when not known. */
+  sub: string | null | undefined
+}
+
+const UNKNOWN: Place = { holder: { unknown: true }, sub: undefined }
+
+/** The holder of a type of the room's document. */
+function holderOfType(type: unknown): Holder {
+  if (type instanceof Y.XmlElement) return { element: type.nodeName }
+  if (type instanceof Y.XmlText) {
+    const parent = type._item?.parent
+    return { text: parent instanceof Y.XmlElement ? parent.nodeName : null }
+  }
+  if (type instanceof Y.AbstractType && type._item === null && type.doc) {
+    try {
+      return { root: Y.findRootTypeKey(type) }
+    } catch {
+      return { unknown: true }
+    }
+  }
+  return { unknown: true }
+}
+
+type Struct = Y.Item | Y.GC | Y.Skip
+
+/** The structs of an update by client, in clock order, for finding the struct an id points into. */
+function structIndex(structs: Struct[]): Map<number, Struct[]> {
+  const byClient = new Map<number, Struct[]>()
+  for (const struct of structs) {
+    const list = byClient.get(struct.id.client)
+    if (list) list.push(struct)
+    else byClient.set(struct.id.client, [struct])
+  }
+  for (const list of byClient.values()) list.sort((a, b) => a.id.clock - b.id.clock)
+  return byClient
+}
+
+function findStruct(index: Map<number, Struct[]>, id: Y.ID): Struct | undefined {
+  const list = index.get(id.client)
+  if (!list) return undefined
+  let lo = 0
+  let hi = list.length - 1
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1
+    const struct = list[mid]!
+    if (id.clock < struct.id.clock) hi = mid - 1
+    else if (id.clock >= struct.id.clock + struct.length) lo = mid + 1
+    else return struct
+  }
+  return undefined
+}
+
+/** The item of the room's document an id points into, if the document has it. */
+function itemInDoc(doc: CollabDoc | undefined, id: Y.ID): Y.Item | undefined {
+  if (!doc) return undefined
+  try {
+    const struct = Y.getItem(doc.store, id)
+    return struct instanceof Y.Item ? struct : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** A reader of version 1 updates that keeps its byte decoder, so the check can see bytes left over after the update. */
+const reading: { decoder?: { pos: number } } = {}
+class CheckedDecoderV1 extends Y.UpdateDecoderV1 {
+  constructor(decoder: ConstructorParameters<typeof Y.UpdateDecoderV1>[0]) {
+    super(decoder)
+    reading.decoder = decoder as unknown as { pos: number }
+  }
+}
+
+function decode(update: Uint8Array): Struct[] | undefined {
+  if (!(update instanceof Uint8Array)) return undefined
+  reading.decoder = undefined
+  try {
+    const { structs } = Y.decodeUpdateV2(update, CheckedDecoderV1)
+    // Yjs ignores bytes after the delete set; an update that has them was not written by Yjs.
+    const decoder = reading.decoder as { pos: number } | undefined
+    if (decoder?.pos !== update.length) return undefined
+    return structs
+  } catch {
+    return undefined
+  } finally {
+    reading.decoder = undefined
+  }
+}
+
+/**
+ * Checks every struct of an update against the kind's schema (the rules are in `README.md`, "Update
+ * validation"). Yjs leaves out an item's parent when the item has a left or right neighbour, which
+ * then gives it: a neighbour in the update is read there, one in `doc` (the room's document, when
+ * given) is read there, and an item whose neighbour is in neither is checked by its content alone.
+ */
+function validate(update: Uint8Array, kind: SpecDocumentKind, doc?: CollabDoc): ValidateUpdateResult {
+  const structs = decode(update)
+  if (!structs) return { ok: false, reason: 'decode_failed' }
+  const names = namesOf(kind)
+  const top = specSchema(kind).topNodeType.name
+  const index = structIndex(structs)
+  const places = new Map<Y.Item, Place>()
+  const resolving = new Set<Y.Item>()
+
+  /** The holder of the type that the item with this id holds. */
+  const holderOfParent = (id: Y.ID): Holder => {
+    const inUpdate = findStruct(index, id)
+    if (inUpdate instanceof Y.Item && inUpdate.content instanceof Y.ContentType) {
+      const type = inUpdate.content.type
+      if (type instanceof Y.XmlElement) return { element: type.nodeName }
+      if (type instanceof Y.XmlText) {
+        const outer = placeOf(inUpdate).holder
+        return { text: 'element' in outer ? outer.element : null }
+      }
+      return { unknown: true }
+    }
+    if (inUpdate) return { unknown: true }
+    const item = itemInDoc(doc, id)
+    return item?.content instanceof Y.ContentType ? holderOfType(item.content.type) : { unknown: true }
+  }
+
+  /** Where a neighbour of an item sits: the item takes its parent and attribute from it. */
+  const placeOfNeighbour = (id: Y.ID): Place => {
+    const inUpdate = findStruct(index, id)
+    if (inUpdate instanceof Y.Item) return placeOf(inUpdate)
+    if (inUpdate) return UNKNOWN
+    const item = itemInDoc(doc, id)
+    return item ? { holder: holderOfType(item.parent), sub: item.parentSub } : UNKNOWN
+  }
+
+  const placeOf = (item: Y.Item): Place => {
+    const known = places.get(item)
+    if (known) return known
+    // A cycle of neighbours names no parent: Yjs cannot integrate such an update.
+    if (resolving.has(item)) return UNKNOWN
+    resolving.add(item)
+    let place: Place
+    const parent = item.parent as unknown
+    if (typeof parent === 'string') place = { holder: { root: parent }, sub: item.parentSub }
+    else if (parent instanceof Y.ID) place = { holder: holderOfParent(parent), sub: item.parentSub }
+    else if (item.origin) place = placeOfNeighbour(item.origin)
+    else if (item.rightOrigin) place = placeOfNeighbour(item.rightOrigin)
+    else place = UNKNOWN
+    resolving.delete(item)
+    places.set(item, place)
+    return place
+  }
+
+  /** An element or a text inside `holder` (a node name, or null when the check cannot name it). */
+  const checkChild = (type: Y.AbstractType<unknown>, holder: string | null): ValidateUpdateResult | undefined => {
+    const allowed = holder === null ? undefined : names.children.get(holder)
+    if (type instanceof Y.XmlText) return allowed && !allowed.has('text') ? { ok: false, reason: 'unknown_node', name: 'text' } : undefined
+    if (!(type instanceof Y.XmlElement)) return { ok: false, reason: 'unknown_node', name: type.constructor.name }
+    if (!names.nodes.has(type.nodeName) || (allowed && !allowed.has(type.nodeName))) return { ok: false, reason: 'unknown_node', name: shown(type.nodeName) }
+    return undefined
+  }
+
+  /** The formatting of a mark on the text of `holder`. */
+  const checkFormat = (content: Y.ContentFormat, holder: string | null): ValidateUpdateResult | undefined => {
+    const name = markName(content.key)
+    const mark = names.marks.get(name)
+    if (!mark || (holder !== null && !names.textMarks.get(holder)?.has(name))) return { ok: false, reason: 'unknown_mark', name: shown(content.key) }
+    const value = content.value as unknown
+    if (value === null) return undefined
+    if (typeof value !== 'object' || Array.isArray(value)) return { ok: false, reason: 'unknown_mark', name: shown(content.key) }
+    for (const attr of Object.keys(value)) if (!mark.has(attr)) return { ok: false, reason: 'unknown_attribute', name: shown(attr) }
+    return undefined
+  }
+
+  for (const struct of structs) {
+    if (!(struct instanceof Y.Item)) continue
+    const content = struct.content
+    if (content instanceof Y.ContentDeleted) continue
+    const { holder, sub } = placeOf(struct)
+    let refused: ValidateUpdateResult | undefined
+    if ('root' in holder) {
+      // Only the spec fragment, and only elements at its top level.
+      if (holder.root !== SPEC_COLLAB_FIELD || sub !== null) return { ok: false, reason: 'wrong_field', name: shown(holder.root) }
+      refused = content instanceof Y.ContentType ? checkChild(content.type, top) : { ok: false, reason: 'unknown_node', name: content.constructor.name }
+    } else if (sub !== null && sub !== undefined) {
+      // An attribute: a plain value, of an attribute the element's node declares (any node's when the element is not known).
+      const allowed = 'element' in holder ? (holder.element === null ? names.anyAttr : names.attrs.get(holder.element)) : 'unknown' in holder ? names.anyAttr : undefined
+      if (!allowed?.has(sub) || !(content instanceof Y.ContentAny)) refused = { ok: false, reason: 'unknown_attribute', name: shown(sub) }
+    } else if ('element' in holder) {
+      // An element's children: elements and texts its node may hold.
+      refused = content instanceof Y.ContentType ? checkChild(content.type, holder.element) : { ok: false, reason: 'unknown_node', name: content.constructor.name }
+    } else if ('text' in holder) {
+      // A text's content: characters, and the formatting of marks its node allows.
+      if (content instanceof Y.ContentFormat) refused = checkFormat(content, holder.text)
+      else if (!(content instanceof Y.ContentString)) refused = { ok: false, reason: 'unknown_node', name: content.constructor.name }
+    } else {
+      // A neighbour neither the update nor the document has: content y-tiptap writes anywhere passes
+      // (a value written over an older attribute value is one: Yjs names its attribute from that value).
+      if (content instanceof Y.ContentType) refused = checkChild(content.type, null)
+      else if (content instanceof Y.ContentFormat) refused = checkFormat(content, null)
+      else if (!(content instanceof Y.ContentString || content instanceof Y.ContentAny)) refused = { ok: false, reason: 'unknown_node', name: content.constructor.name }
+    }
+    if (refused) return refused
+  }
+  return { ok: true }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const yjsAdapter: CollabDocAdapter = {
+  createDoc() {
+    return new Y.Doc()
+  },
+
+  fromMarkdown(markdown, kind) {
+    const { doc } = parseSpecMarkdown(markdown, kind)
+    return prosemirrorJSONToYDoc(specSchema(kind), doc, SPEC_COLLAB_FIELD)
+  },
+
+  toMarkdown(doc, kind) {
+    // Without meta: the line ending and the final newline are read from the blocks' sources.
+    return serializeSpecDoc(projectDoc(doc, kind))
+  },
+
+  applyMarkdown(doc, markdown, kind, origin) {
+    const schema = specSchema(kind)
+    const fragment = fragmentOf(doc)
+    const { doc: current, meta } = readDoc(doc, kind)
+    const next = schema.nodeFromJSON(parseSpecMarkdown(markdown, kind).doc)
+    const merged = keepUnchanged(current, next)
+    if (merged === current) return
+    doc.transact(() => updateYFragment(doc, fragment, merged, meta), origin)
+  },
+
+  encodeState(doc) {
+    return Y.encodeStateAsUpdate(doc)
+  },
+
+  applyUpdate(doc, update, origin) {
+    Y.applyUpdate(doc, update, origin)
+  },
+
+  edit(doc, kind, change, origin) {
+    const schema = specSchema(kind)
+    const fragment = fragmentOf(doc)
+    const { doc: current, meta } = readDoc(doc, kind)
+    const tr = EditorState.create({ schema, doc: current }).tr
+    change(tr)
+    if (!tr.docChanged) return
+    try {
+      tr.doc.check()
+    } catch {
+      // ProseMirror's message quotes the content; this one names the node only.
+      throw new SpecSerializeError(misfitOf(tr.doc.toJSON() as JSONContent, schema), `the change leaves a document that does not fit the ${kind} schema`)
+    }
+    doc.transact(() => updateYFragment(doc, fragment, tr.doc, meta), origin)
+  },
+
+  anchorAt(doc, kind, from, to) {
+    const fragment = fragmentOf(doc)
+    const { doc: pm, mapping } = readDoc(doc, kind)
+    if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < from || to > pm.content.size) throw new RangeError(`no range ${from}..${to} in a document of size ${pm.content.size}`)
+    const t = docText(pm)
+    const first = indexAt(t, from)
+    // The line ending after the last block of the range is not in it.
+    let after = indexAt(t, to)
+    while (after > first && t.pos[after - 1] === -1) after--
+    const quote = {
+      exact: t.text.slice(first, after),
+      prefix: t.text.slice(Math.max(0, first - SPEC_QUOTE_LIMITS.prefix), first),
+      suffix: t.text.slice(after, after + SPEC_QUOTE_LIMITS.suffix),
+    }
+    checkQuote(quote)
+    return {
+      start: Y.relativePositionToJSON(startPosition(pm, fragment, mapping, from, to)),
+      end: Y.relativePositionToJSON(absolutePositionToRelativePosition(to, fragment, mapping)),
+      quote,
+    }
+  },
+
+  resolveAnchor(doc, kind, anchor) {
+    const fragment = fragmentOf(doc)
+    const { doc: pm, mapping } = readDoc(doc, kind)
+    checkQuote(anchor.quote)
+    if ('start' in anchor && anchor.start && anchor.end) {
+      try {
+        const from = relativePositionToAbsolutePosition(doc, fragment, Y.createRelativePositionFromJSON(anchor.start), mapping)
+        const to = relativePositionToAbsolutePosition(doc, fragment, Y.createRelativePositionFromJSON(anchor.end), mapping)
+        // A range whose text is all gone collapses: then the quote decides.
+        if (from !== null && to !== null && from <= to && to <= pm.content.size && (from < to || anchor.quote.exact === '')) return { from, to }
+      } catch {
+        // A position from another document, or not a relative position: the quote decides.
+      }
+    }
+    const t = docText(pm)
+    const found = findQuoteIn(pm, anchor.quote, t)
+    if (found.count === 1) return { from: found.from!, to: found.to! }
+    // Repeated with its whole context, nothing can tell the copies apart.
+    if (found.count > 1) return null
+    return findMovedQuote(t, anchor.quote) ?? null
+  },
+
+  findQuote(doc, kind, quote) {
+    return findQuoteIn(projectDoc(doc, kind), quote)
+  },
+
+  validateUpdate(update, kind, doc) {
+    return validate(update, kind, doc)
+  },
+}

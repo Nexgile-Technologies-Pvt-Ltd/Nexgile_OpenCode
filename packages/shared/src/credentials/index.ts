@@ -26,7 +26,7 @@ export { CredentialManager, getCredentialManager, registerLlmCredentialSlugResol
 export type { CredentialId, CredentialType, StoredCredential } from './types.ts';
 export { credentialIdToAccount, accountToCredentialId, SOURCE_CREDENTIAL_TYPES } from './types.ts';
 export type { CredentialBackend } from './backends/types.ts';
-export { setOsSecretProtector, getOsSecretProtector, getOsProtectionUnavailableReason } from './os-protection.ts';
+export { setOsSecretProtector, getOsSecretProtector, getOsProtectionUnavailableReason, OsProtectorKeyUnavailableError } from './os-protection.ts';
 export type { OsSecretProtector, OsProtectionUnavailableReason } from './os-protection.ts';
-export { CREDENTIALS_LOCKED_MESSAGE, FLAG_OS_PROTECTED } from './backends/secure-storage.ts';
+export { CREDENTIALS_LOCKED_MESSAGE, CREDENTIALS_HEADER_SIZE, FLAG_OS_PROTECTED } from './backends/secure-storage.ts';
 export type { CredentialProtectionStatus } from './backends/secure-storage.ts';

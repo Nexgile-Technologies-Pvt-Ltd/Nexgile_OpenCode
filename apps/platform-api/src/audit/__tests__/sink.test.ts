@@ -6,7 +6,8 @@ import { describe, expect, test } from 'bun:test'
 import type { AuditEventInput as WriterInput, AuditWriter, Tx } from '@nexgile/db'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { MetricsRegistry } from '../../observability/metrics.ts'
-import { fakeDb } from '../../../test/helpers/fake-db.ts'
+import { txDb } from '../../../test/helpers/fake-db.ts'
+import type { ActivityInput } from '../activity.ts'
 import { auditMetricsFor, AuditDetailsInvalidError, cleanText, cleanValue, createAuditSink, type AuditEventInput } from '../sink.ts'
 
 const ORG = '00000000-0000-7000-8000-00000000000a'
@@ -30,11 +31,61 @@ const base: AuditEventInput<'member.role_changed'> = {
   userAgent: 'curl/8',
 }
 
+describe('AuditSink.record: activity (M4)', () => {
+  const someTx = () => ({ sql: (() => {}) as never, named: (() => {}) as never, fragment: (() => {}) as never }) as Tx
+
+  test('a successful event with an activity entry writes its activity row in the same transaction: the given one, or one the sink opens for both', async () => {
+    const { rows, writer } = capture()
+    const activities: Array<{ tx: Tx; input: ActivityInput }> = []
+    const db = txDb()
+    const sink = createAuditSink({ db, env: 'test', writer, activity: async (tx, input) => void activities.push({ tx, input }) })
+    const tx = someTx()
+    await sink.record(base, tx)
+    expect(activities).toHaveLength(1)
+    expect(activities[0]!.tx).toBe(tx)
+    expect(activities[0]!.input).toEqual({ orgId: ORG, actor: { type: 'user', id: USER }, verb: 'member.role_changed', object: { type: 'user', id: USER }, visibility: 'org', summary: { from: 'viewer', to: 'editor' } })
+    expect(db.opened).toEqual([])
+    // Without a transaction: one withOrg for the audit row and the activity row.
+    await sink.record(base)
+    expect(db.opened).toEqual([ORG])
+    expect(rows[1]!.tx).toBe(activities[1]!.tx)
+    // Refusals and failures add no activity; neither does an action without an activity entry (and no transaction is opened for it).
+    await sink.record({ ...base, outcome: 'denied' }, tx)
+    await sink.record({ ...base, outcome: 'failure' })
+    await sink.record({ action: 'invitation.revoked', orgId: ORG, actor: { type: 'user', id: USER }, target: { type: 'invitation', id: 'i1' }, outcome: 'success', details: {} })
+    expect(activities).toHaveLength(2)
+    expect(db.opened).toEqual([ORG])
+    expect(rows).toHaveLength(5)
+    // A platform event (no organisation) has no feed.
+    await sink.record({ action: 'org.created', orgId: null, actor: { type: 'user', id: USER }, outcome: 'success', details: { slug: 'acme' } } as never)
+    expect(activities).toHaveLength(2)
+  })
+
+  test('in production a details mismatch keeps the audit row (invalidDetails) and leaves the activity row out; in test it throws', async () => {
+    for (const env of ['production', 'test'] as const) {
+      const { rows, writer } = capture()
+      const activities: ActivityInput[] = []
+      const { logger, entries } = createCapturingLogger({ env: 'test', version: 'test' })
+      const sink = createAuditSink({ db: txDb(), env, writer, logger, activity: async (_tx, input) => void activities.push(input) })
+      const bad = { ...base, details: { from: 'viewer' } as never }
+      if (env === 'test') {
+        await expect(sink.record(bad, someTx())).rejects.toBeInstanceOf(AuditDetailsInvalidError)
+        expect(rows).toHaveLength(0)
+        continue
+      }
+      await sink.record(bad, someTx())
+      expect(rows[0]!.row.details).toEqual({ invalidDetails: true })
+      expect(activities).toEqual([])
+      expect(entries().some((e) => e.event === 'audit_details_invalid')).toBe(true)
+    }
+  })
+})
+
 describe('AuditSink.record', () => {
   test('maps the event to one AuditWriter row, in the given transaction', async () => {
     const { rows, writer } = capture()
-    const tx = { sql: (() => {}) as never, named: (() => {}) as never } as Tx
-    await createAuditSink({ db: fakeDb(), env: 'test', writer }).record(base, tx)
+    const tx = { sql: (() => {}) as never, named: (() => {}) as never, fragment: (() => {}) as never } as Tx
+    await createAuditSink({ db: txDb(), activity: async () => {}, env: 'test', writer }).record(base, tx)
     expect(rows).toHaveLength(1)
     expect(rows[0]!.tx).toBe(tx)
     expect(rows[0]!.row).toEqual({
@@ -55,7 +106,7 @@ describe('AuditSink.record', () => {
   test('an action outside the catalogue, an unknown actor type or outcome throws in every environment', async () => {
     const { rows, writer } = capture()
     for (const env of ['test', 'production'] as const) {
-      const sink = createAuditSink({ db: fakeDb(), env, writer })
+      const sink = createAuditSink({ db: txDb(), activity: async () => {}, env, writer })
       await expect(sink.record({ ...base, action: 'org.nope' } as never)).rejects.toThrow('not in the catalogue')
       await expect(sink.record({ ...base, actor: { type: 'robot' as never, id: null } })).rejects.toThrow('actor type')
       await expect(sink.record({ ...base, outcome: 'maybe' as never })).rejects.toThrow('outcome')
@@ -66,7 +117,7 @@ describe('AuditSink.record', () => {
   test('details that do not match the schema throw in development and test, naming the action and the path', async () => {
     for (const env of ['development', 'test'] as const) {
       const { rows, writer } = capture()
-      const sink = createAuditSink({ db: fakeDb(), env, writer })
+      const sink = createAuditSink({ db: txDb(), activity: async () => {}, env, writer })
       const err = await sink.record({ ...base, details: { from: 'viewer', to: 'emperor' } as never }).catch((e) => e)
       expect(err).toBeInstanceOf(AuditDetailsInvalidError)
       expect(err.message).toContain('member.role_changed')
@@ -80,7 +131,7 @@ describe('AuditSink.record', () => {
       const { rows, writer } = capture()
       const registry = new MetricsRegistry()
       const { logger, entries } = createCapturingLogger()
-      const sink = createAuditSink({ db: fakeDb(), env, writer, registry, logger })
+      const sink = createAuditSink({ db: txDb(), activity: async () => {}, env, writer, registry, logger })
       await sink.record({ ...base, details: { from: 'viewer', to: 'editor', extra: 'nope' } as never })
       expect(rows.map((r) => r.row.details)).toEqual([{ invalidDetails: true }])
       expect(auditMetricsFor(registry).detailsInvalid.get({ action: 'member.role_changed' })).toBe(1)
@@ -93,12 +144,12 @@ describe('AuditSink.record', () => {
 
   test('a target of the wrong type is a schema problem', async () => {
     const { writer } = capture()
-    await expect(createAuditSink({ db: fakeDb(), env: 'test', writer }).record({ ...base, target: { type: 'workspace', id: 'w1' } })).rejects.toThrow('target.type')
+    await expect(createAuditSink({ db: txDb(), activity: async () => {}, env: 'test', writer }).record({ ...base, target: { type: 'workspace', id: 'w1' } })).rejects.toThrow('target.type')
   })
 
   test('NUL and unpaired surrogates become U+FFFD in details keys and values and in every text field; pairs stay', async () => {
     const { rows, writer } = capture()
-    const sink = createAuditSink({ db: fakeDb(), env: 'test', writer })
+    const sink = createAuditSink({ db: txDb(), activity: async () => {}, env: 'test', writer })
     await sink.record({
       action: 'user.disabled',
       orgId: null,
@@ -117,18 +168,18 @@ describe('AuditSink.record', () => {
   test('audit_events_written_total counts each outcome; the metrics are made once per registry', async () => {
     const { writer } = capture()
     const registry = new MetricsRegistry()
-    const sink = createAuditSink({ db: fakeDb(), env: 'test', writer, registry })
+    const sink = createAuditSink({ db: txDb(), activity: async () => {}, env: 'test', writer, registry })
     await sink.record(base)
     await sink.record({ ...base, outcome: 'denied' })
     expect(auditMetricsFor(registry).written.get({ outcome: 'success' })).toBe(1)
     expect(auditMetricsFor(registry).written.get({ outcome: 'denied' })).toBe(1)
-    createAuditSink({ db: fakeDb(), env: 'test', writer, registry })
+    createAuditSink({ db: txDb(), activity: async () => {}, env: 'test', writer, registry })
     expect(auditMetricsFor(registry)).toBe(auditMetricsFor(registry))
   })
 
   test('a writer error reaches the caller (so the change rolls back)', async () => {
     const writer: AuditWriter = { record: async () => Promise.reject(new Error('insert failed')) }
-    await expect(createAuditSink({ db: fakeDb(), env: 'production', writer }).record(base)).rejects.toThrow('insert failed')
+    await expect(createAuditSink({ db: txDb(), activity: async () => {}, env: 'production', writer }).record(base)).rejects.toThrow('insert failed')
   })
 })
 

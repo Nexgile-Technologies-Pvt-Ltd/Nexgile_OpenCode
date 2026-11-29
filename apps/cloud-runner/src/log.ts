@@ -3,7 +3,8 @@
  * the same layout as the headless platform's console logger. RUN-12 turns them into JSON lines and metrics.
  *
  * Never a token: any string that looks like a JWT (`eyJ...`) or a runner credential (`nrb_`, `nrs_`)
- * is replaced before the line is written, so a mistake in a caller cannot leak one.
+ * is replaced before the line is written, so a mistake in a caller cannot leak one. The same goes for
+ * every workspace secret value (RUN-04, `registerSecretValue`), until RUN-12's redaction takes this over.
  */
 
 export type RunnerLogEvent =
@@ -24,10 +25,22 @@ export type RunnerLogEvent =
   | 'runner.override_unused'
   | 'runner.trash'
   | 'runner.engine_workspace'
+  | 'runner.register'
+  | 'runner.heartbeat'
+  | 'volume.claim'
+  | 'volume.lease_wait'
+  | 'data_key.fetch'
+  | 'credentials.reencrypted'
+  | 'credentials.locked'
+  | 'credentials.protector'
+  | 'secrets.fetch'
+  | 'secrets.name_skipped'
+  | 'secrets.env_too_large'
   | 'rpc.refused'
   | 'rpc.path_refused'
   | 'runner.process_limits'
   | 'runner.disk'
+  | 'runner.session_reaped'
   // The egress gateway (egress-gateway.ts, RUN-09): one decision line per connection, never a path or a body
   | 'egress.listening'
   | 'egress.decision'
@@ -54,8 +67,27 @@ export function setLogWriters(next: Partial<Record<LogLevel, Writer>>): () => vo
 
 const SECRET_LIKE = /\b(eyJ[A-Za-z0-9_-]{4,}|nr[bs]_[A-Za-z0-9_-]{4,})/g
 
+/** Secret values to keep out of every line; shorter values are not registered (they would hide ordinary words). */
+const secretValues = new Set<string>()
+export const MIN_REDACTED_SECRET_LENGTH = 4
+const MAX_REDACTED_SECRETS = 2_000
+
+/** RUN-12's `registerSecretValue`: the value never appears in a log line from now on (RUN-04). */
+export function registerSecretValue(value: string): void {
+  if (value.length < MIN_REDACTED_SECRET_LENGTH || secretValues.has(value)) return
+  if (secretValues.size >= MAX_REDACTED_SECRETS) secretValues.delete(secretValues.values().next().value!)
+  secretValues.add(value)
+}
+
+/** Tests only. */
+export function clearSecretValues(): void {
+  secretValues.clear()
+}
+
 export function redact(value: string): string {
-  return value.replace(SECRET_LIKE, '[redacted]')
+  let out = value.replace(SECRET_LIKE, '[redacted]')
+  for (const secret of secretValues) if (out.includes(secret)) out = out.split(secret).join('[redacted]')
+  return out
 }
 
 export function logEvent(event: RunnerLogEvent, fields: Record<string, unknown> = {}, level: LogLevel = 'info'): void {

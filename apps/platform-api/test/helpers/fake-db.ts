@@ -3,7 +3,7 @@
  * database `ok`; every other method throws, so a unit test that reaches the database fails loudly. Tests of database
  * behaviour are `*.integration.ts` files run by `bun run test:platform`.
  */
-import type { Db } from '@nexgile/db'
+import type { Db, OrgTx } from '@nexgile/db'
 
 export const FAKE_DB_MESSAGE = 'fake Db: not available in unit tests'
 
@@ -23,5 +23,22 @@ export function fakeDb(options: { ping?: () => Promise<void> } = {}): Db & { clo
       db.closed = true
     },
   }
+  return db
+}
+
+/**
+ * A Db whose `withOrg` runs the callback with a transaction that refuses queries: for unit tests of code that opens a
+ * transaction and hands it on (the audit sink), where the writers that would query are fakes too.
+ */
+export function txDb(): Db & { closed: boolean; opened: string[] } {
+  const db = fakeDb() as Db & { closed: boolean; opened: string[] }
+  db.opened = []
+  const refuse = (() => {
+    throw new Error(FAKE_DB_MESSAGE)
+  }) as unknown as OrgTx['sql']
+  db.withOrg = (async (orgId: string, fn: (tx: OrgTx) => Promise<unknown>) => {
+    db.opened.push(orgId)
+    return fn({ orgId, sql: refuse, named: () => refuse, fragment: refuse as unknown as OrgTx['fragment'] })
+  }) as Db['withOrg']
   return db
 }

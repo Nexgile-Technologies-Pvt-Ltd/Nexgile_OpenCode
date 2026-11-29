@@ -31,6 +31,21 @@ export interface JobContext {
 
 export type JobHandler = (payload: Record<string, unknown>, ctx: JobContext) => Promise<void>
 
+/**
+ * Thrown by a handler that must wait until a known time before its next attempt (a GitHub rate limit's reset time,
+ * PLT-05): the job fails like any other (it counts as an attempt), and runs again at `retryAt` (at most 24 hours
+ * ahead) instead of after the usual backoff.
+ */
+export class RetryJobAt extends Error {
+  constructor(
+    readonly retryAt: Date,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'RetryJobAt'
+  }
+}
+
 export interface JobKindDefinition {
   handler: JobHandler
   /** A realistic payload, checked by the redaction test. */

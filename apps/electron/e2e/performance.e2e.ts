@@ -1,15 +1,18 @@
 /**
  * Runtime performance budgets (issue #92): startup, first reply, opening the code editor and
  * the search palette, typing latency and memory, measured in the real app against the budgets
- * in apps/electron/quality/budgets.json. The measurements are attached to the test
- * (`performance.json`) and printed, so a CI run shows the trend even when it passes.
+ * in apps/electron/quality/budgets.json (with `runtime.byPlatform.<os>` applied, DSK-10). The
+ * measurements are attached to the test (`performance.json`: platform, metrics and the budgets that
+ * applied) and printed, so a CI run shows the trend even when it passes. With NEXGILE_PERF_REPORT set,
+ * the same JSON is written to that file too; CI's trend report (scripts/perf-report.ts) reads it.
  */
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { sendPrompt, setUpFakeModel, transcriptMessage } from './support/chat'
-import { budgets } from './support/budgets'
+import { runtimeBudgets } from './support/budgets'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 
@@ -115,10 +118,17 @@ test('stays within the runtime performance budgets', async ({ launch }, testInfo
   expect(second.pageErrors).toEqual([])
 
   // Report every measurement, then check them all (so one failure still shows the rest).
-  const report = Object.entries(budgets.runtime).map(([name, budget]) => ({ name, actual: metrics[name], budget, ok: metrics[name] <= budget }))
-  const text = report.map(r => `${r.ok ? 'ok  ' : 'FAIL'}  ${r.name.padEnd(24)} ${String(r.actual).padStart(6)} / ${r.budget}`).join('\n')
+  const { budgets, overridden } = runtimeBudgets()
+  const report = Object.entries(budgets).map(([name, budget]) => ({ name, actual: metrics[name], budget, ok: metrics[name] <= budget }))
+  const text = report
+    .map(r => `${r.ok ? 'ok  ' : 'FAIL'}  ${r.name.padEnd(24)} ${String(r.actual).padStart(6)} / ${r.budget}${overridden.includes(r.name) ? ` (byPlatform.${process.platform})` : ''}`)
+    .join('\n')
   console.log(`Runtime budgets on ${process.platform}:\n${text}`)
-  await testInfo.attach('performance.json', { body: JSON.stringify({ platform: process.platform, metrics, budgets: budgets.runtime }, null, 2), contentType: 'application/json' })
-  if (process.env.NEXGILE_PERF_REPORT) writeFileSync(process.env.NEXGILE_PERF_REPORT, JSON.stringify(metrics, null, 2))
+  const json = JSON.stringify({ platform: process.platform, metrics, budgets, overridden }, null, 2)
+  await testInfo.attach('performance.json', { body: json, contentType: 'application/json' })
+  if (process.env.NEXGILE_PERF_REPORT) {
+    mkdirSync(dirname(process.env.NEXGILE_PERF_REPORT), { recursive: true })
+    writeFileSync(process.env.NEXGILE_PERF_REPORT, json)
+  }
   for (const r of report) expect.soft(r.actual, `${r.name} within budget`).toBeLessThanOrEqual(r.budget)
 })

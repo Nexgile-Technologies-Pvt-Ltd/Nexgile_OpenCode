@@ -18,8 +18,9 @@
  *
  * `docs/cloud/audit-log.md` holds the table `bun scripts/audit.ts catalogue --markdown` prints (a test keeps it current).
  */
-import { AuditExportFilters as AuditExportFiltersSchema, INVITABLE_ROLES, ORG_ROLES, SECRET_KINDS } from '@nexgile/platform-client'
+import { AuditExportFilters as AuditExportFiltersSchema, GIT_INSTALL_ERRORS, GIT_PROVIDERS, INVITABLE_ROLES, ORG_ROLES, SECRET_KINDS } from '@nexgile/platform-client'
 import { z } from 'zod'
+import type { ActivityVerb } from './activity.ts'
 
 export interface AuditActionSpec {
   /** The type of `target` this action names ('organization', 'user', …); null when it varies or there is none. */
@@ -27,7 +28,7 @@ export interface AuditActionSpec {
   /** A `z.strictObject` of ids, codes and counts; every string has a max() (see the rules above). */
   details: z.ZodType
   /** A successful event of this action is also an activity event every member of the organisation can read. */
-  activity?: { verb: string; visibility: 'org' | 'resource' }
+  activity?: { verb: ActivityVerb; visibility: 'org' | 'resource' }
   /** One line for docs/cloud/audit-log.md. */
   description: string
   /** A realistic `details` value (catalogue.test.ts parses it; the docs show its keys). */
@@ -61,6 +62,11 @@ const SecretLabel = z.string().max(128)
 const SecretScope = z.enum(['org', 'workspace'])
 const SecretKind = z.enum(SECRET_KINDS)
 const SecretDetails = z.strictObject({ label: SecretLabel, scope: SecretScope, kind: SecretKind, workspace_id: Uuid.optional(), share_with_workspaces: z.boolean() })
+
+/** PLT-05: a Git provider, GitHub's numeric installation id, and an `X-GitHub-Delivery` id. */
+const GitProvider = z.enum(GIT_PROVIDERS)
+const GitExternalId = z.string().max(64).regex(/^[0-9A-Za-z_-]{1,64}$/)
+const GitDeliveryId = z.string().max(100).regex(/^[0-9A-Za-z_.:-]{1,100}$/)
 
 export const AUDIT_ACTIONS = {
   // PLT-03: identity and sessions (platform rows: no organisation).
@@ -245,6 +251,65 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ immediate: z.boolean(), active_from: IsoTime, retiring: Count }),
     description: 'A new signing key was published (it signs from active_from; immediate for a suspected leak).',
     sample: { immediate: false, active_from: '2026-11-30T12:00:00.000Z', retiring: 1 },
+  },
+
+  // PLT-05: the GitHub App. `external_id` is GitHub's installation id; an account's login is not recorded (it can be a
+  // person's GitHub handle). Rows from webhooks have actor { type: 'webhook', id: 'github:<X-GitHub-Delivery>' }.
+  // Keys avoid "token" and "auth", which the audit writer would replace with [REDACTED].
+  'git.installation.started': {
+    targetType: ORG,
+    details: z.strictObject({ provider: GitProvider }),
+    description: 'An admin started installing the GitHub App for the organisation (the install URL was handed out).',
+    sample: { provider: 'github' },
+  },
+  'git.installation.attached': {
+    targetType: 'git_installation',
+    details: z.strictObject({ provider: GitProvider, external_id: GitExternalId, account_type: Code, repository_selection: z.enum(['all', 'selected']).nullable(), reattached: z.boolean() }),
+    description: 'A GitHub App installation was attached to the organisation, after the installer proved they can see it.',
+    sample: { provider: 'github', external_id: '1001', account_type: 'organization', repository_selection: 'selected', reattached: false },
+  },
+  'git.installation.attach_refused': {
+    targetType: ORG,
+    details: z.strictObject({ provider: GitProvider, reason: z.enum(GIT_INSTALL_ERRORS), external_id: GitExternalId.optional() }),
+    description: 'An install callback was refused (not_owner, already_attached, state_invalid, github_unavailable); nothing was attached.',
+    sample: { provider: 'github', reason: 'not_owner', external_id: '42' },
+  },
+  'git.installation.detached': {
+    targetType: 'git_installation',
+    details: z.strictObject({ provider: GitProvider, external_id: GitExternalId, repositories_removed: Count }),
+    description: 'An admin detached a GitHub App installation; its repositories are marked removed (the App stays installed on GitHub).',
+    sample: { provider: 'github', external_id: '1001', repositories_removed: 2 },
+  },
+  'git.installation.removed_on_github': {
+    targetType: 'git_installation',
+    details: z.strictObject({ provider: GitProvider, external_id: GitExternalId, repositories_removed: Count, delivery_id: GitDeliveryId }),
+    description: 'The App was uninstalled on GitHub (installation.deleted webhook); the installation and its repositories are marked removed.',
+    sample: { provider: 'github', external_id: '1001', repositories_removed: 2, delivery_id: '72d3162e-cc78-11e3-81ab-4c9367dc0958' },
+  },
+  'git.installation.suspended': {
+    targetType: 'git_installation',
+    details: z.strictObject({ provider: GitProvider, external_id: GitExternalId, state: z.enum(['suspended', 'unsuspended']), delivery_id: GitDeliveryId }),
+    description: 'The installation was suspended or unsuspended on GitHub; no tokens are issued while it is suspended.',
+    sample: { provider: 'github', external_id: '1001', state: 'suspended', delivery_id: '72d3162e-cc78-11e3-81ab-4c9367dc0958' },
+  },
+  'git.repositories.synced': {
+    targetType: 'git_installation',
+    details: z.strictObject({ provider: GitProvider, external_id: GitExternalId, trigger: z.enum(['install', 'api', 'schedule', 'webhook', 'seed']), total: Count, added: Count, updated: Count, removed: Count }),
+    description: "An installation's repository list was synced from GitHub (counts only).",
+    sample: { provider: 'github', external_id: '1001', trigger: 'install', total: 3, added: 3, updated: 0, removed: 0 },
+  },
+  'git.token.issued': {
+    targetType: 'git_installation',
+    details: z.strictObject({
+      provider: GitProvider,
+      external_id: GitExternalId,
+      repositories: Count,
+      permission_set: Code,
+      purpose: z.enum(['runner', 'platform', 'dev_script']),
+      cached: z.boolean(),
+    }),
+    description: 'An installation access token was handed out (how many repositories, which permission set and for what; never the token).',
+    sample: { provider: 'github', external_id: '1001', repositories: 1, permission_set: 'runner', purpose: 'runner', cached: false },
   },
 
   // RUN-05: repository trust in the cloud, reported by the runner (PLT-15 runner events, auditRunnerEventSink).

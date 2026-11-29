@@ -5,13 +5,22 @@
  * `/internal/v1/runner/*` path with 404 `{ "error": "not_faked" }` until a route is set.
  *
  * Each later issue adds the default answer of the routes it uses, in PLT-15's shapes (RUN-04
- * `register`, `refresh`, `protector-key`, `secrets`; RUN-03 `git-credentials`, `workspace`; RUN-08
- * `heartbeat`; RUN-05, RUN-08 and RUN-12 `events`), and `fake-platform.test.ts` parses every default
- * answer with the schemas of `@nexgile/platform-client/internal` so the fake cannot drift.
+ * `register`, `refresh`, `protector-key`, `secrets` and RUN-04's part of `heartbeat`; RUN-03
+ * `git-credentials`, `workspace`; RUN-08 the rest of `heartbeat`; RUN-05, RUN-08 and RUN-12 `events`),
+ * and `fake-platform.test.ts` parses every default answer with the schemas of
+ * `@nexgile/platform-client/internal` so the fake cannot drift. `route()` replaces a default (for
+ * example a `protector-key` that answers 500) and `unroute()` brings it back.
+ *
+ * RUN-04's defaults: `register` takes the bootstrap token once (a second use answers 401 `token_used`)
+ * and gives a session token (`nrs_`) every other route needs (401 otherwise); `protector-key` answers
+ * the data keys (`TEST_DATA_KEY` until `rotateDataKey()` or `setDataKeys()`); `secrets` answers
+ * `setSecrets()`'s set (empty, version `1` at first); `heartbeat` answers both versions and
+ * `desiredState: 'running'`.
  *
  * `scripts/dev-platform.ts` starts it for manual checks; `test-tokens.ts` wraps its signing code.
  */
 import { randomBytes, randomUUID } from 'node:crypto'
+import type { RunnerHeartbeat } from '@nexgile/platform-client/internal'
 import { chmodSync, writeFileSync } from 'node:fs'
 import { exportJWK, generateKeyPair, importJWK, SignJWT, type JWK, type JWTPayload } from 'jose'
 
@@ -37,6 +46,19 @@ export interface SignOptions {
   key?: SigningKey
 }
 
+/** A data key as PLT-09 gives it (`key`: 32 bytes in base64). */
+export interface FakeDataKey {
+  keyId: string
+  key: string
+}
+
+/** The fixed data key every fake platform starts with (32 bytes, base64). Tests only. */
+export const TEST_DATA_KEY: FakeDataKey = { keyId: 'wk_v1_7e57da7a', key: Buffer.alloc(32, 0x5c).toString('base64') }
+
+export function newDataKey(version: number): FakeDataKey {
+  return { keyId: `wk_v${version}_${randomBytes(4).toString('hex')}`, key: randomBytes(32).toString('base64') }
+}
+
 export interface FakePlatform {
   url: string                                   // http://127.0.0.1:<port>, for NEXGILE_PLATFORM_URL
   issuer: string
@@ -56,6 +78,17 @@ export interface FakePlatform {
   rotateKey(): Promise<SigningKey>
   route(method: 'GET' | 'POST', path: string, handler: Handler): void
   unroute(method: 'GET' | 'POST', path: string): void
+  /** RUN-04: the data keys `protector-key` answers now. */
+  dataKeys(): { current: FakeDataKey; previous: FakeDataKey[] }
+  /** A new current data key; the old one goes first into `previous` (PLT-09's rotation). */
+  rotateDataKey(): FakeDataKey
+  setDataKeys(current: FakeDataKey, previous?: FakeDataKey[]): void
+  /** What `secrets` answers; the heartbeat answer carries its version. */
+  setSecrets(env: Record<string, string>, version: string): void
+  /** Every heartbeat body received, oldest first. */
+  heartbeats(): RunnerHeartbeat[]
+  /** The session tokens `register` and `refresh` gave (tests check they never appear in logs). */
+  sessionTokens(): string[]
   requests: Array<{ method: string; path: string; body: unknown }>   // every call received, with the Authorization header removed
   stop(): Promise<void>
 }
@@ -70,6 +103,17 @@ export interface FakePlatformOptions {
   bootstrapToken?: string
   /** Called for every request (dev-platform.ts prints them). */
   onRequest?: (entry: { method: string; path: string; body: unknown }) => void
+  /** RUN-04: the data key to start with (default `TEST_DATA_KEY`). */
+  dataKey?: FakeDataKey
+  /** `register`'s `settings.heartbeatSeconds` (default 30, PLT-15's). */
+  heartbeatSeconds?: number
+  /** `register`'s session token lifetime (default 24 hours, PLT-15's). */
+  sessionTtlSeconds?: number
+  /**
+   * After each accepted `register`, make a new bootstrap token and hand it over, as PLT-07 does for each
+   * start (dev-platform.ts writes it to the credential file, so the runner can be started again).
+   */
+  onBootstrapReissued?: (token: string) => void
 }
 
 export async function generateSigningKey(): Promise<SigningKey> {
@@ -151,10 +195,29 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
   const orgId = opts.orgId ?? randomUUID()
   const workspaceId = opts.workspaceId ?? randomUUID()
   const runnerId = opts.runnerId ?? randomUUID()
-  const bootstrapToken = opts.bootstrapToken ?? newBootstrapToken()
+  let bootstrapToken = opts.bootstrapToken ?? newBootstrapToken()
   const keys: SigningKey[] = [opts.key ?? await generateSigningKey()]
   const routes = new Map<string, Handler>()
   const requests: FakePlatform['requests'] = []
+  const defaults = new Map<string, Handler>()
+  let dataKey = opts.dataKey ?? TEST_DATA_KEY
+  let previousKeys: FakeDataKey[] = []
+  let keyVersion = Number(/^wk_v(\d+)_/.exec(dataKey.keyId)?.[1] ?? 1)
+  let secrets = { env: {} as Record<string, string>, version: '1' }
+  let bootstrapUsed = false
+  const sessions = new Set<string>()
+  const issuedSessions: string[] = []
+  const heartbeats: RunnerHeartbeat[] = []
+  const newSession = () => {
+    const token = `nrs_${randomBytes(32).toString('base64url')}`
+    sessions.add(token)
+    issuedSessions.push(token)
+    return { sessionToken: token, expiresAt: new Date(Date.now() + (opts.sessionTtlSeconds ?? 86_400) * 1000).toISOString() }
+  }
+  const bearer = (req: Request) => /^Bearer (\S+)$/.exec(req.headers.get('authorization') ?? '')?.[1] ?? ''
+  const unauthorized = (error: string) => Response.json({ error }, { status: 401 })
+  const withSession = (handler: (req: Request) => Response | Promise<Response>): Handler => req => (sessions.has(bearer(req)) ? handler(req) : unauthorized('token_invalid'))
+  const noStore = { headers: { 'cache-control': 'no-store' } }
 
 
   const server = Bun.serve({
@@ -170,7 +233,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
       const entry = { method: req.method, path: url.pathname, body }
       requests.push(entry)
       opts.onRequest?.(entry)
-      const handler = routes.get(`${req.method} ${url.pathname}`)
+      const handler = routes.get(`${req.method} ${url.pathname}`) ?? defaults.get(`${req.method} ${url.pathname}`)
       if (handler) return handler(new Request(req.url, { method: req.method, headers: req.headers, ...(text ? { body: text } : {}) }))
       if (req.method === 'GET' && url.pathname === JWKS_PATH) {
         return Response.json({ keys: keys.map(k => k.publicJwk) }, { headers: { 'cache-control': 'max-age=300' } })
@@ -185,6 +248,32 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
     signToken(signOpts.key ?? keys[keys.length - 1]!, claims, signOpts)
   const ids = { issuer: url, orgId, workspaceId, runnerId }
 
+  // RUN-04's default answers, in PLT-15's shapes.
+  defaults.set('POST /internal/v1/runner/register', req => {
+    if (bearer(req) !== bootstrapToken) return unauthorized('token_invalid')
+    if (bootstrapUsed) return unauthorized('token_used')
+    bootstrapUsed = true
+    if (opts.onBootstrapReissued) {
+      bootstrapToken = newBootstrapToken()
+      bootstrapUsed = false
+      opts.onBootstrapReissued(bootstrapToken)
+    }
+    return Response.json({
+      ...newSession(),
+      runnerInstanceId: runnerId,
+      workspace: { id: workspaceId, orgId, name: 'Fake workspace', kind: 'standard', repositories: [], repositoriesVersion: '1' },
+      platform: { issuer: url, jwksUrl: `${url}${JWKS_PATH}`, audience: `nexgile-runner:${workspaceId}` },
+      settings: { heartbeatSeconds: opts.heartbeatSeconds ?? 30, idleStopMinutes: 30 },
+    }, noStore)
+  })
+  defaults.set('POST /internal/v1/runner/refresh', withSession(() => Response.json(newSession(), noStore)))
+  defaults.set('GET /internal/v1/runner/protector-key', withSession(() => Response.json({ keyId: dataKey.keyId, key: dataKey.key, previous: previousKeys }, noStore)))
+  defaults.set('GET /internal/v1/runner/secrets', withSession(() => Response.json({ env: secrets.env, version: secrets.version }, noStore)))
+  defaults.set('POST /internal/v1/runner/heartbeat', withSession(async req => {
+    heartbeats.push(await req.json() as RunnerHeartbeat)
+    return Response.json({ desiredState: 'running', secretsVersion: secrets.version, repositoriesVersion: '1', protectorKeyId: dataKey.keyId })
+  }))
+
   const platform: FakePlatform = {
     url,
     issuer: url,
@@ -192,7 +281,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
     orgId,
     workspaceId,
     runnerId,
-    bootstrapToken,
+    get bootstrapToken() { return bootstrapToken },
     requests,
     writeCredentialFile(path: string) {
       writeFileSync(path, `${bootstrapToken}\n`, { mode: 0o600 })
@@ -213,6 +302,22 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
     unroute(method, path) {
       routes.delete(`${method} ${path}`)
     },
+    dataKeys: () => ({ current: dataKey, previous: [...previousKeys] }),
+    rotateDataKey() {
+      previousKeys = [dataKey, ...previousKeys]
+      keyVersion++
+      dataKey = newDataKey(keyVersion)
+      return dataKey
+    },
+    setDataKeys(current, previous = []) {
+      dataKey = current
+      previousKeys = [...previous]
+    },
+    setSecrets(env, version) {
+      secrets = { env: { ...env }, version }
+    },
+    heartbeats: () => [...heartbeats],
+    sessionTokens: () => [...issuedSessions],
     async stop() {
       server.stop(true)
     },

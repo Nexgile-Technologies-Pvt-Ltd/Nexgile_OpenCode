@@ -397,7 +397,7 @@ import type { OutputLogChannel, OutputLogEntry } from '@nexgile/shared/output-lo
 export interface CredentialStorageStatus {
   mode: 'os-keychain' | 'machine-key' | 'locked'
   store?: string
-  reason?: 'not-registered' | 'no-secret-store' | 'disabled'
+  reason?: 'not-registered' | 'no-secret-store' | 'disabled' | 'key-unavailable'
 }
 
 /** Crash reporting consent state shown in the consent prompt and Settings (issue #8). */

@@ -24,6 +24,8 @@ export interface BundleBudgets {
 }
 
 export interface BudgetCheck {
+  /** Stable key (the budget's name in budgets.json, or `lazyOnly:<marker>`), so reports can match runs. */
+  id: string
   name: string
   actual: number
   budget: number
@@ -59,17 +61,17 @@ export function checkBundleBudgets(distDir: string, budgets: BundleBudgets): Bud
   const size = (file: string) => (existsSync(join(distDir, file)) ? statSync(join(distDir, file)).size : 0)
 
   const checks: BudgetCheck[] = [
-    { name: `Renderer initial JS (${scripts.length} files)`, actual: kb(jsBytes), budget: budgets.rendererInitialJsKb, unit: 'KB', ok: false },
-    { name: 'Renderer initial JS, gzip', actual: kb(jsGzipBytes), budget: budgets.rendererInitialJsGzipKb, unit: 'KB', ok: false },
-    { name: `Renderer initial CSS (${styles.length} files)`, actual: kb(cssBytes), budget: budgets.rendererInitialCssKb, unit: 'KB', ok: false },
-    { name: 'Main process (main.cjs)', actual: kb(size('main.cjs')), budget: budgets.mainProcessKb, unit: 'KB', ok: false },
-    { name: 'Preload (bootstrap-preload.cjs)', actual: kb(size('bootstrap-preload.cjs')), budget: budgets.preloadKb, unit: 'KB', ok: false },
+    { id: 'rendererInitialJsKb', name: `Renderer initial JS (${scripts.length} files)`, actual: kb(jsBytes), budget: budgets.rendererInitialJsKb, unit: 'KB', ok: false },
+    { id: 'rendererInitialJsGzipKb', name: 'Renderer initial JS, gzip', actual: kb(jsGzipBytes), budget: budgets.rendererInitialJsGzipKb, unit: 'KB', ok: false },
+    { id: 'rendererInitialCssKb', name: `Renderer initial CSS (${styles.length} files)`, actual: kb(cssBytes), budget: budgets.rendererInitialCssKb, unit: 'KB', ok: false },
+    { id: 'mainProcessKb', name: 'Main process (main.cjs)', actual: kb(size('main.cjs')), budget: budgets.mainProcessKb, unit: 'KB', ok: false },
+    { id: 'preloadKb', name: 'Preload (bootstrap-preload.cjs)', actual: kb(size('bootstrap-preload.cjs')), budget: budgets.preloadKb, unit: 'KB', ok: false },
   ].map(c => ({ ...c, ok: c.actual <= c.budget }))
 
   const initialText = scriptBodies.map(b => b.toString('utf-8'))
   for (const { name, marker } of budgets.lazyOnly) {
     const found = initialText.filter(text => text.includes(marker)).length
-    checks.push({ name: `${name} stays out of startup code`, actual: found, budget: 0, unit: 'files', ok: found === 0 })
+    checks.push({ id: `lazyOnly:${marker}`, name: `${name} stays out of startup code`, actual: found, budget: 0, unit: 'files', ok: found === 0 })
   }
   return checks
 }

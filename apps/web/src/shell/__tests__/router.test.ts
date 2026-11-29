@@ -1,0 +1,163 @@
+/**
+ * The shell's router (WEB-01, shell/router.ts): every reserved route matches with its params,
+ * anything else is the not-found page, and a change of the query alone is not a change of route.
+ */
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { currentPath, matchPattern, matchShellRoute, navigateShell, normalisePath } from '../router'
+import { SHELL_ROUTES, type ShellRouteDefinition } from '../routes'
+
+const RESERVED: Array<[path: string, name: string, params: Record<string, string>]> = [
+  ['/', 'root', {}],
+  ['/sign-in', 'signIn', {}],
+  ['/sign-up', 'signUp', {}],
+  ['/welcome', 'welcome', {}],
+  ['/orgs/new', 'orgNew', {}],
+  ['/oauth/done', 'oauthDone', {}],
+  ['/invite', 'invite', {}],
+  ['/account', 'account', {}],
+  ['/account/security', 'accountTab', { tab: 'security' }],
+  ['/inbox', 'inbox', {}],
+  ['/unsubscribe', 'unsubscribe', {}],
+  ['/o/acme/agents', 'agents', { orgSlug: 'acme' }],
+  ['/o/acme/agents/new', 'agentsNew', { orgSlug: 'acme' }],
+  ['/o/acme/agents/w/123', 'workspace', { orgSlug: 'acme', workspaceId: '123' }],
+  ['/o/acme/agents/w/123/creation', 'workspaceCreation', { orgSlug: 'acme', workspaceId: '123' }],
+  ['/o/acme/settings/git', 'orgSettings', { orgSlug: 'acme', page: 'git' }],
+  ['/o/acme/settings/billing', 'orgSettings', { orgSlug: 'acme', page: 'billing' }],
+  ['/o/acme/specs', 'specs', { orgSlug: 'acme', '*': '' }],
+  ['/o/acme/specs/items/42/edit', 'specs', { orgSlug: 'acme', '*': 'items/42/edit' }],
+  ['/oauth/consent', 'oauthConsent', {}],
+  ['/oauth/error', 'oauthError', {}],
+  ['/f/org-1/tok-2', 'feedbackForm', { orgId: 'org-1', token: 'tok-2' }],
+  ['/legal/terms', 'legal', { document: 'terms' }],
+]
+
+describe('matchShellRoute', () => {
+  test.each(RESERVED)('%s is %s', (path, name, params) => {
+    const route = matchShellRoute(path)
+    expect(route.name).toBe(name as never)
+    expect(route.params).toEqual(params)
+  })
+
+  test('every route of the table is in the list above (a new route gets a row here)', () => {
+    const tested = new Set(RESERVED.map(([, name]) => name))
+    expect(SHELL_ROUTES.map(route => route.name).filter(name => !tested.has(name))).toEqual([])
+  })
+
+  test('a trailing slash, a query and a fragment do not change the route', () => {
+    expect(matchShellRoute('/o/acme/agents/').name).toBe('agents')
+    expect(matchShellRoute('/o/acme/agents?ws=x#y').name).toBe('agents')
+    expect(matchShellRoute('/invite#token=abc').name).toBe('invite')
+  })
+
+  test.each([
+    '/does-not-exist',
+    '/o/acme',
+    '/o/acme/agents/w',
+    '/o/acme/agents/w/123/creation/more',
+    '/sign-in/extra',
+    '/o//agents',
+    '/o/%E0%A4%A/agents',
+    '/__dev/runner',
+  ])('%s is the not-found page', path => {
+    const route = matchShellRoute(path)
+    expect(route.name).toBe('notFound')
+    expect(route.pattern).toBeNull()
+  })
+
+  test('a percent-encoded value is decoded', () => {
+    expect(matchShellRoute('/o/acme%20dev/agents').params).toEqual({ orgSlug: 'acme dev' })
+  })
+
+  test('the development runner matches only in a table that has it (development builds)', () => {
+    const withDev: ShellRouteDefinition[] = [...SHELL_ROUTES, { name: 'devRunner', pattern: '/__dev/runner', page: () => null, signIn: false, area: 'workspace', fullScreen: true }]
+    expect(matchShellRoute('/__dev/runner', withDev).name).toBe('devRunner')
+    expect(SHELL_ROUTES.some(route => route.name === 'devRunner')).toBe(false)
+  })
+
+  test('every route has an area and a placeholder names its issue', () => {
+    for (const route of SHELL_ROUTES) {
+      expect(route.area.length).toBeGreaterThan(0)
+      if (route.name !== 'root') expect(route.owner).toMatch(/^[A-Z]{3}-\d{2}$/)
+    }
+  })
+})
+
+describe('normalisePath and matchPattern', () => {
+  test('normalisePath', () => {
+    expect(normalisePath('')).toBe('/')
+    expect(normalisePath('/')).toBe('/')
+    expect(normalisePath('/a/b/')).toBe('/a/b')
+    expect(normalisePath('a/b')).toBe('/a/b')
+    expect(normalisePath('/a?x=1#y')).toBe('/a')
+  })
+
+  test('matchPattern', () => {
+    expect(matchPattern('/', '/')).toEqual({})
+    expect(matchPattern('/a/:b', '/a/1')).toEqual({ b: '1' })
+    expect(matchPattern('/a/:b', '/a')).toBeNull()
+    expect(matchPattern('/a/*', '/a/x/y')).toEqual({ '*': 'x/y' })
+    expect(matchPattern('/a', '/b')).toBeNull()
+  })
+})
+
+// --- navigateShell and the current path, on a stand-in window -----------------------------
+
+class FakeWindow extends EventTarget {
+  location = { pathname: '/', search: '', hash: '' }
+  entries: string[] = ['/']
+  history = {
+    state: null as unknown,
+    pushState: (_state: unknown, _title: string, url: string) => {
+      this.entries.push(url)
+      this.go(url)
+    },
+    replaceState: (_state: unknown, _title: string, url: string) => {
+      this.entries[this.entries.length - 1] = url
+      this.go(url)
+    },
+  }
+  private go(url: string) {
+    const parsed = new URL(url, 'http://localhost')
+    this.location = { pathname: parsed.pathname, search: parsed.search, hash: parsed.hash }
+  }
+}
+
+describe('navigateShell', () => {
+  let fake: FakeWindow
+  const original = (globalThis as { window?: unknown }).window
+
+  beforeEach(() => {
+    fake = new FakeWindow()
+    ;(globalThis as { window?: unknown }).window = fake
+  })
+  afterEach(() => {
+    ;(globalThis as { window?: unknown }).window = original
+  })
+
+  test('pushes a new entry and tells the router', () => {
+    let told = 0
+    fake.addEventListener('nexgile:shell-path', () => { told += 1 })
+    navigateShell('/o/acme/agents')
+    expect(fake.entries).toEqual(['/', '/o/acme/agents'])
+    expect(currentPath()).toBe('/o/acme/agents')
+    expect(told).toBe(1)
+  })
+
+  test('with replace, changes the current entry instead', () => {
+    navigateShell('/sign-in?next=%2F', { replace: true })
+    expect(fake.entries).toEqual(['/sign-in?next=%2F'])
+    expect(currentPath()).toBe('/sign-in')
+  })
+
+  test('a change of the query alone (the shared app pushing state) leaves the path, so the route stays', () => {
+    navigateShell('/o/acme/agents/w/1')
+    const before = currentPath()
+    // What NavigationContext does: pushState with only the query changed
+    fake.history.pushState(null, '', '/o/acme/agents/w/1?ws=demo&route=allSessions')
+    fake.history.pushState(null, '', '/o/acme/agents/w/1?ws=demo&route=settings')
+    // useShellPath's snapshot: the same value, so React does not re-render the shell
+    expect(Object.is(currentPath(), before)).toBe(true)
+    expect(matchShellRoute(currentPath()).name).toBe('workspace')
+  })
+})

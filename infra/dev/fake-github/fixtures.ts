@@ -53,6 +53,11 @@ export interface FakeGitHubFixtures {
   accounts: FixtureAccount[]
   installations: FixtureInstallation[]
   repositories: FixtureRepository[]
+  /**
+   * Installation tokens in GitHub's stateless shape `ghs_<app id>_<JWT-like text>` instead of
+   * `ghs_fake_<random>` (PLT-05's log scan covers both).
+   */
+  statelessTokens?: boolean
 }
 
 export const FIXTURES_FILE = join(import.meta.dir, 'fixtures.json')

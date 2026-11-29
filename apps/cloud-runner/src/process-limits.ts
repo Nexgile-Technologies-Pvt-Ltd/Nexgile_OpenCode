@@ -13,10 +13,13 @@
  * (`limit-run --nproc=<n>`, `@nexgile/shared/utils/child-command-wrapper`). Where the file is missing (a
  * checkout), the same chain goes inline (`limitedArgv`).
  *
- * `RLIMIT_NPROC` counts the processes and threads of the user id, not of the container: without user
- * namespaces (Docker's default) every container running as uid 10001 on one host counts together, so with
- * several runners on one Docker host commands reach the cap sooner. The container's own PID limit stays the
- * hard cap either way.
+ * `RLIMIT_NPROC` counts the processes and threads of the user id across the kernel, not of the container: a
+ * runner that shares the host's user ids (no user namespace: Docker's default) counts together with every
+ * other container running as uid 10001 on that host, so one workspace's fork bomb held at the cap stops the
+ * other workspaces' commands from forking too (break-out check 12 measured it). The cap stays anyway: without
+ * it a fork bomb fills the container's PID limit and the runner itself aborts (measured too). The runner logs
+ * `sharedUids` (`sharesHostUids()`), a warning in development and an error elsewhere; a runner in a user
+ * namespace of its own (`pod-security.yaml`'s `hostUsers: false`) counts alone.
  */
 import { accessSync, constants, readFileSync } from 'node:fs'
 
@@ -31,6 +34,11 @@ export const LIMIT_RUN = '/opt/nexgile/bin/limit-run'
 export const PIDS_MAX_FILES = ['/sys/fs/cgroup/pids.max', '/sys/fs/cgroup/pids/pids.max'] as const
 /** The variable `limit-run` reads */
 export const NPROC_ENV = 'NEXGILE_COMMAND_NPROC'
+/** The initial user namespace's map: every id is the host's own */
+const HOST_UID_MAP = '0 0 4294967295'
+/** What the start log says when the runner shares the host's user ids */
+export const SHARED_UIDS_WARNING =
+  'the runner shares the host\'s user ids (no user namespace): the process cap counts every container of the same user id on this host together, so a fork bomb in one runner stops commands in the others; give each runner a user namespace of its own (Kubernetes hostUsers: false) or a VM'
 
 export type PidsMax = number | 'max' | null
 
@@ -51,6 +59,23 @@ export function readPidsMax(read: Read = readText, files: readonly string[] = PI
     if (/^\d+$/.test(text)) return { value: Number(text), file }
   }
   return { value: null }
+}
+
+/**
+ * Whether this process shares the host's user ids: true in the initial user namespace (`/proc/self/uid_map`
+ * maps the whole range onto itself), false in a user namespace of its own, null when the map cannot be read.
+ * A user namespace several containers share (Docker's `userns-remap` gives them all one range) reads as false
+ * but counts together again (README, "Processes").
+ */
+export function sharesHostUids(read: Read = readText): boolean | null {
+  let text: string
+  try {
+    text = read('/proc/self/uid_map')
+  } catch {
+    return null
+  }
+  const rows = text.split('\n').map(row => row.trim().split(/\s+/).join(' ')).filter(Boolean)
+  return rows.length === 1 && rows[0] === HOST_UID_MAP
 }
 
 /** The hard `Max processes` limit of a process from /proc/<pid>/limits: a number, `unlimited`, or null. */

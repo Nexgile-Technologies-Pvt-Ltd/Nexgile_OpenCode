@@ -146,6 +146,7 @@ export const REQUIRED_OWNER_PATTERNS = [
     m => `apps/platform-api/src/modules/${m}/**`,
   ),
   'apps/platform-api/scripts/keys.ts',
+  'apps/platform-api/scripts/github-token.ts',
   'apps/platform-api/src/mcp/**',
   'apps/platform-api/src/admin/**',
   'packages/platform-client/src/internal/**',

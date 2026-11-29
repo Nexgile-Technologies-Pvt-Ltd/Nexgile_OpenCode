@@ -5,13 +5,18 @@
  * Boots `packages/server-core` headless with the core RPC handlers (as `packages/server` does), from
  * what the platform gives it (README.md, "Runner contract"):
  * 1. read and check the configuration (exit 78 naming the variable), refuse root in platform mode;
- * 2. create the config, home and workspace folders (0700), read the token files once and remove
- *    every token variable from the environment;
+ * 2. read the token files once and remove every token variable from the environment;
  * 3. start `/health` and `/ready` on their own port (503 until the engine is ready);
- * 4. load the engine with dynamic imports, so `CONFIG_DIR` resolves to `NEXGILE_CONFIG_DIR`, and start
- *    the WebSocket server with per-connection tokens (`authenticateToken`), upgrades refused until
- *    ready or from an Origin outside the allow list, and the platform-caller checks;
- * 5. stop gracefully on SIGTERM or SIGINT within `NEXGILE_RUNNER_SHUTDOWN_MS`.
+ * 4. claim the volume (RUN-04): its identity file and its lease, before anything is written to it
+ *    (exit 78 for another workspace's volume, 75 while another runner holds it);
+ * 5. create the config, home and workspace folders (0700) and the tool environment;
+ * 6. `register` with the platform and fetch the data keys (RUN-04; exit 75 when the platform does not answer);
+ * 7. load the engine with dynamic imports, so `CONFIG_DIR` resolves to `NEXGILE_CONFIG_DIR`, register the
+ *    cloud secret protector and the workspace secrets, and start the WebSocket server with per-connection
+ *    tokens (`authenticateToken`), upgrades refused until ready or from an Origin outside the allow list,
+ *    and the platform-caller checks; then the heartbeat;
+ * 8. stop gracefully on SIGTERM or SIGINT within `NEXGILE_RUNNER_SHUTDOWN_MS`, releasing the lease and
+ *    zeroing the keys.
  * It never prints a token, the dev token or the runner credential.
  *
  * Run it from apps/cloud-runner (`bun run dev` or `bun run start`): Bun reads `bunfig.toml` only from
@@ -22,22 +27,30 @@ import { join } from 'node:path'
 import type { IncomingMessage } from 'node:http'
 import { EXIT_CONFIG, loadRunnerConfigOrExit, REPO_ROOT, type RunnerConfig } from './config.ts'
 import { createTokenVerifierHandle } from './auth.ts'
+import { DATA_KEY_DEADLINE_MS, DataKeyError, fetchDataKeys, readDevDataKey, type DataKeySet } from './data-key.ts'
 import { createDiskWatch, STATUS_CHANGED_PUSH, type DiskState } from './disk-watch.ts'
 import { configureEventsOutbox } from './events-outbox.ts'
 import { isReadyForUpgrades, registerReadinessCheck, runnerState, startHealthServer } from './health.ts'
+import type { Heartbeat } from './heartbeat.ts'
 import { logEvent } from './log.ts'
-import { commandLimits, commandWrapper, NPROC_ENV, readNprocHardLimit, readPidsMax, readProcessLimits } from './process-limits.ts'
+import { commandLimits, commandWrapper, NPROC_ENV, readNprocHardLimit, readPidsMax, readProcessLimits, SHARED_UIDS_WARNING, sharesHostUids } from './process-limits.ts'
 import { createPlatformApi } from './platform-api.ts'
-import { setRunnerContext } from './runner-context.ts'
+import { PlatformSessionError, registerRunner, type PlatformSession } from './platform-session.ts'
+import { setRunnerContext, type RunnerContext } from './runner-context.ts'
 import { readRunnerSecrets, RunnerSecretError, scrubSecretEnv } from './secrets.ts'
 import { createShutdown, installSignalHandlers } from './shutdown.ts'
 import { buildToolEnv, seedUvCache, TOOL_ENV_UNSET, toolBinBase } from './tool-env.ts'
+import { claimVolume, EXIT_TEMPFAIL, scaledVolumeTimings, VolumeClaimError, type VolumeClaim } from './volume.ts'
 
 // Bun ends the process on an unhandled rejection; an aborted agent subprocess can cause one.
 process.on('unhandledRejection', (reason) => {
   const msg = reason instanceof Error ? reason.message : String(reason)
   console.error(`[runner] Unhandled rejection (caught, not crashing): ${msg}`)
 })
+
+/** The volume's lease, released on every exit (a stop, a refusal after the claim, a crash with `process.exit`). */
+let volume: VolumeClaim | null = null
+process.on('exit', () => volume?.release())
 
 function fail(line: string, code = EXIT_CONFIG): never {
   console.error(line)
@@ -60,16 +73,7 @@ logEvent('runner.start', {
 })
 for (const warning of cfg.warnings) logEvent('runner.config_warning', { warning }, 'warn')
 
-// 2. Folders and secrets.
-for (const [name, dir] of [['NEXGILE_CONFIG_DIR', cfg.configDir], ['HOME', cfg.homeDir], ['NEXGILE_WORKSPACE_ROOT', cfg.workspaceRoot]] as const) {
-  try {
-    mkdirSync(dir, { recursive: true, mode: 0o700 })
-    accessSync(dir, constants.W_OK)
-  } catch {
-    fail(`${name}: the folder cannot be created or written (is the volume mounted?)`)
-  }
-}
-
+// 2. Secrets: the token files, read once (outside the volume), then out of the environment.
 let secrets: ReturnType<typeof readRunnerSecrets> = {}
 try {
   secrets = readRunnerSecrets(cfg)
@@ -79,6 +83,52 @@ try {
 }
 let bootstrapToken = secrets.bootstrapToken
 scrubSecretEnv(process.env)
+
+// 3. Health first, so /health answers and /ready says not_ready from the start (also while the lease is awaited).
+let health: ReturnType<typeof startHealthServer>
+try {
+  health = startHealthServer({ hostname: cfg.healthHost, port: cfg.healthPort, configDir: cfg.configDir })
+} catch (error) {
+  fail(`NEXGILE_HEALTH_PORT: cannot listen on ${cfg.healthHost}:${cfg.healthPort} (${error instanceof Error ? error.message : String(error)})`, 1)
+}
+
+// Until the full stop is wired (step 8), a signal ends the start here; the exit handler releases the lease.
+const earlyStop = (signal: NodeJS.Signals) => {
+  logEvent('runner.shutdown_step', { step: 'during_start', signal, exitCode: 0 })
+  health.stop()
+  process.exit(0)
+}
+process.on('SIGTERM', earlyStop)
+process.on('SIGINT', earlyStop)
+
+// 4. The volume (RUN-04): nothing is written to it before its identity is checked and its lease taken.
+if (cfg.claimVolume) {
+  try {
+    volume = await claimVolume({
+      dataDir: cfg.dataDir,
+      configDir: cfg.configDir,
+      workspaceId: cfg.workspaceId,
+      runnerId: cfg.runnerId,
+      timings: scaledVolumeTimings(cfg.timeScale),
+      onLeaseLost: holder => fail(`volume lease taken over by runner ${holder ?? 'unknown'}; stopping so two runners never write one volume`, EXIT_TEMPFAIL),
+    })
+  } catch (error) {
+    if (error instanceof VolumeClaimError) fail(error.message, error.exitCode)
+    throw error
+  }
+  const claim = volume
+  registerReadinessCheck('volume', () => claim.holdsLease())
+}
+
+// 5. Folders and the tool environment.
+for (const [name, dir] of [['NEXGILE_CONFIG_DIR', cfg.configDir], ['HOME', cfg.homeDir], ['NEXGILE_WORKSPACE_ROOT', cfg.workspaceRoot]] as const) {
+  try {
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
+    accessSync(dir, constants.W_OK)
+  } catch {
+    fail(`${name}: the folder cannot be created or written (is the volume mounted?)`)
+  }
+}
 
 process.env.NEXGILE_CONFIG_DIR = cfg.configDir
 process.env.HOME = cfg.homeDir
@@ -109,6 +159,8 @@ else if (uvCache.reason === 'seed_missing' || uvCache.reason === 'failed') {
 // that leaves the runner 256 PIDs, through limit-run in front of the agent's subprocess, hooks and MCP servers.
 const pidsMax = readPidsMax()
 const limits = commandLimits(pidsMax.value, readNprocHardLimit())
+// The cap counts per user id across the kernel: where runners share the host's ids they count together
+const sharedUids = sharesHostUids()
 process.env[NPROC_ENV] = String(limits.nproc)
 const wrapper = commandWrapper(limits)
 if (wrapper.argv) {
@@ -126,19 +178,13 @@ logEvent('runner.process_limits', {
   applied: wrapper.argv ? wrapper.via : false,
   ...(wrapper.argv ? {} : { reason: wrapper.reason }),
   ...(limits.problem ? { problem: limits.problem } : {}),
+  sharedUids,
+  ...(sharedUids ? { warning: SHARED_UIDS_WARNING } : {}),
   runner: readProcessLimits(),
-}, limits.problem ? 'error' : wrapper.argv ? 'info' : 'warn')
-
-// 3. Health first, so /health answers and /ready says not_ready from the start.
-let health: ReturnType<typeof startHealthServer>
-try {
-  health = startHealthServer({ hostname: cfg.healthHost, port: cfg.healthPort, configDir: cfg.configDir })
-} catch (error) {
-  fail(`NEXGILE_HEALTH_PORT: cannot listen on ${cfg.healthHost}:${cfg.healthPort} (${error instanceof Error ? error.message : String(error)})`, 1)
-}
+}, limits.problem || (sharedUids && cfg.environment !== 'development') ? 'error' : wrapper.argv && !sharedUids ? 'info' : 'warn')
 
 configureEventsOutbox(cfg.configDir)
-const platformApi = cfg.platformUrl ? createPlatformApi({ baseUrl: cfg.platformUrl }) : null
+const platformApi = cfg.platformUrl ? createPlatformApi({ baseUrl: cfg.platformUrl, backoffMs: 500 * cfg.timeScale }) : null
 if (!platformApi) {
   logEvent('runner.platform_skipped', {
     reason: 'NEXGILE_PLATFORM_URL is not set',
@@ -146,7 +192,7 @@ if (!platformApi) {
     effect: 'no connected repositories, no workspace secrets, no heartbeats; events wait in the outbox',
   })
 }
-setRunnerContext({
+const context: RunnerContext = {
   cfg,
   platformApi,
   takeBootstrapToken: () => {
@@ -154,8 +200,46 @@ setRunnerContext({
     bootstrapToken = undefined
     return token
   },
-})
+  session: null,
+}
+setRunnerContext(context)
 
+// 6. Register, then the data keys, before any engine import (RUN-04).
+let session: PlatformSession | null = null
+let dataKeys: DataKeySet | null = null
+if (platformApi) {
+  try {
+    session = await registerRunner(platformApi, cfg, context.takeBootstrapToken(), { runnerVersion: version })
+  } catch (error) {
+    if (error instanceof PlatformSessionError) fail(error.message, error.exitCode)
+    throw error
+  }
+  context.session = session
+  try {
+    const s = session
+    dataKeys = await fetchDataKeys(platformApi, () => s.token(), { deadlineMs: DATA_KEY_DEADLINE_MS * cfg.timeScale, pauseMs: 2_000 * cfg.timeScale })
+  } catch (error) {
+    if (error instanceof DataKeyError) fail(error.message, error.exitCode)
+    throw error
+  }
+  if (cfg.devDataKeyFile) logEvent('runner.config_warning', { warning: 'NEXGILE_RUNNER_DEV_DATA_KEY_FILE is ignored: the platform gives the data keys' }, 'warn')
+} else if (cfg.devDataKeyFile) {
+  try {
+    dataKeys = readDevDataKey(cfg.devDataKeyFile)
+  } catch (error) {
+    if (error instanceof DataKeyError) fail(error.message, error.exitCode)
+    throw error
+  }
+} else {
+  logEvent('data_key.fetch', { result: 'skipped', reason: 'dev mode without NEXGILE_RUNNER_DEV_DATA_KEY_FILE', effect: 'saved credentials use the machine key, as on a desktop without a keychain' }, 'warn')
+}
+/** The workspace the platform says this runner serves (`dev` in dev mode without a platform). */
+const servedWorkspaceId = session?.registration.workspace.id.toLowerCase() ?? cfg.workspaceId
+
+// The verifier checks what `register` answered (issuer, JWKS URL); the audience is this workspace's.
+const verifierCfg: RunnerConfig = session && cfg.mode === 'platform'
+  ? { ...cfg, tokenIssuer: session.registration.platform.issuer, jwksUrl: session.registration.platform.jwksUrl }
+  : cfg
 // The disk watcher (RUN-09 step 6): at 95% used on the volume, no new session, thread or clone (DISK_FULL)
 // until it is below 90% again. The status push goes out once the engine listens.
 let pushStatus: ((state: DiskState) => void) | null = null
@@ -175,14 +259,14 @@ if (disk.state().data.usedRatio === null) {
   setNewWorkGuard(kind => disk.refusal(kind))
 }
 
-const verifier = createTokenVerifierHandle(cfg, { devToken: secrets.devToken })
+const verifier = createTokenVerifierHandle(verifierCfg, { devToken: secrets.devToken })
 if (verifier.jwks) {
   const jwks = verifier.jwks
   jwks.start()
   registerReadinessCheck('jwks', () => jwks.healthy())
 }
 
-// 4. The engine, loaded only now so CONFIG_DIR is the runner's.
+// 7. The engine, loaded only now so CONFIG_DIR is the runner's.
 const [
   { bootstrapServer },
   { cleanupRpcClientResources },
@@ -195,6 +279,12 @@ const [
   { createCloudRunnerPlatform },
   { installRunnerHosts },
   { ensureEngineWorkspace },
+  { installRunnerCredentials },
+  { setExtraCommandEnv },
+  { CLAUDE_AUTH_ENV_KEYS },
+  { MANAGED_ANTHROPIC_AUTH_ENV_KEYS },
+  { createWorkspaceSecrets, fetchInitialSecrets },
+  { startHeartbeat },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
   import('@nexgile/server-core/handlers/rpc'),
@@ -207,11 +297,27 @@ const [
   import('./platform.ts'),
   import('./hosts.ts'),
   import('./engine-workspace.ts'),
+  import('./runner-credentials.ts'),
+  import('@nexgile/shared/agent/extra-env'),
+  import('@nexgile/shared/agent'),
+  import('@nexgile/shared/config'),
+  import('./workspace-secrets.ts'),
+  import('./heartbeat.ts'),
 ])
 type HandlerDeps = import('@nexgile/server-core/handlers').HandlerDeps
 type SessionManagerT = InstanceType<typeof SessionManager>
 
 if (process.env.NEXGILE_DEBUG === 'true' || process.env.NEXGILE_DEBUG === '1') enableDebug()
+
+// RUN-04: the credential file's protector, before anything reads the store; a file of a previous key
+// is re-encrypted with the current one. Platform mode is not ready while the store cannot be read.
+const credentials = await installRunnerCredentials({
+  keys: dataKeys,
+  workspaceId: servedWorkspaceId,
+  credentialsFile: join(cfg.configDir, 'credentials.enc'),
+  required: cfg.mode === 'platform',
+})
+registerReadinessCheck('credentials', () => credentials.ready())
 
 // The one engine workspace: a client cannot create one in the cloud (RUN-10), so the runner does.
 try {
@@ -219,6 +325,17 @@ try {
   logEvent('runner.engine_workspace', { result: engineWorkspace.created ? 'created' : 'existing', id: engineWorkspace.id })
 } catch (error) {
   fail(`NEXGILE_CONFIG_DIR: the engine workspace cannot be created (${error instanceof Error ? error.message : String(error)})`, 1)
+}
+
+// RUN-04: the workspace's secrets reach the commands agents run, never the runner's own environment.
+const workspaceSecrets = platformApi && session
+  ? createWorkspaceSecrets({ api: platformApi, token: session.token, reserved: new Set<string>([...CLAUDE_AUTH_ENV_KEYS, ...MANAGED_ANTHROPIC_AUTH_ENV_KEYS]) })
+  : null
+if (workspaceSecrets) {
+  if (!await fetchInitialSecrets(workspaceSecrets, { deadlineMs: DATA_KEY_DEADLINE_MS * cfg.timeScale, pauseMs: 2_000 * cfg.timeScale })) {
+    fail('the workspace secrets could not be fetched; the runner will be started again', EXIT_TEMPFAIL)
+  }
+  setExtraCommandEnv(() => workspaceSecrets.commandEnv())
 }
 
 // RUN-10: every call is checked against the cloud channel table (host, status, role, platform callers).
@@ -298,7 +415,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   cleanupClientResources: cleanupRpcClientResources,
 })
 
-// 5. Graceful stop, wired before the engine finishes starting (a SIGTERM during start stops it too).
+// 8. Graceful stop, wired before the engine finishes starting (a SIGTERM during start stops it too).
+let heartbeat: Heartbeat | null = null
 const shutdown = createShutdown({
   limitMs: cfg.shutdownMs,
   announce: line => console.log(line),
@@ -309,10 +427,28 @@ const shutdown = createShutdown({
   steps: [
     { name: 'engine', run: async () => { const instance = await boot.catch(() => null); await instance?.stop() } },
     { name: 'jwks', run: () => verifier.jwks?.stop() },
+    {
+      name: 'platform',
+      run: () => {
+        heartbeat?.stop()
+        session?.stop()
+      },
+    },
+    {
+      name: 'keys',
+      run: () => {
+        setExtraCommandEnv(null)
+        workspaceSecrets?.clear()
+        credentials.stop()
+      },
+    },
     { name: 'disk', run: () => disk.stop() },
+    { name: 'volume', run: () => volume?.release() },
     { name: 'health', run: () => health.stop() },
   ],
 })
+process.off('SIGTERM', earlyStop)
+process.off('SIGINT', earlyStop)
 installSignalHandlers(shutdown)
 
 const instance = await boot.catch((error: unknown) => {
@@ -322,6 +458,30 @@ runnerState.bootstrapDone = true
 await health.refresh()
 pushStatus = (state) => instance!.wsServer.push(STATUS_CHANGED_PUSH, { to: 'all' }, { diskFull: state.full })
 if (disk.isFull()) pushStatus(disk.state())
+
+// RUN-04's part of PLT-15's heartbeat (RUN-08 adds the rest): the credential file's key id, and the
+// answer's versions, which say when to fetch the secrets or the data keys again.
+if (platformApi && session) {
+  const api = platformApi
+  const s = session
+  heartbeat = startHeartbeat({
+    api,
+    token: s.token,
+    intervalMs: Math.max(200, s.registration.settings.heartbeatSeconds * 1000 * cfg.timeScale),
+    version,
+    state: () => (runnerState.stopping ? 'stopping' : 'ready'),
+    credentialKeyId: () => credentials.fileKeyId(),
+    onAnswer: async answer => {
+      if (workspaceSecrets && answer.secretsVersion !== workspaceSecrets.version) await workspaceSecrets.refresh().catch(() => {})
+      const protector = credentials.protector
+      if (protector && answer.protectorKeyId !== protector.currentKeyId) {
+        const next = await fetchDataKeys(api, s.token, { deadlineMs: 0 }).catch(() => null)
+        if (next) await credentials.rotateTo(next)
+      }
+    },
+  })
+  void heartbeat.beat()
+}
 
 const loopback = cfg.rpcHost === '127.0.0.1' || cfg.rpcHost === 'localhost' || cfg.rpcHost === '::1'
 if (!loopback && instance!.protocol === 'ws') {

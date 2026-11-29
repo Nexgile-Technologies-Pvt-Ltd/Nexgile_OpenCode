@@ -40,7 +40,9 @@ function memTx(orgId: string, members: Record<string, OrgRole>, queries: string[
       const role = org === orgId ? members[userId] : undefined
       return Promise.resolve(role ? [{ role }] : [])
     }) as unknown as OrgTx['sql']
-  return { orgId, sql: tag('tx'), named: tag }
+  return { orgId, sql: tag('tx'), named: tag, fragment: (() => {
+    throw new Error('this test transaction builds no fragments')
+  }) as unknown as OrgTx['fragment'] }
 }
 
 function grants(...resolvers: ResourceGrantResolver[]): ResourceGrantRegistry {

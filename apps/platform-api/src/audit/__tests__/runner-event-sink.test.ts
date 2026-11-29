@@ -16,7 +16,7 @@ const EVENT = '01a2273d-97a2-7000-9e62-918f72541c7d'
 function setup() {
   const rows: Array<{ row: WriterInput; tx?: Tx }> = []
   const writer: AuditWriter = { record: async (row, tx) => (rows.push({ row, tx }), 'id') }
-  const tx = { orgId: ORG, sql: (() => {}) as never, named: (() => {}) as never } as OrgTx
+  const tx = { orgId: ORG, sql: (() => {}) as never, named: (() => {}) as never, fragment: (() => {}) as never } as OrgTx
   const sink = auditRunnerEventSink(createAuditSink({ db: fakeDb(), env: 'test', writer }))
   const ctx = { orgId: ORG, workspaceId: WS, runnerInstanceId: 'ri_1', tx }
   return { rows, sink, ctx, tx }

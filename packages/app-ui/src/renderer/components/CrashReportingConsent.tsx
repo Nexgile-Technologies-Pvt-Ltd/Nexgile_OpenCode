@@ -87,6 +87,8 @@ function credentialStorageLabel(t: (key: string, options?: Record<string, unknow
     const store = storage.store === 'keychain' ? 'macOS Keychain'
       : storage.store === 'dpapi' ? 'Windows Credential Protection'
       : storage.store === 'kwallet' || storage.store?.startsWith('kwallet') ? 'KWallet'
+      // The cloud runner's protector (RUN-04): the key is held by the platform
+      : storage.store === 'nexgile-cloud' ? 'Nexgile Cloud'
       : 'Secret Service (GNOME Keyring)'
     return t('settings.privacy.credentialsKeychain', { store })
   }

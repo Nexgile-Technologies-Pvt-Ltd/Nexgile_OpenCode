@@ -111,6 +111,22 @@ describe('client', () => {
     await expect(db.withOrg(ORG_A.id, (tx) => tx.sql`select 1`)).rejects.toBeInstanceOf(DbUnavailableError)
   })
 
+  test('tx.fragment nests a condition into a query of the transaction; its values stay bound; text is refused (PLT-10)', async () => {
+    const rows = await t.db.withOrg(ORG_A.id, async (tx) => {
+      const hostile = "x'); drop table organizations; --"
+      const inner = tx.fragment`v.n = ${2}`
+      const either = tx.fragment`(${inner} or v.s = ${hostile})`
+      return tx.sql<{ n: number }>`select v.n from (values (1, 'a'), (2, 'b'), (3, ${hostile})) v(n, s) where ${either} order by v.n`
+    })
+    expect(rows.map((r) => r.n)).toEqual([2, 3])
+    expect((await t.admin`select count(*)::int as n from organizations`)[0].n).toBeGreaterThan(0)
+    await t.db.withOrg(ORG_A.id, async (tx) => {
+      expect(() => (tx.fragment as unknown as (s: string) => unknown)('1 = 1')).toThrow('a fragment is a tagged template')
+      // Never run on its own: a fragment that is not interpolated does nothing.
+      tx.fragment`select pg_sleep(${10})`
+    })
+  })
+
   test('transaction names are checked', async () => {
     await expect(t.db.withOrg(ORG_A.id, (tx) => tx.sql`select 1`, { name: 'select * from x' })).rejects.toThrow('transaction name must match')
   })

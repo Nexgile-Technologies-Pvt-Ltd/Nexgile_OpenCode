@@ -2,9 +2,9 @@
 
 **Product:** Specs (product 3). SPC-15 (#478).
 
-The document model of collaborative specs: one editor schema for every spec document kind, and a
+The document model of collaborative specs: one editor schema for every spec document kind, a
 Markdown codec that writes back, byte for byte, every part of a document that an edit did not
-touch. The co-editing service (SPC-02), the browser editor (SPC-03) and repository sync (SPC-13)
+touch, and the adapter to the CRDT document that people edit together (D5, Yjs). The co-editing service (SPC-02), the browser editor (SPC-03) and repository sync (SPC-13)
 use it, so a spec written in the browser comes back to the repository in exactly the grammar the
 desktop app, the Conductor and the Coding Agent's checkpoint read.
 
@@ -22,6 +22,7 @@ sources and builds the package for the browser).
 | `splitSpecBlocks(markdown, kind?)` | `codec.ts` | The top-level blocks byte for byte, each with the text after it; joined they equal the input (SPC-06, SPC-14) |
 | `isSafeHref(href)`, `isSafeImageSrc(src)` | `links.ts` | The one rule for links and images: links open only for `http:`, `https:`, `mailto:` and relative references; images load only from `https:` and this project's attachments (SPC-17) |
 | `readSpecTasks(doc)`; `setTaskState`, `setTaskMeta`, `insertTask`, `removeTask` | `tasks.ts` | The tasks of a document's task lists as both `tasks.md` readers read them, and the edits that change one task (SPC-10, SPC-13); see [Tasks](#tasks) |
+| `yjsAdapter`, `SPEC_COLLAB_FIELD`, `SpecAnchor` | `collab/adapter.ts` | A spec document as a Yjs document: Markdown in and out, server-side edits, comment anchors and the check of incoming updates (SPC-02 to SPC-05, SPC-10, SPC-13); see [Collaboration](#collaboration-the-d5-adapter) |
 | `N`, `NODE_ATTRS`, `MARK_ATTRS`, `SOURCE_ATTRS` | `nodes.ts` | Node and mark names and their attributes: one table the schema, the codec and the hashes read |
 
 Document kinds: `requirements`, `bugfix`, `design`, `tasks`, `steering`, `product`, `system_design`.
@@ -159,6 +160,75 @@ edit a meta value) and checks that no task or criterion id disappears unless the
 that both readers agree, and that the Markdown round-trips with every untouched block as written. It
 takes about 70 seconds.
 
+## Collaboration (the D5 adapter)
+
+`src/collab/adapter.ts` is the only file that imports the CRDT packages, so another CRDT would
+replace one file (`imports.test.ts` checks it). `yjs` 13.6.33, `y-protocols` 1.0.7 and
+`@tiptap/y-tiptap` 3.3.1 are pinned exactly, as ADR 0005 records them. A spec document is a
+`Y.Doc` with one `Y.XmlFragment` named `SPEC_COLLAB_FIELD` (`'doc'`). The browser binds it with
+`Collaboration.configure({ field: SPEC_COLLAB_FIELD })` (SPC-03): y-tiptap's converters default to
+`'prosemirror'` and Collaboration to `'default'`, so the name is passed on both sides. Every corpus
+file comes back byte for byte through the CRDT, so no document kind needs ADR 0005's fallback to a
+`Y.Text` source editor.
+
+| `yjsAdapter.` | What |
+|---|---|
+| `createDoc()`, `fromMarkdown(md, kind)`, `toMarkdown(doc, kind)` | A new document; a document seeded from Markdown; its Markdown (SPC-02's materializer) |
+| `encodeState(doc)`, `applyUpdate(doc, update, origin?)` | The whole state as one update; apply an update (call `validateUpdate` first: `applyUpdate` checks nothing) |
+| `edit(doc, kind, change, origin)` | Runs `change` on a ProseMirror transaction of the document and writes the result back in one Yjs transaction with `origin`; the task edits run here on the server and on the editor's own transaction in the browser. A change that changes nothing sends no update |
+| `applyMarkdown(doc, md, kind, origin)` | Changes the document to `md` (SPC-06 restore, SPC-13 import); `md` equal to the document sends no update |
+| `anchorAt(doc, kind, from, to)`, `resolveAnchor(doc, kind, anchor)`, `findQuote(doc, kind, quote)` | Comment and suggestion anchors (SPC-04, SPC-05) |
+| `validateUpdate(update, kind, roomDoc?)` | The check of an incoming update before it is applied (SPC-02) |
+
+**Reading never deletes.** `toMarkdown` and `findQuote` read the fragment as JSON and check it
+against the kind's schema; content that does not fit throws `SpecSerializeError`, which names the
+node and holds no document text. `edit`, `applyMarkdown` and the anchor functions check the same way
+before they read through y-tiptap, whose reader would delete such content from the shared document
+(it may still join two adjacent texts its own client wrote, which keeps every character).
+
+**What stays in place.** `edit` writes with y-tiptap's `updateYFragment`, which keeps every child
+the transaction did not change and sets changed attributes in place: `setTaskState` sends one
+attribute value. `applyMarkdown` first keeps every child equal to one the document has (the common
+start and end, then in order), merges a changed child into the one of its type at that place (a task
+list with one changed line, a list with one changed item, at every depth), and writes the rest.
+Unchanged blocks keep their Yjs items, so cursors and anchors in them survive. A line that moves
+into another block (a heading put in the middle of a task list) is written as new text: Yjs never
+moves an item.
+
+**Anchors.** `anchorAt` stores the two ends as `Y.relativePositionToJSON` and a quote of the range:
+`exact` (at most 4,000 characters), `prefix` and `suffix` (64 each), with a line ending between
+blocks and for a line break, and U+FFFC for an image. Text typed at either end stays outside the
+range. `resolveAnchor` tries the positions first; a range whose text is all gone has collapsed and
+goes to the quote. The quote resolves when `prefix + exact + suffix` occurs once; when the context
+changed, the only occurrence of an `exact` of 16 or more characters resolves it, and a shorter one
+resolves at the occurrence that keeps the most of its context, when that is at least 8 characters
+and more than any other copy keeps. Splitting the block just before the quoted words writes them as
+new Yjs text, so after that the quote decides: SPC-05 stores a fresh `anchorAt` of the range
+`resolveAnchor` returns. `findQuote` counts the occurrences of `prefix + exact + suffix`
+(overlapping ones too) and gives the range of the only one.
+
+### Update validation
+
+`validateUpdate(update, kind, roomDoc?)` decodes the update with `Y.decodeUpdate` and checks every
+struct, so its cost grows with the update, not the document (0.01 ms for a 1 KB update on a 512 KB
+document, `validate-update.test.ts`). It refuses:
+
+| Reason | What |
+|---|---|
+| `decode_failed` | Anything that is not a Uint8Array, an empty array, a cut update, or bytes after the update's delete set (Yjs would ignore them; Yjs never writes them) |
+| `wrong_field` | A write to another root than `doc` (`prosemirror`, `default`, a map or text), or an attribute on the root |
+| `unknown_node` | An element whose node the kind's schema lacks (`script`, `frontMatter` outside steering and product, `doc`, `text`); a node or text where its parent may not hold it (a paragraph in a task list, text at the top); content y-tiptap never writes (a map, an embed, a plain value in a list), named by its Yjs class |
+| `unknown_mark` | Formatting with a mark the schema lacks (`onclick`) or the node's text may not carry (bold in a code block), or whose value is not an object |
+| `unknown_attribute` | An attribute the element's node does not declare (`onload` on a paragraph), a value that is a Yjs type, or a mark attribute the mark does not declare |
+
+The name in a refusal is what the update wrote, cut to 64 characters. Yjs leaves out the parent of
+an item that has a neighbour, and the neighbour gives it: one in the update is read there, one in
+`roomDoc` (the room's document before the update) is read there. Without `roomDoc`, such an item is
+checked by its content only, and an attribute of an existing element against the attributes any
+node declares. The order and number of children (front matter after a block, a list item without
+its first paragraph) cannot be read from an update: reading the document refuses them
+(`toMarkdown` throws `SpecSerializeError`), as each browser's `enableContentCheck` does.
+
 ## Limits
 
 - 512 KB (UTF-8 bytes) per document; one byte more throws `SpecDocTooLarge`, whose message holds
@@ -200,4 +270,4 @@ bun run packages/spec-editor/scripts/roundtrip.ts <file.md> [kind]   # prints id
 ```
 
 Random tests take their seed from `SPEC_EDITOR_SEED` (a fixed one by default) and print it when they
-fail.
+fail. `perf.test.ts` prints the timings and memory of a 512 KB and a 100 KB document.

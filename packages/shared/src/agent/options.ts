@@ -6,6 +6,7 @@ import { homedir } from "os";
 import { existsSync, readFileSync, writeFileSync, unlinkSync, readdirSync } from "fs";
 import { debug } from "../utils/debug";
 import { getProxyEnvVars } from "../config/proxy-env.ts";
+import { getExtraCommandEnv } from "./extra-env.ts";
 import { getGitBashPath } from "../config/storage.ts";
 
 declare const NEXGILE_AGENT_CLI_VERSION: string | undefined;
@@ -230,6 +231,8 @@ export function buildClaudeSubprocessEnv(
     const env: NodeJS.ProcessEnv = {
         ...process.env,
         ...getProxyEnvVars(),
+        // The cloud runner's workspace secrets (RUN-04); empty on the desktop
+        ...getExtraCommandEnv(),
         ...envOverrides,
         // Propagate debug mode from argv flag OR existing env var
         NEXGILE_DEBUG: (process.argv.includes('--debug') || process.env.NEXGILE_DEBUG === '1') ? '1' : '0',

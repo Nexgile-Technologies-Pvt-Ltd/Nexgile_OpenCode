@@ -11,6 +11,7 @@ import { mcpServerNamesLookup } from '../../sources/server-names.ts'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { getProxyEnvVars } from '../../config/proxy-env.ts'
+import { getExtraCommandEnv } from '../extra-env.ts'
 import { wrapChildCommand } from '../../utils/child-command-wrapper.ts'
 import { getBackendRuntime } from '../backend/internal/driver-types.ts'
 import { getLlmConnection } from '../../config/storage.ts'
@@ -179,6 +180,8 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
     env: {
       ...process.env,
       ...getProxyEnvVars(),
+      // The cloud runner's workspace secrets (RUN-04); empty on the desktop
+      ...getExtraCommandEnv(),
       ...this.config.envOverrides,
       ...awsEnv,
       ...providerEnv,

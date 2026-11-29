@@ -3,6 +3,7 @@
  * with `authorize()`: an outsider gets 404, an editor or viewer 403, and each refusal writes `authz.denied`.
  *
  * GET  /api/v1/orgs/:orgId/audit-events          audit.list    session or API token (scope audit:read)
+ * GET  /api/v1/orgs/:orgId/activity              activity.list every member (org.read), 120 a minute per person
  * POST /api/v1/orgs/:orgId/audit-events/export   audit.export  session (CSRF) or API token (scope audit:read)
  *
  * Rate limits: the list allows 60 calls a minute per person (an API token counts as its person until PLT-14 adds
@@ -10,13 +11,14 @@
  * taken after authorization, from the path, so people outside the organisation cannot use up its allowance.
  */
 import type { ROUTES } from '@nexgile/platform-client'
-import { orgScope } from '../authz/authorize.ts'
+import { memberIdOf, orgScope } from '../authz/authorize.ts'
 import type { HandlerDef } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { decodeCursor } from '../modules/orgs/store.ts'
+import { listActivity } from './activity.ts'
 import { startAuditExport } from './export-stream.ts'
 import { auditActor } from './route-hook.ts'
 import { auditFilters, listAuditEvents } from './search.ts'
@@ -29,10 +31,12 @@ export const AUDIT_EXPORTS_PER_ORG_HOUR = 5
 
 const LIST_PER_PERSON: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 const EXPORT_PER_PERSON: RateLimitRule = { key: 'user', limit: 10, windowSeconds: 3600 }
+const ACTIVITY_PER_PERSON: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 
 export function auditHandlers(deps: AppDeps): {
   'audit.list': HandlerDef<Routes['audit.list']>
   'audit.export': HandlerDef<Routes['audit.export']>
+  'activity.list': HandlerDef<Routes['activity.list']>
 } {
   const metrics = auditMetricsFor(deps.metrics.registry)
 
@@ -98,6 +102,18 @@ export function auditHandlers(deps: AppDeps): {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
         return { body: out.body, contentType: out.contentType }
+      },
+    },
+
+    'activity.list': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: ACTIVITY_PER_PERSON,
+      audit: null,
+      async handle(ctx, { query }) {
+        const { tx } = orgScope(ctx)
+        const page = await listActivity(tx, memberIdOf(ctx.principal), { workspaceId: query.workspaceId ?? null, limit: query.limit, cursor: decodeCursor(query.cursor) })
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return page
       },
     },
   }

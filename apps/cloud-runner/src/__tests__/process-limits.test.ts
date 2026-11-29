@@ -24,6 +24,7 @@ import {
   readNprocHardLimit,
   readPidsMax,
   readProcessLimits,
+  sharesHostUids,
 } from '../process-limits'
 
 const LIMIT_RUN_FILE = join(import.meta.dir, '../../bin/limit-run')
@@ -133,6 +134,32 @@ describe('commandLimits', () => {
     expect(commandLimits(2048, 5000).nproc).toBe(1792)
     expect(commandLimits(2048, 'unlimited').nproc).toBe(1792)
     expect(commandLimits(2048, null).nproc).toBe(1792)
+  })
+})
+
+describe('sharesHostUids', () => {
+  it('is true in the initial user namespace (the whole range mapped onto itself)', () => {
+    expect(sharesHostUids(fakeFiles({ '/proc/self/uid_map': '         0          0 4294967295\n' }))).toBe(true)
+  })
+
+  it('is false in a user namespace of its own (Kubernetes hostUsers: false, rootless Docker, userns-remap)', () => {
+    expect(sharesHostUids(fakeFiles({ '/proc/self/uid_map': '         0     100000      65536\n' }))).toBe(false)
+    expect(sharesHostUids(fakeFiles({ '/proc/self/uid_map': '     10001 1879113729          1\n' }))).toBe(false)
+    // An identity map of part of the range, or more than one row, is a namespace too
+    expect(sharesHostUids(fakeFiles({ '/proc/self/uid_map': '0 0 65536\n' }))).toBe(false)
+    expect(sharesHostUids(fakeFiles({ '/proc/self/uid_map': '0 0 4294967295\n1 1 1\n' }))).toBe(false)
+  })
+
+  it('is null when the map cannot be read', () => {
+    expect(sharesHostUids(fakeFiles({}))).toBeNull()
+  })
+
+  it('reads this process\'s own map on Linux', () => {
+    if (process.platform !== 'linux') {
+      console.log(`skip: /proc/self/uid_map is Linux only (this is ${process.platform})`)
+      return
+    }
+    expect(typeof sharesHostUids()).toBe('boolean')
   })
 })
 

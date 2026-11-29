@@ -18,7 +18,7 @@ function fakeTx(orgId: string): OrgTx {
   const refuse = (() => {
     throw new Error('the memory authorizer has no database')
   }) as unknown as OrgTx['sql']
-  return { orgId, sql: refuse, named: () => refuse }
+  return { orgId, sql: refuse, named: () => refuse, fragment: refuse as unknown as OrgTx['fragment'] }
 }
 
 /** `roleOf(orgId, userId)` is the member's role, or null for someone outside the organisation. */

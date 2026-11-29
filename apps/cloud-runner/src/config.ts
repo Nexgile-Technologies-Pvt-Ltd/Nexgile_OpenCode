@@ -38,7 +38,14 @@ export interface RunnerConfig {
   tokenIssuer?: string
   /** PLT-09's JWKS (platform mode). */
   jwksUrl?: string
+  /** The volume (`NEXGILE_RUNNER_DATA_DIR`, default `/data`); RUN-04 claims it. */
   dataDir: string
+  /** Check the volume's identity and take its lease (RUN-04): platform mode, and dev mode with `NEXGILE_RUNNER_DATA_DIR` set. */
+  claimVolume: boolean
+  /** Dev mode only: a file with the 32-byte data key in base64 (RUN-04); without it dev mode uses no protector. */
+  devDataKeyFile?: string
+  /** Development and test only: multiplies the volume lease and key-fetch times (`NEXGILE_RUNNER_TEST_TIME_SCALE`). */
+  timeScale: number
   configDir: string
   homeDir: string
   workspaceRoot: string
@@ -130,12 +137,12 @@ export function readRunnerConfig(env: Env): RunnerConfig {
   // HOME: in platform mode the provider sets it to the volume; in dev mode the developer's scratch folder.
   const homeDir = mode === 'platform' && get('HOME') === undefined ? join(dataDir, 'home') : path('HOME', join(dataDir, 'home'))
 
-  if (mode === 'platform') {
+  // RUN-04: the volume's identity and lease cover what is inside it, so a claimed volume holds every folder.
+  const claimVolume = mode === 'platform' || (mode === 'dev' && dataDirExplicit)
+  if (claimVolume) {
     for (const [name, dir] of [['NEXGILE_CONFIG_DIR', configDir], ['HOME', homeDir], ['NEXGILE_WORKSPACE_ROOT', workspaceRoot]] as const) {
-      if (!dir || isInside(dir, dataDir)) continue
-      // Staging and production keep everything on the volume; a developer's platform-mode run may use scratch folders.
-      if (deployed || dataDirExplicit) problems.push(`${name} must be inside NEXGILE_RUNNER_DATA_DIR`)
-      else warnings.push(`${name} is outside NEXGILE_RUNNER_DATA_DIR (allowed in ${environment ?? 'development'} only)`)
+      if (dir && !isInside(dir, dataDir)) problems.push(`${name} must be inside NEXGILE_RUNNER_DATA_DIR`)
+      else if (dir && dir === dataDir) problems.push(`${name} must be a folder inside NEXGILE_RUNNER_DATA_DIR, not the folder itself`)
     }
   }
   if (configDir && workspaceRoot && (isInside(workspaceRoot, configDir) || isInside(configDir, workspaceRoot))) {
@@ -173,6 +180,9 @@ export function readRunnerConfig(env: Env): RunnerConfig {
     }
   }
   const devTokenFile = mode === 'dev' ? path('NEXGILE_RUNNER_DEV_TOKEN_FILE', undefined, true) : undefined
+  const devDataKeyFile = mode === 'dev' ? path('NEXGILE_RUNNER_DEV_DATA_KEY_FILE', undefined) : undefined
+  if (mode === 'platform' && get('NEXGILE_RUNNER_DEV_DATA_KEY_FILE')) problems.push('NEXGILE_RUNNER_DEV_DATA_KEY_FILE is only for NEXGILE_RUNNER_MODE=dev (platform mode gets its key from the platform)')
+  if (devDataKeyFile && !readable(devDataKeyFile)) problems.push('NEXGILE_RUNNER_DEV_DATA_KEY_FILE names a file the runner cannot read')
 
   // Listeners.
   const rpcHost = host('NEXGILE_RPC_HOST')
@@ -212,6 +222,14 @@ export function readRunnerConfig(env: Env): RunnerConfig {
   if (testHandlersRaw && !testHandlers && testHandlersRaw !== '0' && testHandlersRaw !== 'false') problems.push('NEXGILE_RUNNER_TEST_HANDLERS must be 1 or 0')
   if (testHandlers && deployed) problems.push(`NEXGILE_RUNNER_TEST_HANDLERS is refused when NEXGILE_ENV is ${environment}`)
 
+  const scaleRaw = get('NEXGILE_RUNNER_TEST_TIME_SCALE')
+  let timeScale = 1
+  if (scaleRaw !== undefined) {
+    const n = /^\d*\.?\d+$/.test(scaleRaw) ? Number(scaleRaw) : NaN
+    if (deployed) problems.push(`NEXGILE_RUNNER_TEST_TIME_SCALE is refused when NEXGILE_ENV is ${environment}`)
+    else if (!(n >= 0.001 && n <= 1)) problems.push('NEXGILE_RUNNER_TEST_TIME_SCALE must be a number from 0.001 to 1')
+    else timeScale = n
+  }
   // RUN-09: the runner's own allow-list follows the gateway's rules (RUN-16's per-command proxy reads it);
   // an entry naming host.docker.internal outside development stops the runner as it stops the gateway.
   if (environment) problems.push(...readEgressRules({ NEXGILE_ENV: environment, NEXGILE_EGRESS_ALLOWED_DOMAINS: env.NEXGILE_EGRESS_ALLOWED_DOMAINS }, 'runner').problems)
@@ -228,6 +246,9 @@ export function readRunnerConfig(env: Env): RunnerConfig {
     ...(tokenIssuer ? { tokenIssuer } : {}),
     ...(jwksUrl ? { jwksUrl } : {}),
     dataDir,
+    claimVolume,
+    ...(devDataKeyFile ? { devDataKeyFile } : {}),
+    timeScale,
     configDir: configDir!,
     homeDir: homeDir!,
     workspaceRoot: workspaceRoot!,

@@ -71,6 +71,9 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'k' || row_to_json(k)::text from org_keys k where org_id = ${a}
       union all select 'c' || row_to_json(c)::text from secrets c where org_id = ${a}
       union all select 'w' || row_to_json(w)::text from workspace_keys w where org_id = ${a}
+      union all select 'g' || row_to_json(g)::text from git_installations g where org_id = ${a}
+      union all select 'r' || row_to_json(r)::text from repositories r where org_id = ${a}
+      union all select 'p' || row_to_json(p)::text from git_install_attempts p where org_id = ${a}
       union all select 'u' || row_to_json(u)::text from users u where id in (select user_id from memberships where org_id = ${a})
       union all select 'x' || row_to_json(x)::text from user_sessions x where user_id in (select user_id from memberships where org_id = ${a})
     ) rows`
@@ -94,13 +97,18 @@ export async function valuesOfA(ctx: TwoOrgContext): Promise<string[]> {
       union all select name from secrets where org_id = ${a}
       union all select workspace_id::text from secrets where org_id = ${a}
       union all select value_hint from secrets where org_id = ${a}
+      union all select id::text from git_installations where org_id = ${a}
+      union all select account_login from git_installations where org_id = ${a}
+      union all select id::text from repositories where org_id = ${a}
+      union all select full_name from repositories where org_id = ${a}
       union all select id::text from user_sessions where user_id in (select user_id from memberships where org_id = ${a})
     ) v where v is not null and length(v) >= 6`) as Array<{ v: string }>
   return [...new Set(rows.map((r) => r.v.toLowerCase()))]
 }
 
 function leaked(answer: Answer, values: readonly string[]): string[] {
-  const text = answer.text.toLowerCase()
+  // A redirect's target is part of the answer too (the install callback, PLT-05).
+  const text = `${answer.text}\n${answer.headers.get('location') ?? ''}`.toLowerCase()
   return values.filter((v) => text.includes(v))
 }
 

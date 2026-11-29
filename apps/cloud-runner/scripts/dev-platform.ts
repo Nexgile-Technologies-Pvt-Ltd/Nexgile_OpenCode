@@ -8,7 +8,9 @@
  *     <dir>/platform.json (both reused on the next start, so tokens and the runner config stay valid),
  *     writes a fresh single-use credential to <dir>/runner-credential and the runner's variables to
  *     <dir>/runner.env, then prints one line per request (method and path; the body for heartbeat
- *     and events). Ctrl+C stops it.
+ *     and events). Ctrl+C stops it. It answers RUN-04's `register`, `refresh`, `protector-key`,
+ *     `secrets` and `heartbeat`; after each `register` it writes a new credential, as PLT-07 does for
+ *     each start, so the runner can be started again.
  *
  *   bun run apps/cloud-runner/scripts/dev-platform.ts mint --dir /tmp/fake-platform --role viewer [--sub <id>] [--name Alice]
  *     [--workspace <uuid>] [--ttl 60] [--service test --act <id>]
@@ -17,10 +19,11 @@
  *     example `alice`) is turned into the same UUID every time, and the mapping goes to stderr.
  *     --workspace mints a token for another workspace (the runner refuses it: `audience`).
  *
- * Start the runner against it:
+ * Start the runner against it (platform mode keeps every folder on the volume, RUN-04):
  *   set -a; . /tmp/fake-platform/runner.env; set +a
- *   NEXGILE_RUNNER_MODE=platform NEXGILE_ENV=development NEXGILE_CONFIG_DIR=/tmp/runner-cfg \
- *     HOME=/tmp/runner-home NEXGILE_WORKSPACE_ROOT=/tmp/runner-ws bun run --cwd apps/cloud-runner start
+ *   NEXGILE_RUNNER_MODE=platform NEXGILE_ENV=development NEXGILE_RUNNER_DATA_DIR=/tmp/runner-data \
+ *     NEXGILE_CONFIG_DIR=/tmp/runner-data/config HOME=/tmp/runner-data/home \
+ *     NEXGILE_WORKSPACE_ROOT=/tmp/runner-data/workspace bun run --cwd apps/cloud-runner start
  */
 import { createHash, randomUUID } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -96,9 +99,14 @@ async function serve(): Promise<void> {
   const port = values.port !== undefined ? Number(values.port) : previous?.port ?? 0
   if (!Number.isInteger(port) || port < 0 || port > 65535) usage('--port must be a port number')
 
+  const credentialFile = join(dir, 'runner-credential')
   const platform = await startFakePlatform({
     port,
     key,
+    onBootstrapReissued: token => {
+      writeFileSync(credentialFile, `${token}\n`, { mode: 0o600 })
+      console.log(`${new Date().toISOString()} a new single-use credential is in ${credentialFile}`)
+    },
     ...(previous ? { orgId: previous.orgId, workspaceId: previous.workspaceId, runnerId: previous.runnerId } : {}),
     onRequest: entry => {
       const showBody = /\/internal\/v1\/runner\/(heartbeat|events)$/.test(entry.path)
@@ -108,7 +116,6 @@ async function serve(): Promise<void> {
   const saved: PlatformFile = { orgId: platform.orgId, workspaceId: platform.workspaceId, runnerId: platform.runnerId, port: Number(new URL(platform.url).port), url: platform.url }
   writeFileSync(platformFile, `${JSON.stringify(saved, null, 2)}\n`, { mode: 0o600 })
 
-  const credentialFile = join(dir, 'runner-credential')
   platform.writeCredentialFile(credentialFile)
   const env = [
     `NEXGILE_PLATFORM_URL=${platform.url}`,

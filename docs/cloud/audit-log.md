@@ -150,6 +150,53 @@ in code, `client.download('audit.export', …)` returns the raw `Response`.
   response body as fast as the server can, whether or not the client reads it, so a slow download is held in the
   server's memory; the row cap and one export per organisation bound that.
 
+## Activity
+
+A lighter feed than the audit log, for every member of the organisation (`org.read`):
+`GET /api/v1/orgs/:orgId/activity` (route `activity.list`; `workspaceId`, `limit` 1 to 100, `cursor`), newest first,
+120 calls a minute per person. Each item: `{ id, occurredAt, actor: { type, id, displayName }, verb, object: { type,
+id }, workspaceId, visibility, summary }`. It holds display fields only (no addresses, user agents, request ids or
+`details`), is not chained, cannot be exported, and is kept `PLATFORM_ACTIVITY_RETENTION_DAYS` (90 by default; the
+daily `audit.retention` job deletes older rows in batches of 5,000).
+
+Where rows come from:
+
+- A successful event whose catalogue entry has `activity` (the table above) writes its activity row in the same
+  transaction as the change and its audit row; refusals and failures add none. Its `summary` is the details fields
+  the verb's schema lists (`ACTIVITY_VERBS` in `apps/platform-api/src/audit/activity.ts`), so `org.updated` shows
+  which fields changed and not the old slug.
+- The runner events `thread.finished`, `thread.failed` and `task.finished` (PLT-15) through `activityRunnerEventSink`:
+  a `resource` row of the workspace with the thread or task id, its title (cut to 200 characters) and counts; nothing
+  else of the event, never message or tool content.
+
+| Verb | Summary |
+|---|---|
+| `org.created` | `slug` |
+| `org.updated` | `fields` |
+| `org.transferred` | (none) |
+| `member.role_changed` | `from`, `to` |
+| `member.left`, `member.removed` | `role` |
+| `member.joined` | `role` |
+| `thread.finished` | `sessionId`, `threadId`, `title`, `messages`, `toolCalls`, `durationMs` |
+| `thread.failed` | `sessionId`, `threadId`, `title`, `durationMs` |
+| `task.finished` | `sessionId`, `taskId`, `title`, `durationMs` |
+
+Who sees what: `org` rows are visible to every member. `resource` rows only to people the visibility rule of their
+`object_type` admits; a type without a rule is visible to nobody. The module that owns a resource type registers its
+rule once at startup:
+
+```ts
+import { registerActivityVisibility } from './audit/activity.ts'
+
+// PLT-07: the members of a workspace see its activity.
+registerActivityVisibility('workspace', (sql, userId) =>
+  sql`exists (select 1 from workspace_access w where w.workspace_id = a.workspace_id and w.user_id = ${userId}::uuid)`)
+```
+
+A rule returns an `exists (…)` condition over the row alias `a`, written with `tx.fragment` (packages/db), so the
+person's id is a bound parameter and no SQL is built from text. The rules are part of the list query, never applied
+after its `LIMIT`: a page is full whenever enough visible rows exist, and nothing about hidden rows shows.
+
 ## Verifying
 
 ```sh
@@ -185,7 +232,7 @@ audit rows until retention or OPS-07 removes them.
 
 - Metrics: `audit_events_written_total{outcome}`, `audit_details_invalid_total{action}`, `audit_unsealed_rows`,
   `audit_seal_lag_seconds`, `audit_chain_verify_failures_total`, `audit_exports_total{format,result}` (`result`:
-  `success`, `aborted`, `error`, `running`, `too_large`, `rate_limited`).
+  `success`, `aborted`, `error`, `running`, `too_large`, `rate_limited`), `activity_events_written_total{verb}`.
 - An export that seems stuck: `select org_id, started_at, heartbeat_at from audit_export_locks`; a row whose heartbeat
   is more than a minute old is taken over by the next export.
 - Suggested alerts (OPS-04): `audit_seal_lag_seconds` p99 above 60 s for 10 minutes (ticket); `audit_unsealed_rows`
@@ -224,6 +271,14 @@ audit rows until retention or OPS-07 removes them.
 | `keys.master_rotated` | `master_key` | `org_rows_rewrapped`, `signing_rows_rewrapped`, `failures`, `rows_left` |  | `keys.ts rotate-master` re-wrapped the organisation and signing keys under a new master key (counts only). |
 | `keys.org_rotated` | `organization` | `from_versions`, `to_version`, `values_reencrypted`, `protector_rows_reencrypted` |  | `keys.ts rotate-org` gave an organisation a new data key and re-encrypted its secrets and workspace keys (counts only). |
 | `keys.signing_rotated` | `signing_key` | `immediate`, `active_from`, `retiring` |  | A new signing key was published (it signs from active_from; immediate for a suspected leak). |
+| `git.installation.started` | `organization` | `provider` |  | An admin started installing the GitHub App for the organisation (the install URL was handed out). |
+| `git.installation.attached` | `git_installation` | `provider`, `external_id`, `account_type`, `repository_selection`, `reattached` |  | A GitHub App installation was attached to the organisation, after the installer proved they can see it. |
+| `git.installation.attach_refused` | `organization` | `provider`, `reason`, `external_id` |  | An install callback was refused (not_owner, already_attached, state_invalid, github_unavailable); nothing was attached. |
+| `git.installation.detached` | `git_installation` | `provider`, `external_id`, `repositories_removed` |  | An admin detached a GitHub App installation; its repositories are marked removed (the App stays installed on GitHub). |
+| `git.installation.removed_on_github` | `git_installation` | `provider`, `external_id`, `repositories_removed`, `delivery_id` |  | The App was uninstalled on GitHub (installation.deleted webhook); the installation and its repositories are marked removed. |
+| `git.installation.suspended` | `git_installation` | `provider`, `external_id`, `state`, `delivery_id` |  | The installation was suspended or unsuspended on GitHub; no tokens are issued while it is suspended. |
+| `git.repositories.synced` | `git_installation` | `provider`, `external_id`, `trigger`, `total`, `added`, `updated`, `removed` |  | An installation's repository list was synced from GitHub (counts only). |
+| `git.token.issued` | `git_installation` | `provider`, `external_id`, `repositories`, `permission_set`, `purpose`, `cached` |  | An installation access token was handed out (how many repositories, which permission set and for what; never the token). |
 | `repository.trusted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `commit`, `path` |  | A person trusted a workspace's repository checkout in the cloud, so its project settings may run (RUN-05). |
 | `repository.untrusted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `path`, `reason` |  | A workspace's repository checkout lost its trust (taken back, or its record no longer matched) (RUN-05). |
 | `audit.exported` | `organization` | `format`, `from`, `to`, `filters`, `rows` |  | The audit log was exported (format, range, filters, rows); outcome failure when the download stopped early. |

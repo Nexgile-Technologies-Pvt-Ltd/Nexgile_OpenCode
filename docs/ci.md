@@ -41,9 +41,9 @@ branch (`cancel-in-progress: true`); Release and Main health never cancel.
   i18n lints.
 - **`lint`** (Ubuntu, 15 minutes): `bun run lint` (`lint:electron`,
   `lint:app-ui`, `lint:shared`, `lint:ui` and `lint:platform`, which lints the
-  eight cloud and specs packages, five with [`eslint.platform.mjs`](../eslint.platform.mjs);
+  eight cloud and specs packages, four with [`eslint.platform.mjs`](../eslint.platform.mjs);
   `apps/platform-api`, `packages/db` and `packages/platform-client` use
-  `packages/shared`'s config instead).
+  `packages/shared`'s config instead, and `apps/web` the desktop renderer's, as `packages/app-ui` does).
   An error fails the job; the error and warning counts go to the job summary.
   `bun run lint` stops at the first package with errors, so the counts then
   cover the packages up to that one. The job then runs the CI guards
@@ -68,13 +68,26 @@ branch (`cancel-in-progress: true`); Release and Main health never cancel.
   the build and runs `bun run test:e2e -- --shard=<n>/4` (under `xvfb-run` on
   Linux). In CI the Playwright config writes a blob report
   (`apps/electron/e2e/blob-report/`), uploaded as `blob-report-<os>-<n>` (1 day).
-  Linux shard 1 also runs `bun run perf:bundle`. A failed shard uploads its
+  Linux shard 1 also measures the bundle before its tests (`bundle.json` for the
+  trend report) and checks its budgets (`bun run perf:bundle`) after them, also
+  when they failed. `performance.e2e.ts` writes `performance.json` in whichever
+  shard runs it; each shard uploads what it wrote as `perf-parts-<os>-<n>`
+  (1 day), also when it ran out of time. A run started by hand can run only
+  some test files (the **e2e-files** input, for example `performance.e2e.ts`;
+  the shards that get none of them pass). A failed shard uploads its
   `test-results/` (`e2e-test-results-<os>-<n>`, 14 days).
 - **`merge-reports`** (one per OS, 10 minutes, runs unless the run was
   cancelled): downloads that OS's blobs, merges them with
   `npx playwright@<version in package.json> merge-reports --reporter html,json`
   and, when a test failed (or no shard produced a report), uploads the HTML
   report as `playwright-report-<os>` (14 days).
+- **`perf-report`** (one per OS, 10 minutes, `actions: read`; runs unless the
+  run was cancelled or the e2e shards never started): the trend table of
+  [`docs/quality.md`](quality.md#trend-report). It finds the newest `main` run
+  with a `perf-<os>` artifact (`scripts/ci/perf-baseline.ts`), downloads it
+  (`continue-on-error`, 5 minutes), runs `scripts/perf-report.ts` into the job
+  summary, and uploads this run's files as `perf-<os>` (14 days). A missing
+  baseline is a notice; only a missing or unreadable file of this run fails it.
 
 ### Shards
 

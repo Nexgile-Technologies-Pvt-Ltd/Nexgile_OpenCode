@@ -101,9 +101,11 @@ fi
 ws_mount=()
 if [ -n "$model_key" ]; then
   # The CLI validation reads some files of its workspace itself, so the folder has the same path on both sides.
+  # It is the runner's NEXGILE_WORKSPACE_ROOT: the runner makes its engine workspace there at start, since a
+  # client cannot create one in the cloud (RUN-10), and the CLI uses it.
   mkdir -p "$work/ws"
   chmod 0777 "$work/ws"
-  ws_mount=(-v "$work/ws:$work/ws")
+  ws_mount=(-v "$work/ws:$work/ws" -e "NEXGILE_WORKSPACE_ROOT=$work/ws")
 fi
 
 docker volume create "$volume" > /dev/null
@@ -308,7 +310,7 @@ if [ -n "$model_key" ]; then
   # The token goes in the environment, not on a command line that `ps` shows. umask 000: the CLI writes some
   # workspace files itself (automations.json, for one) and the runner, uid 10001, must be able to rewrite them.
   if (umask 000; NEXGILE_SERVER_TOKEN="$token" exec bun run apps/cli/src/index.ts --validate-server --no-spinner --timeout 180000 --url "ws://127.0.0.1:$rpc_port" \
-    --workspace-dir "$work/ws" ${provider_args[@]+"${provider_args[@]}"}) 2>&1 | redact | sed 's/^/  /'; then
+    ${provider_args[@]+"${provider_args[@]}"}) 2>&1 | redact | sed 's/^/  /'; then
     pass "apps/cli --validate-server against the container ($model_provider)"
   else
     fail "apps/cli --validate-server against the container ($model_provider)"

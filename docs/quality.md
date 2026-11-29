@@ -2,7 +2,10 @@
 
 Nexgile Code's desktop app has accessibility targets and performance budgets
 that are checked on every pull request and push to `main`, on Linux, macOS
-and Windows (issue #92). The numbers are in
+and Windows (issue #92), size budgets for the installers people download and
+the app they install, checked in every release build (DSK-10), and a trend
+report that shows every number against its budget and against `main` in each
+run's summary (DSK-10). The numbers are in
 [`apps/electron/quality/budgets.json`](../apps/electron/quality/budgets.json).
 How the CI jobs that check them run (shards, caches, reports, required checks)
 is in [`docs/ci.md`](ci.md).
@@ -68,6 +71,16 @@ when a screen changes a lot.
 | Preload (`bootstrap-preload.cjs`) | 700 KB |
 | The code editor (Monaco) is not in startup code | 0 files |
 
+`bun run perf:bundle --json` prints the same checks as JSON. Each check has an
+`id`, its budget's name in `budgets.json` (`rendererInitialCssKb`, ...) or
+`lazyOnly:<marker>`, which the trend report matches between runs.
+
+Measured on `main` (Linux, Nov 2026): renderer JS 7,000 KB (71%), gzipped
+2,098 KB (75%), renderer CSS 298 KB (**99%**), main process 49,300 KB
+(**95%**), preload 205 KB (29%). The CSS and the main process are above 90%,
+so every run's report warns about them until they are reduced or their
+budgets are raised with a reason (see "Changing a budget").
+
 ### Runtime (`apps/electron/e2e/performance.e2e.ts`, all three OSes)
 
 | Budget | Value | Measured in a Linux container (Nov 2026) |
@@ -88,8 +101,169 @@ targets to aim for.
 
 The test attaches its measurements as `performance.json` to the Playwright
 report and prints them in the log, so you can follow the trend even when it
-passes. Set `NEXGILE_PERF_REPORT=<file>` to also write the measurements to a
-file.
+passes. Set `NEXGILE_PERF_REPORT=<file>` to also write the same JSON
+(`platform`, `metrics`, the `budgets` that applied and which of them were
+`overridden`) to a file; CI does, for the trend report. The file is written
+before the budgets are checked, so a run over budget still has its numbers.
+
+### Per-OS runtime numbers
+
+Medians of three runs of `performance.e2e.ts` per OS in CI (29 Nov 2026),
+started by hand with **e2e-files** `performance.e2e.ts`:
+[46275527534](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/46275527534), [46282027692](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/46282027692) and
+[46285194814](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/46285194814). The first ran on a commit that differed from
+the other two only in the `installer` numbers of `budgets.json`, which
+`performance.e2e.ts` does not read.
+
+| Number | Budget | Linux (`ubuntu-latest`) | Windows (`windows-latest`) | macOS (`macos-latest`) |
+|---|---:|---|---|---|
+| Cold start to onboarding | 10,000 ms | 4,191 ms (42%; 3,525 to 5,206) | pending DSK-06 | pending DSK-12 |
+| Warm start to composer | 10,000 ms | 2,996 ms (30%; 2,948 to 3,819) | pending DSK-06 | pending DSK-12 |
+| Send to first reply | 6,000 ms | 1,815 ms (30%; 1,675 to 1,997) | pending DSK-06 | pending DSK-12 |
+| Open the code editor | 3,000 ms | 434 ms (14%; 412 to 558) | pending DSK-06 | pending DSK-12 |
+| Open the search palette | 1,000 ms | 90 ms (9%; 85 to 269) | pending DSK-06 | pending DSK-12 |
+| Keystroke to paint (p95) | 50 ms | 12 ms (24%; 12 to 15) | pending DSK-06 | pending DSK-12 |
+| Memory of all app processes | 1,400 MB | 994 MB (71%; 988 to 995) | pending DSK-06 | pending DSK-12 |
+
+- **Windows:** the test fails in all three runs before its second number: the
+  Session details panel, drawn as an overlay, covers the Send button, so the
+  first prompt is never sent (reported on DSK-06, #456).
+- **macOS:** the test fails in all three runs at `electron.launch` (90 s
+  timeout; no window), like every other e2e test there (reported on DSK-12,
+  #417).
+- **Linux memory** is at 71% of its budget. The common budgets were set from
+  Linux measurements (issue #92), so this is not a difference between systems
+  and gets no `byPlatform` override; the trend report shows it on every run.
+  Changing it is a budget change like any other (see "Changing a budget").
+- No override is set yet. Once DSK-06 and DSK-12 make the test pass, measure
+  Windows and macOS the same way and add an override where the rule below asks
+  for one.
+
+To measure them, start **Actions > Tests > Run workflow** three times on the
+same commit with **e2e-files** set to `performance.e2e.ts` (only that file
+runs, in one shard per OS), and read the numbers from each run's
+`perf-report` summary or the e2e log (`Runtime budgets on <os>:`).
+
+`runtime.byPlatform.<platform>` (`darwin`, `win32`, `linux`) in `budgets.json`
+can replace some of the common numbers on one OS. Since the common numbers
+come from Linux, overrides are for macOS and Windows. Add one only when
+that OS's median, from three green runs of `performance.e2e.ts` on the same
+commit, is above 60% of the common budget, set it at about 2 to 3 times the
+median like the other budgets, and write the reason in a `"$reason"` key next
+to it and in this section. `performance.e2e.ts` marks an overridden budget
+`(byPlatform.<os>)` in its log. An override for a measurement that has no
+common budget, or that is not a positive number, fails the test
+(`apps/electron/e2e/support/runtime-budgets.ts`).
+
+### Installed app start (`apps/electron/e2e/installed-package.e2e.ts`, Linux packages)
+
+The installed-package test measures the installed app's cold start (a fresh
+profile, up to its first window) and attaches it as `packaged-start.json`;
+with `NEXGILE_PACKAGED_START_REPORT=<file>` it also writes it to a file. Each
+cell of `.github/workflows/linux-packages.yml` (the Release workflow and the
+weekly run) shows it in its summary with `scripts/perf-report.ts`. It has no
+budget until three releases have numbers.
+
+## Installer and installed-size budgets
+
+`scripts/check-installer-budgets.ts` runs in every build job of
+`.github/workflows/release.yml`, right after the signature check, so dry runs
+check it too:
+
+```bash
+bun run scripts/build.ts --platform=linux --arch=x64
+bun run scripts/check-installer-budgets.ts --platform=linux --arch=x64
+```
+
+It sizes each installer in `apps/electron/release/` and the unpacked app that
+the installer installs (`mac-arm64/` or `mac/` `Nexgile Code.app`,
+`win-unpacked/` or `win-arm64-unpacked/`, `linux-unpacked/` or
+`linux-arm64-unpacked/`), prints a table (also in the job summary) and exits 1
+when a size is over its budget. The first error line names the file, its size
+and its budget. A size exactly at its budget passes. It warns, without
+failing, for a size above 90% of its budget, for an installer in the folder
+that has no budget, and for a budgeted installer of this platform and
+architecture that was not built.
+
+The budgets are in `budgets.json` `installer`, keyed like `REQUIRED_BUILDS` in
+`release.yml` and the release manifest: `<platform>-<arch>` for the main
+installer (`.dmg`, `.exe`, `.AppImage`) and `<platform>-<arch>-<format>` for the
+others (`darwin-arm64-zip`, `linux-x64-deb`, ...). Each has `maxDownloadMb`
+(the file) and `maxInstalledMb` (the unpacked app). MB here is MiB (1,048,576
+bytes).
+
+The budgets are the sizes measured in the Release dry run
+[46274085563](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/46274085563)
+(29 Nov 2026, unsigned builds) plus 10%, rounded up to a whole MiB. The
+installed size is the same for every format of one build, since they all
+install the same unpacked app:
+
+| Key | Installer | Download (MiB) | `maxDownloadMb` | Installed (MiB) | `maxInstalledMb` |
+|---|---|---:|---:|---:|---:|
+| `darwin-arm64` | `Nexgile-Code-arm64.dmg` | 372.1 | 410 | 1,022.4 | 1,125 |
+| `darwin-arm64-zip` | `Nexgile-Code-arm64.zip` | 359.8 | 396 | 1,022.4 | 1,125 |
+| `darwin-x64` | `Nexgile-Code-x64.dmg` | 388.8 | 428 | 1,056.7 | 1,163 |
+| `darwin-x64-zip` | `Nexgile-Code-x64.zip` | 376.3 | 414 | 1,056.7 | 1,163 |
+| `win32-x64` | `Nexgile-Code-x64.exe` | 338.8 | 373 | 1,326.5 | 1,460 |
+| `win32-arm64` | `Nexgile-Code-arm64.exe` | 334.7 | 369 | 1,279.6 | 1,408 |
+| `linux-x64` | `Nexgile-Code-x64.AppImage` | 390.7 | 430 | 1,131.3 | 1,245 |
+| `linux-x64-deb` | `Nexgile-Code-x64.deb` | 326.9 | 360 | 1,131.3 | 1,245 |
+| `linux-x64-rpm` | `Nexgile-Code-x64.rpm` | 281.2 | 310 | 1,131.3 | 1,245 |
+| `linux-x64-pacman` | `Nexgile-Code-x64.pacman` | 393.4 | 433 | 1,131.3 | 1,245 |
+| `linux-arm64` | `Nexgile-Code-arm64.AppImage` | 389.2 | 429 | 1,118.0 | 1,230 |
+| `linux-arm64-deb` | `Nexgile-Code-arm64.deb` | 307.9 | 339 | 1,118.0 | 1,230 |
+| `linux-arm64-rpm` | `Nexgile-Code-arm64.rpm` | 266.6 | 294 | 1,118.0 | 1,230 |
+| `linux-arm64-pacman` | `Nexgile-Code-arm64.pacman` | 390.2 | 430 | 1,118.0 | 1,230 |
+
+Since a budget of the measured size plus 10% leaves the file at 91% of it, every
+Release build job shows the 90% warning for its files from the start (the dry
+run [46277438621](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/46277438621)
+passed every build job with those warnings). The warning says that less than
+10% headroom is left; it never fails a build.
+
+Signing adds only kilobytes to a file (the signature and, on macOS, the stapled
+notarization ticket), so signed release builds fit the same budgets. Raise a
+budget as described under "Changing a budget" below, with the new measured size
+and the reason in the commit.
+
+## Trend report
+
+The `perf-report` job of `.github/workflows/test.yml` (one per OS, after the
+e2e shards) writes one table to the run's summary: every bundle number (Linux
+only, since the bundle is the same on every OS) and every runtime number, with
+its value, budget, % used and change from `main`
+(`scripts/perf-report.ts`). It uploads its files as `perf-<os>` (14 days), and
+the next run compares with them.
+
+- **Baseline.** The newest `main` run that uploaded `perf-<os>`
+  (`scripts/ci/perf-baseline.ts`, read with `actions: read` only). The job
+  uploads that artifact only when its report succeeded, so the baseline is the
+  newest `main` run whose numbers were measured and reported, even if another
+  job of that run failed (on today's `main` the whole workflow is not yet
+  green: DSK-06, DSK-12 and DSK-13 fix the remaining failures). Numbers are
+  compared within the same job only: a local `perf:bundle` and a scratch
+  checkout give slightly different sizes.
+- **No baseline.** When no `main` run has the artifact yet, it expired, or the
+  download fails or takes over 5 minutes, the table still has value, budget
+  and % used, the change column says "no baseline from main", a notice says
+  why, and the job passes. A number only this run has shows as "added (not in
+  main)", one only `main` has as "removed".
+- **90% warning.** A number above 90% of its budget gets a `::warning::`
+  annotation, and one over its budget another. The report never fails a run
+  on a budget: `perf:bundle` and `performance.e2e.ts` do. It fails only when a
+  file of this run is missing or cannot be read, and names the file; the
+  numbers it does have are still in the table. A shard that runs out of time
+  still uploads what it measured, and the bundle is measured before the tests.
+- No pull-request comment is written (it would need a token with write
+  access); open the run's summary.
+
+Locally:
+
+```bash
+bun run electron:build
+bun run perf:bundle --json > bundle.json
+bun run scripts/perf-report.ts --current bundle.json [--current performance.json] [--baseline-dir <main's files>]
+```
 
 ## Changing a budget
 
@@ -100,4 +274,12 @@ file.
    `React.lazy` or a dynamic `import()`, or add a `lazyOnly` marker so it
    can't come back.
 3. If the growth is intended, raise the number in `budgets.json` in the same
-   pull request and say why in its description.
+   pull request and say why in its description. The trend report then shows
+   the new budget next to the old number in that run's summary.
+4. For an installer, run `scripts/check-installer-budgets.ts` after
+   `scripts/build.ts`, or read the table in the release dry run's build job.
+   Signing (DSK-04) can make a file a little larger: if a signed release
+   candidate is over its budget, raise that budget in the signing change and
+   say so.
+5. For one OS's runtime number, prefer a `runtime.byPlatform.<os>` override
+   (see "Per-OS runtime numbers") to raising the common budget for all three.

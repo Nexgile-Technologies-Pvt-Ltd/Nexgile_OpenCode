@@ -47,6 +47,7 @@ Not decided yet; build the default under Until accepted.
 - One fragment name on both sides: SPC-15 exports `SPEC_COLLAB_FIELD = 'doc'`, passed to the converters (which default to `'prosemirror'`) and to `Collaboration.configure({ field })` (which defaults to `'default'`).
 - The server and the browser build the schema from the same `specEditorExtensions(kind)`, and the server checks every incoming update against it (SPC-15 `validateUpdate`, SPC-02).
 - Fallback: if a spec document kind cannot be made lossless with structured nodes, that kind switches to a Markdown source editor on `Y.Text` (byte exact by construction). SPC-15 records any such case in a new ADR before SPC-03 ships.
+- SPC-15 (#478, milestone 3) pinned `yjs` 13.6.33, `y-protocols` 1.0.7 and `@tiptap/y-tiptap` 3.3.1 as above. Every file of its corpus (all seven document kinds) comes back byte for byte through the CRDT (`packages/spec-editor/src/__tests__/adapter.test.ts`), so no kind needs the fallback and no fallback ADR is needed.
 
 ## Issues this unblocks
 

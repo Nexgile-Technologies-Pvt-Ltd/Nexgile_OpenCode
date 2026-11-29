@@ -354,12 +354,17 @@ repository, so this repository's own test run does not pick them up):
 - `acme-dev/specs-demo`: the feature spec `demo` in `.nexgile/specs/demo/`
   (`requirements.md`, `design.md`, `tasks.md`).
 
+Installation `1003` on the organisation `acme-sandbox` reaches one empty repository,
+`acme-sandbox/sandbox`; no seed attaches it, so it is the one to install by hand (below).
+
 The eight development people (`infra/dev/seed/users.json`) are GitHub users too (`acme-owner`,
-`acme-admin`, ..., `globex-viewer`); the user authorization gives each of them installation 1001.
+`acme-admin`, ..., `globex-viewer`); the user authorization gives each of them installations 1001
+and 1003.
 
 | Endpoint | Behaviour |
 |---|---|
-| `POST /app/installations/:id/access_tokens` | Needs `Authorization: Bearer <App JWT>` (RS256, `iss` the App id or its client id, `exp` at most 10 minutes ahead, 60 s of clock drift allowed) signed with the App's key. Returns `ghs_fake_<random>` for 60 minutes, narrowed by `repositories` or `repository_ids` (422 for one the installation cannot reach). |
+| `POST /app/installations/:id/access_tokens` | Needs `Authorization: Bearer <App JWT>` (RS256, `iss` the App id or its client id, `exp` at most 10 minutes ahead, 60 s of clock drift allowed) signed with the App's key. Returns `ghs_fake_<random>` (or, with the fixtures' `statelessTokens`, GitHub's stateless shape `ghs_<app id>_<JWT-like text>`) for 60 minutes, narrowed by `repositories` or `repository_ids` (422 for one the installation cannot reach) and by `permissions` (422 for more than the installation has; metadata read is added, as GitHub does). |
+| `GET /apps/:slug/installations/new` | The App's install page (PLT-05): no page, it sends the person straight back to the callback URL (`NEXGILE_DEV_GITHUB_SETUP_URL`, default `http://localhost:5180/api/v1/git/github/callback`) as GitHub does after an install with the user authorization on: a new authorization `code`, `installation_id`, `setup_action=install` and the same `state`. `?installation=<id>` picks the installation (default `1001`), `?user=<login>` who installed it (default `acme-owner`). WEB-04 adds an HTML page for requests without `installation`. |
 | `GET /app`, `GET /app/installations`, `GET /app/installations/:id` | The App and its installations (App JWT). |
 | `GET /login/oauth/authorize`, `POST /login/oauth/access_token`, `GET /user/installations` | The user authorization PLT-05 uses during installation: the authorize page sends the person back to `NEXGILE_DEV_GITHUB_SETUP_URL` with a code (`?login=<user>` picks who, default `acme-owner`); the code gives a `ghu_fake_` token. |
 | `GET /user`, `GET /users/:login` | The token's identity (`nexgile-dev[bot]` for an installation token), a fixture user, the bot or an organisation. |
@@ -376,7 +381,11 @@ expired or unknown token answers 401 "Bad credentials".
 
 **A token for a manual check.** `bun infra/dev/fake-github/token.ts` prints an installation token
 of the running fake (it signs an App JWT with the key in `infra/.data/` and asks for one, as
-platform-api does). Then:
+platform-api does). To get one the way platform-api hands them out (narrowed to one repository of
+an attached installation and to a permission set, audited with purpose `dev_script`), use PLT-05's
+script: `cd apps/platform-api && bun --env-file=../../infra/.env.local scripts/github-token.ts
+--org acme-dev --repo acme-dev/hello-world [--set runner]` (development only; only the token goes
+to stdout). Then:
 
 ```bash
 TOKEN=$(bun infra/dev/fake-github/token.ts)
@@ -410,12 +419,22 @@ import { startFakeGitHub } from '../../infra/dev/fake-github/server.ts'
 const github = await startFakeGitHub({ port: 0, fixtures, webhookTarget, tlsPort: 0 })
 // github.apiUrl, webUrl, appId, appSlug, clientId, clientSecret, privateKeyPem, webhookSecret,
 // ghHost and caFile (with tlsPort), requests (method, path, status, how it authenticated,
-// GraphQL errors), deliveries, state (pull requests, check runs, statuses), sendWebhook(), stop()
+// GraphQL errors), deliveries, state (pull requests, check runs, statuses, installation and user
+// tokens), sendWebhook(), fault(), stop()
 await github.stop() // frees the ports and deletes its temporary data folder
 ```
 
+PLT-05 added, for tests: `callbackUrl` (where the install page sends the person), `lazyRepos`
+(each fixture repository's bare repository is built on its first use, API or Git, instead of at
+start: tests with hundreds of repositories), the fixtures' `statelessTokens`, and
+`fault({ method?, path, status, headers?, body?, times? })`, which answers matching requests with
+that status (a token endpoint answering 500, GitHub's rate limit with `x-ratelimit-remaining: 0`)
+and returns a function that removes it. `apps/platform-api/test/helpers/github-world.ts` wraps the
+fake with a database, a worker and an organisation of every role.
+
 **Later issues add their routes here**, in their own pull requests, and a line to this list:
-PLT-05 (install page, installation `1003`, stateless tokens), WEB-04 (HTML install page,
+PLT-05 (install page, installation `1003`, stateless tokens, narrowed permissions, faults: done,
+above), WEB-04 (HTML install page,
 `/_dev/faults`), SPC-12 (`/_dev/pulls/...`, issue comments), SPC-13 (Git Data routes; the merge
 route then moves the base branch, which it does not do yet), SAG-06 (`refs/pull/<n>/head`,
 `GET .../pulls/:number`), OPS-07 and OPS-12 (`DELETE /app/installations/:id`, the isolation
@@ -430,11 +449,13 @@ account: no shared secret, nobody to ask.
    forwards your App's webhooks to your machine.
 2. On GitHub: **Settings → Developer settings → GitHub Apps → New GitHub App**, and fill it in
    from `infra/dev/github-app-manifest.json`: a name of your own (`nexgile-dev-<your login>`),
-   homepage `http://localhost:5180`, callback URL and setup URL
-   `http://localhost:5180/api/v1/git/github/callback` (with "Redirect on update"), webhook URL your
-   smee channel, a webhook secret you choose (`openssl rand -hex 32`), the repository permissions
-   and the events of the manifest, and "Only on this account". (`installation` and
-   `installation_repositories` are not in the list: every App receives them.)
+   homepage `http://localhost:5180`, callback URL
+   `http://localhost:5180/api/v1/git/github/callback` with "Request user authorization (OAuth)
+   during installation" selected (GitHub then sends the person to the callback URL after the
+   install, and no setup URL can be entered), webhook URL your smee channel, a webhook secret you
+   choose (`openssl rand -hex 32`), the repository permissions and the events of the manifest, and
+   "Only on this account". (`installation` and `installation_repositories` are not in the list:
+   every App receives them.) docs/cloud/github-app.md has the full registration.
 3. On the App's page: note the App ID, the slug (in its address) and the client ID; generate a
    client secret; generate a private key and save the `.pem` file outside the repository
    (`infra/.data/` is deleted by `cloud:reset`).
@@ -466,6 +487,8 @@ again next time. The ready table ends with one result per seed.
 | `github-fixtures` | the fake GitHub's fixture repositories `acme-dev/hello-world` and `acme-dev/specs-demo` in `infra/.data/git/`, checked through the fake (App JWT, installation token, `GET /installation/repositories`, the default branch over REST and `git ls-remote`); skipped with `--github=app` | OPS-01 |
 | `runner-fake-llm` | the `stack-dev` workspace and the fake model connection of the host runner | OPS-01 |
 | `object-storage-buckets` | PLT-17's buckets `nexgile-dev-objects` (versioning on) and `nexgile-dev-exports` (versioning off), public access blocked, CORS and lifecycle rules (below) | OPS-01 |
+| `orgs-and-members` | the organisation Acme Dev and its five people (below) | PLT-04 |
+| `github-installation` | the fake's installation 1001 (`acme-dev`) attached to Acme Dev with its two repositories, and a sync job queued; after `orgs-and-members` and `github-fixtures`; skipped with `--github=app` | PLT-05 |
 
 **`github-fixtures`.** Each fixture repository is one commit built from its folder in
 `infra/dev/fixtures/` with a fixed author and date, so its commit id is the same on every machine.
@@ -473,6 +496,20 @@ A missing repository is built; one whose default branch no longer contains the f
 (its folder changed since) is built again, and branches pushed to it are gone; one that contains
 it keeps what you pushed and merged. The log names each repository, its default branch's commit
 and its clone URL.
+
+**`github-installation`** reads installation 1001 and its repositories from the running fake (App
+JWT, an installation token, `GET /installation/repositories`) and writes them as the install flow
+would: the `git_installations` row of Acme Dev (or its details refreshed), the `repositories`
+rows (a repository the installation no longer reaches is marked removed), and a
+`github.repositories.sync` job so the worker syncs it again its own way. An installation attached
+to another organisation is left alone (the log says so). It writes no token anywhere.
+
+**Trying the install flow by hand.** Signed in as `admin@acme.test` (or the owner), start an install
+for Acme Dev (`POST /api/v1/orgs/<id>/git/github/install`, or the Git settings page once WEB-04
+lands) and open the `url` it answers with `&installation=1003` added: the fake's install page sends
+the browser straight back to the callback, which attaches `acme-sandbox` and its repository and
+lands on `/o/acme-dev/settings/git?installed=1`. [github-app.md](github-app.md) has the whole flow
+and its refusals.
 
 **`object-storage-buckets`** sets PLT-17 step 10's bucket settings that a local server can hold.
 Running it again keeps the buckets and their objects.

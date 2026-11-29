@@ -25,6 +25,8 @@ export const IDENTITY_CLEANUP_EVERY_SECONDS = 86_400
 export interface PlatformJobOptions {
   /** PLATFORM_AUDIT_RETENTION_DAYS (default 400). */
   auditRetentionDays?: number
+  /** PLATFORM_ACTIVITY_RETENTION_DAYS (default 90). */
+  activityRetentionDays?: number
   /** Where the jobs' metrics are counted (the service's registry). */
   metrics?: MetricsRegistry
 }
@@ -77,5 +79,5 @@ export function registerPlatformJobs(registry: JobRegistry = defaultJobRegistry,
     })
   }
   registerOrgJobs(registry)
-  registerAuditJobs(registry, { auditRetentionDays: options.auditRetentionDays ?? 400, metrics: options.metrics })
+  registerAuditJobs(registry, { auditRetentionDays: options.auditRetentionDays ?? 400, activityRetentionDays: options.activityRetentionDays ?? 90, metrics: options.metrics })
 }

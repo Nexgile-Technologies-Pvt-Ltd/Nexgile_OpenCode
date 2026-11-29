@@ -1,8 +1,8 @@
 /**
  * RUN-01 step 12: the fake platform itself, so every runner issue can trust it. Its JWKS, the tokens
  * it mints (checked against PLT-09's and PLT-15's claim schemas), its routes and what it records.
- * RUN-01 adds no `/internal/v1/runner/*` default answers; each later issue adds its routes' defaults
- * here, parsed with the schemas of `@nexgile/platform-client/internal`.
+ * Each issue adds its routes' default answers here, parsed with the schemas of
+ * `@nexgile/platform-client/internal` (RUN-04: register, refresh, protector-key, secrets, heartbeat).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { mkdtempSync, readFileSync, statSync } from 'node:fs'
@@ -14,7 +14,8 @@ import { readRunnerConfig } from '../config.ts'
 import { JwksCache } from '../jwks.ts'
 import { setLogWriters } from '../log.ts'
 import { PlatformCallClaims, PLATFORM_CALL_TOKEN_TYP, RUNNER_ACCESS_TOKEN_TYP, RunnerTokenClaims } from '../token-claims.ts'
-import { clientTokenClaims, generateSigningKey, signToken, JWKS_PATH, startFakePlatform, type FakePlatform } from './helpers/fake-platform.ts'
+import { ProtectorKeyResponse, RunnerHeartbeat, RunnerHeartbeatResponse, RunnerRefreshRequest, RunnerRefreshResponse, RunnerRegisterRequest, RunnerRegisterResponse, WorkspaceSecretsResponse } from '@nexgile/platform-client/internal'
+import { clientTokenClaims, generateSigningKey, signToken, JWKS_PATH, startFakePlatform, TEST_DATA_KEY, type FakePlatform } from './helpers/fake-platform.ts'
 
 let platform: FakePlatform
 beforeAll(async () => { platform = await startFakePlatform() })
@@ -95,7 +96,8 @@ describe('fake platform', () => {
   })
 
   it('answers 404 not_faked for runner routes it has no answer for, and 404 not_found elsewhere', async () => {
-    const runner = await fetch(`${platform.url}/internal/v1/runner/register`, { method: 'POST', body: '{}' })
+    // RUN-03's route has no default answer yet
+    const runner = await fetch(`${platform.url}/internal/v1/runner/git-credentials`, { method: 'POST', body: '{}' })
     expect(runner.status).toBe(404)
     expect(await runner.json()).toEqual({ error: 'not_faked' })
     const other = await fetch(`${platform.url}/api/v1/me`)
@@ -111,7 +113,10 @@ describe('fake platform', () => {
     expect(platform.requests).toEqual([{ method: 'POST', path: '/internal/v1/runner/heartbeat', body: { n: 1 } }])
     expect(JSON.stringify(platform.requests)).not.toContain('nrs_')
     platform.unroute('POST', '/internal/v1/runner/heartbeat')
-    expect((await fetch(`${platform.url}/internal/v1/runner/heartbeat`, { method: 'POST' })).status).toBe(404)
+    // The default answer is back: it wants a session token from register
+    const back = await fetch(`${platform.url}/internal/v1/runner/heartbeat`, { method: 'POST' })
+    expect(back.status).toBe(401)
+    expect(await back.json()).toEqual({ error: 'token_invalid' })
   })
 
   it('writes the credential file with mode 0600 and an nrb_ token', () => {
@@ -132,6 +137,95 @@ describe('fake platform', () => {
     } finally {
       await a.stop()
       await b.stop()
+    }
+  })
+})
+
+describe("fake platform: RUN-04's default answers, in PLT-15's shapes", () => {
+  const call = (p: FakePlatform, method: 'GET' | 'POST', route: string, token: string, body?: unknown) =>
+    fetch(`${p.url}/internal/v1/runner/${route}`, {
+      method,
+      headers: { authorization: `Bearer ${token}`, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    })
+  const heartbeat = {
+    state: 'ready', busy: false, busyReasons: [], idleSince: null, activeClients: 0, busySessions: 0, lastActivityAt: null,
+    uptimeSeconds: 1, nextWakeAt: null, watchedPullRequests: [], githubTriggers: [], diskFull: false, credentialKeyId: null, version: '0.0.0',
+  }
+
+  it('register takes the bootstrap token once and answers RunnerRegisterResponse; the other routes need its session token', async () => {
+    const p = await startFakePlatform({ heartbeatSeconds: 5 })
+    try {
+      const body = RunnerRegisterRequest.parse({ runnerVersion: '1.2.3', protocolVersion: 1 })
+      expect((await call(p, 'POST', 'register', 'nrb_wrong', body)).status).toBe(401)
+      const res = await call(p, 'POST', 'register', p.bootstrapToken, body)
+      expect(res.status).toBe(200)
+      const reg = RunnerRegisterResponse.parse(await res.json())
+      expect(reg).toMatchObject({ runnerInstanceId: p.runnerId, workspace: { id: p.workspaceId, orgId: p.orgId, repositories: [] }, platform: { issuer: p.issuer, jwksUrl: p.jwksUrl, audience: `nexgile-runner:${p.workspaceId}` }, settings: { heartbeatSeconds: 5 } })
+      expect(Date.parse(reg.expiresAt) - Date.now()).toBeGreaterThan(23 * 3600_000)
+      // RUN-01 AC11b: the bootstrap token is single use
+      const again = await call(p, 'POST', 'register', p.bootstrapToken, body)
+      expect(again.status).toBe(401)
+      expect(await again.json()).toEqual({ error: 'token_used' })
+
+      for (const [method, route] of [['GET', 'protector-key'], ['GET', 'secrets'], ['POST', 'refresh'], ['POST', 'heartbeat']] as const) {
+        expect((await call(p, method, route, p.bootstrapToken, method === 'POST' ? {} : undefined)).status).toBe(401)
+      }
+      const keys = ProtectorKeyResponse.parse(await (await call(p, 'GET', 'protector-key', reg.sessionToken)).json())
+      expect(keys).toEqual({ keyId: TEST_DATA_KEY.keyId, key: TEST_DATA_KEY.key, previous: [] })
+      expect(Buffer.from(keys.key, 'base64')).toHaveLength(32)
+      expect(WorkspaceSecretsResponse.parse(await (await call(p, 'GET', 'secrets', reg.sessionToken)).json())).toEqual({ env: {}, version: '1' })
+      const refreshed = RunnerRefreshResponse.parse(await (await call(p, 'POST', 'refresh', reg.sessionToken, RunnerRefreshRequest.parse({}))).json())
+      expect(refreshed.sessionToken).not.toBe(reg.sessionToken)
+      const answer = RunnerHeartbeatResponse.parse(await (await call(p, 'POST', 'heartbeat', refreshed.sessionToken, RunnerHeartbeat.parse(heartbeat))).json())
+      expect(answer).toEqual({ desiredState: 'running', secretsVersion: '1', repositoriesVersion: '1', protectorKeyId: TEST_DATA_KEY.keyId })
+      expect(p.heartbeats()).toEqual([heartbeat as never])
+      // The recorded requests never hold a token or a key
+      const recorded = JSON.stringify(p.requests)
+      for (const secret of [p.bootstrapToken, reg.sessionToken, refreshed.sessionToken, TEST_DATA_KEY.key]) expect(recorded).not.toContain(secret)
+    } finally {
+      await p.stop()
+    }
+  })
+
+  it('rotates the data key (the old one first in previous), sets the secrets and keeps the heartbeat answer in step', async () => {
+    const p = await startFakePlatform()
+    try {
+      const reg = RunnerRegisterResponse.parse(await (await call(p, 'POST', 'register', p.bootstrapToken, { runnerVersion: '1', protocolVersion: 1 })).json())
+      const v2 = p.rotateDataKey()
+      const v3 = p.rotateDataKey()
+      expect(v2.keyId).toMatch(/^wk_v2_[0-9a-f]{8}$/)
+      expect(v3.keyId).toMatch(/^wk_v3_[0-9a-f]{8}$/)
+      const keys = ProtectorKeyResponse.parse(await (await call(p, 'GET', 'protector-key', reg.sessionToken)).json())
+      expect(keys.keyId).toBe(v3.keyId)
+      expect(keys.previous.map(k => k.keyId)).toEqual([v2.keyId, TEST_DATA_KEY.keyId])
+      p.setSecrets({ DEPLOY_TOKEN: 'x' }, '2')
+      expect(WorkspaceSecretsResponse.parse(await (await call(p, 'GET', 'secrets', reg.sessionToken)).json())).toEqual({ env: { DEPLOY_TOKEN: 'x' }, version: '2' })
+      const answer = RunnerHeartbeatResponse.parse(await (await call(p, 'POST', 'heartbeat', reg.sessionToken, heartbeat)).json())
+      expect(answer).toMatchObject({ secretsVersion: '2', protectorKeyId: v3.keyId })
+      // route() replaces a default (a key service that is down), unroute() brings it back
+      p.route('GET', '/internal/v1/runner/protector-key', () => new Response('down', { status: 500 }))
+      expect((await call(p, 'GET', 'protector-key', reg.sessionToken)).status).toBe(500)
+      p.unroute('GET', '/internal/v1/runner/protector-key')
+      expect((await call(p, 'GET', 'protector-key', reg.sessionToken)).status).toBe(200)
+    } finally {
+      await p.stop()
+    }
+  })
+
+  it('reissues a bootstrap token after each register when asked (dev-platform.ts)', async () => {
+    const issued: string[] = []
+    const p = await startFakePlatform({ onBootstrapReissued: t => issued.push(t) })
+    try {
+      const first = p.bootstrapToken
+      expect((await call(p, 'POST', 'register', first, { runnerVersion: '1', protocolVersion: 1 })).status).toBe(200)
+      expect(issued).toHaveLength(1)
+      expect(issued[0]).toMatch(/^nrb_[A-Za-z0-9_-]{43}$/)
+      expect(p.bootstrapToken).toBe(issued[0]!)
+      expect((await call(p, 'POST', 'register', first, { runnerVersion: '1', protocolVersion: 1 })).status).toBe(401)
+      expect((await call(p, 'POST', 'register', issued[0]!, { runnerVersion: '1', protocolVersion: 1 })).status).toBe(200)
+    } finally {
+      await p.stop()
     }
   })
 })

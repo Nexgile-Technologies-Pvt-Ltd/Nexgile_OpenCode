@@ -136,6 +136,7 @@ describe('readGlobalTables', () => {
       'user_identities',
       'user_sessions',
       'users',
+      'webhook_deliveries',
     ])
   })
 

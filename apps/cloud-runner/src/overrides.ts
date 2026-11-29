@@ -31,6 +31,7 @@ import type { ChannelOverride } from './channel-guard.ts'
 import { isInside } from './config.ts'
 import { DISK_FULL_CHANNELS, diskFullOverride } from './disk-watch.ts'
 import { logEvent } from './log.ts'
+import { sessionReaperOverride } from './session-reaper.ts'
 
 /** WEB-02's upload folder, inside the engine workspace's root. */
 export const UPLOADS_FOLDER = join('.nexgile', 'uploads')
@@ -282,5 +283,12 @@ export function runnerOverrides(deps: HandlerDeps): Record<string, ChannelOverri
   for (const [channel, pathsOf] of Object.entries(CONFINED_PATH_CHANNELS)) out[channel] = confinedPathOverride(channel, deps, pathsOf)
   // RUN-09: no new session while the workspace volume is full (DISK_FULL)
   for (const channel of DISK_FULL_CHANNELS) out[channel] = diskFullOverride()
+  // RUN-09: a stopped or deleted session's commands leave nothing running (session-reaper.ts)
+  const reaper = sessionReaperOverride({
+    workspaceRoot: engineWorkspaceRoot,
+    log: (sessionId, result) => logEvent('runner.session_reaped', { sessionId, ...result }, result.left ? 'warn' : 'info'),
+  })
+  out[RPC_CHANNELS.sessions.CANCEL] = reaper
+  out[RPC_CHANNELS.sessions.DELETE] = reaper
   return out
 }
