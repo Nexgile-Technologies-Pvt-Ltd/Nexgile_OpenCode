@@ -204,6 +204,12 @@ export interface HttpMetrics {
   idempotencyReplays: Counter
   /** 409 answers to an Idempotency-Key, by route id and reason (`idempotency_key_reused`, `idempotency_in_progress`). */
   idempotencyConflicts: Counter
+  /** Sign-ins by outcome: `succeeded` or the `/sign-in?error=` code (PLT-03). */
+  authSignIns: Counter
+  /** Active sessions, sampled every minute by the api role (PLT-03). */
+  authSessionsActive: Gauge
+  /** Time the sign-in callback spends itself, without the provider's answers (PLT-03). */
+  authCallbackDuration: Histogram
   residentMemory: Gauge
 }
 
@@ -221,6 +227,14 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     rateLimitRefusals: registry.counter('rate_limit_refusals_total', 'Requests refused with 429 by a rate limit, by route id.', ['route']),
     idempotencyReplays: registry.counter('idempotency_replays_total', 'Stored answers replayed for a repeated Idempotency-Key, by route id.', ['route']),
     idempotencyConflicts: registry.counter('idempotency_conflicts_total', 'Requests refused with 409 for an Idempotency-Key, by route id and reason.', ['route', 'reason']),
+    authSignIns: registry.counter('auth_sign_in_total', 'Sign-ins by outcome: succeeded, or the /sign-in?error= code.', ['outcome']),
+    authSessionsActive: registry.gauge('auth_sessions_active', 'Active sessions (not revoked, not expired), sampled every minute.'),
+    authCallbackDuration: registry.histogram(
+      'auth_callback_duration_seconds',
+      "Time the sign-in callback spends itself, without the identity provider's answers.",
+      [],
+      HTTP_DURATION_BUCKETS,
+    ),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
   }
 }

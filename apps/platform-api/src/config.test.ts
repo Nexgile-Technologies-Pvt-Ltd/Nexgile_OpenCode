@@ -9,12 +9,14 @@ const DB = {
   DATABASE_URL: 'postgres://nexgile_app:app-secret-pw@db.internal:5432/nexgile?sslmode=verify-full',
   DATABASE_SYSTEM_URL: 'postgres://nexgile_system:system-secret-pw@db.internal:5432/nexgile?sslmode=verify-full',
 }
-const loadConfig = (env: Record<string, string> = {}) => load({ ...DB, ...env })
+/** What every environment needs besides the database: the web app's OIDC client (required in staging and production). */
+const BASE = { ...DB, PLATFORM_OIDC_CLIENT_ID: 'nexgile-web' }
+const loadConfig = (env: Record<string, string> = {}) => load({ ...BASE, ...env })
 
 const dir = mkdtempSync(join(tmpdir(), 'platform-api-config-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
-function problems(env: Record<string, string>, base: Record<string, string> = DB): string[] {
+function problems(env: Record<string, string>, base: Record<string, string> = BASE): string[] {
   try {
     load({ ...base, ...env })
   } catch (err) {
@@ -264,5 +266,73 @@ describe('database settings (PLT-02)', () => {
     expect(text).not.toContain('system-secret-pw')
     expect(text).not.toContain('postgres://')
     expect(redactedConfig(loadConfig())).toMatchObject({ database_system_url_set: true, database_pool_max: 20, rate_limit_store: 'memory' })
+  })
+})
+
+describe('identity settings (PLT-03)', () => {
+  const staging = { NEXGILE_ENV: 'staging', PLATFORM_METRICS_TOKEN: 's'.repeat(16) }
+
+  test('defaults: the Nexgile account server, no client in development, 7 idle and 30 absolute days, every domain', () => {
+    const c = load({ ...DB })
+    expect(c.identity).toEqual({
+      issuer: 'https://accounts.nexgile.com',
+      clientId: null,
+      clientSecret: null,
+      sessionIdleDays: 7,
+      sessionMaxDays: 30,
+      allowedEmailDomains: [],
+    })
+  })
+
+  test('development and test accept the development identity on this machine over http; a trailing slash is dropped', () => {
+    expect(loadConfig({ PLATFORM_OIDC_ISSUER: 'http://127.0.0.1:9400/' }).identity.issuer).toBe('http://127.0.0.1:9400')
+    expect(loadConfig({ NEXGILE_ENV: 'test', DATABASE_URL: TEST_DUMMY_DATABASE_URL, PLATFORM_OIDC_ISSUER: 'http://localhost:9400' }).identity.issuer).toBe('http://localhost:9400')
+    expect(loadConfig({ PLATFORM_OIDC_ISSUER: 'https://id.example.com/realms/nexgile/' }).identity.issuer).toBe('https://id.example.com/realms/nexgile')
+  })
+
+  test('staging and production refuse a plain-HTTP or loopback issuer, naming PLATFORM_OIDC_ISSUER', () => {
+    for (const issuer of ['http://127.0.0.1:9400', 'https://127.0.0.1:9400', 'https://localhost', 'https://dev.localhost', 'https://[::1]:9400', 'https://0.0.0.0', 'http://accounts.example.com', 'https://127.1.2.3']) {
+      const p = problems({ ...staging, PLATFORM_OIDC_ISSUER: issuer })
+      expect(p.join('\n')).toContain('PLATFORM_OIDC_ISSUER: must be an https URL that is not on this machine in staging')
+    }
+    expect(problems({ NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32), PLATFORM_OIDC_ISSUER: 'http://127.0.0.1:9400' }).join('\n')).toContain(
+      'PLATFORM_OIDC_ISSUER: must be an https URL that is not on this machine in production',
+    )
+    expect(loadConfig({ ...staging, PLATFORM_OIDC_ISSUER: 'https://accounts.example.com' }).identity.issuer).toBe('https://accounts.example.com')
+  })
+
+  test('staging and production need PLATFORM_OIDC_CLIENT_ID', () => {
+    expect(problems(staging, DB).join('\n')).toContain('PLATFORM_OIDC_CLIENT_ID: required in staging')
+    expect(loadConfig(staging).identity.clientId).toBe('nexgile-web')
+  })
+
+  test('a bad issuer, client id or day count names the variable', () => {
+    expect(problems({ PLATFORM_OIDC_ISSUER: 'not a url' })).toContain('PLATFORM_OIDC_ISSUER: not a valid URL')
+    expect(problems({ PLATFORM_OIDC_ISSUER: 'ftp://accounts.example.com' })).toContain('PLATFORM_OIDC_ISSUER: must be an https URL')
+    expect(problems({ PLATFORM_OIDC_ISSUER: 'https://u:p@accounts.example.com' })).toContain('PLATFORM_OIDC_ISSUER: must not contain a user name, query or fragment')
+    expect(problems({ PLATFORM_OIDC_ISSUER: 'https://accounts.example.com/?x=1' })).toContain('PLATFORM_OIDC_ISSUER: must not contain a user name, query or fragment')
+    expect(problems({ PLATFORM_OIDC_CLIENT_ID: 'has space' }).join('\n')).toContain('PLATFORM_OIDC_CLIENT_ID')
+    expect(problems({ PLATFORM_OIDC_CLIENT_ID: 'x'.repeat(256) }).join('\n')).toContain('PLATFORM_OIDC_CLIENT_ID')
+    expect(problems({ PLATFORM_SESSION_IDLE_DAYS: '0' }).join('\n')).toContain('PLATFORM_SESSION_IDLE_DAYS')
+    expect(problems({ PLATFORM_SESSION_MAX_DAYS: '366' }).join('\n')).toContain('PLATFORM_SESSION_MAX_DAYS')
+    expect(problems({ PLATFORM_SESSION_IDLE_DAYS: '10', PLATFORM_SESSION_MAX_DAYS: '9' })).toContain('PLATFORM_SESSION_IDLE_DAYS: must not be more than PLATFORM_SESSION_MAX_DAYS')
+    expect(loadConfig({ PLATFORM_SESSION_IDLE_DAYS: '1', PLATFORM_SESSION_MAX_DAYS: '1' }).identity).toMatchObject({ sessionIdleDays: 1, sessionMaxDays: 1 })
+  })
+
+  test('the email domain allow list is trimmed, lower-cased and de-duplicated; a bad entry is named', () => {
+    expect(loadConfig({ PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS: ' Acme.test, @globex.test,,acme.test ' }).identity.allowedEmailDomains).toEqual(['acme.test', 'globex.test'])
+    expect(problems({ PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS: 'acme.test,not a domain' })).toContain('PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS: "not a domain" is not a domain like example.com')
+    expect(problems({ PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS: 'localhost' }).join('\n')).toContain('PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS')
+  })
+
+  test('the client secret can come from a file and never appears in redactedConfig', () => {
+    const path = join(dir, 'oidc-secret')
+    writeFileSync(path, 'oidc-client-secret-value\n')
+    const c = loadConfig({ PLATFORM_OIDC_CLIENT_SECRET_FILE: path })
+    expect(c.identity.clientSecret).toBe('oidc-client-secret-value')
+    const redacted = redactedConfig(c)
+    expect(JSON.stringify(redacted)).not.toContain('oidc-client-secret-value')
+    expect(redacted).toMatchObject({ oidc_issuer: 'https://accounts.nexgile.com', oidc_client_id: 'nexgile-web', oidc_client_secret_set: true, session_idle_days: 7, session_max_days: 30 })
+    expect(redactedConfig(loadConfig()).oidc_client_secret_set).toBe(false)
   })
 })

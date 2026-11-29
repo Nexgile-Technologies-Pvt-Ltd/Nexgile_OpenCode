@@ -10,6 +10,7 @@ import { ReadinessRegistry } from '../modules/health/readiness.ts'
 import type { Logger } from '../observability/logger.ts'
 import { createHttpMetrics, type HttpMetrics } from '../observability/metrics.ts'
 import { createTracer, type Tracer } from '../observability/tracing.ts'
+import { identityProviderFor, type IdentityProvider } from '../modules/identity/provider.ts'
 import { anonymousAuthenticator, type Authenticator } from './middleware/authenticate.ts'
 import { refuseAllCsrfVerifier, type CsrfVerifier } from './middleware/csrf.ts'
 import { MemoryIdempotencyStore, type IdempotencyStore } from './middleware/idempotency.ts'
@@ -30,6 +31,10 @@ export interface AppDeps {
   lifecycle: Lifecycle
   /** The database (PLT-02). Tests without PostgreSQL pass the fake of test/helpers/fake-db.ts. */
   db: Db
+  /** The clock of sessions, sign-in attempts and recent sign-in checks (a fake one in tests). Epoch milliseconds. */
+  now: () => number
+  /** Who people are (PLT-03); null when PLATFORM_OIDC_CLIENT_ID is not set (development and test only). */
+  identityProvider: IdentityProvider | null
 }
 
 export function createDeps(config: PlatformConfig, logger: Logger, overrides: Partial<AppDeps> = {}): AppDeps {
@@ -53,5 +58,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     readiness: overrides.readiness ?? new ReadinessRegistry(),
     lifecycle: overrides.lifecycle ?? new Lifecycle(),
     db: overrides.db ?? notConnectedDb(),
+    now: overrides.now ?? Date.now,
+    identityProvider: overrides.identityProvider !== undefined ? overrides.identityProvider : identityProviderFor(config.identity, { now: overrides.now ?? Date.now }),
   }
 }

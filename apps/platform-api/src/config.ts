@@ -7,11 +7,15 @@
  * - `staging` and `production` refuse settings that are only safe on a developer machine.
  *
  * Later issues add their own sections here and document them in docs/cloud/platform-api.md:
- * `PLATFORM_OIDC_*` (PLT-03), `GITHUB_*` (PLT-05), `RUNNER_*` (PLT-07), `OBJECT_STORAGE_*` (PLT-17).
- * The database section (`DATABASE_*`, `PLATFORM_RATE_LIMIT_STORE`, `PLATFORM_JOBS_*`) is PLT-02's.
+ * `GITHUB_*` (PLT-05), `RUNNER_*` (PLT-07), `OBJECT_STORAGE_*` (PLT-17).
+ * The database section (`DATABASE_*`, `PLATFORM_RATE_LIMIT_STORE`, `PLATFORM_JOBS_*`) is PLT-02's; the sign-in
+ * section (`PLATFORM_OIDC_*`, `PLATFORM_SESSION_*`, `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS`) is PLT-03's.
  */
 import { readFileSync } from 'node:fs'
 import { z } from 'zod'
+
+/** The Nexgile account server (docs/nexgile-account.md); the cloud product has its own client there. */
+export const DEFAULT_OIDC_ISSUER = 'https://accounts.nexgile.com'
 
 export const NEXGILE_ENVS = ['development', 'test', 'staging', 'production'] as const
 export type NexgileEnv = (typeof NEXGILE_ENVS)[number]
@@ -39,6 +43,20 @@ export interface JobsConfig {
   pollMs: number
   concurrency: number
   lockSeconds: number
+}
+
+/** Sign-in (PLT-03): the OpenID Connect provider and the session limits. */
+export interface IdentityConfig {
+  /** PLATFORM_OIDC_ISSUER, without a trailing slash. */
+  issuer: string
+  /** PLATFORM_OIDC_CLIENT_ID; null in development and test when unset (sign-in then ends at provider_unavailable). */
+  clientId: string | null
+  /** PLATFORM_OIDC_CLIENT_SECRET (a secret: never logged); null for a public client. */
+  clientSecret: string | null
+  sessionIdleDays: number
+  sessionMaxDays: number
+  /** PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS, lower case; empty allows every domain. */
+  allowedEmailDomains: readonly string[]
 }
 
 export interface PlatformConfig {
@@ -71,10 +89,11 @@ export interface PlatformConfig {
   /** PLATFORM_RATE_LIMIT_STORE: `memory` (one instance) or `postgres` (shared; required in staging and production). */
   rateLimitStore: RateLimitStoreKind
   jobs: JobsConfig
+  identity: IdentityConfig
 }
 
 /** Secrets that may be given as `<NAME>_FILE`. */
-export const SECRET_VARIABLES = ['PLATFORM_METRICS_TOKEN', 'PLATFORM_OPERATOR_TOKEN', 'DATABASE_URL', 'DATABASE_SYSTEM_URL'] as const
+export const SECRET_VARIABLES = ['PLATFORM_METRICS_TOKEN', 'PLATFORM_OPERATOR_TOKEN', 'DATABASE_URL', 'DATABASE_SYSTEM_URL', 'PLATFORM_OIDC_CLIENT_SECRET'] as const
 
 /** Every `PLATFORM_*` variable this service reads. Anything else starting with `PLATFORM_` stops startup. */
 export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
@@ -98,6 +117,12 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_JOBS_POLL_MS',
   'PLATFORM_JOBS_CONCURRENCY',
   'PLATFORM_JOBS_LOCK_SECONDS',
+  'PLATFORM_OIDC_ISSUER',
+  'PLATFORM_OIDC_CLIENT_ID',
+  'PLATFORM_OIDC_CLIENT_SECRET',
+  'PLATFORM_SESSION_IDLE_DAYS',
+  'PLATFORM_SESSION_MAX_DAYS',
+  'PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS',
   ...SECRET_VARIABLES.filter((name) => name.startsWith('PLATFORM_')).map((name) => `${name}_FILE`),
 ]
 
@@ -158,7 +183,64 @@ const EnvSchema = z.object({
   PLATFORM_JOBS_POLL_MS: int(10, 600_000).default(1000),
   PLATFORM_JOBS_CONCURRENCY: int(1, 256).default(8),
   PLATFORM_JOBS_LOCK_SECONDS: int(1, 86_400).default(300),
+  PLATFORM_OIDC_ISSUER: z.string().max(2048).default(DEFAULT_OIDC_ISSUER),
+  PLATFORM_OIDC_CLIENT_ID: z
+    .string()
+    .max(255)
+    .regex(/^[\x21-\x7e]+$/, 'must be visible ASCII characters without spaces')
+    .optional(),
+  PLATFORM_OIDC_CLIENT_SECRET: z.string().max(4096).optional(),
+  PLATFORM_SESSION_IDLE_DAYS: int(1, 365).default(7),
+  PLATFORM_SESSION_MAX_DAYS: int(1, 365).default(30),
+  PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS: z.string().max(8192).optional(),
 })
+
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1', '0.0.0.0', '[::]'])
+
+/** True for `localhost`, `*.localhost`, 127.0.0.0/8, ::1, 0.0.0.0 and :: (and IPv4-mapped forms of 127.x). */
+export function isLoopbackHost(hostname: string): boolean {
+  const h = hostname.toLowerCase()
+  return LOOPBACK_HOSTS.has(h) || h.endsWith('.localhost') || /^127(\.\d{1,3}){3}$/.test(h) || /^\[::ffff:(7f[0-9a-f]{2}:|127\.)/.test(h)
+}
+
+const EMAIL_DOMAIN = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/
+
+/** The sign-in section: issuer rules per environment, session limits and the email domain allow list. */
+function parseIdentity(e: z.infer<typeof EnvSchema>, problems: string[]): IdentityConfig {
+  const strict = e.NEXGILE_ENV === 'staging' || e.NEXGILE_ENV === 'production'
+  let issuer = e.PLATFORM_OIDC_ISSUER.replace(/\/+$/, '')
+  try {
+    const url = new URL(e.PLATFORM_OIDC_ISSUER)
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') problems.push('PLATFORM_OIDC_ISSUER: must be an https URL')
+    else if (url.username || url.password || url.search || url.hash) problems.push('PLATFORM_OIDC_ISSUER: must not contain a user name, query or fragment')
+    else if (strict && (url.protocol !== 'https:' || isLoopbackHost(url.hostname))) {
+      problems.push(`PLATFORM_OIDC_ISSUER: must be an https URL that is not on this machine in ${e.NEXGILE_ENV} (the development sign-in never runs there)`)
+    }
+    issuer = url.href.replace(/\/+$/, '')
+  } catch {
+    problems.push('PLATFORM_OIDC_ISSUER: not a valid URL')
+  }
+  const clientId = e.PLATFORM_OIDC_CLIENT_ID ?? null
+  if (strict && !clientId) problems.push(`PLATFORM_OIDC_CLIENT_ID: required in ${e.NEXGILE_ENV} (the web app's client at the account server)`)
+  if (e.PLATFORM_SESSION_IDLE_DAYS > e.PLATFORM_SESSION_MAX_DAYS) {
+    problems.push('PLATFORM_SESSION_IDLE_DAYS: must not be more than PLATFORM_SESSION_MAX_DAYS')
+  }
+  const allowedEmailDomains: string[] = []
+  for (const raw of (e.PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS ?? '').split(',')) {
+    const domain = raw.trim().toLowerCase().replace(/^@/, '')
+    if (domain === '') continue
+    if (!EMAIL_DOMAIN.test(domain)) problems.push(`PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS: "${domain.slice(0, 100)}" is not a domain like example.com`)
+    else if (!allowedEmailDomains.includes(domain)) allowedEmailDomains.push(domain)
+  }
+  return {
+    issuer,
+    clientId,
+    clientSecret: e.PLATFORM_OIDC_CLIENT_SECRET ?? null,
+    sessionIdleDays: e.PLATFORM_SESSION_IDLE_DAYS,
+    sessionMaxDays: e.PLATFORM_SESSION_MAX_DAYS,
+    allowedEmailDomains,
+  }
+}
 
 /** A postgres:// or postgresql:// URL with a host. */
 function isDatabaseUrl(value: string): boolean {
@@ -333,6 +415,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   problems.push(...checkDatabaseTls(e.NEXGILE_ENV, { DATABASE_URL: databaseUrl, DATABASE_SYSTEM_URL: systemUrl }))
   const rateLimitStore: RateLimitStoreKind = e.PLATFORM_RATE_LIMIT_STORE ?? (strict ? 'postgres' : 'memory')
   if (strict && rateLimitStore !== 'postgres') problems.push(`PLATFORM_RATE_LIMIT_STORE: must be postgres in ${e.NEXGILE_ENV} (instances share the limits)`)
+  const identity = parseIdentity(e, problems)
 
   if (problems.length > 0) throw new ConfigError(problems)
 
@@ -366,6 +449,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     },
     rateLimitStore,
     jobs: { pollMs: e.PLATFORM_JOBS_POLL_MS, concurrency: e.PLATFORM_JOBS_CONCURRENCY, lockSeconds: e.PLATFORM_JOBS_LOCK_SECONDS },
+    identity,
   }
 }
 
@@ -399,6 +483,12 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     jobs_poll_ms: config.jobs.pollMs,
     jobs_concurrency: config.jobs.concurrency,
     jobs_lock_seconds: config.jobs.lockSeconds,
+    oidc_issuer: config.identity.issuer,
+    oidc_client_id: config.identity.clientId,
+    oidc_client_secret_set: config.identity.clientSecret !== null,
+    session_idle_days: config.identity.sessionIdleDays,
+    session_max_days: config.identity.sessionMaxDays,
+    signin_allowed_email_domains: config.identity.allowedEmailDomains,
   }
 }
 

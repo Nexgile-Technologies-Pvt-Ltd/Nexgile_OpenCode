@@ -10,6 +10,7 @@ import { createInternalApp, createPublicApp, type PlatformApp } from '../../src/
 import { splitByListener } from '../../src/http/bind-routes.ts'
 import { createDeps, type AppDeps } from '../../src/http/deps.ts'
 import { MemoryRateLimitStore } from '../../src/http/middleware/rate-limit.ts'
+import { createSessionAuth } from '../../src/modules/identity/wiring.ts'
 import { createCapturingLogger } from '../../src/observability/logger.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../src/server.ts'
 import { fakeDb } from './fake-db.ts'
@@ -23,6 +24,8 @@ export interface TestAppOptions {
   /** Handlers added to the real ones (or to `handlers`), built on the app's own dependencies. */
   extraHandlers?(deps: AppDeps): Record<string, unknown>
   deps?: Partial<AppDeps>
+  /** Authenticate requests with the session cookie (PLT-03), over `deps.db` and `deps.now`, as main.ts does. */
+  sessions?: boolean
 }
 
 export interface TestRequestOptions extends RequestInit {
@@ -46,14 +49,19 @@ export interface TestApp {
 export function buildTestApp(options: TestAppOptions = {}): TestApp {
   const config = testConfig(options.config)
   const { logger, lines, entries } = createCapturingLogger({ env: config.env, version: config.version })
+  const db = options.deps?.db ?? fakeDb()
+  const sessionAuth = options.sessions ? createSessionAuth({ config, db, now: options.deps?.now ?? Date.now, logger }) : null
   const deps = createDeps(config, logger, {
     rateLimitStore: new MemoryRateLimitStore({ cleanupIntervalMs: 0 }),
-    db: fakeDb(),
+    db,
+    ...(sessionAuth ? { authenticator: sessionAuth.authenticator, csrfVerifier: sessionAuth.csrfVerifier } : {}),
     ...options.deps,
   })
   const routes = options.routes ?? ROUTES
+  // With a route table of its own, a test gets the real handlers of those routes only (plus its extra handlers).
+  const real = createHandlers(deps) as Record<string, unknown>
   const handlers = {
-    ...(options.handlers ?? (createHandlers(deps) as Record<string, unknown>)),
+    ...(options.handlers ?? (options.routes ? Object.fromEntries(Object.entries(real).filter(([id]) => id in routes)) : real)),
     ...options.extraHandlers?.(deps),
   } as Record<string, unknown>
   const split = splitByListener(routes)

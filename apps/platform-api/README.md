@@ -18,8 +18,10 @@ The service skeleton (PLT-01) is in place: configuration, the two listeners, the
 refusals, the middleware chain (request id, client IP, security headers, body limit, content type, Origin and CSRF
 checks, authentication, rate limits, timeout), the error model, health and readiness, JSON logs, Prometheus
 metrics, optional OTLP traces, WebSocket route registration, graceful shutdown, and the image
-(`infra/Dockerfile.api`). The modules (identity, organisations, GitHub, workspaces, runners, specs, MCP) are added
-by the issues that own them.
+(`infra/Dockerfile.api`). Sign-in and sessions (PLT-03, `src/modules/identity`) are in place: the OIDC client of the
+Nexgile account server, the session cookie, CSRF tokens, the session list and `requireRecentAuth`
+([docs/cloud/sign-in.md](../../docs/cloud/sign-in.md)). The other modules (organisations, GitHub, workspaces,
+runners, specs, MCP) are added by the issues that own them.
 
 Read [docs/cloud/platform-api.md](../../docs/cloud/platform-api.md) for configuration, route conventions, error
 codes and the middleware order.
@@ -41,6 +43,8 @@ preload the desktop app's AI fetch interceptor, and the service refuses to run w
 - `src/server.ts`: the two `Bun.serve` listeners and `registerWebSocketRoute`.
 - `src/http/`: the apps, `bindRoutes`, the error model, the request context and `middleware/`.
 - `src/observability/`: logger, metrics, tracing.
-- `src/modules/<area>/`: handlers by area (`health` today); `src/handlers.ts` joins them.
+- `src/modules/<area>/`: handlers by area (`health`, `identity`); `src/handlers.ts` joins them.
+- `scripts/dev-oidc.ts`: the development identity (a local OIDC provider with the seeded people, no password).
 - `src/lifecycle.ts` (`onShutdown`), `src/audit.ts`, `src/jobs/worker.ts`.
-- `test/`: listener and process tests, and `test/helpers/test-app.ts` for building the apps with fake dependencies.
+- `test/`: listener and process tests, `test/helpers/test-app.ts` for building the apps with fake dependencies, and
+  `test/helpers/sign-in.ts` (`signIn(baseUrl, email)`) for tests that need signed-in people.

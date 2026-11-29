@@ -20,6 +20,8 @@ export const ERROR_CODES = {
   bad_request: { status: 400, i18nKey: 'cloud.errors.badRequest' },
   validation_failed: { status: 400, i18nKey: 'cloud.errors.validationFailed' },
   unauthenticated: { status: 401, i18nKey: 'cloud.errors.unauthenticated' },
+  /** The action needs a recent sign-in: `details.signInUrl` signs the person in again (PLT-03 `requireRecentAuth`). */
+  reauth_required: { status: 401, i18nKey: 'cloud.errors.reauthRequired' },
   quota_exceeded: { status: 402, i18nKey: 'cloud.errors.quotaExceeded' },
   csrf_invalid: { status: 403, i18nKey: 'cloud.errors.csrfInvalid' },
   forbidden: { status: 403, i18nKey: 'cloud.errors.forbidden' },

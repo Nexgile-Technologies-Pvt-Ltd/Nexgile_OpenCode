@@ -3,15 +3,19 @@
  * - `retention.sweep`, daily: deletes `done` and `dead` jobs that finished more than 7 days ago (OPS-07 owns the
  *   retention policy and may change the period) and rate-limit windows that have ended;
  * - `rate_limit.cleanup`, every 5 minutes: deletes rate-limit windows that have ended;
- * - `idempotency.cleanup`, hourly: deletes stored Idempotency-Key answers older than 24 hours (PLT-13).
+ * - `idempotency.cleanup`, hourly: deletes stored Idempotency-Key answers older than 24 hours (PLT-13);
+ * - `identity.cleanup`, daily: deletes sign-in attempts older than a day and sessions revoked or expired more than
+ *   30 days ago (PLT-03).
  */
 import { createJobQueue, PostgresRateLimitStore } from '@nexgile/db'
 import { IDEMPOTENCY_CLEANUP_EVERY_SECONDS, PostgresIdempotencyStore } from '../http/middleware/idempotency.ts'
+import { cleanupIdentity } from '../modules/identity/store.ts'
 import { defaultJobRegistry, type JobRegistry } from './registry.ts'
 
 export const FINISHED_JOB_RETENTION_DAYS = 7
 export const RETENTION_SWEEP_EVERY_SECONDS = 86_400
 export const RATE_LIMIT_CLEANUP_EVERY_SECONDS = 300
+export const IDENTITY_CLEANUP_EVERY_SECONDS = 86_400
 
 export function registerPlatformJobs(registry: JobRegistry = defaultJobRegistry): void {
   if (!registry.has('retention.sweep')) {
@@ -46,6 +50,17 @@ export function registerPlatformJobs(registry: JobRegistry = defaultJobRegistry)
       async handler(_payload, ctx) {
         const keys = await new PostgresIdempotencyStore(ctx.db, { now: () => ctx.now().getTime() }).deleteExpired()
         if (keys > 0) ctx.log.debug('Expired idempotency keys deleted', { event: 'idempotency_cleanup', idempotency_keys_deleted: keys })
+      },
+    })
+  }
+  if (!registry.has('identity.cleanup')) {
+    registry.register('identity.cleanup', {
+      samplePayload: {},
+      schedule: { everySeconds: IDENTITY_CLEANUP_EVERY_SECONDS },
+      maxAttempts: 3,
+      async handler(_payload, ctx) {
+        const { attempts, sessions } = await cleanupIdentity(ctx.db, ctx.now().getTime())
+        ctx.log.info('Identity cleanup done', { event: 'identity_cleanup', sign_in_attempts_deleted: attempts, sessions_deleted: sessions })
       },
     })
   }

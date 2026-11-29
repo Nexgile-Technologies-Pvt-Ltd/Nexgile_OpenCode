@@ -212,7 +212,7 @@ them in dependency order and waits for each health check before the services tha
 |---|---|---|---|---|
 | `fake-github` | `bun --watch infra/dev/fake-github/server.ts` (not with `--github=app`) | 4110, 4112 | `GET /healthz` | always on |
 | `fake-llm` | `bun infra/dev/fake-llm.ts` | 4120 | `GET /v1/models` | always on |
-| `dev-oidc` | `bun apps/platform-api/scripts/dev-oidc.ts --users infra/dev/seed/users.json` | 9400 | OIDC discovery | skipped (added by PLT-03) |
+| `dev-oidc` | `bun apps/platform-api/scripts/dev-oidc.ts --port 9400 --users infra/dev/seed/users.json` | 9400 | OIDC discovery | always on (PLT-03) |
 | `platform-api` | `bun run dev` in `apps/platform-api`, with `PLATFORM_PORT=4100`, `PLATFORM_INTERNAL_PORT=4101` | 4100, 4101 | `GET /healthz` | always on (PLT-01) |
 | `web` | `bun run dev` in `apps/web`, with `NEXGILE_WEB_PORT=5180` | 5180, 5181 | `GET /` | skipped (added by WEB-01) |
 | `runner` | `bun run dev` in `apps/cloud-runner`; until then the stand-in `bun run packages/server/src/index.ts` (after `bun run server:build:subprocess`) | 9100 RPC, 9101 health | `GET /health` | stand-in |

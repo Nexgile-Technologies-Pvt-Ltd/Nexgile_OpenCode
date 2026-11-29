@@ -1,0 +1,138 @@
+/** PLT-03 step 12: the development identity script. */
+import { afterAll, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import {
+  DEV_OIDC_CLIENT_ID,
+  DEV_OIDC_DEFAULT_USERS,
+  DevOidcError,
+  parseDevOidcArgs,
+  readDevPeople,
+  startDevOidc,
+} from '../scripts/dev-oidc.ts'
+
+const ROOT = resolve(import.meta.dir, '../../..')
+const SCRIPT = resolve(import.meta.dir, '../scripts/dev-oidc.ts')
+const dir = mkdtempSync(join(tmpdir(), 'dev-oidc-'))
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+describe('dev-oidc refuses staging and production', () => {
+  for (const env of ['staging', 'production']) {
+    test(`NEXGILE_ENV=${env} exits 1 naming NEXGILE_ENV`, async () => {
+      const proc = Bun.spawn([process.execPath, SCRIPT, '--port', '0'], { env: { ...process.env, NEXGILE_ENV: env }, stdout: 'pipe', stderr: 'pipe' })
+      const [code, stdout, stderr] = await Promise.all([proc.exited, new Response(proc.stdout).text(), new Response(proc.stderr).text()])
+      expect(code).toBe(1)
+      expect(stderr).toContain(`NEXGILE_ENV is ${env}`)
+      expect(stdout).not.toContain('PLATFORM_OIDC_')
+    })
+  }
+
+  test('the same refusal in-process, before any port opens', async () => {
+    await expect(startDevOidc({ env: { NEXGILE_ENV: 'production' }, argv: ['--port', '0'], cwd: ROOT })).rejects.toThrow('NEXGILE_ENV is production')
+  })
+})
+
+describe('arguments', () => {
+  test('defaults: port 9400, 127.0.0.1, the seeded people of the repository root wherever it runs from', () => {
+    expect(DEV_OIDC_DEFAULT_USERS).toBe(join(ROOT, 'infra/dev/seed/users.json'))
+    for (const cwd of [ROOT, join(ROOT, 'apps/platform-api')]) {
+      expect(parseDevOidcArgs([], cwd)).toEqual({ port: 9400, host: '127.0.0.1', usersFile: join(ROOT, 'infra/dev/seed/users.json') })
+    }
+  })
+
+  test('a relative --users resolves against the folder it runs in; --flag=value works too', () => {
+    expect(parseDevOidcArgs(['--users', 'infra/dev/seed/users.json'], ROOT).usersFile).toBe(join(ROOT, 'infra/dev/seed/users.json'))
+    expect(parseDevOidcArgs(['--users', 'people.json'], '/work').usersFile).toBe('/work/people.json')
+    expect(parseDevOidcArgs(['--users=/abs/people.json', '--port=0', '--host', '0.0.0.0', '--issuer', 'http://dev-oidc:9400/'], ROOT)).toEqual({
+      port: 0,
+      host: '0.0.0.0',
+      usersFile: '/abs/people.json',
+      issuer: 'http://dev-oidc:9400',
+    })
+  })
+
+  test('bad arguments are refused with the usage', () => {
+    expect(() => parseDevOidcArgs(['--port', '70000'], ROOT)).toThrow('--port must be a number')
+    expect(() => parseDevOidcArgs(['--port', 'abc'], ROOT)).toThrow('--port must be a number')
+    expect(() => parseDevOidcArgs(['--port'], ROOT)).toThrow('--port needs a value')
+    expect(() => parseDevOidcArgs(['--verbose'], ROOT)).toThrow('Unknown option --verbose')
+    expect(() => parseDevOidcArgs(['--host', 'a b'], ROOT)).toThrow('--host must be an address')
+    expect(() => parseDevOidcArgs(['--issuer', 'ftp://x'], ROOT)).toThrow('--issuer must be an http or https URL')
+    expect(() => parseDevOidcArgs(['--help'], ROOT)).toThrow(DevOidcError)
+  })
+})
+
+describe('people', () => {
+  test('the seeded file (OPS-01) lists the acme and globex people', () => {
+    const { people, warning } = readDevPeople(DEV_OIDC_DEFAULT_USERS)
+    expect(warning).toBeNull()
+    expect(people.map((p) => p.email)).toEqual([
+      'owner@acme.test',
+      'admin@acme.test',
+      'editor@acme.test',
+      'member@acme.test',
+      'viewer@acme.test',
+      'owner@globex.test',
+      'member@globex.test',
+      'viewer@globex.test',
+    ])
+  })
+
+  test('a missing file (or an empty list) gives one person dev@acme.test with a warning', () => {
+    const missing = readDevPeople(join(dir, 'nope.json'))
+    expect(missing.people).toEqual([{ email: 'dev@acme.test', name: 'Dev User' }])
+    expect(missing.warning).toContain('does not exist')
+    writeFileSync(join(dir, 'empty.json'), '[]')
+    expect(readDevPeople(join(dir, 'empty.json')).people).toEqual([{ email: 'dev@acme.test', name: 'Dev User' }])
+  })
+
+  test('a broken file is refused naming the file and the entry', () => {
+    const file = (name: string, text: string) => {
+      writeFileSync(join(dir, name), text)
+      return join(dir, name)
+    }
+    expect(() => readDevPeople(file('bad.json', '{'))).toThrow('is not valid JSON')
+    expect(() => readDevPeople(file('obj.json', '{"email":"a@b.test"}'))).toThrow('must hold a JSON array')
+    expect(() => readDevPeople(file('noemail.json', '[{"name":"x"}]'))).toThrow('entry 0 needs an "email"')
+    expect(() => readDevPeople(file('bademail.json', '[{"email":"a@b.test"},{"email":"not an email"}]'))).toThrow('entry 1 needs an "email"')
+    expect(() => readDevPeople(file('dup.json', '[{"email":"a@b.test"},{"email":"A@b.test"}]'))).toThrow('listed twice')
+    expect(() => readDevPeople(file('name.json', '[{"email":"a@b.test","name":5}]'))).toThrow('"name"')
+  })
+})
+
+describe('the running development identity', () => {
+  test('prints the three PLATFORM_OIDC_* lines, lists every person, and a login_hint signs in at once', async () => {
+    const dev = await startDevOidc({ env: { NEXGILE_ENV: 'development' }, argv: ['--port', '0'], cwd: ROOT })
+    try {
+      expect(dev.envLines).toEqual([`PLATFORM_OIDC_ISSUER=http://127.0.0.1:${dev.server.port}`, 'PLATFORM_OIDC_CLIENT_ID=nexgile-web-dev', 'PLATFORM_OIDC_CLIENT_SECRET=dev-only'])
+      const discovery = (await (await fetch(`${dev.server.issuer}/.well-known/openid-configuration`)).json()) as Record<string, unknown>
+      expect(discovery.issuer).toBe(dev.server.issuer)
+      expect(discovery.license_endpoint).toBeUndefined()
+      const authorize = new URL(`${dev.server.issuer}/authorize`)
+      for (const [k, v] of Object.entries({ client_id: DEV_OIDC_CLIENT_ID, response_type: 'code', redirect_uri: 'http://localhost:8080/api/v1/auth/callback', code_challenge: 'x'.repeat(43), code_challenge_method: 'S256', state: 's1' })) {
+        authorize.searchParams.set(k, v)
+      }
+      const page = await (await fetch(authorize)).text()
+      for (const p of dev.people) expect(page).toContain(p.email)
+      authorize.searchParams.set('login_hint', 'editor@acme.test')
+      const hinted = await fetch(authorize, { redirect: 'manual' })
+      expect(hinted.status).toBe(302)
+      const back = new URL(hinted.headers.get('location')!)
+      expect(back.origin + back.pathname).toBe('http://localhost:8080/api/v1/auth/callback')
+      expect(back.searchParams.get('state')).toBe('s1')
+      expect(back.searchParams.get('code')).toBeTruthy()
+    } finally {
+      await dev.server.close()
+    }
+  })
+
+  test('a busy port is refused with a hint', async () => {
+    const first = await startDevOidc({ env: {}, argv: ['--port', '0'], cwd: ROOT })
+    try {
+      await expect(startDevOidc({ env: {}, argv: ['--port', String(first.server.port)], cwd: ROOT })).rejects.toThrow(`Port ${first.server.port} is in use`)
+    } finally {
+      await first.server.close()
+    }
+  })
+})

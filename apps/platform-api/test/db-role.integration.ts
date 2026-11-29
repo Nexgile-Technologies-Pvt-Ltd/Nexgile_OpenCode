@@ -82,6 +82,8 @@ describe('TLS to the database (production)', () => {
         NEXGILE_TEST_FAKE_DB: '0',
         PLATFORM_PUBLIC_URL: 'https://app.example.com',
         PLATFORM_METRICS_TOKEN: 'm'.repeat(32),
+        PLATFORM_OIDC_ISSUER: 'https://account.example.com',
+        PLATFORM_OIDC_CLIENT_ID: 'nexgile-web',
         DATABASE_URL: urlFor(ROLES.plain),
         DATABASE_SYSTEM_URL: `${urlFor(ROLES.bypass)}?sslmode=require`,
       }),

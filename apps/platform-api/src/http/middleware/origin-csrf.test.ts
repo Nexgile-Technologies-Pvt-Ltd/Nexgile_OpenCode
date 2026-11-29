@@ -122,7 +122,7 @@ describe('Origin and CSRF checks', () => {
     expect((await go({ Authorization: 'Bearer ngp_x', Cookie: 'sid=1', Origin: 'https://evil.example' })).status).toBe(403)
   })
 
-  test('the default verifier (before PLT-03) accepts no token', async () => {
+  test('the default verifier of createDeps (no sessions) accepts no token', async () => {
     const t = buildTestApp({
       routes: { 'things.update': sessionWrite },
       handlers: { 'things.update': { authz: allow, rateLimit: { key: 'ip', limit: 10, windowSeconds: 60 }, audit: 'things.update', handle: async () => ({ ok: true }) } as HandlerDef },

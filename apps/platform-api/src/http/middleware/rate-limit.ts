@@ -29,6 +29,11 @@ export interface RateLimitResult {
 
 export interface RateLimitStore {
   hit(key: string, limit: number, windowSeconds: number): Promise<RateLimitResult>
+  /**
+   * The result the next `hit` would get, without counting one (`allowed` false when no hit remains). Used for counters
+   * that only failures increase, such as PLT-03's lockout after failed sign-in callbacks.
+   */
+  peek(key: string, limit: number, windowSeconds: number): Promise<RateLimitResult>
 }
 
 interface WindowEntry {
@@ -105,6 +110,22 @@ export class MemoryRateLimitStore implements RateLimitStore {
     }
     entry.current += 1
     return { allowed: true, remaining: Math.max(0, Math.floor(limit - (estimate + 1))), resetAt: start + windowMs }
+  }
+
+  async peek(key: string, limit: number, windowSeconds: number): Promise<RateLimitResult> {
+    const now = this.now()
+    const windowMs = windowSeconds * 1000
+    const start = Math.floor(now / windowMs) * windowMs
+    const found = this.entries.get(key)
+    if (!found || found.windowMs !== windowMs) return { allowed: true, remaining: limit, resetAt: start + windowMs }
+    // The entry as `hit` would see it in the current window, without changing it.
+    const entry: WindowEntry =
+      found.windowStart === start
+        ? found
+        : { windowStart: start, windowMs, current: 0, previous: start - found.windowStart === windowMs ? found.current : 0 }
+    const estimate = entry.previous * (1 - (now - start) / windowMs) + entry.current
+    if (estimate + 1 > limit) return { allowed: false, remaining: 0, resetAt: Math.max(now + 1, this.retryAt(entry, limit)) }
+    return { allowed: true, remaining: Math.max(0, Math.floor(limit - estimate)), resetAt: start + windowMs }
   }
 
   /** Earliest time the estimate drops low enough for one more request. */

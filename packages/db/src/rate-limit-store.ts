@@ -51,6 +51,18 @@ export class PostgresRateLimitStore {
     return { allowed: hits <= limit, remaining: Math.max(0, limit - hits), resetAt: resetAtMs }
   }
 
+  /** What the next `hit` would get, without counting one (platform-api's `RateLimitStore.peek`). */
+  async peek(key: string, limit: number, windowSeconds: number): Promise<RateLimitResult> {
+    const { startMs, resetAtMs } = fixedWindow(this.now(), windowSeconds)
+    const windowKey = `${key}|${windowSeconds}s`
+    const rows = await internals(this.db).appTx(
+      'rate_limit.peek',
+      (tx) => tx.sql`select hits from rate_limit_windows where key = ${windowKey} and window_start = ${new Date(startMs)}`,
+    )
+    const hits = Number(rows[0]?.hits ?? 0)
+    return { allowed: hits + 1 <= limit, remaining: Math.max(0, limit - hits), resetAt: resetAtMs }
+  }
+
   /**
    * Delete windows that ended before `before` (the `rate_limit.cleanup` job every 5 minutes). A window's length is
    * the `|<seconds>s` suffix of its key; a key without one counts as one day.

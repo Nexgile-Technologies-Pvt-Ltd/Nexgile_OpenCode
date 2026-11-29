@@ -41,6 +41,14 @@ opens a port.
 Local overrides go in `apps/platform-api/.env.local` (ignored by git). `bun test` does not read it; tests set their
 own values through `testConfig()`.
 
+To sign in locally, run the development identity in another terminal and copy the three lines it prints into
+`.env.local` ([sign-in.md](sign-in.md#the-development-identity) has the details and the terminal recipe every manual
+check uses):
+
+```bash
+bun apps/platform-api/scripts/dev-oidc.ts   # PLATFORM_OIDC_ISSUER=http://127.0.0.1:9400, …_CLIENT_ID, …_CLIENT_SECRET
+```
+
 ### Image
 
 ```bash
@@ -92,8 +100,15 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_JOBS_POLL_MS` | `1000` | 10–600000; how often the worker role looks for due jobs |
 | `PLATFORM_JOBS_CONCURRENCY` | `8` | 1–256 jobs one worker runs at once |
 | `PLATFORM_JOBS_LOCK_SECONDS` | `300` | 1–86400; a claimed job's lock, extended every third of it while the job runs. A job whose worker died is claimed again when it passes |
+| `PLATFORM_OIDC_ISSUER` | `https://accounts.nexgile.com` | The account server people sign in with ([sign-in.md](sign-in.md)). `https` and not on this machine in `staging` and `production`; the development identity (`http://127.0.0.1:9400`) only in `development` and `test` |
+| `PLATFORM_OIDC_CLIENT_ID` | unset | The web app's OIDC client, at most 255 visible characters. Required in `staging` and `production`; unset elsewhere, sign-in ends at `/sign-in?error=provider_unavailable` (a warning at startup says so) |
+| `PLATFORM_OIDC_CLIENT_SECRET` (or `PLATFORM_OIDC_CLIENT_SECRET_FILE`) | unset | The client's secret, sent with HTTP Basic; unset for a public client. A secret: never logged (`oidc_client_secret_set` in the startup line) |
+| `PLATFORM_SESSION_IDLE_DAYS` | `7` | 1–365; a session not used for this long ends. At most `PLATFORM_SESSION_MAX_DAYS` |
+| `PLATFORM_SESSION_MAX_DAYS` | `30` | 1–365; a session ends this long after sign-in, however often it is used |
+| `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS` | unset (every domain) | Comma-separated domains such as `acme.com`; only a verified email of one of them may sign in (`/sign-in?error=domain_not_allowed`) |
 
-Secrets can come from files: `PLATFORM_METRICS_TOKEN_FILE` and `PLATFORM_OPERATOR_TOKEN_FILE` hold a path whose
+Secrets can come from files: `PLATFORM_METRICS_TOKEN_FILE`, `PLATFORM_OPERATOR_TOKEN_FILE`, `DATABASE_URL_FILE`,
+`DATABASE_SYSTEM_URL_FILE` and `PLATFORM_OIDC_CLIENT_SECRET_FILE` hold a path whose
 content is used as the value, with one trailing newline (`\n` or `\r\n`) removed. An empty file, an unreadable file,
 or both the value and the file set stop startup; the message names the variable and never the content. The startup
 line (`event: startup`) prints the configuration without secrets (`metrics_protected`, `operator_routes_enabled`).

@@ -86,6 +86,27 @@ describe('MemoryRateLimitStore', () => {
     expect((await store.hit('k', 10, 60)).allowed).toBe(true)
   })
 
+  test('peek tells what the next hit would get without counting one', async () => {
+    let now = 600_000
+    const store = new MemoryRateLimitStore({ now: () => now, cleanupIntervalMs: 0 })
+    expect(await store.peek('k', 3, 60)).toEqual({ allowed: true, remaining: 3, resetAt: 660_000 })
+    for (let i = 0; i < 5; i++) expect((await store.peek('k', 3, 60)).allowed).toBe(true)
+    await store.hit('k', 3, 60)
+    await store.hit('k', 3, 60)
+    expect(await store.peek('k', 3, 60)).toMatchObject({ allowed: true, remaining: 1 })
+    await store.hit('k', 3, 60)
+    const locked = await store.peek('k', 3, 60)
+    expect(locked.allowed).toBe(false)
+    expect(locked.resetAt).toBeGreaterThan(now)
+    // Peeking counted nothing: the next hit is the fourth.
+    expect((await store.hit('k', 3, 60)).allowed).toBe(false)
+    // Two windows later nothing is left.
+    now += 120_000
+    expect(await store.peek('k', 3, 60)).toMatchObject({ allowed: true, remaining: 3 })
+    // A key used with another window length is a different counter.
+    expect((await store.peek('k', 3, 600)).allowed).toBe(true)
+  })
+
   test('Retry-After points at a time when a request is allowed again', async () => {
     let now = 1_000_000_000
     const store = new MemoryRateLimitStore({ now: () => now, cleanupIntervalMs: 0 })

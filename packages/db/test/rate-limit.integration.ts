@@ -28,6 +28,27 @@ describe('PostgresRateLimitStore', () => {
     expect(results[10]).toEqual({ allowed: false, remaining: 0, resetAt: Date.UTC(2026, 10, 29, 12, 1, 0) })
   })
 
+  test('peek tells what the next hit would get without counting one (PLT-03 lockout)', async () => {
+    const now = () => Date.UTC(2026, 10, 29, 12, 5, 30)
+    const a = new PostgresRateLimitStore(t.db, { now })
+    const b = new PostgresRateLimitStore(second, { now })
+    const key = 'auth.callback.failed:203.0.113.9'
+    expect(await a.peek(key, 3, 600)).toEqual({ allowed: true, remaining: 3, resetAt: Date.UTC(2026, 10, 29, 12, 10, 0) })
+    for (let i = 0; i < 5; i++) expect((await b.peek(key, 3, 600)).allowed).toBe(true)
+    await a.hit(key, 3, 600)
+    await b.hit(key, 3, 600)
+    expect(await b.peek(key, 3, 600)).toEqual({ allowed: true, remaining: 1, resetAt: Date.UTC(2026, 10, 29, 12, 10, 0) })
+    await a.hit(key, 3, 600)
+    expect(await a.peek(key, 3, 600)).toEqual({ allowed: false, remaining: 0, resetAt: Date.UTC(2026, 10, 29, 12, 10, 0) })
+    // Peeking counted nothing: the window holds the three hits only.
+    expect((await a.hit(key, 3, 600)).remaining).toBe(0)
+    const [row] = await t.admin`select hits from rate_limit_windows where key = ${`${key}|600s`}`
+    expect(Number(row.hits)).toBe(4)
+    // The next window starts fresh.
+    const later = new PostgresRateLimitStore(t.db, { now: () => Date.UTC(2026, 10, 29, 12, 10, 1) })
+    expect((await later.peek(key, 3, 600)).allowed).toBe(true)
+  })
+
   test('50 concurrent hits from two instances let exactly the limit through', async () => {
     const now = () => Date.UTC(2026, 10, 29, 13, 0, 10)
     const a = new PostgresRateLimitStore(t.db, { now })

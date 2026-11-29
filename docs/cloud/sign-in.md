@@ -1,0 +1,221 @@
+# Sign-in and sessions
+
+People sign in to the cloud products (the web app and platform-api) with the Nexgile account server over OpenID
+Connect. platform-api is the OIDC client: it runs the Authorization Code flow with PKCE (S256), checks the ID token,
+and keeps its own session for the browser in an `HttpOnly` cookie. It keeps no OIDC access or refresh token: the
+server never calls the account server on the person's behalf. The code is in `apps/platform-api/src/modules/identity`
+(PLT-03); the routes are declared in `packages/platform-client/src/schemas/auth.ts` and `me.ts`.
+
+## The flow
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant A as platform-api
+  participant P as Account server (OIDC)
+  B->>A: GET /api/v1/auth/sign-in?returnTo=/o/acme/agents
+  A->>A: state, nonce, PKCE verifier, browser binding (32 random bytes each);<br/>sign_in_attempts row with their hashes, 10 minutes
+  A-->>B: 302 to P's authorize URL (code_challenge S256, state, nonce)<br/>Set-Cookie nexgile_signin=<binding>
+  B->>P: authorize (the person signs in there)
+  P-->>B: 302 /api/v1/auth/callback?code&state
+  B->>A: GET /api/v1/auth/callback?code&state (cookie nexgile_signin)
+  A->>A: attempt by state hash: unexpired, unused, binding matches; mark it used
+  A->>P: token endpoint (code + PKCE verifier, client secret if any)
+  P-->>A: ID token (checked: signature, issuer, audience, expiry, nonce)
+  A->>A: find or create the person; refusals; new session (old cookie's session revoked)
+  A-->>B: 302 returnTo, Set-Cookie nexgile_session=<token>, nexgile_signin cleared
+  B->>A: GET /api/v1/me (cookie)
+  A-->>B: { user, csrfToken, session }
+```
+
+What the callback checks, in order:
+
+1. Not locked out: 10 failed callbacks from one address within 10 minutes lock that address out for the rest of the
+   10 minutes (429 `rate_limited` with `Retry-After`), even with a valid `state`.
+2. The attempt exists by the SHA-256 of `state`, has not expired (10 minutes) and has not been used; then its binding
+   must match the `nexgile_signin` cookie (this stops login CSRF: someone else's callback URL does not sign you in as
+   them). It is marked used in the same transaction, so a replayed or concurrent callback with the same `state`
+   fails. A binding mismatch leaves the attempt unused.
+3. An `error` from the provider (for example `access_denied`) ends the sign-in.
+4. The code is exchanged with the PKCE verifier; the ID token's signature, issuer, audience, expiry and nonce are
+   checked. A subject longer than 255 characters is refused.
+5. The identity is looked up by `(provider, subject)`. A new identity whose email another person already has is
+   refused (`account_exists`): accounts are never linked by email alone. A disabled person is refused, and so is an
+   email outside `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS` (only a verified email counts).
+6. A new session is created. A session cookie the browser still sent (an old session, or one planted by someone
+   else) is revoked (`reauth` for the same person, `replaced` for another): a session id from before sign-in is never
+   reused.
+
+`returnTo` must be a local path of the web app: it starts with one `/` (not `//` or `/\`), has no backslash, control
+or space characters, and is at most 2,048 characters. Anything else lands on `/`.
+
+## Cookies
+
+| Cookie | `https` public URL | `http` public URL (development) | Attributes | Lifetime |
+|---|---|---|---|---|
+| Session | `__Host-nexgile_session` | `nexgile_session` | `Path=/; HttpOnly; SameSite=Lax`, plus `Secure` on https; no `Domain` | until the session's absolute expiry |
+| Browser binding of a sign-in in progress | `__Host-nexgile_signin` | `nexgile_signin` | the same | 10 minutes, cleared by the callback |
+
+`SameSite=Lax`, not `Strict`, so a link from an email opens the app signed in. Requests that change something are
+protected by the Origin check and the CSRF token, not by `SameSite`. The cookie holds a 32-byte random token
+(base64url, 43 characters); the database keeps only its SHA-256.
+
+## Expiry
+
+A session ends at the first of:
+
+- sign-out, a revoke from the session list, signing in again in the same browser, or the person being disabled;
+- the idle limit: `PLATFORM_SESSION_IDLE_DAYS` (default 7) after it was last used, moved forward by use;
+- the absolute limit: `PLATFORM_SESSION_MAX_DAYS` (default 30) after sign-in, however often it is used.
+
+Every request looks the session up in the database (nothing is cached), so a revocation works on the very next
+request. A use moves `last_seen_at` and the idle limit at most once every 5 minutes. A request with an unknown,
+malformed, revoked or expired session cookie answers 401 `unauthenticated` with a `Set-Cookie` that clears it; one
+without a cookie answers 401 without it.
+
+Revoking a session sends a `session_revoked` notification (`{ session_id, user_id, reason }`, through `pg_notify`
+when the change commits); PLT-08 listens for it and closes that session's gateway connections.
+
+## CSRF rule for clients
+
+Unsafe requests (`POST`, `PUT`, `PATCH`, `DELETE`) with the session cookie need:
+
+1. an `Origin` header in `PLATFORM_ALLOWED_ORIGINS` (default: the origin of `PLATFORM_PUBLIC_URL`), or, without
+   `Origin`, `Sec-Fetch-Site: same-origin` (PLT-01's Origin check); and
+2. `X-CSRF-Token` with the `csrfToken` of `GET /api/v1/me`.
+
+Otherwise they answer 403 `csrf_invalid`. The token is derived from the session token (HMAC-SHA-256), so it stays the
+same for the life of the session and changes with every new session. `@nexgile/platform-client` in cookie mode reads it
+from `me.get` and fetches it again once after a 403 `csrf_invalid`. Requests with an API token (PLT-14) need neither.
+
+## Sensitive actions: a recent sign-in
+
+A route that needs a recent sign-in calls `requireRecentAuth(ctx, maxAgeSeconds)`
+(`modules/identity/recent-auth.ts`). When the person signed in longer ago (`user_sessions.authenticated_at`, the ID
+token's `auth_time`) it answers 401 `reauth_required` with `details.signInUrl`
+(`/api/v1/auth/sign-in?prompt=login&returnTo=<the page>`): the web app sends the person there, the account server asks
+them to sign in again, and they come back with a new session. Used by account deletion (OPS-07, 5 minutes),
+organisation deletion and ownership transfer (PLT-04, 5 minutes), API token creation (PLT-14, 15 minutes) and single
+sign-on settings (PLT-18, 5 minutes).
+
+## Routes
+
+| Route | Method and path | Notes |
+|---|---|---|
+| `auth.signIn` | `GET /api/v1/auth/sign-in?returnTo&prompt&loginHint` | public; 302 to the provider. `prompt` is `login` or `select_account`; `loginHint` at most 320 characters. 20 a minute per address |
+| `auth.callback` | `GET /api/v1/auth/callback?code&state` | public; 302 to `returnTo` or `/sign-in?error=<code>`. 20 a minute per address, 200 a minute in all |
+| `auth.signOut` | `POST /api/v1/auth/sign-out` | revokes the session, clears the cookie, answers `{ endSessionUrl }` (the provider's sign-out page, or null) |
+| `me.get` | `GET /api/v1/me` | `{ user: { id, email, emailVerified, displayName }, csrfToken, session: { id, createdAt, expiresAt } }` |
+| `me.sessions.list` | `GET /api/v1/me/sessions` | the person's active sessions: `id`, `createdAt`, `lastSeenAt`, `userAgent`, `ipPrefix` (/24 or /48, never the address), `current` |
+| `me.sessions.revoke` | `DELETE /api/v1/me/sessions/:sessionId` | 204; 404 for a session that is not the person's. Revoking the current one also clears the cookie |
+| `me.sessions.revokeOthers` | `POST /api/v1/me/sessions/revoke-others` | `{ revoked }`: every other active session ends |
+
+## Errors on `/sign-in?error=…`
+
+| Code | Meaning | Audit reason |
+|---|---|---|
+| `state_invalid` | No such sign-in, it expired (10 minutes), or it was already used (a replayed or second callback) | `state_invalid` |
+| `binding_mismatch` | The callback came without the browser binding cookie of its sign-in | `binding_mismatch` |
+| `token_invalid` | The code or the ID token did not verify (wrong nonce, issuer, audience, expired, unusable subject) | `token_invalid` |
+| `denied` | The person declined at the provider (`access_denied`) | `provider_error` |
+| `provider_error` | The provider answered another error | `provider_error` |
+| `provider_unavailable` | The provider could not be reached (15 s per call), or `PLATFORM_OIDC_CLIENT_ID` is not set | `provider_error` |
+| `account_exists` | Another person already has this email | `account_exists` |
+| `user_disabled` | The person is disabled | `user_disabled` |
+| `domain_not_allowed` | The email is not a verified address of an allowed domain | `domain_not_allowed` |
+
+Every outcome writes an audit row with `org_id = null`: `auth.sign_in.succeeded`, `auth.sign_in.failed` (with the
+reason, never a token or code), `user.created`, `auth.sign_out` and `auth.session.revoked` (by whom, which session).
+Metrics: `auth_sign_in_total{outcome}`, `auth_sessions_active` (sampled every minute), `auth_callback_duration_seconds`
+(the callback's own time, without the provider's).
+Log events: `auth_sign_in` (outcome, provider, user id), `auth_callback_failed` (the reason and outcome codes only) and
+`session_revoked` (session id, reason); no log line carries a cookie value, CSRF token, `code`, `state`, PKCE
+verifier, ID token or email address. To find why sign-ins fail, look at `auth_sign_in_total{outcome}` and at the
+`auth.sign_in.failed` audit rows grouped by `details.reason`.
+
+## Configuration
+
+| Variable | Default | Rules |
+|---|---|---|
+| `PLATFORM_OIDC_ISSUER` | `https://accounts.nexgile.com` | The account server. In `staging` and `production` it must be `https` and not on this machine |
+| `PLATFORM_OIDC_CLIENT_ID` | unset | The web app's client. Required in `staging` and `production`; unset in development, every sign-in ends at `provider_unavailable` |
+| `PLATFORM_OIDC_CLIENT_SECRET` (or `_FILE`) | unset | The client secret, sent with HTTP Basic (`client_secret_basic`); unset for a public client |
+| `PLATFORM_SESSION_IDLE_DAYS` | `7` | 1–365, at most `PLATFORM_SESSION_MAX_DAYS` |
+| `PLATFORM_SESSION_MAX_DAYS` | `30` | 1–365 |
+| `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS` | unset (every domain) | Comma-separated domains; only verified emails of these domains may sign in |
+
+## What the account server must provide
+
+To be confirmed with its owner (decision D4):
+
+- an OIDC client for the web app per environment, with the redirect URI `<PLATFORM_PUBLIC_URL>/api/v1/auth/callback`;
+- the Authorization Code flow with PKCE S256, and the scopes `openid profile email` (no `offline_access`);
+- the `email` and `email_verified` claims, and `auth_time` in the ID token (for `requireRecentAuth`);
+- `prompt=login` (sign in again) and, optionally, `login_hint`;
+- HTTPS discovery (`<issuer>/.well-known/openid-configuration`) and, optionally, a client secret and an
+  `end_session_endpoint`.
+
+Staging and production each use their own client. Until the account server has registered the staging client,
+staging sign-in stays closed and development and review happen on the local stack.
+
+## The development identity
+
+`apps/platform-api/scripts/dev-oidc.ts` is a local OpenID Connect provider with no password, for development and
+tests (it never runs in `staging` or `production`: the script refuses to start there, and platform-api refuses a
+plain-HTTP or loopback issuer there):
+
+```sh
+bun apps/platform-api/scripts/dev-oidc.ts            # --port 9400 --users infra/dev/seed/users.json --host 127.0.0.1
+# PLATFORM_OIDC_ISSUER=http://127.0.0.1:9400
+# PLATFORM_OIDC_CLIENT_ID=nexgile-web-dev
+# PLATFORM_OIDC_CLIENT_SECRET=dev-only
+```
+
+Copy the three lines into `apps/platform-api/.env.local` (Bun reads that file only when the command runs in
+`apps/platform-api`; `bun run cloud:dev` runs this script as its `dev-oidc` service and sets them itself). Without
+them, platform-api tries the real account server and sign-in fails.
+
+Its sign-in page lists the people of `infra/dev/seed/users.json` (`owner@acme.test`, `admin@acme.test`,
+`editor@acme.test`, `member@acme.test`, `viewer@acme.test` and the `@globex.test` people; when the file does not
+exist, one person `dev@acme.test`) as buttons, with an email field for someone new. `loginHint=<email>` signs that
+person in without the page, listed or not. Every person gets the subject `dev|<email>` and a verified email.
+`--users` takes a JSON array of `{ "email": string, "name": string }`; a relative path resolves against the folder the
+command runs in. `--host 0.0.0.0` and `--issuer <url>` serve it from a container.
+
+Tests sign people in the same way with `signIn(baseUrl, email)` of `apps/platform-api/test/helpers/sign-in.ts`, which
+drives the flow through a fake OIDC server the test starts.
+
+## Signed-in requests from a terminal
+
+Every manual check of the cloud issues uses this. `BASE` is `http://localhost:8080` when platform-api runs alone
+(with `dev-oidc.ts` running and its lines in `.env.local`), and `http://localhost:5180` in the local stack, whose web
+app proxies `/api`. `jq` is optional; the `bun -e` line does the same.
+
+```sh
+BASE=http://localhost:8080; JAR=/tmp/nexgile-owner.jar
+curl -s -c $JAR -b $JAR -L "$BASE/api/v1/auth/sign-in?loginHint=owner@acme.test&returnTo=/api/v1/me"   # prints the /api/v1/me JSON
+CSRF=$(curl -s -b $JAR $BASE/api/v1/me | bun -e 'console.log(JSON.parse(await Bun.stdin.text()).csrfToken)')
+curl -s -b $JAR -X POST -H "Origin: $BASE" -H "X-CSRF-Token: $CSRF" $BASE/api/v1/me/sessions/revoke-others
+```
+
+`-L` follows the redirects to the development identity and back. A second person uses a second jar and another
+`loginHint`. Unsafe requests need both the `Origin` header and `X-CSRF-Token`; JSON bodies also need
+`-H 'Content-Type: application/json'`. To sign out:
+
+```sh
+curl -s -b $JAR -X POST -H "Origin: $BASE" -H "X-CSRF-Token: $CSRF" $BASE/api/v1/auth/sign-out   # {"endSessionUrl":null}
+curl -s -o /dev/null -w '%{http_code}\n' -b $JAR $BASE/api/v1/me                                 # 401
+```
+
+## Disabling a person
+
+`disableUser(deps, userId, reason)` (`modules/identity/disable.ts`, used by OPS-13 and OPS-07) sets
+`users.disabled_at` and revokes every open session (`user_disabled`) in one transaction, with one `session_revoked`
+notification each. The person's next request answers 401 and a new sign-in ends at `user_disabled`.
+
+## Data kept
+
+`users` (primary email cut to 320 characters, display name cut to 200), `user_identities` (provider, subject,
+email), `user_sessions` (token and CSRF hashes, times, `created_ip`, `user_agent` cut to 512) and `sign_in_attempts`.
+The daily `identity.cleanup` job deletes sign-in attempts after a day and sessions revoked or expired more than 30
+days ago (OPS-07 may change both). Account deletion and export are OPS-07's.

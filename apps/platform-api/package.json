@@ -16,6 +16,7 @@
   "dependencies": {
     "@nexgile/db": "workspace:*",
     "@nexgile/platform-client": "workspace:*",
+    "@nexgile/server-core": "workspace:*",
     "@nexgile/shared": "workspace:*",
     "hono": "4.11.4",
     "zod": "4.3.5"

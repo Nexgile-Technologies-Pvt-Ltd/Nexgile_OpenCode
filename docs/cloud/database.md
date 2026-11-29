@@ -76,6 +76,11 @@ The base tables:
 - `audit_events` and `jobs`: `org_id` may be null for platform rows. Their `with check` also accepts
   `org_id is null` when `app.org_id` is unset, so a platform row can be inserted only outside `withOrg`. `using` never
   matches null, so no `nexgile_app` query ever reads a platform row. Platform rows are read through `Db.system()`.
+- `users`, `user_identities` and `user_sessions` (PLT-03) hold people, not organisations: RLS is enabled and forced
+  with a `user_isolation` policy on `app.user_id` (`id` for `users`, `user_id` for the others), so `withUser(A)` sees
+  only A's rows and none of B's sessions. What happens before the person is known (the sign-in callback, the session
+  cookie of every request) runs through `Db.system('identity.lookup')`. `sign_in_attempts` has no grant for
+  `nexgile_app` at all. See [sign-in.md](sign-in.md).
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
@@ -185,6 +190,8 @@ Policy:
 - Platform jobs: `retention.sweep` runs daily. It deletes `done` and `dead` jobs that finished more than 7 days ago
   (OPS-07 owns the retention policy) and rate-limit windows that have ended. `rate_limit.cleanup` deletes ended
   windows every 5 minutes. `idempotency.cleanup` deletes `idempotency_keys` rows older than 24 hours every hour.
+  `identity.cleanup` (daily) deletes sign-in attempts older than a day and sessions revoked or expired more than 30
+  days ago.
 
 ## Rate limits shared by instances
 
@@ -211,6 +218,9 @@ sent in a transaction only at commit. `db.listen(channel, onPayload, { onListen 
 It reconnects on its own and calls `onListen` after every subscription. Notifications are hints only: PostgreSQL does
 not keep one for a session that is not listening. Re-read the database in `onListen`, and keep polling as the path
 that guarantees delivery (PLT-07, PLT-12). Channels match `^[a-z][a-z0-9_]{0,62}$`.
+
+Channels in use: `session_revoked` (PLT-03; payload `{ "session_id", "user_id", "reason" }`, sent by every session
+revocation when it commits; PLT-08 closes that session's gateway connections).
 
 ## Timeouts and outages
 

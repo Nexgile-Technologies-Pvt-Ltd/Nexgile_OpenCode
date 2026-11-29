@@ -1,11 +1,13 @@
 /**
  * Authentication: who is calling. `operator` routes are checked here against PLATFORM_OPERATOR_TOKEN; every other
- * route asks the `Authenticator` (PLT-03 sessions, PLT-14 API tokens, PLT-15 runner credentials). Until PLT-03 the
- * authenticator answers `anonymous`, so `session` routes answer 401.
+ * route asks the `Authenticator`: PLT-03's session cookie (`modules/identity/sessions.ts`, wired in main.ts), then
+ * PLT-14 API tokens and PLT-15 runner credentials. The default of `createDeps` (unit tests) answers `anonymous`, so
+ * `session` routes answer 401 there.
  */
 import type { AnyRouteDef, RouteAuth } from '@nexgile/platform-client'
 import type { MiddlewareHandler } from 'hono'
 import type { PlatformConfig } from '../../config.ts'
+import type { Logger } from '../../observability/logger.ts'
 import { ANONYMOUS, type AppEnv, type Principal } from '../context.ts'
 import { ApiError } from '../errors.ts'
 import { constantTimeEqual } from './csrf.ts'
@@ -15,6 +17,8 @@ export interface AuthenticateInput {
   route: AnyRouteDef
   requestId: string
   clientIp: string
+  /** The request's logger (request_id and route bound). */
+  log: Logger
 }
 
 export interface Authenticator {
@@ -72,7 +76,7 @@ export function authenticateMiddleware(route: AnyRouteDef, config: PlatformConfi
     const principal =
       route.auth === 'operator'
         ? authenticateOperator(config, c.req.raw.headers)
-        : await authenticator.authenticate({ request: c.req.raw, route, requestId: c.get('requestId'), clientIp: c.get('clientIp') })
+        : await authenticator.authenticate({ request: c.req.raw, route, requestId: c.get('requestId'), clientIp: c.get('clientIp'), log: c.get('log') })
     c.set('principal', principal)
     await next()
   }

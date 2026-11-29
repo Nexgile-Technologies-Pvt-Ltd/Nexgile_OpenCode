@@ -37,7 +37,18 @@ describe('bun run db:migrate', () => {
     expect(first.ms).toBeLessThan(5000)
 
     const tables = await e.admin`select tablename from pg_tables where schemaname = 'public' order by tablename`
-    expect(tables.map((r: { tablename: string }) => r.tablename)).toEqual(['audit_events', 'idempotency_keys', 'jobs', 'organizations', 'rate_limit_windows', 'schema_migrations'])
+    expect(tables.map((r: { tablename: string }) => r.tablename)).toEqual([
+      'audit_events',
+      'idempotency_keys',
+      'jobs',
+      'organizations',
+      'rate_limit_windows',
+      'schema_migrations',
+      'sign_in_attempts',
+      'user_identities',
+      'user_sessions',
+      'users',
+    ])
     const rows = await e.admin`select id, name, sha256, duration_ms from schema_migrations order by id`
     expect(rows).toHaveLength(fileCount)
     expect(rows[0]).toMatchObject({ id: 1, name: 'base' })

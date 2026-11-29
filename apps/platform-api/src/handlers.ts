@@ -6,9 +6,11 @@ import type { ROUTES } from '@nexgile/platform-client'
 import type { Handlers } from './http/bind-routes.ts'
 import type { AppDeps } from './http/deps.ts'
 import { healthHandlers } from './modules/health/handlers.ts'
+import { identityHandlers } from './modules/identity/handlers.ts'
 
 export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
   return {
     ...healthHandlers(deps),
+    ...identityHandlers(deps),
   }
 }

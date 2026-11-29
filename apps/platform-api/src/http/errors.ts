@@ -14,6 +14,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   bad_request: 'The request is malformed.',
   validation_failed: 'The request did not pass validation.',
   unauthenticated: 'Sign in to continue.',
+  reauth_required: 'Sign in again to continue: this action needs a recent sign-in.',
   quota_exceeded: 'A usage limit has been reached.',
   csrf_invalid: 'The request was refused by the cross-site request check.',
   forbidden: 'You do not have permission to do this.',

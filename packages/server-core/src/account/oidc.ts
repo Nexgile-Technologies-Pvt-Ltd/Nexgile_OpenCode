@@ -56,6 +56,8 @@ export interface OidcDiscovery {
   jwks_uri: string
   userinfo_endpoint?: string
   revocation_endpoint?: string
+  /** RP-initiated logout (OpenID Connect RP-Initiated Logout 1.0), when the server offers it. */
+  end_session_endpoint?: string
   /** Nexgile extension: where the signed-in account's license is read. */
   nexgile_license_endpoint?: string
 }
@@ -116,7 +118,7 @@ export async function discover(issuer: string, fetchFn: FetchFn = fetch): Promis
   if (normalizeIssuer(doc.issuer as string) !== base) {
     throw new OidcError(`Account server discovery names a different issuer (${String(doc.issuer)})`)
   }
-  for (const key of ['authorization_endpoint', 'token_endpoint', 'jwks_uri', 'userinfo_endpoint', 'revocation_endpoint', 'nexgile_license_endpoint'] as const) {
+  for (const key of ['authorization_endpoint', 'token_endpoint', 'jwks_uri', 'userinfo_endpoint', 'revocation_endpoint', 'end_session_endpoint', 'nexgile_license_endpoint'] as const) {
     if (typeof doc[key] === 'string') assertSecureUrl(doc[key] as string, key)
   }
   return doc as unknown as OidcDiscovery
@@ -129,16 +131,24 @@ export function buildAuthorizationUrl(input: {
   state: string
   nonce: string
   codeChallenge: string
+  /** Scopes to ask for; `ACCOUNT_SCOPES` when not given. */
+  scopes?: readonly string[]
+  /** OIDC `prompt`, for example `login` to make the person sign in again. */
+  prompt?: string
+  /** OIDC `login_hint`: the email address (or other hint) the sign-in page starts with. */
+  loginHint?: string
 }): string {
   const url = new URL(input.discovery.authorization_endpoint)
   url.searchParams.set('response_type', 'code')
   url.searchParams.set('client_id', input.clientId)
   url.searchParams.set('redirect_uri', input.redirectUri)
-  url.searchParams.set('scope', ACCOUNT_SCOPES.join(' '))
+  url.searchParams.set('scope', (input.scopes ?? ACCOUNT_SCOPES).join(' '))
   url.searchParams.set('state', input.state)
   url.searchParams.set('nonce', input.nonce)
   url.searchParams.set('code_challenge', input.codeChallenge)
   url.searchParams.set('code_challenge_method', 'S256')
+  if (input.prompt) url.searchParams.set('prompt', input.prompt)
+  if (input.loginHint) url.searchParams.set('login_hint', input.loginHint)
   return url.toString()
 }
 
@@ -156,10 +166,22 @@ function parseTokenResponse(body: Record<string, unknown>, what: string): TokenR
   }
 }
 
-async function postForm(fetchFn: FetchFn, url: string, params: Record<string, string>): Promise<Response> {
+/**
+ * The client's credentials for a token or revocation request. A public client (the desktop app) sends `client_id`
+ * in the form; a confidential client (a server) sends `client_id` and `client_secret` as HTTP Basic
+ * (`client_secret_basic`, RFC 6749 section 2.3.1, each part form-encoded) and leaves `client_id` out of the form.
+ */
+function clientAuth(clientId: string, clientSecret: string | undefined): { form: Record<string, string>; headers: Record<string, string> } {
+  if (clientSecret === undefined) return { form: { client_id: clientId }, headers: {} }
+  const encode = (value: string) => encodeURIComponent(value).replace(/%20/g, '+')
+  const basic = Buffer.from(`${encode(clientId)}:${encode(clientSecret)}`, 'utf8').toString('base64')
+  return { form: {}, headers: { authorization: `Basic ${basic}` } }
+}
+
+async function postForm(fetchFn: FetchFn, url: string, params: Record<string, string>, headers: Record<string, string> = {}): Promise<Response> {
   return request(fetchFn, url, {
     method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
+    headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json', ...headers },
     body: new URLSearchParams(params).toString(),
   })
 }
@@ -167,30 +189,36 @@ async function postForm(fetchFn: FetchFn, url: string, params: Record<string, st
 export async function exchangeCode(input: {
   discovery: OidcDiscovery
   clientId: string
+  /** Confidential clients only: sent as HTTP Basic (`client_secret_basic`). */
+  clientSecret?: string
   code: string
   redirectUri: string
   codeVerifier: string
 }, fetchFn: FetchFn = fetch): Promise<TokenResponse> {
+  const auth = clientAuth(input.clientId, input.clientSecret)
   const res = await postForm(fetchFn, input.discovery.token_endpoint, {
     grant_type: 'authorization_code',
     code: input.code,
     redirect_uri: input.redirectUri,
-    client_id: input.clientId,
+    ...auth.form,
     code_verifier: input.codeVerifier,
-  })
+  }, auth.headers)
   return parseTokenResponse(await readJson(res, 'Sign-in'), 'Sign-in')
 }
 
 export async function refreshTokens(input: {
   discovery: OidcDiscovery
   clientId: string
+  /** Confidential clients only: sent as HTTP Basic (`client_secret_basic`). */
+  clientSecret?: string
   refreshToken: string
 }, fetchFn: FetchFn = fetch): Promise<TokenResponse> {
+  const auth = clientAuth(input.clientId, input.clientSecret)
   const res = await postForm(fetchFn, input.discovery.token_endpoint, {
     grant_type: 'refresh_token',
     refresh_token: input.refreshToken,
-    client_id: input.clientId,
-  })
+    ...auth.form,
+  }, auth.headers)
   return parseTokenResponse(await readJson(res, 'Token refresh'), 'Token refresh')
 }
 
@@ -198,16 +226,19 @@ export async function refreshTokens(input: {
 export async function revokeToken(input: {
   discovery: OidcDiscovery
   clientId: string
+  /** Confidential clients only: sent as HTTP Basic (`client_secret_basic`). */
+  clientSecret?: string
   token: string
   tokenTypeHint: 'refresh_token' | 'access_token'
 }, fetchFn: FetchFn = fetch): Promise<boolean> {
   if (!input.discovery.revocation_endpoint) return false
   try {
+    const auth = clientAuth(input.clientId, input.clientSecret)
     const res = await postForm(fetchFn, input.discovery.revocation_endpoint, {
       token: input.token,
       token_type_hint: input.tokenTypeHint,
-      client_id: input.clientId,
-    })
+      ...auth.form,
+    }, auth.headers)
     return res.ok
   } catch {
     return false

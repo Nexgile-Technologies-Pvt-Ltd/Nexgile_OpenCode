@@ -34,6 +34,7 @@ import { defaultJobRegistry, type JobRegistry } from './jobs/registry.ts'
 import { startWorker, type WorkerHandle } from './jobs/worker.ts'
 import { defaultLifecycle } from './lifecycle.ts'
 import { defaultReadiness } from './modules/health/readiness.ts'
+import { createSessionAuth, startActiveSessionSampler } from './modules/identity/wiring.ts'
 import { createLogger, type Logger } from './observability/logger.ts'
 import { createHttpMetrics } from './observability/metrics.ts'
 import { defaultWebSocketRoutes, startServers, type RunningServers } from './server.ts'
@@ -95,12 +96,16 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   }
 
   const rateLimitStore = options.deps?.rateLimitStore ?? (config.rateLimitStore === 'postgres' ? new PostgresRateLimitStore(db) : undefined)
+  // The session cookie of every request (PLT-03): looked up in the database each time, never cached.
+  const sessionAuth = createSessionAuth({ config, db, now: options.deps?.now ?? Date.now, logger })
   const deps = createDeps(config, logger, {
     lifecycle: defaultLifecycle,
     readiness: defaultReadiness,
     audit: createDbAuditHook(db, logger),
     // Instances share the stored answers, so it is always the database (the table is global; see GLOBAL_TABLES.md).
     idempotency: new PostgresIdempotencyStore(db),
+    authenticator: sessionAuth.authenticator,
+    csrfVerifier: sessionAuth.csrfVerifier,
     ...options.deps,
     ...(rateLimitStore ? { rateLimitStore } : {}),
     metrics,
@@ -108,6 +113,14 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   })
   registerDatabaseReadiness(deps.readiness, db)
   logger.info('platform-api starting', { event: 'startup', config: redactedConfig(config) })
+  if (config.roles.has('api')) {
+    if (!deps.identityProvider) {
+      logger.warn('Sign-in is off: PLATFORM_OIDC_CLIENT_ID is not set, so every sign-in ends at /sign-in?error=provider_unavailable (run bun apps/platform-api/scripts/dev-oidc.ts for the development identity)', {
+        event: 'identity_provider_missing',
+      })
+    }
+    startActiveSessionSampler({ store: sessionAuth.store, metrics, lifecycle: deps.lifecycle, logger })
+  }
 
   const routes: RouteTable = { ...(config.roles.has('api') ? ROUTES : HEALTH_ROUTES), ...options.extraRoutes }
   const handlers = { ...(createHandlers(deps) as Record<string, unknown>), ...options.extraHandlers?.(deps) }

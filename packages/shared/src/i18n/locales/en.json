@@ -1816,6 +1816,7 @@
   "cloud.errors.payloadTooLarge": "What you sent is too large.",
   "cloud.errors.quotaExceeded": "Your plan's limit has been reached.",
   "cloud.errors.rateLimited": "Too many requests. Wait a moment and try again.",
+  "cloud.errors.reauthRequired": "For your security, sign in again to do this.",
   "cloud.errors.unauthenticated": "Sign in to continue.",
   "cloud.errors.unavailable": "The service is busy or restarting. Try again shortly.",
   "cloud.errors.unsupportedMediaType": "That kind of content is not accepted here.",

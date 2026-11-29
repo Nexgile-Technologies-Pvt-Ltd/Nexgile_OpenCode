@@ -76,3 +76,13 @@ passed shows as expired. Without either source the page shows "No license".
 
 The organization comes from the `org_id` and `org_name` claims (or a `nexgile_org` object with
 `id` and `name`).
+
+## The cloud products
+
+The web app and platform-api (the cloud products) sign people in with the same account server, as a separate
+OpenID Connect client: platform-api runs the Authorization Code flow with PKCE (S256) and a server-side session
+cookie, keeps no account server tokens, and needs its own client registered for each environment (redirect URI
+`<PLATFORM_PUBLIC_URL>/api/v1/auth/callback`). The desktop app's client and sign-in are unchanged. See
+[cloud/sign-in.md](cloud/sign-in.md) for the flow, what the account server must provide and the development
+identity used locally and in tests.
+

@@ -1,0 +1,527 @@
+/**
+ * Every SQL statement of the sign-in (PLT-03), in one place.
+ *
+ * Access rule (step 4): what happens before the person is known runs as the system task `identity.lookup` (the
+ * attempt by its state hash, the identity by provider and subject, the user and session made by the callback, the
+ * session by its token hash, the active-session count); what happens after runs through `Db.withUser(userId)`, where
+ * row-level security on `app.user_id` shows only that person's rows (/me, the session list and revocations,
+ * `last_seen_at`). The `identity.cleanup` job deletes old rows as the system task `retention.sweep`.
+ *
+ * Audit rows are written in the same transaction as the change (a rolled-back change leaves none), and the
+ * `session_revoked` notification is sent with `pg_notify` inside it, so it goes out only on commit (PLT-08 listens).
+ */
+import { isIP } from 'node:net'
+import { createAuditWriter, sqlState, type AuditEventInput, type AuditWriter, type Db, type Tx } from '@nexgile/db'
+import type { IdentityConfig } from '../../config.ts'
+import type { Logger } from '../../observability/logger.ts'
+import type { VerifiedIdentity } from './provider.ts'
+import { newSessionLimits, type SessionTimes } from './session-expiry.ts'
+import { csrfTokenFor, randomToken, sameHash, sha256 } from './tokens.ts'
+
+/** PLT-08 listens on this channel and closes the gateway connections of a revoked session. */
+export const SESSION_REVOKED_CHANNEL = 'session_revoked'
+
+export const SIGN_IN_ATTEMPT_TTL_MS = 10 * 60_000
+export const ATTEMPT_RETENTION_MS = 86_400_000
+export const SESSION_RETENTION_MS = 30 * 86_400_000
+/** Most sessions the session list shows. */
+export const SESSION_LIST_LIMIT = 100
+
+export type RevokeReason = 'sign_out' | 'user' | 'others' | 'reauth' | 'replaced' | 'user_disabled'
+
+/** Cut a provider or browser value to `max` UTF-16 units without splitting a character. */
+export function cut(value: string | null | undefined, max: number): string | null {
+  if (value === null || value === undefined) return null
+  const trimmed = value.trim()
+  if (trimmed.length === 0) return null
+  if (trimmed.length <= max) return trimmed
+  let end = max
+  const code = trimmed.charCodeAt(end - 1)
+  if (code >= 0xd800 && code <= 0xdbff) end -= 1
+  return trimmed.slice(0, end)
+}
+
+/** A storable inet value, or null. IPv4-mapped IPv6 addresses are stored as IPv4. */
+export function inetValue(ip: string | null | undefined): string | null {
+  if (!ip || ip.length > 64) return null
+  let bare = ip.includes(':') ? ip.replace(/%[0-9A-Za-z._-]+$/, '') : ip
+  if (bare.toLowerCase().startsWith('::ffff:') && isIP(bare.slice(7)) === 4) bare = bare.slice(7)
+  return isIP(bare) ? bare : null
+}
+
+/** The domain of an email address, lower case, or null. */
+export function emailDomain(email: string | null): string | null {
+  if (!email) return null
+  const at = email.lastIndexOf('@')
+  return at > 0 && at < email.length - 1 ? email.slice(at + 1).toLowerCase() : null
+}
+
+export interface AttemptRow {
+  id: string
+  nonce: string
+  codeVerifier: string
+  returnTo: string
+}
+
+export type ConsumeResult = { kind: 'ok'; attempt: AttemptRow } | { kind: 'state_invalid' } | { kind: 'binding_mismatch' }
+
+export interface SessionRow extends SessionTimes {
+  id: string
+  userId: string
+  csrfTokenHash: Uint8Array
+  createdAt: Date
+  authenticatedAt: Date
+}
+
+export interface FinishInput {
+  identity: VerifiedIdentity
+  ip: string
+  userAgent: string | null
+  requestId: string
+  /** The session cookie the browser still sent, if any: that session is replaced (revoked) by the new one. */
+  previousTokenHash: Uint8Array | null
+}
+
+export type FinishResult =
+  | { kind: 'ok'; userId: string; sessionId: string; token: string; created: boolean; absoluteExpiresAt: Date }
+  | { kind: 'account_exists' | 'user_disabled' | 'domain_not_allowed'; userId: string | null }
+
+export interface MeRow {
+  id: string
+  email: string | null
+  emailVerified: boolean
+  displayName: string | null
+}
+
+export interface SessionListRow {
+  id: string
+  createdAt: Date
+  lastSeenAt: Date
+  userAgent: string | null
+  ipPrefix: string | null
+}
+
+interface RevokedRow {
+  id: string
+  user_id: string
+}
+
+/** Sessions ended by one transaction, logged (`session_revoked`) once it has committed. */
+type Ended = Array<{ id: string; reason: RevokeReason }>
+
+function bytes(value: Uint8Array): Buffer {
+  return Buffer.from(value.buffer, value.byteOffset, value.byteLength)
+}
+
+/** A concurrent first sign-in of the same identity committed during ours: the transaction is rolled back and run again. */
+class SignInRaced extends Error {}
+
+export class IdentityStore {
+  readonly audit: AuditWriter
+
+  constructor(
+    private readonly db: Db,
+    private readonly config: IdentityConfig,
+    private readonly now: () => number,
+    private readonly log?: Logger,
+  ) {
+    this.audit = createAuditWriter(db)
+  }
+
+  private logEnded(ended: Ended): void {
+    for (const e of ended) this.log?.info('Session revoked', { event: 'session_revoked', session_id: e.id, reason: e.reason })
+  }
+
+  // ---- before the person is known: the system task identity.lookup ----
+
+  async createAttempt(input: { state: string; binding: string; nonce: string; codeVerifier: string; returnTo: string }): Promise<void> {
+    const now = this.now()
+    await this.db.system(
+      'identity.lookup',
+      (tx) => tx.sql`
+        insert into sign_in_attempts (id, state_hash, browser_binding_hash, nonce, code_verifier, return_to, created_at, expires_at)
+        values (${Bun.randomUUIDv7()}, ${bytes(sha256(input.state))}, ${bytes(sha256(input.binding))}, ${input.nonce}, ${input.codeVerifier},
+          ${input.returnTo}, ${new Date(now)}, ${new Date(now + SIGN_IN_ATTEMPT_TTL_MS)})`,
+      { name: 'identity.attempt_create' },
+    )
+  }
+
+  /**
+   * Check and use a sign-in attempt: it exists by its state hash, is unexpired and unused, and its binding matches the
+   * browser's binding cookie; then it is marked used, in the same transaction (the row lock makes two callbacks with
+   * one state end with exactly one `ok`). A binding mismatch leaves the attempt unused.
+   */
+  async consumeAttempt(state: string, binding: string | null): Promise<ConsumeResult> {
+    const now = new Date(this.now())
+    return this.db.system(
+      'identity.lookup',
+      async (tx) => {
+        const rows = await tx.sql<{ id: string; browser_binding_hash: Uint8Array; nonce: string; code_verifier: string; return_to: string; expires_at: Date; consumed_at: Date | null }>`
+          select id, browser_binding_hash, nonce, code_verifier, return_to, expires_at, consumed_at
+          from sign_in_attempts where state_hash = ${bytes(sha256(state))} for update`
+        const row = rows[0]
+        if (!row || row.consumed_at !== null || row.expires_at.getTime() <= now.getTime()) return { kind: 'state_invalid' } as ConsumeResult
+        if (binding === null || !sameHash(sha256(binding), new Uint8Array(row.browser_binding_hash))) return { kind: 'binding_mismatch' } as ConsumeResult
+        await tx.sql`update sign_in_attempts set consumed_at = ${now} where id = ${row.id}`
+        return { kind: 'ok', attempt: { id: row.id, nonce: row.nonce, codeVerifier: row.code_verifier, returnTo: row.return_to } } as ConsumeResult
+      },
+      { name: 'identity.attempt_consume' },
+    )
+  }
+
+  /** After a verified identity: find or create the person, apply the refusals, create a new session. */
+  async finishSignIn(input: FinishInput): Promise<FinishResult> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.finishOnce(input)
+      } catch (err) {
+        // Two first sign-ins of one identity (or of one email) at the same moment: the one that loses (a unique
+        // violation, or its email check seeing the other's new user) starts over and finds the other's rows.
+        if (attempt < 3 && (err instanceof SignInRaced || sqlState(err) === '23505')) continue
+        throw err
+      }
+    }
+  }
+
+  private async finishOnce(input: FinishInput): Promise<FinishResult> {
+    const { identity } = input
+    const nowMs = this.now()
+    const now = new Date(nowMs)
+    const email = cut(identity.email, 320)
+    const displayName = cut(identity.name, 200)
+    const domains = this.config.allowedEmailDomains
+    const domainAllowed = domains.length === 0 || (identity.emailVerified && domains.includes(emailDomain(email) ?? ''))
+    const actor = (userId: string | null): Pick<AuditEventInput, 'actorType' | 'actorId' | 'ip' | 'userAgent' | 'requestId' | 'orgId'> => ({
+      orgId: null,
+      actorType: userId ? 'user' : 'anonymous',
+      actorId: userId,
+      ip: input.ip,
+      userAgent: input.userAgent,
+      requestId: input.requestId,
+    })
+
+    const ended: Ended = []
+    const result = await this.db.system(
+      'identity.lookup',
+      async (tx) => {
+        const found = await tx.sql<{ user_id: string; identity_id: string; disabled_at: Date | null; deleted_at: Date | null }>`
+          select i.user_id, i.id as identity_id, u.disabled_at, u.deleted_at
+          from user_identities i join users u on u.id = i.user_id
+          where i.provider = ${identity.provider} and i.subject = ${identity.subject}`
+        let userId: string
+        let created = false
+        const existing = found[0]
+        if (existing) {
+          userId = existing.user_id
+          if (existing.disabled_at || existing.deleted_at) return { kind: 'user_disabled', userId } as FinishResult
+          if (!domainAllowed) return { kind: 'domain_not_allowed', userId } as FinishResult
+          await tx.sql`update users set last_sign_in_at = ${now}, display_name = coalesce(${displayName}, display_name) where id = ${userId}`
+          await tx.sql`update user_identities set email = ${email} where id = ${existing.identity_id}`
+          // The email follows the provider unless another person already has it.
+          if (email) {
+            await tx.sql`
+              update users set primary_email = ${email}, email_verified = ${identity.emailVerified}
+              where id = ${userId} and (primary_email is distinct from ${email} or email_verified <> ${identity.emailVerified})
+                and not exists (select 1 from users o where o.primary_email = ${email} and o.id <> ${userId} and o.deleted_at is null)`
+          }
+        } else {
+          if (!domainAllowed) return { kind: 'domain_not_allowed', userId: null } as FinishResult
+          if (email) {
+            // Never linked by email: an email that another person already has is refused (no account takeover
+            // through an identity whose email the provider did not verify).
+            const taken = await tx.sql<{ same: boolean }>`
+              select exists (select 1 from user_identities i where i.user_id = u.id and i.provider = ${identity.provider} and i.subject = ${identity.subject}) as same
+              from users u where u.primary_email = ${email} and u.deleted_at is null limit 1`
+            // The user with this email holds this very identity: its first sign-in committed after our lookup above.
+            if (taken[0]?.same) throw new SignInRaced()
+            if (taken.length > 0) return { kind: 'account_exists', userId: null } as FinishResult
+          }
+          userId = Bun.randomUUIDv7()
+          created = true
+          await tx.sql`
+            insert into users (id, primary_email, email_verified, display_name, created_at, last_sign_in_at)
+            values (${userId}, ${email}, ${identity.emailVerified && email !== null}, ${displayName}, ${now}, ${now})`
+          await tx.sql`
+            insert into user_identities (id, user_id, provider, subject, email, created_at)
+            values (${Bun.randomUUIDv7()}, ${userId}, ${identity.provider}, ${identity.subject}, ${email}, ${now})`
+          await this.audit.record({ ...actor(userId), action: 'user.created', outcome: 'success', targetType: 'user', targetId: userId, details: { provider: identity.provider } }, tx)
+        }
+
+        if (input.previousTokenHash) {
+          const replaced = await tx.sql<RevokedRow & { revoked_reason: string }>`
+            update user_sessions set revoked_at = ${now}, revoked_reason = case when user_id = ${userId} then 'reauth' else 'replaced' end
+            where token_hash = ${bytes(input.previousTokenHash)} and revoked_at is null
+            returning id, user_id, revoked_reason`
+          for (const row of replaced) await this.revoked(tx, row, row.revoked_reason as RevokeReason, { ...actor(userId) }, ended)
+        }
+
+        const token = randomToken()
+        const sessionId = Bun.randomUUIDv7()
+        const limits = newSessionLimits(this.config, nowMs)
+        // auth_time from the provider, never later than now (a provider clock ahead of ours).
+        const authenticatedAt = identity.authenticatedAt && identity.authenticatedAt.getTime() < nowMs ? identity.authenticatedAt : now
+        await tx.sql`
+          insert into user_sessions (id, user_id, token_hash, csrf_token_hash, created_at, last_seen_at, idle_expires_at, absolute_expires_at,
+            created_ip, user_agent, authenticated_at)
+          values (${sessionId}, ${userId}, ${bytes(sha256(token))}, ${bytes(sha256(csrfTokenFor(token)))}, ${now}, ${now}, ${limits.idleExpiresAt},
+            ${limits.absoluteExpiresAt}, ${inetValue(input.ip)}::inet, ${cut(input.userAgent, 512)}, ${authenticatedAt})`
+        await this.audit.record(
+          { ...actor(userId), action: 'auth.sign_in.succeeded', outcome: 'success', targetType: 'session', targetId: sessionId, details: { provider: identity.provider, user_id: userId } },
+          tx,
+        )
+        return { kind: 'ok', userId, sessionId, token, created, absoluteExpiresAt: limits.absoluteExpiresAt } as FinishResult
+      },
+      { name: 'identity.sign_in' },
+    )
+    this.logEnded(ended)
+    return result
+  }
+
+  /** A failed sign-in, as its own audit row (no change to roll back with). */
+  async recordFailure(reason: string, input: { ip: string; userAgent: string | null; requestId: string; userId: string | null; details?: Record<string, unknown> }): Promise<void> {
+    await this.audit.record({
+      orgId: null,
+      actorType: input.userId ? 'user' : 'anonymous',
+      actorId: input.userId,
+      action: 'auth.sign_in.failed',
+      outcome: 'failure',
+      targetType: input.userId ? 'user' : null,
+      targetId: input.userId,
+      ip: input.ip,
+      userAgent: input.userAgent,
+      requestId: input.requestId,
+      details: { reason, ...input.details },
+    })
+  }
+
+  /** The session of a cookie token hash, with its person's state; null when there is none. */
+  async findSession(tokenHash: Uint8Array): Promise<SessionRow | null> {
+    const rows = await this.db.system(
+      'identity.lookup',
+      (tx) => tx.sql<{
+        id: string
+        user_id: string
+        csrf_token_hash: Uint8Array
+        created_at: Date
+        last_seen_at: Date
+        idle_expires_at: Date
+        absolute_expires_at: Date
+        revoked_at: Date | null
+        authenticated_at: Date
+        disabled_at: Date | null
+        deleted_at: Date | null
+      }>`
+        select s.id, s.user_id, s.csrf_token_hash, s.created_at, s.last_seen_at, s.idle_expires_at, s.absolute_expires_at, s.revoked_at,
+          s.authenticated_at, u.disabled_at, u.deleted_at
+        from user_sessions s join users u on u.id = s.user_id
+        where s.token_hash = ${bytes(tokenHash)}`,
+      { name: 'identity.session_lookup' },
+    )
+    const r = rows[0]
+    if (!r) return null
+    return {
+      id: r.id,
+      userId: r.user_id,
+      csrfTokenHash: new Uint8Array(r.csrf_token_hash),
+      createdAt: r.created_at,
+      lastSeenAt: r.last_seen_at,
+      idleExpiresAt: r.idle_expires_at,
+      absoluteExpiresAt: r.absolute_expires_at,
+      revokedAt: r.revoked_at,
+      authenticatedAt: r.authenticated_at,
+      userDisabledAt: r.disabled_at,
+      userDeletedAt: r.deleted_at,
+    }
+  }
+
+  /** Active sessions of every person (the sampled `auth_sessions_active` gauge). */
+  async countActiveSessions(): Promise<number> {
+    const now = new Date(this.now())
+    const rows = await this.db.system(
+      'identity.lookup',
+      (tx) => tx.sql<{ n: number | string }>`
+        select count(*)::int as n from user_sessions where revoked_at is null and idle_expires_at > ${now} and absolute_expires_at > ${now}`,
+      { name: 'identity.sessions_count' },
+    )
+    return Number(rows[0]?.n ?? 0)
+  }
+
+  // ---- after: Db.withUser(userId) ----
+
+  /** Move last_seen_at and the idle limit (at most once every 5 minutes, decided by the caller). */
+  async touchSession(userId: string, sessionId: string, idleExpiresAt: Date): Promise<void> {
+    const now = new Date(this.now())
+    await this.db.withUser(userId, (tx) => tx.sql`update user_sessions set last_seen_at = ${now}, idle_expires_at = ${idleExpiresAt} where id = ${sessionId} and revoked_at is null`, {
+      name: 'identity.session_touch',
+    })
+  }
+
+  async me(userId: string): Promise<MeRow | null> {
+    const rows = await this.db.withUser(
+      userId,
+      (tx) => tx.sql<{ id: string; primary_email: string | null; email_verified: boolean; display_name: string | null }>`
+        select id, primary_email, email_verified, display_name from users where id = ${userId} and deleted_at is null`,
+      { name: 'identity.me' },
+    )
+    const r = rows[0]
+    return r ? { id: r.id, email: r.primary_email, emailVerified: r.email_verified, displayName: r.display_name } : null
+  }
+
+  async listSessions(userId: string): Promise<SessionListRow[]> {
+    const now = new Date(this.now())
+    const rows = await this.db.withUser(
+      userId,
+      (tx) => tx.sql<{ id: string; created_at: Date; last_seen_at: Date; user_agent: string | null; ip_prefix: string | null }>`
+        select id, created_at, last_seen_at, user_agent,
+          case when created_ip is null then null
+               when family(created_ip) = 4 then network(set_masklen(created_ip, 24))::text
+               else network(set_masklen(created_ip, 48))::text end as ip_prefix
+        from user_sessions
+        where revoked_at is null and idle_expires_at > ${now} and absolute_expires_at > ${now}
+        order by last_seen_at desc, id desc
+        limit ${SESSION_LIST_LIMIT}`,
+      { name: 'identity.sessions_list' },
+    )
+    return rows.map((r) => ({ id: r.id, createdAt: r.created_at, lastSeenAt: r.last_seen_at, userAgent: r.user_agent, ipPrefix: r.ip_prefix }))
+  }
+
+  /**
+   * Revoke one of the person's own sessions. `not_found` when the id is not theirs (row-level security hides other
+   * people's sessions); `ok` also when it was already revoked.
+   */
+  async revokeSession(userId: string, sessionId: string, reason: RevokeReason, ctx: { ip: string; userAgent: string | null; requestId: string }): Promise<'ok' | 'not_found'> {
+    const now = new Date(this.now())
+    const ended: Ended = []
+    const result = await this.db.withUser(
+      userId,
+      async (tx): Promise<'ok' | 'not_found'> => {
+        const rows = await tx.sql<RevokedRow>`
+          update user_sessions set revoked_at = ${now}, revoked_reason = ${reason} where id = ${sessionId} and revoked_at is null returning id, user_id`
+        if (rows.length === 0) {
+          const exists = await tx.sql`select 1 from user_sessions where id = ${sessionId}`
+          return exists.length > 0 ? 'ok' : 'not_found'
+        }
+        for (const row of rows) {
+          await this.revoked(tx, row, reason, { orgId: null, actorType: 'user', actorId: userId, ip: ctx.ip, userAgent: ctx.userAgent, requestId: ctx.requestId }, ended)
+        }
+        return 'ok'
+      },
+      { name: 'identity.session_revoke' },
+    )
+    this.logEnded(ended)
+    return result
+  }
+
+  /** Revoke every active session of the person except `keepSessionId`; returns how many. */
+  async revokeOthers(userId: string, keepSessionId: string, ctx: { ip: string; userAgent: string | null; requestId: string }): Promise<number> {
+    const now = new Date(this.now())
+    const ended: Ended = []
+    const count = await this.db.withUser(
+      userId,
+      async (tx) => {
+        const rows = await tx.sql<RevokedRow>`
+          update user_sessions set revoked_at = ${now}, revoked_reason = 'others'
+          where id <> ${keepSessionId} and revoked_at is null and idle_expires_at > ${now} and absolute_expires_at > ${now}
+          returning id, user_id`
+        for (const row of rows) {
+          await this.revoked(tx, row, 'others', { orgId: null, actorType: 'user', actorId: userId, ip: ctx.ip, userAgent: ctx.userAgent, requestId: ctx.requestId }, ended)
+        }
+        return rows.length
+      },
+      { name: 'identity.sessions_revoke_others' },
+    )
+    this.logEnded(ended)
+    return count
+  }
+
+  /** Sign-out: revoke the current session and record `auth.sign_out`. */
+  async signOut(userId: string, sessionId: string, ctx: { ip: string; userAgent: string | null; requestId: string }): Promise<void> {
+    const now = new Date(this.now())
+    const ended: Ended = []
+    await this.db.withUser(
+      userId,
+      async (tx) => {
+        const rows = await tx.sql<RevokedRow>`
+          update user_sessions set revoked_at = ${now}, revoked_reason = 'sign_out' where id = ${sessionId} and revoked_at is null returning id, user_id`
+        for (const row of rows) {
+          await this.notifyRevoked(tx, row, 'sign_out')
+          ended.push({ id: row.id, reason: 'sign_out' })
+        }
+        await this.audit.record(
+          { orgId: null, actorType: 'user', actorId: userId, action: 'auth.sign_out', outcome: 'success', targetType: 'session', targetId: sessionId, ip: ctx.ip, userAgent: ctx.userAgent, requestId: ctx.requestId },
+          tx,
+        )
+      },
+      { name: 'identity.sign_out' },
+    )
+    this.logEnded(ended)
+  }
+
+  /**
+   * Disable a person (OPS-13 abuse, OPS-07 account deletion): `disabled_at` is set and every open session is revoked
+   * with `user_disabled` in one transaction, with one `session_revoked` notification each. Returns the sessions ended.
+   */
+  async disableUser(userId: string, reason: string): Promise<number> {
+    const now = new Date(this.now())
+    const ended: Ended = []
+    const count = await this.db.withUser(
+      userId,
+      async (tx) => {
+        await tx.sql`update users set disabled_at = coalesce(disabled_at, ${now}) where id = ${userId}`
+        const rows = await tx.sql<RevokedRow>`
+          update user_sessions set revoked_at = ${now}, revoked_reason = 'user_disabled' where user_id = ${userId} and revoked_at is null returning id, user_id`
+        const who = { orgId: null, actorType: 'system' as const, actorId: null, ip: null, userAgent: null, requestId: null }
+        await this.audit.record({ ...who, action: 'user.disabled', outcome: 'success', targetType: 'user', targetId: userId, details: { reason: cut(reason, 200) } }, tx)
+        for (const row of rows) await this.revoked(tx, row, 'user_disabled', who, ended)
+        return rows.length
+      },
+      { name: 'identity.user_disable' },
+    )
+    this.logEnded(ended)
+    return count
+  }
+
+  /** The `identity.cleanup` job (see `cleanupIdentity`). */
+  cleanup(): Promise<{ attempts: number; sessions: number }> {
+    return cleanupIdentity(this.db, this.now())
+  }
+
+  private async notifyRevoked(tx: Tx, row: RevokedRow, reason: RevokeReason): Promise<void> {
+    const payload = JSON.stringify({ session_id: row.id, user_id: row.user_id, reason })
+    await tx.sql`select pg_notify(${SESSION_REVOKED_CHANNEL}, ${payload})`
+  }
+
+  private async revoked(
+    tx: Tx,
+    row: RevokedRow,
+    reason: RevokeReason,
+    who: Pick<AuditEventInput, 'orgId' | 'actorType' | 'actorId' | 'ip' | 'userAgent' | 'requestId'>,
+    ended: Ended,
+  ): Promise<void> {
+    await this.notifyRevoked(tx, row, reason)
+    ended.push({ id: row.id, reason })
+    await this.audit.record(
+      { ...who, action: 'auth.session.revoked', outcome: 'success', targetType: 'session', targetId: row.id, details: { reason, user_id: row.user_id, by: who.actorId ?? 'system' } },
+      tx,
+    )
+  }
+}
+
+/**
+ * The daily `identity.cleanup` job: sign-in attempts older than a day, and sessions revoked or expired more than 30
+ * days ago (OPS-07 may change both periods). A session revoked 29 days ago is kept.
+ */
+export function cleanupIdentity(db: Db, nowMs: number): Promise<{ attempts: number; sessions: number }> {
+  return db.system(
+    'retention.sweep',
+    async (tx) => {
+      const attempts = await tx.sql`delete from sign_in_attempts where created_at < ${new Date(nowMs - ATTEMPT_RETENTION_MS)}`
+      const before = new Date(nowMs - SESSION_RETENTION_MS)
+      const sessions = await tx.sql`
+        delete from user_sessions
+        where (revoked_at is not null and revoked_at < ${before}) or absolute_expires_at < ${before} or idle_expires_at < ${before}`
+      return { attempts: attempts.count ?? 0, sessions: sessions.count ?? 0 }
+    },
+    { name: 'identity.cleanup' },
+  )
+}
