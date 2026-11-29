@@ -12,6 +12,7 @@ import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { getProxyEnvVars } from '../../config/proxy-env.ts'
 import { getExtraCommandEnv } from '../extra-env.ts'
+import { wrapChildCommand } from '../../utils/child-command-wrapper.ts'
 import { getBackendRuntime } from '../backend/internal/driver-types.ts'
 import { getLlmConnection } from '../../config/storage.ts'
 import { loadProjectById, buildProjectPromptContext } from '../../projects/storage.ts'
@@ -171,8 +172,9 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   const awsEnv = this.buildAwsEnv(piAuth, runtime);
   const providerEnv = await this.buildProviderEnv(runtime);
 
-  // Spawn the subprocess
-  const child = spawn(nodePath, args, {
+  // Spawn the subprocess (through the cloud runner's process limits when it set them, RUN-09)
+  const launch = wrapChildCommand(nodePath, args);
+  const child = spawn(launch.command, launch.args, {
     cwd,
     stdio: ['pipe', 'pipe', 'pipe'],
     env: {

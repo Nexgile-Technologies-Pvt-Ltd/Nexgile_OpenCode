@@ -1,0 +1,182 @@
+/**
+ * Process controls for what the runner starts (RUN-09 step 5; infra/runner/security/README.md, "Processes").
+ *
+ * Every process the runner starts for an agent, a hook or an MCP server runs at nice 10, with
+ * `oom_score_adj` 1000 (the kernel's OOM killer picks it before the runner), and with `RLIMIT_NPROC` set to
+ * the container's PID limit minus 256, so commands stop forking while the runner keeps 256 PIDs. The PID
+ * limit is read once at start from the cgroup (`pids.max`, cgroup v2 or v1); `max` means the provider set
+ * none, which the runner logs as an error and then uses 768.
+ *
+ * The limits are applied by `limit-run` (`apps/cloud-runner/bin/limit-run`, `/opt/nexgile/bin/limit-run` in
+ * RUN-02's image), which RUN-16's sandbox launcher and RUN-07's terminal put in front of each command (the cap
+ * from `NEXGILE_COMMAND_NPROC`), and which the runner sets as the engine's child command wrapper
+ * (`limit-run --nproc=<n>`, `@nexgile/shared/utils/child-command-wrapper`). Where the file is missing (a
+ * checkout), the same chain goes inline (`limitedArgv`).
+ *
+ * `RLIMIT_NPROC` counts the processes and threads of the user id, not of the container: without user
+ * namespaces (Docker's default) every container running as uid 10001 on one host counts together, so with
+ * several runners on one Docker host commands reach the cap sooner. The container's own PID limit stays the
+ * hard cap either way.
+ */
+import { accessSync, constants, readFileSync } from 'node:fs'
+
+export const RUNNER_RESERVED_PIDS = 256
+/** Used when the cgroup says `max` (no PID limit) or cannot be read */
+export const NPROC_WITHOUT_PID_LIMIT = 768
+/** The smallest cap worth applying; a PID limit that leaves less than this after the runner's share gets half */
+export const MIN_COMMAND_NPROC = 64
+export const COMMAND_NICE = 10
+export const COMMAND_OOM_SCORE_ADJ = 1000
+export const LIMIT_RUN = '/opt/nexgile/bin/limit-run'
+export const PIDS_MAX_FILES = ['/sys/fs/cgroup/pids.max', '/sys/fs/cgroup/pids/pids.max'] as const
+/** The variable `limit-run` reads */
+export const NPROC_ENV = 'NEXGILE_COMMAND_NPROC'
+
+export type PidsMax = number | 'max' | null
+
+type Read = (path: string) => string
+
+const readText: Read = path => readFileSync(path, 'utf8')
+
+/** The container's PID limit: a number, `max` (none set), or null when no cgroup file could be read. */
+export function readPidsMax(read: Read = readText, files: readonly string[] = PIDS_MAX_FILES): { value: PidsMax; file?: string } {
+  for (const file of files) {
+    let text: string
+    try {
+      text = read(file).trim()
+    } catch {
+      continue
+    }
+    if (text === 'max') return { value: 'max', file }
+    if (/^\d+$/.test(text)) return { value: Number(text), file }
+  }
+  return { value: null }
+}
+
+/** The hard `Max processes` limit of a process from /proc/<pid>/limits: a number, `unlimited`, or null. */
+export function readNprocHardLimit(read: Read = readText, pid: number | 'self' = 'self'): number | 'unlimited' | null {
+  try {
+    const line = read(`/proc/${pid}/limits`).split('\n').find(row => row.startsWith('Max processes'))
+    const hard = line?.trim().split(/\s+/)[3]
+    if (hard === 'unlimited') return 'unlimited'
+    return hard && /^\d+$/.test(hard) ? Number(hard) : null
+  } catch {
+    return null
+  }
+}
+
+export interface CommandLimits {
+  nproc: number
+  nice: number
+  oomScoreAdj: number
+  /** Why the cap is not pids.max - 256, for the start log (an error when set) */
+  problem?: string
+}
+
+/**
+ * The limits for commands, from the container's PID limit and the runner's own hard `RLIMIT_NPROC`
+ * (a process may lower its hard limit, never raise it, so the cap is never above the runner's).
+ */
+export function commandLimits(pidsMax: PidsMax, runnerHard: number | 'unlimited' | null = 'unlimited'): CommandLimits {
+  let nproc: number
+  let problem: string | undefined
+  if (pidsMax === 'max') {
+    nproc = NPROC_WITHOUT_PID_LIMIT
+    problem = `the container has no PID limit (pids.max is max): commands get ${NPROC_WITHOUT_PID_LIMIT} processes`
+  } else if (pidsMax === null) {
+    nproc = NPROC_WITHOUT_PID_LIMIT
+    problem = `the container's PID limit could not be read (no pids.max): commands get ${NPROC_WITHOUT_PID_LIMIT} processes`
+  } else if (pidsMax - RUNNER_RESERVED_PIDS >= MIN_COMMAND_NPROC) {
+    nproc = pidsMax - RUNNER_RESERVED_PIDS
+  } else {
+    nproc = Math.max(1, Math.floor(pidsMax / 2))
+    problem = `the container's PID limit ${pidsMax} leaves less than ${MIN_COMMAND_NPROC} processes after the runner's ${RUNNER_RESERVED_PIDS}: commands get ${nproc}`
+  }
+  if (typeof runnerHard === 'number' && runnerHard < nproc) nproc = runnerHard
+  return { nproc, nice: COMMAND_NICE, oomScoreAdj: COMMAND_OOM_SCORE_ADJ, ...(problem ? { problem } : {}) }
+}
+
+/** The shell step after `nice`: raise the OOM score, then become the command (fails closed). */
+export const OOM_STEP = `echo ${COMMAND_OOM_SCORE_ADJ} > /proc/self/oom_score_adj || exit 125; exec "$@"`
+
+/**
+ * `argv` run under the limits without the `limit-run` file: `prlimit`, `nice`, then `sh` raising the OOM
+ * score. Each step `exec`s the next, so the command keeps the process id that was spawned.
+ */
+export function limitedArgv(argv: readonly string[], limits: Pick<CommandLimits, 'nproc' | 'nice'>): string[] {
+  if (!argv.length) throw new Error('limitedArgv: no command')
+  return [...inlinePrefix(limits), ...argv]
+}
+
+function checkNproc(nproc: number): void {
+  if (!Number.isInteger(nproc) || nproc < 1) throw new Error('limitedArgv: nproc must be a whole number from 1')
+}
+
+function inlinePrefix(limits: Pick<CommandLimits, 'nproc' | 'nice'>, tools = { prlimit: 'prlimit', nice: 'nice', sh: 'sh' }): string[] {
+  checkNproc(limits.nproc)
+  return [tools.prlimit, `--nproc=${limits.nproc}:${limits.nproc}`, tools.nice, '-n', String(limits.nice), tools.sh, '-c', OOM_STEP, 'limit-run']
+}
+
+function executable(path: string): boolean {
+  try {
+    accessSync(path, constants.X_OK)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The engine's child command wrapper: `limit-run --nproc=<n>` when the image has it, else the inline chain
+ * with the tools' paths as found on the runner's PATH; null where the limits cannot be applied (not Linux,
+ * or no `prlimit`). The cap is an argument, not the environment, because the engine builds some children's
+ * environment from scratch (an MCP server over stdio gets only HOME, PATH and a few more), and the tools go
+ * by their path so a child's own PATH only has to find the command.
+ */
+export function commandWrapper(
+  limits: Pick<CommandLimits, 'nproc' | 'nice'>,
+  opts: { platform?: NodeJS.Platform; limitRun?: string; isExecutable?: (path: string) => boolean; which?: (name: string) => string | null } = {},
+): { argv: string[]; via: 'limit-run' | 'inline' } | { argv: null; reason: string } {
+  const platform = opts.platform ?? process.platform
+  if (platform !== 'linux') return { argv: null, reason: `process limits need Linux (this is ${platform})` }
+  const isExecutable = opts.isExecutable ?? executable
+  const limitRun = opts.limitRun ?? LIMIT_RUN
+  checkNproc(limits.nproc)
+  if (isExecutable(limitRun)) return { argv: [limitRun, `--nproc=${limits.nproc}`], via: 'limit-run' }
+  const which = opts.which ?? ((name: string) => Bun.which(name))
+  const found: Record<'prlimit' | 'nice' | 'sh', string> = { prlimit: '', nice: '', sh: '' }
+  for (const tool of ['prlimit', 'nice', 'sh'] as const) {
+    const path = which(tool)
+    if (!path) return { argv: null, reason: `${limitRun} is missing and ${tool} is not on PATH` }
+    found[tool] = path
+  }
+  return { argv: inlinePrefix(limits, found), via: 'inline' }
+}
+
+export interface ProcessLimitsReading {
+  nice: number | null
+  oomScoreAdj: number | null
+  nproc: number | 'unlimited' | null
+}
+
+/** What a process runs with, from /proc (for the start log and the tests). */
+export function readProcessLimits(pid: number | 'self' = 'self', read: Read = readText): ProcessLimitsReading {
+  let nice: number | null = null
+  try {
+    // Field 19 of /proc/<pid>/stat; the command name (field 2) may hold spaces and parentheses
+    const stat = read(`/proc/${pid}/stat`)
+    const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ')
+    const value = Number(fields[16])
+    nice = Number.isInteger(value) ? value : null
+  } catch {
+    nice = null
+  }
+  let oomScoreAdj: number | null = null
+  try {
+    const value = Number(read(`/proc/${pid}/oom_score_adj`).trim())
+    oomScoreAdj = Number.isInteger(value) ? value : null
+  } catch {
+    oomScoreAdj = null
+  }
+  return { nice, oomScoreAdj, nproc: readNprocHardLimit(read, pid) }
+}

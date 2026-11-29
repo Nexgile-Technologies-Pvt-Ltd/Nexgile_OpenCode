@@ -28,10 +28,12 @@ import type { IncomingMessage } from 'node:http'
 import { EXIT_CONFIG, loadRunnerConfigOrExit, REPO_ROOT, type RunnerConfig } from './config.ts'
 import { createTokenVerifierHandle } from './auth.ts'
 import { DATA_KEY_DEADLINE_MS, DataKeyError, fetchDataKeys, readDevDataKey, type DataKeySet } from './data-key.ts'
+import { createDiskWatch, STATUS_CHANGED_PUSH, type DiskState } from './disk-watch.ts'
 import { configureEventsOutbox } from './events-outbox.ts'
 import { isReadyForUpgrades, registerReadinessCheck, runnerState, startHealthServer } from './health.ts'
 import type { Heartbeat } from './heartbeat.ts'
 import { logEvent } from './log.ts'
+import { commandLimits, commandWrapper, NPROC_ENV, readNprocHardLimit, readPidsMax, readProcessLimits } from './process-limits.ts'
 import { createPlatformApi } from './platform-api.ts'
 import { PlatformSessionError, registerRunner, type PlatformSession } from './platform-session.ts'
 import { setRunnerContext, type RunnerContext } from './runner-context.ts'
@@ -153,6 +155,30 @@ else if (uvCache.reason === 'seed_missing' || uvCache.reason === 'failed') {
   logEvent('runner.uv_cache', { seeded: false, reason: uvCache.reason, detail: uvCache.detail, effect: 'the document tools download their packages on first use' }, 'warn')
 }
 
+// Process controls for what the engine starts (RUN-09 step 5): nice 10, OOM score 1000 and a process cap
+// that leaves the runner 256 PIDs, through limit-run in front of the agent's subprocess, hooks and MCP servers.
+const pidsMax = readPidsMax()
+const limits = commandLimits(pidsMax.value, readNprocHardLimit())
+process.env[NPROC_ENV] = String(limits.nproc)
+const wrapper = commandWrapper(limits)
+if (wrapper.argv) {
+  const { setChildCommandWrapper } = await import('@nexgile/shared/utils/child-command-wrapper')
+  setChildCommandWrapper(wrapper.argv)
+} else if (cfg.environment === 'staging' || cfg.environment === 'production') {
+  fail(`process limits cannot be applied: ${wrapper.reason}`, 1)
+}
+logEvent('runner.process_limits', {
+  pidsMax: pidsMax.value,
+  ...(pidsMax.file ? { pidsMaxFile: pidsMax.file } : {}),
+  commandNproc: limits.nproc,
+  nice: limits.nice,
+  oomScoreAdj: limits.oomScoreAdj,
+  applied: wrapper.argv ? wrapper.via : false,
+  ...(wrapper.argv ? {} : { reason: wrapper.reason }),
+  ...(limits.problem ? { problem: limits.problem } : {}),
+  runner: readProcessLimits(),
+}, limits.problem ? 'error' : wrapper.argv ? 'info' : 'warn')
+
 configureEventsOutbox(cfg.configDir)
 const platformApi = cfg.platformUrl ? createPlatformApi({ baseUrl: cfg.platformUrl, backoffMs: 500 * cfg.timeScale }) : null
 if (!platformApi) {
@@ -210,6 +236,25 @@ const servedWorkspaceId = session?.registration.workspace.id.toLowerCase() ?? cf
 const verifierCfg: RunnerConfig = session && cfg.mode === 'platform'
   ? { ...cfg, tokenIssuer: session.registration.platform.issuer, jwksUrl: session.registration.platform.jwksUrl }
   : cfg
+// The disk watcher (RUN-09 step 6): at 95% used on the volume, no new session, thread or clone (DISK_FULL)
+// until it is below 90% again. The status push goes out once the engine listens.
+let pushStatus: ((state: DiskState) => void) | null = null
+const disk = createDiskWatch({
+  dataDir: cfg.dataDir,
+  onChange: (state) => {
+    logEvent('runner.disk', { diskFull: state.full, data: state.data, tmp: state.tmp }, state.full ? 'error' : 'info')
+    pushStatus?.(state)
+  },
+})
+disk.start()
+if (disk.state().data.usedRatio === null) {
+  logEvent('runner.disk', { diskFull: false, data: disk.state().data, effect: 'the volume cannot be read: DISK_FULL is never raised' }, 'warn')
+}
+{
+  const { setNewWorkGuard } = await import('@nexgile/shared/utils/new-work-guard')
+  setNewWorkGuard(kind => disk.refusal(kind))
+}
+
 const verifier = createTokenVerifierHandle(verifierCfg, { devToken: secrets.devToken })
 if (verifier.jwks) {
   const jwks = verifier.jwks
@@ -393,6 +438,7 @@ const shutdown = createShutdown({
         credentials.stop()
       },
     },
+    { name: 'disk', run: () => disk.stop() },
     { name: 'volume', run: () => volume?.release() },
     { name: 'health', run: () => health.stop() },
   ],
@@ -406,6 +452,8 @@ const instance = await boot.catch((error: unknown) => {
 })
 runnerState.bootstrapDone = true
 await health.refresh()
+pushStatus = (state) => instance!.wsServer.push(STATUS_CHANGED_PUSH, { to: 'all' }, { diskFull: state.full })
+if (disk.isFull()) pushStatus(disk.state())
 
 // RUN-04's part of PLT-15's heartbeat (RUN-08 adds the rest): the credential file's key id, and the
 // answer's versions, which say when to fetch the secrets or the data keys again.

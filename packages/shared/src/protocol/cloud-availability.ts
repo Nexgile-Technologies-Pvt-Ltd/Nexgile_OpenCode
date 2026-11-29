@@ -128,7 +128,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'sessions:getUnreadSummary': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:markAllRead': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:unreadSummaryChanged': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
-  'sessions:create': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
+  'sessions:create': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Refused with DISK_FULL while the workspace volume is full, RUN-09 (runner override).' },
   'sessions:delete': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'sessions:getMessages': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:sendMessage': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Starts a turn on the workspace\'s AI connection.' },
@@ -154,7 +154,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'sessions:filesChanged': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
   'sessions:searchContent': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:export': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Returns the export to the tab; nothing is written on the person\'s computer.' },
-  'sessions:import': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
+  'sessions:import': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Refused with DISK_FULL while the workspace volume is full, RUN-09 (runner override).' },
   'sessions:exportRemoteTransfer': { host: 'none', status: 'available', kind: 'invoke', note: 'Sending a desktop session into a cloud workspace is HND-05\'s; the web app hides "Send to workspace".' },
   'sessions:importRemoteTransfer': { host: 'none', status: 'available', kind: 'invoke', note: 'Sending a desktop session into a cloud workspace is HND-05\'s; the web app hides "Send to workspace".' },
 

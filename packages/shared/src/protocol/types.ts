@@ -97,6 +97,8 @@ export type ErrorCode =
   | 'NOT_OFFERED_IN_CLOUD'
   /** The caller's workspace role is below the channel's `minRole` in the cloud table (RUN-10). */
   | 'FORBIDDEN_ROLE'
+  /** The cloud workspace's volume is full: new sessions, threads and clones are refused (RUN-09). */
+  | 'DISK_FULL'
 
 const KNOWN_ERROR_CODES: ReadonlySet<string> = new Set<ErrorCode>([
   'HANDLER_ERROR',
@@ -119,6 +121,7 @@ const KNOWN_ERROR_CODES: ReadonlySet<string> = new Set<ErrorCode>([
   'BROWSER_REMOTE_EVALUATE_BLOCKED',
   'NOT_OFFERED_IN_CLOUD',
   'FORBIDDEN_ROLE',
+  'DISK_FULL',
 ])
 
 export function isErrorCode(value: unknown): value is ErrorCode {

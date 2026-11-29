@@ -32,6 +32,7 @@ import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { ChannelOverride } from './channel-guard.ts'
 import { isInside } from './config.ts'
+import { DISK_FULL_CHANNELS, diskFullOverride } from './disk-watch.ts'
 import { logEvent } from './log.ts'
 import { urlContextOverride } from './url-guard.ts'
 
@@ -289,5 +290,7 @@ export function runnerOverrides(deps: HandlerDeps, options: { url?: Parameters<t
   const confinedResolve = out[RPC_CHANNELS.chatContext.RESOLVE]!
   const url = urlContextOverride(options.url)
   out[RPC_CHANNELS.chatContext.RESOLVE] = core => confinedResolve(url(core))
+  // RUN-09: no new session while the workspace volume is full (DISK_FULL)
+  for (const channel of DISK_FULL_CHANNELS) out[channel] = diskFullOverride()
   return out
 }

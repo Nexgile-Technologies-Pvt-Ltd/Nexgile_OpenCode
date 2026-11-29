@@ -1,0 +1,28 @@
+#!/bin/sh
+# limit-run [--nproc=<n>] <command> [<argument>...]: run a command under the runner's process controls
+# (RUN-09 step 5, infra/runner/security/README.md "Processes"): at most <n> processes for its user
+# (RLIMIT_NPROC, soft and hard, so it cannot be raised again), nice 10, and oom_score_adj 1000 so the
+# kernel's OOM killer picks it before the runner. <n> is --nproc when given, else $NEXGILE_COMMAND_NPROC,
+# which the runner sets at start (process-limits.ts); the engine passes --nproc, since a child's
+# environment may be built without the runner's (an MCP server's is). Each step execs the next: the
+# command keeps this process id, its environment and PATH. Exits 125, without running anything, when
+# <n> is not a whole number from 1, there is no command, or the OOM score cannot be raised.
+n="${NEXGILE_COMMAND_NPROC:-}"
+case "${1:-}" in
+  --nproc=*) n="${1#--nproc=}"; shift ;;
+esac
+case "$n" in
+  '' | *[!0-9]* | 0*) echo "limit-run: the process cap (--nproc or NEXGILE_COMMAND_NPROC) must be a whole number from 1" >&2; exit 125 ;;
+esac
+if [ "$#" -eq 0 ]; then
+  echo "limit-run: no command" >&2
+  exit 125
+fi
+# The tools by their own path, so a command's PATH (which may lack /usr/bin) only finds the command
+tool() {
+  for dir in /usr/bin /bin /usr/sbin /sbin; do
+    if [ -x "$dir/$1" ]; then echo "$dir/$1"; return; fi
+  done
+  echo "$1"
+}
+exec "$(tool prlimit)" --nproc="$n:$n" "$(tool nice)" -n 10 "$(tool sh)" -c 'echo 1000 > /proc/self/oom_score_adj || exit 125; exec "$@"' limit-run "$@"

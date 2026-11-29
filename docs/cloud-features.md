@@ -80,7 +80,7 @@ Works in the cloud:
 | `sessions:getUnreadSummary` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:markAllRead` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:unreadSummaryChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
-| `sessions:create` | Served by runner | editor and up | As on the desktop. |
+| `sessions:create` | Served by runner | editor and up | Refused with DISK_FULL while the workspace volume is full, RUN-09 (runner override). |
 | `sessions:delete` | Served by runner | editor and up | As on the desktop. |
 | `sessions:getMessages` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:sendMessage` | Served by runner | editor and up | Starts a turn on the workspace's AI connection. |
@@ -106,7 +106,7 @@ Works in the cloud:
 | `sessions:filesChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `sessions:searchContent` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:export` | Served by runner | viewer and up | Returns the export to the tab; nothing is written on the person's computer. |
-| `sessions:import` | Served by runner | editor and up | As on the desktop. |
+| `sessions:import` | Served by runner | editor and up | Refused with DISK_FULL while the workspace volume is full, RUN-09 (runner override). |
 
 Not offered:
 

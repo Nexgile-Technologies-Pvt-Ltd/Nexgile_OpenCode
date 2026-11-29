@@ -13,6 +13,7 @@ import type { HandlerFn, RequestContext } from '@nexgile/server-core/transport'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { CLOUD_CHANNELS } from '@nexgile/shared/protocol/cloud-availability'
 import { setLogWriters } from '../log.ts'
+import { DISK_FULL_CHANNELS } from '../disk-watch.ts'
 import { CONFINED_PATH_CHANNELS, confinedPathOverride, insideWorkspaceFolders, readUserAttachmentOverride, runnerOverrides, sessionFoldersOf, UPLOADS_FOLDER } from '../overrides.ts'
 
 let lines: string[] = []
@@ -249,8 +250,8 @@ describe.skipIf(!posix)('confined path channels', () => {
 describe('runnerOverrides', () => {
   const deps = { sessionManager: { getSessions: () => [] } } as unknown as HandlerDeps
 
-  it('covers file:readUserAttachment and every confined channel', () => {
-    expect(Object.keys(runnerOverrides(deps)).sort()).toEqual([RPC_CHANNELS.file.READ_USER_ATTACHMENT, ...Object.keys(CONFINED_PATH_CHANNELS)].sort())
+  it('covers file:readUserAttachment, every confined channel and the channels refused while the disk is full', () => {
+    expect(Object.keys(runnerOverrides(deps)).sort()).toEqual([RPC_CHANNELS.file.READ_USER_ATTACHMENT, ...Object.keys(CONFINED_PATH_CHANNELS), ...DISK_FULL_CHANNELS].sort())
   })
 
   it('matches the table: a channel has an override exactly when its note says "(runner override)"', () => {

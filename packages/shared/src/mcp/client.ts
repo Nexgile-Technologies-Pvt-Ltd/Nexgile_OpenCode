@@ -8,6 +8,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { mcpServerNotAllowedMessage, type McpServerIdentity } from '../managed-settings/match.ts';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { wrapChildCommand } from '../utils/child-command-wrapper.ts';
 import type { RequestOptions } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { DEFAULT_REQUEST_TIMEOUT_MSEC } from '@modelcontextprotocol/sdk/shared/protocol.js';
@@ -303,9 +304,11 @@ export class CraftMcpClient implements PoolClient {
 
   private createStdioTransport(spec: StdioLaunchSpec): Transport {
     const logSource = this.logSource;
+    // Through the cloud runner's process limits when it set them (RUN-09)
+    const launch = wrapChildCommand(spec.command, spec.args);
     const stdio = new StdioClientTransport({
-      command: spec.command,
-      args: spec.args,
+      command: launch.command,
+      args: launch.args,
       env: spec.env,
       ...(logSource ? { stderr: 'pipe' as const } : {}),
     });

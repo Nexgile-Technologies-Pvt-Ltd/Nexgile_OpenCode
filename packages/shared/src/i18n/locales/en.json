@@ -1809,6 +1809,7 @@
   "cloud.errors.confirmMismatch": "That doesn't match. Check what you typed and try again.",
   "cloud.errors.conflict": "Someone else changed this. Reload and try again.",
   "cloud.errors.csrfInvalid": "This page is out of date. Reload it and try again.",
+  "cloud.errors.diskFull": "This cloud workspace is out of disk space. Delete files or ask an admin for more space.",
   "cloud.errors.forbidden": "You don't have permission to do that.",
   "cloud.errors.gone": "This is no longer available.",
   "cloud.errors.internal": "Something went wrong on our side. Try again.",
