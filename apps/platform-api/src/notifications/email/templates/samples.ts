@@ -1,0 +1,30 @@
+/**
+ * Sample data of every email (`scripts/emails.ts preview` and the template tests): realistic values, fixed ids, no
+ * real person. The invitation's link is on the sample public URL like PLT-04's `acceptUrl`.
+ */
+import type { NotificationPayload, NotificationType } from '../../catalogue.ts'
+
+export const SAMPLE_PUBLIC_URL = 'https://app.nexgile.example'
+export const SAMPLE_ORG = { name: 'Acme Robotics', slug: 'acme' } as const
+
+const WORKSPACE = '0195d8a4-6c1e-7a00-8000-0000000000c1'
+const thread = { workspaceId: WORKSPACE, projectSlug: 'web-app', threadId: 'thr_7f3a', title: 'Fix the flaky sign-in test' }
+
+export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> } = {
+  'invitation.received': {
+    invitationId: '0195d8a4-6c1e-7a00-8000-0000000000d1',
+    orgName: SAMPLE_ORG.name,
+    inviterName: 'Sam Rivera',
+    role: 'editor',
+    acceptUrl: `${SAMPLE_PUBLIC_URL}/invite#token=${'A'.repeat(43)}`,
+    expiresAt: '2026-12-07T10:00:00.000Z',
+  },
+  'member.joined': { memberId: '0195d8a4-6c1e-7a00-8000-0000000000e1', memberName: 'Alex Kim', role: 'viewer' },
+  'thread.needs_you': thread,
+  'thread.failed': thread,
+  'thread.finished': thread,
+  'thread.turn_finished': thread,
+  'thread.coordinator_posted': { ...thread, projectSlug: null },
+  'thread.reminder': thread,
+  'workspace.failed': { workspaceId: WORKSPACE, workspaceName: 'payments-service', reason: 'crash_loop' },
+}

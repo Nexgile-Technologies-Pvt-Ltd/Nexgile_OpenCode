@@ -285,6 +285,8 @@ export const SHARED_SPECS_KEYS: readonly string[] = []
 export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // PLT-12: the in-app title of each notification type (`titleKey(type)`), for WEB-15's inbox.
   'web.notifications.types.*': 'apps/platform-api/src/notifications/catalogue.ts',
+  // PLT-12: the emails of each type, built from the type (`${P}.${type}.subject`) in the templates.
+  'web.notifications.email.*': 'apps/platform-api/src/notifications/email/templates/index.ts',
 }
 
 /** The group that work items must not use (`specs.workItems` instead). */

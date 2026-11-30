@@ -109,10 +109,11 @@ describe("prefix registry", () => {
     expect(ownerOfKey("")).toBeUndefined();
   });
 
-  it("starts with no shared desktop specs keys; the dynamic keys are PLT-12's notification titles", () => {
+  it("starts with no shared desktop specs keys; the dynamic keys are PLT-12's notification titles and emails", () => {
     expect(SHARED_SPECS_KEYS).toEqual([]);
     expect(DYNAMIC_KEYS).toEqual({
       "web.notifications.types.*": "apps/platform-api/src/notifications/catalogue.ts",
+      "web.notifications.email.*": "apps/platform-api/src/notifications/email/templates/index.ts",
     });
   });
 });
