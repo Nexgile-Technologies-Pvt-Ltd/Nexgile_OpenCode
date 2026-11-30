@@ -104,6 +104,9 @@ export type RunnerLogEvent =
   // repository, results and reasons, never a value or a file's content
   | 'browser.secret_saved'
   | 'browser.project_file'
+  // A test account typed by name (browser.ts, RUN-18): the account's fill name, its `secret:` key, the environment and
+  // the result, never a value
+  | 'browser.secret_typed'
   // The sandbox for commands (RUN-16): the process hardening, the bubblewrap probe and refusals; a purpose, a reason
   // or a path class, never a command line, a path or a file's text
   | 'runner.hardened'

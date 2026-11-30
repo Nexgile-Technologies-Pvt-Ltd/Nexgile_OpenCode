@@ -23,6 +23,7 @@ import type { BrowserPanelCaller, IBrowserLiveViewHost, IBrowserPanelHost } from
 import { recordDiagnostic } from '../instances'
 import { HeadlessBrowserPaneManager, LIST_STATE_DELAY_MS, RECORDING_NOT_AVAILABLE } from '../manager'
 import type { PageDialogLike } from '../page-cards'
+import { NOT_ON_ENVIRONMENT } from '../sign-ins'
 import { loopbackOnlyNetwork } from '../network'
 import { NO_SITE_RULES } from '../site-policy'
 
@@ -73,14 +74,14 @@ describe('the Browser panel\'s host in the cloud (RUN-14 step 7)', () => {
     expect(typeof live.watch).toBe('function')
   })
 
-  test('sign-in and record answer NOT_OFFERED_IN_CLOUD; dock and undock do nothing (C23, C31)', async () => {
+  test('sign-in on a page of no environment says so (RUN-18); record answers NOT_OFFERED_IN_CLOUD; dock and undock do nothing (C23, C31)', async () => {
     const { manager } = setup()
     const id = manager.createForSession('chat-1')
-    for (const call of [() => manager.signInAction(id, 'save'), () => manager.panelRecording(id, 'start')]) {
-      const error = await call().then(() => null, (e: unknown) => e)
-      expect(error).toBeInstanceOf(CodedError)
-      expect((error as CodedError).code).toBe('NOT_OFFERED_IN_CLOUD')
-    }
+    expect(await manager.signInAction(id, 'save')).toEqual({ ok: false, error: NOT_ON_ENVIRONMENT })
+    await expect(manager.signInAction('browser-gone', 'save')).rejects.toThrow('Browser instance not found: browser-gone')
+    const error = await manager.panelRecording(id, 'start').then(() => null, (e: unknown) => e)
+    expect(error).toBeInstanceOf(CodedError)
+    expect((error as CodedError).code).toBe('NOT_OFFERED_IN_CLOUD')
     await expect(manager.panelRecording(id, 'stop')).rejects.toThrow(RECORDING_NOT_AVAILABLE)
     expect(() => manager.dock(id, {}, { x: 0, y: 0, width: 10, height: 10 })).not.toThrow()
     expect(() => manager.undock(id)).not.toThrow()

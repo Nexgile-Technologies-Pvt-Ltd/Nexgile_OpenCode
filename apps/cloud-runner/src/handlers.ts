@@ -80,7 +80,10 @@ export function registerRunnerHandlers(
   registerRunnerOwnHandlers(guarded)
   // RUN-18: Settings > Browser (settings, project file, test accounts, saved sign-ins) and the site lists' save,
   // with the limits and audit events of `browserSettingsOverrides`
-  registerRunnerBrowserSettingsHandlers(guarded, options.chromiumVersion ? { chromiumVersion: options.chromiumVersion } : {})
+  registerRunnerBrowserSettingsHandlers(guarded, {
+    ...(options.chromiumVersion ? { chromiumVersion: options.chromiumVersion } : {}),
+    ...(options.browserSettings?.checkouts ? { checkouts: options.browserSettings.checkouts } : {}),
+  })
   // RUN-14: the Browser panel (no windows: dock, undock and focus do nothing) and the live view, on the
   // same guard as every other channel (input and set-view-size need editor; the rest as the table says)
   registerBrowserPaneHandlers(guarded, options.browser, { log: options.browserLog ?? BROWSER_PANEL_LOG })

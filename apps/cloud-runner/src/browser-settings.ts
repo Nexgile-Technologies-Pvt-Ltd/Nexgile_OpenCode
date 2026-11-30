@@ -7,6 +7,10 @@
  *   reads the settings, the site lists and the project file's approval again on its next call (`site-policy.ts`
  *   stamps config.json), so nothing is applied after a change.
  * - `settings:setBrowserSitePolicy` saves Settings' allow-list and block-list (the desktop's handler is Electron's).
+ * - The project file: the workspace's folder holds the connected repositories' checkouts, so Settings > Browser (and a
+ *   chat started at that folder) uses a checkout's `.nexgile/browser.json` (`cloudBrowserProjectFolder`): the folder's
+ *   own file when it has one, else the first checkout under it that has one (by repository name), else the only
+ *   checkout. Approving it needs the checkout trusted (RUN-05's `cloud-workspace:trust-repository`).
  * - Test accounts (`SET_SECRET`, Proposed limits): a key of 1 to 100 letters, digits, `.`, `-` and `_` (no `/`), a
  *   value of at most 4 KiB in UTF-8, at most 200 per workspace. Over a limit the call answers an error and nothing is
  *   stored. Values live only in the credential store (`credentials.enc`, RUN-04).
@@ -20,7 +24,8 @@
  * only the workspace's owner approves a project file (D11), since its sites then open for every member.
  */
 import { randomUUID } from 'node:crypto'
-import { isAbsolute, relative, sep } from 'node:path'
+import { existsSync } from 'node:fs'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import {
   browserProjectFolder,
@@ -64,12 +69,15 @@ export function cloudBrowserCheck(chromiumVersion: string | null): BrowserCheckR
 export interface RunnerBrowserSettingsOptions {
   /** The browser host's Chromium version, without starting it (`HeadlessBrowserPaneManager.chromiumVersion`). */
   chromiumVersion?: () => string | null
+  /** The connected repositories' checkouts, where the project file is read (default: none). */
+  checkouts?: () => BrowserSettingsCheckout[]
 }
 
 /** The `browser-settings` channels and `settings:setBrowserSitePolicy` on the runner. */
 export function registerRunnerBrowserSettingsHandlers(server: RpcServer, options: RunnerBrowserSettingsOptions = {}): void {
   registerBrowserSettingsHandlers(server, {
     checkBrowser: () => cloudBrowserCheck(options.chromiumVersion?.() ?? null),
+    projectFolder: cloudWorkspaceProjectFolder(options.checkouts ?? (() => [])),
   })
   server.handle(RPC_CHANNELS.settings.SET_BROWSER_SITE_POLICY, async (_ctx, policy: BrowserSitePolicy) => {
     const { setBrowserSitePolicy } = await import('@nexgile/shared/config/storage')
@@ -100,6 +108,34 @@ export interface BrowserSettingsOverrideOptions {
 
 const PATH_MAX_IN_EVENT = 200
 
+const hasProjectFile = (folder: string) => existsSync(join(folder, '.nexgile', 'browser.json'))
+const isWithin = (root: string, path: string) => {
+  const rel = relative(root, path)
+  return !rel.startsWith('..') && !isAbsolute(rel)
+}
+
+/**
+ * The folder whose `.nexgile/browser.json` applies for `folder` in the cloud. A folder with its own file, or inside a
+ * checkout, is itself. The workspace's folder (which holds the checkouts and no file) uses the first checkout under it
+ * that has one, by repository name, else its only checkout, else itself.
+ */
+export function cloudBrowserProjectFolder(folder: string, checkouts: BrowserSettingsCheckout[]): string {
+  const at = resolve(folder)
+  if (hasProjectFile(at) || checkouts.some(c => isWithin(resolve(c.path), at))) return at
+  const below = checkouts.filter(c => isWithin(at, resolve(c.path))).sort((a, b) => a.nameWithOwner.localeCompare(b.nameWithOwner))
+  const withFile = below.find(c => hasProjectFile(c.path))
+  if (withFile) return resolve(withFile.path)
+  return below.length === 1 ? resolve(below[0]!.path) : at
+}
+
+/** Settings > Browser's folder for a workspace: its default folder, through `cloudBrowserProjectFolder`. */
+export function cloudWorkspaceProjectFolder(checkouts: () => BrowserSettingsCheckout[]): (workspaceId: unknown) => string | null {
+  return workspaceId => {
+    const folder = browserProjectFolder(workspaceId)
+    return folder ? cloudBrowserProjectFolder(folder, checkouts()) : null
+  }
+}
+
 /** The project file's path inside the checkout that holds it, else inside the project folder. */
 export function projectFileInRepository(folder: string, checkouts: BrowserSettingsCheckout[]): { repository?: string; path: string } {
   const file = `${folder.replace(/[\\/]+$/, '')}${sep}.nexgile${sep}browser.json`
@@ -129,7 +165,7 @@ export function browserSettingsOverrides(options: BrowserSettingsOverrideOptions
   const emit = options.emit ?? enqueueRunnerEvents
   const now = options.now ?? (() => new Date())
   const checkouts = options.checkouts ?? (() => [])
-  const folderOf = options.projectFolder ?? browserProjectFolder
+  const folderOf = options.projectFolder ?? cloudWorkspaceProjectFolder(checkouts)
   const savedKeys = options.savedSecretKeys ?? storedSecretKeys
   const approvalOf = options.approvalDigest ?? approvalDigest
   const ch = RPC_CHANNELS.browserSettings

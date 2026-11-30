@@ -19,7 +19,7 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 688 | 14 |
+| Served by runner | 689 | 13 |
 | Served by web host | 46 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 126 | |
@@ -29,7 +29,7 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 | Issue | Channels |
 | --- | --- |
 | PLT-10 | `audit:export`, `audit:verify` |
-| RUN-18 | `browser-pane:sign-in`, `browser-pane:record`, `browser-workflow:start`, `browser-workflow:stop`, `browser-workflow:status`, `browser-workflow:save`, `browser-workflow:save-test` |
+| RUN-18 | `browser-pane:record`, `browser-workflow:start`, `browser-workflow:stop`, `browser-workflow:status`, `browser-workflow:save`, `browser-workflow:save-test` |
 | WEB-03 | `account:getStatus`, `account:startSignIn`, `account:cancelSignIn`, `account:signOut`, `account:checkLicense` |
 | WEB-16 | `sources:startOAuth`, `sources:saveCredentials`, `oauth:start`, `oauth:complete`, `oauth:cancel`, `oauth:status`, `oauth:revoke` |
 
@@ -1369,7 +1369,7 @@ Not offered:
 
 ### browserPane
 
-41 channels: 39 work, 2 planned.
+41 channels: 40 work, 1 planned.
 
 Works in the cloud:
 
@@ -1380,6 +1380,7 @@ Works in the cloud:
 | `browser-pane:close-session` | Served by runner | editor and up | The session bar's Close (the agent's next call starts the browser again and is told so); while a member has it, only they or the workspace's owner. |
 | `browser-pane:takeover` | Served by runner | editor and up | Take over, Give back, Done, Skip, Pause, Step, Resume: the member who has the browser is named; the owner may take it from them (D11). |
 | `browser-pane:answer-page-card` | Served by runner | editor and up | A page's dialog, file chooser, print or field card, answered as on the desktop; files only from the session folder or the workspace. |
+| `browser-pane:sign-in` | Served by runner | editor and up | The sign-in bar's Save, Not now and Forget: a test environment's cookies and site storage kept 30 days in the runner's credential store for the whole workspace, never for production; not while another member has the browser. RUN-18. |
 | `browser-pane:diagnostics` | Served by runner | viewer and up | The page's console and network issues. Hidden from the others while a member signs in (after the agent asked them to). |
 | `browser-pane:clear-diagnostics` | Served by runner | editor and up | Clears the page's console and network issues; not while another member has the browser. |
 | `browser-pane:steps` | Served by runner | viewer and up | The agent's steps in the browser. Hidden from the others while a member signs in (after the agent asked them to). |
@@ -1419,7 +1420,6 @@ Planned:
 
 | Channel | Issue | Answered by | Who | Note |
 | --- | --- | --- | --- | --- |
-| `browser-pane:sign-in` | RUN-18 | Served by runner | editor and up | Saved sign-ins of the runner's browser. |
 | `browser-pane:record` | RUN-18 | Served by runner | editor and up | Recordings of the runner's browser. |
 
 ### browserCookies
@@ -1458,7 +1458,7 @@ Works in the cloud:
 | `browser-settings:set` | Served by runner | editor and up | The runner's browser settings, pushed to every member; the person's Chrome is not in the cloud (RUN-18). |
 | `browser-settings:changed` | Served by runner | sent to clients | The runner's browser settings, to every client after a change (RUN-18). |
 | `browser-settings:check-browser` | Served by runner | viewer and up | The built-in headless Chromium and its version; there is no Chrome to connect in the cloud (RUN-18). |
-| `browser-settings:get-project-file` | Served by runner | viewer and up | The project's .nexgile/browser.json and its approval (RUN-18). |
+| `browser-settings:get-project-file` | Served by runner | viewer and up | The project's .nexgile/browser.json and its approval: a connected repository's file (the workspace's folder holds the checkouts), which RUN-05 must trust before the owner approves it (RUN-18). |
 | `browser-settings:approve-project-file` | Served by runner | owner and up | Only the workspace's owner approves a project's site list, which opens its sites for every member (D11); sends browser_project_file.approved, RUN-18 (runner override). |
 | `browser-settings:revoke-project-file` | Served by runner | owner and up | Takes the approval back; sends browser_project_file.revoked, RUN-18 (runner override). |
 | `browser-settings:create-project-file` | Served by runner | editor and up | Writes the .nexgile/browser.json template in the project's folder (RUN-18). |

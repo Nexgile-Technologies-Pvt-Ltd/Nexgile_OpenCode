@@ -20,8 +20,36 @@ export {
   RESIZE_LIMITS,
   SWEEP_INTERVAL_MS,
   SWITCH_CHECK_INTERVAL_MS,
-  TEST_ACCOUNTS_NOT_AVAILABLE,
 } from './manager'
+export {
+  type BrowserSecretStore,
+  notInCloudError,
+  NOTHING_TYPED,
+  projectEnvMissingError,
+  redactingLog,
+  secretNotSetError,
+  secretsLockedError,
+  slashKeyError,
+  type SecretTypedEvent,
+  type SecretTypeResult,
+  STORED_BROWSER_SECRETS,
+  TestAccounts,
+  TYPED_VALUES_KEPT,
+} from './secrets'
+export {
+  type BrowserSignInAction,
+  exportSignIn,
+  FILE_NOT_APPROVED,
+  NOT_ON_ENVIRONMENT,
+  nothingToSave,
+  productionNeverSaved,
+  RESTORED_STORAGE_MARK,
+  restoreStorageScript,
+  type SavedSignInState,
+  SignIns,
+  type SignInStore,
+  STORED_SIGN_INS,
+} from './sign-ins'
 export {
   type BrowserLocalAnswer,
   type BrowserNetwork,

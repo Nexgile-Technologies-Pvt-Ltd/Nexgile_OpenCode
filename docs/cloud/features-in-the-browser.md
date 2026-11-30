@@ -8,7 +8,7 @@ of your computer. This page lists what is different, and what is only in the des
 ## What works the same
 
 Chats, sessions, projects, creations, skills, sources, labels, modes and the workspace's settings work as on the desktop: they
-run on the cloud runner (647 of the app's 859 client methods go to it). Another 63 are answered by the browser tab itself:
+run on the cloud runner (648 of the app's 859 client methods go to it). Another 63 are answered by the browser tab itself:
 links, confirmations, notifications, the colour theme, copy and paste, downloads and the unread count in the tab's title.
 
 ## What is different
@@ -47,7 +47,7 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   are checked with WEB-11), and Show in light / Show in dark changes only the background behind the page.
 - **Crash reports** are sent only after you agree, and the choice is kept in this browser.
 
-## What is not in the browser (149 methods)
+## What is not in the browser (148 methods)
 
 The controls for these are not shown in the web app.
 
@@ -200,7 +200,6 @@ These run on the cloud runner, which does not offer them yet. They appear by the
 | Area | Feature | Why | Comes with |
 |---|---|---|---|
 | browser-pane | `browserPane.record` | Recordings of the runner's browser. | RUN-18 |
-| browser-pane | `browserPane.signIn` | Saved sign-ins of the runner's browser. | RUN-18 |
 | browser-workflow | `browserWorkflow.save` | Recorded browser workflows. | RUN-18 |
 | browser-workflow | `browserWorkflow.saveTest` | Recorded browser workflows. | RUN-18 |
 | browser-workflow | `browserWorkflow.start` | Recorded browser workflows. | RUN-18 |

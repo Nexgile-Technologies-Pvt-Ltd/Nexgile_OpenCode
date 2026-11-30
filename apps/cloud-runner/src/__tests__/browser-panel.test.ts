@@ -5,8 +5,9 @@
  * Chromium is `infra/runner/browser-live-smoke.ts`.
  *
  * Covers: the roles of the table (A5a: a viewer's input and set-view-size are FORBIDDEN_ROLE and never reach
- * the host, its watch does; C17: a viewer's takeover), the member each call names, sign-in and record
- * NOT_OFFERED_IN_CLOUD until RUN-18 (A6), dock, undock and focus doing nothing (C23), every RUN-14 channel
+ * the host, its watch does; C17: a viewer's takeover), the member each call names, sign-in reaching the host
+ * through its own check for an editor and refused to a viewer (RUN-18), record NOT_OFFERED_IN_CLOUD until
+ * RUN-18's recordings (A6), dock, undock and focus doing nothing (C23), every available channel
  * answering an owner (A6), frames pushed to one client and the state to every client, a client that leaves
  * taken off every watch list (C6), and a failed call's log line without the page's path or query (C20).
  */
@@ -173,9 +174,28 @@ describe('the Browser panel and the live view through the runner\'s guard', () =
     expect(calls).toEqual([{ method: 'checkPanelCall', args: ['browser-1', browserPane.NAVIGATE, { clientId: 'client-owner', sub: 'owner-1', name: 'Olivia Owner', role: 'owner' }] }])
   })
 
-  it('answers sign-in and record NOT_OFFERED_IN_CLOUD until RUN-18, even to the owner (A6, C31)', async () => {
+  it('an editor\'s sign-in reaches the host after its own check; a viewer\'s never does (RUN-18)', async () => {
+    const { calls, call, codeOf } = await setup({ signInAction: () => ({ ok: true }) })
+    expect(await codeOf(viewer, browserPane.SIGN_IN, 'browser-1', 'save')).toBe('FORBIDDEN_ROLE')
+    expect(calls).toEqual([])
+
+    expect(await call(memberA, browserPane.SIGN_IN, 'browser-1', 'save')).toEqual({ ok: true })
+    const caller = { clientId: 'client-a', sub: 'member-a', name: 'Member A', role: 'editor' }
+    expect(calls).toEqual([
+      { method: 'checkPanelCall', args: ['browser-1', browserPane.SIGN_IN, caller] },
+      { method: 'signInAction', args: ['browser-1', 'save'] },
+    ])
+  })
+
+  it('a sign-in the host refuses (another member has the browser) never reaches signInAction', async () => {
+    const refusal = Object.assign(new Error('Member A has this browser: only they can use it now.'), { code: 'FORBIDDEN_ROLE' })
+    const { calls, call } = await setup({ checkPanelCall: () => { throw refusal } })
+    await expect(call(owner, browserPane.SIGN_IN, 'browser-1', 'forget')).rejects.toBe(refusal)
+    expect(calls.map(c => c.method)).toEqual(['checkPanelCall'])
+  })
+
+  it('answers record NOT_OFFERED_IN_CLOUD until RUN-18\'s recordings, even to the owner (A6, C31)', async () => {
     const { calls, codeOf } = await setup()
-    expect(await codeOf(owner, browserPane.SIGN_IN, 'browser-1', 'save')).toBe('NOT_OFFERED_IN_CLOUD')
     expect(await codeOf(owner, browserPane.RECORD, 'browser-1', 'start')).toBe('NOT_OFFERED_IN_CLOUD')
     expect(calls).toEqual([])
   })
@@ -189,8 +209,8 @@ describe('the Browser panel and the live view through the runner\'s guard', () =
   })
 
   it(`answers every RUN-14 channel of the table for the owner (A6: ${RUN14_CHANNELS.length} channels)`, async () => {
-    // The desktop's 32 handled channels without sign-in and record (RUN-18), and the live view's 5
-    expect(RUN14_CHANNELS.length).toBe(35)
+    // The desktop's 32 handled channels without sign-in and record, the live view's 5, and sign-in (RUN-18)
+    expect(RUN14_CHANNELS.length).toBe(36)
     const { codeOf } = await setup({
       captureForAnnotate: () => ({ dataUrl: '', width: 1, height: 1 }),
       screenshot: () => ({ imageBuffer: Buffer.from(''), imageFormat: 'png', metadata: {} }),
@@ -208,6 +228,7 @@ describe('the Browser panel and the live view through the runner\'s guard', () =
       [browserPane.SET_VIEW_SIZE]: ['browser-1', { width: 390, height: 844 }],
       [browserPane.INPUT]: ['browser-1', { kind: 'text', text: 'x' }],
       [browserPane.FRAME_ACK]: ['browser-1', 1],
+      [browserPane.SIGN_IN]: ['browser-1', 'save'],
     }
     const refused: string[] = []
     for (const channel of RUN14_CHANNELS) {

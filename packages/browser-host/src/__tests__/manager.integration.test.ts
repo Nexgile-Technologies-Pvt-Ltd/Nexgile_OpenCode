@@ -612,13 +612,13 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
     await expect(manager.browserPageToolAsync('chat-1', undefined, { op: 'drop', ref: file, paths: ['/etc/shadow'] })).rejects.toThrow(/Access denied/)
   })
 
-  test('a test account\'s name is refused, never typed', async () => {
+  test('a test account\'s name is refused while the project file is not approved, never typed (RUN-18: the desktop\'s check)', async () => {
     const id = await manager.createForSessionAsync('chat-1')
     await manager.navigate(id, `${origin}/`)
     const snapshot = await manager.getAccessibilitySnapshot(id)
     const name = snapshot.nodes.find(node => node.role === 'textbox' && node.name === 'Name')!.ref
     await manager.fillElement(id, name, '')
-    await expect(manager.fillElement(id, name, 'LOCAL_ADMIN_PASSWORD')).rejects.toThrow('LOCAL_ADMIN_PASSWORD is a test account of this project\'s .nexgile/browser.json. Test accounts are not available in the cloud yet. Nothing was typed.')
+    await expect(manager.fillElement(id, name, 'LOCAL_ADMIN_PASSWORD')).rejects.toThrow('LOCAL_ADMIN_PASSWORD is a test account of this project\'s .nexgile/browser.json, which the user has not approved (or which changed since they did). Nothing was typed. The user approves it in Settings > Browser.')
     await expect(manager.typeText(id, 'LOCAL_ADMIN_EMAIL')).rejects.toThrow(/Nothing was typed/)
     expect(await manager.evaluate(id, `document.getElementById('name').value`)).toBe('')
   })
