@@ -10,6 +10,15 @@ export interface Bases { api: string; web: string }
 
 const nodeId = (kind: string, id: number) => `${kind}_fake${id}`
 
+/** The API root (`GET /`): GitHub's URL templates, only those the fake serves. */
+export function apiRootJson(b: Bases) {
+  return {
+    current_user_url: `${b.api}/user`,
+    repository_url: `${b.api}/repos/{owner}/{repo}`,
+    user_url: `${b.api}/users/{user}`,
+  }
+}
+
 export function userJson(u: FixtureUser, b: Bases) {
   return {
     login: u.login, id: u.id, node_id: nodeId('U', u.id), type: 'User', site_admin: false, name: u.name, email: u.email,

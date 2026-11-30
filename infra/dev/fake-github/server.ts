@@ -26,7 +26,7 @@ import { gitHttpBackend, isPushRequest, parseGitPath } from './git-http.ts'
 import { handleGraphql } from './graphql.ts'
 import { ensureAppKey, publicKeyOf, verifyAppJwt } from './keys.ts'
 import { ensureFixtureRepos } from './repos.ts'
-import { appJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullJson, repoJson, reviewCommentJson, statusJson, userJson, type Bases } from './rest.ts'
+import { apiRootJson, appJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullJson, repoJson, reviewCommentJson, statusJson, userJson, type Bases } from './rest.ts'
 import { FakeGitHubError, FakeState, tokenSecret, type Actor, type InstallationToken, type Pull } from './state.ts'
 import { ensureTlsCert } from './tls.ts'
 import { splitEvent, webhookHeaders, type WebhookDelivery } from './webhooks.ts'
@@ -261,6 +261,14 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
 
     if (method === 'GET' && path === '/healthz') return json({ ok: true, tls: !!tlsServer, ...(tlsError ? { tlsError } : {}) })
 
+    // The API root (`/`, or `/api/v3/` on the HTTPS listener as on GitHub Enterprise Server, where it needs a token):
+    // `gh auth status` reads it to check the token, and calls a 404 an invalid token. As on GitHub, an App or user
+    // token answers no X-OAuth-Scopes.
+    if (method === 'GET' && path === '/') {
+      if (auth.kind === 'invalid') return unauthorized(auth.message)
+      return json(apiRootJson(b))
+    }
+
     // The App (JWT).
     if (seg[0] === 'app') {
       const bad = needJwt()
@@ -425,6 +433,10 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
           const p = state.createPull(fullName, { title: body.title ?? '', body: body.body, head: body.head ?? '', base: body.base, draft: body.draft, author: state.actorLogin(actor) })
           return json(pullJson(state, p, b), 201)
         }
+      }
+      if (method === 'GET' && rest[0] === 'pulls' && rest.length === 2) {
+        const p = /^[1-9]\d*$/.test(rest[1]!) ? state.pull(fullName, Number(rest[1])) : undefined
+        return p ? json(pullJson(state, p, b)) : notFound()
       }
       if (method === 'GET' && rest[0] === 'pulls' && rest[2] === 'comments' && rest.length === 3) {
         const p = state.pull(fullName, Number(rest[1]))

@@ -161,9 +161,36 @@ describe('REST', () => {
       expect(JSON.stringify(await again.json())).toContain('A pull request already exists for acme-dev:feature.')
       const list = await (await fetch(`${own.apiUrl}/repos/acme-dev/hello-world/pulls?state=all&head=acme-dev:feature`, { headers: { authorization: `token ${t.token}` } })).json() as Array<{ number: number }>
       expect(list.map(p => p.number)).toEqual([1])
+      // One pull request by number, as GitHub's single-PR read, with what the list leaves to it
+      const one = await fetch(`${own.apiUrl}/repos/acme-dev/hello-world/pulls/1`, { headers: { authorization: `token ${t.token}` } })
+      expect(one.status).toBe(200)
+      expect(await one.json()).toMatchObject({ number: 1, state: 'open', title: 'Fix greet', body: 'Greets the world', merged: false, mergeable: true, mergeable_state: 'clean', comments: 0, review_comments: 0, url: `${own.apiUrl}/repos/acme-dev/hello-world/pulls/1` })
+      const v3 = await (await fetch(`${own.apiUrl}/api/v3/repos/acme-dev/hello-world/pulls/1`, { headers: { authorization: `token ${t.token}` } })).json() as { url: string }
+      expect(v3.url).toBe(`${own.apiUrl}/api/v3/repos/acme-dev/hello-world/pulls/1`)
+      for (const n of ['2', '0', '01', 'abc', '1.5']) {
+        expect({ n, status: (await fetch(`${own.apiUrl}/repos/acme-dev/hello-world/pulls/${n}`, { headers: { authorization: `token ${t.token}` } })).status }).toEqual({ n, status: 404 })
+      }
+      expect((await fetch(`${own.apiUrl}/repos/acme-dev/hello-world/pulls/1`)).status).toBe(401)
+      expect((await fetch(`${own.apiUrl}/repos/acme-dev/no-such-repo/pulls/1`, { headers: { authorization: `token ${t.token}` } })).status).toBe(404)
     } finally {
       await own.stop()
     }
+  })
+
+  it('answers the API root with its URL templates, at / and at /api/v3/ (with a token there), and refuses a wrong token', async () => {
+    const { token } = await installationToken()
+    const root = await api('/', { token })
+    expect(root.status).toBe(200)
+    expect(root.headers.get('x-oauth-scopes')).toBeNull()
+    expect(await root.json()).toEqual({ current_user_url: `${gh.apiUrl}/user`, repository_url: `${gh.apiUrl}/repos/{owner}/{repo}`, user_url: `${gh.apiUrl}/users/{user}` })
+    expect((await api('/')).status).toBe(200)
+    const v3 = await api('/api/v3/', { token })
+    expect(v3.status).toBe(200)
+    expect(await v3.json()).toMatchObject({ current_user_url: `${gh.apiUrl}/api/v3/user` })
+    expect((await api('/api/v3')).status).toBe(401)
+    expect((await api('/api/v3/', { token: 'ghs_fake_wrong' })).status).toBe(401)
+    expect((await api('/', { token: 'ghs_fake_wrong' })).status).toBe(401)
+    expect((await api('/', { method: 'POST', token })).status).toBe(404)
   })
 
   it('keeps check runs, and reads them and the combined status by ref', async () => {
