@@ -165,8 +165,9 @@ name, and reaches everything, platform-api's internal listener included, through
 `HTTPS_PROXY` and `HTTP_PROXY` (and the lower-case forms, which curl reads for plain HTTP), with `NO_PROXY`
 empty.
 
-The gateway is a mode of the runner image, `bun run apps/cloud-runner/src/egress-gateway.ts`. It takes HTTP
-requests and `CONNECT` on port 3128, and for each connection:
+The gateway is a mode of the runner image, `bun run --no-install apps/cloud-runner/src/egress-gateway.ts`
+(`--no-install`: it never installs a package, and on its read-only root Bun's auto-install would stop it at
+start). It takes HTTP requests and `CONNECT` on port 3128, and for each connection:
 
 1. checks the host and port against the allow-list before it resolves anything, so a refused name causes no
    DNS query;
