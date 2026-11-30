@@ -24,6 +24,7 @@
     "@nexgile/spec-model": "workspace:*",
     "hono": "4.11.4",
     "jose": "^6.0.0",
+    "nodemailer": "10.6.1",
     "zod": "4.3.5"
   }
 }

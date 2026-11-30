@@ -1,0 +1,143 @@
+/**
+ * The email of each notification type and the digest (PLT-12 steps 7 and 9). Each template turns the type's payload
+ * into an `EmailBody` (strings of en.json under `web.notifications.email.<type>.*`), which `layout.ts` renders.
+ * Each email's main link is the path WEB-15's link registry gives the same type (#419 step 6), built from ids in the
+ * payload and the organisation's slug, never a URL from the payload (the invitation's `acceptUrl` is PLT-04's and is
+ * checked to be on `PLATFORM_PUBLIC_URL` like every link).
+ */
+import { WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
+import { NOTIFICATION_TYPES, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
+import { renderBody, type EmailBody, type Msg, type RenderContext, type RenderedEmail } from './layout.ts'
+
+const P = 'web.notifications.email'
+/** The digest lists this many items, then "and N more". */
+export const DIGEST_MAX_ITEMS = 20
+
+export type EmailTemplate<T extends NotificationType> = (data: NotificationPayload<T>, ctx: RenderContext) => EmailBody
+
+type ThreadType = Extract<NotificationType, `thread.${string}`>
+
+const enc = encodeURIComponent
+const orgPath = (ctx: RenderContext) => `/o/${enc(ctx.orgSlug)}`
+const reason = (ctx: RenderContext): Msg => ({ key: `${P}.layout.reason`, params: { orgName: ctx.orgName } })
+
+/** `/o/<slug>/agents/w/<workspace>?route=projects%2Fproject%2F<project>`, or the workspace page without a project. */
+export function threadPath(ctx: RenderContext, workspaceId: string, projectSlug: string | null): string {
+  const page = `${orgPath(ctx)}/agents/w/${enc(workspaceId)}`
+  return projectSlug ? `${page}?route=${enc(`projects/project/${projectSlug}`)}` : page
+}
+
+/** The subject of a thread type: with the thread's title, or without it (no title, or `minimal` detail). */
+function threadSubject(type: ThreadType, data: NotificationPayload<ThreadType>, ctx: RenderContext): Msg {
+  const title = ctx.detail === 'full' ? data.title : null
+  return title ? { key: `${P}.${type}.subject`, params: { title } } : { key: `${P}.${type}.subject_untitled`, params: { orgName: ctx.orgName } }
+}
+
+const thread =
+  (type: ThreadType): EmailTemplate<ThreadType> =>
+  (data, ctx) => {
+    const subject = threadSubject(type, data, ctx)
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.${type}.body` }],
+      action: { label: { key: `${P}.thread.action` }, href: threadPath(ctx, data.workspaceId, data.projectSlug) },
+      reason: reason(ctx),
+    }
+  }
+
+function longDate(iso: string): string {
+  return `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(iso))} (UTC)`
+}
+
+/** A reason of PLT-07's `WORKSPACE_FAILURE_REASONS`, or `other` for a code added since. */
+const failureReason = (code: string): string => ((WORKSPACE_FAILURE_REASONS as readonly string[]).includes(code) ? code : 'other')
+
+const roleMsg = (role: 'admin' | 'editor' | 'viewer'): string => `${P}.roles.${role}`
+
+export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
+  'invitation.received': (data, ctx) => {
+    const subject: Msg = data.inviterName
+      ? { key: `${P}.invitation.received.subject`, params: { inviterName: data.inviterName, orgName: data.orgName } }
+      : { key: `${P}.invitation.received.subject_anonymous`, params: { orgName: data.orgName } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [
+        { key: `${P}.invitation.received.body`, params: { orgName: data.orgName, role: String(ctx.t(roleMsg(data.role))) } },
+        { key: `${P}.invitation.received.expires`, params: { date: longDate(data.expiresAt) } },
+      ],
+      action: { label: { key: `${P}.invitation.received.action` }, href: data.acceptUrl },
+      reason: { key: `${P}.invitation.received.reason` },
+    }
+  },
+  'member.joined': (data, ctx) => {
+    const subject: Msg = data.memberName
+      ? { key: `${P}.member.joined.subject`, params: { memberName: data.memberName, orgName: ctx.orgName } }
+      : { key: `${P}.member.joined.subject_anonymous`, params: { orgName: ctx.orgName } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.member.joined.body`, params: { role: String(ctx.t(roleMsg(data.role))) } }],
+      action: { label: { key: `${P}.member.joined.action` }, href: `${orgPath(ctx)}/settings/members` },
+      reason: reason(ctx),
+    }
+  },
+  'thread.needs_you': thread('thread.needs_you'),
+  'thread.failed': thread('thread.failed'),
+  'thread.finished': thread('thread.finished'),
+  'thread.turn_finished': thread('thread.turn_finished'),
+  'thread.coordinator_posted': thread('thread.coordinator_posted'),
+  'thread.reminder': thread('thread.reminder'),
+  'workspace.failed': (data, ctx) => {
+    const subject: Msg = { key: `${P}.workspace.failed.subject`, params: { workspaceName: data.workspaceName } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.workspace.failed.reasons.${failureReason(data.reason)}` }, { key: `${P}.workspace.failed.body` }],
+      action: { label: { key: `${P}.workspace.failed.action` }, href: `${orgPath(ctx)}/agents/w/${enc(data.workspaceId)}` },
+      reason: reason(ctx),
+    }
+  },
+}
+
+/** Every type of the catalogue has an email (a person can turn email on for any type). */
+export function templateFor<T extends NotificationType>(type: T): EmailTemplate<T> {
+  const t = EMAIL_TEMPLATES[type]
+  if (!t) throw new Error(`no email template for ${type}`)
+  return t
+}
+
+/** One notification's email. The payload is checked against the type's schema first. */
+export function renderEmail<T extends NotificationType>(type: T, data: unknown, ctx: RenderContext): RenderedEmail {
+  const payload = NOTIFICATION_TYPES[type].payload.parse(data) as NotificationPayload<T>
+  return renderBody(templateFor(type)(payload, ctx), ctx)
+}
+
+export interface DigestItem {
+  type: NotificationType
+  data: unknown
+}
+
+/** One email for several notifications of one person in one organisation: up to 20 lines, then "and N more". */
+export function renderDigest(items: DigestItem[], ctx: RenderContext): RenderedEmail {
+  if (items.length === 0) throw new Error('a digest needs at least one item')
+  const lines = items.slice(0, DIGEST_MAX_ITEMS).map((i) => {
+    const payload = NOTIFICATION_TYPES[i.type].payload.parse(i.data)
+    return (templateFor(i.type) as EmailTemplate<NotificationType>)(payload as never, ctx).subject
+  })
+  const rest = items.length - lines.length
+  const subject: Msg = { key: `${P}.digest.subject`, params: { count: items.length, orgName: ctx.orgName } }
+  return renderBody(
+    {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.digest.intro` }],
+      items: lines,
+      more: rest > 0 ? { key: `${P}.digest.more`, params: { count: rest } } : null,
+      action: { label: { key: `${P}.digest.action` }, href: '/inbox' },
+      reason: reason(ctx),
+    },
+    ctx,
+  )
+}

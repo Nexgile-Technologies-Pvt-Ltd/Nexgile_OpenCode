@@ -1,0 +1,87 @@
+/**
+ * How an email leaves the control plane (PLT-12 step 5). The sending job (`sender.ts`) renders a message and hands
+ * it to one `EmailProvider`:
+ *
+ * - `log` (development): writes each message as a `multipart/alternative` file to `PLATFORM_EMAIL_DIR`;
+ * - `memory` (tests): keeps the messages in a list;
+ * - `smtp` (the local stack's Mailpit, and production through any provider that offers SMTP).
+ *
+ * A provider adapter for an HTTPS API (the provider chosen under D9) implements the same interface: it passes
+ * `idempotencyKey` (the outbox id) as the provider's idempotency key, maps the provider's answers to the two error
+ * classes below, and checks the signature of the provider's bounce webhook before calling `recordEmailEvent`
+ * (`suppressions.ts`).
+ */
+import type { EmailConfig } from '../../config.ts'
+import type { Logger } from '../../observability/logger.ts'
+import { createLogProvider } from './providers/log.ts'
+import { MemoryEmailProvider } from './providers/memory.ts'
+import { createSmtpProvider } from './providers/smtp.ts'
+
+export interface EmailMessage {
+  to: string
+  from: string
+  replyTo?: string
+  subject: string
+  text: string
+  html: string
+  /** List-Unsubscribe, List-Unsubscribe-Post, X-Nexgile-Notification; values are free of CR and LF. */
+  headers: Record<string, string>
+  /** The outbox id: a second send with the same key is the same message (a worker that died after sending). */
+  idempotencyKey: string
+}
+
+export type EmailPermanentKind = 'invalid_address' | 'rejected' | 'bounced'
+
+/** The provider refused the message for good: the row ends `failed`; `bounced` also suppresses the address. */
+export class EmailPermanentError extends Error {
+  constructor(
+    readonly kind: EmailPermanentKind,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'EmailPermanentError'
+  }
+}
+
+/** Try again later (a 4xx SMTP answer, a connection error, a timeout, the provider's rate limit). */
+export class EmailTransientError extends Error {
+  constructor(
+    message: string,
+    readonly retryAfterSeconds?: number,
+  ) {
+    super(message)
+    this.name = 'EmailTransientError'
+  }
+}
+
+export interface EmailProvider {
+  readonly name: string
+  send(msg: EmailMessage, signal: AbortSignal): Promise<{ providerMessageId: string }>
+  /** Closes connections (shutdown). */
+  close?(): Promise<void>
+}
+
+/** The provider of the configuration; `memory` gives a fresh `MemoryEmailProvider`. */
+export function createEmailProvider(config: EmailConfig, log: Logger): EmailProvider {
+  switch (config.provider) {
+    case 'log':
+      return createLogProvider({ dir: config.dir, log })
+    case 'memory':
+      return new MemoryEmailProvider()
+    case 'smtp':
+      if (config.smtpUrl === null) throw new Error('PLATFORM_SMTP_URL is required for the smtp email provider')
+      return createSmtpProvider({ url: config.smtpUrl, requireTls: config.requireTls })
+  }
+}
+
+/** Text with every email address replaced by `<address>` (an SMTP reply often repeats the recipient). */
+export function scrubAddresses(text: string): string {
+  return text.replace(/[^\s<>()"',;:@]+@[^\s<>()"',;:@]+/g, '<address>')
+}
+
+/** A short, safe text of an error for `email_outbox.last_error` and the log: no address, no message content. */
+export function errorText(err: unknown): string {
+  if (err instanceof EmailPermanentError) return scrubAddresses(`${err.kind}: ${err.message}`).slice(0, 500)
+  if (err instanceof Error) return scrubAddresses(`${err.name}: ${err.message}`).slice(0, 500)
+  return 'unknown error'
+}

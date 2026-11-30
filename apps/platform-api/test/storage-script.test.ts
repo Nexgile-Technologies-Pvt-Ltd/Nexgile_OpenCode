@@ -60,6 +60,8 @@ describe('scripts/storage.ts', () => {
       PLATFORM_INTERNAL_PLAINTEXT_OK: '1',
       OBJECT_STORAGE_DRIVER: 's3',
       OBJECT_STORAGE_ENDPOINT: 'https://s3.invalid',
+      PLATFORM_SMTP_URL: 'smtps://smtp.invalid:465',
+      PLATFORM_EMAIL_FROM: 'no-reply@example.com',
     }
     const started = Date.now()
     const r = await run(['demo', '--org', 'acme-dev'], staging)
