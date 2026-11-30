@@ -119,9 +119,10 @@ compared first, and a changed object answers 409 with `object_changed`. A downlo
 
 - Each class's size and types; 480 MiB for any browser upload (one signed PUT).
 - Per organisation, the bytes of `pending`, `verifying` and `ready` objects of the classes that count, at most
-  `PLATFORM_DEFAULT_STORAGE_BYTES_MAX` (10 GiB) until PLT-11 passes its plan limit (a `StorageQuotaPolicy`). The check
-  locks the organisation's `storage_usage` row, so two uploads at the same moment cannot both take the last bytes. A
-  refusal is 402 `quota_exceeded` with `details: { limitKey: 'storage.bytes.max', limit, used }`. A rejected or
+  the plan's `storage.bytes.max` (PLT-11 passes its `StorageQuotaPolicy`; on the `default` plan
+  `PLATFORM_DEFAULT_STORAGE_BYTES_MAX`, 10 GiB; [usage-and-quotas.md](usage-and-quotas.md)). The check locks the
+  organisation's plan row and `storage_usage` row, so two uploads at the same moment cannot both take the last bytes. A
+  refusal is 402 `quota_exceeded` with `details: { limitKey: 'storage.bytes.max', limit, used, resetsAt: null }`. A rejected or
   deleted object frees its bytes in the same transaction.
 - Route limits: `complete` and `download-url` 60 a minute per person, the object 120, the usage 60.
 
@@ -159,7 +160,7 @@ Two jobs of the worker role (`modules/storage/lifecycle.ts`):
     `storage_usage_drift`, with the stored and recomputed bytes;
   - it sets the `storage_objects` and `storage_bytes` gauges;
   - it calls every `StorageUsageSink`, one report per organisation with its bytes and `byClass`. PLT-11 registers
-    one with `registerStorageUsageSink` for its `storage.bytes` meter.
+    one with `registerStorageUsageSink` for its `storage.bytes` gauge (counted classes only, one a class a day).
 
 Both work across organisations (`storage.sweep` and `storage.usage` in `apps/platform-api/src/SYSTEM_DB_USES.md`), in
 batches of 1,000 rows. The sweep handles 100,000 expired objects in one run (see "Benchmark").

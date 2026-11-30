@@ -133,6 +133,7 @@ describe('readGlobalTables', () => {
       'feature_flags',
       'idempotency_keys',
       'organizations',
+      'plans',
       'platform_settings',
       'rate_limit_windows',
       'schema_migrations',

@@ -218,6 +218,21 @@ async function aObject(ctx: TwoOrgContext): Promise<string> {
 }
 
 /** PLT-12: an in-app notification of A's owner in A (a new member joined), and its id. */
+/** A day near the world's clock, YYYY-MM-DD. */
+function usageDay(ctx: TwoOrgContext, offsetDays: number): string {
+  return new Date(ctx.world.clock.now + offsetDays * 86_400_000).toISOString().slice(0, 10)
+}
+
+/** A usage rollup of A for one of A's workspaces (PLT-11); its workspace id, which must never reach B. */
+async function aUsageRow(ctx: TwoOrgContext): Promise<string> {
+  const ws = Bun.randomUUIDv7()
+  const day = usageDay(ctx, 0)
+  await ctx.world.t.admin`insert into usage_daily (org_id, day, meter, dimension_key, quantity) values
+    (${A(ctx)}, ${day}::date, 'runner.seconds', '', 60), (${A(ctx)}, ${day}::date, 'runner.seconds', ${`workspaceId=${ws}`}, 60)
+    on conflict (org_id, day, meter, dimension_key, slot) do update set quantity = usage_daily.quantity + 60`
+  return ws
+}
+
 async function aNotification(ctx: TwoOrgContext): Promise<string> {
   const owner = ctx.members.A.owner
   const key = `iso-${crypto.randomUUID()}`
@@ -588,6 +603,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'objects.get': objectFixture((objectId, orgId) => ({ params: { orgId, objectId } })),
   'objects.downloadUrl': objectFixture((objectId, orgId) => ({ params: { orgId, objectId } })),
   'storage.usage': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  // PLT-11: usage of A that names one of A's workspaces; B's members get 404 and never that id.
+  'usage.summary': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { period: 'current' } }, ids: [await aUsageRow(ctx)] }) },
+  'usage.daily': {
+    setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { meter: 'runner.seconds', from: usageDay(ctx, -1), to: usageDay(ctx, 1), groupBy: 'workspace' } }, ids: [await aUsageRow(ctx)] }),
+  },
+  'usage.export': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { from: usageDay(ctx, -1), to: usageDay(ctx, 1) } }, ids: [await aUsageRow(ctx)] }) },
+  'plan.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   // A personal export of A's owner, asked for by B's members: 404, nothing of it in the answer.
   'me.objects.downloadUrl': {
     setup: async (ctx) => {

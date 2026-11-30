@@ -53,7 +53,7 @@ export const ERROR_CODES = {
   invalid_name: { status: 422, i18nKey: 'specs.project.errors.invalidName' },
   /** The person is not a member of the organisation, so they cannot join one of its projects. */
   not_org_member: { status: 422, i18nKey: 'specs.project.errors.notOrgMember' },
-  /** One more would pass a limit (`details.limit` names it, `details.max` its value). */
+  /** One more would pass a limit of the plan (PLT-11: `details.limitKey` names it; `limit`, `used`, `resetsAt`). */
   limit_reached: { status: 422, i18nKey: 'specs.project.errors.limitReached' },
   internal: { status: 500, i18nKey: 'cloud.errors.internal' },
   unavailable: { status: 503, i18nKey: 'cloud.errors.unavailable' },
