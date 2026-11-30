@@ -86,6 +86,11 @@ const signedIn = async (name: string) => clientOf(await signIn(baseUrl, `${name}
 
 /** Routes that are not JSON, or that the real process cannot answer yet, with the test that covers them. */
 const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
+  // PLT-16: these need the fake billing provider, which this process does not run (billing is off here)
+  'billing.checkout': 'the fake billing provider: test/billing.integration.ts (every answer checked against its schema)',
+  'billing.portal': 'the fake billing provider: test/billing.integration.ts',
+  'billing.email.update': 'the fake billing provider: test/billing.integration.ts',
+  'billing.webhook': 'signed by the fake billing provider: test/billing-webhooks.integration.ts',
   'auth.signIn': 'redirect route: test/identity.integration.ts',
   'auth.callback': 'redirect route: test/identity.integration.ts',
   'git.callback': 'redirect route: test/github-install.integration.ts',
@@ -543,6 +548,19 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const o = await shared()
     const today = new Date().toISOString().slice(0, 10)
     return o.c.call('usage.daily', { params: { orgId: o.orgId }, query: { meter: 'runner.seconds', from: today, to: today } })
+  },
+  // PLT-16: billing is off in this process (PLATFORM_BILLING_PROVIDER=none): the reads answer with enabled false.
+  'billing.get': async () => {
+    const o = await shared()
+    const out = await o.c.call('billing.get', { params: { orgId: o.orgId } })
+    expect(out).toMatchObject({ provider: 'none', enabled: false, status: null })
+    return out
+  },
+  'billing.plans.list': async () => {
+    const o = await shared()
+    const out = await o.c.call('billing.plans.list', { params: { orgId: o.orgId } })
+    expect(out.items.find((p) => p.id === 'default')).toMatchObject({ purchasable: false, current: true })
+    return out
   },
   'plan.get': async () => {
     const o = await shared()
