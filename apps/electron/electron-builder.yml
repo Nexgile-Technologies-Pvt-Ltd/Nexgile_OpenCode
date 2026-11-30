@@ -24,7 +24,7 @@ fileAssociations:
     mimeType: application/x-nexgile-artifact
     role: Viewer
 
-electronVersion: "39.2.7"
+electronVersion: "45.5.0"
 
 # Hook to compile macOS 26+ Liquid Glass icon after packaging
 afterPack: scripts/afterPack.cjs

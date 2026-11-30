@@ -49,6 +49,7 @@ export type RunnerLogEvent =
   | 'rpc.path_refused'
   | 'rpc.url_refused'
   | 'runner.process_limits'
+  | 'runner.sandbox_bridge'
   | 'runner.disk'
   | 'runner.session_reaped'
   // The egress gateway (egress-gateway.ts, RUN-09): one decision line per connection, never a path or a body
@@ -127,6 +128,12 @@ export type RunnerLogEvent =
   | 'provider.test'
   | 'provider.endpoint_refused'
   | 'provider.signin'
+  // The turn time limit (OPS-13): the minutes and where they came from
+  | 'runner.turn_time_limit'
+  // The language servers and debugger (editor-services.ts, RUN-13): languages, states, reason codes, a hash of the
+  // folder, debug types, results and seconds, never a path, a document's text, a program's output or a value
+  | 'lsp.server_state'
+  | 'debug.session'
 
 export type LogLevel = RunnerLogLevel
 

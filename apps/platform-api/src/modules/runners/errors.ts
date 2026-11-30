@@ -5,13 +5,14 @@
 import { ApiError } from '../../http/errors.ts'
 
 /**
- * `ensureRunning` could not give a running runner: unknown or deleted workspace, failed, over the limit, too slow, its
- * owner left the organisation (it runs again once an admin transfers it), or OPS-16's `cloud.runner.wake` is off.
+ * `ensureRunning` could not give a running runner: unknown or deleted workspace, failed, over the organisation's limit
+ * (`quota`) or the environment's (`capacity`, OPS-13), too slow, its owner left the organisation (it runs again once an
+ * admin transfers it), or OPS-16's `cloud.runner.wake` is off.
  */
 export class WorkspaceUnavailableError extends Error {
   readonly code = 'workspace_unavailable'
   constructor(
-    readonly reason: 'not_found' | 'deleted' | 'failed' | 'quota' | 'timeout' | 'no_provider' | 'owner_left' | 'feature_disabled',
+    readonly reason: 'not_found' | 'deleted' | 'failed' | 'quota' | 'capacity' | 'timeout' | 'no_provider' | 'owner_left' | 'feature_disabled',
     message = `workspace_unavailable: ${reason}`,
   ) {
     super(message)
@@ -29,7 +30,8 @@ export function quotaExceeded(limit: 'workspaces' | 'running', max: number): Api
     limit === 'workspaces'
       ? `The organisation has ${max} workspaces, its limit. Delete one to create another.`
       : `${max} workspaces of the organisation are running, its limit. Stop one to start another.`
-  return new ApiError('quota_exceeded', message, { details: { limit: limit === 'workspaces' ? 'workspaces.max' : 'workspaces.running.max', max } })
+  // PLT-11's shape: the limit key of the plans, its value and what is used (the limit itself), no reset for these.
+  return new ApiError('quota_exceeded', message, { details: { limitKey: limit === 'workspaces' ? 'workspaces.max' : 'runners.running.max', limit: max, used: max, resetsAt: null } })
 }
 
 /** 409 for a workspace that is being deleted. */

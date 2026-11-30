@@ -127,7 +127,7 @@ test('an app in the panel, the card and the viewer: Code, Copy and Download, for
   // Copy and Download give the .tsx source
   await view.getByRole('button', { name: 'Copy', exact: true }).click()
   // (Windows' clipboard gives the lines back with CRLF ends)
-  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText().replace(/\r\n/g, '\n'))).toBe(APP_COUNTER)
+  await expect.poll(() => app.evaluate(async ({ clipboard }) => (await clipboard.readText()).replace(/\r\n/g, '\n'))).toBe(APP_COUNTER)
   const folder = await stubNextSave(app, mkdtempSync(join(tmpdir(), 'art68-')))
   await view.getByRole('button', { name: 'Download', exact: true }).click()
   const saved = await waitForSavedFile(folder, '.tsx')

@@ -175,6 +175,15 @@ describe('push: attached (cloud)', () => {
     expect(to(RPC_CHANNELS.debug.OUTPUT)).toEqual([])
     expect(manager.calls).toEqual(['start s1'])
   })
+
+  it('cleanupRpcClientResources (a cloud client goes) detaches it the same way', async () => {
+    const { call, manager, debug } = setup('attached')
+    await call('starter', RPC_CHANNELS.debug.START, 's1', request)
+    const { cleanupRpcClientResources } = await import('../index')
+    cleanupRpcClientResources('starter')
+    expect(debug.attachedClients('s1')).toEqual([])
+    expect(manager.calls).toEqual(['start s1'])
+  })
 })
 
 describe('push: all (desktop)', () => {

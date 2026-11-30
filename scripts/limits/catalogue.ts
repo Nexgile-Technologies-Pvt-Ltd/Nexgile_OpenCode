@@ -1,0 +1,545 @@
+/**
+ * OPS-13 step 1: the limits catalogue. Writes docs/cloud/limits.md, one table per area: what is limited, what it is
+ * counted per, the limit, the window, what a client gets over it, and the issue that owns it.
+ *
+ * Everything is read from the code: each route's rules from its handler and the limits handlers count themselves
+ * (platform-api's `limits/catalogue.ts`), the configuration's defaults (`testConfig()`, so only defaults, never URLs,
+ * tokens or modes), the constants of the gateway, storage, runners, notifications and Specs, the runner's own
+ * defaults, the `default` plan's limits from PLT-11's migration, the edge's from OPS-02's `api-service` module and the
+ * per-environment cap from the OPS-02 tfvars.
+ * `scripts/__tests__/limits-catalogue.test.ts` regenerates the page and fails when it differs from the committed one.
+ *
+ *   bun scripts/limits/catalogue.ts           # write docs/cloud/limits.md
+ *   bun scripts/limits/catalogue.ts --check   # exit 1, naming the lines, when the committed page is out of date
+ */
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import {
+  EGRESS_MAX_HOSTS,
+  IDLE_STOP_MINUTES_DEFAULT,
+  IDLE_STOP_MINUTES_MAX,
+  IDLE_STOP_MINUTES_MIN,
+  SECRET_VALUE_MAX_BYTES,
+  WORKSPACE_REPOSITORIES_MAX,
+} from '@nexgile/platform-client'
+import { DEFAULT_MAX_CLIENTS } from '../../apps/cloud-runner/src/config.ts'
+import { testConfig, type PlatformConfig } from '../../apps/platform-api/src/config.ts'
+import { HAND_COUNTED_LIMITS, routeLimits, type CountedKey, type CountedLimit, type RouteLimits } from '../../apps/platform-api/src/limits/catalogue.ts'
+import { BURST_FACTOR, USER_MESSAGES_PER_SECOND } from '../../apps/platform-api/src/modules/gateway/limits.ts'
+import { CONNECTING_QUEUE_MAX, UPSTREAM_QUEUE_MAX_BYTES } from '../../apps/platform-api/src/modules/gateway/connection.ts'
+import { MAX_PENDING, REFUSALS_PER_MINUTE } from '../../apps/platform-api/src/modules/gateway/relay.ts'
+import { CAPACITY_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/modules/runners/capacity.ts'
+import { RESOURCE_CLASSES } from '../../apps/platform-api/src/modules/runners/provider.ts'
+import { WAKE_DEFER_MS } from '../../apps/platform-api/src/modules/runners/reconciler.ts'
+import { GITHUB_WAKE_WINDOW_SECONDS } from '../../apps/platform-api/src/modules/runners/watches.ts'
+import { OBJECT_CLASSES } from '../../apps/platform-api/src/modules/storage/classes.ts'
+import { PERIOD_LIMITS, type LimitKey } from '../../apps/platform-api/src/modules/usage/limits.ts'
+import { STREAMS_PER_USER } from '../../apps/platform-api/src/notifications/stream.ts'
+
+const ROOT = resolve(import.meta.dir, '..', '..')
+export const LIMITS_DOC = join(ROOT, 'docs', 'cloud', 'limits.md')
+
+/** One limit: a row of the page. */
+export interface Limit {
+  what: string
+  key: string
+  limit: string
+  window: string
+  over: string
+  owner: string
+  /** The configuration variables that set it (platform-api's), so the test can find limits nobody catalogued. */
+  variables?: readonly string[]
+}
+
+export interface LimitArea {
+  title: string
+  intro: string
+  limits: readonly Limit[]
+}
+
+/** A limit a later issue adds, listed until it lands (then its owner adds it to the areas above). */
+export interface PendingLimit {
+  what: string
+  /** The configuration variables it will add: a name, or a prefix ending in `*`. */
+  variables: readonly string[]
+  owner: string
+}
+
+/** Route owners: an exact route id, or a prefix ending in `.*`; the longest match wins. */
+export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: string]> = [
+  ['health.*', 'PLT-01'],
+  ['auth.*', 'PLT-03'],
+  ['me.get', 'PLT-03'],
+  ['me.sessions.*', 'PLT-03'],
+  ['me.currentOrg.*', 'PLT-04'],
+  ['me.notifications.*', 'PLT-12'],
+  ['me.notificationPreferences.*', 'PLT-12'],
+  ['me.objects.*', 'PLT-17'],
+  ['orgs.*', 'PLT-04'],
+  ['orgs.egress.*', 'RUN-09'],
+  ['invitations.*', 'PLT-04'],
+  ['secrets.*', 'PLT-09'],
+  ['keys.*', 'PLT-09'],
+  ['audit.*', 'PLT-10'],
+  ['activity.*', 'PLT-10'],
+  ['git.*', 'PLT-05'],
+  ['webhooks.*', 'PLT-05'],
+  ['repositories.*', 'PLT-05'],
+  ['workspaces.*', 'PLT-07'],
+  ['workspaces.rpc', 'PLT-08'],
+  ['specs.*', 'SPC-01'],
+  ['objects.*', 'PLT-17'],
+  ['storage.*', 'PLT-17'],
+  ['notifications.*', 'PLT-12'],
+  ['flags.*', 'OPS-16'],
+  ['waitlist.*', 'OPS-16'],
+  ['runner.*', 'PLT-15'],
+  ['usage.*', 'PLT-11'],
+  ['plan.*', 'PLT-11'],
+]
+
+/** The issue that owns a route, or null when no entry of ROUTE_OWNERS matches. */
+export function routeOwner(id: string): string | null {
+  let best: { length: number; owner: string } | null = null
+  for (const [pattern, owner] of ROUTE_OWNERS) {
+    const prefix = pattern.endsWith('.*') ? pattern.slice(0, -1) : null
+    const hit = prefix ? id.startsWith(prefix) : id === pattern
+    // An exact id beats any prefix.
+    const length = prefix ? prefix.length : Number.MAX_SAFE_INTEGER
+    if (hit && (!best || length > best.length)) best = { length, owner }
+  }
+  return best?.owner ?? null
+}
+
+/** The limits later issues add, with their owners (OPS-13 step 1's list). */
+export const NOT_ON_MAIN: readonly PendingLimit[] = [
+  { what: 'Co-editing a spec document: editors, updates and document size while editing', variables: ['SPECS_COLLAB_*'], owner: 'SPC-02, HND-01' },
+  { what: 'Suggestions waiting for review in one document', variables: ['SPECS_MAX_PENDING_SUGGESTIONS'], owner: 'SPC-04' },
+  { what: 'Versions kept of one document', variables: ['SPECS_MAX_VERSIONS_PER_DOCUMENT'], owner: 'SPC-06' },
+  { what: 'One spec attachment', variables: ['SPECS_ATTACHMENT_MAX_BYTES'], owner: 'SPC-17' },
+  { what: 'The project agent: runs, turns and tool calls', variables: ['SPECS_AGENT_*'], owner: 'SAG-01' },
+  { what: 'Chat with the project agent', variables: ['SPECS_AGENT_CHAT_*'], owner: 'SAG-09' },
+  { what: 'Project knowledge: files, bytes and indexing', variables: ['KNOWLEDGE_*'], owner: 'SAG-02' },
+  { what: 'Feedback on specs', variables: ['FEEDBACK_*'], owner: 'SAG-05' },
+  { what: 'MCP calls from the desktop app, per person and per organisation', variables: ['MCP_*_PER_HOUR_*'], owner: 'HND-01' },
+  { what: 'Hand-off runs from the desktop app to Nexgile Cloud', variables: ['HND_CLOUD_RUN*'], owner: 'HND-02' },
+]
+
+/** True when `name` is one of `patterns` (a name, or a prefix with `*`, which may also stand inside the name). */
+export function matchesVariable(name: string, patterns: readonly string[]): boolean {
+  return patterns.some((p) => new RegExp(`^${p.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[A-Z0-9_]*')}$`).test(name))
+}
+
+// ---- formatting ----
+
+const KiB = 1024
+const MiB = 1024 * KiB
+const GiB = 1024 * MiB
+
+export const num = (v: number): string => v.toLocaleString('en-US')
+
+export function bytes(v: number): string {
+  for (const [unit, size] of [['GiB', GiB], ['MiB', MiB], ['KiB', KiB]] as const) if (v >= size && v % size === 0) return `${num(v / size)} ${unit}`
+  return `${num(v)} bytes`
+}
+
+export function duration(seconds: number): string {
+  if (seconds % 86_400 === 0) return seconds === 86_400 ? '1 day' : `${num(seconds / 86_400)} days`
+  if (seconds % 3600 === 0) return seconds === 3600 ? '1 hour' : `${num(seconds / 3600)} hours`
+  if (seconds % 60 === 0) return `${num(seconds / 60)} min`
+  return `${num(seconds)} s`
+}
+
+const KEY_NAMES: Record<CountedKey, string> = {
+  ip: 'IP address',
+  user: 'person',
+  org: 'organisation',
+  token: 'API token',
+  runner: 'runner instance',
+  global: 'all callers together',
+  workspace: 'workspace',
+  installation: 'GitHub installation',
+}
+
+const code = (s: string) => `\`${s}\``
+const withVariable = (value: string, variable: string) => `${value} (${code(variable)})`
+const RATE_LIMITED = '429 `rate_limited` with `Retry-After`'
+
+function owned(id: string): string {
+  const owner = routeOwner(id)
+  if (!owner) throw new Error(`Route "${id}" has no owner in ROUTE_OWNERS (scripts/limits/catalogue.ts)`)
+  return owner
+}
+
+// ---- areas ----
+
+function routeArea(routes: readonly RouteLimits[]): LimitArea {
+  const limits: Limit[] = []
+  for (const r of routes) {
+    const what = `${code(r.id)} (${r.method} ${r.path})`
+    if (r.exempt !== undefined) {
+      limits.push({ what, key: '—', limit: 'none', window: '—', over: `exempt: ${r.exempt}`, owner: owned(r.id) })
+      continue
+    }
+    for (const rule of r.rules) {
+      limits.push({
+        what,
+        key: KEY_NAMES[rule.key],
+        limit: num(rule.limit),
+        window: duration(rule.windowSeconds),
+        over: r.countedBy === 'gateway' ? `${RATE_LIMITED}, before the upgrade` : RATE_LIMITED,
+        owner: owned(r.id),
+      })
+    }
+  }
+  return {
+    title: 'Every route',
+    intro:
+      'The rules each route declares (PLT-13; the binder refuses a route without one). Counted in a sliding window per ' +
+      'key; a person signed in through an API token is counted as that person. The WebSocket route is counted by the ' +
+      'gateway before the upgrade. In development and test only, `PLATFORM_RATE_LIMIT_FACTOR` multiplies these limits ' +
+      'and the next table\'s (the local stack sets 100 for the end-to-end suites).',
+    limits,
+  }
+}
+
+function handCountedArea(counted: readonly CountedLimit[]): LimitArea {
+  return {
+    title: 'Counted by the handler',
+    intro:
+      'Limits a handler counts itself, after authorization, so only members of an organisation use up its count; on top ' +
+      'of the route rules above.',
+    limits: counted.map((c) => ({
+      what: `${code(c.route)}: ${c.what}`,
+      key: KEY_NAMES[c.key],
+      limit: num(c.limit),
+      window: duration(c.windowSeconds),
+      over: c.over,
+      owner: owned(c.route),
+    })),
+  }
+}
+
+/** The edge rule's defaults, read from OPS-02's `api-service` module. */
+export function edgeDefaults(variablesTf = readFileSync(join(ROOT, 'infra', 'tofu', 'modules', 'api-service', 'variables.tf'), 'utf8')): { perMinute: number; maxBodyMb: number } {
+  const read = (name: string) => {
+    const m = new RegExp(`variable "${name}" \\{[^}]*?default\\s*=\\s*(\\d+)`, 's').exec(variablesTf)
+    if (!m) throw new Error(`infra/tofu/modules/api-service/variables.tf has no default for ${name}`)
+    return Number(m[1])
+  }
+  return { perMinute: read('edge_rate_limit_per_minute'), maxBodyMb: read('edge_max_body_mb') }
+}
+
+/** The `default` plan as PLT-11's migration seeds it (`insert into plans … values ('default', 'Default', '{…}')`). */
+export function defaultPlanLimits(migration = readFileSync(join(ROOT, 'packages', 'db', 'migrations', '0021_usage.sql'), 'utf8')): Record<string, unknown> {
+  const m = /insert into plans \(id, name, limits\) values \('default', 'Default', '(\{[^']*\})'\)/.exec(migration)
+  if (!m) throw new Error('packages/db/migrations/0021_usage.sql does not seed the default plan')
+  return JSON.parse(m[1]!) as Record<string, unknown>
+}
+
+/** `api.max_running_runners` of the OPS-02 tfvars of `env`. */
+export function capOf(env: 'staging' | 'production'): number {
+  const text = readFileSync(join(ROOT, 'infra', 'tofu', 'tests', 'compose', `${env}.tfvars`), 'utf8')
+  const m = /max_running_runners\s*=\s*(\d+)/.exec(text)
+  if (!m) throw new Error(`infra/tofu/tests/compose/${env}.tfvars has no max_running_runners`)
+  return Number(m[1])
+}
+
+function requestArea(c: PlatformConfig, routes: readonly RouteLimits[]): LimitArea {
+  const edge = edgeDefaults()
+  return {
+    title: 'Requests and the edge',
+    intro:
+      'The load balancer or WAF in front of platform-api (OPS-02\'s `api-service` module, its `edge` output) refuses ' +
+      'before platform-api sees the request; in staging only, OPS-08\'s load-test addresses are let past the rate ' +
+      'limit. See [capacity-and-cost.md](capacity-and-cost.md).',
+    limits: [
+      { what: 'Requests to any path', key: 'IP address', limit: withVariable(num(edge.perMinute), 'edge_rate_limit_per_minute'), window: '1 min', over: '429 from the edge', owner: 'OPS-13' },
+      { what: 'A request body, at the edge', key: 'request', limit: withVariable(`${num(edge.maxBodyMb)} MB`, 'edge_max_body_mb'), window: '—', over: '413 from the edge', owner: 'OPS-13' },
+      { what: 'A request body', key: 'request', limit: withVariable(bytes(c.maxBodyBytes), 'PLATFORM_MAX_BODY_BYTES'), window: '—', over: '413 `payload_too_large`', owner: 'PLT-01', variables: ['PLATFORM_MAX_BODY_BYTES'] },
+      ...routes
+        .filter((r) => r.maxBodyBytes !== undefined)
+        .map((r) => ({ what: `A request body of ${code(r.id)}`, key: 'request', limit: bytes(r.maxBodyBytes!), window: '—', over: '413 `payload_too_large`', owner: owned(r.id) })),
+      { what: 'Time to answer a request', key: 'request', limit: withVariable(duration(c.requestTimeoutMs / 1000), 'PLATFORM_REQUEST_TIMEOUT_MS'), window: '—', over: '503 `unavailable`', owner: 'PLT-01' },
+    ],
+  }
+}
+
+/** The plan limits that are not deployment settings (those have their own rows): what each counts and refuses. */
+const PLAN_LIMITS: Readonly<Record<Exclude<LimitKey, 'members.max' | 'workspaces.max' | 'runners.running.max' | 'storage.bytes.max'>, { what: string; over: string }>> = {
+  'runner.resource_classes': { what: 'Resource classes a workspace may use', over: 'create, start and wake refused' },
+  'runner.seconds.monthly': { what: 'Runner seconds', over: 'starts and wakes refused from 100 %; running workspaces stopped past the grace' },
+  'ai.cost_estimate_microusd.monthly': { what: 'Estimated cost of the platform\'s AI connections, in millionths of a dollar', over: 'running workspaces stopped past the grace; agent jobs refused once SAG-01 wires it' },
+  'specs.agent_jobs.daily': { what: 'Specs agent jobs', over: 'refused once SAG-01 wires it' },
+  'api_tokens.service.max': { what: 'Active service tokens', over: 'refused once PLT-14 wires it' },
+  'quota.grace_percent': { what: 'How far past 100 % a monthly limit goes before running workspaces stop', over: 'running workspaces stop 10 min after the final notice' },
+}
+
+function planValue(key: LimitKey, value: unknown): string {
+  if (value === null || value === undefined) return 'none'
+  if (key === 'quota.grace_percent') return `${num(Number(value))} %`
+  if (Array.isArray(value)) return value.map((v) => code(String(v))).join(', ')
+  return num(Number(value))
+}
+
+function accountArea(c: PlatformConfig, plan: Record<string, unknown> = defaultPlanLimits()): LimitArea {
+  const quota = (limit: string) => `402 \`quota_exceeded\` (\`details.limit\`: ${code(limit)})`
+  const planQuota = (key: string) => `402 \`quota_exceeded\` (\`details.limitKey\`: ${code(key)})`
+  const planRows: Limit[] = Object.entries(PLAN_LIMITS).map(([key, l]) => {
+    const period = (PERIOD_LIMITS as Record<string, { period: 'month' | 'day' }>)[key]?.period
+    return {
+      what: `${l.what} (${code(key)})`,
+      key: 'organisation',
+      limit: `${planValue(key as LimitKey, plan[key])} on \`default\``,
+      window: period === 'month' ? '1 month, from the organisation\'s anchor day' : period === 'day' ? '1 day (UTC)' : key === 'api_tokens.service.max' ? 'at once' : '—',
+      over: key === 'quota.grace_percent' ? l.over : `${planQuota(key)}: ${l.over}`,
+      owner: 'PLT-11',
+    }
+  })
+  return {
+    title: 'Accounts, organisations and workspaces',
+    intro:
+      'Each organisation\'s limits come from its plan with its own overrides on top (PLT-11, ' +
+      '[usage-and-quotas.md](usage-and-quotas.md)). Below are the `default` plan\'s: four come from the deployment\'s ' +
+      'settings, the others from the plan PLT-11\'s migration seeds; `none` means no limit. Monthly limits warn owners ' +
+      'and admins at 80 % and 100 %.',
+    limits: [
+      { what: 'A session, from its sign-in', key: 'session', limit: withVariable(duration(c.identity.sessionMaxDays * 86_400), 'PLATFORM_SESSION_MAX_DAYS'), window: '—', over: '401 `unauthenticated`: sign in again', owner: 'PLT-03', variables: ['PLATFORM_SESSION_MAX_DAYS'] },
+      { what: 'A session without use', key: 'session', limit: withVariable(duration(c.identity.sessionIdleDays * 86_400), 'PLATFORM_SESSION_IDLE_DAYS'), window: '—', over: '401 `unauthenticated`: sign in again', owner: 'PLT-03' },
+      { what: 'Organisations a person created and belongs to', key: 'person', limit: withVariable(num(c.orgs.maxOrgsPerUser), 'PLATFORM_MAX_ORGS_PER_USER'), window: 'at once', over: quota('orgs_per_user'), owner: 'PLT-04', variables: ['PLATFORM_MAX_ORGS_PER_USER'] },
+      { what: 'Members and open invitations (`members.max`)', key: 'organisation', limit: withVariable(num(c.orgs.defaultMaxMembers), 'PLATFORM_DEFAULT_MAX_MEMBERS'), window: 'at once', over: quota('members'), owner: 'PLT-04, PLT-11', variables: ['PLATFORM_DEFAULT_MAX_MEMBERS'] },
+      { what: 'Workspaces (`workspaces.max`)', key: 'organisation', limit: withVariable(num(c.runners.maxWorkspaces), 'PLATFORM_DEFAULT_MAX_WORKSPACES'), window: 'at once', over: planQuota('workspaces.max'), owner: 'PLT-07, PLT-11', variables: ['PLATFORM_DEFAULT_MAX_WORKSPACES'] },
+      {
+        what: 'Workspaces running (`runners.running.max`)',
+        key: 'organisation',
+        limit: withVariable(num(c.runners.maxRunning), 'PLATFORM_DEFAULT_MAX_RUNNING'),
+        window: 'at once',
+        over: `${planQuota('runners.running.max')}; a scheduled wake is tried again ${duration(WAKE_DEFER_MS / 1000)} later`,
+        owner: 'PLT-07, PLT-11',
+        variables: ['PLATFORM_DEFAULT_MAX_RUNNING'],
+      },
+      ...planRows,
+      { what: 'Repositories of one workspace', key: 'workspace', limit: num(WORKSPACE_REPOSITORIES_MAX), window: '—', over: '400 `validation_failed`', owner: 'PLT-07' },
+      { what: 'Hosts on the egress allow list', key: 'organisation', limit: num(EGRESS_MAX_HOSTS), window: '—', over: '400 `validation_failed`', owner: 'RUN-09' },
+      { what: 'The value of one secret', key: 'secret', limit: bytes(SECRET_VALUE_MAX_BYTES), window: '—', over: '400 `validation_failed`', owner: 'PLT-09' },
+    ],
+  }
+}
+
+function runnerArea(c: PlatformConfig): LimitArea {
+  const classes = Object.entries(RESOURCE_CLASSES).map(([name, r]) => ({
+    what: `One ${code(name)} runner (Proposed until OPS-08)`,
+    key: 'runner',
+    limit: `${num(r.cpus)} vCPU, ${bytes(r.memoryMiB * MiB)} memory, ${bytes(r.diskGiB * GiB)} disk, ${num(r.pids)} processes`,
+    window: '—',
+    over: 'enforced by the host: CPU is slowed, a process past the memory limit is ended, new processes past the limit fail',
+    owner: 'RUN-09',
+  }))
+  return {
+    title: 'Runners',
+    intro:
+      'What one environment runs at once and how long a runner or a turn runs; [capacity-and-cost.md](capacity-and-cost.md) ' +
+      'explains the cap and how its value per environment is chosen.',
+    limits: [
+      {
+        what: 'Runners running',
+        key: 'environment',
+        limit:
+          `${withVariable(num(c.runners.maxRunningRunners), 'PLATFORM_MAX_RUNNING_RUNNERS')} in development and test; ` +
+          `${num(capOf('staging'))} in staging and ${num(capOf('production'))} in production (Proposed until OPS-08)`,
+        window: 'at once',
+        over:
+          `503 \`capacity_full\` with \`Retry-After: ${CAPACITY_RETRY_AFTER_SECONDS}\`; opening a stopped workspace closes 4102 ` +
+          `\`workspace_capacity\`; a scheduled wake is tried again ${duration(WAKE_DEFER_MS / 1000)} later`,
+        owner: 'OPS-13',
+        variables: ['PLATFORM_MAX_RUNNING_RUNNERS'],
+      },
+      {
+        what: 'One agent turn',
+        key: 'turn',
+        limit: withVariable(`${num(c.runners.maxTurnMinutes)} min`, 'RUNNER_MAX_TURN_MINUTES'),
+        window: '—',
+        over: 'the turn is stopped with `cloud.task.durationLimit`; the next message continues the chat',
+        owner: 'OPS-13',
+        variables: ['RUNNER_MAX_TURN_MINUTES'],
+      },
+      {
+        what: 'A runner nobody uses',
+        key: 'workspace',
+        limit: `${duration(IDLE_STOP_MINUTES_DEFAULT * 60)} by default (\`idleStopMinutes\`, ${IDLE_STOP_MINUTES_MIN} to ${IDLE_STOP_MINUTES_MAX})`,
+        window: '—',
+        over: 'the runner is stopped (reason `idle`)',
+        owner: 'PLT-07',
+      },
+      {
+        what: 'Restarts of a runner that keeps exiting',
+        key: 'workspace',
+        limit: withVariable(num(c.runners.maxRestarts), 'RUNNER_MAX_RESTARTS'),
+        window: '—',
+        over: 'the workspace ends `failed` (`crash_loop`); only a start by a person runs it again',
+        owner: 'PLT-07',
+        variables: ['RUNNER_MAX_RESTARTS'],
+      },
+      { what: 'Wakes for GitHub events', key: 'workspace', limit: '1', window: duration(GITHUB_WAKE_WINDOW_SECONDS), over: 'later events in the window wake nothing', owner: 'PLT-15' },
+      { what: 'Clients of one runner', key: 'runner', limit: withVariable(num(DEFAULT_MAX_CLIENTS), 'NEXGILE_RUNNER_MAX_CLIENTS'), window: 'at once', over: 'one more is closed with 4008', owner: 'RUN-01' },
+      ...classes,
+    ],
+  }
+}
+
+function gatewayArea(c: PlatformConfig): LimitArea {
+  const g = c.gateway
+  const tooMany = (limit: string) => `429 \`rate_limited\` (\`too_many_connections\`, \`limit: ${limit}\`), before the upgrade`
+  return {
+    title: 'Gateway',
+    intro: 'The browser\'s WebSocket to a workspace (PLT-08; [runner-gateway.md](runner-gateway.md)). Upgrades are counted with the routes above (`workspaces.rpc`).',
+    limits: [
+      { what: 'Open connections', key: 'person', limit: withVariable(num(g.maxConnectionsPerUser), 'GATEWAY_MAX_CONNECTIONS_PER_USER'), window: 'at once', over: tooMany('user'), owner: 'PLT-08', variables: ['GATEWAY_MAX_CONNECTIONS_PER_USER'] },
+      { what: 'Open connections', key: 'workspace', limit: withVariable(num(g.maxConnectionsPerWorkspace), 'GATEWAY_MAX_CONNECTIONS_PER_WORKSPACE'), window: 'at once', over: tooMany('workspace'), owner: 'PLT-08', variables: ['GATEWAY_MAX_CONNECTIONS_PER_WORKSPACE'] },
+      { what: 'Open connections', key: 'organisation', limit: withVariable(num(g.maxConnectionsPerOrg), 'GATEWAY_MAX_CONNECTIONS_PER_ORG'), window: 'at once', over: tooMany('org'), owner: 'PLT-08', variables: ['GATEWAY_MAX_CONNECTIONS_PER_ORG'] },
+      {
+        what: 'Messages from a browser',
+        key: 'connection',
+        limit: `${withVariable(num(g.messagesPerSecond), 'GATEWAY_MESSAGES_PER_SECOND')}, bursts of ${num(g.messagesPerSecond * BURST_FACTOR)}`,
+        window: '1 s',
+        over: 'a final `RATE_LIMITED` message, then 4105 `messages`',
+        owner: 'PLT-08',
+        variables: ['GATEWAY_MESSAGES_PER_SECOND'],
+      },
+      { what: 'Bytes from a browser', key: 'connection', limit: withVariable(bytes(g.bytesPerSecond), 'GATEWAY_BYTES_PER_SECOND'), window: '1 s', over: '4105 `bytes`', owner: 'PLT-08', variables: ['GATEWAY_BYTES_PER_SECOND'] },
+      { what: 'Messages from one person\'s connections on one instance', key: 'person', limit: `${num(USER_MESSAGES_PER_SECOND)}, bursts of ${num(USER_MESSAGES_PER_SECOND * BURST_FACTOR)}`, window: '1 s', over: '4105 `user_messages`', owner: 'PLT-08' },
+      { what: 'One message, either way', key: 'message', limit: withVariable(bytes(g.maxMessageBytes), 'GATEWAY_MAX_MESSAGE_BYTES'), window: '—', over: 'the connection ends (1006); the message is not relayed', owner: 'PLT-08', variables: ['GATEWAY_MAX_MESSAGE_BYTES'] },
+      { what: 'Bytes waiting for a browser that does not read', key: 'connection', limit: withVariable(bytes(g.maxOutboundQueueBytes), 'GATEWAY_MAX_OUTBOUND_QUEUE_BYTES'), window: '—', over: '4107 `browser_too_slow`', owner: 'PLT-08', variables: ['GATEWAY_MAX_OUTBOUND_QUEUE_BYTES'] },
+      { what: 'Bytes waiting for a runner that does not read', key: 'connection', limit: bytes(UPSTREAM_QUEUE_MAX_BYTES), window: '—', over: '4107 `runner_too_slow`', owner: 'PLT-08' },
+      { what: 'Messages sent before the runner connection is open', key: 'connection', limit: num(CONNECTING_QUEUE_MAX), window: '—', over: '4104 `queue_full`', owner: 'PLT-08' },
+      { what: 'Calls the gateway refuses', key: 'connection', limit: num(REFUSALS_PER_MINUTE), window: '1 min', over: '4104 `too_many_refusals`', owner: 'PLT-08' },
+      { what: 'Calls from the runner waiting for the browser\'s answer', key: 'connection', limit: num(MAX_PENDING), window: 'at once', over: 'the oldest is dropped', owner: 'PLT-08' },
+    ],
+  }
+}
+
+function storageArea(c: PlatformConfig): LimitArea {
+  return {
+    title: 'Storage',
+    intro: 'Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).',
+    limits: [
+      { what: 'Bytes stored (`storage.bytes.max`)', key: 'organisation', limit: withVariable(bytes(c.storage.defaultBytesMax), 'PLATFORM_DEFAULT_STORAGE_BYTES_MAX'), window: '—', over: '402 `quota_exceeded` (`details.limitKey`: `storage.bytes.max`)', owner: 'PLT-17, PLT-11', variables: ['PLATFORM_DEFAULT_STORAGE_BYTES_MAX'] },
+      ...Object.entries(OBJECT_CLASSES).map(([name, spec]) => ({
+        what: `One object of class ${code(name)}${spec.developmentOnly ? ' (development and test only)' : ''}`,
+        key: 'object',
+        limit: `${bytes(spec.maxBytes)}, kept ${spec.retentionDays === null ? 'until deleted' : duration(spec.retentionDays * 86_400)}`,
+        window: '—',
+        over: '413 `payload_too_large`',
+        owner: spec.owner,
+      })),
+    ],
+  }
+}
+
+function notificationArea(c: PlatformConfig): LimitArea {
+  return {
+    title: 'Notifications and email',
+    intro: 'PLT-12.',
+    limits: [
+      { what: 'Emails sent', key: 'environment', limit: withVariable(num(c.email.maxPerMinute), 'PLATFORM_EMAIL_MAX_PER_MINUTE'), window: '1 min', over: 'the rest wait for the next minute', owner: 'PLT-12', variables: ['PLATFORM_EMAIL_MAX_PER_MINUTE'] },
+      { what: 'Open notification streams', key: 'person', limit: num(STREAMS_PER_USER), window: 'at once', over: '429 `rate_limited`', owner: 'PLT-12' },
+      { what: 'Open notification streams', key: 'platform-api instance', limit: withVariable(num(c.notifications.sseMax), 'PLATFORM_SSE_MAX'), window: 'at once', over: '503 `unavailable`', owner: 'PLT-12', variables: ['PLATFORM_SSE_MAX'] },
+    ],
+  }
+}
+
+function specsArea(c: PlatformConfig): LimitArea {
+  const s = c.specs
+  const reached = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
+  const row = (what: string, key: string, value: string, variable: string, limit: string): Limit => ({ what, key, limit: withVariable(value, variable), window: '—', over: reached(limit), owner: 'SPC-01', variables: [variable] })
+  return {
+    title: 'Specs',
+    intro: 'SPC-01; later SPC issues add theirs (see the last table).',
+    limits: [
+      row('Projects not archived', 'organisation', num(s.maxProjectsPerOrg), 'SPECS_MAX_PROJECTS_PER_ORG', 'projects_per_org'),
+      row('Members', 'project', num(s.maxMembersPerProject), 'SPECS_MAX_MEMBERS_PER_PROJECT', 'members_per_project'),
+      row('Specs not deleted', 'project', num(s.maxSpecsPerProject), 'SPECS_MAX_SPECS_PER_PROJECT', 'specs_per_project'),
+      row('Documents', 'project', num(s.maxDocumentsPerProject), 'SPECS_MAX_DOCUMENTS_PER_PROJECT', 'documents_per_project'),
+      row('The Markdown of one document', 'document', bytes(s.maxDocumentBytes), 'SPECS_MAX_DOCUMENT_BYTES', 'document_bytes'),
+      row('A spec title', 'spec', `${num(s.maxTitleChars)} characters`, 'SPECS_MAX_TITLE_CHARS', 'title_chars'),
+    ],
+  }
+}
+
+/** Every area of the page, in its order. */
+export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), counted: readonly CountedLimit[] = HAND_COUNTED_LIMITS, config: PlatformConfig = testConfig()): LimitArea[] {
+  return [
+    routeArea(routes),
+    handCountedArea(counted),
+    requestArea(config, routes),
+    accountArea(config),
+    runnerArea(config),
+    gatewayArea(config),
+    storageArea(config),
+    notificationArea(config),
+    specsArea(config),
+  ]
+}
+
+const cell = (s: string) => s.replace(/\|/g, '\\|')
+
+export function renderLimits(areas: readonly LimitArea[] = limitAreas(), pending: readonly PendingLimit[] = NOT_ON_MAIN): string {
+  const out: string[] = [
+    '# Limits',
+    '',
+    '<!-- Generated by scripts/limits/catalogue.ts (OPS-13). Do not edit: run `bun scripts/limits/catalogue.ts`. -->',
+    '',
+    'Every limit of Nexgile Cloud, read from the code: what is limited, what it is counted per, the limit, the window, ' +
+      'what a client gets over it, and the issue that owns it. The bounds each kind of route must keep are checked by ' +
+      '`apps/platform-api/test/limits-policy.test.ts`; a route that needs a looser rule has an exemption with a reason ' +
+      'in `apps/platform-api/test/limits-exemptions.ts`.',
+    '',
+  ]
+  for (const area of areas) {
+    out.push(`## ${area.title}`, '', area.intro, '', '| What | Per | Limit | Window | Over it | Owner |', '|---|---|---|---|---|---|')
+    for (const l of area.limits) out.push(`| ${[l.what, l.key, l.limit, l.window, l.over, l.owner].map(cell).join(' | ')} |`)
+    out.push('')
+  }
+  out.push(
+    '## Not on main yet',
+    '',
+    'Limits later issues add. When one lands, its variables are added to an area above (the catalogue test fails until ' +
+      'they are).',
+    '',
+    '| What | Variables | Owner |',
+    '|---|---|---|',
+    ...pending.map((p) => `| ${[p.what, p.variables.length > 0 ? p.variables.map(code).join(', ') : '—', p.owner].map(cell).join(' | ')} |`),
+    '',
+  )
+  return out.join('\n')
+}
+
+/**
+ * Why the committed page is not what the catalogue writes: the rows it lacks (`missing`, naming the route or limit)
+ * and the rows it has that the code no longer gives (`stale`); empty when the two are the same text.
+ */
+export function driftLines(committed: string, generated: string): string[] {
+  if (committed === generated) return []
+  const have = new Set(committed.split('\n'))
+  const want = new Set(generated.split('\n'))
+  const lines = [
+    ...generated.split('\n').filter((l) => !have.has(l)).map((l) => `missing: ${l}`),
+    ...committed.split('\n').filter((l) => !want.has(l)).map((l) => `stale: ${l}`),
+  ]
+  return lines.length > 0 ? lines : ['the same lines in another order or count']
+}
+
+if (import.meta.main) {
+  const generated = renderLimits()
+  if (process.argv.includes('--check')) {
+    const drift = driftLines(readFileSync(LIMITS_DOC, 'utf8'), generated)
+    if (drift.length > 0) {
+      console.error(`docs/cloud/limits.md is out of date; run \`bun scripts/limits/catalogue.ts\`:\n${drift.join('\n')}`)
+      process.exit(1)
+    }
+    console.log('docs/cloud/limits.md is up to date')
+  } else {
+    writeFileSync(LIMITS_DOC, generated)
+    console.log('Wrote docs/cloud/limits.md')
+  }
+}

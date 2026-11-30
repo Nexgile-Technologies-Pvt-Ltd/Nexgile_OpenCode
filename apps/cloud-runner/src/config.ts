@@ -16,6 +16,12 @@ import { readDevEndpointHosts, readTestSignIns } from './providers/runner-settin
 /** Exit code for a configuration the runner refuses (sysexits EX_CONFIG). */
 export const EXIT_CONFIG = 78
 
+/** NEXGILE_RUNNER_MAX_CLIENTS when unset: concurrent WebSocket clients; one more is closed with 4008. */
+export const DEFAULT_MAX_CLIENTS = 50
+
+/** OPS-13: the turn time limit without `NEXGILE_RUNNER_MAX_TURN_MINUTES` (four hours). */
+export const DEFAULT_MAX_TURN_MINUTES = 240
+
 export const RUNNER_ENVIRONMENTS = ['development', 'test', 'staging', 'production'] as const
 export type RunnerEnvironment = (typeof RUNNER_ENVIRONMENTS)[number]
 
@@ -62,6 +68,11 @@ export interface RunnerConfig {
   allowedOrigins: string[]
   shutdownMs: number
   maxClients: number
+  /**
+   * OPS-13: the longest one turn may run, in minutes (`NEXGILE_RUNNER_MAX_TURN_MINUTES`, default 240, which PLT-07
+   * passes from platform-api's `RUNNER_MAX_TURN_MINUTES`); a longer turn is stopped with `cloud.task.durationLimit`.
+   */
+  maxTurnMinutes: number
   /**
    * Folder whose `resources/` holds the agent files (docs, skills, permissions, the document tools'
    * scripts): `packages/agent-resources` in a checkout (FND-05), a built `apps/electron/dist` in the image.
@@ -276,7 +287,8 @@ export function readRunnerConfig(env: Env): RunnerConfig {
 
   const allowedOrigins = origins('NEXGILE_RUNNER_ALLOWED_ORIGINS')
   const shutdownMs = int('NEXGILE_RUNNER_SHUTDOWN_MS', 25_000, 1_000, 600_000)
-  const maxClients = int('NEXGILE_RUNNER_MAX_CLIENTS', 50, 1, 10_000)
+  const maxClients = int('NEXGILE_RUNNER_MAX_CLIENTS', DEFAULT_MAX_CLIENTS, 1, 10_000)
+  const maxTurnMinutes = int('NEXGILE_RUNNER_MAX_TURN_MINUTES', DEFAULT_MAX_TURN_MINUTES, 1, 1440)
   const agentResources = join(REPO_ROOT, 'packages', 'agent-resources')
   const bundledAssetsRoot = path('NEXGILE_BUNDLED_ASSETS_ROOT', agentResources) ?? agentResources
 
@@ -374,6 +386,7 @@ export function readRunnerConfig(env: Env): RunnerConfig {
     allowedOrigins,
     shutdownMs,
     maxClients,
+    maxTurnMinutes,
     bundledAssetsRoot,
     testHandlers,
     devEndpointHosts: devEndpoints.hosts,

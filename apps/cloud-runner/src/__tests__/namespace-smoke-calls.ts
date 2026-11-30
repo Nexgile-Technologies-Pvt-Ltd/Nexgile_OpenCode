@@ -294,6 +294,18 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
     { channel: 'terminal:open', args: fx => [fx.sessionId, { cols: 80, rows: 24 }], startsPty: true },
     { channel: 'terminal:close', args: fx => [fx.sessionId] },
   ],
+  // RUN-13: a folder's language servers (a viewer reads them); a Markdown file opens and closes without starting one
+  lsp: [
+    { channel: 'lsp:getState', args: fx => [fx.repo] },
+    { channel: 'lsp:didOpen', args: fx => [{ root: fx.repo, path: `${fx.repo}/README.md`, languageId: 'markdown', version: 1, text: '# Smoke\n' }] },
+    { channel: 'lsp:didClose', args: fx => [fx.repo, `${fx.repo}/README.md`] },
+  ],
+  // RUN-13: the debugger (every channel needs editor); breakpoints set with no session running start nothing
+  debug: [
+    { channel: 'debug:launchConfigs', args: fx => [fx.repo] },
+    { channel: 'debug:getState', args: fx => [fx.sessionId] },
+    { channel: 'debug:setBreakpoints', args: fx => [fx.sessionId, `${fx.repo}/app.js`, [{ line: 1 }]] },
+  ],
   // RUN-14: the runner's browsers; a manual one opens and closes without a page (Chromium starts on a page)
   browserPane: [
     { channel: 'browser-pane:list', args: none },

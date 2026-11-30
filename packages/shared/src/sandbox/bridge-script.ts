@@ -20,6 +20,10 @@
  * next is closed at once), and a piped one idle for 10 minutes is closed. The
  * variable is removed from the command's environment.
  *
+ * Variables set aside while the bridge's runtime started (`NEXGILE_SANDBOX_KEEP_<NAME>`, `EgressRoute.asideEnv`:
+ * Node's `NODE_OPTIONS` and the like, when the cloud runner runs the bridge on Node.js) go back to their names
+ * for the command.
+ *
  * Usage: <runtime> bridge.cjs <socket> <port> <file> [args...]
  */
 export const BRIDGE_SCRIPT_SOURCE = String.raw`'use strict';
@@ -108,6 +112,11 @@ function startInbound(done) {
 }
 function removeInbound() {
   if (inboundPath) { try { fs.unlinkSync(inboundPath); } catch (_) {} }
+}
+for (const key of Object.keys(env)) {
+  if (key.indexOf('NEXGILE_SANDBOX_KEEP_') !== 0 || key.length === 21) continue;
+  env[key.slice(21)] = env[key];
+  delete env[key];
 }
 const server = net.createServer((client) => {
   const upstream = net.connect(socketPath);

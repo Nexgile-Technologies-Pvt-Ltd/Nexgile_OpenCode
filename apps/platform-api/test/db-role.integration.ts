@@ -97,6 +97,8 @@ describe('TLS to the database (production)', () => {
         PLATFORM_SMTP_URL: 'smtps://smtp.example.com:465',
         PLATFORM_EMAIL_FROM: 'no-reply@example.com',
         PLATFORM_UNSUBSCRIBE_KEY: 'dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXU=',
+        // OPS-13: staging and production name the environment's cap on running runners.
+        PLATFORM_MAX_RUNNING_RUNNERS: '100',
       }),
     })
     expect(await p.exited).toBe(1)

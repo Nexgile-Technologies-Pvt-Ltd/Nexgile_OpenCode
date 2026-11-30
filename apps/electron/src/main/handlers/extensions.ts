@@ -66,10 +66,11 @@ export function registerExtensionsHandlers(server: RpcServer, deps: HandlerDeps)
     hostRequest: async (method, params) => {
       const { clipboard, shell } = await import('electron')
       switch (method) {
+        // Electron 44 made the main process's clipboard asynchronous (DSK-17)
         case 'readClipboard':
-          return clipboard.readText()
+          return await clipboard.readText()
         case 'writeClipboard':
-          clipboard.writeText(String(params[0] ?? ''))
+          await clipboard.writeText(String(params[0] ?? ''))
           return null
         case 'openExternal': {
           const url = String(params[0] ?? '')

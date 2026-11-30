@@ -53,12 +53,17 @@ export const ERROR_CODES = {
   invalid_name: { status: 422, i18nKey: 'specs.project.errors.invalidName' },
   /** The person is not a member of the organisation, so they cannot join one of its projects. */
   not_org_member: { status: 422, i18nKey: 'specs.project.errors.notOrgMember' },
-  /** One more would pass a limit (`details.limit` names it, `details.max` its value). */
+  /** One more would pass a limit of the plan (PLT-11: `details.limitKey` names it; `limit`, `used`, `resetsAt`). */
   limit_reached: { status: 422, i18nKey: 'specs.project.errors.limitReached' },
   internal: { status: 500, i18nKey: 'cloud.errors.internal' },
   unavailable: { status: 503, i18nKey: 'cloud.errors.unavailable' },
   /** HND-01's MCP endpoint while `specs.mcp` is off, with `Retry-After: 60` (OPS-16; HND-03's client shows it as off for now). */
   mcp_disabled: { status: 503, i18nKey: 'cloud.errors.mcpDisabled' },
+  /**
+   * Every runner the environment may run is running (`PLATFORM_MAX_RUNNING_RUNNERS`, OPS-13): a start or wake is
+   * refused with `Retry-After: 60` and `details.max` (the cap).
+   */
+  capacity_full: { status: 503, i18nKey: 'cloud.capacity.full' },
 } as const satisfies Record<string, ErrorCodeInfo>
 
 export type ErrorCode = keyof typeof ERROR_CODES

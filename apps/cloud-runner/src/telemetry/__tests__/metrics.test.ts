@@ -267,7 +267,7 @@ describe('the events earlier issues log, as their metrics', () => {
   }
 
   it('maps only events that have a metric', () => {
-    expect(Object.keys(EVENT_METRICS).sort()).toEqual(['artifact.job', 'credentials.locked', 'credentials.protector', 'data_key.fetch', 'dev_server.start', 'egress.closed', 'egress.decision', 'git.credential_request', 'github.checkout', 'github.token_refresh', 'port_router.connect', 'provider.endpoint_refused', 'provider.setup', 'provider.signin', 'pty_host.started', 'rpc.refused', 'volume.claim'])
+    expect(Object.keys(EVENT_METRICS).sort()).toEqual(['artifact.job', 'credentials.locked', 'credentials.protector', 'data_key.fetch', 'debug.session', 'dev_server.start', 'egress.closed', 'egress.decision', 'git.credential_request', 'github.checkout', 'github.token_refresh', 'lsp.server_state', 'port_router.connect', 'provider.endpoint_refused', 'provider.setup', 'provider.signin', 'pty_host.started', 'rpc.refused', 'volume.claim'])
     expect(() => counted('runner.start', {})).not.toThrow()
   })
 
@@ -319,6 +319,20 @@ describe('the events earlier issues log, as their metrics', () => {
     expect(dropped.value('runner_artifact_jobs_total', { kind: 'thumbnail', result: 'dropped' })).toBe(1)
     expect(dropped.value('runner_artifact_job_seconds', { kind: 'thumbnail' })).toBeUndefined()
     expect(counted('artifact.job', { kind: 'render_check', result: 'somewhere/else' }).value('runner_artifact_jobs_total', { kind: 'render_check', result: 'other' })).toBe(1)
+  })
+  it('RUN-13 runner_lsp_restarts_total{language}: a start after a failure, not a first start or another state', () => {
+    expect(counted('lsp.server_state', { language: 'typescript', state: 'starting', rootHash: 'a1b2c3d4e5f6' }).value('runner_lsp_restarts_total', { language: 'typescript' })).toBeUndefined()
+    expect(counted('lsp.server_state', { language: 'typescript', state: 'error', reason: 'exited_code_134', rootHash: 'a1b2c3d4e5f6' }).value('runner_lsp_restarts_total', { language: 'typescript' })).toBeUndefined()
+    expect(counted('lsp.server_state', { language: 'python', state: 'starting', rootHash: 'a1b2c3d4e5f6', restart: true }).value('runner_lsp_restarts_total', { language: 'python' })).toBe(1)
+    // A language outside the three is other, never a server id or a path
+    expect(counted('lsp.server_state', { language: '/data/ws/repo', state: 'starting', restart: true }).value('runner_lsp_restarts_total', { language: 'other' })).toBe(1)
+  })
+  it('RUN-13 runner_debug_sessions_total{type,result}', () => {
+    for (const result of ['started', 'failed', 'refused', 'ended', 'stopped_unattended']) {
+      expect(counted('debug.session', { type: 'node', result, seconds: 3 }).value('runner_debug_sessions_total', { type: 'node', result })).toBe(1)
+    }
+    expect(counted('debug.session', { type: 'python', result: 'started' }).value('runner_debug_sessions_total', { type: 'python', result: 'started' })).toBe(1)
+    expect(counted('debug.session', { type: 'go', result: 'somewhere/else' }).value('runner_debug_sessions_total', { type: 'other', result: 'other' })).toBe(1)
   })
   it('RUN-04 runner_volume_claim_total{result}', () => {
     expect(counted('volume.claim', { result: 'other_workspace' }).value('runner_volume_claim_total', { result: 'other_workspace' })).toBe(1)

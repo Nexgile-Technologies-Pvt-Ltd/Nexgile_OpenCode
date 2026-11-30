@@ -62,13 +62,22 @@
   "org_keys": {
     "optional": true
   },
+  "org_plans": {
+    "optional": true
+  },
   "org_slugs": {
     "optional": true
   },
   "organizations": {
     "optional": false
   },
+  "plans": {
+    "optional": false
+  },
   "platform_settings": {
+    "optional": true
+  },
+  "quota_notices": {
     "optional": true
   },
   "rate_limit_windows": {
@@ -76,6 +85,9 @@
   },
   "repositories": {
     "optional": true
+  },
+  "runner_capacity": {
+    "optional": false
   },
   "runner_credentials": {
     "optional": true
@@ -129,6 +141,12 @@
     "optional": true
   },
   "storage_usage": {
+    "optional": true
+  },
+  "usage_daily": {
+    "optional": true
+  },
+  "usage_events": {
     "optional": true
   },
   "user_identities": {

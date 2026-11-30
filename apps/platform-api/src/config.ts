@@ -136,6 +136,16 @@ export interface PlatformConfig {
   email: EmailConfig
   /** Unsubscribe links and the live stream (PLT-12). */
   notifications: NotificationsConfig
+  /** Usage and quotas (PLT-11, docs/cloud/usage-and-quotas.md). */
+  usage: UsageConfig
+}
+
+export interface UsageConfig {
+  /**
+   * PLATFORM_QUOTA_STOPS: `on` (default) stops running workspaces of an organisation past a monthly limit plus its
+   * grace; `off` keeps the warnings and the start refusals but never stops a running workspace.
+   */
+  quotaStops: boolean
 }
 
 /** PLT-12 steps 10 and 12. */
@@ -228,6 +238,17 @@ export interface RunnersConfig {
   maxWorkspaces: number
   /** PLATFORM_DEFAULT_MAX_RUNNING: workspaces of an organisation that may run at once until PLT-11; default 3. */
   maxRunning: number
+  /**
+   * PLATFORM_MAX_RUNNING_RUNNERS (OPS-13 step 3): runners the whole environment may run at once, on top of each
+   * organisation's limit. Required in staging and production (OPS-08 measures the value, docs/cloud/capacity-and-cost.md);
+   * 10 in development and test. Over it a start or wake answers 503 `capacity_full` with `Retry-After: 60`.
+   */
+  maxRunningRunners: number
+  /**
+   * RUNNER_MAX_TURN_MINUTES (OPS-13 step 4): passed to every runner as `NEXGILE_RUNNER_MAX_TURN_MINUTES`; an agent turn
+   * that runs longer is stopped with the `cloud.task.durationLimit` message; default 240.
+   */
+  maxTurnMinutes: number
   /** WORKSPACE_VOLUME_RETENTION_DAYS: a deleted workspace's volume is kept this long, then deleted; default 7. */
   volumeRetentionDays: number
   /** RUNNER_OTLP_ENDPOINT: the collector runners send telemetry to (RUN-12, `NEXGILE_RUNNER_OTLP_ENDPOINT`); unset by default. */
@@ -514,6 +535,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_DEK_CACHE_SECONDS',
   'PLATFORM_DEFAULT_MAX_WORKSPACES',
   'PLATFORM_DEFAULT_MAX_RUNNING',
+  'PLATFORM_MAX_RUNNING_RUNNERS',
   'PLATFORM_DEFAULT_STORAGE_BYTES_MAX',
   'PLATFORM_EMAIL_PROVIDER',
   'PLATFORM_SMTP_URL',
@@ -524,6 +546,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_UNSUBSCRIBE_KEY',
   'PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS',
   'PLATFORM_SSE_MAX',
+  'PLATFORM_QUOTA_STOPS',
   ...SECRET_VARIABLES.filter((name) => name.startsWith('PLATFORM_')).map((name) => `${name}_FILE`),
 ]
 
@@ -653,6 +676,8 @@ const EnvSchema = z.object({
   RUNNER_ORPHAN_GRACE_SECONDS: int(60, 604_800).default(3600),
   PLATFORM_DEFAULT_MAX_WORKSPACES: int(1, 100_000).default(20),
   PLATFORM_DEFAULT_MAX_RUNNING: int(1, 100_000).default(3),
+  PLATFORM_MAX_RUNNING_RUNNERS: int(1, 1_000_000).optional(),
+  RUNNER_MAX_TURN_MINUTES: int(1, 1440).default(240),
   WORKSPACE_VOLUME_RETENTION_DAYS: int(0, 3650).default(7),
   SPECS_MAX_PROJECTS_PER_ORG: int(1, 100_000).default(200),
   SPECS_MAX_MEMBERS_PER_PROJECT: int(1, 100_000).default(500),
@@ -685,7 +710,11 @@ const EnvSchema = z.object({
   PLATFORM_UNSUBSCRIBE_KEY: z.string().max(200).optional(),
   PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS: z.string().max(4000).optional(),
   PLATFORM_SSE_MAX: int(1, 1_000_000).default(10_000),
+  PLATFORM_QUOTA_STOPS: z.enum(['on', 'off'], { message: 'must be on or off' }).default('on'),
 })
+
+/** Every variable the configuration reads (OPS-13: the limits catalogue checks each limit-like one is listed). */
+export const CONFIG_VARIABLES: readonly string[] = Object.keys(EnvSchema.shape)
 
 /**
  * A container image reference (`name[:tag][@sha256:<64 hex>]`, lower-case name parts). Pinned by digest outside
@@ -697,6 +726,9 @@ export const RUNNER_IMAGE_REFERENCE = /^[a-z0-9]+(?:[._-][a-z0-9]+)*(?::\d{1,5})
 const DOCKER_NETWORK_NAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/
 /** `host:port` (a DNS name or IPv4 address, port 1–65535). */
 const HOST_PORT = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*:(\d{1,5})$/
+
+/** PLATFORM_MAX_RUNNING_RUNNERS in development and test (OPS-13 step 3). */
+export const DEV_MAX_RUNNING_RUNNERS = 10
 
 /** The runner section (PLT-07 step 5); relative Docker paths resolve against `cwd`, the folder platform-api runs from. */
 function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: string[], cwd: string): RunnersConfig {
@@ -711,6 +743,11 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
       problems.push(`RUNNER_PROVIDER: docker is for development and test only (no TLS to the runner, a bootstrap file on the host) and is not allowed in ${e.NEXGILE_ENV}; OPS-11's provider runs staging and production`)
     } else provider = name as RunnerProviderKind
   }
+  // OPS-13: no default where real customers run; the value comes from OPS-08's measurements.
+  if (strict && e.PLATFORM_MAX_RUNNING_RUNNERS === undefined) {
+    problems.push(`PLATFORM_MAX_RUNNING_RUNNERS: must be set in ${e.NEXGILE_ENV} (the most runners the environment may run at once; docs/cloud/capacity-and-cost.md)`)
+  }
+  const maxRunningRunners = e.PLATFORM_MAX_RUNNING_RUNNERS ?? DEV_MAX_RUNNING_RUNNERS
   const image = e.RUNNER_IMAGE.trim()
   if (!RUNNER_IMAGE_REFERENCE.test(image)) problems.push('RUNNER_IMAGE: must be an image reference such as nexgile/cloud-runner:dev or registry.example.com/runner@sha256:<digest>')
   else if (strict && provider !== null && !image.includes('@sha256:')) problems.push(`RUNNER_IMAGE: must be pinned by digest (…@sha256:<64 hex>) in ${e.NEXGILE_ENV}`)
@@ -781,6 +818,8 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
     orphanGraceSeconds: e.RUNNER_ORPHAN_GRACE_SECONDS,
     maxWorkspaces: e.PLATFORM_DEFAULT_MAX_WORKSPACES,
     maxRunning: e.PLATFORM_DEFAULT_MAX_RUNNING,
+    maxRunningRunners,
+    maxTurnMinutes: e.RUNNER_MAX_TURN_MINUTES,
     volumeRetentionDays: e.WORKSPACE_VOLUME_RETENTION_DAYS,
     otlpEndpoint,
     tlsCaFile,
@@ -1381,6 +1420,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     },
     email,
     notifications,
+    usage: { quotaStops: e.PLATFORM_QUOTA_STOPS === 'on' },
   }
 }
 
@@ -1461,6 +1501,8 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     runner_orphan_grace_seconds: config.runners.orphanGraceSeconds,
     default_max_workspaces: config.runners.maxWorkspaces,
     default_max_running: config.runners.maxRunning,
+    max_running_runners: config.runners.maxRunningRunners,
+    runner_max_turn_minutes: config.runners.maxTurnMinutes,
     workspace_volume_retention_days: config.runners.volumeRetentionDays,
     backup_volume_snapshots: config.backups.volumeSnapshots,
     backup_region: config.backups.region,
@@ -1490,6 +1532,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     unsubscribe_signing: config.notifications.unsubscribeKeyGenerated ? 'generated' : 'configured',
     unsubscribe_previous_count: config.notifications.previousUnsubscribeKeys.length,
     sse_max: config.notifications.sseMax,
+    quota_stops: config.usage.quotaStops,
     ...(config.runners.provider === 'docker'
       ? { runner_docker_network: config.runners.docker.network, runner_docker_platform_url: config.runners.docker.platformUrl, runner_docker_bootstrap_dir: config.runners.docker.bootstrapDir }
       : {}),

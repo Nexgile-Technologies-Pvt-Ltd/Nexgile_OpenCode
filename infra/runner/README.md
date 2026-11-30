@@ -187,9 +187,9 @@ logged as a shared write; keystroke echo over 200 keys (p95 under 50 ms); the ag
 `bun --version && sleep 600` (listed as a running, sandboxed task, then stopped); a project's Run printing its
 `PORT`; a fork bomb typed in a terminal while `/health` is read every second; the history on the volume; and
 `docker stop` (every client gets `terminal:exit`, logged as `runner_stopping`), with no typed text, token or key in
-the log. One `PASS` or `FAIL` line per check; exit 1 on any `FAIL`. One check can print `KNOWN` instead of
-`FAIL`: A's other terminal, idle during the fork bomb, may end with exit 134, because each sandbox's network bridge is
-a Bun process under the commands' process cap and Bun aborts when it cannot start a thread (#474).
+the log. One `PASS` or `FAIL` line per check; exit 1 on any `FAIL`. A's other terminal, idle during the fork bomb,
+must still answer afterwards: each sandbox's network bridge shares the commands' process cap, and the runner runs it
+on Node.js, because a Bun bridge aborted (exit 134) when it needed a thread while the bomb held the cap (#474).
 
 | Option or variable | Default | What |
 |---|---|---|

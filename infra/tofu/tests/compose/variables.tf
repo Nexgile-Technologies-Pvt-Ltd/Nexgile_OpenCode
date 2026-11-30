@@ -58,6 +58,11 @@ variable "api" {
     memory_mb     = number
     min_instances = number
     max_instances = number
+    # OPS-13: PLATFORM_MAX_RUNNING_RUNNERS, the most runners the environment
+    # runs at once (Proposed: the runner hosts' vCPUs at the default class, 1
+    # vCPU each, until OPS-08 measures), and staging's load-test generators.
+    max_running_runners = number
+    edge_allowed_cidrs  = optional(list(string), [])
   })
 }
 

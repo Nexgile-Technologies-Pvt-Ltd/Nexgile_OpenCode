@@ -8,6 +8,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { gitEventBus, type GitEvent } from '../src/modules/git/event-bus.ts'
 import { registerRepositoriesRemovedHook, type RepositoriesRemoved } from '../src/modules/git/hooks.ts'
+import { WEBHOOK_DELIVERIES_PER_INSTALLATION_MINUTE } from '../src/modules/git/github/webhooks.ts'
 import { githubConfigOf } from './helpers/github.ts'
 import { githubWorld, sign, type GitHubWorld } from './helpers/github-world.ts'
 import { BASE } from './helpers/two-orgs.ts'
@@ -243,6 +244,8 @@ describe('processing', () => {
       expect(failedRow!.last_error).toContain('test.b')
       await g.dueNow(['github.webhook'])
       await g.until(5000, settled(res.deliveryId), 'the retry succeeds')
+      // The worker completes the job in its own transaction after the handler settled the delivery (packages/db's jobs.ts)
+      await g.until(5000, async () => (await jobsOf(res.deliveryId)).every((j) => j.status !== 'running'), 'the job is completed')
       expect((await jobsOf(res.deliveryId)).map((j) => [j.status, j.attempts])).toEqual([['done', 2]])
       expect(seen).toEqual({ a: [res.deliveryId, res.deliveryId], b: [res.deliveryId, res.deliveryId], c: [res.deliveryId] })
       expect(await delivery(res.deliveryId)).toMatchObject({ status: 'done', has_payload: false })
@@ -360,8 +363,39 @@ describe('load', () => {
     const p = (q: number) => times[Math.min(times.length - 1, Math.ceil(q * times.length) - 1)]!
     console.info(`[webhooks load] 1000 deliveries in ${Date.now() - started} ms: p50 ${p(0.5).toFixed(1)} ms, p95 ${p(0.95).toFixed(1)} ms, p99 ${p(0.99).toFixed(1)} ms, max ${times.at(-1)!.toFixed(1)} ms`)
     expect(p(0.95)).toBeLessThan(100)
+    // 50 a second from one installation is within its limit (OPS-13): nothing was dropped
+    expect(g.w.lines.filter((l) => l.includes('"github_webhook_dropped"'))).toEqual([])
     await g.until(60_000, async () => ((await g.w.t.admin`select count(*)::int as n from webhook_deliveries where status in ('queued', 'running')`)[0].n as number) === 0, 'every delivery is processed')
   }, 120_000)
+})
+
+describe('limits (OPS-13)', () => {
+  test(`OPS-13: past ${WEBHOOK_DELIVERIES_PER_INSTALLATION_MINUTE} deliveries of one installation in a minute, the next answers 202, is dropped and logged; other installations go on`, async () => {
+    // The installation's minute used up (in the world's rate-limit store, at the world's clock). After the job tests: it
+    // moves the world's clock on, which they must not see.
+    const now = g.w.clock.now
+    for (let i = 0; i < WEBHOOK_DELIVERIES_PER_INSTALLATION_MINUTE; i++) await g.w.deps.rateLimitStore.hit('webhooks.github:77', WEBHOOK_DELIVERIES_PER_INSTALLATION_MINUTE, 60)
+    const dropped = await g.webhook('push', pushPayload({ installation: { id: 77 } }))
+    expect(dropped.status).toBe(202)
+    expect(dropped.body).toEqual({})
+    expect(await delivery(dropped.deliveryId)).toBeNull()
+    expect(await jobsOf(dropped.deliveryId)).toEqual([])
+    const line = g.w.lines.map((l) => JSON.parse(l)).find((l) => l.event === 'github_webhook_dropped' && l.delivery_id === dropped.deliveryId)
+    expect(line).toMatchObject({ level: 'warn', github_event: 'push', installation_external_id: '77', limit_per_minute: WEBHOOK_DELIVERIES_PER_INSTALLATION_MINUTE })
+    expect(JSON.stringify(line)).not.toContain('octo-org/alpha')
+    const metrics = await g.w.request('/metrics', { listener: 'internal' }).then((r) => r.text())
+    expect(metrics).toMatch(/github_webhooks_total\{event="push",outcome="dropped"\} 1/)
+    // Installation 42 is not limited by 77's deliveries; a bad signature is refused before anything is counted
+    const other = await g.webhook('push', pushPayload())
+    expect(other.status).toBe(202)
+    expect(await delivery(other.deliveryId)).not.toBeNull()
+    expect((await g.webhook('push', pushPayload({ installation: { id: 77 } }), { secret: 'not-the-webhook-secret-at-all-000000000' })).status).toBe(401)
+    // A minute and more later, 77's deliveries are stored again
+    g.w.clock.now = now + 120_000
+    const later = await g.webhook('push', pushPayload({ installation: { id: 77 } }))
+    expect(later.status).toBe(202)
+    expect(await delivery(later.deliveryId)).not.toBeNull()
+  })
 })
 
 describe('the log and table scan', () => {

@@ -25,6 +25,7 @@ import { startActiveSessionSampler } from '../src/modules/identity/wiring.ts'
 import { Lifecycle } from '../src/lifecycle.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
 import { platformTestDb, type PlatformTestDb } from './helpers/platform-db.ts'
+import { ACCOUNTS_PER_IP_HOUR } from '../src/modules/identity/handlers.ts'
 import { authHeaders, authorize, callback, me, setCookies, signIn, startSignIn, testAppFetch, type SignedIn, type SignInOptions } from './helpers/sign-in.ts'
 import { buildTestApp, type TestApp } from './helpers/test-app.ts'
 
@@ -787,6 +788,30 @@ describe('people', () => {
     expect((await a.signIn(person('allowed'))).userId).toBeTruthy()
   })
 
+  test(`OPS-13: ${ACCOUNTS_PER_IP_HOUR} new accounts from one address in an hour; the next first sign-in ends at signup_limited, existing accounts still sign in`, async () => {
+    const a = app()
+    const first = person('many')
+    secrets.add((await a.signIn(first)).token)
+    for (let i = 1; i < ACCOUNTS_PER_IP_HOUR; i++) secrets.add((await a.signIn(person(`many-${i}`))).token)
+    const eleventh = person('eleventh')
+    const started = await startAndAuthorize(a, eleventh)
+    expect((await callback(started.callbackUrl, started.binding, { fetch: a.fetch })).headers.get('location')).toBe('/sign-in?error=signup_limited')
+    expect(await userRows(eleventh)).toEqual([])
+    expect(await failedReasons(a.ip)).toEqual(['signup_limited'])
+    expect(a.logs().some((l) => l.event === 'rate_limited' && l.reason === 'auth.accounts')).toBe(true)
+    // Someone who already has an account signs in from the same address; another address makes a new one
+    const again = await a.signIn(first)
+    secrets.add(again.token)
+    expect((await userRows(first))[0]?.id).toBe(again.userId)
+    const elsewhere = await signIn(BASE, person('elsewhere'), { fetch: testAppFetch(a, nextIp()) })
+    secrets.add(elsewhere.token)
+    // Not a failure that locks the address out; two hours on, it makes accounts again
+    clock.now += 2 * 3_600_000
+    const later = await a.signIn(eleventh)
+    secrets.add(later.token)
+    expect((await userRows(eleventh))[0]?.id).toBe(later.userId)
+  })
+
   test('inside Db.withUser(A) a select on user_sessions returns none of B’s sessions', async () => {
     const a = app()
     const alice = await a.signIn(person('rls-a'))
@@ -875,10 +900,12 @@ describe('jobs and metrics', () => {
 
   test('the sign-in callback p95 over 100 sign-ins, without the provider’s time, is under 500 ms', async () => {
     const a = app()
+    // Ten addresses, each within OPS-13's 10 new accounts an hour
+    const fetches = Array.from({ length: 10 }, () => testAppFetch(a, nextIp()))
     for (let i = 0; i < 100; i++) {
       // 15 sign-ins a minute on the fake clock, under the 20 a minute of one address.
       clock.now += 4000
-      await a.signIn(person('perf'))
+      secrets.add((await signIn(BASE, person('perf'), { fetch: fetches[Math.floor(i / 10)]! })).token)
     }
     const own = a
       .logs()

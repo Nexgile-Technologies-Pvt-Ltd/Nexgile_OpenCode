@@ -58,6 +58,7 @@ describe('dev mode', () => {
     expect(cfg.allowedOrigins).toEqual([])
     expect(cfg.shutdownMs).toBe(25_000)
     expect(cfg.maxClients).toBe(50)
+    expect(cfg.maxTurnMinutes).toBe(240)
     expect(cfg.platformUrl).toBeUndefined()
     expect(cfg.credentialFile).toBeUndefined()
     expect(cfg.bundledAssetsRoot).toBe(join(REPO_ROOT, 'packages', 'agent-resources'))
@@ -208,6 +209,9 @@ describe('every value is checked and never printed', () => {
     [{ NEXGILE_HEALTH_PORT: '-1' }, 'NEXGILE_HEALTH_PORT must be a whole number from 0 to 65535'],
     [{ NEXGILE_RUNNER_SHUTDOWN_MS: '10' }, 'NEXGILE_RUNNER_SHUTDOWN_MS must be a whole number from 1000 to 600000'],
     [{ NEXGILE_RUNNER_MAX_CLIENTS: '0' }, 'NEXGILE_RUNNER_MAX_CLIENTS must be a whole number from 1 to 10000'],
+    [{ NEXGILE_RUNNER_MAX_TURN_MINUTES: '0' }, 'NEXGILE_RUNNER_MAX_TURN_MINUTES must be a whole number from 1 to 1440'],
+    [{ NEXGILE_RUNNER_MAX_TURN_MINUTES: '1441' }, 'NEXGILE_RUNNER_MAX_TURN_MINUTES must be a whole number from 1 to 1440'],
+    [{ NEXGILE_RUNNER_MAX_TURN_MINUTES: secretish }, 'NEXGILE_RUNNER_MAX_TURN_MINUTES must be a whole number from 1 to 1440'],
     [{ NEXGILE_RPC_HOST: `http://${secretish}` }, 'NEXGILE_RPC_HOST must be an address or host name'],
     [{ NEXGILE_RUNNER_ALLOWED_ORIGINS: `https://ok.example,https://${secretish}.example/path` }, 'NEXGILE_RUNNER_ALLOWED_ORIGINS must be a comma-separated list of origins (scheme, host and port; no path)'],
     [{ NEXGILE_CONFIG_DIR: `relative/${secretish}` }, 'NEXGILE_CONFIG_DIR must be an absolute path'],
@@ -229,6 +233,11 @@ describe('every value is checked and never printed', () => {
   it('keeps distinct allowed origins in their canonical form', () => {
     const cfg = readRunnerConfig(dev({ NEXGILE_RUNNER_ALLOWED_ORIGINS: 'http://localhost:5180, https://app.example.com,http://localhost:5180' }))
     expect(cfg.allowedOrigins).toEqual(['http://localhost:5180', 'https://app.example.com'])
+  })
+
+  it('reads the turn time limit (OPS-13): 1 to 1,440 minutes', () => {
+    expect(readRunnerConfig(dev({ NEXGILE_RUNNER_MAX_TURN_MINUTES: '1' })).maxTurnMinutes).toBe(1)
+    expect(readRunnerConfig(dev({ NEXGILE_RUNNER_MAX_TURN_MINUTES: '1440' })).maxTurnMinutes).toBe(1440)
   })
 })
 

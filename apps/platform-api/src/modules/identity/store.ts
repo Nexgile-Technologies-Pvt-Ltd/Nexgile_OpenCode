@@ -82,11 +82,16 @@ export interface FinishInput {
   requestId: string
   /** The session cookie the browser still sent, if any: that session is replaced (revoked) by the new one. */
   previousTokenHash: Uint8Array | null
+  /**
+   * OPS-13: asked just before a new account is made (never for a sign-in to an existing one); false refuses it with
+   * `signup_limited` (the handler counts new accounts per address).
+   */
+  mayCreateAccount?: () => Promise<boolean>
 }
 
 export type FinishResult =
   | { kind: 'ok'; userId: string; sessionId: string; token: string; created: boolean; absoluteExpiresAt: Date }
-  | { kind: 'account_exists' | 'user_disabled' | 'domain_not_allowed' | 'not_in_beta' | 'signup_closed'; userId: string | null }
+  | { kind: 'account_exists' | 'user_disabled' | 'domain_not_allowed' | 'not_in_beta' | 'signup_closed' | 'signup_limited'; userId: string | null }
 
 export interface MeRow {
   id: string
@@ -250,6 +255,7 @@ export class IdentityStore {
           // OPS-16: new accounts can be switched off, and during the beta only listed people get one.
           const decision = this.signupGate ? await this.signupGate.decide(tx, { email, emailVerified: identity.emailVerified }, now) : 'allow'
           if (decision !== 'allow') return { kind: decision, userId: null } as FinishResult
+          if (input.mayCreateAccount && !(await input.mayCreateAccount())) return { kind: 'signup_limited', userId: null } as FinishResult
           userId = Bun.randomUUIDv7()
           created = true
           await tx.sql`

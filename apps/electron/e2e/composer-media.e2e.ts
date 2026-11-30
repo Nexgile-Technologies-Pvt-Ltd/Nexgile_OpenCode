@@ -14,6 +14,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
+import { clipboardImageSize, clipboardPng } from './support/clipboard'
 import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, type FakeLlmServer, type TranscriptionUpload } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, E2E_API_KEY } from './support/setup'
@@ -66,7 +67,8 @@ async function transcribe(upload: TranscriptionUpload): Promise<string> {
 }
 
 async function copyImageToClipboard(app: ElectronApplication, colour: [number, number, number], width = 240, height = 150): Promise<void> {
-  await app.evaluate(({ clipboard, nativeImage }, { colour, width, height }) => {
+  // Electron 44 left the main process's clipboard only `write()` with W3C ClipboardItems (DSK-17)
+  await app.evaluate(async ({ clipboard, ClipboardItem, nativeImage }, { colour, width, height }) => {
     const pixels = Buffer.alloc(width * height * 4)
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
@@ -79,7 +81,8 @@ async function copyImageToClipboard(app: ElectronApplication, colour: [number, n
         pixels[i + 3] = 255
       }
     }
-    clipboard.writeImage(nativeImage.createFromBitmap(pixels, { width, height }))
+    const png = nativeImage.createFromBitmap(pixels, { width, height }).toPNG()
+    await clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(png)], { type: 'image/png' }) })])
   }, { colour, width, height })
 }
 
@@ -299,8 +302,9 @@ test('generated image previews use the same gallery controls', async ({ launch, 
   await completeOnboardingWithFakeLlm(window, llm)
   for (const [index, path] of paths.entries()) {
     await copyImageToClipboard(app, [30, 110, 230], index === 0 ? 240 : 120, 150)
-    const png = await app.evaluate(({ clipboard }) => clipboard.readImage().toPNG().toString('base64'))
-    writeFileSync(path, Buffer.from(png, 'base64'))
+    const png = await clipboardPng(app)
+    if (!png) throw new Error('The clipboard holds no image')
+    writeFileSync(path, png)
   }
   await composerInput(window).fill('Show the generated image previews')
   await window.getByRole('button', { name: 'Send message' }).click()
@@ -430,7 +434,7 @@ test('sent images open as a message gallery with previous and next controls', as
     await image.click({ button: 'right' })
   }
   await window.getByRole('menuitem', { name: 'Copy image', exact: true }).click()
-  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readImage().getSize())).toEqual({ width: 300, height: 150 })
+  await expect.poll(() => clipboardImageSize(app)).toEqual({ width: 300, height: 150 })
   if (SHOTS) await window.screenshot({ path: join(SHOTS, 'sent-image-gallery.png') })
   await window.keyboard.press('Escape')
   await expect(overlay).toHaveCount(0)
@@ -497,7 +501,7 @@ test('image context menus follow the theme and perform image actions without sen
   await app.evaluate(({ clipboard }) => clipboard.clear())
   await imageTiles(window).first().click({ button: 'right' })
   await menu.getByRole('menuitem', { name: 'Copy image', exact: true }).click()
-  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readImage().getSize())).toEqual({ width: 240, height: 150 })
+  await expect.poll(() => clipboardImageSize(app)).toEqual({ width: 240, height: 150 })
 
   const downloaded = join(profile.home, 'context-image.png')
   await app.evaluate(({ session }, path) => {

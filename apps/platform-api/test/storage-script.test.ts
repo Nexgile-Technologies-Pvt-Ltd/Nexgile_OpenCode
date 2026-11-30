@@ -63,6 +63,7 @@ describe('scripts/storage.ts', () => {
       PLATFORM_SMTP_URL: 'smtps://smtp.invalid:465',
       PLATFORM_EMAIL_FROM: 'no-reply@example.com',
       PLATFORM_UNSUBSCRIBE_KEY: 'dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXU=',
+      PLATFORM_MAX_RUNNING_RUNNERS: '100',
     }
     const started = Date.now()
     const r = await run(['demo', '--org', 'acme-dev'], staging)

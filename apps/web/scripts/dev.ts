@@ -4,6 +4,7 @@
  * the other, with its exit code; Ctrl+C stops both.
  *
  *   NEXGILE_WEB_PORT                   5180    the web app (vite.config.ts)
+ *   NEXGILE_WEB_HOST                           the address it listens on (Vite's `localhost` when unset)
  *   NEXGILE_FRAMES_PORT                5181    the frames origin, http://127.0.0.1:<port>
  *   NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN           replaces that origin (the bundle reads it too)
  *   NEXGILE_FRAMES_APP_ORIGINS                 the app origins frames accept, by default

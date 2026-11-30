@@ -60,6 +60,7 @@ import { endpointHost, readOperatorOtelConfig, rpcInstrument, spanFromLogEvent, 
 import { UsageMeter, type TestKillPoint } from './telemetry/usage.ts'
 import { registerCredentialValues } from './telemetry/credential-values.ts'
 import { commandLimits, commandWrapper, NPROC_ENV, readNprocHardLimit, readPidsMax, readProcessLimits, readUserTasks, SANDBOX_NPROC_ENV, SHARED_UIDS_WARNING, sharesHostUids } from './process-limits.ts'
+import { BUN_BRIDGE_EFFECT, findBridgeRuntime, isNodeRuntime, SANDBOX_BRIDGE_RUNTIME_ENV } from './bridge-runtime.ts'
 import { createPlatformApi } from './platform-api.ts'
 import { PlatformSessionError, registerRunner, type PlatformSession } from './platform-session.ts'
 import { setRunnerContext, type RunnerContext } from './runner-context.ts'
@@ -279,6 +280,15 @@ logEvent('runner.process_limits', {
   ...(sharedUids ? { warning: SHARED_UIDS_WARNING } : {}),
   runner: readProcessLimits(),
 }, limits.problem || (sharedUids && cfg.environment !== 'development') ? 'error' : wrapper.argv && !sharedUids ? 'info' : 'warn')
+// The sandbox's network bridge shares the commands' cap: on Node.js it outlives a fork bomb in another sandbox,
+// where a Bun bridge aborts and takes its idle command along (RUN-16 follow-up, #474; bridge-runtime.ts)
+const bridgeRuntime = findBridgeRuntime()
+if (bridgeRuntime.path !== null) process.env[SANDBOX_BRIDGE_RUNTIME_ENV] = bridgeRuntime.path
+else delete process.env[SANDBOX_BRIDGE_RUNTIME_ENV]
+logEvent('runner.sandbox_bridge', bridgeRuntime.path !== null
+  ? { runtime: bridgeRuntime.path, source: bridgeRuntime.source, identity: bridgeRuntime.identity, ...(isNodeRuntime(bridgeRuntime) ? {} : { effect: BUN_BRIDGE_EFFECT }) }
+  : { runtime: process.execPath, reason: bridgeRuntime.reason, effect: BUN_BRIDGE_EFFECT },
+isNodeRuntime(bridgeRuntime) ? 'info' : cfg.environment === 'staging' || cfg.environment === 'production' ? 'error' : 'warn')
 
 configureEventsOutbox(cfg.configDir)
 // RUN-12: usage events for metering; what was pending when the runner stopped is queued again with its id
@@ -405,7 +415,7 @@ if (verifier.jwks) {
 // 7. The engine, loaded only now so CONFIG_DIR is the runner's.
 const [
   { bootstrapServer },
-  { SessionManager, setSessionPlatform, setSessionRuntimeHooks },
+  { SessionManager, setSessionPlatform, setSessionRuntimeHooks, setTurnTimeLimit },
   { initModelRefreshService, setFetcherPlatform },
   { setSearchPlatform, setImageProcessor },
   { getCredentialManager },
@@ -431,6 +441,7 @@ const [
   { createRunnerSealedPages, installRunnerArtifactHosts, setRunnerSealedPages },
   { createRunnerTerminals, exportTerminalMetrics, SHELL_INPUT_KEEPS_BUSY_MS },
   { PtyHostClient },
+  { createRunnerEditorServices, exportEditorMetrics, EDITOR_LIMITS, PAUSED_SWEEP_MS },
   { getWorkspaceByNameOrId, getLlmConnection, isPiProvider },
   { resolveNexgileProjectRoot },
   threadsBackground,
@@ -466,6 +477,7 @@ const [
   import('./artifacts.ts'),
   import('./terminal.ts'),
   import('./terminal/pty-host-client.ts'),
+  import('./editor-services.ts'),
   import('@nexgile/shared/config'),
   import('@nexgile/shared/nexgile-project'),
   import('@nexgile/server-core/handlers/rpc/threads-background'),
@@ -475,6 +487,9 @@ const [
   import('@nexgile/shared/protocol'),
 ])
 const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
+// OPS-13: a turn longer than NEXGILE_RUNNER_MAX_TURN_MINUTES is stopped, with the `cloud.task.durationLimit` notice
+setTurnTimeLimit(cfg.maxTurnMinutes * 60_000)
+logEvent('runner.turn_time_limit', { minutes: cfg.maxTurnMinutes, from: process.env.NEXGILE_RUNNER_MAX_TURN_MINUTES ? 'NEXGILE_RUNNER_MAX_TURN_MINUTES' : 'default' })
 // RUN-05: front matter written as JavaScript would run inside this process when a trusted repository's skill or
 // agent file is read; it is refused before the engine reads any file.
 refuseScriptFrontMatter()
@@ -739,6 +754,17 @@ const terminals = createRunnerTerminals({
   inputKeepsBusyMs: Math.max(1_000, Math.round(SHELL_INPUT_KEEPS_BUSY_MS * cfg.timeScale)),
 })
 devServerSockets = terminals
+// RUN-13: the language servers and debugger, each started through the launcher (purpose lsp, and other for the
+// debugger with an inbound socket for a Node program); every path inside the workspace, 2 debug sessions at once
+const editorServices = createRunnerEditorServices({
+  workspaceRoot: cfg.workspaceRoot,
+  // The test time scale shortens the idle stop and the paused limit (1 in production)
+  limits: {
+    lspIdleStopMs: Math.max(1_000, Math.round(EDITOR_LIMITS.lspIdleStopMs * cfg.timeScale)),
+    pausedUnattendedMs: Math.max(1_000, Math.round(EDITOR_LIMITS.pausedUnattendedMs * cfg.timeScale)),
+  },
+  sweepEveryMs: Math.max(1_000, Math.round(PAUSED_SWEEP_MS * cfg.timeScale)),
+})
 // RUN-06's counters (packages/browser-host BrowserMetrics), copied into the registry before each export
 if (metrics) {
   const browserMetrics = browserHost.metrics
@@ -760,6 +786,7 @@ if (metrics) {
   metrics.gauge('runner_browser_live_sessions', () => browserMetrics.snapshot().liveSessions)
   metrics.gauge('runner_browser_watchers', () => browserMetrics.snapshot().watchers)
   exportTerminalMetrics(metrics, terminals)
+  exportEditorMetrics(metrics, editorServices)
 }
 
 let refusedUpgrades = 0
@@ -873,6 +900,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     workspaceRoot: cfg.workspaceRoot,
     browser: browserHost.manager,
     terminals,
+    editorServices,
     providers: {
       devEndpointHosts: cfg.devEndpointHosts,
       emit: (events: RunnerEventEntry[]) => {
@@ -910,6 +938,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       await sealedPages.close('shutdown')
       // RUN-07: every shell and dev server ends (their clients get terminal:exit) and the pty host exits
       await terminals.shutdown()
+      // RUN-13: every language server and debug session ends
+      await editorServices.shutdown()
       // SessionEnd hooks of the chats still open (reason app_quit), time-capped
       await sessionManager.endSessionsForQuit()
       await sessionManager.flushAllSessions()
@@ -1003,6 +1033,8 @@ const instance = await boot.catch((error: unknown) => {
     // RUN-07: a running dev server, or a shell with input in the last 15 minutes
     terminals: () => terminals.activeShells(),
     devServers: () => terminals.runningDevServers(),
+    // RUN-13: a debug session that has not ended (open language servers do not keep the runner busy)
+    debugSessions: () => editorServices.liveDebugSessions(),
   })
   activity.start()
   reporter.setEngine({

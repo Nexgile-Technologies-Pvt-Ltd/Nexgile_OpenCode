@@ -269,7 +269,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('the reconciler with the Docker 
     w = await helpers.orgsWorld()
     ctx = await helpers.twoOrgs(w, 'dk')
     const base = testConfig()
-    cfg = { ...base, runners: { ...base.runners, provider: 'docker', image: IMAGE, startTimeoutSeconds: 60, stopGraceSeconds: 5, maxRunning: 1000, maxWorkspaces: 1000 } }
+    cfg = { ...base, runners: { ...base.runners, provider: 'docker', image: IMAGE, startTimeoutSeconds: 60, stopGraceSeconds: 5, maxRunning: 1000, maxRunningRunners: 1000, maxWorkspaces: 1000 } }
     runners = createRunnerServices({
       config: cfg,
       db: w.t.db,

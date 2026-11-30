@@ -195,6 +195,7 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_RUNNER_ALLOWED_ORIGINS` | empty | Comma-separated Origins accepted on the upgrade; empty refuses any upgrade that carries an `Origin` header (HTTP 403) |
 | `NEXGILE_RUNNER_SHUTDOWN_MS` | `25000` | Hard limit for a graceful stop (1,000 to 600,000) |
 | `NEXGILE_RUNNER_MAX_CLIENTS` | `50` | Concurrent WebSocket clients (1 to 10,000); one more is closed with 4008 |
+| `NEXGILE_RUNNER_MAX_TURN_MINUTES` | `240` | OPS-13: the longest one turn (one task's run from a message to its answer) may run, 1 to 1,440 minutes; PLT-07 passes platform-api's `RUNNER_MAX_TURN_MINUTES`. A longer turn gets the `cloud.task.durationLimit` notice ("This task was stopped at the N-minute limit…") and is stopped as the person's Stop stops it: what the agent wrote stays and the next message continues the chat. Logged at start (`runner.turn_time_limit`); any other value exits 78 |
 | `NEXGILE_RUNNER_TEST_HANDLERS` | `0` | `1` registers `test:echo`, `test:whoami`, `test:pushBoth`, `test:childEnvNames`, `test:timeContext` (RUN-08: the date line, the zone `schedule_task` stores, a plain time and a 09:00 task's next run) and RUN-12's hooks (`test:crash`, `test:reject`, `test:logError`, `test:logFlood`, `test:metrics`) for tests and manual checks; refused on `staging` and `production` (exit 78) |
 | `NEXGILE_RUNNER_TEST_HOOKS` | `0` | RUN-12's name for the same switch: either one turns the test handlers on, and either is refused on `staging` and `production` |
 | `NEXGILE_RUNNER_TEST_USAGE_KILL_AT` | none | Tests only, with the test handlers: `marks_written`, `queued` or `sent` kills the runner (SIGKILL) at that point of a turn's usage event ("Telemetry") |
@@ -220,6 +221,7 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_SANDBOX_EXTRA_HIDDEN`, `NEXGILE_SANDBOX_EXTRA_BINDS` | set by the runner | Not for you to set: with the forced mode the runner writes its own paths here at start (hidden in every sandbox, and the credential socket bound back in), so the Pi subprocess's sandboxes hide the same |
 | `NEXGILE_COMMAND_NPROC` | set by the runner | Not for you to set: the runner writes the process cap for commands here at start, for `limit-run` (see "Processes") |
 | `NEXGILE_SANDBOX_NPROC` | set by the runner | Not for you to set: the same cap, which every session sandbox of the runner's process tree puts in front of bubblewrap with `prlimit` (see "Processes") |
+| `NEXGILE_SANDBOX_BRIDGE_RUNTIME` | Node.js (`NEXGILE_PTY_NODE`, else `/usr/local/bin/node`, else `node` on PATH that answers as Node.js) | The runtime of the sandbox's network bridge (see "Processes"). Set it only to choose another runtime: an absolute path to an executable file; anything else leaves the bridge on Bun, logged in `runner.sandbox_bridge` (an error in `staging` and `production`) |
 
 A configuration problem prints one line per problem, naming the variable and never its value, and exits with 78.
 Every path must be absolute.
@@ -397,6 +399,7 @@ finished work. The runner says when it is busy and when it must be woken; PLT-07
 | `coordinator_turn` | a project coordinator's turn runs |
 | `clone` | RUN-03's sync clones or fetches a connected repository |
 | `terminal`, `dev_server` | RUN-07's terminals and dev servers (no source until RUN-07) |
+| `debug_session` | a debug session that has not ended (RUN-13): a program paused at a breakpoint waits for the person. Open language servers do not hold the runner |
 | `spec_tasks` | a spec's task run (the Specs panel's Run all Tasks) |
 | `workflow_run` | a Conductor workflow run on the Tasks board: it waits between its steps, which run as sessions, and an idle stop must not cut it off |
 | `person_active` | 60 s after the last request of a person (the channel guard calls it after a request passes). A platform service's request never counts: it starts work that is busy by its own reasons |
@@ -1038,6 +1041,59 @@ Against the image, `infra/runner/dev-server-smoke.ts` runs the agent's `dev_serv
 break-out check 27 (`infra/runner/breakout/checks/27-dev-server-inbound.sh`) shows that a plain Bash command of the
 same chat finds no inbound socket.
 
+## Language servers and debugger (RUN-13)
+
+The editor's diagnostics (the Problems view and `#problems` in prompts) and Run and Debug come from the runner: the
+desktop's `LspManager` and `DebugManager`, moved to `@nexgile/server-core/lsp` and `@nexgile/server-core/debug`,
+served by `src/editor-services.ts` on the 6 `lsp` and 12 `debug` runner channels of RUN-10's table (`lsp:getState`
+needs `viewer`; the other `lsp` channels need `editor`, because opening a document starts a server, and every `debug`
+channel needs `editor`, because it runs code). Pushes go only to the clients that use them (`push: 'attached'`): a
+folder's `lsp:diagnostics` and `lsp:status` to the clients with a document of it open, a debug session's `debug:state`
+and `debug:output` to the client that started or restarted it and those that asked for its state. A disconnect
+closes the client's documents and detaches it from its debug sessions, which run on.
+
+- **Servers.** The image's `typescript-language-server` on `/usr/local/bin/node` (the repository's own `typescript`
+  only once RUN-05 trusts it), and the first Python server on the runner's `PATH` (`pyright-langserver`, then
+  basedpyright and pylsp, as on the desktop; a repository's `.venv` is never searched). Custom servers from
+  `editor-settings.json` do not run in the cloud (RUN-10 marks `editorSettings` as `none`). TypeScript's tsserver
+  loads `compilerOptions.plugins` only from its own `node_modules` folder (`/app/node_modules`): typescript-language-server
+  never passes `--allowLocalPluginLoads`, and tsserver refuses a plugin name with a path, so a repository's plugins
+  never load.
+- **Sandbox.** Every server, the debugpy adapter and the interpreter and Node.js probes start through RUN-16's launcher
+  (`purpose: 'lsp'` for the servers, which never get the workspace's secrets; `'other'` for the debugger). A Node
+  program starts with an inbound socket of its own (RUN-17), and the runner reaches its V8 inspector through that
+  socket only (`connectThroughInbound`), never through the port router's search, so another sandbox listening on the
+  same port is never asked. A Python program runs inside debugpy's sandbox.
+- **Paths.** Every `root` and `path` of the `lsp` channels, `debug:launchConfigs` and `debug:setBreakpoints`, and the
+  program, working folder and breakpoint files of `debug:start`, must be absolute, written without `.` or `..` parts,
+  and resolve (after `realpath`, or the nearest folder that exists for a file not saved yet) below
+  `NEXGILE_WORKSPACE_ROOT`, never the root itself. Anything else is refused with "This path is outside the
+  workspace." before a server or program starts, and logged as `rpc.path_refused` (`channel`, `sub`).
+- **launch.json.** `${env:NAME}` reads the runner's environment without the names RUN-16 keeps from commands (no
+  `NEXGILE_RUNNER_*` variable, AI connection key or GitHub token), and the workspace's secrets are not expanded.
+- **Limits.** At most 2 debug sessions at once (a third `debug:start` is refused with "Two debug sessions are already
+  running. Stop one first."). A language server stops 10 minutes after its folder's last document closes. A document
+  sent with `lsp:didOpen` or `lsp:didChange` is at most 5 MiB ("This file is too large for diagnostics."). The
+  TypeScript server's heap is 2048 MiB (`maxTsServerMemory`), so a huge repository fails that server, not the runner.
+  A session's program output (stdout and stderr) is pushed at most 1 MiB a second; more is dropped, with one
+  `[output truncated]` line a second. A session paused for 30 minutes with no client attached is stopped (looked at
+  every minute).
+- **Activity (RUN-08).** A debug session that has not ended keeps the runner busy (`debug_session`); open language
+  servers do not.
+- **Stop.** The runner's stop ends every language server and debug session.
+
+Logs: `lsp.server_state` (`language` `typescript`, `python` or `other`, `state`, `reason` a code such as `not_found`,
+`unavailable`, `timeout` or `exited_code_1`, `rootHash` (the first 12 hex digits of the folder's SHA-256), `restart`
+for a start after a failure) and `debug.session` (`type`, `result` `started`, `failed`, `refused` (`reason: limit`),
+`ended` or `stopped_unattended`, `seconds`). Never a path, a document's text, a server's stderr, a program's output
+or an evaluated value. Metrics: `runner_language_servers{language}`, `runner_lsp_restarts_total{language}`,
+`runner_debug_sessions_total{type,result}` and `runner_debug_sessions`.
+
+**Tests.** `packages/server-core/src/lsp/__tests__/` and `src/debug/__tests__/` (the managers, the launcher,
+`cdp-connection`), `packages/server-core/src/handlers/rpc/__tests__/lsp.test.ts` and `debug.test.ts` (attached pushes,
+detach on disconnect), `src/__tests__/editor-services.test.ts` (paths, limits, output, the paused stop, logs and
+metrics) and `src/__tests__/editor-services.integration.test.ts` (a real runner with bubblewrap and Node.js 22).
+
 ## Processes
 
 What the runner starts for an agent, a hook or an MCP server runs at nice 10, with `oom_score_adj` 1000 and at
@@ -1049,6 +1105,11 @@ subprocess with a higher cap, the PID limit minus 128 (`agentNproc`). Every bubb
 tree starts under the commands' cap again (`prlimit --nproc=<n>:<n> bwrap ...`, from `NEXGILE_SANDBOX_NPROC`,
 RUN-16), so the agent's commands are held at the commands' cap while the agent keeps room for its own threads: with
 one cap for both, a fork bomb in one session's command made every session's Pi subprocess abort (break-out check 12).
+The network bridge each `limited` sandbox runs first shares that cap, so the runner runs it on Node.js
+(`NEXGILE_SANDBOX_BRIDGE_RUNTIME`, `src/bridge-runtime.ts`): a Bun bridge aborted (exit 134) when it needed a thread
+while a bomb in another sandbox held the cap, and the idle command behind it ended too (#474). The runner logs
+`runner.sandbox_bridge` once with the runtime it found; without Node.js the bridge stays on Bun, a warning in
+development and an error in `staging` and `production`.
 A checkout without the file gets the same chain inline (`prlimit`, `nice`,
 `sh`). At start the runner logs `runner.process_limits` once: the PID limit and where it was read, the caps, how
 the limits are applied (`limit-run`, `inline`, or `false` with the reason) and the runner's own nice, OOM score
@@ -1135,7 +1196,7 @@ The named events: `runner.start`, `runner.config_warning`, `runner.handshake`, `
 `runner.jwks_fetch`, `runner.shutdown_step`, `runner.platform_call`, `runner.platform_request`,
 `runner.platform_skipped`, `runner.credential`, `runner.tool_env`, `runner.events_outbox`, `runner.upgrade_refused`,
 `runner.uv_cache`, `runner.override_unused`, `runner.trash`, `runner.engine_workspace`, `runner.process_limits`,
-`runner.disk`, `rpc.refused` and `rpc.path_refused`; RUN-04 adds `runner.register` (`ok`, `failed`, `refused`,
+`runner.sandbox_bridge`, `runner.disk`, `rpc.refused` and `rpc.path_refused`; RUN-04 adds `runner.register` (`ok`, `failed`, `refused`,
 `refreshed`, `refresh_failed`), `runner.heartbeat`, `volume.claim` (`first_start`, `ok`, `other_workspace`, `no_identity`,
 `unreadable_identity`, `in_use`, `lease_taken_over`, `lease_lost`, `lease_refresh_failed`), `volume.lease_wait` (`holder`,
 `seconds`), `data_key.fetch` (`ok`, `retry`, `failed`, `skipped`, with `keyId` and `attempt`), `credentials.protector`,
@@ -1167,6 +1228,8 @@ RUN-11 adds (component `providers`) `provider.setup` (`channel`, `slug`, `provid
 `not_offered`, `switched_off`, `expired` or `state_mismatch`, never the error's words). None holds a key, token, code,
 pasted address or service-account JSON.
 
+OPS-13 adds `runner.turn_time_limit` (`minutes`, `from` `NEXGILE_RUNNER_MAX_TURN_MINUTES` or `default`) at start.
+
 RUN-16 adds `runner.hardened` (`dumpable`, and `reason` when it could not be done), `runner.sandbox` (`backend`; at error with
 `reason` when bubblewrap cannot start), `sandbox.launch_refused` (error: `purpose`, `reason`) and `sandbox.file_tool_refused`
 (warn: `tool`, `pathClass`, `sessionId`; never the path or the file's text).
@@ -1178,6 +1241,8 @@ RUN-17 adds `port_router.connect` (debug: `port`, `result`, `ms`, `asked` for ea
 `result` `origin` for each refusal for another origin; the metrics below count it) and
 `port_router.refused` (`port`, `reason`: `no_listener` at info, `origin` at warn; `sessionId` when the chat's browser
 asked; once a minute for the same three), never a path, a header or a request ("Dev servers and the browser").
+
+RUN-13 adds `lsp.server_state` and `debug.session` ("Language servers and debugger").
 
 The egress gateway (`bun run src/egress-gateway.ts`, the same image) writes the same JSON lines (`egress.listening`,
 `egress.decision`, `egress.closed`, `egress.relay`, `egress.stopping`), and exports its own metrics with
@@ -1235,6 +1300,9 @@ adds its metrics there and here.
 | `runner_connection_tests_running` | gauge | | RUN-11's connection tests running (at most 2) |
 | `runner_artifact_jobs_total`, `runner_artifact_job_seconds` | counter, histogram | `kind` (`render_check`, `export`, `thumbnail`), `result` (`ok`, `error`, `busy`, `refused`, `empty`, `dropped`, `skipped`) | RUN-15 (`artifact.job`) |
 | `runner_artifact_blocked_loads_total`, `runner_artifact_queue_length` | counter, gauge | `kind` | RUN-15: loads the sealed pages refused; checks and exports in the sealed queue (running included) and posters waiting or running, read at each export |
+| `runner_language_servers`, `runner_lsp_restarts_total` | gauge, counter | `language` (`typescript`, `python`, `other`) | RUN-13: servers starting or running, read at each export; starts after a failure (`lsp.server_state` with `restart`) |
+| `runner_debug_sessions_total` | counter | `type` (`node`, `python`), `result` (`started`, `failed`, `refused`, `ended`, `stopped_unattended`) | RUN-13 (`debug.session`) |
+| `runner_debug_sessions` | gauge | | RUN-13: debug sessions that have not ended, read at each export |
 
 No label holds a session, thread, user, workspace or repository id: each metric names its label keys, a value outside a
 key's allowed set (or shaped like an id, a path or an address) becomes `other`, and a metric keeps at most 128 label

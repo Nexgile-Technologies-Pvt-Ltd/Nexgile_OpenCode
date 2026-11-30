@@ -57,12 +57,12 @@ describe('the decision', () => {
     expect(decideQuota(Number.MAX_SAFE_INTEGER - 1, 1, null)).toEqual({ allowed: true, limit: null, used: Number.MAX_SAFE_INTEGER - 1 })
   })
 
-  test('a refusal is 402 quota_exceeded with storage.bytes.max, the limit and what is used', () => {
+  test('a refusal is 402 quota_exceeded with storage.bytes.max, the limit, what is used and resetsAt null (stored bytes do not reset)', () => {
     const err = quotaExceeded({ allowed: false, limit: 10 * MiB, used: 9 * MiB })
     expect(err).toBeInstanceOf(ApiError)
     expect(err.code).toBe('quota_exceeded')
     expect(err.status).toBe(402)
-    expect(err.details).toEqual({ limitKey: QUOTA_LIMIT_KEY, limit: 10 * MiB, used: 9 * MiB })
+    expect(err.details).toEqual({ limitKey: QUOTA_LIMIT_KEY, limit: 10 * MiB, used: 9 * MiB, resetsAt: null })
     expect(QUOTA_LIMIT_KEY).toBe('storage.bytes.max')
   })
 })

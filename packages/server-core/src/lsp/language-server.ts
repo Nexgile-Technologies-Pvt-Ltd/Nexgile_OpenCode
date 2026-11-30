@@ -215,7 +215,10 @@ export class LanguageServer {
 
     const rootUri = fileUri(this.root)
     const result = await connection.request<{ capabilities?: Record<string, unknown> }>('initialize', {
-      processId: process.pid,
+      // A server that watches the client's process (typescript-language-server checks every 3 s) exits when it cannot
+      // see it, and the launcher's sandbox has its own process IDs: there it gets none (bubblewrap's
+      // --die-with-parent ends it with the host instead)
+      processId: launcher ? null : process.pid,
       clientInfo: { name: 'Nexgile Code' },
       rootPath: this.root,
       rootUri,

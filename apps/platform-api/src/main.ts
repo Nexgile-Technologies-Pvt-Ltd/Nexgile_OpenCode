@@ -58,6 +58,9 @@ import { registerSpecsResolvers } from './specs/authz.ts'
 import { registerSpecsJobs } from './specs/jobs.ts'
 import { registerStorageJobs } from './modules/storage/jobs.ts'
 import { registerNotificationJobs } from './notifications/jobs.ts'
+import { registerUsageJobs } from './modules/usage/jobs.ts'
+import { registerSeatsHook } from './modules/orgs/hooks.ts'
+import { registerStorageUsageSink } from './modules/storage/lifecycle.ts'
 import { createStorageMetrics } from './modules/storage/metrics.ts'
 import { createLogger, type Logger } from './observability/logger.ts'
 import { createHttpMetrics } from './observability/metrics.ts'
@@ -201,6 +204,22 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   }
   // PLT-12: open notification streams end with the process (clients reconnect to another instance).
   deps.lifecycle.onShutdown('notifications.streams', () => deps.notificationStreams.close())
+  // PLT-11: the plan's members.max for PLT-04's invitations and accepts, and the storage.bytes meter from PLT-17's
+  // daily storage.usage (both process-wide registrations, so once per process).
+  // A second platform in the same process (tests) keeps the first one's registrations.
+  const once = (register: () => () => void): (() => void) => {
+    try {
+      return register()
+    } catch {
+      return () => {}
+    }
+  }
+  const removeSeats = once(() => registerSeatsHook(deps.usage.seatsHook))
+  const removeStorageMeter = once(() => registerStorageUsageSink('usage', deps.usage.storageSink))
+  deps.lifecycle.onShutdown('usage.hooks', async () => {
+    removeSeats()
+    removeStorageMeter()
+  })
   if (config.roles.has('api')) {
     if (!deps.identityProvider) {
       logger.warn('Sign-in is off: PLATFORM_OIDC_CLIENT_ID is not set, so every sign-in ends at /sign-in?error=provider_unavailable (run bun apps/platform-api/scripts/dev-oidc.ts for the development identity)', {
@@ -237,7 +256,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerKeyJobs(registry, deps.keys, metrics)
     registerGitJobs(registry, deps.git)
     registerGitOrgHooks(deps.git)
-    registerRunnerJobs(registry, { runners: deps.runners, keys: deps.keys, auditSink: deps.auditSink })
+    registerRunnerJobs(registry, { runners: deps.runners, keys: deps.keys, auditSink: deps.auditSink, metrics: deps.metrics })
     // OPS-06: workspace volume snapshots every 15 minutes, with their copies to the backup region
     if (config.backups.volumeSnapshots) {
       const snapshots = options.volumeSnapshots ?? volumeSnapshotsFor(config)
@@ -274,6 +293,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       unsubscribeKey: config.notifications.unsubscribeKey,
     })
     deps.lifecycle.onShutdown('email.provider', async () => deps.emailProvider.close?.())
+    // PLT-11: runner time, members, quota warnings and stops, rollup reconciliation, retention
+    registerUsageJobs(registry, deps.usage, deps.runners)
     worker = startWorker({ logger, lifecycle: deps.lifecycle, db, jobs: config.jobs, registry, metrics: metrics.registry })
   }
 

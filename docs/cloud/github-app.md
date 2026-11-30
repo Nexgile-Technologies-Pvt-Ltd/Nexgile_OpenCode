@@ -315,14 +315,16 @@ Audit events ([audit-log.md](audit-log.md)): `git.installation.started`, `git.in
 `git.installation.suspended`, `git.repositories.synced`, `git.token.issued`. Rows from webhooks have
 the actor `{ type: 'webhook', id: 'github:<X-GitHub-Delivery>' }`.
 
-Metrics: `github_webhooks_total{event,outcome}`, `github_api_requests_total{endpoint,status}`,
+Metrics: `github_webhooks_total{event,outcome}` (outcome `dropped` for OPS-13's limit per installation), `github_api_requests_total{endpoint,status}`,
 `github_rate_limit_remaining{installation}`, `github_tokens_issued_total{permission_set,cached}`.
 
 ## Runbook
 
 **Log events.** `github_webhook_received` (event, action, delivery id, outcome: `accepted`, `duplicate`,
 `requeued`, `bad_request`), `github_webhook_signature_invalid` (the delivery id only: never the body or other
-headers), `github_webhook_processed` (outcome `done`, `ignored`, `failed`, `dead`), `github_install_refused`
+headers), `github_webhook_dropped` (warn, OPS-13: an installation sent more than 3,000 deliveries in a minute; the
+event, the delivery id and GitHub's installation id; the delivery answered 202 and was not stored, so redeliver it
+from GitHub's **Recent Deliveries** once the burst is over), `github_webhook_processed` (outcome `done`, `ignored`, `failed`, `dead`), `github_install_refused`
 (reason, and the names of the callback's parameters), `github_install_attached`, `github_api_error` (endpoint id,
 status, rate-limit reset), `github_repositories_synced`, `github_sync_all`, `github_deliveries_cleanup`.
 

@@ -20,6 +20,17 @@ import { LanguageServer, fileUri, type LanguageServerOptions } from './language-
 import { serverHandles, type LanguageServerSpec } from './servers'
 import { applyContentChanges, type OpenDocument } from './text-document'
 
+/** What a document larger than `maxDocumentBytes` is refused with (RUN-13). */
+export const DOCUMENT_TOO_LARGE = 'This file is too large for diagnostics.'
+
+/** Whether `text` is larger than `max` bytes as UTF-8, without counting when its length already says. */
+export function exceedsBytes(text: string, max: number): boolean {
+  // A UTF-16 code unit is 1 to 3 bytes of UTF-8 (a surrogate pair, 2 units, is 4)
+  if (text.length > max) return true
+  if (text.length * 3 <= max) return false
+  return Buffer.byteLength(text, 'utf8') > max
+}
+
 export interface LspManagerEvents {
   onDiagnostics(diagnostics: LspFileDiagnostics): void
   onStatus(status: LspServerStatus): void
@@ -30,6 +41,12 @@ export interface LspManagerOptions extends LanguageServerOptions {
   resolveServers: () => LanguageServerSpec[]
   /** How long a server with no open files keeps running (ms) */
   idleStopMs?: number
+  /**
+   * The largest document a server gets, in bytes of UTF-8 (the cloud runner's 5 MiB, RUN-13): a larger `didOpen`, or
+   * a `didChange` that would make the document larger, is refused with {@link DOCUMENT_TOO_LARGE} and changes
+   * nothing. Default: no limit (the desktop).
+   */
+  maxDocumentBytes?: number
   log?: (message: string) => void
 }
 
@@ -64,6 +81,7 @@ export class LspManager {
   /** A file opened in the editor; starts the servers for it as needed. */
   didOpen(clientId: string, request: LspTextDocument): LspOpenResult {
     if (!request?.root || !request.path) throw new Error('A document needs a folder and a path')
+    this.checkSize(typeof request.text === 'string' ? request.text : '')
     const docKey = key(request.root, request.path)
     let document = this.documents.get(docKey)
     if (document) {
@@ -89,6 +107,11 @@ export class LspManager {
     }
     this.attach(document)
     return { serverIds: [...document.servers].map(serverKey => this.servers.get(serverKey)?.status.serverId).filter((id): id is string => !!id) }
+  }
+
+  private checkSize(text: string): void {
+    const max = this.options.maxDocumentBytes
+    if (max !== undefined && exceedsBytes(text, max)) throw new Error(DOCUMENT_TOO_LARGE)
   }
 
   /** Opens the document in every server that handles it, starting them as needed. */
@@ -153,7 +176,9 @@ export class LspManager {
   didChange(root: string, path: string, version: number, changes: LspContentChange[]): void {
     const document = this.documents.get(key(root, path))
     if (!document || !Array.isArray(changes)) return
-    document.text = applyContentChanges(document.text, changes)
+    const text = applyContentChanges(document.text, changes)
+    this.checkSize(text)
+    document.text = text
     document.version = Math.max(version, document.version + 1)
     for (const serverKey of document.servers) this.servers.get(serverKey)?.server.change(document, changes)
   }

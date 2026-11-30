@@ -29,12 +29,13 @@ export type BusyReason =
   | 'clone'
   | 'terminal'
   | 'dev_server'
+  | 'debug_session'
   | 'spec_tasks'
   | 'workflow_run'
   | 'person_active'
 
 /** The order reasons are listed in. */
-export const BUSY_REASONS: readonly BusyReason[] = ['session_processing', 'thread_working', 'coordinator_turn', 'clone', 'terminal', 'dev_server', 'spec_tasks', 'workflow_run', 'person_active']
+export const BUSY_REASONS: readonly BusyReason[] = ['session_processing', 'thread_working', 'coordinator_turn', 'clone', 'terminal', 'dev_server', 'debug_session', 'spec_tasks', 'workflow_run', 'person_active']
 
 /** How long a person's request keeps the runner busy. */
 export const PERSON_ACTIVE_MS = 60_000
@@ -64,6 +65,8 @@ export interface ActivitySources {
   cloning?: () => boolean
   terminals?: () => number
   devServers?: () => number
+  /** RUN-13: debug sessions that have not ended (a paused program waits for the person, an idle stop must not end it). */
+  debugSessions?: () => number
   specTasksRunning?: () => boolean
   workflowRuns?: () => number
 }
@@ -169,6 +172,7 @@ export class ActivityTracker {
       clone: read(s.cloning, false),
       terminal: read(s.terminals, 0) > 0,
       dev_server: read(s.devServers, 0) > 0,
+      debug_session: read(s.debugSessions, 0) > 0,
       spec_tasks: read(s.specTasksRunning, false),
       workflow_run: read(s.workflowRuns, 0) > 0,
       person_active: this.lastPersonAt !== null && at - this.lastPersonAt < this.personActiveMs,

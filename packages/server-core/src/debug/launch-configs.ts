@@ -110,8 +110,12 @@ export function parseLaunchConfigs(json: unknown, root: string, env: NodeJS.Proc
   return configs
 }
 
-/** The launch configurations of a folder; none when it has no `.vscode/launch.json`. */
-export async function readLaunchConfigs(root: string): Promise<DebugLaunchConfigsResult> {
+/**
+ * The launch configurations of a folder; none when it has no `.vscode/launch.json`. `${env:NAME}` reads `env`: the
+ * cloud runner passes the commands' environment (RUN-13), so a repository's launch.json can never read the runner's own
+ * variables (its tokens, an AI connection's key) into a configuration that is sent back to a client.
+ */
+export async function readLaunchConfigs(root: string, env: NodeJS.ProcessEnv = process.env): Promise<DebugLaunchConfigsResult> {
   let text: string
   try {
     text = await readFile(join(root, '.vscode', 'launch.json'), 'utf8')
@@ -119,7 +123,7 @@ export async function readLaunchConfigs(root: string): Promise<DebugLaunchConfig
     return { configs: [] }
   }
   try {
-    return { configs: parseLaunchConfigs(JSON.parse(stripJsonComments(text)), root) }
+    return { configs: parseLaunchConfigs(JSON.parse(stripJsonComments(text)), root, env) }
   } catch (error) {
     return { configs: [], error: `.vscode/launch.json could not be read: ${error instanceof Error ? error.message : String(error)}` }
   }

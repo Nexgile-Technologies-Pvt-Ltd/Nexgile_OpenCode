@@ -99,7 +99,10 @@ async function call<T>(method: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 
-export type RunnerMetrics = Pick<HttpMetrics, 'runnersRunning' | 'runnerStartSeconds' | 'runnerWakeSeconds' | 'runnerFailures' | 'runnerRestarts' | 'runnerProviderErrors' | 'runnerOrphansRemoved' | 'runnerHeartbeatAge'>
+export type RunnerMetrics = Pick<
+  HttpMetrics,
+  'runnersRunning' | 'runnerStartSeconds' | 'runnerWakeSeconds' | 'runnerFailures' | 'runnerRestarts' | 'runnerProviderErrors' | 'runnerOrphansRemoved' | 'runnerHeartbeatAge' | 'capacityRejected'
+>
 
 export interface ReconcilerOptions {
   db: Db
@@ -240,14 +243,16 @@ export class Reconciler {
         }
       } catch (err) {
         const code = err instanceof Error && 'code' in err ? String((err as { code: unknown }).code) : 'error'
-        // The running limit, or OPS-16's `cloud.runner.wake` switched off: tried again 5 minutes later.
-        if (code === 'quota_exceeded' || code === 'feature_disabled') this.wakeDeferred.set(w.id, at.getTime() + WAKE_DEFER_MS)
+        // The organisation's running limit, the environment's (OPS-13), or OPS-16's `cloud.runner.wake` switched off:
+        // tried again 5 minutes later.
+        const deferred = code === 'quota_exceeded' || code === 'capacity_full' || code === 'feature_disabled'
+        if (deferred) this.wakeDeferred.set(w.id, at.getTime() + WAKE_DEFER_MS)
         this.o.logger.warn('A scheduled wake was not done', {
           event: 'workspace_scheduled_wake_refused',
           org_id: w.orgId,
           workspace_id: w.id,
           reason: code === 'quota_exceeded' ? 'running_limit' : code,
-          retry_in_seconds: code === 'quota_exceeded' || code === 'feature_disabled' ? WAKE_DEFER_MS / 1000 : this.o.config.runners.reconcileIntervalSeconds,
+          retry_in_seconds: deferred ? WAKE_DEFER_MS / 1000 : this.o.config.runners.reconcileIntervalSeconds,
         })
       }
     }

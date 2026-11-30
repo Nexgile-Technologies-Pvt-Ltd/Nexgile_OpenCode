@@ -268,6 +268,12 @@ export interface HttpMetrics {
   runnerRestarts: Counter
   /** Runners removed by the orphan clean-up (PLT-07). */
   runnerOrphansRemoved: Counter
+  /** Workspaces of every organisation that hold a runner, the count the cap compares (OPS-13, `runners.capacity` every minute). */
+  capacityRunningRunners: Gauge
+  /** `PLATFORM_MAX_RUNNING_RUNNERS`, so alerts can compare the count with it (OPS-13). */
+  capacityMaxRunningRunners: Gauge
+  /** Creates, starts and wakes refused with 503 `capacity_full` (OPS-13). */
+  capacityRejected: Counter
   /** Runner provider calls that threw, by method (PLT-07). */
   runnerProviderErrors: Counter
   /** `register` calls by outcome: `ok` or the refusal reason (PLT-15). */
@@ -330,6 +336,9 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     runnerFailures: registry.counter('runner_failures_total', 'Workspaces that ended failed, by reason.', ['reason']),
     runnerRestarts: registry.counter('runner_restarts_total', 'Crash restarts of runners.'),
     runnerOrphansRemoved: registry.counter('runner_orphans_removed_total', 'Runners removed by the orphan clean-up.'),
+    capacityRunningRunners: registry.gauge('capacity_running_runners', 'Workspaces of every organisation that hold a runner (the count PLATFORM_MAX_RUNNING_RUNNERS caps), recounted every minute.'),
+    capacityMaxRunningRunners: registry.gauge('capacity_max_running_runners', 'PLATFORM_MAX_RUNNING_RUNNERS: the most runners the environment runs at once.'),
+    capacityRejected: registry.counter('capacity_rejected_total', 'Workspace creates, starts and wakes refused with 503 capacity_full.'),
     runnerProviderErrors: registry.counter('runner_provider_errors_total', 'Runner provider calls that threw, by method.', ['method']),
     runnerRegister: registry.counter('runner_register_total', 'Runner register calls, by outcome (ok or the refusal reason).', ['outcome']),
     runnerCredentialsRefused: registry.counter('runner_credentials_refused_total', 'Runner credentials refused on the runner routes, by reason.', ['reason']),

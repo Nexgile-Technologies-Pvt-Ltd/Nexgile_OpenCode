@@ -68,6 +68,10 @@ run "knowledge_extract_service_is_private_without_egress_or_database" {
     condition     = output.public_url == null && keys(output.secret_mounts) == ["KNOWLEDGE_EXTRACT_TOKEN"]
     error_message = "The extract service has no public URL and holds only its token."
   }
+  assert {
+    condition     = output.edge == null
+    error_message = "A service that is not public has no edge rule."
+  }
 }
 
 run "private_service_without_callers_is_refused" {
@@ -175,4 +179,73 @@ run "max_below_min_is_refused" {
     max_instances = 1
   }
   expect_failures = [var.max_instances]
+}
+
+# OPS-13 step 5: the edge in front of platform-api.
+
+run "edge_limits_by_default" {
+  command = plan
+
+  assert {
+    condition     = output.edge.rate_limit.requests == 1200 && output.edge.rate_limit.window_seconds == 60 && output.edge.rate_limit.key == "client_ip" && output.edge.rate_limit.paths == "/*"
+    error_message = "One client IP may send 1,200 requests per minute across all paths."
+  }
+  assert {
+    condition     = output.edge.max_body.bytes == 52428800 && output.edge.max_body.status == 413 && output.edge.rate_limit.status == 429
+    error_message = "Bodies over 50 MB are refused with 413; requests over the limit with 429."
+  }
+  assert {
+    condition     = length(output.edge.rate_limit.exempt_cidrs) == 0
+    error_message = "No address is exempt by default."
+  }
+}
+
+run "edge_limit_looser_than_1200_is_refused" {
+  command = plan
+  variables {
+    edge_rate_limit_per_minute = 1500
+  }
+  expect_failures = [var.edge_rate_limit_per_minute]
+}
+
+run "edge_body_over_50_mb_is_refused" {
+  command = plan
+  variables {
+    edge_max_body_mb = 100
+  }
+  expect_failures = [var.edge_max_body_mb]
+}
+
+run "load_test_addresses_in_staging_are_exempt" {
+  command = plan
+  variables {
+    env                = "staging"
+    min_instances      = 1
+    max_instances      = 2
+    edge_allowed_cidrs = ["203.0.113.10/32", "2001:db8::/64"]
+  }
+
+  assert {
+    condition     = output.edge.rate_limit.exempt_cidrs == ["203.0.113.10/32", "2001:db8::/64"] && output.edge.max_body.bytes == 52428800
+    error_message = "Staging's load-test generators skip the rate limit, not the body limit."
+  }
+}
+
+run "load_test_addresses_in_production_are_refused" {
+  command = plan
+  variables {
+    edge_allowed_cidrs = ["203.0.113.10/32"]
+  }
+  expect_failures = [var.edge_allowed_cidrs]
+}
+
+run "open_range_past_the_edge_is_refused" {
+  command = plan
+  variables {
+    env                = "staging"
+    min_instances      = 1
+    max_instances      = 2
+    edge_allowed_cidrs = ["0.0.0.0/0"]
+  }
+  expect_failures = [var.edge_allowed_cidrs]
 }

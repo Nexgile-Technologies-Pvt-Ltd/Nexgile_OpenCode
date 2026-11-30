@@ -12,9 +12,12 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { IDLE_STOP_MINUTES_DEFAULT, IdleStopMinutes, RESOURCE_CLASS_NAMES, TimeZone, WORKSPACE_REPOSITORIES_MAX, WorkspaceName, type ResourceClassName } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { AuditSink } from '../../audit/sink.ts'
+import type { RunnerQuota } from './quota.ts'
 import type { RunnersConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
+import type { Counter } from '../../observability/metrics.ts'
 import { lockMembership } from './access.ts'
+import { checkCapacity } from './capacity.ts'
 import { quotaExceeded, runnerProviderNotConfigured, workspaceDeletedConflict } from './errors.ts'
 import type { StopReason } from './index.ts'
 import type { RunnerProvider } from './provider.ts'
@@ -48,6 +51,8 @@ export type AgentWorkspaceInput = z.input<typeof AgentWorkspaceInput>
 export interface AgentWorkspaceDeps {
   db: Db
   config: RunnersConfig
+  /** The limits of create (quota.ts). */
+  quota: RunnerQuota
   provider: RunnerProvider | null
   auditSink: AuditSink
   now: () => number
@@ -55,6 +60,8 @@ export interface AgentWorkspaceDeps {
   requestStop(tx: OrgTx, ws: WorkspaceRow, reason: StopReason): Promise<boolean>
   /** Queue the reconcile after the change commits (RunnerServices.kick). */
   kick(orgId: string, workspaceId: string): Promise<void>
+  /** `capacity_rejected_total` (OPS-13). */
+  capacityRejected?: Pick<Counter, 'inc'>
 }
 
 const ownerNotMember = () => new ApiError('conflict', "The spec project's owner is not a member of the organisation.", { details: { reason: 'owner_not_member' } })
@@ -93,11 +100,12 @@ export async function createAgentWorkspace(deps: AgentWorkspaceDeps, input: Agen
       if (repositoryIds.some((rid) => !found.has(rid))) throw new ApiError('not_found', 'A repository of this workspace was not found.')
       const removed = repositoryIds.find((rid) => found.get(rid)?.removed)
       if (removed) throw new ApiError('conflict', 'A repository of this workspace is no longer reachable.', { details: { reason: 'repository_removed', repositoryId: removed } })
-      if ((await countWorkspaces(tx)) >= deps.config.maxWorkspaces) throw quotaExceeded('workspaces', deps.config.maxWorkspaces)
-      if ((await countRunning(tx, null)) >= deps.config.maxRunning) throw quotaExceeded('running', deps.config.maxRunning)
+      const resourceClass: ResourceClassName = v.resourceClass ?? 'small'
+      await deps.quota.beforeCreate(tx, resourceClass)
+      // A new workspace starts at once: the environment's cap too (OPS-13).
+      await checkCapacity(tx, deps.config.maxRunningRunners, deps.capacityRejected)
       const id = Bun.randomUUIDv7()
       const at = new Date(deps.now())
-      const resourceClass: ResourceClassName = v.resourceClass ?? 'small'
       const idleStopMinutes = v.idleStopMinutes ?? IDLE_STOP_MINUTES_DEFAULT
       await insertWorkspace(tx, {
         id,

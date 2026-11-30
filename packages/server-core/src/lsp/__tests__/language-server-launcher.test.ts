@@ -18,6 +18,7 @@ import type { LanguageServerSpec } from '../servers'
 /** Answers initialize and shutdown; after `initialized` it reports what it was started with on `<cwd>/report.ts`. */
 const SERVER = `
 let buffer = Buffer.alloc(0)
+let clientProcessId = 'not sent'
 const send = (message) => {
   const text = JSON.stringify({ jsonrpc: '2.0', ...message })
   process.stdout.write('Content-Length: ' + Buffer.byteLength(text) + '\\r\\n\\r\\n' + text)
@@ -31,9 +32,12 @@ process.stdin.on('data', (chunk) => {
     if (buffer.length < end + 4 + length) return
     const message = JSON.parse(buffer.subarray(end + 4, end + 4 + length).toString())
     buffer = buffer.subarray(end + 4 + length)
-    if (message.method === 'initialize') send({ id: message.id, result: { capabilities: { textDocumentSync: 1 } } })
+    if (message.method === 'initialize') {
+      clientProcessId = message.params.processId
+      send({ id: message.id, result: { capabilities: { textDocumentSync: 1 } } })
+    }
     else if (message.method === 'initialized') {
-      const report = JSON.stringify({ argv: process.argv.slice(2), mark: process.env.FROM_LAUNCHER ?? null, spec: process.env.FROM_SPEC ?? null, cwd: process.cwd() })
+      const report = JSON.stringify({ argv: process.argv.slice(2), mark: process.env.FROM_LAUNCHER ?? null, spec: process.env.FROM_SPEC ?? null, cwd: process.cwd(), clientProcessId })
       send({ method: 'textDocument/publishDiagnostics', params: { uri: 'file://' + process.cwd() + '/report.ts', diagnostics: [{ range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } }, severity: 3, message: report }] } })
     } else if (message.method === 'shutdown') send({ id: message.id, result: null })
     else if (message.method === 'exit') process.exit(0)
@@ -130,7 +134,9 @@ describe('a language server through the command launcher', () => {
     // What runs is the plan, in the folder, with the plan's environment and nothing else
     expect(t.spawned).toEqual([{ command: process.execPath, args: [script, 'from-launcher', '--stdio'], cwd: dir, env: { ...req.env, FROM_LAUNCHER: 'yes' } }])
     const report = await waitFor(() => t.diagnostics.find(d => d.path === join(dir, 'report.ts')), 'the server\'s report')
-    expect(JSON.parse(report.diagnostics[0]!.message)).toEqual({ argv: ['from-launcher', '--stdio'], mark: 'yes', spec: 'spec', cwd: dir })
+    // The sandbox has its own process IDs: the server is given no client process to watch (it would exit when it
+    // could not see it)
+    expect(JSON.parse(report.diagnostics[0]!.message)).toEqual({ argv: ['from-launcher', '--stdio'], mark: 'yes', spec: 'spec', cwd: dir, clientProcessId: null })
     expect(t.states.map(s => s.state)).toEqual(['starting', 'running'])
   })
 
@@ -187,6 +193,7 @@ describe('a language server through the command launcher', () => {
     expect(requests).toEqual([])
     expect(t.spawned[0]).toMatchObject({ command: process.execPath, args: [script, 'plain'], cwd: dir })
     const report = await waitFor(() => t.diagnostics.find(d => d.path === join(dir, 'report.ts')), 'the server\'s report')
-    expect(JSON.parse(report.diagnostics[0]!.message)).toMatchObject({ argv: ['plain'], mark: null, spec: 'spec' })
+    // The desktop's servers watch the app's process, as before
+    expect(JSON.parse(report.diagnostics[0]!.message)).toMatchObject({ argv: ['plain'], mark: null, spec: 'spec', clientProcessId: process.pid })
   })
 })

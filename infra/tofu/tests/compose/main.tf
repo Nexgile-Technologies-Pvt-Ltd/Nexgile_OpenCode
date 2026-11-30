@@ -92,6 +92,7 @@ module "api" {
   subnet_ids    = module.network.private_subnet_ids
   # Runners reach the internal listener for PLT-15's runner API (OPS-11).
   internal_allowed_subnet_ids = module.network.runner_subnet_ids
+  edge_allowed_cidrs          = var.api.edge_allowed_cidrs
   env_vars = {
     PLATFORM_PUBLIC_URL            = local.public_url
     PLATFORM_ALLOWED_ORIGINS       = local.public_url
@@ -99,6 +100,7 @@ module "api" {
     OBJECT_STORAGE_EXPORTS_BUCKET  = module.object_storage.bucket_names["exports"]
     OBJECT_STORAGE_PUBLIC_ENDPOINT = module.object_storage.public_endpoint
     GITHUB_API_URL                 = "https://api.github.com"
+    PLATFORM_MAX_RUNNING_RUNNERS   = tostring(var.api.max_running_runners)
   }
   secret_refs = { for name, as in local.api_secrets : name => { ref = module.secrets.secret_refs[name], as = as } }
   tags        = local.tags
@@ -207,6 +209,11 @@ output "app_url" {
 output "api_environment" {
   description = "What platform-api starts with: plain settings and secret file paths."
   value       = module.api.environment
+}
+
+output "api_edge" {
+  description = "What the edge refuses before platform-api (OPS-13)."
+  value       = module.api.edge
 }
 
 output "cdn_routes" {

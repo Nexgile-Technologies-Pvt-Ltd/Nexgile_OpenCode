@@ -39,6 +39,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   internal: 'Something went wrong on our side.',
   unavailable: 'The service is unavailable. Try again later.',
   mcp_disabled: 'The MCP endpoint is turned off for now. Try again later.',
+  capacity_full: 'Nexgile Cloud is at capacity. Try again in a minute.',
 }
 
 export interface ApiErrorOptions {

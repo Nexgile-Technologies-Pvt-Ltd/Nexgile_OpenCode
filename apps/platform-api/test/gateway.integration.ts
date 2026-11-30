@@ -253,7 +253,7 @@ beforeAll(async () => {
   const base = testConfig()
   cfg = {
     ...base,
-    runners: { ...base.runners, startTimeoutSeconds: 3600, maxRunning: 1000, maxWorkspaces: 1000 },
+    runners: { ...base.runners, startTimeoutSeconds: 3600, maxRunning: 1000, maxRunningRunners: 1000, maxWorkspaces: 1000 },
     gateway: { ...base.gateway, maxMessageBytes: MAX_MESSAGE, maxConnectionsPerUser: 10, maxConnectionsPerWorkspace: 12, maxConnectionsPerOrg: 14 },
   }
   tr = await runnerFor()
@@ -551,6 +551,36 @@ describe('handshake', () => {
     expect(again.ack.type).toBe('handshake_ack')
     again.ws.close(1000)
     await again.ws.waitClose()
+  }, 20_000)
+
+  test('a stopped workspace while the environment is at its runner cap (OPS-13): 4102 workspace_capacity, no wake asked, logged; under the cap again, it wakes', async () => {
+    const editor = ctx.members.A.editor
+    const id = await runningWorkspace(A(), [[editor, 'editor']])
+    await stopWorkspace(id)
+    const [{ running }] = (await w.t.admin`select running from runner_capacity where id = 1`) as Array<{ running: number }>
+    expect(running).toBeGreaterThan(0)
+    const startedRows = async (wsId: string) => ((await w.t.admin`select count(*)::int as n from audit_events where action = 'workspace.started' and target_id = ${wsId}`)[0] as { n: number }).n
+    const startsBefore = await startedRows(id)
+    const cap = cfg.runners.maxRunningRunners
+    cfg.runners.maxRunningRunners = running
+    try {
+      const ws = await opened(gwA, editor, A(), id)
+      ws.sendJson(handshake())
+      const ms = await closedWith(ws, 4102)
+      expect(ms).toBeLessThan(2_000)
+      expect(ws.closed?.reason).toBe('workspace_capacity')
+      expect((await row(id)).desired_state).toBe('stopped')
+      expect(await startedRows(id)).toBe(startsBefore)
+      expect(events(gwA, 'gateway_workspace_unavailable').some((e) => e.reason === 'capacity')).toBe(true)
+    } finally {
+      cfg.runners.maxRunningRunners = cap
+    }
+    const again = await opened(gwA, editor, A(), id)
+    again.sendJson(handshake())
+    await closedWith(again, 4101, 8_000)
+    expect((await row(id)).desired_state).toBe('running')
+    expect(await startedRows(id)).toBe(startsBefore + 1)
+    await settle(id, A())
   }, 20_000)
 
   test('a connection that woke a workspace still stopping is not ended by that stop finishing: it gets the runner once the start is done', async () => {

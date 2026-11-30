@@ -90,6 +90,7 @@ export function defaultStorageQuota(opts: { limitBytes: number; classes?: Object
 /** 402 `quota_exceeded` with the limit and what is used. */
 export function quotaExceeded(check: QuotaCheck): ApiError {
   return new ApiError('quota_exceeded', undefined, {
-    details: { limitKey: QUOTA_LIMIT_KEY, limit: check.limit, used: check.used },
+    // the shape of every plan limit's refusal (PLT-11); stored bytes do not reset
+    details: { limitKey: QUOTA_LIMIT_KEY, limit: check.limit, used: check.used, resetsAt: null },
   })
 }

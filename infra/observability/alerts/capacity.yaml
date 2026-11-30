@@ -1,0 +1,23 @@
+# Alerts as code for the environment's cap on running runners (OPS-13, apps/platform-api/src/modules/runners/capacity.ts,
+# docs/cloud/capacity-and-cost.md). Prometheus rule format, as slo-api.yaml; checked by
+# scripts/__tests__/runbook-links.test.ts and, with Docker, by promtool and infra/observability/alerts/tests/capacity.test.yaml.
+#
+# `capacity_running_runners` and `capacity_max_running_runners` are set by the `runners.capacity` job every minute on
+# the worker role; an instance that does not run the job exports 0 for both, so the rule takes the largest value of
+# each across the instances.
+
+groups:
+  - name: capacity
+    rules:
+      - alert: RunnersNearCapacity
+        expr: |
+          max(capacity_running_runners{job="nexgile-platform-api"})
+            >= 0.8 * max(capacity_max_running_runners{job="nexgile-platform-api"})
+          and max(capacity_max_running_runners{job="nexgile-platform-api"}) > 0
+        for: 15m
+        labels: { severity: ticket, owner: OPS-13, service: nexgile-platform-api }
+        annotations:
+          title: Runners near capacity
+          summary: 'At least 80 percent of the runners the environment may run have been running for 15 minutes.'
+          description: '{{ $value | humanize }} runners are running; at the cap, starts and wakes answer 503 capacity_full. Raise PLATFORM_MAX_RUNNING_RUNNERS only with the hosts to run them.'
+          runbook_url: docs/runbooks/capacity.md
