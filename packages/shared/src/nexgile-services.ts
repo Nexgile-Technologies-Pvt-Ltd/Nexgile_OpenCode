@@ -25,7 +25,11 @@
  * Override the site for testing or self-hosting with NEXGILE_SITE_URL
  * (e.g. NEXGILE_SITE_URL=http://127.0.0.1:8787). Individual services can be
  * pointed elsewhere with NEXGILE_UPDATE_URL, NEXGILE_DOCS_URL and
- * NEXGILE_OAUTH_RELAY_URL.
+ * NEXGILE_OAUTH_RELAY_URL. In every build an override is used only when it is
+ * an https: URL, or http: to this computer (127.0.0.1, localhost, [::1]) for
+ * tests; anything else is ignored and the default host is used (DSK-15), so an
+ * environment variable cannot point an installed app's updates, docs or OAuth
+ * relay at an unencrypted server.
  */
 
 import { NEXGILE_EDITION, type NexgileEdition } from './config/taa.ts';
@@ -40,13 +44,46 @@ function readEnv(name: string): string | undefined {
   return value && value.trim() ? value.trim() : undefined;
 }
 
+/** The environment variables that move one of the app's hosted services (DSK-15). */
+export const SERVICE_URL_ENV_NAMES = ['NEXGILE_SITE_URL', 'NEXGILE_UPDATE_URL', 'NEXGILE_DOCS_URL', 'NEXGILE_OAUTH_RELAY_URL'] as const;
+export type ServiceUrlEnvName = (typeof SERVICE_URL_ENV_NAMES)[number];
+
+/** Hosts an http: override may name: this computer only (the end-to-end tests' local servers). */
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
+
+/** True for an https: URL, or an http: URL whose host is 127.0.0.1, localhost or [::1]. */
+export function isAllowedServiceUrl(value: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (url.protocol === 'https:') return true;
+  return url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname.toLowerCase());
+}
+
+/**
+ * A service URL override from the environment, or undefined (the default host is then used) when it is unset, empty
+ * or not allowed (`isAllowedServiceUrl`).
+ */
+export function readServiceUrlEnv(name: ServiceUrlEnvName): string | undefined {
+  const value = readEnv(name);
+  return value !== undefined && isAllowedServiceUrl(value) ? value : undefined;
+}
+
+/** The overrides that are set but ignored, by name only (the values may hold a query or credentials). */
+export function ignoredServiceUrlOverrides(): ServiceUrlEnvName[] {
+  return SERVICE_URL_ENV_NAMES.filter(name => readEnv(name) !== undefined && readServiceUrlEnv(name) === undefined);
+}
+
 function stripTrailingSlash(url: string): string {
   return url.replace(/\/+$/, '');
 }
 
 /** Base URL of the Nexgile site (no trailing slash). */
 export function getNexgileSiteUrl(): string {
-  return stripTrailingSlash(readEnv('NEXGILE_SITE_URL') ?? DEFAULT_NEXGILE_SITE_URL);
+  return stripTrailingSlash(readServiceUrlEnv('NEXGILE_SITE_URL') ?? DEFAULT_NEXGILE_SITE_URL);
 }
 
 /**
@@ -64,7 +101,7 @@ export function editionReleasesFolder(edition: NexgileEdition = NEXGILE_EDITION)
  * environment variable can point it at the standard tree.
  */
 export function getNexgileReleasesUrl(edition: NexgileEdition = NEXGILE_EDITION): string {
-  const base = stripTrailingSlash(readEnv('NEXGILE_UPDATE_URL') ?? `${getNexgileSiteUrl()}/releases`);
+  const base = stripTrailingSlash(readServiceUrlEnv('NEXGILE_UPDATE_URL') ?? `${getNexgileSiteUrl()}/releases`);
   return edition === 'taa' ? `${base}/taa` : base;
 }
 
@@ -101,7 +138,7 @@ export function getNexgileDownloadUrl(): string {
 
 /** Base URL of the online docs (no trailing slash). */
 export function getNexgileDocsUrl(): string {
-  return stripTrailingSlash(readEnv('NEXGILE_DOCS_URL') ?? `${getNexgileSiteUrl()}/docs`);
+  return stripTrailingSlash(readServiceUrlEnv('NEXGILE_DOCS_URL') ?? `${getNexgileSiteUrl()}/docs`);
 }
 
 /**
@@ -110,5 +147,5 @@ export function getNexgileDocsUrl(): string {
  * (Slack). Every other provider redirects straight to the loopback server.
  */
 export function getNexgileOAuthRelayUrl(): string {
-  return stripTrailingSlash(readEnv('NEXGILE_OAUTH_RELAY_URL') ?? `${getNexgileSiteUrl()}/auth/callback`);
+  return stripTrailingSlash(readServiceUrlEnv('NEXGILE_OAUTH_RELAY_URL') ?? `${getNexgileSiteUrl()}/auth/callback`);
 }

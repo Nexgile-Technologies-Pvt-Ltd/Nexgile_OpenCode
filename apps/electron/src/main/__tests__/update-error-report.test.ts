@@ -3,7 +3,15 @@
  * the reporter once) is in update-error-sentry.isolated.ts.
  */
 import { describe, expect, it } from 'bun:test'
-import { reportUpdateError, scrubUpdateError, scrubUpdateText, updateErrorStage, type UpdateErrorReporter } from '../update-error-report'
+import {
+  reportUpdateError,
+  reportUpdateVerifyFailure,
+  scrubUpdateError,
+  scrubUpdateText,
+  updateErrorStage,
+  UPDATE_VERIFY_FAILED_MESSAGE,
+  type UpdateErrorReporter,
+} from '../update-error-report'
 
 const POSIX = { home: '/home/dana', user: 'dana' }
 const WINDOWS = { home: 'C:\\Users\\Dana', user: 'Dana' }
@@ -65,5 +73,20 @@ describe('reportUpdateError', () => {
     expect(calls[1]!.tags).toEqual({ 'update.stage': 'check', 'update.version': 'unknown' })
     expect(() => reportUpdateError(() => { throw new Error('transport down') }, new Error('x'), { stage: 'check', version: null })).not.toThrow()
     expect(() => reportUpdateError(null, new Error('x'), { stage: 'check', version: null })).not.toThrow()
+  })
+})
+
+describe('reportUpdateVerifyFailure (DSK-15)', () => {
+  it('a warning with stage verify, the version and the reason; one message for every failure; never throws', () => {
+    const calls: Array<{ message: string; context: Parameters<UpdateErrorReporter>[1] }> = []
+    const reporter: UpdateErrorReporter = (error, context) => { calls.push({ message: error.message, context }) }
+    reportUpdateVerifyFailure(reporter, { version: '0.16.1', reason: 'signature-invalid' })
+    reportUpdateVerifyFailure(reporter, { version: null, reason: 'hash-mismatch' })
+    expect(calls).toEqual([
+      { message: UPDATE_VERIFY_FAILED_MESSAGE, context: { tags: { 'update.stage': 'verify', 'update.version': '0.16.1', 'update.reason': 'signature-invalid' }, level: 'warning' } },
+      { message: UPDATE_VERIFY_FAILED_MESSAGE, context: { tags: { 'update.stage': 'verify', 'update.version': 'unknown', 'update.reason': 'hash-mismatch' }, level: 'warning' } },
+    ])
+    expect(() => reportUpdateVerifyFailure(() => { throw new Error('transport down') }, { version: '1', reason: 'list-missing' })).not.toThrow()
+    expect(() => reportUpdateVerifyFailure(null, { version: '1', reason: 'list-missing' })).not.toThrow()
   })
 })

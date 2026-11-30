@@ -8,8 +8,10 @@
 #   bash scripts/ci/linux-package-cell.sh <deb|rpm|pacman> <folder of build A> <folder of build B>
 #
 # Each folder holds Nexgile-Code-<arch>.<format> and a VERSION file; B also holds its
-# latest-linux*.yml. A folder may hold signing-key.asc, the public key of the key
-# that signed the .rpm: it is imported and `rpm -K` must pass.
+# latest-linux*.yml, and SHA256SUMS and SHA256SUMS.sig (DSK-15: signed with the run's
+# throwaway update key, which build A trusts unless it is the Release run's build). A
+# folder may hold signing-key.asc, the public key of the key that signed the .rpm: it is
+# imported and `rpm -K` must pass.
 #
 # Runs as root, with the repository (and its node_modules, installed on the same
 # architecture) as the current folder, `bun` on PATH and Node 22 in /opt/node/bin
@@ -19,6 +21,12 @@
 #   CELL_SUMMARY           where to write the summary (default ./cell-summary.md)
 #   CELL_START_REPORT      where the e2e test writes packaged-start.json, the installed
 #                          app's cold start time (DSK-10; default: not written)
+#   CELL_UPDATE_EXPECT     empty (default): A updates itself to B; refused-signature: A
+#                          is the Release run's build, which holds only the release's
+#                          update keys, so it must refuse B (signed with a throwaway key)
+#                          and stay A; refused-hash: B's package was changed after its
+#                          SHA256SUMS was signed (and its feed with it), so A must refuse
+#                          it and stay A (DSK-15)
 #
 # docs/release.md "Linux packages" shows how to run one cell locally with Docker.
 set -euo pipefail
@@ -28,6 +36,8 @@ dir_a="${2:?folder of build A}"
 dir_b="${3:?folder of build B}"
 summary="${CELL_SUMMARY:-cell-summary.md}"
 want_e2e="${CELL_E2E:-auto}"
+update_expect="${CELL_UPDATE_EXPECT:-}"
+case "$update_expect" in ''|refused-signature|refused-hash) ;; *) echo "Unknown CELL_UPDATE_EXPECT $update_expect" >&2; exit 2 ;; esac
 export PATH="/opt/node/bin:$PATH"
 
 arch_name() { case "$(uname -m)" in x86_64) echo x64 ;; aarch64) echo arm64 ;; *) uname -m ;; esac; }
@@ -177,11 +187,17 @@ if [ "$run_e2e" = yes ]; then
      NEXGILE_E2E_PACKAGE_TYPE="$format" \
      NEXGILE_E2E_UPDATE_DIR="$dir_b" \
      NEXGILE_E2E_UPDATE_VERSION="$version_b" \
+     NEXGILE_E2E_UPDATE_EXPECT="$update_expect" \
      NEXGILE_PACKAGED_START_REPORT="${CELL_START_REPORT:-}" \
      bun run test:e2e installed-package --retries=0; then
     got="$(installed_version 2>/dev/null || true)"
-    e2e_result="passed, the package manager reports ${got:-no version} after the update"
-    [ "$got" = "$(pm_version "$version_b")" ] || fail "after the update the package manager reports '$got', expected '$(pm_version "$version_b")'"
+    if [ -n "$update_expect" ]; then
+      e2e_result="passed: the update was refused ($update_expect), the package manager still reports ${got:-no version}"
+      [ "$got" = "$(pm_version "$version_a")" ] || fail "after the refused update the package manager reports '$got', expected '$(pm_version "$version_a")'"
+    else
+      e2e_result="passed, the package manager reports ${got:-no version} after the update"
+      [ "$got" = "$(pm_version "$version_b")" ] || fail "after the update the package manager reports '$got', expected '$(pm_version "$version_b")'"
+    fi
   else
     e2e_result="failed"
     fail "the installed-package e2e test failed"

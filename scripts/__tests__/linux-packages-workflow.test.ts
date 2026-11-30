@@ -94,6 +94,14 @@ describe('linux-packages.yml rules', () => {
     expect(problems(readsKey("inputs.release && secrets.NEXGILE_LINUX_GPG_PRIVATE_KEY || ''"))).toEqual(expected)
   })
 
+  it('the update key (DSK-15) is a release key too', () => {
+    const expected = ['job build: reads the release key, but schedule or workflow_dispatch can start this workflow']
+    expect(problems(readsKey('secrets.NEXGILE_UPDATE_SIGNING_KEY'))).toEqual(expected)
+    expect(problems(readsKey('secrets[\'NEXGILE_UPDATE_SIGNING_KEY\']'))).toEqual(expected)
+    expect(problems(readsKey('env.NEXGILE_UPDATE_SIGNING_KEY'))).toEqual([])
+    expect(workflowText).not.toContain('secrets.NEXGILE_UPDATE_SIGNING_KEY')
+  })
+
   it('a schedule alone or workflow_dispatch alone is enough to forbid the key', () => {
     const scheduleOnly = readsKey('secrets.NEXGILE_LINUX_GPG_PRIVATE_KEY').replace(/on:\n[\s\S]*?permissions:/, 'on:\n  schedule:\n    - cron: "0 0 * * 1"\npermissions:')
     expect(problems(scheduleOnly)).toHaveLength(1)

@@ -51,7 +51,7 @@ export function linuxFeedFileName(arch: string): string {
 }
 
 /** File extensions that are published next to the feeds. */
-const PUBLISHED_EXTENSIONS = ['.dmg', '.zip', '.exe', '.AppImage', '.deb', '.rpm', '.pacman', '.blockmap']
+export const PUBLISHED_EXTENSIONS = ['.dmg', '.zip', '.exe', '.AppImage', '.deb', '.rpm', '.pacman', '.blockmap']
 
 /**
  * Installers listed in manifest.json, per platform. The first is the default

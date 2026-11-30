@@ -4647,6 +4647,7 @@
   "settings.about.updateChannelManaged": "Set by your organization (managed settings).",
   "settings.about.updateChannelStable": "Stable",
   "settings.about.updateFailed": "Update failed: {{error}}",
+  "settings.about.updateNotVerified": "This update could not be verified, so it was not installed. Try again later or download it from code.nexgile.com.",
   "settings.about.updateReady": "Update ready",
   "settings.about.version": "Version",
   "settings.about.versionsUnavailable": "Couldn't load the list of releases",

@@ -18,6 +18,8 @@ name: Release
 # - DSK-05: the latest/ and beta/ feeds offer a stable release to NEXGILE_ROLLOUT_START_PERCENT
 #   (10 when unset) percent of installs at first; rollout.yml raises, halts or takes it back. A release
 #   candidate then starts update-e2e.yml (signed updates on macOS and Windows) as a run of its own.
+# - DSK-15: publish signs SHA256SUMS.sig with NEXGILE_UPDATE_SIGNING_KEY; the app checks every update
+#   against it before installing. A release fails without the key or its public key in the app.
 #
 # Secrets live in the "release" environment; docs/release.md lists them and has the
 # runbook ("Cutting a release", "When a release fails").
@@ -365,6 +367,9 @@ jobs:
           REQUIRED_BUILDS: ${{ needs.prepare.outputs.required }}
           NEXGILE_LINUX_GPG_PRIVATE_KEY: ${{ secrets.NEXGILE_LINUX_GPG_PRIVATE_KEY }}
           NEXGILE_LINUX_GPG_PASSPHRASE: ${{ secrets.NEXGILE_LINUX_GPG_PASSPHRASE }}
+          # DSK-15: signs SHA256SUMS.sig, which the app checks every update against (a release needs it,
+          # and its public key in apps/electron/resources/update-keys; a dry run signs only when it is set)
+          NEXGILE_UPDATE_SIGNING_KEY: ${{ secrets.NEXGILE_UPDATE_SIGNING_KEY }}
           NEXGILE_SITE_URL: ${{ vars.NEXGILE_SITE_URL }}
           NEXGILE_RELEASES_S3_BUCKET: ${{ secrets.NEXGILE_RELEASES_S3_BUCKET }}
           NEXGILE_RELEASES_S3_ENDPOINT: ${{ secrets.NEXGILE_RELEASES_S3_ENDPOINT }}

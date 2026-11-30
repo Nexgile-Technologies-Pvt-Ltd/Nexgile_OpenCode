@@ -478,7 +478,9 @@ export default function AppSettingsPage() {
           {appUpdates && updateChecker.updateInfo?.downloadState === 'error' && (
             <SettingsCardContent>
               <p role="alert" className="text-label-sm text-destructive whitespace-normal break-words">
-                {t("settings.about.updateFailed", { error: updateChecker.updateInfo.error || "Unknown error" })}
+                {updateChecker.updateInfo.errorCode === 'not-verified'
+                  ? t("settings.about.updateNotVerified")
+                  : t("settings.about.updateFailed", { error: updateChecker.updateInfo.error || "Unknown error" })}
               </p>
             </SettingsCardContent>
           )}

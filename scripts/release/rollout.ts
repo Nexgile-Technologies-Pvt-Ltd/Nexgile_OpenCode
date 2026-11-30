@@ -41,8 +41,12 @@ import { parseVersionsIndex } from '../../packages/shared/src/version/manifest'
 /** The feed files a channel folder serves, one per platform (and Linux architecture). */
 export const CHANNEL_FEEDS = Object.keys(FEED_FILES)
 
-/** The signature files published next to SHA256SUMS (publish.ts addChecksumSignature). */
-const SIGNATURE_FILES = ['SHA256SUMS.asc', RELEASE_KEY_FILE]
+/**
+ * The signature files published next to SHA256SUMS: publish.ts addChecksumSignature (OpenPGP, for people) and
+ * addUpdateSignature (Ed25519, for the app, DSK-15). The app reads the one of releases/<version>/, but the channel
+ * folder keeps a matching copy.
+ */
+const SIGNATURE_FILES = ['SHA256SUMS.asc', RELEASE_KEY_FILE, 'SHA256SUMS.sig']
 
 /** The folder the installs of a channel read: releases/latest/ (stable) or releases/beta/, under releases/taa/ for TAA. */
 export function channelFolder(edition: NexgileEdition, channel: ReleaseChannel): string {
@@ -272,7 +276,7 @@ export async function pointChannelTo(store: ReleaseStore, options: PointOptions)
     await copy('SHA256SUMS', to, CACHE_NONE)
     for (const name of SIGNATURE_FILES) {
       if (signatures.includes(name)) await copy(name, to, CACHE_NONE)
-      else if (name === 'SHA256SUMS.asc' && (await store.exists(`${to}/${name}`))) {
+      else if ((name === 'SHA256SUMS.asc' || name === 'SHA256SUMS.sig') && (await store.exists(`${to}/${name}`))) {
         await store.remove(`${to}/${name}`)
         removed.push(`${to}/${name}`)
         log(`  ${to}/${name} removed: ${target} is not signed, and it signed the SHA256SUMS of another release`)
