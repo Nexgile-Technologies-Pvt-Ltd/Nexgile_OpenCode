@@ -391,10 +391,13 @@ repository, so this repository's own test run does not pick them up):
 
 Installation `1003` on the organisation `acme-sandbox` reaches one empty repository,
 `acme-sandbox/sandbox`; no seed attaches it, so it is the one to install by hand (below).
+Installation `1002` on the organisation `globex-dev` reaches `globex-dev/secret-repo`, the second
+organisation's repository of the tenant-isolation suites (OPS-12); the `isolation-fixtures` seed
+attaches it to Globex Dev.
 
 The eight development people (`infra/dev/seed/users.json`) are GitHub users too (`acme-owner`,
 `acme-admin`, ..., `globex-viewer`); the user authorization gives each of them installations 1001
-and 1003.
+and 1003, and the three Globex people installation 1002 as well.
 
 | Endpoint | Behaviour |
 |---|---|
@@ -560,12 +563,13 @@ again next time. The ready table ends with one result per seed.
 
 | Seed | What it creates | Issue |
 |---|---|---|
-| `github-fixtures` | the fake GitHub's fixture repositories `acme-dev/hello-world` and `acme-dev/specs-demo` in `infra/.data/git/`, checked through the fake (App JWT, installation token, `GET /installation/repositories`, the default branch over REST and `git ls-remote`); skipped with `--github=app` | OPS-01 |
+| `github-fixtures` | the fake GitHub's fixture repositories `acme-dev/hello-world`, `acme-dev/specs-demo` and `globex-dev/secret-repo` in `infra/.data/git/`, checked through the fake (App JWT, installation token, `GET /installation/repositories`, the default branch over REST and `git ls-remote`); skipped with `--github=app` | OPS-01 |
 | `runner-fake-llm` | the `stack-dev` workspace and the fake model connection of the host runner | OPS-01 |
 | `object-storage-buckets` | PLT-17's buckets `nexgile-dev-objects` (versioning on) and `nexgile-dev-exports` (versioning off), public access blocked, CORS and lifecycle rules (below); runs before the host services (`phase: 'backing'`) | OPS-01 |
 | `orgs-and-members` | the organisation Acme Dev and its five people (below) | PLT-04 |
 | `github-installation` | the fake's installation 1001 (`acme-dev`) attached to Acme Dev with its two repositories, and a sync job queued; after `orgs-and-members` and `github-fixtures`; skipped with `--github=app` | PLT-05 |
 | `spec-project` | the spec project "Specs demo" (key `NEX`, visible to Acme Dev) with its people and the spec `demo` (below); after `orgs-and-members` | SPC-01 |
+| `isolation-fixtures` | the organisation Globex Dev with `owner@globex.test` (owner), `member@globex.test` (editor) and `viewer@globex.test` (viewer), the fake's installation 1002 (`globex-dev/secret-repo`) attached to it, and `CANARY.txt` with a random value in that repository (kept in `infra/.data/isolation/canary.json`); after `orgs-and-members`, `github-fixtures` and `github-installation`; with `--github=app` only the organisation and its people. See [tenant-isolation-tests.md](../security/tenant-isolation-tests.md) | OPS-12 |
 
 **`github-fixtures`.** Each fixture repository is one commit built from its folder in
 `infra/dev/fixtures/` with a fixed author and date, so its commit id is the same on every machine.

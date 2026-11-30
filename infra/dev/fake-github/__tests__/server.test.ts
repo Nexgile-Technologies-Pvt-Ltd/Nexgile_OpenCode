@@ -83,7 +83,7 @@ describe('the App JWT', () => {
 
   it('lists and reads installations; an unknown one is 404', async () => {
     const list = await (await api('/app/installations', { bearer: jwt() })).json() as Array<{ id: number; account: { login: string } }>
-    expect(list.map(i => [i.id, i.account.login])).toEqual([[1001, 'acme-dev'], [1003, 'acme-sandbox']])
+    expect(list.map(i => [i.id, i.account.login])).toEqual([[1001, 'acme-dev'], [1002, 'globex-dev'], [1003, 'acme-sandbox']])
     expect((await api('/app/installations/1001', { bearer: jwt() })).status).toBe(200)
     expect((await api('/app/installations/4242/access_tokens', { method: 'POST', bearer: jwt() })).status).toBe(404)
   })

@@ -19,6 +19,7 @@ import type { RunnerEventSink } from '../runners/event-sinks.ts'
 import type { RunnerQuota } from '../runners/quota.ts'
 import { OBJECT_CLASSES, type ObjectClassRegistry } from '../storage/classes.ts'
 import type { StorageUsageSink } from '../storage/lifecycle.ts'
+import type { DeploymentDefaults } from './limits.ts'
 import { createUsageMetrics, type UsageMetrics } from './metrics.ts'
 import { createQuotaService, type QuotaService } from './quotas.ts'
 import { createUsageRecorder, type UsageRecorder } from './record.ts'
@@ -50,18 +51,23 @@ export interface UsageServicesOptions {
   classes?: ObjectClassRegistry
 }
 
+/** What the deployment's settings give the `default` plan (PLATFORM_DEFAULT_*). */
+export function deploymentDefaults(config: PlatformConfig): DeploymentDefaults {
+  return {
+    membersMax: config.orgs.defaultMaxMembers,
+    workspacesMax: config.runners.maxWorkspaces,
+    runningMax: config.runners.maxRunning,
+    storageBytesMax: config.storage.defaultBytesMax,
+  }
+}
+
 export function createUsageServices(o: UsageServicesOptions): UsageServices {
   const now = () => new Date(o.now())
   const metrics = createUsageMetrics(o.registry)
   const classes = o.classes ?? OBJECT_CLASSES
   const recorder = createUsageRecorder({ log: o.logger, metrics })
   const quotas = createQuotaService({
-    defaults: {
-      membersMax: o.config.orgs.defaultMaxMembers,
-      workspacesMax: o.config.runners.maxWorkspaces,
-      runningMax: o.config.runners.maxRunning,
-      storageBytesMax: o.config.storage.defaultBytesMax,
-    },
+    defaults: deploymentDefaults(o.config),
     classes,
     auditSink: o.auditSink,
     rateLimitStore: o.rateLimitStore,

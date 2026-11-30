@@ -17,6 +17,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `auth.callback` (GET /api/v1/auth/callback) | all callers together | 200 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.signIn` (GET /api/v1/auth/sign-in) | IP address | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.signOut` (POST /api/v1/auth/sign-out) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `billing.checkout` (POST /api/v1/orgs/:orgId/billing/checkout) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
+| `billing.email.update` (PUT /api/v1/orgs/:orgId/billing/email) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-16 |
+| `billing.get` (GET /api/v1/orgs/:orgId/billing) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-16 |
+| `billing.plans.list` (GET /api/v1/orgs/:orgId/billing/plans) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-16 |
+| `billing.portal` (POST /api/v1/orgs/:orgId/billing/portal) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `billing.webhook` (POST /api/v1/webhooks/billing/:provider) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `flags.me` (GET /api/v1/me/flags) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-16 |
 | `flags.org` (GET /api/v1/orgs/:orgId/flags) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-16 |
@@ -160,6 +165,8 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `audit.list`: audit log reads | organisation | 600 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
 | `audit.export`: audit log exports | organisation | 5 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-10 |
 | `usage.export`: usage exports | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-11 |
+| `billing.checkout`: billing checkouts and portal sessions started | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
+| `billing.portal`: billing checkouts and portal sessions started | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `git.install`: GitHub App installations started | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `webhooks.github`: deliveries of one GitHub App installation | GitHub installation | 3,000 | 1 min | 202 and dropped, logged `github_webhook_dropped` (GitHub keeps the hook enabled) | PLT-05 |
 | `workspaces.create`: workspaces created | organisation | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |

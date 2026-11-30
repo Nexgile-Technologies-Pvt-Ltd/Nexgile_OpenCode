@@ -352,6 +352,9 @@ audit rows until retention or OPS-07 removes them.
 | `plan.overrides_changed` | `organization` | `plan_id`, `operator`, `overrides` |  | An operator changed the organisation's limit overrides on the same plan (`scripts/plans.ts assign`); the keys it overrides now. |
 | `billing.subscription_changed` | `organization` | `subscription_id`, `provider`, `from_status`, `to_status`, `from_plan_id`, `to_plan_id` |  | A billing event changed the status of the organisation's subscription or its plan (PLT-16): from and to. |
 | `billing.plan_downgraded` | `organization` | `reason`, `from_plan_id`, `subscription_id` |  | The organisation went back to the default plan: its subscription ended, or its payment failed and the grace period passed (PLT-16). Nothing is deleted. |
+| `billing.checkout_started` | `organization` | `plan_id` |  | An owner opened the billing provider's checkout for a plan (PLT-16); the plan changes when the provider says the payment succeeded. |
+| `billing.portal_opened` | `organization` | (none) |  | An owner opened the billing provider's customer portal (plan changes, cards, invoices; PLT-16). |
+| `billing.email_changed` | `organization` | `created_customer` |  | An owner changed the organisation's billing address (sent to the provider; the address itself is not in the log; PLT-16). |
 | `billing.webhook_rejected` | varies | `provider`, `reason` |  | A billing webhook was refused for its signature, its timestamp or its body (PLT-16); at most one row a minute per provider, the rest in the log. |
 | `usage.exported` | `organization` | `from`, `to` |  | A member downloaded the organisation's usage as CSV (PLT-11). |
 | `storage.org_purged` | `organization` | `objects`, `versions`, `replica_versions`, `rows` |  | OPS-07 deleted the organisation's stored objects with every version, here and in the replica (this run's counts). |

@@ -12,7 +12,7 @@ Use this list for every pull request that touches authentication, authorisation,
 3. **No secrets in logs.** Tokens, keys, passwords and cookies are never passed to a logger, an error message, an audit event's details or telemetry; values go through `packages/shared/src/utils/redaction.ts` where logging is unavoidable. The `custom-rules` job of `security.yml` catches logger calls with an object named `token`, `secret`, `password` or `apiKey`.
 4. **Egress and SSRF.** A new outbound request from platform-api goes only to the hosts its feature names, never to a URL taken from a request; a URL a person or an agent supplies is fetched only from a runner, behind its egress denials for private, link-local and internal addresses (RUN-09, OPS-11).
 5. **Rate limit set.** A new entry point (route, socket, MCP tool, form) has a request limit in its own issue (`apps/platform-api/src/http/middleware/rate-limit.ts`, PLT-08, HND-01, SPC-02) and a row in OPS-13's limits catalogue.
-6. **Tenant-isolation tests updated.** OPS-12's suites cover the new route, channel or stored object with another organisation's credentials, and the change's own tests include the refused case.
+6. **Tenant-isolation tests updated.** OPS-12's suites ([tenant-isolation-tests.md](tenant-isolation-tests.md)) cover the new route, channel or stored object with another organisation's credentials, and the change's own tests include the refused case.
 
 ## Also in the same pull request
 

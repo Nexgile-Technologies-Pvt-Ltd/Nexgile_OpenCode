@@ -829,6 +829,24 @@ export const AUDIT_ACTIONS = {
     description: 'The organisation went back to the default plan: its subscription ended, or its payment failed and the grace period passed (PLT-16). Nothing is deleted.',
     sample: { reason: 'past_due', from_plan_id: 'team-test', subscription_id: '01934f5e-7a1b-7c3d-8e9f-0000000000b1' },
   },
+  'billing.checkout_started': {
+    targetType: ORG,
+    details: z.strictObject({ plan_id: PlanId }),
+    description: 'An owner opened the billing provider\'s checkout for a plan (PLT-16); the plan changes when the provider says the payment succeeded.',
+    sample: { plan_id: 'team-test' },
+  },
+  'billing.portal_opened': {
+    targetType: ORG,
+    details: z.strictObject({}),
+    description: "An owner opened the billing provider's customer portal (plan changes, cards, invoices; PLT-16).",
+    sample: {},
+  },
+  'billing.email_changed': {
+    targetType: ORG,
+    details: z.strictObject({ created_customer: z.boolean() }),
+    description: "An owner changed the organisation's billing address (sent to the provider; the address itself is not in the log; PLT-16).",
+    sample: { created_customer: false },
+  },
   'billing.webhook_rejected': {
     targetType: null,
     details: z.strictObject({

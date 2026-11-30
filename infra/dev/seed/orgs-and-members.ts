@@ -37,14 +37,19 @@ export interface SeedPerson {
   role: SeedRole
 }
 
-/** The Acme people of users.json with their roles; a person of ACME_ROLES missing from the file is an error. */
-export function acmePeople(users: ReadonlyArray<{ email: string; name: string }>): SeedPerson[] {
+/** The people of `roles` from users.json with their roles; a person missing from the file is an error. */
+export function seedPeople(users: ReadonlyArray<{ email: string; name: string }>, roles: Readonly<Record<string, SeedRole>>): SeedPerson[] {
   const byEmail = new Map(users.map((u) => [u.email.toLowerCase(), u]))
-  return Object.entries(ACME_ROLES).map(([email, role]) => {
+  return Object.entries(roles).map(([email, role]) => {
     const u = byEmail.get(email)
     if (!u) throw new Error(`orgs-and-members: ${email} is not in infra/dev/seed/users.json`)
     return { email, name: u.name, role }
   })
+}
+
+/** The Acme people of users.json with their roles; a person of ACME_ROLES missing from the file is an error. */
+export function acmePeople(users: ReadonlyArray<{ email: string; name: string }>): SeedPerson[] {
+  return seedPeople(users, ACME_ROLES)
 }
 
 export function readUsers(repoRoot: string): Array<{ email: string; name: string }> {
@@ -58,8 +63,8 @@ export interface SeedCounts {
   memberships: number
 }
 
-/** Writes what is missing and answers how many rows of each kind it added. */
-export async function seedOrgsAndMembers(sql: SQL, people: readonly SeedPerson[], log: (msg: string) => void = () => {}): Promise<SeedCounts> {
+/** Writes what is missing and answers how many rows of each kind it added; `org` is Acme Dev unless another is named. */
+export async function seedOrgsAndMembers(sql: SQL, people: readonly SeedPerson[], log: (msg: string) => void = () => {}, org: { slug: string; name: string } = ACME_DEV): Promise<SeedCounts> {
   const added: SeedCounts = { users: 0, identities: 0, organizations: 0, memberships: 0 }
   await sql.begin(async (tx) => {
     // one seed at a time (two `cloud:dev` runs on one database)
@@ -87,20 +92,20 @@ export async function seedOrgsAndMembers(sql: SQL, people: readonly SeedPerson[]
     }
 
     const owner = people.find((p) => p.role === 'owner')
-    let [org] = await tx`
-      select o.id from org_slugs s join organizations o on o.id = s.org_id where s.slug = ${ACME_DEV.slug} and s.released_at is null and o.deleted_at is null`
-    if (!org) {
-      const [taken] = await tx`select org_id from org_slugs where slug = ${ACME_DEV.slug}`
-      if (taken) throw new Error(`orgs-and-members: the slug ${ACME_DEV.slug} belongs to another organisation (reserved after a rename, or deleted); run bun run cloud:reset`)
+    let [row] = await tx`
+      select o.id from org_slugs s join organizations o on o.id = s.org_id where s.slug = ${org.slug} and s.released_at is null and o.deleted_at is null`
+    if (!row) {
+      const [taken] = await tx`select org_id from org_slugs where slug = ${org.slug}`
+      if (taken) throw new Error(`orgs-and-members: the slug ${org.slug} belongs to another organisation (reserved after a rename, or deleted); run bun run cloud:reset`)
       const id = Bun.randomUUIDv7()
-      await tx`insert into organizations (id, slug, name, created_by) values (${id}, ${ACME_DEV.slug}, ${ACME_DEV.name}, ${owner ? (ids.get(owner.email) ?? null) : null})`
-      await tx`insert into org_slugs (slug, org_id) values (${ACME_DEV.slug}, ${id})`
+      await tx`insert into organizations (id, slug, name, created_by) values (${id}, ${org.slug}, ${org.name}, ${owner ? (ids.get(owner.email) ?? null) : null})`
+      await tx`insert into org_slugs (slug, org_id) values (${org.slug}, ${id})`
       added.organizations++
-      org = { id }
+      row = { id }
     }
     for (const p of people) {
       const rows = await tx`
-        insert into memberships (org_id, user_id, role) values (${org.id}, ${ids.get(p.email) as string}, ${p.role})
+        insert into memberships (org_id, user_id, role) values (${row.id}, ${ids.get(p.email) as string}, ${p.role})
         on conflict (org_id, user_id) do nothing returning user_id`
       added.memberships += rows.length
     }

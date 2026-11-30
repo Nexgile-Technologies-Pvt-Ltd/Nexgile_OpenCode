@@ -8,7 +8,7 @@
  * - Computer use
  * - Network (proxy)
  * - Privacy (crash reporting consent)
- * - About (version, updates)
+ * - About (version, updates, the install guide and the download page)
  *
  * Note: AI settings (connections, model, thinking) have been moved to AiSettingsPage.
  * Note: Appearance settings (theme, font) have been moved to AppearanceSettingsPage.
@@ -50,6 +50,9 @@ const NOTIFICATION_TYPE_LABELS: Record<NotificationKind, { label: string; descri
 import { ComputerUseSettings } from './ComputerUseSettings'
 import { ArtifactKitLicences } from './ArtifactKitLicences'
 import { OpenSourceNotices } from './OpenSourceNotices'
+import { INSTALLING_PAGE, getDocPageUrl } from '@nexgile/shared/docs/doc-links'
+import { getNexgileDownloadUrl } from '@nexgile/shared/nexgile-services'
+import { NEXGILE_EDITION } from '@nexgile/shared/config/taa'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -557,6 +560,28 @@ export default function AppSettingsPage() {
               </Button>
             </SettingsRow>
           )}
+          {/* The install guide (opens the bundled page) and the download page (DSK-09). The download page lists the
+              standard edition's installers, so a TAA build does not link it. */}
+          <SettingsRow label={t("settings.about.installAndDownload")} description={t("settings.about.installAndDownloadDesc")}>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={() => {
+                  // The guide opens in the app's preview, which Settings would cover: close Settings first
+                  window.dispatchEvent(new CustomEvent('craft:close-settings'))
+                  void window.electronAPI.openUrl(getDocPageUrl(INSTALLING_PAGE))
+                }}
+              >
+                {t("settings.about.installGuide")}
+              </Button>
+              {NEXGILE_EDITION === 'standard' && (
+                <Button variant="secondary" size="md" onClick={() => { void window.electronAPI.openUrl(getNexgileDownloadUrl()) }}>
+                  {t("settings.about.downloadPage")}
+                </Button>
+              )}
+            </div>
+          </SettingsRow>
           <ArtifactKitLicences />
           {/* Opens the licences folder of the app installed on this computer (DSK-14) */}
           {localFolders && <OpenSourceNotices />}

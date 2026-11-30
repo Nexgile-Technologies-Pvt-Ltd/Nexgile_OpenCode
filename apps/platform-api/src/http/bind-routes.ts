@@ -126,6 +126,8 @@ export interface SseOutput {
 
 export interface HtmlOutput {
   html: string
+  /** A status other than the route's (a development page's 404, PLT-16). */
+  status?: 200 | 404
 }
 
 type JsonOutput<Route> = Route extends { response: infer S extends z.ZodType } ? z.input<S> | WithStatus<z.input<S>> : never
@@ -567,7 +569,7 @@ function buildResponse(
     case 'html': {
       headers.set('Content-Type', 'text/html; charset=utf-8')
       headers.set('Content-Security-Policy', HTML_CSP)
-      return new Response((out as HtmlOutput).html, { status: route.status ?? 200, headers })
+      return new Response((out as HtmlOutput).html, { status: (out as HtmlOutput).status ?? route.status ?? 200, headers })
     }
     default: {
       const value = out instanceof WithStatus ? out.body : out

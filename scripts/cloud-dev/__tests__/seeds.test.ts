@@ -243,7 +243,7 @@ describe('registry', () => {
     // orgs-and-members: PLT-04 (its test is apps/platform-api/test/seed-orgs-and-members.integration.ts);
     // github-installation: PLT-05 (apps/platform-api/test/seed-github-installation.integration.ts);
     // spec-project: SPC-01 (apps/platform-api/test/seed-spec-project.integration.ts)
-    expect(SEEDS.map(s => s.name)).toEqual(['github-fixtures', 'runner-fake-llm', 'object-storage-buckets', 'orgs-and-members', 'github-installation', 'spec-project'])
+    expect(SEEDS.map(s => s.name)).toEqual(['github-fixtures', 'runner-fake-llm', 'object-storage-buckets', 'orgs-and-members', 'github-installation', 'spec-project', 'isolation-fixtures'])
     expect(SEEDS.find(s => s.name === 'github-fixtures')!.services).toEqual(['fake-github'])
     expect(SEEDS.find(s => s.name === 'github-installation')!).toMatchObject({ services: ['fake-github'], dependsOn: ['orgs-and-members', 'github-fixtures'] })
     // it runs after both seeds it needs
